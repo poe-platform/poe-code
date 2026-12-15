@@ -32,6 +32,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`awk` supports nested arrays (`a[1][2]`), comma-separated array keys, `switch`/`case`, indirect user-function calls (`@name(...)`), and `isarray`, `typeof`, and `patsplit`. `@include` reads only virtual files; `@namespace` qualifies names; `@load` accepts only the built-in `ordchr` extension. Native libraries are never loaded. Nested entries share the configured array-entry and retained-text limits.
+
 Set startup variables with `-v NAME=value`; `-F` selects a field separator. Multi-character `RS` and `FPAT` use extended regular expressions; `FIELDWIDTHS` selects fixed-width byte fields. UTF-8 regex matching counts characters, while string indexes remain byte-oriented. Set `IGNORECASE=1` for case-insensitive matching, comparisons, sorting, and regex field or record splitting; set it back to `0` to restore case sensitivity. Array keys and single-character string separators stay case-sensitive.
 
 `BEGINFILE` and `ENDFILE` run for each input file, including empty files; `ARGIND` is the current file’s `ARGV` index. `RT` holds the exact matched record separator, including for `getline`, and is empty for an unterminated final record.

@@ -261,3 +261,13 @@ for (const builtin of ["sub", "gsub"]) {
     assert.equal(run.stdout(), "a\\\\b\n");
   });
 }
+
+for (const source of [
+  'BEGIN { a[1][2]="retained nested text"; delete a[1]; print length(a) }',
+  'function f(x) { x[1][2]="retained nested text" } BEGIN { f(a); delete a; print length(a) }',
+  'BEGIN { a[1][2]="retained nested text"; asort(a,b); delete a; print length(b) }',
+]) test(`nested array cleanup releases retained text: ${source}`, async () => {
+  const run = await runtime(source);
+  assert.equal(await run.instance.runSyncOrAsync(), 0);
+  assert.equal(run.retention.retainedBytes, 0);
+});

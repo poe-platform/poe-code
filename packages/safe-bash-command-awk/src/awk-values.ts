@@ -6,7 +6,7 @@ export type Scalar = { readonly kind: "number"; readonly number: number }
   | { readonly kind: "string"; readonly text: string }
   | { readonly kind: "numeric"; readonly text: string; readonly number: number }
   | { readonly kind: "unset" };
-export class AwkArray { readonly entries = new Map<string, Scalar>(); }
+export class AwkArray { readonly entries = new Map<string, Value>(); }
 export type Value = Scalar | AwkArray;
 export const unset: Scalar = Object.freeze({ kind: "unset" });
 const SMALL_NUMERICS: readonly Scalar[] = Array.from({ length: 4098 }, (_, i) => Object.freeze({ kind: "number" as const, number: i - 1 }));

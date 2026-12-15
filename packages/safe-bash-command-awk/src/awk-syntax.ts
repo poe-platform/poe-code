@@ -6,27 +6,29 @@ import { BytePattern as Pattern } from "safe-bash-regex-engine/text/regex";
 
 export type Expression = { kind: "number"; value: number } | { kind: "string"; value: string }
   | { kind: "regex"; pattern: Pattern; source?: string } | { kind: "variable"; name: string }
-  | { kind: "field"; index: Expression } | { kind: "array"; name: string; indexes: Expression[] }
+  | { kind: "field"; index: Expression } | { kind: "array"; name: string; indexes: Expression[]; parent?: Expression }
   | { kind: "tuple"; items: Expression[] }
   | { kind: "unary"; operator: string; operand: Expression; postfix: boolean }
   | { kind: "binary"; operator: string; left: Expression; right: Expression }
   | { kind: "conditional"; condition: Expression; yes: Expression; no: Expression }
   | { kind: "getline"; target?: Expression; file?: Expression; pipe?: Expression }
-  | { kind: "call"; name: string; args: Expression[] };
+  | { kind: "call"; name: string; args: Expression[]; indirect?: boolean };
 
-export type Statement = { kind: "block"; body: Statement[] } | { kind: "expression"; expression: Expression }
+export type Statement = { kind: "switch"; value: Expression; cases: { value?: Expression; body: Statement[] }[] } | { kind: "block"; body: Statement[] } | { kind: "expression"; expression: Expression }
   | { kind: "print"; formatted: boolean; args: Expression[]; redirect?: { append: boolean; destination: Expression; pipe?: boolean } }
   | { kind: "if"; condition: Expression; yes: Statement; no?: Statement }
   | { kind: "while"; condition: Expression; body: Statement }
   | { kind: "do"; condition: Expression; body: Statement }
   | { kind: "for"; initial?: Expression; condition?: Expression; update?: Expression; body: Statement }
-  | { kind: "foreach"; variable: string; array: string; body: Statement }
+  | { kind: "foreach"; variable: string; array: Expression; body: Statement }
   | { kind: "flow"; flow: "break" | "continue" | "next" | "nextfile" | "return" | "exit"; value?: Expression }
   | { kind: "delete"; target: Extract<Expression, { kind: "array" | "variable" }> };
 
 export interface Rule { readonly pattern?: Expression; readonly end?: Expression; readonly action: Statement }
 export interface AwkFunction { readonly parameters: string[]; readonly arrays: Set<string>; readonly body: Statement }
-export interface AwkProgram { readonly begin: Statement[]; readonly beginFile: Statement[]; readonly endFile: Statement[]; readonly end: Statement[]; readonly rules: Rule[]; readonly functions: Map<string, AwkFunction> }
+export class AwkInclude extends Error { constructor(readonly path: string) { super(`missing include ${path}`); } }
+
+export interface AwkProgram { readonly ordchr?: boolean; readonly begin: Statement[]; readonly beginFile: Statement[]; readonly endFile: Statement[]; readonly end: Statement[]; readonly rules: Rule[]; readonly functions: Map<string, AwkFunction> }
 
 interface Token { readonly kind: "name" | "number" | "string" | "operator" | "end"; readonly text: string; readonly offset: number }
 
@@ -34,7 +36,8 @@ class Lexer {
   private offset = 0;
   readonly messages = new Set<string>();
   regexSource = "";
-  constructor(private readonly source: string) {}
+  constructor(private source: string) {}
+  include(source: string): void { this.source = source + "\n" + this.source.slice(this.offset); this.offset = 0; }
   next(): Token {
     while (this.offset < this.source.length) {
       const character = this.source[this.offset]!;
@@ -49,7 +52,15 @@ class Lexer {
     if (marked) this.offset++;
     const rest = this.source.slice(this.offset);
     const name = /^[A-Za-z_][A-Za-z0-9_]*/u.exec(rest)?.[0];
-    if (name) { this.offset += name.length; return { kind: "name", text: name, offset }; }
+    if (name) {
+      this.offset += name.length;
+      if (this.source.slice(this.offset, this.offset + 2) === "::") {
+        this.offset += 2; const suffix = this.next();
+        if (suffix.kind !== "name") throw new ProgramError("expected qualified identifier");
+        return { kind: "name", text: name + "::" + suffix.text, offset };
+      }
+      return { kind: "name", text: name, offset };
+    }
     const number = /^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/u.exec(rest)?.[0];
     if (number) {
       this.offset += number.length; return { kind: "number", text: number, offset };
@@ -71,6 +82,7 @@ class Lexer {
       if (marked) this.messages.add(value);
       return { kind: "string", text: value, offset };
     }
+    if (rest[0] === "@") { this.offset++; return { kind: "operator", text: "@", offset }; }
     const operator = /^(?:\+\+|--|\+=|-=|\*=|\/=|%=|\^=|==|!=|<=|>=|&&|\|\||!~|>>|[{}()[\],;\n$+*/%^=!<>~?:|-])/u.exec(rest)?.[0];
     if (!operator) throw new ProgramError(`unsupported token '${rest[0]}' at byte ${offset}`);
     this.offset += operator.length;
@@ -97,7 +109,7 @@ class Lexer {
 }
 
 export const builtinArities: Readonly<Record<string, readonly [number, number]>> = {
-  length: [0, 1], substr: [2, 3], index: [2, 2], split: [2, 4], match: [2, 3], strtonum: [1, 1],
+  isarray: [1, 1], typeof: [1, 1], patsplit: [2, 4], length: [0, 1], substr: [2, 3], index: [2, 2], split: [2, 4], match: [2, 3], strtonum: [1, 1],
   sub: [2, 3], gsub: [2, 3], sprintf: [1, Infinity], tolower: [1, 1], toupper: [1, 1],
   int: [1, 1], sqrt: [1, 1], exp: [1, 1], log: [1, 1], sin: [1, 1], cos: [1, 1], atan2: [2, 2], close: [1, 1],
   rand: [0, 0], srand: [0, 1], fflush: [0, 1], system: [1, 1],
@@ -106,7 +118,7 @@ export const builtinArities: Readonly<Record<string, readonly [number, number]>>
   lshift: [2, 2], rshift: [2, 2], compl: [1, 1],
 };
 
-const reserved = new Set(["BEGIN", "END", "BEGINFILE", "ENDFILE", "function", "if", "else", "while", "do", "for", "break", "continue", "next", "nextfile", "return", "exit", "delete", "print", "printf", "getline", "in"]);
+const reserved = new Set(["switch", "case", "default", "BEGIN", "END", "BEGINFILE", "ENDFILE", "function", "if", "else", "while", "do", "for", "break", "continue", "next", "nextfile", "return", "exit", "delete", "print", "printf", "getline", "in"]);
 const precedences: Readonly<Record<string, number>> = {
   "=": 1, "+=": 1, "-=": 1, "*=": 1, "/=": 1, "%=": 1, "^=": 1,
   "||": 3, "&&": 4, in: 5, "~": 6, "!~": 6, "==": 7, "!=": 7, "<": 7, "<=": 7, ">": 7, ">=": 7,
@@ -119,11 +131,14 @@ export class AwkParser {
   private readonly lexer: Lexer;
   private token: Token;
   private loopDepth = 0;
+  private switchDepth = 0;
   private currentFunction: string | undefined;
   private phase = "record";
+  private namespace = "awk";
+  private parameters = new Set<string>();
   private arrays = new Set<string>();
   private readonly calls: { expression: Extract<Expression, { kind: "call" }>; owner: string | undefined }[] = [];
-  constructor(source: string, private readonly arities = builtinArities) { this.lexer = new Lexer(source); this.token = this.lexer.next(); }
+  constructor(source: string, private readonly arities = builtinArities, private readonly includes: ReadonlyMap<string, string> = new Map()) { this.arities = { ...arities }; this.lexer = new Lexer(source); this.token = this.lexer.next(); }
   get messages(): ReadonlySet<string> { return this.lexer.messages; }
   private advance(): Token { const previous = this.token; this.token = this.lexer.next(); return previous; }
   private at(text: string): boolean { return this.token.text === text && (this.token.kind === "operator" || this.token.kind === "name"); }
@@ -134,19 +149,38 @@ export class AwkParser {
   private separators(): void { while (this.at("\n") || this.at(";")) this.advance(); }
   private name(): string {
     if (this.token.kind !== "name" || reserved.has(this.token.text)) throw new ProgramError(`expected an identifier at byte ${this.token.offset}`);
-    return this.advance().text;
+    const name = this.advance().text;
+    if (name.startsWith("awk::")) return name.slice(5);
+    return this.namespace === "awk" || name.includes("::") || this.parameters.has(name) || Object.hasOwn(this.arities, name) || name === name.toUpperCase() ? name : this.namespace + "::" + name;
   }
 
   parse(): AwkProgram {
     const program: AwkProgram = { begin: [], beginFile: [], endFile: [], end: [], rules: [], functions: new Map() };
+    const included = new Set<string>();
     this.separators();
     while (this.token.kind !== "end") {
-      if (this.accept("function")) {
+      if (this.accept("@")) {
+        const directive = this.advance().text;
+        if (this.token.kind !== "string") throw new ProgramError("directive requires a string literal");
+        const value = this.token.text;
+        if (directive === "include") {
+          const source = this.includes.get(value);
+          if (source === undefined) throw new AwkInclude(value);
+          if (!included.has(value)) { included.add(value); this.lexer.include(source); this.token = this.lexer.next(); }
+          else this.advance();
+        } else if (directive === "namespace") { this.namespace = value; this.advance(); }
+        else if (directive === "load") {
+          const name = value.slice(value.lastIndexOf("/") + 1);
+          if (name !== "ordchr" && name !== "ordchr.so") throw new ProgramError(`unsupported awk extension '${value}'`);
+          Object.assign(this.arities, { ord: [1, 1], chr: [1, 1] });
+          Object.assign(program, { ordchr: true }); this.advance();
+        } else throw new ProgramError(`unsupported awk directive '@${directive}'`);
+      } else if (this.accept("function")) {
         const name = this.name();
         if (program.functions.has(name) || Object.hasOwn(this.arities, name)) throw new ProgramError(`duplicate or reserved function '${name}'`);
         this.expect("(");
         const parameters: string[] = [];
-        if (!this.at(")")) do { parameters.push(this.name()); } while (this.accept(",") && (this.newlines(), true));
+        if (!this.at(")")) do { this.parameters.add(this.token.text); parameters.push(this.name()); } while (this.accept(",") && (this.newlines(), true));
         this.expect(")"); this.newlines();
         if (new Set(parameters).size !== parameters.length) throw new ProgramError("duplicate function parameter");
         if (parameters.some(parameter => Object.hasOwn(this.arities, parameter))) throw new ProgramError("reserved function parameter");
@@ -154,7 +188,7 @@ export class AwkParser {
         this.arrays = new Set(); this.currentFunction = name;
         const body = this.block();
         program.functions.set(name, { parameters, arrays: this.arrays, body });
-        this.arrays = oldArrays; this.currentFunction = undefined;
+        this.arrays = oldArrays; this.currentFunction = undefined; this.parameters.clear();
       } else if (this.at("BEGIN") || this.at("END") || this.at("BEGINFILE") || this.at("ENDFILE")) {
         this.phase = this.advance().text; this.newlines();
         program[this.phase === "BEGIN" ? "begin" : this.phase === "END" ? "end" : this.phase === "BEGINFILE" ? "beginFile" : "endFile"].push(this.block());
@@ -178,9 +212,9 @@ export class AwkParser {
       const arity = Object.hasOwn(this.arities, call.expression.name) ? this.arities[call.expression.name] : definition ? [0, definition.parameters.length] : undefined;
       if (!arity) throw new ProgramError(`unsupported function '${call.expression.name}'`);
       if (call.expression.args.length < arity[0]! || call.expression.args.length > arity[1]!) throw new ProgramError(`invalid argument count for '${call.expression.name}'`);
-      if (call.expression.name === "split" && (call.expression.args[1]?.kind !== "variable" || (call.expression.args[3] && call.expression.args[3].kind !== "variable"))) throw new ProgramError("split requires an array variable as its second argument");
-      if (call.expression.name === "match" && call.expression.args[2] && call.expression.args[2].kind !== "variable") throw new ProgramError("match requires an array variable as its third argument");
-      if ((call.expression.name === "asort" || call.expression.name === "asorti") && call.expression.args.some(arg => arg.kind !== "variable")) throw new ProgramError("asort/asorti requires array variables");
+      if ((call.expression.name === "split" || call.expression.name === "patsplit") && ((call.expression.args[1]?.kind !== "variable" && call.expression.args[1]?.kind !== "array") || (call.expression.args[3] && call.expression.args[3].kind !== "variable" && call.expression.args[3].kind !== "array"))) throw new ProgramError("split requires an array variable as its second argument");
+      if (call.expression.name === "match" && call.expression.args[2] && call.expression.args[2].kind !== "variable" && call.expression.args[2].kind !== "array") throw new ProgramError("match requires an array variable as its third argument");
+      if ((call.expression.name === "asort" || call.expression.name === "asorti") && call.expression.args.some(arg => arg.kind !== "variable" && arg.kind !== "array")) throw new ProgramError("asort/asorti requires array variables");
       if ((call.expression.name === "sub" || call.expression.name === "gsub") && call.expression.args[2] && !isLvalue(call.expression.args[2])) throw new ProgramError("sub/gsub target must be assignable");
       if (call.expression.name === "sprintf" && call.expression.args[0]?.kind === "string") validateFormat(call.expression.args[0].value);
     }
@@ -226,6 +260,22 @@ export class AwkParser {
       const no = this.accept("else") ? this.body() : undefined;
       return { kind: "if", condition, yes, ...(no ? { no } : {}) };
     }
+    if (this.accept("switch")) {
+      const value = this.condition(); this.newlines(); this.expect("{"); this.separators();
+      const cases: Extract<Statement, { kind: "switch" }>["cases"] = [];
+      this.switchDepth++;
+      while (!this.at("}")) {
+        let label: Expression | undefined;
+        if (this.accept("case")) label = this.expression();
+        else { this.expect("default"); if (cases.some(entry => !entry.value)) throw new ProgramError("duplicate default"); }
+        this.expect(":"); this.separators();
+        const body: Statement[] = [];
+        while (!this.at("case") && !this.at("default") && !this.at("}")) { body.push(this.statement()); this.separators(); }
+        cases.push({ ...(label ? { value: label } : {}), body });
+      }
+      this.expect("}"); this.switchDepth--;
+      return { kind: "switch", value, cases };
+    }
     if (this.accept("while")) {
       const condition = this.condition(); this.loopDepth++;
       const body = this.body(); this.loopDepth--;
@@ -240,10 +290,10 @@ export class AwkParser {
       this.expect("("); this.newlines();
       const initial = this.at(";") ? undefined : this.expression();
       if (initial?.kind === "binary" && initial.operator === "in" && this.accept(")")) {
-        if (initial.left.kind !== "variable" || initial.right.kind !== "variable") throw new ProgramError("for-in requires variable and array names");
+        if (initial.left.kind !== "variable" || initial.right.kind !== "variable" && initial.right.kind !== "array") throw new ProgramError("for-in requires variable and array names");
         this.arrays.add(initial.right.name); this.loopDepth++;
         const body = this.body(); this.loopDepth--;
-        return { kind: "foreach", variable: initial.left.name, array: initial.right.name, body };
+        return { kind: "foreach", variable: initial.left.name, array: initial.right, body };
       }
       this.expect(";"); this.newlines();
       const condition = this.at(";") ? undefined : this.expression();
@@ -254,7 +304,7 @@ export class AwkParser {
     }
     if (this.token.kind === "name" && ["break", "continue", "next", "nextfile", "return", "exit"].includes(this.token.text)) {
       const flow = this.advance().text as Extract<Statement, { kind: "flow" }>["flow"];
-      if ((flow === "break" || flow === "continue") && !this.loopDepth) throw new ProgramError(`${flow} outside a loop`);
+      if ((flow === "break" ? !this.loopDepth && !this.switchDepth : flow === "continue" && !this.loopDepth)) throw new ProgramError(`${flow} outside a loop`);
       if (flow === "return" && !this.currentFunction) throw new ProgramError("return outside a function");
       if ((flow === "next" || flow === "nextfile") && this.phase !== "record" && !(flow === "nextfile" && this.phase === "BEGINFILE")) throw new ProgramError(`${flow} is not allowed in ${this.phase}`);
       const argument = (flow === "return" || flow === "exit") && ![";", "\n", "}"].some(token => this.at(token)) && !this.ended() ? this.expression() : undefined;
@@ -286,6 +336,12 @@ export class AwkParser {
     let left = this.prefix();
     while (true) {
       const token = this.token.kind === "operator" || this.token.kind === "name" ? this.token.text : "";
+      if (token === "[" && (left.kind === "array" || left.kind === "variable")) {
+        this.advance(); const indexes: Expression[] = [];
+        do { this.newlines(); indexes.push(this.expression()); } while (this.accept(","));
+        this.newlines(); this.expect("]");
+        left = { kind: "array", name: left.name, indexes, parent: left }; continue;
+      }
       if ((token === "++" || token === "--") && minimum <= 15 && isLvalue(left)) {
         this.advance(); if (!isLvalue(left)) throw new ProgramError("increment requires an assignable expression");
         left = { kind: "unary", operator: token, operand: left, postfix: true }; continue;
@@ -309,12 +365,12 @@ export class AwkParser {
         const right = this.expression(precedence === 1 || token === "^" ? precedence : precedence + 1, print);
         if (precedence === 1 && !isLvalue(left)) throw new ProgramError("assignment requires an assignable expression");
         if (token === "in") {
-          if (right.kind !== "variable") throw new ProgramError("right operand of 'in' must be an array name");
+          if (right.kind !== "variable" && right.kind !== "array") throw new ProgramError("right operand of 'in' must be an array name");
           this.arrays.add(right.name);
         }
         left = { kind: "binary", operator: token, left, right }; continue;
       }
-      const concatenates = this.token.kind === "number" || this.token.kind === "string" || this.token.kind === "name" && !reserved.has(token) && token !== "in" || token === "$" || token === "(" || token === "!" || token === "++" || token === "--";
+      const concatenates = token === "@" || this.token.kind === "number" || this.token.kind === "string" || this.token.kind === "name" && !reserved.has(token) && token !== "in" || token === "$" || token === "(" || token === "!" || token === "++" || token === "--";
       if (concatenates && minimum <= 8) {
         left = { kind: "binary", operator: "concat", left, right: this.expression(9, print) }; continue;
       }
@@ -325,6 +381,13 @@ export class AwkParser {
 
   private prefix(): Expression {
     const token = this.token;
+    if (this.accept("@")) {
+      const name = this.name(); this.expect("("); this.newlines();
+      const args: Expression[] = [];
+      if (!this.at(")")) do { this.newlines(); args.push(this.expression()); } while (this.accept(","));
+      this.newlines(); this.expect(")");
+      return { kind: "call", name, args, indirect: true };
+    }
     if (this.accept("getline")) {
       let target: Expression | undefined;
       if (this.token.kind === "name" && !reserved.has(this.token.text) || this.at("$")) {
@@ -354,15 +417,15 @@ export class AwkParser {
     if (token.kind === "name") {
       const name = this.name();
       // Built-ins allow whitespace before arguments; user function calls require adjacency.
-      if ((Object.hasOwn(this.arities, name) || this.token.offset === token.offset + name.length) && this.accept("(")) {
+      if ((Object.hasOwn(this.arities, name) || this.token.offset === token.offset + token.text.length) && this.accept("(")) {
         this.newlines();
         const args: Expression[] = [];
         if (!this.at(")")) do { this.newlines(); args.push(this.expression()); } while (this.accept(","));
         this.newlines(); this.expect(")");
         const expression: Extract<Expression, { kind: "call" }> = { kind: "call", name, args };
         this.calls.push({ expression, owner: this.currentFunction });
-        if (name === "split" && args[1]?.kind === "variable") this.arrays.add(args[1].name);
-        if (name === "split" && args[3]?.kind === "variable") this.arrays.add(args[3].name);
+        if ((name === "split" || name === "patsplit") && args[1]?.kind === "variable") this.arrays.add(args[1].name);
+        if ((name === "split" || name === "patsplit") && args[3]?.kind === "variable") this.arrays.add(args[3].name);
         if (name === "match" && args[2]?.kind === "variable") this.arrays.add(args[2].name);
         if (name === "asort" || name === "asorti") for (const arg of args) if (arg.kind === "variable") this.arrays.add(arg.name);
         return expression;

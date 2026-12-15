@@ -5,7 +5,7 @@ import { prettyAwk } from "./awk-pretty.js";
 import { quoteAwk } from "./awk-quote.js";
 import { AwkRetention } from "./awk-retention.js";
 import { AwkRuntime } from "./awk-runtime.js";
-import { AwkParser,builtinArities,decodeString } from "./awk-syntax.js";
+import { AwkInclude,AwkParser,builtinArities,decodeString } from "./awk-syntax.js";
 import type { CommandDefinition } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { Budget,ProgramError,byteString,bytes,command,readProgram,virtualPath,write,type TextProgramOptions } from "safe-bash-io-engine/commands/text-programs/shared";
@@ -37,6 +37,7 @@ function tryExecuteAwkFastSync(
     separator = rawSep.indexOf("\\") >= 0 ? decodeString(rawSep) : rawSep;
   }
   const source = byteString(context.args[1]!);
+  if (source.includes("@")) return undefined;
   const program = new AwkParser(source, builtinArities).parse();
   const budget = new Budget(context, options);
   const retention = new AwkRetention(Infinity, context.signal);
@@ -128,6 +129,7 @@ function executeAwkSlow(
         programs.push(byteString(programArg));
       }
       const source = programs.length === 1 ? programs[0]! : programs.join("\n");
+      if (!source.includes("@")) {
       const arities = ordchr ? ordchrArities : builtinArities;
       const program = new AwkParser(source, arities).parse();
       const hasInspection = inspection.trace !== undefined || inspection.dump !== undefined || inspection.profile !== undefined;
@@ -136,6 +138,7 @@ function executeAwkSlow(
       const maxRetained = options.maxRetainedBytes ?? Infinity;
       const retention = new AwkRetention(maxRetained, context.signal);
       return new AwkRuntime(program, context, budget, retention, remainingArgs, assignments, undefined, operandAssignments, ordchr, observer).runSyncOrAsync();
+      }
     }
     return (async () => {
     programs.length = 0;
@@ -201,8 +204,23 @@ function executeAwkSlow(
     }
     const source = programs.length === 1 ? programs[0]! : programs.join("\n");
     const arities = ordchr ? ordchrArities : builtinArities;
-    const parser = new AwkParser(source, arities);
-    const program = parser.parse();
+    const includes = new Map<string, string>();
+    let parser = new AwkParser(source, arities, includes);
+    let program;
+    let sourceBytes = source.length;
+    while (true) {
+      budget.check(source); budget.step(sourceBytes);
+      try { program = parser.parse(); break; }
+      catch (error) {
+        if (!(error instanceof AwkInclude)) throw error;
+        const included = await readProgram(context, error.path);
+        sourceBytes += included.length;
+        if (sourceBytes > budget.maxBufferBytes) throw new ProgramError("text buffer limit exceeded");
+        includes.set(error.path, included);
+        parser = new AwkParser(source, arities, includes);
+      }
+    }
+    ordchr ||= program.ordchr === true;
     if (debug !== undefined) {
       if (!hasProgramFile) throw new ProgramError("debugging requires a program supplied with -f");
       const commands = await readProgram(context, debug);

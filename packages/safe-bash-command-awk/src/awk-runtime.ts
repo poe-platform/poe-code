@@ -286,16 +286,50 @@ export class AwkRuntime {
   private releaseStore(store: Map<string, Value>): void {
     for (const value of store.values()) {
       if (value instanceof AwkArray) {
-        const allocation = this.arrays.get(value)!;
-        if (--allocation.references === 0) {
-          this.retention.release(allocation.bytes);
-          this.entries -= value.entries.size;
-          this.arrays.delete(value);
-        }
+        this.releaseArray(value);
       } else this.retention.release(textSize(value));
     }
     store.clear();
     if (store === this.variables) this.setFieldWidths(undefined);
+  }
+  private releaseArray(array: AwkArray): void {
+    const allocation = this.arrays.get(array)!;
+    if (--allocation.references !== 0) return;
+    this.clearArray(array);
+    this.arrays.delete(array);
+  }
+  private containsArray(array: AwkArray, target: AwkArray): boolean {
+    const pending = [array];
+    const seen = new Set<AwkArray>();
+    while (pending.length) {
+      this.budget.step();
+      const current = pending.pop()!;
+      if (current === target) return true;
+      if (seen.has(current)) continue;
+      seen.add(current);
+      for (const value of current.entries.values()) if (value instanceof AwkArray) pending.push(value);
+    }
+    return false;
+  }
+  private clearArray(array: AwkArray): void {
+    for (const value of array.entries.values()) if (value instanceof AwkArray) this.releaseArray(value);
+    const allocation = this.arrays.get(array)!;
+    this.retention.release(allocation.bytes); allocation.bytes = 0;
+    this.entries -= array.entries.size; array.entries.clear();
+  }
+  private async arrayExpression(expression: Expression): Promise<AwkArray> {
+    if (expression.kind === "variable") return this.array(expression.name);
+    if (expression.kind !== "array") throw new ProgramError("expected an array expression");
+    const parent = expression.parent ? await this.arrayExpression(expression.parent) : this.array(expression.name);
+    const key = await this.key(expression.indexes);
+    const value = parent.entries.get(key);
+    if (value instanceof AwkArray) return value;
+    if (value && value.kind !== "unset") throw new ProgramError("scalar used as an array");
+    this.arraySet(parent, key, unset);
+    const array = new AwkArray();
+    this.arrays.set(array, { bytes: 0, references: 1 });
+    parent.entries.set(key, array);
+    return array;
   }
   private set(name: string, value: Scalar): void {
     if (this.get(name) instanceof AwkArray) throw new ProgramError(`cannot assign a scalar to array '${name}'`);
@@ -337,6 +371,7 @@ export class AwkRuntime {
     this.budget.check(key);
     if (value.kind === "string" || value.kind === "numeric") this.budget.check(value.text);
     const existingValue = array.entries.get(key);
+    if (existingValue instanceof AwkArray) throw new ProgramError("cannot assign a scalar to an array");
     if (existingValue !== undefined && existingValue.kind === "number" && value.kind === "number") {
       if (this.budget.context.signal.aborted) this.budget.context.signal.throwIfAborted();
       array.entries.set(key, ownScalar(value));
@@ -787,7 +822,7 @@ export class AwkRuntime {
       };
     }
     if (expression.kind === "array") {
-      const array = this.array(expression.name);
+      const array = expression.parent ? await this.arrayExpression(expression.parent) : this.array(expression.name);
       const key = await this.key(expression.indexes);
       return { get: () => { if (!array.entries.has(key)) this.arraySet(array, key, unset); return array.entries.get(key)!; }, set: value => this.arraySet(array, key, value) };
     }
@@ -821,6 +856,7 @@ export class AwkRuntime {
         return this.evaluateFieldAsync(idxVal);
       }
       case "array": {
+        if (expression.parent) return this.reference(expression).then(ref => ref.get());
         const array = this.array(expression.name);
         const k = this.key(expression.indexes);
         if (!(k instanceof Promise)) {
@@ -851,7 +887,7 @@ export class AwkRuntime {
             const updated = this.setNumber(name, next);
             return expression.postfix ? numeric(previous) : updated;
           }
-          if (expression.operand.kind === "array") {
+          if (expression.operand.kind === "array" && !expression.operand.parent) {
             const array = this.array(expression.operand.name);
             const k = this.key(expression.operand.indexes);
             if (!(k instanceof Promise)) {
@@ -902,7 +938,7 @@ export class AwkRuntime {
               return rightVal;
             }
             return this.evaluateAssignVarAsync(operator, name, previous, rightVal);
-          } else if (expression.left.kind === "array") {
+          } else if (expression.left.kind === "array" && !expression.left.parent) {
             const array = this.array(expression.left.name);
             const k = this.key(expression.left.indexes);
             if (!(k instanceof Promise)) {
@@ -949,7 +985,12 @@ export class AwkRuntime {
         if (right instanceof Promise) return this.evaluateBinaryWithRightPromise(operator, left, right);
         return this.evaluateBinarySyncOperands(operator, left, right);
       }
-      case "call": return this.call(expression.name, expression.args);
+      case "call": {
+        if (!expression.indirect) return this.call(expression.name, expression.args);
+        const name = this.asText(this.getScalar(expression.name));
+        if (!this.program.functions.has(name)) throw new ProgramError(`invalid indirect function '${name}'`);
+        return this.call(name, expression.args);
+      }
     }
   }
 
@@ -979,7 +1020,7 @@ export class AwkRuntime {
     return this.getField(index);
   }
 
-  private async evaluateArrayAsync(array: AwkArray, keyPromise: Promise<string>): Promise<Scalar> {
+  private async evaluateArrayAsync(array: AwkArray, keyPromise: Promise<string>): Promise<Value> {
     const resolvedKey = await keyPromise;
     let existing = array.entries.get(resolvedKey);
     if (existing === undefined && !array.entries.has(resolvedKey)) {
@@ -1093,7 +1134,7 @@ export class AwkRuntime {
           await reference.set(value); return value;
         }
         if (operator === "in") {
-          const array = this.array((expression.right as Extract<Expression, { kind: "variable" }>).name);
+          const array = await this.arrayExpression(expression.right);
           const key = expression.left.kind === "tuple" ? await this.key(expression.left.items) : this.asText(await this.scalarExpression(expression.left));
           return numeric(array.entries.has(key) ? 1 : 0);
         }
@@ -1183,6 +1224,7 @@ export class AwkRuntime {
   private async call(name: string, args: readonly Expression[]): Promise<Value> {
     const definition = this.program.functions.get(name);
     if (definition) {
+      if (args.length > definition.parameters.length) throw new ProgramError(`invalid argument count for '${name}'`);
       if (this.frames.length >= (this.budget.options.maxRecursionDepth ?? Infinity)) throw new ProgramError("function recursion limit exceeded");
       const frame = new Map<string, Value>();
       try {
@@ -1190,8 +1232,8 @@ export class AwkRuntime {
           const parameter = definition.parameters[index]!;
           const argument = args[index];
           if (definition.arrays.has(parameter)) {
-            if (argument !== undefined && argument.kind !== "variable") throw new ProgramError("array parameter requires an array variable");
-            this.bindArray(frame, parameter, argument ? this.array(argument.name) : new AwkArray());
+            if (argument !== undefined && argument.kind !== "variable" && argument.kind !== "array") throw new ProgramError("array parameter requires an array variable");
+            this.bindArray(frame, parameter, argument ? await this.arrayExpression(argument) : new AwkArray());
           } else {
             const value = argument ? await this.evaluate(argument) : unset;
             if (value instanceof AwkArray) this.bindArray(frame, parameter, value);
@@ -1203,6 +1245,11 @@ export class AwkRuntime {
       try { await this.execute(definition.body); return unset; }
       catch (error) { if (error instanceof Flow && error.kind === "return") return error.value; throw error; }
       finally { this.frames.pop(); this.releaseStore(frame); }
+    }
+    if (name === "isarray" || name === "typeof") {
+      const value = await this.evaluate(args[0]!);
+      if (name === "isarray") return numeric(value instanceof AwkArray ? 1 : 0);
+      return string(value instanceof AwkArray ? "array" : value.kind === "unset" ? "untyped" : value.kind === "numeric" ? "strnum" : value.kind);
     }
     if (name === "length") {
       const value = args[0] ? await this.evaluate(args[0]) : string(this.record);
@@ -1227,29 +1274,36 @@ export class AwkRuntime {
       return string((await substitute(target, pattern, replacement, this.budget, global, occurrence, "sed")).text);
     }
     if (name === "asort" || name === "asorti") {
-      const source = this.array((args[0] as Extract<Expression, { kind: "variable" }>).name);
-      const target = args[1] ? this.array((args[1] as Extract<Expression, { kind: "variable" }>).name) : source;
-      if (this.entries - target.entries.size + source.entries.size > (this.budget.options.maxArrayEntries ?? Infinity)) throw new ProgramError("array entry limit exceeded");
-      const values: Scalar[] = [];
-      let size = 0;
+      const source = await this.arrayExpression(args[0]!);
+      const target = args[1] ? await this.arrayExpression(args[1]!) : source;
+      if (source !== target && (this.containsArray(source, target) || this.containsArray(target, source))) throw new ProgramError("sort arrays must not contain each other");
+      const values: Value[] = [];
       for (const [key, value] of source.entries) {
         this.budget.step();
-        const item = name === "asorti" ? string(key) : scalar(value);
-        size += String(values.length + 1).length + textSize(item);
-        values.push(item);
+        values.push(name === "asorti" ? string(key) : value);
       }
-      const allocation = this.arrays.get(target)!;
-      const sorted = this.retention.replace(allocation.bytes, size, () => values.sort((left, right) => {
+      values.sort((left, right) => {
         this.budget.step();
+        if (left instanceof AwkArray) return right instanceof AwkArray ? 0 : 1;
+        if (right instanceof AwkArray) return -1;
         if (left.kind === "string" && right.kind !== "string") return 1;
         if (right.kind === "string" && left.kind !== "string") return -1;
         return compare(left, right, this.varText("CONVFMT"), this.budget, this.ignoreCase);
-      }).map(ownScalar));
-      this.entries += sorted.length - target.entries.size;
-      target.entries.clear();
-      for (let index = 0; index < sorted.length; index++) target.entries.set(String(index + 1), sorted[index]!);
-      allocation.bytes = size;
-      return numeric(sorted.length);
+      });
+      // Keep subarrays alive when the source and destination are the same.
+      for (const value of values) if (value instanceof AwkArray) this.arrays.get(value)!.references++;
+      try {
+        this.clearArray(target);
+        for (let index = 0; index < values.length; index++) {
+          const value = values[index]!, key = String(index + 1);
+          this.arraySet(target, key, value instanceof AwkArray ? unset : value);
+          if (value instanceof AwkArray) {
+            this.arrays.get(value)!.references++;
+            target.entries.set(key, value);
+          }
+        }
+      } finally { for (const value of values) if (value instanceof AwkArray) this.releaseArray(value); }
+      return numeric(values.length);
     }
     if (name === "sub" || name === "gsub") {
       const pattern = await this.regex(args[0]!);
@@ -1259,32 +1313,41 @@ export class AwkRuntime {
       if (result.count) await target.set(string(result.text));
       return numeric(result.count);
     }
+    if (name === "patsplit") {
+      const value = this.asText(await this.scalarExpression(args[0]!));
+      const target = await this.arrayExpression(args[1]!);
+      const pattern = args[2] ? await this.regex(args[2]) : this.pattern(this.varText("FPAT"));
+      const seps = args[3] ? await this.arrayExpression(args[3]) : undefined;
+      if (seps && (this.containsArray(target, seps) || this.containsArray(seps, target))) throw new ProgramError("patsplit arrays must be distinct");
+      this.clearArray(target); if (seps) this.clearArray(seps);
+      let count = 0, end = 0, offset = 0, previousEnd = -1;
+      while (value.length > 0 && offset <= value.length) {
+        this.budget.step();
+        const match = await pattern.find(value, this.budget, offset);
+        if (!match) break;
+        const empty = match.end === match.start;
+        if (empty && match.start === previousEnd) { offset = match.end + 1; continue; }
+        if (seps) this.arraySet(seps, String(count), inputValue(value.slice(end, match.start)));
+        this.arraySet(target, String(++count), inputValue(value.slice(match.start, match.end)));
+        end = previousEnd = match.end;
+        offset = match.end + (empty ? 1 : 0);
+      }
+      if (seps) this.arraySet(seps, String(count), inputValue(value.slice(end)));
+      return numeric(count);
+    }
     if (name === "split") {
       const value = this.asText(await this.scalarExpression(args[0]!));
-      const target = this.array((args[1] as Extract<Expression, { kind: "variable" }>).name);
+      const target = await this.arrayExpression(args[1]!);
       const separator = args[2]?.kind === "regex" ? this.pattern(args[2]) : args[2] ? this.asText(await this.scalarExpression(args[2])) : this.varText("FS");
       const seps: Scalar[] | undefined = args[3] ? [] : undefined;
       const parts = await this.split(value, separator, false, seps);
-      if (this.entries - target.entries.size + parts.length > (this.budget.options.maxArrayEntries ?? Infinity)) throw new ProgramError("array entry limit exceeded");
-      let size = 0;
-      for (let index = 0; index < parts.length; index++) {
-        const part = parts[index]!;
-        if (part.kind === "string" || part.kind === "numeric") this.budget.check(part.text);
-        const key = String(index + 1); this.budget.check(key);
-        size += key.length + textSize(part);
-      }
-      const allocation = this.arrays.get(target)!;
-      const entries = this.retention.replace(allocation.bytes, size, () => parts.map((part, index) => [String(index + 1), ownScalar(part)] as const));
-      this.entries += entries.length - target.entries.size;
-      target.entries.clear();
-      for (const [key, part] of entries) target.entries.set(key, part);
-      allocation.bytes = size;
-      if (args[3] && seps) {
-        const sepsTarget = this.array((args[3] as Extract<Expression, { kind: "variable" }>).name);
-        sepsTarget.entries.clear();
-        for (let i = 0; i < seps.length; i++) {
-          sepsTarget.entries.set(String(i + 1), ownScalar(seps[i]!));
-        }
+      const sepsTarget = args[3] ? await this.arrayExpression(args[3]) : undefined;
+      if (sepsTarget && (this.containsArray(target, sepsTarget) || this.containsArray(sepsTarget, target))) throw new ProgramError("split arrays must be distinct");
+      this.clearArray(target);
+      for (let index = 0; index < parts.length; index++) this.arraySet(target, String(index + 1), parts[index]!);
+      if (sepsTarget && seps) {
+        this.clearArray(sepsTarget);
+        for (let index = 0; index < seps.length; index++) this.arraySet(sepsTarget, String(index + 1), seps[index]!);
       }
       return numeric(parts.length);
     }
@@ -1292,12 +1355,12 @@ export class AwkRuntime {
       const value = this.asText(await this.scalarExpression(args[0]!));
       const matched = await (await this.regex(args[1]!)).find(value, this.budget);
       if (args[2]) {
-        const target = this.array((args[2] as Extract<Expression, { kind: "variable" }>).name);
-        target.entries.clear();
+        const target = await this.arrayExpression(args[2]!);
+        this.clearArray(target);
         if (matched) {
           for (let g = 0; g < matched.groups.length; g++) {
             const grp = matched.groups[g];
-            if (grp !== undefined) target.entries.set(String(g), ownScalar(string(grp)));
+            if (grp !== undefined) this.arraySet(target, String(g), string(grp));
           }
         }
       }
@@ -1800,23 +1863,39 @@ export class AwkRuntime {
         throw new Flow(statement.flow, statement.value ? await this.scalarExpression(statement.value) : unset);
       }
       case "delete": {
-        const array = this.array(statement.target.name);
-        const allocation = this.arrays.get(array)!;
-        if (statement.target.kind === "variable") {
-          this.retention.release(allocation.bytes); allocation.bytes = 0;
-          this.entries -= array.entries.size; array.entries.clear();
-        } else {
-          const key = await this.key(statement.target.indexes);
+        const target = statement.target;
+        const array = target.kind === "array" && target.parent ? await this.arrayExpression(target.parent) : this.array(target.name);
+        if (target.kind === "variable") this.clearArray(array);
+        else {
+          const key = await this.key(target.indexes);
           const value = array.entries.get(key);
           if (array.entries.delete(key)) {
+            if (value instanceof AwkArray) this.releaseArray(value);
             const size = key.length + textSize(value);
-            this.retention.release(size); allocation.bytes -= size; this.entries--;
+            this.retention.release(size); this.arrays.get(array)!.bytes -= size; this.entries--;
           }
         }
         return;
       }
+      case "switch": {
+        const value = await this.scalarExpression(statement.value);
+        let selected = -1, fallback = -1;
+        for (let index = 0; index < statement.cases.length; index++) {
+          const label = statement.cases[index]!.value;
+          if (!label) { fallback = index; continue; }
+          const matches = label.kind === "regex"
+            ? (await this.pattern(label).find(this.asText(value), this.budget)) !== undefined
+            : compare(value, await this.scalarExpression(label), this.varText("CONVFMT"), this.budget, this.ignoreCase) === 0;
+          if (matches) { selected = index; break; }
+        }
+        if (selected < 0) selected = fallback;
+        if (selected < 0) return;
+        try { for (; selected < statement.cases.length; selected++) for (const child of statement.cases[selected]!.body) await this.execute(child); }
+        catch (error) { if (!(error instanceof Flow && error.kind === "break")) throw error; }
+        return;
+      }
       case "foreach": {
-        const array = this.array(statement.array);
+        const array = await this.arrayExpression(statement.array);
         for (const key of [...array.entries.keys()]) {
           this.budget.step(); if (!array.entries.has(key)) continue;
           this.set(statement.variable, string(key));
@@ -2295,7 +2374,7 @@ export class AwkRuntime {
           const pending = this.budget.checkpointSync();
           if (pending) await pending;
           const index = this.argument++;
-          const next = this.asText(this.array("ARGV").entries.get(String(index)) ?? unset);
+          const next = this.asText(scalar(this.array("ARGV").entries.get(String(index)) ?? unset));
           if (!next) continue;
           if (this.operandAssignments && isOperandAssignment(next)) { if (!next.startsWith("FNR=")) this.assignment(next); continue; }
           file = next;
@@ -2340,7 +2419,7 @@ export class AwkRuntime {
       { const cp = this.budget.checkpointSync(); if (cp) { cp.catch(() => {}); return false; } }
       const argIdx = this.argument++;
       const argKey = argIdx < SMALL_ARG_KEYS.length ? SMALL_ARG_KEYS[argIdx]! : String(argIdx);
-      const next = this.asText(this.array("ARGV").entries.get(argKey) ?? unset);
+      const next = this.asText(scalar(this.array("ARGV").entries.get(argKey) ?? unset));
       if (!next) continue;
       if (this.operandAssignments && isOperandAssignment(next)) {
         // FNR operand assignments do not change the input counter in GNU awk.

@@ -1,11 +1,11 @@
-import { docxEmbeddedFont, docxFitWidth, docxPdfFont } from "./docx-pdf-font.js";
+import { docxEmbeddedFont, docxFitWidth, docxPdfFont, docxTypographicSpaces } from "./docx-pdf-font.js";
 import { docxCharacterSpacing, docxFitSpacing, docxPortionTracking, docxRunWidth } from "./docx-run-size.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 
 /** Paint offsets from Writer's layout positions; the portion's layout cursor stays independent. */
 export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, family: DocxFontFamily | undefined, twips: number): (character: string) => number {
   const spacing = docxFitSpacing(twips, size), paintedSpacing = docxCharacterSpacing(twips, size);
-  let layout = 0, previousLayout = 0, previousWidth = 0, previous = "", offset = 0;
+  let layout = 0, previousLayout = 0, previousWidth = 0, previousPaintWidth = 0, previous = "", offset = 0;
   return character => {
     if (previous) {
       // Writer's MSO reference device has 6 subunits per twip (8640 DPI).
@@ -14,15 +14,21 @@ export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, 
       // PDFWriter converts nativeWidth - advance + 0.5 to a signed integer.
       // In particular, negative adjustments truncate toward zero, not -infinity.
       const adjustment = Math.trunc((previousWidth - advance) * 1000 / size + 0.5);
-      offset -= adjustment * size / 1000 + docxPortionTracking(previous, character, paintedSpacing);
+      offset += previousWidth - previousPaintWidth - adjustment * size / 1000 - docxPortionTracking(previous, character, paintedSpacing);
     }
     const selected = docxPdfFont(character, bold, italic, family);
     previousLayout = layout;
-    if (selected === "standard") {
+    previousPaintWidth = previousWidth = docxRunWidth(character, size, bold, italic, family, false, 0, true);
+    const syntheticSpace = family === "Courier" && (character === "\u2002" || character === "\u2003" || character === "\u2009");
+    if (selected === "standard" || syntheticSpace) {
       const font = docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family);
-      layout += font.getAdvanceWidthUnits(font.getGlyphId(character.codePointAt(0)!)) * size / font.unitsPerEm;
+      // Synthesized spaces keep the native blank glyph's PDF width, while
+      // shaping rounds their requested advance to whole font units.
+      layout += (syntheticSpace
+        ? Math.round(docxTypographicSpaces.get(character)! * font.unitsPerEm)
+        : font.getAdvanceWidthUnits(font.getGlyphId(character.codePointAt(0)!))) * size / font.unitsPerEm;
+      if (syntheticSpace) previousWidth = Math.round(font.getAdvanceWidth1000(32)) * size / 1000;
     } else layout += docxFitWidth(character, size, bold, italic, family);
-    previousWidth = docxRunWidth(character, size, bold, italic, family, false, 0, true);
     previous = character;
     return offset;
   };

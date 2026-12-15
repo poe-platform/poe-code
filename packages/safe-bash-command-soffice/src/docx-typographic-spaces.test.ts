@@ -9,14 +9,34 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import reference from "./fixtures/docx-typographic-spaces.json" with {type: "json"};
+import courierSpaces from "./fixtures/docx-courier-synthetic-spaces.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM; no live reference runtime.
 const source = await readFile(new URL("./fixtures/docx-soft-hyphen/body.docx", import.meta.url));
-function fixture(sample: typeof reference[number]) {
+function fixture(sample: {xml: string}) {
   const entries = readZipArchiveEntries(source);
   entries.set("word/document.xml", new TextEncoder().encode(sample.xml));
   return createStoredZipArchive(Object.fromEntries(entries));
 }
+
+for (const route of ["sync", "async", "file", "command"] as const)
+for (const sample of courierSpaces)
+if (route === "sync" || sample.id === "courier-space-runs-25")
+it(`matches Courier synthetic blank glyph positioning: ${sample.id} (${route})`, async () => {
+  const glyphs = await convert(fixture(sample), route);
+  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), sample.text.endsWith(" ") ? sample.text.slice(0, -1) : sample.text);
+  const visible = glyphs.filter(glyph => glyph.unicode === "A" || glyph.unicode === "Z");
+  assert.equal(visible.length, sample.glyphs.length);
+  for (const [index, glyph] of visible.entries()) {
+    const [character, font, size, origin] = sample.glyphs[index]!;
+    assert.equal(glyph.unicode, character);
+    assert.equal(glyph.fontName.split("+").at(-1), font);
+    assert.equal(glyph.fontSize, size);
+    const [x, y] = origin as number[];
+    assert.ok(Math.abs(glyph.matrix[4] - x!) < 0.0001, `${sample.id} ${character}: ${glyph.matrix[4]}, expected ${x}`);
+    assert.ok(Math.abs(792 - glyph.baselineY - y!) < 0.0001);
+  }
+});
 
 async function convert(input: Uint8Array, route: "command" | "sync" | "file" | "async") {
   const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
@@ -69,10 +89,10 @@ it(`preserves typographic space advances and breaks: ${sample.id} (${route})`, a
     assert.ok(Math.abs(glyph.matrix[4] - origin[0]!) < 0.1, `glyph ${index}: ${glyph.matrix[4]}, expected ${origin[0]}`);
   }
 });
-for (const mode of ["em-space", "narrow-nbsp"])
+for (const [family, mode] of [["Arial", "em-space"], ["Arial", "narrow-nbsp"], ["Courier New", "em-space"]])
 for (const failure of ["none", "input limit", "limit", "cancel", "storage"] as const)
-it(`preserves ${mode} source and output on ${failure}`, async t => {
-  const sample = reference.find(sample => sample.family === "Arial" && sample.mode === mode && sample.layout === "wide")!;
+it(`preserves ${family} ${mode} source and output on ${failure}`, async t => {
+  const sample = reference.find(sample => sample.family === family && sample.mode === mode && sample.layout === "wide")!;
   const input = fixture(sample), backing = createMemoryFuseFileSystem();
   const scratch = new Set<unknown>();
   const fs = {...backing,
@@ -90,7 +110,7 @@ it(`preserves ${mode} source and output on ${failure}`, async t => {
   let injected = false;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     largestWrite = Math.max(largestWrite, bytes.length);
-    if (new TextDecoder().decode(bytes).includes("LiberationSans")) {
+    if (new TextDecoder().decode(bytes).includes(family === "Courier New" ? "LiberationMono" : "LiberationSans")) {
       injected = true;
       if (failure === "cancel") controller.abort();
       if (failure === "storage") throw new Error("font storage failed");
@@ -132,7 +152,8 @@ it(`preserves consecutive, leading and trailing spaces across runs and UTF-8 chu
   assert.equal(new Set(glyphs.map(glyph => glyph.baselineY)).size, 1);
   const advances = [6, 7.2, 3.6, 3.6, 7.2, 6, 12, 2.4, 7.2];
   for (let index = 0; index < advances.length; index++) {
-    assert.ok(Math.abs(glyphs[index + 1]!.matrix[4] - glyphs[index]!.matrix[4] - advances[index]!) < 0.01);
+    // Nominal widths remain independent of the cumulative paint adjustments.
+    assert.ok(Math.abs(glyphs[index]!.advanceWidth - advances[index]!) < 0.001);
   }
 });
 

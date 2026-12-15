@@ -14,6 +14,7 @@ const reference: {cases: {input: string; distance?: number; pages: {wasmBody: Gl
 reference.cases.push(...JSON.parse(readFileSync(new URL("default-start.json", fixtures), "utf8")).cases);
 reference.cases.push(...JSON.parse(readFileSync(new URL("suppression.json", fixtures), "utf8")).cases);
 reference.cases.push(...JSON.parse(readFileSync(new URL("section-restart.json", fixtures), "utf8")).cases);
+reference.cases.push(...JSON.parse(readFileSync(new URL("paint-origin.json", fixtures), "utf8")).cases);
 // Recorded WASM glyphs are identical with an explicit newPage restart or none.
 for (const interval of [1, 2]) reference.cases.push({
   ...reference.cases.find(fixture => fixture.input === `line-number-boundary-c${interval}-plain.docx`)!,
@@ -68,10 +69,10 @@ it(`preserves body geometry and matches recorded WASM line numbers (${route}, ${
   for (const [index, expected] of fixture.pages.entries()) {
     const page = pdf.getPage(index), glyphs = page.evaluateDisplayList().glyphs.filter(glyph => glyph.unicode.trim());
     const numbers = glyphs.filter(glyph => glyph.matrix[4] < 89), body = glyphs.filter(glyph => glyph.matrix[4] >= 89);
-    checkGlyphs(numbers, expected.numbers, page.height, 0.11);
+    checkGlyphs(numbers, expected.numbers, page.height, 0.001);
     assert.deepEqual(body.map(geometry), plain.getPage(index).evaluateDisplayList().glyphs.filter(glyph => glyph.unicode.trim()).map(geometry), "numbering preserves exact body geometry");
     checkGlyphs(body, expected.wasmBody, page.height, 0.11);
-    for (const number of numbers.filter((glyph, index) => numbers[index + 1]?.baselineY !== glyph.baselineY)) assert.ok(Math.abs(90 - number.matrix[4] - number.advanceWidth - (fixture.distance ?? 9)) < 0.05);
+    for (const number of numbers.filter((glyph, index) => numbers[index + 1]?.baselineY !== glyph.baselineY)) assert.ok(Math.abs(90.1 - number.matrix[4] - number.advanceWidth - (fixture.distance ?? 9)) < 0.05);
   }
 });
 
@@ -82,6 +83,26 @@ function repeatedLines(count: number, interval = 1, restart = "newPage") {
   entries["word/document.xml"] = new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${`<w:p>${properties}${run}</w:p>`.repeat(count)}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/><w:lnNumType w:countBy="${interval}" w:start="0" w:restart="${restart}" w:distance="180"/></w:sectPr></w:body></w:document>`);
   return createStoredZipArchive(entries);
 }
+for (const route of ["command", "sync"] as const) it(`keeps the existing RTL label origin (${route})`, async () => {
+  const document = (interval: number) => {
+    const entries = Object.fromEntries(readZipArchiveEntries(repeatedLines(12, interval)));
+    entries["word/document.xml"] = new TextEncoder().encode(new TextDecoder().decode(entries["word/document.xml"]).replaceAll("<w:pPr>", "<w:pPr><w:bidi/>"));
+    return createStoredZipArchive(entries);
+  };
+  const pdf = await convert(document(1), route), plain = await convert(document(0), route);
+  assert.equal(pdf.pageCount, 1);
+  assert.equal(plain.pageCount, 1);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  const numbers = glyphs.filter(glyph => glyph.matrix[4] < 89), body = glyphs.filter(glyph => glyph.matrix[4] >= 89);
+  assert.deepEqual(body.map(geometry), plain.getPage(0).evaluateDisplayList().glyphs.map(geometry));
+  const baselines = [...new Set(numbers.map(glyph => glyph.baselineY))];
+  assert.equal(baselines.length, 12);
+  for (const [index, baseline] of baselines.entries()) {
+    const label = numbers.filter(glyph => glyph.baselineY === baseline);
+    assert.equal(label.map(glyph => glyph.unicode).join(""), String(index + 1));
+    assert.equal(label[0]!.matrix[4], index < 9 ? 74.35 : 67.65);
+  }
+});
 for (const route of ["command", "sync"] as const) for (const [count, interval, restart] of [[12, 1, "newPage"], [40, 1, "newPage"], [12, 2, "newPage"], [40, 5, "newPage"], [12, 0, "newPage"], [40, 1, "continuous"], [80, 5, "continuous"], [40, 2, "newSection"]] as const)
 it(`right-aligns labels across natural overflow (${route}, ${count} lines, interval ${interval}, ${restart})`, async () => {
   const pdf = await convert(repeatedLines(count, interval, restart), route), plain = await convert(repeatedLines(count, 0), route);
@@ -99,7 +120,7 @@ it(`right-aligns labels across natural overflow (${route}, ${count} lines, inter
       if (!interval || (offset + line + 1) % interval) { assert.equal(label.length, 0); continue; }
       assert.equal(label.map(glyph => glyph.unicode).join(""), String(offset + line + 1));
       const last = label.at(-1)!;
-      assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 81) < 0.05);
+      assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 81.1) < 0.05);
       for (const glyph of label) { assert.ok(glyph.fontName.includes("LiberationSans")); assert.equal(glyph.fontSize, 12); assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0}); }
     }
     total += baselines.length;
@@ -166,7 +187,7 @@ for (const route of ["file", "async"] as const) for (const input of ["line-numbe
   const pdf = await convert(readFileSync(new URL(input, fixtures)), route);
   const expected = reference.cases.find(fixture => fixture.input === input)!;
   assert.equal(pdf.pageCount, expected.pages.length);
-  for (const [index, page] of expected.pages.entries()) checkGlyphs(pdf.getPage(index).evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), page.numbers, pdf.getPage(index).height, 0.11);
+  for (const [index, page] of expected.pages.entries()) checkGlyphs(pdf.getPage(index).evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), page.numbers, pdf.getPage(index).height, 0.001);
 });
 
 for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
@@ -213,7 +234,7 @@ it(`retains bounded I/O and atomic line-number publication (${route}, ${failure}
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/output/input.pdf"), saved);
     else {
       const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf")), page = pdf.getPage(0);
-      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-section-clean-c1-newSection.docx")!.pages[0]!.numbers, page.height, 0.11);
+      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-section-clean-c1-newSection.docx")!.pages[0]!.numbers, page.height, 0.001);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "output"]);

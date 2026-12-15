@@ -2073,7 +2073,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         y -= extraAbove + baselineOffset;
         if (!block.pagePosition && !block.suppressLineNumbers && block.pageSize?.lineNumbering && ++lineNumber % block.pageSize.lineNumbering.interval === 0) {
           const label = String(lineNumber), font = runFont("Arial");
-          page.drawText(label, {x: left() - block.pageSize.lineNumbering.distance - Math.round(font.widthOfTextAtSize(label, 12) * 20) / 20, y, size: 12, font, color: rgb(0, 0, 0)});
+          page.drawText(label, {x: left() - block.pageSize.lineNumbering.distance - Math.round(font.widthOfTextAtSize(label, 12) * 20) / 20 + textOriginOffset, y, size: 12, font, color: rgb(0, 0, 0)});
         }
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
         // Writer aligns the integer layout width inside an inclusive twip boundary.

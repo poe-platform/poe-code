@@ -42,7 +42,7 @@ import { useTaggedPdf } from "./pdf-tags.js";
 import { retainPdfImage } from "./retained-pdf-image.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import type { RetainedTextBlocks, RetainedTextSnapshot } from "./retained-blocks.js";
+import type { RetainedImage, RetainedTextBlocks, RetainedTextSnapshot } from "./retained-blocks.js";
 import type { RetainedSofficeContext } from "./retained-input.js";
 
 /** Preserve Writer's wrapping and page layout while words, page content and
@@ -876,7 +876,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
             runBox = undefined;
           };
-          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number, turkishCase = false, position?: number) => {
+          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number, turkishCase = false, position?: number, image?: RetainedImage) => {
             const scale = horizontalScale / 100, originalSize = size;
             await pdf.append(`${horizontalScale} Tz\n`);
             let chunk = "";
@@ -1003,7 +1003,27 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (comment && !comment.done && comment.value.offset <= characterPosition) {
                 await flush(); await emitComments(characterPosition, size);
               }
-              if (math) {
+              if (image) {
+                await flush();
+                await finishCellBorder();
+                const retained = await retainPdfImage(storage, image, signal, losslessImages, imageQuality, maxImageResolution);
+                if (!retained) throw new Error("Invalid referenced DOCX image");
+                if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
+                const imageLeft = runX + (image.margins?.left ?? 0), imageBottom = runY + (image.margins?.bottom ?? 0);
+                await pdf.append(`ET\nq\n${matrix} cm\n`);
+                if (pdf.tags) { await pdf.append(pdf.tags.end()); await pdf.append(await pdf.tags.begin("Figure", image.alt, cellTag)); }
+                await pdf.image(retained, {
+                  x: imageLeft + (image.flipHorizontal ? image.width : 0),
+                  y: imageBottom + (image.flipVertical ? image.height : 0),
+                  width: image.flipHorizontal ? -image.width : image.width,
+                  height: image.flipVertical ? -image.height : image.height,
+                  rotation: image.rotation ?? 0
+                }, docxImagePdfCrop(image));
+                if (pdf.tags) { await pdf.append(pdf.tags.end()); await pdf.append(await pdf.tags.begin(0, undefined, cellTag)); }
+                runX += image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0);
+                previousSpacing = 0; previousCharacter = "";
+                await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
+              } else if (math) {
                 await flush();
                 await pdf.append(`ET\nq\n${matrix} cm\n`);
                 await paintMath(math, runX, runY + docxMathRise(math, textAscent, textDescent), textPaint);
@@ -1070,7 +1090,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               hasPageFields ||= !!active?.pageField;
               if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
               if (value) await pdf.append(`${active?.baselineRise ?? 0} Ts\n`);
-              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss, active?.imprint, active?.border, active?.smallCaps && !active.pageField, active?.escapementSize, active?.turkishCase, active?.position);
+              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss, active?.imprint, active?.border, active?.smallCaps && !active.pageField, active?.escapementSize, active?.turkishCase, active?.position, active?.image);
               offset += length; position += length;
             }
           }

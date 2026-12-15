@@ -42,20 +42,21 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
         size = wordSize = descent = wordDescent = 0;
         used = inkWidth = 0; wordWidth = 0; space = true; previousSpacing = 0;
       } else {
-        const blank = character === " " || character === "\t";
-        if (!blank && space) { wordStart = position; wordWidth = 0; beforeWordWidth = inkWidth; beforeWordSize = size; beforeWordDescent = descent; wordSize = wordDescent = 0; }
+        const blank = character === " " || character === "\t", image = active?.image;
+        if (!blank && (space || image)) { wordStart = position; wordWidth = 0; beforeWordWidth = inkWidth; beforeWordSize = size; beforeWordDescent = descent; wordSize = wordDescent = 0; }
         const math = active?.math;
         const runSize = math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : active?.escapementSize ?? active?.size ?? 10;
-        const ascent = writer ? docxParagraphAscent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily) : impress ? deviceMetric(docxFontAscent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : runSize;
+        const fontAscent = writer ? docxParagraphAscent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily) : impress ? deviceMetric(docxFontAscent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : runSize;
+        const ascent = Math.max(fontAscent, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : 0);
         // Keep Writer's rounded total height: separately rounding descent adds
         // a twip per line at some sizes. Mixed runs still maximize both bounds.
-        const below = writer ? Math.round(docxFontHeight(runSize, !!active?.bold, !!active?.italic, active?.fontFamily) * 20) / 20 - ascent : impress ? deviceMetric(docxFontDescent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : 0;
+        const below = writer ? Math.round(docxFontHeight(runSize, !!active?.bold, !!active?.italic, active?.fontFamily) * 20) / 20 - fontAscent : impress ? deviceMetric(docxFontDescent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : 0;
         const display = active?.smallCaps && !active.pageField ? docxDisplayUppercase(character, active.turkishCase) : character;
         const paintSize = (active?.size ?? runSize) * (display !== character ? 0.8 : 1);
-        const tracking = active?.characterSpacing ?? 0;
+        const tracking = image ? 0 : active?.characterSpacing ?? 0;
         const leadingTracking = tracking < 0 && tracking === previousSpacing ? docxCharacterSpacing(tracking, paintSize) : 0;
-        if (!blank && space) wordTracking = leadingTracking;
-        let advance = math ? math.width * docxMathSize : docxRunWidth(display, paintSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100 + docxCharacterSpacing(Math.max(0, tracking), paintSize) + leadingTracking;
+        if (!blank && (space || image)) wordTracking = leadingTracking;
+        let advance = image ? image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0) : math ? math.width * docxMathSize : docxRunWidth(display, paintSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100 + docxCharacterSpacing(Math.max(0, tracking), paintSize) + leadingTracking;
         previousSpacing = tracking;
         if (math && advance > width) throw new Error("Unsupported DOCX equation: wider than the table cell");
         if (!blank && used && used + advance > width) {
@@ -75,7 +76,7 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
         if (!blank) { wordSize = Math.max(wordSize, ascent); wordDescent = Math.max(wordDescent, below); }
         used += advance;
         if (!blank) {wordWidth += advance; inkWidth = used;}
-        space = blank;
+        space = blank || !!image;
       }
       position += bytes;
     }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import { PdfDocument, type PdfEvaluatedPath, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
+import { PdfDocument, type PdfDisplayList, type PdfEvaluatedPath, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
@@ -38,7 +38,14 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
 // (+0.8, -0.8) PDF points for 18pt Arial. Its swfont.cxx also mistakenly
 // sets 50% width for shadowed labels; use OMITTED controls for geometry.
 // Our shadow is decorative, so extracted author text appears only once.
-function shadowContour(path: PdfEvaluatedPath, glyph: PdfPlacedGlyph, offset: number, color: number) {
+function shadowPaint(display: PdfDisplayList) {
+  return {
+    glyphs: display.glyphs.filter(g => g.actualText !== ""),
+    paths: display.operations!.flatMap<Pick<PdfEvaluatedPath, "segments" | "fillColor">>(op => op.kind === "path" ? [op.value] : op.kind === "glyph" && op.value.actualText === ""
+      ? [{segments: op.value.outline!.segments, fillColor: op.value.color}] : [])
+  };
+}
+function shadowContour(path: Pick<PdfEvaluatedPath, "segments" | "fillColor">, glyph: PdfPlacedGlyph, offset: number, color: number) {
   assert.deepEqual(Object.values(path.fillColor!).map(value => Math.round(value * 255)), [color, color, color]);
   const foreground = glyph.outline!;
   assert.equal(path.segments.length, foreground.segments.length);
@@ -61,7 +68,7 @@ it(`preserves supplied numbering shadow ${variant} ${suffix} (${route})`, async 
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-numbering-shadow/label-effects-next-${variant}-${suffix}.docx`, import.meta.url)));
   const pdf = await convert(input, route);
   assert.equal(pdf.pageCount, 1);
-  const {glyphs: all, paths} = pdf.getPage(0).evaluateDisplayList();
+  const {glyphs: all, paths} = shadowPaint(pdf.getPage(0).evaluateDisplayList());
   const glyphs = all.filter(g => g.unicode.trim());
   assert.equal(glyphs.length, reference[suffix].length, "paint passes do not duplicate author text");
   for (const [index, glyph] of glyphs.entries()) {
@@ -94,14 +101,14 @@ for (const route of ["sync", "file"] as const)
 for (const suffix of ["space", "tab", "nothing"])
 it(`inherits, overrides and resets shadow without styling the body: ${suffix} (${route})`, async () => {
   const geometry = (g: PdfPlacedGlyph) => [g.unicode, g.matrix, g.fontSize, g.fontName, g.advanceWidth];
-  const plain = (await convert(numbered("", "", "", suffix), route)).getPage(0).evaluateDisplayList().glyphs;
+  const plain = (await convert(numbered("", "", "", suffix), route)).getPage(0).evaluateDisplayList().glyphs.filter(g => g.actualText !== "");
   for (const [direct, inherited, override, shadowed] of [
     [enabled, "", "", true], ["", enabled, "", true],
     [disabled, enabled, "", false], ['<w:shadow w:val="false"/>', enabled, "", false],
     ['<w:shadow w:val="off"/>', enabled, "", false],
     [enabled, "", disabled, false], [disabled, "", enabled, true]
   ] as const) {
-    const {glyphs, paths} = (await convert(numbered(direct, inherited, override, suffix), route)).getPage(0).evaluateDisplayList();
+    const {glyphs, paths} = shadowPaint((await convert(numbered(direct, inherited, override, suffix), route)).getPage(0).evaluateDisplayList());
     assert.deepEqual(glyphs.map(geometry), plain.map(geometry), "shadow preserves advances, wrapping and counter geometry");
     assert.equal(glyphs.filter(g => g.fontSize === 18 && g.unicode.trim()).map(g => g.unicode).join(""), "H9.H10.");
     assert.ok(new Set(glyphs.map(g => g.baselineY)).size > 3, "items wrap");
@@ -120,7 +127,7 @@ for (const [family, face, size, color, offset, paint] of [
   ["Courier New", "LiberationMono", 18, "000000", 0.8, 192]
 ] as const) it(`uses authored shadow font, size and color: ${family} ${size} (${route})`, async () => {
   const pdf = await convert(numbered(enabled, "", "", "space", family, size, color), route);
-  const {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
+  const {glyphs, paths} = shadowPaint(pdf.getPage(0).evaluateDisplayList());
   const labels = glyphs.filter(g => g.fontSize === size && g.unicode.trim());
   assert.equal(labels.map(g => g.unicode).join(""), "H9.H10.");
   for (const glyph of labels) {
@@ -218,5 +225,5 @@ it("keeps numbering shadow storage reads and writes bounded", async t => {
   });
   const pdf = await convert(numbered(enabled), "command");
   assert.ok(reads > 0 && writes > 0);
-  assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 9);
+  assert.equal(shadowPaint(pdf.getPage(0).evaluateDisplayList()).paths.length, 9);
 });

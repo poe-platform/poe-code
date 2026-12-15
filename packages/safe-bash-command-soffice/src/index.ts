@@ -10,7 +10,7 @@ import { docxFitWidth, docxTypographicSpaces } from "./docx-pdf-font.js";
 import { docxFitSpacing, sameDocxRunProperties } from "./docx-run-size.js";
 import { sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
-import { docxTextShadow, docxUnderlineShadow } from "./docx-shadow.js";
+import { docxShadowColor, docxTextShadow, docxUnderlineShadow } from "./docx-shadow.js";
 import {docxEmbossPaths, docxReliefUnderline} from "./docx-emboss.js";
 import { drawOutlinedText } from "./docx-text-outline.js";
 import { docxScript, docxPosition } from "./docx-font-height.js";
@@ -22,7 +22,7 @@ import { createTrueTypeFontHandle } from "@poe-code/pdf-ast";
 import { DocxStoryLines, type StoryBidiStyle } from "./docx-stories.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
-import { docxEmphasisMetrics, docxEmphasisPath, docxFontDescent, docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
+import { docxShadowOffset, docxEmphasisMetrics, docxEmphasisPath, docxFontDescent, docxHighlightMetrics, docxFontHeight, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
 import { docxCellDirection } from "./docx-cell-direction.js";
 import { docxTableProperties } from "./docx-table-properties.js";
 import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
@@ -2524,8 +2524,19 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const paintX = x + (rotation ? 0 : textOriginOffset) + (quantizedTracking ? trackedGlyphs!(segment.text) : 0);
                   const paint = active?.color;
                   if (active?.shadow && !active.emboss && !active.imprint) {
-                    const content = page.getContentAst();
-                    for (const shadow of docxTextShadow(segment.text, paintX, y + rise, segment.size, active.bold ?? heading, !!active.italic, active.fontFamily, paint ?? (heading ? "1A2647" : "000000"), (active.horizontalScale ?? 100) / 100, 0, false, segment.size, bodyPaint)) content.push(shadow);
+                    const offset = docxShadowOffset(segment.size, bold, !!italic, active.fontFamily);
+                    const shadow = docxShadowColor(paint ?? (heading ? "1A2647" : "000000"));
+                    page.drawText(segment.text, {x: paintX + offset, y: y + rise - offset, size: segment.size, font, color: rgb(shadow, shadow, shadow)});
+                    const content = page.getContentAst(), drawing = content.pop()!;
+                    // Keep the native gray precise: six decimal places can
+                    // quantize 192/255 to a darker raster color.
+                    if (drawing.kind === "graphics-group") for (const [index, op] of drawing.ops.entries()) {
+                      if (op.kind === "state-op" && op.operator === "rg") drawing.ops[index] = {...op, operands: [shadow, shadow, shadow].map(value => ({...cosNumber(value), raw: String(value)}))};
+                    }
+                    const scale = (active.horizontalScale ?? 100) / 100;
+                    content.push({kind: "marked-content", tag: "Artifact", properties: cosDict({ActualText: cosString("")}), children: [{kind: "graphics-group", ops: [
+                      {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (paintX + offset) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                    ]}]});
                     page.setContentAst(content);
                   }
                   const textOptions = {x: paintX, y: y + rise, size: segment.size, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color};

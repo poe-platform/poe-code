@@ -34,7 +34,7 @@ async function convert(input: Uint8Array, route: Route) {
 function geometry(glyph: PdfPlacedGlyph) {
   return {text: glyph.unicode, matrix: glyph.matrix.map(value => Math.round(value * 1e6) / 1e6), size: glyph.fontSize, font: glyph.fontName, color: glyph.color, width: Math.round(glyph.advanceWidth * 1e6) / 1e6};
 }
-function shadowContour(path: PdfEvaluatedPath, glyph: PdfPlacedGlyph, offset: number, color = 192) {
+function shadowContour(path: Pick<PdfEvaluatedPath, "segments" | "fillColor">, glyph: PdfPlacedGlyph, offset: number, color = 192) {
   assert.deepEqual(Object.values(path.fillColor!).map(value => Math.round(value * 255)), [color, color, color]);
   const foreground = glyph.outline!;
   assert.equal(path.segments.length, foreground.segments.length);
@@ -61,21 +61,21 @@ it(`preserves ${kind} shadow ${variant} (${route})`, async () => {
   const pdf = await convert(input, route), page = pdf.getPage(0), display = page.evaluateDisplayList();
   assert.equal(pdf.pageCount, 1);
   assert.equal(page.extractText().split("HH HH").length, 2, "authored text occurs once");
-  const target = display.glyphs.filter(g => g.unicode === "H");
+  const target = display.glyphs.filter(g => g.actualText !== "" && g.unicode === "H");
   assert.equal(target.length, 4);
   for (const glyph of target) {
     assert.equal(glyph.fontSize, variant === "small" ? 12 : 24);
     assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
   }
-  const shadows = display.paths.filter(path => path.fillColor && path.segments.some(segment => segment.kind === "move"));
+  const shadows = [...display.paths.filter(path => path.fillColor && path.segments.some(segment => segment.kind === "move")), ...display.glyphs.filter(g => g.actualText === "").map(g => ({segments: g.outline!.segments, fillColor: g.color, glyph: g}))];
   assert.equal(shadows.length, ["plain", "off", "reset"].includes(variant) ? 0 : 4);
   for (const [index, path] of shadows.entries()) {
     shadowContour(path, target[index]!, variant === "small" ? 0.5 : 1.1);
-    assert.ok(display.operations!.findIndex(op => op.value === path) < display.operations!.findIndex(op => op.value === target[index]), "shadow paints before foreground");
+    assert.ok(display.operations!.findIndex(op => op.value === ("glyph" in path ? path.glyph : path)) < display.operations!.findIndex(op => op.value === target[index]), "shadow paints before foreground");
   }
   if (variant !== "small") {
     const plain = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-shadow/shadow-context-next-${kind}-plain.docx`, import.meta.url)));
-    assert.deepEqual(display.glyphs.map(geometry), (await convert(plain, route)).getPage(0).evaluateDisplayList().glyphs.map(geometry));
+    assert.deepEqual(display.glyphs.filter(g => g.actualText !== "").map(geometry), (await convert(plain, route)).getPage(0).evaluateDisplayList().glyphs.map(geometry));
   }
 });
 for (const kind of ["footnote", "endnote"] as const)
@@ -142,11 +142,11 @@ for (const route of ["command", "sync"] as const) for (const kind of ["footnote"
 for (const properties of ["", '<w:spacing w:val="-20"/><w:w w:val="50"/><w:position w:val="6"/>', '<w:spacing w:val="20"/><w:w w:val="150"/><w:position w:val="-6"/>'])
 it(`${kind} shadow preserves neighboring styles, geometry and foreground color (${route}, ${properties})`, async () => {
   const pdf = await convert(note(kind, true, properties), route), plain = await convert(note(kind, false, properties), route);
-  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs, control = plain.getPage(0).evaluateDisplayList().glyphs;
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.actualText !== ""), control = plain.getPage(0).evaluateDisplayList().glyphs;
   assert.deepEqual(glyphs.map(geometry), control.map(geometry));
   const display = pdf.getPage(0).evaluateDisplayList();
   const target = glyphs.filter(glyph => glyph.unicode === "H");
-  const shadows = display.paths.filter(path => path.fillColor && path.segments.some(segment => segment.kind === "move"));
+  const shadows = [...display.paths.filter(path => path.fillColor && path.segments.some(segment => segment.kind === "move")), ...display.glyphs.filter(g => g.actualText === "").map(g => ({segments: g.outline!.segments, fillColor: g.color, glyph: g}))];
   assert.equal(shadows.length, 4, "adjacent runs and explicit reset have no shadow");
   for (const [index, path] of shadows.entries()) shadowContour(path, target[index]!, 1.1, properties ? 0 : 192);
 });

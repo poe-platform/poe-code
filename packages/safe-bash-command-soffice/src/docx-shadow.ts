@@ -18,7 +18,7 @@ export function docxShadowPath(segments: PdfPathSegment[], x: number, y: number,
   ]}]};
 }
 
-function docxShadowColor(color: string): number {
+export function docxShadowColor(color: string): number {
   const [red = 0, green = 0, blue = 0] = [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16));
   // Color::GetLuminance and PDFWriterImpl::drawShadow in LibreOffice.
   return ((red * 77 + green * 151 + blue * 28) >> 8) < 8 ? 192 / 255 : 0;

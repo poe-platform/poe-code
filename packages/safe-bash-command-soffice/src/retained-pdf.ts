@@ -7,7 +7,7 @@ import { docxFitWidth, docxTypographicSpaces } from "./docx-pdf-font.js";
 import { docxFitSpacing, sameDocxRunProperties } from "./docx-run-size.js";
 import { packRunBorder, unpackRunBorder, sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
-import { docxTextShadow, docxUnderlineShadow } from "./docx-shadow.js";
+import { docxShadowColor, docxTextShadow, docxUnderlineShadow } from "./docx-shadow.js";
 import {docxEmbossPaths, docxReliefUnderline} from "./docx-emboss.js";
 import { rectanglePdfPath } from "./rectangle-pdf-path.js";
 import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
@@ -18,7 +18,7 @@ import { docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
 import { cosString, formatPdfNumber, serializeCosNodeBytes, serializeContentAst } from "@poe-code/pdf-ast";
-import { docxEmphasisMetrics, docxEmphasisPath, docxScript, docxPosition, odpFontMetrics, docxHighlightMetrics, docxFontHeight, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
+import { docxShadowOffset, docxEmphasisMetrics, docxEmphasisPath, docxScript, docxPosition, odpFontMetrics, docxHighlightMetrics, docxFontHeight, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
 import { docxLineAdvance } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
 import { formatCounter } from "./retained-docx-numbering.js";
@@ -2313,12 +2313,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const paintX = x + paintOffset + textOriginOffset;
                 if (quantizedTracking) await pdf.append(`${scale} 0 0 1 ${paintX} ${y} Tm\n`);
                 if (active?.shadow && !active.emboss && !active.imprint && value) {
-                  await pdf.append("ET\n");
-                  for (const shadow of docxTextShadow(value, paintX, y + rise, fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.color ?? (heading ? "1A2647" : "000000"), scale, 0, false, fontSize, bodyPaint)) {
-                    signal.throwIfAborted();
-                    await pdf.append(serializeContentAst([shadow]));
-                  }
-                  await pdf.append(`\nBT\n${scale} 0 0 1 ${paintX} ${y} Tm\n`);
+                  const offset = docxShadowOffset(fontSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+                  const shadow = docxShadowColor(active.color ?? (heading ? "1A2647" : "000000"));
+                  // Reuse foreground encoding and font rasterization, but expose no
+                  // additional semantic text. q/Q restores color and text state.
+                  await pdf.append(`ET\n/Artifact << /ActualText <> >> BDC\nq\n${shadow} ${shadow} ${shadow} rg\nBT\n0 Tr\n${scale} 0 0 1 ${paintX + offset} ${y - offset} Tm\n`);
+                  await pdf.text(value, active.bold ?? heading, fontSize, active.italic, active.fontFamily, 0, !frame && active.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint);
+                  await pdf.append(`ET\nQ\nEMC\nBT\n${scale} 0 0 1 ${paintX} ${y} Tm\n`);
                 }
                 if ((active?.emboss || active?.imprint) && value) {
                   await pdf.emboss(docxEmbossPaths(value, paintX, y + rise, fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, scale, undefined, active.imprint ? -0.3 : 0.3, bodyPaint), paint);

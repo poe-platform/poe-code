@@ -68,7 +68,7 @@ it(`shadows single underlines in ${context} (${route})`, async () => {
   }
   const [enabled, disabled, omitted] = results;
   assert.deepEqual(disabled, omitted, "explicit false equals omitted");
-  assert.deepEqual(enabled!.glyphs.map(geometry), disabled!.glyphs.map(geometry), "effect preserves glyphs and layout");
+  assert.deepEqual(enabled!.glyphs.filter(g => g.actualText !== "").map(geometry), disabled!.glyphs.filter(g => g.actualText !== "").map(geometry), "effect preserves glyphs and layout");
   const foreground = enabled!.paths.filter(path => path.strokeColor?.r === orange.r);
   assert.ok(foreground.length);
   assert.deepEqual(foreground, disabled!.paths.filter(path => path.strokeColor?.r === orange.r));
@@ -90,7 +90,7 @@ it(`shadows single underlines in ${context} (${route})`, async () => {
     }
     assert.ok(enabled!.operations!.findIndex(op => op.value === shadow) < enabled!.operations!.findIndex(op => op.value === line), "shadow paints before foreground");
   }
-  assert.ok(enabled!.paths.some(path => path.fillColor), "glyph shadows remain present");
+  assert.ok(enabled!.paths.some(path => path.fillColor) || enabled!.glyphs.some(g => g.actualText === ""), "glyph shadows remain present");
   assert.deepEqual(enabled!.paths.filter(path => path.strokeColor && !foreground.includes(path) && !shadows.includes(path)), disabled!.paths.filter(path => path.strokeColor?.r !== orange.r), "ordinary note separators stay unchanged");
 });
 
@@ -168,7 +168,7 @@ it(`inherits and resets underline shadows across fonts, colors and wraps in ${co
   let shadowCount = 0;
   for (let page = 0; page < enabled.pageCount; page++) {
     const display = enabled.getPage(page).evaluateDisplayList(), plain = disabled.getPage(page).evaluateDisplayList();
-    assert.deepEqual(display.glyphs.map(geometry), plain.glyphs.map(geometry));
+    assert.deepEqual(display.glyphs.filter(g => g.actualText !== "").map(geometry), plain.glyphs.filter(g => g.actualText !== "").map(geometry));
     const foreground = display.paths.filter(path => path.strokeColor?.r === orange.r);
     assert.deepEqual(foreground, plain.paths.filter(path => path.strokeColor?.r === orange.r));
     const shadowLines = display.paths.filter(path => path.strokeColor && !plain.paths.some(original => JSON.stringify(original) === JSON.stringify(path)));
@@ -177,7 +177,7 @@ it(`inherits and resets underline shadows across fonts, colors and wraps in ${co
     for (const [index, line] of foreground.entries()) {
       const shadow = shadowLines[index]!, start = line.segments[0]!, shifted = shadow.segments[0]!;
       assert.ok(start.kind === "move" && shifted.kind === "move");
-      const glyph = display.glyphs.find(g => g.unicode === "H" && g.matrix[5] > start.y && g.matrix[5] - start.y < 5);
+      const glyph = display.glyphs.find(g => g.actualText !== "" && g.unicode === "H" && g.matrix[5] > start.y && g.matrix[5] - start.y < 5);
       assert.ok(glyph, "underline belongs to the inherited run");
       const sample = samples.find(sample => sample.size === glyph.fontSize)!;
       assert.ok(Math.abs(shifted.x - start.x - sample.offset) < 0.00001);
@@ -203,7 +203,7 @@ it(`inherits and resets numbering underline shadows without styling wrapped body
     const disabled = (await convert(document(false), route)).getPage(0).evaluateDisplayList();
     const reset = (await convert(document(true, true), route)).getPage(0).evaluateDisplayList();
     assert.deepEqual(reset, disabled, "numbering reset overrides the inherited shadow");
-    assert.deepEqual(inherited.glyphs.map(geometry), disabled.glyphs.map(geometry));
+    assert.deepEqual(inherited.glyphs.filter(g => g.actualText !== "").map(geometry), disabled.glyphs.filter(g => g.actualText !== "").map(geometry));
     assert.ok(new Set(inherited.glyphs.map(g => g.baselineY)).size > 1, "body wraps");
     const foreground = inherited.paths.filter(p => p.strokeColor?.r === orange.r);
     const shadows = inherited.paths.filter(p => p.strokeColor && p.strokeColor.r !== orange.r);

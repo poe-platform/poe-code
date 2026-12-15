@@ -51,7 +51,8 @@ it(`preserves body shadow ${sample.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-shadow/${sample.name}.docx`, import.meta.url)));
   const pdf = await convert(input, route);
   assert.equal(pdf.pageCount, 1);
-  const page = pdf.getPage(0), display = page.evaluateDisplayList(), glyphs = display.glyphs;
+  const page = pdf.getPage(0), display = page.evaluateDisplayList(), glyphs = display.glyphs.filter(g => g.actualText !== "");
+  const shadows = [...display.paths, ...display.glyphs.filter(g => g.actualText === "").map(g => ({segments: g.outline!.segments, fillColor: g.color}))];
   assert.equal(glyphs.map(g => g.unicode).join(""), sample.text, "authored glyphs occur once");
   assert.equal(page.extractText().split("HAMBURG").length, 2);
   const first = glyphs[0]!, reference = sample.glyphs[0]!;
@@ -63,9 +64,9 @@ it(`preserves body shadow ${sample.name} (${route})`, async () => {
     assert.ok(Math.abs(glyph.matrix[4] - first.matrix[4] - expected.x + reference.x) < 0.2, `glyph ${index} x`);
     assert.ok(Math.abs(glyph.baselineY - first.baselineY - expected.y + reference.y) < 0.06, `glyph ${index} baseline`);
   }
-  assert.equal(display.paths.length, sample.offset ? 7 : 0, "one paint outline per shadowed glyph");
+  assert.equal(shadows.length, sample.offset ? 7 : 0, "one decorative paint per shadowed glyph");
   const target = glyphs.slice(sample.text.indexOf("HAMBURG"), sample.text.indexOf("HAMBURG") + 7);
-  for (const [index, path] of display.paths.entries()) {
+  for (const [index, path] of shadows.entries()) {
     const foreground = target[index]!.outline!;
     assert.deepEqual(Object.values(path.fillColor!).map(v => Math.round(v * 255)), sample.shadow);
     assert.equal(path.segments.length, foreground.segments.length);
@@ -111,10 +112,11 @@ it(`resolves ${source} shadow and keeps wrapped ordinary runs (${route})`, async
       <w:style w:type="character" w:styleId="Shadow"><w:rPr><w:shadow/></w:rPr></w:style>
       <w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Shadow"/>${source === "child" ? '<w:rPr><w:shadow/></w:rPr>' : ""}</w:style></w:styles>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
-  const page = (await convert(input, route)).getPage(0), {glyphs, paths} = page.evaluateDisplayList();
+  const page = (await convert(input, route)).getPage(0), display = page.evaluateDisplayList();
+  const glyphs = display.glyphs.filter(g => g.actualText !== ""), shadows = display.glyphs.filter(g => g.actualText === "");
   assert.equal(glyphs.map(g => g.unicode).join("").split("Hamburg").length, 25);
   assert.ok(new Set(glyphs.map(g => g.baselineY)).size > 1);
-  assert.equal(paths.length, source === "reset" ? 0 : 7 * 24);
+  assert.equal(shadows.length, source === "reset" ? 0 : 7 * 24);
 });
 
 for (const failure of ["output limit", "cancellation", "storage"] as const) it(`keeps source and existing output on shadow conversion ${failure}`, async t => {
@@ -158,11 +160,13 @@ for (const route of ["command", "sync"] as const) for (const properties of [
   const control = (await convert(input(false), route)).getPage(0).evaluateDisplayList();
   // Text-show ordinals and resource identifiers may differ; the physical glyphs do not.
   const geometry = (glyphs: typeof paint.glyphs) => glyphs.map(g => ({text: g.unicode, matrix: g.matrix, size: g.fontSize, font: g.fontName, color: g.color}));
-  assert.deepEqual(geometry(paint.glyphs), geometry(control.glyphs));
-  assert.equal(paint.paths.length, 7);
+  assert.deepEqual(geometry(paint.glyphs.filter(g => g.actualText !== "")), geometry(control.glyphs));
+  const shadows = paint.glyphs.filter(g => g.actualText === "");
+  assert.equal(shadows.length, 7);
+  assert.equal(paint.paths.length, 0);
   assert.equal(control.paths.length, 0);
   const color = properties.includes('080808') ? 0 : 192;
-  for (const path of paint.paths) assert.deepEqual(Object.values(path.fillColor!).map(v => Math.round(v * 255)), [color, color, color]);
+  for (const glyph of shadows) assert.deepEqual(Object.values(glyph.color).map(v => Math.round(v * 255)), [color, color, color]);
 });
 
 it("paints shaped body shadows with bounded storage and one authored text layer", async t => {
@@ -190,7 +194,9 @@ for (const route of ["command", "sync"] as const) for (const shaped of [false, t
   it(`uses the resolved default foreground for shadow contrast (${route}, shaped=${shaped})`, async () => {
     const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
       `<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr>${shaped ? '<w:bidi/>' : '<w:pStyle w:val="Heading1"/>'}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:shadow/></w:rPr><w:t>Heading</w:t></w:r></w:p></w:body></w:document>`)});
-    const {glyphs, paths} = (await convert(input, route)).getPage(0).evaluateDisplayList();
+    const display = (await convert(input, route)).getPage(0).evaluateDisplayList();
+    const glyphs = display.glyphs.filter(g => g.actualText !== "");
+    const paths = [...display.paths, ...display.glyphs.filter(g => g.actualText === "").map(g => ({fillColor: g.color}))];
     // Native default body text is black; the Heading1 control remains colored.
     if (shaped) for (const glyph of glyphs) assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
     else assert.ok(glyphs.every(g => g.color.r > 0), "the heading foreground is colored");

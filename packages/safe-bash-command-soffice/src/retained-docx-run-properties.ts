@@ -521,6 +521,9 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         activeShading = inherited.inheritedShading ?? (pdf ? await tableShadings?.get(BigInt(node.name.start)) : undefined) ?? defaultShading;
         tableDoubleStrike = !pdf || strikeDefined || inherited.inheritedDoubleStrike !== undefined ? 0n : await tableDoubleStrikes?.get(BigInt(node.name.start)) ?? 0n;
         activeUnderline = inheritRetainedDocxUnderline(inherited.inheritedUnderline, (pdf ? await tableUnderlines?.get(BigInt(node.name.start)) : undefined) ?? defaultUnderline);
+        // Headless Writer retains the hidden paragraph's dotted paint when a run becomes visible.
+        if (pdf && (active & (1n << 50n)) && inherited.inheritedUnderline === undefined)
+          activeUnderline = BigInt(docxRunUnderline("dotted")) << 25n;
         const tableSize = pdf ? await tableSizes?.get(BigInt(node.name.start)) : undefined;
         // Match Writer's compatibility exception only for the default paragraph style.
         const isDefault = paragraphStyle && defaultStyle && definitions!.reference(paragraphStyle) === definitions!.reference(defaultStyle);

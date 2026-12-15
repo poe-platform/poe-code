@@ -74,7 +74,7 @@ for (const alias of ["soffice", "libreoffice"] as const) {
       + '<w:style w:type="character" w:styleId="Derived"><w:basedOn w:val="Hidden"/><w:rPr><w:vanish w:val="false"/></w:rPr></w:style>'
       + '<w:style w:type="character" w:styleId="Toggle"><w:basedOn w:val="Hidden"/><w:rPr><w:vanish/></w:rPr></w:style>';
     const body = paragraph(run("Hidden paragraph"), '<w:pStyle w:val="Child"/>')
-      + paragraph(run("Visible override", '<w:vanish w:val="false"/>'), '<w:pStyle w:val="Child"/>')
+      + paragraph(run("Visible override", '<w:vanish w:val="false"/><w:u w:val="none"/>'), '<w:pStyle w:val="Child"/>')
       + paragraph(run("Visible character reset", '<w:rStyle w:val="Derived"/>'))
       + paragraph(run("Hidden character child", '<w:rStyle w:val="Toggle"/>'));
     const actual = await convert(document(body, styles), alias);
@@ -85,7 +85,7 @@ for (const alias of ["soffice", "libreoffice"] as const) {
       '<w:docDefaults><w:rPrDefault><w:rPr><w:vanish/></w:rPr></w:rPrDefault></w:docDefaults>',
       '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:vanish/></w:rPr></w:style>'
     ]) {
-      const actual = await convert(document(paragraph(run("Hidden default")) + paragraph(run("Visible override", '<w:vanish w:val="off"/>')), defaults), alias);
+      const actual = await convert(document(paragraph(run("Hidden default")) + paragraph(run("Visible override", '<w:vanish w:val="off"/><w:u w:val="none"/>')), defaults), alias);
       assert.equal(actual.exitCode, 0, actual.stderr);
       const control = await convert(document(paragraph(run("Visible override"))), alias);
       await assertPdf(actual.output, control.output, "Visible override");

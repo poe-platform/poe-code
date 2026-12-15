@@ -31,10 +31,11 @@ for (const direct of [null, 0, 1]) cases.push({
   paragraph: "Paragraph", character: "Character", direct, expected: direct ?? 0
 });
 for (const direct of [0, 1]) cases.push({name: `direct control=${direct}`, styles: "", paragraph: "", character: "", direct, expected: direct});
+// Suppress the independent hidden-paragraph dotted default to isolate visibility.
 function fixture(test: typeof cases[number], control = false) {
   const encode = (text: string) => new TextEncoder().encode(text);
   return createStoredZipArchive({
-    "word/document.xml": encode(`<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr>${!control && test.paragraph ? `<w:pStyle w:val="${test.paragraph}"/>` : ""}<w:rPr><w:vanish w:val="0"/></w:rPr></w:pPr><w:r><w:rPr><w:vanish w:val="0"/></w:rPr><w:t>Before</w:t></w:r><w:r><w:rPr>${!control && test.character ? `<w:rStyle w:val="${test.character}"/>` : ""}${hidden(control ? test.expected : test.direct)}</w:rPr><w:t>Mix Ab12</w:t></w:r><w:r><w:rPr><w:vanish w:val="0"/></w:rPr><w:t>After</w:t></w:r></w:p></w:body></w:document>`),
+    "word/document.xml": encode(`<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr>${!control && test.paragraph ? `<w:pStyle w:val="${test.paragraph}"/>` : ""}<w:rPr><w:vanish w:val="0"/></w:rPr></w:pPr><w:r><w:rPr><w:u w:val="none"/><w:vanish w:val="0"/></w:rPr><w:t>Before</w:t></w:r><w:r><w:rPr><w:u w:val="none"/>${!control && test.character ? `<w:rStyle w:val="${test.character}"/>` : ""}${hidden(control ? test.expected : test.direct)}</w:rPr><w:t>Mix Ab12</w:t></w:r><w:r><w:rPr><w:u w:val="none"/><w:vanish w:val="0"/></w:rPr><w:t>After</w:t></w:r></w:p></w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}">${control ? "" : test.styles}</w:styles>`)
   });
 }

@@ -7913,7 +7913,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     let backup_notice = if replace_input && warning_status {
         format!("qpdf: there are warnings; original file kept in {}.~qpdf-orig\n", primary_arg.as_deref().unwrap_or("empty"))
     } else { String::new() };
-    warning_output_bytes.set(if no_warn { 0 } else { warnings.len() + if warning_status { summary.len() + backup_notice.len() } else { 0 } });
+    warning_output_bytes.set(backup_notice.len() + if no_warn { 0 } else { warnings.len() + if warning_status { summary.len() } else { 0 } });
     // Only the warnings are certain before execution. Publication still reserves
     // the success summary and backup notice, which fatal results do not emit.
     if !no_warn && warnings.len() > budget.remaining_output_bytes() {
@@ -9169,10 +9169,10 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
         }
     })();
     warning_status |= warnings.len() != initial_warnings_len;
+    if backup_kept { result.stderr.push_str(&backup_notice); }
     if !warnings.is_empty() {
         if !no_warn {
             warnings.push_str(&result.stderr);
-            if backup_kept { warnings.push_str(&backup_notice); }
             if result.exit_code != 2 && warning_status && !public_encryption_report {
                 warnings.push_str(summary);
             }

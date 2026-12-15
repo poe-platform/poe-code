@@ -733,3 +733,91 @@ fn qpdf_validates_ranges_before_recovering_content_streams() {
         }
     }
 }
+
+#[test]
+fn qpdf_suppressed_recovery_announces_only_successful_backups() {
+    for length in ["/Length 2", "/Length 7"] {
+        for operation in ["", "--pages . 2 --"] {
+            for status_flag in ["", "--warning-exit-0"] {
+                let (input, _) = document(length, "", true, "ABCDEF\n");
+                let fs = Arc::new(MemoryVfs::new());
+                for (path, bytes) in [
+                    (b"/in.pdf".as_slice(), input.as_slice()),
+                    (b"/in.pdf.~qpdf-orig", b"old backup"),
+                ] {
+                    run_fuse_future(write_fuse_file(
+                        &fs.fuse(),
+                        path,
+                        bytes,
+                        &Default::default(),
+                    ))
+                    .unwrap();
+                }
+                let mut shell = Shell::new(
+                    Arc::new(fs.fuse()),
+                    ShellOptions {
+                        cwd: Some("/".into()),
+                        mode: BackendMode::NativeOnly,
+                        ..Default::default()
+                    },
+                );
+                let command =
+                    format!("qpdf in.pdf --replace-input --no-warn {status_flag} {operation}");
+                let result = shell.exec(&command).unwrap();
+                assert!(!result.used_typescript_bridge);
+                assert!(result.stdout.is_empty());
+                let warned = length == "/Length 2";
+                let backup = run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/in.pdf.~qpdf-orig",
+                    &Default::default(),
+                ))
+                .unwrap();
+                if operation.is_empty() {
+                    assert_eq!(
+                        result.exit_code,
+                        if warned && status_flag.is_empty() {
+                            3
+                        } else {
+                            0
+                        },
+                        "{command}"
+                    );
+                    // Recorded QPDF 12.4.3 behavior: --no-warn keeps this notice.
+                    assert_eq!(
+                        result.stderr,
+                        if warned {
+                            "qpdf: there are warnings; original file kept in in.pdf.~qpdf-orig\n"
+                        } else {
+                            ""
+                        },
+                        "{command}"
+                    );
+                    assert_eq!(
+                        backup,
+                        if warned {
+                            input.as_slice()
+                        } else {
+                            b"old backup"
+                        }
+                    );
+                    let check = shell.exec("qpdf in.pdf --check").unwrap();
+                    assert_eq!((check.exit_code, check.stderr.as_str()), (0, ""));
+                } else {
+                    assert_eq!(result.exit_code, 2, "{command}: {}", result.stderr);
+                    assert!(!result.stderr.contains("original file kept"));
+                    assert_eq!(backup, b"old backup");
+                    assert_eq!(
+                        run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            b"/in.pdf",
+                            &Default::default(),
+                        ))
+                        .unwrap(),
+                        input
+                    );
+                }
+            }
+        }
+    }
+}

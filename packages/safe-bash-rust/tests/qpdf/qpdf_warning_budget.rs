@@ -170,8 +170,24 @@ fn successful_inspection_accounts_for_the_warning_summary() {
 #[test]
 fn publication_reserves_warning_summary_and_backup_notice() {
     let input = input("missingType");
-    for operation in ["out.pdf", "--replace-input"] {
-        let command = format!("qpdf in.pdf {operation}");
+    for (operation, flags) in ["out.pdf", "--replace-input"]
+        .into_iter()
+        .flat_map(|operation| {
+            [
+                "",
+                "--warning-exit-0",
+                "--no-warn",
+                "--no-warn --warning-exit-0",
+            ]
+            .map(|flags| (operation, flags))
+        })
+    {
+        let command = format!("qpdf in.pdf {operation} {flags}");
+        let expected_status = if flags.contains("--warning-exit-0") {
+            0
+        } else {
+            3
+        };
         let destination = if operation == "--replace-input" {
             b"/in.pdf".as_slice()
         } else {
@@ -179,16 +195,30 @@ fn publication_reserves_warning_summary_and_backup_notice() {
         };
         let (mut unbounded, fs) = shell(&input, 1024 * 1024);
         let result = unbounded.exec(&command).unwrap();
-        assert_eq!(result.exit_code, 3, "{command}: {}", result.stderr);
+        assert_eq!(
+            result.exit_code, expected_status,
+            "{command}: {}",
+            result.stderr
+        );
         let expected_stderr = format!(
-            "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\n{}qpdf: operation succeeded with warnings; resulting file may have some problems\n",
+            "{}{}{}",
+            if flags.contains("--no-warn") {
+                ""
+            } else {
+                "WARNING: in.pdf: Catalog: setting missing or invalid /Type entry to /Catalog\n"
+            },
             if operation == "--replace-input" {
                 "qpdf: there are warnings; original file kept in in.pdf.~qpdf-orig\n"
             } else {
                 ""
+            },
+            if flags.contains("--no-warn") {
+                ""
+            } else {
+                "qpdf: operation succeeded with warnings; resulting file may have some problems\n"
             }
         );
-        assert_eq!(result.stderr, expected_stderr);
+        assert_eq!(result.stderr, expected_stderr, "{command}");
         let output =
             run_fuse_future(read_fuse_file(&fs.fuse(), destination, &Default::default())).unwrap();
         let exact = output.len() + expected_stderr.len();
@@ -199,7 +229,7 @@ fn publication_reserves_warning_summary_and_backup_notice() {
             if allowance == exact {
                 assert_eq!(
                     (result.exit_code, result.stderr.as_str()),
-                    (3, expected_stderr.as_str())
+                    (expected_status, expected_stderr.as_str())
                 );
                 assert_eq!(
                     run_fuse_future(read_fuse_file(&fs.fuse(), destination, &Default::default()))

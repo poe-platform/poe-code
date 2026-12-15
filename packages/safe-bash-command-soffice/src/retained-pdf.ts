@@ -2067,7 +2067,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         && !underlineStyle?.outline && !underlineStyle?.shadow && !underlineStyle?.emboss && !underlineStyle?.imprint;
       // Ordinary untracked body decorations use the PDF1 integer device span,
       // independently of glyph paint and line-fitting advances.
-      const deviceUnderline = localUnderline && (underlineStyle?.underline === 1 || underlineStyle?.underline === 5)
+      const deviceUnderline = localUnderline && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2 || underlineStyle?.underline === 3 || underlineStyle?.underline === 5 || underlineStyle?.underline === 6)
         && !underlineStyle?.characterSpacing && !underlineStyle?.autoKerning
         && !underlineStyle?.verticalAlign && !underlineStyle?.smallCaps && !underlineStyle?.emphasis && !wordSpacing;
       let singleUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; size: number; offset: number; thickness: number; paint: string; local: boolean} | undefined;
@@ -2681,11 +2681,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   if (active?.underline === 3) {
                     const metrics = docxSingleUnderline(part.size, active.bold ?? heading, !!active.italic, active.fontFamily);
                     const linePaint = active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
+                    const widths = deviceUnderline ? wordUnderlineRanges(part.text, value => docxFitWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily) * scale) : undefined;
                     for (const [left, right] of wordUnderlineRanges(part.text, value => (!frame && active.verticalAlign ? docxFitWidth(value, layoutSize * part.size / paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.autoKerning, 0, bodyPaint)) * scale + value.length * tracking)) {
+                      const measured = widths?.next().value;
+                      const end = measured ? left + Math.trunc((measured[1] - measured[0]) * 10 + 1e-9) / 10 : right;
                       const bottom = (localUnderline ? 0 : y + rise) - metrics.offset;
                       await pdf.append("ET\nq\n");
                       if (localUnderline) await pdf.append(`1 0 0 1 ${patternLeft + textOriginOffset} ${y + rise} cm\n`);
-                      await pdf.append(`${linePaint} RG\n${metrics.width} w\n${(localUnderline ? 0 : patternLeft) + left} ${bottom} m ${(localUnderline ? 0 : patternLeft) + right} ${bottom} l S\nQ\nBT\n${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+                      await pdf.append(`${linePaint} RG\n${metrics.width} w\n${(localUnderline ? 0 : patternLeft) + left} ${bottom} m ${(localUnderline ? 0 : patternLeft) + end} ${bottom} l S\nQ\nBT\n${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                     }
                   }
                   if (typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) {

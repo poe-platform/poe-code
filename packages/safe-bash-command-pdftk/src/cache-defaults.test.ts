@@ -45,7 +45,7 @@ it.each(["cat", "shuffle", "dump_data", "dump_data_annots", "unpack_files"])("in
   dictSet(root, "Names", cosDict({ EmbeddedFiles: tree }));
   const action = doc.cos.allocateObject(cosDict({ S: cosName("URI"), URI: cosString("https://example.com") }));
   dictSet(doc.getPage(0).pageDict, "Annots", cosArray([cosDict({ Subtype: cosName("Link"), A: action })]));
-  const input = doc.save(), args = ["in.pdf", operation, ...(operation === "cat" || operation === "shuffle" ? ["1-end", "output", "out.pdf"] : [])];
+  const input = doc.save(), args = ["in.pdf", operation, ...(operation === "cat" || operation === "shuffle" ? ["1-end", "output", "out.pdf", "keep_first_id"] : [])];
   const files = new Map([["in.pdf", input]]), expected = await runPdftkCli(args, files);
   for (const entries of [2, 7, undefined]) {
     observed.pages = entries === undefined ? undefined : 1; observed.entries = entries;

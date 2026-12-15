@@ -9191,6 +9191,12 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     outcome
 }
 
+fn pdftk_document_id() -> Result<Vec<u8>, String> {
+    let mut bytes = [0; 32];
+    crate::vfs::memory::fill_random(&mut bytes)?;
+    Ok(format!("[<{}> <{}>]", hex_enc(&bytes[..16]), hex_enc(&bytes[16..])).into_bytes())
+}
+
 fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let memory = budget.alloc_guard.scope();
     let staged = std::cell::RefCell::new(Vec::<(String, String, Vec<u8>)>::new());
@@ -9417,6 +9423,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
     let (mut user, mut owner) = (None, None);
     let mut encryption_revision = None;
     let mut grants = 0;
+    let mut keep_first_id = false;
     let mut keep_final_id = false;
     let mut replacement_font = None;
     let mut flatten = false;
@@ -9432,7 +9439,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
     while let Some(arg) = tail.next() {
         match arg.to_ascii_lowercase().as_str() {
             "output" => output = tail.next().map(String::as_str),
-            "keep_first_id" => (),
+            "keep_first_id" => keep_first_id = true,
             "keep_final_id" => keep_final_id = true,
             "flatten" => flatten = true,
             "replacement_font" => {
@@ -9511,13 +9518,19 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
     } else {
         primary_handle
     };
-    // An edit of the primary PDF already carries its (possibly updated) ID.
-    // Assembly creates a new trailer, so copy the chosen input ID explicitly.
-    let trailer_id = if id_handle != primary_handle || matches!(op.as_str(), "cat" | "shuffle") {
-        handles[id_handle].trailer_id.as_deref()
-    } else {
-        None
-    };
+    let generated_id = if matches!(op.as_str(), "cat" | "shuffle") && !keep_first_id && !keep_final_id {
+        match pdftk_document_id() {
+            Ok(id) => Some(id),
+            Err(error) => return err_out(&format!("Error: {error}\n"), 1),
+        }
+    } else { None };
+    // Ordinary edits retain their (possibly updated) identity. Assembly only
+    // inherits an input identity when a keep flag explicitly selects it.
+    let trailer_id = generated_id.as_deref().or_else(|| {
+        if id_handle != primary_handle || matches!(op.as_str(), "cat" | "shuffle") {
+            handles[id_handle].trailer_id.as_deref()
+        } else { None }
+    });
     let flatten_forms = op == "flatten"
         || flatten
             && matches!(
@@ -9732,19 +9745,20 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     else {
                         return err_out("Error: Could not copy PDF page\n", 1);
                     };
-                    if flatten_forms || compress_streams.is_some() {
-                        let edits = pdf_reader::PageEdits {
-        memory: Some(memory.clone()),
-                            flatten_forms,
-                            compress_streams,
-                            ..Default::default()
-                        };
-                        match pdf_reader::rewrite(&bytes, &edits, &[], &[], &[], |_| None, limit, &budget.limits) {
-                            Ok(v) => v,
-                            Err(e) => return err_out(&format!("Error: {e}\n"), 1),
-                        }
-                    } else {
-                        bytes
+                    let id = match pdftk_document_id() {
+                        Ok(id) => id,
+                        Err(error) => return err_out(&format!("Error: {error}\n"), 1),
+                    };
+                    let edits = pdf_reader::PageEdits {
+                        memory: Some(memory.clone()),
+                        flatten_forms,
+                        compress_streams,
+                        trailer_id: Some(&id),
+                        ..Default::default()
+                    };
+                    match pdf_reader::rewrite(&bytes, &edits, &[], &[], &[], |_| None, limit, &budget.limits) {
+                        Ok(v) => v,
+                        Err(e) => return err_out(&format!("Error: {e}\n"), 1),
                     }
                 } else {
                     let mut single = PdfDoc::new();

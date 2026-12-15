@@ -1332,6 +1332,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             yield;
             const singleDoc = PdfDocument.create({ memoryBudget });
             copyPrimaryMetadata(primaryDoc, singleDoc);
+            singleDoc.cos.idArray = cosArray([0, 1].map(() => cosHexString(crypto.getRandomValues(new Uint8Array(16)))));
             singleDoc.copyPagesFrom(primaryDoc, [p - 1]);
             if (shouldFlatten) {
                 flattenDocumentFormFields(singleDoc.cos);
@@ -1680,6 +1681,9 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
         if (lastInput?.cos.idArray) {
             resultDoc.cos.idArray = cosArray([...lastInput.cos.idArray.items]);
         }
+    }
+    else if (!keepFirstId && (operation === "cat" || operation === "shuffle")) {
+        resultDoc.cos.idArray = cosArray([0, 1].map(() => cosHexString(crypto.getRandomValues(new Uint8Array(16)))));
     }
     else if (keepFirstId || !resultDoc.cos.idArray) {
         const firstInput = handleDocs[0];

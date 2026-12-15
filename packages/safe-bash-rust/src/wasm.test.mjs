@@ -11837,12 +11837,27 @@ test("qpdf writes and repairs fixed-width linearization offsets across edits",as
 async function assertPdftkDocumentEqual(actual, expected, message) {
   const { parseCosDocument } = await import("@poe-code/pdf-ast");
   assert.deepEqual(await qpdfDocumentGraph(actual), await qpdfDocumentGraph(expected), message);
-  // PDFtk preserves trailer IDs, which the shared qpdf graph comparison omits.
+  // Rewrites and explicit keep flags preserve IDs, which the shared graph omits.
   assert.deepEqual(
     parseCosDocument(actual).idArray?.items.map(id => id.bytes),
     parseCosDocument(expected).idArray?.items.map(id => id.bytes),
     message + ": trailer IDs",
   );
+}
+
+async function assertPdftkAssemblyEqual(actual, expected, inputs, message, sourcePassword = "") {
+  const { parseCosDocument } = await import("@poe-code/pdf-ast");
+  assert.deepEqual(await qpdfDocumentGraph(actual), await qpdfDocumentGraph(expected), message);
+  const sourceIds = inputs.map(bytes => parseCosDocument(bytes, { password: sourcePassword }).idArray?.items.map(id => id.bytes));
+  for (const bytes of [actual, expected]) {
+    const ids = parseCosDocument(bytes).idArray?.items;
+    assert.equal(ids?.length, 2, message + ": fresh ID pair");
+    for (const id of ids) {
+      assert.equal(id.kind, "string", message);
+      assert.equal(id.bytes.length, 16, message);
+    }
+    for (const source of sourceIds) assert.notDeepEqual(ids.map(id => id.bytes), source, message + ": source identity");
+  }
 }
 
 test("pdftk structural parity ignores serialization but detects changed document data", async () => {
@@ -11894,7 +11909,7 @@ test("pdftk cat and shuffle copy selected objects, bookmarks and attachments int
     assert.equal((await rust.exec("wkhtmltopdf a.html a.pdf && qpdf a.pdf --add-attachment note -- a")).exitCode,0);
     for(const p of ["/a","/b"])await writeFuseFile(fs, p,await readFuseFile(rust.fs, p));
     for(const mode of ["cat","shuffle Y1 Z1right Z1"]){
-      const cmd="pdftk Z=a Y=b "+mode+" output out";
+      const cmd="pdftk Z=a Y=b "+mode+" output out keep_first_id";
       const expected=await js.exec(cmd),actual=await rust.exec(cmd);
       assert.deepEqual([actual.exitCode,actual.stderr],[expected.exitCode,expected.stderr]);
       const bytes=await readFuseFile(rust.fs, "/out"),ref=await readFuseFile(fs, "/out");
@@ -11957,7 +11972,8 @@ test("pdftk burst writes standalone page graphs and the source document report",
     for(const [pattern,outputs] of [["page_%%_%02d",["page_%_01","page_%_02"]],["same",["same"]],["-",[]]]){
       const cmd="pdftk in input_pw reader burst output "+pattern;
       for(const shell of [js,rust]){const r=await shell.exec(cmd);assert.equal(r.exitCode,0,r.stderr);}
-      for(const name of [...outputs,"doc_data.txt"])assert.deepEqual(await readFuseFile(rust.fs, "/"+name),await readFuseFile(fs, "/"+name),name);
+      for(const name of outputs) await assertPdftkAssemblyEqual(await readFuseFile(rust.fs, "/"+name), await readFuseFile(fs, "/"+name), [input], name, "reader");
+      assert.deepEqual(await readFuseFile(rust.fs, "/doc_data.txt"), await readFuseFile(fs, "/doc_data.txt"));
       if(pattern==="-")assert.equal((await rust.exec("test -f /-")).exitCode,1);
     }
   }finally{await rust.dispose();}
@@ -12032,7 +12048,7 @@ test("pdftk rotate applies only the final matching rotation and keeps every orig
   for(const [p,b] of Object.entries(files))await writeFuseFile(fs, p,b);
   try {
     for(const [mode,ranges,rotations] of [["rotate","X1-ENDRIGHTeven X2left Yr1east X4L",[0,90,180,180]],["rotate","Ywestodd Xendright Xend",[270,90,180,0]],["rotate","XrEndE",[90,90,180,270]],["cat","Xend-r2L X1-4eVeN Yrightodd",[180,90,90,270,90]],["shuffle","Xr2-rEndL Y2S",[90,180,0,270]]]){
-      const cmd="pdftk X=in Y=two "+mode+" "+ranges+" output result";
+      const cmd="pdftk X=in Y=two "+mode+" "+ranges+" output result keep_first_id";
       for(const shell of [js,rust]){const r=await shell.exec(cmd);assert.equal(r.exitCode,0,r.stderr);}
       const a=await readFuseFile(rust.fs, "/result"),b=await readFuseFile(fs, "/result");
       await assertPdftkDocumentEqual(a, b, cmd);
@@ -12148,7 +12164,7 @@ test("pdftk appends attachments to existing name trees and selected page annotat
 
 
 test("pdftk output flags edit the form owner and catalog without replacing the document", async () => {
-  const {PdfDocument, cosDict, cosString, cosBool, dictSet} = await import("@poe-code/pdf-ast");
+  const {PdfDocument, cosDict, cosString, cosBool, dictSet, dictDelete} = await import("@poe-code/pdf-ast");
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const {pdftkCommands} = await import("@poe-platform/safe-bash/commands/pdftk");
   const fs = createMemoryFuseFileSystem(), js = new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true})), rust = new RustWasmBash({cwd:"/"});
@@ -12161,7 +12177,12 @@ test("pdftk output flags edit the form owner and catalog without replacing the d
       dictSet(root,"Metadata",cos.allocateObject(cosString("catalog metadata")));
       const bytes=doc.save();
       for (const f of [fs,rust.fs]) {await writeFuseFile(f, "/in",bytes);await writeFuseFile(f, "/data",Buffer.from("payload"));}
-      for (const [op,flags] of [["","DROP_XFA"],["","drop_xmp"],["","need_appearances"],["rotate 1east","need_appearances drop_xfa"],["attach_files data","drop_xfa need_appearances"],["update_info data","drop_xmp need_appearances"],["cat 1","drop_xfa drop_xmp compress"],["shuffle 1","need_appearances uncompress"]]) {
+      for (const [op,flags] of [["","DROP_XFA"],["","drop_xmp"],["","need_appearances"],["rotate 1east","need_appearances drop_xfa"],["attach_files data","drop_xfa need_appearances"],["update_info data","drop_xmp need_appearances"],["cat 1","drop_xfa drop_xmp compress keep_first_id"],["shuffle 1","need_appearances uncompress keep_first_id"]]) {
+        if (op.startsWith("cat") || op.startsWith("shuffle")) {
+          // XFA assembly is rejected; owner edits above exercise XFA removal.
+          dictDelete(form, "XFA");
+          for (const f of [fs,rust.fs]) await writeFuseFile(f, "/in", doc.save());
+        }
         const cmd="pdftk in "+op+" output out "+flags;
         for (const shell of [js,rust]) {const r=await shell.exec(cmd);assert.equal(r.exitCode,0,r.stderr);}
         const expected=await readFuseFile(fs, "/out"),actual=await readFuseFile(rust.fs, "/out");
@@ -12255,16 +12276,18 @@ test("pdftk keeps the selected input trailer ID across assembly and metadata edi
   try{
     for(const [path,num] of [["One",0x10],["Two",0x20],["None",null]]){
       const d=PdfDocument.create();d.addPage().drawText(path,{x:10,y:25});
-      const ids=num===null?undefined:cosArray([cosHexString(Uint8Array.of(num)),cosHexString(Uint8Array.of(num+1))]);
+      const ids=num===null?undefined:cosArray([cosHexString(new Uint8Array(16).fill(num)),cosHexString(new Uint8Array(16).fill(num+1))]);
       const bytes=serializeCosDocument({objects:[...d.cos.objects.values()],rootRef:d.cos.rootRef,infoRef:d.cos.infoRef,idArray:ids});
       for(const f of [fs,rs.fs])await writeFuseFile(f, "/"+path,bytes);
     }
     for(const f of [fs,rs.fs])await writeFuseFile(f, "/data",Buffer.from("PdfID0: 3456\nPdfID1: 7890\n"));
-    for(const [op,flags,last] of [["cat B1 A1","","Two"],["shuffle B1 A1","keep_final_id","Two"],["cat","keep_final_id","None"],["","keep_final_id","None"],["","keep_final_id","Two"],["rotate B1east","keep_final_id","Two"],["attach_files data","keep_final_id","Two"],["update_info data","keep_first_id","Two"],["update_info data","keep_final_id","Two"],["update_info data","keep_final_id","None"]]){
-      const cmd="pdftk A=One B="+last+" "+op+" output result "+flags;
+    for(const [op,flags,last,first="One"] of [["cat B1 A1","","Two"],["cat B1 A1","","None","None"],["shuffle B1 A1","","Two"],["cat B1 A1","keep_first_id","Two"],["cat A1","keep_final_id","Two"],["shuffle B1 A1","keep_final_id","Two"],["cat","keep_final_id","None"],["","keep_final_id","None"],["","keep_final_id","Two"],["rotate B1east","keep_final_id","Two"],["attach_files data","keep_final_id","Two"],["update_info data","keep_first_id","Two"],["update_info data","keep_final_id","Two"],["update_info data","keep_final_id","None"]]){
+      const cmd="pdftk A="+first+" B="+last+" "+op+" output result "+flags;
       for(const shell of [js,rs]){const r=await shell.exec(cmd);assert.equal(r.exitCode,0,r.stderr);}
       const a=await readFuseFile(rs.fs, "/result"),b=await readFuseFile(fs, "/result");
-      await assertPdftkDocumentEqual(a, b, cmd);
+      if (!flags && (op.startsWith("cat") || op.startsWith("shuffle"))) {
+        await assertPdftkAssemblyEqual(a, b, [await readFuseFile(fs, "/"+first), await readFuseFile(fs, "/"+last)], cmd);
+      } else await assertPdftkDocumentEqual(a, b, cmd);
     }
   }finally{await rs.dispose();}
 });
@@ -12567,7 +12590,8 @@ test("pdftk flattens existing and filled widgets while preserving links and rema
         assert.equal(widgets,1);
         expected=serializeCosDocument({objects:[...doc.objects.values()],version:doc.version,rootRef:doc.rootRef,infoRef:doc.infoRef,idArray:doc.idArray});
       }
-      await assertPdftkDocumentEqual(actual, expected, cmd);
+      if(args.startsWith("cat ")||args.startsWith("burst ")) await assertPdftkAssemblyEqual(actual, expected, [files["/in"]], cmd);
+      else await assertPdftkDocumentEqual(actual, expected, cmd);
     }
   }finally{await rs.dispose();}
 });

@@ -5,7 +5,7 @@ import { runPdftkCli, runPdftkCliSync } from "./index.js";
 it.each([false, true])("buffered pdftk shares memory and preserves output (sync=%s)", async sync => {
   const document = PdfDocument.create(); document.addPage().drawText("same output", { x: 10, y: 20 });
   const files = new Map([["in.pdf", document.save()], ["out.pdf", new TextEncoder().encode("KEEP")]]);
-  const argv = ["in.pdf", "cat", "1east", "output", "out.pdf"];
+  const argv = ["in.pdf", "cat", "1east", "output", "out.pdf", "keep_first_id"];
   const parent = new PdfMemoryBudget(16777216);
   const run = async (maximum: number) => sync
     ? runPdftkCliSync(argv, files, undefined, { limits: { maxMemoryBytes: maximum }, memoryBudget: parent })

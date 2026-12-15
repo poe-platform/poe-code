@@ -11,7 +11,7 @@ it("pdftk rejects low command and shared budgets without replacing the destinati
   await writeFuseFile(fs, "/in.pdf", document.save());
   await writeFuseFile(fs, "/out.pdf", new TextEncoder().encode("KEEP"));
   const memoryBudget = new PdfMemoryBudget(16 * 1024 * 1024);
-  const args = createCommandArguments(["in.pdf", "cat", "1east", "output", "out.pdf"]);
+  const args = createCommandArguments(["in.pdf", "cat", "1east", "output", "out.pdf", "keep_first_id"]);
   const context = { command: "pdftk", args: args.args, argumentValues: args, fs, cwd: "/", env: {}, memoryBudget,
     signal: new AbortController().signal, stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} }, stderr: { async write() {} } };

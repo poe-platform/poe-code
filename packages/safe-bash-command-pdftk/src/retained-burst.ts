@@ -22,10 +22,11 @@ export async function* retainedBurst(document: PdfRetainedDocument, storage: Sto
     let plaintext: PdfFileSource | undefined;
     let failed = false;
     try {
-      if (options.shouldFlatten) edited = await editRetainedDocument(await copy.openDocument(), storage, { signal, flattenForms: true });
-      const chunks = options.compressStreams || options.uncompressStreams || edited
-        ? saveRetainedDocumentChunks(edited?.document ?? await copy.openDocument(), storage, { signal, streamMode: options.uncompressStreams ? "uncompress" : options.compressStreams ? "compress" : "preserve" })
-        : copy.chunks();
+      edited = await editRetainedDocument(await copy.openDocument(), storage, {
+        signal, flattenForms: options.shouldFlatten,
+        infoUpdates: ([0, 1] as const).map(index => ({ kind: "id", index, bytes: crypto.getRandomValues(new Uint8Array(16)) })),
+      });
+      const chunks = saveRetainedDocumentChunks(edited.document, storage, { signal, streamMode: options.uncompressStreams ? "uncompress" : options.compressStreams ? "compress" : "preserve" });
       if (options.encryption) {
         plaintext = await PdfFileSource.fromStream(storage.fs, storage.directory, chunks, { signal });
         yield { path, chunks: encryptRetainedPdfChunks(plaintext, storage, { ...options.encryption, signal }) };

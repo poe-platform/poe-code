@@ -1,9 +1,13 @@
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import {expect,it} from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {PdfDocument,cosArray,cosDict,cosName,cosNumber,cosStream,cosString,dictSet} from "@poe-code/pdf-ast";
 import {createCommandArguments} from "safe-bash-contracts";
 import {createPdftkCommand,runPdftkCli} from "./index.js";
+
+// Byte-parity checks use fixed entropy; document-id.test.ts checks real freshness.
+beforeEach(() => { vi.spyOn(crypto, "getRandomValues").mockImplementation(value => value); });
+afterEach(() => vi.restoreAllMocks());
 
 it.each(["flatten","output","fill_form","cat","shuffle","rotate","stamp","multistamp","background","multibackground","attach_files","update_info","update_info_utf8","burst"].flatMap(operation=>["text","appearance"].map(mode=>({operation,mode}))))("retains $operation $mode flatten semantics",async({operation,mode})=>{
  const doc=PdfDocument.create();for(let i=0;i<2;i++)doc.addPage([200,200]).drawText(`Page ${i}`,{x:20,y:150});

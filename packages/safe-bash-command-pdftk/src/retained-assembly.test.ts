@@ -10,7 +10,7 @@ it.each(["cat", "shuffle"].flatMap(operation => [[], ["A1-end", "Bend-1"], ["B2e
   const a = PdfDocument.create(), b = PdfDocument.create(); a.setTitle("Primary"); b.setTitle("Secondary");
   for (let i = 0; i < 3; i++) a.addPage().drawText(`A${i}`, { x: 20, y: 30 });
   for (let i = 0; i < 2; i++) b.addPage().drawText(`B${i}`, { x: 20, y: 30 });
-  const first = a.save(), second = b.save(), args = ["A=a.pdf", "B=b.pdf", operation, ...ranges, "output", "out.pdf"];
+  const first = a.save(), second = b.save(), args = ["A=a.pdf", "B=b.pdf", operation, ...ranges, "output", "out.pdf", "keep_first_id"];
   const files = new Map([["a.pdf", first], ["b.pdf", second]]), expected = await runPdftkCli(args, files);
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/a.pdf", first); await writeFuseFile(fs, "/b.pdf", second);
   const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
@@ -51,7 +51,7 @@ it.each(["cat", "shuffle"].flatMap(operation => ["bookmarks", "name-title", "mis
     }
     if (files.has("out")) { if (source === "first") first = files.get("out")!; else second = files.get("out")!; }
   }
-  const args = [mode === "stdin" ? "A=-" : "A=a.pdf", mode === "duplicate-handle" ? "A=b.pdf" : "B=b.pdf", ...(mode === "encrypted" ? ["input_pw", "A=secret"] : []), operation, ...(mode === "duplicate-handle" || mode === "empty" ? [] : ["B1-end", "A1-end", "A1"]), "output", "out.pdf", ...(mode === "ids" ? ["keep_final_id"] : [])];
+  const args = [mode === "stdin" ? "A=-" : "A=a.pdf", mode === "duplicate-handle" ? "A=b.pdf" : "B=b.pdf", ...(mode === "encrypted" ? ["input_pw", "A=secret"] : []), operation, ...(mode === "duplicate-handle" || mode === "empty" ? [] : ["B1-end", "A1-end", "A1"]), "output", "out.pdf", mode === "ids" ? "keep_final_id" : "keep_first_id"];
   const files = new Map([["a.pdf", first], ["b.pdf", second], ["-", first]]);
   let expected: Awaited<ReturnType<typeof runPdftkCli>> | undefined, expectedError: unknown;
   try { expected = await runPdftkCli(args, files); } catch (error) { expectedError = error; }
@@ -124,7 +124,7 @@ it.each(["cat", "shuffle"])("streams long bookmark titles during %s", async oper
   const title = "café😀<&".repeat(2048);
   const root = cosDict({ First: cosDict({ Title: cosString(title), Dest: cosArray([doc.getPage(0).ref, cosName("Fit")]), First: cosDict({ Title: cosString("child"), Dest: cosArray([doc.getPage(1).ref, cosName("Fit")]) }) }) });
   dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "Outlines", root);
-  const input = doc.save(), args = ["in.pdf", operation, "1-end", "1", "output", "out.pdf"], files = new Map([["in.pdf", input]]);
+  const input = doc.save(), args = ["in.pdf", operation, "1-end", "1", "output", "out.pdf", "keep_first_id"], files = new Map([["in.pdf", input]]);
   const expected = await runPdftkCli(args, files), fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
   const carrier = createCommandArguments(args), spy = vi.spyOn(PdfRetainedDocument.prototype, "outlineDetails").mockImplementation(() => { throw new Error("collected outline titles forbidden"); });
   try {

@@ -1,10 +1,14 @@
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosDict, cosName, cosString, cosArray, cosNumber, cosStream, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
+
+// Byte-parity checks use fixed entropy; document-id.test.ts checks real freshness.
+beforeEach(() => { vi.spyOn(crypto, "getRandomValues").mockImplementation(value => value); });
+afterEach(() => vi.restoreAllMocks());
 
 it.each([[], ["output", "part_%03d.pdf"], ["output", "part_%%_%d_%d.pdf"], ["output", "same.pdf"], ["output", "-"], ["compress"], ["uncompress"], ["drop_xmp", "need_appearances", "user_pw", "reader"]].map(flags => ({ flags })))("bursts retained pages with legacy bytes: $flags", async ({ flags }) => {
   const doc = PdfDocument.create(); doc.setTitle("Burst title"); doc.setAuthor("Author");

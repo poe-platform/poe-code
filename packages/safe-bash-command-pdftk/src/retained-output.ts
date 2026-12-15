@@ -1,5 +1,5 @@
 import { retainedRotations } from "./retained-rotate.js";
-import { parseRetainedFormData, editRetainedDocument, type RetainedInfoUpdate, type RetainedAppendAttachment, type RetainedStampInput, PdfFileSource, PdfMutableObjectStore, PdfRetainedDocument, cosBool, dictDelete, dictGet, dictSet, encryptRetainedPdfChunks, retainedCosObjects, saveRetainedDocumentChunks, type PdfCosArray } from "@poe-code/pdf-ast";
+import { parseRetainedFormData, editRetainedDocument, type RetainedInfoUpdate, type RetainedAppendAttachment, type RetainedStampInput, PdfFileSource, PdfMutableObjectStore, PdfRetainedDocument, cosBool, cosArray, cosHexString, dictDelete, dictGet, dictSet, encryptRetainedPdfChunks, retainedCosObjects, saveRetainedDocumentChunks, type PdfCosArray } from "@poe-code/pdf-ast";
 import type { PdftkArguments } from "./arguments.js";
 
 type Storage = ConstructorParameters<typeof PdfMutableObjectStore>[0];
@@ -24,7 +24,10 @@ export async function* retainedOutput(source: PdfRetainedDocument, storage: Stor
     }
     const reference = input.crossReference;
     const chosenId = info?.useUpdatedId ? reference.idArray : selectedId;
-    const idArray = options.keepFinalId || options.keepFirstId ? chosenId ?? reference.idArray : reference.idArray ?? chosenId;
+    const idArray = options.keepFinalId || options.keepFirstId ? chosenId ?? reference.idArray
+      : options.operation === "cat" || options.operation === "shuffle"
+        ? cosArray([0, 1].map(() => cosHexString(crypto.getRandomValues(new Uint8Array(16)))))
+        : reference.idArray ?? chosenId;
     document = await PdfRetainedDocument.openStore(store, storage, { rootRef: reference.rootRef, version: reference.version, ...pageReferences, ...(reference.infoRef ? { infoRef: reference.infoRef } : {}), ...(idArray ? { idArray } : {}), signal });
     const root = await document.lookup(reference.rootRef);
     if (root?.value.kind === "dict" && !root.stream && root.reference) {

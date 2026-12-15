@@ -81,6 +81,7 @@ test("defaults preserve collision preflight, replacement and custom execute fall
   const host = { commands, use() {}, registerFileSystem() {} };
   const before = commands.list();
   const originalCustom = commands.get("custom");
+  const originalJq = commands.get("jq");
   const plugin = agentCommands();
   try {
     assert.throws(() => plugin.setup(host), /already registered: jq/u);
@@ -91,7 +92,8 @@ test("defaults preserve collision preflight, replacement and custom execute fall
   try {
     await replacement.setup(host);
     assert.equal(commands.get("custom"), originalCustom);
-    assert.equal(commands.list().length, 205);
+    assert.ok(commands.get("jq"));
+    assert.notEqual(commands.get("jq"), originalJq);
     const result = await commands.get("env")!.execute({
       command: "env", args: ["custom"], stdin: toByteSource(""),
       stdout: { async write() {} }, stderr: { async write() {} },

@@ -103,27 +103,83 @@ pub(super) fn read_operand(
             }
             Ok(bytes)
         };
-        let mut bytes = read(0, if regular { size.min(8) as usize } else { 8 }, false)?;
-        if !regular || !info.is_some_and(|info| info.seekable) || bytes != b"\x89PNG\r\n\x1a\n" {
-            // Other formats and sequential inputs keep their normal collection
-            // behavior, using the same handle that supplied the signature.
-            loop {
-                let at = bytes.len() as u64;
-                let len = if regular {
-                    size.saturating_sub(at).min(4096) as usize
-                } else {
-                    4096
-                };
-                if len == 0 {
-                    break;
-                }
-                let part = read(at, len, false)?;
-                let ended = part.len() < len;
-                bytes.extend_from_slice(&part);
-                if ended {
-                    break;
-                }
+        let seekable = regular && info.is_some_and(|info| info.seekable);
+        let signature_len =
+            (if seekable { size.min(8) as usize } else { 8 }).min(budget.limits.max_input_bytes);
+        let input_memory = budget.alloc_guard.scope();
+        let signature_charge = input_memory.reserve_temporary(signature_len * 2)?;
+        let mut bytes = read(0, signature_len, false)?;
+        drop(signature_charge);
+        if !seekable || bytes != b"\x89PNG\r\n\x1a\n" {
+            // Retain the signature and handle, but collect other formats with
+            // bounded larger reads. Sequential inputs end at EOF, not stat.size.
+            if seekable && size > budget.limits.max_input_bytes as u64 {
+                return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                    "maxInputBytes",
+                    budget.limits.max_input_bytes,
+                )));
             }
+            let mut capacity_charge = input_memory.reserve_temporary(bytes.capacity())?;
+            loop {
+                options.operation.check()?;
+                let at = bytes.len() as u64;
+                let remaining = budget.limits.max_input_bytes - bytes.len();
+                let mut request = 65536.min(remaining.saturating_add(1));
+                if seekable {
+                    request = size.saturating_sub(at).min(request as u64) as usize;
+                }
+                if request == 0 {
+                    break;
+                }
+                // Account for the provider buffer and a possible reallocation
+                // alongside the retained capacity. Small allowances still work.
+                loop {
+                    let needed = bytes.len().saturating_add(request);
+                    let growth = if needed > bytes.capacity() {
+                        needed.max(bytes.capacity().saturating_mul(2))
+                    } else {
+                        0
+                    };
+                    if request == 1
+                        || request.saturating_add(growth) <= input_memory.remaining_bytes()
+                    {
+                        break;
+                    }
+                    request = (request / 2).max(1);
+                }
+                let _part_charge = input_memory.reserve_temporary(request)?;
+                let part = fs.read(
+                    file.path.entry.ino,
+                    file.fh,
+                    at,
+                    request,
+                    &options.operation,
+                )?;
+                options.operation.check()?;
+                if part.len() > request {
+                    return Err("EIO: provider exceeded requested read size".into());
+                }
+                if part.is_empty() {
+                    break;
+                }
+                if part.len() > remaining {
+                    return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
+                        "maxInputBytes",
+                        budget.limits.max_input_bytes,
+                    )));
+                }
+                let needed = bytes.len() + part.len();
+                if needed > bytes.capacity() {
+                    let capacity = needed.max(bytes.capacity().saturating_mul(2));
+                    let next_charge = input_memory.reserve_temporary(capacity)?;
+                    bytes
+                        .try_reserve_exact(capacity - bytes.len())
+                        .map_err(|_| "Image input allocation failed")?;
+                    capacity_charge = next_charge;
+                }
+                bytes.extend_from_slice(&part);
+            }
+            drop(capacity_charge);
             let size = bytes.len();
             return Ok((bytes, size));
         }

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {readFileSync} from "node:fs";
 import {crc32, deflateSync} from "node:zlib";
 import {createMemoryFuseFileSystem, readFuseFile, renameFusePath, writeFuseFile} from "@poe-code/safe-fs";
+import {FsError} from "@poe-code/safe-fs/contracts";
 import {RustWasmBash} from "./index.js";
 
 function chunk(kind, data = Buffer.alloc(0)) {
@@ -32,8 +34,8 @@ async function fixture(bytes, onRead) {
   const fs = new Proxy(backing, {get(target, key) {
     if (key === "read") return async (ino, fh, offset, size, options) => {
       const data = await target.read(ino, fh, offset, size, options);
-      reads.push([offset, data.length]);
-      await onRead?.(target, reads.length);
+      reads.push([offset, data.length, size]);
+      await onRead?.(target, reads.length, data);
       return data;
     };
     if (["open", "openSnapshot", "openReadRange"].includes(key) && target[key]) return async (...args) => {
@@ -235,6 +237,139 @@ test("PNG ping supports short reads and rejects provider overreads with cleanup"
       } else {
         assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "32 32", ""]);
       }
+      assert.equal(handles.size, 0);
+    } finally {await bash.dispose();}
+  }
+});
+
+test("non-PNG ping collects JPEG bytes with bounded larger reads on one handle", async (t) => {
+  const jpeg = readFileSync(new URL("../tests/fixtures/subsampled-progressive.jpg", import.meta.url));
+  const comment = Buffer.alloc(60004, 65);
+  comment.set([0xff, 0xfe, 0xea, 0x62]);
+  const bytes = Buffer.concat([jpeg.subarray(0, 2), ...Array(8).fill(comment), jpeg.subarray(2)]);
+  const collected = [];
+  const {backing, fs, reads, handles, bash} = await fixture(bytes, async (target, count, data) => {
+    collected.push(Buffer.from(data));
+    if (count === 1) {
+      await renameFusePath(target, "/input.png", "/old.jpg");
+      await writeFuseFile(target, "/input.png", png(64));
+    }
+  });
+  try {
+    const result = await bash.exec("identify -ping -format '%m %w %h %z %n %B' /input.png", {fs});
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(Buffer.concat(collected), bytes);
+    t.diagnostic(`${reads.length} reads for ${bytes.length} JPEG bytes`);
+    assert.ok(reads.length <= Math.ceil(bytes.length / 65536) + 2, `used ${reads.length} reads for ${bytes.length} bytes`);
+    assert.ok(reads.some(([, , size]) => size > 4096));
+    assert.ok(reads.every(([, , size]) => size <= 65536));
+    const ordinary = await bash.exec("identify -format '%m %w %h %z %n %B' /old.jpg", {fs: backing});
+    assert.equal(result.stdout, ordinary.stdout);
+    assert.equal(ordinary.exitCode, 0, ordinary.stderr);
+    assert.equal(bash._companion, null);
+    assert.equal(handles.size, 0);
+    assert.deepEqual(Buffer.from(await readFuseFile(backing, "/old.jpg")), bytes);
+  } finally {await bash.dispose();}
+});
+
+
+for (const mode of ["short", "sequential", "no-info", "early-eof", "overread", "read-error", "cancel", "cleanup-error"]) {
+  test(`non-PNG ping preserves ${mode} and closes the retained handle`, async () => {
+    const bytes = Buffer.concat([Buffer.from("P6\n1 1\n255\nabc"), Buffer.alloc(131072, 65)]);
+    const collected = [];
+    const {fs, reads, handles, bash} = await fixture(bytes, (_target, _count, data) => collected.push(Buffer.from(data)));
+    const controller = new AbortController();
+    const reason = new Error("stop fallback read");
+    let acquired = 0, forgotten = 0, opened = 0;
+    const provider = new Proxy(fs, {get(target, key) {
+      if (key === "lookup") return async (...args) => {const entry = await target.lookup(...args); acquired++; return entry;};
+      if (key === "forget") return async (ino, count) => {await target.forget(ino, count); forgotten += Number(count);};
+      if (key === "open") return async (...args) => {opened++; return target.open(...args);};
+      if (key === "fileInfo") return async (...args) => {
+        if (mode === "no-info") throw new FsError("ENOTSUP", {syscall: "fileInfo"});
+        const info = await target.fileInfo(...args);
+        return mode === "sequential" ? {...info, seekable: false, wholeFile: false} : info;
+      };
+      if (key === "getattr") return async (...args) => {
+        const stat = await target.getattr(...args);
+        return mode === "sequential" ? {...stat, size: 0n} : mode === "early-eof" ? {...stat, size: BigInt(bytes.length + 999)} : stat;
+      };
+      if (key === "read") return async (ino, fh, offset, size, options) => {
+        if (reads.length > 0 && mode === "read-error") throw new Error("EIO: injected fallback read failure");
+        if (reads.length === 1 && mode === "cancel") controller.abort(reason);
+        const data = await target.read(ino, fh, offset, mode === "short" ? Math.min(size, 997) : size, options);
+        return mode === "overread" && reads.length > 1 ? Buffer.concat([data, Buffer.alloc(size + 1 - data.length)]) : data;
+      };
+      if (key === "release" && mode === "cleanup-error") return async (...args) => {
+        await target.release(...args);
+        throw new Error("EIO: injected fallback cleanup failure");
+      };
+      return Reflect.get(target, key);
+    }});
+    try {
+      const operation = bash.exec("identify -ping -format '%m %w %h %B' /input.png", {fs: provider, signal: controller.signal});
+      if (mode === "cancel") await assert.rejects(operation, error => error === reason);
+      else {
+        const result = await operation;
+        if (["short", "sequential", "no-info", "early-eof"].includes(mode)) {
+          assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, `PPM 1 1 ${bytes.length}`, ""]);
+          assert.deepEqual(Buffer.concat(collected), bytes);
+        } else {
+          assert.notEqual(result.exitCode, 0);
+          assert.equal(result.stdout, "");
+          assert.match(result.stderr, /EIO/u);
+        }
+      }
+      assert.equal(opened, 1);
+      assert.equal(handles.size, 0);
+      assert.equal(acquired, forgotten);
+    } finally {await bash.dispose();}
+  });
+}
+
+for (const sequential of [false, true]) {
+  test(`non-PNG ping enforces exact and small input limits (${sequential ? "sequential" : "seekable"})`, async () => {
+    for (const length of [0, 1, 7, 8, 9, 14, 65544, 65545]) {
+      const bytes = Buffer.concat([Buffer.from("P6\n1 1\n255\nabc"), Buffer.alloc(length)]).subarray(0, length);
+      const collected = [];
+      const {backing, fs, reads, handles, bash} = await fixture(bytes, (_target, _count, data) => collected.push(Buffer.from(data)));
+      const provider = new Proxy(fs, {get(target, key) {
+        if (sequential && key === "fileInfo") return async (...args) => ({...await target.fileInfo(...args), seekable: false, wholeFile: false});
+        if (sequential && key === "getattr") return async (...args) => ({...await target.getattr(...args), size: 0n});
+        return Reflect.get(target, key);
+      }});
+      try {
+        const exact = await bash.exec("identify -ping -format '%m %w %h' /input.png", {fs: provider, limits: {maxInputBytes: length}});
+        const ordinary = await bash.exec("identify -format '%m %w %h' /input.png", {fs: backing});
+        assert.deepEqual([exact.exitCode, exact.stdout], [ordinary.exitCode, ordinary.stdout]);
+        assert.ok(!exact.stderr.includes("maxInputBytes"), exact.stderr);
+        assert.deepEqual(Buffer.concat(collected), bytes);
+        assert.equal(handles.size, 0);
+        if (length > 0) {
+          reads.length = 0;
+          await assert.rejects(bash.exec("identify -ping /input.png", {fs: provider, limits: {maxInputBytes: length - 1}}), {limit: "maxInputBytes"});
+          assert.ok(reads.reduce((total, [, size]) => total + size, 0) <= length);
+          assert.equal(handles.size, 0);
+        }
+      } finally {await bash.dispose();}
+    }
+  });
+}
+
+test("non-PNG ping bounds temporary and retained memory with small allowances", async () => {
+  for (const [length, maxMemoryBytes, succeeds] of [[14, 64, true], [16384, 50000, true], [131072, 1024, false], [14, 1, false]]) {
+    const bytes = Buffer.concat([Buffer.from("P6\n1 1\n255\nabc"), Buffer.alloc(length - 14)]);
+    const {fs, reads, handles, bash} = await fixture(bytes);
+    try {
+      const result = await bash.exec("identify -ping -format '%m %w %h' /input.png", {fs, limits: {maxMemoryBytes}});
+      if (succeeds) assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "PPM 1 1", ""]);
+      else {
+        assert.notEqual(result.exitCode, 0);
+        assert.equal(result.stdout, "");
+        assert.match(result.stderr, /Memory budget/u);
+      }
+      assert.ok(reads.every(([, , size]) => size <= maxMemoryBytes));
       assert.equal(handles.size, 0);
     } finally {await bash.dispose();}
   }

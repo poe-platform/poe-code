@@ -30,7 +30,7 @@
   "dependencies": {},
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
-    "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.18",
+    "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.20",
     "yaml": "2.9.0",
     "picomatch": "^4.0.3",
     "@types/picomatch": "^4.0.2",

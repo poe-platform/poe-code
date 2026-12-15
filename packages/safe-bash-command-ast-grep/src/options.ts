@@ -102,12 +102,15 @@ export function parseOptions(args: readonly string[]): Options {
 export const help = `Usage: ast-grep [run] -p PATTERN [-r REWRITE] [-l LANG] [PATH ...]
        ast-grep scan [-r RULE.yml] [--inline-rules YAML] [PATH ...]
 Aliases: sg
-Languages: ts, tsx, js, jsx, json, yaml, html, css
+Languages: bash, c, cpp, csharp, css, dart, elixir, go, haskell, hcl, html,
+           java, js, jsx, json, kotlin, lua, markdown, nix, php, python, ruby,
+           rust, scala, solidity, swift, ts, tsx, yaml
 --json[=pretty|compact|stream]  Emit structural matches as JSON
 -U, --update-all               Apply rewrites to virtual files
 --stdin                       Search stdin (run requires --lang)
 --globs GLOB                  Include glob, or !GLOB to exclude (repeatable)
 --heading[=always|never|auto]   Group text matches by file
 -A N / -B N / -C N             Lines after / before / around matches
-Exit status: 0 matches, 1 no matches, 2 invalid arguments or execution error.
+Exit status: run: 0 matches, 1 no matches; scan: 0 no outstanding errors, 1 error diagnostics.
+             2 invalid arguments or execution error.
 `;

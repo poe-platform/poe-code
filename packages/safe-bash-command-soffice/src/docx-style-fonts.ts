@@ -35,8 +35,8 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     if (id) definitions.set(id, style);
     if (pdf && attribute(style, "type") === "character") {
       const name = attribute(child(style, "name"), "val");
-      if (name === "footnote reference") footnoteStyle = style;
-      if (name === "endnote reference") endnoteStyle = style;
+      if (name === "footnote reference" || name === "Footnote Reference") footnoteStyle = style;
+      if (name === "endnote reference" || name === "Endnote Reference") endnoteStyle = style;
     }
     if (attribute(style, "type") === "paragraph" && ["1", "true", "on"].includes(attribute(style, "default") ?? "")) defaultStyle = style;
   }

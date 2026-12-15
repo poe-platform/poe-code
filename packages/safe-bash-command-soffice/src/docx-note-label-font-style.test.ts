@@ -10,12 +10,12 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const style = (id: string, name: string, properties = "", base = "", type = "character") =>
   `<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${name}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
-function fixture(kind: "footnote" | "endnote", definitions = "", label = "", paragraph = "", body = "", defaults = "") {
+function fixture(kind: "footnote" | "endnote", definitions = "", label = "", paragraph = "", body = "", defaults = "", placeholder = true) {
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document ${ns}><w:body><w:p><w:r><w:t>Body</w:t></w:r><w:r><w:${kind}Reference w:id="1"/></w:r></w:p></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
     "word/styles.xml": `<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/>${defaults}</w:rPr></w:rPrDefault></w:docDefaults>${definitions}</w:styles>`,
-    [`word/${kind}s.xml`]: `<w:${kind}s ${ns}><w:${kind} w:id="1"><w:p><w:pPr>${paragraph}</w:pPr><w:r><w:rPr>${label}</w:rPr><w:${kind}Ref/></w:r><w:r><w:rPr>${body}</w:rPr><w:t>NOTE</w:t></w:r></w:p></w:${kind}></w:${kind}s>`
+    [`word/${kind}s.xml`]: `<w:${kind}s ${ns}><w:${kind} w:id="1"><w:p><w:pPr>${paragraph}</w:pPr>${placeholder ? `<w:r><w:rPr>${label}</w:rPr><w:${kind}Ref/></w:r>` : ""}<w:r><w:rPr>${body}</w:rPr><w:t>NOTE</w:t></w:r></w:p></w:${kind}></w:${kind}s>`
   }).map(([name, value]) => [name, encode(value)])));
 }
 async function convert(input: Uint8Array, route: "command" | "sync" | "async" | "file" = "command") {
@@ -49,8 +49,14 @@ async function convert(input: Uint8Array, route: "command" | "sync" | "async" | 
 for (const [property, face] of [["b", "Bold"], ["i", "Italic"]] as const)
 for (const kind of ["footnote", "endnote"] as const) {
   const on = `<w:${property}/>`, off = `<w:${property} w:val="0"/>`;
+  const title = kind === "footnote" ? "Footnote Reference" : "Endnote Reference";
   const canonical = `${kind} reference`, builtInId = kind === "footnote" ? "FootnoteReference" : "EndnoteReference";
   for (const route of ["command", "sync"] as const) for (const [name, definitions, label, paragraph, body, defaults, labelActive, bodyActive] of [
+    ...(property === "b" ? [
+      ["Title Case", style("ArbitraryLabelId", title, on), "", "", "", "", true, false],
+      ...[canonical.toUpperCase(), `${kind} Reference`, builtInId, `${canonical} Custom`, `Custom ${canonical}`, `${canonical} `].map(name =>
+        [`unrecognized ${JSON.stringify(name)}`, style("ArbitraryLabelId", name, on), "", "", "", "", false, false] as const)
+    ] as const : []),
     ["plain", "", "", "", "", "", false, false],
     ["paragraph", style("Note", "Note", on, "", "paragraph"), "", '<w:pStyle w:val="Note"/>', "", "", false, true],
     ["direct placeholder", "", on, "", "", "", false, false],
@@ -92,8 +98,16 @@ for (const kind of ["footnote", "endnote"] as const) {
     const bound = await convert(fixture(kind, definitions, '<w:rStyle w:val="Dedicated"/>' + off), route);
     assert.deepEqual(bound.getPage(0).evaluateDisplayList(), unbound.getPage(0).evaluateDisplayList());
   });
+  if (property === "b") for (const route of ["command", "sync"] as const)
+  for (const binding of ["unbound", "bound", "absent"] as const) it(`${kind} Title Case alias preserves canonical output with ${binding} placeholder (${route})`, async () => {
+    const label = binding === "bound" ? '<w:rStyle w:val="DifferentId"/>' : "";
+    const canonicalPdf = await convert(fixture(kind, style("DifferentId", canonical, on), label, "", "", "", binding !== "absent"), route);
+    const titlePdf = await convert(fixture(kind, style("DifferentId", title, on), label, "", "", "", binding !== "absent"), route);
+    assert.deepEqual(titlePdf.getPage(0).evaluateDisplayList(), canonicalPdf.getPage(0).evaluateDisplayList());
+    assert.equal(titlePdf.getPage(0).evaluateDisplayList().glyphs.at(-5)!.fontName, "LiberationSans-Bold");
+  });
   for (const route of ["async", "file"] as const) it(`${kind} dedicated label ${property} through ${route}`, async () => {
-    const pdf = await convert(fixture(kind, style("Dedicated", canonical, on)), route);
+    const pdf = await convert(fixture(kind, style("Dedicated", title, on)), route);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.at(-5)!.fontName, `LiberationSans-${face}`);
     assert.ok(glyphs.slice(-4).every(g => g.fontName === "LiberationSans"));

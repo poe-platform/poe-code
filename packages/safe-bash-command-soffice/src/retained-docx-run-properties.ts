@@ -307,8 +307,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           const name = await child(definitions, style, "name");
           const value = name && await attribute(definitions, name, "val");
           const label = value && await small(definitions.text(value));
-          if (label === "footnote reference") footnoteStyle = style;
-          if (label === "endnote reference") endnoteStyle = style;
+          if (label === "footnote reference" || label === "Footnote Reference") footnoteStyle = style;
+          if (label === "endnote reference" || label === "Endnote Reference") endnoteStyle = style;
         }
         if (type && fallback && await small(definitions.text(type)) === "paragraph" && ["true", "1", "on"].includes(await small(definitions.text(fallback)))) defaultStyle = style;
       }

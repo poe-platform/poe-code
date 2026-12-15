@@ -662,6 +662,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const baselineReset = documentBlocks?.preserveTextCase && verticalAlign === "baseline" || undefined;
         // Explicit visible resets must stay distinct from absent visibility in editable output.
         const hidden = documentBlocks?.preserveHiddenText ? inherited & (1n << 50n) ? true : directHidden : undefined;
+        const namedFontPosition = characterStyle ? Number(await runProperties?.characterStyleFonts.get(BigInt(run.name.start)) ?? 0n) : 0;
+        // Keep automatic formatting when mixed Latin slots resolve to a different
+        // family than the named style; only remove genuinely inherited paint.
+        const characterStyleFont = namedFontPosition && sourceFontSize
+          ? new TextDecoder().decode(await storage.read(namedFontPosition, (await storage.read(namedFontPosition - 1, 1))[0]!)) === new TextDecoder().decode(await storage.read(sourceFontPosition, sourceFontSize)) : undefined;
         const characterStyleSize = characterStyle && Boolean(await runProperties?.characterStyleSizes.get(BigInt(run.name.start))) || undefined;
         const characterStyleColor = characterStyle && Boolean(await runProperties?.characterStyleColors.get(BigInt(run.name.start))) || undefined;
         if (characterStyle || language || documentField || hidden !== undefined || caps || ruby || combine || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading !== undefined || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
@@ -687,7 +692,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const background = highlight || (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
           if (!image && !math && (targetFrame || tooltip || baselineReset || characterStyle || shadingNone || language || documentField || hidden !== undefined || rotation === false || customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyAsian || fontFamilyCs || pageField === "PAGE" && background)) {
             bytes[118] |= 2;
-            const payload = await literal(JSON.stringify({targetFrame, tooltip, baselineReset, characterStyle, characterStyleColor, characterStyleSize, language, documentField, hidden, rotation, customNoteLabel: customMark?.text, endnote: endnote ? {...JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))), source: run.first} : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shadingNone: shadingNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
+            const payload = await literal(JSON.stringify({targetFrame, tooltip, baselineReset, characterStyle, characterStyleColor, characterStyleSize, characterStyleFont, language, documentField, hidden, rotation, customNoteLabel: customMark?.text, endnote: endnote ? {...JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))), source: run.first} : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shadingNone: shadingNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
           }
           if (background && !image && !math && !(bytes[118] & 2)) {

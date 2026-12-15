@@ -292,12 +292,15 @@ for (const mode of modes) it(`preserves source font names through defaults, styl
   });
   const result = await convert(mode, input);
   assert.equal(result.exitCode, 0, result.stderr);
-  const {content} = inspect(result.output);
+  const {content, styles} = inspect(result.output);
   const families = content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(node => {
     const style = content.find(style => style.localName === "style" && attr(style, "name") === attr(node, "style-name"))!;
     return attr(style.children.find(child => child.localName === "text-properties")!, "font-family");
   });
-  assert.deepEqual(families, ["Calibri", "Cambria", "Calibri", "Arial", "Cambria"]);
+  assert.deepEqual(families, ["Calibri", "Cambria", undefined, "Arial", "Cambria"]);
+  const character = styles.find(node => node.localName === "style" && attr(node, "display-name") === "Character")!;
+  assert.equal(attr(character.children[0]!, "font-family"), "Calibri");
+  assert.ok(content.some(node => node.localName === "span" && attr(node, "style-name") === attr(character, "name") && paragraphText(node) === "Character"));
 });
 
 for (const [name, family] of [["docx-font-calibri", "Calibri"], ["cambria-font", "Cambria"], ["docx-font-arial", "Arial"]]) it(`preserves the supplied ${family} document family`, async () => {

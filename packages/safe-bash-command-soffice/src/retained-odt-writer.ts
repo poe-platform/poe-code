@@ -276,7 +276,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             ` style:font-weight-asian="${(active.sourceBold ?? active.bold) ? "bold" : "normal"}"` +
             ` style:font-style-asian="${active.italic ? "italic" : "normal"}"` +
             (active.hidden === undefined ? "" : ` text:display="${active.hidden ? "none" : "true"}"`) +
-            (active.fontFamily ? ` fo:font-family="${escape(active.sourceFontFamily ?? (active.fontFamily === "Courier" ? "Liberation Mono" : active.fontFamily === "Times-Roman" ? "Liberation Serif" : active.fontFamily === "Helvetica" ? "Liberation Sans" : active.fontFamily))}"` : "") +
+            (active.fontFamily && !active.characterStyleFont ? ` fo:font-family="${escape(active.sourceFontFamily ?? (active.fontFamily === "Courier" ? "Liberation Mono" : active.fontFamily === "Times-Roman" ? "Liberation Serif" : active.fontFamily === "Helvetica" ? "Liberation Sans" : active.fontFamily))}"` : "") +
             ` style:font-weight-complex="${active.boldCs ? "bold" : "normal"}"` +
             ` style:font-style-complex="${active.italicCs ? "italic" : "normal"}"` +
             (active.fontFamilyAsian ? ` style:font-family-asian="${escape(active.fontFamilyAsian)}"` : "") +
@@ -903,14 +903,15 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     yield* read(labelStyleSpan);
     const definitions = document.characterStyleDefinitions;
-    for (let offset = 0; definitions && offset < definitions.size; offset += 48) {
+    for (let offset = 0; definitions && offset < definitions.size; offset += 64) {
       await yieldTurn(signal);
-      const bytes = await storage.read(definitions.position + offset, 48), view = new DataView(bytes.buffer, bytes.byteOffset, 48);
+      const bytes = await storage.read(definitions.position + offset, 64), view = new DataView(bytes.buffer, bytes.byteOffset, 64);
       const id = view.getFloat64(0), parent = view.getFloat64(24), color = view.getFloat64(32), size = view.getFloat64(40) / 2;
       yield encoder.encode(`<style:style style:name="C${id}" style:family="text"${parent ? ` style:parent-style-name="C${parent}"` : ""} style:display-name="`);
       const decoder = new TextDecoder();
       for await (const chunk of read({position: view.getFloat64(8), size: view.getFloat64(16)})) yield encoder.encode(escape(decoder.decode(chunk, {stream: true})));
-      const properties = (color ? ` fo:color="#${((color - 1) & 0xffffff).toString(16).padStart(6, "0")}"${color === 0x1000001 ? ' style:use-window-font-color="true"' : ""}` : "") +
+      const font = view.getFloat64(56) ? new TextDecoder().decode(await storage.read(view.getFloat64(48), view.getFloat64(56))) : "";
+      const properties = (font ? ` fo:font-family="${escape(font)}"` : "") + (color ? ` fo:color="#${((color - 1) & 0xffffff).toString(16).padStart(6, "0")}"${color === 0x1000001 ? ' style:use-window-font-color="true"' : ""}` : "") +
         (size ? ` fo:font-size="${size}pt" style:font-size-asian="${size}pt"` : "");
       yield encoder.encode(`${escape(decoder.decode())}"${properties ? `><style:text-properties${properties}/></style:style>` : "/>"}`);
     }

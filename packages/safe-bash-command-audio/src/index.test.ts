@@ -187,3 +187,11 @@ it("preserves tagged 24-bit WAV input through the audio plugin", async () => {
     streams: [{ bitsPerSample: 24 }]
   });
 });
+
+it("uses corrected soxi totals through the combined audio plugin", async () => {
+  const result = await run("soxi", ["-s", "-TD", "in.wav", "two.wav"]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stdout).toBe("0.200000\n");
+  expect(result.stderr).toBe("");
+  expect(await readFuseFile(result.fs, "/in.wav")).toEqual(wav);
+});

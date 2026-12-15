@@ -779,19 +779,22 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       }
       let {bold, italic, underline, strike, verticalAlign} = await runStyle(run);
+      let color: string | undefined;
       if (runProperties) for await (const content of xml.elements(run.open + 1, run.end, ["t", "tab", "br", "cr", "noBreakHyphen", "softHyphen"])) {
         const inherited = await runProperties.runs.get(BigInt(content.name.start));
         if (inherited !== undefined) {
           bold = Boolean(inherited & 2n);
           italic = Boolean(inherited & 4n);
           strike = Boolean(inherited & (1n << 42n));
+          const rgb = Number((inherited >> 17n) & 33554431n);
+          color = rgb ? (rgb === 0x1000001 ? 0 : rgb - 1).toString(16).padStart(6, "0") : undefined;
           const alignment = (inherited >> 48n) & 3n;
           verticalAlign = alignment === 1n ? "superscript" : alignment === 2n ? "subscript" : undefined;
         }
         underline = Number((await runProperties.underlines.get(BigInt(content.name.start)) ?? 0n) >> 25n);
         break;
       }
-      await runs.add(await literal((verticalAlign === "superscript" ? "<sup>" : verticalAlign === "subscript" ? "<sub>" : "") + (bold ? "<b>" : "") + (italic ? "<i>" : "") + (underline === 1 ? "<u>" : "") + (strike === true ? "<s>" : "")));
+      await runs.add(await literal((color ? `<span style="color:#${color}">` : "") + (verticalAlign === "superscript" ? "<sup>" : verticalAlign === "subscript" ? "<sub>" : "") + (bold ? "<b>" : "") + (italic ? "<i>" : "") + (underline === 1 ? "<u>" : "") + (strike === true ? "<s>" : "")));
       // Split at authored wrapping breaks, not literal whitespace in text nodes.
       let open = run.open;
       for await (const lineBreak of xml.elements(run.open + 1, run.end, ["br"], true)) {
@@ -802,7 +805,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         open = lineBreak.end;
       }
       await runs.add(await escaped(await text({...run, open})));
-      await runs.add(await literal((strike === true ? "</s>" : "") + (underline === 1 ? "</u>" : "") + (italic ? "</i>" : "") + (bold ? "</b>" : "") + (verticalAlign === "superscript" ? "</sup>" : verticalAlign === "subscript" ? "</sub>" : "")));
+      await runs.add(await literal((strike === true ? "</s>" : "") + (underline === 1 ? "</u>" : "") + (italic ? "</i>" : "") + (bold ? "</b>" : "") + (verticalAlign === "superscript" ? "</sup>" : verticalAlign === "subscript" ? "</sub>" : "") + (color ? "</span>" : "")));
     }
     if (anchorOpen) await runs.add(await literal("</a>"));
     return runs.finish();
@@ -1872,6 +1875,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             documentBlocks.tabOverMargin = Number(values[2]) <= 14;
           }
         }
+      if (html && !styles) runProperties = await retainDocxRunProperties(xml, undefined, storage, context);
       if (documentBlocks && !styles) {
         tableProperties = await retainDocxTableProperties(xml, undefined, storage, context, settings, defaultCompatibilityMode);
         paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context, documentBlocks.addParaTableSpacing, lists);

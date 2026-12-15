@@ -49,7 +49,7 @@ async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Pr
 export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false, tableBolds?: IntegerTable, tableColors?: IntegerTable, tableSizes?: IntegerTable, overrideTableStyleFontSize = false, tableItalics?: IntegerTable, tableStrikes?: IntegerTable, tableUnderlines?: IntegerTable, tableDoubleStrikes?: IntegerTable, tableShadows?: IntegerTable, tableSmallCaps?: IntegerTable, tableOutlines?: IntegerTable, tableVerticalAligns?: IntegerTable, tableCaps?: IntegerTable, tableSpacings?: IntegerTable, tableScales?: IntegerTable, tableHighlights?: IntegerTable, tableImprints?: IntegerTable, tableEmbosses?: IntegerTable, tableShadings?: IntegerTable, tableEmphases?: IntegerTable): Promise<{noteLabelFonts: {footnote: bigint; endnote: bigint}; storyInheritedSizes: IntegerTable; characterStyles: IntegerTable; characterStyleColors: IntegerTable; characterStyleSizes: IntegerTable; characterStyleFonts: IntegerTable; characterStyleUnderlines: IntegerTable; characterStyleBolds: IntegerTable; characterStyleItalics: IntegerTable; characterStyleDefinitions: SofficeSnapshot; positions: IntegerTable; rotations: IntegerTable; combineBrackets: IntegerTable; underlines: IntegerTable; runs: IntegerTable; paragraphStyles: IntegerTable; spacing: IntegerTable; shadows: IntegerTable; imprints: IntegerTable; emphasis: IntegerTable; shading: IntegerTable; borders: IntegerTable; doubleStrikes: IntegerTable; turkishCase: IntegerTable; languages: IntegerTable; sizesCs: IntegerTable; italicsCs: IntegerTable; boldsCs: IntegerTable} | undefined> {
   let found = false;
   for (const source of [xml, styles]) {
-    if (source) for await (const ignored of source.elements(0, source.count, ["rStyle", "caps", "smallCaps", "b", "i", "strike", "sz", "vanish", "vertAlign", ...(pdf ? ["position", "eastAsianLayout", "lang", "iCs", "bCs", "szCs", "dstrike", "bdr", "outline", "em", "color", "kern", "highlight", "shd", "u", "spacing", "w", "emboss", "shadow", "imprint"] : [])], true, true)) { found = true; break; }
+    if (source) for await (const ignored of source.elements(0, source.count, ["rStyle", "caps", "smallCaps", "b", "i", "strike", "sz", "vanish", "vertAlign", "color", ...(pdf ? ["position", "eastAsianLayout", "lang", "iCs", "bCs", "szCs", "dstrike", "bdr", "outline", "em", "kern", "highlight", "shd", "u", "spacing", "w", "emboss", "shadow", "imprint"] : [])], true, true)) { found = true; break; }
   }
   if (!found) return undefined;
   const open = (source: OfficeXml) => openRetainedXmlDocument(source.xml.read({start: 0, length: source.xml.byteLength}), {
@@ -289,7 +289,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       defaults |= (await verticalAlign(definitions, properties) ?? 0n) << 48n;
       defaultUnderline = inheritRetainedDocxUnderline(await underline(definitions, properties), 0n);
       if (await kerning(definitions, properties)) defaults |= 65536n;
-      const color = pdf && await child(definitions, properties, "color");
+      const color = await child(definitions, properties, "color");
       if (color) defaults = await paint(definitions, color, defaults);
       for await (const style of definitions.children(definitions.root)) {
         if (style.kind !== "element" || !await word(definitions, style, "style")) continue;
@@ -330,7 +330,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const parentType = parent && await attribute(definitions, parent, "type");
         const validParent = parentType && await small(definitions.text(parentType)) === "character" ? parent : undefined;
         const properties = await child(definitions, style, "rPr");
-        const color = pdf && await child(definitions, properties, "color");
+        const color = await child(definitions, properties, "color");
         const rgb = color ? Number(await paint(definitions, color, 0n) >> 17n) : 0;
         const halfPoints = Number(await size(definitions, properties) ?? 0n);
         const font = new TextEncoder().encode(await fontFamily(definitions, properties) ?? "");
@@ -436,7 +436,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           }
         }
         inheritedCase ??= caseMode;
-        const color = pdf && !colored && await child(definitions, properties, "color");
+        const color = !colored && await child(definitions, properties, "color");
         if (color) { active = await paint(definitions, color, active); colored = true; }
         // Writer ignores highlighting defined by character styles.
         const type = paragraph && await attribute(definitions, style, "type");
@@ -655,7 +655,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           const property = await child(document, properties, name);
           if (property) active = await enabled(document, property) ? active | bit : active & ~bit;
         }
-        const color = pdf && await child(document, properties, "color");
+        const color = await child(document, properties, "color");
         if (color) active = await paint(document, color, active);
         let fontPosition = 0;
         if (namedStyle && inheritedFont && await fontFamily(document, properties) === undefined) {

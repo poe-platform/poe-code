@@ -929,7 +929,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           const value = run.localName === "tab" ? "\t" : caps ? docxDisplayUppercase(run.text.slice(start, end)) : run.text.slice(start, end);
           // Preserve imported spaces independently of whether the run has explicit formatting.
           if (pdf) styles.push({preserveSpace: true, start: text.length, end: text.length + value.length, ruby, rotation, combineBrackets, combine, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset});
-          else if (bold || italic || underline === 1 || strike === true || verticalAlign === "superscript" || verticalAlign === "subscript") styles.push({start: text.length, end: text.length + value.length, bold, italic, underline, strike, verticalAlign});
+          else if (bold || italic || color || underline === 1 || strike === true || verticalAlign === "superscript" || verticalAlign === "subscript") styles.push({start: text.length, end: text.length + value.length, bold, italic, underline, strike, verticalAlign, color});
           text += value;
         }
         else if (pdf && resolveNotes.has(run.localName)) {
@@ -3737,11 +3737,11 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document"): Ui
   for (const b of blocks) {
     let text = "", offset = 0;
     for (const style of b.styles ?? []) {
-      if (!style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
+      if (!style.color && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
       text += escapeHtmlText((b.text ?? "").slice(offset, style.start));
-      text += (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
+      text += (style.color ? `<span style="color:#${escapeHtmlText(style.color.toLowerCase())}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
         escapeHtmlText((b.text ?? "").slice(style.start, style.end)) +
-        (style.strike === true ? "</s>" : "") + (style.underline === 1 ? "</u>" : "") + (style.italic ? "</i>" : "") + (style.bold ? "</b>" : "") + (style.verticalAlign === "superscript" ? "</sup>" : style.verticalAlign === "subscript" ? "</sub>" : "");
+        (style.strike === true ? "</s>" : "") + (style.underline === 1 ? "</u>" : "") + (style.italic ? "</i>" : "") + (style.bold ? "</b>" : "") + (style.verticalAlign === "superscript" ? "</sup>" : style.verticalAlign === "subscript" ? "</sub>" : "") + (style.color ? "</span>" : "");
       offset = style.end;
     }
     text += escapeHtmlText((b.text ?? "").slice(offset));

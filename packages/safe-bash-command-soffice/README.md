@@ -33,7 +33,7 @@ console.log(result.stdout);
 
 The plugin registers `soffice` and `libreoffice` command names. Conversion implements a supported document and layout profile rather than launching LibreOffice. Unsupported features fail explicitly; conversion fidelity depends on the source format and supported layout features.
 
-Supported inputs include DOCX, ODT, ODS, ODP, XLSX, PPTX, CSV, HTML, Markdown, plain text, and PDF. Legacy Word97–2003 `.doc` supports body-text import to TXT and PDF, without its original formatting or macro execution. Spreadsheet output includes XLSX, CSV, text and HTML; document output includes text, HTML and Markdown. Supported formatting and formula behavior is format-specific; this command does not provide LibreOffice’s full application or plugin environment.
+Supported inputs include DOCX, ODT, ODS, ODP, XLSX, PPTX, CSV, HTML, Markdown, plain text, and PDF. Legacy Word97–2003 `.doc` supports body-text import to TXT and PDF, without its original formatting or macro execution. Spreadsheet output includes XLSX, CSV, text and HTML; document output includes text, HTML and Markdown. DOCX-to-HTML preserves explicit RGB text colors inherited from character and paragraph styles, including black overrides and automatic color on white. Supported formatting and formula behavior is format-specific; this command does not provide LibreOffice’s full application or plugin environment.
 
 PDF export supports selected page ranges, watermarks, tagged Writer documents, and PDF/A-1b, PDF/A-2b, and PDF/A-3b filters. Presentation export supports selected charts, hidden-slide selection, and notes pages. DOCX charts fail PDF export explicitly. Ordinary PDF password encryption is unsupported; use a PDF encryption command after conversion.
 

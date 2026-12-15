@@ -1,0 +1,112 @@
+{
+  "reference": "Poppler 24.02.0",
+  "pdf": "JVBERi0xLjMKJeLjz9MKMSAwIG9iago8PAovUHJvZHVjZXIgKHB5cGRmKQo+PgplbmRvYmoKMiAwIG9iago8PAovVHlwZSAvUGFnZXMKL0NvdW50IDMKL0tpZHMgWyA0IDAgUiA2IDAgUiA4IDAgUiBdCj4+CmVuZG9iagozIDAgb2JqCjw8Ci9UeXBlIC9DYXRhbG9nCi9QYWdlcyAyIDAgUgo+PgplbmRvYmoKNCAwIG9iago8PAovVHlwZSAvUGFnZQovUmVzb3VyY2VzIDw8Cj4+Ci9NZWRpYUJveCBbIDAgMCAxMjAgODAgXQovUGFyZW50IDIgMCBSCi9Dcm9wQm94IFsgMTAgMTAgMTEwIDcwIF0KL0JsZWVkQm94IFsgNSA1IDExNSA3NSBdCi9UcmltQm94IFsgMjAgMjAgMTAwIDYwIF0KL0FydEJveCBbIDMwIDMwIDkwIDUwIF0KL0NvbnRlbnRzIDUgMCBSCj4+CmVuZG9iago1IDAgb2JqCjw8Ci9MZW5ndGggMjYKPj4Kc3RyZWFtCjEgMCAwIHJnIDIwIDIwIDQwIDIwIHJlIGYKCmVuZHN0cmVhbQplbmRvYmoKNiAwIG9iago8PAovVHlwZSAvUGFnZQovUmVzb3VyY2VzIDw8Cj4+Ci9NZWRpYUJveCBbIDEyMCA4MCAwIDAgXQovUGFyZW50IDIgMCBSCi9Dcm9wQm94IFsgMTEwIDcwIDEwIDEwIF0KL0JsZWVkQm94IFsgMTE1IDc1IDUgNSBdCi9UcmltQm94IFsgMTAwIDYwIDIwIDIwIF0KL0FydEJveCBbIDkwIDUwIDMwIDMwIF0KL0NvbnRlbnRzIDcgMCBSCj4+CmVuZG9iago3IDAgb2JqCjw8Ci9MZW5ndGggMjYKPj4Kc3RyZWFtCjAgMSAwIHJnIDIwIDIwIDQwIDIwIHJlIGYKCmVuZHN0cmVhbQplbmRvYmoKOCAwIG9iago8PAovVHlwZSAvUGFnZQovUmVzb3VyY2VzIDw8Cj4+Ci9NZWRpYUJveCBbIC0yMCAtMTAgMTAwIDcwIF0KL1BhcmVudCAyIDAgUgovQ3JvcEJveCBbIC00MCAtMzAgMTQwIDExMCBdCi9CbGVlZEJveCBbIC0zMCAtMjAgMTIwIDkwIF0KL1RyaW1Cb3ggWyAtMjUgLTE1IDExMCA4MCBdCi9BcnRCb3ggWyAtMzUgLTI1IDEzMCAxMDAgXQovQ29udGVudHMgOSAwIFIKPj4KZW5kb2JqCjkgMCBvYmoKPDwKL0xlbmd0aCAyNgo+PgpzdHJlYW0KMCAwIDEgcmcgMjAgMjAgNDAgMjAgcmUgZgoKZW5kc3RyZWFtCmVuZG9iagp4cmVmCjAgMTAKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDE1IDAwMDAwIG4gCjAwMDAwMDAwNTQgMDAwMDAgbiAKMDAwMDAwMDEyNSAwMDAwMCBuIAowMDAwMDAwMTc0IDAwMDAwIG4gCjAwMDAwMDAzODAgMDAwMDAgbiAKMDAwMDAwMDQ1NiAwMDAwMCBuIAowMDAwMDAwNjYyIDAwMDAwIG4gCjAwMDAwMDA3MzggMDAwMDAgbiAKMDAwMDAwMDk2MSAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDEwCi9Sb290IDMgMCBSCi9JbmZvIDEgMCBSCj4+CnN0YXJ0eHJlZgoxMDM3CiUlRU9GCg==",
+  "cases": [
+    {
+      "name": "default",
+      "args": [
+        "-box",
+        "in.pdf"
+      ],
+      "status": 0,
+      "stdout": "Producer:        pypdf\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage size:       100 x 60 pts\nPage rot:        0\nMediaBox:            0.00     0.00   120.00    80.00\nCropBox:            10.00    10.00   110.00    70.00\nBleedBox:            5.00     5.00   115.00    75.00\nTrimBox:            20.00    20.00   100.00    60.00\nArtBox:             30.00    30.00    90.00    50.00\nFile size:       1315 bytes\nOptimized:       no\nPDF version:     1.3\n",
+      "stderr": ""
+    },
+    {
+      "name": "second",
+      "args": [
+        "-box",
+        "-f",
+        "2",
+        "-l",
+        "2",
+        "in.pdf"
+      ],
+      "status": 0,
+      "stdout": "Producer:        pypdf\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage    2 size:  100 x 60 pts\nPage    2 rot:   0\nPage    2 MediaBox:      0.00     0.00   120.00    80.00\nPage    2 CropBox:      10.00    10.00   110.00    70.00\nPage    2 BleedBox:      5.00     5.00   115.00    75.00\nPage    2 TrimBox:      20.00    20.00   100.00    60.00\nPage    2 ArtBox:       30.00    30.00    90.00    50.00\nFile size:       1315 bytes\nOptimized:       no\nPDF version:     1.3\n",
+      "stderr": ""
+    },
+    {
+      "name": "third",
+      "args": [
+        "-box",
+        "-f",
+        "3",
+        "-l",
+        "3",
+        "in.pdf"
+      ],
+      "status": 0,
+      "stdout": "Producer:        pypdf\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage    3 size:  120 x 80 pts\nPage    3 rot:   0\nPage    3 MediaBox:    -20.00   -10.00   100.00    70.00\nPage    3 CropBox:     -20.00   -10.00   100.00    70.00\nPage    3 BleedBox:    -20.00   -10.00   100.00    70.00\nPage    3 TrimBox:     -20.00   -10.00   100.00    70.00\nPage    3 ArtBox:      -20.00   -10.00   100.00    70.00\nFile size:       1315 bytes\nOptimized:       no\nPDF version:     1.3\n",
+      "stderr": ""
+    },
+    {
+      "name": "all",
+      "args": [
+        "-box",
+        "-f",
+        "1",
+        "-l",
+        "3",
+        "in.pdf"
+      ],
+      "status": 0,
+      "stdout": "Producer:        pypdf\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage    1 size:  100 x 60 pts\nPage    1 rot:   0\nPage    2 size:  100 x 60 pts\nPage    2 rot:   0\nPage    3 size:  120 x 80 pts\nPage    3 rot:   0\nPage    1 MediaBox:      0.00     0.00   120.00    80.00\nPage    1 CropBox:      10.00    10.00   110.00    70.00\nPage    1 BleedBox:      5.00     5.00   115.00    75.00\nPage    1 TrimBox:      20.00    20.00   100.00    60.00\nPage    1 ArtBox:       30.00    30.00    90.00    50.00\nPage    2 MediaBox:      0.00     0.00   120.00    80.00\nPage    2 CropBox:      10.00    10.00   110.00    70.00\nPage    2 BleedBox:      5.00     5.00   115.00    75.00\nPage    2 TrimBox:      20.00    20.00   100.00    60.00\nPage    2 ArtBox:       30.00    30.00    90.00    50.00\nPage    3 MediaBox:    -20.00   -10.00   100.00    70.00\nPage    3 CropBox:     -20.00   -10.00   100.00    70.00\nPage    3 BleedBox:    -20.00   -10.00   100.00    70.00\nPage    3 TrimBox:     -20.00   -10.00   100.00    70.00\nPage    3 ArtBox:      -20.00   -10.00   100.00    70.00\nFile size:       1315 bytes\nOptimized:       no\nPDF version:     1.3\n",
+      "stderr": ""
+    },
+    {
+      "name": "summary-second",
+      "args": [
+        "-f",
+        "2",
+        "-l",
+        "2",
+        "in.pdf"
+      ],
+      "status": 0,
+      "stdout": "Producer:        pypdf\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage    2 size:  100 x 60 pts\nPage    2 rot:   0\nFile size:       1315 bytes\nOptimized:       no\nPDF version:     1.3\n",
+      "stderr": ""
+    },
+    {
+      "name": "summary-third",
+      "args": [
+        "-f",
+        "3",
+        "-l",
+        "3",
+        "in.pdf"
+      ],
+      "status": 0,
+      "stdout": "Producer:        pypdf\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage    3 size:  120 x 80 pts\nPage    3 rot:   0\nFile size:       1315 bytes\nOptimized:       no\nPDF version:     1.3\n",
+      "stderr": ""
+    },
+    {
+      "name": "range",
+      "args": [
+        "-box",
+        "-f",
+        "2",
+        "-l",
+        "3",
+        "in.pdf"
+      ],
+      "status": 0,
+      "stdout": "Producer:        pypdf\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           3\nEncrypted:       no\nPage    2 size:  100 x 60 pts\nPage    2 rot:   0\nPage    3 size:  120 x 80 pts\nPage    3 rot:   0\nPage    2 MediaBox:      0.00     0.00   120.00    80.00\nPage    2 CropBox:      10.00    10.00   110.00    70.00\nPage    2 BleedBox:      5.00     5.00   115.00    75.00\nPage    2 TrimBox:      20.00    20.00   100.00    60.00\nPage    2 ArtBox:       30.00    30.00    90.00    50.00\nPage    3 MediaBox:    -20.00   -10.00   100.00    70.00\nPage    3 CropBox:     -20.00   -10.00   100.00    70.00\nPage    3 BleedBox:    -20.00   -10.00   100.00    70.00\nPage    3 TrimBox:     -20.00   -10.00   100.00    70.00\nPage    3 ArtBox:      -20.00   -10.00   100.00    70.00\nFile size:       1315 bytes\nOptimized:       no\nPDF version:     1.3\n",
+      "stderr": ""
+    },
+    {
+      "name": "invalid",
+      "args": [
+        "-box",
+        "-f",
+        "4",
+        "-l",
+        "4",
+        "in.pdf"
+      ],
+      "status": 99,
+      "stdout": "",
+      "stderr": "Command Line Error: Wrong page range given: the first page (4) can not be after the last page (3).\n"
+    }
+  ]
+}

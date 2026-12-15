@@ -408,6 +408,20 @@ function formatBox8(box: [number, number, number, number]): string {
   return box.map((v) => v.toFixed(2).padStart(8, " ")).join(" ");
 }
 
+function normalizePageBox([x0, y0, x1, y1]: readonly [number, number, number, number]): [number, number, number, number] {
+  return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
+}
+
+function clipPageBox(box: readonly [number, number, number, number], media: readonly [number, number, number, number]): [number, number, number, number] {
+  const [x0, y0, x1, y1] = normalizePageBox(box);
+  return [
+    Math.max(media[0], Math.min(x0, media[2])),
+    Math.max(media[1], Math.min(y0, media[3])),
+    Math.max(media[0], Math.min(x1, media[2])),
+    Math.max(media[1], Math.min(y1, media[3])),
+  ];
+}
+
 function resolvePageBox(
   cos: ParsedCosDocument,
   page: PdfPage,
@@ -1198,8 +1212,8 @@ options: PdfinfoInspectionOptions = {}): Generator<void, PdfinfoCliResult> {
   for (let p = firstPage; p <= lastPage; p++) {
     yield;
     const page = doc.getPage(p - 1);
-    const mediaBox = resolvePageBox(cos, page, "MediaBox", [0, 0, 612, 792]);
-    const cropBox = resolvePageBox(cos, page, "CropBox", mediaBox);
+    const mediaBox = normalizePageBox(resolvePageBox(cos, page, "MediaBox", [0, 0, 612, 792]));
+    const cropBox = clipPageBox(resolvePageBox(cos, page, "CropBox", mediaBox), mediaBox);
     const w = Math.abs(cropBox[2] - cropBox[0]);
     const h = Math.abs(cropBox[3] - cropBox[1]);
     const label = paperSizeLabel(w, h);
@@ -1216,10 +1230,10 @@ options: PdfinfoInspectionOptions = {}): Generator<void, PdfinfoCliResult> {
   if (args.box) for (let p = firstPage; p <= lastPage; p++) {
     yield;
     const page = doc.getPage(p - 1);
-    const mediaBox = resolvePageBox(cos, page, "MediaBox", [0, 0, 612, 792]);
-    const cropBox = resolvePageBox(cos, page, "CropBox", mediaBox);
+    const mediaBox = normalizePageBox(resolvePageBox(cos, page, "MediaBox", [0, 0, 612, 792]));
+    const cropBox = clipPageBox(resolvePageBox(cos, page, "CropBox", mediaBox), mediaBox);
     for (const label of ["MediaBox", "CropBox", "BleedBox", "TrimBox", "ArtBox"] as const) {
-      const box = label === "MediaBox" ? mediaBox : resolvePageBox(cos, page, label, cropBox);
+      const box = label === "MediaBox" ? mediaBox : clipPageBox(resolvePageBox(cos, page, label, cropBox), mediaBox);
       out += multiPage
         ? `Page ${String(p).padStart(4, " ")} ${`${label}:`.padEnd(11, " ")}${formatBox8(box)}\n`
         : formatField(label, formatBox8(box));
@@ -1430,7 +1444,8 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
     } else await field("Encrypted", "no");
     for await (const page of doc.pages()) {
       const p = page.index + 1; if (p < firstPage) continue; if (p > lastPage) break;
-      const attributes = await page.attributes(), crop = attributes.cropBox;
+      const attributes = await page.attributes();
+      const crop = clipPageBox(attributes.cropBox, normalizePageBox(attributes.mediaBox));
       const w = Math.abs(crop[2] - crop[0]), h = Math.abs(crop[3] - crop[1]);
       const multiPage = args.lastPageExplicit && args.lastPage !== 0;
       const prefix = multiPage ? `Page ${String(p).padStart(4, " ")} ` : "Page ";
@@ -1440,10 +1455,12 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
     if (args.box) for await (const page of doc.pages()) {
       const p = page.index + 1; if (p < firstPage) continue; if (p > lastPage) break;
       const attributes = await page.attributes();
+      const media = normalizePageBox(attributes.mediaBox);
       const multiPage = args.lastPageExplicit && args.lastPage !== 0;
       for (const [label, box] of [["MediaBox", attributes.mediaBox], ["CropBox", attributes.cropBox], ["BleedBox", attributes.bleedBox], ["TrimBox", attributes.trimBox], ["ArtBox", attributes.artBox]] as const) {
-        if (multiPage) await emit(`Page ${String(p).padStart(4, " ")} ${`${label}:`.padEnd(11, " ")}${formatBox8([...box])}\n`);
-        else await field(label, formatBox8([...box]));
+        const effective = label === "MediaBox" ? media : clipPageBox(box, media);
+        if (multiPage) await emit(`Page ${String(p).padStart(4, " ")} ${`${label}:`.padEnd(11, " ")}${formatBox8(effective)}\n`);
+        else await field(label, formatBox8(effective));
       }
     }
     await field("File size", `${plan.inputPath === "-" ? 0 : source.size} bytes`);

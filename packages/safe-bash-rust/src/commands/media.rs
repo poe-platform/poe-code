@@ -10551,18 +10551,25 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
             format!("{r}")
         }
     };
+    // Normalize and clip only the report; keep the stored PDF rectangles untouched.
+    let normalize_box = |[x0, y0, x1, y1]: [f64; 4]| {
+        [x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]
+    };
+    let clip_box = |box_, media: [f64; 4]| {
+        let [x0, y0, x1, y1] = normalize_box(box_);
+        [x0.clamp(media[0], media[2]), y0.clamp(media[1], media[3]),
+         x1.clamp(media[0], media[2]), y1.clamp(media[1], media[3])]
+    };
+    let page_boxes = |pno| {
+        let (pw, ph, crop) = doc.page_media.get(&pno).copied()
+            .unwrap_or((doc.page_w, doc.page_h, None));
+        let media = normalize_box(doc.direct_media.get(&pno).copied().unwrap_or([0., 0., pw, ph]));
+        (media, clip_box(crop.unwrap_or(media), media))
+    };
     let multi_page = last_p.is_some_and(|v| v != 0.);
     for pno in fp..=lp {
-        let (pw, ph, crop_opt) = doc
-            .page_media
-            .get(&pno)
-            .copied()
-            .unwrap_or((doc.page_w, doc.page_h, None));
-        let (eff_w, eff_h) = if let Some([cx0, cy0, cx1, cy1]) = crop_opt {
-            ((cx1 - cx0).abs(), (cy1 - cy0).abs())
-        } else {
-            (pw, ph)
-        };
+        let (_, [x0, y0, x1, y1]) = page_boxes(pno);
+        let (eff_w, eff_h) = (x1 - x0, y1 - y0);
         let paper = paper_size_label(eff_w, eff_h);
         let rot = doc.pages.get(pno - 1).map(|p| p.rot).unwrap_or(0);
         if multi_page {
@@ -10585,17 +10592,7 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
     }
     if show_box {
         for pno in fp..=lp {
-            let (pw, ph, crop_opt) = doc
-                .page_media
-                .get(&pno)
-                .copied()
-                .unwrap_or((doc.page_w, doc.page_h, None));
-            let mb = doc
-                .direct_media
-                .get(&pno)
-                .copied()
-                .unwrap_or([0., 0., pw, ph]);
-            let cb = crop_opt.unwrap_or(mb);
+            let (mb, cb) = page_boxes(pno);
             let [bleed, trim, art] = doc.page_ancillary.get(&pno).copied().unwrap_or_default();
             let pfx = if multi_page {
                 format!("Page {pno:4} ")
@@ -10605,9 +10602,9 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
             for (name, [x0, y0, x1, y1]) in [
                 ("MediaBox", mb),
                 ("CropBox", cb),
-                ("BleedBox", bleed.unwrap_or(cb)),
-                ("TrimBox", trim.unwrap_or(cb)),
-                ("ArtBox", art.unwrap_or(cb)),
+                ("BleedBox", clip_box(bleed.unwrap_or(cb), mb)),
+                ("TrimBox", clip_box(trim.unwrap_or(cb), mb)),
+                ("ArtBox", clip_box(art.unwrap_or(cb), mb)),
             ] {
                 let label = format!("{pfx}{name}:");
                 let width = if multi_page { 21 } else { 17 };

@@ -971,7 +971,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             }
           }
           // Dedicated anchor properties override surrounding run formatting only when authored.
-          const {noteAnchorUnderlines, noteAnchorColors} = styleFonts(element, run);
+          const {noteAnchorUnderlines, noteAnchorColors, noteAnchorSizes} = styleFonts(element, run);
           const anchorColor = run.localName === "footnoteReference" ? noteAnchorColors.footnoteReference : noteAnchorColors.endnoteReference;
           if (anchorColor) color = docxRunColor(attribute(anchorColor, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(anchorColor, name) !== undefined));
           const anchorUnderline = run.localName === "footnoteReference" ? noteAnchorUnderlines.footnoteReference : noteAnchorUnderlines.endnoteReference;
@@ -981,7 +981,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           }
           const marker = resolveNotes.get(run.localName)!(run, customMark);
           fontFamily = customMark?.fontFamily ?? fonts?.anchorFamily(run.localName === "footnoteReference" ? "footnoteReference" : "endnoteReference") ?? fontFamily;
-          const citationSize = size ?? (kind === "heading" ? 18 : 11);
+          const anchorSize = run.localName === "footnoteReference" ? noteAnchorSizes.footnoteReference : noteAnchorSizes.endnoteReference;
+          const citationSize = anchorSize ? docxRunSize(attribute(anchorSize, "val") ?? "") : size ?? (kind === "heading" ? 18 : 11);
           styles.push({start: text.length, end: text.length + marker.length, bold, italic, fontFamily, strike, underline, underlineColor, color, highlight, uri, citationSize, sizeCs, fontFamilyCs, boldCs, italicCs, footnoteReference: run.localName === "footnoteReference",
             size: citationSize, verticalAlign: "superscript"});
           text += marker;

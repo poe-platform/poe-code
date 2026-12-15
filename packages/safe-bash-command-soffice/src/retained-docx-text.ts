@@ -647,7 +647,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         underline = Number((decoration >> 25n) & 31n);
         const underlineRgb = decoration & 33554431n;
         underlineColor = underlineRgb ? (Number(underlineRgb) - 1).toString(16).padStart(6, "0") : undefined;
-        if ((inherited >> 5n) & 2047n) size ??= Number((inherited >> 5n) & 2047n) / 2;
+        if (!resolveNotes.has(name) && (inherited >> 5n) & 2047n) size ??= Number((inherited >> 5n) & 2047n) / 2;
         while (link && !link.done && link.value.end < run.first) link = await links.next();
         const linked = link && !link.done && link.value.first < run.first ? link.value : undefined;
         if ((linked?.first ?? -1) !== linkedOwner) {
@@ -778,7 +778,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             // Retain the full citation font for line layout and automatic superscript sizing.
             bytes[88] |= 16;
             view.setFloat64(64, 0);
-            view.setFloat64(72, size ?? 11);
+            view.setFloat64(72, Number((inherited >> 5n) & 2047n) / 2 || (size ?? 11));
           }
           if (pageField === "PAGE") {
             bytes[90] |= 8;

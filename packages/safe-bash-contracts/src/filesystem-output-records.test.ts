@@ -5,8 +5,8 @@ import { readFuseFile, renameFusePath, writeFuseFile } from "@poe-code/safe-fs/r
 import { bindFileOutputBudget } from "./filesystem-output-budget.js";
 import { openFileOutput } from "./filesystem-output.js";
 
-for (const allowanceKnown of [false, true]) for (const short of [false, true]) {
-  test(`record output preserves admission and short receipts: known=${allowanceKnown}, short=${short}`, async () => {
+for (const flag of ["w", "a"] as const) for (const allowanceKnown of [false, true]) for (const short of [false, true]) {
+  test(`record output ${flag} preserves admission and short receipts: known=${allowanceKnown}, short=${short}`, async () => {
     const fs = createMemoryFuseFileSystem();
     const cleanups: (() => void | Promise<void>)[] = [];
     const context = { fs, signal: new AbortController().signal, registerCleanup(cleanup: () => void | Promise<void>) { cleanups.push(cleanup); } };
@@ -20,12 +20,16 @@ for (const allowanceKnown of [false, true]) for (const short of [false, true]) {
       return count;
     }, allowanceKnown ? () => 9 - charged : undefined);
     const writes: number[] = [];
-    const write = fs.write!.bind(fs);
+    const write = fs.write!.bind(fs), append = fs.append!.bind(fs);
     fs.write = async (ino, fh, offset, bytes, options) => {
       writes.push(bytes.length);
       return write(ino, fh, offset, short ? bytes.subarray(0, 3) : bytes, options);
     };
-    const output = await openFileOutput(context, "/output", { flag: "w" });
+    fs.append = async (ino, fh, bytes, options) => {
+      writes.push(bytes.length);
+      return append(ino, fh, short ? bytes.subarray(0, 3) : bytes, options);
+    };
+    const output = await openFileOutput(context, "/output", { flag });
     try {
       await assert.rejects(output.writeRecords([Buffer.from("one\n"), Buffer.from("two\n"), Buffer.from("tri\n")]), error => error === refused);
       assert.equal(Buffer.from(await readFuseFile(fs, "/output")).toString(), "one\ntwo\n");
@@ -36,7 +40,7 @@ for (const allowanceKnown of [false, true]) for (const short of [false, true]) {
   });
 }
 
-test("queued record writes select allowance when the descriptor runs", async () => {
+for (const flag of ["w", "a"] as const) test(`queued record ${flag} selects allowance when the descriptor runs`, async () => {
   const fs = createMemoryFuseFileSystem();
   const context = { fs, signal: new AbortController().signal, registerCleanup() {} };
   let charged = 0;
@@ -46,7 +50,7 @@ test("queued record writes select allowance when the descriptor runs", async () 
     charged += bytes.length;
     return write();
   }, () => 8 - charged);
-  const output = await openFileOutput(context, "/output", { flag: "w" });
+  const output = await openFileOutput(context, "/output", { flag });
   try {
     const writing = output.writeRecords([Buffer.from("one\n"), Buffer.from("two\n")]);
     charged = 4;

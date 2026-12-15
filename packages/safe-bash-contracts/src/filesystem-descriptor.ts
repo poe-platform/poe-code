@@ -14,7 +14,7 @@ export interface CommandFileDescriptor {
   seekEnd(options?: FsOptions): Promise<bigint>;
   read(offset: bigint, size: number, options?: FsOptions): Promise<Uint8Array>;
   write(offset: bigint, bytes: Uint8Array, options?: FsOptions & { readonly recordEnds?: readonly number[] }): Promise<number>;
-  append(bytes: Uint8Array, options?: FsOptions): Promise<FuseAppendResult>;
+  append(bytes: Uint8Array, options?: FsOptions & { readonly recordEnds?: readonly number[] }): Promise<FuseAppendResult>;
   setattr(changes: FuseAttributes, options?: FsOptions): Promise<FuseStat>;
   flush(options?: FsOptions): Promise<void>;
   fsync(dataOnly: boolean, options?: FsOptions): Promise<void>;
@@ -101,6 +101,19 @@ export async function openCommandFile(
     work = operation.then(() => {}, () => {});
     return operation;
   };
+  const admittedRecords = (bytes: Uint8Array, recordEnds?: readonly number[]): Uint8Array => {
+    if (!recordEnds?.length) return bytes;
+    const budget = registerCleanup && filesystemOutputBudgets.get(registerCleanup);
+    // Select and reserve in the same turn, including atomic append. Opaque or
+    // already-budgeted destinations keep their original record admissions.
+    const available = alreadyBudgeted ? 0 : budget ? budget.remainingBytes?.() ?? 0 : Infinity;
+    let end = recordEnds[0]!;
+    for (const boundary of recordEnds) {
+      if (boundary > available) break;
+      end = boundary;
+    }
+    return bytes.subarray(0, end);
+  };
   try {
     if (context.descriptorCleanup !== "caller") context.registerCleanup?.(async () => {
       try { await release({ discard: true }); }
@@ -162,24 +175,14 @@ export async function openCommandFile(
       write: (offset, bytes, forwarded = {}) => run(forwarded, (held, controls) => {
         if (access === "read") throw new FsError("EBADF", { syscall: "write", path });
         if (!fs.write) throw new FsError("ENOTSUP", { syscall: "write", path });
-        if (forwarded.recordEnds?.length) {
-          const budget = registerCleanup && filesystemOutputBudgets.get(registerCleanup);
-          // Choose and reserve in the same turn. A legacy or already-budgeted
-          // destination keeps record writes because its allowance is opaque.
-          const available = alreadyBudgeted ? 0 : budget ? budget.remainingBytes?.() ?? 0 : Infinity;
-          let end = forwarded.recordEnds[0]!;
-          for (const boundary of forwarded.recordEnds) {
-            if (boundary > available) break;
-            end = boundary;
-          }
-          bytes = bytes.subarray(0, end);
-        }
+        bytes = admittedRecords(bytes, forwarded.recordEnds);
         return writeFileOutputCounted(alreadyBudgeted ? { signal: controls.signal!, preserveWriteReceipt: context.preserveWriteReceipt === true } : { ...(registerCleanup === undefined ? {} : { registerCleanup }), signal: controls.signal!, preserveWriteReceipt: context.preserveWriteReceipt === true }, bytes,
           () => fs.write!(held.ino, held.fh, offset, bytes, controls));
       }, true),
       append: (bytes, forwarded = {}) => run(forwarded, async (held, controls) => {
         if (access === "read") throw new FsError("EBADF", { syscall: "append", path });
         if (!fs.append) throw new FsError("ENOTSUP", { syscall: "append", path });
+        bytes = admittedRecords(bytes, forwarded.recordEnds);
         let receipt!: FuseAppendResult;
         await writeFileOutputCounted(alreadyBudgeted ? { signal: controls.signal!, preserveWriteReceipt: context.preserveWriteReceipt === true } : { ...(registerCleanup === undefined ? {} : { registerCleanup }), signal: controls.signal!, preserveWriteReceipt: context.preserveWriteReceipt === true }, bytes, async () => {
           receipt = await fs.append!(held.ino, held.fh, bytes, controls);

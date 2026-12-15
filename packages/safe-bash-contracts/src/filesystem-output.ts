@@ -130,7 +130,7 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
       seekEnd: (options = {}) => forward(options, retained.seekEnd),
       read: (offset, size, options = {}) => forward(options, controls => retained.read(offset, size, controls)),
       write: (offset, bytes, options = {}) => forward(options, controls => retained.write(offset, bytes, { ...controls, ...(options.recordEnds === undefined ? {} : { recordEnds: options.recordEnds }) })),
-      append: (bytes, options = {}) => forward(options, controls => retained.append(bytes, controls)),
+      append: (bytes, options = {}) => forward(options, controls => retained.append(bytes, { ...controls, ...(options.recordEnds === undefined ? {} : { recordEnds: options.recordEnds }) })),
       setattr: (changes, options = {}) => forward(options, controls => retained.setattr(changes, controls)),
       flush: (options = {}) => forward(options, retained.flush),
       fsync: (dataOnly, options = {}) => forward(options, controls => retained.fsync(dataOnly, controls)),
@@ -158,7 +158,7 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
               bytesSinceYield = 0;
             }
             const boundaries = recordEnds?.filter(boundary => boundary > offset && boundary <= end).map(boundary => boundary - offset);
-            const count = flag === "a" ? (await descriptor!.append(bytes)).count
+            const count = flag === "a" ? (await descriptor!.append(bytes, boundaries?.length ? { recordEnds: boundaries } : {})).count
               : await descriptor!.write(position, bytes, boundaries?.length ? { recordEnds: boundaries } : {});
             bytesSinceYield += count;
             if (flag !== "a") position += BigInt(count);
@@ -185,11 +185,6 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
     return {
       descriptor: exposed, signal,
       async writeRecords(chunks) {
-        // Append retains provider atomicity and its existing record admissions.
-        if (flag === "a") {
-          for (const chunk of chunks) await writer(false)(chunk);
-          return;
-        }
         const recordEnds: number[] = [];
         let length = 0;
         for (const chunk of chunks) { length += chunk.byteLength; recordEnds.push(length); }

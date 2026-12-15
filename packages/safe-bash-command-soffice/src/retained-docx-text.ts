@@ -762,7 +762,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const inlineHtml = async (element: OfficeElement): Promise<SofficeSnapshot> => {
     const runs = new RetainedSpans(storage, signal);
     for await (const run of xml.elements(element.open + 1, element.end, ["r"])) {
-      const {bold, italic} = await runStyle(run);
+      const direct = await runStyle(run), italic = direct.italic;
+      let bold = direct.bold;
+      if (runProperties) for await (const content of xml.elements(run.open + 1, run.end, ["t", "tab", "br", "cr", "noBreakHyphen", "softHyphen"])) {
+        const inherited = await runProperties.runs.get(BigInt(content.name.start));
+        if (inherited !== undefined) bold = Boolean(inherited & 2n);
+        break;
+      }
       await runs.add(await literal((bold ? "<b>" : "") + (italic ? "<i>" : "")));
       await runs.add(await escaped(await text(run)));
       await runs.add(await literal((italic ? "</i>" : "") + (bold ? "</b>" : "")));
@@ -1852,6 +1858,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             fonts = await retainDocxFonts(xml, owner, storage, context, theme, lists, tableProperties.fonts, eastAsiaThemeLanguage, complexThemeLanguage);
             if (documentBlocks?.preserveTextCase) defaultSourceFontFamily = await fonts?.defaultFontFamily();
           }
+          if (html) runProperties = await retainDocxRunProperties(xml, owner, storage, context);
           for await (const style of owner.elements(0, owner.count, ["style"])) {
             const id = await owner.attribute(style, "styleId"); if (!id?.length) continue;
             const key = await retainLower(storage, owner.xml.read(id), signal), idKind = await classify(key);

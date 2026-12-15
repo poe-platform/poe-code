@@ -831,7 +831,19 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         if (empty || value || pdf && text === " ") {
           // Resolve the legacy DOCX heading face before sharing the run renderer.
           if (kind === "heading") for (const style of styles) style.bold = true;
-          blocks.push({... (pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles} : {kind, text: value}), alignment, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          const trimmedStyles: NonNullable<DocBlock["styles"]> = [];
+          if (!pdf && styles.length) {
+            let sourceOffset = 0, outputOffset = 0;
+            for (const line of text.split("\n")) {
+              const trimmed = line.trim(), start = sourceOffset + line.indexOf(trimmed);
+              for (const style of styles) {
+                const first = Math.max(start, style.start), end = Math.min(start + trimmed.length, style.end);
+                if (end > first) trimmedStyles.push({...style, start: outputOffset + first - start, end: outputOffset + end - start});
+              }
+              sourceOffset += line.length + 1; outputOffset += trimmed.length + 1;
+            }
+          }
+          blocks.push({... (pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
         text = ""; styles = []; pendingFootnotes = [];
@@ -917,6 +929,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           const value = run.localName === "tab" ? "\t" : caps ? docxDisplayUppercase(run.text.slice(start, end)) : run.text.slice(start, end);
           // Preserve imported spaces independently of whether the run has explicit formatting.
           if (pdf) styles.push({preserveSpace: true, start: text.length, end: text.length + value.length, ruby, rotation, combineBrackets, combine, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset});
+          else if (bold) styles.push({start: text.length, end: text.length + value.length, bold, italic: false});
           text += value;
         }
         else if (pdf && resolveNotes.has(run.localName)) {
@@ -3722,11 +3735,19 @@ function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Ui
 function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document"): Uint8Array {
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
   for (const b of blocks) {
+    let text = "", offset = 0;
+    for (const style of b.styles ?? []) {
+      if (!style.bold) continue;
+      text += escapeHtmlText((b.text ?? "").slice(offset, style.start));
+      text += `<b>${escapeHtmlText((b.text ?? "").slice(style.start, style.end))}</b>`;
+      offset = style.end;
+    }
+    text += escapeHtmlText((b.text ?? "").slice(offset));
     if (b.kind === "heading") {
-      html += `<h1>${escapeHtmlText(b.text ?? "")}</h1>\n`;
+      html += `<h1>${text}</h1>\n`;
     } else if (b.kind === "paragraph") {
       const tag = b.preformatted ? "pre" : "p";
-      html += `<${tag}>${escapeHtmlText(b.text ?? "")}</${tag}>\n`;
+      html += `<${tag}>${text}</${tag}>\n`;
     } else if (b.kind === "table" && b.rows) {
       html += "<table>\n";
       for (const r of b.rows) {

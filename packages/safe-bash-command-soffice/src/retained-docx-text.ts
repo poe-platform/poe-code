@@ -761,6 +761,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   };
   const inlineHtml = async (element: OfficeElement): Promise<SofficeSnapshot> => {
     const runs = new RetainedSpans(storage, signal);
+    // HTML destinations belong to the paragraph, not the DOCX character range.
+    for await (const bookmark of xml.elements(element.open + 1, element.end, ["bookmarkStart"], true)) {
+      const name = await xml.attribute(bookmark, "name");
+      if (!name) continue;
+      await runs.add(await literal('<a name="'));
+      await runs.add(await escaped(await retain(xml.xml.value(name, true))));
+      await runs.add(await literal('"></a>'));
+    }
     const links = xml.elements(element.open + 1, element.end, ["hyperlink"])[Symbol.asyncIterator]();
     let link = await links.next(), linkedOwner = -1, anchorOpen = false;
     for await (const run of xml.elements(element.open + 1, element.end, ["r"])) {
@@ -2565,7 +2573,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (emptyEndnote) break;
               }
             }
-            if (value.size || emptyEndnote || value.comments?.size || value.bookmarks?.size || list || plainText) {
+            if (value.size || emptyEndnote || value.comments?.size || value.bookmarks?.size || list || plainText ||
+              html && !(await xml.elements(block.open + 1, block.end, ["bookmarkStart"], true).next()).done) {
               const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
               const marker = documentBlocks && list?.marker && (list.caps ?? Boolean(inherited & 1n))
                 ? docxDisplayUppercase(list.marker, list.turkishCase ?? Boolean(await runProperties?.turkishCase.get(BigInt(block.name.start)))) : list?.marker;

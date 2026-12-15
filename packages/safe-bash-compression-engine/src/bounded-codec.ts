@@ -13,6 +13,7 @@ export interface CodecStep {
 
 export interface BoundedCodec {
   step(input: Uint8Array, output: Uint8Array, finish: boolean, flush?: "block" | "sync"): CodecStep;
+  diagnostics?: () => string;
   close(): void;
 }
 
@@ -36,6 +37,8 @@ export interface BoundedCodecOptions {
   readonly xzFlushTimeout?: number | undefined;
   /** bzip2's reduced-memory decoder. */
   readonly small?: boolean | undefined;
+  readonly bzip2Verbose?: number | undefined;
+  readonly onBzip2Diagnostic?: ((text: string) => void | Promise<void>) | undefined;
   readonly zstd?: ZstdOptions | undefined;
   /** Stop at the first frame and return unread bytes to the input reader. */
   readonly singleMember?: boolean;
@@ -156,7 +159,13 @@ export async function* boundedCodec(
         }
       }
       const available = output.subarray(buffered, buffered + 64 * 1024);
-      const result = stream.step(bytes, available, eof && !flushing, flushing);
+      let result: CodecStep;
+      try {
+        result = stream.step(bytes, available, eof && !flushing, flushing);
+      } finally {
+        const diagnostics = stream.diagnostics?.();
+        if (diagnostics) await options.onBzip2Diagnostic?.(diagnostics);
+      }
       signal.throwIfAborted();
       if (!Number.isSafeInteger(result.consumed) || result.consumed < 0 || result.consumed > bytes.length ||
           !Number.isSafeInteger(result.produced) || result.produced < 0 || result.produced > available.length ||

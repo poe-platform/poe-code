@@ -48,6 +48,7 @@ export async function createCodec(
   signal.throwIfAborted();
   const minimumLevel = formats[options.format].minimumLevel;
   if (!Number.isInteger(options.level) || options.level < minimumLevel || options.level > 9) throw new RangeError("invalid codec level");
+  if (options.bzip2Verbose !== undefined && (options.format !== "bzip2" || !Number.isInteger(options.bzip2Verbose) || options.bzip2Verbose < 0 || options.bzip2Verbose > 4)) throw new RangeError("invalid bzip2 verbosity");
   if (options.extreme && options.format !== "xz") throw new RangeError("extreme preset requires XZ");
   if (options.zstd) {
     const value = options.zstd;
@@ -126,7 +127,7 @@ export async function createCodec(
       ? module.bridge_create_filters?.(Number(options.decompress), module.bridge_input(), Number(options.xzFormat === "raw"), Number(options.xzFormat === "lzma"), options.xzCheck ?? 4, memoryLimit >>> 0, Math.floor(memoryLimit / 0x100000000), Number(options.xzNoAdjust === true), Number(options.xzIgnoreCheck === true))
       : lzma
       ? module.bridge_create_lzma?.(Number(options.decompress), options.level, memoryLimit >>> 0, lzma!.dictionary, lzma!.properties, Number(lzma!.eos), lzma!.size >>> 0, Math.floor(lzma!.size / 0x100000000), Math.floor(memoryLimit / 0x100000000))
-      : module.bridge_create(Number(options.decompress), options.extreme ? options.level | 0x80000000 : options.level, memoryLimit >>> 0, 30, options.format === "xz" ? options.xzCheck ?? 4 : Number(options.small === true), Number(options.xzIgnoreCheck === true), Number(options.xzFormat === "lzma"), Math.floor(memoryLimit / 0x100000000), Number(options.xzNoAdjust === true));
+      : module.bridge_create(Number(options.decompress), options.extreme ? options.level | 0x80000000 : options.level, memoryLimit >>> 0, 30, options.format === "xz" ? options.xzCheck ?? 4 : Number(options.small === true), Number(options.xzIgnoreCheck === true), Number(options.xzFormat === "lzma"), Math.floor(memoryLimit / 0x100000000), Number(options.xzNoAdjust === true), options.bzip2Verbose ?? 0);
     signal.throwIfAborted();
     if (initialized !== 0) throw new PublicDiagnostic("codec initialization failed or memory limit exceeded");
     if (options.format === "xz" && !options.decompress && !lzma) {
@@ -142,6 +143,7 @@ export async function createCodec(
     const inputPointer = module.bridge_input();
     const outputPointer = module.bridge_output();
     return {
+      ...(module.diagnostics ? { diagnostics: module.diagnostics } : {}),
       step(input, output, finish, flush) {
         signal.throwIfAborted();
         const active = module;

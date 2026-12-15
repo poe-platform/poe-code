@@ -111,7 +111,9 @@ jobs:
         run: node packages/safe-bash-command-sed/scripts/prepare-runtime.mjs
       - name: Install Rust WebAssembly target
         if: hashFiles(format('packages/{0}/Cargo.toml', inputs.package)) != ''
-        run: rustup target add wasm32-unknown-unknown
+        run: |
+          rustup target add wasm32-unknown-unknown
+          if [ "$PACKAGE" = safe-bash-compression-engine ]; then rustup target add wasm32-wasip1; fi
       - name: Install native filesystem headers
         if: inputs.package == 'safe-fs'
         run: |

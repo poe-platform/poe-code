@@ -14,7 +14,10 @@ export interface CompressionOptions {
   zstdList?: boolean;
   xzRobot?: boolean;
   xzVerbose?: number;
-  bzip2Verbose?: boolean;
+  bzip2Verbose?: number;
+  bzip2License?: boolean;
+  bzip2Warnings?: string[];
+  onBzip2Diagnostic?: (text: string) => void | Promise<void>;
   statistics?: { inputBytes: number; outputBytes: number };
   decompress: boolean;
   stdout: boolean;
@@ -216,6 +219,16 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
       result.suffix = suffix;
       continue;
     }
+    if (profile.format === "bzip2") {
+      if (argument === "--version" || argument === "--license") {
+        result.bzip2License = true;
+        return result;
+      }
+      if (argument === "--repetitive-fast" || argument === "--repetitive-best") {
+        (result.bzip2Warnings ??= []).push(`${argument} is redundant in versions 0.9.5 and above`);
+        continue;
+      }
+    }
     const flags = argument === "--fast" ? String(profile.minimumLevel)
       : argument.startsWith("--") ? aliases[argument.slice(2)] : argument.slice(1);
     if (!flags) throw new UsageError(`unrecognized option '${argument}'`);
@@ -230,6 +243,11 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         continue;
       }
       switch (flag) {
+        case "V":
+        case "L":
+          if (profile.format !== "bzip2") throw new UsageError(`invalid option -- '${flag}'`);
+          result.bzip2License = true;
+          return result;
         case "o": {
           if (profile.format !== "zstd") throw new UsageError(`invalid option -- '${flag}'`);
           const output = flags.slice(offset + 1) || args[++index];
@@ -277,7 +295,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         case "c": result.stdout = true; break;
         case "v":
           if (profile.format === "xz") result.xzVerbose = Math.min(2, (result.xzVerbose ?? 0) + 1);
-          if (profile.format === "bzip2") result.bzip2Verbose = true;
+          if (profile.format === "bzip2") result.bzip2Verbose = Math.min(4, (result.bzip2Verbose ?? 0) + 1);
           break;
         case "l":
           if (profile.format === "gzip") { result.gzipList = true; result.decompress = true; result.stdout = true; break; }

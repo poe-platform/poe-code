@@ -11,7 +11,7 @@ path = "src/lib.rs"
 wasm = []
 
 [dependencies]
-libbz2-rs-sys = { version = "=0.2.7", default-features = false, features = ["rust-allocator"] }
+libbz2-rs-sys = { version = "=0.2.7", default-features = false, features = ["rust-allocator", "std"] }
 
 [profile.release]
 lto = true

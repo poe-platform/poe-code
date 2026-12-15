@@ -31,6 +31,7 @@ pub extern "C" fn bridge_create(
     _alone: i32,
     memory_high: u32,
     _no_adjust: i32,
+    verbosity: i32,
 ) -> i32 {
     BRIDGE.with_borrow_mut(|bridge| {
         let limit = (u64::from(memory_high) << 32) | u64::from(memory_low);
@@ -38,6 +39,7 @@ pub extern "C" fn bridge_create(
             || !(1..=9).contains(&level)
             || !(10..=30).contains(&window_log)
             || !(0..=1).contains(&small)
+            || !(0..=4).contains(&verbosity)
             || (limit != 0 && limit < 1024)
         {
             return -1;
@@ -49,7 +51,7 @@ pub extern "C" fn bridge_create(
         } else {
             usize::try_from(limit).unwrap_or(usize::MAX)
         };
-        match Stream::new(bridge.decode, level as u8, limit, small != 0) {
+        match Stream::new(bridge.decode, level as u8, limit, small != 0, verbosity as u8) {
             Ok(stream) => {
                 bridge.stream = Some(stream);
                 0

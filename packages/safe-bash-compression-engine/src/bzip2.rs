@@ -73,6 +73,7 @@ impl Stream {
         level: u8,
         limit: usize,
         small: bool,
+        verbosity: u8,
     ) -> Result<Self, (i32, usize)> {
         let mut memory = Box::new(Memory {
             limit,
@@ -85,9 +86,9 @@ impl Stream {
         // Both addresses stay fixed while the library retains their pointers.
         let status = unsafe {
             if decode {
-                BZ2_bzDecompressInit(stream.as_mut(), 0, i32::from(small))
+                BZ2_bzDecompressInit(stream.as_mut(), i32::from(verbosity), i32::from(small))
             } else {
-                BZ2_bzCompressInit(stream.as_mut(), i32::from(level), 0, 30)
+                BZ2_bzCompressInit(stream.as_mut(), i32::from(level), i32::from(verbosity), 30)
             }
         };
         let result = Self {
@@ -152,7 +153,7 @@ impl Drop for Stream {
 
 /// Encode a complete bzip2 stream with the reference encoder's block boundaries.
 pub fn compress(mut input: &[u8], level: u8) -> Vec<u8> {
-    let mut stream = Stream::new(false, level.clamp(1, 9), usize::MAX, false)
+    let mut stream = Stream::new(false, level.clamp(1, 9), usize::MAX, false, 0)
         .expect("bzip2 encoder allocation failed");
     let mut output = Vec::new();
     let mut buffer = [0; 65536];

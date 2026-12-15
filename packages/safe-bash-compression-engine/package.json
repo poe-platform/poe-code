@@ -91,7 +91,7 @@
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-wasm.mjs && tsc && node scripts/copy-assets.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "lint": "cargo clippy --all-targets -- -D warnings && cargo clippy --target wasm32-unknown-unknown --features wasm -- -D warnings && eslint src scripts && npm run typecheck",
+    "lint": "cargo clippy --all-targets -- -D warnings && cargo clippy --target wasm32-wasip1 --features wasm -- -D warnings && eslint src scripts && npm run typecheck",
     "test": "cargo test --locked --lib && node --import tsx --test --test-concurrency=1 src/*.test.ts scripts/*.test.mjs",
     "test:unit": "cargo test --locked --lib && node --import tsx --test --test-concurrency=1 src/*.test.ts scripts/*.test.mjs",
     "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"

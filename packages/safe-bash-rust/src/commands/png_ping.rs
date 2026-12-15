@@ -34,9 +34,19 @@ pub(super) fn read_operand(
             Err(error) => return Err(error),
         };
         let mut remaining = budget.limits.max_input_bytes;
-        let mut read = |at: u64, len: usize| -> Result<Vec<u8>, String> {
+        let memory = budget.alloc_guard.scope();
+        let mut window_charge = None;
+        let mut window = Vec::new();
+        let mut window_at = 0u64;
+        let mut read = |at: u64, len: usize, ahead: bool| -> Result<Vec<u8>, String> {
             options.operation.check()?;
-            if len > remaining {
+            let cached = at
+                .checked_sub(window_at)
+                .and_then(|offset| usize::try_from(offset).ok())
+                .and_then(|offset| window.get(offset..))
+                .unwrap_or(&[]);
+            let cached_len = cached.len().min(len);
+            if len - cached_len > remaining {
                 return Err(budget.record_exceeded(crate::ShellLimits::limit_error(
                     "maxInputBytes",
                     budget.limits.max_input_bytes,
@@ -46,13 +56,33 @@ pub(super) fn read_operand(
             bytes
                 .try_reserve_exact(len)
                 .map_err(|_| "PNG metadata allocation failed")?;
+            bytes.extend_from_slice(&cached[..cached_len]);
             while bytes.len() < len {
                 options.operation.check()?;
-                let maximum = (len - bytes.len()).min(4096);
+                window = Vec::new();
+                window_charge.take();
+                let offset = at + bytes.len() as u64;
+                let needed = len - bytes.len();
+                let mut maximum = needed.min(4096);
+                // Only speculate when even the whole unread suffix fits the
+                // input allowance. Tight budgets retain the exact-read path.
+                // Start after ancillary chunks, never before ordinary IDAT.
+                let available = size.saturating_sub(offset);
+                let batch = available.min(4096) as usize;
+                let charge = if ahead
+                    && available <= remaining as u64
+                    && batch > maximum
+                    && batch <= memory.remaining_bytes()
+                {
+                    maximum = batch;
+                    Some(memory.reserve_temporary(maximum)?)
+                } else {
+                    None
+                };
                 let part = fs.read(
                     file.path.entry.ino,
                     file.fh,
-                    at + bytes.len() as u64,
+                    offset,
                     maximum,
                     &options.operation,
                 )?;
@@ -64,11 +94,16 @@ pub(super) fn read_operand(
                     break;
                 }
                 remaining -= part.len();
-                bytes.extend_from_slice(&part);
+                bytes.extend_from_slice(&part[..part.len().min(needed)]);
+                if part.len() > needed {
+                    window_at = offset;
+                    window = part;
+                    window_charge = charge;
+                }
             }
             Ok(bytes)
         };
-        let mut bytes = read(0, if regular { size.min(8) as usize } else { 8 })?;
+        let mut bytes = read(0, if regular { size.min(8) as usize } else { 8 }, false)?;
         if !regular || !info.is_some_and(|info| info.seekable) || bytes != b"\x89PNG\r\n\x1a\n" {
             // Other formats and sequential inputs keep their normal collection
             // behavior, using the same handle that supplied the signature.
@@ -82,7 +117,7 @@ pub(super) fn read_operand(
                 if len == 0 {
                     break;
                 }
-                let part = read(at, len)?;
+                let part = read(at, len, false)?;
                 let ended = part.len() < len;
                 bytes.extend_from_slice(&part);
                 if ended {
@@ -94,16 +129,18 @@ pub(super) fn read_operand(
         }
         let mut at = 8u64;
         let mut image_data = false;
+        let mut batch_headers = false;
         loop {
             if size.saturating_sub(at) < 12 {
                 return Err("Truncated PNG chunk".into());
             }
-            let header = read(at, 8)?;
+            let header = read(at, 8, batch_headers)?;
             if header.len() != 8 {
                 return Err("Truncated PNG chunk".into());
             }
             let len = u32::from_be_bytes(header[..4].try_into().unwrap());
             let kind = &header[4..];
+            batch_headers = kind[0] & 32 != 0;
             let end = at
                 .checked_add(u64::from(len) + 12)
                 .filter(|&end| end <= size)
@@ -124,7 +161,7 @@ pub(super) fn read_operand(
             if keep {
                 let len =
                     usize::try_from(u64::from(len) + 4).map_err(|_| "PNG chunk length overflow")?;
-                let data = read(at + 8, len)?;
+                let data = read(at + 8, len, false)?;
                 if data.len() != len {
                     return Err("Truncated PNG chunk".into());
                 }
@@ -167,7 +204,7 @@ pub(super) fn read_operand(
         // compressed pixels for those records, but preserve the actual suffix.
         let tail_len = usize::try_from(size - at).map_err(|_| "PNG suffix length overflow")?;
         if tail_len != 0 {
-            let tail = read(at, tail_len)?;
+            let tail = read(at, tail_len, false)?;
             if tail.len() != tail_len {
                 return Err("Truncated PNG suffix".into());
             }

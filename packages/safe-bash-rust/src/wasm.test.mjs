@@ -2,6 +2,7 @@ import "./wc-bytes.wasm.test.mjs";
 import "./tail-suffix.wasm.test.mjs";
 import "./tiff-ping.wasm.test.mjs";
 import "./png-ping.wasm.test.mjs";
+import "./png-ping-window.wasm.test.mjs";
 import "./pdf-parser-tokens.wasm.test.mjs";
 import "./pdf-operand-reads.wasm.test.mjs";
 import "./pdf-cairo-png-modes.wasm.test.mjs";

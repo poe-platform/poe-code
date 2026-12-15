@@ -39,14 +39,13 @@ async function convert(input: Uint8Array, route: "command" | "sync" | "file" | "
 
 for (const route of ["sync", "async", "file", "command"] as const)
 for (const sample of reference)
-if (route === "sync" || route === "file" || sample.id === "body-nbsp-portions-03")
+if (route === "sync" || route === "file" || sample.id === "body-nbsp-portions-03" || sample.id === "body-nbsp-portions-31")
 it(`rounds nonbreaking-space portions: ${sample.id} (${route})`, async () => {
   const glyphs = await convert(fixture(sample), route);
   assert.equal(glyphs.length, sample.glyphs.length);
   for (const [index, glyph] of glyphs.entries()) {
     const expected = sample.glyphs[index]!;
-    // Courier's NBSP Unicode mapping is independent of its correct geometry.
-    assert.equal(glyph.unicode.replaceAll("\u00a0", " "), expected.text.replaceAll("\u00a0", " "));
+    assert.equal(glyph.unicode, expected.text);
     assert.equal(glyph.fontName.split("+").at(-1), expected.font);
     assert.equal(glyph.fontSize, expected.size);
     assert.ok(Math.abs(glyph.matrix[4] - expected.x) < 0.002, `glyph ${index}: x ${glyph.matrix[4]}, expected ${expected.x}`);
@@ -56,7 +55,7 @@ it(`rounds nonbreaking-space portions: ${sample.id} (${route})`, async () => {
 
 for (const failure of ["none", "input limit", "limit", "cancel", "storage"] as const)
 it(`preserves nonbreaking space source and output on ${failure}`, async t => {
-  const sample = reference[0]!;
+  const sample = reference[28]!;
   const input = fixture(sample), backing = createMemoryFuseFileSystem();
   const scratch = new Set<unknown>();
   const fs = {...backing,
@@ -74,7 +73,7 @@ it(`preserves nonbreaking space source and output on ${failure}`, async t => {
   let injected = false;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     largestWrite = Math.max(largestWrite, bytes.length);
-    if (new TextDecoder().decode(bytes).includes("LiberationSans")) {
+    if (new TextDecoder().decode(bytes).includes("LiberationMono")) {
       injected = true;
       if (failure === "cancel") controller.abort();
       if (failure === "storage") throw new Error("font storage failed");
@@ -118,7 +117,7 @@ it(`preserves nonbreaking-space boundaries across identical XML runs and UTF-8 c
 
 for (const format of ["txt", "odt"])
 it(`preserves nonbreaking spaces in ${format} exports`, async () => {
-  const input = fixture(reference[0]!), files = new Map([["/input.docx", input]]);
+  const input = fixture(reference[28]!), files = new Map([["/input.docx", input]]);
   const result = await runSofficeCli(["--convert-to", format, "/input.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const output = format === "odt" ? readZipArchiveEntries(files.get("/input.odt")!).get("content.xml") : files.get("/input.txt");

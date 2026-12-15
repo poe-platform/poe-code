@@ -14,7 +14,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
   const paragraphs = new SpanMap(storage, signal), spans = new SpanMap(storage, signal);
   const contentFaces = new SpanMap(storage, signal), styleFaces = new SpanMap(storage, signal);
   let count = 0;
-  const defaults: {relief?: OdtFontRelief; shadow?: boolean; outline?: boolean; hidden?: boolean; textPosition?: OdtTextPosition; size?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; face?: SofficeSnapshot} = {};
+  const defaults: {relief?: OdtFontRelief; shadow?: boolean; outline?: boolean; hidden?: boolean; textPosition?: OdtTextPosition; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | 2; strike?: boolean; face?: SofficeSnapshot} = {};
   const key = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
     return range ? retainXmlText(storage, owner.xml.read(range), signal, false) : undefined;
@@ -62,7 +62,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
     }
   }
   const font = async (owner: OfficeXml, element: OfficeElement) => {
-    const result: {relief?: OdtFontRelief; shadow?: boolean; outline?: boolean; hidden?: boolean; textPosition?: OdtTextPosition; size?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; face?: SofficeSnapshot} = {};
+    const result: {relief?: OdtFontRelief; shadow?: boolean; outline?: boolean; hidden?: boolean; textPosition?: OdtTextPosition; size?: number; bold?: boolean; italic?: boolean; underline?: boolean | 2; strike?: boolean; face?: SofficeSnapshot} = {};
     for await (const properties of owner.elements(element.open + 1, element.end, ["text-properties"], true)) {
       const name = await key(owner, properties, "font-name");
       const family = (name ? await (owner === content ? contentFaces : styleFaces).get(name) : undefined) ?? await face(owner, properties);
@@ -84,7 +84,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       const underlineStyle = await value(owner, properties, "text-underline-style");
       const underlineType = await value(owner, properties, "text-underline-type");
       if (underlineStyle === "none" || underlineType === "none") result.underline = false;
-      else if (underlineStyle === "solid") result.underline = true;
+      else if (underlineStyle === "solid") result.underline = underlineType === "double" ? 2 : true;
       const strikeStyle = await value(owner, properties, "text-line-through-style");
       const strikeType = await value(owner, properties, "text-line-through-type");
       if (strikeStyle === "none" || strikeType === "none") result.strike = false;
@@ -123,8 +123,8 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       }
     }
   }
-  return async (element: OfficeElement, family: "paragraph" | "text", inherited?: {relief?: OdtFontRelief | undefined; shadow?: boolean | undefined; outline?: boolean | undefined; hidden?: boolean | undefined; textPosition?: OdtTextPosition | undefined; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; underline?: boolean | undefined; strike?: boolean | undefined; face?: SofficeSnapshot | undefined}, source = content) => {
-    let relief: OdtFontRelief | undefined, shadow: boolean | undefined, outline: boolean | undefined, hidden: boolean | undefined, textPosition: OdtTextPosition | undefined, size: number | undefined, bold: boolean | undefined, italic: boolean | undefined, underline: boolean | undefined, strike: boolean | undefined, face: SofficeSnapshot | undefined;
+  return async (element: OfficeElement, family: "paragraph" | "text", inherited?: {relief?: OdtFontRelief | undefined; shadow?: boolean | undefined; outline?: boolean | undefined; hidden?: boolean | undefined; textPosition?: OdtTextPosition | undefined; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; underline?: boolean | 2 | undefined; strike?: boolean | undefined; face?: SofficeSnapshot | undefined}, source = content) => {
+    let relief: OdtFontRelief | undefined, shadow: boolean | undefined, outline: boolean | undefined, hidden: boolean | undefined, textPosition: OdtTextPosition | undefined, size: number | undefined, bold: boolean | undefined, italic: boolean | undefined, underline: boolean | 2 | undefined, strike: boolean | undefined, face: SofficeSnapshot | undefined;
     let name = await key(source, element, "style-name");
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();

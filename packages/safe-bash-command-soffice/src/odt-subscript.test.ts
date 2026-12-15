@@ -54,7 +54,14 @@ async function convert(input: Uint8Array, route: "command" | "file") {
         assert.ok(Math.abs(body[0]!.baselineY - glyph.baselineY - (sub ? drop! : 0)) < 0.001);
         if (index) assert.ok(Math.abs(glyph.matrix[4] - body[index - 1]!.matrix[4] - body[index - 1]!.fontSize * ([0.667, 0.667, 0.722, 0.722, 0.667][index - 1]!)) < 0.01, "advance follows reduced size");
       }
-      assert.ok(paths.length >= 8, "underline and strike survive position changes");
+      for (const glyph of body) {
+        const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+        const strokes = paths.filter(path => {
+          const [start, end] = path.segments;
+          return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle;
+        });
+        assert.equal(strokes.length, "BCDE".includes(glyph.unicode) ? 2 : 0, "underline and strike survive position changes");
+      }
     });
   }
 }

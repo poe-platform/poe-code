@@ -61,7 +61,9 @@ export async function* range(source: ByteSource, skip: number, count: number): B
   if (skip) throw new PublicDiagnostic("cannot skip past end of input");
 }
 
+/** Split input into rows of a positive integer width, retaining a final partial row. */
 export async function* rows(source: ByteSource, width: number): ByteSource {
+  if (!Number.isInteger(width) || width <= 0) throw new RangeError("row width must be a positive integer");
   const row = new Uint8Array(width);
   let used = 0;
   for await (const chunk of source) {

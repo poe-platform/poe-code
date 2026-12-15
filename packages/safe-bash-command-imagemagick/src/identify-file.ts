@@ -1,3 +1,4 @@
+import { indexIdentifyGif } from "./identify-gif.js";
 import {statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { magickInput } from "./stored-stack.js";
 import { readApng } from "./apng-input.js";
@@ -54,6 +55,28 @@ export function identifyDisplayMetadata(metadata: ImageMetadata, coder?: string,
 export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, run: (reader: IdentifyFileReader, load: ImageInputReader) => Promise<T>): Promise<T> {
     const { filesystem: fs, cwd, env = {} } = input, io = { signal };
     return withImageInputs(input, stdinBytes, signal, async (load) => {
+        // Keep the loader callback alive so revision verification and handle cleanup
+        // still bracket every inspection of the same input, including derived frames.
+        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; validated: boolean } | undefined;
+        const retire = async () => {
+            if (!owned) return;
+            const previous = owned;
+            owned = undefined;
+            previous.release();
+            try { await previous.done; }
+            finally { await previous.storage.close(); }
+        };
+        const acquire = async (path: string) => {
+            if (owned?.path === path) return owned;
+            await retire();
+            let ready!: (source: ImageByteSource | undefined) => void, fail!: (error: unknown) => void, release!: () => void;
+            const source = new Promise<ImageByteSource | undefined>((resolve, reject) => { ready = resolve; fail = reject; });
+            const released = new Promise<void>(resolve => { release = resolve; });
+            const done = load(path, async source => { ready(source); await released; });
+            void done.then(() => ready(undefined), fail);
+            owned = { path, source, release, done, storage: new PagedStorage({ fs, cwd, env, signal }), validated: false };
+            return owned;
+        };
         const read: IdentifyFileReader = async (path, inputOptions, verbose, custom, hullPrecision, momentsPrecision, statisticsPrecision, rawInput, transform, describe, fullRead) => {
             const { page, ...readOptions } = inputOptions;
             const apng = path.toLowerCase().startsWith("apng:");
@@ -62,6 +85,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
             const storage = new PagedStorage({ fs, cwd, env, signal });
             let failed = true;
             try {
+                const retained = await acquire(path);
                 const inspect = async (source: ImageByteSource): Promise<IdentifyInspection> => {
                     const size = source.size;
                     const stat = verbose && path !== "-" ? await statFusePath(fs, resolvePath(cwd, path), io) : undefined;
@@ -94,7 +118,13 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     if (!apngImage) throw new Error(`invalid image index ${page ?? 0}`);
                                     metadata = apngImage;
                                 } else try {
-                                    const { storedDelay: ignoredDelay, ...result } = await readImageMetadataFromSource(checked, signal, options, storage);
+                                    const { storedDelay: ignoredDelay, ...result } = !rawInput && retained.gif && (page !== undefined || retained.validated)
+                                        ? await retained.gif(page ?? 0, options)
+                                        : await readImageMetadataFromSource(checked, signal, options, storage);
+                                    if (result.format === "gif") {
+                                        retained.gif ??= await indexIdentifyGif(checked, retained.storage, signal, result);
+                                        if (page === undefined) retained.validated = true;
+                                    }
                                     metadata = identifyDisplayMetadata(result, heifCoder, heifCoder ? await checked.read(0, Math.min(16, size), io) : undefined);
                                     if (page && ["pbm", "pgm", "ppm", "pam"].includes(metadata.format))
                                         metadata = { ...metadata, format: (await readImageMetadataFromSource(checked, signal, { page: 0 }, storage)).format };
@@ -149,7 +179,8 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                         return { error };
                     }
                 };
-                const result = await load(path, inspect);
+                const source = await retained.source;
+                const result = source ? await inspect(source) : undefined;
                 failed = false;
                 return result;
             }
@@ -163,6 +194,14 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                 }
             }
         };
-        return run(read, load);
+        let failed = true;
+        try {
+            const result = await run(read, load);
+            failed = false;
+            return result;
+        } finally {
+            try { await retire(); }
+            catch (error) { if (!failed) await Promise.reject(error); }
+        }
     });
 }

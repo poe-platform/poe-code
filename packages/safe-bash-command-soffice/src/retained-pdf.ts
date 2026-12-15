@@ -2274,7 +2274,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (singleUnderline && !sameDocxRunProperties(singleUnderline.active, active)) await finishSingleUnderline();
             const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
             const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
-            const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Courier") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
+            const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "Courier") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
             if (!quantizedTracking || !sameDocxRunProperties(paintedStyle, active)) trackedGlyphs = undefined;
             const gridSpaces = roundBodySpaces && active?.fontFamily === "Courier" && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
               && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField

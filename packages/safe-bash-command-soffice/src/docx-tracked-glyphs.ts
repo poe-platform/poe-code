@@ -16,9 +16,10 @@ export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, 
       // Writer's MSO reference device has 6 subunits per twip (8640 DPI).
       const advance = (Math.round(layout * 120) - Math.round(previousLayout * 120)) / 120
         + docxPortionTracking(previous, character, spacing);
-      // PDFWriter converts nativeWidth - advance + 0.5 to a signed integer.
+      // PDFWriter subtracts in font units before converting to a signed integer.
+      // Converting the difference instead loses half-unit ties (Caladea 8pt italic).
       // In particular, negative adjustments truncate toward zero, not -infinity.
-      const adjustment = Math.trunc((previousWidth - advance) * 1000 / size + 0.5);
+      const adjustment = Math.trunc(previousWidth * 1000 / size - advance * 1000 / size + 0.5);
       offset += previousWidth - previousPaintWidth - adjustment * size / 1000 - docxPortionTracking(previous, character, paintedSpacing);
     }
     // Reusing the blank for another codepoint splits Writer's ActualText run.

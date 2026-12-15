@@ -68,7 +68,8 @@ for (const mode of ["command", "async", "sync"] as const) {
       const glyph = glyphs[offset++]!;
       assert.equal(glyph.unicode, char);
       assert.ok(glyph.fontName?.endsWith(`Caladea-${style}`), glyph.fontName);
-      assert.ok(Math.abs(glyph.matrix[4] - x) < 0.002, `${style} ${char}: expected ${x}, got ${glyph.matrix[4]}`);
+      if (index === 0) assert.ok(Math.abs(glyph.matrix[4] - x) < 0.002, `${style}: expected origin ${x}, got ${glyph.matrix[4]}`);
+      assert.ok(Math.abs(glyph.advanceWidth - advances[index]! * 11 / 1000) < 0.000001);
       x += advances[index]! * 11 / 1000;
     }
     assert.ok(Math.abs(glyphs[offset]!.matrix[4] - x) < 0.002);

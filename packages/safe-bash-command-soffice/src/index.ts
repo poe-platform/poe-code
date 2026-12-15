@@ -2309,9 +2309,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const common = !local && commonUnderline
               && !style.shadow && !style.characterSpacing && !style.autoKerning && !style.verticalAlign && !style.position
               && !style.smallCaps && !style.emphasis && !wordSpacing && (style.horizontalScale ?? 100) === 100;
-            // A local span in a nonuniform paragraph is an eligible isolated portion.
+            // Round the cumulative layout on the 8640dpi grid before truncating
+            // to 720dpi. A local nonuniform span is an isolated portion.
             const span = common ? Math.trunc(Math.round(width * 20) / 2) / 10
-              : local && (deviceUnderline || !localUnderline) ? Math.trunc(width * 10 + 1e-9) / 10 : options.x2 - left;
+              : local && (deviceUnderline || !localUnderline) ? Math.trunc(Math.round(width * 120) / 12) / 10 : options.x2 - left;
             page.drawLine({...options, x1: 0, x2: span, y1: options.y1 - baseline, y2: options.y2 - baseline});
             const content = page.getContentAst(), drawing = content.pop()!;
             content.push({kind: "graphics-group", ops: [
@@ -2347,7 +2348,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const single = style.fontStrike ? docxFontStrike(size, style.bold, !!style.italic, style.fontFamily) : style.strike === true ? docxSingleStrike(size, style.bold, !!style.italic, style.fontFamily) : undefined;
             for (const offset of double?.offsets ?? [size * 0.3]) {
               const lineY = (local ? 0 : y + rise) + (single ? Math.round(single.offset * 20) / 20 : offset);
-              page.drawLine({x1: local ? 0 : left, x2: local ? device ? Math.trunc(width * 10 + 1e-9) / 10 : right - left : right,
+              page.drawLine({x1: local ? 0 : left, x2: local ? device ? Math.trunc(Math.round(width * 120) / 12) / 10 : right - left : right,
                 y1: lineY, y2: lineY, stroke: paint, strokeWidth: single ? Math.round(single.width * 20) / 20 : double?.width ?? size * 0.05});
               if (local) {
                 const content = page.getContentAst(), drawing = content.pop()!;

@@ -2118,9 +2118,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const common = !local && commonUnderline
             && !active.shadow && !active.characterSpacing && !active.autoKerning && !active.verticalAlign && !active.position
             && !active.smallCaps && !active.emphasis && !wordSpacing && (active.horizontalScale ?? 100) === 100;
-          // A local span in a nonuniform paragraph is an eligible isolated portion.
+          // Round the cumulative layout on the 8640dpi grid before truncating
+          // to 720dpi. A local nonuniform span is an isolated portion.
           const span = common ? Math.trunc(Math.round(width * 20) / 2) / 10
-            : local && (deviceUnderline || !localUnderline) ? Math.trunc(width * 10 + 1e-9) / 10 : right - left;
+            : local && (deviceUnderline || !localUnderline) ? Math.trunc(Math.round(width * 120) / 12) / 10 : right - left;
           await pdf.append(`${paint} RG\n${thickness} w\n0 ${offset} m\n${span} ${offset} l\nS\n`);
         }
         await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
@@ -2148,7 +2149,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const finishStrike = async () => {
         if (!joinedStrike) return;
         const {left, width, rise, offsets, thickness, paint} = joinedStrike;
-        const lines = offsets.map(offset => `0 ${offset} m\n${Math.trunc(width * 10 + 1e-9) / 10} ${offset} l\nS\n`).join("");
+        const lines = offsets.map(offset => `0 ${offset} m\n${Math.trunc(Math.round(width * 120) / 12) / 10} ${offset} l\nS\n`).join("");
         await pdf.append(`ET\nq\n1 0 0 1 ${left + textOriginOffset} ${y + rise} cm\n${paint} RG\n${thickness} w\n${lines}`);
         await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         joinedStrike = undefined;
@@ -2219,7 +2220,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           else {
             if (local) await pdf.append(`1 0 0 1 ${lineLeft + textOriginOffset} ${y + rise} cm\n`);
-            await pdf.append(`${linePaint} RG\n${thickness} w\n${local ? 0 : lineLeft} ${lineY} m\n${local ? offset < 0 && deviceUnderline || deviceStrike ? Math.trunc(width * 10 + 1e-9) / 10 : lineRight - lineLeft : lineRight} ${lineY} l\nS\n`);
+            await pdf.append(`${linePaint} RG\n${thickness} w\n${local ? 0 : lineLeft} ${lineY} m\n${local ? deviceStrike ? Math.trunc(Math.round(width * 120) / 12) / 10 : offset < 0 && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : lineRight - lineLeft : lineRight} ${lineY} l\nS\n`);
           }
           await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }

@@ -927,6 +927,7 @@ export interface SavedVariable {
   getopts?: GetoptsBinding;
   superseded?: boolean;
   functionPrefix?: boolean;
+  evalLocalDepth?: number;
   functionExport?: boolean;
 }
 interface TypedSavedVariable {
@@ -6823,6 +6824,7 @@ export class Runtime {
             return { exitCode };
           }
           if (context.command === "eval") {
+            for (const saved of assignments.values()) saved.evalLocalDepth = state.locals.length;
             const exitCode = await this.evalBuiltin(context, state, { ...io, ...context }, special);
             state.lastArgument = context.args.at(-1) ?? context.command;
             return { exitCode };
@@ -9791,6 +9793,21 @@ export class Runtime {
         const resolved = dereference ? this.referenceName(state, name) : name;
         if (!dereference && !state.variableAttributes?.get(name)?.includes("n")) continue;
         if (state.readonlyVariables?.has(resolved)) { await this.diagnostic(context, `unset: ${resolved}: cannot unset: readonly variable`); status = 1; continue; }
+        // Eval prefixes are removable environments, below any locals created
+        // during eval. Removing one exposes its saved binding immediately.
+        let evalFrame: Map<string, SavedVariable> | undefined;
+        for (const frame of stateMonitor(state)!.overlayFrames()) {
+          const saved = frame.get(resolved);
+          if (!saved || saved.superseded) continue;
+          if (saved.evalLocalDepth !== undefined && !state.locals.some((local, index) => index >= saved.evalLocalDepth! && local.has(resolved))) evalFrame = frame;
+          break;
+        }
+        if (evalFrame) {
+          const saved = evalFrame.get(resolved)!;
+          evalFrame.delete(resolved);
+          await restoreVariable(state, resolved, saved);
+          continue;
+        }
         // Unsetting a caller's local removes that binding entirely. A local in
         // the current frame instead remains an unset shadow until return.
         let enclosingFrame: Map<string, SavedVariable> | undefined;

@@ -211,7 +211,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         let hasMediaBox = false;
         let resources: PdfCosNode | undefined;
         let resourcesIsStream = false;
-        for await (const ancestor of document.pageAncestors(page.dict)) {
+        for await (const ancestor of document.pageAncestors(page.dict, ["MediaBox", "Resources"])) {
           const box = (await document.lookup(dictGet(ancestor, "MediaBox")))?.value;
           if (box && box.kind !== "null") hasMediaBox = true;
           if (!resources || resources.kind === "null") {
@@ -219,6 +219,8 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
             resources = object?.value;
             resourcesIsStream = Boolean(object?.stream);
           }
+          // A non-null resource value overrides ancestors even when invalid.
+          if (hasMediaBox && resources && resources.kind !== "null") break;
         }
         const invalidResources = resources?.kind !== "dict" || resourcesIsStream;
         if (hasMediaBox && !invalidResources) continue;

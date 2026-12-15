@@ -203,7 +203,15 @@ function textReplacement(xml: DocumentXmlEditor, content: XmlElement, text: stri
     const fonts = properties && child(properties, "rFonts"); const fontName = fonts?.name ?? name("rFonts");
     const retained = fonts?.attributes.filter(attribute => attribute.namespace !== w || !["ascii", "hAnsi", "eastAsia", "cs", "asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"].includes(attribute.localName)).map(attribute => ` ${attribute.name}="${xmlValue(attribute.value)}"`).join("") ?? "";
     const inner = fonts ? xml.sourceXml(fonts, new Map(), true) : "";
-    const fontXml = `<${fontName}${retained}${["ascii", "hAnsi", "eastAsia", "cs"].map(local => ` ${prefix}${local}="${xmlValue(font)}"`).join("")}${inner ? ">" + inner + `</${fontName}>` : "/>"}`;
+    const namespaces = (fonts ?? properties ?? first ?? content).namespaces;
+    let fontPrefix = [...namespaces].find(([prefix, namespace]) => prefix && namespace === w)?.[0];
+    let declaration = "";
+    if (!fontPrefix) {
+      fontPrefix = "w";
+      while (namespaces.has(fontPrefix)) { budget.charge("work", 1); fontPrefix += "w"; }
+      declaration = ` xmlns:${fontPrefix}="${xmlValue(w)}"`;
+    }
+    const fontXml = `<${fontName}${retained}${declaration}${["ascii", "hAnsi", "eastAsia", "cs"].map(local => ` ${fontPrefix}:${local}="${xmlValue(font)}"`).join("")}${inner ? ">" + inner + `</${fontName}>` : "/>"}`;
     propertyXml = properties ? opening(properties) + xml.sourceXml(properties, fonts ? new Map([[fonts, fontXml]]) : new Map(), true) + (fonts ? "" : fontXml) + `</${properties.name}>` : `<${name("rPr")}>${fontXml}</${name("rPr")}>`;
   }
   const firstLeaf = first?.children.find(node => node.localName === "t") ?? first?.children.find(node => node !== properties);

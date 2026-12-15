@@ -92,3 +92,50 @@ vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
     constructor(...args: ConstructorParameters<typeof storage.PagedStorage>) { super(args[0], args[1] ?? 1, args[2]); }
   } };
 });
+
+for (const encoding of ["UTF-8", "UTF-16LE", "UTF-16BE"]) {
+  for (const bom of [false, true]) {
+    it(`decodes ${encoding} XFDF (BOM=${bom}) across single-byte chunks`, async () => {
+      const xml = `<?xml version="1.0" encoding="${encoding}"?><xfdf><fields><field name="answer"><value>NEW😀</value></field></fields></xfdf>`;
+      const bytes = encoding === "UTF-8" ? new TextEncoder().encode((bom ? "\uFEFF" : "") + xml) : new Uint8Array((xml.length + Number(bom)) * 2);
+      if (encoding !== "UTF-8") {
+        const view = new DataView(bytes.buffer), text = (bom ? "\uFEFF" : "") + xml;
+        for (let i = 0; i < text.length; i++) view.setUint16(i * 2, text.charCodeAt(i), encoding === "UTF-16LE");
+      }
+      const expected = [["answer", ["NEW😀"]]];
+      expect([...parseFormDataBytes(bytes)]).toEqual(expected);
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+      const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 1 });
+      try {
+        const rows = []; for await (const row of parseRetainedFormData(source, { fs, directory: "/scratch" })) rows.push([row.name, row.value]);
+        expect(rows).toEqual(expected);
+      } finally { await source.close(); }
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+    });
+  }
+}
+
+it("rejects unsupported XML encodings and cleans retained storage", async () => {
+  const bytes = new TextEncoder().encode(`<?xml version="1.0" encoding = 'ISO-8859-1'?><xfdf><fields><field name="answer"><value>NEW</value></field></fields></xfdf>`);
+  expect(() => parseFormDataBytes(bytes)).toThrow("Unsupported XFDF encoding");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+  const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 1 });
+  try { await expect(parseRetainedFormData(source, { fs, directory: "/scratch" }).next()).rejects.toThrow("Unsupported XFDF encoding"); }
+  finally { await source.close(); }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+it.each([
+  [0xff, 0xfe, 0x3c],
+  [0xfe, 0xff, 0xd8, 0x00],
+  [0xff, 0xfe, 0, 0, 0x3c, 0, 0, 0],
+  [0, 0, 0xfe, 0xff, 0, 0, 0, 0x3c],
+])("rejects malformed or unsupported Unicode form bytes %j", async (...input) => {
+  const bytes = new Uint8Array(input);
+  expect(() => parseFormDataBytes(bytes)).toThrow();
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+  const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 1 });
+  try { await expect(parseRetainedFormData(source, { fs, directory: "/scratch" }).next()).rejects.toThrow(); }
+  finally { await source.close(); }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});

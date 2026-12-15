@@ -21,7 +21,33 @@ impl Input {
     }
 }
 pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, String> {
-    let text = String::from_utf8_lossy(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes));
+    if bytes.starts_with(&[0, 0]) || bytes.get(2..4) == Some(&[0, 0]) {
+        return Err("Unsupported XFDF encoding: UTF-32".into());
+    }
+    let little = bytes.starts_with(&[0xff, 0xfe]) || bytes.starts_with(&[b'<', 0]);
+    let big = bytes.starts_with(&[0xfe, 0xff]) || bytes.starts_with(&[0, b'<']);
+    let text = if little || big {
+        let bytes = bytes
+            .strip_prefix(&[0xff, 0xfe])
+            .or_else(|| bytes.strip_prefix(&[0xfe, 0xff]))
+            .unwrap_or(bytes);
+        if bytes.len() % 2 != 0 {
+            return Err("Invalid UTF-16 XFDF input".into());
+        }
+        let mut decoded = String::new();
+        for ch in char::decode_utf16(bytes.chunks_exact(2).map(|pair| {
+            if little {
+                u16::from_le_bytes([pair[0], pair[1]])
+            } else {
+                u16::from_be_bytes([pair[0], pair[1]])
+            }
+        })) {
+            decoded.push(ch.map_err(|_| "Invalid UTF-16 XFDF input")?);
+        }
+        std::borrow::Cow::Owned(decoded)
+    } else {
+        String::from_utf8_lossy(bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes))
+    };
     let mut order = BTreeMap::<String, usize>::new();
     let mut values = Vec::<(String, Input)>::new();
     let mut budget = limit;
@@ -73,6 +99,22 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
                 let (content, tail) = tag.split_once(delimiter).ok_or(
                     "Failed to open form data file: incomplete XFDF document. No output created.",
                 )?;
+                if let Some(declaration) = content.strip_prefix("?xml")
+                    && declaration.starts_with(char::is_whitespace)
+                    && let Some((_, assignment)) = declaration.split_once("encoding")
+                    && let Some(quoted) = assignment.trim_start().strip_prefix('=')
+                {
+                    let quoted = quoted.trim_start();
+                    if let Some(quote) = quoted.chars().next()
+                        && matches!(quote, '\'' | '"')
+                        && let Some((encoding, _)) = quoted[1..].split_once(quote)
+                        && !["utf-8", "utf-16", "utf-16le", "utf-16be"]
+                            .iter()
+                            .any(|s| encoding.eq_ignore_ascii_case(s))
+                    {
+                        return Err(format!("Unsupported XFDF encoding: {encoding}"));
+                    }
+                }
                 if let Some(chars) = content.strip_prefix("![CDATA[")
                     && let Some((_, value)) = &mut value
                 {
@@ -405,4 +447,36 @@ fn fdf(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod encoding_tests {
+    use super::*;
+    #[test]
+    fn utf16_xfdf() {
+        for little in [false, true] {
+            for bom in [false, true] {
+                let xml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?><xfdf><fields><field name=\"answer\"><value>NEW😀</value></field></fields></xfdf>";
+                let mut bytes = Vec::new();
+                if bom {
+                    bytes.extend(if little { [0xff, 0xfe] } else { [0xfe, 0xff] });
+                }
+                for unit in xml.encode_utf16() {
+                    bytes.extend(if little {
+                        unit.to_le_bytes()
+                    } else {
+                        unit.to_be_bytes()
+                    });
+                }
+                let rows = parse(&bytes, 4096).unwrap();
+                assert_eq!(rows.len(), 1);
+                assert_eq!(rows[0].0, "answer");
+                assert!(matches!(&rows[0].1, Input::Values(v) if v == &["NEW😀"]));
+            }
+        }
+    }
+    #[test]
+    fn unsupported_xfdf_encoding() {
+        assert!(parse(b"<?xml encoding = 'ISO-8859-1'?><xfdf/>", 4096).is_err());
+    }
 }

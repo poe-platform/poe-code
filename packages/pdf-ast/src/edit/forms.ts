@@ -1,3 +1,4 @@
+import { formDataDecoder, checkFormXmlDeclaration } from "./form-data-encoding.js";
 import { validateFormWidgetLinksSteps } from "./form-widget-links.js";
 import { radioSelectionSteps } from "./radio-selection.js";
 import { formAppearanceFontSteps } from "./form-appearance-font.js";
@@ -817,6 +818,7 @@ function parseXfdfString(text: string, out: Map<string, string | boolean | strin
       const start = lt + (cdata ? 9 : comment ? 4 : 2);
       const end = text.indexOf(cdata ? "]]>" : comment ? "-->" : "?>", start);
       if (end === -1) throw new PdfError("E_PARSE", "Failed to open form data file: incomplete XFDF document. No output created.");
+      if (instruction) checkFormXmlDeclaration(text.slice(start, end));
       if (cdata && valueTag) value += text.slice(start, end);
       pos = end + (instruction ? 2 : 3);
       continue;
@@ -992,7 +994,7 @@ function parseFdfCosNodes(bytes: Uint8Array, out: Map<string, string | boolean |
 
 export function parseFormDataBytes(bytes: Uint8Array): Map<string, string | boolean | string[]> {
   const out = new Map<string, string | boolean | string[]>();
-  const text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  const text = formDataDecoder(bytes).decode(bytes);
   const trimmed = text.trimStart();
 
   if (trimmed.startsWith("%FDF-") || (trimmed.includes("/FDF") && trimmed.includes("/Fields"))) {

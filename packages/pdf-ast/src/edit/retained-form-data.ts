@@ -1,3 +1,4 @@
+import { formDataDecoder, checkFormXmlDeclaration } from "./form-data-encoding.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
 import { appendStoredRecord, readStoredRecord } from "../content/stored-record.js";
 import { PdfNameIndex } from "../cos/name-index.js";
@@ -15,7 +16,9 @@ class FormText {
   private readonly base:number;
   constructor(private readonly backing:PagedStorage,private readonly signal:AbortSignal){this.base=backing.allocate(0);}
   async load(source:PdfFileSource){
-    const decoder=new TextDecoder();
+    const prefix=new Uint8Array(Math.min(4,source.size));let offset=0;
+    for await(const chunk of source.stream(0,prefix.length,this.signal)){prefix.set(chunk,offset);offset+=chunk.length;}
+    const decoder=formDataDecoder(prefix);
     const append=async(text:string)=>{
       for(let start=0;start<text.length;start+=4096){
         this.signal.throwIfAborted();const length=Math.min(4096,text.length-start),bytes=new Uint8Array(length*2),view=new DataView(bytes.buffer);
@@ -71,6 +74,7 @@ export async function* parseRetainedFormData(source:PdfFileSource,storage:PdfInd
         if(cdata||comment||instruction){
           const start=lt+(cdata?9:comment?4:2),end=await text.indexOf(cdata?"]]>" :comment?"-->":"?>",start);
           if(end<0)throw new PdfError("E_PARSE", "Failed to open form data file: incomplete XFDF document. No output created.");
+          if(instruction)checkFormXmlDeclaration(await text.read(start,end));
           if(cdata&&valueTag)value+=await text.read(start,end);
           position=end+(instruction?2:3);continue;
         }

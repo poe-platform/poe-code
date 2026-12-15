@@ -27,7 +27,7 @@ for (const [name, definitions, paragraph, properties, surrounding, target] of [
   ["character basedOn", style("Base", "<w:b/>") + style("Target", "", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
   ["paragraph reset", style("Note", "<w:b/>", "", "paragraph"), '<w:pStyle w:val="Note"/>', '<w:b w:val="0"/>', true, false],
   ["character reset", style("Target", "<w:b/>"), "", '<w:rStyle w:val="Target"/><w:b w:val="false"/>', false, false],
-  ["style toggle", style("Base", "<w:b/>") + style("Target", "<w:b/>", "Base"), "", '<w:rStyle w:val="Target"/>', false, false],
+  ["nearest style bold", style("Base", "<w:b/>") + style("Target", "<w:b/>", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
   ["document defaults reset", '<w:docDefaults><w:rPrDefault><w:rPr><w:b/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:b w:val="off"/>', true, false]
 ] as const) it(`${kind} retains ${name} without changing adjacent runs (${mode})`, async () => {
   const input = fixture(kind, properties, definitions, paragraph);

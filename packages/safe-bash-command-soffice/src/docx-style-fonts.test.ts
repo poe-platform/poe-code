@@ -14,7 +14,7 @@ const cases = [
   ["based on", style("Base", "<w:b/>") + style("Target", "<w:i/>", "Base"), "", '<w:rStyle w:val="Target"/>', "Helvetica", "Helvetica-BoldOblique"],
   ["paragraph", style("Para", "<w:i/>", "", "paragraph"), '<w:pStyle w:val="Para"/>', "", "Helvetica-Oblique", "Helvetica-Oblique"],
   ["reset", style("Para", "<w:b/><w:i/>", "", "paragraph"), '<w:pStyle w:val="Para"/>', '<w:b w:val="off"/><w:i w:val="0"/>', "Helvetica-BoldOblique", "Helvetica"],
-  ["toggle", style("Base", "<w:b/>") + style("Target", '<w:b/><w:i w:val="false"/>', "Base"), "", '<w:rStyle w:val="Target"/>', "Helvetica", "Helvetica"],
+  ["nearest bold", style("Base", "<w:b/>") + style("Target", '<w:b/><w:i w:val="false"/>', "Base"), "", '<w:rStyle w:val="Target"/>', "Helvetica", "Helvetica-Bold"],
   ["defaults", '<w:docDefaults><w:rPrDefault><w:rPr><w:i/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:i w:val="false"/><w:b/>', "Helvetica-Oblique", "Helvetica-Bold"],
   ["default paragraph", '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:i/></w:rPr></w:style>', "", "", "Helvetica-Oblique", "Helvetica-Oblique"]
 ];

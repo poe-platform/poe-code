@@ -156,7 +156,7 @@ async function copy(
     : undefined;
   await admitCopyPreservation(context, preserve, sourceStat, target, destinationMetadata, targetStat);
   const previousSource = settings.copiedTargets.get(physicalTarget);
-  if (previousSource && await compareCopyIdentity(context.fs, previousSource, sourceEntry, { signal: context.signal }) !== "same") {
+  if (previousSource && backup?.mode !== "numbered" && await compareCopyIdentity(context.fs, previousSource, sourceEntry, { signal: context.signal }) !== "same") {
     throw new PublicDiagnostic(`will not overwrite just-created '${displayTarget}' with '${displaySource}'`);
   }
   const links = preserve.has("links") && sourceStat.type !== "directory" ? copiedLinks : undefined;

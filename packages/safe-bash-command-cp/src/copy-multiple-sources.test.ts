@@ -58,3 +58,15 @@ test("cp still merges recursive sources with the same directory basename", async
     assert.deepEqual(await readFuseFile(fs, "/dest/x/child"), Uint8Array.of(2));
   } finally { await fs.destroy(); }
 });
+
+test("cp numbered backups retain both sources with the same basename", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    for (const directory of ["/a", "/b", "/dest"]) await mkdirFusePath(fs, directory);
+    await writeFuseFile(fs, "/a/x", Uint8Array.of(1));
+    await writeFuseFile(fs, "/b/x", Uint8Array.of(2));
+    assert.deepEqual(await execute(fs, ["--backup=numbered", "a/x", "b/x", "dest"]), { exitCode: 0, stdout: "", stderr: "" });
+    assert.deepEqual(await readFuseFile(fs, "/dest/x.~1~"), Uint8Array.of(1));
+    assert.deepEqual(await readFuseFile(fs, "/dest/x"), Uint8Array.of(2));
+  } finally { await fs.destroy(); }
+});

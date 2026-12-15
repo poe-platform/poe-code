@@ -92,7 +92,7 @@ export interface PatchRecord<T> {
 }
 
 export async function parseRecords<T>(lines: { readonly length: number; get(index: number): Promise<PatchRecord<T>> }, work: Work, collections?: PatchCollections<T>): Promise<ParsedFile<T>[]> {
-  if (!lines.length || (await lines.get(0)).prefix !== "*** Begin Patch" || (await lines.get(lines.length - 1)).prefix !== "*** End Patch") throw new PatchError("expected Begin Patch and End Patch envelope", 2);
+  if (!lines.length || (await lines.get(0)).prefix !== "*** Begin Patch" || (await lines.get(lines.length - 1)).prefix !== "*** End Patch") throw new PatchError("expected Begin Patch and End Patch envelope");
   const files: ParsedFile<T>[] = [];
   let index = 1;
   while (index < lines.length - 1) {
@@ -103,7 +103,7 @@ export async function parseRecords<T>(lines: { readonly length: number; get(inde
     if (header.prefix.startsWith("*** Add File: ")) { kind = "add"; label = await header.read(14); }
     else if (header.prefix.startsWith("*** Delete File: ")) { kind = "delete"; label = await header.read(17); }
     else if (header.prefix.startsWith("*** Update File: ")) { kind = "update"; label = await header.read(17); }
-    else throw new PatchError(`invalid file header at patch line ${index}`, 2);
+    else throw new PatchError(`invalid file header at patch line ${index}`);
     const path = await targetPath(label, work);
     let destination: string | undefined;
     let destinationLabel: string | undefined;
@@ -120,14 +120,14 @@ export async function parseRecords<T>(lines: { readonly length: number; get(inde
       await work.charge(line.size + 1);
       if (line.prefix.startsWith("*** Add File: ") || line.prefix.startsWith("*** Delete File: ") || line.prefix.startsWith("*** Update File: ")) break;
       if (kind === "add") {
-        if (!line.prefix.startsWith("+")) throw new PatchError(`invalid Add body at patch line ${index + 1}`, 2);
+        if (!line.prefix.startsWith("+")) throw new PatchError(`invalid Add body at patch line ${index + 1}`);
         await added.push(line.slice(1));
-      } else if (kind === "delete") throw new PatchError("Delete cannot have a body", 2);
-      else if (finished) throw new PatchError("EOF must terminate the file's last hunk", 2);
+      } else if (kind === "delete") throw new PatchError("Delete cannot have a body");
+      else if (finished) throw new PatchError("EOF must terminate the file's last hunk");
       else if (line.prefix === "@@" || line.prefix.startsWith("@@ ")) {
         const named = line.prefix.startsWith("@@ ");
         if (current && current.lines.length === 0) {
-          if (!named || current.anchors.length === 0) throw new PatchError("empty update hunk", 2);
+          if (!named || current.anchors.length === 0) throw new PatchError("empty update hunk");
         } else {
           work.count("maxHunks", 1);
           if (current) await hunks.push(current);
@@ -135,12 +135,12 @@ export async function parseRecords<T>(lines: { readonly length: number; get(inde
         }
         if (named) await current.anchors.push(line.slice(3));
       } else if (line.prefix === "*** End of File") {
-        if (!current?.lines.length) throw new PatchError("EOF requires a nonempty hunk", 2);
+        if (!current?.lines.length) throw new PatchError("EOF requires a nonempty hunk");
         current.eof = true;
         finished = true;
       } else {
         const prefix = line.prefix === "" ? " " : line.prefix[0];
-        if (prefix !== " " && prefix !== "+" && prefix !== "-") throw new PatchError(`invalid hunk line ${index + 1}`, 2);
+        if (prefix !== " " && prefix !== "+" && prefix !== "-") throw new PatchError(`invalid hunk line ${index + 1}`);
         if (!current) {
           work.count("maxHunks", 1);
           current = { anchors: collections?.texts() ?? [], lines: collections?.lines() ?? [], eof: false };
@@ -150,9 +150,9 @@ export async function parseRecords<T>(lines: { readonly length: number; get(inde
       index++;
     }
     if (current) await hunks.push(current);
-    if (kind === "update" && (hunks.length === 0 ? destination === undefined : !current?.lines.length)) throw new PatchError("Update requires a nonempty hunk", 2);
+    if (kind === "update" && (hunks.length === 0 ? destination === undefined : !current?.lines.length)) throw new PatchError("Update requires a nonempty hunk");
     files.push({ kind, path, label, added, hunks, ...(destination === undefined ? {} : { destination, destinationLabel: destinationLabel! }) });
   }
-  if (!files.length) throw new PatchError("patch contains no file operations", 2);
+  if (!files.length) throw new PatchError("patch contains no file operations");
   return files;
 }

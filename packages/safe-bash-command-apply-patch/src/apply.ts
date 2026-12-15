@@ -75,6 +75,7 @@ class Invocation {
       }
     }
     await document.load(source.call(this));
+    if (!context.args.length && !document.size) throw new PatchError("expected stdin or one literal patch argument", 2);
     return document;
   }
 
@@ -320,7 +321,7 @@ class Invocation {
         this.documents.add(metadata);
         const files = await parseDocument(input, work, metadata);
         const header = "Success. Updated the following files:\n";
-        const summaryLine = (file: PatchFile) => `${file.kind === "add" ? "A" : file.kind === "delete" ? "D" : "M"} ${file.destinationLabel ?? file.label}\n`;
+        const summaryLine = (file: PatchFile) => `${file.kind === "add" ? "A" : file.kind === "delete" ? "D" : "M"} ${file.label}\n`;
         summaryBytes = header.length;
         for (const file of files) summaryBytes += await work.utf8(summaryLine(file), work.limits.maxOutputBytes - summaryBytes);
         if (summaryBytes > work.limits.maxOutputBytes) throw new PatchError("maxOutputBytes limit exceeded");
@@ -336,7 +337,12 @@ class Invocation {
           }
         };
         await stage(header);
-        for (const file of files) await stage(summaryLine(file));
+        for (const kind of ["add", "update", "delete"] as const) {
+          for (const file of files) {
+            await work.charge(1);
+            if (file.kind === kind) await stage(summaryLine(file));
+          }
+        }
         await work.checkpoint();
         // Preflight independent operations together, then refresh after each
         // overlapping group so later edits see the earlier published contents.

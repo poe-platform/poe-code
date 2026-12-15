@@ -33,7 +33,7 @@ for (const body of ["", "@@", "*** Move to: new.txt\n@@", "*** Move to: new.txt\
   test(`apply_patch rejects empty update hunk ${JSON.stringify(body)}`, async () => {
     const fs = await fixture({ "file.txt": "first\n" });
     const result = await run("apply_patch", [], { fs, commands: createApplyPatchCommands(), stdin: `*** Begin Patch\n*** Update File: file.txt\n${body ? body + "\n" : ""}*** End Patch\n` });
-    assert.equal(result.exitCode, 2);
+    assert.equal(result.exitCode, 1);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/file.txt")), "first\n");
   });
 }

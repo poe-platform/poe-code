@@ -10,17 +10,17 @@ const cases = [
   { name: "move to the same path follows write then removal", initial: { file: "old\n" },
     body: "*** Update File: file\n*** Move to: file\n@@\n-old\n+new", summary: "M file\n", final: {}, absent: ["file"] },
   { name: "replace an existing move destination", initial: { source: "old\n", target: "replace me\n" },
-    body: "*** Update File: source\n*** Move to: target\n@@\n-old\n+new", summary: "M target\n", final: { target: "new\n" }, absent: ["source"] },
+    body: "*** Update File: source\n*** Move to: target\n@@\n-old\n+new", summary: "M source\n", final: { target: "new\n" }, absent: ["source"] },
   { name: "move to a new destination", initial: { source: "old\n" },
-    body: "*** Update File: source\n*** Move to: target\n@@\n-old\n+new", summary: "M target\n", final: { target: "new\n" }, absent: ["source"] },
+    body: "*** Update File: source\n*** Move to: target\n@@\n-old\n+new", summary: "M source\n", final: { target: "new\n" }, absent: ["source"] },
   { name: "update the same file twice", initial: { file: "old\n" },
     body: "*** Update File: file\n@@\n-old\n+middle\n*** Update File: ./file\n@@\n-middle\n+new", summary: "M file\nM ./file\n", final: { file: "new\n" }, absent: [] },
   { name: "add then update", initial: {},
     body: "*** Add File: file\n+old\n*** Update File: file\n@@\n-old\n+new", summary: "A file\nM file\n", final: { file: "new\n" }, absent: [] },
   { name: "delete then add a descendant", initial: { file: "old\n" },
-    body: "*** Delete File: file\n*** Add File: file/child\n+new", summary: "D file\nA file/child\n", final: { "file/child": "new\n" }, absent: [] },
+    body: "*** Delete File: file\n*** Add File: file/child\n+new", summary: "A file/child\nD file\n", final: { "file/child": "new\n" }, absent: [] },
   { name: "update a move destination", initial: { source: "old\n", target: "replace me\n" },
-    body: "*** Update File: source\n*** Move to: target\n@@\n-old\n+middle\n*** Update File: target\n@@\n-middle\n+new", summary: "M target\nM target\n", final: { target: "new\n" }, absent: ["source"] },
+    body: "*** Update File: source\n*** Move to: target\n@@\n-old\n+middle\n*** Update File: target\n@@\n-middle\n+new", summary: "M source\nM target\n", final: { target: "new\n" }, absent: ["source"] },
 ];
 for (const entry of cases) test(entry.name, async () => {
   const fs = await fixture(entry.initial as Record<string, string>);

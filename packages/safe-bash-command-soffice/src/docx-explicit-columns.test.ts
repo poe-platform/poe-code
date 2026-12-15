@@ -110,11 +110,12 @@ const paragraph = (text: string) => `<w:p><w:pPr><w:spacing w:before="0" w:after
 const fixture = (body: string, height = 15840, rtl = false) => createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="${height}"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800"/><w:cols w:equalWidth="0" w:space="720" w:sep="1"><w:col w:w="5280" w:space="720"/><w:col w:w="2640"/></w:cols><w:bidi w:val="${Number(rtl)}"/></w:sectPr></w:body></w:document>`)});
 for (const route of ["sync", "bytes"] as const) {
   it(`rewraps a paragraph across unequal columns and restarts the next page (${route})`, async () => {
-    const input = fixture(Array.from({length: 6}, (_, i) => paragraph(`Row 00${i + 1} alpha beta gamma delta epsilon.`)).join(""), 3960);
+    // Keep the recorded unkerned wrapping independent of implicit run defaults.
+    const input = fixture(Array.from({length: 6}, (_, i) => paragraph(`Row 00${i + 1} alpha beta gamma delta epsilon.`).replace("<w:rPr>", '<w:rPr><w:kern w:val="0"/>')).join(""), 3960);
     const pages = await convert(input, route);
     assert.equal(pages.length, 2);
     const expected = [
-      [[90, 111.6, "Row 001 alpha beta gamma delta epsilon."], [90, 93.6, "Row 002 alpha beta gamma delta epsilon."], [90, 75.6, "Row 003 alpha beta gamma delta epsilon."], [390, 111.6, "Row 004 alpha beta"], [390, 93.6, "gamma delta epsilon."], [390, 75.6, "Row 005 alpha beta"]],
+      [[90, 111.6, "Row 001 alpha beta gamma delta epsilon."], [90, 93.6, "Row 002 alpha beta gamma delta epsilon."], [90, 75.6, "Row 003 alpha beta gamma delta epsilon."], [390, 111.6, "Row 004 alpha beta "], [390, 93.6, "gamma delta epsilon."], [390, 75.6, "Row 005 alpha beta "]],
       [[90, 111.6, "gamma delta epsilon."], [90, 93.6, "Row 006 alpha beta gamma delta epsilon."]]
     ] as const;
     for (const [index, lines] of expected.entries()) {

@@ -96,3 +96,37 @@ it("decodes wide SGI rows with borrowed source pages and bounded output chunks",
     expect(Math.max(...write.mock.calls.map(([, chunk]) => chunk.length))).toBeLessThanOrEqual(4096);
   } finally { await storage.close(); }
 });
+
+it.each([3, 4])("reads tall planar SGI in bounded pages instead of once per row (%i channels)", async channels => {
+  const width = 8, height = 1000, pixels = width * height;
+  const bytes = new Uint8Array(512 + pixels * channels), expected = new Uint8Array(pixels * 4);
+  bytes.set(input().subarray(0, 512)); bytes[2] = 0;
+  const view = new DataView(bytes.buffer);
+  view.setUint16(6, width); view.setUint16(8, height); view.setUint16(10, channels);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const output = ((height - 1 - y) * width + x) * 4;
+    expected[output + 3] = 255;
+    for (let channel = 0; channel < channels; channel++) {
+      const value = (x * 17 + y * 29 + channel * 67) % 256;
+      bytes[512 + channel * pixels + y * width + x] = value;
+      expected[output + channel] = value;
+    }
+  }
+  const retained = source(bytes), borrowed = new Uint8Array(4096), output = new Uint8Array(expected.length);
+  retained.read.mockImplementation(async (offset, length) => {
+    borrowed.fill(0); borrowed.set(bytes.subarray(offset, offset + length));
+    return borrowed.subarray(0, length);
+  });
+  const write = vi.fn(async (offset: number, data: Uint8Array) => { output.set(data, offset); });
+  const storage = { allocate: vi.fn(() => 0), write, read: vi.fn(async () => new Uint8Array()) };
+  const signal = new AbortController().signal;
+  await expect(decodeImageToStorage(retained, storage, signal, { limitInputPixels: pixels - 1 })).rejects.toThrow("pixel limit");
+  expect(storage.allocate).not.toHaveBeenCalled();
+  retained.read.mockClear();
+  await decodeImageToStorage(retained, storage, signal, { limitInputPixels: pixels });
+  expect(output).toEqual(expected);
+  // A fixed 4 KiB source budget shared across planes; boundaries may overlap.
+  expect(retained.read.mock.calls.length).toBeLessThanOrEqual(Math.ceil(bytes.length / 1024) + channels + 2);
+  expect(Math.max(...retained.read.mock.calls.map(([, length]) => length)) * channels).toBeLessThanOrEqual(4096);
+  expect(Math.max(...write.mock.calls.map(([, chunk]) => chunk.length))).toBeLessThanOrEqual(4096);
+});

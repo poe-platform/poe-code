@@ -92,11 +92,18 @@ export async function decodeSgiToStorage(source: ImageByteSource, storage: Image
   const header = readSgiHeader(await source.read(0, Math.min(108, source.size), { signal }), source.size), { metadata } = header;
   signal.throwIfAborted();
   checkLimitInputPixels(metadata.width, metadata.height, options);
-  const position = storage.allocate(metadata.width * metadata.height * 4), reader = new SourceBytes(source, signal, "SGI");
+  const position = storage.allocate(metadata.width * metadata.height * 4);
+  // Divide the existing 4 KiB source allowance across planes, so switching channels
+  // cannot evict another plane's page. RLE keeps its single reader and validation.
+  const planes = header.encoding ? 1 : metadata.channels, pageBytes = Math.floor(4096 / planes);
+  const readers = Array.from({ length: planes }, () => new SourceBytes(source, signal, "SGI", pageBytes));
   const steps = sgiRows(header);
   let step = steps.next();
   while (!step.done) {
-    if (typeof step.value === "number") step = steps.next(await reader.at(step.value));
+    if (typeof step.value === "number") {
+      const plane = header.encoding ? 0 : Math.floor((step.value - 512) / (metadata.width * metadata.height));
+      step = steps.next(await readers[plane]!.at(step.value));
+    }
     else {
       signal.throwIfAborted();
       await storage.write(position + step.value.offset, step.value.data, { signal });

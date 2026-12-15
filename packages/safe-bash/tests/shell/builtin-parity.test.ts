@@ -109,6 +109,16 @@ for (const child of [false, true]) test(`printf time uses current and shell star
   } finally { await shell.dispose(); }
 });
 
+test("caller with no active frames ignores invalid operands without a diagnostic", async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(standardCommands());
+  try {
+    const result = await shell.exec("caller abc");
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "");
+    assert.equal(result.exitCode, 1);
+  } finally { await shell.dispose(); }
+});
+
 test("caller tracks script main, nested functions, sources and subshells", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/script", new TextEncoder().encode("outer() { inner; }\ninner() { caller 0; caller 1; (caller 0); }\nouter\nsource /sourced\ncaller\n"));

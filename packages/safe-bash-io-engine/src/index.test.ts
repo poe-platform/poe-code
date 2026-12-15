@@ -12,7 +12,7 @@ test("long options accept unique prefixes and preserve canonical flag names", ()
 test("long options prefer exact names and reject ambiguous prefixes", () => {
   const long = { number: "n", "number-nonblank": "b" };
   assert.deepEqual([...options(["--number"], "nb", long).flags], ["n"]);
-  assert.throws(() => options(["--num"], "nb", long), /ambiguous/);
+  assert.throws(() => options(["--num"], "nb", long), { message: "option '--num' is ambiguous; possibilities: '--number' '--number-nonblank'" });
   assert.throws(() => options(["--unknown"], "nb", long), /unrecognized option/);
   assert.throws(() => options(["--=value"], "n", { number: "n" }), /unrecognized option/);
 });

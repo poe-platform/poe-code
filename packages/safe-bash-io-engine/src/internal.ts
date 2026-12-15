@@ -98,7 +98,7 @@ export function options(
       let name = argument.slice(2, equals < 0 ? undefined : equals);
       if (name && !Object.hasOwn(long, name)) {
         const matches = Object.keys(long).filter(option => option.startsWith(name));
-        if (matches.length > 1) throw new UsageError(`option '${argument}' is ambiguous`);
+        if (matches.length > 1) throw new UsageError(`option '${argument}' is ambiguous; possibilities: ${matches.map(option => `'--${option}'`).join(" ")}`);
         if (matches.length === 1) name = matches[0]!;
       }
       const alias = long[name];

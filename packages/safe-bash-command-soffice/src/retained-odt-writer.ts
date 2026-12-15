@@ -272,9 +272,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           const locale = active.language?.split("-");
           const size = active.footnoteReference || active.endnote ? active.citationSize ?? active.size : active.escapementSize ?? active.size;
           const verticalAlign = active.verticalAlign ?? (active.escapementSize ? (active.baselineRise ?? 0) > 0 ? "superscript" : "subscript" : undefined);
-          properties = `fo:font-style="${active.italic ? "italic" : "normal"}"` +
+          properties = (active.characterStyleItalic ? "" : `fo:font-style="${active.italic ? "italic" : "normal"}" style:font-style-asian="${active.italic ? "italic" : "normal"}"`) +
             (active.characterStyleBold ? "" : ` fo:font-weight="${(active.sourceBold ?? active.bold) ? "bold" : "normal"}" style:font-weight-asian="${(active.sourceBold ?? active.bold) ? "bold" : "normal"}"`) +
-            ` style:font-style-asian="${active.italic ? "italic" : "normal"}"` +
             (active.hidden === undefined ? "" : ` text:display="${active.hidden ? "none" : "true"}"`) +
             (active.fontFamily && !active.characterStyleFont ? ` fo:font-family="${escape(active.sourceFontFamily ?? (active.fontFamily === "Courier" ? "Liberation Mono" : active.fontFamily === "Times-Roman" ? "Liberation Serif" : active.fontFamily === "Helvetica" ? "Liberation Sans" : active.fontFamily))}"` : "") +
             ` style:font-weight-complex="${active.boldCs ? "bold" : "normal"}"` +
@@ -903,16 +902,16 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     yield* read(labelStyleSpan);
     const definitions = document.characterStyleDefinitions;
-    for (let offset = 0; definitions && offset < definitions.size; offset += 66) {
+    for (let offset = 0; definitions && offset < definitions.size; offset += 67) {
       await yieldTurn(signal);
-      const bytes = await storage.read(definitions.position + offset, 66), view = new DataView(bytes.buffer, bytes.byteOffset, 66);
-      const underline = bytes[64]! - 1, bold = bytes[65]!;
+      const bytes = await storage.read(definitions.position + offset, 67), view = new DataView(bytes.buffer, bytes.byteOffset, 67);
+      const underline = bytes[64]! - 1, bold = bytes[65]!, italic = bytes[66]!;
       const id = view.getFloat64(0), parent = view.getFloat64(24), color = view.getFloat64(32), size = view.getFloat64(40) / 2;
       yield encoder.encode(`<style:style style:name="C${id}" style:family="text"${parent ? ` style:parent-style-name="C${parent}"` : ""} style:display-name="`);
       const decoder = new TextDecoder();
       for await (const chunk of read({position: view.getFloat64(8), size: view.getFloat64(16)})) yield encoder.encode(escape(decoder.decode(chunk, {stream: true})));
       const font = view.getFloat64(56) ? new TextDecoder().decode(await storage.read(view.getFloat64(48), view.getFloat64(56))) : "";
-      const properties = (bold ? ` fo:font-weight="${bold === 2 ? "bold" : "normal"}" style:font-weight-asian="${bold === 2 ? "bold" : "normal"}"` : "") + (font ? ` fo:font-family="${escape(font)}"` : "") + (color ? ` fo:color="#${((color - 1) & 0xffffff).toString(16).padStart(6, "0")}"${color === 0x1000001 ? ' style:use-window-font-color="true"' : ""}` : "") +
+      const properties = (italic ? ` fo:font-style="${italic === 2 ? "italic" : "normal"}" style:font-style-asian="${italic === 2 ? "italic" : "normal"}"` : "") + (bold ? ` fo:font-weight="${bold === 2 ? "bold" : "normal"}" style:font-weight-asian="${bold === 2 ? "bold" : "normal"}"` : "") + (font ? ` fo:font-family="${escape(font)}"` : "") + (color ? ` fo:color="#${((color - 1) & 0xffffff).toString(16).padStart(6, "0")}"${color === 0x1000001 ? ' style:use-window-font-color="true"' : ""}` : "") +
         (size ? ` fo:font-size="${size}pt" style:font-size-asian="${size}pt"` : "") +
         (underline > 0 ? ` style:text-underline-style="${underline === 4 ? "wave" : underline === 5 ? "dotted" : underline === 6 ? "dash" : "solid"}" style:text-underline-type="${underline === 2 ? "double" : "single"}"` : underline === 0 ? ' style:text-underline-style="none"' : "");
       yield encoder.encode(`${escape(decoder.decode())}"${properties ? `><style:text-properties${properties}/></style:style>` : "/>"}`);

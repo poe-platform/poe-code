@@ -26,14 +26,23 @@ function run(value: string, italic: boolean | undefined, properties = ""): strin
   return `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Noto Serif CJK SC" w:cs="DejaVu Sans"/>${italic === undefined ? "" : `<w:i w:val="${Number(italic)}"/>`}<w:iCs/>${properties}</w:rPr><w:t xml:space="preserve">${value}</w:t></w:r>`;
 }
 function inspect(output: Uint8Array) {
-  const nodes = [...elements(parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true}))];
+  const parts = readZipArchiveEntries(output);
+  const nodes = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
+  const common = [...elements(parseXml(decode(parts.get("styles.xml")), {retainContent: true}))];
+  const property = (name: string | undefined, key: string): string | undefined => {
+    const style = [...nodes, ...common].find(node => node.localName === "style" && attr(node, "name") === name);
+    const properties = style?.children.find(node => node.localName === "text-properties");
+    return properties && attr(properties, key) || (style && attr(style, "parent-style-name") ? property(attr(style, "parent-style-name"), key) : undefined);
+  };
   return nodes.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
     assert.equal(attr(properties, "font-family"), "Arial");
-    assert.equal(attr(properties, "font-style-asian"), attr(properties, "font-style"));
+    const parent = nodes.find(node => node.children.includes(span));
+    const posture = (key: string) => property(attr(span, "style-name"), key) ?? (parent ? property(attr(parent, "style-name"), key) : undefined);
+    assert.equal(posture("font-style-asian"), posture("font-style"));
     assert.equal(attr(properties, "font-family-complex"), "DejaVu Sans");
-    return {text: text(span), posture: attr(properties, "font-style-asian"), complex: attr(properties, "font-style-complex")};
+    return {text: text(span), posture: posture("font-style-asian"), complex: attr(properties, "font-style-complex")};
   });
 }
 

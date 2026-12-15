@@ -266,8 +266,16 @@ for (const source of [
   'BEGIN { a[1][2]="retained nested text"; delete a[1]; print length(a) }',
   'function f(x) { x[1][2]="retained nested text" } BEGIN { f(a); delete a; print length(a) }',
   'BEGIN { a[1][2]="retained nested text"; asort(a,b); delete a; print length(b) }',
+  'function cmp(i1,v1,i2,v2) { return v1[1]-v2[1] } BEGIN { a[1][1]=2; a[2][1]=1; asort(a,a,"cmp"); delete a }',
+  'BEGIN { a[1]="retained text"; a[2]="more retained text"; PROCINFO["sorted_in"]="@val_str_asc"; for (i in a) break }',
 ]) test(`nested array cleanup releases retained text: ${source}`, async () => {
   const run = await runtime(source);
   assert.equal(await run.instance.runSyncOrAsync(), 0);
+  assert.equal(run.retention.retainedBytes, 0);
+});
+
+test("sort key snapshots enforce and release retained text on failure", async () => {
+  const run = await runtime('BEGIN { a[sprintf("%02000d",1)]=1; a[sprintf("%02000d",2)]=2; asorti(a,b,"@ind_str_asc") }');
+  await assert.rejects(async () => await run.instance.runSyncOrAsync(), /retained text limit/);
   assert.equal(run.retention.retainedBytes, 0);
 });

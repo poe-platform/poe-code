@@ -2,7 +2,7 @@ import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import type { AwkInspection } from "./awk-inspection.js";
 import { Reader } from "./awk-reader.js";
 import { AwkRetention } from "./awk-retention.js";
-import type { AwkProgram,Expression,Statement } from "./awk-syntax.js";
+import type { AwkFunction,AwkProgram,Expression,Statement } from "./awk-syntax.js";
 import { decodeString } from "./awk-syntax.js";
 import { AwkArray,SCALAR_ONE,SCALAR_ZERO,compare,formatted,inputValue,number,numeric,scalar,string,text,truth,unset,type Scalar,type Value } from "./awk-values.js";
 import { FsError,writeBytes,type CommandContext } from "safe-bash-contracts";
@@ -1221,6 +1221,90 @@ export class AwkRuntime {
     return numeric(1);
   }
 
+  private async invokeFunction(definition: AwkFunction, frame: Map<string, Value>): Promise<Value> {
+    if (this.frames.length >= (this.budget.options.maxRecursionDepth ?? Infinity)) {
+      this.releaseStore(frame);
+      throw new ProgramError("function recursion limit exceeded");
+    }
+    this.frames.push(frame);
+    try { await this.execute(definition.body); return unset; }
+    catch (error) { if (error instanceof Flow && error.kind === "return") return error.value; throw error; }
+    finally { this.frames.pop(); this.releaseStore(frame); }
+  }
+
+  private async sortKeys(array: AwkArray, order: string): Promise<string[]> {
+    const modes = ["@ind_str_asc", "@ind_str_desc", "@ind_num_asc", "@ind_num_desc",
+      "@val_str_asc", "@val_str_desc", "@val_num_asc", "@val_num_desc", "@val_type_asc", "@val_type_desc"];
+    const definition = this.program.functions.get(order);
+    if (order && order !== "@unsorted" && !modes.includes(order) && !definition) throw new ProgramError(`invalid sort order '${order}'`);
+    const keys: string[] = [];
+    let retained = 0;
+    try {
+      for (const key of array.entries.keys()) {
+        this.budget.step();
+        this.retention.admit(0, key.length); retained += key.length;
+        keys.push(key);
+      }
+      if (!order || order === "@unsorted") return keys;
+      if (definition) {
+        // User functions can await virtual I/O. Bottom-up mergesort keeps their
+        // comparisons sequential and bounds work even for inconsistent results.
+        let source = keys, target = new Array<string>(keys.length);
+        for (let width = 1; width < keys.length; width *= 2) {
+          for (let start = 0; start < keys.length; start += width * 2) {
+            const middle = Math.min(start + width, keys.length), end = Math.min(start + width * 2, keys.length);
+            let left = start, right = middle;
+            for (let index = start; index < end; index++) {
+              this.budget.step();
+              let takeLeft = right === end;
+              if (left < middle && right < end) {
+                const first = source[left]!, second = source[right]!;
+                const values = [inputValue(first), array.entries.get(first) ?? unset, inputValue(second), array.entries.get(second) ?? unset];
+                const frame = new Map<string, Value>();
+                try {
+                  for (let argument = 0; argument < definition.parameters.length; argument++) {
+                    const parameter = definition.parameters[argument]!;
+                    const value = values[argument] ?? (definition.arrays.has(parameter) ? new AwkArray() : unset);
+                    if (value instanceof AwkArray) this.bindArray(frame, parameter, value);
+                    else {
+                      if (definition.arrays.has(parameter)) throw new ProgramError("scalar used as an array");
+                      this.storeScalar(frame, parameter, value);
+                    }
+                  }
+                } catch (error) { this.releaseStore(frame); throw error; }
+                const result = await this.invokeFunction(definition, frame);
+                takeLeft = number(scalar(result)) <= 0;
+              }
+              target[index] = left < middle && takeLeft ? source[left++]! : source[right++]!;
+            }
+          }
+          [source, target] = [target, source];
+        }
+        return source;
+      }
+      const indices = order.startsWith("@ind_"), numericOrder = order.includes("_num_"), typeOrder = order.includes("_type_");
+      const direction = order.endsWith("_desc") ? -1 : 1;
+      return keys.sort((first, second) => {
+        this.budget.step();
+        const left = indices ? string(first) : array.entries.get(first) ?? unset;
+        const right = indices ? string(second) : array.entries.get(second) ?? unset;
+        let result = 0;
+        if (left instanceof AwkArray || right instanceof AwkArray) result = Number(left instanceof AwkArray) - Number(right instanceof AwkArray);
+        else {
+          if (typeOrder) result = Number(left.kind === "string") - Number(right.kind === "string");
+          if (!result) {
+            if (numericOrder) {
+              this.budget.step(textSize(left) + textSize(right));
+              result = compare(numeric(number(left)), numeric(number(right)), this.varText("CONVFMT"), this.budget);
+            } else result = compare(typeOrder ? left : string(this.asText(left)), typeOrder ? right : string(this.asText(right)), this.varText("CONVFMT"), this.budget, this.ignoreCase);
+          }
+          if (!result && !indices) result = compare(string(this.asText(left)), string(this.asText(right)), this.varText("CONVFMT"), this.budget);
+        }
+        return direction * (result || compare(string(first), string(second), this.varText("CONVFMT"), this.budget));
+      });
+    } finally { this.retention.release(retained); }
+  }
+
   private async call(name: string, args: readonly Expression[]): Promise<Value> {
     const definition = this.program.functions.get(name);
     if (definition) {
@@ -1241,10 +1325,7 @@ export class AwkRuntime {
           }
         }
       } catch (error) { this.releaseStore(frame); throw error; }
-      this.frames.push(frame);
-      try { await this.execute(definition.body); return unset; }
-      catch (error) { if (error instanceof Flow && error.kind === "return") return error.value; throw error; }
-      finally { this.frames.pop(); this.releaseStore(frame); }
+      return this.invokeFunction(definition, frame);
     }
     if (name === "isarray" || name === "typeof") {
       const value = await this.evaluate(args[0]!);
@@ -1277,19 +1358,12 @@ export class AwkRuntime {
       const source = await this.arrayExpression(args[0]!);
       const target = args[1] ? await this.arrayExpression(args[1]!) : source;
       if (source !== target && (this.containsArray(source, target) || this.containsArray(target, source))) throw new ProgramError("sort arrays must not contain each other");
+      const order = (args[2] ? this.asText(await this.scalarExpression(args[2])) : "") || (name === "asorti" ? "@ind_str_asc" : "@val_type_asc");
       const values: Value[] = [];
-      for (const [key, value] of source.entries) {
+      for (const key of await this.sortKeys(source, order)) {
         this.budget.step();
-        values.push(name === "asorti" ? string(key) : value);
+        values.push(name === "asorti" ? string(key) : source.entries.get(key) ?? unset);
       }
-      values.sort((left, right) => {
-        this.budget.step();
-        if (left instanceof AwkArray) return right instanceof AwkArray ? 0 : 1;
-        if (right instanceof AwkArray) return -1;
-        if (left.kind === "string" && right.kind !== "string") return 1;
-        if (right.kind === "string" && left.kind !== "string") return -1;
-        return compare(left, right, this.varText("CONVFMT"), this.budget, this.ignoreCase);
-      });
       // Keep subarrays alive when the source and destination are the same.
       for (const value of values) if (value instanceof AwkArray) this.arrays.get(value)!.references++;
       try {
@@ -1896,7 +1970,9 @@ export class AwkRuntime {
       }
       case "foreach": {
         const array = await this.arrayExpression(statement.array);
-        for (const key of [...array.entries.keys()]) {
+        const procinfo = this.variables.get("PROCINFO");
+        const order = procinfo instanceof AwkArray ? this.asText(scalar(procinfo.entries.get("sorted_in") ?? unset)) : "";
+        for (const key of await this.sortKeys(array, order)) {
           this.budget.step(); if (!array.entries.has(key)) continue;
           this.set(statement.variable, string(key));
           try {

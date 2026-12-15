@@ -1,0 +1,87 @@
+[
+  {
+    "name": "@ind_str_asc",
+    "program": "BEGIN { a[10]=3; a[2]=\"20\"; a[1]=10; a[\"x\"]=\"apple\"; a[\"y\"]=3; PROCINFO[\"sorted_in\"]=\"@ind_str_asc\"; for(i in a) printf \"%s \",i; print \"\"; n=asorti(a,b,\"@ind_str_asc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; n=asort(a,b,\"@ind_str_asc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; print length(a), a[10] }",
+    "stdout": "1 10 2 x y \n1 10 2 x y \n10 3 20 apple 3 \n5 3\n"
+  },
+  {
+    "name": "@ind_str_desc",
+    "program": "BEGIN { a[10]=3; a[2]=\"20\"; a[1]=10; a[\"x\"]=\"apple\"; a[\"y\"]=3; PROCINFO[\"sorted_in\"]=\"@ind_str_desc\"; for(i in a) printf \"%s \",i; print \"\"; n=asorti(a,b,\"@ind_str_desc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; n=asort(a,b,\"@ind_str_desc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; print length(a), a[10] }",
+    "stdout": "y x 2 10 1 \ny x 2 10 1 \n3 apple 20 3 10 \n5 3\n"
+  },
+  {
+    "name": "@ind_num_asc",
+    "program": "BEGIN { a[10]=3; a[2]=\"20\"; a[1]=10; a[\"x\"]=\"apple\"; a[\"y\"]=3; PROCINFO[\"sorted_in\"]=\"@ind_num_asc\"; for(i in a) printf \"%s \",i; print \"\"; n=asorti(a,b,\"@ind_num_asc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; n=asort(a,b,\"@ind_num_asc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; print length(a), a[10] }",
+    "stdout": "x y 1 2 10 \nx y 1 2 10 \napple 3 10 20 3 \n5 3\n"
+  },
+  {
+    "name": "@ind_num_desc",
+    "program": "BEGIN { a[10]=3; a[2]=\"20\"; a[1]=10; a[\"x\"]=\"apple\"; a[\"y\"]=3; PROCINFO[\"sorted_in\"]=\"@ind_num_desc\"; for(i in a) printf \"%s \",i; print \"\"; n=asorti(a,b,\"@ind_num_desc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; n=asort(a,b,\"@ind_num_desc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; print length(a), a[10] }",
+    "stdout": "10 2 1 y x \n10 2 1 y x \n3 20 10 3 apple \n5 3\n"
+  },
+  {
+    "name": "@val_str_asc",
+    "program": "BEGIN { a[10]=3; a[2]=\"20\"; a[1]=10; a[\"x\"]=\"apple\"; a[\"y\"]=3; PROCINFO[\"sorted_in\"]=\"@val_str_asc\"; for(i in a) printf \"%s \",i; print \"\"; n=asorti(a,b,\"@val_str_asc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; n=asort(a,b,\"@val_str_asc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; print length(a), a[10] }",
+    "stdout": "1 2 10 y x \n1 2 10 y x \n10 20 3 3 apple \n5 3\n"
+  },
+  {
+    "name": "@val_str_desc",
+    "program": "BEGIN { a[10]=3; a[2]=\"20\"; a[1]=10; a[\"x\"]=\"apple\"; a[\"y\"]=3; PROCINFO[\"sorted_in\"]=\"@val_str_desc\"; for(i in a) printf \"%s \",i; print \"\"; n=asorti(a,b,\"@val_str_desc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; n=asort(a,b,\"@val_str_desc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; print length(a), a[10] }",
+    "stdout": "x y 10 2 1 \nx y 10 2 1 \napple 3 3 20 10 \n5 3\n"
+  },
+  {
+    "name": "@val_num_asc",
+    "program": "BEGIN { a[10]=3; a[2]=\"20\"; a[1]=10; a[\"x\"]=\"apple\"; a[\"y\"]=3; PROCINFO[\"sorted_in\"]=\"@val_num_asc\"; for(i in a) printf \"%s \",i; print \"\"; n=asorti(a,b,\"@val_num_asc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; n=asort(a,b,\"@val_num_asc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; print length(a), a[10] }",
+    "stdout": "x 10 y 1 2 \nx 10 y 1 2 \napple 3 3 10 20 \n5 3\n"
+  },
+  {
+    "name": "@val_num_desc",
+    "program": "BEGIN { a[10]=3; a[2]=\"20\"; a[1]=10; a[\"x\"]=\"apple\"; a[\"y\"]=3; PROCINFO[\"sorted_in\"]=\"@val_num_desc\"; for(i in a) printf \"%s \",i; print \"\"; n=asorti(a,b,\"@val_num_desc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; n=asort(a,b,\"@val_num_desc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; print length(a), a[10] }",
+    "stdout": "2 1 y 10 x \n2 1 y 10 x \n20 10 3 3 apple \n5 3\n"
+  },
+  {
+    "name": "@val_type_asc",
+    "program": "BEGIN { a[10]=3; a[2]=\"20\"; a[1]=10; a[\"x\"]=\"apple\"; a[\"y\"]=3; PROCINFO[\"sorted_in\"]=\"@val_type_asc\"; for(i in a) printf \"%s \",i; print \"\"; n=asorti(a,b,\"@val_type_asc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; n=asort(a,b,\"@val_type_asc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; print length(a), a[10] }",
+    "stdout": "10 y 1 2 x \n10 y 1 2 x \n3 3 10 20 apple \n5 3\n"
+  },
+  {
+    "name": "@val_type_desc",
+    "program": "BEGIN { a[10]=3; a[2]=\"20\"; a[1]=10; a[\"x\"]=\"apple\"; a[\"y\"]=3; PROCINFO[\"sorted_in\"]=\"@val_type_desc\"; for(i in a) printf \"%s \",i; print \"\"; n=asorti(a,b,\"@val_type_desc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; n=asort(a,b,\"@val_type_desc\"); for(i=1;i<=n;i++) printf \"%s \",b[i]; print \"\"; print length(a), a[10] }",
+    "stdout": "x 2 1 y 10 \nx 2 1 y 10 \napple 20 10 3 3 \n5 3\n"
+  },
+  {
+    "name": "defaults and empty order",
+    "program": "BEGIN { a[\"z\"]=3; a[\"a\"]=1; print asort(a,b), b[1],b[2]; PROCINFO[\"sorted_in\"]=\"@ind_str_desc\"; print asorti(a,b,\"\"),b[1],b[2]; print asort(a), a[1],a[2] }",
+    "stdout": "2 1 3\n2 a z\n2 1 3\n"
+  },
+  {
+    "name": "custom comparator and scalar order parameter",
+    "program": "function descending(i1,v1,i2,v2, local) { local=v2-v1; called++; return local } function sort(a,b,order) { return asorti(a,b,order) } BEGIN { a[\"a\"]=1; a[\"b\"]=3; a[\"c\"]=2; print sort(a,b,\"descending\"),b[1],b[2],b[3]; PROCINFO[\"sorted_in\"]=\"descending\"; for(i in a) printf \"%s \",i; print \"\"; print (called>0),length(a),a[\"a\"] }",
+    "stdout": "3 b c a\nb c a \n1 3 1\n"
+  },
+  {
+    "name": "comparator gets numeric input values",
+    "program": "function cmp(i1,v1,i2,v2) { return v2-v1 } BEGIN { split(\"9 11 2\",a); print asort(a,a,\"cmp\"),a[1],a[2],a[3],typeof(a[1]) }",
+    "stdout": "3 11 9 2 strnum\n"
+  },
+  {
+    "name": "subarray comparator and retention",
+    "program": "function cmp(i1,v1,i2,v2) { return v1[1]-v2[1] } BEGIN { a[\"z\"][1]=2; a[\"a\"][1]=1; print asort(a,b,\"cmp\"),b[1][1],b[2][1]; delete a; print asort(b,b,\"cmp\"),b[1][1],b[2][1] }",
+    "stdout": "2 1 2\n2 1 2\n"
+  },
+  {
+    "name": "loop snapshots order and nested loops reread it",
+    "program": "BEGIN { a[\"c\"]=3; a[\"a\"]=1; a[\"b\"]=2; PROCINFO[\"sorted_in\"]=\"@ind_str_asc\"; for(i in a) { printf \"%s:\",i; PROCINFO[\"sorted_in\"]=\"@ind_str_desc\"; for(j in a) printf \"%s\",j; print \"\" } }",
+    "stdout": "a:cba\nb:cba\nc:cba\n"
+  },
+  {
+    "name": "ignorecase and numeric ties",
+    "program": "BEGIN { IGNORECASE=1; a[\"a\"]=\"B\"; a[\"B\"]=\"a\"; a[\"A\"]=\"b\"; n=asorti(a,b,\"@val_str_asc\"); for(i=1;i<=n;i++) print b[i]; delete a; a[\"x\"]=\"01\"; a[\"y\"]=1; a[\"z\"]=\"1\"; n=asorti(a,b,\"@val_num_asc\"); for(i=1;i<=n;i++) print b[i] }",
+    "stdout": "B\na\nA\nx\ny\nz\n"
+  },
+  {
+    "name": "types include subarrays",
+    "program": "BEGIN { a[\"b\"][1]=2; a[\"a\"][1]=1; a[\"c\"]=\"str\"; a[\"d\"]=4; n=asorti(a,b,\"@val_type_asc\"); for(i=1;i<=n;i++) print b[i]; n=asorti(a,b,\"@val_type_desc\"); for(i=1;i<=n;i++) print b[i] }",
+    "stdout": "d\nc\na\nb\nb\na\nc\nd\n"
+  }
+]

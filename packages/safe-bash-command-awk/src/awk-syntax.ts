@@ -114,7 +114,7 @@ export const builtinArities: Readonly<Record<string, readonly [number, number]>>
   int: [1, 1], sqrt: [1, 1], exp: [1, 1], log: [1, 1], sin: [1, 1], cos: [1, 1], atan2: [2, 2], close: [1, 1],
   rand: [0, 0], srand: [0, 1], fflush: [0, 1], system: [1, 1],
   gensub: [3, 4], systime: [0, 0], strftime: [0, 3], mktime: [1, 2],
-  asort: [1, 2], asorti: [1, 2], and: [2, Infinity], or: [2, Infinity], xor: [2, Infinity],
+  asort: [1, 3], asorti: [1, 3], and: [2, Infinity], or: [2, Infinity], xor: [2, Infinity],
   lshift: [2, 2], rshift: [2, 2], compl: [1, 1],
 };
 
@@ -214,7 +214,7 @@ export class AwkParser {
       if (call.expression.args.length < arity[0]! || call.expression.args.length > arity[1]!) throw new ProgramError(`invalid argument count for '${call.expression.name}'`);
       if ((call.expression.name === "split" || call.expression.name === "patsplit") && ((call.expression.args[1]?.kind !== "variable" && call.expression.args[1]?.kind !== "array") || (call.expression.args[3] && call.expression.args[3].kind !== "variable" && call.expression.args[3].kind !== "array"))) throw new ProgramError("split requires an array variable as its second argument");
       if (call.expression.name === "match" && call.expression.args[2] && call.expression.args[2].kind !== "variable" && call.expression.args[2].kind !== "array") throw new ProgramError("match requires an array variable as its third argument");
-      if ((call.expression.name === "asort" || call.expression.name === "asorti") && call.expression.args.some(arg => arg.kind !== "variable" && arg.kind !== "array")) throw new ProgramError("asort/asorti requires array variables");
+      if ((call.expression.name === "asort" || call.expression.name === "asorti") && call.expression.args.slice(0, 2).some(arg => arg.kind !== "variable" && arg.kind !== "array")) throw new ProgramError("asort/asorti requires array variables");
       if ((call.expression.name === "sub" || call.expression.name === "gsub") && call.expression.args[2] && !isLvalue(call.expression.args[2])) throw new ProgramError("sub/gsub target must be assignable");
       if (call.expression.name === "sprintf" && call.expression.args[0]?.kind === "string") validateFormat(call.expression.args[0].value);
     }
@@ -427,7 +427,7 @@ export class AwkParser {
         if ((name === "split" || name === "patsplit") && args[1]?.kind === "variable") this.arrays.add(args[1].name);
         if ((name === "split" || name === "patsplit") && args[3]?.kind === "variable") this.arrays.add(args[3].name);
         if (name === "match" && args[2]?.kind === "variable") this.arrays.add(args[2].name);
-        if (name === "asort" || name === "asorti") for (const arg of args) if (arg.kind === "variable") this.arrays.add(arg.name);
+        if (name === "asort" || name === "asorti") for (const arg of args.slice(0, 2)) if (arg.kind === "variable") this.arrays.add(arg.name);
         return expression;
       }
       if (name !== "length" && Object.hasOwn(this.arities, name)) throw new ProgramError(`reserved variable '${name}'`);

@@ -158,6 +158,9 @@ export interface ShellSessionState {
   readonly positionalParams?: readonly string[] | undefined;
   readonly arg0?: string | undefined;
   readonly bashArgv0Disabled?: boolean | undefined;
+  /** Generator state for the next RANDOM expansion, without drawing a sample. */
+  readonly randomSeed?: number | undefined;
+  readonly randomDisabled?: boolean | undefined;
   /** Wall-clock origin in milliseconds, including any SECONDS assignment. */
   readonly secondsOrigin?: number | undefined;
   readonly secondsDisabled?: boolean | undefined;

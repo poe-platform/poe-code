@@ -253,6 +253,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (!rule) styles.push(`line-height:${Number(line ?? 240n) * 100 / 240}%`);
       else if (rule === 2n && line !== undefined) styles.push(`line-height:${Number(line) / 20}pt`);
     }
+    const background = element ? await paragraphProperties?.backgrounds.get(BigInt(element.first)) : undefined;
+    if (background !== undefined)
+      styles.push(`background-color:${background === 0n ? "transparent" : `#${Number(background - 1n).toString(16).padStart(6, "0").toUpperCase()}`}`);
     return styles.length ? ` style="${styles.join(";")}"` : "";
   };
   const addBlock = async (span: SofficeSnapshot, heading = false, image = false, element?: OfficeElement) => {

@@ -1043,6 +1043,7 @@ function parseQpdfArguments(argv: readonly string[]) {
         i++;
       }
       encryptConfig = cfg;
+      decrypt = false;
     } else if (!arg.startsWith("-") || arg === "-") {
       positional.push(arg);
     } else {

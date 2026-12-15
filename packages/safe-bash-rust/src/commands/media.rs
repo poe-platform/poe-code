@@ -7527,6 +7527,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                 i += 1;
             }
             encryption = Some((user, owner, permissions));
+            edits.decrypt = false;
             if i < args.len() && args[i] == "--" {
                 i += 1;
             }

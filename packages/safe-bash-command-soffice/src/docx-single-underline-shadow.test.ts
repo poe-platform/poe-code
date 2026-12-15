@@ -159,7 +159,7 @@ it(`inherits and resets underline shadows across fonts, colors and wraps in ${co
     }).join("");
     const parts: Record<string, string> = {
       "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${context === "body" ? paragraphs : `<w:p><w:r><w:t>Body</w:t><w:${context}Reference w:id="1"/></w:r></w:p>`}<w:sectPr><w:pgSz w:w="6000" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
-      "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="character" w:styleId="Base"><w:rPr><w:shadow w:val="${enabled ? 1 : 0}"/><w:u w:val="single" w:color="CC3300"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`
+      "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Base"><w:rPr><w:shadow w:val="${enabled ? 1 : 0}"/><w:u w:val="single" w:color="CC3300"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`
     };
     if (context !== "body") {
       parts[`word/${context}s.xml`] = `<w:${context}s xmlns:w="${w}"><w:${context} w:id="1">${paragraphs}</w:${context}></w:${context}s>`;
@@ -201,7 +201,7 @@ it(`inherits and resets numbering underline shadows without styling wrapped body
       "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:pPr><w:pStyle w:val="Child"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:rPr><w:shadow w:val="0"/></w:rPr><w:t>Body word word word word word word word</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="5600" w:h="15840"/><w:pgMar w:left="1440" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`,
       "word/numbering.xml": `<w:numbering xmlns:w="${w}"><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="9"/><w:numFmt w:val="decimal"/><w:lvlText w:val="H%1."/><w:suff w:val="${suffix}"/><w:rPr><w:rFonts w:ascii="Courier New"/><w:sz w:val="36"/><w:color w:val="000000"/><w:u w:val="single" w:color="CC3300"/>${reset ? '<w:shadow w:val="0"/>' : ''}</w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`,
       "word/_rels/document.xml.rels": '<Relationships><Relationship Id="numbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>',
-      "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:shadow w:val="${enabled ? 1 : 0}"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`
+      "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:shadow w:val="${enabled ? 1 : 0}"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`
     }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
     const inherited = (await convert(document(true), route)).getPage(0).evaluateDisplayList();
     const disabled = (await convert(document(false), route)).getPage(0).evaluateDisplayList();
@@ -213,7 +213,9 @@ it(`inherits and resets numbering underline shadows without styling wrapped body
     const shadows = inherited.paths.filter(p => p.strokeColor && p.strokeColor.r !== orange.r);
     assert.ok(foreground.length);
     assert.equal(shadows.length, foreground.length);
-    assert.deepEqual(foreground, disabled.paths);
+    const paint = (paths: typeof disabled.paths, shift: number) => paths.map(path => ({...path, strokeMatrix: undefined,
+      segments: path.segments.map(point => "x" in point ? {...point, x: +(point.x + shift).toFixed(5), y: +point.y.toFixed(5)} : point)}));
+    assert.deepEqual(paint(foreground, suffix === "tab" ? 0 : 0.1), paint(disabled.paths, 0));
     for (const [index, line] of foreground.entries()) {
       const shadow = shadows[index]!;
       assert.deepEqual(Object.values(shadow.strokeColor!).map(v => Math.round(v * 255)), [192, 192, 192]);

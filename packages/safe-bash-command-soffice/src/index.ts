@@ -2282,11 +2282,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               singleUnderline = undefined;
               return;
             }
-            if (!local) { page.drawLine(options); singleUnderline = undefined; return; }
-            page.drawLine({...options, x1: 0, x2: deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : options.x2 - left, y1: options.y1 - baseline, y2: options.y2 - baseline});
+            // Keep common underlines at their logical origin while serializing
+            // the same geometry relative to the existing text baseline.
+            page.drawLine({...options, x1: 0, x2: local && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : options.x2 - left, y1: options.y1 - baseline, y2: options.y2 - baseline});
             const content = page.getContentAst(), drawing = content.pop()!;
             content.push({kind: "graphics-group", ops: [
-              {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, left + textOriginOffset, baseline].map(value => cosNumber(value))}, drawing
+              {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, left + (local ? textOriginOffset : 0), baseline].map(value => cosNumber(value))}, drawing
             ]});
             page.setContentAst(content);
             singleUnderline = undefined;

@@ -2107,8 +2107,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append("\n");
         }
         else {
-          if (local) await pdf.append(`1 0 0 1 ${left + textOriginOffset} ${y + rise} cm\n`);
-          await pdf.append(`${paint} RG\n${thickness} w\n${local ? 0 : left} ${bottom} m\n${local ? deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : right - left : right} ${bottom} l\nS\n`);
+          // Common underlines use the logical origin; uniform and isolated ones
+          // use the text paint origin. Both serialize relative to the baseline.
+          await pdf.append(`1 0 0 1 ${left + (local ? textOriginOffset : 0)} ${y + rise} cm\n`);
+          await pdf.append(`${paint} RG\n${thickness} w\n0 ${offset} m\n${local && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : right - left} ${offset} l\nS\n`);
         }
         await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         singleUnderline = undefined;

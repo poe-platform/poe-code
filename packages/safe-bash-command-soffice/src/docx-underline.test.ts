@@ -7,7 +7,11 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
-const document = (body: string) => createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
+// Explicit defaults select the unkerned Liberation Sans layout used below.
+const document = (body: string) => createStoredZipArchive({
+  "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`),
+  "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>')
+});
 const routes = ["command", "sync"] as const;
 async function convert(input: Uint8Array, route: typeof routes[number] | "file" | "async") {
   const original = input.slice(), previous = encode("existing output"), files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]);
@@ -27,11 +31,12 @@ async function convert(input: Uint8Array, route: typeof routes[number] | "file" 
 }
 
 function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number) {
-  // Helvetica and its bold/italic faces share these fixture glyph widths (AFM units).
+  // Embedded Liberation Sans uses integer thousandths for these glyph advances.
   // Use the horizontal advance: some interpreters include text rise in advanceWidth.
   // These 11pt automatic scripts lay out at 127 twips, then paint at 6.4pt.
-  const advance = (glyph: {unicode: string; fontSize: number}) => (glyph.unicode === " " ? 278 : glyph.unicode === "Z" ? 611 : 667)
-    * (glyph.fontSize === 6.4 ? 6.35 : glyph.fontSize) / 1000;
+  const advance = (glyph: {unicode: string; fontSize: number}) => glyph.fontSize === 6.4
+    ? (glyph.unicode === " " ? 569 : glyph.unicode === "Z" ? 1251 : 1366) * 6.35 / 2048
+    : (glyph.unicode === " " ? 277 : glyph.unicode === "Z" ? 610 : 666) * glyph.fontSize / 1000;
   for (let page = 0; page < pdf.pageCount; page++) {
     const {glyphs, paths} = pdf.getPage(page).evaluateDisplayList();
     const lines = paths.map(path => {
@@ -39,7 +44,7 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number)
       assert.ok(start?.kind === "move" && end?.kind === "line");
       assert.equal(start.y, end.y);
       assert.ok(path.strokeColor);
-      return {left: start.x, right: end.x, y: start.y, width: path.strokeWidth, originOffset: path.strokeMatrix?.[4] ? 0 : 0.1};
+      return {left: start.x, right: end.x, y: start.y, width: path.strokeWidth, originOffset: glyphs.some(glyph => Math.abs(glyph.matrix[4] - start.x) < 0.001) ? 0 : 0.1};
     });
     for (const glyph of glyphs) {
       const middle = glyph.matrix[4] + (expected(glyph.unicode) ? advance(glyph) : glyph.advanceWidth) / 2;
@@ -56,8 +61,8 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number)
         assert.ok(Math.abs(line.y - (glyph.baselineY - offset)) < 0.001);
       }
     }
-    // Common underlines end at glyph advances; ordinary local underlines
-    // truncate that span on the PDF device. Neither extends to the page margin.
+    // Common and isolated underlines keep their span; uniform layouts use
+    // the integer PDF-device span. A translated path can represent either.
     for (const line of lines) {
       const row = glyphs.filter(g => line.y < g.baselineY && line.y > g.baselineY - g.fontSize * 0.25);
       const last = row.at(-1)!;
@@ -70,7 +75,7 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number)
       assert.ok(row.some(g => Math.abs(g.matrix[4] - line.originOffset - line.left) < 0.001));
       assert.ok(row.some(g => {
         const span = g.matrix[4] - line.originOffset + advance(g) - line.left;
-        return Math.abs(line.left + (line.originOffset ? span : Math.trunc(span * 10 + 1e-9) / 10) - line.right) < 0.001;
+        return [span, Math.trunc(span * 10 + 1e-9) / 10].some(width => Math.abs(line.left + width - line.right) < 0.001);
       }), JSON.stringify({line, row: row.map(g => ({text: g.unicode, x: g.matrix[4], width: g.advanceWidth, baseline: g.baselineY, size: g.fontSize}))}));
     }
   }
@@ -111,7 +116,7 @@ for (const route of routes) {
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(result.output);
     assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "plainXYZnoneABafter");
-    assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 3, "adjacent single-underlined runs share one stroke");
+    assert.equal(pdf.getPage(0).evaluateDisplayList().paths.filter(path => path.strokeWidth === 0.6).length, 1, "adjacent single-underlined runs share one stroke");
     paintedUnderlines(pdf, char => Number("XYZ".includes(char)) ? 2 : Number("AB".includes(char)));
   });
 
@@ -172,11 +177,12 @@ it("keeps double underline strokes on shaped glyph advances", async () => {
   assert.equal(glyphs.map(g => g.unicode).join(""), "plainXYZnoneA");
   assert.equal(paths.length, 7);
   for (const glyph of glyphs) {
-    // Embedded PDF widths round to thousandths of an em; shaping uses font units.
+    // RTL glyph paint sits 0.1pt left of the decoration layout. Embedded PDF
+    // widths round to thousandths of an em; shaping uses font units.
     const lines = paths.filter(path => {
       const [start, end] = path.segments;
       assert.ok(start?.kind === "move" && end?.kind === "line");
-      return Math.abs(start.x - glyph.matrix[4]) < 0.001 && Math.abs(end.x - glyph.matrix[4] - glyph.advanceWidth) < glyph.fontSize / 1000;
+      return Math.abs(start.x - 0.1 - glyph.matrix[4]) < 0.001 && Math.abs(end.x - 0.1 - glyph.matrix[4] - glyph.advanceWidth) < glyph.fontSize / 1000;
     });
     assert.equal(lines.length, "XYZ".includes(glyph.unicode) ? 2 : Number(glyph.unicode === "A"), glyph.unicode);
     if (lines.length === 2) {

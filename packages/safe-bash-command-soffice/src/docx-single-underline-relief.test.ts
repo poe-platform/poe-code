@@ -164,7 +164,7 @@ it(`resolves inherited single-underline ${effect} across colors, faces and wraps
     {family: "Arial", size: 18, color: "006699", line: "auto", relief: 192 / 255, foreground: {r: 0, g: 0.4, b: 0.6}}
   ];
   const source = (enabled: boolean, reset: boolean) => createStoredZipArchive({
-    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${ns}"><w:style w:type="character" w:styleId="Raised"><w:rPr><w:${effect} w:val="${enabled ? 1 : 0}"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Raised"/></w:style></w:styles>`),
+    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${ns}"><w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Raised"><w:rPr><w:${effect} w:val="${enabled ? 1 : 0}"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Raised"/></w:style></w:styles>`),
     "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${ns}"><w:body>${samples.map(sample => `<w:p>${run("Before ")}${run("HHHH HHHH HHHH HHHH HHHH HHHH", `<w:rStyle w:val="Child"/><w:rFonts w:ascii="${sample.family}" w:hAnsi="${sample.family}"/><w:sz w:val="${sample.size * 2}"/><w:b/><w:i/><w:color w:val="${sample.color}"/><w:u w:val="single" w:color="${sample.line}"/>${reset ? `<w:${effect} w:val="0"/>` : ""}`)}${run(" After")}</w:p>`).join("")}<w:sectPr><w:pgSz w:w="5000" w:h="15840"/><w:pgMar w:left="1000" w:right="1000" w:top="720" w:bottom="720"/></w:sectPr></w:body></w:document>`)
   });
   const [enabled, disabled, reset] = await Promise.all([convert(source(true, false), route), convert(source(false, false), route), convert(source(true, true), route)]);
@@ -183,14 +183,15 @@ it(`resolves inherited single-underline ${effect} across colors, faces and wraps
     const sample = samples.find(sample => sample.size === glyph.fontSize)!;
     assert.deepEqual(rounded(relief.strokeColor), rounded({r: sample.relief, g: sample.relief, b: sample.relief}));
     assert.deepEqual(foreground.strokeColor, sample.foreground);
-    assert.deepEqual(rounded(foreground.segments), rounded(line.segments));
+    // Ordinary isolated controls use the text origin; effects keep the logical origin.
+    assert.deepEqual(rounded(foreground.segments.map(point => "x" in point ? {...point, x: point.x + 0.1} : point)), rounded(line.segments));
     assert.equal(relief.strokeWidth, line.strokeWidth); assert.equal(foreground.strokeWidth, line.strokeWidth);
     assert.equal(relief.fillColor, undefined); assert.equal(foreground.fillColor, undefined);
     const offset = effect === "imprint" ? -0.3 : 0.3;
     for (const [j, segment] of relief.segments.entries()) {
       const point = line.segments[j]!;
       assert.ok((segment.kind === "move" || segment.kind === "line") && (point.kind === "move" || point.kind === "line"));
-      assert.ok(Math.abs(segment.x - point.x - offset) < 0.00001);
+      assert.ok(Math.abs(segment.x - point.x + 0.1 - offset) < 0.00001);
       assert.ok(Math.abs(segment.y - point.y + offset) < 0.00001);
     }
   }

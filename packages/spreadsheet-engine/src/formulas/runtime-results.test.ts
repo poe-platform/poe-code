@@ -41,10 +41,11 @@ it("owns returned matrix members before subsequent cooperative code mutates them
   const result = recalculateWorkbook(book("=MUTATE(HOST_ARRAY())"), { ...context, runtimeFunctions: functions });
   expect(result.sheets[0]!.cells[2]!.value).toEqual({ kind: "number", value: 2 });
 });
-it("lets the existing array group evaluator distribute a returned matrix", () => {
-  const input = book("=HOST_ARRAY()");
+it.each([false, true])("distributes explicit runtime matrix empties through TRANSPOSE (dynamic=%s)", dynamic => {
+  const expression = "=TRANSPOSE(HOST_ARRAY())";
+  const input = book(expression);
   const grouped: Workbook = { ...input, sheets: input.sheets.map(sheet => ({ ...sheet,
-    formulaGroups: [{ id: "g", kind: "array", expression: "=HOST_ARRAY()",
+    formulaGroups: [{ id: "g", kind: "array", expression, dynamic,
       range: { startRow: 0, endRow: 1, startColumn: 1, endColumn: 2 } }],
     cells: sheet.cells.map(cell => cell.formula ? { ...cell, formulaGroup: "g" } : cell) })) };
   const functions = { HOST_ARRAY: { signature: "", implementation() { return { kind: "matrix", rows: [
@@ -53,8 +54,8 @@ it("lets the existing array group evaluator distribute a returned matrix", () =>
   ] }; } } } as unknown as RuntimeFunctions;
   const result = recalculateWorkbook(grouped, { ...context, runtimeFunctions: functions });
   expect(result.sheets[0]!.cells.filter(cell => cell.column > 0).map(cell => [cell.row, cell.column, cell.value])).toEqual([
-    [0, 1, { kind: "number", value: 2 }], [0, 2, { kind: "blank" }],
-    [1, 1, { kind: "boolean", value: true }], [1, 2, { kind: "error", value: "#N/A" }]
+    [0, 1, { kind: "number", value: 2 }], [0, 2, { kind: "boolean", value: true }],
+    [1, 1, { kind: "blank" }], [1, 2, { kind: "error", value: "#N/A" }]
   ]);
 });
 

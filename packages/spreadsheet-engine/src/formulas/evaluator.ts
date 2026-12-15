@@ -75,7 +75,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
   const results = new Map<Cell, CellValue>(), visiting = new Set<Cell>();
   const spillCells = new Set<Cell>();
   const iterationResults: { cell: Cell; change: number }[] = [];
-  const functionEmptyValues = new WeakSet<Value>();
+  const functionEmptyValues = new WeakSet<CellValue>();
   // A non-invoked closure is an invalid cell value. Keep its callable metadata
   // private so published runtime-function callbacks retain their Value contract.
   const lambdas = new WeakMap<Value, { parameters: readonly string[]; requiredArguments: number; body: FormulaNode; locals: ReadonlyMap<string, Value> }>();
@@ -768,6 +768,14 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         if (result.kind === "range" && activeCell) dynamicCells.add(activeCell);
       }
       if (result !== undefined) {
+        // Runtime matrices own explicit empties; built-in matrices can also carry
+        // referenced blanks, so retain provenance on individual members only.
+        if (result.kind === "matrix" && context.runtimeFunctions?.[node.name]) {
+          for (const row of result.rows) for (const member of row) {
+            tick();
+            if (member.kind === "blank") functionEmptyValues.add(member);
+          }
+        }
         // Native function results retain explicit empty values; cell references become zero.
         if (result.kind === "blank") {
           // Error handlers pass blanks through internally, but their cell caches
@@ -777,7 +785,6 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           functionEmptyValues.add(owned);
           return owned;
         }
-        if (result.kind === "matrix") functionEmptyValues.add(result);
         return result;
       }
       if (!Object.hasOwn(functionDescriptors, node.name)) return error("#NAME?");
@@ -1023,7 +1030,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           const output = group ? matrix(evaluated) : undefined;
           return output ? output.rows[output.rows.length === 1 ? 0 : cell.row - position.row]?.[(output.rows[0]?.length ?? 0) === 1 ? 0 : cell.column - position.column] ?? error("#N/A") : scalar(evaluated, position);
         }), depth }) as CellValue;
-        const nonempty = displayedPrecision(cell, next.kind === "blank" && (value.kind === "range" || !functionEmptyValues.has(next) && !functionEmptyValues.has(value)) ? numericResult(0) : next);
+        const nonempty = displayedPrecision(cell, next.kind === "blank" && (value.kind === "range" || !functionEmptyValues.has(next)) ? numericResult(0) : next);
         if (iterationRoot !== cell) { result = nonempty; break; }
         const tolerance = book.iteration!.tolerance;
         const converged = difference(result, nonempty) < tolerance &&

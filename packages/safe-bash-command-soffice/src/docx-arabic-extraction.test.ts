@@ -4,16 +4,17 @@ import { PdfDocument, dictGet } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive } from "./index.js";
+import {docxBidiText} from "./docx-bidi.js";
 import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "./docx-parts.js";
 
 const cases = [
-  { name: "Arabic only", runs: ["مرحبا بالعالم"] },
-  { name: "mixed Arabic and Latin", runs: ["Arabic: مرحبا بالعالم"] },
+  { name: "Arabic only", runs: ["مرحبا بالعالم"], painted: "ابحرم ملاعلاب" },
+  { name: "mixed Arabic and Latin", runs: ["Arabic: مرحبا بالعالم"], painted: "Arabic: ابحرم ملاعلاب" },
   { name: "Latin control", runs: ["Latin marker"] },
-  { name: "multiple styled runs", runs: ["Arabic: ", "مرحبا", " بالعالم", " End."] },
-  { name: "wrapping", runs: ["مرحبا بالعالم (123) سلام ".repeat(12).trim()], indent: true },
-  { name: "direction controls", runs: ["Start \u2067مرحبا 123\u2069 end."], extracted: "Start مرحبا 123 end." },
-  { name: "vowel marks and ligatures", runs: ["السَّلَامُ عليكم"] }
+  { name: "multiple styled runs", runs: ["Arabic: ", "مرحبا", " بالعالم", " End."], painted: "Arabic: ابحرم ملاعلاب End." },
+  { name: "wrapping", runs: ["مرحبا بالعالم (123) سلام ".repeat(12).trim()], indent: true, painted: "ابحرم ملاعلاب (123) سلام ".repeat(12).trim() },
+  { name: "direction controls", runs: ["Start \u2067مرحبا 123\u2069 end."], extracted: "Start مرحبا 123 end.", painted: "Start ابحرم 123 end." },
+  { name: "vowel marks and ligatures", runs: ["السَّلَامُ عليكم"], painted: "السَّلَامُ مكيلع" }
 ];
 
 for (const rtl of [true, false]) for (const archival of [false, true]) for (const entry of cases) {
@@ -42,7 +43,19 @@ for (const rtl of [true, false]) for (const archival of [false, true]) for (cons
       // share ActualText. A line-wide replacement would reorder Arabic again.
       const extracted = pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity})
         .flatMap(page => page.blocks.flatMap(block => block.lines.map(line => line.text))).join(" ");
-      assert.equal(extracted, entry.extracted ?? entry.runs.join(""));
+      assert.equal(extracted, entry.painted ?? entry.runs.join(""));
+      // Keep logical ownership assertions independent of the PDF operator
+      // sequence. Marked clusters still contribute their source exactly once.
+      let start = 0;
+      const styles = entry.runs.map((text, index) => {
+        const length = encode(text).length, style = {start, length, bold: index % 2 === 1, italic: false};
+        start += length;
+        return style;
+      });
+      const source = docxBidiText(entry.runs.join(""), styles, false, new AbortController().signal, rtl ? "rtl" : "ltr")?.line(0, start).glyphs;
+      if (source) assert.equal(source.map((glyph, i) => glyph.cluster
+        ? glyph.cluster === source[i - 1]?.cluster ? "" : glyph.cluster.text
+        : glyph.actualText ?? glyph.unicode).join(""), entry.extracted ?? entry.runs.join(""));
       const lines = new Set(glyphs.map(glyph => glyph.baselineY));
       if (entry.indent) {
         assert.ok(lines.size > 3);
@@ -87,6 +100,6 @@ for (const archival of [false, true]) test(`shaped line resources follow reorder
       const glyphs = page.evaluateDisplayList().glyphs;
       if (archival) assert.ok(glyphs.every(glyph => glyph.mcid !== undefined));
       return glyphs.map(glyph => glyph.actualText ?? glyph.unicode).join("");
-    }), [texts[1], texts[0], texts[1]]);
+    }), ["ملاعلا ابحرم", "ابحرم ملاعلاب", "ملاعلا ابحرم"]);
   } finally { await fs.destroy(); }
 });

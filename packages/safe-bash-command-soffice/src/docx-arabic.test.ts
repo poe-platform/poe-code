@@ -5,6 +5,7 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive } from "./index.js";
+import {docxBidiText} from "./docx-bidi.js";
 import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "./docx-parts.js";
 
 function document(text: string, properties = "<w:bidi/>", styles = "") {
@@ -33,7 +34,7 @@ test("mixed Arabic fixture renders joined glyphs in WASM visual order with logic
   const input = new Uint8Array(await readFile(new URL("./fixtures/arabic.docx", import.meta.url))), run = await convert(input);
   assert.equal((await run.execute()).exitCode, 0, run.errors());
   const pdf = PdfDocument.load(await readFuseFile(run.fs, "/input.pdf"));
-  assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("").trim(), "Arabic: مرحبا بالعالم");
+  assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("").trim(), "Arabic: ابحرم ملاعلاب");
   const reference = PdfDocument.load(await readFile(new URL("./fixtures/arabic-wasm.pdf", import.meta.url)));
   for (const candidate of [pdf, reference]) {
     const glyphs = candidate.getPage(0).evaluateDisplayList().glyphs;
@@ -56,14 +57,14 @@ test("mixed Arabic fixture renders joined glyphs in WASM visual order with logic
 
 // Compare emitted Unicode in content order. Shaping mirrors punctuation,
 // omits bidi controls, and associates marks with the emitted ligature.
-for (const [text, properties, painted] of [
-  ["مرحبا بالعالم", "<w:bidi/>", "مرحبا بالعالم"],
-  ["Arabic: مرحبا بالعالم (123), ٤٥٦! End.", "", "Arabic: مرحبا بالعالم )123(, ٤٥٦! End."],
-  ["\u202bمرحبا (123) بالعالم\u202c", "", "مرحبا )123( بالعالم"],
-  ["Start \u2067مرحبا 123\u2069 end.", "", "Start مرحبا 123 end."],
-  ["مرحبا\u200f بالعالم", "<w:bidi/>", "مرحبا بالعالم"],
-  ["السَّلَامُ عليكم", "<w:bidi/>", "السَّلاَمُ عليكم"],
-  ["\u200f\u202b\u202c", "", ""]
+for (const [text, properties, logical, painted] of [
+  ["مرحبا بالعالم", "<w:bidi/>", "مرحبا بالعالم", "ابحرم ملاعلاب"],
+  ["Arabic: مرحبا بالعالم (123), ٤٥٦! End.", "", "Arabic: مرحبا بالعالم )123(, ٤٥٦! End.", "Arabic: ابحرم ملاعلاب )123(, ٤٥٦! End."],
+  ["\u202bمرحبا (123) بالعالم\u202c", "", "مرحبا )123( بالعالم", "ابحرم )123( ملاعلاب"],
+  ["Start \u2067مرحبا 123\u2069 end.", "", "Start مرحبا 123 end.", "Start ابحرم 123 end."],
+  ["مرحبا\u200f بالعالم", "<w:bidi/>", "مرحبا بالعالم", "ابحرم ملاعلاب"],
+  ["السَّلَامُ عليكم", "<w:bidi/>", "السَّلاَمُ عليكم", "السَّلاَمُ مكيلع"],
+  ["\u200f\u202b\u202c", "", "", ""]
 ]) test(`Arabic paints Unicode, punctuation, numbers and controls: ${text}`, async () => {
   const input = document(text!, properties), run = await convert(input);
   assert.equal((await run.execute()).exitCode, 0, run.errors());
@@ -71,6 +72,10 @@ for (const [text, properties, painted] of [
   // Fontkit reuses composed mark glyphs across canonically equivalent input
   // orders. Their source order is carried by the cluster's ActualText.
   assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("").trim().normalize("NFD"), painted!.normalize("NFD"));
+  const source = docxBidiText(text!, [], false, new AbortController().signal, properties ? "rtl" : "ltr")!
+    .line(0, new TextEncoder().encode(text).length).glyphs;
+  assert.equal(source.map(glyph => glyph.unicode).join("").normalize("NFD"), logical!.normalize("NFD"),
+    "logical glyph ownership survives visual painting");
   assert.deepEqual(await readFuseFile(run.fs, "/input.docx"), input);
 });
 
@@ -96,6 +101,9 @@ test("Arabic wraps by shaped advances while preserving painted text and line bou
     lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
   assert.ok(lines.size > 3);
   assert.equal([...lines.values()].map(line => line.trim()).join(" "),
+    Array.from({length: 18}, (_, i) => `ابحرم ملاعلاب )${i}( سلام`).join(" "));
+  const logical = docxBidiText(text, [], false, new AbortController().signal, "rtl")!.line(0, new TextEncoder().encode(text).length);
+  assert.equal(logical.glyphs.map(glyph => glyph.unicode).join(""),
     Array.from({length: 18}, (_, i) => `مرحبا بالعالم )${i}( سلام`).join(" "));
   for (const glyph of pdf.getPage(0).evaluateDisplayList().glyphs) {
     assert.ok(glyph.matrix[4] >= 54 - 1);

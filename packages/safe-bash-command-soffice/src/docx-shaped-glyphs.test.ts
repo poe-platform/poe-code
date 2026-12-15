@@ -39,9 +39,20 @@ async function convert(input: Uint8Array, route: "command" | "sync" | "file" | "
 
 for (const route of ["sync", "async", "file", "command"] as const)
 for (const sample of reference)
-if (route === "sync" || sample.id.includes("long-rtl") && sample.id.endsWith("12"))
+if (route === "sync" || route === "file" || sample.id.includes("long-rtl") && sample.id.endsWith("12"))
 it(`quantizes shaped body glyphs: ${sample.id} (${route})`, async () => {
-  const glyphs = [...await convert(fixture(sample), route)].sort((a, b) => a.matrix[4] - b.matrix[4]);
+  const painted = await convert(fixture(sample), route);
+  if (sample.id.includes("arabic")) {
+    // Recorded WASM paints the shaped Arabic sequence from its visual start.
+    // Logical source order reverses the blend at antialiased joining edges.
+    assert.deepEqual(painted.map(glyph => glyph.matrix[4]),
+      painted.map(glyph => glyph.matrix[4]).sort((a, b) => a - b));
+  } else {
+    const logical = sample.id.includes("hebrew") ? [...sample.glyphs].sort((a, b) => b.xy[0]! - a.xy[0]!) : sample.glyphs;
+    assert.equal(painted.map(glyph => glyph.unicode).join(""), logical.map(glyph => glyph.char).join(""),
+      "Latin and Hebrew keep their existing logical display-list order");
+  }
+  const glyphs = [...painted].sort((a, b) => a.matrix[4] - b.matrix[4]);
   const expected = [...sample.glyphs].sort((a, b) => a.xy[0]! - b.xy[0]!);
   assert.equal(glyphs.length, expected.length);
   for (const [index, glyph] of glyphs.entries()) {
@@ -58,12 +69,12 @@ it(`quantizes shaped body glyphs: ${sample.id} (${route})`, async () => {
 
 for (const failure of ["limit", "cancel", "storage"] as const)
 it(`preserves shaped source and output on ${failure}`, async t => {
-  const input = fixture(reference.find(sample => sample.id === "shaped-run-long-rtl-latin-12")!), fs = createMemoryFuseFileSystem();
+  const input = fixture(reference.find(sample => sample.id === "shaped-run-long-rtl-arabic-12")!), fs = createMemoryFuseFileSystem();
   const previous = new TextEncoder().encode("previous PDF"), controller = new AbortController();
   const write = PagedStorage.prototype.write;
   let injected = false;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
-    if (new TextDecoder().decode(bytes).includes("LiberationSans")) {
+    if (new TextDecoder().decode(bytes).includes("DejaVuSans")) {
       injected = true;
       if (failure === "cancel") controller.abort();
       if (failure === "storage") throw new Error("font storage failed");

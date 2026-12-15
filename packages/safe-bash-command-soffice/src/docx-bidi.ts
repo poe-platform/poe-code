@@ -25,7 +25,7 @@ const isLatinMark = (cp: number) => cp >= 0x300 && cp <= 0x304 || cp >= 0x306 &&
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; primaryFont?: ParsedTrueTypeFont | undefined; id: number; unicode: string; x: number; y: number; advance: number; size: number;
-  bidiOriginOffset?: number; style: T | undefined; skew: number; index: number; actualText?: string; cluster?: {text: string}; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
+  bidiOriginOffset?: number; style: T | undefined; skew: number; index: number; paintIndex?: number; actualText?: string; cluster?: {text: string}; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
 }
 
 export interface DocxShapedBorder {
@@ -349,6 +349,14 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
           && (style?.horizontalScale ?? 100) === 100
           && shaped.glyphs.every(glyph => glyph.codePoints.length === 1)
           && shaped.positions.every(position => position.xAdvance > 0 && !position.xOffset && !position.yOffset)) {
+        // Retain this ordinary Arabic run's shaped visual sequence separately
+        // from source ownership. Marks, ligatures and transformed runs keep
+        // their existing order; body painters never sort arbitrary objects by X.
+        if (level % 2 && !skew
+            && [...value].some(char => char.codePointAt(0)! >= 0x620 && char.codePointAt(0)! <= 0x64a)
+            && [...value].every(char => char === " " || char.codePointAt(0)! >= 0x620 && char.codePointAt(0)! <= 0x64a)) {
+          for (const [i, glyph] of glyphs.entries()) glyph.paintIndex = logicalGlyphs[i]!.index;
+        }
         // Writer rounds the portion width to twips, but its RTL DrawOffset
         // truncates the negative width to integer 720-DPI pixels. This is a
         // body paint correction, independent of the direction pixel above;
@@ -629,8 +637,8 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
             docxFontHeight(terminal.size * 2, false, false, undefined, terminal.font) - restoredAscent)
         };
       }
-      // Paint in logical order at visual coordinates, also helping readers that
-      // use ToUnicode and content order without consulting ActualText.
+      // Keep source ownership in logical order. Body painters separately consume
+      // the visual paint indices of ordinary joining Arabic runs.
       glyphs.sort((a, b) => a.index - b.index);
       // Match the text that shaping actually consumed: omitted bidi controls do
       // not belong to adjacent glyphs. Keep mirrored punctuation and clusters

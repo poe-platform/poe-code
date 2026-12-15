@@ -4,6 +4,7 @@ import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync} from "./index.js";
+import {docxBidiText} from "./docx-bidi.js";
 import {docxDocumentPrefix, docxDocumentSuffix, docxMetadata} from "./docx-parts.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -14,6 +15,26 @@ function document(runs: string[], rtl = false, padding = false) {
     "word/document.xml": encode(`${docxDocumentPrefix}<w:p><w:pPr>${rtl ? "<w:bidi/>" : ""}</w:pPr>${runs.map((text, index) => `<w:r>${index % 2 ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t xml:space="preserve">${text}</w:t></w:r>`).join("")}</w:p>${docxDocumentSuffix}`),
     ...(padding ? {"padding.bin": new Uint8Array(9 * 1024 * 1024)} : {})
   });
+}
+
+// Paint order and source ownership are independent. Project the serialized
+// glyph mappings through the shaper's source indices, retaining the logical
+// text assertion even when a body Arabic run paints in visual order.
+function logicalDisplayText(pdf: PdfDocument, runs: readonly string[], rtl = false) {
+  let start = 0;
+  const styles = runs.map((text, index) => {
+    const length = encode(text).length, style = {start, length, bold: index % 2 === 1, italic: false};
+    start += length;
+    return style;
+  });
+  const shaped = docxBidiText(runs.join(""), styles, false, new AbortController().signal, rtl ? "rtl" : "ltr");
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  if (!shaped) return glyphs.map(glyph => glyph.unicode).join("");
+  const source = shaped.line(0, start).glyphs;
+  const painted = [...source].sort((a, b) => (a.paintIndex ?? a.index) - (b.paintIndex ?? b.index));
+  assert.equal(glyphs.length, painted.length);
+  return glyphs.map((glyph, index) => ({text: glyph.unicode, index: painted[index]!.index}))
+    .sort((a, b) => a.index - b.index).map(glyph => glyph.text).join("");
 }
 
 // Recorded LibreOffice WASM 2.7.2 (wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0)
@@ -39,7 +60,9 @@ for (const route of ["command", "sync"] as const) test(`omitted bidi controls do
         assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
         const pdf = PdfDocument.load(route === "sync" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
         const extracted = pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity}).flatMap(page => page.blocks.flatMap(block => block.lines.map(line => line.text))).join("\n");
-        assert.equal(extracted, plain, JSON.stringify({route, rtl, text}));
+        assert.equal(logicalDisplayText(pdf, [text], rtl), plain, JSON.stringify({route, rtl, text}));
+        assert.equal(extracted, pdf.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join(""),
+          "raw extraction follows painting without reintroducing omitted controls");
         assert.ok(pdf.getPage(0).evaluateDisplayList().glyphs.every(glyph => glyph.actualText === undefined), "ordinary glyphs need no replacement wrapper");
         assert.deepEqual(input, original);
         assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
@@ -53,12 +76,14 @@ for (const [runs, expected] of [
   [["Start \u2067مرحبا 123\u2069 end."], "Start مرحبا 123 end."],
   [["Start ", "\u2067", "مرحبا", "\u2069", " end."], "Start مرحبا end."],
   [["\u200f\u202b\u202c\u2067\u2069"], "\u200f\u202b\u202c\u2067\u2069"]
-] as const) test(`buffered bidi extraction preserves adjacent runs: ${JSON.stringify(runs)}`, async () => {
+] as const) test(`buffered bidi glyph mappings preserve adjacent source runs: ${JSON.stringify(runs)}`, async () => {
   const input = document([...runs]), original = input.slice(), files = new Map([["/input.docx", input]]);
   const result = await runSofficeCli(args, files);
   assert.equal(result.exitCode, 0, result.stderr);
   const pdf = PdfDocument.load(files.get("/input.pdf")!);
-  assert.equal(pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity}).flatMap(page => page.blocks.flatMap(block => block.lines.map(line => line.text))).join("\n"), expected);
+  if (expected === runs.join(""))
+    assert.equal(pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity}).flatMap(page => page.blocks.flatMap(block => block.lines.map(line => line.text))).join("\n"), expected);
+  else assert.equal(logicalDisplayText(pdf, runs), expected);
   // Controls-only lines retain their existing invisible fallback mapping.
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   if (expected === runs.join("")) assert.equal(glyphs.map(glyph => glyph.unicode).join("").trim(), "");
@@ -68,7 +93,7 @@ for (const [runs, expected] of [
 
 for (const failure of ["none", "output limit", "storage failure", "cancel storage", "cancel publication"] as const)
 test(`bidi controls and clusters preserve bounded storage and atomic output: ${failure}`, async () => {
-  const input = document(["Start \u2067بَ لَا بَّ\u2069 end."], false, true);
+  const input = document(["Start \u2067", "مرحبا", " بَ لَا بَّ\u2069 end."], false, true);
   const fs = createMemoryFuseFileSystem(), saved = encode("previous PDF");
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", saved);
   const controller = new AbortController(), stopped = new Error(failure);

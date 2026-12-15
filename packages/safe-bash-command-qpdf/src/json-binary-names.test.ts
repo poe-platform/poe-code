@@ -47,7 +47,7 @@ for (const route of ["sync", "retained"]) it(`exports and roundtrips every nonze
     { key: name("4befbfbd"), value: cosNumber(3) }, { key: cosName("ascii"), value: cosNumber(4) }
   ]));
   const files = new Map([["in.pdf", doc.save()]]);
-  const exported = await run(route, ["--json=2", "--json-key=qpdf", "in.pdf"], files);
+  const exported = await run(route, ["--json=2", "--json-key=qpdf", "--json-stream-data=inline", "in.pdf"], files);
   assert.equal(exported.exitCode, 0, exported.stderr);
   const json = JSON.parse(exported.stdout), catalog = json.qpdf[1][`obj:${doc.cos.rootRef.objectNumber} 0 R`].value;
   assert.deepEqual(catalog["/Names"], cases.map(([, token]) => token));

@@ -1,0 +1,1 @@
+Reduced DOCX controls and recorded PDF geometry from @matbee/libreoffice-converter 2.7.2 (WASM), wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Header/footer, Arial/Times New Roman/Courier New, three untracked ASCII strings, and none/single/dotted underline. No native reference commands are run by tests.

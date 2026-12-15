@@ -2934,7 +2934,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 previous = character;
               }
             }
-            const underlineAdvance = advance + (run.breakSpace ?? 0)
+            // Untracked, single-portion story underlines use the font layout's
+            // integer 720dpi device span, independently of glyph and layout advances.
+            const deviceUnderlineWidth = textOriginOffset && line.runs.length === 1
+              && (run.underline === 1 || run.underline === 5) && !run.characterSpacing && !run.autoKerning
+              && !run.baselineRise && !run.smallCaps && !run.emphasis && !run.escapementSize && !run.border
+              && !run.outline && !run.shadow && !run.emboss && !run.imprint && !run.breakSpace
+              && [...run.text].every(character => character > " " && character <= "~")
+              ? Math.trunc(docxFitWidth(run.text, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily) * scale * 10 + 1e-9) / 10 : undefined;
+            const underlineAdvance = deviceUnderlineWidth ?? advance + (run.breakSpace ?? 0)
               + ((run.underline === 2 || (run.underline === 1 || run.underline === true) && !run.outline) && !run.text.includes("\u00a0") ? Math.min(0, docxPortionTracking(run.text.at(-1) ?? "", "", docxCharacterSpacing(run.characterSpacing, size))) : 0);
             // Paint decorations in the text device's local coordinates, preserving layout widths.
             const localUnderline = !!run.underline && !!textOriginOffset;
@@ -2948,7 +2956,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (typeof run.underline === "number" && run.underline >= 4 || (run.underline === true || run.underline === 1) && run.outline) {
               await pdf.append(`${rgb} RG\n`);
               for (const [left, right] of patternUnderlineRanges(run.text, value => docxRunWidth(value, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning, 0, !!stories?.bodyFontMetrics) * scale, docxCharacterSpacing(run.characterSpacing, size))) {
-                const end = right + (Math.abs(right - advance) < 0.001 ? run.breakSpace ?? 0 : 0);
+                const end = deviceUnderlineWidth ?? right + (Math.abs(right - advance) < 0.001 ? run.breakSpace ?? 0 : 0);
                 await pdf.patternUnderline(run.underline === true ? 1 : run.underline!, underlineX + left, underlineX + end, underlineBaseline, size, !!run.bold, !!run.italic, run.fontFamily);
               }
             } else if (run.underline) {

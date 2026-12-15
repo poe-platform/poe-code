@@ -6,6 +6,7 @@ import { PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import widthReference from "./fixtures/docx-story-underline-width/metrics.json" with {type: "json"};
 import originReference from "./fixtures/docx-story-underline-origin/metrics.json" with {type: "json"};
 import wordReference from "./fixtures/docx-story-word-underline/metrics.json" with {type: "json"};
 import reference from "./fixtures/docx-story-double-underline/metrics.json" with {type: "json"};
@@ -195,14 +196,15 @@ it(`keeps ${decoration} story underlines bounded and output atomic on ${failure}
   } finally { await fs.destroy(); }
 });
 
+for (const [fixtureDirectory, measurements] of [["docx-story-underline-origin", originReference], ["docx-story-underline-width", widthReference]] as const)
 for (const route of ["sync", "async", "file", "command"] as const)
-for (const control of originReference.filter(row => row.underline === "none"
-  && (route === "sync" || route === "file" || row.font === "Arial" && row.margin === 72)))
-it(`aligns ${control.story} underline origins for ${control.font}, margin ${control.margin} (${route})`, async () => {
-  const input = (id: string) => new Uint8Array(readFileSync(new URL(`./fixtures/docx-story-underline-origin/${id}.docx`, import.meta.url)));
+for (const control of measurements.filter(row => row.underline === "none"
+  && (route === "sync" || route === "file" || row.font === "Arial" && ("margin" in row ? row.margin === 72 : row.text === "iiii"))))
+it(`aligns ${control.story} underline geometry for ${control.id} (${route})`, async () => {
+  const input = (id: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${fixtureDirectory}/${id}.docx`, import.meta.url)));
   const plain = (await convert(input(control.id), route)).getPage(0).evaluateDisplayList();
   assert.equal(plain.paths.length, 0);
-  for (const row of originReference.filter(row => row.story === control.story && row.font === control.font && row.margin === control.margin && row.underline !== "none")) {
+  for (const row of measurements.filter(row => row.story === control.story && row.font === control.font && ("margin" in row && "margin" in control ? row.margin === control.margin : "text" in row && "text" in control && row.text === control.text) && row.underline !== "none")) {
     const pdf = await convert(input(row.id), route), page = pdf.getPage(0), display = page.evaluateDisplayList();
     assert.equal(pdf.pageCount, 1);
     assert.equal(page.width, 612); assert.equal(page.height, 792);

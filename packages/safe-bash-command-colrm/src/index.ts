@@ -45,7 +45,14 @@ export function createColrmCommand(options: ColrmCommandsOptions = {}): CommandD
           await session.output(Uint8Array.of(10));
           continue;
         }
-        if (finished) { await session.output(encoder.encode(character)); continue; }
+        if (finished) {
+          if (column > end) {
+            await session.output(encoder.encode(" ".repeat(Number(column - end))));
+            column = end;
+          }
+          await session.output(encoder.encode(character));
+          continue;
+        }
         const width = character === "\t" ? 8n - column % 8n
           : character === "\b" ? (column > 0n ? -1n : 0n) : BigInt(Math.max(0, portableWidth(character.codePointAt(0)!)));
         const previous = column;
@@ -55,10 +62,7 @@ export function createColrmCommand(options: ColrmCommandsOptions = {}): CommandD
           cutting = true;
           if (width > 1n && previous < start - 1n) await session.output(encoder.encode(" ".repeat(Number(start - 1n - previous))));
         }
-        if (end !== 0n && column >= end) {
-          if (column > end) await session.output(encoder.encode(" ".repeat(Number(column - end))));
-          finished = true;
-        }
+        if (end !== 0n && column >= end) finished = true;
       }
     };
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });

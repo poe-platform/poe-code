@@ -64,6 +64,38 @@ for (const [args, input, expected] of [
   assert.deepEqual(await run([...args], input), { exitCode: 0, stdout: Buffer.from(expected), stderr: "" });
 });
 
+// util-linux 2.41 colrm.c emits right padding only before another
+// non-newline character. Left padding is still retained at line end.
+for (const [args, input, expected] of [
+  [["2", "4"], "a\t\n", "a\n"],
+  [["2", "4"], "a\t", "a"],
+  [["1", "1"], "界\n", "\n"],
+  [["1", "1"], "界", ""],
+  [["2", "4"], "a\t\nabcde\n", "a\nae\n"],
+  [["1", "1"], "界ab\n", " ab\n"],
+  [["2", "4"], "a\tXY\n", "a    XY\n"],
+  [["2", "4"], "界\n", " \n"],
+] as const) test(`colrm defers right padding: ${args.join(" ")} ${JSON.stringify(input)}`, async () => {
+  assert.deepEqual(await run([...args], input),
+    { exitCode: 0, stdout: Buffer.from(expected), stderr: "" });
+});
+
+test("colrm retains pending padding across input chunks", async () => {
+  const input: ByteSource = { async *[Symbol.asyncIterator]() {
+    for (const text of ["a\t", "", "XY\na\t", "\na\t"]) yield Buffer.from(text);
+  } };
+  assert.deepEqual(await run(["2", "4"], input),
+    { exitCode: 0, stdout: Buffer.from("a    XY\na\na"), stderr: "" });
+});
+
+test("colrm charges only emitted padding against its output limit", async () => {
+  assert.deepEqual(await run(["2", "4"], "a\t\n", { limits: { maxOutputBytes: 2 } }),
+    { exitCode: 0, stdout: Buffer.from("a\n"), stderr: "" });
+  const result = await run(["2", "4"], "a\tX", { limits: { maxOutputBytes: 2 } });
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /limit exceeded/u);
+});
+
 test("colrm without operands preserves arbitrary bytes", async () => {
   const bytes = Uint8Array.of(255, 0, 128, 10);
   assert.deepEqual((await run([], bytes)).stdout, Buffer.from(bytes));

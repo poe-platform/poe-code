@@ -549,6 +549,10 @@ export interface OpenFuseFileOptions extends Omit<WriteFileOptions, "flag"> {
   readonly writeOperation?: "write" | "append";
   readonly synchronization?: "data" | "all";
   readonly flag: "r" | NonNullable<WriteFileOptions["flag"]>;
+  /** Borrow a target resolved on this filesystem for a read-only open. The caller
+   * keeps its lookup references alive until acquisition settles, then forgets it.
+   * path supplies diagnostics; root and noFollow must be applied when resolving. */
+  readonly resolved?: ResolvedFusePath;
   readonly access?: "read" | "write" | "readwrite";
   readonly root?: FuseInode;
   readonly noFollow?: boolean;
@@ -563,12 +567,13 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath, options: 
 export async function openFuseFile(fs: FuseFileSystem, path: FusePath, options: OpenFuseFileOptions): Promise<OpenedFuseFile>;
 export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
   options: OpenFuseFileOptions, write?: ChildWrite): Promise<OpenedFuseFile | undefined> {
-  const { signal, pathLimits, mode, flag, writeOperation, synchronization, access = flag === "r" ? "read" : "write", noFollow, ownCleanup, cleanupFailures } = options;
+  const { signal, pathLimits, mode, flag, writeOperation, synchronization, access = flag === "r" ? "read" : "write", noFollow, ownCleanup, cleanupFailures, resolved: borrowed } = options;
   const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
   signal?.throwIfAborted();
   if (mode !== undefined && (!Number.isSafeInteger(mode) || mode < 0 || mode > 0o7777)) throw new FsError("EINVAL");
   if (!["r", "w", "wx", "a", "ax"].includes(flag) || !["read", "write", "readwrite"].includes(access)
     || flag === "w" && access === "read") throw new FsError("EINVAL");
+  if (borrowed && (flag !== "r" || access !== "read" || root !== undefined || noFollow !== undefined || write !== undefined)) throw new FsError("EINVAL");
   if (flag !== "r" && !fs.create || flag === "w" && !fs.setattr) throw new FsError("ENOTSUP");
   if (writeOperation !== undefined) {
     if (writeOperation !== "write" && writeOperation !== "append") throw new FsError("EINVAL");
@@ -597,7 +602,7 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
     const results = await Promise.allSettled([
       ...(fh === undefined ? [] : [Promise.resolve().then(() => fs.release(openedIno!, fh!, discard ? { discard: true } : undefined))]),
       ...(unclaimedIno === undefined ? [] : [Promise.resolve().then(() => fs.forget(unclaimedIno!, 1))]),
-      ...(resolved === undefined ? [] : [Promise.resolve().then(() => resolved!.forget())]),
+      ...(resolved === undefined || borrowed !== undefined ? [] : [Promise.resolve().then(() => resolved!.forget())]),
     ]);
     const failures = results.filter(result => result.status === "rejected").map(result => result.reason);
     if (failures.length === 1) throw failures[0];
@@ -620,7 +625,7 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
       unclaimedIno = undefined;
       return created;
     };
-    resolved = write ? await walkFusePath(fs, bytes, resolution, create, write) : await walkFusePath(fs, bytes, resolution, create);
+    resolved = borrowed ?? (write ? await walkFusePath(fs, bytes, resolution, create, write) : await walkFusePath(fs, bytes, resolution, create));
     if (!resolved) return;
     if (created) return { ...created, canonicalPath: resolved.canonicalPath, ancestors: resolved.ancestors, release };
     if (exclusive) throw new FsError("EEXIST");

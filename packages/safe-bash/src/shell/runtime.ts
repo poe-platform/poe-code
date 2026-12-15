@@ -5784,8 +5784,10 @@ export class Runtime {
         const options = { signal: this.commandSignal };
         if (redirect.operator === "<" || redirect.operator === "<>") {
           const readwrite = redirect.operator === "<>";
-          if (!readwrite) await interruptible(accessFusePath(this.fs, path, 4, options), this.signal);
-          const stat = readwrite ? undefined : await interruptible(statFusePath(this.fs, path, options), this.signal);
+          const resolved = readwrite ? undefined : await resolveFusePath(resourceFs, path, options);
+          try {
+          if (resolved) await interruptible(resourceFs.access(resolved.ino, ACCESS_MODES.R_OK, options), this.signal);
+          const stat = resolved?.attr;
           if (stat?.type === "directory" && !fileShortcut) throw new PublicDiagnostic(`${target}: Is a directory`);
           const inputOwner: { input?: ShellInput } = {};
           let closing: Promise<void> | undefined;
@@ -5804,7 +5806,7 @@ export class Runtime {
           inputs.add({ close: () => lifetime.release() });
           io[invocationScope].register(() => lifetime.release());
           const prepared = stat?.type === "directory" ? prepareBytesInput("", this.budget)
-            : await prepareFileInput({ fs: resourceFs, signal: this.commandSignal, readwrite, cleanupFailurePrioritySignal: this.budget.signal, registerCleanup: close => {
+            : await prepareFileInput({ fs: resourceFs, signal: this.commandSignal, readwrite, ...(resolved ? { resolved } : {}), cleanupFailurePrioritySignal: this.budget.signal, registerCleanup: close => {
               cleanups.push(close);
             } }, path, this.budget);
           if (!cleanups.includes(prepared.close)) cleanups.push(prepared.close);
@@ -5825,6 +5827,11 @@ export class Runtime {
             }
           } }, this.commandSignal) : undefined;
           await replaceDescriptor(number, { input, stdinIsDefault: false, lifetime, ...(file ? { file } : {}), ...(output ? { output } : {}) });
+          } catch (error) {
+            await resolved?.forget().catch(() => {});
+            throw error;
+          }
+          await resolved?.forget();
         } else {
           const append = redirect.operator === ">>" || redirect.operator === "&>>";
           let flag: "a" | "wx" | "w" = append ? "a" : state.noclobber && redirect.operator !== ">|" ? "wx" : "w";

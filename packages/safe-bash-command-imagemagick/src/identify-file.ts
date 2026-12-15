@@ -9,7 +9,7 @@ import { identifyStoredHull } from "./identify-hull.js";
 import { identifyStoredMoments } from "./identify-moments.js";
 import { decodeFileImage, jpegPalette, pngInputMetadata } from "./image-raster.js";
 import { withImageInputs, type ImageFileInput, type ImageInputReader } from "./image-input.js";
-import { createTiffMetadataReader, readImageMetadataFromSource, tryPdfMetadata, readImageMetadata, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type RetainedImageMetadata, type SharpInputOptions, type ImageByteSource, type StoredRgbaImage, type ImageByteStorage } from "@poe-code/image-ast/portable";
+import { createNetpbmMetadataReader, createTiffMetadataReader, readImageMetadataFromSource, tryPdfMetadata, readImageMetadata, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type RetainedImageMetadata, type SharpInputOptions, type ImageByteSource, type StoredRgbaImage, type ImageByteStorage } from "@poe-code/image-ast/portable";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { FsError } from "@poe-code/safe-fs/contracts";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -60,7 +60,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
     return withImageInputs(input, stdinBytes, signal, async (load) => {
         // Keep the loader callback alive so revision verification and handle cleanup
         // still bracket every inspection of the same input, including derived frames.
-        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; tiff?: Awaited<ReturnType<typeof createTiffMetadataReader>>; webp?: RetainedImageMetadata; validated: boolean } | undefined;
+        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; tiff?: Awaited<ReturnType<typeof createTiffMetadataReader>>; netpbm?: Awaited<ReturnType<typeof createNetpbmMetadataReader>>; webp?: RetainedImageMetadata; validated: boolean } | undefined;
         const retire = async () => {
             if (!owned) return;
             const previous = owned;
@@ -129,7 +129,9 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     storedDelay = delay;
                                     metadata = result;
                                 } else try {
-                                    let { storedDelay: delay, ...result } = !rawInput && retained.tiff
+                                    let { storedDelay: delay, ...result } = !rawInput && !options.raw && !options.text && !options.create && retained.netpbm
+                                        ? await retained.netpbm.read(options)
+                                        : !rawInput && retained.tiff
                                         ? await retained.tiff(options)
                                         : !rawInput && retained.gif && (page !== undefined || retained.validated)
                                         ? await retained.gif(page ?? 0, options)
@@ -152,8 +154,10 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     if (!rawInput && result.format === "webp") retained.webp ??= result;
                                     if (result.format === "tiff") retained.tiff ??= await createTiffMetadataReader(checked, retained.storage, signal);
                                     metadata = identifyDisplayMetadata(result, heifCoder, heifCoder ? await checked.read(0, Math.min(16, size), io) : undefined);
-                                    if (page && ["pbm", "pgm", "ppm", "pam"].includes(metadata.format))
-                                        metadata = { ...metadata, format: (await readImageMetadataFromSource(checked, signal, { page: 0 }, storage)).format };
+                                    if (!rawInput && !options.raw && !options.text && !options.create && ["pbm", "pgm", "ppm", "pam"].includes(metadata.format)) {
+                                        retained.netpbm ??= await createNetpbmMetadataReader(checked, retained.storage, signal);
+                                        if (page) metadata = { ...metadata, format: retained.netpbm.format };
+                                    }
                                 }
                                 catch (error) {
                                     if (!(error instanceof UnsupportedStoredResource) || error instanceof UnsupportedImageFormat)

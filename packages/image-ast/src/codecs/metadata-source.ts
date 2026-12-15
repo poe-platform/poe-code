@@ -83,7 +83,7 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  else if(isMngBytes(prefix))metadata=(await readMngLayoutFromSource(source,signal)).metadata;
  else if(isPngBytes(prefix))metadata=await readPngMetadataFromSource(source,signal);
  else if(isJpegBytes(prefix))metadata=await readJpegMetadataFromSource(source,signal);
- else if(isWebpBytes(prefix))metadata=await readWebpMetadataFromSource(source,signal);
+ else if(isWebpBytes(prefix))metadata=await readWebpMetadataFromSource(source,signal,storage);
  else if(isGifBytes(prefix)){if(!storage)throw new UnsupportedStoredResource();metadata=await readGifMetadataFromSource(source,storage,signal,options);}
  else if(isTiffBytes(prefix))metadata=await readTiffMetadataFromSource(source,signal,options);
  else if(isBmpBytes(prefix)) {

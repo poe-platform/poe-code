@@ -213,6 +213,8 @@ export interface ImageDelayReader {
  at(index:number,options?:{readonly signal?:AbortSignal}):Promise<number|undefined>;
 }
 export interface RetainedImageMetadata extends ImageMetadata {
+ /** Validated ANMF boundaries in caller-owned, accounted storage. */
+ readonly storedWebpFramePosition?: { readonly length: number; at(index: number): Promise<number> };
  readonly storedDelay?:ImageDelayReader;
 }
 

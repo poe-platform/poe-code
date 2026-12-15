@@ -2,7 +2,7 @@ import { decodeWebpImage } from "./webp.js";
 import { webpFrameSteps } from "./webp-frame.js";
 import {webpMetadataSteps} from "./webp-metadata.js";
 import { createByteCodec, defaultRuntime } from "@poe-code/compression";
-import type { ImageMetadata, SharpInputOptions } from "../ast.js";
+import type { RetainedImageMetadata, SharpInputOptions } from "../ast.js";
 import { checkLimitInputPixels } from "../limits.js";
 import type { ImageByteSource, ImageByteStorage, StoredRgbaImage } from "./png-storage.js";
 import { SourceBytes } from "./storage-source.js";
@@ -129,15 +129,33 @@ class Words {
 
 /** Retained RIFF tags and VP8L data use only caller-owned storage and bounded pages. */
 /** Scan RIFF headers and offset EXIF fields through one owned input page. */
-export async function readWebpMetadataFromSource(source:ImageByteSource,signal:AbortSignal) {
+export async function readWebpMetadataFromSource(
+  source: ImageByteSource, signal: AbortSignal, storage?: ImageByteStorage
+): Promise<RetainedImageMetadata> {
   signal.throwIfAborted();
-  const reader=new SourceBytes(source,signal,"WebP"),steps=webpMetadataSteps(source.size);let next=steps.next();
-  while(!next.done) {
-    const {position,length}=next.value,bytes=new Uint8Array(length);
-    for(let i=0;i<length;i++)bytes[i]=await reader.at(position+i)??0;
-    next=steps.next(bytes);
+  const reader = new SourceBytes(source, signal, "WebP"), steps = webpMetadataSteps(source.size);
+  const positions = storage ? new BackingArena(storage) : undefined;
+  let count = 0, next = steps.next();
+  while (!next.done) {
+    const { position, length, framePosition } = next.value, bytes = new Uint8Array(length);
+    for (let i = 0; i < length; i++) bytes[i] = await reader.at(position + i) ?? 0;
+    if (positions && framePosition !== undefined) {
+      const record = new Uint8Array(8);
+      new DataView(record.buffer).setFloat64(0, framePosition, true);
+      await positions.write(positions.allocate(8), record, { signal });
+      count++;
+    }
+    next = steps.next(bytes);
   }
-  signal.throwIfAborted();return next.value;
+  signal.throwIfAborted();
+  return { ...next.value, ...(positions && count ? { storedWebpFramePosition: {
+    length: count,
+    async at(index: number) {
+      if (!Number.isInteger(index) || index < 0 || index >= count) throw new RangeError("WebP frame is out of range");
+      const bytes = await positions.read(index * 8, 8, { signal });
+      return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getFloat64(0, true);
+    }
+  } } : {}) };
 }
 
 export async function decodeWebpToStorage(
@@ -146,7 +164,7 @@ export async function decodeWebpToStorage(
   signal: AbortSignal,
   options?: SharpInputOptions,
   // Admitted metadata for this source; the caller owns its revision-checked lifetime.
-  retainedMetadata?: ImageMetadata
+  retainedMetadata?: RetainedImageMetadata
 ): Promise<StoredRgbaImage> {
   signal.throwIfAborted();
   const reader = new SourceBytes(source, signal, "WebP");
@@ -163,7 +181,9 @@ export async function decodeWebpToStorage(
   const {width,height,hasAlpha,density,orientation} = meta;
   if (meta.pages) {
     checkLimitInputPixels(width, height, options);
-    const steps = webpFrameSteps(source.size, options?.page ?? 0);
+    const page = options?.page ?? 0;
+    const position = await meta.storedWebpFramePosition?.at(page);
+    const steps = webpFrameSteps(source.size, page, position);
     let next = steps.next();
     while (!next.done) {
       signal.throwIfAborted();

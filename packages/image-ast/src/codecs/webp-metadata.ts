@@ -15,7 +15,7 @@ export function isWebpBytes(bytes: Uint8Array): boolean {
   );
 }
 
-export function* webpMetadataSteps(size:number):Generator<MetadataRead,ImageMetadata,Uint8Array> {
+export function* webpMetadataSteps(size:number):Generator<MetadataRead & {framePosition?: number},ImageMetadata,Uint8Array> {
   const prefix=size>=12?yield {position:0,length:12}:new Uint8Array();
   if (!isWebpBytes(prefix)) {
     throw new Error("Invalid WebP header");
@@ -67,7 +67,7 @@ export function* webpMetadataSteps(size:number):Generator<MetadataRead,ImageMeta
       loop = animation[4]! | (animation[5]! << 8);
     } else if (fourcc === "ANMF") {
       if (chunkSize < 24) throw new Error("Invalid WebP frame");
-      const frame = yield { position: dataStart, length: 16 };
+      const frame = yield { position: dataStart, length: 16, framePosition: pos };
       delay.push(frame[12]! | (frame[13]! << 8) | (frame[14]! << 16));
     } else if (fourcc === "ICCP" || fourcc === "XMP ") {
       const profile = new Uint8Array(chunkSize);

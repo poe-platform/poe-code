@@ -101,20 +101,27 @@ pub(super) fn collect_operand(
     let size = if stream.stat().metadata.mode & 0o170000 == 0o100000 {
         Some(stream.stat().metadata.size)
     } else { None };
+    // Drop the Vec before its admission on every error path.
+    let mut capacity_charge = memory.reserve_temporary(0)?;
     let mut output = Vec::new();
     loop {
         let request = size.map_or(4096, |size| size.saturating_sub(output.len() as u64).min(4096) as usize);
-        memory.reserve(request)?;
+        let _chunk_charge = memory.reserve_temporary(request)?;
         let Some(chunk) = stream.next() else { break; };
         let chunk = chunk.map_err(|error| crate::commands::operand_read_error(budget, error))?;
         let needed = output.len().checked_add(chunk.len()).ok_or(WORKING_MEMORY_LIMIT)?;
         if needed > output.capacity() {
             let capacity = needed.max(output.capacity().saturating_mul(2));
-            memory.reserve(capacity)?;
+            // Reallocation may keep both buffers alive until it completes.
+            let next_capacity_charge = memory.reserve_temporary(capacity)?;
             output.try_reserve_exact(capacity - output.len()).map_err(|_| WORKING_MEMORY_LIMIT)?;
+            capacity_charge = next_capacity_charge;
         }
         output.extend_from_slice(&chunk);
     }
+    // Transfer the final capacity to the existing operation owner. Callers may
+    // move the returned Vec into other PDF structures sharing this scope.
+    std::mem::forget(capacity_charge);
     Ok(output)
 }
 

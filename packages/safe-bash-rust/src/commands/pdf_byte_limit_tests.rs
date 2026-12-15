@@ -30,6 +30,98 @@ fn input_cap_failure_releases_pdf_collection_reservations() {
 }
 
 #[test]
+fn operand_collection_retires_chunks_and_replaced_capacity() {
+    let (shell, _) = crate::Shell::with_memory_fs();
+    let fs = shell.fs().as_ref();
+    for size in [0, 1, 4096, 4097, 8192, 8193, 12288, 16385] {
+        let input = vec![b'x'; size];
+        run_fuse_future(write_fuse_file(fs, b"/in", &input, &Default::default())).unwrap();
+        let budget = crate::ExecutionBudget::new(crate::ShellLimits {
+            max_memory_bytes: 65536,
+            ..Default::default()
+        }, None);
+        let held = budget.alloc_guard.scope();
+        held.reserve(32).unwrap();
+        let memory = budget.alloc_guard.scope();
+        let output = super::collect_operand(fs, &budget, &memory, "/in").unwrap();
+        assert_eq!(output, input);
+        assert_eq!(budget.alloc_guard.current_bytes(), 32 + output.capacity(), "size={size}");
+        drop(output);
+        drop(memory);
+        assert_eq!(budget.alloc_guard.current_bytes(), 32);
+    }
+}
+
+#[test]
+fn operand_collection_admits_old_new_and_chunk_overlap() {
+    let (shell, _) = crate::Shell::with_memory_fs();
+    let fs = shell.fs().as_ref();
+    let input = vec![b'x'; 12288];
+    run_fuse_future(write_fuse_file(fs, b"/in", &input, &Default::default())).unwrap();
+    // Third chunk grows 8 KiB to 16 KiB, with a 4 KiB read still alive.
+    for limit in [28671, 28672] {
+        let budget = crate::ExecutionBudget::new(crate::ShellLimits {
+            max_memory_bytes: limit + 32,
+            ..Default::default()
+        }, None);
+        let held = budget.alloc_guard.scope();
+        held.reserve(32).unwrap();
+        let memory = budget.alloc_guard.scope();
+        let result = super::collect_operand(fs, &budget, &memory, "/in");
+        if limit == 28672 {
+            assert_eq!(result.unwrap(), input);
+            assert_eq!(budget.alloc_guard.current_bytes(), 32 + 16384);
+        } else {
+            assert!(result.is_err());
+            assert!(memory.failed());
+            assert_eq!(budget.alloc_guard.current_bytes(), 32);
+        }
+        drop(memory);
+        assert_eq!(budget.alloc_guard.current_bytes(), 32);
+    }
+}
+
+#[test]
+fn operand_collection_commands_inspect_multichunk_inputs_with_bounded_memory() {
+    for size in [12288, 32768, 65537] {
+        let input = super::pdf_copy::write_objects("1.7", &[
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>".to_vec(),
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Contents 4 0 R >>".to_vec(),
+            [format!("<< /Length {size} >>\nstream\n").into_bytes(), vec![b' '; size], b"\nendstream".to_vec()].concat(),
+        ], size + 4096).unwrap();
+        let (shell, _) = crate::Shell::with_memory_fs();
+        let fs = shell.fs().as_ref();
+        run_fuse_future(write_fuse_file(fs, b"/in.pdf", &input, &Default::default())).unwrap();
+        for (command, option, expected) in [
+            ("qpdf", "--show-npages", "1\n"),
+            ("pdftk", "dump_data", "NumberOfPages: 1\n"),
+        ] {
+            for memory_limit in [16384, size * 8 + 65536] {
+                let budget = crate::ExecutionBudget::new(crate::ShellLimits {
+                    max_input_bytes: input.len(),
+                    max_memory_bytes: memory_limit,
+                    ..Default::default()
+                }, None);
+                let result = super::super::cmd_media_doc(command, &["in.pdf".into(), option.into()], "", "/", fs, &budget);
+                if memory_limit == 16384 {
+                    assert_ne!(result.exit_code, 0);
+                    assert!(result.stderr.contains("working-memory"), "{}", result.stderr);
+                    assert!(result.stdout.is_empty());
+                } else {
+                    assert_eq!(result.exit_code, 0, "{command}/{size}: {}", result.stderr);
+                    assert!(result.stderr.is_empty(), "{}", result.stderr);
+                    if command == "qpdf" { assert_eq!(result.stdout, expected); }
+                    else { assert!(result.stdout.contains(expected), "{}", result.stdout); }
+                }
+                assert_eq!(budget.alloc_guard.current_bytes(), 0);
+                assert_eq!(run_fuse_future(read_fuse_file(fs, b"/in.pdf", &Default::default())).unwrap(), input);
+            }
+        }
+    }
+}
+
+#[test]
 fn parser_owners_share_host_memory_and_release_on_failure() {
     let bytes = super::empty_pdf(4096).unwrap();
     let guard = crate::budget::AllocationGuard::new(65536);

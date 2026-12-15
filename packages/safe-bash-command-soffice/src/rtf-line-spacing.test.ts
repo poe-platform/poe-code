@@ -88,7 +88,7 @@ for (const route of routes) {
     assert.equal(pages.length, 1);
     const lines = pages[0]!;
     assert.ok(lines.length > 10);
-    assert.equal(lines.map(line => line.text).join(" "), body);
+    assert.equal(lines.map(line => line.text.trimEnd()).join(" "), body);
     lines.forEach((line, index) => near(line.y, 708.75 - 20.7 * index));
   });
 

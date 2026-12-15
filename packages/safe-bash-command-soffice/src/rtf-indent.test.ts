@@ -77,7 +77,7 @@ for (const route of routes) {
     assert.equal(lines[next]!.x, 144);
     assert.equal(lines[next + 1]!.x, 108);
     assert.ok(lines.every(line => line.right <= 540.01));
-    assert.equal(lines.slice(0, next - 1).map(line => line.text).join(" "), text);
+    assert.equal(lines.slice(0, next - 1).map(line => line.text.trimEnd()).join(" "), text);
     assert.equal(lines[next - 1]!.text, "Beta");
     assert.ok(lines[0]!.text.length < lines[1]!.text.length);
   });

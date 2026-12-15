@@ -7,6 +7,7 @@ export interface SearchRule {
   fix?: string;
   message?: string;
   severity?: string;
+  note?: string;
 }
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -48,11 +49,13 @@ export function parseRules(source: string): SearchRule[] {
         language: languageFor(row.language.toLowerCase()),
         rule: pattern(row.rule)
       };
-      for (const key of ["fix", "message", "severity"] as const)
-        if (row[key] !== undefined) {
+      for (const key of ["fix", "message", "severity", "note"] as const)
+        if (row[key] !== undefined && !(key === "note" && row[key] === null)) {
           if (typeof row[key] !== "string") throw new Error(`invalid ${key}`);
           result[key] = row[key];
         }
+      if (result.severity !== undefined && !["off", "hint", "info", "warning", "error"].includes(result.severity))
+        throw new Error(`invalid severity: ${result.severity}`);
       return result;
     });
   });

@@ -55,7 +55,7 @@ function settings(options: AstGrepCommandsOptions): AstGrepLimits {
   }
   return limits;
 }
-function replacement(template: string, match: Match): string {
+function replacement(template: string, match: Match, strict = true): string {
   let result = "";
   for (let i = 0; i < template.length; ) {
     if (template[i] !== "$") {
@@ -63,7 +63,7 @@ function replacement(template: string, match: Match): string {
       continue;
     }
     const start = i;
-    const prefix = template.startsWith("$$$", i) ? 3 : 1;
+    const prefix = template.startsWith("$$$", i) ? 3 : template.startsWith("$$", i) ? 2 : 1;
     let end = i + prefix;
     const first = template[end] ?? "";
     if (!first || !(first === "_" || (first >= "A" && first <= "Z"))) {
@@ -77,8 +77,8 @@ function replacement(template: string, match: Match): string {
     }
     const name = template.slice(i + prefix, end),
       capture = match.captures[name];
-    if (!capture) throw new Error(`Unknown rewrite capture: ${template.slice(start, end)}`);
-    result += capture.text;
+    if (!capture && strict) throw new Error(`Unknown rewrite capture: ${template.slice(start, end)}`);
+    result += capture?.text ?? "";
     i = end;
   }
   return result;
@@ -119,16 +119,16 @@ function record(match: Match, file: string, lines: readonly string[], rule: Sear
     lines: lines.slice(node.start.line, node.end.line + 1).join("\n"),
     language: node.language,
     metaVariables: { single, multi, transformed: {} },
-    ...(rule.id
-      ? { ruleId: rule.id, message: rule.message ?? "", severity: rule.severity ?? "warning" }
+    ...(rule.id !== undefined
+      ? { ruleId: rule.id, message: replacement(rule.message ?? "", match, false),
+          severity: rule.severity ?? "hint", note: rule.note ?? null }
       : {}),
     ...(rule.fix !== undefined ? { replacement: replacement(rule.fix, match) } : {})
   };
   return result;
 }
-function textOutput(source: string, file: string, matches: Match[], options: Options): string {
-  const lines = source.split("\n");
-  if (lines.at(-1) === "") lines.pop();
+function textOutput(lines: readonly string[], file: string, matches: Match[], options: Options): string {
+  const lineCount = lines.length - (lines.at(-1) === "" ? 1 : 0);
   const matched = new Set<number>(),
     shown = new Set<number>();
   for (const { node } of matches) {
@@ -137,7 +137,7 @@ function textOutput(source: string, file: string, matches: Match[], options: Opt
     for (let n = node.start.line; n <= end; n++) matched.add(n);
     for (
       let n = Math.max(0, node.start.line - options.before);
-      n <= Math.min(lines.length - 1, end + options.after);
+      n <= Math.min(lineCount - 1, end + options.after);
       n++
     )
       shown.add(n);
@@ -180,7 +180,8 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
           outputBytes = 0,
           files = 0,
           entries = 0,
-          count = 0;
+          count = 0,
+          errors = 0;
         const output = async (text: string) => {
           const bytes = encoder.encode(text);
           outputBytes += bytes.length;
@@ -267,7 +268,8 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
               continue;
             }
           }
-          const relevant = rules.filter((r) => !path || !r.language || r.language === language);
+          const relevant = rules.filter((r) => !path ||
+            (r.severity !== "off" && (!r.language || r.language === language)));
           if (!relevant.length) continue;
           if (++files > limits.maxFiles) throw new Error("file limit exceeded");
           const source = await read(path),
@@ -283,6 +285,7 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
             for (const match of matches) {
               if (++count > limits.maxMatches) throw new Error("match limit exceeded");
               const row = record(match, file, lines, rule);
+              if (rule.severity === "error" && !(opts.update && path && rule.fix !== undefined)) errors++;
               if (opts.json)
                 await output(
                   (opts.json === "stream"
@@ -295,6 +298,11 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
                     JSON.stringify(row, null, opts.json === "pretty" ? 2 : undefined) +
                     (opts.json === "stream" ? "\n" : "")
                 );
+              else if (opts.scan) {
+                await output(`${row.severity}[${rule.id}]: ${row.message}\n`);
+                await output(textOutput(lines, file, [match], opts));
+                if (row.note) await output(`Note:\n${row.note}\n`);
+              }
               if (row.replacement !== undefined && match.node.range[0] >= end) {
                 edits.push({ range: match.node.range, replacement: row.replacement });
                 end = match.node.range[1];
@@ -303,7 +311,7 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
             }
           }
           if (!opts.json && allMatches.length) {
-            await output(textOutput(source, file, allMatches, opts));
+            if (!opts.scan) await output(textOutput(lines, file, allMatches, opts));
             if (edits.length)
               await output(applyEdits(source, edits) + (source.endsWith("\n") ? "" : "\n"));
           }
@@ -318,7 +326,7 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
         }
         if (opts.json && opts.json !== "stream")
           await output(opts.json === "pretty" ? "\n]\n" : "]\n");
-        return { exitCode: count ? 0 : 1 };
+        return { exitCode: opts.scan ? (errors ? 1 : 0) : (count ? 0 : 1) };
       } catch (error) {
         context.signal.throwIfAborted();
         await writeText(

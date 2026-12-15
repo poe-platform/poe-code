@@ -34,7 +34,7 @@ it("wraps 24pt paragraphs at measured widths and uses their line height", async 
   const lines = new Map<number, (typeof glyphs)[number][]>();
   for (const glyph of glyphs) { if (!lines.has(glyph.baselineY)) lines.set(glyph.baselineY, []); lines.get(glyph.baselineY)!.push(glyph); }
   const rows = [...lines.values()];
-  assert.equal(rows[0]!.map(g => g.unicode).join(""), Array<string>(9).fill("WW").join(" "));
+  assert.equal(rows[0]!.map(g => g.unicode).join(""), Array<string>(9).fill("WW").join(" ") + " ");
   assert.ok(glyphs.every(g => g.bbox[2] <= 558.002));
   const baselines = [...lines.keys()];
   assert.ok(Math.abs(baselines[0]! - baselines[1]! - 27.6) < 0.002);
@@ -58,8 +58,8 @@ it("wraps mixed sizes without overlapping the next line", async () => {
   const pdf = await convert(document(`<text:p text:style-name="Large">${Array<string>(9).fill("WW").join(" ")}<text:span text:style-name="Small"> tail</text:span> WW</text:p><text:p>Next</text:p>`));
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   const first = glyphs.filter(g => g.baselineY === glyphs[0]!.baselineY);
-  assert.equal(first.map(g => g.unicode).join(""), Array<string>(9).fill("WW").join(" ") + " tail");
-  assert.ok(first.slice(-4).every(g => g.fontSize === 8));
+  assert.equal(first.map(g => g.unicode).join(""), Array<string>(9).fill("WW").join(" ") + " tail ");
+  assert.ok(first.slice(-5, -1).every(g => g.fontSize === 8));
   const wrapped = glyphs[first.length]!;
   assert.equal(wrapped.fontSize, 24);
   assert.ok(Math.abs(glyphs[0]!.baselineY - wrapped.baselineY - 27.6) < 0.002);

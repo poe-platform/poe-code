@@ -31,7 +31,7 @@ it("uses the actual bold face's advances and wrapping metrics", async () => {
   const first = glyphs.filter(g => g.baselineY === glyphs[0]!.baselineY);
   const width = measureStandard14TextWidth("mm ", "Helvetica-Bold", 11);
   assert.ok(Math.abs(first[3]!.matrix[4] - first[0]!.matrix[4] - width) < 0.002);
-  assert.equal(first.map(g => g.unicode).join(""), Array<string>(Math.floor((504 + measureStandard14TextWidth(" ", "Helvetica-Bold", 11)) / width)).fill("mm").join(" "));
+  assert.equal(first.map(g => g.unicode).join(""), Array<string>(Math.floor((504 + measureStandard14TextWidth(" ", "Helvetica-Bold", 11)) / width)).fill("mm").join(" ") + " ");
   assert.ok(glyphs.every(g => g.fontName === "Helvetica-Bold"));
 });
 it("inherits default paragraph weight and explicitly resets it in spans", async () => {

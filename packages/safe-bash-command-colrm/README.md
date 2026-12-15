@@ -32,6 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Columns start at one and include both endpoints. An omitted or zero end removes the remainder; no operands or a zero start passes bytes through unchanged. Tabs use eight-column stops and wide characters occupy two columns. Filtering requires valid UTF-8; pass-through preserves arbitrary bytes. Input, output, argument, chunk, and work quotas default to unlimited; supply finite `limits` for bounded workloads. Output buffers remain bounded.
+Columns start at one and include both endpoints. Decimal operands accept an optional `+` and values through `18446744073709551615`; operands after the first two are ignored. An omitted or zero end removes the remainder; no operands or a zero start passes bytes through unchanged. Tabs use eight-column stops and wide characters occupy two columns. Filtering requires valid UTF-8; pass-through preserves arbitrary bytes. Input, output, argument, chunk, and work quotas default to unlimited; supply finite `limits` for bounded workloads. Output buffers remain bounded.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

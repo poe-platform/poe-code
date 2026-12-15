@@ -55,3 +55,10 @@ it('supports repeated and variadic Python captures and native kind rules', () =>
   expect(findMatches(tree, { kind: 'call' })).toHaveLength(3);
   expect(() => findMatches(tree, 'f(')).toThrow('Invalid python pattern');
 });
+
+it('finds HCL attributes and Markdown headings among neighboring constructs', () => {
+  expect(findMatches(parseCode('other = 2\nvalue = 1\nlast = 3\n', 'hcl'), 'value = $X')
+    .map(m => m.captures.X!.text)).toEqual(['1']);
+  expect(findMatches(parseCode('# Heading\n\nParagraph\n\n# Another\n', 'markdown'), '# Heading')
+    .map(m => m.node.text.trim())).toEqual(['# Heading']);
+});

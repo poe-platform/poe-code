@@ -63,7 +63,7 @@ function prepare(pattern: string, language: Language): { source: string; markers
   return { source, markers };
 }
 const wrappers = new Set(['Script', 'JsonText', 'Stream', 'Document', 'ExpressionStatement', 'BlockMapping', 'StyleSheet',
-  'expression_statement', 'global_statement', 'declarations', 'top_splice']);
+  'expression_statement', 'global_statement', 'declarations', 'top_splice', 'body', 'section']);
 export function patternNode(pattern: string, language: Language): CodeNode {
   const { source, markers } = prepare(pattern, language);
   let tree = parseCode(language === 'c' && !source.trimEnd().endsWith(';') ? source + ';' :

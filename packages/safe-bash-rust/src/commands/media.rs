@@ -7751,6 +7751,15 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
         }
     }
 
+    if edits.split_pages.is_some() {
+        if replace_input {
+            return err_out("qpdf: --split-pages may not be used with --replace-input\n", 2);
+        }
+        if pos_files.get(usize::from(!empty_input)).is_some_and(|name| name == "-") {
+            return err_out("qpdf: --split-pages may not be used when writing to standard output\n", 2);
+        }
+    }
+
     edits.inline_images = externalize_inline.then_some((ii_min_bytes, !uncompress));
     edits.normalize_content = normalize_content.unwrap_or(qdf_mode);
     edits.qdf = qdf_mode;

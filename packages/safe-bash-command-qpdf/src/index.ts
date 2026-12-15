@@ -1068,6 +1068,11 @@ function parseQpdfArguments(argv: readonly string[]) {
   const inputFile = emptyInput ? undefined : positional[0];
   const outputFile = emptyInput ? positional[0] : positional[1];
 
+  if (splitPagesGroup !== undefined) {
+    if (replaceInput) return { result: { exitCode: 2, stdout: "", stderr: "qpdf: --split-pages may not be used with --replace-input\n" } };
+    if (outputFile === "-") return { result: { exitCode: 2, stdout: "", stderr: "qpdf: --split-pages may not be used when writing to standard output\n" } };
+  }
+
   return { stderr, options: {
     check,
     showNpages,

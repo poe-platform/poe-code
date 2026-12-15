@@ -30,7 +30,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Reports include format, streams, chapters, programs, packets, and frames for supported containers. Writers include JSON, compact, CSV, default, flat, INI, and XML. `-show_entries` narrows fields and `-select_streams` narrows tracks. Packet positions describe the actual input representation.
+Reports include format, streams, chapters, programs, packets, and frames for supported containers. Writers include JSON, compact, CSV, default, flat, INI, and XML. `-show_entries` narrows fields and `-select_streams` narrows tracks. Packet positions describe the actual input representation. `-read_intervals` restricts packet and frame inspection and counts; packet-count intervals such as `%+#10` select packets before frame reordering.
 
 FLAC, MP3, and WAV probes use retained reads or caller-backed staging for supported metadata and packet/frame requests. Replay Gain tags appear as stream side data for supported FLAC and MP3 inputs; Broadcast WAV exposes its recording metadata. Independent storage caches inherit SafeFS defaults and add their resident pages. Use external backing for large inputs; other formats and readFile-only backends still have buffering paths.
 

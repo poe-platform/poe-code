@@ -17,20 +17,20 @@ for (const [interval, samples] of [
   ["0.625%+#1", []],
   ["1%+#1", []],
   ["0.25%+#0", []]
-] as const) it(`reads AIFF PCM intervals from exact samples (${interval})`, async () => {
+] as const) for (const frames of [false, true]) it(`reads AIFF PCM intervals from exact samples (${interval}, frames=${frames})`, async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/long.aiff", bytes);
   let output = "", diagnostic = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["-v", "error", "-read_intervals", interval,
-      "-show_entries", "packet=pos,size,pts,duration:stream=nb_read_packets", "-count_packets", "-of", "json", "/long.aiff"]),
+      "-show_entries", frames ? "frame=pkt_pos,pkt_size,pts,nb_samples:stream=nb_read_frames" : "packet=pos,size,pts,duration:stream=nb_read_packets", frames ? "-count_frames" : "-count_packets", "-of", "json", "/long.aiff"]),
     cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += new TextDecoder().decode(chunk); } }
   });
   expect(result.exitCode, diagnostic).toBe(0);
-  expect(JSON.parse(output)).toMatchObject({ packets: samples.map(pts => ({
-    pts, duration: Math.min(2048, 5000 - pts), size: String(Math.min(2048, 5000 - pts) * 2), pos: String(61 + pts * 2)
+  expect(JSON.parse(output)).toMatchObject({ [frames ? "frames" : "packets"]: samples.map(pts => ({
+    pts, [frames ? "nb_samples" : "duration"]: Math.min(2048, 5000 - pts), [frames ? "pkt_size" : "size"]: String(Math.min(2048, 5000 - pts) * 2), [frames ? "pkt_pos" : "pos"]: String(61 + pts * 2)
   })) });
-  expect(JSON.parse(output).streams).toEqual([samples.length ? { nb_read_packets: String(samples.length) } : {}]);
+  expect(JSON.parse(output).streams).toEqual([samples.length ? { [frames ? "nb_read_frames" : "nb_read_packets"]: String(samples.length) } : {}]);
 });

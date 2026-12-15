@@ -1,7 +1,7 @@
-import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { PagedStorage, IntegerTable } from "@poe-code/safe-fs/storage";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import type { MediaBudgetTracker, MediaProbePacket } from "@poe-code/mp4-ast";
+import type { MediaBudgetTracker, MediaProbePacket, MediaProbeFrame } from "@poe-code/mp4-ast";
 
 interface ReadInterval {
   start: number | undefined;
@@ -44,8 +44,9 @@ export function parseReadIntervals(value: string): ReadInterval[] {
 export async function readPacketIntervals(
   packets: Iterable<MediaProbePacket> | AsyncIterable<MediaProbePacket>, intervals: readonly ReadInterval[],
   context: CommandContext, budget: MediaBudgetTracker, retain: (close: () => Promise<void>) => void,
-  selectedIndices?: ReadonlySet<number>, pcm?: { sampleRate: number; blockAlign: number }
-): Promise<{ packets: AsyncIterable<MediaProbePacket>; counts: Map<number, number> }> {
+  selectedIndices?: ReadonlySet<number>, pcm?: { sampleRate: number; blockAlign: number },
+  frames?: Iterable<MediaProbeFrame> | AsyncIterable<MediaProbeFrame>
+): Promise<{ packets: AsyncIterable<MediaProbePacket>; counts: Map<number, number>; frames: AsyncIterable<MediaProbeFrame>; frameCounts: Map<number, number> }> {
   const storage = new PagedStorage(context);
   retain(storage.close.bind(storage));
   type Head = { position: number; next: number; packet: MediaProbePacket };
@@ -97,6 +98,56 @@ export async function readPacketIntervals(
     return { position: 0, next: 0, packet: { ...pcmFirst, pts, dts: pts, pts_time: time, dts_time: time,
       pos: String(pos), size: String(size), duration, duration_time: (duration / pcm.sampleRate).toFixed(6) } };
   }
+  // Frame descriptors and packet membership live in caller backing, including
+  // for one-shot sources. Replaying each interval preserves presentation order
+  // and duplicates without retaining all selected frames in working memory.
+  let frameFirst = 0, frameLast = 0, outputFirst = 0, outputLast = 0;
+  const membership = new Map<number, { positions: IntegerTable; times: IntegerTable }>();
+  const frameCounts = new Map<number, number>();
+  let intervalId = 1n;
+  async function storeFrame(frame: MediaProbeFrame, previous: number): Promise<number> {
+    const body = encoder.encode(JSON.stringify(frame)), position = storage.allocate(16 + body.length);
+    const header = new Uint8Array(16);
+    new DataView(header.buffer).setFloat64(8, body.length, true);
+    await storage.write(position, header); await storage.write(position + 16, body);
+    if (previous) {
+      const link = new Uint8Array(8); new DataView(link.buffer).setFloat64(0, position, true);
+      await storage.write(previous, link);
+    }
+    return position;
+  }
+  async function* storedFrames(first: number): AsyncGenerator<MediaProbeFrame> {
+    for (let position = first; position;) {
+      await checkpoint();
+      const bytes = await storage.read(position, 16), header = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+      yield JSON.parse(decoder.decode(await storage.read(position + 16, header.getFloat64(8, true)))) as MediaProbeFrame;
+      position = header.getFloat64(0, true);
+    }
+  }
+  for await (const frame of frames ?? []) {
+    await checkpoint();
+    frameLast = await storeFrame(frame, frameLast);
+    frameFirst ||= frameLast;
+    if (!membership.has(frame.stream_index)) {
+      budget.checkStreams(membership.size + 1);
+      membership.set(frame.stream_index, { positions: new IntegerTable(storage), times: new IntegerTable(storage) });
+    }
+  }
+  async function appendFrame(frame: MediaProbeFrame) {
+    outputLast = await storeFrame(frame, outputLast);
+    outputFirst ||= outputLast;
+    frameCounts.set(frame.stream_index, (frameCounts.get(frame.stream_index) ?? 0) + 1);
+  }
+  async function finishFrames() {
+    if (!pcm) for await (const frame of storedFrames(frameFirst)) {
+      const index = membership.get(frame.stream_index)!;
+      const mark = frame.pkt_pos !== undefined && Number(frame.pkt_pos) >= 0
+        ? await index.positions.get(BigInt(frame.pkt_pos))
+        : await index.times.get(BigInt.asUintN(64, BigInt(frame.pts)));
+      if (mark === intervalId) await appendFrame(frame);
+    }
+    intervalId++;
+  }
   async function seek(stream: (typeof ordered)[number][1], target: number) {
     if (pcm) {
       stream.head = pcmHead(Math.max(0, Math.round(target * pcm.sampleRate)));
@@ -108,7 +159,7 @@ export async function readPacketIntervals(
     }
     stream.head = chosen;
   }
-  async function* scan(): AsyncGenerator<MediaProbePacket> {
+  async function* scan(finishInterval?: () => Promise<void>): AsyncGenerator<MediaProbePacket> {
     for (const [, stream] of ordered) stream.head = pcm ? pcmHead(0) : await read(stream.first);
     let current = primary?.[1].head ? Number(primary[1].head.packet.pts_time) : 0;
     for (const interval of intervals) {
@@ -140,9 +191,30 @@ export async function readPacketIntervals(
         count++;
         yield packet;
       }
+      await finishInterval?.();
     }
   }
   // Counts and output replay the same selection, without collecting packet rows.
-  for await (const packet of scan()) counts.set(packet.stream_index, (counts.get(packet.stream_index) ?? 0) + 1);
-  return { packets: { [Symbol.asyncIterator]: scan }, counts };
+  for await (const packet of scan(finishFrames)) {
+    counts.set(packet.stream_index, (counts.get(packet.stream_index) ?? 0) + 1);
+    const index = membership.get(packet.stream_index);
+    if (!index) continue;
+    if (pcm) {
+      for await (const template of storedFrames(frameFirst)) {
+        if (template.stream_index !== packet.stream_index) continue;
+        await appendFrame({ ...template, pts: packet.pts, pts_time: packet.pts_time,
+          pkt_dts: packet.dts, pkt_dts_time: packet.dts_time,
+          best_effort_timestamp: packet.pts, best_effort_timestamp_time: packet.pts_time,
+          duration: packet.duration!, duration_time: packet.duration_time!,
+          pkt_duration: packet.duration!, pkt_duration_time: packet.duration_time!,
+          pkt_pos: packet.pos, pkt_size: packet.size, nb_samples: packet.duration });
+        break;
+      }
+    } else {
+      if (Number(packet.pos) >= 0) await index.positions.set(BigInt(packet.pos), intervalId);
+      await index.times.set(BigInt.asUintN(64, BigInt(packet.pts)), intervalId);
+    }
+  }
+  return { packets: { [Symbol.asyncIterator]: scan }, counts,
+    frames: { [Symbol.asyncIterator]: () => storedFrames(outputFirst) }, frameCounts };
 }

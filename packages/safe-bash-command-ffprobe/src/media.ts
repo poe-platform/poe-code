@@ -1367,11 +1367,11 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
       let publishing = false;
       try {
         parsed = parseProbeArguments(args);
-        const { printFormat, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showPackets: requestedPackets, showData, showDataHash, showFrames, showChapters, showPrograms,
+        const { printFormat, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showPackets: requestedPackets, showData, showDataHash, showFrames: requestedFrames, showChapters, showPrograms,
           selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget, readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe } = parsed;
         const validation = new StringValidation(printFormat);
-        if (readIntervals && (showFrames || countFrames)) throw new Error("read_intervals currently supports packet scans, not decoded frames");
-        const showPackets = requestedPackets || !!readIntervals && countPackets;
+        const showFrames = requestedFrames || !!readIntervals && countFrames;
+        const showPackets = requestedPackets || !!readIntervals && (countPackets || showFrames);
         const inlineInput = inputTarget.startsWith("data:");
         const entryFilter = parseEntryFilter(showEntries);
         const mp4Records = !options.asts ? { packets: showPackets, frames: showFrames,
@@ -1512,9 +1512,10 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             // Metadata sources may be one-shot; replay them for stream output and counts.
             streams = metadata;
           }
-          const selection = await readPacketIntervals(probeResult.packets, readIntervals, context, budget, retain, selected, intervalPcm);
-          probeResult = { ...probeResult, packets: selection.packets, streams: { async *[Symbol.asyncIterator]() {
-            for await (const stream of streams) yield { ...stream, nb_read_packets: String(selection.counts.get(stream.index) ?? 0) };
+          const selection = await readPacketIntervals(probeResult.packets, readIntervals, context, budget, retain, selected, intervalPcm, showFrames && "frames" in probeResult ? probeResult.frames : undefined);
+          probeResult = { ...probeResult, packets: selection.packets, ...(showFrames ? { frames: selection.frames } : {}), streams: { async *[Symbol.asyncIterator]() {
+            for await (const stream of streams) yield { ...stream, nb_read_packets: String(selection.counts.get(stream.index) ?? 0),
+              ...(showFrames ? { nb_read_frames: String(selection.frameCounts.get(stream.index) ?? 0) } : {}) };
           } } };
         }
 
@@ -1535,7 +1536,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           showPackets: requestedPackets,
           showData,
           showDataHash,
-          showFrames,
+          showFrames: requestedFrames,
           showChapters,
           showPrograms,
           selectStreams,

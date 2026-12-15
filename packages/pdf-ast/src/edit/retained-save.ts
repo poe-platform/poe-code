@@ -138,6 +138,30 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
     if (object.stream) { yield encoder.encode("\nstream\n"); yield* object.stream.chunks; yield encoder.encode("\nendstream"); }
   }
   try {
+    if (options.removeUnreferencedObjects) {
+      // Establish membership using values only. In particular, an earlier
+      // resource/page edit may already have detached large stream payloads.
+      // Keep the original identity high-water mark for subsequent allocations.
+      let count = 0;
+      for await (const entry of document.crossReference.index.entries(signal)) {
+        await checkpoint(); if (entry.type === "free") continue;
+        if (++count > (options.maxObjects ?? Infinity)) throw new PdfError("E_LIMIT", "PDF retained object count limit exceeded");
+        const generationNumber = entry.generationNumber ?? 0, object = await document.objects.get(entry.objectNumber, generationNumber);
+        if (!object) throw new PdfError("E_PARSE", "Missing indexed PDF object");
+        const type = object.value.kind === "dict" ? dictGet(object.value, "Type") : undefined;
+        if (object.stream && type?.kind === "name" && type.decoded === "ObjStm") continue;
+        await objects.set({ objectNumber: entry.objectNumber, generationNumber, value: object.stream && object.value.kind === "dict"
+          ? pdfOutputStreamDictionary(object.value, object.stream.end - object.stream.start) : object.value });
+      }
+      async function* sourceRoots() {
+        // Logical page selections and inline Info need not be indirect trailer
+        // roots. Inheritance references are still needed for page preparation.
+        for await (const page of document.pages()) yield page.reference ?? page.dict;
+        const info = document.crossReference.trailer && dictGet(document.crossReference.trailer, "Info");
+        if (info?.kind === "dict") yield info;
+      }
+      await discardUnreachableRetainedObjects(objects, storage, document.crossReference, signal, sourceRoots());
+    }
     for await (const object of retainedCosObjects(document, storage, { decodeLevel: options.decodeLevel, ...(options.compressStreams ? { compressStreams: true } : {}), ...(options.streamMode ? { streamMode: options.streamMode } : {}), ...(options.normalizeContent ? { normalizeContent: true } : {}), ...(options.maxObjects === undefined ? {} : { maxObjects: options.maxObjects }), ...(options.maxOutputBytes === undefined ? {} : { maxStreamBytes: options.maxOutputBytes }), signal })) {
       const type = object.value.kind === "dict" ? dictGet(object.value, "Type") : undefined;
       // Members are expanded separately into the mutable store. Replaying their
@@ -147,6 +171,18 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
         continue;
       }
       if (!object.stream && object.value.kind === "dict" && dictGet(object.value, "Linearized") !== undefined) mayLinearize = true;
+      if (options.removeUnreferencedObjects && !await objects.get(object.objectNumber)) {
+        // Still consume and validate within the producer's lifetime: decrypted
+        // and transformed streams own temporary backing until it advances.
+        let length = 0;
+        if (object.stream) for await (const bytes of object.stream.chunks) {
+          signal.throwIfAborted();
+          if (bytes.length > object.stream.length - length) throw new PdfError("E_PARSE", "Excess mutable PDF stream bytes");
+          length += bytes.length;
+        }
+        if (length !== (object.stream?.length ?? 0)) throw new PdfError("E_PARSE", "Incomplete mutable PDF stream bytes");
+        continue;
+      }
       // The writer emits a direct Length; its old indirect value is not a root.
       await objects.set(object.stream && object.value.kind === "dict"
         ? { ...object, value: pdfOutputStreamDictionary(object.value, object.stream.length) } : object);

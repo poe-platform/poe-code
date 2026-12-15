@@ -50,6 +50,7 @@ import type { RetainedSofficeContext } from "./retained-input.js";
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
   title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable, footnotePass = 0): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, wordBorders = new IntegerTable(storage), paintAdjustments = new IntegerTable(storage), words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
+  const blankMappings = new Map<string, string>();
   const retainGaps = !(text instanceof RetainedPlainText);
   const paragraphSpacing = async (block: number) => {
     const spacing = await text.paragraphSpacing?.(snapshot, block);
@@ -2433,7 +2434,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if ((typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && tracking < 0 && sameDocxRunProperties(previousPaintedStyle, active)) runLeft += tracking;
               if (tracking || quantizedTracking || quantizedKerning) {
                 // Ordinary gaps share the surrounding portion's cumulative glyph rounding.
-                if (quantizedTracking || quantizedKerning) trackedGlyphs ??= docxTrackedGlyphs(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize : undefined);
+                if (quantizedTracking || quantizedKerning) trackedGlyphs ??= docxTrackedGlyphs(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize : undefined, blankMappings);
                 let previous = previousPaintedStyle, pairKerning = quantizedKerning ? kern : 0;
                 const drawSpaces = async (value: string) => {
                   for (const character of value) {
@@ -2658,7 +2659,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   let patternLeft = x, firstWaveCharacter = true;
                   const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
                   const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, part.size) : tracking;
-                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * part.size / paintSize : undefined);
+                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * part.size / paintSize : undefined, blankMappings);
                   if (active?.highlight) {
                     let width = 0;
                     let previous = paintedCharacter;
@@ -2687,7 +2688,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       // Keep fallback glyphs and their following origin on the existing path.
                       if (quantizedKerning) {
                         if (character.length === 1 && character >= " " && character <= "~")
-                          trackedGlyphs ??= docxTrackedGlyphs(part.size, active.bold ?? heading, !!active.italic, active.fontFamily, 0);
+                          trackedGlyphs ??= docxTrackedGlyphs(part.size, active.bold ?? heading, !!active.italic, active.fontFamily, 0, undefined, blankMappings);
                         else trackedGlyphs = undefined;
                       }
                       const paintOffset = trackedGlyphs ? trackedGlyphs(character, quantizedKerning ? kern : 0) : 0;

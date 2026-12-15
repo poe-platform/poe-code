@@ -10,7 +10,7 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import reference from "./fixtures/docx-typographic-spaces.json" with {type: "json"};
 import courierSpaces from "./fixtures/docx-courier-synthetic-spaces.json" with {type: "json"};
-
+import crossParagraph from "./fixtures/docx-courier-cross-paragraph.json" with {type: "json"};
 import boundaries from "./fixtures/docx-courier-space-boundaries.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM; no live reference runtime.
@@ -22,11 +22,11 @@ function fixture(sample: {xml: string}) {
 }
 
 for (const route of ["sync", "async", "file", "command"] as const)
-for (const sample of boundaries)
-if (route === "sync" || sample.id === "courier-actualtext-position-35")
+for (const sample of [...boundaries, ...crossParagraph])
+if (route === "sync" || crossParagraph.includes(sample) && route === "async" || sample.id === "courier-cross-paragraph-leading-08" || sample.id === "courier-actualtext-position-35")
 it(`matches Courier blank reuse boundaries: ${sample.id} (${route})`, async () => {
   const glyphs = await convert(fixture(sample), route);
-  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), sample.text.trimEnd());
+  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), crossParagraph.includes(sample) ? sample.text : sample.text.trimEnd());
   const visible = glyphs.filter(glyph => glyph.unicode.trim());
   assert.equal(visible.length, sample.glyphs.length);
   for (const [index, glyph] of visible.entries()) {

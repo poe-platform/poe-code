@@ -1370,6 +1370,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       after: context?.enabled && blocks[index + 1]?.spacingContext?.style === context.style && (!addParaTableSpacing || blocks[index + 1]?.spacingContext?.enabled) ? 0 : block?.spaceAfter
     };
   };
+  const blankMappings = new Map<string, string>();
   const embeddedFonts = new Map<ReturnType<typeof docxEmbeddedFont>, ReturnType<typeof doc.embedFont>>();
   let cjkFont: ReturnType<typeof doc.embedFont> | undefined;
   const runFont = (family?: DocxFontFamily | ReturnType<typeof docxEmbeddedFont>, bold = false, italic = false, text = "", bodyPaint = false) => {
@@ -2649,7 +2650,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               const paint = active?.color;
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
-              if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(spaceSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? script.layoutSize : undefined);
+              if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(spaceSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? script.layoutSize : undefined, blankMappings);
               const paintOffset = quantizedTracking ? trackedGlyphs!(" ") : 0;
               const textOptions = {x: x + beforeSpace + expansion + (rotation ? 0 : textOriginOffset) + paintOffset, y: y + rise, size: spaceSize, font, color: spaceColor};
               if (active?.outline) drawOutlinedText(page, " ", textOptions);
@@ -2844,7 +2845,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   }
                   if (tracking < 0 && sameDocxRunProperties(previousStyle, active)) x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
                   previousStyle = active;
-                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * segment.size / paintSize : undefined);
+                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * segment.size / paintSize : undefined, blankMappings);
                   const paintX = x + (rotation ? 0 : textOriginOffset) + (quantizedTracking ? trackedGlyphs!(segment.text) : 0);
                   const paint = active?.color;
                   if (active?.shadow && !active.emboss && !active.imprint && offset >= shadowEnd) {

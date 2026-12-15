@@ -46,14 +46,15 @@ it(`retains primary CTL footnote metrics: ${sample.name} (${route})`, async () =
     if (index >= glyphs.length - 2) assert.ok(Math.abs(glyph.fontSize - before.size) < 0.01, `size ${index}: ${glyph.fontSize} vs ${before.size}`);
 
     assert.ok(Math.abs(glyph.matrix[4] - before.xy[0]!) < 0.01);
-    const baseline = index < glyphs.length - 2 ? before.xy[1]! : sample.baseline;
-    assert.ok(Math.abs(792 - glyph.baselineY - baseline) < 0.06,
+    // Hebrew baselines match WASM; Latin and body glyphs retain their original positions.
+    const baseline = index >= glyphs.length - 2 && sample.name.split("-").at(-2) === "hebrew" ? sample.baseline : before.xy[1]!;
+    assert.ok(Math.abs(792 - glyph.baselineY - baseline) < 0.001,
       `${index}: expected ${baseline}, got ${792 - glyph.baselineY}`);
   }
 });
 
 // Primary font ascent and descent are independent maxima across note portions.
-for (const [family, ascent] of [["Noto Sans", 11.8], ["DejaVu Sans", 10.2]] as const)
+for (const [family, ascent] of [["Noto Sans", 11.75], ["DejaVu Sans", 10.2]] as const)
 for (const reverse of [false, true])
 it(`uses explicit ${family} metrics across mixed runs (reversed=${reverse})`, () => {
   const lines = new DocxStoryLines(200, 700);
@@ -66,7 +67,7 @@ it(`uses explicit ${family} metrics across mixed runs (reversed=${reverse})`, ()
   lines.endParagraph(new AbortController().signal);
   const line = lines.lines[0]!;
   assert.ok(Math.abs(line.fontAscent! - ascent) < 0.001);
-  assert.equal(line.fontDescent, 3.6, "the Latin run supplies the deeper descent");
+  assert.ok(Math.abs(line.fontDescent! - 3.6) < 0.001, "the Latin run supplies the deeper descent");
   const natural = ascent + 3.6;
   for (const [spacing, height, descent] of [
     [undefined, natural, 3.6],

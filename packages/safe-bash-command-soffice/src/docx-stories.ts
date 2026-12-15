@@ -374,6 +374,7 @@ export class DocxStoryLines<Image = never> {
     const breaker = new DocxCellLines(this.maximum - this.right - x);
     const append = (span: {start: number; end: number}) => {
       const width = this.maximum - this.right - x, shaped = bidi.line(span.start, span.end, width, tabPositions);
+      const primaryMetrics = shaped.glyphs.some(glyph => glyph.primaryFont !== undefined);
       let ascent = 0, descent = 0, natural = 0;
       for (const glyph of shaped.glyphs) {
         const portion = glyph.rubyMetrics ?? glyph.rotationMetrics ?? glyph.combineMetrics;
@@ -386,8 +387,10 @@ export class DocxStoryLines<Image = never> {
         const size = glyph.style?.escapementSize ?? glyph.size;
         // Fallback selects the outline, but the resolved CTL face owns the line band.
         const font = glyph.primaryFont ?? glyph.font;
-        const below = Math.round(docxFontDescent(size, false, false, undefined, font) * 20) / 20;
         const height = docxFontHeight(size, false, false, undefined, font);
+        // Use the same device rounding for every portion, including the note label.
+        const below = primaryMetrics ? height - docxParagraphAscent(size, false, false, undefined, font)
+          : Math.round(docxFontDescent(size, false, false, undefined, font) * 20) / 20;
         natural = Math.max(natural, height);
         if (glyph.unicode.trim()) {ascent = Math.max(ascent, height - below); descent = Math.max(descent, below);}
       }

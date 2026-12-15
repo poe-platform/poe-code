@@ -10087,7 +10087,7 @@ test("pdftohtml selects stdin, page ranges and zoom like production", async () =
   const usage = "Usage: pdftohtml [options] <PDF-file> [<html-file>]\n";
   // The command accepts JS numeric page operands and parseFloat zoom suffixes.
   // The title fallback is covered against native Poppler in pdftohtml-title.wasm.test.mjs.
-  const frames = '<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"/><title>in</title></head>\n<frameset cols="100,*">\n<frame name="links" src="in_ind.html"/>\n<frame name="contents" src="ins.html"/>\n</frameset>\n</html>\n';
+  const frames = '<!DOCTYPE html>\n<html>\n<head><meta charset="UTF-8"/><title>in</title></head>\n<frameset cols="100,*">\n<frame name="links" src="in_ind.html"/>\n<frame name="contents" src="ins.html"/>\n</frameset>\n</html>\n';
   let published = false;
   try {
     for (const [args, code, error, pages] of [

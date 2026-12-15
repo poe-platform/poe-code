@@ -65,7 +65,7 @@ export class RetainedRtfText {
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
     let before = 0, after = 0;
     let lineSpacing: DocxLineSpacing | undefined;
-    let alignment: "center" | "right" | undefined;
+    let alignment: "center" | "right" | "both" | undefined;
     let runExpandedSpace = false, runAutoKerning = true, runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike: boolean | "double" = false, runUnderline = 0, runFont = 0, runColor = 0, runHighlight = 0;
     let runField: "PAGE" | "NUMPAGES" | undefined;
     const finishRun = async () => {
@@ -110,7 +110,7 @@ export class RetainedRtfText {
       await target.set(row, BigInt(start)); await target.set(row + 1n, BigInt(end));
       await target.set(row + 2n, BigInt(firstRun)); await target.set(row + 3n, BigInt(this.runCount));
       await target.set(row + 4n, pageBreak ? 1n : 0n);
-      await target.set(row + 5n, alignment === "right" ? 2n : alignment === "center" ? 1n : 0n);
+      await target.set(row + 5n, alignment === "both" ? 3n : alignment === "right" ? 2n : alignment === "center" ? 1n : 0n);
       firstRun = this.runCount; start = undefined;
     };
     const steps = rtfTextSteps(size, pdf);
@@ -164,8 +164,9 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (story && step.kind === "text") {
-        if (storyAlignment !== (step.alignment ?? "left") || storyLineSpacing?.line !== step.lineSpacing?.line || storyLineSpacing?.rule !== step.lineSpacing?.rule) {
-          storyAlignment = step.alignment ?? "left"; storyLineSpacing = step.lineSpacing;
+        const alignment = step.alignment === "both" ? "left" : step.alignment ?? "left";
+        if (storyAlignment !== alignment || storyLineSpacing?.line !== step.lineSpacing?.line || storyLineSpacing?.rule !== step.lineSpacing?.rule) {
+          storyAlignment = alignment; storyLineSpacing = step.lineSpacing;
           story.align(storyAlignment, storyLineSpacing);
         }
         if (step.value === "\n") { story.endLine(); storyFirstLine = false; footerLineDescent = 0; }
@@ -313,9 +314,9 @@ export class RetainedRtfText {
   async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | undefined> {
     return await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 4)) === 1n ? "always" : undefined;
   }
-  async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | undefined> {
+  async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | "both" | undefined> {
     const alignment = await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 5));
-    return alignment === 2n ? "right" : alignment === 1n ? "center" : undefined;
+    return alignment === 3n ? "both" : alignment === 2n ? "right" : alignment === 1n ? "center" : undefined;
   }
   async indent(snapshot: RetainedTextSnapshot, index: number) {
     const at = BigInt((snapshot.firstBlock + index) * 2);

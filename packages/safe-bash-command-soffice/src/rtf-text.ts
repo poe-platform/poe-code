@@ -20,7 +20,7 @@ export type RtfTextStep =
   | { readonly kind: "font-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-read"; readonly index: number }
-  | { readonly kind: "text"; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly leftIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly alignment: "center" | "right" | undefined; readonly color: number; readonly highlight: number; readonly font: number; readonly value: string; readonly expandedSpace?: boolean; readonly autoKerning: boolean; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly baselineRise: number };
+  | { readonly kind: "text"; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly leftIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly alignment: "center" | "right" | "both" | undefined; readonly color: number; readonly highlight: number; readonly font: number; readonly value: string; readonly expandedSpace?: boolean; readonly autoKerning: boolean; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly baselineRise: number };
 const latin1 = new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, index) => index));
 const letter = (byte: number | undefined): boolean => byte !== undefined && (byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122);
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
@@ -36,7 +36,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
   let leftIndent = 0, firstLineIndent = 0;
   let unicodeFallback = 1, skip = 0, storyDepth = 0;
   let before = 0, after = 0;
-  let alignment: "center" | "right" | undefined;
+  let alignment: "center" | "right" | "both" | undefined;
   let fieldDepth = 0, instructionDepth = 0, instruction = "";
   let storyKind: "header" | "footer" = "header";
   let width = 612, height = 792, landscape = false;
@@ -125,7 +125,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       yield { kind: "group-write", index: depth * 22 + 7, value: unicodeFallback };
       yield { kind: "group-write", index: depth * 22 + 8, value: strike === "double" ? 2 : Number(strike) };
       yield { kind: "group-write", index: depth * 22 + 9, value: script };
-      yield { kind: "group-write", index: depth * 22 + 10, value: alignment === "right" ? 2 : alignment === "center" ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 22 + 10, value: alignment === "both" ? 3 : alignment === "right" ? 2 : alignment === "center" ? 1 : 0 };
       yield { kind: "group-write", index: depth * 22 + 11, value: fieldDepth };
       yield { kind: "group-write", index: depth * 22 + 12, value: 0 };
       yield {kind: "group-write", index: depth * 22 + 13, value: field};
@@ -194,7 +194,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
         strike = retainedStrike === 2 ? "double" : Boolean(retainedStrike);
         script = (yield { kind: "group-read", index: depth * 22 + 9 }) ?? 0;
         const retainedAlignment = yield { kind: "group-read", index: depth * 22 + 10 };
-        alignment = retainedAlignment === 2 ? "right" : retainedAlignment === 1 ? "center" : undefined;
+        alignment = retainedAlignment === 3 ? "both" : retainedAlignment === 2 ? "right" : retainedAlignment === 1 ? "center" : undefined;
         field = (yield {kind: "group-read", index: depth * 22 + 13}) ?? 0;
         uri = (yield {kind: "group-read", index: depth * 22 + 14}) ?? 0;
         const left = (yield {kind: "group-read", index: depth * 22 + 17}) ?? 0;
@@ -337,7 +337,8 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           else if (word === "qc") alignment = "center";
           else if (word === "qr") alignment = "right";
           else if (word === "pard") { lineSpace = 0; lineMultiple = false; alignment = undefined; before = after = leftIndent = firstLineIndent = 0; }
-          else if (word === "ql" || word === "qj") alignment = undefined;
+          else if (word === "qj") alignment = "both";
+          else if (word === "ql") alignment = undefined;
           else if (word === "li" || word === "fi") {
             if (!hasParameter || !Number.isSafeInteger(Math.abs(parameter) * 2 + 1)) throw new Error("Invalid RTF paragraph indent");
             if (word === "li") leftIndent = parameter; else firstLineIndent = parameter;

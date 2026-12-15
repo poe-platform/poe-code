@@ -1,0 +1,597 @@
+[
+  {
+    "name": "left",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\f0\\fs24 Before\\par \\ql Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu \\par After}",
+    "lines": [
+      {
+        "text": "Before",
+        "positions": [
+          0.0
+        ]
+      },
+      {
+        "text": "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta",
+        "positions": [
+          0.0,
+          32.30400085449219,
+          55.26000213623047,
+          93.54000091552734,
+          119.81999969482422,
+          157.4520034790039,
+          179.72399139404297,
+          196.68000030517578,
+          222.96002960205078,
+          243.9240493774414,
+          275.55606842041016,
+          313.83609771728516,
+          331.5000991821289,
+          363.80411529541016,
+          386.76013946533203,
+          425.04016876220703
+        ]
+      },
+      {
+        "text": "epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota",
+        "positions": [
+          0.0,
+          37.631996154785156,
+          59.90399932861328,
+          76.85999298095703,
+          103.1399917602539,
+          124.10399627685547,
+          155.7359848022461,
+          194.01599884033203,
+          211.68000030517578,
+          243.98401641845703,
+          266.9400405883789,
+          305.2200698852539,
+          331.5000991821289,
+          369.13211822509766,
+          391.4041519165039,
+          408.3601760864258,
+          434.6402053833008
+        ]
+      },
+      {
+        "text": "kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha",
+        "positions": [
+          0.0,
+          31.632003784179688,
+          69.91199493408203,
+          87.56400299072266,
+          119.86800384521484,
+          142.8239974975586,
+          181.10399627685547,
+          207.3840103149414,
+          245.01602935791016,
+          267.2880630493164,
+          284.2440872192383,
+          310.5241165161133,
+          331.4881362915039,
+          363.12015533447266,
+          401.40018463134766,
+          419.0521926879883
+        ]
+      },
+      {
+        "text": "beta gamma delta epsilon zeta eta theta iota kappa lambda mu",
+        "positions": [
+          0.0,
+          22.95600128173828,
+          61.236000061035156,
+          87.51599884033203,
+          125.14800262451172,
+          147.41999053955078,
+          164.37598419189453,
+          190.6559829711914,
+          211.62000274658203,
+          243.25202178955078,
+          281.5320510864258
+        ]
+      },
+      {
+        "text": "After",
+        "positions": [
+          0.0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "justified",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\f0\\fs24 Before\\par \\qj Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu \\par \\ql After}",
+    "lines": [
+      {
+        "text": "Before",
+        "positions": [
+          0.0
+        ]
+      },
+      {
+        "text": "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta",
+        "positions": [
+          0.0,
+          33.540000915527344,
+          57.73200225830078,
+          97.24800872802734,
+          124.7640151977539,
+          163.6200180053711,
+          187.12799835205078,
+          205.32001495361328,
+          232.8360366821289,
+          255.03604888916016,
+          287.90406036376953,
+          327.42008209228516,
+          346.32010650634766,
+          379.86011505126953,
+          404.05213165283203,
+          443.56815338134766
+        ]
+      },
+      {
+        "text": "epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota",
+        "positions": [
+          0.0,
+          38.519996643066406,
+          61.68000030517578,
+          79.5359878540039,
+          106.70398712158203,
+          128.55599212646484,
+          161.08797454833984,
+          200.25598907470703,
+          218.81998443603516,
+          252.01200103759766,
+          275.8560256958008,
+          315.03604888916016,
+          342.2040786743164,
+          380.7240982055664,
+          403.8841323852539,
+          421.74015045166016,
+          448.90811920166016
+        ]
+      },
+      {
+        "text": "kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha",
+        "positions": [
+          0.0,
+          32.868003845214844,
+          72.3840103149414,
+          91.28401947021484,
+          124.82402801513672,
+          149.01602935791016,
+          188.53202056884766,
+          216.04804229736328,
+          254.90406036376953,
+          278.4120864868164,
+          296.6041030883789,
+          324.12012481689453,
+          346.3201370239258,
+          379.18814849853516,
+          418.7041702270508,
+          437.6041946411133
+        ]
+      },
+      {
+        "text": "beta gamma delta epsilon zeta eta theta iota kappa lambda mu",
+        "positions": [
+          0.0,
+          22.95600128173828,
+          61.236000061035156,
+          87.51599884033203,
+          125.14800262451172,
+          147.41999053955078,
+          164.37598419189453,
+          190.6559829711914,
+          211.62000274658203,
+          243.25202178955078,
+          281.5320510864258
+        ]
+      },
+      {
+        "text": "After",
+        "positions": [
+          0.0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "short",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\f0\\fs24 Before\\par \\qj Short line\\par \\ql After}",
+    "lines": [
+      {
+        "text": "Before",
+        "positions": [
+          0.0
+        ]
+      },
+      {
+        "text": "Short line",
+        "positions": [
+          0.0,
+          28.99200439453125
+        ]
+      },
+      {
+        "text": "After",
+        "positions": [
+          0.0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "group",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\f0\\fs24 Before\\par {\\qj Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu \\par }After}",
+    "lines": [
+      {
+        "text": "Before",
+        "positions": [
+          0.0
+        ]
+      },
+      {
+        "text": "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta",
+        "positions": [
+          0.0,
+          33.540000915527344,
+          57.73200225830078,
+          97.24800872802734,
+          124.7640151977539,
+          163.6200180053711,
+          187.12799835205078,
+          205.32001495361328,
+          232.8360366821289,
+          255.03604888916016,
+          287.90406036376953,
+          327.42008209228516,
+          346.32010650634766,
+          379.86011505126953,
+          404.05213165283203,
+          443.56815338134766
+        ]
+      },
+      {
+        "text": "epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota",
+        "positions": [
+          0.0,
+          38.519996643066406,
+          61.68000030517578,
+          79.5359878540039,
+          106.70398712158203,
+          128.55599212646484,
+          161.08797454833984,
+          200.25598907470703,
+          218.81998443603516,
+          252.01200103759766,
+          275.8560256958008,
+          315.03604888916016,
+          342.2040786743164,
+          380.7240982055664,
+          403.8841323852539,
+          421.74015045166016,
+          448.90811920166016
+        ]
+      },
+      {
+        "text": "kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha",
+        "positions": [
+          0.0,
+          32.868003845214844,
+          72.3840103149414,
+          91.28401947021484,
+          124.82402801513672,
+          149.01602935791016,
+          188.53202056884766,
+          216.04804229736328,
+          254.90406036376953,
+          278.4120864868164,
+          296.6041030883789,
+          324.12012481689453,
+          346.3201370239258,
+          379.18814849853516,
+          418.7041702270508,
+          437.6041946411133
+        ]
+      },
+      {
+        "text": "beta gamma delta epsilon zeta eta theta iota kappa lambda mu",
+        "positions": [
+          0.0,
+          22.95600128173828,
+          61.236000061035156,
+          87.51599884033203,
+          125.14800262451172,
+          147.41999053955078,
+          164.37598419189453,
+          190.6559829711914,
+          211.62000274658203,
+          243.25202178955078,
+          281.5320510864258
+        ]
+      },
+      {
+        "text": "After",
+        "positions": [
+          0.0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "reset",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\f0\\fs24 \\qj Before\\par \\ql Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu \\par After}",
+    "lines": [
+      {
+        "text": "Before",
+        "positions": [
+          0.0
+        ]
+      },
+      {
+        "text": "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta",
+        "positions": [
+          0.0,
+          32.30400085449219,
+          55.26000213623047,
+          93.54000091552734,
+          119.81999969482422,
+          157.4520034790039,
+          179.72399139404297,
+          196.68000030517578,
+          222.96002960205078,
+          243.9240493774414,
+          275.55606842041016,
+          313.83609771728516,
+          331.5000991821289,
+          363.80411529541016,
+          386.76013946533203,
+          425.04016876220703
+        ]
+      },
+      {
+        "text": "epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota",
+        "positions": [
+          0.0,
+          37.631996154785156,
+          59.90399932861328,
+          76.85999298095703,
+          103.1399917602539,
+          124.10399627685547,
+          155.7359848022461,
+          194.01599884033203,
+          211.68000030517578,
+          243.98401641845703,
+          266.9400405883789,
+          305.2200698852539,
+          331.5000991821289,
+          369.13211822509766,
+          391.4041519165039,
+          408.3601760864258,
+          434.6402053833008
+        ]
+      },
+      {
+        "text": "kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha",
+        "positions": [
+          0.0,
+          31.632003784179688,
+          69.91199493408203,
+          87.56400299072266,
+          119.86800384521484,
+          142.8239974975586,
+          181.10399627685547,
+          207.3840103149414,
+          245.01602935791016,
+          267.2880630493164,
+          284.2440872192383,
+          310.5241165161133,
+          331.4881362915039,
+          363.12015533447266,
+          401.40018463134766,
+          419.0521926879883
+        ]
+      },
+      {
+        "text": "beta gamma delta epsilon zeta eta theta iota kappa lambda mu",
+        "positions": [
+          0.0,
+          22.95600128173828,
+          61.236000061035156,
+          87.51599884033203,
+          125.14800262451172,
+          147.41999053955078,
+          164.37598419189453,
+          190.6559829711914,
+          211.62000274658203,
+          243.25202178955078,
+          281.5320510864258
+        ]
+      },
+      {
+        "text": "After",
+        "positions": [
+          0.0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "consecutive",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\f0\\fs24 Before\\par \\qj Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu \\par Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu \\par \\ql After}",
+    "lines": [
+      {
+        "text": "Before",
+        "positions": [
+          0.0
+        ]
+      },
+      {
+        "text": "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta",
+        "positions": [
+          0.0,
+          33.540000915527344,
+          57.73200225830078,
+          97.24800872802734,
+          124.7640151977539,
+          163.6200180053711,
+          187.12799835205078,
+          205.32001495361328,
+          232.8360366821289,
+          255.03604888916016,
+          287.90406036376953,
+          327.42008209228516,
+          346.32010650634766,
+          379.86011505126953,
+          404.05213165283203,
+          443.56815338134766
+        ]
+      },
+      {
+        "text": "epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota",
+        "positions": [
+          0.0,
+          38.519996643066406,
+          61.68000030517578,
+          79.5359878540039,
+          106.70398712158203,
+          128.55599212646484,
+          161.08797454833984,
+          200.25598907470703,
+          218.81998443603516,
+          252.01200103759766,
+          275.8560256958008,
+          315.03604888916016,
+          342.2040786743164,
+          380.7240982055664,
+          403.8841323852539,
+          421.74015045166016,
+          448.90811920166016
+        ]
+      },
+      {
+        "text": "kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha",
+        "positions": [
+          0.0,
+          32.868003845214844,
+          72.3840103149414,
+          91.28401947021484,
+          124.82402801513672,
+          149.01602935791016,
+          188.53202056884766,
+          216.04804229736328,
+          254.90406036376953,
+          278.4120864868164,
+          296.6041030883789,
+          324.12012481689453,
+          346.3201370239258,
+          379.18814849853516,
+          418.7041702270508,
+          437.6041946411133
+        ]
+      },
+      {
+        "text": "beta gamma delta epsilon zeta eta theta iota kappa lambda mu",
+        "positions": [
+          0.0,
+          22.95600128173828,
+          61.236000061035156,
+          87.51599884033203,
+          125.14800262451172,
+          147.41999053955078,
+          164.37598419189453,
+          190.6559829711914,
+          211.62000274658203,
+          243.25202178955078,
+          281.5320510864258
+        ]
+      },
+      {
+        "text": "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta",
+        "positions": [
+          0.0,
+          33.540000915527344,
+          57.73200225830078,
+          97.24800872802734,
+          124.7640151977539,
+          163.6200180053711,
+          187.12799835205078,
+          205.32001495361328,
+          232.8360366821289,
+          255.03604888916016,
+          287.90406036376953,
+          327.42008209228516,
+          346.32010650634766,
+          379.86011505126953,
+          404.05213165283203,
+          443.56815338134766
+        ]
+      },
+      {
+        "text": "epsilon zeta eta theta iota kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota",
+        "positions": [
+          0.0,
+          38.519996643066406,
+          61.68000030517578,
+          79.5359878540039,
+          106.70398712158203,
+          128.55599212646484,
+          161.08797454833984,
+          200.25598907470703,
+          218.81998443603516,
+          252.01200103759766,
+          275.8560256958008,
+          315.03604888916016,
+          342.2040786743164,
+          380.7240982055664,
+          403.8841323852539,
+          421.74015045166016,
+          448.90811920166016
+        ]
+      },
+      {
+        "text": "kappa lambda mu Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu Alpha",
+        "positions": [
+          0.0,
+          32.868003845214844,
+          72.3840103149414,
+          91.28401947021484,
+          124.82402801513672,
+          149.01602935791016,
+          188.53202056884766,
+          216.04804229736328,
+          254.90406036376953,
+          278.4120864868164,
+          296.6041030883789,
+          324.12012481689453,
+          346.3201370239258,
+          379.18814849853516,
+          418.7041702270508,
+          437.6041946411133
+        ]
+      },
+      {
+        "text": "beta gamma delta epsilon zeta eta theta iota kappa lambda mu",
+        "positions": [
+          0.0,
+          22.95600128173828,
+          61.236000061035156,
+          87.51599884033203,
+          125.14800262451172,
+          147.41999053955078,
+          164.37598419189453,
+          190.6559829711914,
+          211.62000274658203,
+          243.25202178955078,
+          281.5320510864258
+        ]
+      },
+      {
+        "text": "After",
+        "positions": [
+          0.0
+        ]
+      }
+    ]
+  }
+]

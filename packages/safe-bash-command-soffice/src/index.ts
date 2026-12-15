@@ -3977,7 +3977,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
   let lineSpacing: DocBlock["lineSpacing"];
   let text = "", styles: NonNullable<DocBlock["styles"]> = [];
   let spaceBefore = 0, spaceAfter = 0;
-  let alignment: "center" | "right" | undefined;
+  let alignment: "center" | "right" | "both" | undefined;
   let pageNumberStart: number | undefined;
   let table: DocBlock | undefined, inRow = false, edge = 0;
   let row: string[] = [], rowStyles: NonNullable<DocBlock["styles"]>[] = [], widths: number[] = [];
@@ -4015,8 +4015,9 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
         else if (story) { story.finish(); stories[storyKind] = story.parts; story = undefined; }
       }
       else if (story && step.kind === "text") {
-        if (storyAlignment !== (step.alignment ?? "left") || storyLineSpacing?.line !== step.lineSpacing?.line || storyLineSpacing?.rule !== step.lineSpacing?.rule) {
-          storyAlignment = step.alignment ?? "left"; storyLineSpacing = step.lineSpacing;
+        const alignment = step.alignment === "both" ? "left" : step.alignment ?? "left";
+        if (storyAlignment !== alignment || storyLineSpacing?.line !== step.lineSpacing?.line || storyLineSpacing?.rule !== step.lineSpacing?.rule) {
+          storyAlignment = alignment; storyLineSpacing = step.lineSpacing;
           story.align(storyAlignment, storyLineSpacing);
         }
         if (step.value === "\n") { story.endLine(); storyFirstLine = false; footerLineDescent = 0; }

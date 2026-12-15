@@ -33,3 +33,18 @@ for (const encoding of ["base64url", "base16", "base32", "base32hex", "base2msbf
   assert.match(stderr, /input limit exceeded/u);
  });
 }
+
+test("basenc usage diagnostics include matching options and GNU help guidance", async () => {
+ const values = createCommandArguments(["--base6"]);
+ let stderr = "";
+ const result = await createBasencCommand().execute({
+  command: "basenc", args: values.args, argumentValues: values, cwd: "/", env: {},
+  fs: createMemoryFuseFileSystem(),
+  stdin: { [Symbol.asyncIterator]() { assert.fail("usage error consumed stdin"); } },
+  stdout: { async write() { assert.fail("usage error wrote stdout"); } },
+  stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  signal: new AbortController().signal,
+ });
+ assert.deepEqual([result.exitCode, stderr], [1,
+  "basenc: option '--base6' is ambiguous; possibilities: '--base64' '--base64url'\nTry 'basenc --help' for more information.\n"]);
+});

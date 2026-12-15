@@ -971,8 +971,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             }
           }
           // Dedicated anchor properties override surrounding run formatting only when authored.
-          const anchorUnderlines = styleFonts(element, run).noteAnchorUnderlines;
-          const anchorUnderline = run.localName === "footnoteReference" ? anchorUnderlines.footnoteReference : anchorUnderlines.endnoteReference;
+          const {noteAnchorUnderlines, noteAnchorColors} = styleFonts(element, run);
+          const anchorColor = run.localName === "footnoteReference" ? noteAnchorColors.footnoteReference : noteAnchorColors.endnoteReference;
+          if (anchorColor) color = docxRunColor(attribute(anchorColor, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(anchorColor, name) !== undefined));
+          const anchorUnderline = run.localName === "footnoteReference" ? noteAnchorUnderlines.footnoteReference : noteAnchorUnderlines.endnoteReference;
           if (anchorUnderline) {
             underline = docxRunUnderline(attribute(anchorUnderline, "val"));
             underlineColor = underline ? docxRunUnderlineColor(attribute(anchorUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(anchorUnderline, name) !== undefined)) : undefined;

@@ -495,6 +495,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       footnote: await inherit(footnoteStyle, 0n),
       endnote: await inherit(endnoteStyle, 0n)
     };
+    const footnoteAnchorColor = definitions ? await child(definitions, await child(definitions, footnoteStyle, "rPr"), "color") : undefined;
+    const endnoteAnchorColor = definitions ? await child(definitions, await child(definitions, endnoteStyle, "rPr"), "color") : undefined;
     const footnoteAnchorUnderline = definitions ? await underline(definitions, await child(definitions, footnoteStyle, "rPr")) : undefined;
     const endnoteAnchorUnderline = definitions ? await underline(definitions, await child(definitions, endnoteStyle, "rPr")) : undefined;
     // Source element names start after byte zero; reserve zero for the default paragraph font.
@@ -705,7 +707,9 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       } else if (await word(document, node, "drawing")) {
         if (activeSpacing) await spacing.set(BigInt(node.name.start), BigInt(activeSpacing + 2147483648));
       } else if (await word(document, node, "t") || ["fldChar", "noBreakHyphen", "softHyphen", "tab", "br", "cr", "oMath", "oMathPara", "footnoteRef", "endnoteRef", "footnoteReference", "endnoteReference"].includes(await small(document.raw(node.localName)))) {
-        await runProperties.set(BigInt(node.name.start), active | 8n);
+        const anchorColor = footnoteAnchorColor && await word(document, node, "footnoteReference") ? footnoteAnchorColor
+          : endnoteAnchorColor && await word(document, node, "endnoteReference") ? endnoteAnchorColor : undefined;
+        await runProperties.set(BigInt(node.name.start), (anchorColor ? await paint(definitions!, anchorColor, active) : active) | 8n);
         if (activePosition) await positions.set(BigInt(node.name.start), activePosition);
         if (activeBrackets) await combineBrackets.set(BigInt(node.name.start), activeBrackets);
         // Apply dedicated explicit properties at the anchor, leaving neighboring run text alone.

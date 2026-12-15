@@ -51,26 +51,26 @@ for (const kind of ["footnote", "endnote"] as const) for (const route of ["comma
     const paragraph = style("Note", "Note", green, "", "paragraph"), selected = '<w:pStyle w:val="Note"/>';
     const dedicated = style("ParityColor", `${kind} reference`, red);
     const control = (await convert(fixture(kind), route)).getPage(0).evaluateDisplayList();
-    for (const [name, definitions, label, paragraphStyle, body, expected, bodyColor, placeholder] of [
-      ["plain", "", "", "", "", "black", "black", true],
-      ["paragraph fallback", paragraph, "", selected, "", "green", "green", true],
-      ["unbound", dedicated, "", "", "", "red", "black", true],
-      ["bound", dedicated, '<w:rStyle w:val="ParityColor"/>', "", "", "red", "black", true],
-      ["ordinary blue text", dedicated, "", "", blue, "red", "blue", true],
-      ["body-only blue", "", "", "", blue, "black", "blue", true],
-      ["dedicated blue over paragraph", paragraph + style("ParityColor", `${kind} reference`, blue), "", selected, "", "blue", "green", true],
-      ["dedicated auto over paragraph", paragraph + style("ParityColor", `${kind} reference`, '<w:color w:val="auto"/>'), "", selected, "", "black", "green", true],
-      ["missing color preserves paragraph", paragraph + style("ParityColor", `${kind} reference`), "", selected, "", "green", "green", true],
-      ["inherited dedicated color", paragraph + style("Base", "Base", red) + style("ParityColor", `${kind} reference`, "", "Base"), "", selected, "", "red", "green", true],
-      ["dedicated auto resets inherited color", paragraph + style("Base", "Base", red) + style("ParityColor", `${kind} reference`, '<w:color w:val="auto"/>', "Base"), "", selected, "", "black", "green", true],
-      ["unrecognized name", paragraph + style("ParityColor", "Custom reference", red), "", selected, "", "green", "green", true],
-      ["built-in ID only", paragraph + style(kind === "footnote" ? "FootnoteReference" : "EndnoteReference", "Custom", red), "", selected, "", "green", "green", true],
-      ["wrong note kind", paragraph + style("ParityColor", kind === "footnote" ? "endnote reference" : "footnote reference", red), "", selected, "", "green", "green", true],
-      ["paragraph named like dedicated style", paragraph + style("ParityColor", `${kind} reference`, red, "", "paragraph"), "", selected, "", "green", "green", true],
-      ["Title Case", style("ParityColor", kind === "footnote" ? "Footnote Reference" : "Endnote Reference", red), "", "", "", "red", "black", true],
-      ["direct RGB override", paragraph + dedicated, blue, selected, "", "blue", "green", true],
-      ["bound direct RGB override", paragraph + dedicated, '<w:rStyle w:val="ParityColor"/>' + blue, selected, "", "blue", "green", true],
-      ["missing placeholder", paragraph + dedicated, "", selected, "", "red", "green", false]
+    for (const [name, definitions, label, paragraphStyle, body, expected, bodyColor, placeholder, anchorColor] of [
+      ["plain", "", "", "", "", "black", "black", true, "black"],
+      ["paragraph fallback", paragraph, "", selected, "", "green", "green", true, "black"],
+      ["unbound", dedicated, "", "", "", "red", "black", true, "red"],
+      ["bound", dedicated, '<w:rStyle w:val="ParityColor"/>', "", "", "red", "black", true, "red"],
+      ["ordinary blue text", dedicated, "", "", blue, "red", "blue", true, "red"],
+      ["body-only blue", "", "", "", blue, "black", "blue", true, "black"],
+      ["dedicated blue over paragraph", paragraph + style("ParityColor", `${kind} reference`, blue), "", selected, "", "blue", "green", true, "blue"],
+      ["dedicated auto over paragraph", paragraph + style("ParityColor", `${kind} reference`, '<w:color w:val="auto"/>'), "", selected, "", "black", "green", true, "black"],
+      ["missing color preserves paragraph", paragraph + style("ParityColor", `${kind} reference`), "", selected, "", "green", "green", true, "black"],
+      ["inherited dedicated color", paragraph + style("Base", "Base", red) + style("ParityColor", `${kind} reference`, "", "Base"), "", selected, "", "red", "green", true, "black"],
+      ["dedicated auto resets inherited color", paragraph + style("Base", "Base", red) + style("ParityColor", `${kind} reference`, '<w:color w:val="auto"/>', "Base"), "", selected, "", "black", "green", true, "black"],
+      ["unrecognized name", paragraph + style("ParityColor", "Custom reference", red), "", selected, "", "green", "green", true, "black"],
+      ["built-in ID only", paragraph + style(kind === "footnote" ? "FootnoteReference" : "EndnoteReference", "Custom", red), "", selected, "", "green", "green", true, "black"],
+      ["wrong note kind", paragraph + style("ParityColor", kind === "footnote" ? "endnote reference" : "footnote reference", red), "", selected, "", "green", "green", true, "black"],
+      ["paragraph named like dedicated style", paragraph + style("ParityColor", `${kind} reference`, red, "", "paragraph"), "", selected, "", "green", "green", true, "black"],
+      ["Title Case", style("ParityColor", kind === "footnote" ? "Footnote Reference" : "Endnote Reference", red), "", "", "", "red", "black", true, "red"],
+      ["direct RGB override", paragraph + dedicated, blue, selected, "", "blue", "green", true, "red"],
+      ["bound direct RGB override", paragraph + dedicated, '<w:rStyle w:val="ParityColor"/>' + blue, selected, "", "blue", "green", true, "red"],
+      ["missing placeholder", paragraph + dedicated, "", selected, "", "red", "green", false, "red"]
     ] as const) await t.test(name, async () => {
       const pdf = await convert(fixture(kind, definitions, label, paragraphStyle, body, "", placeholder), route);
       assert.equal(pdf.pageCount, 1);
@@ -80,7 +80,7 @@ for (const kind of ["footnote", "endnote"] as const) for (const route of ["comma
       assert.equal(text, `Body${marker}${marker}NOTE`);
       const start = text.indexOf("NOTE");
       for (const [index, glyph] of display.glyphs.entries()) {
-        assert.deepEqual(glyph.color, colors[index === start - 1 ? expected : index >= start ? bodyColor : "black"], `color at ${index}: ${glyph.unicode}`);
+        assert.deepEqual(glyph.color, colors[index === 4 ? anchorColor : index === start - 1 ? expected : index >= start ? bodyColor : "black"], `color at ${index}: ${glyph.unicode}`);
       }
       const geometry = (value: typeof display) => value.glyphs.map(({unicode, matrix, advanceWidth, fontName, fontSize, bbox}) => ({unicode, matrix, advanceWidth, fontName, fontSize, bbox}));
       assert.deepEqual(geometry(display), geometry(control), "color preserves every glyph, font, size, position and advance");

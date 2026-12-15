@@ -19,7 +19,7 @@ import { gnumericFormulaNodes } from "./gnumeric-formula-nodes.js";
 import { rewriteReferences } from "../formulas/rewriting.js";
 import { createGnumericStyleIndex } from "./gnumeric-style-index.js";
 import { applyGnumericStyle, normalizeGnumericStyle, resolveGnumericStyleRegions } from "./gnumeric-style-regions.js";
-import { xlsxValidationRegions } from "./gnumeric-validations.js";
+import { xlsxValidationRegions } from "@poe-code/xlsx-ast/xlsx-validations";
 import { xlsxConditionalRegions, mergeConditionalStyles, rebaseConditionalRegion } from "./gnumeric-conditional.js";
 import { gnumericNumber } from "./gnumeric-number.js";
 import { readGnumericRichText, writeGnumericRichText } from "./gnumeric-rich-text.js";

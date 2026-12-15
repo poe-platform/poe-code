@@ -3,22 +3,26 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
-async function convert(body: string) {
+async function convert(body: string, route: "command" | "file" | "async" | "sync" = "command") {
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
   const original = input.slice(), fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.docx", input);
   let stderr = "";
-  const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
-    ...createCommandArguments(["--headless", "--convert-to", "pdf", "/input.docx"]),
+  const files = new Map([["/input.docx", input]]);
+  const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
+  const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
+    : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}}) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+    ...createCommandArguments(args),
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
     stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}
   });
-  assert.equal(result.exitCode, 0, stderr);
+  assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
-  return PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList();
+  assert.deepEqual(files.get("/input.docx"), original);
+  return PdfDocument.load(route === "sync" || route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList();
 }
 
 // Recorded LibreOffice WASM 24.8.8.0.0 vector geometry, relative to each
@@ -77,4 +81,41 @@ for (const shaped of [false, true]) it(`keeps selected-face single underlines sc
     assert.ok(Math.abs(glyph.baselineY - start.y - geometry[0]!) < 0.001, `${glyph.unicode} offset ${glyph.baselineY - start.y}`);
     assert.equal(path.strokeWidth, geometry[1], glyph.unicode);
   }
+});
+
+for (const route of ["command", "sync"] as const)
+for (const [family, size, offset, width] of reference)
+for (const margin of [72, 90]) for (const underline of ["single", "dotted"])
+it(`aligns ordinary ${family} ${size}pt ${underline} with its painted origin at ${margin}pt (${route})`, async () => {
+  const properties = `<w:rFonts w:ascii="${family}"/><w:sz w:val="${size * 2}"/>`;
+  const body = (decoration: string) => `<w:p>${run("xxxx", properties + decoration)}</w:p><w:sectPr><w:pgMar w:left="${margin * 20}"/></w:sectPr>`;
+  const actual = await convert(body(`<w:u w:val="${underline}"/>`), route), plain = await convert(body(""), route);
+  assert.deepEqual(actual.glyphs, plain.glyphs);
+  assert.equal(plain.paths.length, 0);
+  const path = actual.paths[0]!, start = path.segments[0]!;
+  assert.ok(start.kind === "move");
+  assert.ok(Math.abs(start.x - actual.glyphs[0]!.matrix[4]) < 0.000001, `underline ${start.x}, text ${actual.glyphs[0]!.matrix[4]}`);
+  assert.ok(Math.abs(actual.glyphs[0]!.baselineY - start.y - offset) < 0.000001);
+  assert.equal(path.strokeWidth, width);
+  assert.deepEqual(path.strokeMatrix, [1, 0, 0, 1, actual.glyphs[0]!.matrix[4], actual.glyphs[0]!.baselineY], "paint relative to the text baseline to preserve raster rounding");
+  assert.deepEqual(path.dashArray ?? [], underline === "dotted" ? [width] : []);
+});
+
+for (const family of ["Arial", "Times New Roman", "Courier New"])
+it(`preserves the common underline origin across ${family} color boundaries`, async () => {
+  const properties = `<w:rFonts w:ascii="${family}"/><w:sz w:val="24"/><w:u w:val="single"/>`;
+  const actual = await convert(`<w:p>${run("xxxx", properties)}${run("xx", properties + '<w:color w:val="FF0000"/>')}</w:p><w:sectPr><w:pgMar w:left="1800"/></w:sectPr>`);
+  const start = actual.paths[0]!.segments[0]!;
+  assert.ok(start.kind === "move");
+  assert.equal(start.x, 90);
+  assert.equal(actual.glyphs[0]!.matrix[4], 90.1);
+});
+
+for (const route of ["file", "async", "sync"] as const)
+for (const underline of ["single", "dotted"])
+it(`aligns the ordinary ${underline} origin through the ${route} route`, async () => {
+  const actual = await convert(`<w:p>${run("xxxx", '<w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:u w:val="' + underline + '"/>')}</w:p>`, route);
+  const start = actual.paths[0]!.segments[0]!;
+  assert.ok(start.kind === "move");
+  assert.equal(start.x, actual.glyphs[0]!.matrix[4]);
 });

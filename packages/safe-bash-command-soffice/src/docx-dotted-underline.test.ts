@@ -197,8 +197,21 @@ it(`scopes underline patterns independently of other decorations (${route})`, as
     assert.deepEqual(layout(actual), layout(single));
     assert.equal(dots(actual).length, 1);
     const dotted = dots(actual)[0]!;
-    const geometry = (display: typeof actual) => display.paths.map(path => ({...path, dashArray: undefined, dashPhase: undefined, lineCap: undefined})).sort((a, b) => JSON.stringify(a.segments).localeCompare(JSON.stringify(b.segments)));
-    assert.deepEqual(geometry({...actual, paths: actual.paths.map(path => path === dotted ? {...path, strokeWidth: 0.6} : path)}), geometry(single), "only the selected underline pattern and weight change");
+    const geometry = (display: typeof actual) => display.paths.map(path => ({...path, segments: path.segments.map(segment => Object.fromEntries(Object.entries(segment).map(([key, value]) => [key, typeof value === "number" ? Math.round(value * 1e6) / 1e6 : value]))), dashArray: undefined, dashPhase: undefined, lineCap: undefined})).sort((a, b) => JSON.stringify(a.segments).localeCompare(JSON.stringify(b.segments)));
+    const [start, end] = dotted.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    const selected = single.paths.filter(path => {
+      const [left, right] = path.segments;
+      return left?.kind === "move" && right?.kind === "line" && Math.abs(left.y - start.y) < 0.000001
+        && left.x >= start.x - 0.000001 && right.x <= end.x + 0.000001;
+    });
+    assert.ok(selected.length > 0);
+    assert.ok(Math.abs(selected.reduce((width, path) => {
+      const [left, right] = path.segments;
+      assert.ok(left?.kind === "move" && right?.kind === "line");
+      return width + right.x - left.x;
+    }, 0) - (end.x - start.x)) < 0.000001, "the pattern covers the same selected width as the solid portions");
+    assert.deepEqual(geometry({...actual, paths: actual.paths.filter(path => path !== dotted)}), geometry({...single, paths: single.paths.filter(path => !selected.includes(path))}), "other decorations stay unchanged");
     assert.ok(dotted.segments.every(segment => segment.kind === "move" || segment.kind === "line"));
   });
 });

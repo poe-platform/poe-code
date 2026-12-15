@@ -1165,9 +1165,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const tabLayout = !!tabStops.length || text.defaultTabStop !== undefined;
     const rotations = new IntegerTable(storage);
     let hasInlineImages = false, hasEscapement = false, hasRunBorders = false;
+    let underlineStyle: typeof paragraphStyle, uniformUnderline = true, underlineEnd = 0;
     // Resolved document defaults need font measurements even without explicit run properties.
     let sized = text.defaultFont !== undefined || !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
     if (text.styles) for await (const style of text.styles(snapshot, block)) {
+      if (style.start !== underlineEnd || underlineStyle && !sameDocxRunProperties(underlineStyle, style)) uniformUnderline = false;
+      underlineEnd = style.start + style.length;
+      underlineStyle ??= style;
       if (style.rotation) {
         const decoder = new TextDecoder(); let advance = 0;
         for await (const bytes of text.streamBlock(snapshot, block, {start: style.start, length: style.length})) {
@@ -1956,13 +1960,21 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await fillBackground(x + layoutLoss, y + rise - descent, width, ascent + descent, active, portionSize, terminalItalic);
         await pdf.append(`BT\n${(active.horizontalScale ?? 100) / 100} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
       };
+      // Uniform text layouts attach decorations to the device paint origin.
+      // Mixed portions use Writer's separate common-underline layout origin.
+      const localUnderline = bodyPaint && !!textOriginOffset && !hasTab && uniformUnderline && underlineEnd === position
+        && (underlineStyle?.underline === 1 || underlineStyle?.underline === 5)
+        && !hasInlineImages && !hasEscapement && !hasRunBorders && !underlineStyle?.rotation
+        && !underlineStyle?.outline && !underlineStyle?.shadow && !underlineStyle?.emboss && !underlineStyle?.imprint;
       let patternUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; rise: number; paint: string} | undefined;
       const finishPatternUnderline = async () => {
         if (!patternUnderline) return;
         const {active, left, right, rise, paint} = patternUnderline;
         const color = active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
         await pdf.append(`ET\nq\n${color} RG\n`);
-        await pdf.patternUnderline(active.underline!, left, right, y + rise, docxScript(active.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size, active.bold ?? heading, !!active.italic, active.fontFamily);
+        const local = localUnderline && active.underline === 5;
+        if (local) await pdf.append(`1 0 0 1 ${left + textOriginOffset} ${y + rise} cm\n`);
+        await pdf.patternUnderline(active.underline!, local ? 0 : left, local ? right - left : right, local ? 0 : y + rise, docxScript(active.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size, active.bold ?? heading, !!active.italic, active.fontFamily);
         await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         patternUnderline = undefined;
       };
@@ -1988,7 +2000,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const strike = active.fontStrike ? docxFontStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : active.strike === true ? docxSingleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const doubleUnderline = active.underline === 2 ? docxDoubleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : active.underline && active.underline < 4 && !(active.underline === 1 && active.outline) && !(space && active.underline === 3) ? [underline ? -underline.offset : (active.underlineOffset ?? -0.1) * paintSize] : []), ...(doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
-          const lineY = y + rise + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);
+          const local = localUnderline && offset < 0 && active.underline === 1;
+          const lineY = (local ? 0 : y + rise) + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);
           const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
           const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : paintSize * 0.05;
           // Keep strike-through and layout widths independent of the underline kern.
@@ -1999,7 +2012,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append(serializeContentAst([docxReliefUnderline(lineLeft, lineRight, lineY, thickness, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]));
             await pdf.append("\n");
           }
-          else await pdf.append(`${linePaint} RG\n${thickness} w\n${lineLeft} ${lineY} m\n${lineRight} ${lineY} l\nS\n`);
+          else {
+            if (local) await pdf.append(`1 0 0 1 ${underlineLeft + textOriginOffset} ${y + rise} cm\n`);
+            await pdf.append(`${linePaint} RG\n${thickness} w\n${local ? 0 : lineLeft} ${lineY} m\n${local ? lineRight - lineLeft : lineRight} ${lineY} l\nS\n`);
+          }
           await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }
       };

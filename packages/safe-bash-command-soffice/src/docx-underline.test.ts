@@ -39,7 +39,7 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number)
       assert.ok(start?.kind === "move" && end?.kind === "line");
       assert.equal(start.y, end.y);
       assert.ok(path.strokeColor);
-      return {left: start.x, right: end.x, y: start.y, width: path.strokeWidth};
+      return {left: start.x, right: end.x, y: start.y, width: path.strokeWidth, originOffset: path.strokeMatrix?.[4] ? 0 : 0.1};
     });
     for (const glyph of glyphs) {
       const middle = glyph.matrix[4] + (expected(glyph.unicode) ? advance(glyph) : glyph.advanceWidth) / 2;
@@ -60,14 +60,14 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number)
     for (const line of lines) {
       const row = glyphs.filter(g => line.y < g.baselineY && line.y > g.baselineY - g.fontSize * 0.25);
       const last = row.at(-1)!;
-      const right = last.matrix[4] - 0.1 + advance(last);
+      const right = last.matrix[4] - line.originOffset + advance(last);
       if (expected(" ") && Math.abs(line.left - right) < 0.001) {
         assert.ok(Math.abs(line.right - right - advance({unicode: " ", fontSize: last.fontSize})) < 0.001, "soft-wrap decoration retains exactly one selected space");
         assert.ok(lines.some(other => other.y === line.y && Math.abs(other.right - line.left) < 0.001), "space continues the selected word's underline");
         continue;
       }
-      assert.ok(row.some(g => Math.abs(g.matrix[4] - 0.1 - line.left) < 0.001));
-      assert.ok(row.some(g => Math.abs(g.matrix[4] - 0.1 + advance(g) - line.right) < 0.001), JSON.stringify({line, row: row.map(g => ({text: g.unicode, x: g.matrix[4], width: g.advanceWidth, baseline: g.baselineY, size: g.fontSize}))}));
+      assert.ok(row.some(g => Math.abs(g.matrix[4] - line.originOffset - line.left) < 0.001));
+      assert.ok(row.some(g => Math.abs(g.matrix[4] - line.originOffset + advance(g) - line.right) < 0.001), JSON.stringify({line, row: row.map(g => ({text: g.unicode, x: g.matrix[4], width: g.advanceWidth, baseline: g.baselineY, size: g.fontSize}))}));
     }
   }
 }

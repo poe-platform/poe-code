@@ -10,7 +10,7 @@ export interface RetainedBookmark {
   readonly title: string | (() => AsyncIterable<string>);
   /** One-based hierarchy depth; jumps descend through the last child only. */
   readonly level: number;
-  /** One-based destination, clamped to the document's page range. */
+  /** One-based destination, clamped to the page range; zero creates a heading without a destination. */
   readonly pageNumber: number;
 }
 
@@ -53,9 +53,12 @@ export async function setRetainedBookmarks(store: PdfMutableObjectStore, storage
       }
       const frame = await read(depth - 1), parent = (await store.get(frame.number))!;
       if (parent.value.kind !== "dict") throw new PdfError("E_PARSE", "Expected outline parent dictionary");
-      const page = await pageReference(Math.max(0, Math.min(pageCount - 1, bookmark.pageNumber - 1)));
       const title = await titles.append(typeof bookmark.title === "string" ? bookmark.title : bookmark.title());
-      const value = cosDict({ Title: cosString(""), Parent: cosRef(frame.number), Dest: cosArray([page, cosName("XYZ"), { kind: "null" }, { kind: "null" }, { kind: "null" }]) });
+      const value = cosDict({ Title: cosString(""), Parent: cosRef(frame.number) });
+      if (bookmark.pageNumber !== 0) {
+        const page = await pageReference(Math.max(0, Math.min(pageCount - 1, bookmark.pageNumber - 1)));
+        dictSet(value, "Dest", cosArray([page, cosName("XYZ"), { kind: "null" }, { kind: "null" }, { kind: "null" }]));
+      }
       const item = await store.allocate(value);
       await records.allocate(cosArray([cosNumber(item.objectNumber), cosNumber(title)]));
       if (frame.last) {

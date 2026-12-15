@@ -114,3 +114,26 @@ it.each(["bookmarks", "infoUpdates"])("accepts streamed titles through %s withou
   } finally { await document.close(); await source.close(); }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
+
+
+it("keeps page-zero headings without a destination and links their children", async () => {
+  const original = PdfDocument.create(); original.addPage();
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", original.save());
+  const source = await PdfFileSource.open(fs, "/input"), storage = { fs, directory: "/scratch" }, document = await PdfRetainedDocument.open(source, storage);
+  try {
+    const edited = await editRetainedDocument(document, storage, { bookmarks: [
+      { title: "Heading", level: 1, pageNumber: 0 }, { title: "Child", level: 2, pageNumber: 1 },
+    ] });
+    try {
+      const root = await edited.document.lookup(edited.document.crossReference.rootRef);
+      const outlines = await edited.document.lookup(dictGet(root!.value as PdfCosDict, "Outlines"));
+      const heading = await edited.document.lookup(dictGet(outlines!.value as PdfCosDict, "First"));
+      const child = await edited.document.lookup(dictGet(heading!.value as PdfCosDict, "First"));
+      expect(dictGet(heading!.value as PdfCosDict, "Dest")).toBeUndefined();
+      expect(dictGet(heading!.value as PdfCosDict, "A")).toBeUndefined();
+      expect(dictGet(child!.value as PdfCosDict, "Parent")).toEqual(dictGet(outlines!.value as PdfCosDict, "First"));
+      expect(dictGet(child!.value as PdfCosDict, "Dest")).toMatchObject({ kind: "array", items: [{ kind: "ref", objectNumber: (await edited.getPage(0)).reference!.objectNumber }, { kind: "name" }, { kind: "null" }, { kind: "null" }, { kind: "null" }] });
+    } finally { await edited.close(); }
+  } finally { await document.close(); await source.close(); }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});

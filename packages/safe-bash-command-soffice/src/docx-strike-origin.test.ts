@@ -81,5 +81,5 @@ it(`preserves body strike gaps, colors and underline origins (${kind}, ${route})
   const underline = page.paths.find(path => { const start = path.segments[0]!; return "y" in start && start.y < baseline; })!;
   const start = underline.segments[0]!;
   assert.ok(start.kind === "move");
-  assert.equal(start.x, 90, "mixed common underlines retain their layout origin");
+  assert.equal(start.x, 90.1, "plain gaps isolate underlines at the text paint origin");
 });

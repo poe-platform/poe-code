@@ -84,10 +84,14 @@ it(`paints ${family} ${size}pt ${kind} ${underline} portions (${route})`, async 
   const first = portions[0]!.segments[0]!, last = portions.at(-1)!.segments[1]!;
   assert.ok(first.kind === "move" && last.kind === "line");
   assert.ok(solid.segments[0]!.kind === "move" && solid.segments[1]!.kind === "line");
-  assert.ok(Math.abs(first.x - solid.segments[0]!.x) < 0.002);
   const solidEnd = solids.at(-1)!.segments[1]!;
   assert.ok(solidEnd.kind === "line");
-  assert.ok(Math.abs(last.x - solidEnd.x) < 0.002);
+  // Mixed patterns retain glyph spans; isolated single underlines use device widths.
+  const firstGlyph = actual.glyphs[7]!, lastGlyph = actual.glyphs[14]!;
+  const left = kind === "body" ? firstGlyph.matrix[4] - 0.1 : solid.segments[0]!.x;
+  const right = kind === "body" ? lastGlyph.matrix[4] + lastGlyph.advanceWidth - 0.1 : solidEnd.x;
+  assert.ok(Math.abs(first.x - left) < 0.002);
+  assert.ok(Math.abs(last.x - right) < 0.002);
   for (const path of portions) {
     const start = path.segments[0]!;
     assert.ok(start.kind === "move");

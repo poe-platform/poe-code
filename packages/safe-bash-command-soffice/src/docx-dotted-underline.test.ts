@@ -203,14 +203,12 @@ it(`scopes underline patterns independently of other decorations (${route})`, as
     const selected = single.paths.filter(path => {
       const [left, right] = path.segments;
       return left?.kind === "move" && right?.kind === "line" && Math.abs(left.y - start.y) < 0.000001
-        && left.x >= start.x - 0.000001 && right.x <= end.x + 0.000001;
+        && left.x < end.x && right.x > start.x;
     });
-    assert.ok(selected.length > 0);
-    assert.ok(Math.abs(selected.reduce((width, path) => {
-      const [left, right] = path.segments;
-      assert.ok(left?.kind === "move" && right?.kind === "line");
-      return width + right.x - left.x;
-    }, 0) - (end.x - start.x)) < 0.000001, "the pattern covers the same selected width as the solid portions");
+    assert.equal(selected.length, 1);
+    const solidStart = selected[0]!.segments[0]!;
+    assert.ok(solidStart.kind === "move");
+    assert.ok(Math.abs(solidStart.x - start.x - 0.1) < 1e-6, "isolated singles use the text origin; mixed patterns keep the logical origin");
     assert.deepEqual(geometry({...actual, paths: actual.paths.filter(path => path !== dotted)}), geometry({...single, paths: single.paths.filter(path => !selected.includes(path))}), "other decorations stay unchanged");
     assert.ok(dotted.segments.every(segment => segment.kind === "move" || segment.kind === "line"));
   });

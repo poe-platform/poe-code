@@ -79,9 +79,9 @@ it(`applies emboss and imprint to single underlines in ${context} (${route})`, a
       assert.ok(Math.abs(Math.min(...points) - left!) < 0.15, "recorded left edge within PDF device rounding");
       assert.ok(Math.abs(Math.max(...points) - right!) < 0.15, "recorded right edge including the suffix");
     }
-    // Effects retain their common origin; ordinary isolated controls now use the text origin.
+    // Compare shared paint properties and origins; effect and ordinary device endpoints differ.
     const paint = (paths: typeof foreground, shift = 0) => paths.map(path => ({...path, strokeMatrix: undefined,
-      segments: path.segments.map(point => "x" in point ? {...point, x: +(point.x + shift).toFixed(5), y: +point.y.toFixed(5)} : point)}));
+      segments: path.segments.map(point => "x" in point ? {...point, x: shift && point.kind === "line" ? 0 : +(point.x + shift).toFixed(5), y: +point.y.toFixed(5)} : point)}));
     const shift = context === "body" || context === "label-space" || context === "label-nothing" ? 0.1 : 0;
     assert.deepEqual(paint(foreground, shift), paint(disabled!.paths.filter(path => path.strokeColor?.r === orange.r)));
     const reliefs = enabled!.paths.filter(path => Math.abs((path.strokeColor?.r ?? -1) - gray.r) < 0.000001 && path.strokeWidth === (context.startsWith("label") ? 1 : 0.6));
@@ -183,15 +183,18 @@ it(`resolves inherited single-underline ${effect} across colors, faces and wraps
     const sample = samples.find(sample => sample.size === glyph.fontSize)!;
     assert.deepEqual(rounded(relief.strokeColor), rounded({r: sample.relief, g: sample.relief, b: sample.relief}));
     assert.deepEqual(foreground.strokeColor, sample.foreground);
-    // Ordinary isolated controls use the text origin; effects keep the logical origin.
-    assert.deepEqual(rounded(foreground.segments.map(point => "x" in point ? {...point, x: point.x + 0.1} : point)), rounded(line.segments));
+    // Effects keep the logical origin and glyph span; ordinary controls truncate layout widths.
+    const foregroundStart = foreground.segments[0]!;
+    assert.ok(foregroundStart.kind === "move");
+    assert.ok(Math.abs(foregroundStart.x + 0.1 - start.x) < 1e-5);
+    assert.ok(Math.abs(foregroundStart.y - start.y) < 1e-5);
     assert.equal(relief.strokeWidth, line.strokeWidth); assert.equal(foreground.strokeWidth, line.strokeWidth);
     assert.equal(relief.fillColor, undefined); assert.equal(foreground.fillColor, undefined);
     const offset = effect === "imprint" ? -0.3 : 0.3;
     for (const [j, segment] of relief.segments.entries()) {
-      const point = line.segments[j]!;
+      const point = foreground.segments[j]!;
       assert.ok((segment.kind === "move" || segment.kind === "line") && (point.kind === "move" || point.kind === "line"));
-      assert.ok(Math.abs(segment.x - point.x + 0.1 - offset) < 0.00001);
+      assert.ok(Math.abs(segment.x - point.x - offset) < 0.00001);
       assert.ok(Math.abs(segment.y - point.y + offset) < 0.00001);
     }
   }

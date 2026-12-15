@@ -366,3 +366,52 @@ it(`measures a whole common portion across equivalent XML splits (${route})`, as
   assert.ok(start?.kind === "move" && end?.kind === "line");
   assert.ok(Math.abs(end.x - start.x - 38.7) < 1e-9);
 });
+
+// Recorded isolated portion widths from Matbee LibreOffice WASM 2.7.2.
+// Unlike common underlines, these truncate the font-layout width directly.
+for (const route of ["command", "sync"] as const)
+for (const [family, widths] of [
+  ["Arial", [10.6, 33.3, 69.9]],
+  ["Times New Roman", [13.3, 30, 65.3]],
+  ["Courier New", [28.8, 36, 50.4]]
+] as const) for (const [index, text] of ["iiii", "nnnnn", "mmmmmmm"].entries())
+it(`uses isolated device widths for ${family} ${text} (${route})`, async () => {
+  const properties = `<w:rFonts w:ascii="${family}"/><w:sz w:val="24"/>`;
+  for (const segments of [
+    [["plain ", false], [text, true]],
+    [[text, true], [" plain", false]],
+    [[text, true], [" ", false], [text, true]],
+    [["plain", false], [text.slice(0, 1), true], [text.slice(1), true], ["plain", false]]
+  ] as const) {
+    const body = `<w:p>${segments.map(([value, on]) => run(value, properties + `<w:u w:val="${on ? "single" : "none"}"/>`)).join("")}</w:p>`;
+    const actual = await convert(body, route);
+    assert.equal(actual.glyphs.map(glyph => glyph.unicode).join(""), segments.map(([value]) => value).join(""));
+    const starts: number[] = [];
+    let position = 0, previous = false;
+    for (const [value, on] of segments) {
+      if (on && !previous) starts.push(position);
+      position += value.length;
+      previous = on;
+    }
+    assert.equal(actual.paths.length, starts.length, "plain gaps stay open; equivalent runs join before truncation");
+    for (const [pathIndex, path] of actual.paths.entries()) {
+      const [start, end] = path.segments, glyph = actual.glyphs[starts[pathIndex]!]!;
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      assert.ok(Math.abs(end.x - start.x - widths[index]!) < 1e-6, `${JSON.stringify(segments)}: ${end.x - start.x} != ${widths[index]}`);
+      assert.ok(Math.abs(start.x - glyph.matrix[4]) < 1e-6);
+      assert.deepEqual(path.strokeMatrix, [1, 0, 0, 1, start.x, glyph.baselineY]);
+      assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+    }
+  }
+});
+
+for (const route of ["file", "async"] as const)
+it(`preserves isolated device widths through ${route}`, async () => {
+  const properties = '<w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>';
+  const body = `<w:p>${run("plain ", properties + '<w:u w:val="none"/>')}${run("iiii", properties + '<w:u w:val="single"/>')}</w:p>`;
+  const actual = await convert(body, route), command = await convert(body);
+  assert.deepEqual(actual.paths, command.paths);
+  const [start, end] = actual.paths[0]!.segments;
+  assert.ok(start?.kind === "move" && end?.kind === "line");
+  assert.ok(Math.abs(end.x - start.x - 10.6) < 1e-6);
+});

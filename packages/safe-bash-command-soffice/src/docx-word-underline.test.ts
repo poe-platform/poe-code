@@ -156,7 +156,10 @@ it(`retains default word underlines with ${family} ${size}pt ${alignment} (${mod
         const other = control.segments[index]!;
         assert.ok((point.kind === "move" || point.kind === "line") && (other.kind === "move" || other.kind === "line"));
         assert.ok(Math.abs(point.y - other.y) < 1e-6);
-        assert.ok(index === 0 ? point.x >= other.x - 1e-6 : point.x <= other.x + 1e-6, "word-only stroke stays within the continuous single underline");
+        // Baseline word-only strokes retain logical glyph spans, independently of the single device span.
+        const bound = alignment === "baseline" ? index === 0 ? actual.glyphs[0]!.matrix[4] - 0.1
+          : actual.glyphs[4]!.matrix[4] + actual.glyphs[4]!.advanceWidth - 0.1 : other.x;
+        assert.ok(index === 0 ? point.x >= bound - 1e-6 : point.x <= bound + 1e-6, "word-only stroke stays within the selected text");
       });
     }
   }

@@ -2118,8 +2118,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const common = !local && commonUnderline
             && !active.shadow && !active.characterSpacing && !active.autoKerning && !active.verticalAlign && !active.position
             && !active.smallCaps && !active.emphasis && !wordSpacing && (active.horizontalScale ?? 100) === 100;
+          // A local span in a nonuniform paragraph is an eligible isolated portion.
           const span = common ? Math.trunc(Math.round(width * 20) / 2) / 10
-            : local && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : right - left;
+            : local && (deviceUnderline || !localUnderline) ? Math.trunc(width * 10 + 1e-9) / 10 : right - left;
           await pdf.append(`${paint} RG\n${thickness} w\n0 ${offset} m\n${span} ${offset} l\nS\n`);
         }
         await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);

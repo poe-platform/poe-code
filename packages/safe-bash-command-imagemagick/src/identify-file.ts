@@ -9,7 +9,7 @@ import { identifyStoredHull } from "./identify-hull.js";
 import { identifyStoredMoments } from "./identify-moments.js";
 import { decodeFileImage, jpegPalette, pngInputMetadata } from "./image-raster.js";
 import { withImageInputs, type ImageFileInput, type ImageInputReader } from "./image-input.js";
-import { readImageMetadataFromSource, tryPdfMetadata, readImageMetadata, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type RetainedImageMetadata, type SharpInputOptions, type ImageByteSource, type StoredRgbaImage, type ImageByteStorage } from "@poe-code/image-ast/portable";
+import { createTiffMetadataReader, readImageMetadataFromSource, tryPdfMetadata, readImageMetadata, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type RetainedImageMetadata, type SharpInputOptions, type ImageByteSource, type StoredRgbaImage, type ImageByteStorage } from "@poe-code/image-ast/portable";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { FsError } from "@poe-code/safe-fs/contracts";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -57,7 +57,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
     return withImageInputs(input, stdinBytes, signal, async (load) => {
         // Keep the loader callback alive so revision verification and handle cleanup
         // still bracket every inspection of the same input, including derived frames.
-        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; validated: boolean } | undefined;
+        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; tiff?: Awaited<ReturnType<typeof createTiffMetadataReader>>; validated: boolean } | undefined;
         const retire = async () => {
             if (!owned) return;
             const previous = owned;
@@ -119,7 +119,9 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     if (!apngImage) throw new Error(`invalid image index ${page ?? 0}`);
                                     metadata = apngImage;
                                 } else try {
-                                    const { storedDelay: delay, ...result } = !rawInput && retained.gif && (page !== undefined || retained.validated)
+                                    const { storedDelay: delay, ...result } = !rawInput && retained.tiff
+                                        ? await retained.tiff(options)
+                                        : !rawInput && retained.gif && (page !== undefined || retained.validated)
                                         ? await retained.gif(page ?? 0, options)
                                         : await readImageMetadataFromSource(checked, signal, options, retained.storage);
                                     if (result.format === "gif") {
@@ -128,6 +130,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                         retained.gif ??= await indexIdentifyGif(checked, retained.storage, signal, { ...result, ...(delay ? { storedDelay: delay } : {}) });
                                         if (page === undefined) retained.validated = true;
                                     }
+                                    if (result.format === "tiff") retained.tiff ??= await createTiffMetadataReader(checked, retained.storage, signal);
                                     metadata = identifyDisplayMetadata(result, heifCoder, heifCoder ? await checked.read(0, Math.min(16, size), io) : undefined);
                                     if (page && ["pbm", "pgm", "ppm", "pam"].includes(metadata.format))
                                         metadata = { ...metadata, format: (await readImageMetadataFromSource(checked, signal, { page: 0 }, storage)).format };

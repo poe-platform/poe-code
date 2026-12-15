@@ -18,7 +18,7 @@ export function resolveTildePrefix(prefix: string, state: State, budget: Budget)
 }
 
 /** Expand lexical prefixes before parameter expansion, preserving their quoting. */
-export function expandTildes(parts: readonly WordPart[], state: State, budget: Budget, assignmentStart?: number, colonEndsInitialTilde = false): WordPart[] {
+export function expandTildes(parts: readonly WordPart[], state: State, budget: Budget, assignmentStart?: number): WordPart[] {
   const result: WordPart[] = [];
   for (let index = 0; index < parts.length; index++) {
     const part = parts[index]!;
@@ -30,7 +30,7 @@ export function expandTildes(parts: readonly WordPart[], state: State, budget: B
       const initial = index === 0 && offset === (assignmentStart ?? 0);
       if (!initial && !(assignmentStart !== undefined && offset > 0 && part.value[offset - 1] === ":")) continue;
       let end = offset + 1;
-      while (end < part.value.length && part.value[end] !== "/" && !((assignmentStart !== undefined || (colonEndsInitialTilde && initial)) && part.value[end] === ":")) {
+      while (end < part.value.length && part.value[end] !== "/" && part.value[end] !== ":") {
         if (end % 1024 === 0) budget.cpuCheckpoint();
         end++;
       }

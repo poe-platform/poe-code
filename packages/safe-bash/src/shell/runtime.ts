@@ -10728,7 +10728,7 @@ export class Runtime {
         const operandIO = this.parameterOperandIO(part.alternate!, state, io);
         let alternate: string;
         const altWord = !hereDocument && !part.quoted && operator === "="
-          ? { ...part.alternate!, parts: expandTildes(part.alternate!.parts, state, this.budget) }
+          ? { ...part.alternate!, parts: expandTildes(part.alternate!.parts, state, this.budget, undefined, true) }
           : part.alternate!;
         if (operator === "=" && arrayStore(state)?.get(part.name)) {
           alternate = "";

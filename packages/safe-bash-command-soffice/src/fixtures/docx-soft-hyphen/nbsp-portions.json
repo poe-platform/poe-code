@@ -1,0 +1,3278 @@
+[
+  {
+    "id": "body-nbsp-portions-01",
+    "family": "Arial",
+    "face": "regular",
+    "mode": "phrase-nbsp",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Keep Alpha&#160;Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 98.092,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.764,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 111.43599999999999,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 118.10799999999999,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 121.43199999999999,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 129.42399999999998,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 132.08799999999997,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 138.75999999999996,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 145.43199999999996,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 152.15,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 155.5,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 163.492,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 170.164,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 173.488,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-02",
+    "family": "Arial",
+    "face": "regular",
+    "mode": "phrase-space",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Keep Alpha Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 98.092,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.764,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 111.43599999999999,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 118.10799999999999,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 121.43199999999999,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 129.42399999999998,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 132.08799999999997,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 138.75999999999996,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 145.43199999999996,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 152.10399999999996,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 155.42799999999997,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 163.41999999999996,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 170.09199999999996,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 173.41599999999997,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-03",
+    "family": "Arial",
+    "face": "regular",
+    "mode": "short-nbsp",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/></w:rPr><w:t>A&#160;Z</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 98.1,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 101.45,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-04",
+    "family": "Arial",
+    "face": "regular",
+    "mode": "short-space",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/></w:rPr><w:t>A Z</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 98.092,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 101.416,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-05",
+    "family": "Arial",
+    "face": "regular",
+    "mode": "short-none",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/></w:rPr><w:t>AZ</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 98.092,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-06",
+    "family": "Arial",
+    "face": "regular",
+    "mode": "phrase-nbsp",
+    "layout": "narrow",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Keep Alpha&#160;Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"9099\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 98.092,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.764,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 111.43599999999999,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 118.10799999999999,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 694.95,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 98.092,
+        "y": 694.95,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 100.756,
+        "y": 694.95,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 107.428,
+        "y": 694.95,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 114.1,
+        "y": 694.95,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 120.8,
+        "y": 694.95,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 124.15,
+        "y": 694.95,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 132.142,
+        "y": 694.95,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 138.814,
+        "y": 694.95,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 142.138,
+        "y": 694.95,
+        "font": "LiberationSans",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-07",
+    "family": "Arial",
+    "face": "regular",
+    "mode": "phrase-space",
+    "layout": "narrow",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Keep Alpha Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"9099\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 98.092,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.764,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 111.43599999999999,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 118.10799999999999,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 121.43199999999999,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 129.42399999999998,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 132.08799999999997,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 138.75999999999996,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 145.43199999999996,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 152.10399999999996,
+        "y": 708.75,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 90.1,
+        "y": 694.95,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 98.092,
+        "y": 694.95,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 104.764,
+        "y": 694.95,
+        "font": "LiberationSans",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 108.088,
+        "y": 694.95,
+        "font": "LiberationSans",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-08",
+    "family": "Arial",
+    "face": "bold",
+    "mode": "phrase-nbsp",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>Keep Alpha&#160;Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 98.764,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 105.43599999999999,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 112.10799999999999,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 119.428,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 122.752,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 131.416,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 134.74,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 142.06,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 149.38,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 156.1,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 159.45,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 168.11399999999998,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 174.78599999999997,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 178.78199999999998,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-09",
+    "family": "Arial",
+    "face": "bold",
+    "mode": "phrase-space",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>Keep Alpha Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 98.764,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 105.43599999999999,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 112.10799999999999,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 119.428,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 122.752,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 131.416,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 134.74,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 142.06,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 149.38,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 156.052,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 159.376,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 168.04,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 174.712,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 178.708,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-10",
+    "family": "Arial",
+    "face": "bold",
+    "mode": "short-nbsp",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>A&#160;Z</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 98.75,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 102.1,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-11",
+    "family": "Arial",
+    "face": "bold",
+    "mode": "short-space",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>A Z</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 98.764,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 102.088,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-12",
+    "family": "Arial",
+    "face": "bold",
+    "mode": "short-none",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>AZ</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 98.764,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-13",
+    "family": "Arial",
+    "face": "bold",
+    "mode": "phrase-nbsp",
+    "layout": "narrow",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>Keep Alpha&#160;Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"9019\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 98.764,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 105.43599999999999,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 112.10799999999999,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 119.428,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 694.95,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 98.764,
+        "y": 694.95,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 102.088,
+        "y": 694.95,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 109.40799999999999,
+        "y": 694.95,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 116.72799999999998,
+        "y": 694.95,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 123.45,
+        "y": 694.95,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 126.8,
+        "y": 694.95,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 135.464,
+        "y": 694.95,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 142.136,
+        "y": 694.95,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 146.132,
+        "y": 694.95,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-14",
+    "family": "Arial",
+    "face": "bold",
+    "mode": "phrase-space",
+    "layout": "narrow",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>Keep Alpha Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"9019\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 98.764,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 105.43599999999999,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 112.10799999999999,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 119.428,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 122.752,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 131.416,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 134.74,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 142.06,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 149.38,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 156.052,
+        "y": 708.75,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 90.1,
+        "y": 694.95,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 98.764,
+        "y": 694.95,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 105.43599999999999,
+        "y": 694.95,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 109.43199999999999,
+        "y": 694.95,
+        "font": "LiberationSans-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-15",
+    "family": "Times New Roman",
+    "face": "regular",
+    "mode": "phrase-nbsp",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Keep Alpha&#160;Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 98.764,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.08,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 109.396,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 115.396,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 118.396,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 127.06,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 130.38400000000001,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 136.38400000000001,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 142.38400000000001,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 147.75,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 150.75,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 158.742,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 164.058,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 167.382,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-16",
+    "family": "Times New Roman",
+    "face": "regular",
+    "mode": "phrase-space",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Keep Alpha Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 98.764,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.08,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 109.396,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 115.396,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 118.396,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 127.06,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 130.38400000000001,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 136.38400000000001,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 142.38400000000001,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 147.70000000000002,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 150.70000000000002,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 158.692,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 164.008,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 167.33200000000002,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-17",
+    "family": "Times New Roman",
+    "face": "regular",
+    "mode": "short-nbsp",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>A&#160;Z</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 98.75,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 101.75,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-18",
+    "family": "Times New Roman",
+    "face": "regular",
+    "mode": "short-space",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>A Z</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 98.764,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 101.764,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-19",
+    "family": "Times New Roman",
+    "face": "regular",
+    "mode": "short-none",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>AZ</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 98.764,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-20",
+    "family": "Times New Roman",
+    "face": "regular",
+    "mode": "phrase-nbsp",
+    "layout": "narrow",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Keep Alpha&#160;Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"9187\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 98.764,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.08,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 109.396,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 115.396,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 695,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 98.764,
+        "y": 695,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 102.088,
+        "y": 695,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 108.088,
+        "y": 695,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 114.088,
+        "y": 695,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 119.45,
+        "y": 695,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 122.45,
+        "y": 695,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 130.442,
+        "y": 695,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 135.758,
+        "y": 695,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 139.08200000000002,
+        "y": 695,
+        "font": "LiberationSerif",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-21",
+    "family": "Times New Roman",
+    "face": "regular",
+    "mode": "phrase-space",
+    "layout": "narrow",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Keep Alpha Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"9187\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 98.764,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.08,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 109.396,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 115.396,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 118.396,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 127.06,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 130.38400000000001,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 136.38400000000001,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 142.38400000000001,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 147.70000000000002,
+        "y": 708.8,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 90.1,
+        "y": 695,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 98.092,
+        "y": 695,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 103.408,
+        "y": 695,
+        "font": "LiberationSerif",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 106.732,
+        "y": 695,
+        "font": "LiberationSerif",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-22",
+    "family": "Times New Roman",
+    "face": "bold",
+    "mode": "phrase-nbsp",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>Keep Alpha&#160;Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 99.42399999999999,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.74,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 110.056,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 116.728,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 119.728,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 128.392,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 131.716,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 138.388,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 145.06,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 151.1,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 154.1,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 162.09199999999998,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 167.408,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 171.404,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-23",
+    "family": "Times New Roman",
+    "face": "bold",
+    "mode": "phrase-space",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>Keep Alpha Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 99.42399999999999,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.74,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 110.056,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 116.728,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 119.728,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 128.392,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 131.716,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 138.388,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 145.06,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 151.06,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 154.06,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 162.052,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 167.368,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 171.364,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-24",
+    "family": "Times New Roman",
+    "face": "bold",
+    "mode": "short-nbsp",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>A&#160;Z</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 98.75,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 101.75,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-25",
+    "family": "Times New Roman",
+    "face": "bold",
+    "mode": "short-space",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>A Z</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 98.764,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 101.764,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-26",
+    "family": "Times New Roman",
+    "face": "bold",
+    "mode": "short-none",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>AZ</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 98.764,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-27",
+    "family": "Times New Roman",
+    "face": "bold",
+    "mode": "phrase-nbsp",
+    "layout": "narrow",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>Keep Alpha&#160;Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"9119\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 99.42399999999999,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.74,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 110.056,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 116.728,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 695,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 98.764,
+        "y": 695,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 102.088,
+        "y": 695,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 108.75999999999999,
+        "y": 695,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 115.43199999999999,
+        "y": 695,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 121.45,
+        "y": 695,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 124.45,
+        "y": 695,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 132.442,
+        "y": 695,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 137.758,
+        "y": 695,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 141.75400000000002,
+        "y": 695,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-28",
+    "family": "Times New Roman",
+    "face": "bold",
+    "mode": "phrase-space",
+    "layout": "narrow",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>Keep Alpha Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"9119\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 99.42399999999999,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.74,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 110.056,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 116.728,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 119.728,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 128.392,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 131.716,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 138.388,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 145.06,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 151.06,
+        "y": 708.8,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 90.1,
+        "y": 695,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 98.092,
+        "y": 695,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 103.408,
+        "y": 695,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 107.404,
+        "y": 695,
+        "font": "LiberationSerif-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-29",
+    "family": "Courier New",
+    "face": "regular",
+    "mode": "phrase-nbsp",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Keep Alpha&#160;Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 97.3,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.5,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 111.7,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 118.9,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 126.10000000000001,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 133.3,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 140.5,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 147.7,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 154.89999999999998,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 162.1,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 169.3,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 176.5,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 183.7,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 190.89999999999998,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-30",
+    "family": "Courier New",
+    "face": "regular",
+    "mode": "phrase-space",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Keep Alpha Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 97.3,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.5,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 111.7,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 118.9,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 126.10000000000001,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 133.3,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 140.5,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 147.7,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 154.89999999999998,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 162.09999999999997,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 169.29999999999995,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 176.49999999999994,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 183.69999999999993,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 190.89999999999992,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-31",
+    "family": "Courier New",
+    "face": "regular",
+    "mode": "short-nbsp",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\"/><w:sz w:val=\"24\"/></w:rPr><w:t>A&#160;Z</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 97.3,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 104.5,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-32",
+    "family": "Courier New",
+    "face": "regular",
+    "mode": "short-space",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\"/><w:sz w:val=\"24\"/></w:rPr><w:t>A Z</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 97.3,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 104.5,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-33",
+    "family": "Courier New",
+    "face": "regular",
+    "mode": "short-none",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\"/><w:sz w:val=\"24\"/></w:rPr><w:t>AZ</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 97.3,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-34",
+    "family": "Courier New",
+    "face": "regular",
+    "mode": "phrase-nbsp",
+    "layout": "narrow",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Keep Alpha&#160;Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"8836\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 97.3,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.5,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 111.7,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 118.9,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 696.4,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 97.3,
+        "y": 696.4,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 104.5,
+        "y": 696.4,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 111.7,
+        "y": 696.4,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 118.9,
+        "y": 696.4,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 126.1,
+        "y": 696.4,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 133.3,
+        "y": 696.4,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 140.5,
+        "y": 696.4,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 147.7,
+        "y": 696.4,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 154.89999999999998,
+        "y": 696.4,
+        "font": "LiberationMono",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-35",
+    "family": "Courier New",
+    "face": "regular",
+    "mode": "phrase-space",
+    "layout": "narrow",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Keep Alpha Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"8836\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 97.3,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.5,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 111.7,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 118.9,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 126.10000000000001,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 133.3,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 140.5,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 147.7,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 154.89999999999998,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 162.09999999999997,
+        "y": 710,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 90.1,
+        "y": 696.4,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 97.3,
+        "y": 696.4,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 104.5,
+        "y": 696.4,
+        "font": "LiberationMono",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 111.7,
+        "y": 696.4,
+        "font": "LiberationMono",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-36",
+    "family": "Courier New",
+    "face": "bold",
+    "mode": "phrase-nbsp",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>Keep Alpha&#160;Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 97.3,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.5,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 111.7,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 118.9,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 126.10000000000001,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 133.3,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 140.5,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 147.7,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 154.89999999999998,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 162.1,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 169.3,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 176.5,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 183.7,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 190.89999999999998,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-37",
+    "family": "Courier New",
+    "face": "bold",
+    "mode": "phrase-space",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>Keep Alpha Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 97.3,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.5,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 111.7,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 118.9,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 126.10000000000001,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 133.3,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 140.5,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 147.7,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 154.89999999999998,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 162.09999999999997,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 169.29999999999995,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 176.49999999999994,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 183.69999999999993,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 190.89999999999992,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-38",
+    "family": "Courier New",
+    "face": "bold",
+    "mode": "short-nbsp",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>A&#160;Z</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 97.3,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 104.5,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-39",
+    "family": "Courier New",
+    "face": "bold",
+    "mode": "short-space",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>A Z</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 97.3,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 104.5,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-40",
+    "family": "Courier New",
+    "face": "bold",
+    "mode": "short-none",
+    "layout": "wide",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>AZ</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "Z",
+        "x": 97.3,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-41",
+    "family": "Courier New",
+    "face": "bold",
+    "mode": "phrase-nbsp",
+    "layout": "narrow",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>Keep Alpha&#160;Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"8836\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 97.3,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.5,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 111.7,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 118.9,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 90.1,
+        "y": 696.4,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 97.3,
+        "y": 696.4,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 104.5,
+        "y": 696.4,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 111.7,
+        "y": 696.4,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 118.9,
+        "y": 696.4,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 126.1,
+        "y": 696.4,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 133.3,
+        "y": 696.4,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 140.5,
+        "y": 696.4,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 147.7,
+        "y": 696.4,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 154.89999999999998,
+        "y": 696.4,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      }
+    ]
+  },
+  {
+    "id": "body-nbsp-portions-42",
+    "family": "Courier New",
+    "face": "bold",
+    "mode": "phrase-space",
+    "layout": "narrow",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Weak\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Courier New\" w:hAnsi=\"Courier New\"/><w:sz w:val=\"24\"/><w:b/></w:rPr><w:t>Keep Alpha Beta</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"8836\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "text": "K",
+        "x": 90.1,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 97.3,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 104.5,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 111.7,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 118.9,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "A",
+        "x": 126.10000000000001,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "l",
+        "x": 133.3,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "p",
+        "x": 140.5,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "h",
+        "x": 147.7,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 154.89999999999998,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": " ",
+        "x": 162.09999999999997,
+        "y": 710,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "B",
+        "x": 90.1,
+        "y": 696.4,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "e",
+        "x": 97.3,
+        "y": 696.4,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "t",
+        "x": 104.5,
+        "y": 696.4,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      },
+      {
+        "text": "a",
+        "x": 111.7,
+        "y": 696.4,
+        "font": "LiberationMono-Bold",
+        "size": 12
+      }
+    ]
+  }
+]

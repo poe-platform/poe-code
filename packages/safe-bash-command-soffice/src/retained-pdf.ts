@@ -2512,6 +2512,21 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   }
                   return;
                 }
+                if (bodyPaint && value.includes("\u00a0") && value !== "\u00a0") {
+                  const parts = value.split("\u00a0");
+                  for (const [index, part] of parts.entries()) {
+                    if (index) await draw("\u00a0");
+                    await draw(part);
+                  }
+                  return;
+                }
+                if (bodyPaint && value === "\u00a0") {
+                  // A hard blank is its own Writer layout portion.
+                  x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
+                  portionLeft = x; layoutLoss = 0; trackedGlyphs = undefined;
+                  paintedCharacter = ""; kernEnabled = false;
+                  await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+                }
                 hardBlank ||= value.includes("\u00a0");
                 if (active?.highlight && active.italic) drawnOffset += new TextEncoder().encode(value).length;
                 if (discretionaryHyphens) value = value.replaceAll("\u2011", "-");
@@ -2619,6 +2634,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     }
                     if (part.text.endsWith("\u00a0")) await finishPatternUnderline();
                   }
+                }
+                if (bodyPaint && value === "\u00a0") {
+                  x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
+                  portionLeft = x; layoutLoss = 0; trackedGlyphs = undefined;
+                  paintedCharacter = ""; kernEnabled = false;
+                  await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                 }
               };
               const decoder = new TextDecoder("utf-8", { ignoreBOM: true });

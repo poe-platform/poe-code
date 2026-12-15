@@ -187,13 +187,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (!id?.length || !target?.length) continue;
         const key = await retain(xml.xml.read(id)), raw = await retain(xml.xml.read(target));
         let theme = false, comments = false;
-        if (documentBlocks) {
+        if (documentBlocks || markup?.format === "html") {
           const mode = await xml.attribute(element, "TargetMode"), type = await xml.attribute(element, "Type");
           let modeText = "", typeText = "";
           if (mode?.length === 8) for await (const bytes of xml.xml.read(mode)) modeText += new TextDecoder().decode(bytes);
           if (type && type.length < 128) for await (const bytes of xml.xml.read(type)) typeText += new TextDecoder().decode(bytes);
-          theme = typeText.endsWith("/theme");
-          comments = modeText !== "External" && typeText.endsWith("/comments");
+          theme = Boolean(documentBlocks) && typeText.endsWith("/theme");
+          comments = Boolean(documentBlocks) && modeText !== "External" && typeText.endsWith("/comments");
           if (theme && (modeText === "External" || fontTheme)) throw new Error("Unsupported DOCX run font theme relationship");
           if (modeText === "External" && typeText.endsWith("/hyperlink"))
             await hyperlinks.set(await retain(xml.xml.value(id, true)), await retain(xml.xml.value(target, true)));
@@ -761,7 +761,23 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   };
   const inlineHtml = async (element: OfficeElement): Promise<SofficeSnapshot> => {
     const runs = new RetainedSpans(storage, signal);
+    const links = xml.elements(element.open + 1, element.end, ["hyperlink"])[Symbol.asyncIterator]();
+    let link = await links.next(), linkedOwner = -1, anchorOpen = false;
     for await (const run of xml.elements(element.open + 1, element.end, ["r"])) {
+      while (!link.done && link.value.end < run.first) link = await links.next();
+      const linked = !link.done && link.value.first < run.first ? link.value : undefined;
+      if ((linked?.first ?? -1) !== linkedOwner) {
+        if (anchorOpen) await runs.add(await literal("</a>"));
+        linkedOwner = linked?.first ?? -1;
+        const id = linked && await xml.attribute(linked, "id");
+        const uri = id && await hyperlinks.get(await retain(xml.xml.value(id, true)));
+        anchorOpen = Boolean(uri?.size);
+        if (uri?.size) {
+          await runs.add(await literal('<a href="'));
+          await runs.add(await escaped(uri));
+          await runs.add(await literal('">'));
+        }
+      }
       let {bold, italic} = await runStyle(run);
       if (runProperties) for await (const content of xml.elements(run.open + 1, run.end, ["t", "tab", "br", "cr", "noBreakHyphen", "softHyphen"])) {
         const inherited = await runProperties.runs.get(BigInt(content.name.start));
@@ -784,6 +800,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       await runs.add(await escaped(await text({...run, open})));
       await runs.add(await literal((italic ? "</i>" : "") + (bold ? "</b>" : "")));
     }
+    if (anchorOpen) await runs.add(await literal("</a>"));
     return runs.finish();
   };
   const headingStyles = new SpanMap(storage, signal);

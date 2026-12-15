@@ -247,9 +247,9 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
             yield encoder.encode(`<${tag}>`);
             if (rich && !await rtf.table(snapshot, block)) {
               for await (const run of rtf.styles(snapshot, block)) {
-                yield encoder.encode(`<span style="color:#${run.color};font-size:${run.size}pt">` + (run.bold ? "<b>" : ""));
+                yield encoder.encode(`<span style="color:#${run.color};font-size:${run.size}pt">` + (run.bold ? "<b>" : "") + (run.italic ? "<i>" : ""));
                 for await (const bytes of rtf.streamBlock(snapshot, block, run)) yield encoder.encode(escapeHtmlText(decoder.decode(bytes, { stream: true })));
-                yield encoder.encode(escapeHtmlText(decoder.decode()) + (run.bold ? "</b>" : "") + "</span>");
+                yield encoder.encode(escapeHtmlText(decoder.decode()) + (run.italic ? "</i>" : "") + (run.bold ? "</b>" : "") + "</span>");
               }
             } else for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escapeHtmlText(decoder.decode(bytes, { stream: true })));
             yield encoder.encode(escapeHtmlText(decoder.decode()) + `</${tag}>\n`);

@@ -779,7 +779,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       }
       let {bold, italic, underline, strike, verticalAlign, size} = await runStyle(run);
-      let color: string | undefined;
+      let color: string | undefined, shading: bigint | undefined;
       if (runProperties) for await (const content of xml.elements(run.open + 1, run.end, ["t", "tab", "br", "cr", "noBreakHyphen", "softHyphen"])) {
         const inherited = await runProperties.runs.get(BigInt(content.name.start));
         if (inherited !== undefined) {
@@ -792,6 +792,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const alignment = (inherited >> 48n) & 3n;
           verticalAlign = alignment === 1n ? "superscript" : alignment === 2n ? "subscript" : undefined;
         }
+        shading = await runProperties.shading.get(BigInt(content.name.start));
         underline = Number((await runProperties.underlines.get(BigInt(content.name.start)) ?? 0n) >> 25n);
         break;
       }
@@ -803,7 +804,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         family += character === "\\" || character === '"' ? "\\" + character
           : code < 32 || code === 127 ? `\\${code.toString(16)} ` : character;
       }
-      const style = [color ? `color:#${color}` : "", size ? `font-size:${size}pt` : "", family ? `font-family:${escapeHtmlText('"' + family + '"')}` : ""].filter(Boolean).join(";");
+      const style = [shading ? `background-color:#${Number(shading - 1n).toString(16).padStart(6, "0").toUpperCase()}` : "", color ? `color:#${color}` : "", size ? `font-size:${size}pt` : "", family ? `font-family:${escapeHtmlText('"' + family + '"')}` : ""].filter(Boolean).join(";");
       await runs.add(await literal((style ? `<span style="${style}">` : "") + (verticalAlign === "superscript" ? "<sup>" : verticalAlign === "subscript" ? "<sub>" : "") + (bold ? "<b>" : "") + (italic ? "<i>" : "") + (underline === 1 ? "<u>" : "") + (strike === true ? "<s>" : "")));
       // Split at authored wrapping breaks, not literal whitespace in text nodes.
       let open = run.open;

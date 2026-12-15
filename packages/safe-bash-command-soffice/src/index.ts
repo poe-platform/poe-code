@@ -2752,7 +2752,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     const sourceEnd = Math.min(active.end, shadowLineEnd);
                     if (offset >= shadowScanEnd) {
                       shadowScanEnd = sourceEnd;
-                      continuousShadow = !wordSpacing && !active.characterSpacing && !active.spaceExpansion
+                      continuousShadow = bodyPaint && !wordSpacing && !active.characterSpacing && !active.spaceExpansion
                         && !active.autoKerning && !active.verticalAlign && !active.smallCaps && !active.rotation
                         && !active.pageField && !active.highlight && !active.emphasis;
                       const advances = quantizedTracking ? docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, 0) : undefined;

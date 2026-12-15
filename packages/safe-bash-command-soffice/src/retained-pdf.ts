@@ -2515,7 +2515,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   const sourceEnd = Math.min(active.start + active.length, shadowLineEnd);
                   if (sourceStart >= shadowScanEnd) {
                     shadowScanEnd = sourceEnd;
-                    continuousShadow = retainGaps && !wordSpacing && !active.characterSpacing && !active.spaceExpansion
+                    continuousShadow = bodyPaint && retainGaps && !wordSpacing && !active.characterSpacing && !active.spaceExpansion
                       && !active.autoKerning && !active.verticalAlign && !active.smallCaps && !active.rotation
                       && !active.pageField && !active.highlight && !active.emphasis;
                     const advances = quantizedTracking ? docxTrackedGlyphs(fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, 0) : undefined;

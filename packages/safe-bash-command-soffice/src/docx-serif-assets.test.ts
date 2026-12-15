@@ -7,15 +7,16 @@ import {readZipArchiveEntries} from "@poe-code/office-package/zip-sync";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
+import {docxNotoSerifFontData} from "./docx-noto-serif-font-data.js";
 import {docxCaladeaFontData} from "./docx-caladea-font-data.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const styles = {regular: "", bold: "<w:b/>", italic: "<w:i/>", bolditalic: "<w:b/><w:i/>"};
 const text = "AgAAAAiiiiMixAb12";
-// Recorded @matbee/libreoffice-converter 2.7.2 WASM outputs for Caladea/Cambria.
-// Aptos controls record the existing Noto Serif output, not its separate WASM mismatch.
+// Recorded @matbee/libreoffice-converter 2.7.2 WASM outputs for Caladea/Cambria
+// and the Noto Serif fallback used by Aptos/Aptos Display.
 // Each row contains the three baselines from page top and the first line's glyph Xs.
-const records = JSON.parse(readFileSync(new URL("./fixtures/caladea-metrics.json", import.meta.url), "utf8")) as {
+const records = JSON.parse(readFileSync(new URL("./fixtures/serif-metrics.json", import.meta.url), "utf8")) as {
   family: string; size: number; style: keyof typeof styles; font: string; baselines: number[]; x: number[];
 }[];
 function source(row: typeof records[number]) {
@@ -33,9 +34,9 @@ function check(bytes: Uint8Array, row: typeof records[number]) {
     assert.ok(glyph.fontName?.endsWith(row.font), glyph.fontName);
     assert.equal(glyph.fontSize, row.size);
     assert.ok(Math.abs(792 - glyph.baselineY - row.baselines[Math.floor(index / text.length)]!) < 0.001, `baseline ${index}: ${792 - glyph.baselineY}`);
-    // Asset replacement leaves six cases with independent TJ rounding differences
-    // of at most 0.032013pt. Do not change font widths to hide that separate issue.
-    const tolerance = row.font.startsWith("Caladea-") ? 0.033 : 0.001;
+    // Independent TJ rounding leaves coordinate differences below 0.033pt
+    // (even in some pixel-exact cases). Font widths must not hide them.
+    const tolerance = 0.033;
     assert.ok(Math.abs(glyph.matrix[4] - row.x[index % text.length]!) < tolerance, `x ${index}: ${glyph.matrix[4]}`);
   }
 }
@@ -76,4 +77,19 @@ for (const style of Object.keys(hashes) as (keyof typeof hashes)[]) it(`embeds t
   const bytes = readZipArchiveEntries(Uint8Array.from(atob(data.zip), char => char.charCodeAt(0))).get("font.ttf")!;
   assert.equal(bytes.length, data.size);
   assert.equal(createHash("sha256").update(bytes).digest("hex"), hashes[style]);
+});
+
+// LibreOffice NotoSerif-v2.015.zip, NotoSerif/hinted/ttf: byte-identical to the
+// reference WASM's fonts. The archive's unhinted faces are different assets.
+const notoHashes = {
+  Regular: "19e72cd8d595fae5bd74a5206f5d938512e1183d4fed7abb1ec1be1d7efa5f88",
+  Bold: "96656aa5cec8f1d6fd0e804c1fad397e1a1cfa082e6642124e0bda68cd8363ce",
+  Italic: "749e80e313ef711f9373c6cce17c72297ef05490b3dcda7967d1d5d90bf1183f",
+  BoldItalic: "c710c5b9cf354ae46e7a10472a08019b28220fafeb5887a482a76856f8f6fc0b"
+};
+for (const style of Object.keys(notoHashes) as (keyof typeof notoHashes)[]) it(`embeds the unmodified hinted Noto Serif 2.015 ${style} face`, () => {
+  const data = docxNotoSerifFontData[style];
+  const bytes = readZipArchiveEntries(Uint8Array.from(atob(data.zip), char => char.charCodeAt(0))).get("font.ttf")!;
+  assert.equal(bytes.length, data.size);
+  assert.equal(createHash("sha256").update(bytes).digest("hex"), notoHashes[style]);
 });

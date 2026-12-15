@@ -17,7 +17,7 @@ import { createBytePipe, readBytes, writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import { PdfMemoryBudget, PdfMemoryArena } from "@poe-code/pdf-ast";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { readPdfHeader, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, type PdfOutputEntry, type PdfIndexStorage, type PdfRetainedDestination, type PdfRetainedFont, type PdfRetainedAttachment, PdfDocument, dictGet, decodePdfString, decodeFontCharacters, resolvePageFonts, type ResolvedPageFont, parseContentStream, type PdfPage, type PdfCosNode, type PdfCosDict, type ParsedCosDocument, type PdfXRefEntry, type PdfIndirectObject } from "@poe-code/pdf-ast";
+import { readPdfHeader, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, type PdfOutputEntry, type PdfIndexStorage, type PdfRetainedDestination, type PdfRetainedFont, type PdfRetainedAttachment, PdfDocument, dictGet, decodePdfString, decodeFontCharacters, resolvePageFonts, type ResolvedPageFont, parseContentStream, type PdfPage, type PdfCosNode, type PdfCosDict, type PdfCosStream, type ParsedCosDocument, type PdfXRefEntry, type PdfIndirectObject } from "@poe-code/pdf-ast";
 
 export interface PdfinfoLimits {
   readonly maxInputBytes: number;
@@ -1821,7 +1821,7 @@ export function runPdffontsCliSync(argv: readonly string[], files: Map<string, U
 
 interface DetachedEmbeddedFile {
   readonly name: string;
-  readonly data: Uint8Array;
+  readonly stream: PdfCosStream;
 }
 
 function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
@@ -1845,7 +1845,7 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
       : undefined;
     if (streamNode?.kind === "stream" && !seenFilespecs.has(fsDict)) {
       seenFilespecs.add(fsDict);
-      results.push({ name, data: cos.decodeStream(streamNode) });
+      results.push({ name, stream: streamNode });
     }
   };
 
@@ -2029,7 +2029,7 @@ function* runPdfdetachCliSteps(argv: readonly string[], files: Map<string, Uint8
                 ? `${outputPath}${attachmentBasename(target.name)}`
                 : outputPath
             : attachmentBasename(target.name);
-        files.set(dest, target.data);
+        files.set(dest, doc.cos.decodeStream(target.stream));
         return { exitCode: 0, stdout: "", stderr: "" };
     }
     if (saveFileName) {
@@ -2042,17 +2042,19 @@ function* runPdfdetachCliSteps(argv: readonly string[], files: Map<string, Uint8
                 ? `${outputPath}${attachmentBasename(target.name)}`
                 : outputPath
             : attachmentBasename(target.name);
-        files.set(dest, target.data);
+        files.set(dest, doc.cos.decodeStream(target.stream));
         return { exitCode: 0, stdout: "", stderr: "" };
     }
     if (saveAll) {
         const prefix = outputPath ? (outputPath.endsWith("/") ? outputPath.slice(0, -1) : outputPath) : "";
+        const outputs = new Map<string, Uint8Array>();
         for (const att of attachments) {
             if (++cooperativeWork % 64 === 0)
                 yield;
             const name = attachmentBasename(att.name);
-            files.set(prefix ? `${prefix}/${name}` : name, att.data);
+            outputs.set(prefix ? `${prefix}/${name}` : name, doc.cos.decodeStream(att.stream));
         }
+        for (const [name, data] of outputs) files.set(name, data);
     }
     return { exitCode: 0, stdout: "", stderr: "" };
 }
@@ -2214,10 +2216,7 @@ export async function executePdfdetach(context: CommandContext, options: Pdfinfo
       }
       attachments.sort(compareAttachmentNames);
       if (plan.listOnly) {
-        let count = 0;
-        // Validate all payloads before stdout, preserving buffered-runner errors.
-        for (const attachment of attachments) { for await (const ignored of attachment.contents()) { signal.throwIfAborted(); } count++; }
-        await emit(`${count} embedded files\n`);
+        await emit(`${attachments.length} embedded files\n`);
         for (const [index, attachment] of attachments.entries()) await emit(`${index + 1}: ${applyPopplerOutputEncoding(attachment.name, plan.encoding)}\n`);
         return { exitCode: 0 };
       }
@@ -2231,7 +2230,8 @@ export async function executePdfdetach(context: CommandContext, options: Pdfinfo
       async function* entries(): AsyncGenerator<PdfOutputEntry> {
         for (const [index, attachment] of attachments.entries()) {
           const matches = selection.saveNumber > 0 ? index === selection.saveNumber - 1 : selection.saveFileName ? !selected && attachment.name === selection.saveFileName : selection.saveAll;
-          if (!matches) { for await (const ignored of attachment.contents()) { signal.throwIfAborted(); } continue; }
+          signal.throwIfAborted();
+          if (!matches) continue;
           selected = true;
           const explicit = (selection.saveNumber > 0 || selection.saveFileName) && destination && !destination.endsWith("/");
           const basename = explicit ? "" : attachmentBasename(attachment.name);

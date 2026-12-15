@@ -45,7 +45,7 @@ export class RetainedRtfText {
     this.storySections = new IntegerTable(storage);
     this.groups = new IntegerTable(storage); this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage); this.runs = new IntegerTable(storage);
   }
-  async retain(position: number, size: number, pdf = false): Promise<RetainedTextSnapshot> {
+  async retain(position: number, size: number, pdf = false, html = false): Promise<RetainedTextSnapshot> {
     const { storage, signal, groups, pages, blocks, runs } = this;
     const margins = {...this.stories.margins};
     const stories: DocxStories<never> = {bodyFontMetrics: true, header: [], footer: [], margins};
@@ -249,10 +249,10 @@ export class RetainedRtfText {
         lineSpacing = step.lineSpacing;
         alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent;
         if (!inRow) tableBlock = undefined;
-        if (step.value === "\n" && !inRow && (!pdf || step.paragraphEnd)) await paragraph();
+        if (step.value === "\n" && !inRow && (!(pdf || html) || step.paragraphEnd)) await paragraph();
         else {
           const whitespace = step.value.trim().length === 0;
-          if (start !== undefined || !whitespace || pdf && step.value === "\n") {
+          if (start !== undefined || !whitespace || (pdf || html) && step.value === "\n") {
             start ??= length;
             const uri = step.uri ? Number(await links.get(BigInt(step.uri)) ?? 0n) : 0;
             const font = Number(await fonts.get(BigInt(step.font)) ?? 0n);

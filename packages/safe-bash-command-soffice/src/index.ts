@@ -3839,23 +3839,24 @@ function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Ui
   return new TextEncoder().encode(lines.join(separator) + "\n");
 }
 
-function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document"): Uint8Array {
+function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", manualBreaks = false): Uint8Array {
+  const escapeText = (value: string) => escapeHtmlText(value).replaceAll("\n", manualBreaks ? "<br>" : "\n");
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
   for (const b of blocks) {
     let text = "", offset = 0, uri: string | undefined;
     for (const style of b.styles ?? []) {
       if (!style.uri && !style.fontFamily && !style.size && !style.color && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
       if (uri && (style.start > offset || style.uri !== uri)) { text += "</a>"; uri = undefined; }
-      text += escapeHtmlText((b.text ?? "").slice(offset, style.start));
+      text += escapeText((b.text ?? "").slice(offset, style.start));
       if (style.uri && !uri) { uri = style.uri; text += `<a href="${escapeHtmlText(uri)}">`; }
       const css = [style.color ? `color:#${escapeHtmlText(style.color.toLowerCase())}` : "", style.size ? `font-size:${style.size}pt` : "", style.fontFamily ? `font-family:&quot;${escapeHtmlText(style.fontFamily)}&quot;` : ""].filter(Boolean).join(";");
       text += (css ? `<span style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
-        escapeHtmlText((b.text ?? "").slice(style.start, style.end)) +
+        escapeText((b.text ?? "").slice(style.start, style.end)) +
         (style.strike === true ? "</s>" : "") + (style.underline === 1 ? "</u>" : "") + (style.italic ? "</i>" : "") + (style.bold ? "</b>" : "") + (style.verticalAlign === "superscript" ? "</sup>" : style.verticalAlign === "subscript" ? "</sub>" : "") + (css ? "</span>" : "");
       offset = style.end;
     }
     if (uri) text += "</a>";
-    text += escapeHtmlText((b.text ?? "").slice(offset));
+    text += escapeText((b.text ?? "").slice(offset));
     if (b.kind === "heading") {
       const level = b.outline?.level;
       const tag = `h${level && level <= 6 ? level : 1}`;
@@ -3913,7 +3914,7 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false): DocBlock[] {
   return blocks.length > 0 ? blocks : [{ kind: "paragraph", text: stripTags(xml) }];
 }
 
-function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[]; stories: DocxStories[]} {
+function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {blocks: DocBlock[]; stories: DocxStories[]} {
   const fonts = new Map<number, number>(), colors = new Map<number, number>();
   const uris = new Map<number, string>();
   let uriText = "";
@@ -4015,8 +4016,8 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false): {blocks: DocBlock[];
         text += "\ufffc";
         if (!pdf) paragraph();
       }
-      else if (step.kind === "text" && step.value === "\n" && (!pdf || step.paragraphEnd) && !inRow) { table = undefined; paragraph(); }
-      else if (step.kind === "text" && (text.length || step.value.trim() || pdf && step.value === "\n")) {
+      else if (step.kind === "text" && step.value === "\n" && (!(pdf || html) || step.paragraphEnd) && !inRow) { table = undefined; paragraph(); }
+      else if (step.kind === "text" && (text.length || step.value.trim() || (pdf || html) && step.value === "\n")) {
         if (!inRow) table = undefined;
         const start = text.length;
         text += step.value;
@@ -4399,7 +4400,7 @@ function* runSofficeSteps(
       if ((lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "ods" || targetExt === "pdf"))) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if (isWordPackage(lowerIn) || [".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
-        const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf") : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf") : undefined;
+        const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf") : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html") : undefined;
         const blocks = docx?.blocks ?? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)));
         if (targetExt === "pdf") {
           let skipEmptyPages = true;
@@ -4411,7 +4412,7 @@ function* runSofficeSteps(
           outBytes = yield* renderBlocksToPdf(blocks, stem, {...docx,
             writerPageGeometry: isWordPackage(lowerIn), skipEmptyPages, tagged: useTaggedPdf(filterOpts)});
         } else if (targetExt === "html") {
-          outBytes = renderBlocksToHtml(blocks, stem);
+          outBytes = renderBlocksToHtml(blocks, stem, lowerIn.endsWith(".rtf"));
         } else if (targetExt === "docx") {
           outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks);
         } else {

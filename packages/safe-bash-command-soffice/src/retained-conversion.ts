@@ -232,7 +232,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         const text = rich ? rtf : writerText ? txt : plain, parsed = rich ? parsedRtf : parsedPlain;
         let retained = parsed.get(source);
         try {
-          if (!retained) { retained = await text.retain(source.position, source.size, writerText || rich && format === "pdf", input.toLowerCase().endsWith(".md")); parsed.set(source, retained); }
+          if (!retained) { retained = await text.retain(source.position, source.size, writerText || rich && format === "pdf", rich ? format === "html" : input.toLowerCase().endsWith(".md")); parsed.set(source, retained); }
         } catch (error) {
           signal.throwIfAborted();
           stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
@@ -261,7 +261,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
                   yield encoder.encode(escapeHtmlText(decoder.decode()) + '">');
                 }
                 yield encoder.encode(`<span style="color:#${run.color};font-size:${run.size}pt${run.fontFamily ? `;font-family:&quot;${escapeHtmlText(run.fontFamily)}&quot;` : ""}">` + (run.bold ? "<b>" : "") + (run.italic ? "<i>" : "") + (run.underline === 1 ? "<u>" : "") + (run.strike === true ? "<s>" : ""));
-                for await (const bytes of rtf.streamBlock(snapshot, block, run)) yield encoder.encode(escapeHtmlText(decoder.decode(bytes, { stream: true })));
+                for await (const bytes of rtf.streamBlock(snapshot, block, run)) yield encoder.encode(escapeHtmlText(decoder.decode(bytes, { stream: true })).replaceAll("\n", "<br>"));
                 yield encoder.encode(escapeHtmlText(decoder.decode()) + (run.strike === true ? "</s>" : "") + (run.underline === 1 ? "</u>" : "") + (run.italic ? "</i>" : "") + (run.bold ? "</b>" : "") + "</span>");
               }
               if (uri) yield encoder.encode("</a>");

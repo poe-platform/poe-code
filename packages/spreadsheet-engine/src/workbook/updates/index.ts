@@ -1,5 +1,5 @@
 import { SsconvertError, type CapabilityContext } from "../../contracts.js";
-import { DEFAULT_SHEET_SIZE, type Cell, type CellRange, type Workbook } from "@poe-code/spreadsheet-ast";
+import { DEFAULT_SHEET_SIZE, type Cell, type CellRange, type FormulaGroup, type Workbook } from "@poe-code/spreadsheet-ast";
 import { parseFormula, relocateFormula } from "./formula.js";
 import { inferText } from "./inference.js";
 import { dirtyWorkbook } from "./recalculation.js";
@@ -9,7 +9,7 @@ export function setCellText(book: Workbook, range: CellRange, text: string, cont
   return dirtyWorkbook(updated, [range], context);
 }
 
-/** Conversion batches own admission and dependency invalidation after text entry. */
+/** Conversion batches invalidate requested ranges; spill retirement also invalidates vacated cells. */
 export function enterCellText(book: Workbook, range: CellRange, text: string, context: CapabilityContext): Workbook {
   context.signal.throwIfAborted();
   const sheet = book.sheets.find(sheet => sheet.id === range.sheet)!;
@@ -45,7 +45,32 @@ export function enterCellText(book: Workbook, range: CellRange, text: string, co
     signal: context.signal, maximumLength: context.limits.inputBytes,
     maximumNodes: context.limits.workbookWork ?? context.limits.inputBytes + context.limits.cells * 32
   }) : undefined;
-  const cells = [...sheet.cells], positions = new Map(cells.map((cell, index) => [`${cell.row}:${cell.column}`, index]));
+  const retired = new Map<string, FormulaGroup>();
+  for (const group of sheet.formulaGroups ?? []) {
+    context.signal.throwIfAborted();
+    const previous = group.range;
+    if (group.kind !== "array" || previous.startRow > range.endRow || previous.endRow < range.startRow ||
+      previous.startColumn > range.endColumn || previous.endColumn < range.startColumn) continue;
+    const complete = range.startRow <= previous.startRow && range.endRow >= previous.endRow &&
+      range.startColumn <= previous.startColumn && range.endColumn >= previous.endColumn;
+    if (!group.dynamic && !complete) throw new SsconvertError("invalid-request", "Cannot change part of an array.");
+    if (complete || range.startRow <= previous.startRow && range.startColumn <= previous.startColumn) retired.set(group.id, group);
+  }
+  // Only a single dynamic anchor entry retains spill semantics. Range entries
+  // become independent cells, including complete replacements of legacy arrays.
+  const replacement = node && range.startRow === range.endRow && range.startColumn === range.endColumn
+    ? [...retired.values()].find(group => group.dynamic) : undefined;
+  const formulaGroups = sheet.formulaGroups?.flatMap(group => !retired.has(group.id) ? [group] : group === replacement
+    ? [{ id: group.id, kind: group.kind, dynamic: true, expression: formulaText!, range }] : []);
+  const cells = sheet.cells.map(cell => {
+    context.signal.throwIfAborted();
+    if (!cell.formulaGroup || !retired.has(cell.formulaGroup)) return cell;
+    const { formula: ignoredFormula, cachedResult: ignoredCachedResult, formulaDirty: ignoredFormulaDirty,
+      formulaGroup: ignoredFormulaGroup, arrayStringLiterals: ignoredArrayStringLiterals,
+      displayedText: ignoredDisplayedText, richText: ignoredRichText, ...retained } = cell;
+    return { ...retained, value: { kind: "blank" as const } };
+  });
+  const positions = new Map(cells.map((cell, index) => [`${cell.row}:${cell.column}`, index]));
   const blankFormulaEntries = new Set<Cell>();
   for (let row = range.startRow; row <= range.endRow; row++) {
     context.signal.throwIfAborted();
@@ -53,6 +78,7 @@ export function enterCellText(book: Workbook, range: CellRange, text: string, co
       const key = `${row}:${column}`, index = positions.get(key);
       const previous = index === undefined ? undefined : cells[index];
       const cell: Cell = { row, column,
+        ...(replacement ? { formulaGroup: replacement.id } : {}),
         ...(previous?.style === undefined ? {} : { style: previous.style }),
         ...(previous?.format === undefined ? {} : { format: previous.format }),
         ...(node ? { value: { kind: "blank" }, formula: relocateFormula(formulaText!, node, row - range.startRow, column - range.startColumn), formulaDirty: true }
@@ -76,5 +102,9 @@ export function enterCellText(book: Workbook, range: CellRange, text: string, co
       }
     }
   }
-  return { ...book, ...(names.length ? { names } : {}), sheets: book.sheets.map(s => s.id === sheet.id ? { ...s, cells } : s) };
+  const updated = { ...book, ...(names.length ? { names } : {}), sheets: book.sheets.map(s => s.id === sheet.id
+    ? { ...s, cells, ...(formulaGroups ? { formulaGroups } : {}) } : s) };
+  // Clearing generated members also changes cells outside the requested edit.
+  // Invalidate their consumers before conversion's ordinary batched invalidation.
+  return dirtyWorkbook(updated, [...retired.values()].filter(group => group.dynamic).map(group => ({ ...group.range, sheet: sheet.id })), context);
 }

@@ -39,6 +39,7 @@ export interface DocBlock {
   spacingContext?: {style: string; enabled: boolean};
   spaceAfter?: number;
   endnoteSeparator?: number;
+  portionBoundaries?: number[];
   bottomBorder?: DocxParagraphBorder;
   footnotes?: FootnoteLine[];
   lineSpacing?: DocxLineSpacing | undefined;

@@ -44,6 +44,7 @@ export interface RetainedTextBlocks {
   readonly documentSubject?: {position: number; size: number} | undefined;
   readonly documentAuthor?: {position: number; size: number} | undefined;
   bookmarks?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<{offset: number; name: {position: number; size: number}}>;
+  bookmarkRanges?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<import("./retained-docx-bookmarks.js").RetainedBookmark>;
   comments?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<import("./retained-docx-comments.js").RetainedComment>;
   readonly stories?: DocxStories<{position: number; size: number}> | undefined;
   sectionStories?(index: number): Promise<DocxStories<{position: number; size: number}> | undefined>;

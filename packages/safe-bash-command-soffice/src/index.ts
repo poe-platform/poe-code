@@ -393,7 +393,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       visible(note);
       let markers = 0;
       const visit = (element: XmlElement, parent?: XmlElement) => {
-        if (kind === "footnote" && (element.localName === "bookmarkStart" || element.localName === "bookmarkEnd")) return;
+        if (element.localName === "bookmarkStart" || element.localName === "bookmarkEnd") return;
         validateNoteElement(element.localName, kind, attribute(element, element.localName === "br" ? "type" : "val"));
         if (kind === "footnote" && element.localName === "spacing") for (const attr of element.attributes)
           if (!(parent?.localName === "rPr" ? ["val"] : ["before", "after", "line", "lineRule"]).includes(attr.localName) && attr.namespace !== "http://www.w3.org/2000/xmlns/") validateNoteElement(`spacing:${attr.localName}`, kind);
@@ -433,11 +433,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       let noteDirection: DocBlock["direction"];
       let noteIndent: DocBlock["indent"];
       let noteTabStops: DocxTabStop[] = [];
+      let portionBoundaries: number[] = [];
       const flush = (empty = false) => {
-        if (text.trim() || empty) destination.push({kind: "paragraph", text, styles, endnoteSeparator: 0, ...(paragraphFont ? {paragraphFont} : {}), lineSpacing: noteLineSpacing, alignment: noteAlignment, direction: noteDirection, doNotExpandShiftReturn, indent: noteIndent,
+        if (text.trim() || empty) destination.push({kind: "paragraph", text, styles, portionBoundaries, endnoteSeparator: 0, ...(paragraphFont ? {paragraphFont} : {}), lineSpacing: noteLineSpacing, alignment: noteAlignment, direction: noteDirection, doNotExpandShiftReturn, indent: noteIndent,
           ...(text.includes("\t") ? {tabStops: noteTabStops.length ? noteTabStops : [{position: 36, alignment: "left"}]} : {})});
         if (text.length && noteIndent) noteIndent = {...noteIndent, firstLine: 0};
-        text = ""; styles = [];
+        text = ""; styles = []; portionBoundaries = [];
       };
       const lines = kind === "footnote" ? new DocxStoryLines(contentWidth, height) : undefined;
       if (lines) lines.roundFootnotePortions = true;
@@ -474,7 +475,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           }
           const first = destination.length;
           for (const {run, ruby} of docxRubyNoteRuns(paragraph)) {
-            if (run.localName === "bookmarkStart" || run.localName === "bookmarkEnd") {lines?.endParagraphPortion(); continue;}
+            if (run.localName === "bookmarkStart" || run.localName === "bookmarkEnd") {lines?.endParagraphPortion(); if (kind === "endnote") portionBoundaries.push(text.length); continue;}
             const fontFamily = fonts?.resolve(paragraph, run);
             const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
             const inherited = styleFonts(paragraph, run);
@@ -1740,6 +1741,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           || block.endnoteSeparator !== undefined && !previous.markerAdvance && !previous.image && !previous.math && !previous.pageField && previous.spaceExpansion === current.spaceExpansion && sameDocxRunProperties(previous, current))) { previous.end = current.end; styles.splice(index, 1); }
         else index++;
       }
+      const portionBoundaries = block.portionBoundaries ?? [];
+      let portionIndex = 0;
       const rotations = new Map(styles.filter(style => style.rotation).map(style => [style.start,
         docxRotationMetrics(docxRotationAdvance(text.slice(style.start, style.end), style), style)]));
       const byteOffsets = new Uint32Array(text.length + 1);
@@ -2595,9 +2598,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               // Writer paints each styled portion at its layout origin. Within
               // a portion it uses whole-twip spacing and integer PDF adjustments.
               let underlineGap = 0;
-              if (paintStyleIndex !== styleIndex) {
+              while (portionIndex < portionBoundaries.length && portionBoundaries[portionIndex]! < offset) portionIndex++;
+              const bookmarkBoundary = endnotePaint && portionBoundaries[portionIndex] === offset;
+              while (portionBoundaries[portionIndex] === offset) portionIndex++;
+              if (paintStyleIndex !== styleIndex || bookmarkBoundary) {
                 const previous = styles[paintStyleIndex];
-                const sameProperties = sameDocxRunProperties(previous, active);
+                const sameProperties = !bookmarkBoundary && sameDocxRunProperties(previous, active);
                 // Round the completed layout portion, preserving identical XML run splits.
                 if (!sameProperties && (bodyPaint || endnotePaint && !previous?.noteLabel && !previous?.verticalAlign) && !wordSpacing && previous
                   && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
@@ -2726,9 +2732,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (gridSpaces) justifiedSpaces ??= docxJustifiedSpaces(active?.size ?? size, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
               changeRunBorder(active);
               let underlineGap = 0;
-              if (paintStyleIndex !== styleIndex) {
+              while (portionIndex < portionBoundaries.length && portionBoundaries[portionIndex]! < offset) portionIndex++;
+              const bookmarkBoundary = endnotePaint && portionBoundaries[portionIndex] === offset;
+              while (portionBoundaries[portionIndex] === offset) portionIndex++;
+              if (paintStyleIndex !== styleIndex || bookmarkBoundary) {
                 const previous = styles[paintStyleIndex];
-                const sameProperties = sameDocxRunProperties(previous, active);
+                const sameProperties = !bookmarkBoundary && sameDocxRunProperties(previous, active);
                 // Round the completed layout portion, preserving identical XML run splits.
                 if (!sameProperties && (bodyPaint || endnotePaint && !previous?.noteLabel && !previous?.verticalAlign) && !wordSpacing && previous
                   && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
@@ -2772,7 +2781,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   continue;
                 }
               }
-              let end = Math.min(limit, active ? active.end : style?.start ?? limit);
+              let end = Math.min(limit, portionBoundaries[portionIndex] ?? limit, active ? active.end : style?.start ?? limit);
               end = Math.min(end, invisibleControl + (paintHyphen ? 1 : 0));
               end = Math.min(end, hardPortionAt + (hardPortion ? 1 : 0));
               const decorationStart = offset >= decorationEnd;

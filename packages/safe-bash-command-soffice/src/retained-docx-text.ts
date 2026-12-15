@@ -374,6 +374,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let segmentNotes: FootnoteLine[] = [], remainingNotes = 0, endnoteCount = 0, sectionEndnoteCount = 0;
   let defaultEndnotePosition = "docEnd", noteSeparatorHeight = 0;
   const endnotes = new SpanMap(storage, signal), endnoteStyles = new SpanMap(storage, signal);
+  const endnoteBookmarks = new SpanMap(storage, signal);
   const endnoteParagraphs = new SpanMap(storage, signal), endnoteReferences = new SpanMap(storage, signal);
   const emitEndnotes = async (sectionEnd: boolean) => {
     const count = sectionEnd ? sectionEndnoteCount : endnoteCount;
@@ -383,6 +384,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       const key = await literal(`${sectionEnd ? sectionIndex : "document"}:${index}`);
       const note = (await endnotes.get(key))!, styles = await endnoteStyles.get(key);
       const paragraphs = (await endnoteParagraphs.get(key))!;
+      const marks = (await endnoteBookmarks.get(key))!;
+      let markOffset = 0;
       let start = 0, offset = 0, paragraph = 0, first = documentBlocks!.snapshot().count;
       let tabbed = false, firstLine = true;
       for await (const bytes of read(note)) {
@@ -397,6 +400,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (end > start || bytes[i] === 30 && firstBlock === first)
             await documentBlocks!.paragraph({position: note.position + start, size: end - start}, false, styles, -start,
               alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : undefined, {left: view.getFloat64(40), firstLine: firstLine ? view.getFloat64(48) : 0, right: view.getFloat64(56)}, tabStops.length ? tabStops : tabbed ? [{position: 36, alignment: "left"}] : []);
+          const paragraphMarks = new RetainedSpans(storage, signal);
+          while (markOffset < marks.size) {
+            signal.throwIfAborted();
+            const bytes = await storage.read(marks.position + markOffset, 32), view = new DataView(bytes.buffer, bytes.byteOffset, 32);
+            if (view.getFloat64(0) > end) break;
+            view.setFloat64(0, view.getFloat64(0) - start);
+            await paragraphMarks.add({position: await storage.append(bytes), size: 32});
+            markOffset += 32;
+          }
+          const points = await paragraphMarks.finish();
+          if (points.size && documentBlocks!.snapshot().count > firstBlock) await bookmarks.attach(firstBlock, points, 0);
           await documentBlocks!.setDirection(firstBlock, documentBlocks!.snapshot().count, Boolean(properties[81]));
           if (documentBlocks!.snapshot().count > firstBlock) await documentBlocks!.setEndnoteSeparator(firstBlock, 0);
           await documentBlocks!.setParagraphFont(firstBlock, documentBlocks!.snapshot().count, view.getBigUint64(72),
@@ -1856,7 +1870,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (view.getFloat64(0) > markerOffset) view.setFloat64(0, view.getFloat64(0) + markerSpan.size - 1);
               await shiftedMarks.add({position: await storage.append(bytes), size: 32});
             }
-            await endnoteReferences.set(await literal(String(markerSpan.position)), await literal(JSON.stringify({id: markerSpan.position, text: content, styles, paragraphs, bookmarks: await shiftedMarks.finish()})));
+            const shiftedBookmarks = await shiftedMarks.finish();
+            await endnoteBookmarks.set(key, shiftedBookmarks);
+            await endnoteReferences.set(await literal(String(markerSpan.position)), await literal(JSON.stringify({id: markerSpan.position, text: content, styles, paragraphs, bookmarks: shiftedBookmarks})));
             return markerSpan;
           }
           const noteStart = segmentNotes.length;

@@ -1655,6 +1655,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let comment = await comments?.next();
     const bookmarks = !measuring ? text.bookmarks?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
     let bookmark = await bookmarks?.next();
+    const portions = endnotePaint ? text.bookmarkRanges?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
+    let portion = await portions?.next();
     const styles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let isolatedIndex = 0, isolatedStart = 0, isolatedEnd = 0;
     let style = await styles?.next();
@@ -2362,8 +2364,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (!gridSpaces || !sameDocxRunProperties(paintedStyle, active)) justifiedSpaces = undefined;
             if (gridSpaces) justifiedSpaces ??= docxJustifiedSpaces(active?.size ?? size, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
             let underlineGap = 0;
-            if (paintedStyle !== active) {
-              const sameProperties = sameDocxRunProperties(paintedStyle, active);
+            while (portion && !portion.done && portion.value.offset < offset) portion = await portions!.next();
+            const bookmarkBoundary = portion && !portion.done && portion.value.offset === offset;
+            while (portion && !portion.done && portion.value.offset === offset) portion = await portions!.next();
+            if (paintedStyle !== active || bookmarkBoundary) {
+              const sameProperties = !bookmarkBoundary && sameDocxRunProperties(paintedStyle, active);
               // Round the completed layout width, including automatic scripts whose
               // glyph paint and fit sizes stay distinct. Equivalent XML runs share a portion.
               if (!sameProperties && (bodyPaint || endnotePaint && !paintedStyle?.noteLabel && !paintedStyle?.verticalAlign) && !wordSpacing && paintedStyle
@@ -2392,7 +2397,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (hasRunBorders) await changeRunBorder(active);
             await emitBookmarks(offset);
             await emitComments(offset);
-            const end = Math.min(limit, bookmark && !bookmark.done ? bookmark.value.offset : limit, comment && !comment.done ? comment.value.offset : limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
+            const end = Math.min(limit, portion && !portion.done ? portion.value.offset : limit, bookmark && !bookmark.done ? bookmark.value.offset : limit, comment && !comment.done ? comment.value.offset : limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
             const rotation = active?.rotation ? docxRotationMetrics(Number(await rotations.get(BigInt(active.start))) / 1_000_000, active) : undefined;
             const rotationOrigin = rotation ? x : undefined;
             if (rotation) {

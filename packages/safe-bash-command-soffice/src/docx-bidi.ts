@@ -25,7 +25,7 @@ const isLatinMark = (cp: number) => cp >= 0x300 && cp <= 0x304 || cp >= 0x306 &&
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; primaryFont?: ParsedTrueTypeFont | undefined; id: number; unicode: string; x: number; y: number; advance: number; size: number;
-  bidiOriginOffset?: number; style: T | undefined; skew: number; index: number; actualText?: string; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
+  bidiOriginOffset?: number; style: T | undefined; skew: number; index: number; actualText?: string; cluster?: {text: string}; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
 }
 
 export interface DocxShapedBorder {
@@ -271,8 +271,9 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
         x += item.advance;
         return item;
       });
+      const logicalGlyphs = level % 2 ? [...glyphs].reverse() : glyphs;
       let index = start;
-      for (const glyph of level % 2 ? [...glyphs].reverse() : glyphs) {
+      for (const glyph of logicalGlyphs) {
         while (index < stop && control(text.codePointAt(index)!)) index++;
         glyph.index = index;
         glyph.style = selected[index]!.style;
@@ -280,6 +281,34 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
         const decomposed = glyph.unicode.normalize("NFD");
         const original = text.slice(index, index + decomposed.length);
         index += latinMarks && original.normalize("NFC") === glyph.unicode.normalize("NFC") ? original.length : glyph.unicode.length;
+      }
+      // Fontkit keeps Arabic marks as zero-advance glyphs, including marks
+      // inside a lam-alef ligature. Their source belongs to one extraction
+      // cluster, even when every glyph already has a correct ToUnicode entry.
+      for (let i = 0; i < logicalGlyphs.length; i++) {
+        const base = logicalGlyphs[i]!;
+        if (!base.advance || ![...base.unicode].every(char => char.codePointAt(0)! >= 0x620 && char.codePointAt(0)! <= 0x64a)) continue;
+        let end = i + 1;
+        while (end < logicalGlyphs.length && !logicalGlyphs[end]!.advance
+            && [...logicalGlyphs[end]!.unicode].every(char => char.codePointAt(0)! >= 0x64b && char.codePointAt(0)! <= 0x65f)) end++;
+        if (end === i + 1) continue;
+        const source = text.slice(base.index, logicalGlyphs[end]?.index ?? stop);
+        const cluster = {text: [...source].filter(char => !control(char.codePointAt(0)!)).join("")};
+        const consumed = new Map<string, number>();
+        for (let j = i; j < end; j++) {
+          const glyph = logicalGlyphs[j]!;
+          glyph.cluster = cluster;
+          // Ligature components need not be adjacent; composed marks can
+          // carry their code points in a different order from the source.
+          let first = source.length;
+          for (const char of glyph.unicode) {
+            const offset = source.indexOf(char, consumed.get(char) ?? 0);
+            first = Math.min(first, offset);
+            consumed.set(char, offset + char.length);
+          }
+          glyph.index = base.index + first;
+        }
+        i = end - 1;
       }
       const tracking = docxFitSpacing(style?.characterSpacing, size);
       // Apply fixed kerning to shaped glyphs, preserving ligatures and marks.
@@ -609,6 +638,7 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
       const sourceGlyphs = glyphs.filter(glyph => glyph.actualText === undefined);
       for (let i = 0; i < sourceGlyphs.length; i++) {
         const glyph = sourceGlyphs[i]!;
+        if (glyph.cluster) continue;
         const source = [...text.slice(i ? glyph.index : first, sourceGlyphs[i + 1]?.index ?? logicalEnd)]
           .filter(char => char !== "\ufffc" && !control(char.codePointAt(0)!)).join("");
         const logical = tabs ? source.replaceAll("\t", "") : source;

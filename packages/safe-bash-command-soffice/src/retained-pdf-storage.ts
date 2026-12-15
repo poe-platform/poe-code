@@ -220,7 +220,7 @@ export class RetainedPdf {
       await this.append("\n");
     }
     await this.append(`BT\n1 0 0 1 ${x} ${y} Tm\n`);
-    for (const glyph of line.glyphs) {
+    for (const [index, glyph] of line.glyphs.entries()) {
       this.signal.throwIfAborted();
       let resource = this.embeddedFonts.get(glyph.font);
       if (!resource) {resource = {name: `Embedded${this.embeddedFonts.size}`, glyphs: new Map()}; this.embeddedFonts.set(glyph.font, resource);}
@@ -230,6 +230,12 @@ export class RetainedPdf {
       const left = x + glyph.x, bottom = y + glyph.y + rise, scale = (style?.horizontalScale ?? 100) / 100;
       const paintOffset = glyph.rotation ? 0 : textOriginOffset + (bodyBidiOrigin ? glyph.bidiOriginOffset ?? 0 : 0);
       if (glyph.rotation || !(style?.emboss || style?.imprint)) await this.flushReliefText();
+      if (glyph.cluster && glyph.cluster !== line.glyphs[index - 1]?.cluster) {
+        const foreground = style?.emboss || style?.imprint ? this.reliefForeground ??= new ByteChain(this.storage, this.signal) : this.page;
+        await foreground.append(this.encoder.encode("/Span << /ActualText "));
+        await foreground.append(serializeCosNodeBytes(cosString(glyph.cluster.text)));
+        await foreground.append(this.encoder.encode(" >> BDC\n"));
+      }
       if (glyph.rotation) await this.append(`ET\nq\n0 ${glyph.rotation} ${-glyph.rotation} 0 ${left + glyph.rotation * bottom} ${bottom - glyph.rotation * left} cm\nBT\n`);
       if (style?.highlight) {
         const highlight = style.highlight;
@@ -286,6 +292,8 @@ export class RetainedPdf {
         await this.append("ET\nQ\nBT\n");
       }
       if (style?.uri) await this.link(style.uri, [left, bottom - glyph.size * 0.25, left + glyph.advance, bottom + glyph.size]);
+      if (glyph.cluster && glyph.cluster !== line.glyphs[index + 1]?.cluster)
+        await (this.reliefForeground ?? this.page).append(this.encoder.encode("EMC\n"));
     }
     await this.flushReliefText();
     // A control-only line still needs a text-showing operation for ActualText.

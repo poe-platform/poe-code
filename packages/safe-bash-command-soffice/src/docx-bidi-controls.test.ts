@@ -67,8 +67,8 @@ for (const [runs, expected] of [
 });
 
 for (const failure of ["none", "output limit", "storage failure", "cancel storage", "cancel publication"] as const)
-test(`bidi control conversion preserves bounded storage and atomic output: ${failure}`, async () => {
-  const input = document(["Start \u2067مرحبا 123\u2069 end."], false, true);
+test(`bidi controls and clusters preserve bounded storage and atomic output: ${failure}`, async () => {
+  const input = document(["Start \u2067بَ لَا بَّ\u2069 end."], false, true);
   const fs = createMemoryFuseFileSystem(), saved = encode("previous PDF");
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", saved);
   const controller = new AbortController(), stopped = new Error(failure);
@@ -110,7 +110,7 @@ test(`bidi control conversion preserves bounded storage and atomic output: ${fai
 });
 
 test("buffered control conversion cancellation preserves source and output", async () => {
-  const input = document(["مرحبا\u200f بالعالم"]), original = input.slice(), saved = encode("previous PDF");
+  const input = document(["بَ\u200f لَا بَّ"]), original = input.slice(), saved = encode("previous PDF");
   const files = new Map([["/input.docx", input], ["/input.pdf", saved]]);
   const controller = new AbortController(), stopped = new Error("cancel bidi controls");
   const conversion = runSofficeCli(args, files, "/", {signal: controller.signal});

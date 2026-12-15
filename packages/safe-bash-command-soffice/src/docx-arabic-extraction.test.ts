@@ -38,14 +38,11 @@ for (const rtl of [true, false]) for (const archival of [false, true]) for (cons
       assert.equal(result.exitCode, 0, stderr);
       const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
       const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-      // Logical ToUnicode entries and glyph-local replacements must carry the
-      // text once. A line-wide ActualText span makes PDFium reorder it again.
-      const text = glyphs.map(glyph => glyph.actualText ?? glyph.unicode).join("");
-      if (entry.indent) {
-        assert.equal(text.split(" ").join(""), entry.runs.join("").split(" ").join(""));
-        const lines = pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity}).flatMap(page => page.blocks.flatMap(block => block.lines));
-        assert.equal(lines.map(line => line.text).join(" "), entry.runs.join(""));
-      } else assert.equal(text, entry.extracted ?? entry.runs.join(""));
+      // Extract cluster replacements once, even when multiple painted glyphs
+      // share ActualText. A line-wide replacement would reorder Arabic again.
+      const extracted = pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity})
+        .flatMap(page => page.blocks.flatMap(block => block.lines.map(line => line.text))).join(" ");
+      assert.equal(extracted, entry.extracted ?? entry.runs.join(""));
       const lines = new Set(glyphs.map(glyph => glyph.baselineY));
       if (entry.indent) {
         assert.ok(lines.size > 3);

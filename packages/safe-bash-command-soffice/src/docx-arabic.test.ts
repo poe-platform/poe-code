@@ -68,7 +68,9 @@ for (const [text, properties, painted] of [
   const input = document(text!, properties), run = await convert(input);
   assert.equal((await run.execute()).exitCode, 0, run.errors());
   const pdf = PdfDocument.load(await readFuseFile(run.fs, "/input.pdf"));
-  assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("").trim(), painted);
+  // Fontkit reuses composed mark glyphs across canonically equivalent input
+  // orders. Their source order is carried by the cluster's ActualText.
+  assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("").trim().normalize("NFD"), painted!.normalize("NFD"));
   assert.deepEqual(await readFuseFile(run.fs, "/input.docx"), input);
 });
 

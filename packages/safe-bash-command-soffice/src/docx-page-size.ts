@@ -108,3 +108,10 @@ export function docxPageSizes(document: XmlElement) {
   sections.reverse().forEach((section, index) => { section.sectionIndex = index; });
   return sizes;
 }
+
+/** Writer getRenderer uses integer mm100; PDFWriter maps Y from a millipoint-truncated height. */
+export function docxPdfPageGeometry(size: {width: number; height: number}) {
+  const width = Math.round(size.width * 2540 / 72) * 72 / 2540;
+  const height = Math.round(size.height * 2540 / 72) * 72 / 2540;
+  return {width, height, offset: Math.trunc(height * 1000) / 1000 - size.height};
+}

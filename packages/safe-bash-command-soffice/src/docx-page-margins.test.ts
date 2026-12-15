@@ -62,7 +62,7 @@ for (const route of routes) {
     const lines = ["Anchor before", "Target paragraph", "Continuation line", "Anchor after"];
     for (let page = 0; page < pdf.pageCount; page++) {
       const sheet = pdf.getPage(page), glyphs = sheet.evaluateDisplayList().glyphs;
-      assert.equal(sheet.width, 595.3); assert.equal(sheet.height, 841.9);
+      assert.equal(sheet.width, 21001 * 72 / 2540); assert.equal(sheet.height, 29700 * 72 / 2540);
       const expected = variant === "page-break" ? page ? lines.slice(1) : lines.slice(0, 1) : lines;
       assert.equal(glyphs.map(g => g.unicode).join(""), expected.join(""));
       // Carlito's 1950/2048 ascent at 11pt rounds to 1257 MSO1 pixels,

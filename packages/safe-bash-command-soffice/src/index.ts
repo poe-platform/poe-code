@@ -72,7 +72,7 @@ import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotatio
 import { docxNoteSymbol, type DocxNoteLabel, formatNoteCounter, docxNoteSeparator, docxFootnoteParagraph, footnoteHeight, footnoteBaselines, validateNoteComplexProperty, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
-import { sameDocxPageSize, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
+import { docxPdfPageGeometry, sameDocxPageSize, type DocxPageSize, docxPageDimension, docxPageSizes } from "./docx-page-size.js";
 import { decodeJpegImage, decodePngImage } from "@poe-code/image-ast";
 import { csvFormulaCell, calculateCsvFormulas } from "./csv-formulas.js";
 import { isCsvNumber } from "./csv-number.js";
@@ -107,7 +107,7 @@ import {
 import { writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { PdfDocument, rgb, cosNumber, cosDict, cosString, encodeWinAnsiChar, decodeFlate } from "@poe-code/pdf-ast";
+import { PdfDocument, rgb, dictSet, cosArray, cosNumber, cosDict, cosString, encodeWinAnsiChar, decodeFlate } from "@poe-code/pdf-ast";
 
 export interface SofficeLimits {
   readonly maxInputBytes: number;
@@ -1318,7 +1318,7 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   return slides;
 }
 
-function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false, skipEmptyPages = true, twipSpacing = false, bodyTextOriginOffset = 0, addParaTableSpacing = false, renumberFootnotes}: {addParaTableSpacing?: boolean; bodyTextOriginOffset?: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
+function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, writerPageGeometry = false, tagged = false, skipEmptyPages = true, twipSpacing = false, bodyTextOriginOffset = 0, addParaTableSpacing = false, renumberFootnotes}: {writerPageGeometry?: boolean; addParaTableSpacing?: boolean; bodyTextOriginOffset?: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   const paragraphSpacing = (index: number) => {
     const block = blocks[index], context = block?.spacingContext;
@@ -2066,7 +2066,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         if (lineIndex === 0 && block.endnoteSeparator)
           page.drawRect(docxNoteSeparator(left(), contentWidth(), y + size + (spacing.before ?? 0), block.endnoteSeparator));
-        if (lineIndex === 0 && block.outline) outline.add(block.outline.level, block.outline.title, page.ref, y);
+        if (lineIndex === 0 && block.outline) outline.add(block.outline.level, block.outline.title, page.ref, y + (writerPageGeometry ? docxPdfPageGeometry({width, height}).offset : 0));
         if (block.paragraphFill) {
           // Fill only this line's paragraph area, before painting any text.
           const x = Math.max(0, left() + (block.indent?.left ?? 0));
@@ -3304,11 +3304,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     if (footnotePass >= 16) throw new Error("DOCX footnote numbering did not converge");
     yield;
     return yield* renderBlocksToPdf(renumberFootnotes(footnoteNumbers), title,
-      {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass + 1);
+      {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass + 1);
   }
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.
   if (hasPageFields && doc.pageCount > storyPageCount)
-    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
+    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let index = 0; stories && index < doc.pageCount; index++) {
     if (!sectionPages[index]) continue;
@@ -3317,7 +3317,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const before = docxStoryLayout(page.width, page.height, stories, index + 1, storyPageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     const after = docxStoryLayout(page.width, page.height, stories, index + 1, doc.pageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     if (after.top < before.top || after.bottom > before.bottom)
-      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
+      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
   }
   if (stories || pageBorders?.length) for (let index = 0; index < doc.pageCount; index++) {
     if (!sectionPages[index]) continue;
@@ -3494,6 +3494,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         top -= line.height;
       }
     }
+  }
+  if (writerPageGeometry) for (let index = 0; index < doc.pageCount; index++) {
+    const page = doc.getPage(index), geometry = docxPdfPageGeometry(page);
+    dictSet(doc.cos.resolveDict(page.ref)!, "MediaBox", cosArray([0, 0, geometry.width, geometry.height].map(value => cosNumber(value, String(value)))));
+    if (geometry.offset) page.setContentAst([{kind: "graphics-group", ops: [
+      {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, 0, geometry.offset].map(value => cosNumber(value))}, ...page.getContentAst()
+    ]}]);
   }
   return doc.save();
 }
@@ -4198,7 +4205,7 @@ function* runSofficeSteps(
             skipEmptyPages = value !== false && value !== "false";
           } catch { /* Malformed filters retain the default PDF export settings. */ }
           outBytes = yield* renderBlocksToPdf(blocks, stem, {...docx,
-            skipEmptyPages, tagged: useTaggedPdf(filterOpts)});
+            writerPageGeometry: isWordPackage(lowerIn), skipEmptyPages, tagged: useTaggedPdf(filterOpts)});
         } else if (targetExt === "html") {
           outBytes = renderBlocksToHtml(blocks, stem);
         } else if (targetExt === "docx") {
@@ -4360,7 +4367,7 @@ function* runSofficeSteps(
         outBytes = encoded;
       }
 
-      if (targetExt === "pdf") outBytes = applyPdfFilter(outBytes, filterOpts);
+      if (targetExt === "pdf") outBytes = applyPdfFilter(outBytes, filterOpts, isWordPackage(lowerIn));
 
       signal.throwIfAborted();
       files.set(outPath, outBytes);

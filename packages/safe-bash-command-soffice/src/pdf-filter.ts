@@ -45,7 +45,7 @@ export function pdfOpeningDestination(mode: unknown, zoom: unknown, page: PdfCos
   return undefined;
 }
 
-export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string): Uint8Array {
+export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writerPageGeometry = false): Uint8Array {
   let pdfDoc = PdfDocument.load(bytes), changed = false;
   if (filterOptions?.trim().startsWith("{")) {
     let parsedFilter: Record<string, unknown>;
@@ -95,7 +95,7 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string): Uint8
     if (layout) dictSet(pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!, "PageLayout", cosName(layout));
     if (pdfDoc.pageCount) {
       const page = pdfDoc.getPage(0);
-      const destination = pdfOpeningDestination(unwrap("Magnification"), unwrap("Zoom"), page.ref, page.height);
+      const destination = pdfOpeningDestination(unwrap("Magnification"), unwrap("Zoom"), page.ref, writerPageGeometry ? Math.trunc(page.height * 1000) / 1000 : page.height);
       if (destination) dictSet(catalog, "OpenAction", destination);
     }
     const watermarkText = unwrap("Watermark");

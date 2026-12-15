@@ -65,7 +65,7 @@ for (const mode of ['sync','async','retained','command','libreoffice'] as const)
   });
   for (const [pageSize, width, height] of [
     ['w:w="12240" w:h="15840"', 612, 792],
-    ['w:w="11906" w:h="16838"', 595.3, 841.9],
+    ['w:w="11906" w:h="16838"', 21001 * 72 / 2540, 29700 * 72 / 2540],
     ['w:w="15840" w:h="12240" w:orient="landscape"', 792, 612],
     ['', 612, 792]
   ] as const)

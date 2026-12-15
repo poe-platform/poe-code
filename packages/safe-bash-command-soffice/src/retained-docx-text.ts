@@ -121,6 +121,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
   });
   if (documentBlocks) {
+    documentBlocks.writerPageGeometry = true;
     documentBlocks.bodyTextOriginOffset = 0.1;
     const core = await names.get(await literal("docProps/core.xml"));
     if (core) {

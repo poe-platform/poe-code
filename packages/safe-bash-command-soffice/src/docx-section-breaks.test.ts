@@ -104,7 +104,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     ["explicit break overlap and within section", paragraph("First", portrait, '<w:br w:type="page"/>') + paragraph("Second", "", '<w:br w:type="page"/><w:t>Third</w:t>') + landscape, [["First", 612, 792], ["Second", 792, 612], ["Third", 792, 612]]],
     ["table in landscape section", paragraph("First", portrait) + `<w:tbl><w:tr><w:tc>${paragraph("Table")}</w:tc></w:tr></w:tbl>` + landscape, [["First", 612, 792], ["Table", 792, 612]]],
     ["keep-next in mixed sections", paragraph("First", "<w:keepNext/>" + portrait) + paragraph("Second", "<w:keepLines/>") + landscape, [["First", 612, 792], ["Second", 792, 612]]],
-    ["fractional dimensions and explicit orientation", paragraph("First", portrait) + paragraph("Second") + section().replace('w:w="12240" w:h="15840"', 'w:w="11906" w:h="16838" w:orient="landscape"'), [["First", 612, 792], ["Second", 595.3, 841.9]]],
+    ["fractional dimensions and explicit orientation", paragraph("First", portrait) + paragraph("Second") + section().replace('w:w="12240" w:h="15840"', 'w:w="11906" w:h="16838" w:orient="landscape"'), [["First", 612, 792], ["Second", 21001 * 72 / 2540, 29700 * 72 / 2540]]],
     ["missing size uses Letter", paragraph("Landscape", landscape) + paragraph("Default") + "<w:sectPr/>", [["Landscape", 792, 612], ["Default", 612, 792]]]
   ] as const) it(`retains section dimensions: ${label} (${mode})`, async () => {
     const pages = await convert(document(body));

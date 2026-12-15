@@ -36,6 +36,7 @@ export interface RetainedLine {
 }
 
 export interface RetainedTextBlocks {
+  readonly writerPageGeometry?: boolean;
   readonly bodyTextOriginOffset?: number;
   renumberFootnotes?(numbers: import("@poe-code/safe-fs/storage").IntegerTable): Promise<{text: RetainedTextBlocks; snapshot: RetainedTextSnapshot}>;
   readonly slidesAndNotes?: boolean;

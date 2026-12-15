@@ -16,6 +16,11 @@ export class PdfParagraphTags {
   private previous: {page: PdfPage; block: number; node: Extract<PdfContentNode, {kind: "marked-content"}>} | undefined;
   add(page: PdfPage, block: number, level: number | "Figure", start: number, alt?: string): void {
     const content = page.getContentAst();
+    // Drawing isolates the saved tree in a group; lift wrappers containing only
+    // already-isolated groups/tags so paragraph identities and offsets survive.
+    while (content[0]?.kind === "graphics-group" && content[0].ops.length &&
+      content[0].ops.every(node => node.kind === "graphics-group" || node.kind === "marked-content"))
+      content.splice(0, 1, ...content[0].ops);
     if (this.previous?.page === page && this.previous.block === block) {
       // Keep intervening line backgrounds/borders in their original paint order.
       this.previous.node.children.push(...content.splice(content.indexOf(this.previous.node) + 1));
@@ -40,6 +45,11 @@ export class PdfParagraphTags {
   }
   wrap(page: PdfPage, role: "Table" | "TR" | "TD", start: number, colSpan = 1): void {
     const content = page.getContentAst();
+    // Drawing isolates the saved tree in a group; lift wrappers containing only
+    // already-isolated groups/tags so paragraph identities and offsets survive.
+    while (content[0]?.kind === "graphics-group" && content[0].ops.length &&
+      content[0].ops.every(node => node.kind === "graphics-group" || node.kind === "marked-content"))
+      content.splice(0, 1, ...content[0].ops);
     content.push({kind: "marked-content", tag: role, children: content.splice(start),
       ...(colSpan > 1 ? {properties: cosDict({ColSpan: cosNumber(colSpan)})} : {})});
     page.setContentAst(content);

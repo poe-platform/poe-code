@@ -911,7 +911,37 @@ pub(super) fn apply<'a>(
     }
     if let Some(bytes) = edits.form_data {
         fill.objects.tokens.reserve(bytes.len().saturating_mul(256)).ok_or(super::WORKING_MEMORY_LIMIT)?;
-        fill.fill(cat, pdf_form_data::parse(bytes, limit)?)?;
+        let updates = pdf_form_data::parse(bytes, limit)?;
+        if !updates.is_empty() {
+            for page in pages {
+                fill.objects.tokens.consume(1).ok_or(LIMIT)?;
+                let Some((_, Value::Dict(page))) = fill.resolve(&Value::Ref(*page)) else {
+                    continue;
+                };
+                let Some(Value::Array(annots)) = fill.attr(&page, b"Annots") else {
+                    continue;
+                };
+                for annot in annots {
+                    fill.objects.tokens.consume(1).ok_or(LIMIT)?;
+                    let Some((_, Value::Dict(widget))) = fill.resolve(&annot) else {
+                        continue;
+                    };
+                    if !fill.attr(&widget, b"Subtype").is_some_and(|v| v.word() == Some(b"/Widget".as_slice())) {
+                        continue;
+                    }
+                    let Some(Value::Dict(parent)) = fill.attr(&widget, b"Parent") else {
+                        continue;
+                    };
+                    // A page-owned widget cannot be refreshed through a parent
+                    // with no Kids. Refuse before publishing a stale appearance.
+                    let kids = fill.attr(&parent, b"Kids");
+                    if kids.is_none() || matches!(kids, Some(Value::Array(ref items)) if items.is_empty()) {
+                        return Err(format!("{BAD}: widget parent has no child widgets"));
+                    }
+                }
+            }
+        }
+        fill.fill(cat, updates)?;
     }
     if edits.flatten_forms {
         fill.flatten(cat, pages, tree)?;

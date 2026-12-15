@@ -1,3 +1,4 @@
+import { validateFormWidgetLinksSteps } from "./form-widget-links.js";
 import { radioSelectionSteps } from "./radio-selection.js";
 import { formAppearanceFontSteps } from "./form-appearance-font.js";
 import { serializeFormAppearanceChunks } from "./form-appearance-chunks.js";
@@ -386,6 +387,11 @@ export function setDocumentFormField(
 ): void {
   const catalog = doc.resolveDict(doc.rootRef);
   if (!catalog) return;
+  for (const page of collectPageDictsForFlatten(doc, dictGet(catalog, "Pages"))) {
+    const steps = validateFormWidgetLinksSteps(page);
+    let next = steps.next();
+    while (!next.done) next = steps.next(doc.resolve(next.value));
+  }
   let acroForm = doc.resolveDict(dictGet(catalog, "AcroForm"));
   if (!acroForm) {
     acroForm = cosDict({ Fields: cosArray([]), NeedAppearances: cosBool(true) });

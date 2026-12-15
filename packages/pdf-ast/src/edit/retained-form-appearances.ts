@@ -1,3 +1,4 @@
+import { validateFormWidgetLinksSteps } from "./form-widget-links.js";
 import { radioSelectionSteps } from "./radio-selection.js";
 import { PdfNameIndex } from "../cos/name-index.js";
 import { formAppearanceFontSteps } from "./form-appearance-font.js";
@@ -286,7 +287,14 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       let indexed = false;
       for await (update of updates) {
         await checkpoint();
-        if (!indexed) { await prepare(); await walk(true); indexed = true; }
+        if (!indexed) {
+          for await (const page of document.pages()) {
+            const steps = validateFormWidgetLinksSteps(page.dict);
+            let next = steps.next();
+            while (!next.done) { await checkpoint(); next = steps.next(await resolve(next.value)); }
+          }
+          await prepare(); await walk(true); indexed = true;
+        }
         const { index } = await names.intern(update.name);
         let position = Number(await matches.get(BigInt(index)) ?? -1n);
         const matched = position !== -1;

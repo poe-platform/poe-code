@@ -1,3 +1,4 @@
+import { xlsxConditionalRegions } from "@poe-code/xlsx-ast/xlsx-conditional";
 import { xlsxValidationRegions } from "@poe-code/xlsx-ast/xlsx-validations";
 import { readOdfStyleDefinitions } from "@poe-code/spreadsheet-engine/codecs/odf-read-styles";
 import { odfRangeAddresses } from "./odf-statistical.js";
@@ -1355,10 +1356,13 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
       }
       const annotations = new Map<string,Record<string,string>>(), passive = new Map<string,string>(), originalParagraphs = new Map<string,{ text: string; richText: ImportedValue; xml: string; range: Range }>();
       const originalAnnotations = new Map<string,{ signature?: string; textSignature?: string; xml: string; node: Readonly<Record<string,ImportedValue>> }>();
-      const cellMetadata: { range: Range; style?: string | undefined; validation?: string | undefined; link?: OdfAttributes | undefined }[] = [];
+      const cellMetadata: { range: Range; style?: string | undefined; validation?: string | undefined; link?: OdfAttributes | undefined; conditions?: Awaited<ReturnType<typeof writeOdfRegion>>["conditionalMaps"] }[] = [];
+      const conditionalStyles = new Map<string, string>();
       const links = new Map<string,OdfAttributes>();
       const projectedValidations = xlsxValidationRegions(sheet, context, xml.charge);
-      const records = [{ kind: "Styles", source: "xlsx", data: { children: projectedValidations } }, ...sheet.unsupportedRecords ?? []];
+      const records = [{ kind: "Styles", source: "xlsx", data: { children: projectedValidations } },
+        { kind: "XlsxConditionalStyles", source: "xlsx", data: { children: xlsxConditionalRegions(book, sheet, context, xml.charge) } },
+        ...sheet.unsupportedRecords ?? []];
       for (const record of records) {
         xml.charge(); const v = odfObject(record.data), node = odfObject(v?.xml);
         if (record.source === "Gnumeric_OpenCalc:openoffice" && node && typeof v?.row === "number" && typeof v.column === "number") {
@@ -1394,14 +1398,15 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
             passive.set(key,(passive.get(key) ?? "") + xml.retained(node));
             await addBlank(v.row, v.column);
           }
-        } else if (record.kind === "Styles") for (const region of odfChildren(record.data)) {
+        } else if (record.kind === "Styles" || record.kind === "XlsxConditionalStyles") for (const region of odfChildren(record.data)) {
           xml.charge(); const a = odfAttributes(region), style = odfChildren(region).find(n => odfObject(n)?.name === "Style");
           if (!style) continue;
           const r = { startRow: Number(a.startRow), endRow: Number(a.endRow), startColumn: Number(a.startCol), endColumn: Number(a.endCol) }; range(r);
           const metadata = await writeOdfRegion(style,r,`rg${index}_${cellMetadata.length}`,sheet,xml,cellStyles!,context,expression,sheetNames);
-          await automatic.append(metadata.styleXml);
+          if (record.kind !== "XlsxConditionalStyles") await automatic.append(metadata.styleXml);
           await validations.append(metadata.validationXml);
-          cellMetadata.push({ range: r, style: record.source === "xlsx" ? undefined : metadata.styleName, validation: metadata.validationName, link: metadata.link });
+          cellMetadata.push({ range: r, style: record.source === "xlsx" ? undefined : metadata.styleName, validation: metadata.validationName, link: metadata.link,
+            ...(record.kind === "XlsxConditionalStyles" ? { conditions: metadata.conditionalMaps } : {}) });
         } else if (record.kind === "Objects") for (const object of odfChildren(record.data)) {
           xml.charge(); const n = odfObject(object), a = odfAttributes(object);
           if ((n?.name === "CellComment" || n?.name === "GnmCellComment") && a.ObjectBound) {
@@ -1545,7 +1550,8 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
           a["table:content-validation-name"] = metadata.find(m => {
             xml.charge(); return m.validation !== undefined && start >= m.range.startColumn && start <= m.range.endColumn;
           })?.validation;
-          if (meta?.style) a["table:style-name"] = meta.style;
+          const baseStyle = metadata.find(m => m.style && start >= m.range.startColumn && start <= m.range.endColumn)?.style;
+          if (baseStyle) a["table:style-name"] = baseStyle;
           let content = passive.get(key) ?? "";
           const annotation = annotations.get(key), originalAnnotation = originalAnnotations.get(key);
           const commentSignature = annotation ? JSON.stringify([annotation.Author ?? null, annotation.Text ?? "", annotation.TextFormat ?? null]) : undefined;
@@ -1575,7 +1581,7 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
             const nativeMaps = odfChildren(cell.style?.odf).some(child => {
               xml.charge(); return odfObject(child)?.name === "map" && odfObject(child)?.namespace === odfNamespaces.style;
             });
-            if (style.name && (!meta?.style || nativeMaps)) a["table:style-name"] = style.name;
+            if (style.name && (!baseStyle || nativeMaps)) a["table:style-name"] = style.name;
             const value = cell.formula ? cell.cachedResult ?? cell.value : cell.value;
             if (value.kind === "number") {
               if (!Number.isFinite(value.value)) throw new SsconvertError("invalid-request", "Invalid OpenDocument numeric value");
@@ -1610,6 +1616,23 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
                 : link ? e("text:a", link, xml.escape(renderedText)) : xml.text(renderedText);
               content += e("text:p", {}, rendered);
             }
+          }
+          const conditions = metadata.flatMap(m => {
+            xml.charge(); return start >= m.range.startColumn && start <= m.range.endColumn ? m.conditions ?? [] : [];
+          }).sort((a, b) => { xml.charge(); return a.priority - b.priority; });
+          if (conditions.length) {
+            const unique = [...new Map(conditions.map(condition => [condition.xml, condition])).values()];
+            if (unique.slice(0, -1).some(condition => !condition.stopIfTrue))
+              throw new SsconvertError("unsupported-feature", `Unsupported XLSX conditional formatting in '${sheet.name}': cumulative conditional styles`);
+            const maps = unique.map(condition => condition.xml).join("");
+            const key = JSON.stringify([a["table:style-name"], maps]); xml.charge(key.length);
+            let name = conditionalStyles.get(key);
+            if (!name) {
+              name = `xc${index}_${conditionalStyles.size}`;
+              conditionalStyles.set(key, name);
+              await automatic.append(e("style:style", { "style:name": name, "style:family": "table-cell", "style:parent-style-name": a["table:style-name"] }, maps));
+            }
+            a["table:style-name"] = name;
           }
           const next = !cell && !merge && meta ? Math.min(meta.range.endColumn + 1, stops.find(s => s > start) ?? meta.range.endColumn + 1) : start + 1;
           if (next - start > 1) a["table:number-columns-repeated"] = next - start;

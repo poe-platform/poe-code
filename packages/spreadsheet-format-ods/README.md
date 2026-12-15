@@ -35,6 +35,10 @@ Statistical conditions share the population across disjoint ranges and preserve 
 ODS imports keep repeated empty rows and inherited XML namespaces compact in temporary storage, while preserving styled blank ranges and cells at the end of a sheet.
 Standard cell-style maps also retain comparison rules, inherited styles and repeated
 cell ranges, with Calc extension rules taking precedence where their ranges overlap.
+Direct XLSX exports preserve supported comparison and formula conditions, their
+bold/color differential fonts, sparse blank targets and relative formula bases.
+Unsupported XLSX rules or cumulative overlapping differential styles reject the
+conversion before replacing an existing output.
 Applied styles resolve both stored and displayed names; unsupported conditional features produce loss diagnostics. Time values
 import as numeric day fractions, including fractional seconds, negative durations,
 durations longer than 24 hours and abbreviated forms such as `PT30M` or `P1DT2H`.

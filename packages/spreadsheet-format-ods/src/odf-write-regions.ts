@@ -14,10 +14,13 @@ export async function writeOdfRegion(node: ImportedValue, r: Range, id: string, 
   const e = xml.element, a = odfAttributes(node), base = await styles.register({ style: { gnumeric: node }, ...(a.Format ? { format: a.Format } : {}) });
   const children = odfChildren(node), baseAddress = quoteFormulaString(sheet.name, "'", odfGrammar) + "." + formatA1(r.startRow,r.startColumn);
   function expression(source: ImportedValue | undefined, name: string) {
+    const anchor = odfAttributes(source);
+    const row = Number(anchor.AnchorRow ?? r.startRow), column = Number(anchor.AnchorColumn ?? r.startColumn);
     const n = odfChildren(source).find(n => odfObject(n)?.name === name), text = odfObject(n)?.text;
-    return typeof text === "string" ? formula(text.startsWith("=") || text.startsWith("of:=") ? text : "=" + text, sheet,r.startRow,r.startColumn).slice(4) : "";
+    return typeof text === "string" ? formula(text.startsWith("=") || text.startsWith("of:=") ? text : "=" + text, sheet,row,column).slice(4) : "";
   }
-  let maps = "", validationXml = "";
+  const conditionalMaps: { xml: string; priority: number; stopIfTrue: boolean }[] = [];
+  let validationXml = "";
   for (const condition of children.filter(n => odfObject(n)?.name === "Condition")) {
     xml.charge(); const a = odfAttributes(condition), op = Number(a.Operator), overlay = odfChildren(condition).find(n => odfObject(n)?.name === "Style");
     const first = expression(condition,"Expression0"), last = expression(condition,"Expression1");
@@ -27,8 +30,11 @@ export async function writeOdfRegion(node: ImportedValue, r: Range, id: string, 
     }
     const target = (await styles.register({ style: { gnumeric: overlay } })).name;
     const conditionText = op === 0 || op === 1 ? `of:cell-content-is-${op === 1 ? "not-" : ""}between(${first},${last})` : op === 8 ? `of:is-true-formula(${first})` : "of:cell-content()" + operators[op] + first;
-    maps += e("style:map", { "style:apply-style-name": target, "style:condition": conditionText, "style:base-cell-address": baseAddress });
+    const anchor = a.AnchorRow === undefined ? baseAddress : quoteFormulaString(sheet.name, "'", odfGrammar) + "." + formatA1(Number(a.AnchorRow), Number(a.AnchorColumn));
+    conditionalMaps.push({ xml: e("style:map", { "style:apply-style-name": target, "style:condition": conditionText, "style:base-cell-address": anchor }),
+      priority: Number(a.Priority ?? 0), stopIfTrue: a.StopIfTrue !== "0" });
   }
+  const maps = conditionalMaps.map(map => map.xml).join("");
   const styleName = maps ? id + "c" : base.name;
   const styleXml = maps ? e("style:style", { "style:name": styleName, "style:family": "table-cell", "style:parent-style-name": base.name }, maps) : "";
   const validation = children.find(n => odfObject(n)?.name === "Validation"), input = children.find(n => odfObject(n)?.name === "InputMessage");
@@ -58,7 +64,7 @@ export async function writeOdfRegion(node: ImportedValue, r: Range, id: string, 
     }
   }
   const link = children.find(n => odfObject(n)?.name === "HyperLink"), linkAttributes = odfAttributes(link);
-  return { styleName, styleXml, validationName, validationXml, ...(linkAttributes.target ? { link: {
+  return { styleName, styleXml, conditionalMaps, validationName, validationXml, ...(linkAttributes.target ? { link: {
     "xlink:href": linkAttributes.type === "GnmHLinkCurWB" ? translateOdfHyperlink(linkAttributes.target, "export", xml.charge, sheetNames) : linkAttributes.target,
     "xlink:type": "simple", "office:title": linkAttributes.tip } } : {}) };
 }

@@ -10588,7 +10588,12 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
                 .get(&pno)
                 .copied()
                 .unwrap_or((doc.page_w, doc.page_h, None));
-            let mb = format!("{:8.2} {:8.2} {:8.2} {:8.2}", 0.0, 0.0, pw, ph);
+            let [mx0, my0, mx1, my1] = doc
+                .direct_media
+                .get(&pno)
+                .copied()
+                .unwrap_or([0., 0., pw, ph]);
+            let mb = format!("{mx0:8.2} {my0:8.2} {mx1:8.2} {my1:8.2}");
             let cb = if let Some([cx0, cy0, cx1, cy1]) = crop_opt {
                 format!("{cx0:8.2} {cy0:8.2} {cx1:8.2} {cy1:8.2}")
             } else {

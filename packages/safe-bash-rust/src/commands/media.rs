@@ -10708,7 +10708,7 @@ pub(super) fn cmd_pdffonts(args: &[String], mut stdin: super::CommandInput, cwd:
             show_loc_ps,
             show_subst,
         ) else {
-            return err_out("PDF Error: PDF font resource limit exceeded\n", 1);
+            return err_out("PDF Error: Invalid PDF font resource or resource limit exceeded\n", 1);
         };
         out.push_str(&rows);
     } else if has_text {
@@ -11281,7 +11281,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 let mut extra = Vec::new();
                 let links;
                 let urls = if let Some(source) = &mut source {
-                    let Some(found) = source.page_links(*pno, budget.limits.max_input_bytes)
+                    let Some(found) = source.page_links(*pno, budget.limits.max_input_bytes, false)
                     else {
                         return err_out("PDF link limit exceeded\n", 1);
                     };
@@ -11409,6 +11409,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
 
 fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut xml_mode = false;
+    let mut convert_pdf_links = false;
     let mut include_hidden = false;
     let mut single_document = false;
     let mut noframes = false;
@@ -11504,7 +11505,8 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 i += 1;
             }
             "-hidden" => include_hidden = true,
-            "-p" | "-q" | "-nomerge" | "-nodrm" => {}
+            "-p" => convert_pdf_links = true,
+            "-q" | "-nomerge" | "-nodrm" => {}
             _ if !a.starts_with('-') || a == "-" => {
                 pos.push(a.to_string());
             }
@@ -11753,7 +11755,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         if let Some(source) = source.as_mut() {
             let layout = source.text_lines(pno, Some(0.7), false, include_hidden)
                 .ok_or("PDF Error: Invalid, unsupported or oversized PDF text\n")?;
-            let links = source.page_links(pno, budget.limits.max_input_bytes)
+            let links = source.page_links(pno, budget.limits.max_input_bytes, convert_pdf_links)
                 .ok_or("PDF link limit exceeded\n")?;
             let mut html_fonts = BTreeMap::new();
             let font_ids = if xml_mode { &mut xml_fonts } else { &mut html_fonts };

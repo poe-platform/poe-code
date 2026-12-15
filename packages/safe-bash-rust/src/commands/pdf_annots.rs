@@ -8,6 +8,7 @@ impl<'a> PageSource<'a> {
         &mut self,
         page: usize,
         limit: usize,
+        convert_pdf_links: bool,
     ) -> Option<Vec<([f64; 4], String, Option<usize>)>> {
         let obj = &mut self.objects;
         let dict = obj.page_dict(*self.pages.get(page.checked_sub(1)?)?, &self.tree)?;
@@ -46,6 +47,53 @@ impl<'a> PageSource<'a> {
                 })
                 .unwrap_or_default();
             let mut destination_page = None;
+            if uri.is_empty()
+                && let Some(action) = action.as_ref().filter(|a| a.get(b"S").and_then(|v| obj.resolve(v)).is_some_and(|v| v.word() == Some(b"/GoToR")))
+            {
+                let file = action.get(b"F").and_then(|v| obj.resolve(v));
+                let file = match file {
+                    Some(spec @ Value::Dict(_)) => [b"UF".as_slice(), b"F", b"Unix"].into_iter()
+                        .filter_map(|key| spec.get(key).and_then(|v| obj.resolve(v)))
+                        .find(|v| matches!(v, Value::String { .. })),
+                    value => value,
+                };
+                if let Some(Value::String { bytes, .. }) = file {
+                    let dest = action.get(b"D").and_then(|v| obj.resolve(v));
+                    let mut remote_page = None;
+                    let valid = match dest {
+                        Some(Value::String { .. }) => true,
+                        Some(ref name) if name.word().is_some_and(|v| v.starts_with(b"/")) => true,
+                        Some(Value::Array(items)) if items.len() >= 2 => {
+                            let mode = obj.resolve(&items[1]);
+                            let minimum = match mode.as_ref().and_then(Value::word) {
+                                Some(b"/XYZ" | b"/Fit" | b"/FitH" | b"/FitB") => Some(2),
+                                Some(b"/FitV" | b"/FitBH" | b"/FitBV") => Some(3),
+                                Some(b"/FitR") => Some(6),
+                                _ => None,
+                            };
+                            remote_page = match &items[0] {
+                                Value::Ref(_) => Some(1.),
+                                value => value.number().filter(|n| n.fract() == 0.).map(|n| n + 1.),
+                            };
+                            minimum.is_some_and(|n| items.len() >= n) && remote_page.is_some()
+                                && (mode.as_ref().and_then(Value::word) != Some(b"/XYZ") || items.iter().skip(2).take(3).all(|v| {
+                                    obj.resolve(v).is_some_and(|v| v.number().is_some() || v.word() == Some(b"null"))
+                                }))
+                        }
+                        _ => false,
+                    };
+                    if valid {
+                        uri = pdf_string::decode(&bytes);
+                        if convert_pdf_links && let Some(page) = remote_page {
+                            if uri.ends_with(".pdf") || uri.ends_with(".PDF") {
+                                uri.truncate(uri.len() - 4);
+                                uri.push_str(".html");
+                            }
+                            uri.push_str(&format!("#{page}"));
+                        }
+                    }
+                }
+            }
             if uri.is_empty() {
                 let action_dest = action
                     .as_ref()

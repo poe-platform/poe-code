@@ -11442,6 +11442,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
 }
 
 fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
+    let mut encoding = "UTF-8";
     let mut xml_mode = false;
     let mut convert_pdf_links = false;
     let mut include_hidden = false;
@@ -11524,13 +11525,13 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             }
             "-enc" => {
                 i += 1;
-                let enc = args.get(i).map(|s| s.as_str()).unwrap_or("");
+                encoding = args.get(i).map(|s| s.as_str()).unwrap_or("");
                 if !matches!(
-                    enc,
+                    encoding,
                     "ASCII7" | "Latin1" | "UTF-8" | "UCS-2" | "Symbol" | "ZapfDingbats"
                 ) {
                     return err_out(
-                        &format!("Command Line Error: Unknown encoding '{enc}'\n"),
+                        &format!("Command Line Error: Unknown encoding '{encoding}'\n"),
                         99,
                     );
                 }
@@ -11548,6 +11549,28 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         }
         i += 1;
     }
+    // Map text before escaping: legacy encodings can turn Unicode punctuation
+    // into quotes or angle brackets. Keep geometry based on the original text.
+    let legacy_encoding = matches!(encoding, "Latin1" | "ASCII7");
+    let encode_text = |text: &str| {
+        if legacy_encoding {
+            pdf_output_encoding::encode(text, encoding).into_iter().map(char::from).collect::<String>()
+        } else {
+            text.to_owned()
+        }
+    };
+    let encode_output = |text: String| {
+        if legacy_encoding {
+            text.chars().map(|ch| ch as u8).collect::<Vec<_>>()
+        } else {
+            text.into_bytes()
+        }
+    };
+    let charset = match encoding {
+        "Latin1" => "ISO-8859-1",
+        "ASCII7" => "ASCII7",
+        _ => "UTF-8",
+    };
     let input_path = pos.first().map_or("-", String::as_str);
     if input_path.is_empty() {
         return err_out("Usage: pdftohtml [options] <PDF-file> [<html-file>]\n", 99);
@@ -11587,7 +11610,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
     let positioned = single_document || complex;
     let separate_pages = complex && !single_document && !xml_mode && !noframes && !stdout_output;
     let stem = out_path.strip_suffix(".html").unwrap_or(&out_path);
-    let name = html_escape_str(stem.rsplit('/').next().unwrap_or(stem));
+    let name = html_escape_str(&encode_text(stem.rsplit('/').next().unwrap_or(stem)));
     let image_base = out_path.rsplit('/').next().unwrap_or(&out_path);
     let image_base = if single_document && !xml_mode && !noframes && !stdout_output {
         image_base.strip_suffix("-html.html").unwrap_or(image_base)
@@ -11713,7 +11736,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                     image_files.push((path, bytes));
                     name
                 };
-                let src = html_escape_str(&src);
+                let src = html_escape_str(&encode_text(&src));
                 markup.push(if xml_mode {
                     format!(r#"    <image top="{top}" left="{left}" width="{w}" height="{h}" src="{src}"/>"#)
                 } else if background {
@@ -11801,7 +11824,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 let left = (left * zoom).round().max(0.) as i64;
                 let top = (top * zoom).round().max(0.) as i64;
                 let style = run.family.to_ascii_lowercase();
-                let mut inner = html_escape_str(&run.text);
+                let mut inner = html_escape_str(&encode_text(&run.text));
                 if style.contains("italic") || style.contains("oblique") {
                     inner = format!("<i>{inner}</i>");
                 }
@@ -11814,7 +11837,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                     let href = match destination_page {
                         Some(page) if !xml_mode && (*page < first_p || *page > end_p) => None,
                         Some(page) if separate_pages => Some(format!("{name}-{page}.html")),
-                        _ => Some(html_escape_str(uri)),
+                        _ => Some(html_escape_str(&encode_text(uri))),
                     };
                     if let Some(href) = href {
                         inner = format!(r#"<a href="{href}">{inner}</a>"#);
@@ -11841,11 +11864,11 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 .filter(|s| !s.is_empty())
                 .enumerate()
             {
-                let mut inner = html_escape_str(line);
+                let mut inner = html_escape_str(&encode_text(line));
                 if i == 0
                     && let Some(url) = pg.urls.first()
                 {
-                    inner = format!(r#"<a href="{}">{inner}</a>"#, html_escape_str(url));
+                    inner = format!(r#"<a href="{}">{inner}</a>"#, html_escape_str(&encode_text(url)));
                 }
                 let top = 50 + i * 20;
                 let key = ("Helvetica".to_string(), (12. * zoom).round().max(1.) as i64, [0; 3]);
@@ -11862,11 +11885,11 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         }
         Ok((page_width, page_height, fonts, markup))
     };
-    let title = html_escape_str(if doc.title.is_empty() { input_path } else { &doc.title });
+    let title = html_escape_str(&encode_text(if doc.title.is_empty() { input_path } else { &doc.title }));
     let mut page_files = Vec::new();
     let mut lines = if xml_mode {
         let mut lines = vec![
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>".to_string(),
+            format!("<?xml version=\"1.0\" encoding=\"{charset}\"?>"),
             "<!DOCTYPE pdf2xml SYSTEM \"pdf2xml.dtd\">".to_string(),
             "<pdf2xml producer=\"@poe-code/pdf-ast\" version=\"24.08.0\">".to_string(),
         ];
@@ -11898,7 +11921,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 };
                 lines.push(format!(
                     r##"    <fontspec id="{id}" size="{size}" family="{}" color="#{red:02x}{green:02x}{blue:02x}"/>"##,
-                    html_escape_str(family)
+                    html_escape_str(&encode_text(family))
                 ));
             }
             lines.extend(markup);
@@ -11910,7 +11933,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             "<!DOCTYPE html>".to_string(),
             "<html>".to_string(),
             format!("<head><title>{title}</title>"),
-            "<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\"/>".into(),
+            format!("<meta http-equiv=\"Content-Type\" content=\"text/html; charset={charset}\"/>"),
             "<meta name=\"generator\" content=\"pdftohtml 0.36\"/>".into(),
             "</head>".into(),
             "<body>".to_string(),
@@ -11930,7 +11953,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                     let family = ["-Regular", "-Bold", "-BoldOblique", "-BoldItalic", "-Oblique", "-Italic", "-Roman",
                         ",Regular", ",Bold", ",BoldOblique", ",BoldItalic", ",Oblique", ",Italic", ",Roman"]
                         .into_iter().find_map(|suffix| family.rfind(suffix).map(|at| &family[..at])).unwrap_or(family);
-                    let family = family.replace('\\', "\\\\").replace('"', "\\\"")
+                    let family = encode_text(family).replace('\\', "\\\\").replace('"', "\\\"")
                         .replace('\n', "\\a ").replace('\r', "\\d ").replace('\x0c', "\\c ").replace('<', "\\3c ");
                     lines.push(format!(".ft{}{id}{{font-size:{size}px;font-family:\"{family}\";color:#{red:02x}{green:02x}{blue:02x};}}", pno-1));
                 }
@@ -11941,7 +11964,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             if separate_pages {
                 page_files.push((
                     format!("{stem}-{pno}.html"),
-                    format!("{}\n</body>\n</html>\n", lines.join("\n")).into_bytes(),
+                    encode_output(format!("{}\n</body>\n</html>\n", lines.join("\n"))),
                 ));
                 lines.truncate(header_len);
             }
@@ -11998,7 +12021,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             }
             depth = level;
             if let Some((title, _, page)) = item {
-                let title = html_escape_str(title);
+                let title = html_escape_str(&encode_text(title));
                 let line = if xml_mode {
                     format!(r#"<item page="{page}">{title}</item>"#)
                 } else if separate_pages {
@@ -12029,18 +12052,18 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 diagnostics.push_str(&format!("I/O Error: Couldn't open html file '{path}'\n"));
             }
         }
-        BuiltinOutcome { stdout: rendered, stderr: diagnostics, exit_code: 0 }
+        BuiltinOutcome { stdout: crate::vfs::bytes_to_stream_string(&encode_output(rendered)), stderr: diagnostics, exit_code: 0 }
     } else {
         image_files.extend(page_files);
         if let Some(path) = companion_path {
             image_files.push((
                 path,
-                format!("{}\n</body>\n</html>\n", lines[..7].join("\n")).into_bytes(),
+                encode_output(format!("{}\n</body>\n</html>\n", lines[..7].join("\n"))),
             ));
         }
         if !noframes && !xml_mode && !single_document {
             let title = if doc.title.is_empty() { &name } else { &title };
-            let header = "<!DOCTYPE html>\n<html>\n<head><meta charset=\"utf-8\"/><title>";
+            let header = format!("<!DOCTYPE html>\n<html>\n<head><meta charset=\"{charset}\"/><title>");
             let content = if separate_pages { format!("{name}-{first_p}.html") } else { format!("{name}s.html") };
             let navigation = format!("{header}{title}</title></head>\n<frameset cols=\"100,*\">\n<frame name=\"links\" src=\"{name}_ind.html\"/>\n<frame name=\"contents\" src=\"{content}\"/>\n</frameset>\n</html>\n");
             let mut index = format!("{header}</title></head>\n<body>\n");
@@ -12053,17 +12076,17 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 index.push_str(&format!("<a href=\"{target}\" target=\"contents\">Outline</a><br/>\n"));
             }
             index.push_str("</body>\n</html>\n");
-            image_files.push((format!("{stem}_ind.html"), index.into_bytes()));
+            image_files.push((format!("{stem}_ind.html"), encode_output(index)));
             if separate_pages {
                 if !doc.bookmarks.is_empty() {
-                    image_files.push((format!("{stem}-outline.html"), rendered.into_bytes()));
+                    image_files.push((format!("{stem}-outline.html"), encode_output(rendered)));
                 }
             } else {
-                image_files.push((format!("{stem}s.html"), rendered.into_bytes()));
+                image_files.push((format!("{stem}s.html"), encode_output(rendered)));
             }
-            image_files.push((out_path, navigation.into_bytes()));
+            image_files.push((out_path, encode_output(navigation)));
         } else {
-            image_files.push((out_path, rendered.into_bytes()));
+            image_files.push((out_path, encode_output(rendered)));
         }
         for (name, bytes) in image_files {
             let path = crate::vfs::path::absolute_operand(cwd, &name);

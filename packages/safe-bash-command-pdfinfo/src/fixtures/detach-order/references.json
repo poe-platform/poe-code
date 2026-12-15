@@ -1,0 +1,121 @@
+[
+  {
+    "file": "detach-key-order-different.pdf",
+    "stdout": "3 embedded files\n1: z.txt\n2: a.txt\n3: m.txt\n",
+    "names": [
+      "z.txt",
+      "a.txt",
+      "m.txt"
+    ],
+    "payloads": [
+      "PAYLOAD 1: z.txt\n",
+      "PAYLOAD 2: a.txt\n",
+      "PAYLOAD 3: m.txt\n"
+    ]
+  },
+  {
+    "file": "detach-key-order-matching.pdf",
+    "stdout": "3 embedded files\n1: a.txt\n2: m.txt\n3: z.txt\n",
+    "names": [
+      "a.txt",
+      "m.txt",
+      "z.txt"
+    ],
+    "payloads": [
+      "PAYLOAD 1: a.txt\n",
+      "PAYLOAD 2: m.txt\n",
+      "PAYLOAD 3: z.txt\n"
+    ]
+  },
+  {
+    "file": "detach-key-order-unicode.pdf",
+    "stdout": "3 embedded files\n1: é.txt\n2: Z.txt\n3: Résumé.txt\n",
+    "names": [
+      "é.txt",
+      "Z.txt",
+      "Résumé.txt"
+    ],
+    "payloads": [
+      "PAYLOAD 1: é.txt\n",
+      "PAYLOAD 2: Z.txt\n",
+      "PAYLOAD 3: Résumé.txt\n"
+    ]
+  },
+  {
+    "file": "detach-key-order-duplicate.pdf",
+    "stdout": "3 embedded files\n1: same.txt\n2: z.txt\n3: same.txt\n",
+    "names": [
+      "same.txt",
+      "z.txt",
+      "same.txt"
+    ],
+    "payloads": [
+      "PAYLOAD 1: same.txt\n",
+      "PAYLOAD 2: z.txt\n",
+      "PAYLOAD 3: same.txt\n"
+    ]
+  },
+  {
+    "file": "detach-key-order-nested.pdf",
+    "stdout": "3 embedded files\n1: z.txt\n2: a.txt\n3: m.txt\n",
+    "names": [
+      "z.txt",
+      "a.txt",
+      "m.txt"
+    ],
+    "payloads": [
+      "KEY 001\n",
+      "KEY 002\n",
+      "KEY 003\n"
+    ]
+  },
+  {
+    "file": "detach-key-order-annotations.pdf",
+    "stdout": "6 embedded files\n1: z.txt\n2: a.txt\n3: m.txt\n4: z-page1.txt\n5: a-page1.txt\n6: m-page2.txt\n",
+    "names": [
+      "z.txt",
+      "a.txt",
+      "m.txt",
+      "z-page1.txt",
+      "a-page1.txt",
+      "m-page2.txt"
+    ],
+    "payloads": [
+      "KEY 001\n",
+      "KEY 002\n",
+      "KEY 003\n",
+      "z-page1.txt\n",
+      "a-page1.txt\n",
+      "m-page2.txt\n"
+    ]
+  },
+  {
+    "file": "detach-key-order-associated.pdf",
+    "stdout": "10 embedded files\n1: z.txt\n2: a.txt\n3: m.txt\n4: z-catalog.txt\n5: a-catalog.txt\n6: z-page-af.txt\n7: a-page-af.txt\n8: z-page1.txt\n9: a-page1.txt\n10: m-page2.txt\n",
+    "names": [
+      "z.txt",
+      "a.txt",
+      "m.txt",
+      "z-catalog.txt",
+      "a-catalog.txt",
+      "z-page-af.txt",
+      "a-page-af.txt",
+      "z-page1.txt",
+      "a-page1.txt",
+      "m-page2.txt"
+    ],
+    "payloads": [
+      "KEY 001\n",
+      "KEY 002\n",
+      "KEY 003\n",
+      "CATALOG Z\n",
+      "CATALOG A\n",
+      "PAGE AF Z\n",
+      "PAGE AF A\n",
+      "z-page1.txt\n",
+      "a-page1.txt\n",
+      "m-page2.txt\n"
+    ],
+    "nativeStdout": "6 embedded files\n1: z.txt\n2: a.txt\n3: m.txt\n4: z-page1.txt\n5: a-page1.txt\n6: m-page2.txt\n"
+  }
+]

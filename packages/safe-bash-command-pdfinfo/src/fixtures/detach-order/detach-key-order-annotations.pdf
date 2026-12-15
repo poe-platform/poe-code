@@ -1,0 +1,109 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(001) 6 0 R (002) 8 0 R (003) 10 0 R] >> >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [13 0 R 16 0 R] >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [19 0 R] >>
+endobj
+5 0 obj
+<< /Type /EmbeddedFile /Length 8 >>
+stream
+KEY 001
+
+endstream
+endobj
+6 0 obj
+<< /Type /Filespec /F (z.txt) /UF (z.txt) /EF << /F 5 0 R >> >>
+endobj
+7 0 obj
+<< /Type /EmbeddedFile /Length 8 >>
+stream
+KEY 002
+
+endstream
+endobj
+8 0 obj
+<< /Type /Filespec /F (a.txt) /UF (a.txt) /EF << /F 7 0 R >> >>
+endobj
+9 0 obj
+<< /Type /EmbeddedFile /Length 8 >>
+stream
+KEY 003
+
+endstream
+endobj
+10 0 obj
+<< /Type /Filespec /F (m.txt) /UF (m.txt) /EF << /F 9 0 R >> >>
+endobj
+11 0 obj
+<< /Type /EmbeddedFile /Length 12 >>
+stream
+z-page1.txt
+
+endstream
+endobj
+12 0 obj
+<< /Type /Filespec /F (z-page1.txt) /UF (z-page1.txt) /EF << /F 11 0 R >> >>
+endobj
+13 0 obj
+<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 12 0 R >>
+endobj
+14 0 obj
+<< /Type /EmbeddedFile /Length 12 >>
+stream
+a-page1.txt
+
+endstream
+endobj
+15 0 obj
+<< /Type /Filespec /F (a-page1.txt) /UF (a-page1.txt) /EF << /F 14 0 R >> >>
+endobj
+16 0 obj
+<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 15 0 R >>
+endobj
+17 0 obj
+<< /Type /EmbeddedFile /Length 12 >>
+stream
+m-page2.txt
+
+endstream
+endobj
+18 0 obj
+<< /Type /Filespec /F (m-page2.txt) /UF (m-page2.txt) /EF << /F 17 0 R >> >>
+endobj
+19 0 obj
+<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 18 0 R >>
+endobj
+xref
+0 20
+0000000000 65535 f 
+0000000009 00000 n 
+0000000138 00000 n 
+0000000201 00000 n 
+0000000296 00000 n 
+0000000384 00000 n 
+0000000461 00000 n 
+0000000540 00000 n 
+0000000617 00000 n 
+0000000696 00000 n 
+0000000773 00000 n 
+0000000853 00000 n 
+0000000936 00000 n 
+0000001029 00000 n 
+0000001118 00000 n 
+0000001201 00000 n 
+0000001294 00000 n 
+0000001383 00000 n 
+0000001466 00000 n 
+0000001559 00000 n 
+trailer
+<< /Size 20 /Root 1 0 R >>
+startxref
+1648
+%%EOF

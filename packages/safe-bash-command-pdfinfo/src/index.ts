@@ -1904,11 +1904,9 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
       }
     }
   }
-  return results.sort(compareAttachmentNames);
-}
-
-function compareAttachmentNames(a: { readonly name: string }, b: { readonly name: string }): number {
-  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+  // Valid name trees order Names and Kids by key, independently of /F and /UF.
+  // Keep that traversal order, followed by associated files and page annotations.
+  return results;
 }
 
 function attachmentBasename(name: string): string {
@@ -2214,7 +2212,8 @@ export async function executePdfdetach(context: CommandContext, options: Pdfinfo
       for await (const attachment of doc.attachments()) {
         memory.retain(128 + attachment.name.length * 2); attachments.push(attachment);
       }
-      attachments.sort(compareAttachmentNames);
+      // The retained walker follows name-tree keys, then catalog/page attachments.
+      // Preferred filenames are labels; sorting them changes numeric selection.
       if (plan.listOnly) {
         await emit(`${attachments.length} embedded files\n`);
         for (const [index, attachment] of attachments.entries()) await emit(`${index + 1}: ${applyPopplerOutputEncoding(attachment.name, plan.encoding)}\n`);

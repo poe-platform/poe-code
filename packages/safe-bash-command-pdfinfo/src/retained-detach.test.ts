@@ -52,16 +52,7 @@ async function fixture(attachments: readonly (readonly [string, string | Uint8Ar
 
 for (const mode of ["async", "sync", "retained"] as const) {
   for (const nested of [false, true]) {
-    it(`${mode} preserves distinct same-name attachments in ${nested ? "nested" : "flat"} trees`, async t => {
-      // Isolate command selection from the parser's filespec identity tests.
-      if (mode === "retained") {
-        const attachments = PdfRetainedDocument.prototype.attachments;
-        t.mock.method(PdfRetainedDocument.prototype, "attachments", async function* (this: PdfRetainedDocument) {
-          for await (const attachment of attachments.call(this)) {
-            yield { ...attachment, name: "same.txt" };
-          }
-        });
-      }
+    it(`${mode} preserves distinct same-name attachments in ${nested ? "nested" : "flat"} trees`, async () => {
       for (const [selection, payload] of [
         [["-list"], undefined],
         [["-save", "1", "-o", "/work/saved"], "FIRST\n"],
@@ -71,7 +62,7 @@ for (const mode of ["async", "sync", "retained"] as const) {
         [["-save", "3", "-o", "/work/saved"], "KEEP"],
       ] as const) {
         const args = [...selection, "in.pdf"];
-        const f = await fixture([["same.txt", "FIRST\n"], [mode === "retained" ? "second.txt" : "same.txt", "SECOND\n"]], args, nested);
+        const f = await fixture([["same.txt", "FIRST\n"], ["same.txt", "SECOND\n"]], args, nested);
         const original = new TextEncoder().encode("KEEP");
         await writeFuseFile(f.fs, "/work/saved", original);
         const files = new Map([["in.pdf", f.bytes], ["/work/saved", original]]);
@@ -153,27 +144,6 @@ it("observes cancellation after an admitted sink write without publishing partia
   assert.deepEqual(f.published, []); assert.deepEqual(await readFuseDirectory(f.fs, "/tmp"), []);
   assert.deepEqual((await readFuseDirectory(f.fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["in.pdf"]);
 });
-
-for (const mode of ["async", "sync", "retained"] as const) {
-  it(`${mode} numbers attachments in native filename order and preserves name selection`, async () => {
-    const attachments = ["zeta.txt", "Résumé.txt", "alpha.txt", "Z.txt", "é.txt"].map(name => [name, name] as const);
-    const expected = ["Résumé.txt", "Z.txt", "alpha.txt", "zeta.txt", "é.txt"];
-    for (const args of [["-list"], ["-save", "1", "-o", "/work/saved"], ["-save", "3", "-o", "/work/saved"], ["-savefile", "zeta.txt", "-o", "/work/saved"]]) {
-      const f = await fixture(attachments, [...args, "in.pdf"]);
-      const files = new Map([["in.pdf", f.bytes]]);
-      const result = mode === "retained" ? await createPdfdetachCommand().execute(f.context)
-        : await (mode === "async" ? runPdfdetachCli : runPdfdetachCliSync)([...args, "in.pdf"], files);
-      assert.equal(result.exitCode, 0);
-      if (args[0] === "-list") {
-        assert.equal("stdout" in result ? result.stdout : f.stdout, `5 embedded files\n${expected.map((name, i) => `${i + 1}: ${name}\n`).join("")}`);
-      } else {
-        const saved = mode === "retained" ? await readFuseFile(f.fs, "/work/saved") : files.get("/work/saved");
-        assert.equal(new TextDecoder().decode(saved), args[0] === "-savefile" ? "zeta.txt" : expected[Number(args[1]) - 1]);
-      }
-      assert.deepEqual(await readFuseDirectory(f.fs, "/tmp"), []);
-    }
-  });
-}
 
 for (const mode of ["async", "sync", "retained"] as const) {
   for (const [selection, message] of [

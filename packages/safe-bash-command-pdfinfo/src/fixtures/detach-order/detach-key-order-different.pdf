@@ -1,0 +1,59 @@
+%PDF-1.7
+%µ¶
+
+1 0 obj
+<</Type/Catalog/Pages 2 0 R/Names<</EmbeddedFiles<</Names[(001)<</Type/Filespec/CI<<>>/EF<</F 5 0 R>>/F(z.txt)/UF(z.txt)/Desc(001)>>(002)<</Type/Filespec/CI<<>>/EF<</F 6 0 R>>/F(a.txt)/UF(a.txt)/Desc(002)>>(003)<</Type/Filespec/CI<<>>/EF<</F 7 0 R>>/F(m.txt)/UF(m.txt)/Desc(003)>>]>>>>/PageMode/UseAttachments>>
+endobj
+
+2 0 obj
+<</Type/Pages/Count 1/Kids[4 0 R]>>
+endobj
+
+3 0 obj
+<<>>
+endobj
+
+4 0 obj
+<</Type/Page/MediaBox[0 0 595 842]/Rotate 0/Resources 3 0 R/Parent 2 0 R>>
+endobj
+
+5 0 obj
+<</Type/EmbeddedFile/Length 17/DL 17/Params<</Size 17/CreationDate(D:20261215074708)/ModDate(D:20261215074708)>>>>
+stream
+PAYLOAD 1: z.txt
+
+endstream
+endobj
+
+6 0 obj
+<</Type/EmbeddedFile/Length 17/DL 17/Params<</Size 17/CreationDate(D:20261215074708)/ModDate(D:20261215074708)>>>>
+stream
+PAYLOAD 2: a.txt
+
+endstream
+endobj
+
+7 0 obj
+<</Type/EmbeddedFile/Length 17/DL 17/Params<</Size 17/CreationDate(D:20261215074708)/ModDate(D:20261215074708)>>>>
+stream
+PAYLOAD 3: m.txt
+
+endstream
+endobj
+
+xref
+0 8
+0000000000 65535 f 
+0000000016 00000 n 
+0000000344 00000 n 
+0000000396 00000 n 
+0000000417 00000 n 
+0000000508 00000 n 
+0000000674 00000 n 
+0000000840 00000 n 
+
+trailer
+<</Size 8/Root 1 0 R/ID[<C29DC3BAC2862678441D1C5AC29DC2B3><931A240AD96BBD4BBAC7A6FA5A8B0E1C>]>>
+startxref
+1006
+%%EOF

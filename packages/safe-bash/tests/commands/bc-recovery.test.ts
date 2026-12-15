@@ -17,3 +17,14 @@ test("bundled bc recovers from lexical and runtime errors through the shell", as
   assert.equal(result.stdout, "1\n2\n8\n");
   assert.equal(result.stderr, "/calculations.bc 2: illegal character: @\nbc: Runtime error (func=(main)): Function missing not defined.\n");
 });
+
+test("bundled bc rejects negative array subscripts and continues after setting warnings", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(bcCommands());
+  t.after(() => shell.dispose());
+  const result = await shell.exec("bc", {
+    stdin: "a[0]=7\na[-1]=8; 99\na[0]\nscale=-1; scale; 2+2\n",
+  });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, "7\n0\n4\n");
+  assert.equal(result.stderr, "bc: Runtime error (func=(main)): Array a subscript out of bounds.\nbc: Runtime warning (func=(main)): negative scale, set to 0\n");
+});

@@ -1,0 +1,118 @@
+[
+  {
+    "name": "plain",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw6000\\paperh6400\\margl800\\margr800\\margt800\\margb800\\f0\\fs24 \\sl-280\\slmult0\\sa0\\sb0\\nowidctlpar Before 01\\par Before 02\\par Before 03\\par Before 04\\par Before 05\\par Before 06\\par Before 07\\par Before 08\\par Before 09\\par Before 10\\par Before 11\\par Before 12\\par Before 13\\par Before 14\\par Before 15\\par Before 16\\par Target paragraph starts here and continues onto its second line.\\par After}",
+    "pages": [
+      [
+        "Before 01",
+        "Before 02",
+        "Before 03",
+        "Before 04",
+        "Before 05",
+        "Before 06",
+        "Before 07",
+        "Before 08",
+        "Before 09",
+        "Before 10",
+        "Before 11",
+        "Before 12",
+        "Before 13",
+        "Before 14",
+        "Before 15",
+        "Before 16",
+        "Target paragraph starts here and continues "
+      ],
+      [
+        "onto its second line.",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "on",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw6000\\paperh6400\\margl800\\margr800\\margt800\\margb800\\f0\\fs24 \\sl-280\\slmult0\\sa0\\sb0\\nowidctlpar Before 01\\par Before 02\\par Before 03\\par Before 04\\par Before 05\\par Before 06\\par Before 07\\par Before 08\\par Before 09\\par Before 10\\par Before 11\\par Before 12\\par Before 13\\par Before 14\\par Before 15\\par Before 16\\par \\keep Target paragraph starts here and continues onto its second line.\\par \\pard\\sl-280\\slmult0\\sa0\\sb0\\nowidctlpar After}",
+    "pages": [
+      [
+        "Before 01",
+        "Before 02",
+        "Before 03",
+        "Before 04",
+        "Before 05",
+        "Before 06",
+        "Before 07",
+        "Before 08",
+        "Before 09",
+        "Before 10",
+        "Before 11",
+        "Before 12",
+        "Before 13",
+        "Before 14",
+        "Before 15",
+        "Before 16"
+      ],
+      [
+        "Target paragraph starts here and continues ",
+        "onto its second line.",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "group",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw6000\\paperh6400\\margl800\\margr800\\margt800\\margb800\\f0\\fs24 \\sl-280\\slmult0\\sa0\\sb0\\nowidctlpar Before 01\\par Before 02\\par Before 03\\par Before 04\\par Before 05\\par Before 06\\par Before 07\\par Before 08\\par Before 09\\par Before 10\\par Before 11\\par Before 12\\par Before 13\\par Before 14\\par Before 15\\par Before 16\\par {\\keep Target paragraph starts here and continues onto its second line.\\par }After}",
+    "pages": [
+      [
+        "Before 01",
+        "Before 02",
+        "Before 03",
+        "Before 04",
+        "Before 05",
+        "Before 06",
+        "Before 07",
+        "Before 08",
+        "Before 09",
+        "Before 10",
+        "Before 11",
+        "Before 12",
+        "Before 13",
+        "Before 14",
+        "Before 15",
+        "Before 16"
+      ],
+      [
+        "Target paragraph starts here and continues ",
+        "onto its second line.",
+        "After"
+      ]
+    ]
+  },
+  {
+    "name": "reset",
+    "input": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw6000\\paperh6400\\margl800\\margr800\\margt800\\margb800\\f0\\fs24 \\sl-280\\slmult0\\sa0\\sb0\\nowidctlpar \\keep Before 01\\par Before 02\\par Before 03\\par Before 04\\par Before 05\\par Before 06\\par Before 07\\par Before 08\\par Before 09\\par Before 10\\par Before 11\\par Before 12\\par Before 13\\par Before 14\\par Before 15\\par Before 16\\par \\pard\\sl-280\\slmult0\\sa0\\sb0\\nowidctlpar Target paragraph starts here and continues onto its second line.\\par After}",
+    "pages": [
+      [
+        "Before 01",
+        "Before 02",
+        "Before 03",
+        "Before 04",
+        "Before 05",
+        "Before 06",
+        "Before 07",
+        "Before 08",
+        "Before 09",
+        "Before 10",
+        "Before 11",
+        "Before 12",
+        "Before 13",
+        "Before 14",
+        "Before 15",
+        "Before 16",
+        "Target paragraph starts here and continues "
+      ],
+      [
+        "onto its second line.",
+        "After"
+      ]
+    ]
+  }
+]

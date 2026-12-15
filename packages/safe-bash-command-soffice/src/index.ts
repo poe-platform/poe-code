@@ -4004,6 +4004,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
   let storyLineSpacing: DocxLineSpacing | undefined;
   let storyAlignment: "left" | "center" | "right" = "left";
   let leftIndent = 0, firstLineIndent = 0, rightIndent = 0;
+  let keepLines = false;
   let lineSpacing: DocBlock["lineSpacing"];
   let text = "", styles: NonNullable<DocBlock["styles"]> = [];
   let spaceBefore = 0, spaceAfter = 0;
@@ -4019,14 +4020,14 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
       blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
         imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
-    } else if (value) blocks.push({kind: "paragraph", text: value, pageSize, lineSpacing, indent: pdf || html ? {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
+    } else if (value) blocks.push({kind: "paragraph", text: value, pageSize, lineSpacing, keepLines, indent: pdf || html ? {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
       styles: styles.filter(style => style.start < value.length).map(style => ({...style, end: Math.min(style.end, value.length)}))});
     text = ""; styles = [];
   };
   let next = steps.next();
   while (!next.done) {
     const step = next.value;
-    if (step.kind === "text" && !story) { lineSpacing = step.lineSpacing; alignment = step.alignment; spaceBefore = step.before / 20; spaceAfter = step.after / 20; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
+    if (step.kind === "text" && !story) { keepLines = step.keepLines; lineSpacing = step.lineSpacing; alignment = step.alignment; spaceBefore = step.before / 20; spaceAfter = step.after / 20; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
     if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
     else if (step.kind === "color-read") next = steps.next(colors.get(step.index));

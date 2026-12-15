@@ -38,6 +38,7 @@ export function createCallerCommand(options: CallerCommandsOptions = {}): Comman
       bytes += byteLength(arg);
       if (bytes > limits.maxArgumentBytes) throw new RangeError("caller argument limit exceeded");
     }
+    if (!options.frames?.length) return { exitCode: 1 };
     const terminated = context.args[0] === "--";
     const operand = context.args[terminated ? 1 : 0];
     const invalid = async (value: string, reason: string) => {

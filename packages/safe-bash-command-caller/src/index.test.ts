@@ -20,6 +20,27 @@ test("caller rejects invalid and absent frames without output", async () => {
   }
 });
 
+test("caller returns silently before operand parsing when no frames are active", async () => {
+  // Recorded Bash result: absent call-stack arrays yield status 1 and no output.
+  for (const options of [{}, { frames: [] }]) {
+    const command = createCallerCommand(options);
+    for (const args of [["abc"], [], ["0"], ["-x"], ["--", "abc"]]) {
+      const context = { args, signal: new AbortController().signal,
+        stdout: { write() { assert.fail("caller must not write stdout without frames"); } },
+        stderr: { write() { assert.fail("caller must not write stderr without frames"); } },
+      } as unknown as CommandContext;
+      assert.equal((await command.execute(context)).exitCode, 1);
+    }
+  }
+});
+
+test("caller still bounds arguments and observes cancellation without frames", async () => {
+  const context = { args: ["abc"], signal: new AbortController().signal } as CommandContext;
+  await assert.rejects(async () => createCallerCommand({ limits: { maxArgumentBytes: 2 } }).execute(context), /argument limit/);
+  const reason = new Error("cancelled");
+  await assert.rejects(async () => createCallerCommand().execute({ ...context, signal: AbortSignal.abort(reason) }), reason);
+});
+
 async function invoke(args: string[], maxOutputBytes?: number) {
   let stdout = "";
   let stderr = "";

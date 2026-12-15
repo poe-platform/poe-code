@@ -29,6 +29,6 @@ Run this in a Safe Bash session. For a custom command host, import `createCaller
 
 ## Behavior and limits
 
-Safe Bash supplies its active call stack automatically. Missing frames return status 1. Custom hosts can use `callerCommands({ frames })` or `createCallerCommand` with explicit frames and argument/output byte limits; those frames describe the supplied execution context, not the host JavaScript stack.
+Safe Bash supplies its active call stack automatically. Missing frames return status 1. With no active frames, `caller` returns status 1 without output before parsing operands, including invalid ones. Custom hosts can use `callerCommands({ frames })` or `createCallerCommand` with explicit frames and argument/output byte limits; those frames describe the supplied execution context, not the host JavaScript stack.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

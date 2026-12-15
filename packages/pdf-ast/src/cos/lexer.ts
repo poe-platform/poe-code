@@ -747,9 +747,11 @@ export class CosRangeLexer {
   private scratchAdmitted = false;
   private readonly onTokenAllocation: ((bytes: number) => void) | undefined;
   private readonly onBackingError: ((error: unknown) => void) | undefined;
+  private readonly tokenAllocations = new WeakMap<CosToken, number>();
+  private retainedBytes = 0;
 
   constructor(
-    private readonly source: Pick<PdfFileSource, "size" | "chunkBytes" | "read"> & Partial<Pick<PdfFileSource, "retainMemory" | "memoryBudget">>,
+    private readonly source: Pick<PdfFileSource, "size" | "chunkBytes" | "read"> & Partial<Pick<PdfFileSource, "retainMemory" | "releaseMemory" | "memoryBudget">>,
     options: CosRangeLexerOptions = {}
   ) {
     const start = options.start ?? 0;
@@ -766,7 +768,7 @@ export class CosRangeLexer {
     }
     if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0))
       throw new RangeError("Invalid PDF token byte budget");
-    const admit = (bytes: number) => { source.retainMemory?.(bytes); options.onTokenAllocation?.(bytes); };
+    const admit = (bytes: number) => { this.retainMemory(bytes); options.onTokenAllocation?.(bytes); };
     this.state = new CosLexerState(
       new Uint8Array(0),
       start,
@@ -789,6 +791,34 @@ export class CosRangeLexer {
     this.onBackingError = options.onBackingError;
     this.setStringStorage(options.stringStorage);
     this.signal = options.signal;
+  }
+
+  private retainMemory(bytes: number): void {
+    this.source.retainMemory?.(bytes);
+    if (this.source.retainMemory && this.source.releaseMemory) this.retainedBytes += bytes;
+  }
+
+  get retainedMemory(): number { return this.retainedBytes; }
+
+  /** Transfer token admission to its parser node, including lookahead tokens. */
+  takeTokenMemory(token: CosToken): number {
+    const bytes = this.tokenAllocations.get(token) ?? 0;
+    this.tokenAllocations.delete(token);
+    return bytes;
+  }
+
+  releaseMemory(bytes: number): void {
+    if (!bytes) return;
+    this.source.releaseMemory?.(bytes);
+    this.retainedBytes -= bytes;
+  }
+
+  private finishToken(token: CosToken | undefined, start: number): CosToken | undefined {
+    const bytes = this.retainedBytes - start;
+    if (token && bytes) this.tokenAllocations.set(token, bytes);
+    else if (!token) this.releaseMemory(bytes);
+    this.active = false;
+    return token;
   }
 
   /** Select backing before the next token; other token kinds remain unchanged. */
@@ -884,19 +914,19 @@ export class CosRangeLexer {
     if (this.closed) return Promise.reject(new PdfError("E_CAPABILITY", "PDF lexer is closed"));
     if (this.active) return Promise.reject(new Error("PDF lexer operation is pending"));
     this.active = true;
+    const start = this.retainedBytes;
     try {
       // Covers the token, AST node/container and edit-copy bookkeeping.
-      this.source.retainMemory?.(256);
+      this.retainMemory(256);
       this.signal?.throwIfAborted();
       const token = this.run(this.state.nextTokenWork());
-      if (token instanceof Promise) return token.then(value => this.storeToken(value), error => {
+      if (token instanceof Promise) return token.then(value => this.storeToken(value)).then(value => this.finishToken(value, start), error => {
         this.active = false;
         throw error;
       });
       if (this.stringStorage && token && (token.kind === "string" || token.kind === "hex-string"))
-        return this.storeToken(token);
-      this.active = false;
-      return token;
+        return this.storeToken(token).then(value => this.finishToken(value, start));
+      return this.finishToken(token, start);
     } catch (error) {
       this.active = false;
       return Promise.reject(error);

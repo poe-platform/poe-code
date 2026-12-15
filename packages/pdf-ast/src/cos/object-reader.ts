@@ -186,6 +186,7 @@ export class PdfObjectReader {
         const end = ordinal + 1 === stream.count ? stream.size : stream.first + (await this.headerRow(stream.header, ordinal + 1)).offset;
         const start = stream.first + row.offset;
         const parsed = await parseCosRangeValue({ size: stream.size, chunkBytes: stream.chunkBytes, memoryBudget: this.source.memoryBudget, retainMemory: bytes => this.source.retainMemory(bytes),
+          releaseMemory: bytes => this.source.releaseMemory(bytes),
           read: (position, length, signal) => this.readObjectStream(stream.data, position, length, signal),
         }, start, { ...this.options, ...arrays, end, onBackingError });
         if (!parsed.value) throw new PdfError("E_PARSE", "Empty compressed object");

@@ -204,7 +204,7 @@ export class PdfMutableObjectStore {
     const bytes = await this.backing.read(at, 64), record = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
     const generation = record.getFloat64(0), valueAt = record.getFloat64(8), valueLength = record.getFloat64(16), streamAt = record.getFloat64(24), length = record.getFloat64(32), hasStream = record.getFloat64(40);
     const backing = this.backing, signal = this.signal;
-    const source = { size: valueLength, chunkBytes: 16384, retainMemory: (bytes: number) => this.memory.retain(bytes), read: async (position: number, count: number, callerSignal?: AbortSignal) => {
+    const source = { size: valueLength, chunkBytes: 16384, retainMemory: (bytes: number) => this.memory.retain(bytes), releaseMemory: (bytes: number) => this.memory.release(bytes), read: async (position: number, count: number, callerSignal?: AbortSignal) => {
       signal.throwIfAborted(); callerSignal?.throwIfAborted(); return backing.read(valueAt + position, Math.min(count, valueLength - position));
     } };
     const parsed = await parseCosRangeValue(source, 0, { ...arrays, ...this.options, signal });

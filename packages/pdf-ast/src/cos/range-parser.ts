@@ -7,7 +7,7 @@ import { CosRangeLexer, isPdfDelimiter, isPdfWhitespace } from "./lexer.js";
 import { StoredMetadataStack, appendStoredRecord } from "../content/stored-record.js";
 import { parseValueSteps, type ValueArrayStorage, type ValueContainer } from "./value-parser.js";
 
-type RangeSource = Pick<PdfFileSource, "size" | "chunkBytes" | "read" | "stream" | "retainMemory" | "memoryBudget">;
+type RangeSource = Pick<PdfFileSource, "size" | "chunkBytes" | "read" | "stream" | "retainMemory" | "memoryBudget"> & Partial<Pick<PdfFileSource, "releaseMemory">>;
 
 export interface ParseCosRangeOptions extends ValueArrayStorage {
   /** Recover damaged stream lengths at the first endstream, as QPDF does. */
@@ -116,6 +116,8 @@ async function readValue(lexer: CosRangeLexer, depth: number, nodes: number, opt
   const work = parseValueSteps(lexer, depth, options.recovery === "repair", nodes, options);
   const containers = options.containerStorage ? new StoredMetadataStack<ValueContainer>(options.containerStorage,signal) : undefined;
   let value: PdfCosNode | undefined;
+  const retained = lexer.retainedMemory;
+  let complete = false;
   let turns = 0, yieldedAt = performance.now();
   try {
     let step = work.next();
@@ -144,13 +146,17 @@ async function readValue(lexer: CosRangeLexer, depth: number, nodes: number, opt
       }
     }
     value = step.value;
-  } finally { work.return(undefined); }
-  signal?.throwIfAborted();
+    signal?.throwIfAborted();
+    complete = true;
+  } finally {
+    work.return(undefined);
+    if (!complete) lexer.releaseMemory(lexer.retainedMemory - retained);
+  }
   return value;
 }
 
 /** Read a direct COS value (for example a trailer or object-stream member). */
-export async function parseCosRangeValue(source: Pick<PdfFileSource, "size" | "chunkBytes" | "read"> & Partial<Pick<PdfFileSource, "retainMemory" | "memoryBudget">>, offset: number, options: ParseCosRangeOptions = {}): Promise<{ value: PdfCosNode | undefined; offset: number }> {
+export async function parseCosRangeValue(source: Pick<PdfFileSource, "size" | "chunkBytes" | "read"> & Partial<Pick<PdfFileSource, "retainMemory" | "releaseMemory" | "memoryBudget">>, offset: number, options: ParseCosRangeOptions = {}): Promise<{ value: PdfCosNode | undefined; offset: number }> {
   const depth = limit(options.maxRecursionDepth, "maxRecursionDepth");
   const nodes = limit(options.maxNodes, "maxNodes");
   const maxTokenBytes = limit(options.maxTokenBytes, "maxTokenBytes");

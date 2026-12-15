@@ -48,10 +48,11 @@ export class PdfMemoryBudget {
 }
 
 /** Conservative arena for parser trees whose callers may keep earlier values.
- * Small allocations share 4 KiB admissions; the owner retires the whole arena. */
+ * Small allocations share 4 KiB admissions; backed values can retire early. */
 export class PdfMemoryArena {
   private available = 0;
-  private readonly releases: Array<() => void> = [];
+  private retained = 0;
+  private readonly releases: Array<{ capacity: number; release: () => void }> = [];
   constructor(readonly budget?: PdfMemoryBudget) {}
   retain(bytes: number): void {
     if (!Number.isSafeInteger(bytes) || bytes < 0) throw new RangeError("Invalid PDF memory reservation");
@@ -60,14 +61,30 @@ export class PdfMemoryArena {
       const capacity = Math.max(4096, bytes - this.available);
       // Include the reservation and its bookkeeping in the admitted capacity.
       const release = this.budget.reserve(capacity + 128);
-      this.releases.push(release);
+      this.releases.push({ capacity, release });
       this.available += capacity;
     }
     this.available -= bytes;
+    this.retained += bytes;
+  }
+  release(bytes: number): void {
+    if (!Number.isSafeInteger(bytes) || bytes < 0) throw new RangeError("Invalid PDF memory retirement");
+    if (!this.budget) return;
+    if (bytes > this.retained) throw new RangeError("PDF memory retirement exceeds retained bytes");
+    this.retained -= bytes;
+    this.available += bytes;
+    while (this.releases.length) {
+      const block = this.releases[this.releases.length - 1]!;
+      if (block.capacity > this.available) break;
+      block.release();
+      this.available -= block.capacity;
+      this.releases.pop();
+    }
   }
   close(): void {
-    for (const release of this.releases) release();
+    for (const block of this.releases) block.release();
     this.releases.length = 0;
     this.available = 0;
+    this.retained = 0;
   }
 }

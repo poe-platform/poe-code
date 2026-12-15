@@ -32,15 +32,15 @@ export interface ValueArrayStorage {
 }
 export type ValueContainer = (
   | { kind: "array"; start: number; items: PdfCosNode[]; storedItems?: PdfStoredItems; tail: number }
-  | { kind: "dict"; start: number; entries: PdfDictEntry[]; storedEntries?: PdfStoredItems; tail: number; key?: PdfDictEntry["key"] }
-) & { path: readonly (string | null)[]; deferred?: boolean };
+  | { kind: "dict"; start: number; entries: PdfDictEntry[]; storedEntries?: PdfStoredItems; tail: number; key?: PdfDictEntry["key"]; keyMemory?: number }
+) & { path: readonly (string | null)[]; deferred?: boolean; /** Admission for this container and its resident descendants. */ memory: number };
 export type ValueWork<T> = Generator<void | "token" | PdfCosDict
   | {kind: "dictionary-append"; entry: PdfDictEntry; previous: number}
   | {kind: "array-append"; node: PdfCosNode; previous: number}
   | {kind: "container-push"; container: ValueContainer}
   | {kind: "container-pop"}, T, CosToken | PdfCosNode | ValueContainer | number | undefined>;
 
-export function* parseValueSteps(lexer: { offset: number; setStringStorage?: (storage: PdfPixelStorage | undefined) => void }, maxDepth: number, repair = false, maxNodes = Infinity, options: ValueArrayStorage & { readonly onWarning?: ((message: string) => void) | undefined } = {}): ValueWork<PdfCosNode | undefined> {
+export function* parseValueSteps(lexer: { offset: number; setStringStorage?: (storage: PdfPixelStorage | undefined) => void; takeTokenMemory?: (token: CosToken) => number; releaseMemory?: (bytes: number) => void }, maxDepth: number, repair = false, maxNodes = Infinity, options: ValueArrayStorage & { readonly onWarning?: ((message: string) => void) | undefined } = {}): ValueWork<PdfCosNode | undefined> {
   yield;
   if (options.deferArrayValues && !options.deferDictionaryValues) throw new TypeError("Deferred array values require deferred dictionary values");
   if (options.deferDictionaryValues && (!options.dictionaryStorage ||
@@ -90,7 +90,7 @@ export function* parseValueSteps(lexer: { offset: number; setStringStorage?: (st
     depth--;
     current = options.containerStorage && depth > residentDepth ? (yield {kind:"container-pop"}) as ValueContainer | undefined : stack.pop();
   }
-  while (true) {
+  try { while (true) {
     if (++work % 16 === 0) yield;
 
     const parent = current;
@@ -104,6 +104,7 @@ export function* parseValueSteps(lexer: { offset: number; setStringStorage?: (st
       if (!parent) return undefined;
       throw new PdfError("E_PARSE", parent.kind === "array" ? "Unterminated PDF array" : "Unterminated PDF dictionary");
     }
+    let memory = lexer.takeTokenMemory?.(tok) ?? 0;
     // Eager COS materialization also visits unused dummy objects that PDF.js
     // need not fetch. Preserve them as null only during document recovery.
     if (!parent && repair && tok.kind === "keyword" && tok.value === "endobj") {
@@ -113,19 +114,22 @@ export function* parseValueSteps(lexer: { offset: number; setStringStorage?: (st
     let node: PdfCosNode;
     if (parent?.kind === "array" && tok.kind === "array-end") {
       yield* pop();
+      memory += parent.memory;
       node = { kind: "array", items: parent.items, ...(parent.deferred ? {deferred:true} : {}), ...(parent.storedItems ? {storedItems: parent.storedItems} : {}), span: { start: parent.start, end: tok.span.end } };
     } else if (parent?.kind === "dict" && !parent.key) {
       if (tok.kind === "dict-end") {
         yield* pop();
+        memory += parent.memory;
         node = (yield { kind: "dict", entries: parent.entries, ...(parent.deferred ? {deferred:true} : {}), ...(parent.storedEntries ? {storedEntries: parent.storedEntries} : {}), span: { start: parent.start, end: tok.span.end } }) as PdfCosNode;
       } else if (tok.kind === "name") {
         charge();
         parent.key = { kind: "name", rawBytes: tok.rawBytes, decoded: tok.decoded, span: tok.span };
+        parent.keyMemory = memory;
         continue;
       } else {
         // PDF.js Parser.getObj advances past stray non-Name keys rather than
         // discarding the dictionary (e.g. unescaped font-name spaces).
-        if (repair) { options.onWarning?.(`Expected dictionary key /Name, got ${tok.kind}; ignored invalid token`); continue; }
+        if (repair) { options.onWarning?.(`Expected dictionary key /Name, got ${tok.kind}; ignored invalid token`); lexer.releaseMemory?.(memory); continue; }
         throw new PdfError("E_PARSE", `Expected dictionary key /Name, got ${tok.kind}`);
       }
     } else {
@@ -136,14 +140,14 @@ export function* parseValueSteps(lexer: { offset: number; setStringStorage?: (st
       if (depth > maxDepth) throw new PdfError("E_LIMIT", "PDF syntax nesting limit exceeded");
       if (tok.kind === "array-start") {
         const backed = options.arrayStorage && (parent?.kind === "array" && parent.storedItems && !parent.deferred || parent?.kind === "dict" && (options.storedArrayKeys?.includes(parent.key!.decoded) || matchesStoredPath(parent, options.storedArrayPaths)) || !parent && options.storeRootArray);
-        yield* push({ kind: "array", path:ancestorPath(parent), start: tok.span.start, items: [], tail: -1,
+        yield* push({ kind: "array", path:ancestorPath(parent), start: tok.span.start, items: [], tail: -1, memory,
           ...(deferred && !backed ? {deferred:true} : {}),
           ...(backed || deferred ? {storedItems: {storage: options.arrayStorage!, position: -1, length: 0}} : {}) });
         continue;
       }
       if (tok.kind === "dict-start") {
         const backed = options.dictionaryStorage && (parent?.kind === "dict" && (!parent.storedEntries || parent.deferred) && (options.storedDictionaryKeys?.includes(parent.key!.decoded) || matchesStoredPath(parent, options.storedDictionaryPaths)) || !parent && (options.storeRootDictionary || matchesStoredPath(undefined, options.storedDictionaryPaths)));
-        yield* push({ kind: "dict", path:ancestorPath(parent), start: tok.span.start, entries: [], tail: -1,
+        yield* push({ kind: "dict", path:ancestorPath(parent), start: tok.span.start, entries: [], tail: -1, memory,
           ...(deferred && !backed ? {deferred:true} : {}),
           ...(backed || deferred ? {storedEntries: {storage: options.dictionaryStorage!, position: -1, length: 0}} : {}) });
         continue;
@@ -164,6 +168,7 @@ export function* parseValueSteps(lexer: { offset: number; setStringStorage?: (st
             t3 = third ?? (yield "token") as CosToken | undefined;
             if (third) lexer.offset = third.span.end;
             if (t3?.kind === "keyword" && t3.value === "R") {
+              memory += (lexer.takeTokenMemory?.(t2) ?? 0) + (lexer.takeTokenMemory?.(t3) ?? 0);
               node = {
                 kind: "ref",
                 objectNumber: tok.value,
@@ -173,7 +178,9 @@ export function* parseValueSteps(lexer: { offset: number; setStringStorage?: (st
             }
           }
           if (t3?.kind === "number") pending.unshift(t3);
+          else if (t3) lexer.releaseMemory?.(lexer.takeTokenMemory?.(t3) ?? 0);
           if (t2?.kind === "number") pending.unshift(t2);
+          else if (t2) lexer.releaseMemory?.(lexer.takeTokenMemory?.(t2) ?? 0);
           lexer.offset = savedOffset;
           node = {
             kind: "number",
@@ -199,18 +206,26 @@ export function* parseValueSteps(lexer: { offset: number; setStringStorage?: (st
     if (container.kind === "array") {
       if (container.storedItems) {
         const position = (yield {kind: "array-append", node, previous: container.tail}) as number;
+        // The write completed; pending lookahead and the enclosing descriptor
+        // still own their admission independently of this retired subtree.
+        lexer.releaseMemory?.(memory);
         container.storedItems = {...container.storedItems, position: container.tail === -1 ? position : container.storedItems.position, length: container.storedItems.length + 1};
         container.tail = position;
-      } else container.items.push(node);
+      } else { container.items.push(node); container.memory += memory; }
     }
     else {
       const entry = { key: container.key!, value: node };
+      memory += container.keyMemory ?? 0;
       if (container.storedEntries) {
         const position = (yield {kind: "dictionary-append", entry, previous: container.tail}) as number;
+        lexer.releaseMemory?.(memory);
         container.storedEntries = {...container.storedEntries, position: container.tail === -1 ? position : container.storedEntries.position, length: container.storedEntries.length + 1};
         container.tail = position;
-      } else container.entries.push(entry);
+      } else { container.entries.push(entry); container.memory += memory; }
       delete container.key;
+      delete container.keyMemory;
     }
+  } } finally {
+    for (const token of pending) lexer.releaseMemory?.(lexer.takeTokenMemory?.(token) ?? 0);
   }
 }

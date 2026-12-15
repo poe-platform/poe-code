@@ -1848,7 +1848,33 @@ function *renderDisplayListLayerSteps(
     const strokeMode = options.thinLineMode === "shape" ? "none" : options.thinLineMode;
     if (operation.kind === "path") {
       const path = operation.value;
-      if (path.fillColor) fillEdges = yield* cacheEdgesSteps(screenFillEdges(path.segments, scale, originX, pageTop, offsetX, offsetY, path.storedSegments, images, false, collapsed, scaleY), path.storedSegments?.storage, images);
+      if (path.fillColor) {
+        fillEdges = yield* cacheEdgesSteps(screenFillEdges(path.segments, scale, originX, pageTop, offsetX, offsetY, path.storedSegments, images, false, collapsed, scaleY), path.storedSegments?.storage, images);
+        // Splash adjusts a single axis-aligned filled rectangle to device pixels.
+        // A positive subpixel side must survive even between sampling rows.
+        // Adjust paint only: clips, glyphs, compound paths and Cairo keep geometry.
+        if (!options.cairoSolidColors && !glyphOutline && Array.isArray(fillEdges) && fillEdges.length === 4) {
+          const edges: Edge[] = fillEdges;
+          const rectangle = edges.every((edge, i) => {
+            const next = edges[(i + 1) % 4]!;
+            return edge.x1 === next.x0 && edge.y1 === next.y0 &&
+              ((edge.x0 === edge.x1 && edge.y0 !== edge.y1 && next.y0 === next.y1) ||
+               (edge.y0 === edge.y1 && edge.x0 !== edge.x1 && next.x0 === next.x1));
+          });
+          if (rectangle) {
+            const minX = Math.min(edges[0]!.x0, edges[2]!.x0), maxX = Math.max(edges[0]!.x0, edges[2]!.x0);
+            const minY = Math.min(edges[0]!.y0, edges[2]!.y0), maxY = Math.max(edges[0]!.y0, edges[2]!.y0);
+            if (maxX - minX < 1 || maxY - minY < 1) {
+              const left = Math.round(minX), right = Math.max(left + 1, Math.round(maxX));
+              const top = Math.round(minY), bottom = Math.max(top + 1, Math.round(maxY));
+              for (const edge of edges) {
+                edge.x0 = edge.x0 === minX ? left : right; edge.x1 = edge.x1 === minX ? left : right;
+                edge.y0 = edge.y0 === minY ? top : bottom; edge.y1 = edge.y1 === minY ? top : bottom;
+              }
+            }
+          }
+        }
+      }
       if (path.strokeColor) outlineEdges = yield* cacheEdgesSteps(strokeEdges(strokeContourPoints(path, displayList.height, scale, originX, originY, offsetX, offsetY, images, strokeMode, scaleY)), path.storedSegments?.storage, images);
       if ((!fillEdges || Array.isArray(fillEdges)) && (!outlineEdges || Array.isArray(outlineEdges))) {
         // Cull using actual fill and stroke outlines, including caps and joins,

@@ -49,6 +49,28 @@ pub(in crate::commands::archive) struct RasterOptions<'a> {
     pub limit: usize,
 }
 
+// Splash snaps a single axis-aligned filled rectangle, retaining at least one
+// device pixel for a nonzero subpixel side. Keep clips and stroke paths intact.
+fn subpixel_fill_rectangle(paths: &[Vec<Point>]) -> Option<Vec<Vec<Point>>> {
+    let [path] = paths else { return None; };
+    let points = match path.as_slice() {
+        [a, b, c, d] => [*a, *b, *c, *d],
+        [a, b, c, d, end] if a == end => [*a, *b, *c, *d],
+        _ => return None,
+    };
+    for i in 0..4 {
+        let (a, b, c) = (points[i], points[(i + 1) % 4], points[(i + 2) % 4]);
+        if !((a[0] == b[0] && a[1] != b[1] && b[1] == c[1]) ||
+             (a[1] == b[1] && a[0] != b[0] && b[0] == c[0])) { return None; }
+    }
+    let low = [points[0][0].min(points[2][0]), points[0][1].min(points[2][1])];
+    let high = [points[0][0].max(points[2][0]), points[0][1].max(points[2][1])];
+    if high[0] - low[0] >= 1. && high[1] - low[1] >= 1. { return None; }
+    let start = low.map(|v| (v + 0.5).floor());
+    let end = [0, 1].map(|i| (high[i] + 0.5).floor().max(start[i] + 1.));
+    Some(vec![points.map(|p| [0, 1].map(|i| if p[i] == low[i] { start[i] } else { end[i] })).to_vec()])
+}
+
 fn crop(w: usize, h: usize, [x, y, cw, ch]: [f64; 4]) -> [usize; 4] {
     let x = (x.round() as usize).min(w - 1);
     let y = (y.round() as usize).min(h - 1);
@@ -1427,7 +1449,8 @@ impl PageSource<'_> {
                             let [c,d] = axis(0.,1.);
                             pattern.as_ref()?.paint(&mut bitmap, &paths, op.ends_with(b"*"), super::concat(pattern_base, [a,b,c,d,tx,ty]), fill_alpha, objects)?;
                         } else {
-                            bitmap.paint(&paths, fill, fill_alpha, op.ends_with(b"*"), opt.antialias, true)?;
+                            let adjusted = if opt.backend == RasterBackend::Splash { subpixel_fill_rectangle(&paths) } else { None };
+                            bitmap.paint(adjusted.as_deref().unwrap_or(&paths), fill, fill_alpha, op.ends_with(b"*"), opt.antialias, true)?;
                         }
                     }
                     if !matches!(op, b"f" | b"F" | b"f*") {

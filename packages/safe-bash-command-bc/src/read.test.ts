@@ -93,7 +93,7 @@ test("bc read counts file and stdin bytes once, including the unconsumed remaind
 for (const [input, message] of [["", "reached end of input"], ["?\n", "expected a number"]] as const) {
   test(`bc read reports ${message} and permits the next program line`, async () => {
     assert.deepEqual(await evaluate(input, {}, ["-e", "read()\n2+2" ]), {
-      exitCode: 0, stdout: "4\n", stderr: `bc: read() ${message}\n`,
+      exitCode: 0, stdout: "4\n", stderr: `bc: Runtime error (func=(main)): read() ${message}\n`,
     });
   });
 }

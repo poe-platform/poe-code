@@ -42,7 +42,9 @@ class UsageError extends Error {
   }
 }
 
-class ArithmeticError extends Error {}
+class ArithmeticError extends Error {
+  functionName?: string;
+}
 
 async function collectSourceBytes(source: ByteSource, signal: AbortSignal): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
@@ -145,7 +147,7 @@ function mulDec(a: DecimalValue, b: DecimalValue, currentScale: number): Decimal
 }
 
 function divDec(a: DecimalValue, b: DecimalValue, currentScale: number): DecimalValue {
-  if (b.coeff === 0n) throw new ArithmeticError("Runtime error (func=(main), adr=0): Divide by zero");
+  if (b.coeff === 0n) throw new ArithmeticError("Divide by zero");
   const shift = currentScale + b.scale - a.scale;
   const num = shift >= 0 ? a.coeff * pow10(shift) : a.coeff / pow10(-shift);
   return { coeff: num / b.coeff, scale: currentScale };
@@ -187,7 +189,7 @@ async function powDec(base: DecimalValue, exp: DecimalValue, currentScale: numbe
   }
   const fullScale = BigInt(base.scale) * n;
   if (neg) {
-    if (coeff === 0n) throw new ArithmeticError("Runtime error (func=(main), adr=0): Divide by zero");
+    if (coeff === 0n) throw new ArithmeticError("Divide by zero");
     return { coeff: 10n ** (BigInt(currentScale) + fullScale) / coeff, scale: currentScale };
   }
   const scaleLimit = BigInt(Math.max(currentScale, base.scale));
@@ -205,7 +207,7 @@ function isNonZero(d: DecimalValue): boolean {
 }
 
 function sqrtDec(x: DecimalValue, currentScale: number): DecimalValue {
-  if (x.coeff < 0n) throw new ArithmeticError("Runtime error: Square root of a negative number");
+  if (x.coeff < 0n) throw new ArithmeticError("Square root of a negative number");
   if (x.coeff === 0n) return { coeff: 0n, scale: 0 };
   const resScale = Math.max(currentScale, x.scale);
   const shift = 2 * resScale - x.scale;
@@ -305,7 +307,7 @@ function formatDecimalInBase(val: DecimalValue, obase: bigint): string {
 interface Token {
   line: number;
   newline?: boolean;
-  type: "number" | "string" | "id" | "op" | "punct" | "semi" | "eof" | "comment";
+  type: "number" | "string" | "id" | "op" | "punct" | "semi" | "eof" | "comment" | "error";
   raw?: string;
   value?: string;
   name?: string;
@@ -338,7 +340,10 @@ function tokenizeBc(source: string, standard: boolean): Token[] {
     }
     if (ch === "/" && clean[i + 1] === "*") {
       const end = clean.indexOf("*/", i + 2);
-      if (end < 0) throw new Error("unterminated comment");
+      if (end < 0) {
+        tokens.push({ line, type: "error", value: "unterminated comment" });
+        break;
+      }
       i = end + 2;
       continue;
     }
@@ -355,7 +360,11 @@ function tokenizeBc(source: string, standard: boolean): Token[] {
     }
     if (ch === '"') {
       const end = clean.indexOf('"', i + 1);
-      tokens.push({ line, type: "string", value: clean.slice(i + 1, end < 0 ? clean.length : end) });
+      if (end < 0) {
+        tokens.push({ line, type: "error", value: 'illegal character: "' });
+        break;
+      }
+      tokens.push({ line, type: "string", value: clean.slice(i + 1, end) });
       i = end + 1;
       continue;
     }
@@ -403,7 +412,8 @@ function tokenizeBc(source: string, standard: boolean): Token[] {
       i++;
       continue;
     }
-    throw new Error(`syntax error near '${ch}'`);
+    tokens.push({ line, type: "error", value: `illegal character: ${ch}` });
+    i++;
   }
   return tokens;
 }
@@ -506,7 +516,7 @@ class BcParser {
     return false;
   }
 
-  *parseProgram(): Generator<Stmt | Diagnostic | { kind: "syntaxError"; line: number }> {
+  *parseProgram(): Generator<Stmt[] | Diagnostic> {
     let pending: Stmt[] = [];
     while (this.pos < this.tokens.length) {
       while (this.matchPunct(";")) { /* Consume statement separators. */ }
@@ -521,9 +531,13 @@ class BcParser {
         const failedAt = this.pos;
         this.pos = start;
         let braces = 0;
+        const lexicalErrors: Diagnostic[] = [];
         // Skip the failed line and any enclosing block, including a consumed newline.
         while (this.pos < this.tokens.length) {
           const token = this.tokens[this.pos++]!;
+          if (token.type === "error") {
+            lexicalErrors.push({ kind: "diagnostic", line: token.line, message: token.value! });
+          }
           if (token.type === "punct" && token.value === "{") braces++;
           if (token.type === "punct" && token.value === "}") braces = Math.max(0, braces - 1);
           if (this.pos >= failedAt && token.newline && braces === 0) break;
@@ -531,7 +545,8 @@ class BcParser {
         yield* this.diagnostics;
         this.diagnostics = [];
         this.invalid = false;
-        yield { kind: "syntaxError", line };
+        yield* lexicalErrors;
+        if (!lexicalErrors.length) yield { kind: "diagnostic", line, message: "syntax error" };
         continue;
       }
       let newline = this.tokens[this.pos - 1]?.newline;
@@ -539,12 +554,12 @@ class BcParser {
       yield* this.diagnostics;
       this.diagnostics = [];
       if (newline) {
-        if (!this.invalid) yield* pending;
+        if (!this.invalid && pending.length) yield pending;
         pending = [];
         this.invalid = false;
       }
     }
-    if (!this.invalid) yield* pending;
+    if (!this.invalid && pending.length) yield pending;
   }
 
   private parseStmt(): Stmt {
@@ -1187,7 +1202,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
             }
           }
           const fn = funcs.get(expr.name);
-          if (!fn) throw new Error(`Function ${expr.name} not defined.`);
+          if (!fn) throw new ArithmeticError(`Function ${expr.name} not defined.`);
           if (fn.void && !statement) throw new ArithmeticError("void function used where a value is required");
           if (callStack.length >= limits.maxRecursionDepth) throw new Error(`bc function recursion depth exceeded (${limits.maxRecursionDepth})`);
           const frame = { ibase, scalars: new Map<string, DecimalValue>(), arrays: new Map<string, Map<string, DecimalValue>>() };
@@ -1215,6 +1230,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
             await execStmt(fn.body);
             return fn.void ? undefined : ZERO;
           } catch (sig) {
+            if (sig instanceof ArithmeticError) sig.functionName ??= expr.name;
             if (sig instanceof FlowSignal && sig.kind === "return") {
               return fn.void ? undefined : sig.value ?? ZERO;
             }
@@ -1328,29 +1344,23 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       }
     };
 
-    const executeProgram = async (program: string): Promise<void> => {
+    const executeProgram = async (program: string, sourceName = "(standard_in)"): Promise<void> => {
       for (const s of new BcParser(tokenizeBc(program, standard), standard, warn, name => {
         appendOutput(name === "warranty" ? warranty :
           `BC_BASE_MAX     = ${limits.maxObase}\nBC_DIM_MAX      = Infinity\nBC_SCALE_MAX    = ${maxScale}\nBC_STRING_MAX   = ${maxInputBytes}\nMAX Exponent    = ${limits.maxExponent}\nNumber of vars  = Infinity\n`);
       }).parseProgram()) {
-        if (s.kind === "diagnostic") {
+        if (!Array.isArray(s)) {
           context.signal.throwIfAborted();
-          await writeText(context.stderr, `(standard_in) ${s.line}: ${s.message}\n`);
-          context.signal.throwIfAborted();
-          continue;
-        }
-        if (s.kind === "syntaxError") {
-          context.signal.throwIfAborted();
-          await writeText(context.stderr, `(standard_in) ${s.line}: syntax error\n`);
+          await writeText(context.stderr, `${sourceName} ${s.line}: ${s.message}\n`);
           context.signal.throwIfAborted();
           continue;
         }
         try {
-          await execStmt(s);
+          for (const stmt of s) await execStmt(stmt);
         } catch (error) {
           if (!(error instanceof ArithmeticError)) throw error;
           context.signal.throwIfAborted();
-          await writeText(context.stderr, `bc: ${error.message}\n`);
+          await writeText(context.stderr, `bc: Runtime error (func=${error.functionName ?? "(main)"}): ${error.message}\n`);
           context.signal.throwIfAborted();
         }
       }
@@ -1361,7 +1371,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       for (const expression of expressions) await executeProgram(expression);
       for (const file of files) {
         const source = file === "-" ? remainingInput() : inputChunks(readFuseFileStream(context.fs, pathPosix.resolve(context.cwd, file), { signal: context.signal }));
-        await executeProgram(decoder.decode(await collectSourceBytes(source, context.signal)));
+        await executeProgram(decoder.decode(await collectSourceBytes(source, context.signal)), file === "-" ? "(standard_in)" : file);
       }
       if (!files.includes("-") && (files.length > 0 || expressions.length === 0)) {
         await executeProgram(decoder.decode(await collectSourceBytes(remainingInput(), context.signal)));

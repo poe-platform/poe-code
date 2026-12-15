@@ -38,4 +38,6 @@ Use `-c` / `--output-width` to set the layout width and `-L` / `--keep-empty-lin
 
 Use `-C name=ITEM,width=12 -C name=COUNT,right` to add column width hints. Absolute hints add padding without clipping longer values; fractions such as `width=0.5` guide layout relative to `-c`. Combine hints with `wrap` or `trunc` to fit long values, or `strictwidth` to allow headings to exceed the measured column width. Widths must be finite, nonnegative decimals within the configured width limit.
 
+Use `-c 0` or `-c unlimited` to remove the table output-width restriction, including with wrapping and truncation options. In list mode these values print one record per line. Configured resource limits still apply.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

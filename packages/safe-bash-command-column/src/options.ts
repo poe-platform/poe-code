@@ -142,10 +142,11 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
       definitions.push({ name, named, flags, width });
     }
     else {
-      if (!value) usage("output width must be a positive bounded decimal integer");
+      if (value === "unlimited") { width = 0; return; }
+      if (!value) usage("output width must be a nonnegative bounded decimal integer or unlimited");
       for (const character of value) if (character < "0" || character > "9") usage("invalid output width");
       width = Number(value);
-      if (!Number.isSafeInteger(width) || width < 1 || width > limits.maxWidth) usage("output width exceeds configured width limit or is zero");
+      if (!Number.isSafeInteger(width) || width > limits.maxWidth) usage("output width exceeds configured width limit");
     }
   };
   options: for (let index = 0; index < args.length; index++) {
@@ -232,7 +233,7 @@ export const helpText = `Usage: column [-t] [-s characters] [-o string] [-c widt
   -s, --separator          table input delimiter characters; preserve empty fields
       --input-separator   alias for --separator
   -o, --output-separator   table output separator (default two spaces)
-  -c, --output-width       positive layout width (default 80)
+  -c, --output-width       layout width (default 80); 0 or unlimited removes restriction
       --columns           deprecated alias for --output-width
   -x, --fillrows           fill across rows instead of down columns
   -h, --help              show this supported profile

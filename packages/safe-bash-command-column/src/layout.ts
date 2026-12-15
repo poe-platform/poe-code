@@ -40,6 +40,7 @@ async function selected(list: string, count: number, names: readonly string[], b
 }
 
 async function fitWidths(rows: readonly Cell[][], columns: readonly number[], widths: number[], minimum: readonly number[], flags: readonly Set<string>[], options: ParsedOptions, budget: ColumnBudget): Promise<void> {
+  if (options.width === 0) return;
   const separatorWidth = (await cell(options.outputSeparator, budget)).width;
   let total = separatorWidth * Math.max(0, columns.length - 1);
   const statistics = new Map<number, { average: number; deviation: number; maximum: number }>();

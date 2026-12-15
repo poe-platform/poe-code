@@ -68,7 +68,7 @@ test("column version preserves earlier option errors and the end-of-options mark
 test("column aliases and version preserve argument, width, row and output limits", async () => {
   for (const [args, input, limits, diagnostic] of [
     [["--columns"], "", {}, "requires an argument"],
-    [["--columns=0"], "", {}, "width limit"],
+    [["--columns=-1"], "", {}, "invalid output width"],
     [["--columns=9"], "", { maxWidth: 8 }, "width limit"],
     [["--table-empty-lines=value"], "", {}, "unsupported option"],
     [["-t", "--table-empty-lines"], "a\n\nb\n", { maxRows: 2 }, "rows limit"],

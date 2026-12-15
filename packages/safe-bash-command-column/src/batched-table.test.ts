@@ -21,6 +21,43 @@ async function run(args: readonly string[], input: string, options: ColumnComman
 }
 
 // Recorded with util-linux column 2.39.3; tests never invoke the native tool.
+// Unlimited width follows column(1): table cells are not shortened, and lists
+// retain one input record per output line.
+for (const width of ["0", "unlimited"]) {
+  test(`unlimited width ${width} preserves table cells and list records`, async () => {
+    for (const args of [["-c", width], [`--output-width=${width}`], [`--columns=${width}`]]) {
+      for (const formatting of [[], ["-W", "1"], ["-T", "1"], ["-m"]]) {
+        const result = await run(["-t", ...formatting, ...args], "abcdef x\n");
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, "");
+        assert.equal(result.stdout, "abcdef  x\n");
+      }
+      for (const fill of [[], ["-x"]]) {
+        const result = await run([...fill, ...args], "one\ntwo\nthree\n");
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, "");
+        assert.equal(result.stdout, "one\ntwo\nthree\n");
+      }
+    }
+  });
+
+  test(`unlimited width ${width} retains explicit resource limits`, async () => {
+    for (const limits of [{ maxWidth: 3 }, { maxOutputBytes: 3 }]) {
+      const result = await run(["-t", "-W", "1", "-c", width], "abcdef x\n", { limits });
+      assert.equal(result.exitCode, 1);
+      assert.ok(result.stderr.includes("limit"), result.stderr);
+      assert.ok(Buffer.byteLength(result.stdout) <= 3);
+    }
+  });
+}
+
+test("finite output width still truncates selected table cells", async () => {
+  const result = await run(["-t", "-T", "1", "-c", "6"], "abcdef x\n");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, "abc  x\n");
+});
+
 for (const fixture of fixtures) {
   test(`formatted ${fixture.name} tables batch complete native output`, async () => {
     const headings = fixture.args.includes("-N");

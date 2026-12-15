@@ -452,7 +452,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         style = await lookup(definitions, await child(definitions, style, "basedOn"));
       }
       // Resolve bold/italic/outline/hidden once per chain, then preserve toggling between style layers.
-      if (inheritedBold) active ^= 2n;
+      if (paragraph && inheritedBold !== undefined) active = inheritedBold ? active | 2n : active & ~2n;
+      else if (inheritedBold) active ^= 2n;
       if (inheritedItalic) active ^= 4n;
       if (inheritedOutline) active ^= 1n << 62n;
       if (inheritedShadow) activeShadow = !activeShadow;

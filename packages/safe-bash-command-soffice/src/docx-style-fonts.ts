@@ -42,7 +42,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
   }
   const runDefaults = child(child(styles, "docDefaults"), "rPrDefault");
   const defaults = child(runDefaults, "rPr");
-  const inherit = (style: XmlElement | undefined, name: string, active: boolean) => {
+  const inherit = (style: XmlElement | undefined, name: string, active: boolean, paragraph = false) => {
     let inherited: boolean | undefined;
     for (let count = 0; style; count++) {
       if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
@@ -55,6 +55,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
     // Resolve bold/italic/outline/shadow/hidden once per chain, then preserve toggling between style layers.
+    if (paragraph && name === "b" && inherited !== undefined) return inherited;
     return inherited ? !active : active;
   };
   const noteLabelFonts = {
@@ -138,7 +139,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
         if (!reliefDefined && name === "imprint" && tableImprint !== undefined) return tableImprint;
         return active;
       }
-      const inherited = inherit(characterStyle, name, inherit(paragraphStyle, name, fallback ? enabled(fallback) : false));
+      const inherited = inherit(characterStyle, name, inherit(paragraphStyle, name, fallback ? enabled(fallback) : false, true));
       if (name === "b" && tableBold !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableBold;
       if (name === "i" && tableItalic !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableItalic;
       if (name === "vanish" && tableHidden !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableHidden;

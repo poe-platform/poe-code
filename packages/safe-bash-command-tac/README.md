@@ -29,6 +29,10 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+For named regular files with a stable, seekable snapshot, literal separators are scanned backward in bounded windows. Pipelines such as `tac log.txt | head -n 1` can stop after reading the final records; longer records require more windows. Stdin, regex separators, and filesystems without snapshot support retain full-input buffering.
+
+Input limits still admit the whole named file before output, and record, output, chunk, and work limits remain enforced.
+
 Literal or regex separators are supported. An empty literal separator means NUL; an empty regex separator is rejected. Locale-sensitive regex ranges have the documented GNU-compatible restrictions.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

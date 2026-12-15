@@ -1,8 +1,9 @@
 import { bytesFrom } from "safe-bash-byte-engine";
-import { FsError, getCommandArguments, type CommandDefinition } from "safe-bash-contracts";
+import { FsError, getCommandArguments, type ByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { options } from "safe-bash-io-engine/internal";
 import { command, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
-import { reverseEmacsSteps } from "safe-bash-command-expr/bre-engine";
+import { reverseEmacsSteps } from "safe-bash-regex-engine/bre-engine";
+import { reverseFile } from "./reverse-file.js";
 import { ExprMatchError, exprMatchCeilings } from "safe-bash-regex-engine/execution/protocol";
 
 // These option names have distinct initials, so every nonempty prefix is unique.
@@ -37,17 +38,84 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
       if (reversed[index] === reversed[matched]) matched++;
       prefix[index] = matched;
     }
-    await session.files(session.names(parsed.operands), async source => {
+    let inputBytes = 0;
+    const charge = (count: number): void => {
+      inputBytes += count;
+      session.check(inputBytes, limits.maxInputBytes, "input");
+      session.context.inputBudget?.check(inputBytes);
+    };
+    const literal = async (blocks: ByteSource): Promise<void> => {
+      const outChunkMax = Math.min(16384, limits.maxChunkBytes);
+      const outBuf = new Uint8Array(outChunkMax);
+      let outLen = 0;
+      const emitSlice = async (slice: Uint8Array): Promise<void> => {
+        if (slice.length >= outChunkMax) {
+          if (outLen > 0) { await session.output(outBuf.subarray(0, outLen)); outLen = 0; }
+          await session.output(slice);
+          return;
+        }
+        if (outLen + slice.length > outChunkMax) {
+          await session.output(outBuf.subarray(0, outLen));
+          outLen = 0;
+        }
+        outBuf.set(slice, outLen);
+        outLen += slice.length;
+      };
+      // Grow from the right so a record spanning many windows is copied only
+      // geometrically, rather than concatenating the entire suffix each time.
+      let record = new Uint8Array(Math.min(1024, limits.maxRecordBytes + separator.length));
+      let size = 0, matched = 0;
+      const before = parsed.flags.has("b");
+      for await (const block of blocks) {
+        for (let index = block.length - 1; index >= 0; index--) {
+          const s1 = session.step();
+          if (s1) await s1;
+          if (size === record.length) {
+            const grown = new Uint8Array(Math.min(record.length * 2, limits.maxRecordBytes + separator.length));
+            grown.set(record, grown.length - size);
+            record = grown;
+          }
+          record[record.length - ++size] = block[index]!;
+          while (matched && block[index] !== reversed[matched]) {
+            matched = prefix[matched - 1]!;
+            const s2 = session.step();
+            if (s2) await s2;
+          }
+          if (block[index] === reversed[matched]) matched++;
+          if (matched === reversed.length) {
+            const retained = before ? 0 : separator.length;
+            session.check(size - retained, limits.maxRecordBytes, "record");
+            await emitSlice(record.subarray(record.length - size + retained));
+            size = retained;
+            if (retained) record.set(separator, record.length - retained);
+            matched = 0;
+          }
+          session.check(size - (before ? 0 : matched), limits.maxRecordBytes, "record");
+        }
+      }
+      session.check(size, limits.maxRecordBytes, "record");
+      await emitSlice(record.subarray(record.length - size));
+      if (outLen > 0) await session.output(outBuf.subarray(0, outLen));
+    };
+    await session.files(session.names(parsed.operands), async (source, name) => {
+      if (!parsed.flags.has("r") && name !== "-" && await reverseFile(session, name, async (blocks, size) => {
+        // Preserve whole-operand input admission before any reversed output.
+        if (limits.maxInputBytes !== Infinity && size > BigInt(limits.maxInputBytes - inputBytes)) {
+          throw new FsError("EFBIG", { message: "stream-inspection input limit exceeded" });
+        }
+        await literal(blocks);
+      }, charge)) return;
       let bytes = new Uint8Array(Math.min(65536, limits.maxInputBytes));
       let size = 0;
       for await (const chunk of source) {
+        charge(chunk.length);
         if (size + chunk.length > bytes.length) {
           const grown = new Uint8Array(Math.min(limits.maxInputBytes, Math.max(size + chunk.length, bytes.length * 2)));
           grown.set(bytes.subarray(0, size)); bytes = grown;
         }
         bytes.set(chunk, size); size += chunk.length;
       }
-      let end = size, matched = 0;
+      let end = size;
       if (parsed.flags.has("r")) {
         const locale = (session.context.env.LC_ALL || session.context.env.LC_CTYPE || session.context.env.LANG || "C").toUpperCase().split("@")[0]!;
         const utf8 = locale.endsWith("UTF-8") || locale.endsWith("UTF8");
@@ -72,41 +140,7 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
         await session.output(bytes.subarray(0, end));
         return;
       }
-      const outChunkMax = Math.min(16384, limits.maxChunkBytes);
-      const outBuf = new Uint8Array(outChunkMax);
-      let outLen = 0;
-      const emitSlice = async (slice: Uint8Array): Promise<void> => {
-        if (slice.length >= outChunkMax) {
-          if (outLen > 0) { await session.output(outBuf.subarray(0, outLen)); outLen = 0; }
-          await session.output(slice);
-          return;
-        }
-        if (outLen + slice.length > outChunkMax) {
-          await session.output(outBuf.subarray(0, outLen));
-          outLen = 0;
-        }
-        outBuf.set(slice, outLen);
-        outLen += slice.length;
-      };
-      for (let index = size - 1; index >= 0; index--) {
-        const s1 = session.step();
-        if (s1) await s1;
-        while (matched && bytes[index] !== reversed[matched]) {
-          matched = prefix[matched - 1]!;
-          const s2 = session.step();
-          if (s2) await s2;
-        }
-        if (bytes[index] === reversed[matched]) matched++;
-        if (matched !== reversed.length) continue;
-        const boundary = parsed.flags.has("b") ? index : index + separator.length;
-        session.check(end - boundary, limits.maxRecordBytes, "record");
-        await emitSlice(bytes.subarray(boundary, end));
-        end = boundary;
-        matched = 0;
-      }
-      session.check(end, limits.maxRecordBytes, "record");
-      await emitSlice(bytes.subarray(0, end));
-      if (outLen > 0) await session.output(outBuf.subarray(0, outLen));
+      await literal((async function* () { yield bytes.subarray(0, size); })());
     });
   });
 }

@@ -393,6 +393,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       visible(note);
       let markers = 0;
       const visit = (element: XmlElement, parent?: XmlElement) => {
+        if (kind === "footnote" && (element.localName === "bookmarkStart" || element.localName === "bookmarkEnd")) return;
         validateNoteElement(element.localName, kind, attribute(element, element.localName === "br" ? "type" : "val"));
         if (kind === "footnote" && element.localName === "spacing") for (const attr of element.attributes)
           if (!(parent?.localName === "rPr" ? ["val"] : ["before", "after", "line", "lineRule"]).includes(attr.localName) && attr.namespace !== "http://www.w3.org/2000/xmlns/") validateNoteElement(`spacing:${attr.localName}`, kind);
@@ -473,6 +474,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           }
           const first = destination.length;
           for (const {run, ruby} of docxRubyNoteRuns(paragraph)) {
+            if (run.localName === "bookmarkStart" || run.localName === "bookmarkEnd") {lines?.endParagraphPortion(); continue;}
             const fontFamily = fonts?.resolve(paragraph, run);
             const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
             const inherited = styleFonts(paragraph, run);

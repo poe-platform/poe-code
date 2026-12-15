@@ -33,6 +33,7 @@ export async function* docxRubyRuns(xml: OfficeXml, parent: OfficeElement): Asyn
 export function* docxRubyNoteRuns(parent: XmlElement, ruby?: DocxRuby): Generator<{run: XmlElement; ruby: DocxRuby | undefined}> {
   let id = 0;
   for (const run of parent.children) {
+    if (run.localName === "bookmarkStart" || run.localName === "bookmarkEnd") {yield {run, ruby}; continue;}
     if (run.localName !== "r") continue;
     let children: XmlElement[] = [];
     const properties = run.children.filter(child => child.localName === "rPr");

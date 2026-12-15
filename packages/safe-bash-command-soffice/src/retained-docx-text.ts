@@ -7,7 +7,7 @@ import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
 import { noRunBorder, unpackRunBorder } from "./docx-run-border.js";
 import { retainDocumentProperty } from "./retained-document-property.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
-import { RetainedDocxBookmarks } from "./retained-docx-bookmarks.js";
+import { readBookmarkRanges, RetainedDocxBookmarks } from "./retained-docx-bookmarks.js";
 import { RetainedDocxComments } from "./retained-docx-comments.js";
 import { retainTextPdf } from "./retained-pdf.js";
 import { retainDocxTableProperties } from "./retained-docx-table-properties.js";
@@ -1873,6 +1873,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : "left";
             lines.addParagraphText(marker, {...labelComplex, noteLabel: true, underline: labelUnderlineKind, underlineColor: labelUnderlineColor, autoKerning: Boolean(labelRun & 65536n), color: labelColor, highlight: labelHighlight, bold: labelBold, italic: labelItalic, strike: labelStrike, fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
             const styles = (await noteStyles.get(key))!;
+            const marks = readBookmarkRanges(storage, signal, (await noteBookmarks.get(key))!);
+            let bookmark = await marks.next();
             let cursor = 0, paragraph = 0, firstLine = 0;
             const finishParagraph = async () => {
               const bytes = await storage.read(paragraphs.position + paragraph++ * 104, 104), view = new DataView(bytes.buffer, bytes.byteOffset, 104);
@@ -1899,12 +1901,20 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             };
             const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = 0, bold = false, italic = false, color?: string, strike: boolean | "double" = false, highlight?: string, baselineRise = 0, escapementSize?: number, position?: number, characterSpacing = 0, horizontalScale?: number, outline = false, emphasis = 0, shadow = false, emboss = false, imprint = false, smallCaps = false, border?: import("./docx-run-border.js").DocxRunBorder, turkishCase = false, complex?: Pick<DocxStoryStyle, "ruby" | "combineBrackets" | "sizeCs" | "fontFamilyCs" | "boldCs" | "italicCs">, autoKerning = false, underlineColor?: string, rotation = false, combine = false) => {
               const decoder = new TextDecoder(), style = {...complex, combine, rotation, underlineColor, autoKerning, smallCaps, turkishCase, border, imprint, emboss, shadow, emphasis, outline, horizontalScale, characterSpacing, position, escapementSize, ...(escapementSize === undefined ? {} : {layoutSize: docxScript(escapementSize, "superscript", bold, italic, fontFamily).layoutSize}), baselineRise: position === undefined ? baselineRise : docxPosition(position, fontSize || 11, bold, italic, fontFamily).baselineRise, bold, italic, strike, fontFamily, underline, underlineTab: underline === 1 || underline === 2, color, highlight, ...(fontSize ? {size: fontSize} : {})};
-              for await (const bytes of read({position: note.position + start, size})) {
-                const parts = decoder.decode(bytes, {stream: true}).split("\x1e");
-                for (const [index, part] of parts.entries()) {
-                  if (index) await finishParagraph();
-                  lines.addParagraphText(part, style);
+              for (let offset = start; offset < start + size;) {
+                while (!bookmark.done && bookmark.value.offset <= offset) {
+                  lines.endParagraphPortion();
+                  bookmark = await marks.next();
                 }
+                const end = Math.min(start + size, bookmark.done ? start + size : bookmark.value.offset);
+                for await (const bytes of read({position: note.position + offset, size: end - offset})) {
+                  const parts = decoder.decode(bytes, {stream: true}).split("\x1e");
+                  for (const [index, part] of parts.entries()) {
+                    if (index) await finishParagraph();
+                    lines.addParagraphText(part, style);
+                  }
+                }
+                offset = end;
               }
               lines.addParagraphText(decoder.decode(), style);
             };

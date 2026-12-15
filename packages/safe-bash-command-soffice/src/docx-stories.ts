@@ -355,9 +355,15 @@ export class DocxStoryLines<Image = never> {
     this.width = firstLine; this.textX = firstLine;
   }
   private paragraphText = "";
-  private paragraphStyles: StoryBidiStyle[] = [];
+  private paragraphStyles: (StoryBidiStyle & {portionStart?: true})[] = [];
+  private paragraphPortionStart = false;
   private paragraphBytes = 0;
   private paragraphStyle: DocxStoryStyle | undefined;
+  /** A zero-width bookmark ends the current layout portion, not its paragraph. */
+  endParagraphPortion(): void {
+    this.paragraphPortionStart = true;
+    this.paragraphStyle = undefined;
+  }
   addParagraphText(text: string, style: DocxStoryStyle = {}): void {
     if (!text) return;
     if (this.paragraphText.length + text.length > 65536 || this.paragraphStyles.length >= 65536)
@@ -365,18 +371,22 @@ export class DocxStoryLines<Image = never> {
     const length = new TextEncoder().encode(text).length;
     const last = this.paragraphStyles.at(-1);
     if (last && (this.paragraphStyle === style || this.paragraphStyle && sameRotatedRun(this.paragraphStyle, style))) {last.length += length; last.end += length;}
-    else this.paragraphStyles.push({...style, start: this.paragraphBytes, length, end: this.paragraphBytes + length,
+    else this.paragraphStyles.push({...style, ...(this.paragraphPortionStart ? {portionStart: true} : {}), start: this.paragraphBytes, length, end: this.paragraphBytes + length,
       bold: !!style.bold, italic: !!style.italic, underline: style.underline === true ? 1 : style.underline || 0});
+    this.paragraphPortionStart = false;
     this.paragraphStyle = style;
     this.paragraphText += text; this.paragraphBytes += length;
   }
   endParagraph(signal: AbortSignal, paragraphFont?: Pick<DocxStoryStyle, "size" | "bold" | "italic" | "fontFamily">): void {
     const text = this.paragraphText, styles = this.paragraphStyles;
     const bidi = docxBidiText(text, styles, false, signal, this.direction, paragraphFont);
-    this.paragraphText = ""; this.paragraphStyles = []; this.paragraphBytes = 0; this.paragraphStyle = undefined;
+    this.paragraphText = ""; this.paragraphStyles = []; this.paragraphBytes = 0; this.paragraphStyle = undefined; this.paragraphPortionStart = false;
     if (!bidi) {
       const bytes = new TextEncoder().encode(text), decoder = new TextDecoder();
-      for (const style of styles) this.add(decoder.decode(bytes.subarray(style.start, style.end)), style);
+      for (const style of styles) {
+        if (style.portionStart) {this.flushText(); this.textX = this.width;}
+        this.add(decoder.decode(bytes.subarray(style.start, style.end)), style);
+      }
       this.endLine(); return;
     }
     const firstLine = this.lines.length;

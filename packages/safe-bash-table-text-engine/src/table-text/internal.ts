@@ -308,23 +308,13 @@ export class OrderCheck {
   private unpaired = false;
   failed = false;
   private warned = new Set<number>();
-  // Only the transition into each current row matters when default checking starts.
-  private pending = new Set<number>();
   constructor(readonly mode: OrderMode, readonly context: CommandContext, readonly budget: Budget, private readonly compareRecords = compare) {}
   async markUnpaired(): Promise<void> {
-    if (this.unpaired) return;
     this.unpaired = true;
-    for (const file of this.pending) await this.report(file);
-    this.pending.clear();
   }
   check(previous: Uint8Array | undefined, next: Uint8Array | undefined, file: number, fold = false): void | Promise<void> {
-    if (this.mode === "none" || this.warned.has(file)) return;
+    if (this.mode === "none" || this.warned.has(file) || (this.mode === "default" && !this.unpaired)) return;
     const disordered = previous !== undefined && next !== undefined && this.compareRecords(previous, next, fold) > 0;
-    if (this.mode === "default" && !this.unpaired) {
-      if (disordered) this.pending.add(file);
-      else this.pending.delete(file);
-      return;
-    }
     if (disordered) return this.report(file);
   }
   private async report(file: number): Promise<void> {

@@ -29,6 +29,17 @@ test("command error handling flushes buffered output before diagnostics", async 
  assert.ok(result.output().startsWith("first\nsecond\ncomm: "), result.output());
 });
 
+test("default order checking ignores transitions before the first unpaired row", async () => {
+ const result = capture();
+ const order = new OrderCheck("default", result.context, new Budget(result.context, settings({})));
+ await order.check(encode("c"), encode("a"), 1);
+ await order.markUnpaired();
+ await order.check(encode("a"), encode("e"), 1);
+ await order.finish();
+ assert.equal(order.failed, false);
+ assert.equal(result.output(), "");
+});
+
 test("order summary flushes output produced after the first warning", async () => {
  const result = capture();
  const budget = new Budget(result.context, settings({}));

@@ -12038,7 +12038,7 @@ test("pdftk update_info edits existing PDF objects and preserves unrelated metad
   const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
   const doc=PdfDocument.create();doc.setAuthor("Keep author");
   for(const s of ["first","second"])doc.addPage().drawText(s,{x:20,y:30});
-  const data=Buffer.from("InfoBegin\nInfoKey: Title\nInfoValue: Łab\nInfoBegin\nInfoKey: Project Code\nInfoValue: preserved\nPageMediaBegin\nPageMediaNumber: 2\nPageMediaRotation: -80\nPageMediaDimensions: 111 222\nPageMediaRect: 10 20 310 420\nPageMediaCropBox: 4 6 100 120\nPageLabelBegin\nPageLabelPrefix: Appendix\nPageLabelNumStyle: UppercaseRomanNumerals\nBookmarkBegin\nBookmarkTitle: Last\nBookmarkPageNumber: 2\nPdfID0: 112233\n");
+  const data=Buffer.from("InfoBegin\nInfoKey: Title\nInfoValue: Łab\nInfoBegin\nInfoKey: Project Code\nInfoValue: preserved\nPageMediaBegin\nPageMediaNumber: 2\nPageMediaRotation: -80\nPageMediaDimensions: 111 222\nPageMediaRect: 10 20 310 420\nPageMediaCropBox: 4 6 100 120\nPageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelPrefix: Appendix\nPageLabelNumStyle: UppercaseRomanNumerals\nBookmarkBegin\nBookmarkTitle: Last\nBookmarkLevel: 1\nBookmarkPageNumber: 2\nPdfID0: 112233\n");
   const fs=createMemoryFuseFileSystem(),rust=new RustWasmBash({cwd:"/",files:{"/base":doc.save(),"/info":data,"/note":Buffer.from("attachment bytes")}});
   const js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
   try{

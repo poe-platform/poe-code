@@ -1,0 +1,947 @@
+[
+  {
+    "name": "forced-glyph-break-A-one-w440",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>A</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"440\" w:space=\"0\"/><w:col w:w=\"8200\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          223.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-A-one-w480",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>A</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"480\" w:space=\"0\"/><w:col w:w=\"8160\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-A-one-w482",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>A</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"482\" w:space=\"0\"/><w:col w:w=\"8158\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-A-two-w440",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>A</w:t><w:br/><w:t></w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"440\" w:space=\"0\"/><w:col w:w=\"8200\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          277.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-A-two-w480",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>A</w:t><w:br/><w:t></w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"480\" w:space=\"0\"/><w:col w:w=\"8160\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          223.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-A-two-w482",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>A</w:t><w:br/><w:t></w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"482\" w:space=\"0\"/><w:col w:w=\"8158\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          223.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-A-pair-w440",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>AA</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"440\" w:space=\"0\"/><w:col w:w=\"8200\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          277.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-A-pair-w480",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>AA</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"480\" w:space=\"0\"/><w:col w:w=\"8160\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          223.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-A-pair-w482",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>AA</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"482\" w:space=\"0\"/><w:col w:w=\"8158\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          223.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-A-plain-w440",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>AA</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"440\" w:space=\"0\"/><w:col w:w=\"8200\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-A-plain-w480",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>AA</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"480\" w:space=\"0\"/><w:col w:w=\"8160\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-A-plain-w482",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>AA</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"482\" w:space=\"0\"/><w:col w:w=\"8158\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "A",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-M-one-w580",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>M</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"580\" w:space=\"0\"/><w:col w:w=\"8060\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          223.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-M-one-w600",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>M</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"600\" w:space=\"0\"/><w:col w:w=\"8040\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          223.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-M-one-w602",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>M</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"602\" w:space=\"0\"/><w:col w:w=\"8038\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-M-two-w580",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>M</w:t><w:br/><w:t></w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"580\" w:space=\"0\"/><w:col w:w=\"8060\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          277.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-M-two-w600",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>M</w:t><w:br/><w:t></w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"600\" w:space=\"0\"/><w:col w:w=\"8040\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          277.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-M-two-w602",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>M</w:t><w:br/><w:t></w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"602\" w:space=\"0\"/><w:col w:w=\"8038\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          223.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-M-pair-w580",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>MM</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"580\" w:space=\"0\"/><w:col w:w=\"8060\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          277.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-M-pair-w600",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>MM</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"600\" w:space=\"0\"/><w:col w:w=\"8040\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          277.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-M-pair-w602",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>MM</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"602\" w:space=\"0\"/><w:col w:w=\"8038\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          223.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-M-plain-w580",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>MM</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"580\" w:space=\"0\"/><w:col w:w=\"8060\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-M-plain-w600",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>MM</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"600\" w:space=\"0\"/><w:col w:w=\"8040\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-M-plain-w602",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>MM</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"602\" w:space=\"0\"/><w:col w:w=\"8038\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "M",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-W-one-w660",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>W</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"660\" w:space=\"0\"/><w:col w:w=\"7980\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          223.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-W-one-w680",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>W</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"680\" w:space=\"0\"/><w:col w:w=\"7960\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          223.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-W-one-w682",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>W</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"682\" w:space=\"0\"/><w:col w:w=\"7958\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-W-two-w660",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>W</w:t><w:br/><w:t></w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"660\" w:space=\"0\"/><w:col w:w=\"7980\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          277.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-W-two-w680",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>W</w:t><w:br/><w:t></w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"680\" w:space=\"0\"/><w:col w:w=\"7960\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          277.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-W-two-w682",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>W</w:t><w:br/><w:t></w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"682\" w:space=\"0\"/><w:col w:w=\"7958\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          223.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-W-pair-w660",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>WW</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"660\" w:space=\"0\"/><w:col w:w=\"7980\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          277.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-W-pair-w680",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>WW</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"680\" w:space=\"0\"/><w:col w:w=\"7960\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          277.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-W-pair-w682",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>WW</w:t><w:br/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"682\" w:space=\"0\"/><w:col w:w=\"7958\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ],
+      [
+        "B",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          223.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-W-plain-w660",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>WW</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"660\" w:space=\"0\"/><w:col w:w=\"7980\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-W-plain-w680",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>WW</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"680\" w:space=\"0\"/><w:col w:w=\"7960\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ]
+    ]
+  },
+  {
+    "name": "forced-glyph-break-W-plain-w682",
+    "xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"1080\" w:lineRule=\"exact\"/><w:widowControl w:val=\"0\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"72\"/></w:rPr><w:t>WW</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:bottom=\"1440\" w:left=\"1800\" w:right=\"1800\"/><w:cols w:num=\"2\" w:space=\"0\" w:equalWidth=\"0\"><w:col w:w=\"682\" w:space=\"0\"/><w:col w:w=\"7958\" w:space=\"0\"/></w:cols></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          115.20001220703125
+        ]
+      ],
+      [
+        "W",
+        "LiberationSans",
+        36.0,
+        [
+          90.0999984741211,
+          169.20001220703125
+        ]
+      ]
+    ]
+  }
+]

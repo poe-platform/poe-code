@@ -1750,7 +1750,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const lineNeeded = Math.max(measuredLines ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), paragraphBox || spacingRule?.rule === "exact" ? advance - baselineInset : 0, border ? advance + (heading ? 2 : 1) : 0) + borderHeight + topInset + bottomInset;
       if (paragraphBox && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported ODT paragraph box: does not fit on page with its line");
       if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
-      const next = end < count && await words.get(BigInt(end * 9 + 1)) === 0n ? end + 1 : end;
+      // A forced oversized text portion ends its line before the authored
+      // break. Writer tests the whole portion rounded to twips, so an exact
+      // rounded fit still consumes the break on this line.
+      const forced = bodyPaint && !hasImage && !hasTab && end === first + 1
+        && Math.round(units / unitScale * 20) / 20 > lineMaximum(firstLine) / unitScale;
+      const next = !forced && end < count && await words.get(BigInt(end * 9 + 1)) === 0n ? end + 1 : end;
       return {end, next, hyphen, shaped, paintWidth, justificationWidth, ascent, descent, natural, leading, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
     };
     const widowControl = !frame && await text.widowControl?.(snapshot, block);

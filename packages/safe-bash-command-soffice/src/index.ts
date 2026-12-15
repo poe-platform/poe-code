@@ -1860,6 +1860,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             whitespace = true;
             if (char === "\n") {
+              // A forced portion ends before the authored break; exact twip
+              // fits keep the break on the text line.
+              if (bodyPaint && Math.round(units / unitScale * 20) / 20 > lineMaximum(lineIndex === 0) / unitScale && [...line].length === 1) {
+                lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line; line = ""; units = 0; paintAdjustment = 0;
+              }
               manualBreaks.add(lineIndex); lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line; line = ""; units = 0; paintAdjustment = 0;
               if (tabStops) { space = 0; gap = " "; gapPaintAdjustment = 0; whitespace = false; }
             }

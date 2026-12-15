@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
+import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { PdfDocument, dictGet, resolvePageFonts } from "@poe-code/pdf-ast";
-import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import reference from "./fixtures/docx-nonbreaking-hyphen/reference.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
@@ -46,6 +48,24 @@ function hyphen(pdf: PdfDocument) {
   return {outline: font.embeddedTrueType!.getGlyphOutline(glyph.unicode.codePointAt(0)!), width: glyph.advanceWidth};
 }
 
+function checkGeometry(pdf: PdfDocument, sample: typeof reference[number]) {
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.length, sample.glyphs.length);
+  for (const [index, glyph] of glyphs.entries()) {
+    const expected = sample.glyphs[index]!;
+    const origin = expected[3] as number[];
+    assert.equal(glyph.unicode, expected[0]);
+    assert.equal(glyph.fontName.split("+").at(-1), expected[1]);
+    assert.equal(glyph.fontSize, expected[2]);
+    assert.ok(Math.abs(glyph.matrix[4] - origin[0]!) < 0.0001, `glyph ${index}: ${glyph.matrix[4]}, expected ${origin[0]}`);
+    assert.ok(Math.abs(792 - glyph.baselineY - origin[1]!) < 0.0001);
+  }
+  const lines = new Map<number, string>();
+  for (const glyph of pdf.getPage(0).evaluateDisplayList().glyphs)
+    lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
+  assert.deepEqual([...lines.values()].map(line => line.trim()), sample.lines);
+}
+
 for (const route of ["sync", "async", "file", "command"] as const)
 for (const sample of reference)
 if (route === "sync" || route === "async" || sample.family === "Arial" && sample.face === "regular" && sample.layout === "narrow")
@@ -54,13 +74,42 @@ it(`paints Writer's body hyphen: ${sample.id} (${route})`, async () => {
   const actual = hyphen(pdf);
   assert.deepEqual(actual.outline, sample.outline);
   assert.ok(Math.abs(actual.width - sample.width) < 0.000001);
-  const lines = new Map<number, string>();
-  for (const glyph of pdf.getPage(0).evaluateDisplayList().glyphs)
-    lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
-  assert.deepEqual([...lines.values()].map(line => line.trim()), sample.lines);
+  checkGeometry(pdf, sample);
   const files = new Map([["/input.docx", input]]);
   assert.equal((await runSofficeCli(["--convert-to", "txt", "/input.docx"], files)).exitCode, 0);
   assert.equal(new TextDecoder().decode(files.get("/input.txt")).trim(), sample.kind === "ascii" ? "Keep Alpha-Beta" : "Keep Alpha‑Beta");
+  assert.deepEqual(files.get("/input.docx"), input);
+});
+
+for (const route of ["sync", "async"] as const)
+for (const sample of reference.filter(sample => sample.family === "Arial" && sample.face === "regular" && sample.kind !== "ascii"))
+it(`positions split runs and UTF-8 chunks: ${sample.id} (${route})`, async t => {
+  const stream = RetainedOfficeBlocks.prototype.streamBlock;
+  t.mock.method(RetainedOfficeBlocks.prototype, "streamBlock", async function*(this: RetainedOfficeBlocks, ...args: Parameters<typeof stream>) {
+    for await (const bytes of stream.call(this, ...args)) for (const byte of bytes) yield Uint8Array.of(byte);
+  });
+  const properties = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr>';
+  const split = `</w:t></w:r><w:r>${properties}<w:t>`;
+  const xml = sample.xml.replace("Keep Alpha", [..."Keep Alpha"].join(split))
+    .replace("Beta", split + [..."Beta"].join(split))
+    .replace("&#8209;", split + "&#8209;")
+    .replace("<w:noBreakHyphen/>", `</w:r><w:r>${properties}<w:noBreakHyphen/></w:r><w:r>${properties}`)
+    .replaceAll("<w:t>", '<w:t xml:space="preserve">');
+  checkGeometry(await convert(fixture({...sample, xml}), route), sample);
+});
+
+for (const kind of ["literal", "element"])
+it(`preserves the logical ${kind} nonbreaking hyphen in editable exports`, async () => {
+  const sample = reference.find(sample => sample.kind === kind)!;
+  const input = fixture(sample), files = new Map([["/input.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/input.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const document = readZipArchiveEntries(files.get("/input.odt")!).get("content.xml");
+  function text(node: XmlElement): string {
+    if (node.localName === "s") return " ";
+    return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
+  }
+  assert.ok(text(parseXml(new TextDecoder().decode(document), {retainContent: true})).includes("Keep Alpha‑Beta"));
   assert.deepEqual(files.get("/input.docx"), input);
 });
 
@@ -91,5 +140,6 @@ it(`preserves nonbreaking hyphen source and output on ${failure}`, async t => {
     assert.ok(injected);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally {await fs.destroy();}
 });

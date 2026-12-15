@@ -7,7 +7,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
-const document = (body: string) => createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
+const document = (body: string) => createStoredZipArchive({"word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Heading1"><w:rPr><w:color w:val="1A2647"/></w:rPr></w:style></w:styles>'), "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
 
 for (const mode of ["command", "async", "sync"] as const) {
   async function convert(input: Uint8Array) {
@@ -51,11 +51,11 @@ for (const mode of ["command", "async", "sync"] as const) {
     const expected = [...runs.map(([text, , color]) => [text, color] as const),
       ["RedEnd", [255, 0, 0]], ["NextParagraph", [0, 0, 0]], ["RedHeading", [255, 0, 0]],
       ["DefaultHeading", [26, 38, 71]], ["AutoHeading", [0, 0, 0]], ["NextPage", [0, 0, 0]]] as const;
-    assert.deepEqual(glyphs.map(g => [g.unicode, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))]),
+    assert.deepEqual(glyphs.flatMap(g => Array.from(g.unicode).map(char => [char, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))])),
       expected.flatMap(([text, color]) => Array.from(text).filter(c => c.trim()).map(c => [c, color])));
     const green = glyphs.filter(g => g.color.g === 1);
-    assert.ok(green.every(g => g.fontName === "Helvetica-Bold"));
-    assert.ok(glyphs.filter(g => g.color.b === 1).every(g => g.fontName === "Helvetica-Oblique"));
+    assert.ok(green.every(g => g.fontName === "Carlito-Bold"));
+    assert.ok(glyphs.filter(g => g.color.b === 1).every(g => g.fontName === "Carlito-Italic"));
   });
 
   for (const attributes of ['w:val="red"', 'w:val="FFF"', 'w:val="FF0000FF"', 'w:val="GG0000"', '',

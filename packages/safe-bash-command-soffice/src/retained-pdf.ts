@@ -2626,16 +2626,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   }
                   return;
                 }
-                if (bodyPaint && value.includes("\u00a0") && value !== "\u00a0") {
-                  const parts = value.split("\u00a0");
+                const boundary = bodyPaint && value.includes("\u00a0") ? "\u00a0"
+                  : discretionaryHyphens && value.includes("\u2011") ? "\u2011" : undefined;
+                if (boundary && value !== boundary) {
+                  const parts = value.split(boundary);
                   for (const [index, part] of parts.entries()) {
-                    if (index) await draw("\u00a0");
+                    if (index) await draw(boundary);
                     await draw(part);
                   }
                   return;
                 }
-                if (bodyPaint && value === "\u00a0") {
-                  // A hard blank is its own Writer layout portion.
+                const hardPortion = boundary !== undefined;
+                if (hardPortion) {
+                  // Hard blanks and nonbreaking hyphens have independent Writer layout widths.
                   x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
                   portionLeft = x; layoutLoss = 0; trackedGlyphs = undefined;
                   paintedCharacter = ""; kernEnabled = false;
@@ -2774,7 +2777,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     if (part.text.endsWith("\u00a0")) await finishPatternUnderline();
                   }
                 }
-                if (bodyPaint && value === "\u00a0") {
+                if (hardPortion) {
                   x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
                   portionLeft = x; layoutLoss = 0; trackedGlyphs = undefined;
                   paintedCharacter = ""; kernEnabled = false;

@@ -2663,7 +2663,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             offset = text.indexOf(word, offset);
             const limit = offset + word.length;
             let invisibleControl = bodyPaint ? Math.min(...[text.indexOf("\u00ad", offset), text.indexOf("\u200b", offset), text.indexOf("\u2060", offset), text.indexOf("\ufeff", offset)].filter(position => position >= 0), limit) : limit;
-            let hardBlankAt = bodyPaint ? text.indexOf("\u00a0", offset) : -1;
+            let hardPortionAt = bodyPaint ? Math.min(...[text.indexOf("\u00a0", offset), text.indexOf("\u2011", offset)].filter(position => position >= 0), limit) : limit;
             let decorationEnd = offset, decorationLeft = x, decorationWidth = 0;
             let reliefStart = 0, reliefStyle: (typeof styles)[number] | undefined;
             while (offset < limit) {
@@ -2705,9 +2705,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 if (!sameProperties) portionLeft = x;
               }
               const hardBlankPortion = bodyPaint && text[offset] === "\u00a0";
-              if (hardBlankPortion) {
-                // A hard blank is its own Writer layout portion. Its underline
-                // joins the preceding span across the rounded glyph origin.
+              const hardPortion = hardBlankPortion || bodyPaint && text[offset] === "\u2011";
+              if (hardPortion) {
+                // Hard blanks and nonbreaking hyphens have independent Writer layout widths.
+                // A hard blank's underline joins the preceding rounded glyph origin.
                 const next = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
                 underlineGap += next - x;
                 x = next;
@@ -2729,7 +2730,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               let end = Math.min(limit, active ? active.end : style?.start ?? limit);
               end = Math.min(end, invisibleControl + (paintHyphen ? 1 : 0));
-              if (hardBlankAt >= 0) end = Math.min(end, hardBlankAt + (hardBlankPortion ? 1 : 0));
+              end = Math.min(end, hardPortionAt + (hardPortion ? 1 : 0));
               const decorationStart = offset >= decorationEnd;
               if (decorationStart) decorationEnd = end;
               if (quantizedTracking || active?.rotation || active?.emphasis || active?.characterSpacing || !block.pagePosition && active?.verticalAlign) end = Math.min(end, offset + String.fromCodePoint(text.codePointAt(offset)!).length);
@@ -2932,8 +2933,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 ]});
                 page.setContentAst(content); x = rotationPaint.x + rotation.width;
               }
-              if (hardBlankPortion) {
-                hardBlankAt = text.indexOf("\u00a0", end);
+              if (hardPortion) {
+                hardPortionAt = Math.min(...[text.indexOf("\u00a0", end), text.indexOf("\u2011", end)].filter(position => position >= 0), limit);
                 x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
                 portionLeft = x; layoutLoss = 0; trackedGlyphs = undefined;
                 previousStyle = undefined;

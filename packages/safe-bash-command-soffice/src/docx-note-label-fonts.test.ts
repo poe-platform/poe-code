@@ -11,11 +11,11 @@ const font = (family: string) => `<w:rFonts w:ascii="${family}" w:hAnsi="${famil
 
 for (const kind of ["footnote", "endnote"] as const) for (const route of ["command", "sync"] as const) {
   test(`DOCX ${kind} label uses its own resolved run family (${route})`, async () => {
-    // Recorded LibreOffice WASM output uses Mono for inherited Courier labels,
-    // but Sans when Courier is specified only on the following body run.
+    // Inherited Courier selects Mono; Courier on the following body run
+    // leaves the default Carlito label unchanged.
     const notes = [
       {id: 7, text: "Inherited", paragraph: true, label: "", body: "", expected: "LiberationMono"},
-      {id: 2, text: "BodyOnly", paragraph: false, label: "", body: font("Courier New"), expected: "Helvetica"},
+      {id: 2, text: "BodyOnly", paragraph: false, label: "", body: font("Courier New"), expected: "Carlito-Regular"},
       {id: 9, text: "Override", paragraph: true, label: font("Times New Roman"), body: "", expected: "LiberationSerif"},
       {id: 4, text: "Character", paragraph: true, label: '<w:rStyle w:val="Serif"/>', body: "", expected: "LiberationSerif"}
     ];

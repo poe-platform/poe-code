@@ -57,7 +57,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.equal(result.exitCode, 0, result.stderr);
     const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
     const expected = [["Inherited Words", [54, 95, 145]], ["BlackAuto", [0, 0, 0]], ["Direct", [17, 34, 51]], ["After", [54, 95, 145]]] as const;
-    assert.deepEqual(display.glyphs.map(g => [g.unicode, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))]),
+    assert.deepEqual(display.glyphs.flatMap(g => Array.from(g.unicode).map(char => [char, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))])),
       expected.flatMap(([text, color]) => Array.from(text).map(c => [c, color])));
     for (const glyph of display.glyphs.slice(0, 15)) {
       const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
@@ -88,7 +88,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     const auto = PdfDocument.load(baseline.output).getPage(0).evaluateDisplayList().glyphs[0]!.color;
     const expected = [["Red WordsInherited", [255, 0, 0]], ["Black", [0, 0, 0]], ["Auto", [auto.r, auto.g, auto.b].map(c => Math.round(c * 255))],
       ["Blue", [0, 0, 255]], ["After", [255, 0, 0]], ["Defaults", [0, 255, 0]]] as const;
-    assert.deepEqual(display.glyphs.map(g => [g.unicode, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))]),
+    assert.deepEqual(display.glyphs.flatMap(g => Array.from(g.unicode).map(char => [char, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))])),
       expected.flatMap(([text, color]) => Array.from(text).map(c => [c, color])));
     assert.ok(display.glyphs.slice(0, 9).every(g => g.fontSize === 18));
     assert.ok(display.glyphs.slice(9, 36).every(g => g.fontSize === 10));

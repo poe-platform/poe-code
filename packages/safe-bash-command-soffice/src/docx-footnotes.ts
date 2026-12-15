@@ -78,7 +78,8 @@ export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], sp
     const leading = spacing?.rule === "auto" ? height - docxLineAdvance(natural, undefined) : 0;
     // Auto leading sits below the font; exact spacing places the baseline at
     // four fifths of the line box. Minimum spacing grows above the font.
-    return {...line, ...(index === 0 ? {separatorHeight} : {}), fontStrike: false, height,
+    // Shaped continuation lines inherit the paragraph direction from its first line.
+    return {...line, direction: line.direction ?? lines[0]?.bidi?.direction ?? "ltr", ...(index === 0 ? {separatorHeight} : {}), fontStrike: false, height,
       descent: spacing?.rule === "exact" ? height / 5 : Math.round(descent * 20) / 20 + leading,
       leading,
       before: index === 0 ? before : 0, after: index === lines.length - 1 ? after : 0};

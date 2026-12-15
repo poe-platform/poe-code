@@ -149,11 +149,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, signal, line.bidi.direction, line.bidi.paragraphFont);
       if (typeof line !== "string" && line.bidiSpan && noteBidi) {
         const span = line.bidiSpan;
-        await pdf.shapedLine(noteBidi.line(span.start, span.end, span.width), left + span.x, baselines[index]!);
+        await pdf.shapedLine(noteBidi.line(span.start, span.end, span.width), left + span.x, baselines[index]!, line.direction === "ltr" ? text.bodyTextOriginOffset ?? 0 : 0);
       }
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
         if (!("text" in run)) continue;
         const style: DocxStoryStyle = run, scale = (style.horizontalScale ?? 100) / 100, size = style.size ?? 11, baseline = baselines[index]! + (style.baselineRise ?? 0);
+        // Writer applies one 720dpi device pixel to LTR text after layout.
+        const paintX = left + run.x + (typeof line !== "string" && line.direction === "ltr" && !style.rotation ? text.bodyTextOriginOffset ?? 0 : 0);
         const rotation = style.rotation ? docxRotationMetrics(docxRotationAdvance(run.text, style), style) : undefined;
         if (rotation) await pdf.append(`q\n0 1 -1 0 ${left + run.x + rotation.fontAscent + baseline} ${baseline - rotation.descent - left - run.x} cm\n`);
         const spacing = docxCharacterSpacing(style.characterSpacing, size);
@@ -170,7 +172,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(`q\n${color} rg\n${left + run.x} ${portionBaseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
         }
         if (style.shadow && !style.emboss && !style.imprint) {
-          for (const shadow of docxTextShadow(run.text, left + run.x, baseline, size, !!style.bold, !!style.italic, style.fontFamily, style.color, scale, spacing)) {
+          for (const shadow of docxTextShadow(run.text, paintX, baseline, size, !!style.bold, !!style.italic, style.fontFamily, style.color, scale, spacing)) {
             signal.throwIfAborted();
             await pdf.append(serializeContentAst([shadow]));
           }
@@ -180,7 +182,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
         await pdf.append("q\nBT\n");
         if (style.emboss || style.imprint) {
-          let x = left + run.x, previous = "";
+          let x = paintX, previous = "";
           for (const character of run.text) {
             if (previous) x += docxPortionTracking(previous, character, spacing) - spacing;
             signal.throwIfAborted();
@@ -189,7 +191,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             previous = character;
           }
         }
-        await pdf.append(`${style.outline && !style.emboss && !style.imprint ? `2 Tr\n0.25 w\n${rgb} RG\n1 1 1` : (style.emboss || style.imprint) && rgb === "0 0 0" ? "1 1 1" : rgb} rg\n${scale} 0 0 1 ${left + run.x} ${baseline} Tm\n`);
+        await pdf.append(`${style.outline && !style.emboss && !style.imprint ? `2 Tr\n0.25 w\n${rgb} RG\n1 1 1` : (style.emboss || style.imprint) && rgb === "0 0 0" ? "1 1 1" : rgb} rg\n${scale} 0 0 1 ${paintX} ${baseline} Tm\n`);
         // PDF character spacing uses text space; keep authored tracking in page points.
         if (spacing) await pdf.append(`${spacing / scale} Tc\n`);
         let advance = 0, previous = "";

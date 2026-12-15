@@ -1407,7 +1407,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, new AbortController().signal, line.bidi.direction, line.bidi.paragraphFont);
       if (typeof line !== "string" && line.bidiSpan && noteBidi) {
         const span = line.bidiSpan;
-        drawDocxBidiLine(doc, page, noteBidi.line(span.start, span.end, span.width), left() + span.x, baselines[index]!, 11);
+        drawDocxBidiLine(doc, page, noteBidi.line(span.start, span.end, span.width), left() + span.x, baselines[index]!, 11, line.direction === "ltr" ? bodyTextOriginOffset : 0);
       }
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
         if (!("text" in run)) continue;
@@ -1415,6 +1415,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const font = runFont(family, "bold" in run && run.bold, "italic" in run && run.italic, run.text), x = left() + run.x;
         const paintFont = stories?.headerFontMetrics ? runFont(family, "bold" in run && run.bold, "italic" in run && run.italic, run.text, true) : font;
         const rotation = "rotation" in run && run.rotation ? docxRotationMetrics(docxRotationAdvance(run.text, run), run) : undefined;
+        // Keep Writer's device paint origin separate from layout and decoration bounds.
+        const paintX = x + (typeof line !== "string" && line.direction === "ltr" && !rotation ? bodyTextOriginOffset : 0);
         const rotationContent = rotation ? page.getContentAst().length : 0;
         const baseline = baselines[index]! + ("baselineRise" in run ? run.baselineRise ?? 0 : 0);
         const paint = "color" in run ? run.color : undefined;
@@ -1436,12 +1438,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const embossed = "emboss" in run && run.emboss || imprint;
         if ("shadow" in run && run.shadow && !embossed) {
           const content = page.getContentAst();
-          for (const shadow of docxTextShadow(run.text, x, baseline, size, "bold" in run && run.bold, "italic" in run && run.italic, family, paint, scale, spacing)) content.push(shadow);
+          for (const shadow of docxTextShadow(run.text, paintX, baseline, size, "bold" in run && run.bold, "italic" in run && run.italic, family, paint, scale, spacing)) content.push(shadow);
           page.setContentAst(content);
         }
         if (embossed) {
           const content = page.getContentAst(), relief = !paint || ["000000", "FFFFFF"].includes(paint.toUpperCase()) ? 0 : 192 / 255;
-          let reliefX = x, previous = "";
+          let reliefX = paintX, previous = "";
           for (const character of run.text) {
             if (previous) reliefX += docxPortionTracking(previous, character, spacing) - spacing;
             for (const segments of docxEmbossPaths(character, reliefX, baseline, size, "bold" in run && !!run.bold, "italic" in run && !!run.italic, family, scale, undefined, imprint ? -0.3 : 0.3)) content.push({kind: "marked-content", tag: "Artifact", children: [{kind: "graphics-group", ops: [
@@ -1457,12 +1459,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let advance = 0, previous = "";
         for (const text of rotation || layoutSize !== undefined || spacing || "emphasis" in run && run.emphasis ? [...run.text] : [run.text]) {
           if (previous) advance += docxPortionTracking(previous, text[0]!, spacing) - spacing;
-          if ("outline" in run && run.outline && !embossed) drawOutlinedText(page, text, {x: x + advance, y: baseline, size, font: paintFont, color: foreground});
-          else page.drawText(text, {x: x + advance, y: baseline, size, font: paintFont, color: foreground});
+          if ("outline" in run && run.outline && !embossed) drawOutlinedText(page, text, {x: paintX + advance, y: baseline, size, font: paintFont, color: foreground});
+          else page.drawText(text, {x: paintX + advance, y: baseline, size, font: paintFont, color: foreground});
           if (scale !== 1) {
             const content = page.getContentAst(), drawing = content.pop()!;
             content.push({kind: "graphics-group", ops: [
-              {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + advance) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+              {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (paintX + advance) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
             ]});
             page.setContentAst(content);
           }

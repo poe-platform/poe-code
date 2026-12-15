@@ -41,7 +41,7 @@ it(`paints footnote ${sample.name} with embedded advances (${route})`, async () 
   const note = glyphs.filter(g => g.fontSize === 11 && g.unicode === sample.text[0]);
   assert.equal(note.map(g => g.unicode).join(""), sample.text);
   assert.equal(glyphs.filter(g => !note.includes(g)).map(g => g.unicode).join(""), "Before 1after.Second body paragraph.1");
-  close(note[0]!.matrix[4], sample.origin[0]!, "original note origin");
+  close(note[0]!.matrix[4], sample.origin[0]! + 0.1, "LTR note paint origin");
   for (const [index, glyph] of note.entries()) {
     assert.equal(glyph.fontName, sample.font);
     assert.equal(glyph.fontSize, sample.size);
@@ -75,7 +75,7 @@ it(`preserves mixed footnote run layout and decorations (${route}, kerning=${ker
   const fonts = ["LiberationSans", "LiberationSans", "LiberationSans", "LiberationSerif-BoldItalic", "LiberationSerif-BoldItalic", "LiberationMono", "LiberationMono", ...Array<string>(6).fill("LiberationSans")];
   const sizes = [12, 11, 11, 16, 16, 9, 9, 7, 7, 8.8, 8.8, 11, 11];
   for (const [index, glyph] of note.entries()) {
-    close(glyph.matrix[4], origins[index]!, "mixed run origin");
+    close(glyph.matrix[4], origins[index]! + 0.1, "mixed run paint origin");
     close(glyph.baselineY, index === 7 || index === 8 ? 80.2 : 75.45, "mixed run baseline");
     assert.equal(glyph.fontName, fonts[index]);
     assert.equal(glyph.fontSize, sizes[index]);

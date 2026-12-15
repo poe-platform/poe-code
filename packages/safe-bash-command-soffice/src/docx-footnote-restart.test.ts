@@ -39,7 +39,7 @@ for (const route of ["sync", "async", "command"] as const) {
       assert.equal(glyphs.map(g => g.unicode).join(""), `Before ${marker}after.${index ? "Second body paragraph." : ""}${marker}Before ${index ? "Note two" : "Abc xyz"} AfterSecond paragraph`);
       const body = glyphs[7]!, label = glyphs.find(g => g.unicode === marker && g.baselineY < 150)!;
       assert.ok(body.baselineY > label.baselineY);
-      assert.equal(label.matrix[4], 90);
+      assert.equal(label.matrix[4], 90.1);
     }
   });
   it(`keeps explicit continuous layout identical to omitted (${route})`, async () => {

@@ -75,7 +75,7 @@ for (const route of ["bytes", "sync"] as const) for (const count of [2, 3]) it(`
   for (const id of [1, 2]) {
     const body = glyphs[text.indexOf(`Body${id}`)]!, note = glyphs[text.indexOf(`${id}Note${id}`)]!;
     assert.equal(body.matrix[4], 90.1 + (id - 1) * (width + 36));
-    assert.equal(note.matrix[4], body.matrix[4] - 0.1);
+    assert.equal(note.matrix[4], body.matrix[4]);
     assert.ok(body.baselineY > 680);
     assert.ok(note.baselineY < 90 && note.baselineY > 72);
   }

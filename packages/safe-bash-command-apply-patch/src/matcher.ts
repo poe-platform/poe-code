@@ -105,6 +105,7 @@ export async function contents(file: PatchFile, original: Uint8Array | undefined
   }
   const terminated = !original.length || original.at(-1) === 10;
   const replacements: Replacement[] = [];
+  const appended: RecordLine[] = [];
   let cursor = 0;
   for (const hunk of file.hunks) {
     let anchorPosition: number | undefined;
@@ -116,9 +117,16 @@ export async function contents(file: PatchFile, original: Uint8Array | undefined
     }
     const pattern: string[] = [];
     for (const line of hunk.lines) { work.step(); if (line.kind !== "+") pattern.push(line.text); await work.checkpoint(); }
+    if (!pattern.length) {
+      for (const line of hunk.lines) {
+        await work.charge(1);
+        appended.push({ text: line.text, ending });
+      }
+      continue;
+    }
     const searchStart = anchorPosition !== undefined && pattern.length && await work.equal(await normalized(old[anchorPosition]!.text, 3, work), await normalized(pattern[0]!, 3, work))
       ? anchorPosition : cursor;
-    const start = pattern.length ? await find(old, pattern, searchStart, hunk.eof, work) : hunk.eof ? old.length : cursor;
+    const start = await find(old, pattern, searchStart, hunk.eof, work);
     if (start < 0) throw new PatchError(`expected context not found: ${file.label}`);
     const replacement: RecordLine[] = [];
     let matched = start;
@@ -150,6 +158,7 @@ export async function contents(file: PatchFile, original: Uint8Array | undefined
     result.push({ ...old[position++]! });
     await work.checkpoint();
   }
+  for (const line of appended) { await work.charge(1); result.push(line); }
   for (let index = 0; index < result.length; index++) {
     work.step();
     const line = result[index]!;

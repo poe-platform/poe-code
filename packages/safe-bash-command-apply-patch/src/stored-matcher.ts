@@ -41,6 +41,7 @@ async function* records(file: PatchFile<PatchText>, original: IndexedDocument | 
   }
   const old = original!;
   let cursor = 0, emitted = 0;
+  let appends = false;
   for await (const hunk of file.hunks) {
     let anchorPosition: number | undefined;
     for await (const anchor of hunk.anchors) {
@@ -54,11 +55,12 @@ async function* records(file: PatchFile<PatchText>, original: IndexedDocument | 
       await work.charge(1);
       if (line.kind !== "+") { patternLength++; first ??= line.text; }
     }
+    if (!patternLength) { appends = true; continue; }
     const pattern = { length: patternLength, async *[Symbol.asyncIterator]() {
       for await (const line of hunk.lines) if (line.kind !== "+") yield line.text;
     } };
     const searchStart = anchorPosition !== undefined && first !== undefined && await matches(old, anchorPosition, first, 3, work) ? anchorPosition : cursor;
-    const start = pattern.length ? await find(old, pattern, searchStart, hunk.eof, work) : hunk.eof ? old.length : cursor;
+    const start = await find(old, pattern, searchStart, hunk.eof, work);
     if (start < 0) throw new PatchError(`expected context not found: ${file.label}`);
     if (start < emitted) throw new PatchError("overlapping update hunks");
     while (emitted < start) yield await record(old, emitted++);
@@ -72,6 +74,18 @@ async function* records(file: PatchFile<PatchText>, original: IndexedDocument | 
     cursor = emitted = start + pattern.length;
   }
   while (emitted < old.length) yield await record(old, emitted++);
+  // Replay append-only hunks after contextual edits without retaining their metadata.
+  if (appends) for await (const hunk of file.hunks) {
+    let insertionOnly = true;
+    for await (const line of hunk.lines) {
+      await work.charge(1);
+      if (line.kind !== "+") { insertionOnly = false; break; }
+    }
+    if (insertionOnly) for await (const line of hunk.lines) {
+      await work.charge(1);
+      yield { start: 0, end: 0, ending, text: line.text };
+    }
+  }
 }
 
 /** Retain only one output record while deciding the final newline convention. */

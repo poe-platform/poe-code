@@ -5,13 +5,13 @@ import { createApplyPatchCommands } from "./index.js";
 import { fixture, run } from "./helpers.test-support.js";
 
 for (const [name, body, expected] of [
-  ["anchored insertion", "@@ first\n+inserted", "first\ninserted\nsecond\nthird\n"],
-  ["successive insertions", "@@ first\n+one\n@@ second\n+two", "first\none\nsecond\ntwo\nthird\n"],
+  ["anchored insertion", "@@ first\n+inserted", "first\nsecond\nthird\ninserted\n"],
+  ["successive insertions", "@@ first\n+one\n@@ second\n+two", "first\nsecond\nthird\none\ntwo\n"],
   ["anchor context", "@@ first\n first\n-second\n+changed", "first\nchanged\nthird\n"],
   ["anchor deletion", "@@ first\n-first\n+changed\n second", "changed\nsecond\nthird\n"],
   ["nested anchors", "@@ first\n@@ second\n-second\n+changed", "first\nchanged\nthird\n"],
   ["EOF insertion", "@@ first\n+inserted\n*** End of File", "first\nsecond\nthird\ninserted\n"],
-  ["unanchored insertion", "@@\n+inserted", "inserted\nfirst\nsecond\nthird\n"],
+  ["unanchored insertion", "@@\n+inserted", "first\nsecond\nthird\ninserted\n"],
 ] as const) test(`apply_patch ${name}`, async () => {
   const fs = await fixture({ "file.txt": "first\nsecond\nthird\n" });
   const result = await run("apply_patch", [], { fs, commands: createApplyPatchCommands(), stdin: `*** Begin Patch\n*** Update File: file.txt\n${body}\n*** End Patch\n` });

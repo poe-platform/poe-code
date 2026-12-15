@@ -341,7 +341,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       let inheritedPosition: number | undefined;
       let inheritedBrackets: bigint | undefined;
       let inheritedCase: bigint | undefined;
-      let inheritedBold: boolean | undefined, inheritedItalic: boolean | undefined, inheritedOutline: boolean | undefined;
+      let inheritedBold: boolean | undefined, inheritedItalic: boolean | undefined, inheritedOutline: boolean | undefined, inheritedShadow: boolean | undefined;
       let inheritedRelief: "emboss" | "imprint" | "none" | undefined;
       let inheritedCombine: boolean | undefined;
       let inheritedRotation: bigint | undefined;
@@ -381,7 +381,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         inheritedShading ??= await runShading(definitions, properties);
         const shadow = pdf && await child(definitions, properties, "shadow");
         if (shadow) shadowDefined = true;
-        if (shadow && await enabled(definitions, shadow)) activeShadow = !activeShadow;
+        if (shadow) inheritedShadow ??= await enabled(definitions, shadow);
         const imprint = pdf && await child(definitions, properties, "imprint");
         if (imprint) imprintDefined = true;
         const emboss = pdf && await child(definitions, properties, "emboss");
@@ -434,6 +434,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (inheritedBold) active ^= 2n;
       if (inheritedItalic) active ^= 4n;
       if (inheritedOutline) active ^= 1n << 62n;
+      if (inheritedShadow) activeShadow = !activeShadow;
       // The nearest authored strike mode wins within a chain, including resets.
       if (inheritedStrike !== undefined) {
         active = inheritedStrike === true && (paragraph || !(active & (1n << 42n))) ? active | (1n << 42n) : active & ~(1n << 42n);

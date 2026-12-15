@@ -99,22 +99,22 @@ it(`preserves mixed Arabic body shadow operators and foreground (${route})`, asy
   assert.ok(paint.paths.every(path => Object.values(path.fillColor!).every(value => Math.round(value * 255) === 192)));
 });
 
-for (const route of ["command", "sync"] as const) for (const source of ["defaults", "paragraph", "character", "toggle", "reset"] as const)
+for (const route of ["command", "sync"] as const) for (const source of ["defaults", "paragraph", "character", "child", "reset"] as const)
 it(`resolves ${source} shadow and keeps wrapped ordinary runs (${route})`, async () => {
   const input = createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr><w:pStyle w:val="Paragraph"/></w:pPr>
-      <w:r><w:rPr>${["character", "toggle", "reset"].includes(source) ? '<w:rStyle w:val="Child"/>' : ""}${source === "reset" ? '<w:shadow w:val="0"/>' : ""}</w:rPr><w:t>${"Hamburg ".repeat(24)}</w:t></w:r>
+      <w:r><w:rPr>${["character", "child", "reset"].includes(source) ? '<w:rStyle w:val="Child"/>' : ""}${source === "reset" ? '<w:shadow w:val="0"/>' : ""}</w:rPr><w:t>${"Hamburg ".repeat(24)}</w:t></w:r>
       <w:r><w:rPr><w:shadow w:val="off"/></w:rPr><w:t>After</w:t></w:r></w:p></w:body></w:document>`,
     "word/styles.xml": `<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>${source === "defaults" ? '<w:shadow/>' : ""}</w:rPr></w:rPrDefault></w:docDefaults>
       <w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:shadow/></w:rPr></w:style>
       <w:style w:type="paragraph" w:styleId="Paragraph">${source === "paragraph" ? '<w:basedOn w:val="Base"/>' : ""}</w:style>
       <w:style w:type="character" w:styleId="Shadow"><w:rPr><w:shadow/></w:rPr></w:style>
-      <w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Shadow"/>${source === "toggle" ? '<w:rPr><w:shadow/></w:rPr>' : ""}</w:style></w:styles>`
+      <w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Shadow"/>${source === "child" ? '<w:rPr><w:shadow/></w:rPr>' : ""}</w:style></w:styles>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
   const page = (await convert(input, route)).getPage(0), {glyphs, paths} = page.evaluateDisplayList();
   assert.equal(glyphs.map(g => g.unicode).join("").split("Hamburg").length, 25);
   assert.ok(new Set(glyphs.map(g => g.baselineY)).size > 1);
-  assert.equal(paths.length, source === "toggle" || source === "reset" ? 0 : 7 * 24);
+  assert.equal(paths.length, source === "reset" ? 0 : 7 * 24);
 });
 
 for (const failure of ["output limit", "cancellation", "storage"] as const) it(`keeps source and existing output on shadow conversion ${failure}`, async t => {

@@ -9,7 +9,7 @@ interface Record { start: number; end: number; ending: string; text?: PatchText 
 async function record(document: IndexedDocument, index: number): Promise<Record> {
   const bounds = await document.line(index);
   const tail = await document.data.read(8 + Math.max(bounds.start, bounds.end - 2), Math.min(2, bounds.end - bounds.start));
-  const ending = tail.at(-1) === 10 ? tail.at(-2) === 13 ? "\r\n" : "\n" : "";
+  const ending = tail.at(-1) === 10 ? tail.at(-2) === 13 ? "\r\n" : "\n" : tail.at(-1) === 13 ? "\r" : "";
   return { start: bounds.start, end: bounds.end - ending.length, ending };
 }
 
@@ -103,7 +103,7 @@ async function* records(file: PatchFile<PatchText>, original: IndexedDocument | 
   }
 }
 
-/** Retain only one output record while deciding the final newline convention. */
+/** Stream updated lines with their existing or preferred line ending. */
 export async function storedContents(file: PatchFile<PatchText>, original: IndexedDocument | undefined, work: Work): Promise<IndexedDocument | undefined> {
   if (file.kind === "delete") return undefined;
   if (file.kind === "update" && !original) throw new PatchError(`missing target: ${file.label}`);
@@ -113,14 +113,13 @@ export async function storedContents(file: PatchFile<PatchText>, original: Index
     if (!original!.validUtf8) throw new PatchError("invalid UTF-8");
     work.count("maxLines", original!.length);
   }
-  const terminated = file.kind === "add" || !original!.size || (await original!.data.read(8 + original!.size - 1, 1))[0] === 10;
   let ending = "\n";
   if (original) for (let index = 0; index < original.length; index++) {
     const line = await record(original, index);
     if (line.ending) { ending = line.ending; break; }
   }
   const encoder = new TextEncoder();
-  async function* emit(line: Record, last: boolean): ByteSource {
+  async function* emit(line: Record): ByteSource {
     if (line.text === undefined) yield* original!.range(line.start, line.end);
     else if (typeof line.text !== "string") yield* line.text.document.range(line.text.start, line.text.end);
     else {
@@ -133,16 +132,10 @@ export async function storedContents(file: PatchFile<PatchText>, original: Index
         offset = end;
       }
     }
-    const suffix = last && !terminated ? "" : line.ending || ending;
-    if (suffix) yield encoder.encode(suffix);
+    yield encoder.encode(line.ending || ending);
   }
   async function* output(): ByteSource {
-    let pending: Record | undefined;
-    for await (const line of records(file, original, work, ending)) {
-      if (pending) yield* emit(pending, false);
-      pending = line;
-    }
-    if (pending) yield* emit(pending, true);
+    for await (const line of records(file, original, work, ending)) yield* emit(line);
   }
   const result = new IndexedDocument(work);
   try {
@@ -154,7 +147,7 @@ export async function storedContents(file: PatchFile<PatchText>, original: Index
         work.count("maxStagedBytes", chunk.length);
         yield chunk;
       }
-    })());
+    })(), "universal");
     return result;
   } catch (error) { await result.close(); throw error; }
 }

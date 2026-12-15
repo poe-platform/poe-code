@@ -10,10 +10,12 @@ async function records(text: string, work: Work): Promise<RecordLine[]> {
   for (let index = 0; index < text.length; index++) {
     if (work.due) await work.checkpoint();
     work.step();
-    if (text[index] === "\n") {
-      const crlf = index > start && text[index - 1] === "\r";
+    if (text[index] === "\n" || text[index] === "\r") {
+      const end = index;
+      const ending = text[index] === "\r" && text[index + 1] === "\n" ? "\r\n" : text[index]!;
+      if (ending.length === 2) { index++; work.step(); }
       work.count("maxLines", 1);
-      result.push({ text: await work.slice(text, start, crlf ? index - 1 : index), ending: crlf ? "\r\n" : "\n" });
+      result.push({ text: await work.slice(text, start, end), ending });
       start = index + 1;
     }
   }
@@ -104,7 +106,6 @@ export async function contents(file: PatchFile, original: Uint8Array | undefined
     work.step(); await work.checkpoint();
     if (line.ending) { ending = line.ending; break; }
   }
-  const terminated = !original.length || original.at(-1) === 10;
   const replacements: Replacement[] = [];
   const appended: RecordLine[] = [];
   let cursor = 0;
@@ -178,8 +179,7 @@ export async function contents(file: PatchFile, original: Uint8Array | undefined
   for (let index = 0; index < result.length; index++) {
     work.step();
     const line = result[index]!;
-    if (index < result.length - 1 && !line.ending) line.ending = ending;
-    else if (index === result.length - 1) line.ending = terminated ? line.ending || ending : "";
+    line.ending ||= ending;
     await work.checkpoint();
   }
   return encode(result, work);

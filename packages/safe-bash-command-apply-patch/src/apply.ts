@@ -216,7 +216,7 @@ class Invocation {
     for (const snapshot of snapshots) {
       const document = new IndexedDocument(this.work);
       this.documents.add(document);
-      await this.work.fs(snapshot.path, () => document.load(this.source(snapshot)));
+      await this.work.fs(snapshot.path, () => document.load(this.source(snapshot), "universal"));
       snapshot.document = document;
     }
     const plans: Plan[] = [];

@@ -10,7 +10,7 @@ import { parse } from "./parser.js";
 import { settings } from "./options.js";
 import { Work } from "./shared.js";
 
-for (const ending of ["\n", "\r\n", ""]) test(`stored matcher preserves buffered semantics: ending=${JSON.stringify(ending)}`, async () => {
+for (const ending of ["\n", "\r\n", "\r", ""]) test(`stored matcher preserves buffered semantics: ending=${JSON.stringify(ending)}`, async () => {
   const context = { command: "apply_patch", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} }, signal: new AbortController().signal };
   for (const body of ["old", "old  ", "  old", "‘old’—", "old\r"]) {
@@ -20,7 +20,7 @@ for (const ending of ["\n", "\r\n", ""]) test(`stored matcher preserves buffered
       const files = await parse(`*** Begin Patch\n*** Update File: /file\n${edit}\n*** End Patch`, work);
       const expected = await contents(files[0]!, input, work).then(bytes => ({ bytes }), error => ({ error: error.message }));
       const original = new IndexedDocument(work);
-      await original.load(toByteSource(input));
+      await original.load(toByteSource(input), "universal");
       let result: IndexedDocument | undefined;
       try {
         const actual = await storedContents(files[0]!, original, work).then(async document => {

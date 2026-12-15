@@ -24,7 +24,7 @@ for (const [name, original, body, expected] of [
   ["empty pattern after retry", "", " \n+new", "\nnew\n"],
   ["empty EOF pattern uses search start", "old\n", " \n+new\n*** End of File", "\nnew\nold\n"],
   ["CRLF", "old\r\n", "-old\n+new\n ", "new\r\n"],
-  ["unterminated file", "old", "-old\n+new\n ", "new"],
+  ["unterminated file", "old", "-old\n+new\n ", "new\n"],
   ["two missing blanks", "old\n", "-old\n+new\n \n ", undefined],
   ["nonempty whitespace context", "old\n", "-old\n+new\n  ", undefined],
   ["wrong old text", "other\n", "-old\n+new\n ", undefined],

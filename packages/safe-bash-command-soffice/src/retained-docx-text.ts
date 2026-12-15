@@ -2443,7 +2443,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan, cellBorders, Number(await rowSpans.get(BigInt(cell.first)) ?? 1n)); cells += colSpan;
             } else if (markup) {
               if (!cells) {
-                if (!rows) await table.add(await literal(html ? "<table>\n" : "<w:tbl>"));
+                if (!rows) await table.add(await literal(html ? `<table${tableFill ? ` style="background-color:#${Number(tableFill - 1n).toString(16).padStart(6, "0").toUpperCase()}"` : ""}>\n` : "<w:tbl>"));
                 rows++; await table.add(await literal(html ? "  <tr>" : "<w:tr>"));
               }
               cells++;

@@ -12,6 +12,9 @@ const cases = [
   ...["FF0000", "00FF00", "FFFFFF"].map(fill => ({name: fill, properties: shading(fill), style: "", fill: `#${fill}`})),
   {name: "table style", properties: "", style: "Cyan", fill: "#00FFFF"},
   {name: "basedOn", properties: "", style: "Derived", fill: "#FF00FF"},
+  {name: "dark green backdrop", properties: shading("auto"), style: "DarkGreen", fill: "transparent"},
+  {name: "white backdrop", properties: shading("auto"), style: "White", fill: "transparent"},
+  {name: "green cell on cyan", properties: shading("00FF00"), style: "Cyan", fill: "#00FF00"},
   {name: "firstRow", properties: "", style: "Conditional", fill: "#FFFF00"},
   {name: "auto", properties: shading("auto"), style: "", fill: "transparent"},
   {name: "table reset", properties: shading("auto"), style: "Cyan", fill: "transparent"},
@@ -20,14 +23,14 @@ const cases = [
 const inputFor = (properties: string, style = "") => {
   const cell = (text: string, shading: string) => `<w:tc><w:tcPr>${shading}</w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
   return createStoredZipArchive({
-    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body><w:tbl><w:tblPr><w:tblStyle w:val="${style}"/><w:tblLook w:firstRow="1"/></w:tblPr><w:tr>${cell("Target", properties)}${cell("Top right", shading("auto"))}</w:tr><w:tr>${cell("Bottom left", shading("auto"))}${cell("Bottom right", shading("auto"))}</w:tr></w:tbl></w:body></w:document>`),
-    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:style w:type="table" w:styleId="Cyan"><w:tcPr>${shading("00FFFF")}</w:tcPr></w:style><w:style w:type="table" w:styleId="Magenta"><w:tcPr>${shading("FF00FF")}</w:tcPr></w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Magenta"/></w:style><w:style w:type="table" w:styleId="Conditional"><w:tblStylePr w:type="firstRow"><w:tcPr>${shading("FFFF00")}</w:tcPr></w:tblStylePr></w:style></w:styles>`)
+    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body><w:tbl><w:tblPr><w:tblStyle w:val="${style}"/><w:tblLook w:firstRow="1"/></w:tblPr><w:tr>${cell("Target", properties)}${cell("Top right", shading("auto"))}</w:tr><w:tr>${cell("Bottom left", shading("auto"))}${cell("Bottom right", shading("auto"))}</w:tr></w:tbl><w:tbl><w:tr>${cell("Neighbor", shading("auto"))}</w:tr></w:tbl></w:body></w:document>`),
+    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:style w:type="table" w:styleId="Cyan"><w:tcPr>${shading("00FFFF")}</w:tcPr></w:style><w:style w:type="table" w:styleId="Magenta"><w:tcPr>${shading("FF00FF")}</w:tcPr></w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Magenta"/></w:style><w:style w:type="table" w:styleId="DarkGreen"><w:tcPr>${shading("008000")}</w:tcPr></w:style><w:style w:type="table" w:styleId="White"><w:tcPr>${shading("FFFFFF")}</w:tcPr></w:style><w:style w:type="table" w:styleId="Conditional"><w:tblStylePr w:type="firstRow"><w:tcPr>${shading("FFFF00")}</w:tcPr></w:tblStylePr></w:style></w:styles>`)
   });
 };
 
 describe("DOCX HTML resolved cell background", () => {
   for (const route of ["async", "file", "command"] as const) it(`preserves cell ownership and transparent resets (${route})`, async () => {
-    for (const test of route === "async" ? cases : [cases[5]!, cases[6]!, cases[8]!, cases[9]!]) {
+    for (const test of route === "async" ? cases : [cases[5]!, cases[8]!, cases[9]!, cases[11]!, cases[12]!]) {
       const input = inputFor(test.properties, test.style), original = input.slice();
       const args = ["--convert-to", "html", "/input.docx"];
       let output: Uint8Array;
@@ -51,13 +54,15 @@ describe("DOCX HTML resolved cell background", () => {
       }
       const html = new TextDecoder().decode(output);
       const target = `<td${test.fill ? ` style="background-color:${test.fill}"` : ""}><p>Target</p></td>`;
-      assert.ok(html.includes(`<table>\n  <tr>${target}<td style="background-color:transparent"><p>Top right</p></td></tr>\n  <tr><td style="background-color:transparent"><p>Bottom left</p></td><td style="background-color:transparent"><p>Bottom right</p></td></tr>\n</table>`), test.name + ": " + html);
+      const backdrop = ({Cyan: "00FFFF", Derived: "FF00FF", DarkGreen: "008000", White: "FFFFFF"} as Record<string, string>)[test.style];
+      assert.ok(html.includes(`<table${backdrop ? ` style="background-color:#${backdrop}"` : ""}>\n  <tr>${target}<td style="background-color:transparent"><p>Top right</p></td></tr>\n  <tr><td style="background-color:transparent"><p>Bottom left</p></td><td style="background-color:transparent"><p>Bottom right</p></td></tr>\n</table>`), test.name + ": " + html);
+      assert.ok(html.includes(`<table>\n  <tr><td style="background-color:transparent"><p>Neighbor</p></td></tr>\n</table>`));
 
     }
   });
 
   for (const mode of ["cancel", "budget"] as const) it(`preserves the HTML destination and cleans storage on ${mode}`, async () => {
-    const input = inputFor(shading("FFFF00"));
+    const input = inputFor(shading("FFFF00"), "Cyan");
     const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancelled");
     const saved = new TextEncoder().encode("existing output");
     await writeFuseFile(fs, "/input.docx", input);

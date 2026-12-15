@@ -12,14 +12,14 @@ export interface Rule {
   all?: Pattern[];
   any?: Pattern[];
   not?: Pattern;
-  inside?: Pattern;
-  has?: Pattern;
-  follows?: Pattern;
-  precedes?: Pattern;
+  inside?: string | Relation;
+  has?: string | Relation;
+  follows?: string | Relation;
+  precedes?: string | Relation;
 }
+export interface Relation extends Rule { stopBy?: 'neighbor' | 'end' | Rule }
 type Captures = Record<string, Capture>;
 type Predicate = (node: CodeNode, captures: Captures) => Captures | undefined;
-const ignored = new Set([',', ';']);
 // Only aliases with matching spans in the JavaScript/TypeScript grammar belong here.
 // Keep CodeNode.kind unchanged: patterns and existing callers use Lezer names.
 const kindAliases = new Map([
@@ -96,13 +96,19 @@ function* ancestors(node: CodeNode): IterableIterator<CodeNode> {
   for (let current = node.parent; current; current = current.parent) yield current;
 }
 function* siblings(node: CodeNode, direction: 'previousSibling' | 'nextSibling'): IterableIterator<CodeNode> {
-  // Expression statements are transparent for relational queries on expressions.
-  let current = node;
-  while (current.parent?.kind === 'ExpressionStatement') current = current.parent;
-  for (let sibling = current[direction]; sibling; sibling = sibling[direction]) {
-    if (sibling.trivia || ignored.has(sibling.kind)) continue;
-    yield sibling;
-    if (sibling.kind === 'ExpressionStatement') yield* children(sibling);
+  for (let sibling = node[direction]; sibling; sibling = sibling[direction]) {
+    if (sibling.kind !== 'Trivia') yield sibling;
+  }
+}
+function* descendants(node: CodeNode, neighbor: boolean, stop: Predicate | undefined): IterableIterator<CodeNode> {
+  const stack = [...node.children].reverse();
+  while (stack.length) {
+    const current = stack.pop()!;
+    if (current.kind === 'Trivia') continue;
+    yield current;
+    // A stopping node is still a candidate; only its descendants are pruned.
+    if (neighbor || stop?.(current, {})) continue;
+    for (let i = current.children.length - 1; i >= 0; i--) stack.push(current.children[i]!);
   }
 }
 function compile(pattern: Pattern, language: Language): Predicate {
@@ -146,19 +152,19 @@ function compile(pattern: Pattern, language: Language): Predicate {
     const negative = compile(pattern.not, language);
     tests.push((node, captures) => negative(node, captures) ? undefined : captures);
   }
-  const relations: [Pattern | undefined, (node: CodeNode) => Iterable<CodeNode>][] = [
-    [pattern.inside, ancestors],
-    [pattern.has, function* (node) { for (const child of node.children) yield* walk(child); }],
-    [pattern.follows, node => siblings(node, 'previousSibling')],
-    [pattern.precedes, node => siblings(node, 'nextSibling')]
-  ];
-  for (const [rule, relatives] of relations) {
+  for (const relation of ['inside', 'has', 'follows', 'precedes'] as const) {
+    const rule = pattern[relation];
     if (rule === undefined) continue;
+    const stopBy = typeof rule === 'string' ? 'neighbor' : rule.stopBy ?? 'neighbor';
+    const stop = typeof stopBy === 'object' ? compile(stopBy, language) : undefined;
     const test = compile(rule, language);
     tests.push((node, captures) => {
-      for (const relative of relatives(node)) {
-        if (relative.trivia) continue;
+      const relatives = relation === 'has' ? descendants(node, stopBy === 'neighbor', stop) :
+        relation === 'inside' ? ancestors(node) :
+        siblings(node, relation === 'follows' ? 'previousSibling' : 'nextSibling');
+      for (const relative of relatives) {
         const result = test(relative, captures);
+        if (relation !== 'has' && (stopBy === 'neighbor' || stop?.(relative, {}))) break;
         if (result) return result;
       }
       return undefined;

@@ -64,9 +64,11 @@ describe('structural matching', () => {
   it('composes rules and passes captures through relations', () => {
     const tree = parseCode('function outer() { before(); f(x); after(); } f(y);', 'ts');
     const matches = findMatches(tree, { all: [
-      { pattern: 'f($X)' }, { inside: { kind: 'FunctionDeclaration' } },
-      { not: { has: { regex: '^y$' } } },
-      { follows: { pattern: 'before()' } }, { precedes: { pattern: 'after()' } },
+      { pattern: 'f($X)' }, { inside: { kind: 'FunctionDeclaration', stopBy: 'end' } },
+      { not: { has: { regex: '^y$', stopBy: 'end' } } },
+      { inside: { kind: 'expression_statement',
+        follows: { kind: 'expression_statement', regex: '^before' },
+        precedes: { kind: 'expression_statement', regex: '^after' } } },
       { any: [{ regex: '^f' }, { kind: 'Number' }] }
     ] });
     expect(matches.map(m => m.captures.X!.text)).toEqual(['x']);

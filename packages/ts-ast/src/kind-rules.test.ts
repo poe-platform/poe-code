@@ -9,7 +9,7 @@ it.each(['typescript', 'tsx', 'javascript', 'jsx'])('matches upstream function k
   ]);
   expect(findMatches(tree, { kind: 'generator_function_declaration' }).map(m => m.node.text)).toEqual(['function* gen() {}']);
   expect(findMatches(tree, { kind: 'FunctionDeclaration' })).toHaveLength(3);
-  const rule = { all: [{ pattern: 'f($X)' }, { inside: { kind: 'function_declaration' } }] };
+  const rule = { all: [{ pattern: 'f($X)' }, { inside: { kind: 'function_declaration', stopBy: 'end' as const } }] };
   const matches = findMatches(tree, rule);
   expect(matches.map(m => m.captures.X!.text)).toEqual(['a']);
   expect(matchPattern(matches[0]!.node, rule)?.captures.X!.text).toBe('a');

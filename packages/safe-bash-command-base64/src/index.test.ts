@@ -24,6 +24,7 @@ for (const [args, diagnostic, hint] of [
  [["--unknown"], "unrecognized option '--unknown'", true],
  [["-w"], "option requires an argument -- 'w'", true],
  [["--wrap"], "option '--wrap' requires an argument", true],
+ [["-wno", "--help"], "invalid wrap size: 'no'", false],
  [["-wno"], "invalid wrap size: 'no'", false],
  [["--wrap=-1"], "invalid wrap size: '-1'", false],
  [["one", "two"], "extra operand 'two'", true],

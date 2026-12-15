@@ -114,9 +114,14 @@ export async function readApng(source: ImageByteSource, storage: ImageByteStorag
         const count = Math.min(16384, length - offset);
         await storage.write(output + offset, canvas === undefined ? new Uint8Array(count) : await storage.read(canvas + offset, count));
       }
+      // Accumulate bytes across rows so narrow frames do not schedule a task per pixel.
+      // Start with a task opportunity and keep checking budgets between every block.
+      let work = 16384;
       for (let row = 0; row < f.height; row++) for (let x = 0; x < f.width; x += 4096) {
-        await yieldTurn(signal);
+        if (work >= 16384) { await yieldTurn(signal); work = 0; }
+        else runYieldCheckpoint(signal);
         const count = Math.min(4096, f.width - x) * 4 * sampleBytes, offset = ((f.y + row) * f.canvasWidth + f.x + x) * 4 * sampleBytes;
+        work += count;
         const pixels = new Uint8Array(await storage.read(output + offset, count));
         const sourcePixels = new Uint8Array(await storage.read((decoded.storedData16?.position ?? decoded.position) + (row * f.width + x) * 4 * sampleBytes, count));
         blendApngPixels(sampleBytes === 2 ? new Uint16Array(pixels.buffer) : pixels, sampleBytes === 2 ? new Uint16Array(sourcePixels.buffer) : sourcePixels, f.blend);
@@ -139,9 +144,13 @@ export async function readApng(source: ImageByteSource, storage: ImageByteStorag
             await yieldTurn(signal);
             await storage.write(canvas + offset, await storage.read(output + offset, Math.min(16384, length - offset)));
           }
+          work = 16384;
           for (let row = 0; row < f.height; row++) for (let x = 0; x < f.width; x += 4096) {
-            await yieldTurn(signal);
-            await storage.write(canvas + ((f.y + row) * f.canvasWidth + f.x + x) * 4 * sampleBytes, new Uint8Array(Math.min(4096, f.width - x) * 4 * sampleBytes));
+            if (work >= 16384) { await yieldTurn(signal); work = 0; }
+            else runYieldCheckpoint(signal);
+            const count = Math.min(4096, f.width - x) * 4 * sampleBytes;
+            work += count;
+            await storage.write(canvas + ((f.y + row) * f.canvasWidth + f.x + x) * 4 * sampleBytes, new Uint8Array(count));
           }
         }
       }

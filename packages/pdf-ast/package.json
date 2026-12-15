@@ -54,6 +54,7 @@
     },
     "scriptTests": [
       "scripts/pdf-export-size.test.ts",
+      "scripts/pdf-image-budget.test.ts",
       "scripts/workerd-pdf-ast.test.ts",
       "scripts/pdf-duplicate-destinations.test.ts",
       "scripts/pdf-inline-lzw-size.test.ts",

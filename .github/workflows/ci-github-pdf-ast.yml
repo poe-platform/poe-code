@@ -9,6 +9,7 @@ on:
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/pdf-export-size.test.ts
+      - scripts/pdf-image-budget.test.ts
       - vitest.package-scripts.config.ts
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs
@@ -79,6 +80,7 @@ on:
       - scripts/isolated-package.mjs
       - .nvmrc
       - scripts/pdf-export-size.test.ts
+      - scripts/pdf-image-budget.test.ts
       - vitest.package-scripts.config.ts
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs

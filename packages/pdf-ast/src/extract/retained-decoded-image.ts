@@ -82,6 +82,7 @@ export class PdfRetainedDecodedImage {
     budget: Budget, depth: number): Promise<PdfRetainedDecodedImage> {
     const workingLimit = maximum(options.maxWorkingBytes, "maxWorkingBytes"), stagingLimit = maximum(options.maxStagingBytes, "maxStagingBytes"), outputLimit = maximum(options.maxOutputBytes, "maxOutputBytes");
     const maxDepth = options.maxDepth ?? document.depthLimit, chunkBytes = options.chunkBytes ?? 4096;
+    const stageCacheBytes = storage.memoryBudget ? 0 : defaultStorageCacheBytes;
     if ((maxDepth !== Infinity && (!Number.isSafeInteger(maxDepth) || maxDepth < 0)) || !Number.isSafeInteger(chunkBytes) || chunkBytes <= 0) throw new RangeError("Invalid image decoder limits");
     if (depth > maxDepth) throw new PdfError("E_LIMIT", "PDF image mask depth limit exceeded");
     const { signal } = options; signal?.throwIfAborted(); const sources = new Set<PdfFileSource>(); let owned = 0;
@@ -97,18 +98,18 @@ export class PdfRetainedDecodedImage {
     }
     async function release(source: PdfFileSource) {
       if (!sources.delete(source)) return;
-      budget.staged -= source.size; budget.working -= defaultStorageCacheBytes + chunkBytes * 3; owned -= defaultStorageCacheBytes + chunkBytes * 3; await source.close();
+      budget.staged -= source.size; budget.working -= stageCacheBytes + chunkBytes * 3; owned -= stageCacheBytes + chunkBytes * 3; await source.close();
     }
     async function cleanup() {
       codec?.close(); codec = undefined; const results = await Promise.allSettled([...sources].map(release).concat(replayed ? [replayed.close()] : [],colorOwner?[colorOwner.close()]:[],codecBacking?[codecBacking.close()]:[])); colorOwner=undefined;codecBacking=undefined;budget.staged-=codecStaged;codecStaged=0; budget.staged-=colorStaged; colorStaged=0; budget.working -= owned; owned = 0;
       for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
     }
     async function stage(input: AsyncIterable<Uint8Array>) {
-      charge(defaultStorageCacheBytes); charge(chunkBytes * 3); let written = 0;
+      charge(stageCacheBytes); charge(chunkBytes * 3); let written = 0;
       async function* admitted() { for await (const bytes of input) { if (bytes.length > stagingLimit - budget.staged) throw new PdfError("E_LIMIT", "PDF image staging byte limit exceeded"); budget.staged += bytes.length; written += bytes.length; yield bytes; } }
       try {
         const source = await PdfFileSource.fromStream(storage.fs, storage.directory, admitted(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), chunkBytes, maxInputBytes: stagingLimit, ...(signal ? { signal } : {}) }); sources.add(source); return source;
-      } catch (error) { budget.staged -= written; budget.working -= defaultStorageCacheBytes + chunkBytes * 3; owned -= defaultStorageCacheBytes + chunkBytes * 3; throw error; }
+      } catch (error) { budget.staged -= written; budget.working -= stageCacheBytes + chunkBytes * 3; owned -= stageCacheBytes + chunkBytes * 3; throw error; }
     }
     const valueStorage = image.dict.storedEntries?.storage;
     const backedValues = valueStorage ? {

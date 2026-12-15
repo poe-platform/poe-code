@@ -2047,7 +2047,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Whitespace normalization does not change the ordering of equation placeholders.
         let end = start;
         for (const word of line.split(" ")) end = text.indexOf(word, end) + word.length;
-        if (line && !line.trim()) end = start + line.length;
+        if (line && !line.trim() && !line.includes("\t")) end = start + line.length;
         const shaped = bidi?.line(byteOffsets[start]!, byteOffsets[end]!, lineWidth(lineIndex === 0), tabStops ? tabPositions : undefined);
         const equations = [];
         // Layouts without page margins already anchor the default-font baseline.

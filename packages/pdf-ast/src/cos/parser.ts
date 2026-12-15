@@ -19,7 +19,7 @@ import {
 } from "../ast.js";
 import { PdfError } from "../errors.js";
 import { decodeStreamObject } from "./filters.js";
-import { CosByteLexer, type CosToken } from "./lexer.js";
+import { CosByteLexer, isPdfDelimiter, isPdfWhitespace, type CosToken } from "./lexer.js";
 import { authenticateStandardEncryption, decryptCosDocumentSteps } from "./security.js";
 
 export interface ParseCosOptions {
@@ -217,12 +217,18 @@ function resolveIndirectIntegerFromBytes(
   return undefined;
 }
 
-function findEndstreamBeforeEndobj(bytes: Uint8Array, fromIndex: number, memory?: PdfMemoryArena): number {
+function findEndstream(bytes: Uint8Array, fromIndex: number, memory?: PdfMemoryArena, streamRecovery?: ParseCosOptions["streamRecovery"]): number {
   let searchPos = fromIndex;
   let firstMatch = -1;
   while (searchPos <= bytes.length - ENDSTREAM_BYTES.length) {
     const idx = findSubsequence(bytes, ENDSTREAM_BYTES, searchPos);
     if (idx < 0) break;
+    if (streamRecovery === "qpdf") {
+      const after = bytes[idx + ENDSTREAM_BYTES.length];
+      if (after === undefined || isPdfWhitespace(after) || isPdfDelimiter(after)) return idx;
+      searchPos = idx + ENDSTREAM_BYTES.length;
+      continue;
+    }
     if (firstMatch < 0) firstMatch = idx;
     const lex = new CosByteLexer(bytes, idx + ENDSTREAM_BYTES.length, undefined, undefined, undefined, memory?.retain.bind(memory));
     const nextTok = lex.nextToken();
@@ -280,9 +286,7 @@ function parseDictionaryStream(dictNode: PdfCosDict, lexer: CosByteLexer, bytes:
     if (!rawStreamBytes) {
       onWarning?.(`Recovered stream length at byte offset ${streamStart}`);
       const search = endobj === undefined ? bytes : bytes.subarray(0, endobj + "endobj".length);
-      const marker = streamRecovery === "qpdf"
-        ? findSubsequence(search, ENDSTREAM_BYTES, streamStart)
-        : findEndstreamBeforeEndobj(search, streamStart, memory);
+      const marker = findEndstream(search, streamStart, memory, streamRecovery);
       if (marker < 0 && endobj === undefined) {
         throw new PdfError("E_PARSE", "Missing endstream keyword in PDF stream object");
       }

@@ -10,14 +10,15 @@ import { parseCosDocument } from "./parser.js";
 import { parseCosRangeObject } from "./range-parser.js";
 
 /** A hand-built PDF with accurate xref offsets and an independently encoded stream. */
-function streamBoundaryPdf(separator: string, payload: Uint8Array, length: number, compressed: boolean): Uint8Array {
+function streamBoundaryPdf(separator: string, payload: Uint8Array, length: number, compressed: boolean, indirect = false): Uint8Array {
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
     "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
-    `<< /Length ${length}${compressed ? " /Filter /FlateDecode" : ""} >>\nstream${separator}${Buffer.from(payload).toString("latin1")}\nendstream`,
+    `<< /Length ${indirect ? "6 0 R" : length}${compressed ? " /Filter /FlateDecode" : ""} >>\nstream${separator}${Buffer.from(payload).toString("latin1")}\nendstream`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
   ];
+  if (indirect) objects.push(String(length));
   let text = "%PDF-1.4\n";
   const offsets = objects.map((body, index) => {
     const offset = text.length;
@@ -25,8 +26,8 @@ function streamBoundaryPdf(separator: string, payload: Uint8Array, length: numbe
     return offset;
   });
   const xref = text.length;
-  text += `xref\n0 6\n0000000000 65535 f \n${offsets.map(offset => String(offset).padStart(10, "0") + " 00000 n \n").join("")}`;
-  return new Uint8Array(Buffer.from(text + `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`, "latin1"));
+  text += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map(offset => String(offset).padStart(10, "0") + " 00000 n \n").join("")}`;
+  return new Uint8Array(Buffer.from(text + `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`, "latin1"));
 }
 
 const content = Buffer.from("BT /F1 18 Tf 20 50 Td (VISIBLE CONTENT) Tj ET");
@@ -99,3 +100,32 @@ it("yields long delimiter recovery to cancellation without taking source ownersh
     expect(await source.read(0, 1)).toEqual(bytes.subarray(0, 1));
   } finally { clearTimeout(timer); await source.close(); }
 });
+
+for (const indirect of [false, true]) {
+  for (const marker of ["endstreamSuffix", "endstreaming", "endstream", "prefixendstream", "(endstream)"]) {
+    it.each(["short", "long", "accurate"])(`QPDF recovery respects the suffix boundary for ${marker}, indirect=${indirect}, %s`, async mode => {
+      const before = "0 0 1 rg 12 70 30 20 re f\n% ";
+      const payload = new TextEncoder().encode(`${before}${marker}\n0 1 0 rg 12 12 30 30 re f`);
+      const length = mode === "accurate" ? payload.length : mode === "short" ? 1 : payload.length + 10000;
+      const bytes = streamBoundaryPdf("\n", payload, length, false, indirect);
+      const options = { streamRecovery: "qpdf" as const };
+      const buffered = parseCosDocument(bytes, options);
+      const truncated = mode !== "accurate" && !["endstreamSuffix", "endstreaming"].includes(marker);
+      const expected = truncated ? payload.subarray(0, before.length + marker.indexOf("endstream")) : payload;
+      expect(buffered.getObject(4)).toMatchObject({ kind: "stream", rawBytes: expected });
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in.pdf", bytes);
+      const source = await PdfFileSource.open(fs, "/in.pdf", { chunkBytes: 1, cacheBytes: 2 });
+      try {
+        const ranged = await parseCosRangeObject(source, buffered.objects.get(4)!.span!.start, {
+          ...options, resolveLength: async () => length,
+        });
+        expect(bytes.subarray(ranged.stream!.start, ranged.stream!.end)).toEqual(expected);
+      } finally { await source.close(); }
+      const actual = PdfDocument.load(bytes, options);
+      const reference = PdfDocument.load(streamBoundaryPdf("\n", expected, expected.length, false));
+      expect(actual.getPage(0).renderToBitmap({ scale: 1 })).toEqual(reference.getPage(0).renderToBitmap({ scale: 1 }));
+      expect(PdfDocument.load(actual.save()).getPage(0).renderToBitmap({ scale: 1 })).toEqual(reference.getPage(0).renderToBitmap({ scale: 1 }));
+    });
+  }
+}

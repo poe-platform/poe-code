@@ -80,7 +80,12 @@ async function findEndstream(source: RangeSource, start: number, end: number, si
       position++;
       if (matched === marker.length) {
         const offset = position - marker.length;
-        if (streamRecovery === "qpdf") return offset;
+        if (streamRecovery === "qpdf") {
+          const after = await byteAt(source, position, signal);
+          if (after === undefined || isPdfWhitespace(after) || isPdfDelimiter(after)) return offset;
+          matched = 0;
+          continue;
+        }
         if (first < 0) first = offset;
         if (await keywordAt(source, position, "endobj", signal) !== undefined) return offset;
         matched = 0;

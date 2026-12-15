@@ -1000,6 +1000,9 @@ impl<'a> Objects<'a> {
             if window != b"endstream" {
                 continue;
             }
+            if self.qpdf && !Cursor(&payload[offset..]).keyword(b"endstream", &mut self.remaining_bytes)? {
+                continue;
+            }
             first.get_or_insert(offset);
             if self.qpdf || Cursor(&payload[offset + 9..]).keyword(b"endobj", &mut self.remaining_bytes)? {
                 first = Some(offset);
@@ -1781,6 +1784,31 @@ mod tests {
                         "{padding:?}{eol:?}, length {length}"
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn qpdf_stream_recovery_requires_a_suffix_boundary() {
+        for marker in ["endstreamSuffix", "endstreaming", "endstream", "prefixendstream", "(endstream)"] {
+            let payload = format!("q Q\n% {marker}\n0 1 0 rg 12 12 30 30 re f");
+            for (length, indirect) in [1, payload.len() + 10000, payload.len()].into_iter().flat_map(|length| [false, true].map(|indirect| (length, indirect))) {
+                let length_word = length.to_string();
+                let head = format!("6 0 obj {length} endobj\n");
+                let bytes = format!("{head}stream\n{payload}\nendstream\nendobj");
+                let value = if indirect { Value::Ref((6, 0)) } else { Value::Word(length_word.as_bytes().into()) };
+                let dict = Value::Dict(vec![(b"Length".as_slice().into(), value)]);
+                let mut objects = Objects::new(bytes.as_bytes(), &Default::default());
+                objects.xref.insert((6, 0), (Location::File(0), 0));
+                objects.qpdf = true;
+                let expected = if length == payload.len() {
+                    payload.clone()
+                } else if marker == "endstreamSuffix" || marker == "endstreaming" {
+                    format!("{payload}\n")
+                } else {
+                    payload[..payload.find("endstream").unwrap()].to_string()
+                };
+                assert_eq!(objects.stream(&dict, Cursor(&bytes.as_bytes()[head.len()..])), Some(expected.as_bytes()), "{marker}, {length}, indirect={indirect}");
             }
         }
     }

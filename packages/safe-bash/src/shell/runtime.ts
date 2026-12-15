@@ -9086,7 +9086,7 @@ export class Runtime {
       }
       const aliases = state.aliases ??= new Map<string, string>();
       const limits = { maxArgumentBytes: this.budget.limits.maxExpansionBytes, maxAliasBytes: this.budget.limits.maxExpansionBytes };
-      const definition = command === "alias" ? createAliasCommand({ aliases, limits }) : createUnaliasCommand({ aliases, limits });
+      const definition = command === "alias" ? createAliasCommand({ aliases, limits, posix: !!state.posix }) : createUnaliasCommand({ aliases, limits });
       return (await definition.execute(context)).exitCode;
     }
     if (command === "let") return this.letBuiltin(context, state);

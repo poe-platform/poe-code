@@ -46,10 +46,10 @@ function wrapWidth(text: string): number {
   while (start < text.length && " \t\n\r\v\f".includes(text[start]!)) start++;
   const negative = text[start] === "-";
   if (negative || text[start] === "+") start++;
-  if (start === text.length) throw new UsageError(`invalid number '${text}'`);
+  if (start === text.length) throw new PublicDiagnostic(`invalid wrap size: '${text}'`);
   for (let index = start; index < text.length; index++) {
     if (text[index]! < "0" || text[index]! > "9" || (negative && text[index] !== "0")) {
-      throw new UsageError(`invalid number '${text}'`);
+      throw new PublicDiagnostic(`invalid wrap size: '${text}'`);
     }
   }
   while (text[start] === "0") start++;
@@ -61,17 +61,22 @@ function wrapWidth(text: string): number {
 
 export function createBaseCommand(name: "base64" | "base32" | "basenc", maxInputBytes: number): CommandDefinition {
   return define(name, async context => {
-    let encoding = name === "basenc" ? "" : name;
-    const encodings = Object.fromEntries(Object.keys(formats).map(key => [key, false as const]));
-    const parsed = options(context.args, "diw:", { decode: "d", "ignore-garbage": "i", wrap: "w", ...(name === "basenc" ? encodings : {}) }, false, undefined, undefined, key => {
-      if (Object.hasOwn(encodings, key)) encoding = key;
-    });
-    if (!encoding) throw new PublicDiagnostic("missing encoding type");
-    requireOperands(parsed.operands, 0, 1);
-    const wrap = validatedOption(parsed, "w", wrapWidth, 76);
-    await convert(context, parsed.operands, formats[encoding]!, parsed.flags.has("d"), parsed.flags.has("d") ? parsed.flags.has("i") : wrap, maxInputBytes);
-    return { exitCode: 0 };
-  }, 1, name === "basenc" ? 1 : 2);
+    try {
+      let encoding = name === "basenc" ? "" : name;
+      const encodings = Object.fromEntries(Object.keys(formats).map(key => [key, false as const]));
+      const parsed = options(context.args, "diw:", { decode: "d", "ignore-garbage": "i", wrap: "w", ...(name === "basenc" ? encodings : {}) }, false, undefined, undefined, key => {
+        if (Object.hasOwn(encodings, key)) encoding = key;
+      });
+      if (!encoding) throw new PublicDiagnostic("missing encoding type");
+      requireOperands(parsed.operands, 0, 1);
+      const wrap = validatedOption(parsed, "w", wrapWidth, 76);
+      await convert(context, parsed.operands, formats[encoding]!, parsed.flags.has("d"), parsed.flags.has("d") ? parsed.flags.has("i") : wrap, maxInputBytes);
+      return { exitCode: 0 };
+    } catch (error) {
+      if (error instanceof UsageError) throw new PublicDiagnostic(`${error.message}\nTry '${name} --help' for more information.`);
+      throw error;
+    }
+  }, 1, 1);
 }
 
 export function evalSyncBase32(

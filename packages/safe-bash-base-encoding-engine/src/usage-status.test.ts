@@ -11,7 +11,7 @@ const cases: { args: string[]; input: string; stdout: string; exitCode: number }
 
 for (const command of ["basenc", "base32", "base64"] as const) {
   const controls = command === "basenc" ? cases : ["-x", "-w", "-wno", "-w-1", "--decode=bad"].map(arg => ({
-    args: [arg], input: "4142", stdout: "", exitCode: 2,
+    args: [arg], input: "4142", stdout: "", exitCode: 1,
   }));
   for (const item of controls) test(`${command} usage status: ${item.args.join(" ")}`, async () => {
     let stdout = "", stderr = "";

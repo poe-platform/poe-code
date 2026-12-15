@@ -22,7 +22,7 @@ for (const item of cases) test(`wrap width ${JSON.stringify(item.value)} matches
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
         });
-        assert.deepEqual([result.exitCode, stdout], [item.exitCode === 0 ? 0 : command === "basenc" ? 1 : 2, item.outputs[encoding] ?? ""], `${command} ${encoding} ${option}`);
+        assert.deepEqual([result.exitCode, stdout], [item.exitCode, item.outputs[encoding] ?? ""], `${command} ${encoding} ${option}`);
         assert.equal(stderr.length > 0, item.exitCode !== 0);
       }
     }

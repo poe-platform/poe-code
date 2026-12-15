@@ -1,8 +1,9 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import type { ByteSource, CommandContext } from "safe-bash-contracts";
+import { FsError, type ByteSource, type CommandContext } from "safe-bash-contracts";
 import { readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
-import { pathOf, UsageError, type ParsedOptions } from "safe-bash-io-engine/internal";
+import { quoteBytes } from "safe-bash-byte-codec-engine/quote";
+import { decoder, encoder, pathOf, UsageError, type ParsedOptions } from "safe-bash-io-engine/internal";
 import { ByteInputBudget } from "safe-bash-byte-input-engine/index";
 
 export const blockSize = 8192;
@@ -29,19 +30,28 @@ export async function* sources(context: CommandContext, operands: readonly strin
       source = readFuseFileStream(context.fs, path, { signal: context.signal, chunkSize: blockSize });
     }
     let slicesSinceYield = 0;
-    for await (const chunk of budget.read(source, context.signal)) {
-      if (chunk.length === 0 && ++emptyChunks % 64 === 0) {
-        await yieldTurn();
-        context.signal.throwIfAborted();
-      }
-      for (let offset = 0; offset < chunk.length; offset += blockSize) {
-        if (offset > 0 || ++slicesSinceYield >= 8) {
-          slicesSinceYield = 0;
+    try {
+      for await (const chunk of budget.read(source, context.signal)) {
+        if (chunk.length === 0 && ++emptyChunks % 64 === 0) {
           await yieldTurn();
+          context.signal.throwIfAborted();
         }
-        context.signal.throwIfAborted();
-        yield chunk.subarray(offset, offset + blockSize);
+        for (let offset = 0; offset < chunk.length; offset += blockSize) {
+          if (offset > 0 || ++slicesSinceYield >= 8) {
+            slicesSinceYield = 0;
+            await yieldTurn();
+          }
+          context.signal.throwIfAborted();
+          yield chunk.subarray(offset, offset + blockSize);
+        }
       }
+    } catch (error) {
+      if (operand !== "-" && error instanceof FsError && error.code === "ENOENT") {
+        const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG;
+        const filename = decoder.decode(quoteBytes(encoder.encode(operand), "filename", locale === "C.UTF-8" || locale === "C.utf8"));
+        throw new PublicDiagnostic(`${filename}: No such file or directory`);
+      }
+      throw error;
     }
   }
 }

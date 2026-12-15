@@ -46,7 +46,7 @@ export interface DocxStoryLine<Image> {
   direction?: "ltr" | "rtl";
   /** Retain paragraph context once, then reshape its wrapped spans when painting. */
   bidi?: {text: string; styles: StoryBidiStyle[]; direction: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "size" | "bold" | "italic" | "fontFamily"> | undefined};
-  bidiSpan?: {start: number; end: number; width: number; x: number};
+  bidiSpan?: {start: number; end: number; width: number; x: number; tabPositions: [number, number][]};
   fontAscent?: number;
   fontDescent?: number;
   fontHeight?: number;
@@ -369,10 +369,11 @@ export class DocxStoryLines<Image = never> {
       this.endLine(); return;
     }
     const firstLine = this.lines.length;
-    let x = this.width, offset = 0;
+    let x = this.width, offset = 0, index = 0;
+    const tabPositions = new Map<number, number>();
     const breaker = new DocxCellLines(this.maximum - this.right - x);
     const append = (span: {start: number; end: number}) => {
-      const width = this.maximum - this.right - x, shaped = bidi.line(span.start, span.end, width);
+      const width = this.maximum - this.right - x, shaped = bidi.line(span.start, span.end, width, tabPositions);
       let ascent = 0, descent = 0, natural = 0;
       for (const glyph of shaped.glyphs) {
         const portion = glyph.rubyMetrics ?? glyph.rotationMetrics ?? glyph.combineMetrics;
@@ -392,17 +393,33 @@ export class DocxStoryLines<Image = never> {
       if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
       this.lines.push({height, runs: [], fontAscent: ascent, fontDescent: descent, fontHeight: natural,
         ...(this.lines.length === firstLine ? {bidi: {text, styles, direction: this.direction, paragraphFont}} : {}),
-        bidiSpan: {...span, width, x: x + (width - shaped.width) * (this.alignment === "center" ? 0.5 : this.alignment === "right" ? 1 : 0)}});
+        bidiSpan: {...span, width, tabPositions: [...tabPositions].filter(([byte]) => byte >= span.start && byte < span.end), x: x + (width - shaped.width) * (this.alignment === "center" ? 0.5 : this.alignment === "right" ? 1 : 0)}});
       this.usedHeight += height;
+      tabPositions.clear();
       x = this.left; breaker.maximum = this.maximum - this.right - x;
     };
     for (const character of text) {
       signal.throwIfAborted();
       const length = new TextEncoder().encode(character).length;
-      const style = bidi.fontAt(offset)?.style, advance = bidi.widthAt(offset);
+      const style = bidi.fontAt(offset)?.style;
+      let advance = bidi.widthAt(offset);
+      if (character === "\t") {
+        let fieldWidth = 0, decimalWidth: number | undefined, byte = offset + length;
+        for (const following of text.slice(index + character.length)) {
+          signal.throwIfAborted();
+          if (following === "\t" || following === "\n" || following === "\r") break;
+          if (following === ".") decimalWidth ??= fieldWidth;
+          fieldWidth += bidi.widthAt(byte);
+          byte += new TextEncoder().encode(following).length;
+        }
+        const next = nextDocxTab(this.tabStops, x + breaker.width, this.maximum - this.right, fieldWidth, decimalWidth ?? fieldWidth);
+        // Absolute paragraph byte keys, with logical positions relative to this line.
+        tabPositions.set(offset, next - x);
+        advance = next - x - breaker.width;
+      }
       if (style?.ruby && advance > breaker.maximum) throw new Error("Unsupported DOCX ruby: wider than the text column");
       for (const span of breaker.add(character === " " && (style?.ruby || style?.combine) ? "\u00a0" : character, length, advance)) append(span);
-      offset += length;
+      offset += length; index += character.length;
     }
     append(breaker.finish());
     this.width = this.textX = this.left;

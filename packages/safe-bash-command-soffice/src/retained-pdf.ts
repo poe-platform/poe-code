@@ -149,7 +149,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, signal, line.bidi.direction, line.bidi.paragraphFont);
       if (typeof line !== "string" && line.bidiSpan && noteBidi) {
         const span = line.bidiSpan;
-        await pdf.shapedLine(noteBidi.line(span.start, span.end, span.width), left + span.x, baselines[index]!, line.direction === "ltr" ? text.bodyTextOriginOffset ?? 0 : 0);
+        await pdf.shapedLine(noteBidi.line(span.start, span.end, span.width, new Map(span.tabPositions)), left + span.x, baselines[index]!, line.direction === "ltr" ? text.bodyTextOriginOffset ?? 0 : 0);
       }
       for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
         if (!("text" in run)) continue;

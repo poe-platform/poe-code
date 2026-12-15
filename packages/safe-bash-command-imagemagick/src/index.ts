@@ -9159,8 +9159,9 @@ function* haldInputPixelSteps(width: number): Generator<ConvolveRequest | undefi
 }
 
 function* selectedInputPages(pageSpec: string | undefined, totalPages: number, onInvalidIndex?: (index: number) => void, format?: ImageMetadata["format"] | "rgb"): Generator<number> {
-    // The native PNM reader returns a lone image without applying scene selection.
-    if (totalPages === 1 && (format === "pbm" || format === "pgm" || format === "ppm" || format === "pam")) {
+    // These native readers return a lone image without applying scene selection.
+    if (totalPages === 1 && (format === "pbm" || format === "pgm" || format === "ppm" || format === "pam"
+        || format === "png" || format === "ico" || format === "mng" || format === "gif")) {
         yield 0;
         return;
     }

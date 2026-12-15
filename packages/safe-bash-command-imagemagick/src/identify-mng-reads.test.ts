@@ -131,7 +131,7 @@ it("isolates MNG metadata between paths and invocations", async () => {
     await writeFuseFile(fs, "/other.mng", fixture(10));
     expect(await runIdentifyCli(["-ping", "-format", "%s;", "/in.mng[99]", "/other.mng[9]", "/in.mng[42]"], { filesystem: fs, cwd: "/" }))
         .toEqual({ exitCode: 0, stdout: "99;9;42;", stderr: "" });
-    await writeFuseFile(fs, "/in.mng", fixture(1));
+    await writeFuseFile(fs, "/in.mng", fixture(10));
     const result = await runIdentifyCli(["-ping", "/in.mng[99]"], { filesystem: fs, cwd: "/" });
     expect(result).toMatchObject({ exitCode: 1, stdout: "" });
     expect(result.stderr).toContain("invalid image index 99");

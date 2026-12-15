@@ -33,12 +33,12 @@ const red = "0:srgb(255,0,0);";
         else expect(result.stderr).toBe("");
     });
 
-    it(`sync: a single GIF still rejects an invalid scene`, async () => {
+    it(`sync: a multi-frame GIF still rejects an invalid scene`, async () => {
         // Use a misleading extension to check decoded format, not the filename.
-        const gif = Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64");
-        const result = await convert(["in.pnm[1]", "info:"], gif);
+        const gif = Buffer.from("R0lGODlhAgABAPAAAAD/AAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAAAAAACwAAAAAAgABAAACAgQKACH5BAAAAAAALAAAAAABAAEAgP8AAAAAAAICRAEAOw==", "base64");
+        const result = await convert(["in.pnm[2]", "info:"], gif);
         expect(result).toMatchObject({ exitCode: 1, stdout: "" });
-        expect(result.stderr).toContain("invalid image index 1");
+        expect(result.stderr).toContain("invalid image index 2");
     });
 
     async function convert(args: string[], bytes: Uint8Array) {

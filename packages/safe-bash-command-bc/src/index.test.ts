@@ -396,6 +396,32 @@ for (const [program, stdout] of [
   });
 }
 
+test("bc math library definitions can be replaced by user functions", async () => {
+  assert.deepEqual(await evaluate("s(0); define s(x) { n+=1; return 7; }; s(1); n; c(0)", {}, ["-l"]), {
+    exitCode: 0, stdout: "0\n7\n1\n1.00000000000000000000\n", stderr: "",
+  });
+  assert.deepEqual(await evaluate("define j() { return 9; }; j()", {}, ["-l"]), {
+    exitCode: 0, stdout: "9\n", stderr: "",
+  });
+});
+
+for (const name of ["s", "c", "a", "l", "e", "j"]) {
+  test(`bc math library validates ${name} argument counts and recovers`, async () => {
+    const extra = name === "j" ? "1,2,n++" : "1,n++";
+    assert.deepEqual(await evaluate(`${name}()\n${name}(${extra})\nn; 2+2`, {}, ["-l"]), {
+      exitCode: 0, stdout: "1\n4\n",
+      stderr: `bc: Runtime error (func=(main)): Function ${name} argument count mismatch.\nbc: Runtime error (func=(main)): Function ${name} argument count mismatch.\n`,
+    });
+  });
+}
+
+// GNU bc libmath.b defines l(x <= 0) as (1 - 10^scale)/1.
+test("bc math library returns the GNU logarithm sentinel and continues", async () => {
+  assert.deepEqual(await evaluate("scale=3; l(0); l(-1); l(1); scale; scale=0; l(0); 2+2", {}, ["-l"]), {
+    exitCode: 0, stdout: "-999.000\n-999.000\n0\n3\n0\n4\n", stderr: "",
+  });
+});
+
 test("bc math library preserves decimal precision at default and extended scales", async () => {
   const result = await evaluate("4*a(1); s(1); c(1); l(2); e(1); j(0,1); scale=40; a(1)\n", {}, ["-l"]);
   assert.deepEqual(result, { exitCode: 0, stderr: "", stdout: [

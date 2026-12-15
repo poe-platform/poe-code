@@ -4,13 +4,17 @@ interface DecimalValue {
 }
 
 type Tick = () => Promise<void> | undefined;
+export class ArithmeticError extends Error {
+  functionName?: string;
+}
 const abs = (x: bigint): bigint => x < 0n ? -x : x;
 
 // Fixed-point series with guard digits. All iteration participates in the caller's
 // work budget and cooperative cancellation; no process-global precision or tables.
 export async function mathValue(name: string, args: readonly DecimalValue[], scale: number, tick: Tick): Promise<DecimalValue | undefined> {
   if (!["s", "c", "a", "l", "e", "j"].includes(name)) return undefined;
-  const raw = args[name === "j" ? 1 : 0] ?? { coeff: 0n, scale: 0 };
+  if (args.length !== (name === "j" ? 2 : 1)) throw new ArithmeticError(`Function ${name} argument count mismatch.`);
+  const raw = args[name === "j" ? 1 : 0]!;
   const pending = tick(); if (pending) await pending;
   // e^-x < 10^-scale for x > 3*(scale+1); avoid constructing a huge
   // positive exponential only to discard its reciprocal.
@@ -95,7 +99,7 @@ export async function mathValue(name: string, args: readonly DecimalValue[], sca
   switch (name) {
     case "a": result = await atan(x); break;
     case "l": {
-      if (raw.coeff <= 0n) throw new Error("Runtime error: l(x) domain error");
+      if (raw.coeff <= 0n) return { coeff: (1n - 10n ** BigInt(scale)) * 10n ** BigInt(scale), scale };
       // Normalize the exact input before fixed-point conversion, including inputs
       // much smaller than the requested output precision.
       let numerator = raw.coeff;
@@ -154,7 +158,7 @@ export async function mathValue(name: string, args: readonly DecimalValue[], sca
       break;
     }
     default: {
-      const orderValue = args[0] ?? { coeff: 0n, scale: 0 };
+      const orderValue = args[0]!;
       const n = orderValue.coeff / (10n ** BigInt(orderValue.scale));
       const order = abs(n);
       const half = x / 2n;

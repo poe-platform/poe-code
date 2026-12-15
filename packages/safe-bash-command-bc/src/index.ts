@@ -1,6 +1,6 @@
 import packageMetadata from "../package.json" with { type: "json" };
 import { readFuseFileStream } from "safe-bash-contracts/filesystem";
-import { mathValue } from "./math.js";
+import { ArithmeticError, mathValue } from "./math.js";
 import {
   commandRuntimeIdentity,
   readBytes,
@@ -40,10 +40,6 @@ class UsageError extends Error {
   constructor(message: string) {
     super(message);
   }
-}
-
-class ArithmeticError extends Error {
-  functionName?: string;
 }
 
 async function collectSourceBytes(source: ByteSource, signal: AbortSignal): Promise<Uint8Array> {
@@ -1196,7 +1192,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
             if (expr.name === "scale") return { coeff: BigInt(arg0.scale), scale: 0 };
             if (expr.name === "length") return lengthDec(arg0);
             if (expr.name === "abs") return { coeff: arg0.coeff < 0n ? -arg0.coeff : arg0.coeff, scale: arg0.scale };
-            if (mathlib) {
+            if (mathlib && !funcs.has(expr.name)) {
               const result = await mathValue(expr.name, args, scale, tick);
               if (result) return result;
             }

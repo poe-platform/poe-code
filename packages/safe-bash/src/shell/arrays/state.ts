@@ -501,7 +501,7 @@ export class StateMonitor {
     for (let frame = this._overlays; frame; frame = frame[overlayNext]) {
       owner.chargeWork(2);
       const entry = frame.get(name);
-      if (entry) {
+      if (entry && !entry.functionPrefix) {
         owner.reserve({ metadata: 32, allocatedSlots: 1, work: 3 });
         saved.push(entry);
       }

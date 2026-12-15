@@ -4,6 +4,16 @@ import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 
+// Recorded GNU Bash 5.2.21 result: the temporary array does not escape the function.
+test("function prefix restores a scalar after assignment as an array", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(standardCommands());
+  t.after(() => shell.dispose());
+  const result = await shell.exec('x=old; f(){ x=(a b); }; x=temp f; echo "${x[@]}"; set -- "${x[@]}"; echo "$#:$1:${x@a}"');
+  assert.equal(result.stdout, "old\n1:old:\n");
+  assert.equal(result.stderr, "");
+  assert.equal(result.exitCode, 0);
+});
+
 for (const [name, source, stdout] of [
   ["exposes caller and preserves writes", 'x=old; f() { unset x; echo "${x-missing}"; x=changed; }; x=temp f; echo "$x"', "old\nchanged\n"],
   ["without an outer binding", 'unset x; f() { unset x; echo "${x-missing}"; }; x=temp f; echo "${x-missing}"', "missing\nmissing\n"],

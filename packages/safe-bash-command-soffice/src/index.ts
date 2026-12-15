@@ -3893,13 +3893,14 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", man
   };
   for (const b of blocks) {
     const text = styledText(b.text ?? "", b.styles);
+    const alignment = b.alignment === "center" || b.alignment === "right" ? ` style="text-align:${b.alignment}"` : "";
     if (b.kind === "heading") {
       const level = b.outline?.level;
       const tag = `h${level && level <= 6 ? level : 1}`;
-      html += `<${tag}>${text}</${tag}>\n`;
+      html += `<${tag}${alignment}>${text}</${tag}>\n`;
     } else if (b.kind === "paragraph") {
       const tag = b.preformatted ? "pre" : "p";
-      html += `<${tag}>${text}</${tag}>\n`;
+      html += `<${tag}${alignment}>${text}</${tag}>\n`;
     } else if (b.kind === "table" && b.rows) {
       html += "<table>\n";
       for (const [row, cells] of b.rows.entries()) {

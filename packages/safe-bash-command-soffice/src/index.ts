@@ -1413,6 +1413,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (!("text" in run)) continue;
         const size = "size" in run ? run.size ?? 11 : 11, family = "fontFamily" in run ? run.fontFamily : undefined;
         const font = runFont(family, "bold" in run && run.bold, "italic" in run && run.italic, run.text), x = left() + run.x;
+        const paintFont = stories?.headerFontMetrics ? runFont(family, "bold" in run && run.bold, "italic" in run && run.italic, run.text, true) : font;
         const rotation = "rotation" in run && run.rotation ? docxRotationMetrics(docxRotationAdvance(run.text, run), run) : undefined;
         const rotationContent = rotation ? page.getContentAst().length : 0;
         const baseline = baselines[index]! + ("baselineRise" in run ? run.baselineRise ?? 0 : 0);
@@ -1456,8 +1457,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let advance = 0, previous = "";
         for (const text of rotation || layoutSize !== undefined || spacing || "emphasis" in run && run.emphasis ? [...run.text] : [run.text]) {
           if (previous) advance += docxPortionTracking(previous, text[0]!, spacing) - spacing;
-          if ("outline" in run && run.outline && !embossed) drawOutlinedText(page, text, {x: x + advance, y: baseline, size, font, color: foreground});
-          else page.drawText(text, {x: x + advance, y: baseline, size, font, color: foreground});
+          if ("outline" in run && run.outline && !embossed) drawOutlinedText(page, text, {x: x + advance, y: baseline, size, font: paintFont, color: foreground});
+          else page.drawText(text, {x: x + advance, y: baseline, size, font: paintFont, color: foreground});
           if (scale !== 1) {
             const content = page.getContentAst(), drawing = content.pop()!;
             content.push({kind: "graphics-group", ops: [

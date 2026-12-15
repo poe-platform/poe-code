@@ -193,12 +193,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         // PDF character spacing uses text space; keep authored tracking in page points.
         if (spacing) await pdf.append(`${spacing / scale} Tc\n`);
         let advance = 0, previous = "";
-        for (const value of style.layoutSize === undefined && !rotation && !(spacing < 0 && run.text.includes("\u00a0")) ? [run.text] : run.text) {
+        for (const value of style.layoutSize === undefined && !rotation && !spacing && !style.emphasis ? [run.text] : run.text) {
           const correction = previous ? docxPortionTracking(previous, value[0]!, spacing) - spacing : 0;
           if (correction) await pdf.append(`[${formatPdfNumber(-correction * 1000 / size / scale)}] TJ\n`);
-          const painted = await pdf.text(value, !!style.bold, size, style.italic, style.fontFamily);
-          const width = rotation ? docxRotationAdvance(value, {...style, horizontalScale: 100, characterSpacing: 0}) : style.layoutSize === undefined ? painted : docxRunWidth(value, style.layoutSize, !!style.bold, !!style.italic, style.fontFamily);
-          if (rotation || style.layoutSize !== undefined) await pdf.append(`[${formatPdfNumber((painted - width) * 1000 / size)}] TJ\n`);
+          const painted = await pdf.text(value, !!style.bold, size, style.italic, style.fontFamily, 0, undefined, !!stories?.headerFontMetrics);
+          // Keep layout advances and decoration lengths separate from PDF paint widths.
+          let width = rotation ? docxRotationAdvance(value, {...style, horizontalScale: 100, characterSpacing: 0}) : style.layoutSize === undefined ? 0 : docxRunWidth(value, style.layoutSize, !!style.bold, !!style.italic, style.fontFamily);
+          if (!rotation && style.layoutSize === undefined)
+            for (const character of value) width += docxRunWidth(character, size, !!style.bold, !!style.italic, style.fontFamily);
+          if (rotation || style.layoutSize !== undefined || spacing || style.emphasis) await pdf.append(`[${formatPdfNumber((painted - width) * 1000 / size)}] TJ\n`);
           advance += width * scale;
           previous = value.slice(-1);
         }

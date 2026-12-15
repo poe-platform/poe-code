@@ -5143,7 +5143,7 @@ export class Runtime {
       if (state.readonlyFunctions?.has(command.name)) {
         await this.diagnostic(io, `${command.name}: readonly function`);
         status = 1;
-      } else if (state.profile === "sh" && (specialBuiltinNames.has(command.name) || state.extensions?.builtins.get(command.name)?.special)) {
+      } else if ((state.profile === "sh" || state.posix) && (specialBuiltinNames.has(command.name) || state.extensions?.builtins.get(command.name)?.special)) {
         await this.diagnostic(io, `\`${command.name}': is a special builtin`);
         throw new Flow("exit", 2);
       } else {

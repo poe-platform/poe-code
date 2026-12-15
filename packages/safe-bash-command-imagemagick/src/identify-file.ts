@@ -7,7 +7,7 @@ import { indexIdentifyGif } from "./identify-gif.js";
 import { retainIdentifyIcoDirectory } from "./identify-ico.js";
 import {statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { magickInput } from "./stored-stack.js";
-import { readApng, readApngMetadata } from "./apng-input.js";
+import { readApng, createApngMetadataReader } from "./apng-input.js";
 import type { rawRasterInput } from "./raw-rgb.js";
 import { storedHistogram, identifyHistogramColorLimit } from "./text-output.js";
 import { identifyStoredStatistics } from "./identify-statistics.js";
@@ -66,7 +66,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
     return withImageInputs(input, stdinBytes, signal, async (load) => {
         // Keep the loader callback alive so revision verification and handle cleanup
         // still bracket every inspection of the same input, including derived frames.
-        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; psd?: Awaited<ReturnType<typeof createPsdReader>> | null; txt?: Awaited<ReturnType<typeof createTxtMetadataReader>> | null; floatmap?: Awaited<ReturnType<typeof createFloatmapMetadataReader>> | null; miff?: Awaited<ReturnType<typeof createMiffMetadataReader>> | null; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; tiff?: Awaited<ReturnType<typeof createTiffMetadataReader>>; netpbm?: Awaited<ReturnType<typeof createNetpbmMetadataReader>>; webp?: RetainedImageMetadata; mng?: RetainedImageMetadata; ico?: ImageByteSource; validated: boolean } | undefined;
+        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; psd?: Awaited<ReturnType<typeof createPsdReader>> | null; txt?: Awaited<ReturnType<typeof createTxtMetadataReader>> | null; floatmap?: Awaited<ReturnType<typeof createFloatmapMetadataReader>> | null; miff?: Awaited<ReturnType<typeof createMiffMetadataReader>> | null; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; tiff?: Awaited<ReturnType<typeof createTiffMetadataReader>>; netpbm?: Awaited<ReturnType<typeof createNetpbmMetadataReader>>; webp?: RetainedImageMetadata; mng?: RetainedImageMetadata; ico?: ImageByteSource; apng?: Awaited<ReturnType<typeof createApngMetadataReader>>; validated: boolean } | undefined;
         const retire = async () => {
             if (!owned) return;
             const previous = owned;
@@ -131,7 +131,8 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     return apngImage;
                                 };
                                 if (apng) {
-                                    const { storedDelay: delay, ...result } = await readApngMetadata(checked, signal, options);
+                                    retained.apng ??= await createApngMetadataReader(checked, retained.storage, signal);
+                                    const { storedDelay: delay, ...result } = await retained.apng(options);
                                     storedDelay = delay;
                                     metadata = result;
                                 } else try {

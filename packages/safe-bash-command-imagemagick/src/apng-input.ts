@@ -35,14 +35,16 @@ export function* decodeApngSteps(bytes: Uint8Array): Generator<void, RgbaImage[]
   return frames;
 }
 
-/** Inspect every frame control without staging PNGs or allocating display canvases. */
-export async function readApngMetadata(source: ImageByteSource, signal: AbortSignal, options: SharpInputOptions): Promise<RetainedImageMetadata> {
-  const steps = apngSteps(source.size, true);
-  let next = steps.next(), chunks: Uint8Array[] = [], selected: (RetainedImageMetadata & { disposal: number }) | undefined;
+/** Validate once; retain only metadata PNGs and frame delays in the input's bounded storage. */
+export async function createApngMetadataReader(source: ImageByteSource, storage: ImageByteStorage, signal: AbortSignal) {
+  const steps = apngSteps(source.size, true), io = { signal };
+  let next = steps.next(), chunks: Uint8Array[] = [];
+  let index = 0, pages = 0, width = 0, height = 0, loop = 0;
+  const record = new Uint8Array(24), view = new DataView(record.buffer);
   while (!next.done) {
     await yieldTurn(signal);
     const step = next.value;
-    if (step.kind === "read") { next = steps.next(await source.read(step.position, step.length, { signal })); continue; }
+    if (step.kind === "read") { next = steps.next(await source.read(step.position, step.length, io)); continue; }
     if (step.kind === "chunk" && step.bytes.length === 25 && String.fromCharCode(...step.bytes.subarray(4, 8)) === "IHDR") {
       const header = step.bytes.subarray(8), depth = header[8]!, color = header[9]!;
       const allowedDepths: Record<number, readonly number[]> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
@@ -55,20 +57,38 @@ export async function readApngMetadata(source: ImageByteSource, signal: AbortSig
       const encoded = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
       let offset = 0; for (const chunk of chunks) { encoded.set(chunk, offset); offset += chunk.length; }
       chunks = [];
-      const metadata = readImageMetadata(encoded, options), f = step.frame, highDepth = metadata.depth === "ushort";
-      const limit = options.limitInputPixels;
-      if (typeof limit === "number" && limit !== 0 && f.canvasWidth * f.canvasHeight > limit)
-        throw new Error(`Input image exceeds pixel limit (${f.canvasWidth}x${f.canvasHeight} > ${limit})`);
-      // Match readApng's full display canvases, including partial frame offsets
-      // and the omitted nonanimated default image. No pixel storage is implied.
-      if (f.index === (options.page ?? 0)) selected = { ...metadata, format: "apng", width: f.canvasWidth, height: f.canvasHeight,
-        hasAlpha: true, channels: 4, depth: highDepth ? "ushort" : "uchar", space: highDepth ? "rgb16" : "srgb",
-        disposal: 2, pages: f.pages, loop: f.loop, storedDelay: { length: f.pages, async at() { return f.delay; } } };
+      readImageMetadata(encoded);
+      const f = step.frame;
+      if (!pages) {
+        pages = f.pages; width = f.canvasWidth; height = f.canvasHeight; loop = f.loop;
+        index = storage.allocate(pages * record.length);
+      }
+      const position = storage.allocate(encoded.length);
+      await storage.write(position, encoded, io);
+      view.setFloat64(0, position, true); view.setFloat64(8, encoded.length, true); view.setFloat64(16, f.delay, true);
+      await storage.write(index + f.index * record.length, record, io);
     }
     next = steps.next(new Uint8Array());
   }
-  if (!selected) throw new Error(`invalid image index ${options.page ?? 0}`);
-  return selected;
+  // Publish the reader only after late sequence, bounds and frame-count validation.
+  return async (options: SharpInputOptions): Promise<RetainedImageMetadata & { disposal: number }> => {
+    signal.throwIfAborted();
+    const page = options.page ?? 0;
+    if (!Number.isSafeInteger(page) || page < 0 || page >= pages) throw new Error(`invalid image index ${page}`);
+    const entry = await storage.read(index + page * record.length, record.length, io);
+    const range = new DataView(entry.buffer, entry.byteOffset, entry.byteLength);
+    const position = range.getFloat64(0, true), length = range.getFloat64(8, true), delay = range.getFloat64(16, true);
+    const metadata = readImageMetadata(await storage.read(position, length, io), options), highDepth = metadata.depth === "ushort";
+    const limit = options.limitInputPixels;
+    if (typeof limit === "number" && limit !== 0 && width * height > limit)
+      throw new Error(`Input image exceeds pixel limit (${width}x${height} > ${limit})`);
+    signal.throwIfAborted();
+    // Match readApng's full display canvases, including partial frame offsets
+    // and the omitted nonanimated default image. No pixel storage is implied.
+    return { ...metadata, format: "apng", width, height,
+      hasAlpha: true, channels: 4, depth: highDepth ? "ushort" : "uchar", space: highDepth ? "rgb16" : "srgb",
+      disposal: 2, pages, loop, storedDelay: { length: pages, async at() { signal.throwIfAborted(); return delay; } } };
+  };
 }
 
 export async function readApng(source: ImageByteSource, storage: ImageByteStorage, signal: AbortSignal, visit: (image: StoredRgbaImage, index: number, pages: number) => Promise<void>): Promise<void> {

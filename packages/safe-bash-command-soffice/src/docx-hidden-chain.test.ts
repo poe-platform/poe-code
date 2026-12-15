@@ -51,6 +51,23 @@ for (const expected of [0, 1]) cases.push({
   styles: style("paragraph", "Parent", "", expected) + style("paragraph", "Leaf", "Parent", null),
   paragraph: "Leaf", character: "", direct: null, expected
 });
+// Recorded LibreOffice WASM 2.7.2: docDefaults alone does not hide text,
+// but still supplies the state toggled by an authored character-style vanish.
+for (const defaults of [0, 1]) for (const paragraph of ["", "Normal", "Custom", "BasedNormal"]) cases.push({
+  name: `default-only=${defaults} paragraph=${paragraph || "omitted"}`, defaults, marker: null,
+  styles: '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"/>'
+    + style("paragraph", "Custom", "", null) + style("paragraph", "BasedNormal", "Normal", null),
+  paragraph, character: "", direct: null, expected: 0
+});
+for (const defaults of [0, 1]) for (const character of [null, 0, 1]) cases.push({
+  name: `default-only=${defaults} character=${character}`, defaults, marker: null,
+  styles: style("character", "Character", "", character), paragraph: "", character: "Character", direct: null,
+  expected: character === 1 && defaults === 0 ? 1 : 0
+});
+for (const marker of [0, 1]) cases.push({
+  name: `default-only=1 marker=${marker}`, defaults: 1, marker,
+  styles: "", paragraph: "", character: "", direct: null, expected: 0
+});
 // An authored character false resets paragraph hidden, including through basedOn;
 // paragraph-marker hidden does not participate in run visibility.
 for (const marker of [null, 0, 1]) cases.push({
@@ -98,7 +115,7 @@ for (const route of ["command", "sync"] as const) for (const test of cases) it(`
   assert.deepEqual(actual, await convert(fixture(test, true), route), "matches direct formatting glyphs, origins and geometry");
 });
 for (const route of ["file", "async"] as const) it(`preserves resolved hidden chains through ${route}`, async () => {
-  for (const index of [7, 15, cases.length - 2, cases.length - 1]) {
+  for (const index of [7, 15, cases.length - 4, cases.length - 2, cases.length - 1]) {
     const input = fixture(cases[index]!);
     assert.deepEqual(await convert(input, route), await convert(input, "command"));
   }

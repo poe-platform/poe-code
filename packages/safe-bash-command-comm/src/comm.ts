@@ -1,7 +1,6 @@
 import { getCommandArguments, isFsError, type CommandDefinition } from "safe-bash-contracts";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
-import { command, compare, encode, Inputs, OrderCheck, settings, type OrderMode, type RecordReader, type TableTextCommandsOptions } from "safe-bash-table-text-engine/table-text/internal";
+import { command, compare, encode, fail, Inputs, OrderCheck, settings, type OrderMode, type RecordReader, type TableTextCommandsOptions } from "safe-bash-table-text-engine/table-text/internal";
 
 function recordComparison(env: Readonly<Record<string, string>>): typeof compare {
   const locales = ["LC_CTYPE", "LC_COLLATE", "LC_MESSAGES", "LC_MONETARY", "LC_NUMERIC", "LC_TIME",
@@ -9,11 +8,15 @@ function recordComparison(env: Readonly<Record<string, string>>): typeof compare
     .map(category => env.LC_ALL || env[category] || env.LANG || "C");
   const byteLocales = ["C", "POSIX", "C.UTF-8", "C.utf8", "C.UTF8", "C.utf-8"];
   let collator: Intl.Collator;
+  let latin1 = false;
   try {
     for (const locale of new Set(locales)) {
       if (byteLocales.includes(locale)) continue;
       const language = locale.split(".")[0]!.split("_").join("-");
       if (!Intl.Collator.supportedLocalesOf([language]).length || locale.includes("@")) return compare;
+      const codeset = (locale.split(".")[1] ?? "utf8").toLowerCase().split("-").join("");
+      if (codeset !== "utf8" && codeset !== "iso88591" && codeset !== "latin1") return compare;
+      if (locale === locales[1]) latin1 = codeset !== "utf8";
     }
     const locale = locales[1]!;
     if (byteLocales.includes(locale)) return compare;
@@ -24,6 +27,12 @@ function recordComparison(env: Readonly<Record<string, string>>): typeof compare
   }
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   function decode(bytes: Uint8Array): string {
+    if (latin1) {
+      // TextDecoder's Latin-1 labels use Windows-1252, which remaps C1 controls.
+      let text = "";
+      for (const byte of bytes) text += String.fromCharCode(byte);
+      return text;
+    }
     try { return decoder.decode(bytes); } catch { /* Collate malformed bytes individually. */ }
     let text = "";
     for (let index = 0; index < bytes.length;) {
@@ -60,9 +69,6 @@ function recordComparison(env: Readonly<Record<string, string>>): typeof compare
 export function createCommCommand(options: TableTextCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
   return command("comm", limits, async (context, budget) => {
-    const usageError: (message: string) => never = message => {
-      throw new PublicDiagnostic(`${message}\nTry 'comm --help' for more information.`);
-    };
     const files: string[] = [], suppressed = new Set<number>();
     let separator = 10, delimiter: Uint8Array = Uint8Array.of(9), literal = false, total = false, mode: OrderMode = "default";
     let delimiterSet = false;
@@ -74,38 +80,24 @@ export function createCommCommand(options: TableTextCommandsOptions = {}): Comma
         continue;
       }
       if (token === "--") { literal = true; continue; }
-      if (token.startsWith("--")) {
-        const equal = token.indexOf("="), name = equal < 0 ? token : token.slice(0, equal);
-        const option = ["--check-order", "--nocheck-order", "--total", "--zero-terminated", "--output-delimiter", "--help", "--version"]
-          .find(option => name.length > 2 && option.startsWith(name));
-        if (!option) usageError(`unrecognized option '${token}'`);
-        if (option === "--output-delimiter") {
-          const args = getCommandArguments(context);
-          const value = equal >= 0 ? args.bytes(index)!.subarray(equal + 1) : args.bytes(++index);
-          if (value === undefined) usageError(`option '${option}' requires an argument`);
-          const candidate = value.length ? value : Uint8Array.of(0);
-          if (delimiterSet && compare(candidate, delimiter) !== 0) throw new PublicDiagnostic("multiple output delimiters specified");
-          delimiter = candidate; delimiterSet = true;
-        } else {
-          if (equal >= 0) usageError(`option '${option}' doesn't allow an argument`);
-          if (option === "--check-order") mode = "check";
-          else if (option === "--nocheck-order") mode = "none";
-          else if (option === "--total") total = true;
-          else if (option === "--zero-terminated") separator = 0;
-        }
-      } else {
-        for (const flag of token.slice(1)) {
-          if (flag === "z") separator = 0;
-          else if ("123".includes(flag)) suppressed.add(Number(flag) - 1);
-          else usageError(`invalid option -- '${flag}'`);
-        }
+      if ("--check-order".startsWith(token)) { mode = "check"; continue; }
+      if ("--nocheck-order".startsWith(token)) { mode = "none"; continue; }
+      if ("--total".startsWith(token)) { total = true; continue; }
+      if ("--zero-terminated".startsWith(token)) { separator = 0; continue; }
+      const equal = token.indexOf("="), name = equal < 0 ? token : token.slice(0, equal);
+      if (name.length > 2 && "--output-delimiter".startsWith(name)) {
+        const args = getCommandArguments(context);
+        const value = equal >= 0 ? args.bytes(index)!.subarray(equal + 1) : args.bytes(++index);
+        if (value === undefined) fail(`option ${token} requires an argument`);
+        const candidate = value.length ? value : Uint8Array.of(0);
+        if (delimiterSet && compare(candidate, delimiter) !== 0) fail("multiple conflicting output delimiters");
+        delimiter = candidate; delimiterSet = true; continue;
       }
+      if (/^-[123z]+$/u.test(token)) {
+        for (const flag of token.slice(1)) if (flag === "z") separator = 0; else suppressed.add(Number(flag) - 1);
+      } else fail(`unsupported option ${token}`);
     }
-    if (files.length < 2) {
-      const after = files.length ? ` after '${escapeText(files[0]!, "display").split("'").join("\\'")}'` : "";
-      usageError(`missing operand${after}`);
-    }
-    if (files.length > 2) usageError(`extra operand ${quoteShellOperand(files[2]!)}`);
+    if (files.length !== 2) fail("comm requires exactly two files");
     const compareRecords = recordComparison(context.env);
     const input = context.stdinInput;
     const stdin = input ? (async function* () {

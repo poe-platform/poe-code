@@ -2538,7 +2538,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (current?.level === list.level && (current.id !== list.id || current.ordered !== list.ordered)) await closeLists(list.level - 1);
             if (htmlLists.at(-1)?.level === list.level) await output.add(await literal("</li>\n"));
             else {
-              await output.add(await literal(list.ordered ? `<ol start="${list.number}">\n` : "<ul>\n"));
+              const type = new Map([["lowerLetter", "a"], ["upperLetter", "A"], ["lowerRoman", "i"], ["upperRoman", "I"]]).get(list.format);
+              await output.add(await literal(list.ordered ? `<ol start="${list.number}"${type ? ` type="${type}"` : ""}>\n` : "<ul>\n"));
               htmlLists.push(list);
             }
             await output.add(await literal(list.ordered ? `<li value="${list.number}">` : "<li>"));

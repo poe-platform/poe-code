@@ -3963,7 +3963,8 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", man
       b.indent?.right ? `margin-right:${b.indent.right}pt` : "",
       b.indent?.firstLine ? `text-indent:${b.indent.firstLine}pt` : "",
       b.keepLines === undefined ? "" : `page-break-inside:${b.keepLines ? "avoid" : "auto"}`,
-      b.keepNext === undefined ? "" : `page-break-after:${b.keepNext ? "avoid" : "auto"}`
+      b.keepNext === undefined ? "" : `page-break-after:${b.keepNext ? "avoid" : "auto"}`,
+      b.widowControl === undefined ? "" : `widows:${b.widowControl ? 2 : 1};orphans:${b.widowControl ? 2 : 1}`
     ].filter(Boolean).join(";");
     const style = css ? ` style="${css}"` : "";
     if (b.kind === "heading") {

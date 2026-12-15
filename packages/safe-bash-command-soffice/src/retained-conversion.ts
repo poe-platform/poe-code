@@ -297,7 +297,8 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
             const tag = await text.isHeading(snapshot, block) ? "h1" : "p", decoder = new TextDecoder("utf-8", { ignoreBOM: true });
             const alignment = rich ? await rtf.alignment(snapshot, block) : undefined;
             const indent = rich ? await rtf.indent(snapshot, block) : undefined;
-            const css = [alignment ? `text-align:${alignment}` : "", indent?.left ? `margin-left:${indent.left}pt` : "", indent?.right ? `margin-right:${indent.right}pt` : "", indent?.firstLine ? `text-indent:${indent.firstLine}pt` : "", rich ? `page-break-inside:${await rtf.keepLines(snapshot, block) ? "avoid" : "auto"}` : "", rich ? `page-break-after:${await rtf.keepNext(snapshot, block) ? "avoid" : "auto"}` : ""].filter(Boolean).join(";");
+            const widows = rich ? await rtf.widowControl(snapshot, block) ? 2 : 1 : undefined;
+            const css = [alignment ? `text-align:${alignment}` : "", indent?.left ? `margin-left:${indent.left}pt` : "", indent?.right ? `margin-right:${indent.right}pt` : "", indent?.firstLine ? `text-indent:${indent.firstLine}pt` : "", rich ? `page-break-inside:${await rtf.keepLines(snapshot, block) ? "avoid" : "auto"}` : "", rich ? `page-break-after:${await rtf.keepNext(snapshot, block) ? "avoid" : "auto"}` : "", widows === undefined ? "" : `widows:${widows};orphans:${widows}`].filter(Boolean).join(";");
             yield encoder.encode(`<${tag}${css ? ` style="${css}"` : ""}>`);
             if (rich) yield* styledText(rtf.styles(snapshot, block), range => rtf.streamBlock(snapshot, block, range));
             else for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escapeHtmlText(decoder.decode(bytes, { stream: true })));

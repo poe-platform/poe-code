@@ -35,6 +35,8 @@ console.log(result.stdout);
 
 Set `limits.maxInputBytes`, `maxOutputBytes`, and `maxArgumentBytes` for finite quotas. `limits.maxMemoryBytes` also bounds cooperating working allocations and shares the shell’s memory allowance; it is separate from filesystem backing and total process memory. Use `--password-file` when the password should be read from the virtual filesystem instead of command arguments. Transformations stage output before publication. JSON v2 roundtrips preserve binary PDF names and dictionary keys using qpdf’s `n:/` byte-escape syntax.
 
+Within `--pages`, a source’s `--password=...` may appear before or after its range: `qpdf report.pdf --pages . 1 appendix.pdf 2 --password=example -- selected.pdf`.
+
 `--replace-input` keeps the exact original bytes in `<input>.~qpdf-orig` when a rewrite succeeds with warnings, replacing any older backup. `--no-warn` and `--warning-exit-0` still preserve and announce that backup. Clean rewrites leave existing backups unchanged; failed rewrites preserve the input and backup.
 
 `--recompress-flate` intentionally decodes and recompresses existing Flate streams when stream compression is enabled. It preserves decoded data and respects `--decode-level`; `--decode-level=none` and `--stream-data=preserve` keep those streams encoded as supplied.

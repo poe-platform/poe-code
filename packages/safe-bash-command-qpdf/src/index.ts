@@ -984,6 +984,9 @@ function* parseQpdfArguments(argv: readonly string[]) {
           }
           if (!isFile) rangeToken = argv[++i]!;
         }
+        if (argv[i + 1]?.startsWith("--password=")) {
+          filePw = argv[++i]!.slice("--password=".length);
+        }
         pageSpecs.push({
           file: fileToken,
           ...(filePw !== undefined ? { password: filePw } : {}),

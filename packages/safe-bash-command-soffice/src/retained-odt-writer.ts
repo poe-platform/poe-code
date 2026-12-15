@@ -479,20 +479,21 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         }).join("");
         // Like body paragraphs, Writer rounds auto spacing to hundredths of a
         // millimetre before truncating the percentage of a single line (423).
-        // Paragraph-style sizes remain named properties. Promoting them to
-        // direct formatting changes Writer's shaping at equal-sized run edges.
+        // Paragraph-style fonts remain named properties. Promoting them to
+        // direct formatting changes Writer's shaping at equal-font run edges.
         const inheritedSize = part.paragraphFont?.inheritedSize && part.paragraphFont.size;
+        const inheritedFamily = part.paragraphFont?.inheritedFamily && part.paragraphFont.sourceFontFamily;
         // Contextual spacing compares source style identity, even when two
         // styles have equal formatting or a paragraph directly resets the flag.
-        const parent = part.context ? `DocxStoryParagraph${part.context.style}` : inheritedSize ? `StoryParagraph${++serial}` : "";
+        const parent = part.context ? `DocxStoryParagraph${part.context.style}` : inheritedSize || inheritedFamily ? `StoryParagraph${++serial}` : "";
         if (parent && (!part.context || !await storyParagraphStyles.get(BigInt(part.context.style)))) {
-          await append(labelStyles, `<style:style style:name="${parent}" style:family="paragraph">${inheritedSize ? `<style:text-properties fo:font-size="${inheritedSize}pt"/>` : ""}</style:style>`);
+          await append(labelStyles, `<style:style style:name="${parent}" style:family="paragraph">${inheritedSize || inheritedFamily ? `<style:text-properties${inheritedSize ? ` fo:font-size="${inheritedSize}pt"` : ""}${inheritedFamily ? ` fo:font-family="${escape(inheritedFamily)}"` : ""}/>` : ""}</style:style>`);
           if (part.context) await storyParagraphStyles.set(BigInt(part.context.style), 1n);
         }
         const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${part.alignment}"${part.leftIndent === undefined ? "" : ` fo:margin-left="${part.leftIndent}pt"`}${part.rightIndent === undefined ? "" : ` fo:margin-right="${part.rightIndent}pt"`}${part.firstLineIndent === undefined ? "" : ` fo:text-indent="${part.firstLineIndent}pt"`} fo:margin-top="${part.before ?? 0}pt" fo:margin-bottom="${part.after ?? 0}pt"` +
           (part.context ? ` style:contextual-spacing="${part.context.enabled}"` : "") +
           (line?.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${!line ? "normal" : line.rule === "exact" ? `${line.line / 20}pt` : `${Math.trunc(Math.round(line.line * 127 / 72) * 100 / 423)}%`}"`) + `><style:tab-stops>${tabs ?? ""}</style:tab-stops></style:paragraph-properties>` +
-          (part.paragraphFont?.size || part.paragraphFont?.sourceFontFamily ? `<style:text-properties${part.paragraphFont.size && !inheritedSize ? ` fo:font-size="${part.paragraphFont.size}pt"` : ""}${part.paragraphFont.sourceFontFamily ? ` fo:font-family="${escape(part.paragraphFont.sourceFontFamily)}"` : ""}/>` : ""), "", parent);
+          (part.paragraphFont?.size || part.paragraphFont?.sourceFontFamily ? `<style:text-properties${part.paragraphFont.size && !inheritedSize ? ` fo:font-size="${part.paragraphFont.size}pt"` : ""}${part.paragraphFont.sourceFontFamily && !inheritedFamily ? ` fo:font-family="${escape(part.paragraphFont.sourceFontFamily)}"` : ""}/>` : ""), "", parent);
         await append(masters, `${paragraphOpen ? "</text:p>" : ""}<text:p text:style-name="${name}">`);
         paragraphOpen = true;
       } else if ("text" in part) {

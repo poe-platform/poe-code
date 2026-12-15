@@ -1102,6 +1102,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const alignment = await properties.alignments.get(key);
                   const tabStops = await readDocxTabStops(storage, Number(await properties.tabStops.get(key) ?? -1n));
                   const paragraphRun = await storyRuns?.paragraphStyles.get(BigInt(token.range.start)) ?? 0n;
+                  // paragraphStyles contains inherited fonts; direct paragraph-mark fonts live in runs.
                   const fontPosition = Number(await storyFonts?.paragraphStyles.get(key * 3n + 1n) ?? 0n);
                   const fontLength = Number(await storyFonts?.paragraphStyles.get(key * 3n + 2n) ?? 0n);
                   const paragraphSize = Number((paragraphRun >> 5n) & 2047n) / 2;
@@ -1115,7 +1116,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     ...(paragraphContext === undefined ? {} : {context: {style: Number(paragraphContext / 2n), enabled: paragraphContext % 2n === 1n}}),
                     ...(paragraphSize || fontLength || (paragraphRun & 6n) ? {paragraphFont: {
                       ...(paragraphSize ? {size: paragraphSize, inheritedSize: true} : {}),
-                      ...(fontLength ? {sourceFontFamily: new TextDecoder().decode(await storage.read(fontPosition, fontLength))} : {}),
+                      ...(fontLength ? {sourceFontFamily: new TextDecoder().decode(await storage.read(fontPosition, fontLength)), inheritedFamily: true} : {}),
                       bold: Boolean(paragraphRun & 2n), italic: Boolean(paragraphRun & 4n)
                     }} : {}),
                     direction: await properties.directions.get(key) === 1n ? "rtl" : "ltr",

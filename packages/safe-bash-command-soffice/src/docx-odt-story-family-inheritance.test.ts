@@ -6,6 +6,9 @@ import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
 
+import {RetainedOfficeBlocks} from "./retained-office-blocks.js";
+import {retainTextOdt} from "./retained-odt-writer.js";
+
 const encode = (text: string) => new TextEncoder().encode(text);
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
@@ -33,9 +36,26 @@ function inspect(bytes: Uint8Array, kind: "header" | "footer", family: string, e
   const parts = readZipArchiveEntries(bytes);
   const styles = [...elements(parseXml(new TextDecoder().decode(parts.get("styles.xml"))))];
   const properties = (node: XmlElement) => styles.find(style => style.localName === "style" && attr(style, "name") === attr(node, "style-name"))!.children.find(child => child.localName === "text-properties")!;
+  const familyOf = (node: XmlElement): string | undefined => {
+    let name = attr(node, "style-name");
+    for (let depth = 0; name && depth < styles.length; depth++) {
+      const style = styles.find(node => node.localName === "style" && attr(node, "name") === name)!;
+      const properties = style.children.find(node => node.localName === "text-properties");
+      const family = properties && attr(properties, "font-family");
+      if (family) return family;
+      name = attr(style, "parent-style-name");
+    }
+    return undefined;
+  };
   const story = styles.find(node => node.localName === kind)!;
   const paragraphs = story.children.filter(node => node.localName === "p");
-  assert.deepEqual(paragraphs.map(node => attr(properties(node), "font-family")), [family, "Arial", family, "Arial", family]);
+  assert.deepEqual(paragraphs.map(familyOf), [family, "Arial", family, "Arial", family]);
+  for (const paragraph of paragraphs) {
+    const style = styles.find(node => node.localName === "style" && attr(node, "name") === attr(paragraph, "style-name"))!;
+    assert.equal(attr(properties(paragraph), "font-family"), undefined, "inherited paragraph family stays in a named parent");
+    const parent = styles.find(node => node.localName === "style" && attr(node, "name") === attr(style, "parent-style-name"))!;
+    assert.ok(styles.find(node => node.localName === "styles")!.children.includes(parent));
+  }
   const runs = [...elements(story)].filter(node => node.localName === "span" && node.text.trim());
   assert.deepEqual(runs.flatMap(node => [...node.text].map(character => [character, attr(properties(node), "font-family")])), [
     ["Alpha", explicit ? "Arial" : undefined], ["Beta", "Arial"], ["Gamma", explicit ? "Arial" : undefined],
@@ -50,7 +70,7 @@ function inspect(bytes: Uint8Array, kind: "header" | "footer", family: string, e
   // Alpha/Gamma follow it; explicit Arial stays Arial even in the equal-face case.
   const firstRuns = [...elements(paragraphs[0]!)].filter(node => node.localName === "span");
   for (const edited of [false, true]) {
-    const paragraphFont = edited ? "Times New Roman" : attr(properties(paragraphs[0]!), "font-family");
+    const paragraphFont = edited ? "Times New Roman" : familyOf(paragraphs[0]!);
     assert.deepEqual(firstRuns.flatMap(node => [...node.text].map(character => [character, attr(properties(node), "font-family") ?? paragraphFont])), [
       ["Alpha", explicit ? "Arial" : paragraphFont], ["Beta", "Arial"], ["Gamma", explicit ? "Arial" : paragraphFont]
     ].flatMap(([text, name]) => [...text!].map(character => [character, name])));
@@ -112,4 +132,32 @@ for (const mode of ["file", "command", "storage", "cancel storage"] as const) it
     assert.deepEqual(await readFuseFile(backing, "/source.docx"), input);
     assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["source.docx", "source.odt"]);
   } finally {await backing.destroy();}
+});
+
+for (const kind of ["header", "footer"] as const) it(`keeps direct ${kind} paragraph fonts on the automatic style`, async () => {
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
+  try {
+    const document = new RetainedOfficeBlocks(storage, signal);
+    await document.paragraph({position: await storage.append(encode("Body")), size: 4}, false);
+    document.stories = {header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
+    // Equal resolved fonts retain distinct inheritance and direct-format origins.
+    document.stories[kind] = [
+      {alignment: "left", paragraphFont: {sourceFontFamily: "Arial", inheritedFamily: true}},
+      {text: "Inherited", fontFamily: "Helvetica", inheritedFamily: true},
+      {alignment: "left", paragraphFont: {sourceFontFamily: "Arial", size: 18, inheritedSize: true}},
+      {text: "Direct", fontFamily: "Helvetica", inheritedFamily: true}
+    ];
+    const archive = await retainTextOdt(storage, document, signal), chunks = [];
+    for await (const chunk of archive.read()) chunks.push(chunk);
+    const parts = readZipArchiveEntries(Buffer.concat(chunks));
+    const styles = [...elements(parseXml(new TextDecoder().decode(parts.get("styles.xml"))))];
+    const story = styles.find(node => node.localName === kind)!;
+    const paragraphs = story.children.filter(node => node.localName === "p");
+    const automatic = paragraphs.map(paragraph => styles.find(node => node.localName === "style" && attr(node, "name") === attr(paragraph, "style-name"))!);
+    const parents = automatic.map(style => styles.find(node => node.localName === "style" && attr(node, "name") === attr(style, "parent-style-name"))!);
+    const family = (style: XmlElement) => style.children.find(node => node.localName === "text-properties")?.attributes.find(attribute => attribute.localName === "font-family")?.value;
+    assert.deepEqual(automatic.map(family), [undefined, "Arial"]);
+    assert.deepEqual(parents.map(family), ["Arial", undefined]);
+  } finally {await storage.close(); await fs.destroy();}
 });

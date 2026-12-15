@@ -41,7 +41,7 @@ function inspect(bytes: Uint8Array, kind: "header" | "footer", family: string) {
     assert.ok(properties);
     const parent = styles.find(node => node.localName === "style" && attr(node, "name") === attr(style!, "parent-style-name"));
     const inherited = parent?.children.find(node => node.localName === "text-properties");
-    return [attr(properties, "font-family"), attr(properties, "font-size") ?? (inherited && attr(inherited, "font-size"))];
+    return [attr(properties, "font-family") ?? (inherited && attr(inherited, "font-family")), attr(properties, "font-size") ?? (inherited && attr(inherited, "font-size"))];
   };
   const story = styles.find(node => node.localName === kind)!;
   const paragraphs = story.children.filter(node => node.localName === "p");

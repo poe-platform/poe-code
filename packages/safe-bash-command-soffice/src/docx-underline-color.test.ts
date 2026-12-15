@@ -92,7 +92,12 @@ for (const route of routes) {
       if (c.lineColor) assert.deepEqual(rgb(lines[0]!.strokeColor!), c.lineColor);
     }
     const strikes = display.paths.filter(path => path.segments[0]!.kind === "move" && path.segments[0]!.y > display.glyphs[0]!.baselineY);
-    assert.equal(strikes.length, 3, "strike remains on both words and their space");
+    assert.equal(strikes.length, 1, "one continuous strike covers both words and their space");
+    for (const glyph of display.glyphs.slice(0, cases[0]!.text.length)) {
+      const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+      const points = strikes[0]!.segments.filter(point => point.kind === "move" || point.kind === "line");
+      assert.ok(points[0]!.x <= middle && points[1]!.x >= middle);
+    }
     assert.ok(strikes.every(path => rgb(path.strokeColor!).every(c => c === 0)));
   });
 

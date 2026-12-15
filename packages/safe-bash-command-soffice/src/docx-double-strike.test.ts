@@ -59,7 +59,10 @@ for (const mode of ["command", "sync"] as const) for (const shaped of mode === "
       if (!glyph.unicode.trim()) assert.equal(glyph.baselineY, page.glyphs[index - 1]!.baselineY, "spaces follow the script baseline");
       const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
       const paths = page.paths.filter(path => { const points = path.segments.filter(s => s.kind === "move" || s.kind === "line"); return points.length === 2 && points[0]!.x <= middle && points[1]!.x >= middle && points[0]!.y > glyph.baselineY && points[0]!.y < glyph.baselineY + glyph.fontSize / 2; });
-      assert.equal(paths.length, index >= page.glyphs.length - 5 ? 0 : 2);
+      // Buffered wrapping retains the separator glyph for extraction, after
+      // the decorated portion has ended at the last visible character.
+      const wrappedSpace = mode === "sync" && !glyph.unicode.trim() && page.glyphs[index + 1]!.matrix[4] < glyph.matrix[4] && page.glyphs[index + 1]?.baselineY !== glyph.baselineY;
+      assert.equal(paths.length, index >= page.glyphs.length - 5 || wrappedSpace ? 0 : 2);
       if (paths.length) {
         assert.deepEqual(paths.map(path => Math.round(((path.segments[0] as {y: number}).y - glyph.baselineY) * 1000) / 1000), reduced ? [3.8, 2] : [6.7, 3.4]);
         for (const path of paths) {

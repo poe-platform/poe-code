@@ -1659,7 +1659,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const text = block.text ?? "", styles = block.styles ?? [];
       for (let index = 1; index < styles.length;) {
         const previous = styles[index - 1]!, current = styles[index]!;
-        if (previous.end === current.start && sameRotatedRun(previous, current)) { previous.end = current.end; styles.splice(index, 1); }
+        if (previous.end === current.start && (sameRotatedRun(previous, current)
+          || block.endnoteSeparator !== undefined && !previous.markerAdvance && !previous.image && !previous.math && !previous.pageField && previous.spaceExpansion === current.spaceExpansion && sameDocxRunProperties(previous, current))) { previous.end = current.end; styles.splice(index, 1); }
         else index++;
       }
       const rotations = new Map(styles.filter(style => style.rotation).map(style => [style.start,

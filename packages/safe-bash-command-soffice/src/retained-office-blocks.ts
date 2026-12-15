@@ -1,3 +1,4 @@
+import { sameDocxRunProperties } from "./docx-run-size.js";
 import {readBookmarkRanges, type RetainedBookmark} from "./retained-docx-bookmarks.js";
 import {docxCellTabWidths} from "./docx-cell-tab-widths.js";
 import { sameRotatedRun } from "./docx-character-rotation.js";
@@ -505,9 +506,11 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       const length = new TextEncoder().encode(label).length + (list.label.endsWith("\t") ? 1 : 0);
       yield {start: 0, length, bold: false, italic: false, fontFamily, size, baselineRise, autoKerning: !!list.numbering, presentationMarker: true};
     }
+    const endnote = await this.endnoteSeparator(snapshot, index) !== undefined;
     let pending: ReturnType<RetainedOfficeBlocks["readStyles"]> extends AsyncIterable<infer T> ? T | undefined : never;
     for await (const current of this.readStyles(view.getFloat64(0), view.getFloat64(8), view.getFloat64(16))) {
-      if (pending && pending.start + pending.length === current.start && sameRotatedRun(pending, current)) pending.length += current.length;
+      if (pending && pending.start + pending.length === current.start && (sameRotatedRun(pending, current)
+        || endnote && !pending.markerAdvance && !pending.image && !pending.math && !pending.pageField && sameDocxRunProperties(pending, current))) pending.length += current.length;
       else { if (pending) yield pending; pending = current; }
     }
     if (pending) yield pending;

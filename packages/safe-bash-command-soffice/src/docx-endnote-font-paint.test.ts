@@ -52,6 +52,30 @@ it(`paints endnote ${sample.name} with embedded advances (${route})`, async () =
 });
 
 const base = Object.fromEntries(readZipArchiveEntries(await readFile(new URL("./fixtures/docx-endnote-font-paint/arial-t.docx", import.meta.url))));
+// WASM renders equivalent joined/split formatting portions identically.
+for (const route of ["command", "file", "async", "sync"] as const)
+for (const font of ["Arial", "Times New Roman", "Courier New"])
+it(`joins equivalent endnote runs (${font}, ${route})`, async () => {
+  const make = (split: boolean) => {
+    const properties = `<w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="22"/></w:rPr>`;
+    const runs = (split ? ["tttt", "tttt"] : ["tttttttt"]).map(text => `<w:r>${properties}<w:t>${text}</w:t></w:r>`).join("");
+    const xml = `<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:endnote w:id="1"><w:p><w:r><w:endnoteRef/></w:r>${runs}</w:p></w:endnote></w:endnotes>`;
+    return createStoredZipArchive({...base, "word/endnotes.xml": new TextEncoder().encode(xml)});
+  };
+  const joined = (await convert(make(false), route)).getPage(0).evaluateDisplayList();
+  const split = (await convert(make(true), route)).getPage(0).evaluateDisplayList();
+  assert.equal(split.glyphs.length, joined.glyphs.length);
+  for (const [index, glyph] of split.glyphs.entries()) {
+    const expected = joined.glyphs[index]!;
+    assert.equal(glyph.unicode, expected.unicode);
+    assert.equal(glyph.fontName, expected.fontName);
+    assert.equal(glyph.fontSize, expected.fontSize);
+    close(glyph.matrix[4], expected.matrix[4], "equivalent run glyph x");
+    close(glyph.baselineY, expected.baselineY, "equivalent run baseline");
+  }
+  assert.deepEqual(split.paths, joined.paths);
+});
+
 function mixedNote(kerning = false) {
   const runs = [
     ["tt", "Arial", 11, '<w:u w:val="single"/><w:strike/><w:highlight w:val="yellow"/>'],

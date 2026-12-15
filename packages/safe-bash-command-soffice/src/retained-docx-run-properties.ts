@@ -341,13 +341,14 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const halfPoints = Number(await size(definitions, properties) ?? 0n);
         const font = new TextEncoder().encode(await fontFamily(definitions, properties) ?? "");
         const fontPosition = font.length ? await storage.append(font) : 0;
-        const bytes = new Uint8Array(67), view = new DataView(bytes.buffer);
+        const bytes = new Uint8Array(71), view = new DataView(bytes.buffer);
         const authoredItalic = await child(definitions, properties, "i");
         bytes[66] = authoredItalic ? await enabled(definitions, authoredItalic) ? 2 : 1 : 0;
         const authoredBold = await child(definitions, properties, "b");
         bytes[65] = authoredBold ? await enabled(definitions, authoredBold) ? 2 : 1 : 0;
         const authoredUnderline = await underline(definitions, properties);
         bytes[64] = authoredUnderline === undefined ? 0 : Number((authoredUnderline >> 25n) & 31n) + 1;
+        view.setUint32(67, Number((authoredUnderline ?? 0n) & ((1n << 25n) - 1n)));
         for (const [index, value] of [id, span.position, span.size, validParent ? definitions.reference(validParent) + 1 : 0, rgb, halfPoints, fontPosition, font.length].entries()) view.setFloat64(index * 8, value);
         await characterStyleDefinitions.add({position: await storage.append(bytes), size: bytes.length});
         style = validParent;
@@ -683,7 +684,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           if (colored && !color) await characterStyleColors.set(BigInt(content.name.start), 1n);
           if (inheritedSize !== undefined && directSize === undefined) await characterStyleSizes.set(BigInt(content.name.start), 1n);
           // 1 keeps the named value editable; 2 retains a direct override, including none.
-          if (directUnderline !== undefined || inheritedUnderline !== undefined) await characterStyleUnderlines.set(BigInt(content.name.start), directUnderline === undefined ? 1n : 2n);
+          // Bits 0/1 retain kind ownership; bit 2 independently retains inherited paint.
+          if (directUnderline !== undefined || inheritedUnderline !== undefined) await characterStyleUnderlines.set(BigInt(content.name.start), (directUnderline === undefined ? 1n : 2n) | (inheritedUnderline !== undefined && !(inheritedUnderline & (1n << 30n)) && (directUnderline === undefined || !!(directUnderline & (1n << 30n))) ? 4n : 0n));
         }
         const background = pdf && await child(document, properties, "highlight");
         if (background) active = await highlight(document, background, active);

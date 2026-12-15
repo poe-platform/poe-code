@@ -294,7 +294,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             (active.imprint ? ' style:font-relief="engraved"' : active.emboss ? ' style:font-relief="embossed"' : "") +
             (active.highlight ? ` fo:background-color="#${typeof active.highlight === "string" ? active.highlight : "FFFF00"}"` : active.shadingNone ? ' fo:background-color="transparent"' : "") + (active.characterStyleUnderline ? "" : active.underline ? ` style:text-underline-style="${active.underline === 4 ? "wave" : active.underline === 5 ? "dotted" : active.underline === 6 ? "dash" : "solid"}" style:text-underline-type="${active.underline === 2 ? "double" : "single"}"` : active.characterStyleUnderline === false ? ' style:text-underline-style="none"' : "") +
             (active.underline === 3 ? ' style:text-underline-mode="skip-white-space"' : "") +
-            (active.underline && active.underlineColor ? ` style:text-underline-color="#${active.underlineColor}"` : "") +
+            (active.underline && active.underlineColor && !active.characterStyleUnderlineColor ? ` style:text-underline-color="#${active.underlineColor}"` : "") +
             ` style:text-line-through-style="${active.strike ? "solid" : "none"}" style:text-line-through-type="${active.strike === "double" ? "double" : active.strike ? "single" : "none"}"` + (active.smallCaps ? ' fo:font-variant="small-caps"' : "") +
             (active.caps ? ' fo:text-transform="uppercase"' : "") +
             (locale?.length === 2 ? ` fo:language="${escape(locale[0]!)}" fo:country="${escape(locale[1]!)}"` : "") +
@@ -903,9 +903,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     yield* read(labelStyleSpan);
     const definitions = document.characterStyleDefinitions;
-    for (let offset = 0; definitions && offset < definitions.size; offset += 67) {
+    for (let offset = 0; definitions && offset < definitions.size; offset += 71) {
       await yieldTurn(signal);
-      const bytes = await storage.read(definitions.position + offset, 67), view = new DataView(bytes.buffer, bytes.byteOffset, 67);
+      const bytes = await storage.read(definitions.position + offset, 71), view = new DataView(bytes.buffer, bytes.byteOffset, 71);
+      const underlineColor = view.getUint32(67);
       const underline = bytes[64]! - 1, bold = bytes[65]!, italic = bytes[66]!;
       const id = view.getFloat64(0), parent = view.getFloat64(24), color = view.getFloat64(32), size = view.getFloat64(40) / 2;
       yield encoder.encode(`<style:style style:name="C${id}" style:family="text"${parent ? ` style:parent-style-name="C${parent}"` : ""} style:display-name="`);
@@ -914,6 +915,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const font = view.getFloat64(56) ? new TextDecoder().decode(await storage.read(view.getFloat64(48), view.getFloat64(56))) : "";
       const properties = (italic ? ` fo:font-style="${italic === 2 ? "italic" : "normal"}" style:font-style-asian="${italic === 2 ? "italic" : "normal"}"` : "") + (bold ? ` fo:font-weight="${bold === 2 ? "bold" : "normal"}" style:font-weight-asian="${bold === 2 ? "bold" : "normal"}"` : "") + (font ? ` fo:font-family="${escape(font)}"` : "") + (color ? ` fo:color="#${((color - 1) & 0xffffff).toString(16).padStart(6, "0")}"${color === 0x1000001 ? ' style:use-window-font-color="true"' : ""}` : "") +
         (size ? ` fo:font-size="${size}pt" style:font-size-asian="${size}pt"` : "") +
+        (underlineColor ? ` style:text-underline-color="#${(underlineColor - 1).toString(16).padStart(6, "0")}"` : "") +
         (underline > 0 ? ` style:text-underline-style="${underline === 4 ? "wave" : underline === 5 ? "dotted" : underline === 6 ? "dash" : "solid"}" style:text-underline-type="${underline === 2 ? "double" : "single"}"` : underline === 0 ? ' style:text-underline-style="none"' : "");
       yield encoder.encode(`${escape(decoder.decode())}"${properties ? `><style:text-properties${properties}/></style:style>` : "/>"}`);
     }

@@ -10,8 +10,10 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const face = (name: string) => `<w:rFonts w:ascii="${name}" w:hAnsi="${name}"/>`;
-const document = (body: string, styles = "") => createStoredZipArchive({
-  "word/document.xml": encode(`<w:document ${namespace}><w:body>${body}</w:body></w:document>`),
+// These advance/wrapping controls use explicit Helvetica defaults and a 504pt
+// body width; omitted DOCX defaults are covered in docx-implicit-font.test.ts.
+const document = (body: string, styles = `<w:docDefaults><w:rPrDefault><w:rPr>${face("Helvetica")}<w:sz w:val="22"/><w:kern w:val="0"/></w:rPr></w:rPrDefault></w:docDefaults>`) => createStoredZipArchive({
+  "word/document.xml": encode(`<w:document ${namespace}><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1080" w:right="1080"/></w:sectPr></w:body></w:document>`),
   "word/styles.xml": encode(`<w:styles ${namespace}>${styles}</w:styles>`)
 });
 
@@ -96,15 +98,15 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), runs.flatMap(([text, , font]) => Array.from(text, char => [char, font])));
     let x = 54.1, offset = 0;
     // Original Liberation hmtx values use 2048 UPEM. Native PDF glyphs use
-    // integer 1000-unit advances; following runs retain the original fit width.
+    // integer 1000-unit advances; following runs use the fit width rounded to twips.
     for (const [text, , font, units] of runs) {
       let painted = x;
       for (const [index, char] of [...text].entries()) {
-        assert.ok(Math.abs(glyphs[offset++]!.matrix[4] - painted) < 0.002, `${font} ${char}: expected x=${painted}`);
+        assert.ok(Math.abs(glyphs[offset++]!.matrix[4] - painted) < 0.002, `${font} ${char}: expected x=${painted}, got ${glyphs[offset - 1]!.matrix[4]}`);
         painted += units ? Math.trunc(units[index]! * 1000 / 2048) * 11 / 1000
           : measureStandard14TextWidth(char, font === "Helvetica" ? "Helvetica" : "Courier", 11);
       }
-      x = units ? x + units.reduce((sum, advance) => sum + advance, 0) * 11 / 2048 : painted;
+      x = units ? x + Math.round(units.reduce((sum, advance) => sum + advance, 0) * 11 / 2048 * 20) / 20 : painted;
     }
   });
 

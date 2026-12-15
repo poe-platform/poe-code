@@ -74,10 +74,11 @@ for (const route of routes) {
     assert.equal(pages.length, 1);
     const glyphs = pages[0]!;
     assert.equal(glyphs.map(g => g.unicode).join(""), "ABTUCD");
-    const offset = properties.includes('"atLeast"') ? Math.max(0, advance - 12.65) : properties.includes('"exact"') ? advance * 4 / 5 - 11 : 0;
-    const expected = [720, 707.35, 689.7 - offset, 689.7 - advance - offset, 684.7 - 2 * advance, 672.05 - 2 * advance];
+    const offset = properties.includes('"atLeast"') ? Math.max(0, advance - 12.65) : properties.includes('"exact"') ? advance * 4 / 5 - 10.3 : 0;
+    // The default 72pt top margin precedes the recorded 10.3pt Arial 11pt ascent.
+    const expected = [709.7, 697.05, 679.4 - offset, 679.4 - advance - offset, 674.4 - 2 * advance, 661.75 - 2 * advance];
     glyphs.forEach((g, index) => assert.ok(Math.abs(g.baselineY - expected[index]!) < 0.002));
-    assert.ok(glyphs.every(g => g.matrix[4] === 54.1));
+    assert.ok(glyphs.every(g => g.matrix[4] === 72.1));
   });
 }
 
@@ -101,8 +102,8 @@ for (const route of ["sync", "soffice"] as const) {
     const pages = await convert(document(body), route);
     assert.equal(pages.length, 2);
     assert.equal(pages.flat().map(g => g.unicode).join(""), "Filler".repeat(34) + "ABCDE");
-    assert.deepEqual(pages[0]!.filter(g => "AB".includes(g.unicode)).map(g => Math.round(g.baselineY * 100) / 100), [105.9, 80.6]);
-    assert.deepEqual(pages[1]!.map(g => Math.round(g.baselineY * 100) / 100), [720, 689.7, 677.05]);
+    assert.deepEqual(pages[0]!.filter(g => "AB".includes(g.unicode)).map(g => Math.round(g.baselineY * 100) / 100), [95.6]);
+    assert.deepEqual(pages[1]!.map(g => Math.round(g.baselineY * 100) / 100), [709.7, 684.4, 654.1, 641.45]);
   });
 }
 
@@ -146,7 +147,7 @@ for (const route of ["sync", "soffice"] as const) it(`keeps spacing after a page
   const pages = await convert(document(paragraph('A</w:t><w:br w:type="page"/><w:t>B</w:t><w:br/><w:t>C', `<w:spacing ${spacing}/>`)), route);
   assert.equal(pages.length, 2);
   assert.equal(pages.flat().map(g => g.unicode).join(""), "ABC");
-  assert.deepEqual(pages[1]!.map(g => g.baselineY), spacing.includes("atLeast") ? [702.65, 672.65] : [720, 694.7]);
+  assert.deepEqual(pages[1]!.map(g => Math.round(g.baselineY * 100) / 100), spacing.includes("atLeast") ? [692.35, 662.35] : [709.7, 684.4]);
 });
 
 for (const route of routes) it(`honors the supplied atLeast minimum (${route})`, async () => {
@@ -172,8 +173,8 @@ for (const route of ["sync", "soffice"] as const) {
     const pages = await convert(document(body), route);
     assert.equal(pages.length, 2);
     assert.equal(pages.flat().map(g => g.unicode).join(""), "Filler".repeat(34) + "ABCDE");
-    assert.deepEqual(pages[0]!.filter(g => "AB".includes(g.unicode)).map(g => Math.round(g.baselineY * 100) / 100), [102.55, 72.55]);
-    assert.deepEqual(pages[1]!.map(g => Math.round(g.baselineY * 100) / 100), [702.65, 685, 672.35]);
+    assert.deepEqual(pages[0]!.filter(g => "AB".includes(g.unicode)).map(g => Math.round(g.baselineY * 100) / 100), [92.25]);
+    assert.deepEqual(pages[1]!.map(g => Math.round(g.baselineY * 100) / 100), [692.35, 662.35, 644.7, 632.05]);
   });
 }
 
@@ -218,7 +219,7 @@ for (const route of ["sync", "soffice"] as const)
 for (const inherited of [false, true])
 for (const [rule, line, offset, advance] of [
   ["atLeast", 100, 0, 12.65], ["atLeast", 600, 17.35, 30],
-  ["atLeast", 1200, 47.35, 60], ["exact", 600, 13, 30]
+  ["atLeast", 1200, 47.35, 60], ["exact", 600, 13.7, 30]
 ] as const) it(`places baselines inside ${rule} ${line} line boxes (${route}, inherited=${inherited})`, async () => {
   const spacing = `<w:spacing w:before="0" w:after="0" w:lineRule="${rule}" w:line="${line}"/>`;
   const properties = inherited ? '<w:pStyle w:val="Spaced"/>' : spacing;
@@ -233,7 +234,7 @@ for (const [rule, line, offset, advance] of [
   assert.equal(pages.length, 2);
   assert.equal(pages.flat().map(g => g.unicode).join(""), "ABCDEFG");
   for (const [page, letters] of pages.entries()) letters.forEach((glyph, index) => {
-    assert.ok(Math.abs(glyph.baselineY - (720 - offset - index * advance)) < 0.002,
+    assert.ok(Math.abs(glyph.baselineY - (709.7 - offset - index * advance)) < 0.002,
       `page ${page}, ${glyph.unicode}: baseline ${glyph.baselineY}`);
   });
 });

@@ -1,3 +1,4 @@
+import { formatPdfNumber } from "../ast.js";
 import { STANDARD_14_FONTS } from "../fonts/standard14.js";
 import { formTextLines } from "./form-text-lines.js";
 import { encodeFormWinAnsi } from "./form-appearance-font.js";
@@ -13,6 +14,7 @@ export interface FormAppearanceOptions {
   readonly fontSize?: number;
   readonly colorOp?: string;
   readonly frame?: string;
+  readonly combBorder?: { readonly width: number; readonly stroke: string };
   readonly alignment?: number;
   readonly maxLength?: number;
   readonly comb?: boolean;
@@ -67,6 +69,7 @@ function* literal(text: string, start: number, end: number, password: boolean, e
 
 function* operators(text: string, options: FormAppearanceOptions): Generator<string> {
   const password = options.password ?? false;
+  const comb = options.comb && !password && !options.multiline && Number.isSafeInteger(options.maxLength) && options.maxLength! > 0;
   const advance = (character: string) => character === "\t" ? 0 : options.characterWidth ? options.characterWidth(character)
     : (STANDARD_14_FONTS.Helvetica.widthsByCode[encodeFormWinAnsi(character)] ?? STANDARD_14_FONTS.Helvetica.defaultWidth) / 1000;
   function measure(start: number, end: number) {
@@ -90,7 +93,7 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
   const firstNewline = nextNewline(0);
   let fontSize = options.fontSize ?? 11;
   let automaticWidth = 0;
-  const automatic = fontSize === 0 && !options.multiline && !options.comb && firstNewline < 0;
+  const automatic = fontSize === 0 && !options.multiline && !comb && firstNewline < 0;
   if (fontSize === 0) fontSize = Math.max(0, Math.min(18, Math.floor(options.height * 0.65), options.height - 4));
   if (automatic) {
     automaticWidth = measure(0, text.length);
@@ -106,10 +109,23 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
   if (startY - inset < -descent) startY = Math.min(inset - descent, Math.max(startY, options.height - inset - ascent));
   startY = options.multiline || firstNewline >= 0 ? Math.round(Math.max(4, options.height - lineHeight)) : Number(startY.toFixed(4));
   if (options.frame) yield options.frame;
+  if (comb && options.combBorder && options.maxLength! > 1) {
+    const { width: border, stroke } = options.combBorder;
+    const bottom = formatPdfNumber(border / 2), top = formatPdfNumber(options.height - border / 2);
+    yield `q ${stroke}`;
+    // Stroke each divider separately so neither serialized chunks nor the
+    // renderer's current path grow with an untrusted MaxLen.
+    for (let index = 1; index < options.maxLength!; index++) {
+      options.signal?.throwIfAborted();
+      const x = formatPdfNumber(options.width / options.maxLength! * index);
+      yield `${x} ${bottom} m ${x} ${top} l S `;
+    }
+    yield "Q\n";
+  }
   yield "/Tx BMC q BT ";
   if (options.colorOp) { yield options.colorOp; yield " "; }
   yield `/F1 ${fontSize} Tf `;
-  if (options.comb && options.maxLength && options.maxLength > 0 && firstNewline < 0) {
+  if (comb && options.maxLength && firstNewline < 0) {
     const cell = options.width / options.maxLength;
     for (let at = 0, index = 0; at < text.length && index < Math.floor(options.maxLength); index++) {
       const code = password ? 42 : text.codePointAt(at)!;

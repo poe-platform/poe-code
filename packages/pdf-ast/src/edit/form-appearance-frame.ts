@@ -1,5 +1,6 @@
 import { dictGet, type PdfCosDict, type PdfCosNode } from "../ast.js";
 import { PdfError } from "../errors.js";
+import type { FormAppearanceOptions } from "./form-appearance-chunks.js";
 
 type FrameWork<T> = Generator<PdfCosNode | undefined, T, PdfCosNode | undefined>;
 
@@ -50,7 +51,7 @@ function color(values: number[], stroke = false): string {
 }
 
 /** Resolve widget geometry and decoration for both appearance writers. */
-export function* formAppearanceFrameSteps(widget: PdfCosDict, width: number, height: number): FrameWork<{ width: number; height: number; bbox: number[]; matrix: number[]; borderInset: number; content: string }> {
+export function* formAppearanceFrameSteps(widget: PdfCosDict, width: number, height: number): FrameWork<{ width: number; height: number; bbox: number[]; matrix: number[]; borderInset: number; content: string; combBorder?: FormAppearanceOptions["combBorder"] }> {
   const mk = yield dictGet(widget, "MK"), bs = yield dictGet(widget, "BS");
   const rotationNode = yield mk?.kind === "dict" ? dictGet(mk, "R") : undefined;
   const rotation = rotationNode?.kind === "number" ? ((rotationNode.value % 360) + 360) % 360 : 0;
@@ -78,13 +79,16 @@ export function* formAppearanceFrameSteps(widget: PdfCosDict, width: number, hei
   const styleNode = yield bs?.kind === "dict" ? dictGet(bs, "S") : undefined;
   const oldDash = oldBorder?.kind === "array" ? oldBorder.items[3] : undefined;
   const style = styleNode?.kind === "name" ? styleNode.decoded : bs?.kind !== "dict" && oldDash ? "D" : "S";
+  let combBorder: FormAppearanceOptions["combBorder"];
   if (border && borderColor.length) {
-    output += `${color(borderColor, true)} ${border} w `;
+    let stroke = `${color(borderColor, true)} ${border} w `;
     if (style === "D") {
       const dash = yield* numbers(bs?.kind === "dict" ? dictGet(bs, "D") : oldDash, 256);
       if (dash.some(value => value < 0) || (dash.length && dash.every(value => value === 0))) throw new PdfError("E_PARSE", "Invalid PDF form border dash");
-      output += `[${(dash.length ? dash : [3]).join(" ")}] 0 d `;
+      stroke += `[${(dash.length ? dash : [3]).join(" ")}] 0 d `;
     }
+    output += stroke;
+    if (style === "S" || style === "D") combBorder = { width: border, stroke };
     output += style === "U" ? `0 ${border / 2} m ${width} ${border / 2} l S `
       : `${border / 2} ${border / 2} ${Math.max(0, width - border)} ${Math.max(0, height - border)} re S `;
     if (style === "B" || style === "I") {
@@ -96,5 +100,5 @@ export function* formAppearanceFrameSteps(widget: PdfCosDict, width: number, hei
   }
   // Keep decoration colors, stroke width and dash isolated from text graphics state.
   const origin = bbox[0] || bbox[1] ? `1 0 0 1 ${bbox[0]} ${bbox[1]} cm\n` : "";
-  return { width, height, bbox, matrix, borderInset: border * (style === "B" || style === "I" ? 2 : 1), content: origin + (output ? `q ${output}Q\n` : "") };
+  return { width, height, bbox, matrix, ...(combBorder ? { combBorder } : {}), borderInset: border * (style === "B" || style === "I" ? 2 : 1), content: origin + (output ? `q ${output}Q\n` : "") };
 }

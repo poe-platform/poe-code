@@ -365,7 +365,7 @@ function synthesizeTextAppearanceStream(
     fontMetrics = nextEncoding.value;
   }
   const chunks = [...(list?.chunks ?? serializeFormAppearanceChunks(textValue, {
-    width, height, frame: step.value.content, borderInset: step.value.borderInset, fontSize: da.automatic ? 0 : da.fontSize, ...fontMetrics,
+    width, height, frame: step.value.content, ...(step.value.combBorder ? { combBorder: step.value.combBorder } : {}), borderInset: step.value.borderInset, fontSize: da.automatic ? 0 : da.fontSize, ...fontMetrics,
     ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: qAlign,
     ...(maxLen === undefined ? {} : { maxLength: maxLen }), comb: isComb, password: isPassword, multiline: isMultiline,
   }))];
@@ -505,7 +505,7 @@ export function setDocumentFormField(
         dictSet(existing.dict, "I", cosArray(indices.map(value => cosNumber(value))));
       }
       dictSet(existing.dict, "V", multi ? cosArray(exports.map(value => cosString(value))) : cosString(strVal));
-      const isComb = (existing.inheritedFf & (1 << 24)) !== 0;
+      const isComb = (!existingFt || existingFt === "Tx") && (existing.inheritedFf & ((1 << 24) | (1 << 20))) === (1 << 24);
       const isPassword = (existing.inheritedFf & (1 << 13)) !== 0;
       synthesizeTextAppearanceStream(
         doc,
@@ -680,7 +680,7 @@ export function* generateDocumentFormAppearancesSteps(doc: ParsedCosDocument): G
             }
           }
         }
-        const isComb = (entry.inheritedFf & (1 << 24)) !== 0;
+        const isComb = ft === "Tx" && (entry.inheritedFf & ((1 << 24) | (1 << 20))) === (1 << 24);
         const isPassword = (entry.inheritedFf & (1 << 13)) !== 0;
         synthesizeTextAppearanceStream(
           doc,

@@ -74,6 +74,7 @@ on:
       - scripts/qpdf-shared-resources.test.ts
       - scripts/pdf-signed-text-bounds.test.ts
       - scripts/pdf-form-tabs.test.ts
+      - scripts/pdf-form-comb.test.ts
       - scripts/pdf-form-vertical.test.ts
   pull_request:
     paths:
@@ -148,6 +149,7 @@ on:
       - scripts/qpdf-shared-resources.test.ts
       - scripts/pdf-signed-text-bounds.test.ts
       - scripts/pdf-form-tabs.test.ts
+      - scripts/pdf-form-comb.test.ts
       - scripts/pdf-form-vertical.test.ts
   workflow_dispatch: {}
 permissions:

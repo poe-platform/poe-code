@@ -123,7 +123,7 @@ export async function* retainedInspectionReport(document: PdfRetainedDocument, s
         const titleNode = await resolve(dictGet(dict, "Title"));
         const title = titleNode?.kind === "string" ? decodePdfString(titleNode) : titleNode?.kind === "name" ? titleNode.decoded : "";
         const index = await destinationIndex(dictGet(dict, "Dest") ?? dictGet(dict, "A"));
-        if (title) { yield* line("", "BookmarkBegin"); yield* line("BookmarkTitle: ", title, true); yield* line("BookmarkLevel: ", level); yield* line("BookmarkPageNumber: ", index === undefined ? 1 : index + 1); }
+        if (title) { yield* line("", "BookmarkBegin"); yield* line("BookmarkTitle: ", title, true); yield* line("BookmarkLevel: ", level); yield* line("BookmarkPageNumber: ", index === undefined ? 0 : index + 1); }
       }
       async function rectangle(raw: PdfCosNode | undefined, strict: boolean): Promise<number[] | undefined> {
         const node = await resolve(raw); if (node?.kind !== "array" || node.items.length < 4) return;

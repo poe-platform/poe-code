@@ -361,7 +361,7 @@ function collectOutlineBookmarks(
           ? titleNode.decoded
           : "";
     const resolvedIdx = resolveDestinationPageIndex(doc, dictGet(dict, "Dest") ?? dictGet(dict, "A"));
-    const pageNumber = resolvedIdx !== undefined ? resolvedIdx + 1 : 1;
+    const pageNumber = resolvedIdx !== undefined ? resolvedIdx + 1 : 0;
     if (title) {
       out.push({ title, level, pageNumber });
     }

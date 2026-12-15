@@ -1,0 +1,49 @@
+InfoBegin
+InfoKey: CustomTicket
+InfoValue: KEEP-META
+InfoBegin
+InfoKey: CreationDate
+InfoValue: D:20261215010203+05'30'
+InfoBegin
+InfoKey: Producer
+InfoValue: pypdf
+InfoBegin
+InfoKey: Author
+InfoValue: OLD
+InfoBegin
+InfoKey: Title
+InfoValue: BASE
+NumberOfPages: 3
+BookmarkBegin
+BookmarkTitle: BASE ROOT
+BookmarkLevel: 1
+BookmarkPageNumber: 0
+BookmarkBegin
+BookmarkTitle: BASE CHILD
+BookmarkLevel: 2
+BookmarkPageNumber: 2
+PageMediaBegin
+PageMediaNumber: 1
+PageMediaRotation: 0
+PageMediaRect: 0 0 300 200
+PageMediaDimensions: 300 200
+PageMediaBegin
+PageMediaNumber: 2
+PageMediaRotation: 0
+PageMediaRect: 0 0 300 200
+PageMediaDimensions: 300 200
+PageMediaBegin
+PageMediaNumber: 3
+PageMediaRotation: 0
+PageMediaRect: 0 0 300 200
+PageMediaDimensions: 300 200
+PageLabelBegin
+PageLabelNewIndex: 1
+PageLabelStart: 1
+PageLabelPrefix: A-
+PageLabelNumStyle: DecimalArabicNumerals
+PageLabelBegin
+PageLabelNewIndex: 3
+PageLabelStart: 9
+PageLabelPrefix: B-
+PageLabelNumStyle: LowercaseRomanNumerals

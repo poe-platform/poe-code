@@ -2,9 +2,10 @@ import { cosArray, cosDict, cosName, cosNumber, cosString, dictDelete, dictGet, 
 import { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import type { PdfRetainedDocument } from "../retained-document.js";
+import { PdfNameIndex } from "../cos/name-index.js";
+import { retainedAttachmentNameTokens } from "./retained-attachment-edits.js";
 import { stageDeflatedPdf } from "../cos/deflate-staging.js";
 import { serializeCosNodeChunks } from "../cos/writer.js";
-import { retainedAttachmentNameTokens } from "./retained-attachment-edits.js";
 import { orderRetainedAttachmentNames } from "./retained-attachment-order.js";
 
 export interface RetainedAppendAttachment {
@@ -12,10 +13,11 @@ export interface RetainedAppendAttachment {
   readonly chunks: AsyncIterable<Uint8Array>;
 }
 
-/** Append compressed attachments in PDF byte order, preserving duplicate names. A page index attaches files only as PushPin page annotations. */
+/** Append compressed attachments, allocating unique document keys while preserving filenames. A page index attaches files only as PushPin page annotations. */
 export async function appendRetainedAttachments(document: PdfRetainedDocument, target: PdfMutableObjectStore, storage: PdfIndexStorage,
   attachments: AsyncIterable<RetainedAppendAttachment>, options: { pageIndex?: number; signal?: AbortSignal } = {}): Promise<void> {
   const signal = options.signal ?? new AbortController().signal, appended = new PdfMutableObjectStore(storage, { signal });
+  const keys = new PdfNameIndex(storage, Infinity, signal);
   let failed = false, count = 0;
   let order: Awaited<ReturnType<typeof orderRetainedAttachmentNames>> | undefined;
   async function resolve(node: PdfCosNode | undefined) { const found = await document.lookup(node); return found?.stream ? undefined : found; }
@@ -42,6 +44,8 @@ export async function appendRetainedAttachments(document: PdfRetainedDocument, t
       let key: PdfCosNode | undefined;
       for await (const node of retainedAttachmentNameTokens(document, storage, tree.value, signal)) {
         if (!key) { key = node; continue; }
+        const resolved = (await resolve(key))?.value;
+        if (resolved?.kind === "string") await keys.intern(resolved.bytes);
         await appended.set({ objectNumber: ++count, generationNumber: 0, value: cosArray([key, node]) });
         key = undefined;
       }
@@ -70,7 +74,12 @@ export async function appendRetainedAttachments(document: PdfRetainedDocument, t
         const reference = await target.allocate(cosDict({ Type: cosName("Filespec"), F: cosString(attachment.filename), UF: cosString(attachment.filename), EF: cosDict({ F: embedded }) }));
         let annotation: PdfCosRef | undefined;
         if (pageOwner) annotation = await target.allocate(cosDict({ Type: cosName("Annot"), Subtype: cosName("FileAttachment"), Name: cosName("PushPin"), Contents: cosString(attachment.filename), FS: reference, Rect: cosArray([20, 20, 40, 40].map(value => cosNumber(value))) }));
-        await appended.set({ objectNumber: ++count, generationNumber: 0, value: cosArray([cosString(attachment.filename), reference, ...(annotation ? [annotation] : [])]) });
+        let key = cosString(attachment.filename);
+        if (options.pageIndex === undefined) {
+          let suffix = 0;
+          while (!(await keys.intern(key.bytes)).added) key = cosString(`${attachment.filename}-${++suffix}`);
+        }
+        await appended.set({ objectNumber: ++count, generationNumber: 0, value: cosArray([key, reference, ...(annotation ? [annotation] : [])]) });
       } catch (error) { itemFailed = true; throw error; }
       finally { await compressed.close().catch(error => { if (!itemFailed) throw error; }); }
     }
@@ -108,5 +117,5 @@ export async function appendRetainedAttachments(document: PdfRetainedDocument, t
       await target.setSerializedValue({ objectNumber: edited.reference!.objectNumber, generationNumber: edited.reference!.generationNumber, body: { length, chunks: serialized(edited.value) } });
     }
   } catch (error) { failed = true; throw error; }
-  finally { const results = await Promise.allSettled([order?.close(), appended.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
+  finally { const results = await Promise.allSettled([keys.close(), order?.close(), appended.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
 }

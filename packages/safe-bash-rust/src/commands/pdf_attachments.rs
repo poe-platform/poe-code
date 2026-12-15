@@ -5,7 +5,7 @@ use super::{
     pdf_rewrite::{encode, set},
     pdf_string::{decode as text, encode as string},
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(in super::super) struct AddAttachment {
     pub path: String,
@@ -304,8 +304,7 @@ pub(super) fn edit<'a>(
     Ok(changed)
 }
 
-// PDFtk appends to the root Names array even when it contains duplicate keys or
-// has a Kids tree. Existing references, including an indirect Names array, stay valid.
+// Allocate unique document keys, retaining filespec filenames and existing references.
 pub(super) fn append<'a>(
     objects: &mut Objects<'a>,
     catalog: &mut Value<'a>,
@@ -347,6 +346,20 @@ pub(super) fn append<'a>(
         Some((id, Value::Array(a))) => (id, a),
         _ => (None, vec![]),
     };
+    if !pin && tree.iter().any(|(key, _)| key.as_ref() == b"Kids") {
+        pairs = objects.tree_pairs(Some(&Value::Dict(tree.clone())), b"Names")
+            .ok_or(INVALID)?.into_iter().flat_map(|(key, spec)| [key, spec]).collect();
+        tree.retain(|(key, _)| key.as_ref() != b"Kids" && key.as_ref() != b"Limits");
+    }
+    let mut keys = BTreeSet::new();
+    if !pin {
+        for pair in pairs.chunks_exact(2) {
+            if let Some(Value::String { bytes, .. }) = objects.resolve(&pair[0]) {
+                if let Some(memory) = &objects.tokens.memory { memory.reserve(bytes.len().saturating_add(64))?; }
+                keys.insert(bytes);
+            }
+        }
+    }
     let mut annots = Vec::new();
     for path in paths {
         let Some(data) = read(path) else { continue };
@@ -384,7 +397,22 @@ pub(super) fn append<'a>(
                 ),
             ]),
         )?;
-        pairs.extend([filename.clone(), spec.clone()]);
+        if !pin {
+            let basename = path.rsplit('/').next().unwrap_or(path);
+            let mut key = filename.clone();
+            let mut suffix = 0;
+            loop {
+                let Value::String { bytes, .. } = &key else { unreachable!() };
+                if !keys.contains(bytes) {
+                    if let Some(memory) = &objects.tokens.memory { memory.reserve(bytes.len().saturating_add(64))?; }
+                    keys.insert(bytes.clone());
+                    break;
+                }
+                suffix += 1;
+                key = string(&format!("{basename}-{suffix}"));
+            }
+            pairs.extend([key, spec.clone()]);
+        }
         if pin {
             let value = Value::Dict(vec![
                 (b"Type".into(), Value::Word(b"/Annot".as_slice().into())),

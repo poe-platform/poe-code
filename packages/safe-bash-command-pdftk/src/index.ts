@@ -931,6 +931,7 @@ function attachFilesToDocument(
         : Math.max(0, Math.min(doc.pageCount - 1, (Number.parseInt(toPageSpec, 10) || 1) - 1))
       : undefined;
   let namesArr: ReturnType<typeof cosArray> | undefined;
+  const keys = new Set<string>();
   if (targetPageIdx === undefined) {
     let namesDict = doc.cos.resolveDict(dictGet(catalog, "Names"));
     if (!namesDict) {
@@ -942,11 +943,30 @@ function attachFilesToDocument(
       efTree = cosDict({ Names: cosArray([]) });
       dictSet(namesDict, "EmbeddedFiles", doc.cos.allocateObject(efTree));
     }
+    if (dictGet(efTree, "Kids")) {
+      const pairs: PdfCosNode[] = [], pending: PdfCosNode[] = [efTree], visited = new Set<number>();
+      while (pending.length) {
+        const node = pending.pop()!;
+        if (node.kind === "ref") { if (visited.has(node.objectNumber)) continue; visited.add(node.objectNumber); }
+        const tree = doc.cos.resolveDict(node); if (!tree) continue;
+        const names = doc.cos.resolveArray(dictGet(tree, "Names"));
+        if (names) for (const item of names.items) pairs.push(item);
+        const kids = doc.cos.resolveArray(dictGet(tree, "Kids"));
+        if (kids) for (let i = kids.items.length - 1; i >= 0; i--) pending.push(kids.items[i]!);
+      }
+      dictDelete(efTree, "Kids"); dictDelete(efTree, "Limits");
+      dictSet(efTree, "Names", cosArray(pairs));
+    }
     namesArr = doc.cos.resolveArray(dictGet(efTree, "Names"));
     if (!namesArr) {
       namesArr = cosArray([]);
       dictSet(efTree, "Names", namesArr);
     }
+  }
+
+  if (namesArr) for (let i = 0; i + 1 < namesArr.items.length; i += 2) {
+    const key = doc.cos.resolve(namesArr.items[i]);
+    if (key?.kind === "string") keys.add(decodePdfString(key));
   }
 
   for (const fp of [...filePaths].sort(compareAttachmentPaths)) {
@@ -967,7 +987,12 @@ function attachFilesToDocument(
         EF: cosDict({ F: efStreamRef }),
       })
     );
-    namesArr?.items.push(cosString(baseName), filespecRef);
+    if (namesArr) {
+      let key = baseName, suffix = 0;
+      while (keys.has(key)) key = `${baseName}-${++suffix}`;
+      keys.add(key);
+      namesArr.items.push(cosString(key), filespecRef);
+    }
 
     if (targetPageIdx !== undefined) {
       const pageDict = doc.getPage(targetPageIdx).pageDict;

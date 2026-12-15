@@ -1,9 +1,11 @@
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { expect, it } from "vitest";
-import { PdfDocument, cosArray, cosDict, cosString, dictGet, dictSet, serializeCosDocument } from "@poe-code/pdf-ast";
+import { expect, it, vi } from "vitest";
+import { PdfDocument, cosArray, cosDict, cosString, cosStream, cosName, decodePdfString, dictGet, dictSet, serializeCosDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
+
+vi.mock("@poe-code/pdf-ast", () => import(new URL("../../pdf-ast/src/index.js", import.meta.url).href));
 
 it.each(["plain", "page", "end", "duplicates", "missing", "stdin", "empty", "compress", "direct", "indirect", "odd", "existing-annots", "inline-page"])("embeds %s attachments without whole-file I/O", async mode => {
   const doc = PdfDocument.create(); doc.addPage(); doc.addPage();
@@ -43,6 +45,12 @@ it.each(["plain", "page", "end", "duplicates", "missing", "stdin", "empty", "com
     expect(unpacked.get("data.bin")).toEqual(payload);
     expect(updated.pageCount).toBe(doc.pageCount);
     for (let i = 0; i < doc.pageCount; i++) expect(updated.getPage(i).getRawContentStream()).toEqual(doc.getPage(i).getRawContentStream());
+  } else if (mode === "inline-page") {
+    // Dictionary entry order is insignificant; compare the serialized page graph.
+    const actual = PdfDocument.load(output), expected = PdfDocument.load(files.get("out.pdf")!);
+    expect(actual.pageCount).toBe(expected.pageCount);
+    expect(actual.getPage(0).getRawContentStream()).toEqual(expected.getPage(0).getRawContentStream());
+    expect(actual.getPage(0).pageDict.entries.map(entry => [entry.key.decoded, JSON.stringify(entry.value, (key, value) => key === "span" ? undefined : value)]).sort()).toEqual(expected.getPage(0).pageDict.entries.map(entry => [entry.key.decoded, JSON.stringify(entry.value, (key, value) => key === "span" ? undefined : value)]).sort());
   } else expect(output).toEqual(files.get("out.pdf"));
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
@@ -98,4 +106,49 @@ it.each([undefined, "2", "end"])("keeps attachment scope exclusive for to_page %
   }
   expect((await runPdftkCli(["out.pdf", "unpack_files", "output", "unpacked"], files)).exitCode).toBe(0);
   expect(files.get("unpacked/note.txt")).toEqual(files.get("note.txt"));
+});
+
+
+it.each(["api", "command"])("allocates unique attachment keys through the %s", async mode => {
+  for (const existing of [[], ["shared.bin"], ["shared.bin", "shared.bin-1"]]) for (const nested of [false, true]) {
+    const doc = PdfDocument.create(); doc.addPage();
+    const pairs = existing.flatMap((key, index) => {
+      const stream = doc.cos.allocateObject(cosStream(Uint8Array.of(index, 0, 255), { dict: cosDict({ Type: cosName("EmbeddedFile") }) }));
+      const spec = doc.cos.allocateObject(cosDict({ F: cosString("shared.bin"), UF: cosString("shared.bin"), EF: cosDict({ F: stream }) }));
+      return [cosString(key), spec];
+    });
+    const leaf = cosDict({ Names: cosArray(pairs) });
+    dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "Names", cosDict({ EmbeddedFiles: nested ? cosDict({ Kids: cosArray([doc.cos.allocateObject(leaf)]) }) : leaf }));
+    const payload = Uint8Array.of(42, 0, 128);
+    const files = new Map([["in.pdf", doc.save()], ["shared.bin", payload]]);
+    const args = ["in.pdf", "attach_files", "shared.bin", "shared.bin", "output", "out.pdf"];
+    let output: Uint8Array;
+    if (mode === "api") {
+      expect((await runPdftkCli(args, files)).exitCode).toBe(0);
+      output = files.get("out.pdf")!;
+    } else {
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+      for (const [path, bytes] of files) await writeFuseFile(fs, `/${path}`, bytes);
+      const carrier = createCommandArguments(args);
+      const result = await createPdftkCommand().execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
+      expect(result.exitCode).toBe(0);
+      output = await readFuseFile(fs, "/out.pdf");
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+    }
+    const loaded = PdfDocument.load(output);
+    const names = loaded.cos.resolveDict(dictGet(loaded.cos.resolveDict(loaded.cos.rootRef)!, "Names"))!;
+    const tree = loaded.cos.resolveDict(dictGet(names, "EmbeddedFiles"))!;
+    expect(dictGet(tree, "Kids")).toBeUndefined();
+    const items = loaded.cos.resolveArray(dictGet(tree, "Names"))!.items;
+    const actual = [];
+    for (let i = 0; i < items.length; i += 2) {
+      const key = loaded.cos.resolve(items[i])!;
+      const spec = loaded.cos.resolveDict(items[i + 1])!;
+      const f = loaded.cos.resolve(dictGet(spec, "F"))!, uf = loaded.cos.resolve(dictGet(spec, "UF"))!;
+      const stream = loaded.cos.resolve(dictGet(loaded.cos.resolveDict(dictGet(spec, "EF"))!, "F"))!;
+      if (key.kind !== "string" || f.kind !== "string" || uf.kind !== "string" || stream.kind !== "stream") throw new Error("Invalid attachment");
+      actual.push([decodePdfString(key), decodePdfString(f), decodePdfString(uf), [...loaded.cos.decodeStream(stream)]]);
+    }
+    expect(actual).toEqual(Array.from({ length: existing.length + 2 }, (_, i) => [i ? `shared.bin-${i}` : "shared.bin", "shared.bin", "shared.bin", i < existing.length ? [i, 0, 255] : [...payload]]));
+  }
 });

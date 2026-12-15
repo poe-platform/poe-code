@@ -200,7 +200,7 @@ fn pdf_attachment_order_uses_unsigned_pdf_bytes_and_preserves_equal_keys() {
             (b"a.txt", b"a.txt", b"new A"),
             (b"z.txt", b"old", b"first"),
             (b"z.txt", b"later", b"second"),
-            (b"z.txt", b"z.txt", b"new Z")
+            (b"z.txt-1", b"z.txt", b"new Z")
         ])
     );
 }
@@ -280,7 +280,7 @@ fn pdf_attachment_order_copy_and_append_keep_existing_children() {
                 (b"m", b"root", b"M"),
                 (b"x", b"child", b"X")
             ]),
-            true
+            false
         )
     );
 }
@@ -372,4 +372,17 @@ fn pdf_attachment_order_retires_memory_on_success_failure_and_cancellation() {
             }
         }
     }
+}
+
+#[test]
+fn pdf_attachment_order_append_allocates_unique_keys() {
+    for nested in [false, true] {
+        let original = input(&[(b"z.txt", b"z.txt", b"old"), (b"z.txt-1", b"z.txt", b"suffix")], nested);
+        let (mut shell, fs) = setup(&original);
+        assert_eq!(entries(&run(&mut shell, &fs, "pdftk in.pdf attach_files z.txt z.txt output out.pdf")),
+            (expected(&[(b"z.txt", b"z.txt", b"old"), (b"z.txt-1", b"z.txt", b"suffix"), (b"z.txt-2", b"z.txt", b"new Z"), (b"z.txt-3", b"z.txt", b"new Z")]), false));
+    }
+    let (mut shell, fs) = setup(&input(&[], false));
+    assert_eq!(entries(&run(&mut shell, &fs, "pdftk in.pdf attach_files z.txt z.txt output out.pdf")).0,
+        expected(&[(b"z.txt", b"z.txt", b"new Z"), (b"z.txt-1", b"z.txt", b"new Z")]));
 }

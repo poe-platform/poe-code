@@ -77,8 +77,8 @@ it.each(["append", "edit"])("%s compares existing encoded bytes and preserves du
     edited = await editRetainedDocument(document, storage, mode === "append" ? { appendAttachments: append() } : { attachments: ["same", "B"].map(key => ({ key, filename: key, replace: true, length: 3, chunks: [new TextEncoder().encode("new")] })) });
     const chunks = []; for await (const bytes of saveRetainedDocumentChunks(edited.document, storage)) chunks.push(bytes);
     const result = inspect(new Uint8Array(Buffer.concat(chunks)));
-    expect(result.map(row => row.key)).toEqual(mode === "append" ? ["B", "same", "same", "same", "A"] : ["B", "same", "same", "A"]);
-    expect(result.filter(row => row.key === "same").map(row => row.payload)).toEqual(mode === "append" ? ["payload:same", "payload:same", "new"] : ["new", "payload:same"]);
+    expect(result.map(row => row.key)).toEqual(mode === "append" ? ["B", "same", "same", "same-1", "A"] : ["B", "same", "same", "A"]);
+    expect(result.filter(row => row.key === "same").map(row => row.payload)).toEqual(mode === "append" ? ["payload:same", "payload:same"] : ["new", "payload:same"]);
     expect(result.at(-1)).toEqual({ key: "A", filename: "A", payload: "payload:A" });
   } finally { await edited?.close(); await document.close(); await source.close(); }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);

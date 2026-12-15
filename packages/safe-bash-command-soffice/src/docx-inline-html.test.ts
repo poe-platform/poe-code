@@ -30,6 +30,7 @@ it("exports DOCX inline bold and italic through the public command without losin
   assert.equal(stderr, "");
   const html = new TextDecoder().decode(await readFuseFile(fs, "/input.html"));
   const expected = "Plain <i>italic</i> and <b>bold</b> text. <b><i>&lt;both&gt;&amp;</i></b> normal off";
-  for (const tag of ["p", "h1", "li"]) assert.ok(html.includes(`<${tag}${tag === "li" ? "" : ' style="margin-bottom:0pt;line-height:100%"'}>${expected}</${tag}>`), html);
+  for (const tag of ["p", "li"]) assert.ok(html.includes(`<${tag}${tag === "li" ? "" : ' style="margin-bottom:0pt;line-height:100%"'}>${expected}</${tag}>`), html);
+  assert.ok(html.includes('><span style="font-weight:normal">Plain </span><span style="font-weight:normal"><i>italic</i></span><span style="font-weight:normal"> and </span><b>bold</b><span style="font-weight:normal"> text. </span><b><i>&lt;both&gt;&amp;</i></b><span style="font-weight:normal"> normal</span><span style="font-weight:normal"> off</span></h1>'), html);
   assert.ok(html.includes(`<td><p>${expected}</p></td>`), html);
 });

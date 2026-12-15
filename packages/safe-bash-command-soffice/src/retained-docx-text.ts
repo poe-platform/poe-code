@@ -279,7 +279,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     if (!markup) { if (blocks++) await output.add(gap); await output.add(span); return; }
     if (html && image) return;
     await output.add(await literal(html ? `<${heading ? "h1" : "p"}${await htmlParagraphStyle(element, true)}>` : "<w:p>" + (heading ? '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' : "") + "<w:r><w:t>"));
-    await output.add(html && element ? await inlineHtml(element) : await escaped(span));
+    await output.add(html && element ? await inlineHtml(element, heading) : await escaped(span));
     await output.add(await literal(html ? heading ? "</h1>\n" : "</p>\n" : "</w:t></w:r></w:p>"));
   };
   const runStyle = async (run: OfficeElement) => {
@@ -806,7 +806,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     if (plainText && pageBreaks === 1 && joined.size === 1 && await xml.name(element.name) === "p") return {position: joined.position, size: 0};
     return {...joined, ...(preserveStyles ? {styles: await styles.finish(), comments: await points.finish(), bookmarks: await marks.finish()} : {})};
   };
-  const inlineHtml = async (element: OfficeElement): Promise<SofficeSnapshot> => {
+  const inlineHtml = async (element: OfficeElement, heading = false): Promise<SofficeSnapshot> => {
     const runs = new RetainedSpans(storage, signal);
     // HTML destinations belong to the paragraph, not the DOCX character range.
     for await (const bookmark of xml.elements(element.open + 1, element.end, ["bookmarkStart"], true)) {
@@ -866,7 +866,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         family += character === "\\" || character === '"' ? "\\" + character
           : code < 32 || code === 127 ? `\\${code.toString(16)} ` : character;
       }
-      const style = [smallCaps ? "font-variant:small-caps" : "", shading ? `background-color:#${Number(shading - 1n).toString(16).padStart(6, "0").toUpperCase()}` : "", color ? `color:#${color}` : "", size ? `font-size:${size}pt` : "", family ? `font-family:${escapeHtmlText('"' + family + '"')}` : ""].filter(Boolean).join(";");
+      const style = [heading && !bold ? "font-weight:normal" : "", smallCaps ? "font-variant:small-caps" : "", shading ? `background-color:#${Number(shading - 1n).toString(16).padStart(6, "0").toUpperCase()}` : "", color ? `color:#${color}` : "", size ? `font-size:${size}pt` : "", family ? `font-family:${escapeHtmlText('"' + family + '"')}` : ""].filter(Boolean).join(";");
       await runs.add(await literal((style ? `<span style="${style}">` : "") + (verticalAlign === "superscript" ? "<sup>" : verticalAlign === "subscript" ? "<sub>" : "") + (bold ? "<b>" : "") + (italic ? "<i>" : "") + (underline === 1 ? "<u>" : "") + (strike === true ? "<s>" : "")));
       // Split text at drawings and wrapping breaks to retain their authored order.
       let open = run.open;

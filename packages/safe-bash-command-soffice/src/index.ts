@@ -1417,7 +1417,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const rotation = "rotation" in run && run.rotation ? docxRotationMetrics(docxRotationAdvance(run.text, run), run) : undefined;
         // Keep Writer's device paint origin separate from layout and decoration bounds.
         const paintX = x + (typeof line !== "string" && line.direction === "ltr" && !rotation ? bodyTextOriginOffset : 0);
-        const rotationContent = rotation ? page.getContentAst().length : 0;
+        const rotationContent = rotation ? [...page.getContentAst()] : undefined;
+        if (rotation) page.setContentAst([]);
         const baseline = baselines[index]! + ("baselineRise" in run ? run.baselineRise ?? 0 : 0);
         const paint = "color" in run ? run.color : undefined;
         const color = paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : rgb(0, 0, 0);
@@ -1495,7 +1496,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
         }
         if (rotation) {
-          const content = page.getContentAst(), drawing = content.splice(rotationContent);
+          const content = rotationContent!, drawing = page.getContentAst();
           content.push({kind: "graphics-group", ops: [
             {kind: "state-op", operator: "cm", operands: [0, 1, -1, 0, x + rotation.fontAscent + baseline, baseline - rotation.descent - x].map(value => cosNumber(value))}, ...drawing
           ]});
@@ -2407,7 +2408,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               previousStyle = active;
               const rotation = active?.rotation ? rotations.get(active.start) : undefined;
-              const rotationContent = rotation ? page.getContentAst().length : 0;
+              const rotationContent = rotation ? [...page.getContentAst()] : undefined;
+              if (rotation) page.setContentAst([]);
               if (rotation) {
                 if (rotationPaint?.start !== active!.start) rotationPaint = {start: active!.start, x, advance: 0};
                 x = rotationPaint.x + rotationPaint.advance;
@@ -2451,7 +2453,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               if (active?.strike) drawStrike(active, x, x + advance, advance + spaceLayoutLoss, spaceSize, rise, spaceColor);
               if (rotation && rotationPaint) {
-                const content = page.getContentAst(), drawing = content.splice(rotationContent);
+                const content = rotationContent!, drawing = page.getContentAst();
                 content.push({kind: "graphics-group", ops: [
                   {kind: "state-op", operator: "cm", operands: [0, 1, -1, 0, rotationPaint.x + rotation.fontAscent + y, y - rotation.descent - rotationPaint.x].map(value => cosNumber(value))}, ...drawing
                 ]});
@@ -2540,7 +2542,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 }
               }
               const rotation = active?.rotation ? rotations.get(active.start) : undefined;
-              const rotationContent = rotation ? page.getContentAst().length : 0;
+              const rotationContent = rotation ? [...page.getContentAst()] : undefined;
+              if (rotation) page.setContentAst([]);
               if (rotation) {
                 if (rotationPaint?.start !== active!.start) rotationPaint = {start: active!.start, x, advance: 0};
                 x = rotationPaint.x + rotationPaint.advance;
@@ -2693,7 +2696,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               if (rotation && rotationPaint) {
                 rotationPaint.advance = x - rotationPaint.x;
-                const content = page.getContentAst(), drawing = content.splice(rotationContent);
+                const content = rotationContent!, drawing = page.getContentAst();
                 content.push({kind: "graphics-group", ops: [
                   {kind: "state-op", operator: "cm", operands: [0, 1, -1, 0, rotationPaint.x + rotation.fontAscent + y, y - rotation.descent - rotationPaint.x].map(value => cosNumber(value))}, ...drawing
                 ]});

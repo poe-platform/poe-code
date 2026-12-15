@@ -20,6 +20,6 @@ test("expression compilation preserves lazy boolean actions independently of tra
   assert.deepEqual(calls, []);
   assert.deepEqual(expression.roots, ["."]);
   assert.equal(await expression.evaluate({ path: "/", display: ".", root: ".", relative: "", depth: 0,
-    stat: await fs.getattr(fs.root), name: ".", symlink: false, prune: false }), true);
+    stat: await fs.getattr(fs.root), type: "directory", name: ".", symlink: false, prune: false }), true);
   assert.deepEqual(calls, [["."]]);
 });

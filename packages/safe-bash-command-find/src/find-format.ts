@@ -9,7 +9,8 @@ export interface FindFormatEntry {
   readonly root: string;
   readonly relative: string;
   readonly depth: number;
-  readonly stat: FuseStat;
+  readonly stat?: FuseStat;
+  readonly type?: FuseStat["type"];
 }
 
 type Part = { readonly start: number; readonly end: number } | { readonly directive: string } | { readonly byte: number };
@@ -65,9 +66,9 @@ async function field(entry: FindFormatEntry, code: string, budget: FindFormatBud
   if (code === "p") return entry.display;
   if (code === "P") return entry.relative;
   if (code === "H") return entry.root;
-  if (code === "s") return String(entry.stat.size);
+  if (code === "s") return String(entry.stat!.size);
   if (code === "d") return String(entry.depth);
-  if (code === "y") return ({ file: "f", directory: "d", symlink: "l", character: "c", fifo: "p", socket: "s" })[entry.stat.type];
+  if (code === "y") return ({ file: "f", directory: "d", symlink: "l", character: "c", fifo: "p", socket: "s" })[entry.type ?? entry.stat!.type];
   let end = entry.display.length;
   while (end > 1 && entry.display[end - 1] === "/") { { const s = budget.step(); if (s) await s; } end--; }
   let slash = end - 1;
@@ -82,9 +83,10 @@ async function field(entry: FindFormatEntry, code: string, budget: FindFormatBud
 }
 
 /** Linear scan in admitted format bytes; no native formatting or regexp engine. */
-export async function compileFindFormat(value: ShellValue, budget: FindFormatBudget): Promise<(entry: FindFormatEntry) => Promise<void>> {
+export async function compileFindFormat(value: ShellValue, budget: FindFormatBudget): Promise<((entry: FindFormatEntry) => Promise<void>) & { readonly needsStat: boolean }> {
   const source = shellValueBytes(value);
   const parts: Part[] = [];
+  let needsStat = false;
   let literal = 0;
   let index = 0;
   const flush = () => { if (index > literal) parts.push({ start: literal, end: index }); };
@@ -96,7 +98,11 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
     const next = source[++index];
     if (byte === 37) {
       if (next === 37) parts.push({ byte: 37 });
-      else if (next !== undefined && "pfhsdPHy".includes(String.fromCharCode(next))) parts.push({ directive: String.fromCharCode(next) });
+      else if (next !== undefined && "pfhsdPHy".includes(String.fromCharCode(next))) {
+        const directive = String.fromCharCode(next);
+        parts.push({ directive });
+        if (directive === "s") needsStat = true;
+      }
       else throw new UsageError("unsupported printf format directive or modifier");
       index++;
     } else {
@@ -115,7 +121,7 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
     literal = index;
   }
   if (literal < source.length && index > literal) parts.push({ start: literal, end: index });
-  return async entry => {
+  return Object.assign(async (entry: FindFormatEntry) => {
     for (const part of parts) {
       { const s = budget.step(); if (s) await s; }
       if ("directive" in part) await budget.text(await field(entry, part.directive, budget));
@@ -123,5 +129,5 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
       else await budget.write(source.subarray(part.start, part.end));
     }
     await budget.flush();
-  };
+  }, { needsStat });
 }

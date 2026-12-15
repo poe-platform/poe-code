@@ -30,6 +30,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Name/type-only searches use directory listings for regular-file leaves without fetching their metadata. Size, timestamp, permission, and mutation operations retain real metadata checks.
+
 Predicates include name/type selection, access checks, and supported timestamp comparisons. Date expressions use the virtual `TZ`, defaulting to UTC. `-exec` and `-execdir` invoke registered virtual commands through the context; they never start host processes.
 
 The explicit regex type is `posix-extended`; unsupported names fail. `limits.maxDirectoryEntries` bounds directory admission and is unbounded when omitted.

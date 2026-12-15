@@ -9,7 +9,7 @@ import { compilePattern } from "safe-bash-io-engine/shell/pattern";
 import { compileFindFormat, FindFormatBudget, type FindFormatEntry } from "./find-format.js";
 import type { FuseStat } from "safe-bash-contracts";
 import { createFindInvocation } from "./invocation.js";
-export interface Entry extends FindFormatEntry { path: string; display: string; relative: string; depth: number; root: string; name: string; symlink: boolean; prune: boolean }
+export interface Entry extends FindFormatEntry { path: string; display: string; relative: string; depth: number; root: string; name: string; type: FuseStat["type"]; symlink: boolean; prune: boolean }
 type Expression = (entry: Entry) => boolean | Promise<boolean>;
 const timeFields: Readonly<Record<string, "atimeNs" | "ctimeNs" | "mtimeNs" | "birthtimeNs">> = {
   a: "atimeNs", c: "ctimeNs", m: "mtimeNs", B: "birthtimeNs",
@@ -43,6 +43,8 @@ export async function compileFindExpression(context: CommandContext, execute: Co
     let explicitDepth = false;
     let offset = 0;
     let explicitAction = false;
+    // Traversal supplies real metadata whenever any predicate or action needs it.
+    let needsStat = false;
     const status = { quitRequested: false, exitCode: 0 };
     let deletes = false;
     let prunes = false;
@@ -94,18 +96,19 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       }
       if (token === "-newer" || token === "-anewer" || token === "-cnewer" || token.length === 8 && token.startsWith("-newer")
         && timeFields[token[6]!] && (timeFields[token[7]!] || token[7] === "t")) {
+        needsStat = true;
         const operand = args[offset++];
         if (operand === undefined) throw new UsageError(`${token} requires an argument`);
         const field = timeFields[token === "-anewer" ? "a" : token === "-cnewer" ? "c" : token[6] ?? "m"]!;
         if (token[7] === "t") {
           const timestamp = touchTimes(operand, undefined, context.env.TZ ?? "UTC", { atimeMs: startedAt, mtimeMs: startedAt }).mtimeMs;
-          return entry => entry.stat[field] !== undefined && entry.stat[field]! > BigInt(Math.trunc(timestamp)) * 1_000_000n + BigInt(Math.round((timestamp % 1) * 1_000_000));
+          return entry => entry.stat![field] !== undefined && entry.stat![field]! > BigInt(Math.trunc(timestamp)) * 1_000_000n + BigInt(Math.round((timestamp % 1) * 1_000_000));
         }
         const referenceField = timeFields[token[7] ?? "m"]!;
         const reference = references.get(operand) ?? { needsBirthTime: false };
         if (referenceField === "birthtimeNs") reference.needsBirthTime = true;
         references.set(operand, reference);
-        return entry => entry.stat[field] !== undefined && entry.stat[field]! > reference.stat![referenceField]!;
+        return entry => entry.stat![field] !== undefined && entry.stat![field]! > reference.stat![referenceField]!;
       }
       if (["-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex", "-type", "-perm", "-links", "-size", "-mtime", "-atime", "-ctime", "-mmin", "-amin", "-cmin"].includes(token)) {
         const operand = args[offset++];
@@ -117,6 +120,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           return entry => regex.test(entry.display);
         }
         if (["-mtime", "-atime", "-ctime", "-mmin", "-amin", "-cmin"].includes(token)) {
+          needsStat = true;
           const match = /^([+-]?)([0-9]+)$/u.exec(operand);
           if (!match) throw new UsageError(`invalid time '${operand}'`);
           const amount = integer(match[2]!);
@@ -129,7 +133,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
             throw new UsageError(`invalid time '${operand}': comparison is out of range`);
           }
           return entry => {
-            const stamp = entry.stat[field] ?? entry.stat.mtimeNs;
+            const stamp = entry.stat![field] ?? entry.stat!.mtimeNs;
             if (stamp === undefined) throw new FsError("ENOTSUP", { path: entry.path, message: "timestamp unavailable" });
             const delta = stamp - BigInt(reference) * 1_000_000n;
             return match[1] === "+" ? delta < 0 : match[1] === "-" ? delta > 0 : delta > 0 && delta <= BigInt(unit) * 1_000_000n;
@@ -142,34 +146,38 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           if (requested.some(type => !types[type] && !specialModes[type])) throw new UsageError(`unsupported file type '${operand}'`);
           if (requested.length === 1 && types[requested[0]!]) {
             const expectedType = types[requested[0]!]!;
-            return entry => entry.stat.type === expectedType;
+            return entry => entry.type === expectedType;
           }
-          return entry => requested.some(type => type === "p" ? entry.stat.type === "fifo" : type === "s" ? entry.stat.type === "socket" : specialModes[type]
-            ? entry.stat.mode !== undefined && (entry.stat.mode & 0o170000) === specialModes[type] : entry.stat.type === types[type]);
+          if (requested.includes("b")) needsStat = true;
+          return entry => requested.some(type => type === "p" ? entry.type === "fifo" : type === "s" ? entry.type === "socket" : specialModes[type]
+            ? entry.stat!.mode !== undefined && (entry.stat!.mode & 0o170000) === specialModes[type] : entry.type === types[type]);
         }
         if (token === "-perm") {
+          needsStat = true;
           const comparison = operand[0] === "-" || operand[0] === "/" || (operand[0] === "+" && /^[0-7]/u.test(operand.slice(1))) ? operand[0] : "";
           const spec = comparison ? operand.slice(1) : operand;
           const evalMode = modeChange(spec, 0);
           return async entry => {
-            const bits = evalMode({ mode: 0, type: entry.stat.type });
-            if (entry.stat.mode === undefined) throw new FsError("ENOTSUP", { path: entry.path, message: "file mode unavailable" });
-            const permissions = entry.stat.mode & 0o7777;
+            const bits = evalMode({ mode: 0, type: entry.type });
+            if (entry.stat!.mode === undefined) throw new FsError("ENOTSUP", { path: entry.path, message: "file mode unavailable" });
+            const permissions = entry.stat!.mode & 0o7777;
             return comparison === "-" ? (permissions & bits) === bits
               : (comparison === "/" || comparison === "+") ? bits === 0 || (permissions & bits) !== 0 : permissions === bits;
           };
         }
         if (token === "-links") {
+          needsStat = true;
           const comparison = operand[0] === "+" || operand[0] === "-" ? operand[0] : "";
           const digits = comparison ? operand.slice(1) : operand;
           if (!digits || [...digits].some(digit => digit < "0" || digit > "9")) throw new UsageError(`invalid link count '${operand}'`);
           const count = BigInt(digits);
           return async entry => {
-            if (entry.stat.nlink === undefined) throw new FsError("ENOTSUP", { path: entry.path, message: "link count unavailable" });
-            return comparison === "+" ? entry.stat.nlink > count : comparison === "-" ? entry.stat.nlink < count : entry.stat.nlink === count;
+            if (entry.stat!.nlink === undefined) throw new FsError("ENOTSUP", { path: entry.path, message: "link count unavailable" });
+            return comparison === "+" ? entry.stat!.nlink > count : comparison === "-" ? entry.stat!.nlink < count : entry.stat!.nlink === count;
           };
         }
         if (token === "-size") {
+          needsStat = true;
           const comparison = operand[0] === "+" || operand[0] === "-" ? operand[0] : "";
           const units: Record<string, number> = { c: 1, w: 2, b: 512, k: 1024, M: 1048576, G: 1073741824 };
           const suffix = operand.at(-1)!;
@@ -177,7 +185,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           const digits = operand.slice(comparison ? 1 : 0, units[suffix] === undefined ? undefined : -1);
           if (!digits || [...digits].some(digit => digit < "0" || digit > "9")) throw new UsageError(`invalid size '${operand}'`);
           const size = BigInt(digits);
-          return async entry => comparison === "+" ? ((entry.stat.size + BigInt(unit) - 1n) / BigInt(unit)) > size : comparison === "-" ? ((entry.stat.size + BigInt(unit) - 1n) / BigInt(unit)) < size : ((entry.stat.size + BigInt(unit) - 1n) / BigInt(unit)) === size;
+          return async entry => comparison === "+" ? ((entry.stat!.size + BigInt(unit) - 1n) / BigInt(unit)) > size : comparison === "-" ? ((entry.stat!.size + BigInt(unit) - 1n) / BigInt(unit)) < size : ((entry.stat!.size + BigInt(unit) - 1n) / BigInt(unit)) === size;
         }
         const ignoreCase = token === "-iname" || token === "-ipath" || token === "-iwholename";
         const work = {
@@ -192,6 +200,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         return entry => compiledMatcher!(useName ? entry.name : entry.display);
       }
       if (token === "-readable" || token === "-writable" || token === "-executable") {
+        needsStat = true;
         const mode = token === "-readable" ? 4 : token === "-writable" ? 2 : 1;
         return async entry => {
           try {
@@ -206,18 +215,19 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         };
       }
       if (token === "-true" || token === "-false") return () => token === "-true";
-      if (token === "-empty") { return async entry => entry.stat.type === "directory" ? !(await readDirectory(context, entry.path)).length : entry.stat.type === "file" && entry.stat.size === 0n; }
+      if (token === "-empty") { needsStat = true; return async entry => entry.type === "directory" ? !(await readDirectory(context, entry.path)).length : entry.type === "file" && entry.stat!.size === 0n; }
       if (token === "-prune") { prunes = true; return entry => { entry.prune = true; return true; }; }
       if (token === "-quit") { explicitAction = true; return () => { status.quitRequested = true; return true; }; }
       if (token === "-delete") {
         explicitAction = true;
         depthFirst = true;
         deletes = true;
+        needsStat = true;
         return async entry => {
           context.signal.throwIfAborted();
           if (basename(entry.display) === ".") return true;
           try {
-            const directory = entry.stat.type === "directory" && !entry.symlink;
+            const directory = entry.type === "directory" && !entry.symlink;
             const target = await resolveFuseParent(context.fs, entry.path, { signal: context.signal });
             try {
               if (directory) {
@@ -241,12 +251,17 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         if (args[offset] === undefined) throw new UsageError("-printf requires a format");
         const operand = values[offset++]!;
         let render: ((entry: FindFormatEntry) => Promise<void>) | undefined;
-        formats.push(async () => { render = await compileFindFormat(operand, formatBudget); });
+        formats.push(async () => {
+          const format = await compileFindFormat(operand, formatBudget);
+          needsStat ||= format.needsStat;
+          render = format;
+        });
         explicitAction = true;
         return async entry => { await render!(entry); return true; };
       }
       if (token === "-exec" || token === "-execdir") {
         explicitAction = true;
+        needsStat = true;
         const command: string[] = [];
         const start = offset;
         while (args[offset] !== undefined && args[offset] !== ";" && !(args[offset] === "+" && args[offset - 1] === "{}")) command.push(args[offset++]!);
@@ -323,5 +338,5 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       }
       metadata.stat = stat;
     }
-    return { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, evaluate, flushes, status };
+    return { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, needsStat, evaluate, flushes, status };
 }

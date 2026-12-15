@@ -1,0 +1,182 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, removeFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { FsError, toByteSource, type CommandContext, type FuseFileSystem } from "safe-bash-contracts";
+import { createFindCommand } from "./index.js";
+
+for (const [expression, expected, metadata] of [
+  [["-type", "f", "-printf", "%f\\n"], "names", false],
+  [["-name", "no-match*"], "", false],
+  [["-printf", "%f\\n\\c%s"], "names", false],
+  [["-type", "f", "-printf", "%y %P %d\\n"], "types", false],
+  [["-size", "+0c", "-printf", "%f\\n"], "names", true],
+  [["-printf", "%f %s\\n"], "sizes", true],
+] as const) {
+  test(`find directory metadata: ${expression.join(" ")}`, async context => {
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/input");
+    const names = Array.from({ length: 100 }, (_, index) => `file-${String(index).padStart(3, "0")}.txt`);
+    for (const [index, name] of names.entries()) await writeFuseFile(fs, `/input/${name}`, new Uint8Array(index + 1));
+    assert.equal(fs.statChildren, undefined, "exercise the per-path fallback");
+    const lookup = context.mock.method(fs, "lookup");
+    const forget = context.mock.method(fs, "forget");
+    let stdout = "", stderr = "";
+    const result = await createFindCommand().execute({
+      command: "find", args: ["/input", "-mindepth", "1", "-maxdepth", "1", ...expression],
+      cwd: "/", env: {}, fs, stdin: toByteSource(""), signal: new AbortController().signal,
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    assert.equal(stderr, "");
+    assert.equal(stdout, expected === "" ? "" : names.map((name, index) =>
+      expected === "types" ? `f ${name} 1\n` : expected === "sizes" ? `${name} ${index + 1}\n` : `${name}\n`).join(""));
+    const leafLookups = lookup.mock.calls.filter(call => new TextDecoder().decode(call.arguments[1]).startsWith("file-"));
+    assert.equal(leafLookups.length, metadata ? names.length : 0, "regular-file leaves require lookup only for real metadata");
+    assert.equal(forget.mock.callCount(), lookup.mock.callCount(), "all lookup references are released");
+  });
+}
+
+async function run(fs: FuseFileSystem, args: string[], options: Partial<CommandContext> = {}, maxDirectoryEntries?: number) {
+  let stdout = "", stderr = "";
+  const result = await createFindCommand(maxDirectoryEntries === undefined ? {} : { limits: { maxDirectoryEntries } }).execute({
+    command: "find", args, cwd: "/", env: {}, fs, stdin: toByteSource(""), signal: new AbortController().signal,
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    ...options,
+  });
+  return { ...result, stdout, stderr };
+}
+
+for (const follow of ["-P", "-H", "-L"]) {
+  test(`find retains mixed-directory and symlink metadata with ${follow}`, async context => {
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/input/dir", { recursive: true });
+    await writeFuseFile(fs, "/input/file", new Uint8Array(7));
+    await symlinkFusePath(fs, "file", "/input/link");
+    await symlinkFusePath(fs, "missing", "/input/dangling");
+    await symlinkFusePath(fs, "input", "/root-link");
+    const lookup = context.mock.method(fs, "lookup");
+    const result = await run(fs, [follow, "/input", "-mindepth", "1", "-printf", "%f %y\n"]);
+    assert.deepEqual(result, { exitCode: 0, stdout: `dangling l\ndir d\nfile f\nlink ${follow === "-L" ? "f" : "l"}\n`, stderr: "" });
+    const names = lookup.mock.calls.map(call => new TextDecoder().decode(call.arguments[1]));
+    assert.equal(names.filter(name => name === "file").length, follow === "-L" ? 1 : 0, "only following the link requires the file metadata");
+    assert.ok(names.includes("dir"));
+    assert.ok(names.includes("link"));
+    assert.ok(names.includes("dangling"));
+    assert.deepEqual(await run(fs, [follow, "/root-link", "-maxdepth", "0", "-printf", "%y"]),
+      { exitCode: 0, stdout: follow === "-P" ? "l" : "d", stderr: "" });
+    assert.deepEqual(await run(fs, [follow, "/input", "-name", "link", "-printf", "%s"]),
+      { exitCode: 0, stdout: follow === "-L" ? "7" : "4", stderr: "" });
+  });
+}
+
+for (const [expression, expected] of [
+  [["-name", "dir", "-prune", "-o", "-print"], "/input\n/input/a\n/input/z\n"],
+  [["-depth", "-print"], "/input/a\n/input/dir/child\n/input/dir\n/input/z\n/input\n"],
+  [["-type", "f", "-print", "-quit"], "/input/a\n"],
+] as const) {
+  test(`find directory observations preserve ${expression.join(" ")}`, async context => {
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/input/dir", { recursive: true });
+    for (const name of ["z", "a", "dir/child"]) await writeFuseFile(fs, `/input/${name}`, new Uint8Array());
+    const lookup = context.mock.method(fs, "lookup");
+    assert.deepEqual(await run(fs, ["/input", ...expression]), { exitCode: 0, stdout: expected, stderr: "" });
+    const names = lookup.mock.calls.map(call => new TextDecoder().decode(call.arguments[1]));
+    assert.ok(names.every(name => !["a", "z", "child"].includes(name)));
+    if (expression.at(-1) === "-quit") assert.ok(!names.includes("dir"), "quit stops before visiting the later directory");
+  });
+}
+
+test("find keeps optional metadata batching for size queries only", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/input");
+  await writeFuseFile(fs, "/input/file", new Uint8Array(3));
+  const stat = await statFusePath(fs, "/input/file");
+  const batch = context.mock.fn<NonNullable<FuseFileSystem["statChildren"]>>(async (_parent, names) => {
+    assert.deepEqual(names.map(name => new TextDecoder().decode(name)), ["file"]);
+    return [stat];
+  });
+  fs.statChildren = batch;
+  const lookup = context.mock.method(fs, "lookup");
+  assert.deepEqual(await run(fs, ["/input", "-mindepth", "1", "-printf", "%f"]), { exitCode: 0, stdout: "file", stderr: "" });
+  assert.equal(batch.mock.callCount(), 0);
+  assert.deepEqual(await run(fs, ["/input", "-mindepth", "1", "-printf", "%s"]), { exitCode: 0, stdout: "3", stderr: "" });
+  assert.equal(batch.mock.callCount(), 1);
+  assert.ok(lookup.mock.calls.every(call => new TextDecoder().decode(call.arguments[1]) !== "file"));
+});
+
+test("find observes replacements made by an earlier exec action", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/input");
+  for (const name of ["a", "b"]) await writeFuseFile(fs, `/input/${name}`, new Uint8Array());
+  const result = await run(fs, ["/input", "-mindepth", "1", "-exec", "mutate", "{}", ";", "-printf", "%P %y\n"], {
+    async invoke(_command, args) {
+      if (args[0] === "/input/a") {
+        await removeFusePath(fs, "/input/b");
+        await mkdirFusePath(fs, "/input/b");
+        await writeFuseFile(fs, "/input/b/child", new Uint8Array());
+      }
+      return { exitCode: 0 };
+    },
+  });
+  assert.deepEqual(result, { exitCode: 0, stdout: "a f\nb d\nb/child f\n", stderr: "" });
+});
+
+test("find still enforces directory admission and releases its handle", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/input");
+  for (const name of ["a", "b"]) await writeFuseFile(fs, `/input/${name}`, new Uint8Array());
+  const opendir = context.mock.method(fs, "opendir");
+  const releasedir = context.mock.method(fs, "releasedir");
+  const result = await run(fs, ["/input", "-mindepth", "1", "-type", "f"], {}, 1);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.ok(result.stderr.includes("EFBIG"), result.stderr);
+  assert.equal(opendir.mock.callCount(), 1);
+  assert.equal(releasedir.mock.callCount(), 1);
+});
+
+test("find retains directory lookup errors during name-only selection", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/input/denied", { recursive: true });
+  await writeFuseFile(fs, "/input/file", new Uint8Array());
+  const lookup = fs.lookup.bind(fs);
+  context.mock.method(fs, "lookup", async (...args: Parameters<typeof fs.lookup>) => {
+    if (new TextDecoder().decode(args[1]) === "denied") throw new FsError("EACCES", { path: "/input/denied" });
+    return lookup(...args);
+  });
+  const result = await run(fs, ["/input", "-mindepth", "1", "-printf", "%f\n"]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "file\n");
+  assert.ok(result.stderr.includes("denied"));
+});
+
+test("find checks cancellation between directory-observed leaves", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/input");
+  for (const name of ["a", "b"]) await writeFuseFile(fs, `/input/${name}`, new Uint8Array());
+  const controller = new AbortController();
+  const releasedir = context.mock.method(fs, "releasedir");
+  const writes: string[] = [];
+  await assert.rejects(run(fs, ["/input", "-mindepth", "1", "-print"], {
+    signal: controller.signal,
+    stdout: { async write(bytes) {
+      writes.push(new TextDecoder().decode(bytes));
+      controller.abort();
+    } },
+  }), { name: "AbortError" });
+  assert.deepEqual(writes, ["/input/a\n"]);
+  assert.equal(releasedir.mock.callCount(), 1);
+});
+
+test("find still diagnoses loops when following directory symlinks", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/input");
+  await symlinkFusePath(fs, ".", "/input/loop");
+  const result = await run(fs, ["-L", "/input", "-type", "f"]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.ok(result.stderr.includes("ELOOP"), result.stderr);
+});

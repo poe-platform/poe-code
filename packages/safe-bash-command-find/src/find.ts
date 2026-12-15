@@ -21,7 +21,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
   const readDirectory = createDirectoryReader(maxDirectoryEntries);
   return [define("find", executeFindSlow)];
   async function executeFindSlow(context: Parameters<Parameters<typeof define>[1]>[0]) {
-    const { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, evaluate, flushes, status } =
+    const { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, needsStat, evaluate, flushes, status } =
       await compileFindExpression(context, execute, readDirectory);
     const useSharedPrintBuf = !sharedFindPrintBufInUse;
     if (useSharedPrintBuf) sharedFindPrintBufInUse = true;
@@ -48,38 +48,44 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
       printPos += writeUtf8(printBuf, printPos, escaped);
       printBuf[printPos++] = 10;
     };
-    const visit = async (display: string, depth: number, ancestors: ReadonlySet<string>, root: string, relative: string, knownName?: string, known?: FuseStat): Promise<void> => {
+    const visit = async (display: string, depth: number, ancestors: ReadonlySet<string>, root: string, relative: string, knownName?: string, known?: FuseStat, knownType?: FuseStat["type"]): Promise<void> => {
       if (status.quitRequested) return;
       context.signal.throwIfAborted();
       const path = pathOf(context, display);
       try {
-        let stat = known ?? await statFusePath(context.fs, path, { signal: context.signal, followFinal: false });
-        const symlink = stat.type === "symlink";
+        // Only regular-file leaves can use the admitted directory observation.
+        // Roots, directories, links and metadata-dependent expressions retain real stats.
+        let stat = known ?? (knownType === "file" && !needsStat ? undefined
+          : await statFusePath(context.fs, path, { signal: context.signal, followFinal: false }));
+        const symlink = stat?.type === "symlink";
         if ((follow === "-L" || follow === "-H" && depth === 0) && symlink) {
           try { stat = await statFusePath(context.fs, path, { signal: context.signal }); }
           catch (error) { if (codeOf(error) !== "ENOENT") throw error; }
         }
-        const entry: Entry = { path, display, name: knownName ?? (basename(display) || "/"), stat, symlink, depth, root, relative, prune: false };
+        const type = stat?.type ?? knownType!;
+        const entry: Entry = { path, display, name: knownName ?? (basename(display) || "/"), ...(stat ? { stat } : {}), type, symlink, depth, root, relative, prune: false };
         if (!depthFirst && depth >= minDepth) {
           const res = evaluate(entry);
           const ok = typeof res === "boolean" ? res : await res;
           if (ok && !explicitAction) await appendPrintLine(display);
           if (status.quitRequested) return;
         }
-        if (stat.type === "directory" && depth < maxDepth && (!entry.prune || depthFirst)) {
+        if (type === "directory" && depth < maxDepth && (!entry.prune || depthFirst)) {
           const physical = await realpathFusePath(context.fs, path, { signal: context.signal });
           if (ancestors.has(physical)) throw new FsError("ELOOP", { path });
           let next: Set<string> | undefined;
           let parent = display;
           while (parent.endsWith("/")) parent = parent.slice(0, -1);
           const children = await readDirectory(context, path, true);
-          const stats = await statFuseChildren(context.fs, path, children.map(child => child.name), { signal: context.signal });
+          const stats = needsStat
+            ? await statFuseChildren(context.fs, path, children.map(child => child.name), { signal: context.signal })
+            : [];
           for (const [index, child] of children.entries()) {
             if (status.quitRequested) return;
             next ??= new Set(ancestors).add(physical);
             const childDisplay = `${parent}/${child.name}`;
             const childRel = relative ? `${relative}/${child.name}` : child.name;
-            await visit(childDisplay, depth + 1, next, root, childRel, child.name, stats[index]);
+            await visit(childDisplay, depth + 1, next, root, childRel, child.name, stats[index], child.type);
           }
         }
         if (depthFirst && depth >= minDepth) {

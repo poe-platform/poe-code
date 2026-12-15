@@ -1,5 +1,5 @@
 import { apngSteps, blendApngPixels, readImageMetadata, type RetainedImageMetadata, type SharpInputOptions, decodeImage, decodeImageToStorage, type RgbaImage, type StoredRgbaImage, type ImageByteSource, type ImageByteStorage } from "@poe-code/image-ast/portable";
-import { yieldTurn } from "safe-bash-contracts/yield";
+import { runYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 
 export function* decodeApngSteps(bytes: Uint8Array): Generator<void, RgbaImage[], void> {
   const steps = apngSteps(bytes.length), frames: RgbaImage[] = [], delays: number[] = [];
@@ -41,8 +41,11 @@ export async function createApngMetadataReader(source: ImageByteSource, storage:
   let next = steps.next(), chunks: Uint8Array[] = [];
   let index = 0, pages = 0, width = 0, height = 0, loop = 0;
   const record = new Uint8Array(24), view = new DataView(record.buffer);
+  let effects = 0;
   while (!next.done) {
-    await yieldTurn(signal);
+    // Bound task scheduling by parser work, even when host clocks are frozen.
+    if (effects++ % 256 === 0) await yieldTurn(signal);
+    else runYieldCheckpoint(signal);
     const step = next.value;
     if (step.kind === "read") { next = steps.next(await source.read(step.position, step.length, io)); continue; }
     if (step.kind === "chunk" && step.bytes.length === 25 && String.fromCharCode(...step.bytes.subarray(4, 8)) === "IHDR") {

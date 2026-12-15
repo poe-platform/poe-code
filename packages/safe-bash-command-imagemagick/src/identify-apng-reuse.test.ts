@@ -6,6 +6,7 @@ import { withIdentifyFiles } from "./identify-file.js";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { makeChunk, PNG_SIGNATURE } from "../tests/png-chunk.js";
 import { runIdentifyCli } from "./index.js";
+import { registerInternalYieldCheckpoint } from "safe-bash-contracts/yield";
 
 function animation(count = 100) {
     const header = Buffer.alloc(13);
@@ -26,6 +27,57 @@ function animation(count = 100) {
     chunks.push(makeChunk("IEND", new Uint8Array()));
     return Buffer.concat(chunks);
 }
+
+it.each([10, 100, 1000])("bounds metadata task turns for %i frames with frozen clocks", async count => {
+    const bytes = animation(count), fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+    const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal });
+    onTestFinished(async () => { await storage.close(); fs.destroy(); });
+    const turns = vi.spyOn(globalThis, "setImmediate");
+    const date = vi.spyOn(Date, "now").mockReturnValue(0);
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    onTestFinished(() => { turns.mockRestore(); date.mockRestore(); clock.mockRestore(); });
+    let checkpoints = 0;
+    registerInternalYieldCheckpoint(signal, () => { checkpoints++; });
+    const read = await createApngMetadataReader({ size: bytes.length, async read(position, length) {
+        return bytes.subarray(position, position + length);
+    } }, storage, signal);
+    expect(turns.mock.calls.length).toBeGreaterThanOrEqual(Math.ceil(count / 32));
+    expect(turns.mock.calls.length).toBeLessThanOrEqual(Math.ceil((count * 8 + 5) / 256));
+    expect(checkpoints).toBeGreaterThanOrEqual(count * 8);
+    for (let page = 0; page < count; page++) {
+        const metadata = await read({ page });
+        expect(metadata).toMatchObject({ width: 128, height: 128, pages: count });
+        expect(await metadata.storedDelay!.at(page)).toBe((page + 1) * 10);
+    }
+});
+
+it.each(["pre-abort", "initial-task", "write", "queued-write", "cpu"])("checks metadata cancellation at %s", async mode => {
+    const bytes = animation(1000), fs = createMemoryFuseFileSystem(), controller = new AbortController();
+    const { signal } = controller, reason = new Error("metadata cancelled");
+    const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal });
+    onTestFinished(async () => { await storage.close(); fs.destroy(); });
+    let reads = 0, writes = 0, checkpoints = 0;
+    const write = storage.write.bind(storage);
+    vi.spyOn(storage, "write").mockImplementation(async (...args) => {
+        await write(...args);
+        if (++writes !== 1) return;
+        if (mode === "write") controller.abort(reason);
+        if (mode === "queued-write") setImmediate(() => controller.abort(reason));
+    });
+    registerInternalYieldCheckpoint(signal, () => {
+        if (++checkpoints === 20 && mode === "cpu") throw reason;
+    });
+    if (mode === "pre-abort") controller.abort(reason);
+    if (mode === "initial-task") setImmediate(() => controller.abort(reason));
+    await expect(createApngMetadataReader({ size: bytes.length, async read(position, length) {
+        reads++;
+        return bytes.subarray(position, position + length);
+    } }, storage, signal)).rejects.toBe(reason);
+    if (mode === "pre-abort" || mode === "initial-task") expect(reads).toBe(0);
+    if (mode === "write") expect(writes).toBeLessThanOrEqual(2);
+    if (mode === "queued-write") { expect(writes).toBeGreaterThan(0); expect(writes).toBeLessThanOrEqual(64); }
+    if (mode === "cpu") expect(checkpoints).toBe(20);
+});
 
 it.each(["", "[0]", "[-1]", "[98-99]", "[99,0,99]"])("scans a retained APNG once for metadata %s", async selector => {
     const bytes = animation(), fs = createMemoryFuseFileSystem();

@@ -1,5 +1,19 @@
 import { writeText, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 
+const help = "caller: caller [expr]\n" +
+  "    Return the context of the current subroutine call.\n" +
+  "    \n" +
+  "    Without EXPR, returns \"$line $filename\".  With EXPR, returns\n" +
+  "    \"$line $subroutine $filename\"; this extra information can be used to\n" +
+  "    provide a stack trace.\n" +
+  "    \n" +
+  "    The value of EXPR indicates how many call frames to go back before the\n" +
+  "    current one; the top frame is frame 0.\n" +
+  "    \n" +
+  "    Exit Status:\n" +
+  "    Returns 0 unless the shell is not executing a shell function or EXPR\n" +
+  "    is invalid.\n";
+
 export interface CallerFrame {
   readonly line: number;
   readonly name?: string | undefined;
@@ -37,6 +51,11 @@ export function createCallerCommand(options: CallerCommandsOptions = {}): Comman
       context.signal.throwIfAborted();
       bytes += byteLength(arg);
       if (bytes > limits.maxArgumentBytes) throw new RangeError("caller argument limit exceeded");
+    }
+    if (context.args[0] === "--help") {
+      if (byteLength(help) > limits.maxOutputBytes) throw new RangeError("caller output limit exceeded");
+      await writeText(context.stdout, help);
+      return { exitCode: 2 };
     }
     if (!options.frames?.length) return { exitCode: 1 };
     const terminated = context.args[0] === "--";

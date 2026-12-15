@@ -1,6 +1,7 @@
 import { createFloatmapMetadataReader } from "@poe-code/image-ast/portable";
 import { createMiffMetadataReader } from "@poe-code/image-ast/portable";
 import { indexIdentifyGif } from "./identify-gif.js";
+import { retainIdentifyIcoDirectory } from "./identify-ico.js";
 import {statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { magickInput } from "./stored-stack.js";
 import { readApng, readApngMetadata } from "./apng-input.js";
@@ -62,7 +63,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
     return withImageInputs(input, stdinBytes, signal, async (load) => {
         // Keep the loader callback alive so revision verification and handle cleanup
         // still bracket every inspection of the same input, including derived frames.
-        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; floatmap?: Awaited<ReturnType<typeof createFloatmapMetadataReader>> | null; miff?: Awaited<ReturnType<typeof createMiffMetadataReader>> | null; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; tiff?: Awaited<ReturnType<typeof createTiffMetadataReader>>; netpbm?: Awaited<ReturnType<typeof createNetpbmMetadataReader>>; webp?: RetainedImageMetadata; validated: boolean } | undefined;
+        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; floatmap?: Awaited<ReturnType<typeof createFloatmapMetadataReader>> | null; miff?: Awaited<ReturnType<typeof createMiffMetadataReader>> | null; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; tiff?: Awaited<ReturnType<typeof createTiffMetadataReader>>; netpbm?: Awaited<ReturnType<typeof createNetpbmMetadataReader>>; webp?: RetainedImageMetadata; ico?: ImageByteSource; validated: boolean } | undefined;
         const retire = async () => {
             if (!owned) return;
             const previous = owned;
@@ -101,7 +102,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                 return await source.read(position, length, options);
                             }
                             catch (error) {
-                                throw new ReadFailure(error);
+                                throw error instanceof ReadFailure ? error : new ReadFailure(error);
                             }
                         } };
                     try {
@@ -160,6 +161,8 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     // inventory (including delays and profiles), never encoded or pixel data,
                                     // within the owned input whose revision is checked by the loader.
                                     if (!rawInput && result.format === "webp") retained.webp ??= result;
+                                    if (!rawInput && (result.format === "ico" || result.format === "cur"))
+                                        retained.ico ??= await retainIdentifyIcoDirectory(checked, retained.storage, signal, result.pages!);
                                     if (result.format === "tiff") retained.tiff ??= await createTiffMetadataReader(checked, retained.storage, signal);
                                     storedDelay = delay;
                                     metadata = identifyDisplayMetadata(result, heifCoder, heifCoder ? await checked.read(0, Math.min(16, size), io) : undefined);
@@ -218,7 +221,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                         return { error };
                     }
                 };
-                const source = await retained.source;
+                const source = retained.ico ?? await retained.source;
                 const result = source ? await inspect(source) : undefined;
                 failed = false;
                 return result;

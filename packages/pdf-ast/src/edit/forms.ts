@@ -251,7 +251,7 @@ export function getDocumentFormFields(doc: ParsedCosDocument): PdfFormFieldInfo[
 
     if (ft === "Btn") {
       const checked = vNode?.kind === "name" ? vNode.decoded !== "Off" : vNode?.kind === "boolean" ? vNode.value : false;
-      const onState = options.find(o => o !== "Off") ?? "Yes";
+      const onState = resolveCheckboxOnValue(doc, dict);
       const stateValue =
         vNode?.kind === "name"
           ? vNode.decoded

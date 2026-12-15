@@ -40,7 +40,6 @@ export type { PdfRetainedFormField } from "./extract/retained-form-fields.js";
 export type { PdfRetainedAttachment } from "./extract/retained-attachments.js";
 export * from "./edit/redact.js";
 export * from "./edit/forms.js";
-export { radioExportValueSteps } from "./edit/radio-selection.js";
 export * from "./render/raster.js";
 export * from "./canvas.js";
 export * from "./document.js";

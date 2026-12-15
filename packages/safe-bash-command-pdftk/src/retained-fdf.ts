@@ -1,3 +1,4 @@
+import { radioExportSteps } from "./radio-export.js";
 import { fdfString } from "./fdf-string.js";
 import { PdfError, PdfFileSource, PdfMutableObjectStore, PdfNameIndex, cosArray, cosDict, cosNumber, cosString, decodePdfString, dictGet, type PdfCosNode, type PdfRetainedDocument, type PdfRetainedFormFieldDetails } from "@poe-code/pdf-ast";
 
@@ -94,9 +95,18 @@ export async function* retainedFdf(document: PdfRetainedDocument, storage: Stora
       if (child) { yield* text(" /Kids [ "); current = child; continue; }
       yield* text(" /V ");
       const name = await names.intern(string(frame, 1)), value = name.added ? undefined : await values.get(name.index + 1);
-      if (value?.stream) yield* value.stream.chunks;
+      const dict = await resolve(frame[0]);
+      let exported: string | undefined;
+      if (dict?.kind === "dict") {
+        const steps = radioExportSteps(dict, document.depthLimit);
+        let step = steps.next();
+        while (!step.done) step = steps.next(await resolve(step.value));
+        exported = step.value;
+      }
+      if (exported !== undefined) yield* text(exported, true);
+      else if (value?.stream) yield* value.stream.chunks;
       else {
-        const dict = await resolve(frame[0]), raw = dict?.kind === "dict" ? await resolve(dictGet(dict, "V")) : undefined;
+        const raw = dict?.kind === "dict" ? await resolve(dictGet(dict, "V")) : undefined;
         if (raw?.kind === "name") yield* text(`/${raw.decoded}`);
         else yield* text(raw?.kind === "string" ? decodePdfString(raw) : "", true);
       }

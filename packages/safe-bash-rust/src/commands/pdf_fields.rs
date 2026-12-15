@@ -160,6 +160,9 @@ impl Report {
             return Ok(false);
         }
         let button = field.kind == "Btn";
+        let choices = obj.inherited(&d, b"Opt");
+        let radio_options =
+            button && field.flags as u32 & 32768 != 0 && matches!(choices, Some(Value::Array(_)));
         let mut options = Vec::new();
         let mut seen = BTreeSet::new();
         let mut option = |value: String| {
@@ -169,6 +172,8 @@ impl Report {
         };
         if button {
             option("Off".into());
+        }
+        if button && !radio_options {
             let mut appearances = |o: &mut Objects<'a>, d: &Value<'a>| -> Option<()> {
                 let ap = o.resolve(d.get(b"AP")?)?;
                 if let Value::Dict(entries) = o.resolve(ap.get(b"N")?)? {
@@ -179,19 +184,19 @@ impl Report {
                 Some(())
             };
             appearances(obj, &d);
-            for kid in kids {
-                if let Some(d) = obj.resolve(&kid) {
+            for kid in &kids {
+                if let Some(d) = obj.resolve(kid) {
                     appearances(obj, &d);
                 }
             }
         }
-        if button && options.len() == 1 {
+        if button && !radio_options && options.len() == 1 {
             options.push(("Yes".into(), None));
             seen.insert("Yes".to_owned());
         }
-        if let Some(Value::Array(items)) = obj.inherited(&d, b"Opt") {
+        if let Some(Value::Array(items)) = &choices {
             for item in items {
-                let v = match obj.resolve(&item) {
+                let v = match obj.resolve(item) {
                     Some(Value::Array(items)) if field.kind == "Ch" && items.len() == 2 => {
                         let exported = obj.resolve(&items[0]).as_ref().and_then(text);
                         let display = obj.resolve(&items[1]).as_ref().and_then(text);
@@ -211,6 +216,7 @@ impl Report {
             }
         }
         let v = obj.inherited(&d, b"V");
+        let mut export_value = None;
         let values = if button {
             let state = match v.as_ref().and_then(Value::word) {
                 Some(b"true") => options
@@ -220,7 +226,44 @@ impl Report {
                 Some(w) if w.starts_with(b"/") => pdf_string::name(&w[1..]),
                 _ => "Off".into(),
             };
-            vec![state]
+            if radio_options
+                && state != "Off"
+                && let Some(Value::Array(choices)) = &choices
+            {
+                let mut selected = None;
+                for (index, kid) in kids.iter().enumerate() {
+                    let Some(widget) = obj.resolve(kid) else {
+                        continue;
+                    };
+                    let normal = widget
+                        .get(b"AP")
+                        .and_then(|v| obj.resolve(v))
+                        .and_then(|ap| ap.get(b"N").and_then(|v| obj.resolve(v)));
+                    if !matches!(normal, Some(Value::Dict(ref entries)) if entries.iter().any(|(key, _)| pdf_string::name(key) == state))
+                    {
+                        continue;
+                    }
+                    selected.get_or_insert(index);
+                    if widget
+                        .get(b"AS")
+                        .and_then(|v| obj.resolve(v))
+                        .as_ref()
+                        .and_then(text)
+                        .as_deref()
+                        == Some(&state)
+                    {
+                        selected = Some(index);
+                        break;
+                    }
+                }
+                export_value = selected
+                    .and_then(|index| choices.get(index))
+                    .and_then(|v| obj.resolve(v))
+                    .filter(|v| matches!(v, Value::String { .. }))
+                    .as_ref()
+                    .and_then(text);
+            }
+            vec![export_value.clone().unwrap_or(state)]
         } else if v.is_none() && (branch || self.fdf_values.is_none()) {
             Vec::new()
         } else if let Some(Value::Array(values)) = v {
@@ -242,7 +285,7 @@ impl Report {
             vec![v.as_ref().and_then(text).unwrap_or_default()]
         };
         if let Some(fdf) = &mut self.fdf_values {
-            let value = if button {
+            let value = if button && export_value.is_none() {
                 format!("/{}", values[0])
             } else if values.len() == 1 {
                 fdf_string(&values[0])

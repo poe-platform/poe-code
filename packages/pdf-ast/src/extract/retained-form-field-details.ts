@@ -45,21 +45,24 @@ export async function* walkRetainedFormFieldDetails(document: PdfRetainedDocumen
     }
     const choices = await inheritedRetainedFieldEntry(document, storage, dict, "Opt", options);
     const radioOptions = ft === "Btn" && (entry.flags & 32768) !== 0 && choices?.kind === "array";
+    async function* buttonStates(): AsyncGenerator<string, void, void> {
+      async function* appearances(field: PdfCosDict) {
+        const appearance = await resolve(dictGet(field, "AP"));
+        const normal = appearance?.kind === "dict" ? await resolve(dictGet(appearance, "N")) : undefined;
+        if (normal?.kind === "dict") for (const pair of normal.entries) { await checkpoint(); yield pair.key.decoded; }
+      }
+      yield* appearances(dict);
+      const kids = await resolve(dictGet(dict, "Kids"));
+      if (kids?.kind === "array") for (const kid of kids.items) { const field = await resolve(kid); if (field?.kind === "dict") yield* appearances(field); }
+    }
     async function* stateOptions(): AsyncGenerator<string, void, void> {
       const seen = new PdfNameIndex(storage, options.maxStagingBytes, options.signal);
       let count = 0, failed = false;
       async function* unique(value: string | undefined) { assertActive(); if (value && (await seen.intern(value)).added) { count++; yield value; } }
-      async function* appearances(field: PdfCosDict) {
-        const appearance = await resolve(dictGet(field, "AP"));
-        const normal = appearance?.kind === "dict" ? await resolve(dictGet(appearance, "N")) : undefined;
-        if (normal?.kind === "dict") for (const pair of normal.entries) { await checkpoint(); yield* unique(pair.key.decoded); }
-      }
       try {
         if (ft === "Btn") yield* unique("Off");
         if (ft === "Btn" && !radioOptions) {
-          yield* appearances(dict);
-          const kids = await resolve(dictGet(dict, "Kids"));
-          if (kids?.kind === "array") for (const kid of kids.items) { const field = await resolve(kid); if (field?.kind === "dict") yield* appearances(field); }
+          for await (const state of buttonStates()) yield* unique(state);
           if (count === 1) yield* unique("Yes");
         }
         if (choices?.kind === "array") for (const item of choices.items) {
@@ -77,7 +80,7 @@ export async function* walkRetainedFormFieldDetails(document: PdfRetainedDocumen
     let stateValue: string | undefined;
     if (ft === "Btn") {
       stateValue = value?.kind === "name" ? value.decoded : checked ? "Yes" : "Off";
-      if (checked && value?.kind !== "name") for await (const option of stateOptions()) if (option !== "Off") { stateValue = option; break; }
+      if (checked && value?.kind !== "name") for await (const option of buttonStates()) if (option && option !== "Off") { stateValue = option; break; }
     }
     let exportValue: string | undefined;
     if (radioOptions && stateValue !== undefined) {

@@ -1,3 +1,4 @@
+import { radioExportSteps } from "./radio-export.js";
 import { decodePdfString, dictGet, PdfError, PdfMemoryArena, type PdfCosDict, type PdfCosNode, type PdfMemoryBudget } from "@poe-code/pdf-ast";
 import { encodePdftkCharacter } from "./info-text.js";
 
@@ -66,6 +67,8 @@ export function* fieldReportSteps(root: PdfCosNode, utf8: boolean, maxDepth: num
       // PDFtk propagates names only from nodes without Kids, even when an
       // empty Kids array or widget children caused the child itself to print.
       if (namedLeaf || !name) return namedLeaf;
+      const choices = yield* inherited(dict, "Opt");
+      const radioOptions = ft === "Btn" && (flags & 32768) !== 0 && choices?.kind === "array";
       const seen = new Set<string>();
       function* options(): ReportSteps {
         function* option(value: string | undefined): ReportSteps {
@@ -78,12 +81,12 @@ export function* fieldReportSteps(root: PdfCosNode, utf8: boolean, maxDepth: num
           const normal = ap?.kind === "dict" ? yield dictGet(ap, "N") : undefined;
           if (normal?.kind === "dict") for (const entry of normal.entries) yield* option(entry.key.decoded);
         }
-        if (ft === "Btn") {
-          yield* option("Off"); yield* appearances(dict);
+        if (ft === "Btn") yield* option("Off");
+        if (ft === "Btn" && !radioOptions) {
+          yield* appearances(dict);
           if (kids?.kind === "array") for (const kid of kids.items) { const child = yield kid; if (child?.kind === "dict") yield* appearances(child); }
           if (seen.size === 1) yield* option("Yes");
         }
-        const choices = yield* inherited(dict, "Opt");
         if (choices?.kind === "array") for (const item of choices.items) {
           let value = yield item;
           if (ft === "Ch" && value?.kind === "array" && value.items.length === 2) {
@@ -113,7 +116,11 @@ export function* fieldReportSteps(root: PdfCosNode, utf8: boolean, maxDepth: num
       const alt = text(yield* inherited(dict, "TU")); if (alt) yield* line("FieldNameAlt: ", alt);
       yield* line("FieldFlags: ", flags);
       const value = yield* inherited(dict, "V");
-      if (ft === "Btn") yield* line("FieldValue: ", value?.kind === "name" ? value.decoded : value?.kind === "boolean" && value.value ? yield* onState() : "Off");
+      if (ft === "Btn") {
+        const state = value?.kind === "name" ? value.decoded : value?.kind === "boolean" && value.value ? yield* onState() : "Off";
+        const exported = radioOptions ? yield* radioExportSteps(dict, maxDepth) : undefined;
+        yield* line("FieldValue: ", exported ?? state);
+      }
       else if (value?.kind === "array") {
         let any = false;
         for (const item of value.items) { const selected = text(yield item); if (selected !== undefined) { any = true; yield* line("FieldValue: ", selected); } }

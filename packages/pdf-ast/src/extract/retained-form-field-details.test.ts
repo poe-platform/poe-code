@@ -9,15 +9,15 @@ import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { cosArray, cosBool, cosDict, cosName, cosNumber, cosString, dictSet } from "../ast.js";
 
-for (const mode of ["text", "choice", "checkbox", "name-state", "inherited", "widgets", "radio", "radio-off", "duplicate", "empty", "unknown"]) it(`streams ${mode} field details with buffered semantics`, async () => {
+for (const mode of ["text", "choice", "checkbox", "name-state", "inherited", "widgets", "radio", "radio-off", "radio-boolean", "duplicate", "empty", "unknown"]) it(`streams ${mode} field details with buffered semantics`, async () => {
   const original = PdfDocument.create(); original.addPage();
   const field = cosDict({ T: cosString("fieldé"), FT: cosName(mode === "choice" ? "Ch" : mode === "checkbox" || mode === "name-state" || mode === "widgets" ? "Btn" : mode === "unknown" ? "Other" : "Tx"),
     V: mode === "choice" ? cosArray([cosString("first"), cosName("second"), cosNumber(4)]) : mode === "checkbox" || mode === "widgets" ? cosBool(true) : mode === "name-state" ? cosName("On") : cosString("value😀"), Ff: cosNumber(17), Q: cosNumber(2), MaxLen: cosNumber(20), TU: cosString("alt"), DV: cosName("default"),
     Opt: cosArray([cosString("one"), cosString("one"), cosArray([cosString("export"), cosString("display")]), cosString("")]) });
   if (mode === "widgets") dictSet(field, "Kids", cosArray([cosDict({ AP: cosDict({ N: cosDict({ Off: cosDict({}), Custom: cosDict({}) }) }) })]));
-  if (mode === "radio" || mode === "radio-off") {
+  if (mode === "radio" || mode === "radio-off" || mode === "radio-boolean") {
     dictSet(field, "FT", cosName("Btn")); dictSet(field, "Ff", cosNumber(32768));
-    dictSet(field, "V", cosName(mode === "radio" ? "1" : "Off"));
+    dictSet(field, "V", mode === "radio-boolean" ? cosBool(true) : cosName(mode === "radio" ? "1" : "Off"));
     dictSet(field, "Opt", cosArray([cosString("Red"), cosString("Green")]));
     dictSet(field, "Kids", cosArray(["0", "1"].map(state => cosDict({ AS: cosName(mode === "radio" && state === "1" ? state : "Off"), AP: cosDict({ N: cosDict({ Off: cosDict({}), [state]: cosDict({}) }) }) }))));
   }
@@ -26,9 +26,9 @@ for (const mode of ["text", "choice", "checkbox", "name-state", "inherited", "wi
   if (mode === "inherited") { const parent = original.cos.allocateObject(cosDict({ T: cosString("parent"), FT: cosName("Ch"), Ff: cosNumber(12), Q: cosNumber(1), MaxLen: cosNumber(90), V: cosString("parent value"), TU: cosString("parent alt"), DV: cosString("parent default"), Opt: cosArray([cosString("parent opt")]), Kids: cosArray([ref]) })); const child = original.cos.resolveDict(ref)!; child.entries.splice(0, child.entries.length, { key: cosName("T"), value: cosString("child") }, { key: cosName("Parent"), value: parent }); root = parent; }
   dictSet(original.cos.resolveDict(original.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray(mode === "empty" ? [] : mode === "duplicate" ? [root, root] : [root]) }));
   const bytes = original.save(), expected = PdfDocument.load(bytes).getFormFields();
-  if (mode === "radio" || mode === "radio-off") {
-    expect(expected[0]!.stateValue).toBe(mode === "radio" ? "1" : "Off");
-    expect(expected[0]!.exportValue).toBe(mode === "radio" ? "Green" : undefined);
+  if (mode === "radio" || mode === "radio-off" || mode === "radio-boolean") {
+    expect(expected[0]!.stateValue).toBe(mode === "radio-boolean" ? "0" : mode === "radio" ? "1" : "Off");
+    expect(expected[0]!.exportValue).toBe(mode === "radio-boolean" ? "Red" : mode === "radio" ? "Green" : undefined);
     expect(expected[0]!.options).toEqual(["Off", "Red", "Green"]);
   }
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const live = trackAnonymousFiles(fs); await writeFuseFile(fs, "/in", bytes);

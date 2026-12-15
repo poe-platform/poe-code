@@ -1,3 +1,4 @@
+import { radioExportSteps } from "./radio-export.js";
 import { fdfString } from "./fdf-string.js";
 import { fieldReportSteps } from "./field-report.js";
 import { assembleStructure, type StructurePage } from "./assembly-structure.js";
@@ -574,6 +575,10 @@ function formatGenerateFdf(doc: PdfDocument): string {
   const fields = getDocumentFormFields(doc.cos);
   const byFullName = new Map(fields.map(f => [f.name, f]));
   const formatFieldVal = (fullName: string, dict: PdfCosDict): string => {
+    const steps = radioExportSteps(dict, 128);
+    let step = steps.next();
+    while (!step.done) step = steps.next(doc.cos.resolve(step.value));
+    if (step.value !== undefined) return Array.from(fdfString(step.value)).join("");
     const f = byFullName.get(fullName);
     if (f) {
       if (typeof f.value === "boolean") {

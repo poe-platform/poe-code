@@ -38,6 +38,7 @@ import {
   getDocumentFormFields,
   parseFormDataBytes,
   resolveDestinationPageIndex,
+  serializeCosNodeBytes,
   setDocumentFormField,
   type PdfCosDict,
   type PdfCosNode,
@@ -583,7 +584,7 @@ function formatGenerateFdf(doc: PdfDocument): string {
     if (f) {
       if (typeof f.value === "boolean") {
         const onState = f.stateValue ?? (f.options ?? []).find(o => o !== "Off") ?? "Yes";
-        return `/${f.value ? onState : "Off"}`;
+        return new TextDecoder().decode(serializeCosNodeBytes(cosName(f.value ? onState : "Off")));
       }
       if (f.selectedValues && f.selectedValues.length > 1) {
         return `[ ${f.selectedValues.map(sv => Array.from(fdfString(sv)).join("")).join(" ")} ]`;
@@ -591,7 +592,7 @@ function formatGenerateFdf(doc: PdfDocument): string {
       return Array.from(fdfString(String(f.value ?? ""))).join("");
     }
     const vNode = doc.cos.resolve(dictGet(dict, "V"));
-    if (vNode?.kind === "name") return `/${vNode.decoded}`;
+    if (vNode?.kind === "name") return new TextDecoder().decode(serializeCosNodeBytes(vNode));
     if (vNode?.kind === "string") return Array.from(fdfString(decodePdfString(vNode))).join("");
     return "()";
   };

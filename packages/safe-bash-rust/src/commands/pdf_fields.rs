@@ -1,7 +1,7 @@
 // PDFtk form reports follow the field hierarchy; unnamed widget children
 // contribute appearance states to their parent rather than separate fields.
 use super::super::encode_pdftk_text;
-use super::{ObjectId, Objects, Value, index, pdf_string};
+use super::{ObjectId, Objects, Value, index, pdf_string, pdf_update::encode_name};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
@@ -286,7 +286,7 @@ impl Report {
         };
         if let Some(fdf) = &mut self.fdf_values {
             let value = if button && export_value.is_none() {
-                format!("/{}", values[0])
+                format!("/{}", String::from_utf8(encode_name(&values[0])).unwrap())
             } else if values.len() == 1 {
                 fdf_string(&values[0])
             } else {
@@ -427,7 +427,10 @@ impl Report {
                 .cloned()
                 .unwrap_or_else(|| match d.get(b"V").and_then(|v| obj.resolve(v)) {
                     Some(Value::Word(w)) if w.starts_with(b"/") => {
-                        format!("/{}", pdf_string::name(&w[1..]))
+                        format!(
+                            "/{}",
+                            String::from_utf8(encode_name(&pdf_string::name(&w[1..]))).unwrap()
+                        )
                     }
                     Some(Value::String { bytes, .. }) => fdf_string(&pdf_string::decode(&bytes)),
                     _ => "()".into(),

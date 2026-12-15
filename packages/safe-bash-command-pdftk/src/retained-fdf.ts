@@ -1,6 +1,6 @@
 import { radioExportSteps } from "./radio-export.js";
 import { fdfString } from "./fdf-string.js";
-import { PdfError, PdfFileSource, PdfMutableObjectStore, PdfNameIndex, cosArray, cosDict, cosNumber, cosString, decodePdfString, dictGet, type PdfCosNode, type PdfRetainedDocument, type PdfRetainedFormFieldDetails } from "@poe-code/pdf-ast";
+import { PdfError, PdfFileSource, PdfMutableObjectStore, PdfNameIndex, cosArray, cosDict, cosName, cosNumber, cosString, decodePdfString, dictGet, serializeCosNodeChunks, type PdfCosNode, type PdfRetainedDocument, type PdfRetainedFormFieldDetails } from "@poe-code/pdf-ast";
 
 type Storage = ConstructorParameters<typeof PdfMutableObjectStore>[0];
 
@@ -23,7 +23,10 @@ export async function* retainedFdf(document: PdfRetainedDocument, storage: Stora
     if (chunk) { signal.throwIfAborted(); yield encoder.encode(chunk); }
   }
   async function* fieldValue(field: PdfRetainedFormFieldDetails) {
-    if (field.checked !== undefined) { yield* text(`/${field.checked ? field.stateValue ?? "Yes" : "Off"}`); return; }
+    if (field.checked !== undefined) {
+      for (const chunk of serializeCosNodeChunks(cosName(field.checked ? field.stateValue ?? "Yes" : "Off"), { chunkBytes: 4096, signal })) { await checkpoint(); yield chunk; }
+      return;
+    }
     let count = 0;
     for await (const ignored of field.values()) { void ignored; if (++count > 1) break; }
     if (count > 1) yield* text("[ ");
@@ -107,7 +110,9 @@ export async function* retainedFdf(document: PdfRetainedDocument, storage: Stora
       else if (value?.stream) yield* value.stream.chunks;
       else {
         const raw = dict?.kind === "dict" ? await resolve(dictGet(dict, "V")) : undefined;
-        if (raw?.kind === "name") yield* text(`/${raw.decoded}`);
+        if (raw?.kind === "name") {
+          for (const chunk of serializeCosNodeChunks(raw, { chunkBytes: 4096, signal })) { await checkpoint(); yield chunk; }
+        }
         else yield* text(raw?.kind === "string" ? decodePdfString(raw) : "", true);
       }
       yield* text(" >>");

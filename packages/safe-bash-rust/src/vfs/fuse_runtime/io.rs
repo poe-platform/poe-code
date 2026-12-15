@@ -111,7 +111,7 @@ pub(crate) async fn open_resolved<'a>(
     finish_open(fs, path, fh, controls)
 }
 
-fn finish_open<'a>(
+pub(crate) fn finish_open<'a>(
     fs: &'a dyn FuseFileSystem,
     path: ResolvedFusePath<'a>,
     fh: FuseFileHandle,

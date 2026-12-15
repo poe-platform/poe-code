@@ -1,3 +1,4 @@
+import "./tail-suffix.wasm.test.mjs";
 import "./tiff-ping.wasm.test.mjs";
 import "./png-ping.wasm.test.mjs";
 import "./pdf-parser-tokens.wasm.test.mjs";

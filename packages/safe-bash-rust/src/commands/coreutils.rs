@@ -6,6 +6,7 @@ mod sort_locale;
 mod sort_record;
 mod sort_runs;
 mod tac_regex;
+mod tail;
 use super::{CommandFailure, CommandInput};
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::path::absolute_operand;
@@ -1340,11 +1341,17 @@ fn run_head_or_tail(
     let mut input = None;
     let mut consumed = 0;
     for file in &names {
-        let mut source = if file == "-" {
-            None
+        let (mut source, selected_suffix) = if file == "-" {
+            (None, false)
         } else {
-            match open_record_input(file, cwd, fs, budget, true, 65536) {
-                Ok(input) => Some(input),
+            let opening = if name == "tail" && !positive && count != 0 {
+                tail::open_input(&absolute_operand(cwd, file), fs, budget, count,
+                    (!bytes_mode).then_some(delimiter))
+            } else {
+                open_record_input(file, cwd, fs, budget, true, 65536).map(|input| (input, false))
+            };
+            match opening {
+                Ok((input, selected)) => (Some(input), selected),
                 Err(error) => {
                     stderr.push_str(&format!("{name}: {error}\n"));
                     exit_code = 1;
@@ -1387,6 +1394,10 @@ fn run_head_or_tail(
             usize::MAX
         };
         let mut copy = |chunk: &[u8], eof: bool| {
+            if selected_suffix {
+                write(chunk)?;
+                return Ok((true, chunk.len()));
+            }
             if prefix {
                 let offset = prefix_len(chunk, &mut remaining, bytes_mode, delimiter);
                 write(if skip {

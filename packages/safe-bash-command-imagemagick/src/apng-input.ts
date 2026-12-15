@@ -37,7 +37,7 @@ export function* decodeApngSteps(bytes: Uint8Array): Generator<void, RgbaImage[]
 
 /** Inspect every frame control without staging PNGs or allocating display canvases. */
 export async function readApngMetadata(source: ImageByteSource, signal: AbortSignal, options: SharpInputOptions): Promise<RetainedImageMetadata> {
-  const steps = apngSteps(source.size);
+  const steps = apngSteps(source.size, true);
   let next = steps.next(), chunks: Uint8Array[] = [], selected: (RetainedImageMetadata & { disposal: number }) | undefined;
   while (!next.done) {
     await yieldTurn(signal);
@@ -48,9 +48,9 @@ export async function readApngMetadata(source: ImageByteSource, signal: AbortSig
       const allowedDepths: Record<number, readonly number[]> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
       if (!allowedDepths[color]?.includes(depth) || header[10] !== 0 || header[11] !== 0 || header[12]! > 1) throw new Error("Unsupported PNG encoding");
     }
-    // apngSteps emits only IHDR, bounded PLTE/tRNS, IDAT, and IEND chunks.
-    // Retain the metadata chunks only, with no compressed payload or frame table.
-    if (step.kind === "chunk" && String.fromCharCode(...step.bytes.subarray(4, 8)) !== "IDAT") chunks.push(step.bytes);
+    // Metadata traversal emits only the PNG signature, IHDR, bounded PLTE/tRNS,
+    // and IEND, with no compressed payload or frame table.
+    if (step.kind === "chunk") chunks.push(step.bytes);
     if (step.kind === "frame") {
       const encoded = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
       let offset = 0; for (const chunk of chunks) { encoded.set(chunk, offset); offset += chunk.length; }

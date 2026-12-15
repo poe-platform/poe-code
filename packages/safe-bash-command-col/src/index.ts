@@ -52,6 +52,12 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
       session.failed = true;
       return;
     }
+    const locale = session.context.env.LC_ALL || session.context.env.LC_CTYPE || session.context.env.LANG || "C.UTF-8";
+    const charset = locale.toUpperCase().split("@")[0]!;
+    const utf8 = charset.endsWith("UTF-8") || charset.endsWith("UTF8");
+    if (!utf8 && charset !== "C" && charset !== "POSIX") {
+      throw new UsageError(`unsupported character locale: ${locale}; expected C, POSIX, or UTF-8`);
+    }
     const tabs = tabOption !== "x";
     const noBackspaces = parsed.flags.has("b");
     const fine = parsed.flags.has("f");
@@ -158,12 +164,23 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         lastLine = Math.max(lastLine, position + 1);
       }
     };
-    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    const decoder = utf8 ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }) : undefined;
     await session.files(["-"], async source => {
       for await (const bytes of source) {
-        await consume(decoder.decode(bytes, { stream: true }));
+        if (decoder) await consume(decoder.decode(bytes, { stream: true }));
+        else {
+          // util-linux feeds each undecodable C-locale byte back through the
+          // cursor machinery as four ASCII characters. Bound that expansion.
+          for (let offset = 0; offset < bytes.length; offset += 4096) {
+            let text = "";
+            for (const byte of bytes.subarray(offset, offset + 4096)) {
+              text += byte < 128 ? String.fromCharCode(byte) : `\\x${byte.toString(16)}`;
+            }
+            await consume(text);
+          }
+        }
       }
-      await consume(decoder.decode());
+      if (decoder) await consume(decoder.decode());
     });
     if (maxMotion === 0 && column === 0) return;
     lastLine = Math.max(lastLine, firstLine + 1);

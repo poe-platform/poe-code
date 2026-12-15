@@ -21,6 +21,7 @@ import "./zip-descriptor.wasm.test.mjs";
 import "./cp-ordinary-output.wasm.test.mjs";
 import "./qpdf-json-trailers.wasm.test.mjs";
 import "./qpdf-encryption-preservation.wasm.test.mjs";
+import "./qpdf-print-permissions.wasm.test.mjs";
 import "./memory-limits.wasm.test.mjs";
 import "./special-metadata.test.mjs";
 import "./awk-fieldwidths.wasm.test.mjs";
@@ -11760,7 +11761,7 @@ test("qpdf writes interoperable AES-256 files with separate passwords and permis
       const decipher = createDecipheriv("aes-256-ecb",key,null);
       decipher.setAutoPadding(false);
       const perms = Buffer.concat([decipher.update(dictGet(cos.resolveDict(cos.encryptRef),"Perms").bytes),decipher.final()]);
-      assert.equal(perms.readInt32LE(),-1048);
+      assert.equal(perms.readInt32LE(),-2072);
       assert.deepEqual([...perms.subarray(4,12)],[255,255,255,255,84,97,100,98]);
       if (previous) assert.notDeepEqual(previous,key);
       previous = key;

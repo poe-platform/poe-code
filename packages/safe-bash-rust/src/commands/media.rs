@@ -7528,7 +7528,12 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
             i += 4;
             while i < args.len() && args[i] != "--" {
                 match args[i].as_str() {
-                    "--print=none" => permissions &= !4,
+                    "--print=full" => permissions |= 4 | 2048,
+                    "--print=low" => permissions = (permissions | 4) & !2048,
+                    "--print=none" => permissions &= !(4 | 2048),
+                    option if option == "--print" || option.starts_with("--print=") => {
+                        return err_out("qpdf: --print must be given as --print={full,low,none}\n", 2);
+                    }
                     "--modify=none" => permissions &= !(8 | 32 | 256 | 1024),
                     "--modify=all" => permissions |= 8 | 32 | 256 | 1024,
                     "--extract=n" => permissions &= !16,

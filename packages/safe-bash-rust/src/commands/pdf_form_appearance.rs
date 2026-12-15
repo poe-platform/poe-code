@@ -79,8 +79,13 @@ pub(super) fn appearance(
         previous.push_back(v);
     }
     let (encoding, widths) = resolve_font(&font_name, &font)?;
-    let advance =
-        |ch: char| -> Result<f64, String> { Ok(widths[usize::from(encoding.encode(ch)?)] / 1000.) };
+    // Tabs remain in field data but have no glyph or advance in text appearances.
+    let advance = |ch: char| -> Result<f64, String> {
+        if ch == '\t' {
+            return Ok(0.);
+        }
+        Ok(widths[usize::from(encoding.encode(ch)?)] / 1000.)
+    };
     if text.len() > limit {
         return Err(LIMIT.into());
     }
@@ -165,6 +170,9 @@ pub(super) fn appearance(
     let mut out = format!("/Tx BMC q BT {color}/F1 {size} Tf ");
     let escape = |s: &str, out: &mut String| -> Result<(), String> {
         for ch in s.chars() {
+            if ch == '\t' {
+                continue;
+            }
             let byte = encoding.encode(ch)?;
             let needed = if !(32..127).contains(&byte) {
                 4
@@ -356,6 +364,38 @@ fn wrapped_line(
 #[cfg(test)]
 mod tests {
     use super::{FormFont, appearance, font_widths};
+
+    #[test]
+    fn tabs_have_no_glyph_or_advance_in_text_appearances() {
+        for flags in [0, 4096] {
+            for align in [0., 1., 2.] {
+                for da in ["/Helvetica 12 Tf", "/Helvetica 0 Tf"] {
+                    let paint = |text: &str| {
+                        appearance(
+                            text,
+                            40.,
+                            70.,
+                            da,
+                            align,
+                            flags,
+                            None,
+                            None,
+                            4096,
+                            |_, font| Ok((FormFont::standard(font), font_widths(font))),
+                        )
+                    };
+                    for (text, control) in [
+                        ("\tA\tB\t", "AB"),
+                        ("A\tB C\tD E\tF", "AB CD EF"),
+                        ("A\tB\r\nC\tD", "AB\r\nCD"),
+                    ] {
+                        assert_eq!(paint(text).unwrap(), paint(control).unwrap());
+                    }
+                    assert!(paint("A\t漢").unwrap_err().contains("cannot encode"));
+                }
+            }
+        }
+    }
 
     #[test]
     fn multiline_long_words_blank_lines_and_limits() {

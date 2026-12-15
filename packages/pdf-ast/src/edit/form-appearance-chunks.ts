@@ -42,12 +42,15 @@ export function* serializeFormAppearanceChunks(text: string, options: FormAppear
   if (used) { yield buffer.slice(0, used); options.signal?.throwIfAborted(); }
 }
 
-function* literal(text: string, start: number, end: number, password: boolean, encodeCharacter: (character: string) => number): Generator<string> {
+function* literal(text: string, start: number, end: number, password: boolean, encodeCharacter: (character: string) => number, signal?: AbortSignal): Generator<string> {
   let part = "";
   for (let i = start; i < end;) {
+    signal?.throwIfAborted();
     const point = password ? 42 : text.codePointAt(i)!;
-    const code = encodeCharacter(String.fromCodePoint(point));
     i += point > 0xffff ? 2 : 1;
+    // Tabs carry field data but have no glyph or advance in the appearance.
+    if (point === 9) continue;
+    const code = encodeCharacter(String.fromCodePoint(point));
     if (code < 32 || code >= 127) part += "\\" + code.toString(8).padStart(3, "0");
     else {
       const ch = String.fromCharCode(code);
@@ -61,7 +64,8 @@ function* literal(text: string, start: number, end: number, password: boolean, e
 
 function* operators(text: string, options: FormAppearanceOptions): Generator<string> {
   const password = options.password ?? false;
-  const advance = options.characterWidth ?? (character => (STANDARD_14_FONTS.Helvetica.widthsByCode[encodeFormWinAnsi(character)] ?? STANDARD_14_FONTS.Helvetica.defaultWidth) / 1000);
+  const advance = (character: string) => character === "\t" ? 0 : options.characterWidth ? options.characterWidth(character)
+    : (STANDARD_14_FONTS.Helvetica.widthsByCode[encodeFormWinAnsi(character)] ?? STANDARD_14_FONTS.Helvetica.defaultWidth) / 1000;
   function measure(start: number, end: number) {
     let width = 0;
     for (let at = start; at < end;) {
@@ -102,7 +106,7 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
       const end = at + (code > 0xffff ? 2 : 1);
       if (index) yield " ";
       yield `1 0 0 1 ${Number((index * cell + Math.max(0, (cell - measure(at, end) * fontSize) / 2)).toFixed(2))} ${Math.round(startY)} Tm (`;
-      yield* literal(text, at, end, password, options.encodeCharacter ?? encodeFormWinAnsi); yield ") Tj"; at = end;
+      yield* literal(text, at, end, password, options.encodeCharacter ?? encodeFormWinAnsi, options.signal); yield ") Tj"; at = end;
     }
   } else if (options.multiline) {
     let previousX = 0, first = true;
@@ -110,7 +114,7 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
       const x = options.alignment === 1 ? Math.max(2, (options.width - line.width) / 2) : options.alignment === 2 ? Math.max(2, options.width - line.width - 2) : 2;
       if (!first) yield " ";
       yield `${x - previousX} ${first ? Math.round(startY) : -lineHeight} Td (`;
-      yield* literal(text, line.start, line.end, password, options.encodeCharacter ?? encodeFormWinAnsi); yield ") Tj";
+      yield* literal(text, line.start, line.end, password, options.encodeCharacter ?? encodeFormWinAnsi, options.signal); yield ") Tj";
       previousX = x; first = false;
     }
   } else {
@@ -121,7 +125,7 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
       const x = options.alignment === 1 ? Math.max(0, Number(((options.width - width) / 2).toFixed(2))) : options.alignment === 2 ? Math.max(0, Number((options.width - width - 2).toFixed(2))) : 2;
       if (!first) yield " ";
       yield `${first ? x : Number((x - previousX).toFixed(2))} ${first ? Math.round(startY) : -lineHeight} Td (`;
-      yield* literal(text, start, end, password, options.encodeCharacter ?? encodeFormWinAnsi); yield ") Tj";
+      yield* literal(text, start, end, password, options.encodeCharacter ?? encodeFormWinAnsi, options.signal); yield ") Tj";
       if (newline < 0) break;
       previousX = x; first = false; start = newline + (text[newline] === "\r" && text[newline + 1] === "\n" ? 2 : 1); newline = nextNewline(start);
     }

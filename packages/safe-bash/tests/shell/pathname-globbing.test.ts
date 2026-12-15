@@ -1,5 +1,6 @@
-import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
+import { createPrintfCommands } from "safe-bash-command-printf";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "./helpers.js";
@@ -109,7 +110,7 @@ for (const globstar of [false, true]) {
       await writeFuseFile(fs, "/work/sub/Hello.TXT", new Uint8Array());
       await writeFuseFile(fs, "/sub/Hello.TXT", new Uint8Array());
       try {
-        const pattern = `${prefix}${globstar ? "**/" : "SUB/"}*.txt`;
+        const pattern = `${prefix}${globstar ? "**/" : "S*B/"}*.txt`;
         const result = await shell.exec(`shopt -s nocaseglob ${globstar ? "globstar" : ""}; args ${pattern}`);
         assert.equal(result.exitCode, 0);
         assert.equal(result.stderr, "");
@@ -133,4 +134,35 @@ for (const globstar of [false, true]) {
       } finally { await shell.dispose(); }
     });
   }
+}
+
+// GNU Bash 5.2.21, LC_ALL=C: literal segments remain case sensitive.
+for (const [pattern, expected] of [
+  ["DIR/*", "<>\n"],
+  ["*/X", "<>\n"],
+  ["DIR/**/*", "<>\n"],
+  ["**/X", "<>\n"],
+  ["D*/X", "<>\n"],
+  ["D*/[X]", "<dir/x>\n"],
+  ["**/[X]", "<dir/x>\n"],
+  ["@(DIR)/*", "<dir/sub>\n<dir/x>\n"],
+] as const) {
+  test(`nocaseglob only folds patterned segments in ${pattern}`, async () => {
+    const { fs, shell } = setup({ cwd: "/work", env: { LC_ALL: "C" } });
+    await mkdirFusePath(fs, "/work/dir/sub", { recursive: true });
+    for (const command of createPrintfCommands()) shell.commands.register(command);
+    const original = new TextEncoder().encode("unchanged");
+    await writeFuseFile(fs, "/work/dir/x", original);
+    try {
+      const options = `shopt -s nocaseglob nullglob globstar extglob; pattern='${pattern}';`;
+      const result = await shell.exec(`${options} printf '<%s>\\n' $pattern`);
+      assert.equal(result.stdout, expected);
+      assert.equal(result.stderr, "");
+      assert.equal(result.exitCode, 0);
+      const mutation = await shell.exec(`${options} for file in $pattern; do if [[ -f "$file" ]]; then printf changed > "$file"; fi; done`);
+      assert.equal(mutation.exitCode, 0);
+      assert.equal(mutation.stderr, "");
+      assert.deepEqual(await readFuseFile(fs, "/work/dir/x"), expected === "<>\n" ? original : new TextEncoder().encode("changed"));
+    } finally { await shell.dispose(); }
+  });
 }

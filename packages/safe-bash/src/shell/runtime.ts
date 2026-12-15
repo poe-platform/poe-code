@@ -11506,7 +11506,7 @@ export class Runtime {
             }
           }
           wildcardPrefix = true;
-        } else if (segment === "." || segment === ".." || !state.nocaseglob && !(state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(segment) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(segment))) {
+        } else if (segment === "." || segment === ".." || !(state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(segment) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(segment))) {
           const literal = segment.replace(/\\(.)/gu, "$1");
           const bytes = (await scanString(literal, work)).bytes;
           for (const candidate of candidates) add(make(candidate, literal, bytes, true, candidate.depth));
@@ -11584,7 +11584,7 @@ export class Runtime {
         candidateBytes += size;
         next.push(candidate);
         if (next.length > this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");};
-      if (segment === "." || segment === ".." || !state.nocaseglob && !wildcard) {
+      if (segment === "." || segment === ".." || !wildcard) {
         const literal = segment.replace(/\\(.)/gu, "$1");
         for (const candidate of candidates) addCandidate(`${candidate}${separator}${literal}`);
       } else {

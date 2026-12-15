@@ -88,3 +88,26 @@ it("preserves source coercion, errors and live inputs while retaining ODF Boolea
   expect(recalculateWorkbook(changed, context, true).sheets[0]!.cells.find(cell => cell.row === 1 && cell.column === 3)?.value)
     .toEqual({ kind: "number", value: 10 });
 });
+
+// XLSX imports IF as EXCEL.IF, including Boolean guards from a prior ODS export.
+it.each(["A1:B2", "(A1:B2>0)*D1:E2", "TRANSPOSE(A1:B2)"])("keeps a roundtripped Boolean guard portable for %s", async argument => {
+  const book = await readXlsx(await readFile(new URL("./fixtures/sumproduct/minimal.xlsx", import.meta.url)), context);
+  const formula = `=ODF.SUMPRODUCT(EXCEL.IF(ISLOGICAL(${argument}),0,${argument}))`;
+  const guarded: Workbook = { ...book, sheets: book.sheets.map(sheet => ({ ...sheet,
+    cells: [...sheet.cells.filter(cell => !cell.formula), { row: 0, column: 9, formula, value: { kind: "blank" as const } }]
+  })) };
+  const bytes = await createOdfWriter("strict")(guarded, [], context);
+  expect(await contentXml(bytes)).not.toContain("ORG.GNUMERIC.EXCEL.IF");
+  expect(recalculateWorkbook(withoutCaches(await readOdf(bytes, context)), context, true).sheets[0]!.cells.find(cell => cell.formula)?.value)
+    .toEqual(recalculateWorkbook(guarded, context, true).sheets[0]!.cells.find(cell => cell.formula)?.value);
+});
+
+it("retains Excel conditionals when a similar Boolean guard has different array operands", async () => {
+  const book: Workbook = { sheets: [{ id: "s", name: "Data", cells: [
+    { row: 0, column: 0, formula: '=ODF.SUMPRODUCT(EXCEL.IF(ISLOGICAL({TRUE;1}),0,{1,2}))', value: { kind: "blank" } }
+  ] }] };
+  const bytes = await createOdfWriter("strict")(book, [], context);
+  expect(await contentXml(bytes)).toContain("ORG.GNUMERIC.EXCEL.IF");
+  expect(recalculateWorkbook(withoutCaches(await readOdf(bytes, context)), context, true).sheets[0]!.cells[0]!.value)
+    .toEqual({ kind: "number", value: 3 });
+});

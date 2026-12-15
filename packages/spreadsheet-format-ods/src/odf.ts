@@ -1130,6 +1130,18 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
         if (node.kind === "call") {
           if (!Object.hasOwn(aliases, node.name)) aliases[node.name] = node.name.startsWith("ODF.") ? node.name.slice(4) : "ORG.GNUMERIC." + node.name;
           const args = node.args.map(visit);
+          if (node.name === "EXCEL.IF" && node.args.length === 3) {
+            const [condition, yes, no] = node.args;
+            // XLSX roundtrips rename our Boolean guards to EXCEL.IF. Their
+            // mask and false branch have identical shapes, so native IF is safe.
+            if (condition?.kind === "call" && condition.name === "ISLOGICAL" && condition.args.length === 1 &&
+              yes?.kind === "literal" && yes.value.kind === "number" && yes.value.value === 0 && no) {
+              const operand = condition.args[0]!;
+              xml.charge(operand.end - operand.start + no.end - no.start);
+              if (source.slice(operand.start, operand.end) === source.slice(no.start, no.end))
+                return { ...node, name: "IF", spelling: "IF", args };
+            }
+          }
           if ((node.name === "EXCEL.IF" || node.name === "EXCEL.IFERROR") && scalar(node)) {
             const name = node.name.slice(6);
             return { ...node, name, spelling: name, args };

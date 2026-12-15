@@ -47,3 +47,42 @@ it("rejects an output budget overflow and closes the producer", async () => {
   await expect(async () => { for await (const ignored of encodeJpegChunks(64, 32, input(), { maxOutputBytes: 500 })) { /* Drain. */ } }).rejects.toThrow("limit");
   expect(closed).toBe(true);
 });
+
+it.each(["rgb", "gray", "cmyk"] as const)("preserves progressive %s coefficients across fragmented input and quality settings", async colorSpace => {
+  const { decode } = await import("jpeg-js");
+  for (const quality of [1, 40, 90, 100]) {
+    const data = pixels(17 * 13 * 4);
+    const expected = decode(encodeJpeg({ width: 17, height: 13, data }, quality, colorSpace));
+    async function* input() { for (let i = 0; i < data.length; i += 7) yield data.subarray(i, i + 7); }
+    const output: number[] = [];
+    for await (const bytes of encodeJpegChunks(17, 13, input(), { quality, colorSpace, progressive: true, chunkBytes: 19 })) {
+      expect(bytes.buffer.byteLength).toBeLessThanOrEqual(19); output.push(...bytes);
+    }
+    expect(decode(new Uint8Array(output))).toEqual(expected);
+  }
+});
+
+it("admits progressive coefficients before consuming input and releases the host budget", async () => {
+  const { PdfMemoryBudget } = await import("../memory-budget.js");
+  const required = 17 * 8 * 4 + 19 + 65536 + 3 * 2 * 3 * 128;
+  const acquire = vi.fn(async function* () { yield pixels(17 * 13 * 4); });
+  const input = { [Symbol.asyncIterator]: acquire };
+  for (const limits of [{ maxWorkingBytes: required - 1 }, { memoryBudget: new PdfMemoryBudget(required - 1) }]) {
+    await expect(async () => { for await (const ignored of encodeJpegChunks(17, 13, input, { progressive: true, chunkBytes: 19, ...limits })) { void ignored; } }).rejects.toThrow("limit");
+    expect(acquire).not.toHaveBeenCalled();
+  }
+  for (const stop of ["complete", "return", "output limit", "abort"]) {
+    const memoryBudget = new PdfMemoryBudget(required), controller = new AbortController();
+    const stream = encodeJpegChunks(17, 13, input, { progressive: true, chunkBytes: 19, maxWorkingBytes: required, memoryBudget, signal: controller.signal, maxOutputBytes: stop === "output limit" ? 500 : Infinity });
+    await stream.next();
+    expect(memoryBudget.liveBytes).toBe(required);
+    if (stop === "return") await stream.return();
+    else {
+      if (stop === "abort") controller.abort(new Error("abort"));
+      const drain = async () => { for await (const ignored of stream) { void ignored; } };
+      if (stop === "complete") await drain();
+      else await expect(drain()).rejects.toThrow(stop === "abort" ? "abort" : "limit");
+    }
+    expect(memoryBudget.liveBytes).toBe(0);
+  }
+});

@@ -47,6 +47,7 @@ for (const unitsOnly of [false, true]) for (const animated of [false, true]) for
     };
     expect(await decodeWebpToStorage(source, storage, signal)).toMatchObject({ exif: profile, ...expected, orientation: 6 });
     if (animated) expect(await decodeWebpToStorage(source, storage, signal, { page: 1 })).toMatchObject({ exif: profile, ...expected, orientation: 6 });
+    expect(await decodeWebpToStorage(source, storage, signal, { page: animated ? 1 : 0 }, retained)).toMatchObject({ exif: profile, ...expected, orientation: 6, width: 1, height: 1 });
     bytes.fill(0); borrowed.fill(0);
     expect(retained.exif).toEqual(profile);
     expect(retained).toMatchObject(expected);

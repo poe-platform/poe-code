@@ -2,7 +2,7 @@ import { decodeWebpImage } from "./webp.js";
 import { webpFrameSteps } from "./webp-frame.js";
 import {webpMetadataSteps} from "./webp-metadata.js";
 import { createByteCodec, defaultRuntime } from "@poe-code/compression";
-import type { SharpInputOptions } from "../ast.js";
+import type { ImageMetadata, SharpInputOptions } from "../ast.js";
 import { checkLimitInputPixels } from "../limits.js";
 import type { ImageByteSource, ImageByteStorage, StoredRgbaImage } from "./png-storage.js";
 import { SourceBytes } from "./storage-source.js";
@@ -144,7 +144,9 @@ export async function decodeWebpToStorage(
   source: ImageByteSource,
   storage: ImageByteStorage,
   signal: AbortSignal,
-  options?: SharpInputOptions
+  options?: SharpInputOptions,
+  // Admitted metadata for this source; the caller owns its revision-checked lifetime.
+  retainedMetadata?: ImageMetadata
 ): Promise<StoredRgbaImage> {
   signal.throwIfAborted();
   const reader = new SourceBytes(source, signal, "WebP");
@@ -157,7 +159,7 @@ export async function decodeWebpToStorage(
   };
   const fourcc = async (at: number) =>
     String.fromCharCode(await byte(at), await byte(at + 1), await byte(at + 2), await byte(at + 3));
-  const meta = await readWebpMetadataFromSource(source, signal);
+  const meta = retainedMetadata ?? await readWebpMetadataFromSource(source, signal);
   const {width,height,hasAlpha,density,orientation} = meta;
   if (meta.pages) {
     checkLimitInputPixels(width, height, options);

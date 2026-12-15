@@ -19,7 +19,8 @@ for (const kind of ["lossless", "lossy", "animated"] as const) {
     } };
     const signal = new AbortController().signal;
     expect(readWebpMetadata(bytes).icc).toEqual(icc);
-    expect((await readWebpMetadataFromSource(source, signal)).icc).toEqual(icc);
+    const metadata = await readWebpMetadataFromSource(source, signal);
+    expect(metadata.icc).toEqual(icc);
     const fixtureFs1 = createMemoryFuseFileSystem();
     onTestFinished(() => fixtureFs1.destroy());
     const storage = new PagedStorage({ fs: fixtureFs1, cwd: "/", env: {}, signal }, 1);
@@ -27,6 +28,7 @@ for (const kind of ["lossless", "lossy", "animated"] as const) {
       for (let page = 0; page < (kind === "animated" ? 2 : 1); page++) {
         expect(decodeWebpImage(bytes, { page }).icc).toEqual(icc);
         expect((await decodeWebpToStorage(source, storage, signal, { page })).icc).toEqual(icc);
+        expect((await decodeWebpToStorage(source, storage, signal, { page }, metadata)).icc).toEqual(icc);
       }
     } finally { await storage.close(); }
   });

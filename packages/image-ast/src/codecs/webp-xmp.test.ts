@@ -48,6 +48,7 @@ for (const animated of [false, true]) for (const lossless of [false, true]) {
         for (let page = 0; page < (animated ? 2 : 1); page++) {
           expect(decodeWebpImage(bytes, { page }).xmp).toEqual(xmp);
           expect((await decodeWebpToStorage(source, storage, signal, { page })).xmp).toEqual(xmp);
+          expect((await decodeWebpToStorage(source, storage, signal, { page }, metadata)).xmp).toEqual(xmp);
         }
         bytes.fill(0); borrowed.fill(0);
         expect(metadata.xmp).toEqual(xmp);

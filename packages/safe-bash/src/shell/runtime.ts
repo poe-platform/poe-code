@@ -10128,7 +10128,7 @@ export class Runtime {
       if (part.operator) return this.parameterPattern(part, value ?? "", state, io, hereString);
       return value ?? "";
     }
-    if (part.kind === "variable" && (part.transform === "a" || part.transform === "A" || part.transform === "K" || part.transform === "k")) {
+    if (part.kind === "variable" && (part.transform === "a" || part.transform === "A" || (part.transform === "K" || part.transform === "k") && part.name !== "@" && part.name !== "*")) {
       const value = await this.variableMetaTransform(part, state, io);
       return Array.isArray(value) ? value.join("") : value;
     }
@@ -11095,7 +11095,7 @@ export class Runtime {
           emptyNameGroups ??= new Set<object>();
           emptyNameGroups.add(quoteGroup);
         }
-      } else if (part.kind === "variable" && (part.transform === "a" || part.transform === "A" || part.transform === "K" || part.transform === "k")) {
+      } else if (part.kind === "variable" && (part.transform === "a" || part.transform === "A" || (part.transform === "K" || part.transform === "k") && part.name !== "@" && part.name !== "*")) {
         if (part.transform === "k" && selector?.kind === "members" && split && (part.quoted && selector.separator === "@" || !part.quoted)) {
           const name = this.referenceName(state, part.name);
           const binding = arrayStore(state)?.get(name);

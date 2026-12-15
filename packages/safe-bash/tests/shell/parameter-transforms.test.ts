@@ -1,4 +1,4 @@
-import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
@@ -10,7 +10,7 @@ import { shellValueBytes, type ValueAllocation } from "../../src/contracts/value
 import { trimParameter } from "../../src/shell/parameter-trim.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
-import { basicCommands } from "../../src/commands/basic.js";
+import { basicCommands, printfCommand } from "../../src/commands/basic.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 
 const cases: readonly [string, string[]][] = [
@@ -66,6 +66,10 @@ const cases: readonly [string, string[]][] = [
   ["value='a\\0ignored'; args \"${value@E}\"", ["a"]],
   ["value='\\q\\x\\u'; args \"${value@E}\"", [String.raw`\q\x\u`]],
   ["value='\\101\\x42\\u03c0'; args \"${value@E}\"", ["ABπ"]],
+  ['set -- "a b" ""; IFS=:; args "${@@K}" "${*@K}"', ["'a b'", "''", "'a b':''"]],
+  ['set -- "a b" ""; IFS=:; args "${@@k}" "${*@k}"', ["'a b'", "''", "'a b':''"]],
+  ['set --; args "${*@K}" "${*@k}"', ["", ""]],
+  ['set -- a b; IFS=:; upper="${@@K}"; lower="${@@k}"; args "$upper" "$lower"', ["'a':'b'", "'a':'b'"]],
   ['set -- abc "a b"; args "${@@Q}"', ["'abc'", "'a b'"]],
   ['set -- abc "a b"; IFS=:; args "${*@Q}"', ["'abc':'a b'"]],
   ['set --; args "${@@Q}" "${*@Q}"', [""]],
@@ -80,6 +84,26 @@ const cases: readonly [string, string[]][] = [
   ['values=(); args "${values[@]@Q}${values[*]@E}"', []],
   ["values=('\\0'); args \"${values[@]@E}\"", [""]],
 ];
+
+for (const operator of ["K", "k"]) {
+  test(`positional @${operator} preserves quoted arguments and shell state`, async context => {
+    const { shell, fs } = setup({ env: { LC_ALL: "C" } });
+    context.after(() => shell.dispose());
+    shell.register(printfCommand);
+    // Recorded GNU Bash 5.2.21 output; transformations must not consume the arguments.
+    const result = await shell.exec(`set -- a b; printf '<%s>\\n' "\${@@${operator}}" && args "$#" "$@" > /state`);
+    assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["<'a'>\n<'b'>\n", "", 0]);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/state")), JSON.stringify(["2", "a", "b"]));
+  });
+
+  test(`positional @${operator} preserves an empty argument list`, async context => {
+    const { shell, fs } = setup({ env: { LC_ALL: "C" } });
+    context.after(() => shell.dispose());
+    const result = await shell.exec(`set --; args "\${@@${operator}}" && args "$#" "$@" > /state`);
+    assert.deepEqual([JSON.parse(result.stdout), result.stderr, result.exitCode], [[], "", 0]);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/state")), JSON.stringify(["0"]));
+  });
+}
 
 for (const locale of ["C", "C.UTF-8"]) for (const maximumBytes of [4096, Infinity]) {
   test(`case transforms share simple character mappings in ${locale}, limit ${maximumBytes}`, async context => {

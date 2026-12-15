@@ -52,6 +52,10 @@ it("retains decoded page label prefixes as repeatable streams", async () => {
   async function* chunks() { yield new TextEncoder().encode("PageLabelBegin\nPageLabelPrefix: A&#x1F600; \nPageLabelNewIndex: 2\n"); }
   for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs:fs, directory: "/scratch" })) {
     expect(update.kind).toBe("label"); if (update.kind !== "label") throw new Error("expected label");
+    if (update.index === 0) {
+      expect(update).toEqual({ kind: "label", index: 0, start: 1, prefix: "", style: "D" });
+      continue;
+    }
     expect(typeof update.prefix).toBe("function");
     if (typeof update.prefix !== "function") throw new Error("prefix was collected");
     for (let repeat = 0; repeat < 2; repeat++) { let value = ""; for await (const part of update.prefix()) value += part; expect(value).toBe("A😀"); }
@@ -178,12 +182,14 @@ it("orders sparse label indices and replaces entire stanzas using caller backing
   let count = 0;
   for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs: guarded, directory: "/scratch" })) {
     expect(update.kind).toBe("label"); if (update.kind !== "label") throw new Error("expected label");
-    expect(update.index).toBe(++count * 1000 - 1); expect(update.start).toBe(1); expect(update.style).toBe("D");
+    if (count === 0) expect(update.index).toBe(0);
+    else expect(update.index).toBe(count * 1000 - 1);
+    count++; expect(update.start).toBe(1); expect(update.style).toBe("D");
     let prefix = "";
     if (typeof update.prefix === "function") for await (const part of update.prefix()) prefix += part;
     else prefix = update.prefix ?? "";
     expect(prefix).toBe("");
   }
-  expect(count).toBe(64); expect(writes).toBeGreaterThan(0);
+  expect(count).toBe(65); expect(writes).toBeGreaterThan(0);
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

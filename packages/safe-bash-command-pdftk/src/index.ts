@@ -887,6 +887,7 @@ function applyUpdateInfoText(doc: PdfDocument, text: string, utf8: boolean): voi
   }
 
   if (pageLabels.size > 0) {
+    if (!pageLabels.has(0)) pageLabels.set(0, { start: 1, prefix: "", style: "DecimalArabicNumerals" });
     const catalog = doc.cos.resolveDict(doc.cos.rootRef);
     if (catalog) {
       const numsItems: PdfCosNode[] = [];

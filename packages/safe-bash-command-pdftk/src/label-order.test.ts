@@ -7,9 +7,17 @@ import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli, runPdftkCliSync } from "./index.js";
 
 const first = { index: 1, start: 1, prefix: "FIRST-" };
+const second = { index: 2, start: 3, prefix: "N-" };
+const decimal = { index: 1, start: 1, prefix: "" };
+const old = { index: 1, start: 1, prefix: "A-" };
 const third = { index: 3, start: 7, prefix: "THIRD-" };
 const last = { index: 3, start: 9, prefix: "LAST-" };
 const cases = [
+  { name: "later page only", records: [second], expected: [decimal, second] },
+  { name: "later sorted", records: [second, third], expected: [decimal, second, third] },
+  { name: "later unordered repeated", records: [third, second, last], expected: [decimal, second, last] },
+  { name: "explicit first page last", records: [third, second, first], expected: [first, second, third] },
+  { name: "no label updates", records: [], expected: [old] },
   { name: "repeated unordered", records: [third, first, last], expected: [first, last] },
   { name: "unordered unique", records: [third, first], expected: [first, third] },
   { name: "repeated ascending", records: [first, third, last], expected: [first, last] },
@@ -31,6 +39,7 @@ for (const api of ["retained", "sync", "async"]) {
         const bookmark = doc.cos.allocateObject(cosDict({ Title: cosString("Untouched bookmark"), Parent: outlines, Dest: cosArray([doc.getPage(0).ref, cosName("Fit")]) }));
         dictSet(doc.cos.resolveDict(outlines)!, "First", bookmark); dictSet(doc.cos.resolveDict(outlines)!, "Last", bookmark); dictSet(doc.cos.resolveDict(outlines)!, "Count", cosNumber(1));
         dictSet(root, "Outlines", outlines);
+        dictSet(root, "PageLabels", cosDict({ Nums: cosArray([cosNumber(0), cosDict({ S: cosName("D"), P: cosString("A-") })]) }));
         const input = doc.save();
         const data = new TextEncoder().encode(sample.records.map(label => [
           "PageLabelBegin", `PageLabelNewIndex: ${label.index}`, `PageLabelStart: ${label.start}`,
@@ -63,8 +72,8 @@ for (const api of ["retained", "sync", "async"]) {
         for (const [i, label] of sample.expected.entries()) {
           expect(nums.lookup(i * 2, PDFNumber).asNumber()).toBe(label.index - 1);
           const value = nums.lookup(i * 2 + 1, PDFDict);
-          expect(value.lookup(PDFName.of("St"), PDFNumber).asNumber()).toBe(label.start);
-          expect(value.lookup(PDFName.of("P"), PDFString).decodeText()).toBe(label.prefix);
+          expect(value.lookupMaybe(PDFName.of("St"), PDFNumber)?.asNumber() ?? 1).toBe(label.start);
+          expect(value.lookupMaybe(PDFName.of("P"), PDFString)?.decodeText() ?? "").toBe(label.prefix);
           expect(value.lookup(PDFName.of("S"), PDFName).decodeText()).toBe("D");
         }
         const updated = PdfDocument.load(output);

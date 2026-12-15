@@ -210,8 +210,11 @@ export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, si
   }
   await flushStanza();
   yield* pending;
+  let firstLabel = true;
   for await (const label of labels.objects()) {
     signal.throwIfAborted();
+    if (firstLabel && label.objectNumber > 1) yield { kind: "label", index: 0, start: 1, prefix: "", style: "D" };
+    firstLabel = false;
     if (label.value.kind !== "array") throw new Error("Invalid page label record");
     const [start, prefix, style] = label.value.items;
     if (start?.kind !== "number" || prefix?.kind !== "number" || style?.kind !== "string") throw new Error("Invalid page label record");

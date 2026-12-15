@@ -3,7 +3,7 @@ use safe_bash_rust::vfs::fuse_runtime::*;
 
 fn document() -> Vec<u8> {
     let bodies = [
-        "<< /Type /Catalog /Pages 2 0 R /Outlines 7 0 R >>",
+        "<< /Type /Catalog /Pages 2 0 R /Outlines 7 0 R /PageLabels << /Nums [0 << /S /D /P (A-) >>] >> >>",
         "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R] /Count 4 >>",
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 200] >>",
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 101 201] >>",
@@ -43,13 +43,19 @@ fn pdftk_label_updates_sort_keys_and_keep_the_last_stanza() {
     let first = (1, 1, "FIRST-");
     let third = (3, 7, "THIRD-");
     let last = (3, 9, "LAST-");
-    for records in [
-        vec![third, first, last],
-        vec![third, first],
-        vec![first, third, last],
-        vec![first, third],
+    let second = (2, 3, "N-");
+    let decimal = (1, 1, "");
+    for (records, expected) in [
+        (vec![second], vec![decimal, second]),
+        (vec![second, third], vec![decimal, second, third]),
+        (vec![third, second, last], vec![decimal, second, last]),
+        (vec![third, second, first], vec![first, second, third]),
+        (vec![], vec![(1, 1, "A-")]),
+        (vec![third, first, last], vec![first, last]),
+        (vec![third, first], vec![first, third]),
+        (vec![first, third, last], vec![first, last]),
+        (vec![first, third], vec![first, third]),
     ] {
-        let expected_last = if records.contains(&last) { last } else { third };
         let data = records.iter().map(|(index, start, prefix)| format!(
             "PageLabelBegin\nPageLabelNewIndex: {index}\nPageLabelStart: {start}\nPageLabelPrefix: {prefix}\nPageLabelNumStyle: DecimalArabicNumerals\n"
         )).collect::<String>();
@@ -82,12 +88,23 @@ fn pdftk_label_updates_sort_keys_and_keep_the_last_stanza() {
                 keys.push(index.trim().parse::<usize>().unwrap());
                 remaining = value.split_once(">>").unwrap().1;
             }
-            assert_eq!(keys, [0, 2], "{operation}: {nums}");
-            assert!(
-                nums.contains(&format!("/P ({})", expected_last.2)),
-                "{nums}"
+            assert_eq!(
+                keys,
+                expected.iter().map(|label| label.0 - 1).collect::<Vec<_>>(),
+                "{operation}: {nums}"
             );
-            assert!(nums.contains(&format!("/St {}", expected_last.1)), "{nums}");
+            for (value, label) in nums.split("<<").skip(1).zip(&expected) {
+                let value = value.split_once(">>").unwrap().0;
+                assert!(value.contains("/S /D"), "{value}");
+                if label.2.is_empty() {
+                    assert!(!value.contains("/P"), "{value}");
+                } else {
+                    assert!(value.contains(&format!("/P ({})", label.2)), "{value}");
+                }
+                if label.1 != 1 || value.contains("/St") {
+                    assert!(value.contains(&format!("/St {}", label.1)), "{value}");
+                }
+            }
             assert!(text.contains("/Count 42"));
             assert!(text.contains("/Flag true"));
             let report = shell.exec("pdftk /out dump_data_utf8").unwrap();
@@ -97,7 +114,10 @@ fn pdftk_label_updates_sort_keys_and_keep_the_last_stanza() {
             assert!(report.stdout.contains(
                 "BookmarkTitle: Untouched bookmark\nBookmarkLevel: 1\nBookmarkPageNumber: 1\n"
             ));
-            assert_eq!(report.stdout.matches("PageLabelBegin\n").count(), 2);
+            assert_eq!(
+                report.stdout.matches("PageLabelBegin\n").count(),
+                expected.len()
+            );
             for i in 0..4 {
                 assert!(report.stdout.contains(&format!(
                     "PageMediaDimensions: {} {}\n",

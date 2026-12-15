@@ -160,6 +160,12 @@ impl Updates {
             }
         }
         flush(stanza, &mut fields);
+        if !edits.labels.is_empty() {
+            edits
+                .labels
+                .entry(0)
+                .or_insert_with(|| (1, String::new(), "DecimalArabicNumerals".to_owned()));
+        }
         edits
     }
 

@@ -135,6 +135,7 @@ pub(in super::super) struct PageEdits<'a> {
     pub compress_streams: Option<bool>,
     pub compress_unfiltered: bool,
     pub recompress_flate: Option<&'a str>,
+    pub decode_level: &'a str,
     pub decrypt: bool,
     pub linearize: bool,
     pub qdf: bool,
@@ -797,7 +798,7 @@ pub(in super::super) fn rewrite(
                 let mut data=objects.raw_stream(id,&mut dict,cursor).ok_or(INVALID)?;
                 let mode = if mode == Some(true) && let Some(level) = edits.recompress_flate {
                     if dict.get(b"Filter").is_none() || objects.recompressible_flate(&dict, level).ok_or(INVALID)? { mode } else { None }
-                } else if edits.qpdf && (!objects.generalized_filters(&dict).ok_or(INVALID)?
+                } else if edits.qpdf && (!objects.decodable_filters(&dict, edits.decode_level).ok_or(INVALID)?
                     || mode == Some(true) && objects.flate_filter(&dict).ok_or(INVALID)?) {
                     // Ordinary QPDF compression retains existing Flate bytes.
                     None

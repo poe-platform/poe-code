@@ -1,0 +1,72 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Producer (pypdf)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 1
+/Kids [ 4 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 5 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 220 120 ]
+/Parent 2 0 R
+/Contents 6 0 R
+>>
+endobj
+5 0 obj
+<<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+endobj
+6 0 obj
+<<
+/Filter [ /ASCII85Decode /RunLengthDecode ]
+/DecodeParms [ null null ]
+/Length 136
+>>
+stream
+r;^=o<$3h`0d&20+B2qq0esk20Ha>*
++=KTQ6q'Hc6VgHV78?f2+B3(u78sUJ
++>>E++>=pYB-8oa+>GVo1c6C30HbCI
++D(s8+>=ol+ED*;0fC^.0esk+1*AJ4
++ED$9AdSNg~>
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000015 00000 n 
+0000000054 00000 n 
+0000000113 00000 n 
+0000000162 00000 n 
+0000000294 00000 n 
+0000000364 00000 n 
+trailer
+<<
+/Size 7
+/Root 3 0 R
+/Info 1 0 R
+>>
+startxref
+622
+%%EOF

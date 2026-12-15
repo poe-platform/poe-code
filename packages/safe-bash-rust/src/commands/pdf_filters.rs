@@ -33,16 +33,19 @@ impl<'a> Objects<'a> {
         Some(matches!(filter.word(), Some(b"/FlateDecode" | b"/Fl")))
     }
 
-    pub(super) fn generalized_filters(&mut self, dict: &Value<'a>) -> Option<bool> {
+    pub(super) fn decodable_filters(&mut self, dict: &Value<'a>, level: &str) -> Option<bool> {
         let Some(filter) = dict.get(b"Filter") else { return Some(true); };
+        if level == "none" { return Some(false); }
         let filters = match self.filter_value(filter.clone())? {
             Value::Array(items) => items,
             value => vec![value],
         };
         for filter in filters {
             let filter = self.filter_value(filter)?;
-            if !matches!(filter.word(), Some(b"/FlateDecode" | b"/Fl" | b"/LZWDecode" | b"/LZW" | b"/ASCIIHexDecode" | b"/AHx" | b"/ASCII85Decode" | b"/A85")) {
-                return Some(false);
+            match filter.word() {
+                Some(b"/FlateDecode" | b"/Fl" | b"/LZWDecode" | b"/LZW" | b"/ASCIIHexDecode" | b"/AHx" | b"/ASCII85Decode" | b"/A85") => {},
+                Some(b"/RunLengthDecode" | b"/RL") if matches!(level, "specialized" | "all") => {},
+                _ => return Some(false),
             }
         }
         Some(true)

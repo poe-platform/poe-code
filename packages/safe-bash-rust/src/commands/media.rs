@@ -7756,6 +7756,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     edits.qdf = qdf_mode;
     edits.compress_streams = if uncompress { Some(false) } else { compress_unfiltered.then_some(true) };
     edits.compress_unfiltered = compress_unfiltered;
+    edits.decode_level = decode_level;
     edits.recompress_flate = (recompress_flate && compress_unfiltered).then_some(decode_level);
 
     let read = |name: &str| {

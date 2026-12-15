@@ -76,7 +76,7 @@ impl Stamp<'_> {
                     let mut mode = self.mode;
                     let data = if c.0.starts_with(b"stream") {
                         let raw = obj.raw_stream(source, &mut v, c).ok_or(BAD)?;
-                        if self.qpdf && !obj.generalized_filters(&v).ok_or(BAD)? {
+                        if self.qpdf && !obj.decodable_filters(&v, "generalized").ok_or(BAD)? {
                             mode = None;
                         }
                         Some(if mode.is_some() {

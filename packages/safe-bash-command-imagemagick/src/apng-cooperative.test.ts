@@ -72,6 +72,8 @@ for (const depth of [8, 16]) for (const dispose of [0, 1]) for (const [width, he
     vi.spyOn(Date, "now").mockReturnValue(0);
     vi.spyOn(performance, "now").mockReturnValue(0);
     const bytes = animation(width!, height!, depth, dispose), result = await observe(bytes);
+    // Include the pinned PNG decoder, so tiny rows cannot amplify total task turns.
+    expect(result.turns).toBeLessThanOrEqual(32 + 2 * Math.ceil(result.totals.writeBytes / 16384));
     const steps = decodeApngSteps(bytes);
     let next = steps.next(); while (!next.done) next = steps.next();
     expect(result.frames).toHaveLength(2);

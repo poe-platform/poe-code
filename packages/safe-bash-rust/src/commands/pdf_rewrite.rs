@@ -788,7 +788,11 @@ pub(in super::super) fn rewrite(
                 let mut data=objects.raw_stream(id,&mut dict,cursor).ok_or(INVALID)?;
                 let mode = if mode == Some(true) && let Some(level) = edits.recompress_flate {
                     if dict.get(b"Filter").is_none() || objects.recompressible_flate(&dict, level).ok_or(INVALID)? { mode } else { None }
-                } else if edits.qpdf && !objects.generalized_filters(&dict).ok_or(INVALID)? { None } else { mode };
+                } else if edits.qpdf && (!objects.generalized_filters(&dict).ok_or(INVALID)?
+                    || mode == Some(true) && objects.flate_filter(&dict).ok_or(INVALID)?) {
+                    // Ordinary QPDF compression retains existing Flate bytes.
+                    None
+                } else { mode };
                 if mode.is_some() { data=objects.decode(&dict,data).ok_or(INVALID)?; }
                 if let Some(original) = original_dict { dict = original; }
                 if normalize { data = normalize_content(&data, &mut objects.tokens)?.into(); }

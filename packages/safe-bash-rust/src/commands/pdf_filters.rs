@@ -24,6 +24,15 @@ impl<'a> Objects<'a> {
         None
     }
 
+    pub(super) fn flate_filter(&mut self, dict: &Value<'a>) -> Option<bool> {
+        let Some(filter) = dict.get(b"Filter") else { return Some(false); };
+        let filter = match self.filter_value(filter.clone())? {
+            Value::Array(mut filters) if filters.len() == 1 => self.filter_value(filters.pop()?)?,
+            value => value,
+        };
+        Some(matches!(filter.word(), Some(b"/FlateDecode" | b"/Fl")))
+    }
+
     pub(super) fn generalized_filters(&mut self, dict: &Value<'a>) -> Option<bool> {
         let Some(filter) = dict.get(b"Filter") else { return Some(true); };
         let filters = match self.filter_value(filter.clone())? {

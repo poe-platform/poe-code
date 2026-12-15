@@ -1942,20 +1942,20 @@
           "portable": true
         },
         "safe-bash-command-column": {
-          "version": "0.0.15",
+          "version": "0.0.18",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.11",
+            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.20",
-            "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.14"
+            "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.15"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.11",
+            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.20",
-            "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.14"
+            "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.15"
           },
           "portable": true
         },
@@ -5149,7 +5149,7 @@
     "safe-bash-command-fd": "npm:@poe-platform/safe-bash-command-fd@0.0.16",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.25",
     "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.19",
-    "safe-bash-command-column": "npm:@poe-platform/safe-bash-command-column@0.0.15",
+    "safe-bash-command-column": "npm:@poe-platform/safe-bash-command-column@0.0.18",
     "safe-bash-command-sponge": "npm:@poe-platform/safe-bash-command-sponge@0.0.19",
     "safe-bash-command-pandoc": "npm:@poe-platform/safe-bash-command-pandoc@0.0.41",
     "safe-bash-command-rg": "npm:@poe-platform/safe-bash-command-rg@0.0.17",

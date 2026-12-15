@@ -196,8 +196,8 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
       return result;
     };
     // Character styles and direct formatting replace the whole underline item.
-    const underline = pdf ? child(properties, "u") ?? inheritedProperty(characterStyle, "u") ??
-      inheritDocxUnderline(inheritedUnderline(paragraphStyle), inheritDocxUnderline(tableUnderline, child(defaults, "u"))) : undefined;
+    const underline = child(properties, "u") ?? inheritedProperty(characterStyle, "u") ??
+      inheritDocxUnderline(inheritedUnderline(paragraphStyle), inheritDocxUnderline(tableUnderline, child(defaults, "u")));
     // Hidden paragraph paint survives a direct visibility reset on the run.
     const defaultHidden = child(defaults, "vanish");
     const paragraphHidden = pdf && inherit(paragraphStyle, "vanish", defaultHidden ? enabled(defaultHidden) : false);

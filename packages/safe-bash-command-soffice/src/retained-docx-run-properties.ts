@@ -212,7 +212,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       return threshold !== 0;
     };
     const underline = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
-      const property = pdf && await child(owner, properties, "u");
+      const property = await child(owner, properties, "u");
       if (!property) return undefined;
       const value = await attribute(owner, property, "val");
       const kind = docxRunUnderline(value ? await small(owner.text(value)) : undefined);

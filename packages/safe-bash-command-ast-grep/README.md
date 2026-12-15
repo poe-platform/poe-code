@@ -30,7 +30,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Supported languages are TypeScript, TSX, JavaScript, JSX, JSON, YAML, HTML, and CSS. Files infer their language from the extension; stdin requires `--lang`. Patterns support named and variadic metavariables. YAML rules combine structural and relational matches.
+Supported languages are TypeScript, TSX, JavaScript, JSX, JSON, YAML, HTML, and CSS. Files infer their language from the extension; stdin requires `--lang`. Patterns support named and variadic metavariables. YAML rules combine structural and relational matches. JavaScript and TypeScript rules support `kind: function_declaration`, including inside relational rules, and the [documented Tree-sitter aliases](../ts-ast/README.md#usage-notes). Original Lezer kind names remain supported. Other Tree-sitter kinds are not translated; `regex` uses JavaScript Unicode syntax rather than upstream Rust regex syntax.
 
 Rewrites are previews until `-U`; updates commit one file at a time. Earlier edits remain if a later file fails. Project-config discovery and interactive approval are unavailable. Defaults bound input to 8 MiB, output to 16 MiB, files and matches to 10,000 each, and directory entries to 50,000. Synchronous matching has byte/count limits, not a CPU deadline. Exit codes: 0 for matches, 1 for no matches, 2 for errors.
 

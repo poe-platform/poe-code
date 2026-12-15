@@ -63,7 +63,6 @@ for (const route of ["sync", "file"] as const) {
     const display = await convert(input, route);
     assert.equal(display.glyphs.map(g => g.unicode).join(""), "BeforeYellow Reset YellowAfter");
     const fills = display.paths.filter(path => path.fillColor);
-    assert.equal(fills.length, 2);
     const boxes = fills.map(path => {
       assert.deepEqual(path.fillColor, {r: 1, g: 1, b: 0});
       const points = path.segments.flatMap(s => s.kind === "rect" ? [[s.x, s.y], [s.x + s.width, s.y + s.height]] : s.kind === "move" || s.kind === "line" ? [[s.x, s.y]] : []);

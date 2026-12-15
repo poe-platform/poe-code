@@ -25,10 +25,10 @@ function inspect(output: Uint8Array) {
   });
   return {common, bindings, text: text(body), nodes};
 }
-function document(font: string, mode: string, direct = "", parentColor = "", childColor = "", parentSize = "", childSize = "", parentFont = "", childFont = "", parentUnderline = "", childUnderline = "") {
+function document(font: string, mode: string, direct = "", parentColor = "", childColor = "", parentSize = "", childSize = "", parentFont = "", childFont = "", parentUnderline = "", childUnderline = "", parentBold = "") {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   return createStoredZipArchive({
-    "word/styles.xml": encode(`<w:styles ${ns}>${parentFont ? `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr></w:rPrDefault></w:docDefaults>` : ""}<w:style w:type="character" w:styleId="Parent"><w:name w:val="Custom &amp; Character"/>${parentColor || parentSize || parentFont || parentUnderline ? `<w:rPr>${parentUnderline ? `<w:u w:val="${parentUnderline}"/>` : ""}${parentFont ? `<w:rFonts w:ascii="${parentFont}" w:hAnsi="${parentFont}"/>` : ""}${parentColor ? `<w:color w:val="${parentColor}"/>` : ""}${parentSize ? `<w:sz w:val="${parentSize}"/>` : ""}</w:rPr>` : ""}</w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child Character"/><w:basedOn w:val="Parent"/>${childColor || childSize || childFont || childUnderline ? `<w:rPr>${childUnderline ? `<w:u w:val="${childUnderline}"/>` : ""}${childFont ? `<w:rFonts w:ascii="${childFont}" w:hAnsi="${childFont}"/>` : ""}${childColor ? `<w:color w:val="${childColor}"/>` : ""}${childSize ? `<w:sz w:val="${childSize}"/>` : ""}</w:rPr>` : ""}</w:style></w:styles>`),
+    "word/styles.xml": encode(`<w:styles ${ns}>${parentFont ? `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr></w:rPrDefault></w:docDefaults>` : ""}<w:style w:type="character" w:styleId="Parent"><w:name w:val="Custom &amp; Character"/>${parentColor || parentSize || parentFont || parentUnderline || parentBold ? `<w:rPr>${parentBold ? `<w:b w:val="${parentBold}"/>` : ""}${parentUnderline ? `<w:u w:val="${parentUnderline}"/>` : ""}${parentFont ? `<w:rFonts w:ascii="${parentFont}" w:hAnsi="${parentFont}"/>` : ""}${parentColor ? `<w:color w:val="${parentColor}"/>` : ""}${parentSize ? `<w:sz w:val="${parentSize}"/>` : ""}</w:rPr>` : ""}</w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child Character"/><w:basedOn w:val="Parent"/>${childColor || childSize || childFont || childUnderline ? `<w:rPr>${childUnderline ? `<w:u w:val="${childUnderline}"/>` : ""}${childFont ? `<w:rFonts w:ascii="${childFont}" w:hAnsi="${childFont}"/>` : ""}${childColor ? `<w:color w:val="${childColor}"/>` : ""}${childSize ? `<w:sz w:val="${childSize}"/>` : ""}</w:rPr>` : ""}</w:style></w:styles>`),
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${["AV ", "VA", " AV"].map((value, index) => `<w:r><w:rPr>${mode === "all" || index === 1 && mode !== "none" ? `<w:rStyle w:val="${mode === "child" ? "Child" : mode === "missing" ? "Missing" : "Parent"}"/>` : ""}${font && !parentFont ? `<w:rFonts w:ascii="${font}" w:hAnsi="${font}"/>${parentSize ? "" : '<w:sz w:val="24"/>'}` : ""}${direct}</w:rPr><w:t xml:space="preserve">${value}</w:t></w:r>`).join("")}</w:p></w:body></w:document>`)
   });
 }
@@ -282,4 +282,47 @@ it(`keeps named character underline editable (${font}, ${mode})`, async () => {
   const automatic = result.nodes.find(node => node.localName === "style" && attr(node, "name") === attr(inner, "style-name"))!;
   assert.equal(attr(automatic.children[0]!, "text-underline-style"), direct === "none" ? "none" : direct ? "solid" : undefined);
   assert.equal(attr(automatic.children[0]!, "text-underline-type"), direct === "double" ? "double" : direct === "single" ? "single" : undefined);
+});
+
+// Recorded WASM controls: inherited bold follows edits to the named parent;
+// explicit on/off overrides retain their value, including on equal to the parent.
+for (const font of ["Arial", "Times New Roman", "Courier New"])
+for (const mode of ["middle", "all", "child", "direct-on", "direct-off", "none"])
+it(`keeps named character bold editable (${font}, ${mode})`, async () => {
+  const direct = mode === "direct-on" ? "1" : mode === "direct-off" ? "0" : "";
+  const result = inspect(await convert(document(font, mode,
+    direct ? `<w:b w:val="${direct}"/>` : "", "", "", "", "", "", "", "", "", "1")));
+  assert.equal(result.text, "AV VA AV");
+  if (mode === "none") {assert.equal(result.common.length, 0); assert.equal(result.bindings.length, 0); return;}
+  const parent = result.common.find(node => attr(node, "display-name") === "Custom & Character")!;
+  assert.ok(parent);
+  const child = result.common.find(node => attr(node, "display-name") === "Child Character");
+  if (mode === "child") {
+    assert.ok(child);
+    assert.equal(attr(child, "parent-style-name"), attr(parent, "name"));
+    assert.equal(child.children.length, 0);
+  }
+  assert.deepEqual(result.bindings.map(binding => binding.text), [mode === "all" ? "AV VA AV" : "VA"]);
+  const inner = result.bindings[0]!.node.children[0]!;
+  const automatic = result.nodes.find(node => node.localName === "style" && attr(node, "name") === attr(inner, "style-name"))!;
+  for (const property of ["font-weight", "font-weight-asian"]) {
+    assert.equal(parent.children[0] && attr(parent.children[0], property), "bold");
+    const override = attr(automatic.children[0]!, property);
+    assert.equal(override, direct === "1" ? "bold" : direct === "0" ? "normal" : undefined);
+    assert.equal(override ?? attr(parent.children[0]!, property), direct === "0" ? "normal" : "bold");
+    const edited = {...parent.children[0]!, attributes: parent.children[0]!.attributes.map(attribute => attribute.localName === property ? {...attribute, value: "normal"} : attribute)};
+    assert.equal(override ?? attr(edited, property), direct === "1" ? "bold" : "normal");
+  }
+  assert.equal(attr(automatic.children[0]!, "font-family"), font);
+  assert.equal(attr(automatic.children[0]!, "font-style"), "normal");
+});
+
+it("preserves the resolved bold toggle across paragraph and character layers in ODT", async () => {
+  const parts = readZipArchiveEntries(document("Arial", "middle", "", "", "", "", "", "", "", "", "", "1"));
+  parts.set("word/styles.xml", encode(decode(parts.get("word/styles.xml")).replace("</w:styles>", '<w:style w:type="paragraph" w:styleId="BoldParagraph"><w:rPr><w:b/></w:rPr></w:style></w:styles>')));
+  parts.set("word/document.xml", encode(decode(parts.get("word/document.xml")).replace("<w:p>", '<w:p><w:pPr><w:pStyle w:val="BoldParagraph"/></w:pPr>')));
+  const result = inspect(await convert(createStoredZipArchive(Object.fromEntries(parts))));
+  const inner = result.bindings[0]!.node.children[0]!;
+  const automatic = result.nodes.find(node => node.localName === "style" && attr(node, "name") === attr(inner, "style-name"))!;
+  for (const property of ["font-weight", "font-weight-asian"]) assert.equal(attr(automatic.children[0]!, property), "normal");
 });

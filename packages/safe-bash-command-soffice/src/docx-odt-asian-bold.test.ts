@@ -27,13 +27,26 @@ function run(value: string, bold: boolean | undefined, properties = ""): string 
 }
 function inspect(output: Uint8Array) {
   const nodes = [...elements(parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true}))];
+  const common = [...elements(parseXml(decode(readZipArchiveEntries(output).get("styles.xml"))))];
   return nodes.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
     assert.equal(attr(properties, "font-family"), "Arial");
     assert.equal(attr(properties, "font-weight-asian"), attr(properties, "font-weight"));
     assert.equal(attr(properties, "font-family-complex"), "DejaVu Sans");
-    return {text: text(span), weight: attr(properties, "font-weight-asian"), complex: attr(properties, "font-weight-complex")};
+    let weight = attr(properties, "font-weight-asian");
+    const parent = nodes.find(node => node.children.includes(span));
+    let named = common.find(node => node.localName === "style" && attr(node, "name") === (parent && attr(parent, "style-name")));
+    while (weight === undefined && named) {
+      const inherited = named.children.find(node => node.localName === "text-properties");
+      if (inherited) {
+        assert.equal(attr(inherited, "font-weight-asian"), attr(inherited, "font-weight"));
+        weight = attr(inherited, "font-weight-asian");
+      }
+      const base = attr(named, "parent-style-name");
+      named = base ? common.find(node => node.localName === "style" && attr(node, "name") === base) : undefined;
+    }
+    return {text: text(span), weight, complex: attr(properties, "font-weight-complex")};
   });
 }
 

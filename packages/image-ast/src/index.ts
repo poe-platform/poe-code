@@ -1,4 +1,3 @@
-export {createMiffMetadataReader} from "./codecs/miff-metadata-storage.js";
 export { resolveMagickPageGeometry } from "./magick-page-geometry.js";
 export {tryImageFile,type StoredImageFileInput} from "./image-file.js";
 export {readSvgMetadataFromSource} from "./codecs/svg-metadata-source.js";

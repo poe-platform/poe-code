@@ -158,6 +158,9 @@ export interface ShellSessionState {
   readonly positionalParams?: readonly string[] | undefined;
   readonly arg0?: string | undefined;
   readonly bashArgv0Disabled?: boolean | undefined;
+  /** Wall-clock origin in milliseconds, including any SECONDS assignment. */
+  readonly secondsOrigin?: number | undefined;
+  readonly secondsDisabled?: boolean | undefined;
   readonly aliases?: Readonly<Record<string, string>> | undefined;
   readonly cwd: string;
   /** Resolved directory when cwd retains a logical symlink spelling. */

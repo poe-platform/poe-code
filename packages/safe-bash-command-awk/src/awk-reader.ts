@@ -330,46 +330,46 @@ export class Reader {
       this.recordPattern = { source: separator, ignoreCase, pattern: new BytePattern(separator, true, ignoreCase, "awk") };
     }
     const pattern = this.recordPattern.pattern;
-    // An arbitrary ERE can extend a match across any number of chunks, or use
-    // an end anchor. Buffer to EOF so chunk boundaries cannot change records.
-    while (!this.ended && !this.closed) {
+    while (!this.closed) {
+      if (this.buffered > 0) {
+        if (this.blocksLen - this.head > 1) {
+          // Keep only the current record and any read-ahead bytes.
+          budget.step(this.buffered);
+          const bytes = new Uint8Array(this.buffered);
+          let written = 0;
+          for (let index = this.head; index < this.blocksLen; index++) {
+            const block = this.blocks[index]!;
+            const start = index === this.head ? this.offset : 0;
+            bytes.set(block.subarray(start), written);
+            written += block.length - start;
+          }
+          this.retention.release(this.ownedBytes - this.buffered);
+          this.ownedBytes = this.buffered;
+          this.blocks = [bytes];
+          this.blockStrings.length = this.blockEnds.length = 0;
+          this.head = this.offset = this.blockEndIdx = 0;
+          this.blocksLen = 1;
+        }
+        // Keep ^ anchored to the input, even after earlier records were released.
+        const prefix = this.offset === 0 && this.consumedInput ? "\0" : "";
+        const text = prefix + (this.blockStrings[this.head] ??= latin1Text(this.blocks[this.head]!));
+        const start = this.offset + prefix.length;
+        let search = start;
+        while (search <= text.length) {
+          const match = await pattern.find(text, budget, search, search, this.ended);
+          if (this.closed) return undefined;
+          if (!match) break;
+          // Like AWK field splitting, zero-width matches are not separators.
+          if (match.end > match.start) return this.finish(match.start - start, match.end - start);
+          search = match.end + 1;
+        }
+        if (this.ended) return this.finish(this.buffered, this.buffered);
+      } else if (this.ended) return undefined;
       await this.fill();
       const pending = budget.checkpointSync();
       if (pending) await pending;
     }
-    if (this.closed || this.buffered === 0) return undefined;
-    if (this.blocksLen - this.head > 1) {
-      // Coalesce once, rather than joining every remaining block per record.
-      budget.step(this.buffered);
-      const bytes = new Uint8Array(this.buffered);
-      let written = 0;
-      for (let index = this.head; index < this.blocksLen; index++) {
-        const block = this.blocks[index]!;
-        const start = index === this.head ? this.offset : 0;
-        bytes.set(block.subarray(start), written);
-        written += block.length - start;
-      }
-      this.retention.release(this.ownedBytes - this.buffered);
-      this.ownedBytes = this.buffered;
-      this.blocks = [bytes];
-      this.blockStrings.length = this.blockEnds.length = 0;
-      this.head = this.offset = this.blockEndIdx = 0;
-      this.blocksLen = 1;
-    }
-    // Keep ^ anchored to the input, even after earlier records were released.
-    const prefix = this.offset === 0 && this.consumedInput ? "\0" : "";
-    const text = prefix + (this.blockStrings[this.head] ??= latin1Text(this.blocks[this.head]!));
-    const start = this.offset + prefix.length;
-    let search = start;
-    while (search <= text.length) {
-      const match = await pattern.find(text, budget, search);
-      if (this.closed) return undefined;
-      if (!match) break;
-      // Like AWK field splitting, zero-width matches are not separators.
-      if (match.end > match.start) return this.finish(match.start - start, match.end - start);
-      search = match.end + 1;
-    }
-    return this.finish(this.buffered, this.buffered);
+    return undefined;
   }
 
   close(): Promise<void> {

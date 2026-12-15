@@ -318,6 +318,27 @@ for (const [separator, input, expected] of [
   assert.equal(await runMemoryAwk([program, "/records"], { "/records": input }), expected);
 });
 
+for (const [separator, chunks, terminator] of [
+  ["::", ["first:", ":"], "::"],
+  ["[,:]+", ["first,", ":next"], ",:"],
+  ["a|ab", ["firsta", "bnext"], "ab"],
+  ["\\n", ["first\n"], "\n"],
+] as const) test(`awk RS=${separator} exits without draining the producer`, async () => {
+  let closed = false;
+  const result = await run(createAwkCommand(), [
+    `BEGIN { RS="${separator}" } { printf "[%s][%s]", $0, RT; exit 7 }`,
+  ], {
+    async *[Symbol.asyncIterator]() {
+      try {
+        for (const chunk of chunks) yield new TextEncoder().encode(chunk);
+        throw new Error("producer read past completed record");
+      } finally { closed = true; }
+    },
+  });
+  assert.deepEqual(result, { exitCode: 7, stdout: `[first][${terminator}]`, stderr: "" });
+  assert.equal(closed, true);
+});
+
 test("awk can change RS after regex records and use regex RS with getline", async () => {
   const result = await run(createAwkCommand(), [
     'BEGIN { RS="::"; getline x; print x; RS="," } { print $0 }',

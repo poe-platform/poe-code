@@ -62,6 +62,19 @@ test("RT remains charged after its input block is consumed and releases on close
   assert.equal(retention.retainedBytes, 0);
 });
 
+test("regex records release input before a producer exceeds the retention budget", async () => {
+  const { input, retention } = reader(Array.from({ length: 100 }, () => "record::"), 32);
+  for (let index = 0; index < 100; index++) {
+    assert.equal(await input.read("::"), "record");
+    assert.equal(input.terminator, "::");
+    assert.equal(input.ended, false);
+    assert.equal(retention.retainedBytes, 2);
+  }
+  assert.equal(await input.read("::"), undefined);
+  await input.close();
+  assert.equal(retention.retainedBytes, 0);
+});
+
 test("RT allocation respects the retained text limit and cleans up on failure", async () => {
   const { input, retention } = reader(["x::::"], 6);
   await assert.rejects(input.read(":+"), /retained text limit exceeded/);

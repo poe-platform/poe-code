@@ -779,10 +779,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         linkedOwner = linked?.first ?? -1;
         const id = linked && await xml.attribute(linked, "id");
         const uri = id && await hyperlinks.get(await retain(xml.xml.value(id, true)));
-        anchorOpen = Boolean(uri?.size);
-        if (uri?.size) {
+        const fragment = !id && linked ? await xml.attribute(linked, "anchor") : undefined;
+        anchorOpen = Boolean(uri?.size || fragment?.length);
+        if (anchorOpen) {
           await runs.add(await literal('<a href="'));
-          await runs.add(await escaped(uri));
+          if (uri?.size) await runs.add(await escaped(uri));
+          else if (fragment) {
+            await runs.add(await literal("#"));
+            await runs.add(await escaped(await retain(xml.xml.value(fragment, true))));
+          }
           await runs.add(await literal('">'));
         }
       }

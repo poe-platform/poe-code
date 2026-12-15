@@ -16,7 +16,7 @@ it("retains external DOCX hyperlink ownership and escaped destinations in HTML",
     {content: run("Target"), expected: "Target"},
     {content: link("missing"), expected: "Target"},
     {content: link("internal"), expected: "Target"},
-    {content: '<w:hyperlink w:anchor="bookmark">' + run("Target") + '</w:hyperlink>', expected: "Target"},
+    {content: '<w:hyperlink w:anchor="bookmark">' + run("Target") + '</w:hyperlink>', expected: '<a href="#bookmark">Target</a>'},
     {content: link("escaped", run("&lt;Target&amp;&gt;")), expected: '<a href="https://example.org/?q=&quot;quoted&quot;&amp;v=&lt;value&gt;">&lt;Target&amp;&gt;</a>'},
     {content: link("https") + link("mail"), expected: '<a href="https://example.org/report">Target</a><a href="mailto:reader@example.org">Target</a>'},
     {content: link("https") + run(" between ") + link("https"), expected: '<a href="https://example.org/report">Target</a> between <a href="https://example.org/report">Target</a>'}

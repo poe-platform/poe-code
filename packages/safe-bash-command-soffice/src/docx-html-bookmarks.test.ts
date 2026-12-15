@@ -11,10 +11,16 @@ it("retains named DOCX destinations at their own paragraph starts in HTML", asyn
   const end = '<w:bookmarkEnd w:id="1"/>';
   const link = '<w:hyperlink w:anchor="Forward">' + run("Go ") + run("forward") + '</w:hyperlink>';
   const cases = [
-    {xml: link, html: "Go forward"},
+    {xml: link, html: '<a href="#Forward">Go forward</a>'},
     {xml: run("Same ") + mark("Forward") + run("text") + end, html: '<a name="Forward"></a>Same text'},
     {xml: mark("Backward") + run("Same text") + end, html: '<a name="Backward"></a>Same text'},
-    {xml: '<w:hyperlink w:anchor="Backward">' + run("Go back") + '</w:hyperlink>', html: "Go back"},
+    {xml: '<w:hyperlink w:anchor="Backward">' + run("Go back") + '</w:hyperlink>', html: '<a href="#Backward">Go back</a>'},
+    ...["Point", "Target_Ω", "First", "Second", "Cell", "&lt;&amp;&quot;Ω&gt;"].map(name => ({
+      xml: run("Before ") + `<w:hyperlink w:anchor="${name}"><w:r><w:rPr><w:b/></w:rPr><w:t>Open</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>target</w:t></w:r></w:hyperlink>` + run(" After"),
+      html: `Before <a href="#${name}"><b>Open</b><i>target</i></a> After`
+    })),
+    {xml: '<w:hyperlink w:anchor="First">' + run("Same") + '</w:hyperlink><w:hyperlink w:anchor="Second">' + run("Same") + '</w:hyperlink>', html: '<a href="#First">Same</a><a href="#Second">Same</a>'},
+    {xml: '<w:hyperlink w:anchor="">' + run("Empty target") + '</w:hyperlink>', html: 'Empty target'},
     {xml: run("Same text"), html: "Same text"},
     {xml: mark("Point") + end + run("Point target"), html: '<a name="Point"></a>Point target'},
     {xml: mark("Target_Ω") + run("Unicode") + end, html: '<a name="Target_Ω"></a>Unicode'},

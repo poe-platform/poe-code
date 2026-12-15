@@ -41,7 +41,7 @@ it("projects both rules, differential styles and relative formulas across existi
     expect(attr(font, "Fore")).toBe("0000:0000:FFFF");
     expect(attr(font.children[0]!, "Bold")).toBe("1");
     const fill = conditions[0]!.children.find(n => n.localName === "Style")!;
-    expect(attr(fill, "PatternColor")).toBe("FFFF:0000:0000");
+    expect(attr(fill, "Back")).toBe("FFFF:0000:0000");
     expect(attr(fill, "Shade")).toBe("1");
   }
   expect(book).toEqual(before);

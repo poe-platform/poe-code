@@ -50,13 +50,16 @@ Options:
  -n, --months <num>    show num months starting with date's month
  -S, --span            span the date when displaying multiple months
  -s, --sunday          Sunday as first day of week (default)
- -M, --monday          Monday as first day of week
+ -m, --monday          Monday as first day of week (cal); -M also accepted
+ -v, --vertical        use vertical weekday rows
+ -c, --columns <num>   months per row; auto uses the non-terminal default
  -b                    use oldstyle cal output for ncal
  -C                    switch to cal mode
  -N                    switch to ncal mode
  -j, --julian          use day-of-year (Julian) numbering
  -y, --year            show whole current year
- -m, --month <month>   show specified month
+ -Y, --twelve          show twelve months starting with the selected month
+     --month <month>   show specified month (-m in ncal)
  -w, --week[=<num>]    show US or ISO-8601 week numbers
  -h, --no-highlight    turn off highlighting of today
      --help            display this help
@@ -78,6 +81,14 @@ function parseMonthSpec(spec: string): number | undefined {
     if (m === lower || m.startsWith(lower)) return i + 1;
   }
   return undefined;
+}
+
+function parseColumnCount(value: string | undefined): number | undefined {
+  // Command streams have no terminal width; util-linux uses three columns here.
+  if (value === "auto") return 3;
+  if (!value || [...value].some(char => char < "0" || char > "9")) return undefined;
+  const count = Number(value);
+  return Number.isSafeInteger(count) && count > 0 ? count : undefined;
 }
 
 function parseDateSpec(spec: string): { year: number; month: number } | undefined {
@@ -305,6 +316,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
       let julian = false;
       let wholeYear = false;
       let spanMonths = 1;
+      let columns: number | undefined;
       let spanAround = false;
       let showWeeks = false;
       let explicitMonth: number | undefined;
@@ -333,14 +345,23 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
         } else if (arg === "--three" || arg === "-3") {
           spanMonths = 3;
           spanAround = true;
+        } else if (arg === "-Y" || arg === "--twelve") {
+          spanMonths = 12;
+        } else if (arg === "-c" || arg === "--columns" || arg.startsWith("--columns=")) {
+          const value = arg.startsWith("--columns=") ? arg.slice(10) : rawArgs[++i];
+          columns = parseColumnCount(value);
+          if (columns === undefined) {
+            await writeText(context.stderr, `cal: invalid column count '${value ?? ""}'\n`);
+            return { exitCode: 1 };
+          }
         } else if (arg === "--sunday" || arg === "-s") {
           mondayFirst = false;
-        } else if (arg === "--monday" || arg === "-M") {
+        } else if (arg === "--monday" || arg === "-M" || (arg === "-m" && !isNcalDefault)) {
           mondayFirst = true;
         } else if (arg === "-b" || arg === "-C") {
           verticalLayout = false;
           mondayFirst = false;
-        } else if (arg === "-N") {
+        } else if (arg === "-N" || arg === "-v" || arg === "--vertical") {
           verticalLayout = true;
         } else if (arg === "--julian" || arg === "-j") {
           julian = true;
@@ -356,7 +377,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
           // Accepted
         } else if (arg === "--week" || arg.startsWith("--week=") || arg === "-w") {
           showWeeks = true;
-        } else if (arg === "-m" || arg === "--month" || arg.startsWith("--month=")) {
+        } else if ((arg === "-m" && isNcalDefault) || arg === "--month" || arg.startsWith("--month=")) {
           const val = arg.startsWith("--month=") ? arg.slice(8) : rawArgs[++i];
           if (!val) {
             await writeText(context.stderr, "cal: option requires an argument -- 'm'\n");
@@ -399,10 +420,20 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
             const ch = arg[j]!;
             if (ch === "1") { spanMonths = 1; spanAround = false; }
             else if (ch === "3") { spanMonths = 3; spanAround = true; }
+            else if (ch === "Y") spanMonths = 12;
+            else if (ch === "c") {
+              const value = arg.slice(j + 1) || rawArgs[++i];
+              columns = parseColumnCount(value);
+              if (columns === undefined) {
+                await writeText(context.stderr, `cal: invalid column count '${value ?? ""}'\n`);
+                return { exitCode: 1 };
+              }
+              break;
+            }
             else if (ch === "s") mondayFirst = false;
-            else if (ch === "M") mondayFirst = true;
+            else if (ch === "M" || (ch === "m" && !isNcalDefault)) mondayFirst = true;
             else if (ch === "b" || ch === "C") { verticalLayout = false; mondayFirst = false; }
-            else if (ch === "N") { verticalLayout = true; }
+            else if (ch === "N" || ch === "v") { verticalLayout = true; }
             else if (ch === "j") julian = true;
             else if (ch === "y") wholeYear = true;
             else if (ch === "S") {
@@ -411,7 +442,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
             }
             else if (ch === "h" || ch === "J") { /* ignore */ }
             else if (ch === "w") { showWeeks = true; }
-            else if (ch === "m") {
+            else if (ch === "m" && isNcalDefault) {
               const rest = arg.slice(j + 1) || rawArgs[++i];
               if (!rest) {
                 await writeText(context.stderr, "cal: option requires an argument -- 'm'\n");
@@ -522,7 +553,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
       }
 
       const gridWidth = julian ? 27 : 20;
-      const perRow = julian ? 2 : 3;
+      const perRow = Math.min(count, columns ?? (julian ? 2 : 3));
 
       if (verticalLayout) {
         const grids = [];
@@ -533,7 +564,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
             mondayFirst, julian, includeYearInHeader: !wholeYear, showWeeks,
           }));
         }
-        const verticalPerRow = wholeYear ? (julian ? 3 : 4) : perRow;
+        const verticalPerRow = Math.min(count, columns ?? (wholeYear ? (julian ? 3 : 4) : perRow));
         const lines: string[] = wholeYear ? [centerText(String(year), (julian ? 24 : 18) * verticalPerRow)] : [];
         for (let start = 0; start < grids.length; start += verticalPerRow) {
           await yieldTurn(context.signal);
@@ -551,7 +582,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
       }
 
       if (wholeYear) {
-        const lines: string[] = [`${" ".repeat(28)}${year}`];
+        const lines: string[] = [columns === undefined ? `${" ".repeat(28)}${year}` : centerText(String(year), (gridWidth + 2) * perRow - 2)];
         for (let startM = 1; startM <= 12; startM += perRow) {
           await yieldTurn(context.signal);
           const rowMonths = [];
@@ -656,6 +687,7 @@ export function evalSyncCal(
   let julian = false;
   let wholeYear = false;
   let spanMonths = 1;
+  let columns: number | undefined;
   let spanAround = false;
   let showWeeks = false;
   let explicitMonth: number | undefined;
@@ -673,10 +705,15 @@ export function evalSyncCal(
     if (arg === "--help" || arg === "--version") return undefined;
     if (arg === "--one" || arg === "-1") { spanMonths = 1; spanAround = false; }
     else if (arg === "--three" || arg === "-3") { spanMonths = 3; spanAround = true; }
+    else if (arg === "-Y" || arg === "--twelve") { spanMonths = 12; }
+    else if (arg === "-c" || arg === "--columns" || arg.startsWith("--columns=")) {
+      columns = parseColumnCount(arg.startsWith("--columns=") ? arg.slice(10) : rawArgs[++i]);
+      if (columns === undefined) return undefined;
+    }
     else if (arg === "--sunday" || arg === "-s") { mondayFirst = false; }
-    else if (arg === "--monday" || arg === "-M") { mondayFirst = true; }
+    else if (arg === "--monday" || arg === "-M" || (arg === "-m" && !isNcalDefault)) { mondayFirst = true; }
     else if (arg === "-b" || arg === "-C") { verticalLayout = false; mondayFirst = false; }
-    else if (arg === "-N") { verticalLayout = true; }
+    else if (arg === "-N" || arg === "-v" || arg === "--vertical") { verticalLayout = true; }
     else if (arg === "--julian" || arg === "-j") { julian = true; }
     else if (arg === "--year" || arg === "-y") { wholeYear = true; }
     else if (arg === "--span" || arg === "-S") {
@@ -685,7 +722,7 @@ export function evalSyncCal(
     }
     else if (arg === "--no-highlight" || arg === "-h" || arg === "-J") { /* ignore */ }
     else if (arg === "--week" || arg.startsWith("--week=") || arg === "-w") { showWeeks = true; }
-    else if (arg === "-m" || arg === "--month" || arg.startsWith("--month=")) {
+    else if ((arg === "-m" && isNcalDefault) || arg === "--month" || arg.startsWith("--month=")) {
       const val = arg.startsWith("--month=") ? arg.slice(8) : rawArgs[++i];
       if (!val) return undefined;
       const m = parseMonthSpec(val);
@@ -713,10 +750,16 @@ export function evalSyncCal(
         const ch = arg[j]!;
         if (ch === "1") { spanMonths = 1; spanAround = false; }
         else if (ch === "3") { spanMonths = 3; spanAround = true; }
+        else if (ch === "Y") spanMonths = 12;
+        else if (ch === "c") {
+          columns = parseColumnCount(arg.slice(j + 1) || rawArgs[++i]);
+          if (columns === undefined) return undefined;
+          break;
+        }
         else if (ch === "s") mondayFirst = false;
-        else if (ch === "M") mondayFirst = true;
+        else if (ch === "M" || (ch === "m" && !isNcalDefault)) mondayFirst = true;
         else if (ch === "b" || ch === "C") { verticalLayout = false; mondayFirst = false; }
-        else if (ch === "N") { verticalLayout = true; }
+        else if (ch === "N" || ch === "v") { verticalLayout = true; }
         else if (ch === "j") julian = true;
         else if (ch === "y") wholeYear = true;
         else if (ch === "S") {
@@ -725,7 +768,7 @@ export function evalSyncCal(
         }
         else if (ch === "h" || ch === "J") { /* ignore */ }
         else if (ch === "w") { showWeeks = true; }
-        else if (ch === "m") {
+        else if (ch === "m" && isNcalDefault) {
           const rest = arg.slice(j + 1) || rawArgs[++i];
           if (!rest) return undefined;
           const m = parseMonthSpec(rest);
@@ -790,7 +833,7 @@ export function evalSyncCal(
   const first = firstCalendarMonth(year, month, count, wholeYear, beforeMonths, spanAround);
   if (first === undefined) return undefined;
   const gridWidth = julian ? 27 : 20;
-  const perRow = julian ? 2 : 3;
+  const perRow = Math.min(count, columns ?? (julian ? 2 : 3));
 
   if (verticalLayout) {
     const grids: string[][] = [];
@@ -800,7 +843,7 @@ export function evalSyncCal(
         mondayFirst, julian, includeYearInHeader: !wholeYear, showWeeks,
       }));
     }
-    const verticalPerRow = wholeYear ? (julian ? 3 : 4) : perRow;
+    const verticalPerRow = Math.min(count, columns ?? (wholeYear ? (julian ? 3 : 4) : perRow));
     const lines: string[] = wholeYear ? [centerText(String(year), (julian ? 24 : 18) * verticalPerRow)] : [];
     for (let start = 0; start < grids.length; start += verticalPerRow) {
       const group = grids.slice(start, start + verticalPerRow);
@@ -815,7 +858,7 @@ export function evalSyncCal(
   }
 
   if (wholeYear) {
-    const lines: string[] = [`${" ".repeat(28)}${year}`];
+    const lines: string[] = [columns === undefined ? `${" ".repeat(28)}${year}` : centerText(String(year), (gridWidth + 2) * perRow - 2)];
     for (let startM = 1; startM <= 12; startM += perRow) {
       const rowMonths = [];
       for (let k = 0; k < perRow && startM + k <= 12; k++) {

@@ -13,8 +13,11 @@ flowchart LR
 | Task                  | Use              |
 | --------------------- | ---------------- |
 | Show a month          | `cal 12 2026`    |
-| Start weeks on Monday | `cal -M 12 2026` |
+| Start weeks on Monday | `cal -m 12 2026` |
 | Show a full year      | `cal -y 2026`    |
+| Show twelve months    | `cal -Y 9 2026` |
+| Use weekday rows     | `cal -v 9 2026` |
+| Choose months per row | `cal -Y -c 2 9 2026` |
 
 ## Use it in Safe Bash
 
@@ -30,6 +33,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-`ncal` uses vertical weekday rows; `-M` selects Monday-first weeks. `-j` shows day-of-year numbers and `SOURCE_DATE_EPOCH` makes default dates reproducible. Years must remain within 1–9999. The calendar omits September 3–13, 1752 for the configured reformation. `limits.maxMonths` bounds the complete rendered span and defaults to unlimited.
+`cal -m` (or `--monday`) starts weeks on Monday. `ncal` uses vertical weekday rows and keeps BSD `-m <month>` selection; `-M` selects Monday-first weeks in either command. `-v`/`--vertical`, `-Y`/`--twelve`, and `-c`/`--columns` select weekday rows, twelve months from the selected month, and months per row. `--columns=auto` uses three columns because command output is a stream without a terminal width. `-j` shows day-of-year numbers and `SOURCE_DATE_EPOCH` makes default dates reproducible. Years must remain within 1–9999. The calendar omits September 3–13, 1752 for the configured reformation. `limits.maxMonths` bounds the complete rendered span and defaults to unlimited.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

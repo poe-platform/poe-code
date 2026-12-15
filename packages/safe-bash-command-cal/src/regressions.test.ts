@@ -156,3 +156,82 @@ for (const name of ["cal", "ncal"] as const) {
     });
   }
 }
+
+// util-linux 2.40 cal(1): -m is Monday-first; BSD ncal retains -m month.
+test("cal Monday options preserve positional dates and ncal month selection", async () => {
+  for (const flag of ["-m", "-hm", "--monday", "-M"]) {
+    const args = [flag, "9", "2026"];
+    const result = await run(createCalCommand(), context(args));
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(result.stdout.split("\n").slice(0, 3).map(line => line.trimEnd()), [
+      "   September 2026", "Mo Tu We Th Fr Sa Su", "    1  2  3  4  5  6",
+    ]);
+    assert.equal(evalSyncCal("cal", args) + "\n", result.stdout);
+  }
+  for (const [name, args] of [
+    ["cal", ["--month=9", "2026"]], ["ncal", ["-b", "-m", "9", "2026"]],
+    ["ncal", ["-bm9", "2026"]], ["cal", ["-m", "-s", "9", "2026"]],
+  ] as const) {
+    const result = await run(createCalCommand(), { ...context([...args]), command: name });
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout.split("\n")[1]?.trimEnd(), "Su Mo Tu We Th Fr Sa");
+    assert.equal(evalSyncCal(name, args) + "\n", result.stdout);
+  }
+});
+
+test("cal vertical options use weekday rows without changing week start", async () => {
+  for (const flag of ["-v", "--vertical", "-hv"]) {
+    const args = ["-m", flag, "9", "2026"];
+    const result = await run(createCalCommand(), context(args));
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(result.stdout.split("\n").slice(0, 3).map(line => line.trimEnd()), [
+      "    September 2026", "Mo     7 14 21 28", "Tu  1  8 15 22 29",
+    ]);
+    assert.equal(evalSyncCal("cal", args) + "\n", result.stdout);
+  }
+});
+
+test("cal twelve-month spans start at the requested month and honor columns", async () => {
+  for (const flags of [["-Y", "-c", "2"], ["--twelve", "--columns=2"], ["-hYc2"]]) {
+    const args = [...flags, "9", "2026"];
+    const result = await run(createCalCommand(), context(args));
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    const headers = result.stdout.split("\n").filter(line => line.includes("2026") || line.includes("2027"));
+    assert.equal(headers.length, 6);
+    assert.equal(headers[0]?.trimEnd(), "   September 2026         October 2026");
+    assert.equal(headers.at(-1)?.trimEnd(), "     July 2027            August 2027");
+    assert.equal(evalSyncCal("cal", args) + "\n", result.stdout);
+  }
+  for (const layout of [[], ["-v"]]) {
+    const args = [...layout, "-y", "--columns", "1", "2026"];
+    const result = await run(createCalCommand(), context(args));
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout.split("\n").filter(line => line.includes("January") || line.includes("February")).length, 2);
+    assert.equal(evalSyncCal("cal", args) + "\n", result.stdout);
+  }
+  const auto = ["-Y", "--columns=auto", "9", "2026"];
+  assert.equal((await run(createCalCommand(), context(auto))).stdout,
+    (await run(createCalCommand(), context(["-Y", "-c", "3", "9", "2026"]))).stdout);
+  assert.equal(evalSyncCal("cal", auto), evalSyncCal("cal", ["-Y", "-c3", "9", "2026"]));
+});
+
+test("new calendar options validate columns and preserve month and year limits", async () => {
+  for (const args of [["-c"], ["--columns="], ["-c0"], ["-c", "-1"], ["-hc1.5"], ["--columns=Infinity"], ["-Y", "12", "9999"]]) {
+    const result = await run(createCalCommand(), context(args));
+    assert.equal(result.exitCode, 1, args.join(" "));
+    assert.equal(result.stdout, "");
+    assert.notEqual(result.stderr, "");
+    assert.equal(evalSyncCal("cal", args), undefined);
+  }
+  const args = ["-Y", "-v", "-c2", "9", "2026"];
+  const limited = await run(createCalCommand({ limits: { maxMonths: 11 } }), context(args));
+  assert.equal(limited.exitCode, 1);
+  assert.equal(limited.stdout, "");
+  assert.ok(limited.stderr.includes("size limit"));
+  assert.equal((await run(createCalCommand({ limits: { maxMonths: 12 } }), context(args))).exitCode, 0);
+});

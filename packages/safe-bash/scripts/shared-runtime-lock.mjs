@@ -41,9 +41,12 @@ export function pruneSharedRuntimeLock(lock, packages, compareVersions) {
       }
       const installed = lock.packages[canonical];
       runtimes.set(name, { published });
+      const pin = selected.dependencies?.[name] ?? selected.devDependencies?.[name];
+      // Release tarballs are checked after installation. Preserve their trees
+      // even when npm retains a registry record from the resolution cache.
+      if (filesystem && pin?.startsWith("file:")) continue;
       if (!registryRecord(installed)) continue;
       assertIdentity(installed, published, name);
-      const pin = selected.dependencies?.[name] ?? selected.devDependencies?.[name];
       assert.ok(pin === `npm:${published}@${installed.version}` || name === published && pin === installed.version
         || pin === `https://registry.npmjs.org/${published}/-/${published.split("/").at(-1)}-${installed.version}.tgz`,
       "Shared runtime lock does not match its selected published pin: " + name);

@@ -367,7 +367,7 @@ describe("ordinary shared runtime lock pruning", () => {
     }
   });
 
-  it.each(["registry", "local artifact"])("preserves canonical records, promotion trees and %s filesystem identities", source => {
+  it.each(["registry", "local artifact", "local artifact with registry metadata"])("preserves canonical records, promotion trees and %s filesystem identities", source => {
     const lock = fixture(), selected = structuredClone(catalogue);
     const local = "packages/safe-bash/" + canonical;
     lock.packages[local] = record(contracts, "0.0.3");
@@ -381,12 +381,14 @@ describe("ordinary shared runtime lock pruning", () => {
     lock.packages["node_modules/@poe-platform/safe-fs"] = filesystem;
     lock.packages["node_modules/@poe-code/safe-fs"] = { ...filesystem, name: "@poe-platform/safe-fs" };
     lock.packages["node_modules/@poe-platform/safe-fs/node_modules/" + contracts] = record(contracts, "0.0.2");
-    if (source === "local artifact") {
+    if (source !== "registry") {
       selected.get("safe-bash")!.manifest.dependencies = {
         "@poe-platform/safe-fs": "file:out/safe-fs.tgz", "@poe-code/safe-fs": "file:out/safe-fs.tgz"
       };
-      lock.packages["node_modules/@poe-platform/safe-fs"].resolved = "file:out/safe-fs.tgz";
-      lock.packages["node_modules/@poe-code/safe-fs"].resolved = "file:out/safe-fs.tgz";
+      if (source === "local artifact") {
+        lock.packages["node_modules/@poe-platform/safe-fs"].resolved = "file:out/safe-fs.tgz";
+        lock.packages["node_modules/@poe-code/safe-fs"].resolved = "file:out/safe-fs.tgz";
+      }
     }
     const before = structuredClone(lock);
     pruneSharedRuntimeLock(lock, selected, compare);

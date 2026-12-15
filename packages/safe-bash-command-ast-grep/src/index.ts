@@ -28,6 +28,7 @@ import { createOutputOperation } from "safe-bash-contracts/output";
 import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import { parseOptions, help, type Options } from "./options.js";
 import { parseRules, type SearchRule } from "./rules.js";
+import { replacement, transformations, satisfiesConstraints, fixEdit } from "./fixes.js";
 export interface AstGrepLimits {
   maxInputBytes: number;
   maxOutputBytes: number;
@@ -55,35 +56,7 @@ function settings(options: AstGrepCommandsOptions): AstGrepLimits {
   }
   return limits;
 }
-function replacement(template: string, match: Match, strict = true): string {
-  let result = "";
-  for (let i = 0; i < template.length; ) {
-    if (template[i] !== "$") {
-      result += template[i++];
-      continue;
-    }
-    const start = i;
-    const prefix = template.startsWith("$$$", i) ? 3 : template.startsWith("$$", i) ? 2 : 1;
-    let end = i + prefix;
-    const first = template[end] ?? "";
-    if (!first || !(first === "_" || (first >= "A" && first <= "Z"))) {
-      result += template[i++];
-      continue;
-    }
-    while (end < template.length) {
-      const c = template[end]!;
-      if (!(c === "_" || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9"))) break;
-      end++;
-    }
-    const name = template.slice(i + prefix, end),
-      capture = match.captures[name];
-    if (!capture && strict) throw new Error(`Unknown rewrite capture: ${template.slice(start, end)}`);
-    result += capture?.text ?? "";
-    i = end;
-  }
-  return result;
-}
-function record(match: Match, file: string, lines: readonly string[], rule: SearchRule) {
+function record(match: Match, file: string, lines: readonly string[], rule: SearchRule, transformed: Record<string, string>, edit?: Edit) {
   const node = match.node;
   // The engine uses byte columns; ast-grep JSON uses Unicode scalar columns.
   const position = (p: Position) => ({
@@ -118,12 +91,12 @@ function record(match: Match, file: string, lines: readonly string[], rule: Sear
     file,
     lines: lines.slice(node.start.line, node.end.line + 1).join("\n"),
     language: node.language,
-    metaVariables: { single, multi, transformed: {} },
+    metaVariables: { single, multi, transformed },
     ...(rule.id !== undefined
-      ? { ruleId: rule.id, message: replacement(rule.message ?? "", match, false),
-          severity: rule.severity ?? "hint", note: rule.note ?? null }
+      ? { ruleId: rule.id, message: replacement(rule.message ?? "", match, transformed, false), severity: rule.severity ?? "hint", note: rule.note ?? null }
       : {}),
-    ...(rule.fix !== undefined ? { replacement: replacement(rule.fix, match) } : {})
+    ...(rule.note !== undefined ? {note: rule.note} : {}),
+    ...(edit ? { replacement: edit.replacement, replacementOffsets: {start: edit.range[0], end: edit.range[1]} } : {})
   };
   return result;
 }
@@ -268,8 +241,15 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
               continue;
             }
           }
-          const relevant = rules.filter((r) => !path ||
-            (r.severity !== "off" && (!r.language || r.language === language)));
+          const relative = path ? relativePath(context.cwd, path) : 'STDIN';
+          const relevant = rules.filter(r => {
+            if (path && (r.severity === 'off' || (r.language && r.language !== language))) return false;
+            const matchesGlob = (g: NonNullable<SearchRule['files']>[number]) => {
+              const glob = typeof g === 'string' ? g : g.glob;
+              return picomatch(glob, {dot: true, basename: !glob.includes('/'), nocase: typeof g === 'object' && g.caseInsensitive})(relative);
+            };
+            return !path || ((!r.files || r.files.some(matchesGlob)) && !r.ignores?.some(matchesGlob));
+          });
           if (!relevant.length) continue;
           if (++files > limits.maxFiles) throw new Error("file limit exceeded");
           const source = await read(path),
@@ -280,12 +260,15 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
           for (const rule of relevant) {
             await yieldTurn(context.signal);
             const tree = parseCode(source, rule.language ?? language!);
-            const matches = findMatches(tree, rule.rule);
+            const matches = findMatches(tree, rule.rule, rule.utils);
             let end = -1;
             for (const match of matches) {
+              if (!satisfiesConstraints(match, rule)) continue;
               if (++count > limits.maxMatches) throw new Error("match limit exceeded");
-              const row = record(match, file, lines, rule);
-              if (rule.severity === "error" && !(opts.update && path && rule.fix !== undefined)) errors++;
+              const transformed = transformations(match, rule, limits.maxOutputBytes - outputBytes);
+              const edit = fixEdit(match, rule, transformed, limits.maxOutputBytes - outputBytes);
+              const row = record(match, file, lines, rule, transformed, edit);
+              if (rule.severity === "error" && !(opts.update && path && edit)) errors++;
               if (opts.json)
                 await output(
                   (opts.json === "stream"
@@ -303,9 +286,9 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
                 await output(textOutput(lines, file, [match], opts));
                 if (row.note) await output(`Note:\n${row.note}\n`);
               }
-              if (row.replacement !== undefined && match.node.range[0] >= end) {
-                edits.push({ range: match.node.range, replacement: row.replacement });
-                end = match.node.range[1];
+              if (edit && edit.range[0] >= end) {
+                edits.push(edit);
+                end = edit.range[1];
               }
               allMatches.push(match);
             }

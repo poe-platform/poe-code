@@ -248,7 +248,7 @@ export async function prepareFileInput(
       provenance, eof: provenance === "regular" ? "retryable" : "terminal",
       ...(descriptor ? { descriptor } : {}), ...(stat ? { stat } : {}),
       readChunk: source.next.bind(source),
-      ...(positioned ? { async seek(position: number, callerSignal: AbortSignal) {
+      ...(positioned ? { async seek(position: number, callerSignal: AbortSignal, unreadBytes = 0) {
         callerSignal.throwIfAborted();
         check();
         await work;
@@ -256,6 +256,7 @@ export async function prepareFileInput(
         callerSignal.throwIfAborted();
         if (!Number.isSafeInteger(position) || position < 0) throw new RangeError("Input position must be a nonnegative safe integer");
         descriptorPosition = BigInt(position);
+        size -= unreadBytes;
         check();
         ended = false;
       } } : {}),
@@ -268,7 +269,8 @@ export async function prepareFileInput(
   }
 }
 
-type InputProvenance = Pick<CommandInput, "stat" | "seek"> & {
+type InputProvenance = Pick<CommandInput, "stat"> & {
+  readonly seek?: (position: number, signal: AbortSignal, unreadBytes?: number) => Promise<void>;
   readonly readChunk?: (maxBytes?: number) => Promise<IteratorResult<Uint8Array>>;
 };
 
@@ -499,7 +501,10 @@ class InputCursor {
     if (options.seek) this.seek = async (position, signal) => {
       if (this._read) await interruptible(this._read, signal);
       signal.throwIfAborted();
-      await options.seek!(position, signal);
+      const unreadBytes = (this.remainder?.length ?? 0) + (this._unread?.reduce((length, chunk) => length + chunk.length, 0) ?? 0)
+        + (this._readResult && !this._readResult.done ? this._readResult.value.length : 0);
+      await options.seek!(position, signal, unreadBytes);
+      this._produced -= unreadBytes;
       this.remainder = undefined;
       if (this._unread) this._unread.length = 0;
       this._read = undefined;
@@ -1705,6 +1710,11 @@ export class ShellInput implements ByteSource, CommandInput {
         return Object.freeze(result);
         } finally {
           if (offset < chunk.length) this._cursor.remainder = chunk.subarray(offset);
+          // Regular-file read-ahead must not survive a read: the file may change
+          // before the next reader. Pipes must keep their unread bytes.
+          if (this._cursor.stat?.type === "file" && this._cursor.seek && this._cursor.remainder) {
+            await this._cursor.seek(this._cursor.position, this.signal);
+          }
         }
         };
         const result = await this._cursor.consume(deadline?.signal ?? this.signal, read, async error => {

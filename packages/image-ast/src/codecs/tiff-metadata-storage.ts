@@ -4,7 +4,7 @@ import {SourceBytes} from "./storage-source.js";
 import {tiffDirectorySteps,tiffPageSteps} from "./tiff-pages.js";
 import {readTiffHeaderFromSource} from "./tiff-input-storage.js";
 
-export async function readTiffMetadataFromSource(source:ImageByteSource,signal:AbortSignal,options?:SharpInputOptions,directory?:{reader:SourceBytes;offset:number;pages:number}):Promise<RetainedImageMetadata> {
+export async function readTiffMetadataFromSource(source:ImageByteSource,signal:AbortSignal,options?:SharpInputOptions,directory?:{reader:SourceBytes;offset:number;pages:number;le:boolean;big:boolean}):Promise<RetainedImageMetadata> {
   const {metadata:decoded,colorMap,palette}=await readTiffHeaderFromSource(source,signal,options,directory);
   let paletteDepth=1;
   if(palette)for(let index=0;index<colorMap.count;index++){
@@ -20,6 +20,7 @@ export async function readTiffMetadataFromSource(source:ImageByteSource,signal:A
 /** Caller-owned source and scratch storage must outlive this reader. Only offsets are retained. */
 export async function createTiffMetadataReader(source:ImageByteSource,storage:ImageByteStorage,signal:AbortSignal) {
  const reader=new SourceBytes(source,signal,"TIFF"),count=tiffPageSteps(source.size);
+ const le=await reader.at(0)===73,big=await reader.at(le?2:3)===43;
  let counted=count.next();
  while(!counted.done)counted=count.next(await reader.at(counted.value));
  const {pages}=counted.value,position=storage.allocate(pages*8);
@@ -48,6 +49,6 @@ export async function createTiffMetadataReader(source:ImageByteSource,storage:Im
   const entry=await storage.read(position+page*8,8,io);signal.throwIfAborted();
   if(!(entry instanceof Uint8Array)||entry.length!==8)throw new Error("Truncated TIFF directory storage");
   const offset=new DataView(entry.buffer,entry.byteOffset,entry.byteLength).getFloat64(0,true);
-  return readTiffMetadataFromSource(source,signal,options,{reader,offset,pages});
+  return readTiffMetadataFromSource(source,signal,options,{reader,offset,pages,le,big});
  };
 }

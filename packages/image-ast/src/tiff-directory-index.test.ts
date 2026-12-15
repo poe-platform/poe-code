@@ -80,8 +80,8 @@ it.each([10, 100, 600])("reads %i TIFF frame headers with linear source traffic"
         width: 32 + page % 5, height: 24 + page % 7, pages: count, icc: new Uint8Array(16).fill(page % 256)
     });
     const { reads, readBytes, largest } = input.counts();
-    expect(reads).toBeLessThan(count * 3 + 8);
-    expect(readBytes).toBeLessThan(count * 3 * 4096 + 8192);
+    expect(reads).toBeLessThan(Math.ceil(input.bytes.length / 4096) * 8 + 8);
+    expect(readBytes).toBeLessThan(input.bytes.length * 8 + 8192);
     expect(largest).toBeLessThanOrEqual(4096);
     expect(input.bytes).toEqual(before);
 });

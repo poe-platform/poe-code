@@ -23,7 +23,7 @@ interface Box {
   type: string;
 }
 
-/** Fixed-size pages and repeated property scans avoid retaining attacker-sized box tables. */
+/** Fixed-size pages and association-bounded lookups avoid retaining attacker-sized box tables. */
 class HeifSource {
   private readonly bytes: SourceBytes;
   constructor(
@@ -110,13 +110,20 @@ class HeifSource {
       yield* this.properties();
       return;
     }
-    for (const selected of indices) {
-      let index = 0;
-      for await (const box of this.properties())
-        if (++index === selected) {
-          yield box;
-          break;
-        }
+    const pending = new Set(indices);
+    pending.delete(0);
+    if (pending.size === 0) return;
+    const selected = new Map<number, Box>();
+    let index = 0;
+    for await (const box of this.properties()) {
+      if (pending.delete(++index)) selected.set(index, box);
+      if (pending.size === 0) break;
+    }
+    // Transform order and repeated associations matter; only box spans are retained.
+    for (const index of indices) {
+      this.signal.throwIfAborted();
+      const box = selected.get(index);
+      if (box) yield box;
     }
   }
 }

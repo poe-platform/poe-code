@@ -29,7 +29,7 @@ export interface TextMutationData {
   readonly dryRun: boolean;
 }
 interface Leaf { node: XmlElement; run: XmlElement; editor: DocumentXmlEditor; text: string; start: number; }
-interface Match { empty?: { node: XmlElement; editor: DocumentXmlEditor }; insert?: string; paragraph: Location; leaves: { leaf: Leaf; start: number; end: number }[]; unsupported: boolean; }
+interface Match { empty?: { node: XmlElement; editor: DocumentXmlEditor }; insert?: string; paragraph: Location; leaves: { leaf: Leaf; start: number; end: number; insert?: string }[]; unsupported: boolean; }
 interface Edit { start: number; end: number; insert: string; }
 
 export function textMarkup(node: XmlElement, text: string | readonly { text: string; preserve: boolean }[], preserveTextControls = false, inPlace = false): string {
@@ -273,7 +273,7 @@ async function mutateDocumentText(input: Uint8Array, identity: PublicationInput 
       }
       count = opts.words ?? count;
       if (count === 0) continue;
-      const leaves = paragraphPieces.filter(leaf => leaf.node.localName === "t").map(leaf => ({ leaf, start: leaf.start, end: leaf.start + leaf.text.length }));
+      const leaves: Match["leaves"] = paragraphPieces.filter(leaf => leaf.node.localName === "t").map(leaf => ({ leaf, start: leaf.start, end: leaf.start + leaf.text.length }));
       const empty = !leaves.length && targets.some(target => target.kind === "paragraph" && target.value.range === null && target.token === paragraph.token) && node.children.every(child => child.namespace === w && child.localName === "pPr") ? { node, editor: xml } : undefined;
       if (!leaves.length && !empty) throw new UnsupportedEditError("Explicit word insertion requires an editable empty paragraph or existing text leaf.");
       budget.check("matches", matches.length + 1);
@@ -284,7 +284,24 @@ async function mutateDocumentText(input: Uint8Array, identity: PublicationInput 
       const seed = ((opts.seed! % 4294967296) + 4294967296) % 4294967296;
       const words: string[] = [];
       for (let i = 0; i < count; i++) { await budget.checkpoint(1); words.push(vocabulary[(seed + i) % 8]!); }
-      matches.push({ paragraph, leaves, unsupported: paragraphUnsafe || !!empty && unsupported, insert: words.join(" "), ...(empty ? { empty } : {}) });
+      const insert = words.join(" ");
+      let offset = 0, leafIndex = 0;
+      for (let i = 0; i < paragraphPieces.length; i++) {
+        const piece = paragraphPieces[i]!;
+        if (piece.node.localName !== "t") {
+          if (piece.text.trim()) throw new UnsupportedEditError("Dummy words cannot preserve non-whitespace text controls.");
+          continue;
+        }
+        const item = leaves[leafIndex++]!;
+        let end = leafIndex === leaves.length ? insert.length : Math.min(insert.length, offset + piece.text.length);
+        // Retained native whitespace must fall between generated words.
+        if (paragraphPieces[i + 1] && paragraphPieces[i + 1]!.node.localName !== "t") {
+          while (end < insert.length && insert[end] !== " ") { budget.charge("work", 1); end++; }
+        }
+        item.insert = insert.slice(offset, end);
+        offset = end;
+      }
+      matches.push({ paragraph, leaves, unsupported: paragraphUnsafe || !!empty && unsupported, insert, ...(empty ? { empty } : {}) });
     }
   }
   const chosen = opts.first ? matches.slice(0, 1) : opts.occurrence === undefined ? matches : matches.slice(opts.occurrence - 1, opts.occurrence);
@@ -303,7 +320,7 @@ async function mutateDocumentText(input: Uint8Array, identity: PublicationInput 
   if (chosen.some(match => document.references(match.paragraph.token).length > 1)) throw new SelectionError("ambiguous-selection");
   const explicit = opts.bold !== undefined || opts.italic !== undefined;
   const changedMatches = chosen.filter(match => {
-    if (dummy) return match.insert !== match.leaves.map(item => item.leaf.text).join("");
+    if (dummy) return !!match.empty || match.leaves.some(item => item.insert !== item.leaf.text);
     if (opts.find !== opts.with || match.leaves.some(item => item.leaf.run !== match.leaves[0]!.leaf.run)) return true;
     if (!explicit) return false;
     const first = match.leaves[0]!.leaf, children = activeXmlChildren(first.editor, budget);
@@ -313,12 +330,9 @@ async function mutateDocumentText(input: Uint8Array, identity: PublicationInput 
   const edits = new Map<Leaf["node"], { leaf: Leaf; edits: Edit[] }>();
   for (const match of changedMatches) {
     if (match.empty) match.empty.editor.insertChildren(match.empty.node, `<w:r xmlns:w="${xmlValue(match.empty.node.namespace)}"><w:t xml:space="preserve">${xmlValue(match.insert!)}</w:t></w:r>`);
-    let offset = 0;
-    match.leaves.forEach(({ leaf, start, end }, i) => {
+    match.leaves.forEach(({ leaf, start, end, insert: dummyInsert }, i) => {
       const record = edits.get(leaf.node) ?? { leaf, edits: [] };
-      const length = i === match.leaves.length - 1 ? match.insert?.length ?? 0 : end - start;
-      const insert = dummy ? match.insert!.slice(offset, offset + length) : i ? "" : opts.with;
-      offset += length;
+      const insert = dummy ? dummyInsert! : i ? "" : opts.with;
       record.edits.push({ start, end, insert });
       edits.set(leaf.node, record);
     });

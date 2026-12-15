@@ -43,13 +43,11 @@ class UsageError extends Error {
 
 class ArithmeticError extends Error {}
 
-async function collectSourceBytes(source: ByteSource, signal: AbortSignal, maxBytes: number, admit: (bytes: number) => void): Promise<Uint8Array> {
+async function collectSourceBytes(source: ByteSource, signal: AbortSignal): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   let total = 0;
   for await (const chunk of readBytes(source, signal)) {
     total += chunk.byteLength;
-    admit(chunk.byteLength);
-    if (total > maxBytes) throw new Error(`input exceeds maximum size (${maxBytes} bytes)`);
     chunks.push(chunk);
   }
   if (chunks.length === 1) return chunks[0]!;
@@ -810,23 +808,38 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       files.push(arg);
     }
 
-    const sources: string[] = [...expressions];
-    if (files.length === 0 && expressions.length === 0) {
-      sources.push(decoder.decode(await collectSourceBytes(context.stdin, context.signal, maxInputBytes, admit)));
-    } else if (files.length > 0) {
-      for (const file of files) {
-        if (file === "-") {
-          sources.push(decoder.decode(await collectSourceBytes(context.stdin, context.signal, maxInputBytes, admit)));
-        } else {
-          const raw = await collectSourceBytes(readFuseFileStream(context.fs, pathPosix.resolve(context.cwd, file), { signal: context.signal }), context.signal, maxInputBytes, admit);
-          sources.push(decoder.decode(raw));
-        }
+    let programBytes = expressions.reduce((total, expression) => total + encoder.encode(expression).byteLength, 0);
+    if (programBytes > maxInputBytes) throw new Error(`bc program exceeds maximum input size (${maxInputBytes} bytes)`);
+    const inputChunks = async function* (source: ByteSource): AsyncGenerator<Uint8Array> {
+      for await (const chunk of readBytes(source, context.signal)) {
+        admit(chunk.byteLength);
+        programBytes += chunk.byteLength;
+        if (programBytes > maxInputBytes) throw new Error(`input exceeds maximum size (${maxInputBytes} bytes)`);
+        yield chunk;
       }
-    }
-    const fullProgram = sources.join("\n");
-    if (encoder.encode(fullProgram).byteLength > maxInputBytes) {
-      throw new Error(`bc program exceeds maximum input size (${maxInputBytes} bytes)`);
-    }
+    };
+    const stdin = inputChunks(context.stdin);
+    let inputChunk: Uint8Array = new Uint8Array();
+    let inputOffset = 0;
+    const readInputByte = async (): Promise<number | undefined> => {
+      const pending = tick();
+      if (pending) await pending;
+      while (inputOffset === inputChunk.length) {
+        const next = await stdin.next();
+        if (next.done) return undefined;
+        inputChunk = next.value;
+        inputOffset = 0;
+      }
+      return inputChunk[inputOffset++];
+    };
+    const remainingInput = async function* (): AsyncGenerator<Uint8Array> {
+      if (inputOffset < inputChunk.length) {
+        const remainder = inputChunk.subarray(inputOffset);
+        inputOffset = inputChunk.length;
+        yield remainder;
+      }
+      yield* stdin;
+    };
 
     let scale = mathlib ? 20 : 0;
     let ibase = 10;
@@ -1027,6 +1040,30 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
           return ZERO;
         }
         case "call": {
+          if (expr.name === "read") {
+            if (expr.args.length !== 0) throw new ArithmeticError("read() takes no arguments");
+            let byte = await readInputByte();
+            while (byte !== undefined && (byte === 32 || byte >= 9 && byte <= 13)) byte = await readInputByte();
+            if (byte === undefined) throw new ArithmeticError("read() reached end of input");
+            const negative = byte === 45;
+            if (byte === 43 || byte === 45) byte = await readInputByte();
+            let raw = "";
+            let dot = false;
+            while (byte !== undefined) {
+              if (byte === 92) {
+                byte = await readInputByte();
+                if (byte === 10) { byte = await readInputByte(); continue; }
+                break;
+              }
+              if (byte === 46 && !dot) dot = true;
+              else if (!(byte >= 48 && byte <= 57 || byte >= 65 && byte <= 70)) break;
+              raw += String.fromCharCode(byte);
+              byte = await readInputByte();
+            }
+            if (raw.length === 0 || raw === ".") throw new ArithmeticError("read() expected a number");
+            const value = parseLiteralInBase(raw, ibase);
+            return negative ? { coeff: -value.coeff, scale: value.scale } : value;
+          }
           const args: (DecimalValue | Map<string, DecimalValue>)[] = [];
           for (const a of expr.args) {
             args.push(a.kind === "array" ? getArray(a.name) : await evalExpr(a));
@@ -1205,19 +1242,21 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
 
     let executionFailure: { error: unknown } | undefined;
     try {
-      await executeProgram(fullProgram);
-      if (files.length > 0 && !files.includes("-")) {
-        const input = await collectSourceBytes(context.stdin, context.signal, maxInputBytes, admit);
-        if (encoder.encode(fullProgram).byteLength + input.byteLength > maxInputBytes) {
-          throw new Error(`bc program exceeds maximum input size (${maxInputBytes} bytes)`);
-        }
-        await executeProgram(decoder.decode(input));
+      for (const expression of expressions) await executeProgram(expression);
+      for (const file of files) {
+        const source = file === "-" ? remainingInput() : inputChunks(readFuseFileStream(context.fs, pathPosix.resolve(context.cwd, file), { signal: context.signal }));
+        await executeProgram(decoder.decode(await collectSourceBytes(source, context.signal)));
+      }
+      if (!files.includes("-") && (files.length > 0 || expressions.length === 0)) {
+        await executeProgram(decoder.decode(await collectSourceBytes(remainingInput(), context.signal)));
       }
     } catch (sig) {
       if (!(sig instanceof FlowSignal && sig.kind === "halt")) {
         if (sig instanceof Error && (sig.name === "AbortError" || sig.name === "BudgetExceededError")) throw sig;
         executionFailure = { error: sig };
       }
+    } finally {
+      await stdin.return(undefined);
     }
 
     context.signal.throwIfAborted();

@@ -2340,7 +2340,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 rows++; await table.add(await literal(html ? "  <tr>" : "<w:tr>"));
               }
               cells++; await table.add(await literal(html ? "<td>" : "<w:tc><w:p><w:r><w:t>"));
-              await table.add(html ? await inlineHtml(cell) : await escaped(await text(cell)));
+              if (html) {
+                for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"], true)) {
+                  const content = await inlineHtml(paragraph);
+                  await table.add(await literal("<p>"));
+                  await table.add(content.size ? content : await literal("<br>"));
+                  await table.add(await literal("</p>"));
+                }
+              } else await table.add(await escaped(await text(cell)));
               await table.add(await literal(html ? "</td>" : "</w:t></w:r></w:p></w:tc>"));
             } else {
               if (cells++) await table.add(tab); else if (rows++) await table.add(newline);

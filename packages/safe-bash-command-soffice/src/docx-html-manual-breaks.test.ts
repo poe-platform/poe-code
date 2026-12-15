@@ -33,8 +33,8 @@ it("exports authored DOCX manual breaks as HTML structure through command and fi
     assert.equal(result.exitCode, 0);
     const html = new TextDecoder().decode(await readFuseFile(fs, "/input.html"));
     const paragraphs = html.split("<p>").slice(1).map(part => part.split("</p>")[0]);
-    assert.deepEqual(paragraphs, [...cases.map(test => test.expected), "First&lt;&amp;&gt;", "Second"], route);
-    assert.ok(html.includes(`<table>\n  <tr><td>${cases[0]!.expected}</td></tr>\n</table>`), html);
+    assert.deepEqual(paragraphs, [...cases.map(test => test.expected), cases[0]!.expected, "First&lt;&amp;&gt;", "Second"], route);
+    assert.ok(html.includes(`<table>\n  <tr><td><p>${cases[0]!.expected}</p></td></tr>\n</table>`), html);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
   }

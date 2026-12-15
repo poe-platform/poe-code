@@ -50,9 +50,11 @@ it("retains external DOCX hyperlink ownership and escaped destinations in HTML",
     const html = new TextDecoder().decode(await readFuseFile(fs, "/input.html"));
     assert.deepEqual(html.split("<p>").slice(1).map(part => part.split("</p>")[0]), [
       ...cases.map(test => `Before ${test.expected} After`),
+      'Before <a href="https://example.org/report">Target</a> After',
+      'Before Target After',
       '<a href="https://example.org/report">Tar<br><i>get</i></a>'
     ], route);
-    assert.ok(html.includes('<td>Before <a href="https://example.org/report">Target</a> After</td><td>Before Target After</td>'), html);
+    assert.ok(html.includes('<td><p>Before <a href="https://example.org/report">Target</a> After</p></td><td><p>Before Target After</p></td>'), html);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
   }

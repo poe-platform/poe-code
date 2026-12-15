@@ -1,0 +1,493 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`automatic RGBA8 bounds byte work with frozen clocks at 1x10000, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    168,
+    12,
+  ],
+  "readBytes": 40000,
+  "reads": 10000,
+  "sha256": "914d98022dd863fd3dfdf463ac334500d5527a7356cc92a155418953053a9451",
+}
+`;
+
+exports[`automatic RGBA8 bounds byte work with frozen clocks at 513x33, interlace=true 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    355,
+    12,
+  ],
+  "readBytes": 130888,
+  "reads": 64,
+  "sha256": "614cb3360944eeccd5f0b601a7ecf3500646e175de096820c6fe6edf3dff0c1a",
+}
+`;
+
+exports[`automatic RGBA8 bounds byte work with frozen clocks at 10000x1, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    123,
+    12,
+  ],
+  "readBytes": 40000,
+  "reads": 10,
+  "sha256": "1c740409a87322b87f3f04c0d6ace9dbf9588a7f45d2fca98d411af8d79a7d35",
+}
+`;
+
+exports[`automatic RGBA16 bounds byte work with frozen clocks at 1x10000, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    316,
+    12,
+  ],
+  "readBytes": 84096,
+  "reads": 10001,
+  "sha256": "ecaade410ea1ecf6fced0c47b0644a1a667a9fdfe9b302eade3b10fc6fd73d3f",
+}
+`;
+
+exports[`automatic RGBA16 bounds byte work with frozen clocks at 513x33, interlace=true 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    594,
+    12,
+  ],
+  "readBytes": 265432,
+  "reads": 98,
+  "sha256": "0f06d26b23b6d1247d7ac09e2f9483467bd944bc1297a790d660e154f8a980e1",
+}
+`;
+
+exports[`automatic RGBA16 bounds byte work with frozen clocks at 10000x1, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    252,
+    12,
+  ],
+  "readBytes": 84096,
+  "reads": 21,
+  "sha256": "6b75891c219254f668f15ddfa20fd6f7bbdf1132d4ff5fdf15385181f4e72267",
+}
+`;
+
+exports[`exact palette bounds byte work with frozen clocks at 1x10000, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    24,
+    21,
+    39,
+    14,
+    69,
+    12,
+  ],
+  "readBytes": 80000,
+  "reads": 10010,
+  "sha256": "3e7e7d66381b25055982dcdbe265067549b32b6df7f31de9481610a3ba8a7ff5",
+}
+`;
+
+exports[`exact palette bounds byte work with frozen clocks at 513x33, interlace=true 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    24,
+    21,
+    39,
+    14,
+    86,
+    12,
+  ],
+  "readBytes": 198604,
+  "reads": 81,
+  "sha256": "ddf1d73371d95ad4387eb0194850565efa0009eef86a52e54805e1f8e27cbddf",
+}
+`;
+
+exports[`exact palette bounds byte work with frozen clocks at 10000x1, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    24,
+    21,
+    39,
+    14,
+    37,
+    12,
+  ],
+  "readBytes": 80000,
+  "reads": 20,
+  "sha256": "c307b0d6affdfec03a933ab8c2d2167e0d1e28a05cc5aede6293ba99f25870f1",
+}
+`;
+
+exports[`explicit RGBA8 bounds byte work with frozen clocks at 1x10000, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    168,
+    12,
+  ],
+  "readBytes": 40000,
+  "reads": 10000,
+  "sha256": "914d98022dd863fd3dfdf463ac334500d5527a7356cc92a155418953053a9451",
+}
+`;
+
+exports[`explicit RGBA8 bounds byte work with frozen clocks at 513x33, interlace=true 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    355,
+    12,
+  ],
+  "readBytes": 130888,
+  "reads": 64,
+  "sha256": "614cb3360944eeccd5f0b601a7ecf3500646e175de096820c6fe6edf3dff0c1a",
+}
+`;
+
+exports[`explicit RGBA8 bounds byte work with frozen clocks at 10000x1, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    123,
+    12,
+  ],
+  "readBytes": 40000,
+  "reads": 10,
+  "sha256": "1c740409a87322b87f3f04c0d6ace9dbf9588a7f45d2fca98d411af8d79a7d35",
+}
+`;
+
+exports[`explicit RGBA16 bounds byte work with frozen clocks at 1x10000, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    316,
+    12,
+  ],
+  "readBytes": 80000,
+  "reads": 10000,
+  "sha256": "ecaade410ea1ecf6fced0c47b0644a1a667a9fdfe9b302eade3b10fc6fd73d3f",
+}
+`;
+
+exports[`explicit RGBA16 bounds byte work with frozen clocks at 513x33, interlace=true 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    594,
+    12,
+  ],
+  "readBytes": 261336,
+  "reads": 97,
+  "sha256": "0f06d26b23b6d1247d7ac09e2f9483467bd944bc1297a790d660e154f8a980e1",
+}
+`;
+
+exports[`explicit RGBA16 bounds byte work with frozen clocks at 10000x1, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    252,
+    12,
+  ],
+  "readBytes": 80000,
+  "reads": 20,
+  "sha256": "6b75891c219254f668f15ddfa20fd6f7bbdf1132d4ff5fdf15385181f4e72267",
+}
+`;
+
+exports[`gray16 bounds byte work with frozen clocks at 1x10000, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    102,
+    12,
+  ],
+  "readBytes": 120000,
+  "reads": 10010,
+  "sha256": "1c6319617b8d0ca1079ca3acb7ab5373da29a045f30988f95115a7a67f76e0b3",
+}
+`;
+
+exports[`gray16 bounds byte work with frozen clocks at 513x33, interlace=true 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    247,
+    12,
+  ],
+  "readBytes": 329052,
+  "reads": 114,
+  "sha256": "5dd62ad11b50a94121bf00100ee90294f4dd73313544fb96843d2589da4bd720",
+}
+`;
+
+exports[`gray16 bounds byte work with frozen clocks at 10000x1, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    69,
+    12,
+  ],
+  "readBytes": 120000,
+  "reads": 30,
+  "sha256": "9f24ec62aa01090f53d381bde8a1d0d6ac2edb3d471bb197e4ca397d2f1fe036",
+}
+`;
+
+exports[`packed gray bounds byte work with frozen clocks at 1x10000, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    69,
+    12,
+  ],
+  "readBytes": 120000,
+  "reads": 10020,
+  "sha256": "f49dc265b996f53cdf3148fdc8f91e86b396d09756c8d992a5bfcce2d086cc29",
+}
+`;
+
+exports[`packed gray bounds byte work with frozen clocks at 513x33, interlace=true 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    86,
+    12,
+  ],
+  "readBytes": 266320,
+  "reads": 98,
+  "sha256": "79d446e74e93346fcafbd0d5f21573fc31d50f3b571a9545634e509a75b50660",
+}
+`;
+
+exports[`packed gray bounds byte work with frozen clocks at 10000x1, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    37,
+    12,
+  ],
+  "readBytes": 120000,
+  "reads": 30,
+  "sha256": "f6f5d51e6a24d996fcf9cc62c2219c758183dd70267bb303735e23fc5833a8bd",
+}
+`;
+
+exports[`palette bounds byte work with frozen clocks at 1x10000, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    24,
+    21,
+    39,
+    14,
+    69,
+    12,
+  ],
+  "readBytes": 80000,
+  "reads": 10010,
+  "sha256": "3e7e7d66381b25055982dcdbe265067549b32b6df7f31de9481610a3ba8a7ff5",
+}
+`;
+
+exports[`palette bounds byte work with frozen clocks at 513x33, interlace=true 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    24,
+    21,
+    39,
+    14,
+    86,
+    12,
+  ],
+  "readBytes": 198604,
+  "reads": 81,
+  "sha256": "ddf1d73371d95ad4387eb0194850565efa0009eef86a52e54805e1f8e27cbddf",
+}
+`;
+
+exports[`palette bounds byte work with frozen clocks at 10000x1, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    24,
+    21,
+    39,
+    14,
+    37,
+    12,
+  ],
+  "readBytes": 80000,
+  "reads": 20,
+  "sha256": "c307b0d6affdfec03a933ab8c2d2167e0d1e28a05cc5aede6293ba99f25870f1",
+}
+`;
+
+exports[`reduced RGBA16 bounds byte work with frozen clocks at 1x10000, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    168,
+    12,
+  ],
+  "readBytes": 120000,
+  "reads": 10020,
+  "sha256": "914d98022dd863fd3dfdf463ac334500d5527a7356cc92a155418953053a9451",
+}
+`;
+
+exports[`reduced RGBA16 bounds byte work with frozen clocks at 513x33, interlace=true 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    355,
+    12,
+  ],
+  "readBytes": 266320,
+  "reads": 98,
+  "sha256": "614cb3360944eeccd5f0b601a7ecf3500646e175de096820c6fe6edf3dff0c1a",
+}
+`;
+
+exports[`reduced RGBA16 bounds byte work with frozen clocks at 10000x1, interlace=false 1`] = `
+{
+  "chunks": [
+    8,
+    25,
+    16,
+    21,
+    39,
+    14,
+    123,
+    12,
+  ],
+  "readBytes": 120000,
+  "reads": 30,
+  "sha256": "1c740409a87322b87f3f04c0d6ace9dbf9588a7f45d2fca98d411af8d79a7d35",
+}
+`;

@@ -225,10 +225,14 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   signal.throwIfAborted();
   const {width, height, position} = image;
   if (!Number.isSafeInteger(width) || width <= 0 || width > 0xffffffff || !Number.isSafeInteger(height) || height <= 0 || height > 0xffffffff || !Number.isSafeInteger(width * height * 4) || !Number.isSafeInteger(position) || position < 0) throw new Error(`Invalid PNG dimensions: ${width}x${height}`);
+  await defaultRuntime.yieldTurn(signal);
   let work = 0;
   const read = async (offset: number, length: number): Promise<Uint8Array> => {
     signal.throwIfAborted();
-    if (++work % 64 === 0) await defaultRuntime.yieldTurn(signal);
+    // Carry byte work across rows and passes so tiny reads do not amplify task
+    // overhead. The fixed budget preserves periodic turns with a frozen clock.
+    work += length;
+    if (work >= 16384) {work = 0; await defaultRuntime.yieldTurn(signal);}
     const bytes = await storage.read(offset, length, {signal});
     signal.throwIfAborted();
     if (!(bytes instanceof Uint8Array)) throw new TypeError("PNG storage must return byte chunks");

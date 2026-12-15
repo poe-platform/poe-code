@@ -1,0 +1,858 @@
+[
+  {
+    "name": "body-ctl-linebox-ltr-latin-8-dejavu",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 8,
+        "x": 95.15,
+        "baseline": 79.5,
+        "advance": 5.328000000000003
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-latin-8-noto",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 8,
+        "x": 95.15,
+        "baseline": 79.5,
+        "advance": 5.328000000000003
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-latin-11-dejavu",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 11,
+        "x": 95.15,
+        "baseline": 82.29998779296875,
+        "advance": 7.325999999999993
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-latin-11-noto",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 11,
+        "x": 95.15,
+        "baseline": 82.29998779296875,
+        "advance": 7.325999999999993
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-latin-16-dejavu",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 16,
+        "x": 95.15,
+        "baseline": 87.04998779296875,
+        "advance": 10.656000000000006
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-latin-16-noto",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 16,
+        "x": 95.15,
+        "baseline": 87.04998779296875,
+        "advance": 10.656000000000006
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-latin-24-dejavu",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 95.15,
+        "baseline": 94.54998779296875,
+        "advance": 15.983999999999995
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-latin-24-noto",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 95.15,
+        "baseline": 94.54998779296875,
+        "advance": 15.983999999999995
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-hebrew-8-dejavu",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 8,
+        "x": 95.25,
+        "baseline": 79.45001220703125,
+        "advance": 5.343999999999994
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-hebrew-8-noto",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 8,
+        "x": 95.25,
+        "baseline": 80.54998779296875,
+        "advance": 5.343999999999994
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-hebrew-11-dejavu",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.25,
+        "baseline": 82.20001220703125,
+        "advance": 7.347999999999999
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-hebrew-11-noto",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.25,
+        "baseline": 83.75,
+        "advance": 7.347999999999999
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-hebrew-16-dejavu",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 16,
+        "x": 95.25,
+        "baseline": 86.8499755859375,
+        "advance": 10.688000000000002
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-hebrew-16-noto",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 16,
+        "x": 95.25,
+        "baseline": 89.0999755859375,
+        "advance": 10.688000000000002
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-hebrew-24-dejavu",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 24,
+        "x": 95.25,
+        "baseline": 94.29998779296875,
+        "advance": 16.031999999999996
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-hebrew-24-noto",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 24,
+        "x": 95.25,
+        "baseline": 97.6500244140625,
+        "advance": 16.031999999999996
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-arabic-8-dejavu",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 8,
+        "x": 95.25,
+        "baseline": 79.45001220703125,
+        "advance": 7.528000000000006
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-arabic-8-noto",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 8,
+        "x": 95.25,
+        "baseline": 80.54998779296875,
+        "advance": 7.528000000000006
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-arabic-11-dejavu",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.25,
+        "baseline": 82.20001220703125,
+        "advance": 10.350999999999999
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-arabic-11-noto",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.25,
+        "baseline": 83.75,
+        "advance": 10.350999999999999
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-arabic-16-dejavu",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 16,
+        "x": 95.25,
+        "baseline": 86.8499755859375,
+        "advance": 15.055999999999997
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-arabic-16-noto",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 16,
+        "x": 95.25,
+        "baseline": 89.0999755859375,
+        "advance": 15.055999999999997
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-arabic-24-dejavu",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 24,
+        "x": 95.25,
+        "baseline": 94.29998779296875,
+        "advance": 22.584000000000003
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-arabic-24-noto",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 24,
+        "x": 95.25,
+        "baseline": 97.6500244140625,
+        "advance": 22.584000000000003
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-latin-8-dejavu",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 8,
+        "x": 94.95,
+        "baseline": 79.5,
+        "advance": 5.3359999999999985
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-latin-8-noto",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 8,
+        "x": 94.95,
+        "baseline": 79.5,
+        "advance": 5.3359999999999985
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-latin-11-dejavu",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 11,
+        "x": 94.95,
+        "baseline": 82.29998779296875,
+        "advance": 7.337000000000003
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-latin-11-noto",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 11,
+        "x": 94.95,
+        "baseline": 82.29998779296875,
+        "advance": 7.337000000000003
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-latin-16-dejavu",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 16,
+        "x": 94.95,
+        "baseline": 87.04998779296875,
+        "advance": 10.671999999999997
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-latin-16-noto",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 16,
+        "x": 94.95,
+        "baseline": 87.04998779296875,
+        "advance": 10.671999999999997
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-latin-24-dejavu",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 94.95,
+        "baseline": 94.54998779296875,
+        "advance": 16.007999999999996
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-latin-24-noto",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 94.95,
+        "baseline": 94.54998779296875,
+        "advance": 16.007999999999996
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-hebrew-8-dejavu",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 8,
+        "x": 95.05,
+        "baseline": 79.45001220703125,
+        "advance": 5.343999999999994
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-hebrew-8-noto",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 8,
+        "x": 95.05,
+        "baseline": 80.54998779296875,
+        "advance": 5.343999999999994
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-hebrew-11-dejavu",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.05,
+        "baseline": 82.20001220703125,
+        "advance": 7.347999999999999
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-hebrew-11-noto",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.05,
+        "baseline": 83.75,
+        "advance": 7.347999999999999
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-hebrew-16-dejavu",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 16,
+        "x": 95.05,
+        "baseline": 86.8499755859375,
+        "advance": 10.688000000000002
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-hebrew-16-noto",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 16,
+        "x": 95.05,
+        "baseline": 89.0999755859375,
+        "advance": 10.688000000000002
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-hebrew-24-dejavu",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 24,
+        "x": 95.05,
+        "baseline": 94.29998779296875,
+        "advance": 16.031999999999996
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-hebrew-24-noto",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 24,
+        "x": 95.05,
+        "baseline": 97.6500244140625,
+        "advance": 16.031999999999996
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-arabic-8-dejavu",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 8,
+        "x": 95.05,
+        "baseline": 79.45001220703125,
+        "advance": 7.528000000000006
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-arabic-8-noto",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 8,
+        "x": 95.05,
+        "baseline": 80.54998779296875,
+        "advance": 7.528000000000006
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-arabic-11-dejavu",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.05,
+        "baseline": 82.20001220703125,
+        "advance": 10.350999999999999
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-arabic-11-noto",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.05,
+        "baseline": 83.75,
+        "advance": 10.350999999999999
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-arabic-16-dejavu",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 16,
+        "x": 95.05,
+        "baseline": 86.8499755859375,
+        "advance": 15.055999999999997
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-arabic-16-noto",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 16,
+        "x": 95.05,
+        "baseline": 89.0999755859375,
+        "advance": 15.055999999999997
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-arabic-24-dejavu",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 24,
+        "x": 95.05,
+        "baseline": 94.29998779296875,
+        "advance": 22.584000000000003
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-arabic-24-noto",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 24,
+        "x": 95.05,
+        "baseline": 97.6500244140625,
+        "advance": 22.584000000000003
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-hebrew-11-dejavu-three-lines",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.25,
+        "baseline": 82.20001220703125,
+        "advance": 7.347999999999999
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.25,
+        "baseline": 95,
+        "advance": 7.347999999999999
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.25,
+        "baseline": 107.79998779296875,
+        "advance": 7.347999999999999
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-hebrew-11-noto-three-lines",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.25,
+        "baseline": 83.75,
+        "advance": 7.347999999999999
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.25,
+        "baseline": 98.75,
+        "advance": 7.347999999999999
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.25,
+        "baseline": 113.75,
+        "advance": 7.347999999999999
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-arabic-11-dejavu-three-lines",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.25,
+        "baseline": 82.20001220703125,
+        "advance": 10.350999999999999
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.25,
+        "baseline": 95,
+        "advance": 10.350999999999999
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.25,
+        "baseline": 107.79998779296875,
+        "advance": 10.350999999999999
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-ltr-arabic-11-noto-three-lines",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.25,
+        "baseline": 83.75,
+        "advance": 10.350999999999999
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.25,
+        "baseline": 98.75,
+        "advance": 10.350999999999999
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.25,
+        "baseline": 113.75,
+        "advance": 10.350999999999999
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-hebrew-11-dejavu-three-lines",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.05,
+        "baseline": 82.20001220703125,
+        "advance": 7.347999999999999
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.05,
+        "baseline": 95,
+        "advance": 7.347999999999999
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.05,
+        "baseline": 107.79998779296875,
+        "advance": 7.347999999999999
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-hebrew-11-noto-three-lines",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.05,
+        "baseline": 83.75,
+        "advance": 7.347999999999999
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.05,
+        "baseline": 98.75,
+        "advance": 7.347999999999999
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.05,
+        "baseline": 113.75,
+        "advance": 7.347999999999999
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-arabic-11-dejavu-three-lines",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.05,
+        "baseline": 82.20001220703125,
+        "advance": 10.350999999999999
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.05,
+        "baseline": 95,
+        "advance": 10.350999999999999
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.05,
+        "baseline": 107.79998779296875,
+        "advance": 10.350999999999999
+      }
+    ]
+  },
+  {
+    "name": "body-ctl-linebox-rtl-arabic-11-noto-three-lines",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.05,
+        "baseline": 83.75,
+        "advance": 10.350999999999999
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.05,
+        "baseline": 98.75,
+        "advance": 10.350999999999999
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11,
+        "x": 95.05,
+        "baseline": 113.75,
+        "advance": 10.350999999999999
+      }
+    ]
+  }
+]

@@ -1981,7 +1981,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               if (lineIndex === 0) continue;
             }
-            const metricFont = (block.endnoteSeparator === undefined ? undefined : glyph.primaryFont) ?? glyph.font;
+            const metricFont = glyph.primaryFont ?? glyph.font;
             const lineSize = glyph.citationSize ?? glyph.size;
             const emphasis = glyph.style?.emphasis ? docxEmphasisMetrics(glyph.style.emphasis, glyph.size, false, false, undefined, metricFont) : undefined;
             const a = emphasis?.ascent ?? docxParagraphAscent(lineSize, false, false, undefined, metricFont);

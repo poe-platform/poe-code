@@ -1324,8 +1324,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         hasPageFields ||= !!active?.pageField;
         // Writer TXT fallback glyphs keep the authored Courier line metrics.
         const bidiFont = text instanceof RetainedPlainText && text.stories ? undefined : bidi?.fontAt(position);
-        // Endnote line bands use the resolved primary face, independently of glyph fallback.
-        const metricFont = (endnoteSeparator === undefined ? undefined : bidiFont?.primaryFont) ?? bidiFont?.font;
+        // Writer line bands use the resolved primary face, independently of glyph fallback.
+        const metricFont = (!frame ? bidiFont?.primaryFont : undefined) ?? bidiFont?.font;
         const runSize = active?.math ? docxMathSize : bidiFont?.size ?? active?.size ?? size;
         const lineSize = bidiFont?.citationSize ?? active?.citationSize ?? runSize;
         const frameMetrics = frame ? odpFontMetrics(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : undefined;

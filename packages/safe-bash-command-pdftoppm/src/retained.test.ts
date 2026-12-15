@@ -259,9 +259,10 @@ for (const quiet of [false, true]) test(`retained renderer preserves encrypted i
   const f = await fixture(input, args); assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, expected.exitCode);
   assert.equal(new TextDecoder().decode(Buffer.concat(f.stderr)), expected.stderr); assert.equal(f.counts().published, 0); await f.clean();
 });
-for (const flags of [[], ["-png"], ["-png", "-gray"], ["-png", "-mono"], ["-jpeg"], ["-tiff", "-mono"], ["-png", "-antialias", "none", "-transp"]]) {
+for (const flags of [["-png"], ["-png", "-gray"], ["-png", "-mono"], ["-jpeg"], ["-tiff", "-mono"], ["-png", "-antialias", "none", "-transp"]]) {
   test(`retained Cairo preserves existing raster bytes and default output names: ${flags.join(" ")}`, async () => {
     const input = pdf(), args = [...flags, "in.pdf"], files = new Map([["in.pdf", input]]), expected = await runPdftocairoCli(args, files);
+    assert.equal(expected.exitCode, 0);
     const f = await fixture(input, args); f.context.command = "pdftocairo";
     assert.equal((await createPdftocairoCommand({ limits: { maxInputBytes: input.length } }).execute(f.context)).exitCode, expected.exitCode);
     for (const [name, bytes] of files) if (name !== "in.pdf") assert.deepEqual(await readFuseFile(f.fs, "/" + name), bytes);

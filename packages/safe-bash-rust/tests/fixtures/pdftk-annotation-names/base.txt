@@ -1,0 +1,55 @@
+NumberOfPages: 3
+---
+AnnotSubtype: Link
+AnnotRect: 20.0 20.0 120.0 40.0
+AnnotPageNumber: 1
+AnnotActionSubtype: URI
+AnnotActionURI: https://example.test/a?x=1&amp;y=2#frag
+---
+AnnotSubtype: Link
+AnnotRect: 20.0 50.0 120.0 70.0
+AnnotPageNumber: 1
+AnnotActionSubtype: URI
+AnnotActionURI: https://example.test/a?x=1&amp;y=2#frag
+---
+AnnotSubtype: Link
+AnnotRect: 20.125 80.5 120.875 100.25
+AnnotPageNumber: 1
+AnnotActionSubtype: URI
+AnnotActionURI: https://example.test/a?x=1&amp;y=2#frag
+---
+AnnotSubtype: Link
+AnnotRect: 20.0 110.0 120.0 130.0
+AnnotPageNumber: 1
+AnnotActionSubtype: URI
+AnnotActionURI: https://example.test/%E6%9D%B1%E4%BA%AC?q=caf%C3%A9
+---
+AnnotSubtype: Link
+AnnotRect: 20.0 20.0 120.0 40.0
+AnnotPageNumber: 2
+---
+AnnotSubtype: Link
+AnnotRect: 20.0 50.0 120.0 70.0
+AnnotPageNumber: 2
+---
+AnnotSubtype: Link
+AnnotRect: 20.0 80.0 120.0 100.0
+AnnotPageNumber: 2
+---
+AnnotSubtype: Link
+AnnotRect: 20.0 110.0 120.0 130.0
+AnnotPageNumber: 2
+---
+AnnotSubtype: Link
+AnnotRect: 20.0 20.0 120.0 40.0
+AnnotPageNumber: 3
+AnnotActionSubtype: URI
+AnnotActionURI: https://example.test/a?x=1&amp;y=2#frag
+---
+AnnotSubtype: Link
+AnnotRect: 20.0 50.0 120.0 70.0
+AnnotPageNumber: 3
+---
+AnnotSubtype: Text
+AnnotRect: 20.0 80.0 120.0 100.0
+AnnotPageNumber: 3

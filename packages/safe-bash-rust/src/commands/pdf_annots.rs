@@ -195,7 +195,9 @@ impl<'a> PageSource<'a> {
                     }
                     if !matches!(action, Value::Dict(_)) { continue; }
                     if action.get(b"S").and_then(|v| obj.resolve(v))
-                        .is_some_and(|kind| kind.word() == Some(b"/URI"))
+                        .is_some_and(|kind| kind.word()
+                            .and_then(|word| word.strip_prefix(b"/"))
+                            .is_some_and(|name| pdf_string::name_bytes(name) == b"URI"))
                     {
                         line("AnnotActionSubtype: ", "URI", false)?;
                         if let Some(Value::String { bytes, .. }) = action.get(b"URI").and_then(|v| obj.resolve(v)) {

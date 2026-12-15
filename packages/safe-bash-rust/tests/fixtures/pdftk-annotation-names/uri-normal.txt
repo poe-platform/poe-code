@@ -1,0 +1,7 @@
+NumberOfPages: 1
+---
+AnnotSubtype: Link
+AnnotRect: 20.0 20.0 120.0 40.0
+AnnotPageNumber: 1
+AnnotActionSubtype: URI
+AnnotActionURI: https://example.test/link

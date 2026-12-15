@@ -36,13 +36,14 @@ export class IndexedDocument {
     budget.context.registerCleanup?.(() => this.close());
   }
 
-  async load(source: ByteSource): Promise<void> {
+  async load(source: ByteSource, lineEndings: "lf" | "universal" = "lf"): Promise<void> {
     if (this.loaded) throw new Error("Document is already loaded");
     this.loaded = true;
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     const records = new Uint8Array(24 * 512);
     const view = new DataView(records.buffer);
     let used = 0, start = 0, hash = 2166136261;
+    let carriageReturn = false;
     const record = async (end: number) => {
       view.setFloat64(used, start, true);
       view.setFloat64(used + 8, end, true);
@@ -63,6 +64,8 @@ export class IndexedDocument {
         }
         for (let i = 0; i < block.length; i++) {
           const byte = block[i]!;
+          if (carriageReturn && byte !== 10) await record(this.size + i);
+          carriageReturn = lineEndings === "universal" && byte === 13;
           this.binary ||= byte === 0;
           hash = Math.imul(hash ^ byte, 16777619) >>> 0;
           if (byte === 10) await record(this.size + i + 1);

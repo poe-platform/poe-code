@@ -24,7 +24,7 @@ For shell workflows, register [diff](../safe-bash-command-diff/README.md) or [di
 diff -u before.txt after.txt
 ```
 
-Internal consumers use `IndexedDocument` from `safe-bash-diff-engine/document` and can supply `budget.documentCache` to share a `PagedStorageCache`.
+Internal consumers use `IndexedDocument` from `safe-bash-diff-engine/document` and can supply `budget.documentCache` to share a `PagedStorageCache`. `load(source)` indexes LF-delimited lines; `load(source, "universal")` also recognizes bare CR and CRLF while retaining the original bytes.
 
 ## Behavior and limits
 

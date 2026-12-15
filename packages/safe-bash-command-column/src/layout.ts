@@ -30,7 +30,8 @@ async function selected(list: string, count: number, names: readonly string[], b
     } else {
       const dash = value.indexOf("-", 1);
       if (groups && dash >= 0 && [value.slice(0, dash), value.slice(dash + 1)].every(part => part && Array.from(part).every(character => character >= "0" && character <= "9"))) {
-        const first = resolve(value.slice(0, dash)), last = resolve(value.slice(dash + 1));
+        const first = Math.max(0, Number(value.slice(0, dash)) - 1);
+        const last = Math.min(count, Number(value.slice(dash + 1))) - 1;
         await budget.work(Math.max(0, last - first + 1));
         for (let index = first; index <= last; index++) result.add(index);
       } else result.add(resolve(value));

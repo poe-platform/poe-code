@@ -81,3 +81,28 @@ test("column aliases and version preserve argument, width, row and output limits
     assert.ok(result.stderr.includes(diagnostic), result.stderr);
   }
 });
+
+// Recorded util-linux column 2.39.3 output: ranges apply only to existing columns.
+for (const [range, stdout] of [
+  ["1-4", " a   1\nbb  22\n"],
+  ["1-2", " a   1\nbb  22\n"],
+  ["2-4", "a    1\nbb  22\n"],
+  ["3-4", "a   1\nbb  22\n"],
+  ["4-1", "a   1\nbb  22\n"],
+  ["0-4", " a   1\nbb  22\n"],
+  ["1-1000000000", " a   1\nbb  22\n"],
+] as const) {
+  test(`column intersects right-alignment range ${range} with the table`, async () => {
+    assert.deepEqual(await run(["-t", "-R", range], "a 1\nbb 22\n", { limits: { maxSteps: 1000 } }), {
+      exitCode: 0, stdout, stderr: "",
+    });
+  });
+}
+
+test("column still rejects missing individual columns", async () => {
+  for (const name of ["4", "MISSING"]) {
+    assert.deepEqual(await run(["-t", "-R", name], "a 1\nbb 22\n"), {
+      exitCode: 1, stdout: "", stderr: `column: EINVAL: undefined column name '${name}'\n`,
+    });
+  }
+});

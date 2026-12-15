@@ -253,6 +253,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (!rule) styles.push(`line-height:${Number(line ?? 240n) * 100 / 240}%`);
       else if (rule === 2n && line !== undefined) styles.push(`line-height:${Number(line) / 20}pt`);
     }
+    const pageBreak = element ? await paragraphProperties?.paragraphBreaks.get(BigInt(element.first)) : undefined;
+    if (pageBreak !== undefined) styles.push(`page-break-before:${pageBreak ? "always" : "auto"}`);
     const background = element ? await paragraphProperties?.backgrounds.get(BigInt(element.first)) : undefined;
     if (background !== undefined)
       styles.push(`background-color:${background === 0n ? "transparent" : `#${Number(background - 1n).toString(16).padStart(6, "0").toUpperCase()}`}`);
@@ -2569,7 +2571,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           tabStops.push({position: 36, alignment: "left"});
         const justification = await paragraphProperties?.alignments.get(BigInt(block.first));
         const alignment = justification === 1n ? "center" : justification === 2n ? "right" : justification === 3n ? "both" : justification === 4n ? "distribute" : undefined;
-        if (await paragraphProperties?.breaks.get(BigInt(block.first))) await documentBlocks!.addPageBreak(true);
+        if (documentBlocks && await paragraphProperties?.breaks.get(BigInt(block.first))) await documentBlocks.addPageBreak(true);
         const firstBlock = documentBlocks?.snapshot().count;
         async function* segments() {
           if (!documentBlocks) { yield {element: block, pageBreak: undefined}; return; }

@@ -37,6 +37,8 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
   const contexts = new IntegerTable(storage), backgrounds = new IntegerTable(storage), bottomBorders = new IntegerTable(storage), topBorders = new IntegerTable(storage), leftBorders = new IntegerTable(storage), rightBorders = new IntegerTable(storage);
   const spacing = new IntegerTable(storage), suppressedLineNumbers = new IntegerTable(storage);
   const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
+  // Keep authored false resets separate from the layout breaks added for sections.
+  const paragraphBreaks = new IntegerTable(storage);
   const directions = new IntegerTable(storage), widows = new IntegerTable(storage), tabStops = new IntegerTable(storage);
   const key = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<SofficeSnapshot | undefined> => {
     const range = await owner.attribute(element, name);
@@ -278,7 +280,9 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     await contexts.set(BigInt(paragraph.first), BigInt(styleIdentity) * 2n + BigInt(contextualSpacing ?? defaultContextualSpacing ?? false));
     if (suppressLineNumbers ?? defaultSuppressLineNumbers) await suppressedLineNumbers.set(BigInt(paragraph.first), 1n);
     if (widowControl ?? defaultWidows ?? true) await widows.set(BigInt(paragraph.first), 1n);
-    if (enabled ?? defaults) await breaks.set(BigInt(paragraph.first), 1n);
+    enabled ??= defaults;
+    if (enabled !== undefined) await paragraphBreaks.set(BigInt(paragraph.first), BigInt(enabled));
+    if (enabled) await breaks.set(BigInt(paragraph.first), 1n);
     const tableAlignment = await tableAlignments?.get(BigInt(paragraph.first));
     // Only the default paragraph style's left alignment has the compatibility exception.
     if (tableAlignment !== undefined && (alignment === undefined || isDefaultStyle && alignment === "left" && !overrideTableStyleJustification))
@@ -354,7 +358,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
         type === "nextColumn" && columnCount === 1)) await breaks.set(BigInt(sectionStart), 1n);
     sectionStart = undefined; afterSection = true;
   }
-  return {rightBorders, leftBorders, topBorders, bottomBorders, backgrounds, breaks, alignments, indents, spacing, directions, widows, tabStops, suppressedLineNumbers, contexts};
+  return {rightBorders, leftBorders, topBorders, bottomBorders, backgrounds, breaks, paragraphBreaks, alignments, indents, spacing, directions, widows, tabStops, suppressedLineNumbers, contexts};
 }
 
 /** Decode the bounded tab-stop record retained by paragraph style resolution. */

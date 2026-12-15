@@ -79,7 +79,7 @@ export async function* parseRetainedFormData(source:PdfFileSource,storage:PdfInd
     await text.load(source);const prefix=await text.prefix();
     if(prefix==="%FDF-"||(await text.indexOf("/FDF")>=0&&await text.indexOf("/Fields")>=0))await parseRetainedFdf(source,storage,set,signal);
     else if(prefix.startsWith("<")||await text.indexOf("<fields")>=0){
-      let position=0,head=-1,field="",valueTag="",value="",depth=0;
+      let position=0,head=-1,field="",valueTag="",value="",depth=0,hasValue=false;
       while(position<text.length){
         await checkpoint();const lt=await text.indexOf("<",position);if(lt<0)break;
         if(valueTag)value+=decodeFormDataEntities(await text.read(position,lt));
@@ -97,17 +97,17 @@ export async function* parseRetainedFormData(source:PdfFileSource,storage:PdfInd
         // Preserve permissive tag spelling; only require complete boundaries.
         if(raw.startsWith("/"))depth=Math.max(0,depth-1);else if(!raw.endsWith("/"))depth++;
         if(valueTag){
-          if(raw.startsWith("/")&&raw.slice(1).trim()===valueTag){if(field)await set(field,value?[value]:[],true);valueTag="";value="";}
+          if(raw.startsWith("/")&&raw.slice(1).trim()===valueTag){if(field)await set(field,value?[value]:[],hasValue);hasValue=true;valueTag="";value="";}
           continue;
         }
         if(raw.startsWith("/")){
           const closeTag=raw.slice(1).trim();
-          if(closeTag.slice(closeTag.indexOf(":")+1).toLowerCase()==="field"&&head!==-1){const row=(await readStoredRecord<{field:string;previous:number}>(state,head,signal)).value;field=row.field;head=row.previous;}continue;
+          if(closeTag.slice(closeTag.indexOf(":")+1).toLowerCase()==="field"&&head!==-1){const row=(await readStoredRecord<{field:string;previous:number;hasValue:boolean}>(state,head,signal)).value;field=row.field;head=row.previous;hasValue=row.hasValue;}continue;
         }
         const selfClosing=raw.endsWith("/"),tag=selfClosing?raw.slice(0,-1).trim():raw,{qualifiedName,fieldName:part}=parseXfdfTag(tag),name=qualifiedName.slice(qualifiedName.indexOf(":")+1).toLowerCase();
         if(name==="field"){
-          if(!selfClosing){head=await appendStoredRecord(state,{field,previous:head},-1,signal);field=field&&part?`${field}.${part}`:field||part;}
-        }else if(name==="value"&&selfClosing&&head!==-1){if(field)await set(field,[],true);
+          if(!selfClosing){head=await appendStoredRecord(state,{field,previous:head,hasValue},-1,signal);field=field&&part?`${field}.${part}`:field||part;hasValue=false;}
+        }else if(name==="value"&&selfClosing&&head!==-1){if(field)await set(field,[],hasValue);hasValue=true;
         }else if(name==="value"&&!selfClosing&&head!==-1){
           valueTag=`${qualifiedName.slice(0,qualifiedName.indexOf(":")+1)}value`;
         }

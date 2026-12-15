@@ -819,7 +819,7 @@ export function parseXfdfTag(tag: string): { qualifiedName: string; fieldName: s
 }
 
 function parseXfdfString(text: string, out: Map<string, string | boolean | string[]>): void {
-  const fieldStack: string[] = [];
+  const fieldStack: { name: string; hasValue: boolean }[] = [];
   let valueTag = "", value = "";
   let pos = 0, depth = 0;
   while (pos < text.length) {
@@ -855,9 +855,11 @@ function parseXfdfString(text: string, out: Map<string, string | boolean | strin
     else if (!rawTag.endsWith("/")) depth++;
     if (valueTag) {
       if (rawTag.startsWith("/") && rawTag.slice(1).trim() === valueTag) {
-        const name = fieldStack.filter(Boolean).join(".");
+        const name = fieldStack.map(field => field.name).filter(Boolean).join(".");
         if (name) {
-          const previous = out.get(name);
+          const entry = fieldStack[fieldStack.length - 1]!;
+          const previous = entry.hasValue ? out.get(name) : undefined;
+          entry.hasValue = true;
           out.set(name, [...(Array.isArray(previous) ? previous : []), ...(value ? [value] : [])]);
         }
         valueTag = "";
@@ -880,10 +882,12 @@ function parseXfdfString(text: string, out: Map<string, string | boolean | strin
 
     if (tagName === "field") {
       if (!selfClosing) {
-        fieldStack.push(fieldName);
+        fieldStack.push({ name: fieldName, hasValue: false });
       }
     } else if (tagName === "value" && selfClosing && fieldStack.length > 0) {
-      const name = fieldStack.filter(Boolean).join("."), previous = out.get(name);
+      const entry = fieldStack[fieldStack.length - 1]!;
+      const name = fieldStack.map(field => field.name).filter(Boolean).join("."), previous = entry.hasValue ? out.get(name) : undefined;
+      entry.hasValue = true;
       if (name) out.set(name, Array.isArray(previous) ? previous : []);
     } else if (tagName === "value" && !selfClosing && fieldStack.length > 0) {
       valueTag = `${qualifiedName.slice(0, qualifiedName.indexOf(":") + 1)}value`;

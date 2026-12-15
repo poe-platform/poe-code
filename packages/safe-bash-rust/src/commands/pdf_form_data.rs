@@ -80,6 +80,7 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
         let mut rest = text.as_ref();
         let mut parents = Vec::new();
         let mut field = String::new();
+        let mut has_value = false;
         let mut depth = 0usize;
         let mut value: Option<(usize, String)> = None;
         while let Some((chars, tag)) = rest.split_once('<') {
@@ -157,15 +158,17 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
                             } else {
                                 vec![value]
                             }),
-                            true,
+                            has_value,
                         )?;
+                        has_value = true;
                     }
                 }
                 depth = depth.saturating_sub(1);
                 if end.trim().eq_ignore_ascii_case("field")
-                    && let Some(len) = parents.pop()
+                    && let Some((len, previous_has_value)) = parents.pop()
                 {
                     field.truncate(len);
+                    has_value = previous_has_value;
                 }
                 continue;
             }
@@ -176,7 +179,8 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
                     .eq_ignore_ascii_case("value")
                     && !field.is_empty()
                 {
-                    put(&field, Input::Values(vec![]), true)?;
+                    put(&field, Input::Values(vec![]), has_value)?;
+                    has_value = true;
                 }
                 continue;
             }
@@ -184,7 +188,8 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
             depth += 1;
             let kind = tag.split([' ', '\t', '\r', '\n']).next().unwrap();
             if kind.eq_ignore_ascii_case("field") {
-                parents.push(field.len());
+                parents.push((field.len(), has_value));
+                has_value = false;
                 if let Some(name) = xfdf_field_name(&tag[kind.len()..])
                     && !name.is_empty()
                 {
@@ -491,6 +496,44 @@ fn fdf(
 #[cfg(test)]
 mod encoding_tests {
     use super::*;
+    #[test]
+    fn duplicate_xfdf_entries() {
+        for (first, second, expected) in [
+            (
+                "<value>FIRST</value>",
+                "<value>SECOND</value>",
+                vec!["SECOND"],
+            ),
+            (
+                "<value>SECOND</value>",
+                "<value>FIRST</value>",
+                vec!["FIRST"],
+            ),
+            (
+                "<value>OLD</value>",
+                "<value>CA</value><value>A,B</value>",
+                vec!["CA", "A,B"],
+            ),
+            ("<value>OLD</value>", "<value/>", vec![]),
+            (
+                "<value>OLD</value>",
+                "<value></value><value>café &amp; é</value>",
+                vec!["café & é"],
+            ),
+            ("<value>OLD</value>", "", vec!["OLD"]),
+        ] {
+            let xml = format!(
+                "<xfdf><fields><field name=\"parent\"><field name=\"answer\">{first}</field><field name=\"answer\">{second}</field></field></fields></xfdf>"
+            );
+            let rows = parse(xml.as_bytes(), 4096).unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].0, "parent.answer");
+            assert!(
+                matches!(&rows[0].1, Input::Values(v) if v == &expected),
+                "{xml}"
+            );
+        }
+    }
     #[test]
     fn utf16_xfdf() {
         for little in [false, true] {

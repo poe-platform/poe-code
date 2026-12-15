@@ -108,7 +108,18 @@ fn incomplete_xfdf_never_publishes_partial_updates() {
 
 #[test]
 fn complete_xfdf_preserves_values_and_appearances() {
-    for (value, expected) in [("NEW</value>", "NEW"), ("NEW</field>", "OLD")] {
+    for (value, expected) in [
+        ("NEW</value>", "NEW"),
+        ("NEW</field>", "OLD"),
+        (
+            "FIRST</value></field><field name=\"answer\"><value>SECOND</value>",
+            "SECOND",
+        ),
+        (
+            "SECOND</value></field><field name=\"answer\"><value>FIRST</value>",
+            "FIRST",
+        ),
+    ] {
         let fs = MemoryVfs::new();
         let mut shell = Shell::new(
             Arc::new(fs.fuse()),
@@ -118,7 +129,7 @@ fn complete_xfdf_preserves_values_and_appearances() {
             },
         );
         let input = input("answer");
-        let second = if expected == "NEW" {
+        let second = if expected != "OLD" {
             "<field name=\"control\"><value>CHANGED</value></field>"
         } else {
             ""
@@ -142,17 +153,17 @@ fn complete_xfdf_preserves_values_and_appearances() {
         assert_eq!(result.exit_code, 0, "{result:?}");
         assert!(!result.used_typescript_bridge);
         let report = shell.exec("pdftk /out dump_data_fields_utf8").unwrap();
-        for value in [expected, if expected == "NEW" { "CHANGED" } else { "OLD" }] {
+        for value in [expected, if expected != "OLD" { "CHANGED" } else { "OLD" }] {
             assert!(
                 report.stdout.contains(&format!("FieldValue: {value}")),
                 "{report:?}"
             );
         }
-        if expected == "NEW" {
+        if expected != "OLD" {
             let output =
                 run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap();
             let output = String::from_utf8_lossy(&output);
-            for value in ["NEW", "CHANGED"] {
+            for value in [expected, "CHANGED"] {
                 assert!(output.contains(&format!("({value}) Tj")), "{output}");
             }
         }

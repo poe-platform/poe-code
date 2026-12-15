@@ -6,6 +6,44 @@ import { standardCommands } from "../../src/index.js";
 import { arraysExtension } from "../../src/shell/extensions/arrays/index.js";
 import { setup } from "./helpers.js";
 
+test("globstar GLOBIGNORE excludes a directory result without pruning descendants", async () => {
+  const { fs, shell } = setup({ cwd: "/work", env: { LC_ALL: "C", HOME: "/home/me" } });
+  shell.use(standardCommands());
+  await mkdirFusePath(fs, "/work/dir/sub", { recursive: true });
+  await writeFuseFile(fs, "/work/dir/x", new Uint8Array());
+  try {
+    // Recorded GNU Bash 5.2.21 result: no selected directory, status 0.
+    const result = await shell.exec("shopt -s globstar; GLOBIGNORE=dir; printf '%s\\n' **/* | while read x; do [[ $x = dir ]] && echo selected; done; :");
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "");
+    assert.equal(result.exitCode, 0);
+    const descendants = await shell.exec("shopt -s globstar; GLOBIGNORE=dir; set -- **/*; args \"$@\"");
+    assert.deepEqual(JSON.parse(descendants.stdout), ["dir/sub", "dir/x"]);
+    assert.equal(descendants.stderr, "");
+    assert.equal(descendants.exitCode, 0);
+  } finally { await shell.dispose(); }
+});
+
+for (const option of ["", "nullglob", "failglob"]) {
+  test(`globstar applies ${option || "literal fallback"} after GLOBIGNORE removes every match`, async () => {
+    const { fs, shell } = setup();
+    await mkdirFusePath(fs, "/dir");
+    await writeFuseFile(fs, "/dir/x", new Uint8Array());
+    try {
+      const result = await shell.exec(`shopt -s globstar ${option}; GLOBIGNORE=dir/x; args **/x`);
+      if (option === "failglob") {
+        assert.equal(result.exitCode, 1);
+        assert.equal(result.stdout, "");
+        assert.ok(result.stderr.includes("no match: **/x"));
+      } else {
+        assert.equal(result.exitCode, 0);
+        assert.equal(result.stderr, "");
+        assert.deepEqual(JSON.parse(result.stdout), option === "nullglob" ? [] : ["**/x"]);
+      }
+    } finally { await shell.dispose(); }
+  });
+}
+
 for (const [ignore, extglob, expected] of [
   ["a\\:b", false, ["a", "b", "keep"]],
   ["[a:b]", false, ["a:b", "keep"]],

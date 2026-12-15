@@ -11337,6 +11337,51 @@ export class Runtime {
     } finally { await binding.release(); }
     } finally { holding.release(); }
   }
+  private async filterGlobIgnore(found: string[], state: State, work: StringWork): Promise<void> {
+    const globIgnore = state.variables.GLOBIGNORE;
+    if (globIgnore && found.length > 0) {
+      const ignorePats: string[] = [];
+      let start = 0;
+      let brackets = 0;
+      let parentheses = 0;
+      for (let index = 0; index < globIgnore.length; index++) {
+        const pending = stringCheckpoint(work);
+        if (pending) await pending;
+        const character = globIgnore[index]!;
+        if (character === "\\") { index++; continue; }
+        if (character === "[") brackets++;
+        else if (character === "]" && brackets > 0) brackets--;
+        else if (brackets === 0) {
+          if (state.extglob && "?*+@!".includes(character) && globIgnore[index + 1] === "(") { parentheses++; index++; }
+          else if (character === "(" && parentheses > 0) parentheses++;
+          else if (character === ")" && parentheses > 0) parentheses--;
+          else if (character === ":" && parentheses === 0) {
+            if (index > start) ignorePats.push(globIgnore.slice(start, index));
+            start = index + 1;
+          }
+        }
+      }
+      if (start < globIgnore.length) ignorePats.push(globIgnore.slice(start));
+      if (ignorePats.length > 0) {
+        const scratch = this.budget.values.scope();
+        const allocation = work.allocation;
+        work.allocation = scratch;
+        try {
+          const matchers = await Promise.all(ignorePats.map(p => compilePattern(p, work, !!state.nocaseglob, !!state.extglob, true)));
+          let writeIdx = 0;
+          for (let fi = 0; fi < found.length; fi++) {
+            const cand = found[fi]!;
+            let ignored = false;
+            for (let mi = 0; mi < matchers.length; mi++) {
+              if (await matchers[mi]!(cand)) { ignored = true; break; }
+            }
+            if (!ignored) found[writeIdx++] = cand;
+          }
+          found.length = writeIdx;
+        } finally { work.allocation = allocation; scratch.close(); }
+      }
+    }
+  }
   private async sortGlob(found: string[], state: State, work: StringWork): Promise<void> {
     const value = state.variables.GLOBSORT ?? "";
     const key = (value.startsWith("-") || value.startsWith("+") ? value.slice(1) : value) || "name";
@@ -11492,6 +11537,7 @@ export class Runtime {
           found.push(candidate.path + slash);
         } catch (error) { if (!ignored(error)) throw error; }
       }
+      await this.filterGlobIgnore(found, state, work);
       await this.sortGlob(found, state, work);
       if (!found.length && state.failglob) throw new FailglobFailure(`no match: ${value}`);
       return found.length ? found : state.nullglob ? [] : [value];
@@ -11578,48 +11624,7 @@ export class Runtime {
         if (!["ENOENT", "ENOTDIR", "EACCES", "EINVAL"].includes(errorCode(error) ?? "")) throw error;
       }
     }
-    const globIgnore = state.variables.GLOBIGNORE;
-    if (globIgnore && found.length > 0) {
-      const ignorePats: string[] = [];
-      let start = 0;
-      let brackets = 0;
-      let parentheses = 0;
-      for (let index = 0; index < globIgnore.length; index++) {
-        const pending = stringCheckpoint(work);
-        if (pending) await pending;
-        const character = globIgnore[index]!;
-        if (character === "\\") { index++; continue; }
-        if (character === "[") brackets++;
-        else if (character === "]" && brackets > 0) brackets--;
-        else if (brackets === 0) {
-          if (state.extglob && "?*+@!".includes(character) && globIgnore[index + 1] === "(") { parentheses++; index++; }
-          else if (character === "(" && parentheses > 0) parentheses++;
-          else if (character === ")" && parentheses > 0) parentheses--;
-          else if (character === ":" && parentheses === 0) {
-            if (index > start) ignorePats.push(globIgnore.slice(start, index));
-            start = index + 1;
-          }
-        }
-      }
-      if (start < globIgnore.length) ignorePats.push(globIgnore.slice(start));
-      if (ignorePats.length > 0) {
-        const scratch = this.budget.values.scope();
-        work.allocation = scratch;
-        try {
-          const matchers = await Promise.all(ignorePats.map(p => compilePattern(p, work, !!state.nocaseglob, !!state.extglob, true)));
-          let writeIdx = 0;
-          for (let fi = 0; fi < found.length; fi++) {
-            const cand = found[fi]!;
-            let ignored = false;
-            for (let mi = 0; mi < matchers.length; mi++) {
-              if (await matchers[mi]!(cand)) { ignored = true; break; }
-            }
-            if (!ignored) found[writeIdx++] = cand;
-          }
-          found.length = writeIdx;
-        } finally { scratch.close(); }
-      }
-    }
+    await this.filterGlobIgnore(found, state, work);
     const sortingWork: StringWork = {
       remaining: Math.min(Number.MAX_SAFE_INTEGER, this.budget.limits.maxExpansionBytes * 4 * (Math.ceil(Math.log2(found.length + 1)) + 1) + 1024), signal: this.signal, exhausted: (): never => this.budget.fail("maxExpansionBytes"), };
     await this.sortGlob(found, state, sortingWork);

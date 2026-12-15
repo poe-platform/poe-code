@@ -238,9 +238,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     if (pointer !== undefined) {
       const bytes = await storage.read(Number(pointer), 24);
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      const left = view.getFloat64(0), right = view.getFloat64(16);
+      const left = view.getFloat64(0), firstLine = view.getFloat64(8), right = view.getFloat64(16);
       if (left) styles.push(`margin-left:${left}pt`);
       if (right) styles.push(`margin-right:${right}pt`);
+      if (firstLine) styles.push(`text-indent:${firstLine}pt`);
     }
     return styles.length ? ` style="${styles.join(";")}"` : "";
   };

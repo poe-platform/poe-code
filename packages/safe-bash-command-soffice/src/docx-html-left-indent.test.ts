@@ -5,8 +5,9 @@ import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 
-for (const side of ["left", "right"] as const) describe(`DOCX HTML ${side} indentation`, () => {
+for (const side of ["left", "right", "firstLine"] as const) describe(`DOCX HTML ${side} indentation`, () => {
   const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const css = side === "firstLine" ? "text-indent" : `margin-${side}`;
   const indent = (value: string) => `<w:ind w:${side}="${value}"/>`;
   const cases = [
     {name: "plain", properties: "", points: "0"},
@@ -14,6 +15,7 @@ for (const side of ["left", "right"] as const) describe(`DOCX HTML ${side} inden
     {name: "style", properties: '<w:pStyle w:val="Indented"/>', points: "36"},
     {name: "basedOn", properties: '<w:pStyle w:val="Derived"/>', points: "72"},
     {name: "reset", properties: '<w:pStyle w:val="Indented"/>' + indent("0"), points: "0"},
+    ...(side === "firstLine" ? [{name: "hanging", properties: '<w:ind w:hanging="720"/>', points: "-36"}] : []),
     {name: "cell", properties: indent("720"), points: "36"}
   ];
   const paragraph = (text: string, properties: string) => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
@@ -46,10 +48,10 @@ for (const side of ["left", "right"] as const) describe(`DOCX HTML ${side} inden
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
     }
     const html = new TextDecoder().decode(output);
-    for (const test of controls) assert.ok(html.includes(`<p${test.points === "0" ? "" : ` style="margin-${side}:${test.points}pt"`}>${test.name}</p>`), test.name + ": " + html);
+    for (const test of controls) assert.ok(html.includes(`<p${test.points === "0" ? "" : ` style="${css}:${test.points}pt"`}>${test.name}</p>`), test.name + ": " + html);
     assert.equal(html.split("<p>Before</p>").length - 1, controls.length);
     assert.equal(html.split("<p>After</p>").length - 1, controls.length);
-    if (route === "async") assert.ok(html.includes(`<td><p style="margin-${side}:36pt">cell</p><p>Cell reset</p></td>`));
+    if (route === "async") assert.ok(html.includes(`<td><p style="${css}:36pt">cell</p><p>Cell reset</p></td>`));
 
   });
 
@@ -81,7 +83,7 @@ for (const side of ["left", "right"] as const) describe(`DOCX HTML ${side} inden
     const result = await runSofficeCli(["--convert-to", "html", "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
     const html = new TextDecoder().decode(files.get("/input.html"));
-    assert.ok(html.includes(clear ? "<p>default</p>" : `<p style="margin-${side}:72pt">default</p>`));
+    assert.ok(html.includes(clear ? "<p>default</p>" : `<p style="${css}:72pt">default</p>`));
     assert.ok(html.includes("<p>Before</p>"));
     assert.ok(html.includes("<p>After</p>"));
   });
@@ -92,18 +94,18 @@ for (const side of ["left", "right"] as const) describe(`DOCX HTML ${side} inden
     const files = new Map([["/input.docx", input]]);
     const result = await runSofficeCli(["--convert-to", "html", "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.ok(new TextDecoder().decode(files.get("/input.html")).includes(`<p style="margin-${side}:36pt">direct</p>`));
+    assert.ok(new TextDecoder().decode(files.get("/input.html")).includes(`<p style="${css}:36pt">direct</p>`));
     assert.ok(reads.mock.calls.length > 0);
     assert.ok(reads.mock.calls.every(call => call.arguments[1] <= 65536));
     assert.deepEqual(files.get("/input.docx"), input);
   });
 
-  if (side === "left") it("combines both indentation sides with alignment without exporting first-line indentation", async () => {
+  if (side === "left") it("combines both indentation sides with alignment and first-line indentation", async () => {
     const input = inputFor([{name: "combined", properties: '<w:jc w:val="center"/><w:ind w:left="720" w:right="1440" w:firstLine="240"/>', points: "36"}]);
     const files = new Map([["/input.docx", input]]);
     const result = await runSofficeCli(["--convert-to", "html", "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.ok(new TextDecoder().decode(files.get("/input.html")).includes('<p style="text-align:center;margin-left:36pt;margin-right:72pt">combined</p>'));
+    assert.ok(new TextDecoder().decode(files.get("/input.html")).includes('<p style="text-align:center;margin-left:36pt;margin-right:72pt;text-indent:12pt">combined</p>'));
   });
 
 });

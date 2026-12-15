@@ -146,6 +146,8 @@ export interface RgbaImage {
 }
 
 export interface ImageMetadata {
+  /** Original iTXt keywords, separate from legacy PNG tEXt/zTXt properties. */
+  readonly pngInternationalTextKeys?: readonly string[];
   /** Effective channel precision of the TIFF ColorMap, independent of index width. */
   readonly tiffPaletteDepth?: number;
   readonly pngPalette?: NonNullable<RgbaImage["pngPalette"]>;

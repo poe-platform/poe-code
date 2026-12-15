@@ -78,7 +78,7 @@ for(const mode of ["read","cancel","changed","close"] as const)it(`closes metada
  await writeFuseFile(fs, "/image",png(8,6,false,0));let closed=0,reads=0,callbackCount=0;
  let stats=0;
  const guarded=new Proxy(fs,{get(target,key){
-  if(key==="read")return async(...args:Parameters<typeof target.read>)=>{reads++;if(reads===2 && mode==="read")throw reason;if(reads===2 && mode==="cancel")controller.abort(reason);return target.read(...args);};
+  if(key==="read")return async(...args:Parameters<typeof target.read>)=>{reads++;if(reads===2 && mode==="read")throw reason;if(reads===2 && mode==="cancel")controller.abort(reason);return target.read(args[0],args[1],args[2],Math.min(7,args[3]),args[4]);};
   if(key==="getattr")return async(...args:Parameters<typeof target.getattr>)=>{const attr=await target.getattr(...args);return args[1] && ++stats>2 && mode==="changed"?{...attr,size:attr.size+1n}:attr;};
   if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);if(mode==="close")throw reason;};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
@@ -229,7 +229,8 @@ for(const mode of ["success","read","cancel","close"] as const) it(`closes TIFF 
   if(key==="open") return async(...args:Parameters<typeof target.open>)=>{const handle=await target.open(...args);sourceHandles++;return handle;};
   if(key==="read") return async(...args:Parameters<typeof target.read>)=>{
    reads++;if(reads===2 && mode==="read")throw failure;if(reads===2 && mode==="cancel")controller.abort(failure);
-   return target.read(...args);
+   // Short reads keep the injected failure inside the bounded window fill.
+   return target.read(args[0],args[1],args[2],Math.min(7,args[3]),args[4]);
   };
   if(key==="release") return async(...args:Parameters<typeof target.release>)=>{sourceHandles--;await target.release(...args);if(mode==="close")throw failure;};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;

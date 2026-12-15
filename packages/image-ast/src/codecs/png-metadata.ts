@@ -36,6 +36,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
   let backgroundColor: ImageMetadata["backgroundColor"];
   let palette: Uint8Array | undefined;
   let textCount = 0;
+  const pngInternationalTextKeys: string[] = [];
 
   const decodeWarnings: string[] = [];
   let hasIdat = false;
@@ -58,6 +59,14 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
     if (pos === 8 && type !== "IHDR") throw new Error("Missing PNG IHDR");
     if (type === "IHDR" && (pos !== 8 || len !== 13)) throw new Error("Invalid PNG IHDR");
     if (type === "IEND" && len !== 0) throw new Error("Invalid PNG IEND");
+    // Retain the source keyword even when the chunk is later discarded, matching
+    // ping's distinction between international and legacy text with the same key.
+    let internationalKeyword: Uint8Array | undefined;
+    if (type === "iTXt") {
+      internationalKeyword = yield {position:dataStart,length:Math.min(len,80)};
+      const end = internationalKeyword.indexOf(0);
+      if (end > 0) pngInternationalTextKeys.push(String.fromCharCode(...internationalKeyword.subarray(0,end)));
+    }
     if ((header[4]! & 32) !== 0) {
       let crc = pngCrc32(header.subarray(4));
       for (let offset = 0; offset < len; offset += 4096) {
@@ -106,7 +115,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
       }
     } else if (type === "tEXt" || type === "zTXt" || type === "iTXt") {
       if (len > 16 * 1024 * 1024) throw new Error("PNG text exceeds 16 MiB");
-      const keyword = yield {position:dataStart,length:Math.min(len,80)};
+      const keyword = internationalKeyword ?? (yield {position:dataStart,length:Math.min(len,80)});
       const end = keyword.indexOf(0);
       if (end < 1 || end > 79) { pos = dataStart + len + 4; continue; }
       const chunk = new Uint8Array(len);
@@ -378,6 +387,7 @@ export function* pngMetadataSteps(size:number):Generator<MetadataRead,ImageMetad
   const depth = bitDepth === 16 ? "ushort" : colorType !== 3 && bitDepth < 8 ? "bit" : "uchar";
 
   return {
+    ...(pngInternationalTextKeys.length ? {pngInternationalTextKeys} : {}),
     ...(Object.keys(properties).length ? {properties} : {}),
     ...(icc === undefined ? {} : {icc}),
     ...(exifProfile === undefined ? {} : {exif: exifProfile}),

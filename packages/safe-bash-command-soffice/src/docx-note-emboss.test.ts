@@ -45,6 +45,15 @@ function embossContour(path: PdfEvaluatedPath, glyph: PdfPlacedGlyph, offset: nu
   }
 }
 
+function embossGlyph(shadow: PdfPlacedGlyph, foreground: PdfPlacedGlyph, offset: number, color = 0) {
+  assert.equal(shadow.charCode, foreground.charCode);
+  assert.equal(shadow.fontName, foreground.fontName);
+  assert.equal(shadow.fontSize, foreground.fontSize);
+  assert.deepEqual(Object.values(shadow.color).map(value => Math.round(value * 255)), [color, color, color]);
+  assert.ok(Math.abs(shadow.matrix[4] - foreground.matrix[4] - offset) < 0.001);
+  assert.ok(Math.abs(shadow.baselineY - foreground.baselineY + offset) < 0.001);
+}
+
 // LibreOffice WASM 24.8.8 (converter 2.7.2): black relief is displaced
 // 0.3pt right/down at both 12pt and 24pt, followed by white foreground.
 for (const route of ["command", "file", "async", "sync"] as const)
@@ -55,7 +64,7 @@ it(`preserves ${kind} emboss ${variant} (${route})`, async () => {
   const pdf = await convert(input, route), page = pdf.getPage(0), display = page.evaluateDisplayList();
   assert.equal(pdf.pageCount, 1);
   assert.equal(page.extractText().split("HH HH").length, 2, "authored text occurs once");
-  const target = display.glyphs.filter(g => g.unicode === "H");
+  const target = display.glyphs.filter(g => g.unicode === "H" && g.actualText !== "");
   assert.equal(target.length, 4);
   const active = ["direct", "inherited", "small"].includes(variant);
   for (const glyph of target) {
@@ -64,14 +73,16 @@ it(`preserves ${kind} emboss ${variant} (${route})`, async () => {
     assert.equal(glyph.fontName.replaceAll("-", ""), "LiberationSans");
   }
   const embosss = display.paths.filter(path => path.fillColor && path.segments.some(segment => segment.kind === "move"));
-  assert.equal(embosss.length, ["plain", "off", "reset"].includes(variant) ? 0 : 4);
+  const shadows = display.glyphs.filter(g => g.unicode === "H" && g.actualText === "");
+  assert.equal(shadows.length + embosss.length, active ? 4 : 0);
+  for (const [index, shadow] of shadows.entries()) embossGlyph(shadow, target[index]!, 0.3);
   for (const [index, path] of embosss.entries()) {
     embossContour(path, target[index]!, 0.3);
     assert.ok(display.operations!.findIndex(op => op.value === path) < display.operations!.findIndex(op => op.value === target[index]), "emboss paints before foreground");
   }
   if (variant !== "small") {
     const plain = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-emboss/emboss-context-next-${kind}-plain.docx`, import.meta.url)));
-    assert.deepEqual(display.glyphs.map(geometry), (await convert(plain, route)).getPage(0).evaluateDisplayList().glyphs.map(geometry));
+    assert.deepEqual(display.glyphs.filter(g => g.actualText !== "").map(geometry), (await convert(plain, route)).getPage(0).evaluateDisplayList().glyphs.map(geometry));
   }
 });
 for (const kind of ["footnote", "endnote"] as const)
@@ -126,7 +137,10 @@ it(`keeps ${kind} emboss conversion bounded and atomic (${failure})`, async t =>
 
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 function note(kind: "footnote" | "endnote", emboss: boolean, properties = "") {
-  const run = (text: string, effect = "") => `<w:r><w:rPr>${properties}${effect}</w:rPr><w:t>${text}</w:t></w:r>`;
+  let bookmark = 0;
+  // Keep the control's formatting portions separate too: completed note
+  // portions round independently, even when their visible color is identical.
+  const run = (text: string, effect = "") => `<w:bookmarkStart w:id="${bookmark}" w:name="run${bookmark++}"/><w:r><w:rPr>${properties}${effect}</w:rPr><w:t>${text}</w:t></w:r><w:bookmarkEnd w:id="${bookmark - 1}"/>`;
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t><w:${kind}Reference w:id="1"/></w:r></w:p><w:p><w:r><w:t>Following</w:t></w:r></w:p></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
@@ -138,12 +152,14 @@ for (const route of ["command", "sync"] as const) for (const kind of ["footnote"
 for (const properties of ["", '<w:spacing w:val="-20"/><w:w w:val="50"/><w:position w:val="6"/>', '<w:spacing w:val="20"/><w:w w:val="150"/><w:position w:val="-6"/>'])
 it(`${kind} emboss preserves neighboring styles, geometry and foreground color (${route}, ${properties})`, async () => {
   const pdf = await convert(note(kind, true, properties), route), plain = await convert(note(kind, false, properties), route);
-  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs, control = plain.getPage(0).evaluateDisplayList().glyphs;
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.actualText !== ""), control = plain.getPage(0).evaluateDisplayList().glyphs;
   assert.deepEqual(glyphs.map(geometry), control.map(geometry));
   const display = pdf.getPage(0).evaluateDisplayList();
   const target = glyphs.filter(glyph => glyph.unicode === "H");
   for (const glyph of glyphs) assert.deepEqual(glyph.color, glyph.unicode === "H" ? properties ? {r: 0.8, g: 0, b: 0} : {r: 1, g: 1, b: 1} : {r: 0, g: 0, b: 0});
   const embosss = display.paths.filter(path => path.fillColor && path.segments.some(segment => segment.kind === "move"));
-  assert.equal(embosss.length, 4, "adjacent runs and explicit reset have no emboss");
+  const shadows = display.glyphs.filter(g => g.unicode === "H" && g.actualText === "");
+  assert.equal(shadows.length + embosss.length, 4, "adjacent runs and explicit reset have no emboss");
+  for (const [index, shadow] of shadows.entries()) embossGlyph(shadow, target[index]!, 0.3, properties ? 192 : 0);
   for (const [index, path] of embosss.entries()) embossContour(path, target[index]!, 0.3, properties ? 192 : 0);
 });

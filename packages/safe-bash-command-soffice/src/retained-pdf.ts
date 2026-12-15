@@ -182,33 +182,35 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const color = style.color ?? "000000";
         const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
         await pdf.append("q\nBT\n");
-        if (style.emboss || style.imprint) {
-          let x = paintX, previous = "";
-          for (const character of run.text) {
-            if (previous) x += docxPortionTracking(previous, character, spacing) - spacing;
-            signal.throwIfAborted();
-            await pdf.emboss(docxEmbossPaths(character, x, baseline, size, !!style.bold, !!style.italic, style.fontFamily, scale, undefined, style.imprint ? -0.3 : 0.3), rgb);
-            x += docxRunWidth(character, size, !!style.bold, !!style.italic, style.fontFamily) * scale + spacing;
-            previous = character;
+        await pdf.append(`${style.outline && !style.emboss && !style.imprint ? `2 Tr\n0.25 w\n${rgb} RG\n1 1 1` : (style.emboss || style.imprint) && rgb === "0 0 0" ? "1 1 1" : rgb} rg\n`);
+        const paint = async (offset = 0) => {
+          await pdf.append(`${scale} 0 0 1 ${paintX + offset} ${baseline - offset} Tm\n`);
+          // PDF character spacing uses text space; keep authored tracking in page points.
+          if (spacing) await pdf.append(`${spacing / scale} Tc\n`);
+          let advance = 0, previous = "";
+          for (const value of style.layoutSize === undefined && !rotation && !spacing && !style.emphasis ? [run.text] : run.text) {
+            const correction = previous ? docxPortionTracking(previous, value[0]!, spacing) - spacing : 0;
+            if (correction) await pdf.append(`[${formatPdfNumber(-correction * 1000 / size / scale)}] TJ\n`);
+            const painted = await pdf.text(value, !!style.bold, size, style.italic, style.fontFamily, 0, undefined, !!stories?.headerFontMetrics);
+            // Keep layout advances and decoration lengths separate from PDF paint widths.
+            let width = rotation ? docxRotationAdvance(value, {...style, horizontalScale: 100, characterSpacing: 0}) : style.layoutSize === undefined ? 0 : docxRunWidth(value, style.layoutSize, !!style.bold, !!style.italic, style.fontFamily);
+            if (!rotation && style.layoutSize === undefined)
+              for (const character of value) width += docxRunWidth(character, size, !!style.bold, !!style.italic, style.fontFamily);
+            if (rotation || style.layoutSize !== undefined || spacing || style.emphasis) await pdf.append(`[${formatPdfNumber((painted - width) * 1000 / size)}] TJ\n`);
+            advance += width * scale;
+            previous = value.slice(-1);
           }
+          return advance + trackingWidth;
+        };
+        if (style.emboss || style.imprint) {
+          const relief = rgb === "0 0 0" || rgb === "1 1 1" ? "0 0 0" : "0.7529411764705882 0.7529411764705882 0.7529411764705882";
+          await pdf.append(`ET\n/Artifact << /ActualText <> >> BDC\nq\n${relief} rg\nBT\n`);
+          // Shift the text origin itself: an outer translation rounds differently
+          // in font rasterizers at high resolution. Both passes share all advances.
+          await paint(style.imprint ? -0.3 : 0.3);
+          await pdf.append("ET\nQ\nEMC\nBT\n");
         }
-        await pdf.append(`${style.outline && !style.emboss && !style.imprint ? `2 Tr\n0.25 w\n${rgb} RG\n1 1 1` : (style.emboss || style.imprint) && rgb === "0 0 0" ? "1 1 1" : rgb} rg\n${scale} 0 0 1 ${paintX} ${baseline} Tm\n`);
-        // PDF character spacing uses text space; keep authored tracking in page points.
-        if (spacing) await pdf.append(`${spacing / scale} Tc\n`);
-        let advance = 0, previous = "";
-        for (const value of style.layoutSize === undefined && !rotation && !spacing && !style.emphasis ? [run.text] : run.text) {
-          const correction = previous ? docxPortionTracking(previous, value[0]!, spacing) - spacing : 0;
-          if (correction) await pdf.append(`[${formatPdfNumber(-correction * 1000 / size / scale)}] TJ\n`);
-          const painted = await pdf.text(value, !!style.bold, size, style.italic, style.fontFamily, 0, undefined, !!stories?.headerFontMetrics);
-          // Keep layout advances and decoration lengths separate from PDF paint widths.
-          let width = rotation ? docxRotationAdvance(value, {...style, horizontalScale: 100, characterSpacing: 0}) : style.layoutSize === undefined ? 0 : docxRunWidth(value, style.layoutSize, !!style.bold, !!style.italic, style.fontFamily);
-          if (!rotation && style.layoutSize === undefined)
-            for (const character of value) width += docxRunWidth(character, size, !!style.bold, !!style.italic, style.fontFamily);
-          if (rotation || style.layoutSize !== undefined || spacing || style.emphasis) await pdf.append(`[${formatPdfNumber((painted - width) * 1000 / size)}] TJ\n`);
-          advance += width * scale;
-          previous = value.slice(-1);
-        }
-        advance += trackingWidth;
+        const advance = await paint();
         await pdf.append("ET\n");
         if (style.emphasis) {
           let x = left + run.x, previous = "";

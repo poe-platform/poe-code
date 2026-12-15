@@ -1,4 +1,4 @@
-import { readFuseFileStream, statFusePath } from "safe-bash-contracts/filesystem";
+import { resolveFusePath, statFusePath, type FuseFileHandle } from "safe-bash-contracts/filesystem";
 import { isAbsolutePath, validatePath } from "@poe-code/safe-fs/core";
 import {
   CommandArgumentIdentityError,
@@ -200,7 +200,88 @@ class ByteInputBudget {
   }
 }
 
-async function* sources(context: CommandContext, operands: readonly string[], maxInputBytes: number, onFileError: (error: FsError) => Promise<void>): ByteSource {
+interface InputRange {
+  skip: number;
+  count: number;
+}
+
+async function* fileSource(context: CommandContext, path: string, range: InputRange): ByteSource {
+  const { fs, signal } = context;
+  const controls = { signal };
+  const resolved = await resolveFusePath(fs, path, controls);
+  let fh: FuseFileHandle | undefined;
+  let failed = false;
+  try {
+    let positioned = false;
+    if (resolved.attr.type === "file") {
+      if (fs.openReadRange) {
+        signal.throwIfAborted();
+        try {
+          fh = await fs.openReadRange(resolved.ino, BigInt(range.skip),
+            range.count === Infinity ? undefined : BigInt(range.skip) + BigInt(range.count), controls);
+          positioned = true;
+        } catch (error) {
+          signal.throwIfAborted();
+          if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+        }
+      }
+      if (fh === undefined && fs.openSnapshot) {
+        signal.throwIfAborted();
+        try { fh = await fs.openSnapshot(resolved.ino, controls); }
+        catch (error) {
+          signal.throwIfAborted();
+          if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+        }
+      }
+    }
+    signal.throwIfAborted();
+    if (fh === undefined) fh = await fs.open(resolved.ino, {
+      access: "read", ...(resolved.attr.type === "character" ? { special: "character" } : {}), ...controls,
+    });
+    signal.throwIfAborted();
+    const attr = await fs.getattr(resolved.ino, fh, controls);
+    signal.throwIfAborted();
+    try {
+      const info = await fs.fileInfo?.(resolved.ino, fh, controls);
+      positioned ||= attr.type === "file" && info?.seekable === true;
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+    }
+    signal.throwIfAborted();
+    let position = 0n;
+    if (positioned) {
+      // Use the acquired handle's size, including for entirely skipped operands.
+      position = BigInt(range.skip) < attr.size ? BigInt(range.skip) : attr.size;
+      range.skip -= Number(position);
+      if (position === attr.size || range.count === 0) return;
+    }
+    while (range.skip || range.count) {
+      signal.throwIfAborted();
+      const maximum = positioned ? Math.min(blockSize, range.count) : blockSize;
+      const chunk = await fs.read(resolved.ino, fh, position, maximum, controls);
+      signal.throwIfAborted();
+      if (!(chunk instanceof Uint8Array) || chunk.length > maximum) throw new FsError("EIO", { syscall: "read" });
+      if (!chunk.length) break;
+      position += BigInt(chunk.length);
+      yield new Uint8Array(chunk);
+    }
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    try {
+      if (fh !== undefined) await fs.release(resolved.ino, fh).catch(error => {
+        if (!failed) { failed = true; throw error; }
+      });
+    } finally {
+      await resolved.forget().catch(error => { if (!failed) throw error; });
+    }
+  }
+}
+
+async function* sources(context: CommandContext, operands: readonly string[], maxInputBytes: number, onFileError: (error: FsError) => Promise<void>, range: InputRange): ByteSource {
+  if (!range.skip && !range.count) return;
   const budget = new ByteInputBudget(maxInputBytes, context.inputBudget);
   let usedStdin = false;
   let emptyChunks = 0;
@@ -213,22 +294,28 @@ async function* sources(context: CommandContext, operands: readonly string[], ma
         usedStdin = true;
         source = context.stdin;
       } else {
-        const path = pathOf(context, operand);
-        source = readFuseFileStream(context.fs, path, { signal: context.signal, chunkSize: blockSize });
+        source = fileSource(context, pathOf(context, operand), range);
       }
       let slicesSinceYield = 0;
       for await (const chunk of budget.read(source, context.signal)) {
         if (chunk.length === 0 && ++emptyChunks % 64 === 0) {
-          await yieldTurn();
-          context.signal.throwIfAborted();
+          await yieldTurn(context.signal);
         }
         for (let offset = 0; offset < chunk.length; offset += blockSize) {
           if (++slicesSinceYield >= 32) {
             slicesSinceYield = 0;
-            await yieldTurn();
+            await yieldTurn(context.signal);
           }
           context.signal.throwIfAborted();
-          yield chunk.subarray(offset, offset + blockSize);
+          const slice = chunk.subarray(offset, offset + blockSize);
+          const skipped = Math.min(range.skip, slice.length);
+          range.skip -= skipped;
+          const length = Math.min(range.count, slice.length - skipped);
+          if (length) {
+            range.count -= length;
+            yield slice.subarray(skipped, skipped + length);
+          }
+          if (!range.skip && !range.count) return;
         }
       }
     } catch (error) {
@@ -236,22 +323,9 @@ async function* sources(context: CommandContext, operands: readonly string[], ma
       if (operand === "-" || !(error instanceof FsError) || !["ENOENT", "EACCES", "EISDIR", "ENOTDIR", "EIO"].includes(error.code)) throw error;
       await onFileError(error);
     }
+    if (!range.skip && !range.count) return;
   }
-}
-
-async function* range(source: ByteSource, skip: number, count: number): ByteSource {
-  if (!skip && !count) return;
-  for await (const chunk of source) {
-    const skipped = Math.min(skip, chunk.length);
-    skip -= skipped;
-    const length = Math.min(count, chunk.length - skipped);
-    if (length) {
-      yield chunk.subarray(skipped, skipped + length);
-      count -= length;
-    }
-    if (!skip && !count) return;
-  }
-  if (skip) throw new PublicDiagnostic("cannot skip past end of input");
+  if (range.skip) throw new PublicDiagnostic("cannot skip past end of input");
 }
 
 async function* rows(source: ByteSource, width: number): ByteSource {
@@ -751,7 +825,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
       let text = "";
       let length = 0;
       let start = "";
-      for await (const chunk of range(sources(context, parsed.operands, maxInputBytes, onFileError), skip, count)) {
+      for await (const chunk of sources(context, parsed.operands, maxInputBytes, onFileError, { skip, count })) {
         for (const byte of chunk) {
           if (byte >= 32 && byte <= 126) {
             if (!length) start = address();
@@ -784,7 +858,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
       if (!flushedFirst || outBuf.length >= 16384) await flushOut();
     };
     try {
-      for await (const batch of rows(range(sources(context, parsed.operands, maxInputBytes, onFileError), skip, count), width)) {
+      for await (const batch of rows(sources(context, parsed.operands, maxInputBytes, onFileError, { skip, count }), width)) {
         for (let rowStart = 0; rowStart < batch.length; rowStart += width) {
           const row = batch.subarray(rowStart, Math.min(batch.length, rowStart + width));
           let same = false;

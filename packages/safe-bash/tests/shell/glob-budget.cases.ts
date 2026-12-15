@@ -78,8 +78,8 @@ for (const extra of [false, true]) {
         assert.equal(result.stdout, "");
         assert.equal(result.stderr, "");
         assert.deepEqual(argumentsSeen, ["dev", ...names].toSorted());
-        // Glob checks entries without following links; redirect acquisition validates its parent.
-        assert.deepEqual(entries.mock.calls.map(call => new TextDecoder().decode(call.arguments[1])).filter(name => names.includes(name)).toSorted(), names.toSorted());
+        // Terminal wildcard entries need no lookup; redirect acquisition validates its parent.
+        assert.deepEqual(entries.mock.calls.map(call => new TextDecoder().decode(call.arguments[1])).filter(name => names.includes(name)), []);
         assert.equal(creation.mock.callCount(), 1);
         const created = await statFusePath(fs, "/after");
         assert.equal(created.size, 0n);

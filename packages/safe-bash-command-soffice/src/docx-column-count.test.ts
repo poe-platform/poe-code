@@ -61,7 +61,8 @@ it(`matches recorded column count geometry: ${name} (${route})`, async () => {
   }
 });
 
-const paragraph = (text: string) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="exact"/><w:widowControl w:val="0"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+// Synthetic column geometry uses unkerned advances; omitted w:kern enables kerning.
+const paragraph = (text: string) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="exact"/><w:widowControl w:val="0"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/><w:kern w:val="0"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
 const fixture = (count: string, gap = 0, body = paragraph("A"), height = 15840) => createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="${height}"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800"/><w:cols w:num="${count}" w:space="${gap}"/></w:sectPr></w:body></w:document>`)});
 
 // Origins recorded from Matbee LibreOffice WASM 2.7.2: four fractional-twip
@@ -174,7 +175,7 @@ for (const route of ["sync", "bytes"] as const) {
 const narrowColumns = [[20, 91.05], [40, 92.1], [160, 98.05], [220, 101.05],
   [240, 102.05], [359, 108], [360, 108.05], [361, 108.15]] as const;
 const explicitFixture = (width: string, second: string, text = "i", size = 2, gap = 0) => createStoredZipArchive({
-  "word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${size * 30}" w:lineRule="exact"/><w:widowControl w:val="0"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="${size * 2}"/></w:rPr><w:t>${text}</w:t><w:br w:type="column"/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800"/><w:cols w:num="2" w:space="0" w:equalWidth="0"><w:col w:w="${width}" w:space="${gap}"/><w:col w:w="${second}"/></w:cols></w:sectPr></w:body></w:document>`)
+  "word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${size * 30}" w:lineRule="exact"/><w:widowControl w:val="0"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="${size * 2}"/><w:kern w:val="0"/></w:rPr><w:t>${text}</w:t><w:br w:type="column"/><w:t>B</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800"/><w:cols w:num="2" w:space="0" w:equalWidth="0"><w:col w:w="${width}" w:space="${gap}"/><w:col w:w="${second}"/></w:cols></w:sectPr></w:body></w:document>`)
 });
 for (const route of ["sync", "bytes", "file", "soffice", "libreoffice"] as const) {
   for (const [width, nextX] of narrowColumns) for (const text of width >= 240 ? ["i", "A", "AA"] : ["i"]) {

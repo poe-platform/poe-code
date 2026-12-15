@@ -9917,7 +9917,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                 let Ok(mut source) = pdf_reader::PageSource::open(bytes, password, false, Some(memory.clone()), &budget.limits, None) else {
                     return err_out("Error: Invalid attachment source\n", 1);
                 };
-                let Some(files) = source.read_attachments(true, true) else {
+                let Ok(files) = source.read_attachments(true, true) else {
                     return err_out("Error: Invalid embedded attachment\n", 1);
                 };
                 files
@@ -10186,40 +10186,82 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
     if !list_mode && !save_all && save_idx == 0.0 && save_file.is_empty() {
         return err_out("Usage: pdfdetach [options] <PDF-file>\n", 99);
     }
-    let b = if f == "-" {
-        let bytes = match read_media_stdin(&mut stdin) {
-            Ok(bytes) => bytes,
-            Err(error) => return err_out(&format!("pdfdetach: {error}\n"), 1),
-        };
-        if bytes.is_empty() { return err_out("I/O Error: Couldn't open file '-'\n", 1); }
-        bytes
-    } else {
-        let Ok(bytes) = crate::commands::collect_operand(fs, budget, &crate::vfs::path::absolute_operand(cwd,f)) else {
-            return err_out(&format!("I/O Error: Couldn't open file '{f}'\n"), 1);
-        };
-        bytes
+    let memory = budget.alloc_guard.scope();
+    let failure = |error: &str| {
+        if memory.failed() || matches!(error, pdf_reader::WORKING_MEMORY_LIMIT | pdf_reader::DECODED_BYTE_LIMIT) {
+            return err_out(&format!("pdfdetach: {}\n", budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxMemoryBytes", budget.limits.max_memory_bytes,
+            ))), 1);
+        }
+        if let Err(error) = budget.check_cancelled() { return err_out(&format!("pdfdetach: {error}\n"), 1); }
+        err_out(&format!("PDF Error: {error}\n"), 1)
     };
+    if let Err(error) = budget.check_cancelled() { return failure(&error); }
+    let input = if f == "-" {
+        (|| -> Result<Vec<u8>, String> {
+            if let Some(source) = stdin.file {
+                source.admit_bounded_read()?;
+                // The retained stdin reader and collector coexist until each
+                // bounded read finishes. Reserve before pulling any bytes.
+                let _scratch = memory.reserve_temporary(65536usize.saturating_add(stdin.text.len().saturating_mul(4)))?;
+                let mut bytes = Vec::new();
+                loop {
+                    let mut eof = false;
+                    source.read(stdin.text, 4096, |chunk, end| {
+                        eof = end;
+                        let needed = bytes.len().saturating_add(chunk.len());
+                        if needed > bytes.capacity() {
+                            let capacity = needed.max(bytes.capacity().saturating_mul(2));
+                            memory.reserve(capacity)?;
+                            bytes.try_reserve_exact(capacity - bytes.len()).map_err(|_| pdf_reader::WORKING_MEMORY_LIMIT)?;
+                        }
+                        bytes.extend_from_slice(chunk);
+                        Ok((true, chunk.len()))
+                    })?;
+                    if eof { break; }
+                }
+                Ok(bytes)
+            } else {
+                memory.reserve(crate::vfs::stream_byte_len(stdin.text))?;
+                read_media_stdin(&mut stdin)
+            }
+        })()
+    } else {
+        pdf_reader::collect_operand(fs, budget, &memory, &crate::vfs::path::absolute_operand(cwd,f))
+    };
+    let b = match input {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            if f == "-" || memory.failed() || budget.check_cancelled().is_err() || error == pdf_reader::WORKING_MEMORY_LIMIT { return failure(&error); }
+            return err_out(&format!("I/O Error: Couldn't open file '{f}'\n"), 1);
+        }
+    };
+    if f == "-" && b.is_empty() { return err_out("I/O Error: Couldn't open file '-'\n", 1); }
     if !b.starts_with(b"%PDF-") {
         return err_out("PDF Error: Invalid PDF header: missing %PDF- signature\n", 1);
     }
     let recovery = pdf_reader::FlateRecovery::new(budget, false);
-    let source = pdf_reader::PageSource::open(&b,password, false, None, &budget.limits, Some(&recovery));
-    let attachments = if let Ok(mut source) = source {
-        let Some(files) = source.read_attachments(false, true) else {
-            return err_out("PDF Error: Invalid embedded file stream\n", 1);
-        };
-        files
-    } else if let Err(e @ (pdf_reader::PASSWORD|pdf_reader::UNSUPPORTED|pdf_reader::TOKEN_LIMIT)) = source {
-        return err_out(&format!("PDF Error: {e}\n"), 1);
-    } else {
-        let doc = PdfDoc::parse(&b, None);
-        if let Some(ref required) = doc.encrypted
-            && !required.is_empty() && password != required {
-            return err_out("PDF Error: Invalid PDF password\n", 1);
+    let attachments = match pdf_reader::PageSource::open(&b, password, false, Some(memory.clone()), &budget.limits, Some(&recovery)) {
+        Ok(mut source) => match source.read_attachments(false, true) {
+            Ok(files) => files,
+            Err(error) => return failure(error),
+        },
+        Err(error) if is_legacy_pdf(&b) && !matches!(error, pdf_reader::PASSWORD | pdf_reader::UNSUPPORTED | pdf_reader::TOKEN_LIMIT | pdf_reader::WORKING_MEMORY_LIMIT | pdf_reader::DECODED_BYTE_LIMIT) && !memory.failed() => {
+            let doc = PdfDoc::parse(&b, Some(memory.clone()));
+            if memory.failed() { return failure(pdf_reader::WORKING_MEMORY_LIMIT); }
+            if let Some(ref required) = doc.encrypted
+                && !required.is_empty() && password != required {
+                return err_out("PDF Error: Invalid PDF password\n", 1);
+            }
+            doc.attachments.into_iter().map(|(_,name,_,data)|(name,data)).collect()
         }
-        doc.attachments.into_iter().map(|(_,name,_,data)|(name,data)).collect()
+        Err(error) => return failure(error),
     };
+    if memory.failed() { return failure(pdf_reader::WORKING_MEMORY_LIMIT); }
+    if let Err(error) = budget.check_cancelled() { return failure(&error); }
     if list_mode {
+        let size = attachments.iter().fold(64usize, |size, (name, _)| size.saturating_add(name.len()).saturating_add(32));
+        if memory.reserve(size.saturating_mul(4)).is_err() { return failure(pdf_reader::WORKING_MEMORY_LIMIT); }
         let mut out = format!("{} embedded files\n", attachments.len());
         for (i, (name,_)) in attachments.iter().enumerate() {
             out.push_str(&format!("{}: {name}\n", i+1));
@@ -10232,6 +10274,9 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
         let selected = if save_idx > 0.0 { (i + 1) as f64 == save_idx }
             else if !save_file.is_empty() { outputs.is_empty() && name == save_file } else { save_all };
         if !selected { continue; }
+        if memory.reserve(dest.len().saturating_add(name.len()).saturating_mul(4).saturating_add(256)).is_err() {
+            return failure(pdf_reader::WORKING_MEMORY_LIMIT);
+        }
         let path = if !dest.is_empty() && !directory && (save_idx > 0.0 || !save_file.is_empty()) {
             dest.to_string()
         } else {
@@ -10249,8 +10294,10 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
     }
     let output_bytes = outputs.iter().fold(0usize, |total, (_, bytes)| total.saturating_add(bytes.len()));
     if let Err(error) = recovery.check_output(output_bytes) { return err_out(error, 1); }
+    if let Err(error) = budget.check_cancelled() { return failure(&error); }
     for (path, bytes) in outputs {
         if !write_regular_output(fs, budget,cwd,&path,&bytes) {
+            if let Err(error) = budget.check_cancelled() { return failure(&error); }
             return err_out(&format!("I/O Error: Error saving embedded file as '{path}'\n"), 2);
         }
     }
@@ -26568,6 +26615,57 @@ mod media_unit_tests {
         );
         for (index, prefix) in [(1, "front"), (2, "back")] {
             assert!(dump.stdout.contains(&format!("PageLabelNewIndex: {index}\nPageLabelStart: 4\nPageLabelPrefix: {prefix}\nPageLabelNumStyle: LowercaseRomanNumerals\n")), "{}", dump.stdout);
+        }
+    }
+
+    #[test]
+    fn pdfdetach_admits_stdin_before_pulling_and_releases_on_cancellation() {
+        use crate::commands::{CommandInput, FileCommandInput, InputSource};
+        use std::cell::RefCell;
+        use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+        let input = include_bytes!("../../tests/fixtures/flate-recovery/attachment-good.pdf");
+        for held in [0, 8_388_608] {
+            let fs = MemoryVfs::new().fuse();
+            fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/saved", b"KEEP", &Default::default())).unwrap();
+            let budget = crate::ExecutionBudget::new(crate::ShellLimits {
+                max_memory_bytes: 8_388_608, ..Default::default()
+            }, None);
+            let parent = budget.alloc_guard.scope();
+            parent.reserve(held).unwrap();
+            let pulls = Arc::new(AtomicUsize::new(0));
+            let observed = pulls.clone();
+            let chunks = RefCell::new(move |budget: &crate::ExecutionBudget| {
+                assert_eq!(held, 0, "must refuse before the provider allocates its input");
+                assert!(budget.alloc_guard.current_bytes() > 0, "admit the read before pulling");
+                if observed.fetch_add(1, Ordering::SeqCst) == 0 {
+                    Some(Ok(input.to_vec()))
+                } else {
+                    assert!(budget.alloc_guard.current_bytes() > input.len());
+                    budget.cancel_token.cancel();
+                    None
+                }
+            });
+            let result = cmd_pdfdetach(
+                &media_args(&["-savefile", "small.txt", "-o", "/saved", "-"]),
+                CommandInput {
+                    text: &mut String::new(),
+                    file: Some(FileCommandInput {
+                        position: &RefCell::new(Default::default()),
+                        unread: &RefCell::new(String::new()),
+                        source: InputSource::Chunks(&chunks),
+                        budget: &budget,
+                    }),
+                },
+                "/", &fs, &budget,
+            );
+            assert_ne!(result.exit_code, 0, "{result:?}");
+            assert!(result.stdout.is_empty());
+            assert!(result.stderr.contains(if held == 0 { "Execution aborted" } else { "maxMemoryBytes" }), "{result:?}");
+            assert_eq!(pulls.load(Ordering::SeqCst), if held == 0 { 2 } else { 0 });
+            assert_eq!(budget.alloc_guard.current_bytes(), held);
+            assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/saved", &Default::default())).unwrap(), b"KEEP");
+            drop(parent);
+            assert_eq!(budget.alloc_guard.current_bytes(), 0);
         }
     }
 

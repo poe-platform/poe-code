@@ -542,29 +542,40 @@ impl<'a> PageSource<'a> {
         Some(show.is_none().then_some(listing))
     }
 
-    pub(in super::super) fn read_attachments(&mut self,pdftk:bool,include_pages:bool) -> Option<Vec<(String, Vec<u8>)>> {
+    pub(in super::super) fn read_attachments(&mut self,pdftk:bool,include_pages:bool) -> Result<Vec<(String, Vec<u8>)>, &'static str> {
+        let result = (|| {
         let mut locations = BTreeMap::new();
         let mut filespecs = BTreeSet::new();
         let mut result: Vec<(String,Vec<u8>)> = Vec::new();
         for file in self.attachments(false, include_pages)? {
+            self.objects.tokens.reserve(file.filename.len().saturating_mul(4).saturating_add(256))?;
             let name = super::pdf_string::decode(&file.filename);
-            if !pdftk {
-                if file.filespec.is_some_and(|id| !filespecs.insert(id)) { continue; }
-                result.push((name, self.objects.decoded_stream(file.stream)?.into_owned()));
-                continue;
+            if !pdftk && file.filespec.is_some_and(|id| !filespecs.insert(id)) { continue; }
+            let name = if pdftk { super::super::pdftk_attachment_leaf(&name)?.to_owned() } else { name };
+            let bytes = self.objects.decoded_stream(file.stream)?;
+            // Filter decoders already own their output admission. Raw streams
+            // still borrow the input and need admission before becoming owned.
+            if matches!(bytes, std::borrow::Cow::Borrowed(_)) {
+                self.objects.tokens.reserve(bytes.len())?;
             }
-            let name = super::super::pdftk_attachment_leaf(&name)?.to_owned();
-            match locations.entry(name.clone()) {
-                std::collections::btree_map::Entry::Vacant(e) => {
-                    e.insert(result.len());
-                    result.push((name,self.objects.decoded_stream(file.stream)?.into_owned()));
+            if pdftk {
+                match locations.entry(name.clone()) {
+                    std::collections::btree_map::Entry::Vacant(e) => {
+                        e.insert(result.len());
+                        result.push((name, bytes.into_owned()));
+                    }
+                    std::collections::btree_map::Entry::Occupied(e) => {
+                        result[*e.get()].1 = bytes.into_owned();
+                    }
                 }
-                std::collections::btree_map::Entry::Occupied(e) => {
-                    result[*e.get()].1 = self.objects.decoded_stream(file.stream)?.into_owned();
-                }
+            } else {
+                result.push((name, bytes.into_owned()));
             }
         }
         Some(result)
+        })();
+        if let Some(error) = self.objects.resource_error() { return Err(error); }
+        result.ok_or("Invalid embedded file stream")
     }
 
     pub(in super::super) fn display_geometry(&mut self, pno: usize) -> Option<(f64, f64, Matrix)> {
@@ -1123,8 +1134,7 @@ impl PageOutput {
                 .get_mut(key.as_str())
                 .ok_or(INVALID)?
                 .0
-                .read_attachments(true, false)
-                .ok_or(INVALID)?
+                .read_attachments(true, false)?
             {
                 let encoded = crate::commands::codecs::zlib_compress(&bytes);
                 output.remaining = output

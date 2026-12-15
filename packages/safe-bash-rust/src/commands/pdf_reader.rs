@@ -255,8 +255,8 @@ fn uint(s: &[u8]) -> Option<usize> {
 
 pub(super) const TOKEN_LIMIT: &str = "PDF parser token limit exceeded";
 pub(super) type Memory = Option<std::sync::Arc<crate::budget::alloc::AllocationScope>>;
-const WORKING_MEMORY_LIMIT: &str = "PDF working-memory byte limit exceeded";
-const DECODED_BYTE_LIMIT: &str = "PDF decoded byte limit exceeded";
+pub(super) const WORKING_MEMORY_LIMIT: &str = "PDF working-memory byte limit exceeded";
+pub(super) const DECODED_BYTE_LIMIT: &str = "PDF decoded byte limit exceeded";
 
 #[derive(Clone)]
 struct Tokens {

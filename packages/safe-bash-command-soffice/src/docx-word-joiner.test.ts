@@ -10,8 +10,9 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import wordJoinerReference from "./fixtures/docx-soft-hyphen/word-joiner.json" with {type: "json"};
 import zeroWidthNoBreakReference from "./fixtures/docx-soft-hyphen/zero-width-no-break.json" with {type: "json"};
+import softWordJoinerReference from "./fixtures/docx-soft-hyphen/soft-word-joiner.json" with {type: "json"};
 
-const reference = [...wordJoinerReference, ...zeroWidthNoBreakReference];
+const reference = [...wordJoinerReference, ...zeroWidthNoBreakReference, ...softWordJoinerReference];
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM; no live reference runtime.
 const source = await readFile(new URL("./fixtures/docx-soft-hyphen/body.docx", import.meta.url));
@@ -42,7 +43,7 @@ async function convert(input: Uint8Array, route: "command" | "sync" | "file" | "
 
 for (const route of ["sync", "async", "file", "command"] as const)
 for (const sample of reference)
-if (route === "sync" || route === "async" || ["body-break-control-08", "body-joiner-boundary-06", "body-joiner-boundary-07", "body-break-control-03", "body-break-control-09", "body-joiner-boundary-08", "body-joiner-boundary-09"].includes(sample.id))
+if (["word-joiner-neighbor-01", "word-joiner-neighbor-21", "word-joiner-neighbor-41"].includes(sample.id) || route === "sync" || route === "async" || ["body-break-control-08", "body-joiner-boundary-06", "body-joiner-boundary-07", "body-break-control-03", "body-break-control-09", "body-joiner-boundary-08", "body-joiner-boundary-09"].includes(sample.id))
 it(`preserves zero-width no-break layout: ${sample.id} (${route})`, async () => {
   const glyphs = await convert(fixture(sample), route);
   const lines = new Map<number, string>();
@@ -63,10 +64,10 @@ it(`preserves zero-width no-break layout: ${sample.id} (${route})`, async () => 
     if (!sample.mode.startsWith("zwnbsp")) assert.ok(Math.abs(792 - glyph.baselineY - origin[1]!) < 0.001);
   }
 });
-for (const control of ["word joiner", "FEFF"])
+for (const control of ["word joiner", "soft hyphen + word joiner", "FEFF"])
 for (const failure of ["none", "input limit", "limit", "cancel", "storage"] as const)
 it(`preserves ${control} source and output on ${failure}`, async t => {
-  const sample = reference.find(sample => sample.id === (control === "FEFF" ? "body-joiner-boundary-08" : "body-joiner-boundary-06"))!;
+  const sample = reference.find(sample => sample.id === (control === "FEFF" ? "body-joiner-boundary-08" : control === "soft hyphen + word joiner" ? "word-joiner-neighbor-01" : "body-joiner-boundary-06"))!;
   const input = fixture(sample), backing = createMemoryFuseFileSystem();
   const scratch = new Set<unknown>();
   const fs = {...backing,
@@ -115,7 +116,7 @@ for (const route of ["sync", "async"] as const)
 for (const [content, expected] of [
   ["&#8288;Keep Alpha-&#8288;&#8288;Beta&#8288;", ["Keep", "Alpha-Beta"]],
   ["Keep Alpha&#8288;&#8288;-Beta", ["Keep Alpha-", "Beta"]],
-  ["Keep Alpha&#173;&#8288;Beta", ["Keep", "AlphaBeta"]],
+  ["Keep Alpha&#173;&#8288;Beta", control === "&#8288;" ? ["Keep Alpha-", "Beta"] : ["Keep", "AlphaBeta"]],
   ["Keep Alpha&#8288;&#173;Beta", ["Keep Alpha-", "Beta"]],
 ] as const)
 it(`keeps local boundaries for repeated and adjacent controls: ${content} ${control} (${route})`, async () => {
@@ -127,19 +128,20 @@ it(`keeps local boundaries for repeated and adjacent controls: ${content} ${cont
 });
 
 for (const control of ["&#8288;", "&#65279;"])
-for (const route of ["sync", "async"] as const)
-it(`preserves ${control} across styled runs and UTF-8 chunks (${route})`, async t => {
+for (const route of ["sync", "async", "file", "command"] as const)
+for (const hyphen of ["-", "&#173;"])
+it(`preserves ${hyphen}${control} across styled runs and UTF-8 chunks (${route})`, async t => {
   const stream = RetainedOfficeBlocks.prototype.streamBlock;
   t.mock.method(RetainedOfficeBlocks.prototype, "streamBlock", async function*(this: RetainedOfficeBlocks, ...args: Parameters<typeof stream>) {
     for await (const bytes of stream.call(this, ...args)) for (const byte of bytes) yield Uint8Array.of(byte);
   });
   const sample = reference.find(sample => sample.id === "body-joiner-boundary-06")!;
   const properties = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/>';
-  const xml = sample.xml.replace("Keep Alpha-&#8288;Beta", `Keep Alpha-</w:t></w:r><w:r>${properties}</w:rPr><w:t>${control}</w:t></w:r><w:r>${properties}<w:color w:val="008000"/></w:rPr><w:t>Beta`);
+  const xml = sample.xml.replace("Keep Alpha-&#8288;Beta", `Keep Alpha${hyphen}</w:t></w:r><w:r>${properties}</w:rPr><w:t>${control}</w:t></w:r><w:r>${properties}<w:color w:val="008000"/></w:rPr><w:t>Beta`);
   const glyphs = await convert(fixture({...sample, xml}), route);
   const lines = new Map<number, string>();
   for (const glyph of glyphs) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
-  assert.deepEqual([...lines.values()].map(line => line.trim()), ["Keep", "Alpha-Beta"]);
+  assert.deepEqual([...lines.values()].map(line => line.trim()), hyphen === "-" ? ["Keep", "Alpha-Beta"] : control === "&#8288;" ? ["Keep Alpha-", "Beta"] : ["Keep", "AlphaBeta"]);
   for (const glyph of glyphs.slice(-4)) {
     assert.equal(glyph.color.r, 0); assert.equal(glyph.color.b, 0);
     assert.ok(Math.abs(glyph.color.g - 128 / 255) < 0.000001);
@@ -148,9 +150,10 @@ it(`preserves ${control} across styled runs and UTF-8 chunks (${route})`, async 
 
 for (const control of ["\u2060", "\ufeff"])
 for (const format of ["txt", "odt"])
-it(`preserves literal U+${control.codePointAt(0)!.toString(16)} in ${format} exports`, async () => {
+for (const hyphen of ["-", "\u00ad"])
+it(`preserves literal U+${control.codePointAt(0)!.toString(16)} after ${hyphen} in ${format} exports`, async () => {
   const sample = reference.find(sample => sample.id === "body-joiner-boundary-06")!;
-  const input = fixture({...sample, xml: sample.xml.replace("&#8288;", control)}), files = new Map([["/input.docx", input]]);
+  const input = fixture({...sample, xml: sample.xml.replace("-&#8288;", `${hyphen}${control}`)}), files = new Map([["/input.docx", input]]);
   const result = await runSofficeCli(["--convert-to", format, "/input.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   if (format === "odt") {
@@ -159,7 +162,7 @@ it(`preserves literal U+${control.codePointAt(0)!.toString(16)} in ${format} exp
       if (node.localName === "s") return " ";
       return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
     }
-    assert.ok(text(parseXml(new TextDecoder().decode(content), {retainContent: true})).includes(`Keep Alpha-${control}Beta`));
-  } else assert.equal(new TextDecoder().decode(files.get("/input.txt")).trim(), `Keep Alpha-${control}Beta`);
+    assert.ok(text(parseXml(new TextDecoder().decode(content), {retainContent: true})).includes(`Keep Alpha${hyphen}${control}Beta`));
+  } else assert.equal(new TextDecoder().decode(files.get("/input.txt")).trim(), `Keep Alpha${hyphen}${control}Beta`);
   assert.deepEqual(files.get("/input.docx"), input);
 });

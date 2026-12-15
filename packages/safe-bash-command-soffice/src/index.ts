@@ -1911,7 +1911,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               yield* finishWord();
               gap = ""; space = 0; gapPaintAdjustment = 0;
             }
-            if (softHyphen && !bidi && text[offset + char.length] !== "\u2060" && text[offset + char.length] !== "\ufeff") {
+            if (softHyphen && !bidi && text[offset + char.length] !== "\ufeff") {
               const width = measureScript("-", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale;
               if (units + (line ? space : 0) + wordUnits + width <= lineMaximum(lineIndex === 0))
                 discretionary = {length: word.length, units: wordUnits, paintAdjustment: wordPaintAdjustment, width};

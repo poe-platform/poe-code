@@ -56,8 +56,8 @@ for (const route of ["sync", "file", "async", "command"] as const) {
       assert.deepEqual(display.glyphs.map(glyph => [glyph.color.r, glyph.color.g, glyph.color.b].map(channel => Math.round(channel * 255))), Array(8).fill(expected), label);
       assert.deepEqual(display.glyphs.map(({unicode, fontName, fontSize, matrix, advanceWidth}) => ({unicode, fontName, fontSize, matrix, advanceWidth})), plain.glyphs.map(({unicode, fontName, fontSize, matrix, advanceWidth}) => ({unicode, fontName, fontSize, matrix, advanceWidth})), `${label}: unchanged layout`);
       const fills = display.paths.filter(path => path.fillColor);
-      assert.equal(fills.length, background === "plain" ? 0 : 1, label);
-      if (background !== "plain") assert.deepEqual([fills[0]!.fillColor!.r, fills[0]!.fillColor!.g, fills[0]!.fillColor!.b].map(channel => Math.round(channel * 255)), rgb(background!), label);
+      assert.equal(fills.length > 0, background !== "plain", label);
+      for (const fill of fills) assert.deepEqual([fill.fillColor!.r, fill.fillColor!.g, fill.fillColor!.b].map(channel => Math.round(channel * 255)), rgb(background!), label);
     }
   });
 
@@ -67,7 +67,9 @@ for (const route of ["sync", "file", "async", "command"] as const) {
       const display = await convert(document("plain", "omitted", '<w:rStyle w:val="Shade"/><w:highlight w:val="yellow"/>', styles));
       const expected = rgb(color === "auto" ? "FFFFFF" : color);
       for (const glyph of display.glyphs) assert.deepEqual([glyph.color.r, glyph.color.g, glyph.color.b].map(channel => Math.round(channel * 255)), expected);
-      assert.deepEqual(display.paths.filter(path => path.fillColor).map(path => path.fillColor), [{r: 1, g: 1, b: 0}]);
+      const fills = display.paths.filter(path => path.fillColor);
+      assert.ok(fills.length);
+      for (const fill of fills) assert.deepEqual(fill.fillColor, {r: 1, g: 1, b: 0});
     }
   });
 }

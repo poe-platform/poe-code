@@ -236,9 +236,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       styles.push(`text-align:${alignment === 1n ? "center" : alignment === 2n ? "right" : "justify"}`);
     const pointer = element ? await paragraphProperties?.indents.get(BigInt(element.first)) : undefined;
     if (pointer !== undefined) {
-      const bytes = await storage.read(Number(pointer), 8);
-      const left = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getFloat64(0);
+      const bytes = await storage.read(Number(pointer), 24);
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const left = view.getFloat64(0), right = view.getFloat64(16);
       if (left) styles.push(`margin-left:${left}pt`);
+      if (right) styles.push(`margin-right:${right}pt`);
     }
     return styles.length ? ` style="${styles.join(";")}"` : "";
   };

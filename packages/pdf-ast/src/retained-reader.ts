@@ -3,7 +3,7 @@ import { transformTextGlyph } from "./extract/text-glyphs.js";
 import { readPdfDictionaryValue } from "./content/stored-dictionary.js";
 import type { ExtractTextOptions } from "./extract/text.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { cosArray, cosDict, cosNumber, decodePdfString, decodeStoredPdfString, dictGet, type ByteSpan, type PdfCosArray, type PdfCosDict, type PdfCosNode, type PdfCosRef, type PdfRect, type PdfStoredItems } from "./ast.js";
+import { cosArray, cosDict, cosNumber, decodePdfString, decodeStoredPdfString, dictGet, dictSet, type ByteSpan, type PdfCosArray, type PdfCosDict, type PdfCosNode, type PdfCosRef, type PdfRect, type PdfStoredItems } from "./ast.js";
 import { annotationNameDestinationSteps, annotationPageNumberSteps, extractPageAnnotationSteps, type PdfAnnotationFrame, type PdfAnnotationResult } from "./content/annotations.js";
 import { PdfArrayCursor } from "./content/array-cursor.js";
 import { evaluateRetainedContentSteps } from "./content/retained-evaluator.js";
@@ -324,7 +324,7 @@ export class PdfRetainedReader {
       let count = 0;
       let failed = false;
       async function* walk(first: PdfCosNode | undefined): AsyncGenerator<PdfRetainedPage, void, void> {
-        type Frame = { kids: PdfCosArray; index: number; position: number; depth: number };
+        type Frame = { kids: PdfCosArray; index: number; position: number; depth: number; inherited: PdfCosDict };
         // Buffered callers retain their existing bounded-by-depth convenience
         // path. Source-backed Kids share the caller's record storage, so pending
         // sibling cursors need no resident ancestor chain.
@@ -361,12 +361,25 @@ export class PdfRetainedReader {
             // Only branches can cycle; repeated leaves are separate page occurrences.
             if (current.kind === "ref" && !await visited.add(current.objectNumber)) continue;
             if (kids?.kind === "array") {
+              // Kids establishes ancestry even when a source Parent is missing,
+              // dangling, or points into another branch. Retain only inheritable
+              // fields, never ancestor Kids arrays or a resident parent chain.
+              const inherited = cosDict({});
+              for (const key of ["Resources", "MediaBox", "CropBox", "Rotate"]) {
+                const value = dictGet(dict, key) ?? (frame && dictGet(frame.inherited, key));
+                if (value) dictSet(inherited, key, value);
+              }
               if (frame) await frames.push(frame);
-              frame = {kids,index:0,position:kids.storedItems?.position ?? -1,depth:depth+1};
+              frame = {kids,index:0,position:kids.storedItems?.position ?? -1,depth:depth+1,inherited};
             }
           } else if ((type?.kind === "name" && type.decoded === "Page") || dictGet(dict, "MediaBox") || dictGet(dict, "Contents")) {
             if (count >= Math.min(doc.options.maxPages!, Number.MAX_SAFE_INTEGER)) throw new PdfError("E_LIMIT", "PDF page count limit exceeded");
-            yield new PdfRetainedPage(doc, count++, dict, current.kind === "ref" ? current : undefined);
+            const page = frame ? cosDict({}) : dict;
+            if (frame) {
+              page.entries.push(...dict.entries.filter(entry => entry.key.decoded !== "Parent"));
+              if (frame.inherited.entries.length) dictSet(page, "Parent", frame.inherited);
+            }
+            yield new PdfRetainedPage(doc, count++, page, current.kind === "ref" ? current : undefined);
           }
         }
       }

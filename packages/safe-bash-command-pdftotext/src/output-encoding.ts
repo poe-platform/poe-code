@@ -57,6 +57,11 @@ export function applyPopplerOutputEncoding(text: string, encoding: string): stri
   return out;
 }
 
+export function encodeHtmlOutput(text: string, encoding: string): Uint8Array {
+  const value = applyPopplerOutputEncoding(text, encoding);
+  return encoding === "Latin1" ? Uint8Array.from(value, character => character.charCodeAt(0)) : new TextEncoder().encode(value);
+}
+
 export async function* encodePopplerChunks(input: AsyncIterable<Uint8Array>, encoding: string, eol: "unix" | "dos" | "mac"): AsyncGenerator<Uint8Array, void, void> {
   const decoder = new TextDecoder(), encoder = new TextEncoder();
   const ending = eol === "dos" ? "\r\n" : eol === "mac" ? "\r" : "\n";

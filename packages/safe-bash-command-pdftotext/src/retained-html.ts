@@ -10,7 +10,7 @@ import { InputByteBudget, readBytes, writeBytes, type ByteSink } from "safe-bash
 import { isFsError } from "safe-bash-contracts/errors";
 import { resolvePath } from "safe-bash-contracts/path";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { applyPopplerOutputEncoding } from "./output-encoding.js";
+import { encodeHtmlOutput } from "./output-encoding.js";
 import { publishPdfOutput } from "./retained-output.js";
 import { htmlNavigationBody, htmlPageHref } from "./complex-html.js";
 import { textPageGeometry } from "./text-geometry.js";
@@ -18,6 +18,7 @@ import type { HtmlPlan } from "./html-arguments.js";
 
 export async function executeRetainedHtml(context: CommandContext, plan: HtmlPlan, stdout: ByteSink, signal: AbortSignal, maxInputBytes = Infinity): Promise<{ exitCode: number }> {
   const encoder = new TextEncoder(), directory = resolvePath(context.cwd, context.env.TMPDIR || "/tmp");
+  const charset = plan.encoding === "Latin1" ? "ISO-8859-1" : "UTF-8";
   const budget = new InputByteBudget(maxInputBytes, context.inputBudget);
   const maximum = Math.min(maxInputBytes, context.inputBudget?.maxBytes ?? Infinity);
   const memoryBudget = context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined;
@@ -188,17 +189,17 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
       if (!hasTitle) for (let at = 0; at < fallback.length; at += 2048) yield escapeHtmlXml(fallback.slice(at, at + 2048));
     }
     async function* navigation(index: boolean, hasOutline = false) {
-      yield '<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"/><title>';
+      yield `<!DOCTYPE html>\n<html>\n<head><meta charset="${charset}"/><title>`;
       if (!index) yield* title(plan.outPath.slice(plan.outPath.lastIndexOf("/") + 1, -5));
       yield '</title></head>\n';
       yield* htmlNavigationBody(plan.outPath.slice(0, -5), plan.firstPage, endPage, index, plan.complex, hasOutline);
     }
     async function* markup(pages: AsyncIterable<PdfRetainedPage> | Iterable<PdfRetainedPage> = doc.pages()) {
-      if (plan.xmlMode) yield '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE pdf2xml SYSTEM "pdf2xml.dtd">\n<pdf2xml producer="@poe-code/pdf-ast" version="24.08.0">\n';
+      if (plan.xmlMode) yield `<?xml version="1.0" encoding="${charset}"?>\n<!DOCTYPE pdf2xml SYSTEM "pdf2xml.dtd">\n<pdf2xml producer="@poe-code/pdf-ast" version="24.08.0">\n`;
       else {
         yield '<!DOCTYPE html>\n<html>\n<head><title>';
         yield* title();
-        yield '</title>\n<meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>\n<meta name="generator" content="pdftohtml 0.36"/>\n';
+        yield `</title>\n<meta http-equiv="Content-Type" content="text/html; charset=${charset}"/>\n<meta name="generator" content="pdftohtml 0.36"/>\n`;
         for (const key of ["Author", "Keywords", "CreationDate", "Subject"]) {
           if (key === "CreationDate") {
             let raw = "";
@@ -251,9 +252,9 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         let text = high + part; high = "";
         const last = text.charCodeAt(text.length - 1);
         if (last >= 0xd800 && last <= 0xdbff) { high = text.slice(-1); text = text.slice(0, -1); }
-        if (text) yield encoder.encode(applyPopplerOutputEncoding(text, plan.encoding));
+        if (text) yield encodeHtmlOutput(text, plan.encoding);
       }
-      if (high) yield encoder.encode(applyPopplerOutputEncoding(high, plan.encoding));
+      if (high) yield encodeHtmlOutput(high, plan.encoding);
     }
     let inputReplaced = plan.outPath === plan.inputPath;
     let outlinePath: string | undefined;
@@ -285,7 +286,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
               outlinePath = name;
               if (name === plan.inputPath) inputReplaced = true;
               async function* outlineDocument() {
-                yield '<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"/><title>Document Outline</title></head>\n<body>\n';
+                yield `<!DOCTYPE html>\n<html>\n<head><meta charset="${charset}"/><title>Document Outline</title></head>\n<body>\n`;
                 yield first.value!;
                 yield* parts;
                 yield "</body>\n</html>\n";

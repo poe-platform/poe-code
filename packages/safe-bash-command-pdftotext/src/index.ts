@@ -7,7 +7,7 @@ import { htmlNavigationBody, htmlPageHref } from "./complex-html.js";
 import { executeRetainedHtml } from "./retained-html.js";
 import { parseHtmlArguments, SUPPORTED_ENCODINGS } from "./html-arguments.js";
 import { escapeXml, textHtmlMetadata } from "./text-markup.js";
-import { applyPopplerOutputEncoding } from "./output-encoding.js";
+import { applyPopplerOutputEncoding, encodeHtmlOutput } from "./output-encoding.js";
 import { executeRetainedText } from "./retained-raw.js";
 import { drainCooperativeSteps as drainSteps } from "safe-bash-contracts/yield";
 import { InputByteBudget } from "safe-bash-contracts/io";
@@ -887,6 +887,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
     const parsed = parseHtmlArguments(argv, files.has("-"));
     if ("exitCode" in parsed) return parsed;
     const { inputPath, outPath, imageDirectory, imageBase, noRoundCoord, xmlMode, stdoutOutput, ignoreImages, dataUrls, firstPage, lastPage, zoom, imageFmt, encoding } = parsed;
+    const charset = encoding === "Latin1" ? "ISO-8859-1" : "UTF-8";
     const pdfBytes = files.get(inputPath);
     if (!pdfBytes) {
         return { exitCode: 1, stdout: "", stderr: `I/O Error: Couldn't open file '${inputPath}'\n` };
@@ -965,7 +966,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
     if (xmlMode) {
         const fontSpecIdByKey = new Map<string, number>();
         const lines = [
-            `<?xml version="1.0" encoding="UTF-8"?>`,
+            `<?xml version="1.0" encoding="${charset}"?>`,
             `<!DOCTYPE pdf2xml SYSTEM "pdf2xml.dtd">`,
             `<pdf2xml producer="@poe-code/pdf-ast" version="24.08.0">`
         ];
@@ -1080,7 +1081,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
     else {
         const meta = doc.getMetadata();
         const title = escapeHtmlXml(meta.title ?? inputPath);
-        let metadata = `<title>${title}</title>\n<meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>\n<meta name="generator" content="pdftohtml 0.36"/>\n`;
+        let metadata = `<title>${title}</title>\n<meta http-equiv="Content-Type" content="text/html; charset=${charset}"/>\n<meta name="generator" content="pdftohtml 0.36"/>\n`;
         for (const key of ["Author", "Keywords", "CreationDate", "Subject"]) {
             const raw = (key === "CreationDate" ? doc.cos.getInfoString("ModDate") ?? doc.cos.getInfoString(key) : doc.cos.getInfoString(key)) ?? "";
             const value = key === "CreationDate" ? htmlCreationDate(raw) : raw;
@@ -1093,7 +1094,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             `<body>`
         ];
         if (parsed.companionPath) {
-            files.set(parsed.companionPath, new TextEncoder().encode(applyPopplerOutputEncoding([...lines, "</body>", "</html>"].join("\n") + "\n", encoding)));
+            files.set(parsed.companionPath, encodeHtmlOutput([...lines, "</body>", "</html>"].join("\n") + "\n", encoding));
         }
         for (let p = firstPage; p <= endPage; p++) {
             yield;
@@ -1199,7 +1200,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             lines.push(parsed.singleDocument ? "</div>" : "<hr/>");
             if (parsed.complex && !parsed.noframes) {
                 const name = `${outPath.slice(0, -5)}-${p}.html`;
-                files.set(name, new TextEncoder().encode(applyPopplerOutputEncoding([...lines, "</body>", "</html>"].join("\n") + "\n", encoding)));
+                files.set(name, encodeHtmlOutput([...lines, "</body>", "</html>"].join("\n") + "\n", encoding));
                 lines.length = 4;
             }
         }
@@ -1208,9 +1209,9 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             const navigationTitle = escapeHtmlXml(meta.title ?? stem.slice(stem.lastIndexOf("/") + 1));
             for (const index of [false, true]) {
                 const name = index ? stem + "_ind.html" : outPath;
-                const navigation = `<!DOCTYPE html>\n<html>\n<head><meta charset="utf-8"/><title>${index ? "" : navigationTitle}</title></head>\n`
+                const navigation = `<!DOCTYPE html>\n<html>\n<head><meta charset="${charset}"/><title>${index ? "" : navigationTitle}</title></head>\n`
                     + [...htmlNavigationBody(stem, firstPage, endPage, index, parsed.complex, outlineTree.length > 0)].join("");
-                files.set(name, new TextEncoder().encode(applyPopplerOutputEncoding(navigation, encoding)));
+                files.set(name, encodeHtmlOutput(navigation, encoding));
             }
         }
         if (outlineTree.length > 0) {
@@ -1233,10 +1234,9 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
         lines.push(`</body>`, `</html>`);
         outputText = lines.join("\n") + "\n";
     }
-    outputText = applyPopplerOutputEncoding(outputText, encoding);
-    if (parsed.complex && !parsed.noframes && outlineTree.length > 0) files.set(outPath.slice(0, -5) + "-outline.html", new TextEncoder().encode(outputText));
-    if (stdoutOutput) return { exitCode: 0, stdout: outputText, stderr: "" };
-    if (!parsed.complex || parsed.noframes) files.set(!xmlMode && !parsed.noframes && !parsed.singleDocument ? outPath.slice(0, -5) + "s.html" : outPath, new TextEncoder().encode(outputText));
+    if (parsed.complex && !parsed.noframes && outlineTree.length > 0) files.set(outPath.slice(0, -5) + "-outline.html", encodeHtmlOutput(outputText, encoding));
+    if (stdoutOutput) return { exitCode: 0, stdout: applyPopplerOutputEncoding(outputText, encoding), stderr: "" };
+    if (!parsed.complex || parsed.noframes) files.set(!xmlMode && !parsed.noframes && !parsed.singleDocument ? outPath.slice(0, -5) + "s.html" : outPath, encodeHtmlOutput(outputText, encoding));
     let progress = "";
     if (parsed.complex && !parsed.quiet) for (let page = firstPage; page <= endPage; page++) progress += `Page-${page}\n`;
     return { exitCode: 0, stdout: progress, stderr: "" };

@@ -38,7 +38,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
   const spacing = new IntegerTable(storage), suppressedLineNumbers = new IntegerTable(storage);
   const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   // Keep authored false resets separate from the layout breaks added for sections.
-  const paragraphBreaks = new IntegerTable(storage), keepNext = new IntegerTable(storage);
+  const paragraphBreaks = new IntegerTable(storage), keepNext = new IntegerTable(storage), keepLines = new IntegerTable(storage);
   const directions = new IntegerTable(storage), widows = new IntegerTable(storage), tabStops = new IntegerTable(storage);
   const key = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<SofficeSnapshot | undefined> => {
     const range = await owner.attribute(element, name);
@@ -152,7 +152,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
   let defaultBackground: bigint | undefined, defaultBottomBorder: bigint | undefined, defaultTopBorder: bigint | undefined, defaultLeftBorder: bigint | undefined, defaultRightBorder: bigint | undefined;
   let defaultSpacing: (string | undefined)[] = [];
   let defaultIndent: (string | undefined)[] = [];
-  let defaultKeepNext: boolean | undefined;
+  let defaultKeepNext: boolean | undefined, defaultKeepLines: boolean | undefined;
   let defaults: boolean | undefined, defaultStyle: OfficeElement | undefined, count = 0;
   let defaultAlignment: string | undefined, defaultSuppressLineNumbers: boolean | undefined;
   let defaultRtl: boolean | undefined, defaultWidows: boolean | undefined, defaultContextualSpacing: boolean | undefined;
@@ -160,6 +160,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     for await (const fallback of styles.elements(0, styles.count, ["pPrDefault"])) {
       defaults = await property(styles, fallback);
       defaultKeepNext = await property(styles, fallback, "keepNext");
+      defaultKeepLines = await property(styles, fallback, "keepLines");
       defaultBackground = await background(styles, fallback);
       defaultBottomBorder = await paragraphBorder(styles, fallback, "bottom");
       defaultTopBorder = await paragraphBorder(styles, fallback, "top");
@@ -194,6 +195,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     await inheritTabs(xml, paragraph, stops);
     let enabled = await property(xml, paragraph);
     let keep = await property(xml, paragraph, "keepNext");
+    let lines = await property(xml, paragraph, "keepLines");
     let fill = await background(xml, paragraph);
     let bottom = await paragraphBorder(xml, paragraph, "bottom");
     let top = await paragraphBorder(xml, paragraph, "top");
@@ -220,6 +222,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       await inheritTabs(styles, style, stops);
       enabled ??= await property(styles, style);
       keep ??= await property(styles, style, "keepNext");
+      lines ??= await property(styles, style, "keepLines");
       fill ??= await background(styles, style);
       bottom ??= await paragraphBorder(styles, style, "bottom");
       top ??= await paragraphBorder(styles, style, "top");
@@ -284,6 +287,8 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     await contexts.set(BigInt(paragraph.first), BigInt(styleIdentity) * 2n + BigInt(contextualSpacing ?? defaultContextualSpacing ?? false));
     if (suppressLineNumbers ?? defaultSuppressLineNumbers) await suppressedLineNumbers.set(BigInt(paragraph.first), 1n);
     if (widowControl ?? defaultWidows ?? true) await widows.set(BigInt(paragraph.first), 1n);
+    lines ??= defaultKeepLines;
+    if (lines !== undefined) await keepLines.set(BigInt(paragraph.first), BigInt(lines));
     keep ??= defaultKeepNext;
     if (keep !== undefined) await keepNext.set(BigInt(paragraph.first), BigInt(keep));
     enabled ??= defaults;
@@ -364,7 +369,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
         type === "nextColumn" && columnCount === 1)) await breaks.set(BigInt(sectionStart), 1n);
     sectionStart = undefined; afterSection = true;
   }
-  return {rightBorders, leftBorders, topBorders, bottomBorders, backgrounds, breaks, paragraphBreaks, keepNext, alignments, indents, spacing, directions, widows, tabStops, suppressedLineNumbers, contexts};
+  return {rightBorders, leftBorders, topBorders, bottomBorders, backgrounds, breaks, paragraphBreaks, keepNext, keepLines, alignments, indents, spacing, directions, widows, tabStops, suppressedLineNumbers, contexts};
 }
 
 /** Decode the bounded tab-stop record retained by paragraph style resolution. */

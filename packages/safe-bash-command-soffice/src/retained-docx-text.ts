@@ -257,6 +257,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     if (pageBreak !== undefined) styles.push(`page-break-before:${pageBreak ? "always" : "auto"}`);
     const keepNext = element ? await paragraphProperties?.keepNext.get(BigInt(element.first)) : undefined;
     if (keepNext !== undefined) styles.push(`page-break-after:${keepNext ? "avoid" : "auto"}`);
+    const keepLines = element ? await paragraphProperties?.keepLines.get(BigInt(element.first)) : undefined;
+    if (keepLines !== undefined) styles.push(`page-break-inside:${keepLines ? "avoid" : "auto"}`);
     const background = element ? await paragraphProperties?.backgrounds.get(BigInt(element.first)) : undefined;
     if (background !== undefined)
       styles.push(`background-color:${background === 0n ? "transparent" : `#${Number(background - 1n).toString(16).padStart(6, "0").toUpperCase()}`}`);

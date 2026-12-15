@@ -338,6 +338,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     };
     const inherit = async (style: RetainedXmlNode | undefined, active: bigint, paragraph = false, activeSpacing = defaultSpacing, activeShadow = defaultShadow, activeImprint = defaultImprint, activeEmphasis = defaultEmphasis, activeShading = defaultShading, activeBorder = defaultBorder, activeDoubleStrike = defaultDoubleStrike, activeTurkish = defaultTurkish, activeSizeCs = defaultSizeCs, activeItalicCs = defaultItalicCs, activeBoldCs = defaultBoldCs, activeUnderline = defaultUnderline, activeBrackets = defaultBrackets, activeRotation = defaultRotation, activeLanguage = defaultLanguage) => {
       let boldDefined = false, italicDefined = false, smallCapsDefined = false, capsDefined = false, strikeDefined = false, embossDefined = false, outlineDefined = false, shadowDefined = false, imprintDefined = false;
+      let inheritedHidden: boolean | undefined;
       let inheritedPosition: number | undefined;
       let inheritedBrackets: bigint | undefined;
       let inheritedCase: bigint | undefined;
@@ -416,6 +417,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
               if (on && caseMode !== 1n) caseMode = bit;
             } else if (name === "b") inheritedBold ??= on;
             else if (name === "i") inheritedItalic ??= on;
+            else if (!paragraph && name === "vanish") inheritedHidden ??= on;
             else if (pdf && name === "outline") inheritedOutline ??= on;
             else if (pdf && name === "strike") inheritedStrike ??= on;
             else if (on) active ^= bit;
@@ -435,6 +437,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (inheritedItalic) active ^= 4n;
       if (inheritedOutline) active ^= 1n << 62n;
       if (inheritedShadow) activeShadow = !activeShadow;
+      if (inheritedHidden) active ^= 1n << 50n;
       // The nearest authored strike mode wins within a chain, including resets.
       if (inheritedStrike !== undefined) {
         active = inheritedStrike === true && (paragraph || !(active & (1n << 42n))) ? active | (1n << 42n) : active & ~(1n << 42n);

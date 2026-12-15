@@ -75,12 +75,12 @@ for (const alias of ["soffice", "libreoffice"] as const) {
       + '<w:style w:type="character" w:styleId="Toggle"><w:basedOn w:val="Hidden"/><w:rPr><w:vanish/></w:rPr></w:style>';
     const body = paragraph(run("Hidden paragraph"), '<w:pStyle w:val="Child"/>')
       + paragraph(run("Visible override", '<w:vanish w:val="false"/>'), '<w:pStyle w:val="Child"/>')
-      + paragraph(run("Hidden character", '<w:rStyle w:val="Derived"/>'))
-      + paragraph(run("Visible toggle", '<w:rStyle w:val="Toggle"/>'));
+      + paragraph(run("Visible character reset", '<w:rStyle w:val="Derived"/>'))
+      + paragraph(run("Hidden character child", '<w:rStyle w:val="Toggle"/>'));
     const actual = await convert(document(body, styles), alias);
     assert.equal(actual.exitCode, 0, actual.stderr);
-    const control = await convert(document(paragraph(run("Visible override")) + paragraph(run("Visible toggle"))), alias);
-    await assertPdf(actual.output, control.output, "Visible override\nVisible toggle");
+    const control = await convert(document(paragraph(run("Visible override")) + paragraph(run("Visible character reset"))), alias);
+    await assertPdf(actual.output, control.output, "Visible override\nVisible character reset");
     for (const defaults of [
       '<w:docDefaults><w:rPrDefault><w:rPr><w:vanish/></w:rPr></w:rPrDefault></w:docDefaults>',
       '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:vanish/></w:rPr></w:style>'

@@ -851,6 +851,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         if (run.localName === "r") {
           fontFamily = fonts?.resolve(element, run);
           const inherited = styleFonts(element, run);
+          if (inherited.hidden) continue;
           ({combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, size, sizeCs, fontFamilyCs, boldCs, italicCs, color, baselineRise, verticalAlign, underline, underlineColor, strike} = inherited);
           highlight = inherited.highlight || inherited.shading || false;
           if (inherited.autoColor && inherited.shading) color = docxRunTextColor(parseInt(inherited.shading, 16));

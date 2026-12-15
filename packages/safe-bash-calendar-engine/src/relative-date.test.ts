@@ -16,6 +16,12 @@ for (const [input, expected] of [
   ["last sunday", "2023-12-31T00:00:00.000Z"],
   ["monday", "2024-01-08T00:00:00.000Z"],
   ["next monday", "2024-01-08T00:00:00.000Z"],
+  ["next monday 10:00", "2024-01-08T10:00:00.000Z"],
+  ["monday 10:20:30.123", "2024-01-08T10:20:30.123Z"],
+  ["last friday 10:00", "2023-12-29T10:00:00.000Z"],
+  ["this friday 10:00", "2024-01-05T10:00:00.000Z"],
+  ["next monday 10:00 +0200", "2024-01-08T08:00:00.000Z"],
+  ["next monday 10:00 1 day", "2024-01-09T10:00:00.000Z"],
   ["next friday", "2024-01-12T00:00:00.000Z"],
   ["last friday", "2023-12-29T00:00:00.000Z"],
   ["this friday", "2024-01-05T00:00:00.000Z"],
@@ -33,7 +39,18 @@ for (const [input, expected] of [
 }
 
 test("relative dates reject invalid times and unknown words", () => {
-  for (const input of ["tomorrow 25:00", "next nonsense", "2024-02-30 tomorrow", "monday garbage"]) {
+  for (const input of ["tomorrow 25:00", "next nonsense", "2024-02-30 tomorrow", "monday garbage", "next monday 25:00", "next monday 10:60", "next monday 10:00 junk"]) {
     assert.throws(() => parseDate(input, zone, now));
   }
+});
+
+test("weekday times resolve in their source timezone and reject DST gaps", () => {
+  const newYork = new TimeZone("America/New_York");
+  const saturday = () => BigInt(Date.parse("2024-03-09T12:00:00Z")) * 1000000n;
+  assert.equal(parseDate("next monday 10:00", newYork, saturday),
+    BigInt(Date.parse("2024-03-11T14:00:00Z")) * 1000000n);
+  assert.throws(() => parseDate("next sunday 02:30", newYork, saturday), /nonexistent local time/);
+  const sunday = () => BigInt(Date.parse("2024-01-07T23:30:00Z")) * 1000000n;
+  assert.equal(parseDate("next monday 10:00 +0200", zone, sunday),
+    BigInt(Date.parse("2024-01-15T08:00:00Z")) * 1000000n);
 });

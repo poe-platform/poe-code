@@ -435,3 +435,27 @@ it(`keeps named underline width editable (${parentKind}, ${childKind}, ${direct}
       direct === "thick" || !direct && childKind === "thick" ? "bold" : direct === "single" || !direct && childKind === "single" ? "auto" : edited);
   }
 });
+
+// Recorded LibreOffice WASM 2.7.2: dashLong uses long-dash/single/auto.
+// Keep the pattern on its authoring style so later named edits can inherit.
+for (const [parentKind, childKind, direct] of [
+  ["dashLong", "", ""], ["dashLong", "single", ""], ["single", "dashLong", ""],
+  ["dashLong", "", "single"], ["single", "", "dashLong"],
+  ["dashLong", "", "dashLong"], ["dashLong", "dashLong", ""],
+  ["dashLong", "none", ""], ["dashLong", "", "none"]])
+it(`keeps named long-dash underline editable (${parentKind}, ${childKind}, ${direct})`, async () => {
+  const result = inspect(await convert(document("Arial", "child", direct ? `<w:u w:val="${direct}"/>` : "",
+    "", "", "", "", "", "", parentKind, childKind)));
+  assert.equal(result.text, "AV VA AV");
+  const parent = result.common.find(node => attr(node, "display-name") === "Custom & Character")!;
+  const child = result.common.find(node => attr(node, "display-name") === "Child Character")!;
+  assert.equal(attr(child, "parent-style-name"), attr(parent, "name"));
+  assert.deepEqual(result.bindings.map(binding => binding.text), ["VA"]);
+  const automatic = result.nodes.find(node => node.localName === "style" && attr(node, "name") === attr(result.bindings[0]!.node.children[0]!, "style-name"))!;
+  for (const [style, kind] of [[parent, parentKind], [child, childKind], [automatic, direct]] as const) {
+    const properties = style.children.find(node => node.localName === "text-properties");
+    assert.equal(properties && attr(properties, "text-underline-style"), kind === "dashLong" ? "long-dash" : kind === "single" ? "solid" : kind || undefined);
+    assert.equal(properties && attr(properties, "text-underline-type"), kind && kind !== "none" ? "single" : undefined);
+    assert.equal(properties && attr(properties, "text-underline-width"), kind && kind !== "none" ? "auto" : undefined);
+  }
+});

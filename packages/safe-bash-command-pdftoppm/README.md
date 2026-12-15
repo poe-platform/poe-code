@@ -15,6 +15,7 @@ flowchart LR
 | Render PNG pages           | `pdftoppm -png -r 150 report.pdf page`                 |
 | Render just the first page | `pdftoppm -png -f 1 -l 1 -singlefile report.pdf cover` |
 | Render grayscale pages     | `pdftoppm -gray report.pdf page`                       |
+| Keep transparency in TIFF  | `pdftocairo -tiff -transp -singlefile report.pdf cover` |
 
 ## Use in Safe Bash
 

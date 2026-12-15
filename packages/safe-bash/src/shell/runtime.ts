@@ -7680,7 +7680,7 @@ export class Runtime {
             if (!["ENOENT", "ENOTDIR", "EACCES", "EPERM"].includes(errorCode(error) ?? "")) throw error;
           }
         }
-        if (!found && (searchPath !== undefined || state.profile === "sh")) throw new CommandFailure(`${context.command}: ${filename}: file not found`, 1);
+        if (!found && (searchPath !== undefined || state.profile === "sh" || state.posix)) throw new CommandFailure(`${context.command}: ${filename}: file not found`, 1);
       }
       if (!filename) throw new CommandFailure(": No such file or directory", 1);
       const maxBytes = this.budget.limits.maxSourceBytes - this.budget.sourceBytes;
@@ -7707,7 +7707,7 @@ export class Runtime {
       if (error instanceof ShellLimitError) throw error;
       if (errorCode(error) === "EFBIG") this.budget.fail("maxSourceBytes");
       const diagnostic = error instanceof CommandFailure ? error.message : filesystemDiagnostic(error, target, this.budget.onInternalError) ?? `${target}: ${message(error, this.budget.onInternalError)}`;
-      if (special) throw new FatalCommandFailure(diagnostic, 1);
+      if (special || state.posix) throw new FatalCommandFailure(diagnostic, 1);
       throw new CommandFailure(diagnostic, error instanceof CommandFailure ? error.status : 1);
     }
     const positional = state.positional;

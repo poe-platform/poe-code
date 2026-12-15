@@ -32,10 +32,16 @@ fn base_decoders_preserve_partial_output_and_padding_across_windows() {
         ("base64", "Zg==Zg==", b"ff", Status::End),
         ("base64", "Zg\0=", b"f", Status::Invalid),
         ("base64url", "_w==", &[255], Status::End),
-        ("base32", "MY", b"f", Status::End),
+        ("base32", "MY", b"", Status::Invalid),
+        ("base32", "MZXW6", b"", Status::Invalid),
+        ("base32", "MZXW6YTBMY", b"fooba", Status::Invalid),
+        ("base32", "MY======", b"f", Status::End),
+        ("base32", "MZXW6===", b"foo", Status::End),
+        ("base32", "MZXW6YTB", b"fooba", Status::End),
+        ("base32hex", "CO======", b"f", Status::End),
         ("base32", "MY=", b"", Status::Invalid),
         ("base32", "MZ======", b"f", Status::Invalid),
-        ("base32hex", "CO", b"f", Status::End),
+        ("base32hex", "CO", b"", Status::Invalid),
         ("base16", "fF0", &[255], Status::Invalid),
         ("base2msbf", "011001100", b"f", Status::Invalid),
         ("base2lsbf", "10000000", &[1], Status::End),
@@ -56,8 +62,9 @@ fn base_decoders_preserve_partial_output_and_padding_across_windows() {
 fn garbage_ignoring_does_not_change_padding_validation() {
     for (name, input, expected, status) in [
         ("base64", "Z\rg\0==", b"f".as_slice(), Status::End),
-        ("base32", "M\rY", b"f", Status::End),
+        ("base32", "M\rY", b"", Status::Invalid),
         ("base32", "M\rY=", b"", Status::Invalid),
+        ("base32", "M\rY======", b"f", Status::End),
         ("base16", "a!b:c?d", &[171, 205], Status::End),
     ] {
         assert_eq!(

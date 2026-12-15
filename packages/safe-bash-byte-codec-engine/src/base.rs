@@ -131,7 +131,7 @@ impl Decoder {
                     };
                 }
                 if self.used != 0 {
-                    if self.bits >= 5 && self.quantum[self.used - 1] != -1 {
+                    if self.bits == 6 && self.quantum[self.used - 1] != -1 {
                         self.quantum[self.used..self.size].fill(-1);
                         self.used = self.size;
                     }

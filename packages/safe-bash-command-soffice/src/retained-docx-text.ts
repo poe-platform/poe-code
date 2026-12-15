@@ -840,12 +840,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
       let {bold, italic, underline, strike, verticalAlign, size} = await runStyle(run);
       let color: string | undefined, shading: bigint | undefined;
+      let smallCaps = false;
       if (runProperties) for await (const content of xml.elements(run.open + 1, run.end, ["t", "tab", "br", "cr", "noBreakHyphen", "softHyphen"])) {
         const inherited = await runProperties.runs.get(BigInt(content.name.start));
         if (inherited !== undefined) {
           size = Number((inherited >> 5n) & 2047n) / 2 || size;
           bold = Boolean(inherited & 2n);
           italic = Boolean(inherited & 4n);
+          smallCaps = Boolean(inherited & 16n) && !(inherited & 1n);
           strike = Boolean(inherited & (1n << 42n));
           const rgb = Number((inherited >> 17n) & 33554431n);
           color = rgb ? (rgb === 0x1000001 ? 0 : rgb - 1).toString(16).padStart(6, "0") : undefined;
@@ -864,7 +866,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         family += character === "\\" || character === '"' ? "\\" + character
           : code < 32 || code === 127 ? `\\${code.toString(16)} ` : character;
       }
-      const style = [shading ? `background-color:#${Number(shading - 1n).toString(16).padStart(6, "0").toUpperCase()}` : "", color ? `color:#${color}` : "", size ? `font-size:${size}pt` : "", family ? `font-family:${escapeHtmlText('"' + family + '"')}` : ""].filter(Boolean).join(";");
+      const style = [smallCaps ? "font-variant:small-caps" : "", shading ? `background-color:#${Number(shading - 1n).toString(16).padStart(6, "0").toUpperCase()}` : "", color ? `color:#${color}` : "", size ? `font-size:${size}pt` : "", family ? `font-family:${escapeHtmlText('"' + family + '"')}` : ""].filter(Boolean).join(";");
       await runs.add(await literal((style ? `<span style="${style}">` : "") + (verticalAlign === "superscript" ? "<sup>" : verticalAlign === "subscript" ? "<sub>" : "") + (bold ? "<b>" : "") + (italic ? "<i>" : "") + (underline === 1 ? "<u>" : "") + (strike === true ? "<s>" : "")));
       // Split text at drawings and wrapping breaks to retain their authored order.
       let open = run.open;

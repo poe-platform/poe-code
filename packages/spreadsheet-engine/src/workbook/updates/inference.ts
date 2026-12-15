@@ -5,6 +5,8 @@ export function inferText(text: string, book: Workbook, format?: string): { valu
   if (!text) return { value: { kind: "blank" } };
   if (text.startsWith("'")) return { value: { kind: "string", value: text.slice(1) } };
   if (format === "@") return { value: { kind: "string", value: text } };
+  if (["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A"].includes(text))
+    return { value: { kind: "error", value: text } };
   const trimmed = text.trim();
   if (text.toUpperCase() === "TRUE" || text.toUpperCase() === "FALSE")
     return { value: { kind: "boolean", value: text.toUpperCase() === "TRUE" } };

@@ -1,0 +1,21 @@
+{
+  "reference": "ImageMagick 7.1.2-35 and 7.1.2-37 identify -ping -format \"%w %h %X %Y %z\\n\"; native-authored uncompressed RGB8, RGBA8, RGBA16 PSB and grayscale16 inputs.",
+  "cases": [
+    {
+      "file": "psd-layers-10.psd",
+      "stdout": "3 2 +0 +0 8\n3 2 +0 +0 8\n3 2 +0 +0 8\n3 2 +0 +0 8\n3 2 +0 +0 8\n3 2 +0 +0 8\n3 2 +0 +0 8\n3 2 +0 +0 8\n3 2 +0 +0 8\n3 2 +0 +0 8\n"
+    },
+    {
+      "file": "psd-var-psd-8-rgba.psd",
+      "stdout": "8 6 +0 +0 8\n2 2 +1 +1 8\n3 1 +2 +2 8\n1 2 +0 +3 8\n2 1 +1 +0 8\n3 2 +2 +1 8\n1 1 +0 +2 8\n2 2 +1 +3 8\n3 1 +2 +0 8\n1 2 +0 +1 8\n"
+    },
+    {
+      "file": "psd-var-psb-16-rgba.psb",
+      "stdout": "8 6 +0 +0 16\n2 2 +1 +1 16\n3 1 +2 +2 16\n1 2 +0 +3 16\n2 1 +1 +0 16\n3 2 +2 +1 16\n1 1 +0 +2 16\n2 2 +1 +3 16\n3 1 +2 +0 16\n1 2 +0 +1 16\n"
+    },
+    {
+      "file": "psd-var-psd-16-gray.psd",
+      "stdout": "8 6 +0 +0 16\n2 2 +1 +1 16\n3 1 +2 +2 16\n1 2 +0 +3 16\n2 1 +1 +0 16\n3 2 +2 +1 16\n1 1 +0 +2 16\n2 2 +1 +3 16\n3 1 +2 +0 16\n1 2 +0 +1 16\n"
+    }
+  ]
+}

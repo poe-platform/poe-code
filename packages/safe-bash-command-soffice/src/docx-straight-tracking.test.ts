@@ -22,7 +22,7 @@ function fixture(kind: Story, content: string, definitions = "", paragraph = "",
     "word/document.xml": `<w:document xmlns:w="${namespace}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}<w:sectPr>${headerFooter ? `<w:${kind}Reference w:type="default" r:id="story"/>` : ""}<w:pgSz w:w="${width}" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships>${kind === "body" || kind === "table" ? "" : `<Relationship Id="story" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${part}" Target="${part}.xml"/>`}</Relationships>`,
     ...(kind === "body" || kind === "table" ? {} : {[`word/${part}.xml`]: headerFooter ? `<w:${kind === "header" ? "hdr" : "ftr"} xmlns:w="${namespace}">${paragraphXml}</w:${kind === "header" ? "hdr" : "ftr"}>` : `<w:${kind}s xmlns:w="${namespace}"><w:${kind} w:id="1">${paragraphXml}</w:${kind}></w:${kind}s>`}),
-    "word/styles.xml": `<w:styles xmlns:w="${namespace}">${definitions}</w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:kern w:val="0"/></w:rPr></w:rPrDefault></w:docDefaults>${definitions}</w:styles>`
   }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
 }
 async function convert(input: Uint8Array, route: Route) {
@@ -45,7 +45,8 @@ async function convert(input: Uint8Array, route: Route) {
   return display;
 }
 const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
-const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
+// These controls isolate character tracking from authored pair kerning.
+const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/><w:kern w:val="0"/>`;
 import measurements from "./fixtures/docx-straight-tracking/metrics.json" with {type: "json"};
 import regions from "./fixtures/docx-straight-tracking/regions.json" with {type: "json"};
 import storyWords from "./fixtures/docx-straight-tracking/story-words.json" with {type: "json"};

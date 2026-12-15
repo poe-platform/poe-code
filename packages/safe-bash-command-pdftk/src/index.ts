@@ -1,3 +1,4 @@
+import { fieldReportSteps } from "./field-report.js";
 import { assembleStructure, type StructurePage } from "./assembly-structure.js";
 import { compareAttachmentPaths } from "./attachment-order.js";
 import { decodePdftkEntities, encodePdftkCharacter, hexToBytes } from "./info-text.js";
@@ -246,59 +247,17 @@ function escapeFdfString(str: string): string {
     .replaceAll("\n", "\\n");
 }
 
-function formatDumpDataFields(doc: PdfDocument, utf8 = true): string {
-  const fields = getDocumentFormFields(doc.cos);
-  if (fields.length === 0) return "";
-  const stanzas: string[] = [];
-  for (const field of fields) {
-    const fieldType =
-      field.type === "text"
-        ? "Text"
-        : field.type === "checkbox"
-          ? "Button"
-          : field.type === "choice"
-            ? "Choice"
-            : "Text";
-    const flags = field.flags ?? 0;
-    const options = field.options ?? [];
-    let valStr = "";
-    if (field.stateValue !== undefined) {
-      valStr = field.stateValue;
-    } else if (typeof field.value === "boolean") {
-      const onState = options.find(o => o !== "Off") ?? "Yes";
-      valStr = field.value ? onState : "Off";
-    } else {
-      valStr = String(field.value ?? "");
+function formatDumpDataFields(doc: PdfDocument, utf8 = true, memoryBudget?: PdfMemoryBudget): string {
+  const steps = fieldReportSteps(doc.cos.rootRef!, utf8, 128, memoryBudget);
+  let output = "", resolved: PdfCosNode | undefined;
+  try {
+    for (;;) {
+      const next = steps.next(resolved); if (next.done) return output;
+      resolved = undefined;
+      if (typeof next.value === "string") output += next.value;
+      else resolved = doc.cos.resolve(next.value);
     }
-    const lines = [
-      "---",
-      `FieldType: ${fieldType}`,
-      `FieldName: ${encodePdftkText(field.name, utf8)}`,
-    ];
-    if (field.altName) {
-      lines.push(`FieldNameAlt: ${encodePdftkText(field.altName, utf8)}`);
-    }
-    lines.push(`FieldFlags: ${flags}`);
-    if (field.selectedValues && field.selectedValues.length > 0) {
-      for (const sv of field.selectedValues) {
-        lines.push(`FieldValue: ${encodePdftkText(sv, utf8)}`);
-      }
-    } else {
-      lines.push(`FieldValue: ${encodePdftkText(valStr, utf8)}`);
-    }
-    if (field.defaultValue !== undefined && field.defaultValue !== "") {
-      lines.push(`FieldValueDefault: ${encodePdftkText(field.defaultValue, utf8)}`);
-    }
-    lines.push(`FieldJustification: ${field.justification ?? "Left"}`);
-    for (const opt of options) {
-      lines.push(`FieldStateOption: ${encodePdftkText(opt, utf8)}`);
-    }
-    if (field.maxLength !== undefined) {
-      lines.push(`FieldMaxLength: ${field.maxLength}`);
-    }
-  stanzas.push(lines.join("\n"));
-  }
-  return stanzas.join("\n") + "\n";
+  } finally { steps.return(); }
 }
 
 function formatDumpDataAnnots(doc: PdfDocument, utf8 = false): string {
@@ -1353,7 +1312,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
     }
     const primaryDoc = orderedDocs[0]!.doc, primaryHandle = orderedDocs[0]!.handle;
     if (operation === "dump_data_fields" || operation === "dump_data_fields_utf8") {
-        const text = formatDumpDataFields(primaryDoc, operation === "dump_data_fields_utf8");
+        const text = formatDumpDataFields(primaryDoc, operation === "dump_data_fields_utf8", memoryBudget);
         if (outputTarget && outputTarget !== "-") {
             files.set(outputTarget, new TextEncoder().encode(text));
             return { exitCode: 0, stdout: "", stderr: "" };

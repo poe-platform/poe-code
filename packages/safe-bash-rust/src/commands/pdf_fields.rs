@@ -119,23 +119,27 @@ impl Report {
             Some(Value::Array(v)) => v,
             _ => Vec::new(),
         };
-        if !kids.is_empty()
+        let branch = !kids.is_empty()
             && (field.name.is_empty()
                 || field.kind.is_empty()
                 || kids
                     .iter()
-                    .any(|kid| obj.resolve(kid).is_some_and(|d| d.get(b"T").is_some())))
-        {
+                    .any(|kid| obj.resolve(kid).is_some_and(|d| d.get(b"T").is_some())));
+        if branch {
             if let Some(id) = node.reference() {
                 self.active.insert(id);
             }
             for kid in &kids {
-                self.field(obj, kid, &field, depth + 1)?;
+                if obj.resolve(kid).is_some_and(|d| d.get(b"T").is_some()) {
+                    self.field(obj, kid, &field, depth + 1)?;
+                }
             }
             if let Some(id) = node.reference() {
                 self.active.remove(&id);
             }
-            return Ok(());
+            if self.fdf_values.is_some() {
+                return Ok(());
+            }
         }
         if field.name.is_empty() {
             return Ok(());
@@ -191,6 +195,8 @@ impl Report {
                 _ => "Off".into(),
             };
             vec![state]
+        } else if branch && v.is_none() {
+            Vec::new()
         } else if let Some(Value::Array(values)) = v {
             let mut selected = Vec::new();
             let mut remaining = self.limit;
@@ -238,6 +244,7 @@ impl Report {
             match field.kind.as_str() {
                 "Ch" => "Choice",
                 "Btn" => "Button",
+                "" if branch => "",
                 _ => "Text",
             },
         )?;

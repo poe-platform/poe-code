@@ -1,0 +1,299 @@
+[
+  {
+    "args": [
+      "-h",
+      "-x"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: mutually exclusive arguments: --tabs --spaces\n"
+  },
+  {
+    "args": [
+      "-x",
+      "-h"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: mutually exclusive arguments: --tabs --spaces\n"
+  },
+  {
+    "args": [
+      "-hx"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: mutually exclusive arguments: --tabs --spaces\n"
+  },
+  {
+    "args": [
+      "-xh"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: mutually exclusive arguments: --tabs --spaces\n"
+  },
+  {
+    "args": [
+      "--tabs",
+      "--spaces"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: mutually exclusive arguments: --tabs --spaces\n"
+  },
+  {
+    "args": [
+      "--spaces",
+      "--tabs"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: mutually exclusive arguments: --tabs --spaces\n"
+  },
+  {
+    "args": [
+      "--ta",
+      "--sp"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: mutually exclusive arguments: --tabs --spaces\n"
+  },
+  {
+    "args": [
+      "--help"
+    ],
+    "exitCode": 0,
+    "stdout": "\nUsage:\n col [options]\n\nFilter out reverse line feeds from standard input.\n\nOptions:\n -b, --no-backspaces    do not output backspaces\n -f, --fine             permit forward half line feeds\n -p, --pass             pass unknown control sequences\n -h, --tabs             convert spaces to tabs\n -x, --spaces           convert tabs to spaces\n -l, --lines NUM        buffer at least NUM lines\n -H, --help             display this help\n -V, --version          display version\n\nFor more details see col(1).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--help",
+      "--bad"
+    ],
+    "exitCode": 0,
+    "stdout": "\nUsage:\n col [options]\n\nFilter out reverse line feeds from standard input.\n\nOptions:\n -b, --no-backspaces    do not output backspaces\n -f, --fine             permit forward half line feeds\n -p, --pass             pass unknown control sequences\n -h, --tabs             convert spaces to tabs\n -x, --spaces           convert tabs to spaces\n -l, --lines NUM        buffer at least NUM lines\n -H, --help             display this help\n -V, --version          display version\n\nFor more details see col(1).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--version",
+      "--bad"
+    ],
+    "exitCode": 0,
+    "stdout": "col from util-linux 2.39.3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-Hq"
+    ],
+    "exitCode": 0,
+    "stdout": "\nUsage:\n col [options]\n\nFilter out reverse line feeds from standard input.\n\nOptions:\n -b, --no-backspaces    do not output backspaces\n -f, --fine             permit forward half line feeds\n -p, --pass             pass unknown control sequences\n -h, --tabs             convert spaces to tabs\n -x, --spaces           convert tabs to spaces\n -l, --lines NUM        buffer at least NUM lines\n -H, --help             display this help\n -V, --version          display version\n\nFor more details see col(1).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-Vq"
+    ],
+    "exitCode": 0,
+    "stdout": "col from util-linux 2.39.3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-hHx"
+    ],
+    "exitCode": 0,
+    "stdout": "\nUsage:\n col [options]\n\nFilter out reverse line feeds from standard input.\n\nOptions:\n -b, --no-backspaces    do not output backspaces\n -f, --fine             permit forward half line feeds\n -p, --pass             pass unknown control sequences\n -h, --tabs             convert spaces to tabs\n -x, --spaces           convert tabs to spaces\n -l, --lines NUM        buffer at least NUM lines\n -H, --help             display this help\n -V, --version          display version\n\nFor more details see col(1).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-hVx"
+    ],
+    "exitCode": 0,
+    "stdout": "col from util-linux 2.39.3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--he",
+      "--bad"
+    ],
+    "exitCode": 0,
+    "stdout": "\nUsage:\n col [options]\n\nFilter out reverse line feeds from standard input.\n\nOptions:\n -b, --no-backspaces    do not output backspaces\n -f, --fine             permit forward half line feeds\n -p, --pass             pass unknown control sequences\n -h, --tabs             convert spaces to tabs\n -x, --spaces           convert tabs to spaces\n -l, --lines NUM        buffer at least NUM lines\n -H, --help             display this help\n -V, --version          display version\n\nFor more details see col(1).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--ver",
+      "--bad"
+    ],
+    "exitCode": 0,
+    "stdout": "col from util-linux 2.39.3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-VH"
+    ],
+    "exitCode": 0,
+    "stdout": "col from util-linux 2.39.3\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-HV"
+    ],
+    "exitCode": 0,
+    "stdout": "\nUsage:\n col [options]\n\nFilter out reverse line feeds from standard input.\n\nOptions:\n -b, --no-backspaces    do not output backspaces\n -f, --fine             permit forward half line feeds\n -p, --pass             pass unknown control sequences\n -h, --tabs             convert spaces to tabs\n -x, --spaces           convert tabs to spaces\n -l, --lines NUM        buffer at least NUM lines\n -H, --help             display this help\n -V, --version          display version\n\nFor more details see col(1).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-hxH"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: mutually exclusive arguments: --tabs --spaces\n"
+  },
+  {
+    "args": [
+      "-xhV"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: mutually exclusive arguments: --tabs --spaces\n"
+  },
+  {
+    "args": [
+      "--bad",
+      "--help"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: unrecognized option '--bad'\nTry 'col --help' for more information.\n"
+  },
+  {
+    "args": [
+      "-z"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: invalid option -- 'z'\nTry 'col --help' for more information.\n"
+  },
+  {
+    "args": [
+      "file"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: bad usage\nTry 'col --help' for more information.\n"
+  },
+  {
+    "args": [
+      "--",
+      "--help"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: bad usage\nTry 'col --help' for more information.\n"
+  },
+  {
+    "args": [
+      "-l"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: option requires an argument -- 'l'\nTry 'col --help' for more information.\n"
+  },
+  {
+    "args": [
+      "--lines"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: option '--lines' requires an argument\nTry 'col --help' for more information.\n"
+  },
+  {
+    "args": [
+      "--help=foo"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: option '--help' doesn't allow an argument\nTry 'col --help' for more information.\n"
+  },
+  {
+    "args": [
+      "-lbad",
+      "--help"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: bad -l argument: 'bad'\n"
+  },
+  {
+    "args": [
+      "-l",
+      "--help"
+    ],
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "col: bad -l argument: '--help'\n"
+  },
+  {
+    "args": [
+      "-h",
+      "-h"
+    ],
+    "exitCode": 0,
+    "stdout": "a\tZ\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-x",
+      "-x"
+    ],
+    "exitCode": 0,
+    "stdout": "a       Z\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-h"
+    ],
+    "exitCode": 0,
+    "stdout": "a\tZ\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-x"
+    ],
+    "exitCode": 0,
+    "stdout": "a       Z\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--help",
+      "-lbad"
+    ],
+    "exitCode": 0,
+    "stdout": "\nUsage:\n col [options]\n\nFilter out reverse line feeds from standard input.\n\nOptions:\n -b, --no-backspaces    do not output backspaces\n -f, --fine             permit forward half line feeds\n -p, --pass             pass unknown control sequences\n -h, --tabs             convert spaces to tabs\n -x, --spaces           convert tabs to spaces\n -l, --lines NUM        buffer at least NUM lines\n -H, --help             display this help\n -V, --version          display version\n\nFor more details see col(1).\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "--version",
+      "-hx"
+    ],
+    "exitCode": 0,
+    "stdout": "col from util-linux 2.39.3\n",
+    "stderr": ""
+  }
+]

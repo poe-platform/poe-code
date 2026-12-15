@@ -1,6 +1,6 @@
 import type { CommandDefinition, VirtualShellPlugin } from "safe-bash-contracts";
 import { portableWidth } from "safe-bash-command-fold";
-import { options as parseOptions, UsageError } from "safe-bash-io-engine/internal";
+import { options as parseOptions, diagnostic, UsageError, type ParsedOptions } from "safe-bash-io-engine/internal";
 import { command, settings, type StreamInspectionCommandsOptions, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
 
 export type ColCommandsOptions = StreamInspectionCommandsOptions;
@@ -9,31 +9,50 @@ export type ColLimits = StreamInspectionLimits;
 export function createColCommand(options: ColCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
   return command("col", limits, async session => {
-    let tabs = true;
-    let bufferLines = 32;
-    const parsed = parseOptions(session.context.args, "bfhxpHVl:", {
-      "no-backspaces": "b", fine: "f", tabs: "h", spaces: "x", pass: "p", lines: "l", help: "H", version: "V",
-    }, false, undefined, undefined, (flag, value) => {
-      if (flag === "h" || flag === "x") tabs = flag === "h";
-      if (flag === "l") {
-        let start = 0;
-        while (start < value!.length && " \t\n\r\v\f".includes(value![start]!)) start++;
-        const trimmed = value!.slice(start);
-        const digits = trimmed.startsWith("+") ? trimmed.slice(1) : trimmed;
-        bufferLines = Number(digits);
-        if (!digits || [...digits].some(char => char < "0" || char > "9") || !Number.isInteger(bufferLines) || bufferLines > 0xffffffff) {
-          throw new UsageError(`bad -l argument: '${value}'`);
-        }
-      }
-    });
     const encoder = new TextEncoder();
-    if (parsed.flags.has("H") || parsed.flags.has("V")) {
-      await session.output(encoder.encode(parsed.flags.has("H")
-        ? "Usage: col [options]\nFilter reverse line feeds and overstrikes from standard input.\n  -b, --no-backspaces  keep the last character at each column\n  -f, --fine           preserve half-line spacing\n  -x, --spaces         expand tabs to spaces\n  -h, --tabs           compress spaces to tabs (default)\n  -p, --pass           preserve unknown control characters\n  -l, --lines NUM      buffer at least NUM lines (default 32)\n  -H, --help\n  -V, --version\n"
-        : "col (safe-bash virtual implementation)\n"));
+    let tabOption: "h" | "x" | undefined;
+    let bufferLines = 32;
+    let parsed: ParsedOptions;
+    let optionFailure = false;
+    try {
+      parsed = parseOptions(session.context.args, "bfhxpHVl:", {
+        "no-backspaces": "b", fine: "f", tabs: "h", spaces: "x", pass: "p", lines: "l", help: "H", version: "V",
+      }, false, undefined, undefined, (flag, value) => {
+        if (flag === "H" || flag === "V") throw flag;
+        if (flag === "h" || flag === "x") {
+          if (tabOption !== undefined && tabOption !== flag) {
+            optionFailure = true;
+            throw new UsageError("mutually exclusive arguments: --tabs --spaces");
+          }
+          tabOption = flag;
+        }
+        if (flag === "l") {
+          let start = 0;
+          while (start < value!.length && " \t\n\r\v\f".includes(value![start]!)) start++;
+          const trimmed = value!.slice(start);
+          const digits = trimmed.startsWith("+") ? trimmed.slice(1) : trimmed;
+          bufferLines = Number(digits);
+          if (!digits || [...digits].some(char => char < "0" || char > "9") || !Number.isInteger(bufferLines) || bufferLines > 0xffffffff) {
+            optionFailure = true;
+            throw new UsageError(`bad -l argument: '${value}'`);
+          }
+        }
+      });
+      if (parsed.operands.length) throw new UsageError("bad usage");
+    } catch (error) {
+      if (error === "H" || error === "V") {
+        await session.output(encoder.encode(error === "H"
+          ? "\nUsage:\n col [options]\n\nFilter out reverse line feeds from standard input.\n\nOptions:\n -b, --no-backspaces    do not output backspaces\n -f, --fine             permit forward half line feeds\n -p, --pass             pass unknown control sequences\n -h, --tabs             convert spaces to tabs\n -x, --spaces           convert tabs to spaces\n -l, --lines NUM        buffer at least NUM lines\n -H, --help             display this help\n -V, --version          display version\n\nFor more details see col(1).\n"
+          : "col from util-linux 2.39.3\n"));
+        return;
+      }
+      if (!(error instanceof UsageError)) throw error;
+      const message = error.message.replace("does not take an argument", "doesn't allow an argument");
+      await diagnostic(session.context, new UsageError(message + (optionFailure ? "" : "\nTry 'col --help' for more information.")));
+      session.failed = true;
       return;
     }
-    if (parsed.operands.length) throw new UsageError("unexpected operand");
+    const tabs = tabOption !== "x";
     const noBackspaces = parsed.flags.has("b");
     const fine = parsed.flags.has("f");
     const rows = new Map<number, Map<number, { text: string; width: number; alternate: boolean }[]>>();

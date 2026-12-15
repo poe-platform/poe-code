@@ -32,6 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Columns account for UTF-8 display width. `-b` keeps the last overstrike, `-x` expands tabs, and `-f` preserves half-line movement. `-l` controls retained lines; motion past flushed lines produces a warning. Input, output, retained-text, argument, and work quotas default to unlimited; supply finite `limits` for bounded workloads. Output buffers remain bounded, and flushing older lines releases their retained text. Malformed UTF-8 fails explicitly.
+Columns account for UTF-8 display width. `-b` keeps the last overstrike, `-x` expands tabs, and `-f` preserves half-line movement. `-h` compresses spaces to tabs (the default); combining `-h` and `-x` is an error. Help, version, and option diagnostics follow util-linux 2.39.3; `-H`/`--help` and `-V`/`--version` exit immediately when encountered. `-l` controls retained lines; motion past flushed lines produces a warning. Input, output, retained-text, argument, and work quotas default to unlimited; supply finite `limits` for bounded workloads. Output buffers remain bounded, and flushing older lines releases their retained text. Malformed UTF-8 fails explicitly.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

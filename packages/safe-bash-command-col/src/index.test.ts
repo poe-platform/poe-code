@@ -3,6 +3,7 @@ import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type ByteSource } from "safe-bash-contracts";
 import { createColCommand, type ColCommandsOptions } from "./index.js";
+import optionCases from "./options-cases.json" with { type: "json" };
 
 async function run(args: string[], input: string | ByteSource, options: ColCommandsOptions = {}, signal = new AbortController().signal) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
@@ -70,7 +71,6 @@ for (const [args, input, expected] of [
   [["-b"], "aé\bZ\n", "aZ\n"],
   [["-bx"], "界\tZ\n", "界      Z\n"],
   [["--no-backspaces", "--spaces"], "a\ta\bX\n", "a       X\n"],
-  [["-x", "-h"], "a\tZ\n", "a\tZ\n"],
   [["-p"], "a\x01b\n", "a\x01b\n"],
   [[], "a\0b\n", "ab\n"],
   [["-p"], "a\0b\n", "a\0b\n"],
@@ -191,3 +191,18 @@ for (const args of [[], ["-f"]]) {
     assert.deepEqual(await run(args, chunks), expected);
   });
 }
+
+// Recorded with util-linux col 2.39.3, LC_ALL=C.UTF-8.
+for (const { args, ...expected } of optionCases) test(`col option order: ${args.join(" ")}`, async () => {
+  const input: ByteSource = expected.exitCode !== 0 || expected.stdout !== "a\tZ\n" && expected.stdout !== "a       Z\n" ? {
+    [Symbol.asyncIterator]() { assert.fail("argument handling must not consume stdin"); },
+  } : toByteSource("a\tZ\n");
+  assert.deepEqual(await run(args, input), expected);
+});
+
+test("col information output respects output quotas", async () => {
+  const result = await run(["--help", "--bad"], "", { limits: { maxOutputBytes: 1 } });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /output limit exceeded/u);
+});

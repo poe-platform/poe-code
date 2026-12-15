@@ -7,6 +7,7 @@ import type { ImageByteSource, ImageByteStorage, StoredRgbaImage } from "./png-s
 type Read = { offset: number; length: number };
 type Channel = { id: number; offset: number; length: number };
 type Frame = { width: number; height: number; x: number; y: number; channels: Channel[] };
+type PsdIndex = { frame: Frame; depth: number; baseChannels: number; large: boolean; count: number; layerData: number; resolution: ImageMetadata["resolution"]; size: number };
 
 export function isPsdBytes(bytes: Uint8Array): boolean {
     return bytes[0] === 56 && bytes[1] === 66 && bytes[2] === 80 && bytes[3] === 83;
@@ -26,7 +27,8 @@ function psdLength(value: DataView, offset: number, large: boolean): number {
     return length;
 }
 
-function* psdHeader(size: number, options?: SharpInputOptions): Generator<Read, { metadata: ImageMetadata; frame: Frame; depth: number; baseChannels: number; composite: boolean; large: boolean }, Uint8Array> {
+// Channel offsets are relative until the complete layer record table is admitted.
+function* psdIndex(size: number): Generator<Read | { frame: Frame; page: number; count: number }, PsdIndex, Uint8Array> {
     const header = yield* read(0, 26, size), h = view(header);
     const version = h.getUint16(4), large = version === 2, lengthBytes = large ? 8 : 4, dimensionLimit = large ? 300000 : 30000;
     if (!isPsdBytes(header) || (version !== 1 && version !== 2)) throw new Error("Unsupported PSD version");
@@ -55,13 +57,13 @@ function* psdHeader(size: number, options?: SharpInputOptions): Generator<Read, 
     const layerLength = psdLength(view(yield* read(offset, lengthBytes, size)), 0, large), layerEnd = offset + lengthBytes + layerLength;
     if (layerEnd > size) throw new Error("Truncated PSD layers");
     offset += lengthBytes;
-    const frames: Frame[] = [];
+    let count = 0, channelBytes = 0, layerData = 0;
     if (layerLength) {
         const infoLength = psdLength(view(yield* read(offset, lengthBytes, layerEnd)), 0, large), infoEnd = offset + lengthBytes + infoLength;
         if (infoEnd > layerEnd) throw new Error("Truncated PSD layers");
         offset += lengthBytes;
         if (infoLength) {
-            const count = Math.abs(view(yield* read(offset, 2, infoEnd)).getInt16(0)); offset += 2;
+            count = Math.abs(view(yield* read(offset, 2, infoEnd)).getInt16(0)); offset += 2;
             for (let i = 0; i < count; i++) {
                 const record = view(yield* read(offset, 18, infoEnd)); offset += 18;
                 const y = record.getInt32(0), x = record.getInt32(4), layerHeight = record.getInt32(8) - y, layerWidth = record.getInt32(12) - x, channelCount = record.getUint16(16);
@@ -69,24 +71,31 @@ function* psdHeader(size: number, options?: SharpInputOptions): Generator<Read, 
                 const layerChannels: Channel[] = [];
                 for (let channel = 0; channel < channelCount; channel++) {
                     const value = view(yield* read(offset, 2 + lengthBytes, infoEnd)); offset += 2 + lengthBytes;
-                    layerChannels.push({ id: value.getInt16(0), length: psdLength(value, 2, large), offset: 0 });
+                    const length = psdLength(value, 2, large);
+                    layerChannels.push({ id: value.getInt16(0), length, offset: channelBytes });
+                    channelBytes += length;
+                    if (!Number.isSafeInteger(channelBytes) || channelBytes > infoEnd) throw new Error("Truncated PSD layer channel");
                 }
                 const blend = view(yield* read(offset, 16, infoEnd)); offset += 16 + blend.getUint32(12);
                 if (offset > infoEnd) throw new Error("Truncated PSD layer record");
-                frames.push({ width: layerWidth, height: layerHeight, x, y, channels: layerChannels });
+                yield { frame: { width: layerWidth, height: layerHeight, x, y, channels: layerChannels }, page: i + 1, count };
             }
-            for (const frame of frames) for (const channel of frame.channels) {
-                channel.offset = offset; offset += channel.length;
-                if (offset > infoEnd) throw new Error("Truncated PSD layer channel");
-            }
+            layerData = offset;
+            if (channelBytes > infoEnd - layerData) throw new Error("Truncated PSD layer channel");
         }
     }
+    const frame: Frame = { width, height, x: 0, y: 0, channels: Array.from({ length: channels }, (_, id) => ({ id: id === baseChannels ? -1 : id, offset: layerEnd, length: size - layerEnd })) };
+    return { frame, depth, baseChannels, large, count, layerData, resolution, size };
+}
+
+function psdHeader(index: PsdIndex, selected: Frame | undefined, options?: SharpInputOptions) {
     const page = options?.page ?? 0;
-    if (!Number.isInteger(page) || page < 0 || page > frames.length) throw new Error("PSD page out of range");
-    const frame: Frame = page ? frames[page - 1]! : { width, height, x: 0, y: 0, channels: Array.from({ length: channels }, (_, id) => ({ id: id === baseChannels ? -1 : id, offset: layerEnd, length: size - layerEnd })) };
+    if (!Number.isInteger(page) || page < 0 || page > index.count) throw new Error("PSD page out of range");
+    const { depth, baseChannels, large, resolution, size } = index, { width, height } = index.frame;
+    const frame = selected ? { ...selected, channels: selected.channels.map(channel => ({ ...channel, offset: channel.offset + index.layerData })) } : index.frame;
     checkLimitInputPixels(frame.width, frame.height, options);
     const hasAlpha = frame.channels.some(channel => channel.id === -1);
-    const metadata: ImageMetadata = { format: "psd", width: frame.width, height: frame.height, channels: baseChannels === 1 ? (hasAlpha ? 2 : 1) : (hasAlpha ? 4 : 3), space: mode === 1 ? "b-w" : "srgb", depth: depth === 16 ? "ushort" : "uchar", bitsPerSample: depth, hasAlpha, pages: frames.length + 1, size, density: resolution?.x ?? 72, ...(resolution ? { resolution } : {}), virtualCanvas: { width, height, x: frame.x, y: frame.y } };
+    const metadata: ImageMetadata = { format: "psd", width: frame.width, height: frame.height, channels: baseChannels === 1 ? (hasAlpha ? 2 : 1) : (hasAlpha ? 4 : 3), space: baseChannels === 1 ? "b-w" : "srgb", depth: depth === 16 ? "ushort" : "uchar", bitsPerSample: depth, hasAlpha, pages: index.count + 1, size, density: resolution?.x ?? 72, ...(resolution ? { resolution } : {}), virtualCanvas: { width, height, x: frame.x, y: frame.y } };
     return { metadata, frame, depth, baseChannels, composite: page === 0, large };
 }
 
@@ -162,9 +171,14 @@ function* psdRows(header: ReturnType<typeof readPsdHeader>): Generator<Read | { 
 }
 
 export function readPsdHeader(bytes: Uint8Array, options?: SharpInputOptions) {
-    const steps = psdHeader(bytes.length, options); let next = steps.next();
-    while (!next.done) next = steps.next(bytes.subarray(next.value.offset, next.value.offset + next.value.length));
-    return next.value;
+    const steps = psdIndex(bytes.length); let next = steps.next(), selected: Frame | undefined;
+    while (!next.done) {
+        if ("frame" in next.value) {
+            if (next.value.page === options?.page) selected = next.value.frame;
+            next = steps.next();
+        } else next = steps.next(bytes.subarray(next.value.offset, next.value.offset + next.value.length));
+    }
+    return psdHeader(next.value, selected, options);
 }
 
 export function decodePsdImage(bytes: Uint8Array, options?: SharpInputOptions): RgbaImage {
@@ -178,9 +192,81 @@ export function decodePsdImage(bytes: Uint8Array, options?: SharpInputOptions): 
 }
 
 export async function readPsdFromSource(source: ImageByteSource, signal: AbortSignal, options?: SharpInputOptions) {
-    const steps = psdHeader(source.size, options); let next = steps.next();
-    while (!next.done) { await defaultRuntime.yieldTurn(signal); next = steps.next(await source.read(next.value.offset, next.value.length, { signal })); }
-    return next.value;
+    const steps = psdIndex(source.size); let next = steps.next(), selected: Frame | undefined;
+    while (!next.done) {
+        await defaultRuntime.yieldTurn(signal);
+        if ("frame" in next.value) {
+            if (next.value.page === options?.page) selected = next.value.frame;
+            next = steps.next();
+        } else {
+            const bytes = await source.read(next.value.offset, next.value.length, { signal });
+            signal.throwIfAborted();
+            next = steps.next(bytes);
+        }
+    }
+    signal.throwIfAborted();
+    return psdHeader(next.value, selected, options);
+}
+
+/** Retain validated layer records, never raster data. Source and storage stay caller-owned. */
+export async function createPsdReader(source: ImageByteSource, storage: ImageByteStorage, signal: AbortSignal) {
+    signal.throwIfAborted();
+    const signature = await source.read(0, Math.min(4, source.size), { signal });
+    signal.throwIfAborted();
+    if (signature.length !== Math.min(4, source.size)) throw new Error("Truncated PSD input");
+    if (!isPsdBytes(signature)) return;
+    const steps = psdIndex(source.size), io = { signal };
+    let next = steps.next(), directory = 0;
+    while (!next.done) {
+        await defaultRuntime.yieldTurn(signal);
+        if ("frame" in next.value) {
+            const { frame, page, count } = next.value;
+            if (page === 1) directory = storage.allocate(count * 16);
+            // One bounded record (at most 56 channels) lives outside paged storage.
+            const bytes = new Uint8Array(24 + frame.channels.length * 24), record = view(bytes);
+            record.setUint32(0, frame.width); record.setUint32(4, frame.height);
+            record.setInt32(8, frame.x); record.setInt32(12, frame.y);
+            record.setUint32(16, frame.channels.length);
+            for (const [index, channel] of frame.channels.entries()) {
+                const start = 24 + index * 24;
+                record.setInt32(start, channel.id); record.setFloat64(start + 8, channel.offset); record.setFloat64(start + 16, channel.length);
+            }
+            const position = storage.allocate(bytes.length);
+            await storage.write(position, bytes, io);
+            const entry = new Uint8Array(16), pointers = view(entry);
+            pointers.setFloat64(0, position); pointers.setFloat64(8, bytes.length);
+            await storage.write(directory + (page - 1) * 16, entry, io);
+            signal.throwIfAborted();
+            next = steps.next();
+        } else {
+            const bytes = await source.read(next.value.offset, next.value.length, io);
+            signal.throwIfAborted();
+            next = steps.next(bytes);
+        }
+    }
+    const index = next.value;
+    return async (options?: SharpInputOptions) => {
+        signal.throwIfAborted();
+        const page = options?.page ?? 0;
+        if (!Number.isInteger(page) || page < 0 || page > index.count) throw new Error("PSD page out of range");
+        let frame: Frame | undefined;
+        if (page) {
+            const entry = await storage.read(directory + (page - 1) * 16, 16, io);
+            signal.throwIfAborted();
+            if (entry.length !== 16) throw new Error("Truncated PSD index storage");
+            const pointers = view(entry), position = pointers.getFloat64(0), length = pointers.getFloat64(8);
+            const bytes = await storage.read(position, length, io);
+            signal.throwIfAborted();
+            if (bytes.length !== length) throw new Error("Truncated PSD index storage");
+            const record = view(bytes), channels: Channel[] = [];
+            for (let i = 0; i < record.getUint32(16); i++) {
+                const start = 24 + i * 24;
+                channels.push({ id: record.getInt32(start), offset: record.getFloat64(start + 8), length: record.getFloat64(start + 16) });
+            }
+            frame = { width: record.getUint32(0), height: record.getUint32(4), x: record.getInt32(8), y: record.getInt32(12), channels };
+        }
+        return psdHeader(index, frame, options);
+    };
 }
 
 export async function decodePsdToStorage(source: ImageByteSource, storage: ImageByteStorage, signal: AbortSignal, options?: SharpInputOptions): Promise<StoredRgbaImage> {

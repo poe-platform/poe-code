@@ -1,3 +1,4 @@
+export {createPsdReader} from "./codecs/psd-input.js";
 export {createTxtMetadataReader} from "./codecs/txt-metadata-storage.js";
 export {createFloatmapMetadataReader} from "./codecs/floatmap-metadata-storage.js";
 export {createMiffMetadataReader} from "./codecs/miff-metadata-storage.js";

@@ -74,6 +74,11 @@ open until all reads finish. For Netpbm sequences,
 `format` identifies the first frame, and `read({ page })` inspects a selected frame
 without rescanning preceding headers. Its offset index uses the same caller-owned
 scratch storage and preserves the existing ASCII and binary frame boundaries.
+For PSD and PSB, `createPsdReader(source, storage, signal)` returns a reader accepting
+`{ page, limitInputPixels }` and returning the selected header, including `metadata`.
+It validates every layer and channel extent once, retains the table in supplied
+scratch storage, and applies pixel limits only to the selected frame. It returns
+`undefined` for other formats; keep the source and storage open while using it.
 
 This private workspace engine is bundled through Safe Bash and SafeJS consumers.
 A sharp-compatible API does not imply compatibility with every sharp operation

@@ -1861,6 +1861,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           const noteStart = segmentNotes.length;
           const lines = new DocxStoryLines(layout.contentWidth, documentBlocks.pageSize.height);
+          lines.roundFootnotePortions = true;
           lines.doNotExpandShiftReturn = documentBlocks.doNotExpandShiftReturn ?? false;
           try {
             const paragraphs = (await noteParagraphs.get(key))!;

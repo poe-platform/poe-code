@@ -333,6 +333,7 @@ export class DocxStoryLines<Image = never> {
   direction: "ltr" | "rtl" = "ltr";
   alignment: "left" | "center" | "right" | "both" = "left";
   doNotExpandShiftReturn = false;
+  roundFootnotePortions = false;
   lineSpacing: DocxLineSpacing | undefined;
   tabStops: readonly DocxTabStop[] = [];
   private hasTab = false;
@@ -614,7 +615,7 @@ export class DocxStoryLines<Image = never> {
     this.endLine(undefined, true);
   }
   private flushText(): void {
-    if (this.line) this.runs.push({...(this.style.noteLabel && this.style.underline ? {noteLabel: true} : {}), ...(this.style.border ? {border: this.style.border} : {}), ...(this.style.emphasis === undefined ? {} : {emphasis: this.style.emphasis}), ...(this.style.emboss === undefined ? {} : {emboss: this.style.emboss}), ...(this.style.imprint === undefined ? {} : {imprint: this.style.imprint}), ...(this.style.shadow === undefined ? {} : {shadow: this.style.shadow}), ...(this.style.outline === undefined ? {} : {outline: this.style.outline}), ...(this.style.horizontalScale === undefined ? {} : {horizontalScale: this.style.horizontalScale}), ...(this.style.characterSpacing === undefined ? {} : {characterSpacing: this.style.characterSpacing}), ...(this.style.position === undefined ? {} : {position: this.style.position}), ...(this.style.escapementSize === undefined ? {} : {escapementSize: this.style.escapementSize}), ...(this.style.autoKerning === undefined ? {} : {autoKerning: this.style.autoKerning}), ...(this.style.baselineRise === undefined ? {} : {baselineRise: this.style.baselineRise}), text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), ...(this.style.layoutSize === undefined ? {} : {layoutSize: this.style.layoutSize}), bold: !!this.style.bold, ...(this.style.italic === undefined ? {} : {italic: this.style.italic}), underline: this.style.underline ?? false, ...(this.style.underlineColor === undefined ? {} : {underlineColor: this.style.underlineColor}), strike: this.style.strike ?? false, color: this.style.color, highlight: this.style.highlight, fontFamily: this.style.fontFamily, ...(this.style.sourceFontFamily === undefined ? {} : {sourceFontFamily: this.style.sourceFontFamily})});
+    if (this.line) this.runs.push({...(this.style.noteLabel && (this.style.underline || this.roundFootnotePortions) ? {noteLabel: true} : {}), ...(this.style.border ? {border: this.style.border} : {}), ...(this.style.emphasis === undefined ? {} : {emphasis: this.style.emphasis}), ...(this.style.emboss === undefined ? {} : {emboss: this.style.emboss}), ...(this.style.imprint === undefined ? {} : {imprint: this.style.imprint}), ...(this.style.shadow === undefined ? {} : {shadow: this.style.shadow}), ...(this.style.outline === undefined ? {} : {outline: this.style.outline}), ...(this.style.horizontalScale === undefined ? {} : {horizontalScale: this.style.horizontalScale}), ...(this.style.characterSpacing === undefined ? {} : {characterSpacing: this.style.characterSpacing}), ...(this.style.position === undefined ? {} : {position: this.style.position}), ...(this.style.escapementSize === undefined ? {} : {escapementSize: this.style.escapementSize}), ...(this.style.autoKerning === undefined ? {} : {autoKerning: this.style.autoKerning}), ...(this.style.baselineRise === undefined ? {} : {baselineRise: this.style.baselineRise}), text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), ...(this.style.layoutSize === undefined ? {} : {layoutSize: this.style.layoutSize}), bold: !!this.style.bold, ...(this.style.italic === undefined ? {} : {italic: this.style.italic}), underline: this.style.underline ?? false, ...(this.style.underlineColor === undefined ? {} : {underlineColor: this.style.underlineColor}), strike: this.style.strike ?? false, color: this.style.color, highlight: this.style.highlight, fontFamily: this.style.fontFamily, ...(this.style.sourceFontFamily === undefined ? {} : {sourceFontFamily: this.style.sourceFontFamily})});
     this.line = "";
   }
   addField(text: string, style: DocxStoryStyle): void {
@@ -747,15 +748,18 @@ export class DocxStoryLines<Image = never> {
       }
       if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     }
-    if (this.twipAlignment && !this.hasTab && !(justify && this.alignment === "both") && this.runs.every(run => "text" in run)) {
+    if ((this.twipAlignment && !this.hasTab || this.roundFootnotePortions) && !(justify && this.alignment === "both") && this.runs.every(run => "text" in run)) {
       // Writer advances whole formatting portions on its twip device. Keep
       // glyph widths and line fitting independent; identical XML runs have
       // already joined into one portion. Tabs retain their explicit anchors.
-      let adjustment = 0;
+      let adjustment = 0, end: number | undefined;
       for (const run of this.runs) {
-        run.x += adjustment;
         if (!("text" in run)) continue;
-        if ((run.fontFamily === "Arial" || run.fontFamily === "Times New Roman")
+        // A tab starts a new anchored field; do not carry rounding across it.
+        if (this.roundFootnotePortions && end !== undefined && Math.abs(run.x - end) > 0.001) adjustment = 0;
+        end = run.x + this.measureText(run.text, run);
+        run.x += adjustment;
+        if (!run.noteLabel && !run.tabWidth && (this.roundFootnotePortions || run.fontFamily === "Arial" || run.fontFamily === "Times New Roman")
           && !run.characterSpacing && !run.autoKerning && !run.layoutSize && !run.escapementSize
           && !run.rotation && (run.horizontalScale ?? 100) === 100) {
           const size = run.size ?? 11;

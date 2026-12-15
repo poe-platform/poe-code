@@ -3945,7 +3945,8 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", man
       b.indent?.left ? `margin-left:${b.indent.left}pt` : "",
       b.indent?.right ? `margin-right:${b.indent.right}pt` : "",
       b.indent?.firstLine ? `text-indent:${b.indent.firstLine}pt` : "",
-      b.keepLines === undefined ? "" : `page-break-inside:${b.keepLines ? "avoid" : "auto"}`
+      b.keepLines === undefined ? "" : `page-break-inside:${b.keepLines ? "avoid" : "auto"}`,
+      b.keepNext === undefined ? "" : `page-break-after:${b.keepNext ? "avoid" : "auto"}`
     ].filter(Boolean).join(";");
     const style = css ? ` style="${css}"` : "";
     if (b.kind === "heading") {

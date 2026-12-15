@@ -1308,6 +1308,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let previousCharacter = "", previousStyle = paragraphStyle, previousPaintSize = size, previousFitSize = size;
     const scan = async (value: string) => {
       for (const character of value) {
+        // Unicode B2 permits breaks on either side of an em-dash group,
+        // but never between adjacent em dashes, including across stream chunks.
+        if (discretionaryHyphens && !bidi && wordBytes
+          && (character === "—" && previousCharacter !== "—" && previousCharacter !== "\u2060" && previousCharacter !== "\ufeff"
+            || previousCharacter === "—" && character !== "—" && character !== "\u2060" && character !== "\ufeff")) {
+          await finishWord();
+          gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position;
+        }
         if (pendingBreak !== undefined) {
           // Keep the candidate in the current word until its next source character
           // is known, including across retained stream and style boundaries.

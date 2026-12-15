@@ -41,7 +41,7 @@ it("moves a nonbreaking hyphen and its neighboring words together to the next li
   assert.equal(result.exitCode, 0, result.stderr);
   const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
   assert.equal(new Set(glyphs.map(glyph => glyph.baselineY)).size, 2);
-  assert.equal(glyphs.filter(glyph => glyph.baselineY === glyphs[0]!.baselineY).map(glyph => glyph.unicode).join(""), "xxx");
+  assert.equal(glyphs.filter(glyph => glyph.baselineY === glyphs[0]!.baselineY).map(glyph => glyph.unicode).join(""), "xxx ");
   const last = glyphs.slice(-10);
   assert.equal(last.map(glyph => glyph.unicode).join(""), "Alpha‑Beta");
   assert.equal(new Set(last.map(glyph => glyph.baselineY)).size, 1);

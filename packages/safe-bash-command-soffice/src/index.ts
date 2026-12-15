@@ -1792,6 +1792,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           line += (keepGap ? gap : "") + word; word = ""; wordUnits = 0; wordPaintAdjustment = 0;
         };
         for (const char of text.slice(start)) {
+          // Keep adjacent em dashes together, with legal breaks on either side.
+          if (bodyPaint && !bidi && word
+            && (char === "—" && text[offset - 1] !== "—" && text[offset - 1] !== "\u2060" && text[offset - 1] !== "\ufeff"
+              || text[offset - 1] === "—" && char !== "—" && char !== "\u2060" && char !== "\ufeff")) {
+            yield* finishWord();
+            gap = ""; space = 0; gapPaintAdjustment = 0;
+          }
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
           const rotation = active?.rotation ? rotations.get(active.start) : undefined;

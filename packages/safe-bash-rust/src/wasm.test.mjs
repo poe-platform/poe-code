@@ -10922,7 +10922,9 @@ test("qpdf splits real page objects with their resources, rotations and document
     if(path==="/merged.pdf")assert.equal(graph.info,null,path);
     else if(removeInfo)assert.deepEqual(graph.info,{Producer:"@poe-code/pdf-ast"},path);
     else assert.deepEqual(output.getMetadata(),{...original.getMetadata(),creator:undefined,producer:"@poe-code/pdf-ast"},path);
-    assert.deepEqual(graph.root.OCProperties,{OCGs:[]},path);
+    assert.deepEqual(graph.root.OCProperties,path==="/merged.pdf"
+      ? {OCGs:[],D:{BaseState:"/ON",ON:[],OFF:[]},Configs:[]}
+      : {OCGs:[]},path);
     const form=graph.root.AcroForm;
     if(removeForm||selected.every(index=>index===2))assert.equal(form,undefined,path);
     else {

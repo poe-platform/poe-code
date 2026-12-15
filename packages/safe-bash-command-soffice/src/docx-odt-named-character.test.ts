@@ -403,3 +403,35 @@ it(`keeps named underline RGB editable (${font}, ${mode})`, async () => {
       direct ? `#${direct.toLowerCase()}` : mode === "child-green" ? "#008800" : edited);
   }
 });
+
+// Thick underline width belongs to the authored style. A thinner override must
+// reset inherited bold width, while an unauthored width remains editable.
+for (const [parentKind, childKind, direct] of [
+  ["thick", "", ""], ["single", "", ""], ["dash", "", ""], ["wave", "", ""],
+  ["thick", "single", ""], ["single", "thick", ""],
+  ["thick", "", "single"], ["single", "", "thick"],
+  ["thick", "", "thick"], ["thick", "none", ""], ["thick", "", "none"]])
+it(`keeps named underline width editable (${parentKind}, ${childKind}, ${direct})`, async () => {
+  const result = inspect(await convert(document("Arial", "child", direct ? `<w:u w:val="${direct}"/>` : "",
+    "", "", "", "", "", "", parentKind, childKind)));
+  assert.equal(result.text, "AV VA AV");
+  const parent = result.common.find(node => attr(node, "display-name") === "Custom & Character")!;
+  const child = result.common.find(node => attr(node, "display-name") === "Child Character")!;
+  assert.equal(attr(child, "parent-style-name"), attr(parent, "name"));
+  assert.equal(attr(parent.children[0]!, "text-underline-width"), parentKind === "thick" ? "bold" : "auto");
+  assert.equal(attr(parent.children[0]!, "text-underline-style"), parentKind === "dash" || parentKind === "wave" ? parentKind : "solid");
+  assert.equal(attr(parent.children[0]!, "text-underline-type"), "single");
+  const automatic = result.nodes.find(node => node.localName === "style" && attr(node, "name") === attr(result.bindings[0]!.node.children[0]!, "style-name"))!;
+  for (const [style, kind] of [[child, childKind], [automatic, direct]] as const) {
+    const properties = style.children.find(node => node.localName === "text-properties");
+    assert.equal(properties && attr(properties, "text-underline-width"), kind === "thick" ? "bold" : kind === "single" ? "auto" : undefined);
+    assert.equal(properties && attr(properties, "text-underline-style"), kind === "none" ? "none" : kind ? "solid" : undefined);
+    assert.equal(properties && attr(properties, "text-underline-type"), kind && kind !== "none" ? "single" : undefined);
+  }
+  for (const edited of ["auto", "bold"]) {
+    const childWidth = child.children[0] && attr(child.children[0], "text-underline-width");
+    const directWidth = attr(automatic.children[0]!, "text-underline-width");
+    assert.equal(directWidth ?? childWidth ?? edited,
+      direct === "thick" || !direct && childKind === "thick" ? "bold" : direct === "single" || !direct && childKind === "single" ? "auto" : edited);
+  }
+});

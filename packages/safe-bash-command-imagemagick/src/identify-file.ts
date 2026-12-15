@@ -123,7 +123,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     if (!apngImage) throw new Error(`invalid image index ${page ?? 0}`);
                                     metadata = apngImage;
                                 } else try {
-                                    const { storedDelay: delay, ...result } = !rawInput && retained.tiff
+                                    let { storedDelay: delay, ...result } = !rawInput && retained.tiff
                                         ? await retained.tiff(options)
                                         : !rawInput && retained.gif && (page !== undefined || retained.validated)
                                         ? await retained.gif(page ?? 0, options)
@@ -133,7 +133,11 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     if (result.format === "gif") {
                                         // The delay table shares the retained input lifetime across frame inspections.
                                         storedDelay = delay;
-                                        retained.gif ??= await indexIdentifyGif(checked, retained.storage, signal, { ...result, ...(delay ? { storedDelay: delay } : {}) });
+                                        if (!retained.gif) {
+                                            retained.gif = await indexIdentifyGif(checked, retained.storage, signal, { ...result, ...(delay ? { storedDelay: delay } : {}) });
+                                            // The index carries inherited GCE disposal for the first selected frame too.
+                                            ({ storedDelay: delay, ...result } = await retained.gif(page ?? 0, options));
+                                        }
                                         if (page === undefined) retained.validated = true;
                                     }
                                     // WebP metadata is independent of the selected page. Keep one validated

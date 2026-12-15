@@ -2439,6 +2439,10 @@ async function formatRetainedIdentify(format:string,metadata:ImageMetadata & Ret
    yield { async run() { delay = await metadata.storedDelay!.at(context.sceneIdx ?? 0, signal ? { signal } : undefined) ?? 0; } };
    return String(delay);
   }
+  if(property === "disposal" && context.ping && metadata.format === "gif") {
+   const disposal = (metadata as MagickImage).disposal;
+   if(typeof disposal === "number")return String(disposal);
+  }
   if(!raster)yield {async run(){raster=await getRaster();}};
   if(property === "delay") {
    let delay = 0;

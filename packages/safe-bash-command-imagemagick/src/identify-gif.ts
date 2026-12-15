@@ -1,15 +1,15 @@
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { readImageMetadataFromSource, type ImageByteSource, type ImageByteStorage, type RetainedImageMetadata, type SharpInputOptions } from "@poe-code/image-ast/portable";
 
-/** Retain only frame ranges; encoded data stays in the invocation's owned source. */
+/** Retain frame ranges and disposal; encoded data stays in the invocation's owned source. */
 export async function indexIdentifyGif(source: ImageByteSource, storage: ImageByteStorage, signal: AbortSignal, metadata: RetainedImageMetadata) {
     const io = { signal };
     const header = await source.read(0, 13, io);
     const start = 13 + (header[10]! & 128 ? 3 * (1 << ((header[10]! & 7) + 1)) : 0);
     const prefix = await source.read(0, Math.min(start, source.size), io);
     const pages = metadata.pages ?? 1;
-    const index = storage.allocate(pages * 16);
-    const record = new Uint8Array(16), view = new DataView(record.buffer);
+    const index = storage.allocate(pages * 17);
+    const record = new Uint8Array(17), view = new DataView(record.buffer);
     let work = 0;
     const byte = async (at: number) => {
         signal.throwIfAborted();
@@ -24,11 +24,19 @@ export async function indexIdentifyGif(source: ImageByteSource, storage: ImageBy
         }
         return at;
     };
-    let at = start, begin = start, frames = 0;
+    let at = start, begin = start, frames = 0, disposal = 0;
     while (at < source.size) {
         const intro = await byte(at++);
         if (intro === 59) break;
-        if (intro === 33) at = await skip(at + 1);
+        if (intro === 33) {
+            const label = await byte(at++);
+            if (label === 249) {
+                const length = await byte(at);
+                // Like delay, disposal survives absent GCEs; any new GCE replaces it.
+                disposal = length > 0 ? ((await byte(at + 1)) >>> 2) & 7 : 0;
+            }
+            at = await skip(at);
+        }
         else if (intro === 44) {
             if (at + 9 > source.size) break;
             const flags = await byte(at + 8);
@@ -36,16 +44,18 @@ export async function indexIdentifyGif(source: ImageByteSource, storage: ImageBy
             at = await skip(at + 1);
             view.setFloat64(0, begin, true);
             view.setFloat64(8, Math.min(at, source.size), true);
-            await storage.write(index + frames++ * 16, record, io);
+            record[16] = disposal;
+            await storage.write(index + frames++ * 17, record, io);
             begin = at;
         }
     }
-    return async (page: number, options: SharpInputOptions): Promise<RetainedImageMetadata> => {
+    return async (page: number, options: SharpInputOptions): Promise<RetainedImageMetadata & { readonly disposal?: number }> => {
         signal.throwIfAborted();
         if (page >= frames) return metadata;
-        const entry = await storage.read(index + page * 16, 16, io);
+        const entry = await storage.read(index + page * 17, 17, io);
         const range = new DataView(entry.buffer, entry.byteOffset, entry.byteLength);
         const begin = range.getFloat64(0, true), length = range.getFloat64(8, true) - begin;
+        const disposal = entry[16]!;
         // The existing parser sees the original global palette and this frame's
         // extensions, local palette and descriptor. No other frame is rescanned.
         const frame: ImageByteSource = { size: prefix.length + length, async read(position, count) {
@@ -57,6 +67,6 @@ export async function indexIdentifyGif(source: ImageByteSource, storage: ImageBy
             return bytes;
         } };
         const { storedDelay: ignoredDelay, loop: ignoredLoop, ...result } = await readImageMetadataFromSource(frame, signal, { ...options, page: 0 }, storage);
-        return { ...result, ...(metadata.storedDelay ? { storedDelay: metadata.storedDelay } : {}), pages, size: source.size, ...(metadata.loop === undefined ? {} : { loop: metadata.loop }) };
+        return { ...result, disposal, ...(metadata.storedDelay ? { storedDelay: metadata.storedDelay } : {}), pages, size: source.size, ...(metadata.loop === undefined ? {} : { loop: metadata.loop }) };
     };
 }

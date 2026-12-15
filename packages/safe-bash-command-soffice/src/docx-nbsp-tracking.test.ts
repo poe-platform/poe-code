@@ -104,7 +104,8 @@ it(`wraps the whole hard-blank word using its corrected width (${route})`, async
     + run("HH\u00a0HH", font + '<w:spacing w:val="-20"/>'), "", "", 3790), route);
   const lines = new Map<number, string>();
   for (const glyph of actual.glyphs) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
-  assert.deepEqual([...lines.values()], ["Z", "HH\u00a0HH"]);
+  // Retained painting keeps the soft-wrap space for decoration.
+  assert.deepEqual([...lines.values()].map(line => line.trimEnd()), ["Z", "HH\u00a0HH"]);
 });
 
 for (const [text, shifts] of [

@@ -60,7 +60,7 @@ for (const route of ["sync", "async", "file", "command"] as const)
 it(`preserves explicit baseline reset paint boundaries (${route})`, async () => {
   for (const property of ["", '<w:position w:val="0"/>', '<w:vertAlign w:val="baseline"/>', '<w:rStyle w:val="Reset"/>']) {
     const input = createStoredZipArchive({
-      "word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="character" w:styleId="Reset"><w:rPr><w:vertAlign w:val="baseline"/></w:rPr></w:style></w:styles>'),
+      "word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/><w:kern w:val="0"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Reset"><w:rPr><w:vertAlign w:val="baseline"/></w:rPr></w:style></w:styles>'),
       "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${["Before ", "X", " After"].map((text, index) => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>${index === 1 ? property : ""}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("")}</w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)
     });
     const {glyphs} = await convert(input, route);
@@ -94,7 +94,7 @@ const faces = [
 for (const route of ["sync", "command"] as const)
 it(`preserves mixed-face paint positions and decoration at 9 and 18pt (${route})`, async () => {
   const paragraphs = [9, 18].map(size => `<w:p>${faces.map(face => `<w:r><w:rPr><w:rFonts w:ascii="${face.family}"/><w:sz w:val="${size * 2}"/>${face.style.includes("Bold") ? "<w:b/>" : ""}${face.style.includes("Italic") ? "<w:i/>" : ""}<w:u w:val="single"/></w:rPr><w:t>tfa</w:t></w:r>`).join("")}</w:p>`).join("");
-  const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)});
+  const input = createStoredZipArchive({"word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/><w:kern w:val="0"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>'), "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)});
   const {glyphs, paths} = await convert(input, route);
   assert.equal(glyphs.map(g => g.unicode).join(""), "tfa".repeat(faces.length * 2));
   for (const [line, size] of [9, 18].entries()) {
@@ -175,7 +175,7 @@ it(`keeps ${fixture} painting bounded and atomic on ${failure}`, async t => {
 for (const route of ["sync", "command"] as const)
 for (const effect of ["shadow", "emboss", "imprint"] as const)
 it(`keeps body ${effect} paint aligned with integer glyph advances (${route})`, async () => {
-  const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:${effect}/></w:rPr><w:t>tttttttt</w:t></w:r></w:p></w:body></w:document>`)});
+  const input = createStoredZipArchive({"word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/><w:kern w:val="0"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>'), "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:${effect}/></w:rPr><w:t>tttttttt</w:t></w:r></w:p></w:body></w:document>`)});
   const display = await convert(input, route);
   const glyphs = display.glyphs.filter(g => g.actualText !== ""), shadows = display.glyphs.filter(g => g.actualText === "");
   assert.equal(shadows.length, glyphs.length);

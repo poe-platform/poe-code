@@ -35,7 +35,7 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
             return Err("Invalid UTF-16 XFDF input".into());
         }
         let mut decoded = String::new();
-        for ch in char::decode_utf16(bytes.chunks_exact(2).map(|pair| {
+        for ch in char::decode_utf16(bytes.as_chunks::<2>().0.iter().map(|pair| {
             if little {
                 u16::from_le_bytes([pair[0], pair[1]])
             } else {
@@ -123,11 +123,26 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
                 rest = tail;
                 continue;
             }
-            let (tag, tail) = tag.split_once('>').ok_or(
-                "Failed to open form data file: incomplete XFDF document. No output created.",
-            )?;
-            rest = tail;
-            let tag = tag.trim();
+            let mut quote = None;
+            let end = tag
+                .char_indices()
+                .find_map(|(index, ch)| {
+                    if let Some(delimiter) = quote {
+                        if ch == delimiter {
+                            quote = None;
+                        }
+                    } else if matches!(ch, '\'' | '"') {
+                        quote = Some(ch);
+                    } else if ch == '>' {
+                        return Some(index);
+                    }
+                    None
+                })
+                .ok_or(
+                    "Failed to open form data file: incomplete XFDF document. No output created.",
+                )?;
+            rest = &tag[end + 1..];
+            let tag = tag[..end].trim();
             if tag.starts_with('!') {
                 continue;
             }
@@ -167,13 +182,10 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
             }
             // PDFtk tolerates mismatched tag names; require complete boundaries only.
             depth += 1;
-            let kind = tag.split(' ').next().unwrap();
+            let kind = tag.split([' ', '\t', '\r', '\n']).next().unwrap();
             if kind.eq_ignore_ascii_case("field") {
                 parents.push(field.len());
-                if let Some((_, a)) = tag.split_once("name=")
-                    && let Some(quote) = a.chars().next()
-                    && matches!(quote, '\'' | '"')
-                    && let Some((name, _)) = a[1..].split_once(quote)
+                if let Some(name) = xfdf_field_name(&tag[kind.len()..])
                     && !name.is_empty()
                 {
                     if !field.is_empty() {
@@ -233,6 +245,28 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
     }
     Ok(values)
 }
+fn xfdf_field_name(mut attributes: &str) -> Option<&str> {
+    while !attributes.is_empty() {
+        attributes = attributes.trim_start_matches([' ', '\t', '\r', '\n']);
+        let end = attributes.find([' ', '\t', '\r', '\n', '='])?;
+        let name = &attributes[..end];
+        attributes = attributes[end..].trim_start_matches([' ', '\t', '\r', '\n']);
+        attributes = attributes
+            .strip_prefix('=')?
+            .trim_start_matches([' ', '\t', '\r', '\n']);
+        let quote = attributes.chars().next()?;
+        if !matches!(quote, '\'' | '"') {
+            return None;
+        }
+        let (value, tail) = attributes[1..].split_once(quote)?;
+        if name == "name" {
+            return Some(value);
+        }
+        attributes = tail;
+    }
+    None
+}
+
 fn entities(mut s: &str) -> Result<String, String> {
     let mut out = String::new();
     while let Some((before, after)) = s.split_once('&') {

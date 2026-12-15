@@ -5,7 +5,7 @@ import { PdfNameIndex } from "../cos/name-index.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import type { PdfFileSource } from "../source.js";
 import { PdfError } from "../errors.js";
-import { decodeFormDataEntities } from "./forms.js";
+import { decodeFormDataEntities, parseXfdfTag } from "./forms.js";
 import { parseRetainedFdf } from "./retained-form-data-fdf.js";
 import type { RetainedFormUpdate } from "./retained-form-appearances.js";
 
@@ -40,6 +40,19 @@ class FormText {
   async indexOf(needle:string,start=0):Promise<number>{
     for(let at=start;at<this.length;at+=4096){
       const part=await this.read(at,Math.min(this.length,at+4096+needle.length-1)),index=part.indexOf(needle);if(index>=0)return at+index;
+    }
+    return -1;
+  }
+  async tagEnd(start:number):Promise<number>{
+    let quote="";
+    for(let at=start;at<this.length;at+=4096){
+      const part=await this.read(at,Math.min(this.length,at+4096));
+      for(let i=0;i<part.length;i++){
+        const char=part[i]!;
+        if(quote){if(char===quote)quote="";}
+        else if(char==='"'||char==="'")quote=char;
+        else if(char===">")return at+i;
+      }
     }
     return -1;
   }
@@ -78,7 +91,7 @@ export async function* parseRetainedFormData(source:PdfFileSource,storage:PdfInd
           if(cdata&&valueTag)value+=await text.read(start,end);
           position=end+(instruction?2:3);continue;
         }
-        const gt=await text.indexOf(">",lt+1);if(gt<0)throw new PdfError("E_PARSE", "Failed to open form data file: incomplete XFDF document. No output created.");
+        const gt=await text.tagEnd(lt+1);if(gt<0)throw new PdfError("E_PARSE", "Failed to open form data file: incomplete XFDF document. No output created.");
         const raw=(await text.read(lt+1,gt)).trim();position=gt+1;
         if(raw.startsWith("?")||raw.startsWith("!"))continue;
         // Preserve permissive tag spelling; only require complete boundaries.
@@ -91,9 +104,8 @@ export async function* parseRetainedFormData(source:PdfFileSource,storage:PdfInd
           const closeTag=raw.slice(1).trim();
           if(closeTag.slice(closeTag.indexOf(":")+1).toLowerCase()==="field"&&head!==-1){const row=(await readStoredRecord<{field:string;previous:number}>(state,head,signal)).value;field=row.field;head=row.previous;}continue;
         }
-        const selfClosing=raw.endsWith("/"),tag=selfClosing?raw.slice(0,-1).trim():raw,space=tag.indexOf(" "),qualifiedName=space<0?tag:tag.slice(0,space),name=qualifiedName.slice(qualifiedName.indexOf(":")+1).toLowerCase();
+        const selfClosing=raw.endsWith("/"),tag=selfClosing?raw.slice(0,-1).trim():raw,{qualifiedName,fieldName:part}=parseXfdfTag(tag),name=qualifiedName.slice(qualifiedName.indexOf(":")+1).toLowerCase();
         if(name==="field"){
-          let part="";const at=tag.indexOf("name=");if(at>=0){const quote=tag[at+5];if(quote==='"'||quote==="'"){const end=tag.indexOf(quote,at+6);if(end>=0)part=decodeFormDataEntities(tag.slice(at+6,end));}}
           if(!selfClosing){head=await appendStoredRecord(state,{field,previous:head},-1,signal);field=field&&part?`${field}.${part}`:field||part;}
         }else if(name==="value"&&selfClosing&&head!==-1){if(field)await set(field,[],true);
         }else if(name==="value"&&!selfClosing&&head!==-1){

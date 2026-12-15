@@ -791,16 +791,31 @@ export function decodeFormDataEntities(text: string): string {
   return out;
 }
 
-function extractAttributeValue(tagBody: string, attrName: string): string | undefined {
-  const search = `${attrName}=`;
-  const idx = tagBody.indexOf(search);
-  if (idx === -1) return undefined;
-  const after = idx + search.length;
-  const quote = tagBody[after];
-  if (quote !== "\"" && quote !== "'") return undefined;
-  const end = tagBody.indexOf(quote, after + 1);
-  if (end === -1) return undefined;
-  return decodeFormDataEntities(tagBody.slice(after + 1, end));
+function xmlWhitespace(char: string | undefined): boolean {
+  return char === " " || char === "\t" || char === "\r" || char === "\n";
+}
+
+/** Read lexical boundaries only; namespace and field policies belong to callers. */
+export function parseXfdfTag(tag: string): { qualifiedName: string; fieldName: string } {
+  let pos = 0;
+  while (pos < tag.length && !xmlWhitespace(tag[pos])) pos++;
+  const qualifiedName = tag.slice(0, pos);
+  while (pos < tag.length) {
+    while (xmlWhitespace(tag[pos])) pos++;
+    const start = pos;
+    while (pos < tag.length && !xmlWhitespace(tag[pos]) && tag[pos] !== "=") pos++;
+    const attribute = tag.slice(start, pos);
+    while (xmlWhitespace(tag[pos])) pos++;
+    if (tag[pos++] !== "=") break;
+    while (xmlWhitespace(tag[pos])) pos++;
+    const quote = tag[pos++];
+    if (quote !== '"' && quote !== "'") break;
+    const end = tag.indexOf(quote, pos);
+    if (end < 0) break;
+    if (attribute === "name") return { qualifiedName, fieldName: decodeFormDataEntities(tag.slice(pos, end)) };
+    pos = end + 1;
+  }
+  return { qualifiedName, fieldName: "" };
 }
 
 function parseXfdfString(text: string, out: Map<string, string | boolean | string[]>): void {
@@ -823,7 +838,13 @@ function parseXfdfString(text: string, out: Map<string, string | boolean | strin
       pos = end + (instruction ? 2 : 3);
       continue;
     }
-    const gt = text.indexOf(">", lt + 1);
+    let gt = -1, quote = "";
+    for (let at = lt + 1; at < text.length; at++) {
+      const char = text[at]!;
+      if (quote) { if (char === quote) quote = ""; }
+      else if (char === "\"" || char === "'") quote = char;
+      else if (char === ">") { gt = at; break; }
+    }
     if (gt === -1) throw new PdfError("E_PARSE", "Failed to open form data file: incomplete XFDF document. No output created.");
     const rawTag = text.slice(lt + 1, gt).trim();
     pos = gt + 1;
@@ -854,14 +875,12 @@ function parseXfdfString(text: string, out: Map<string, string | boolean | strin
     }
     const selfClosing = rawTag.endsWith("/");
     const tagContent = selfClosing ? rawTag.slice(0, -1).trim() : rawTag;
-    const spaceIdx = tagContent.indexOf(" ");
-    const qualifiedName = spaceIdx === -1 ? tagContent : tagContent.slice(0, spaceIdx);
+    const { qualifiedName, fieldName } = parseXfdfTag(tagContent);
     const tagName = qualifiedName.slice(qualifiedName.indexOf(":") + 1).toLowerCase();
 
     if (tagName === "field") {
-      const nameAttr = extractAttributeValue(tagContent, "name") ?? "";
       if (!selfClosing) {
-        fieldStack.push(nameAttr);
+        fieldStack.push(fieldName);
       }
     } else if (tagName === "value" && selfClosing && fieldStack.length > 0) {
       const name = fieldStack.filter(Boolean).join("."), previous = out.get(name);

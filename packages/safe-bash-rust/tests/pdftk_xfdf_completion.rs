@@ -368,3 +368,85 @@ fn xfdf_cdata_resource_failures_preserve_files_and_allow_retry() {
         assert_eq!(shell.exec("find /scratch -type f").unwrap().stdout, "");
     }
 }
+
+#[test]
+fn xfdf_attribute_whitespace_preserves_values_and_appearances() {
+    let fs = MemoryVfs::new();
+    let mut shell = Shell::new(
+        Arc::new(fs.fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    let input = input("answer");
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in",
+        &input,
+        &Default::default(),
+    ))
+    .unwrap();
+    shell.exec("mkdir /scratch").unwrap();
+    let mut baseline = None;
+    for field in [
+        "field name=\"answer\"",
+        "field name = \"answer\"",
+        "field\nname=\"answer\"",
+        "field\tname\t=\t'answer'",
+        "field\r\nname\r\n=\r\n\"answer\"",
+        "field surname=\"wrong\" name = \"answer\"",
+        "field note=\"name='wrong'\" name = 'ans&#119;er'",
+        "field note='name=\"wrong\" > still quoted'\tname = \"answer\"",
+        "field name = \"answer\" other=\"ignored\"",
+    ] {
+        let data = format!("<xfdf><fields><{field}><value\t>NEW</value></field></fields></xfdf>");
+        for (path, bytes) in [
+            (b"/data".as_slice(), data.as_bytes()),
+            (b"/out", b"KEEP".as_slice()),
+        ] {
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                path,
+                bytes,
+                &Default::default(),
+            ))
+            .unwrap();
+        }
+        let result = shell
+            .exec("TMPDIR=/scratch pdftk /in fill_form /data output /out uncompress")
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{field}: {result:?}");
+        assert!(!result.used_typescript_bridge);
+        let report = shell.exec("pdftk /out dump_data_fields_utf8").unwrap();
+        assert_eq!(report.exit_code, 0, "{report:?}");
+        assert_eq!(
+            report.stdout.matches("FieldValue: NEW").count(),
+            1,
+            "{field}: {report:?}"
+        );
+        assert_eq!(
+            report.stdout.matches("FieldValue: OLD").count(),
+            1,
+            "{field}: {report:?}"
+        );
+        let output =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap();
+        assert!(String::from_utf8_lossy(&output).contains("(NEW) Tj"));
+        if let Some(baseline) = &baseline {
+            assert_eq!(&output, baseline, "{field}");
+        } else {
+            baseline = Some(output);
+        }
+        for (path, bytes) in [
+            (b"/in".as_slice(), input.as_slice()),
+            (b"/data", data.as_bytes()),
+        ] {
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), path, &Default::default())).unwrap(),
+                bytes
+            );
+        }
+        assert_eq!(shell.exec("find /scratch -type f").unwrap().stdout, "");
+    }
+}

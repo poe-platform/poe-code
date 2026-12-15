@@ -1792,10 +1792,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           line += (keepGap ? gap : "") + word; word = ""; wordUnits = 0; wordPaintAdjustment = 0;
         };
         for (const char of text.slice(start)) {
-          // Keep adjacent em dashes together, with legal breaks on either side.
+          // Em dashes allow breaks on either side; en dashes only after the group.
           if (bodyPaint && !bidi && word
+            && char !== "–" && char !== "\u2060" && char !== "\ufeff"
             && (char === "—" && text[offset - 1] !== "—" && text[offset - 1] !== "\u2060" && text[offset - 1] !== "\ufeff"
-              || text[offset - 1] === "—" && char !== "—" && char !== "\u2060" && char !== "\ufeff")) {
+              || text[offset - 1] === "—" && char !== "—"
+              || text[offset - 1] === "–")) {
             yield* finishWord();
             gap = ""; space = 0; gapPaintAdjustment = 0;
           }

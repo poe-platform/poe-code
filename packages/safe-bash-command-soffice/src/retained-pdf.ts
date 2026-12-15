@@ -1309,10 +1309,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const scan = async (value: string) => {
       for (const character of value) {
         // Unicode B2 permits breaks on either side of an em-dash group,
-        // but never between adjacent em dashes, including across stream chunks.
+        // while BA permits only a break after an en-dash group. Neither splits
+        // adjacent matching dashes, including across stream chunks.
         if (discretionaryHyphens && !bidi && wordBytes
+          && character !== "–" && character !== "\u2060" && character !== "\ufeff"
           && (character === "—" && previousCharacter !== "—" && previousCharacter !== "\u2060" && previousCharacter !== "\ufeff"
-            || previousCharacter === "—" && character !== "—" && character !== "\u2060" && character !== "\ufeff")) {
+            || previousCharacter === "—" && character !== "—"
+            || previousCharacter === "–")) {
           await finishWord();
           gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position;
         }

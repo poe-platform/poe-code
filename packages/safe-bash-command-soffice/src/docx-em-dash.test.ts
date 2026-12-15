@@ -5,13 +5,16 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
-import reference from "./fixtures/docx-em-dash/wasm-metrics.json" with {type: "json"};
+import emReference from "./fixtures/docx-em-dash/wasm-metrics.json" with {type: "json"};
+import enReference from "./fixtures/docx-en-dash/wasm-metrics.json" with {type: "json"};
+
+const reference = [...emReference, ...enReference];
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper b72a3d5.
 // Compare every glyph position; punctuation controls omit the known trailing-space difference.
 for (const route of ["sync", "async", "file", "command"])
 for (const sample of reference)
-it(`wraps around complete em-dash groups: ${sample.name} (${route})`, async () => {
+it(`wraps at legal dash boundaries: ${sample.name} (${route})`, async () => {
   const page = (await convert(sample.name, route))!;
   const visible = sample.negative ? page.glyphs.filter(g => g.unicode !== " ") : page.glyphs;
   const expected = sample.negative ? sample.glyphs.filter(g => g[0] !== " ") : sample.glyphs;
@@ -28,12 +31,14 @@ it(`wraps around complete em-dash groups: ${sample.name} (${route})`, async () =
   });
 });
 
+for (const kind of ["em", "en"])
 for (const failure of ["cancellation", "output limit"] as const)
-it(`keeps em-dash output atomic on ${failure}`, async () => {
-  await convert("dash-wrap-Arial-b0-em-2-w1100", "command", failure);
+it(`keeps ${kind}-dash output atomic on ${failure}`, async () => {
+  await convert(`dash-wrap-Arial-b0-${kind}-2-w1100`, "command", failure);
 });
 
-it("cleans up em-dash rendering after a storage failure", async t => {
+for (const kind of ["em", "en"])
+it(`cleans up ${kind}-dash rendering after a storage failure`, async t => {
   const write = PagedStorage.prototype.write;
   let injected = false;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
@@ -43,7 +48,7 @@ it("cleans up em-dash rendering after a storage failure", async t => {
     }
     return write.call(this, position, bytes);
   });
-  await convert("dash-wrap-Arial-b0-em-2-w1100", "command", "storage");
+  await convert(`dash-wrap-Arial-b0-${kind}-2-w1100`, "command", "storage");
   assert.ok(injected);
 });
 

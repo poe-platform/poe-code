@@ -1,7 +1,7 @@
 import { indexIdentifyGif } from "./identify-gif.js";
 import {statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { magickInput } from "./stored-stack.js";
-import { readApng } from "./apng-input.js";
+import { readApng, readApngMetadata } from "./apng-input.js";
 import type { rawRasterInput } from "./raw-rgb.js";
 import { storedHistogram, identifyHistogramColorLimit } from "./text-output.js";
 import { identifyStoredStatistics } from "./identify-statistics.js";
@@ -116,12 +116,18 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                             try {
                                 let metadata: ImageMetadata, apngImage: StoredRgbaImage | undefined;
                                 let storedDelay: RetainedImageMetadata["storedDelay"];
-                                if (apng) {
-                                    await readApng(checked, storage, signal, async (image, index, pages) => {
+                                const pixels = async (): Promise<StoredRgbaImage> => {
+                                    if (!apng) return decodeFileImage(checked, storage, fs, cwd, signal, options);
+                                    if (!apngImage) await readApng(checked, storage, signal, async (image, index, pages) => {
                                         if (index === (page ?? 0)) apngImage = { ...image, format: "apng", pages };
                                     });
                                     if (!apngImage) throw new Error(`invalid image index ${page ?? 0}`);
-                                    metadata = apngImage;
+                                    return apngImage;
+                                };
+                                if (apng) {
+                                    const { storedDelay: delay, ...result } = await readApngMetadata(checked, signal, options);
+                                    storedDelay = delay;
+                                    metadata = result;
                                 } else try {
                                     let { storedDelay: delay, ...result } = !rawInput && retained.tiff
                                         ? await retained.tiff(options)
@@ -157,15 +163,15 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                         throw error;
                                     metadata = pdf;
                                 }
-                                const transformed = transform ? await transform(metadata, async () => apngImage ?? await decodeFileImage(checked, storage, fs, cwd, signal, options), storage) : undefined;
+                                const transformed = transform ? await transform(metadata, pixels, storage) : undefined;
                                 if (transformed) {
                                     const { paletteSize: ignoredPaletteSize, ...raster }: ImageMetadata = transformed;
                                     metadata = Object.assign({ ...raster, ...(transformed.isPalette && metadata.paletteSize !== undefined ? { paletteSize: metadata.paletteSize } : {}), format: metadata.format, ...(metadata.pages === undefined ? {} : { pages: metadata.pages }) }, { [magickInput]: { originalWidth: metadata.width, originalHeight: metadata.height } });
                                 }
                                 if (custom)
-                                    return { metadata, size, formatted: await custom(storedDelay && !transformed ? { ...metadata, storedDelay } : metadata, size, async () => ({ image: transformed ?? apngImage ?? await decodeFileImage(checked, storage, fs, cwd, signal, options), storage })) };
-                                if (fullRead && !verbose && !transformed && !apngImage) await decodeFileImage(checked, storage, fs, cwd, signal, options);
-                                const image = verbose ? transformed ?? apngImage ?? await decodeFileImage(checked, storage, fs, cwd, signal, options) : undefined;
+                                    return { metadata, size, formatted: await custom(storedDelay && !transformed ? { ...metadata, storedDelay } : metadata, size, async () => ({ image: transformed ?? await pixels(), storage })) };
+                                if (fullRead && !verbose && !transformed) await pixels();
+                                const image = verbose ? transformed ?? await pixels() : undefined;
                                 const statistics = image ? await identifyStoredStatistics(image, storage, statisticsPrecision ?? 6, signal) : undefined;
                                 let histogram: string | undefined;
                                 if (image) {

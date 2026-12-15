@@ -1,4 +1,4 @@
-import { apngSteps, blendApngPixels, decodeImage, decodeImageToStorage, type RgbaImage, type StoredRgbaImage, type ImageByteSource, type ImageByteStorage } from "@poe-code/image-ast/portable";
+import { apngSteps, blendApngPixels, readImageMetadata, type RetainedImageMetadata, type SharpInputOptions, decodeImage, decodeImageToStorage, type RgbaImage, type StoredRgbaImage, type ImageByteSource, type ImageByteStorage } from "@poe-code/image-ast/portable";
 import { yieldTurn } from "safe-bash-contracts/yield";
 
 export function* decodeApngSteps(bytes: Uint8Array): Generator<void, RgbaImage[], void> {
@@ -33,6 +33,42 @@ export function* decodeApngSteps(bytes: Uint8Array): Generator<void, RgbaImage[]
     next = steps.next(new Uint8Array());
   }
   return frames;
+}
+
+/** Inspect every frame control without staging PNGs or allocating display canvases. */
+export async function readApngMetadata(source: ImageByteSource, signal: AbortSignal, options: SharpInputOptions): Promise<RetainedImageMetadata> {
+  const steps = apngSteps(source.size);
+  let next = steps.next(), chunks: Uint8Array[] = [], selected: (RetainedImageMetadata & { disposal: number }) | undefined;
+  while (!next.done) {
+    await yieldTurn(signal);
+    const step = next.value;
+    if (step.kind === "read") { next = steps.next(await source.read(step.position, step.length, { signal })); continue; }
+    if (step.kind === "chunk" && step.bytes.length === 25 && String.fromCharCode(...step.bytes.subarray(4, 8)) === "IHDR") {
+      const header = step.bytes.subarray(8), depth = header[8]!, color = header[9]!;
+      const allowedDepths: Record<number, readonly number[]> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
+      if (!allowedDepths[color]?.includes(depth) || header[10] !== 0 || header[11] !== 0 || header[12]! > 1) throw new Error("Unsupported PNG encoding");
+    }
+    // apngSteps emits only IHDR, bounded PLTE/tRNS, IDAT, and IEND chunks.
+    // Retain the metadata chunks only, with no compressed payload or frame table.
+    if (step.kind === "chunk" && String.fromCharCode(...step.bytes.subarray(4, 8)) !== "IDAT") chunks.push(step.bytes);
+    if (step.kind === "frame") {
+      const encoded = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
+      let offset = 0; for (const chunk of chunks) { encoded.set(chunk, offset); offset += chunk.length; }
+      chunks = [];
+      const metadata = readImageMetadata(encoded, options), f = step.frame, highDepth = metadata.depth === "ushort";
+      const limit = options.limitInputPixels;
+      if (typeof limit === "number" && limit !== 0 && f.canvasWidth * f.canvasHeight > limit)
+        throw new Error(`Input image exceeds pixel limit (${f.canvasWidth}x${f.canvasHeight} > ${limit})`);
+      // Match readApng's full display canvases, including partial frame offsets
+      // and the omitted nonanimated default image. No pixel storage is implied.
+      if (f.index === (options.page ?? 0)) selected = { ...metadata, format: "apng", width: f.canvasWidth, height: f.canvasHeight,
+        hasAlpha: true, channels: 4, depth: highDepth ? "ushort" : "uchar", space: highDepth ? "rgb16" : "srgb",
+        disposal: 2, pages: f.pages, loop: f.loop, storedDelay: { length: f.pages, async at() { return f.delay; } } };
+    }
+    next = steps.next(new Uint8Array());
+  }
+  if (!selected) throw new Error(`invalid image index ${options.page ?? 0}`);
+  return selected;
 }
 
 export async function readApng(source: ImageByteSource, storage: ImageByteStorage, signal: AbortSignal, visit: (image: StoredRgbaImage, index: number, pages: number) => Promise<void>): Promise<void> {

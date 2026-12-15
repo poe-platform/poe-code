@@ -362,11 +362,15 @@ pub(in super::super) fn rewrite(
                 Some(list(layer.repeat, source.len()).map_err(source_error)?)
             };
             if !from.is_empty() || repeats.as_ref().is_some_and(|r| !r.is_empty()) {
-                let pairs = to.into_iter().zip(
-                    from.iter()
-                        .chain(repeats.as_deref().unwrap_or(&[]).iter().cycle())
-                        .copied(),
-                );
+                let repeats = repeats.as_deref().unwrap_or(&[]);
+                let count = if repeats.is_empty() { to.len().min(from.len()) } else { to.len() };
+                // Underlays prepend content; visit the selected pairs backwards
+                // without changing the source exhaustion or repetition mapping.
+                let pairs = (0..count).map(|application| {
+                    let i = if layer.overlay { application } else { count - 1 - application };
+                    let source = if i < from.len() { from[i] } else { repeats[(i - from.len()) % repeats.len()] };
+                    (to[i], source)
+                });
                 (first_new, edit_limit) = source
                     .stamp(
                         &mut objects,

@@ -2032,16 +2032,14 @@ function* executeQpdfCli(
 
     if (fromPages.length > 0 || repeatPages.length > 0) {
       const enc = new TextEncoder();
-      for (let idx = 0; idx < toPages.length; idx++) {
+      const count = repeatPages.length > 0 ? toPages.length : Math.min(toPages.length, fromPages.length);
+      // Prepending underlays in reverse application order preserves source stacking.
+      for (let application = 0; application < count; application++) {
+        const idx = stamp.mode === "underlay" ? count - 1 - application : application;
         const targetPageNum = toPages[idx]!;
-        let stampPageNum: number;
-        if (idx < fromPages.length) {
-          stampPageNum = fromPages[idx]!;
-        } else if (repeatPages.length > 0) {
-          stampPageNum = repeatPages[(idx - fromPages.length) % repeatPages.length]!;
-        } else {
-          break;
-        }
+        const stampPageNum = idx < fromPages.length
+          ? fromPages[idx]!
+          : repeatPages[(idx - fromPages.length) % repeatPages.length]!;
         const targetPage = workingDoc.getPage(targetPageNum - 1);
         const srcStampPage = stampDoc.getPage(stampPageNum - 1);
         const targetStream = targetPage.getRawContentStream();

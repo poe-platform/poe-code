@@ -1,10 +1,11 @@
+import { readFileSync } from "node:fs";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { PdfDocument, PdfMemoryBudget, cosArray, cosBool, cosDict, cosName, cosNumber, cosStream, dictDelete, dictGet, dictSet, serializeCosDocument } from "../packages/pdf-ast/src/index.js";
+import { PdfDocument, renderPdfPageToBitmap, PdfMemoryBudget, cosArray, cosBool, cosDict, cosName, cosNumber, cosStream, dictDelete, dictGet, dictSet, serializeCosDocument } from "../packages/pdf-ast/src/index.js";
 
 // Exercise the current producer before advancing the consumer's published pin.
 const dependency = findPackageJSON("@poe-code/pdf-ast", new URL("../packages/safe-bash-command-qpdf/src/index.ts", import.meta.url))!;
@@ -271,3 +272,49 @@ it("keeps retained stamp admission linear across a wide page parent", async () =
   const small = await stampPages(100), large = await stampPages(200);
   expect(large).toBeLessThan(small * 2.2);
 });
+
+// Recorded QPDF 12.4.2 result: green, then red, then the base on page 5.
+for (const retained of [false, true]) for (const mode of ["underlay", "overlay"]) for (const combined of [false, true]) {
+  it(`duplicate destinations retain source paint order (${retained ? "retained" : "buffered"}, ${mode}, combined=${combined})`, async () => {
+    const input = readFileSync(new URL("../packages/safe-bash-rust/tests/fixtures/qpdf-underlay-base5.pdf", import.meta.url));
+    const source = readFileSync(new URL("../packages/safe-bash-rust/tests/fixtures/qpdf-underlay-stamp3.pdf", import.meta.url));
+    const args = ["in.pdf", `--${mode}`, "stamp.pdf", "--from=2,2,1", "--to=5,2,5", "--",
+      ...(combined ? ["--overlay", "stamp.pdf", "--from=3", "--to=5", "--"] : []), "out.pdf"];
+    let output: Uint8Array;
+    if (retained) {
+      const fs = createMemoryFuseFileSystem();
+      try {
+        await mkdirFusePath(fs, "/scratch");
+        await writeFuseFile(fs, "/in.pdf", input); await writeFuseFile(fs, "/stamp.pdf", source);
+        await writeFuseFile(fs, "/out.pdf", new TextEncoder().encode("KEEP"));
+        const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+          signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
+          stdout: { async write() { throw new Error("Unexpected stdout"); } },
+          stderr: { async write(bytes) { throw new Error(new TextDecoder().decode(bytes)); } },
+        });
+        expect(result.exitCode).toBe(0); output = await readFuseFile(fs, "/out.pdf");
+        expect(Buffer.from(await readFuseFile(fs, "/in.pdf"))).toEqual(Buffer.from(input));
+        expect(Buffer.from(await readFuseFile(fs, "/stamp.pdf"))).toEqual(Buffer.from(source));
+        expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+      } finally { await fs.destroy(); }
+    } else {
+      const files = new Map<string, Uint8Array>([["in.pdf", input], ["stamp.pdf", source], ["out.pdf", new TextEncoder().encode("KEEP")]]);
+      expect(await runQpdfCli(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+      output = files.get("out.pdf")!;
+    }
+    const document = PdfDocument.load(output), original = PdfDocument.load(input);
+    expect(document.pageCount).toBe(5);
+    for (let i = 0; i < 5; i++) {
+      const page = document.getPage(i), before = original.getPage(i);
+      expect(page.getMediaBox()).toEqual(before.getMediaBox());
+      expect(page.getCropBox()).toEqual(before.getCropBox());
+      expect(page.getRotation()).toBe(before.getRotation());
+      if (i !== 1 && i !== 4) expect(page.getRawContentStream()).toEqual(before.getRawContentStream());
+    }
+    const content = new TextDecoder().decode(document.getPage(4).getRawContentStream());
+    expect(content.indexOf("0.1 0.7 0.2 rg")).toBeLessThan(content.indexOf("0.8 0.2 0.1 rg"));
+    const bitmap = renderPdfPageToBitmap(output, 4, { dpi: 72 });
+    const offset = (110 * bitmap.width + 80) * 4;
+    expect(Array.from(bitmap.data.slice(offset, offset + 3))).toEqual(combined ? [26, 77, 204] : [204, 51, 26]);
+  });
+}

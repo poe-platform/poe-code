@@ -1,0 +1,163 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Producer (pypdf)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 5
+/Kids [ 5 0 R 7 0 R 9 0 R 11 0 R 13 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+endobj
+5 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 240 180 ]
+/Parent 2 0 R
+/Contents 6 0 R
+>>
+endobj
+6 0 obj
+<<
+/Length 70
+>>
+stream
+q 0.7 g 100 65 100 35 re f 0 g BT /F1 16 Tf 20 20 Td (BASE 1) Tj ET Q
+
+endstream
+endobj
+7 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 240 180 ]
+/Parent 2 0 R
+/Contents 8 0 R
+>>
+endobj
+8 0 obj
+<<
+/Length 70
+>>
+stream
+q 0.7 g 100 65 100 35 re f 0 g BT /F1 16 Tf 20 20 Td (BASE 2) Tj ET Q
+
+endstream
+endobj
+9 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 240 180 ]
+/Parent 2 0 R
+/Contents 10 0 R
+>>
+endobj
+10 0 obj
+<<
+/Length 70
+>>
+stream
+q 0.7 g 100 65 100 35 re f 0 g BT /F1 16 Tf 20 20 Td (BASE 3) Tj ET Q
+
+endstream
+endobj
+11 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 240 180 ]
+/Parent 2 0 R
+/Contents 12 0 R
+>>
+endobj
+12 0 obj
+<<
+/Length 70
+>>
+stream
+q 0.7 g 100 65 100 35 re f 0 g BT /F1 16 Tf 20 20 Td (BASE 4) Tj ET Q
+
+endstream
+endobj
+13 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 240 180 ]
+/Parent 2 0 R
+/Contents 14 0 R
+>>
+endobj
+14 0 obj
+<<
+/Length 70
+>>
+stream
+q 0.7 g 100 65 100 35 re f 0 g BT /F1 16 Tf 20 20 Td (BASE 5) Tj ET Q
+
+endstream
+endobj
+xref
+0 15
+0000000000 65535 f 
+0000000015 00000 n 
+0000000054 00000 n 
+0000000139 00000 n 
+0000000188 00000 n 
+0000000258 00000 n 
+0000000390 00000 n 
+0000000510 00000 n 
+0000000642 00000 n 
+0000000762 00000 n 
+0000000895 00000 n 
+0000001016 00000 n 
+0000001150 00000 n 
+0000001271 00000 n 
+0000001405 00000 n 
+trailer
+<<
+/Size 15
+/Root 3 0 R
+/Info 1 0 R
+>>
+startxref
+1526
+%%EOF

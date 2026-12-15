@@ -53,7 +53,23 @@ export async function stampRetainedPages(document: PdfRetainedDocument, store: P
         return node;
       }
       try {
-        for await (const pair of stamp.pages) {
+        // Underlays are prepended, so consume the selected pairs backwards to
+        // preserve their paint order. Keep unbounded selections on caller backing.
+        async function* pairs() {
+          if (stamp.mode !== "underlay") { yield* stamp.pages; return; }
+          const targets = new IntegerTable(backing), sources = new IntegerTable(backing);
+          let count = 0n;
+          for await (const pair of stamp.pages) {
+            await checkpoint();
+            await targets.set(count, BigInt(pair.targetIndex));
+            await sources.set(count++, BigInt(pair.sourceIndex));
+          }
+          while (count > 0n) {
+            --count;
+            yield { targetIndex: Number(await targets.get(count)), sourceIndex: Number(await sources.get(count)) };
+          }
+        }
+        for await (const pair of pairs()) {
           await checkpoint();
           const page = await getPage(pair.targetIndex), other = await source.getPage(pair.sourceIndex);
           if (stamp.preserveStreams) { await preserveRetainedStamp(document, source.document, page, other, store, editor, storage, clone, stamp.mode, signal); continue; }

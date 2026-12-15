@@ -1,0 +1,1 @@
+Recorded with @matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Inputs contain 12pt regular xxxx in headers and footers. Single and dotted decorations isolate origin from width; none provides the glyph control. Metrics use top-down PDF points. No native LibreOffice is used by tests.

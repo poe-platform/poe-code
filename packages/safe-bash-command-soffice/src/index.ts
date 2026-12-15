@@ -3530,11 +3530,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             const underlineAdvance = advance + (run.breakSpace ?? 0)
               + ((run.underline === 2 || (run.underline === 1 || run.underline === true) && !run.outline) && !run.text.includes("\u00a0") ? Math.min(0, docxPortionTracking(run.text.at(-1) ?? "", "", docxCharacterSpacing(run.characterSpacing, size))) : 0);
-            if (run.shadow) page.setContentAst([...page.getContentAst(), ...docxUnderlineShadow(run, x, x + underlineAdvance, baseline, size)]);
+            // Keep underline arithmetic local to the painted text origin.
+            const localUnderline = !!run.underline && !!textOriginOffset;
+            const underlineX = localUnderline ? 0 : x;
+            const underlineBaseline = localUnderline ? 0 : baseline;
+            const underlineStart = page.getContentAst().length;
+            if (run.shadow) page.setContentAst([...page.getContentAst(), ...docxUnderlineShadow(run, underlineX, underlineX + underlineAdvance, underlineBaseline, size)]);
             if (typeof run.underline === "number" && run.underline >= 4 || (run.underline === true || run.underline === 1) && run.outline) {
               for (const [left, right] of patternUnderlineRanges(run.text, value => docxRunWidth(value, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning, 0, !!stories?.bodyFontMetrics) * scale, docxCharacterSpacing(run.characterSpacing, size))) {
                 const end = right + (Math.abs(right - advance) < 0.001 ? run.breakSpace ?? 0 : 0);
-                const pattern = docxPatternUnderline(run.underline === true ? 1 : run.underline!, x + left, x + end, baseline, size, !!run.bold, !!run.italic, run.fontFamily);
+                const pattern = docxPatternUnderline(run.underline === true ? 1 : run.underline!, underlineX + left, underlineX + end, underlineBaseline, size, !!run.bold, !!run.italic, run.fontFamily);
                 drawDocxPatternUnderline(page, pattern, paint);
               }
             } else if (run.underline) {
@@ -3543,9 +3548,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
               const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning, 0, !!stories?.bodyFontMetrics) * scale + value.length * docxCharacterSpacing(run.characterSpacing, size)) : [[0, underlineAdvance]];
               for (const [start, end] of ranges) for (const offset of metrics.offsets) {
-                if ((run.emboss || run.imprint) && (run.underline === 1 || run.underline === true)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x + start!, x + end!, baseline + offset, metrics.width, run.color, run.underlineColor, run.imprint ? -0.3 : 0.3)]);
-                else page.drawLine({x1: x + start!, x2: x + end!, y1: baseline + offset, y2: baseline + offset, stroke: underlinePaint, strokeWidth: metrics.width});
+                if ((run.emboss || run.imprint) && (run.underline === 1 || run.underline === true)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(underlineX + start!, underlineX + end!, underlineBaseline + offset, metrics.width, run.color, run.underlineColor, run.imprint ? -0.3 : 0.3)]);
+                else page.drawLine({x1: underlineX + start!, x2: underlineX + end!, y1: underlineBaseline + offset, y2: underlineBaseline + offset, stroke: underlinePaint, strokeWidth: metrics.width});
               }
+            }
+            if (localUnderline) {
+              const content = page.getContentAst(), drawing = content.splice(underlineStart);
+              content.push({kind: "graphics-group", ops: [
+                {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, paintX, baseline].map(value => cosNumber(value))}, ...drawing
+              ]});
+              page.setContentAst(content);
             }
             if (run.strike) {
               const single = run.strike === "double" ? undefined : docxSingleStrike(size, !!run.bold, !!run.italic, run.fontFamily);

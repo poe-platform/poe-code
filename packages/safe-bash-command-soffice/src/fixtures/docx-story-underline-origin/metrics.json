@@ -1,0 +1,674 @@
+[
+  {
+    "id": "story-underline-origin-00",
+    "font": "Arial",
+    "margin": 72,
+    "underline": "none",
+    "story": "header",
+    "lines": []
+  },
+  {
+    "id": "story-underline-origin-01",
+    "font": "Arial",
+    "margin": 72,
+    "underline": "single",
+    "story": "header",
+    "lines": [
+      {
+        "rect": [
+          72.0999984741211,
+          48.54999923706055,
+          96.0999984741211,
+          48.54999923706055
+        ],
+        "width": 0.6000000238418579,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-02",
+    "font": "Arial",
+    "margin": 72,
+    "underline": "dotted",
+    "story": "header",
+    "lines": [
+      {
+        "rect": [
+          72.0999984741211,
+          48.54999923706055,
+          96.0999984741211,
+          48.54999923706055
+        ],
+        "width": 0.6000000238418579,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[ .6 ] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-03",
+    "font": "Arial",
+    "margin": 90,
+    "underline": "none",
+    "story": "header",
+    "lines": []
+  },
+  {
+    "id": "story-underline-origin-04",
+    "font": "Arial",
+    "margin": 90,
+    "underline": "single",
+    "story": "header",
+    "lines": [
+      {
+        "rect": [
+          90.0999984741211,
+          48.54999923706055,
+          114.0999984741211,
+          48.54999923706055
+        ],
+        "width": 0.6000000238418579,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-05",
+    "font": "Arial",
+    "margin": 90,
+    "underline": "dotted",
+    "story": "header",
+    "lines": [
+      {
+        "rect": [
+          90.0999984741211,
+          48.54999923706055,
+          114.0999984741211,
+          48.54999923706055
+        ],
+        "width": 0.6000000238418579,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[ .6 ] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-06",
+    "font": "Times New Roman",
+    "margin": 72,
+    "underline": "none",
+    "story": "header",
+    "lines": []
+  },
+  {
+    "id": "story-underline-origin-07",
+    "font": "Times New Roman",
+    "margin": 72,
+    "underline": "single",
+    "story": "header",
+    "lines": [
+      {
+        "rect": [
+          72.0999984741211,
+          48.600013732910156,
+          96.0999984741211,
+          48.600013732910156
+        ],
+        "width": 0.699999988079071,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-08",
+    "font": "Times New Roman",
+    "margin": 72,
+    "underline": "dotted",
+    "story": "header",
+    "lines": [
+      {
+        "rect": [
+          72.0999984741211,
+          48.600013732910156,
+          96.0999984741211,
+          48.600013732910156
+        ],
+        "width": 0.699999988079071,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[ .7 ] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-09",
+    "font": "Times New Roman",
+    "margin": 90,
+    "underline": "none",
+    "story": "header",
+    "lines": []
+  },
+  {
+    "id": "story-underline-origin-10",
+    "font": "Times New Roman",
+    "margin": 90,
+    "underline": "single",
+    "story": "header",
+    "lines": [
+      {
+        "rect": [
+          90.0999984741211,
+          48.600013732910156,
+          114.0999984741211,
+          48.600013732910156
+        ],
+        "width": 0.699999988079071,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-11",
+    "font": "Times New Roman",
+    "margin": 90,
+    "underline": "dotted",
+    "story": "header",
+    "lines": [
+      {
+        "rect": [
+          90.0999984741211,
+          48.600013732910156,
+          114.0999984741211,
+          48.600013732910156
+        ],
+        "width": 0.699999988079071,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[ .7 ] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-12",
+    "font": "Courier New",
+    "margin": 72,
+    "underline": "none",
+    "story": "header",
+    "lines": []
+  },
+  {
+    "id": "story-underline-origin-13",
+    "font": "Courier New",
+    "margin": 72,
+    "underline": "single",
+    "story": "header",
+    "lines": [
+      {
+        "rect": [
+          72.0999984741211,
+          47.900001525878906,
+          100.89999389648438,
+          47.900001525878906
+        ],
+        "width": 0.800000011920929,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-14",
+    "font": "Courier New",
+    "margin": 72,
+    "underline": "dotted",
+    "story": "header",
+    "lines": [
+      {
+        "rect": [
+          72.0999984741211,
+          47.900001525878906,
+          100.89999389648438,
+          47.900001525878906
+        ],
+        "width": 0.800000011920929,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[ .8 ] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-15",
+    "font": "Courier New",
+    "margin": 90,
+    "underline": "none",
+    "story": "header",
+    "lines": []
+  },
+  {
+    "id": "story-underline-origin-16",
+    "font": "Courier New",
+    "margin": 90,
+    "underline": "single",
+    "story": "header",
+    "lines": [
+      {
+        "rect": [
+          90.0999984741211,
+          47.900001525878906,
+          118.89999389648438,
+          47.900001525878906
+        ],
+        "width": 0.800000011920929,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-17",
+    "font": "Courier New",
+    "margin": 90,
+    "underline": "dotted",
+    "story": "header",
+    "lines": [
+      {
+        "rect": [
+          90.0999984741211,
+          47.900001525878906,
+          118.89999389648438,
+          47.900001525878906
+        ],
+        "width": 0.800000011920929,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[ .8 ] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-18",
+    "font": "Arial",
+    "margin": 72,
+    "underline": "none",
+    "story": "footer",
+    "lines": []
+  },
+  {
+    "id": "story-underline-origin-19",
+    "font": "Arial",
+    "margin": 72,
+    "underline": "single",
+    "story": "footer",
+    "lines": [
+      {
+        "rect": [
+          72.0999984741211,
+          754.75,
+          96.0999984741211,
+          754.75
+        ],
+        "width": 0.6000000238418579,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-20",
+    "font": "Arial",
+    "margin": 72,
+    "underline": "dotted",
+    "story": "footer",
+    "lines": [
+      {
+        "rect": [
+          72.0999984741211,
+          754.75,
+          96.0999984741211,
+          754.75
+        ],
+        "width": 0.6000000238418579,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[ .6 ] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-21",
+    "font": "Arial",
+    "margin": 90,
+    "underline": "none",
+    "story": "footer",
+    "lines": []
+  },
+  {
+    "id": "story-underline-origin-22",
+    "font": "Arial",
+    "margin": 90,
+    "underline": "single",
+    "story": "footer",
+    "lines": [
+      {
+        "rect": [
+          90.0999984741211,
+          754.75,
+          114.0999984741211,
+          754.75
+        ],
+        "width": 0.6000000238418579,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-23",
+    "font": "Arial",
+    "margin": 90,
+    "underline": "dotted",
+    "story": "footer",
+    "lines": [
+      {
+        "rect": [
+          90.0999984741211,
+          754.75,
+          114.0999984741211,
+          754.75
+        ],
+        "width": 0.6000000238418579,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[ .6 ] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-24",
+    "font": "Times New Roman",
+    "margin": 72,
+    "underline": "none",
+    "story": "footer",
+    "lines": []
+  },
+  {
+    "id": "story-underline-origin-25",
+    "font": "Times New Roman",
+    "margin": 72,
+    "underline": "single",
+    "story": "footer",
+    "lines": [
+      {
+        "rect": [
+          72.0999984741211,
+          754.800048828125,
+          96.0999984741211,
+          754.800048828125
+        ],
+        "width": 0.699999988079071,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-26",
+    "font": "Times New Roman",
+    "margin": 72,
+    "underline": "dotted",
+    "story": "footer",
+    "lines": [
+      {
+        "rect": [
+          72.0999984741211,
+          754.800048828125,
+          96.0999984741211,
+          754.800048828125
+        ],
+        "width": 0.699999988079071,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[ .7 ] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-27",
+    "font": "Times New Roman",
+    "margin": 90,
+    "underline": "none",
+    "story": "footer",
+    "lines": []
+  },
+  {
+    "id": "story-underline-origin-28",
+    "font": "Times New Roman",
+    "margin": 90,
+    "underline": "single",
+    "story": "footer",
+    "lines": [
+      {
+        "rect": [
+          90.0999984741211,
+          754.800048828125,
+          114.0999984741211,
+          754.800048828125
+        ],
+        "width": 0.699999988079071,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-29",
+    "font": "Times New Roman",
+    "margin": 90,
+    "underline": "dotted",
+    "story": "footer",
+    "lines": [
+      {
+        "rect": [
+          90.0999984741211,
+          754.800048828125,
+          114.0999984741211,
+          754.800048828125
+        ],
+        "width": 0.699999988079071,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[ .7 ] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-30",
+    "font": "Courier New",
+    "margin": 72,
+    "underline": "none",
+    "story": "footer",
+    "lines": []
+  },
+  {
+    "id": "story-underline-origin-31",
+    "font": "Courier New",
+    "margin": 72,
+    "underline": "single",
+    "story": "footer",
+    "lines": [
+      {
+        "rect": [
+          72.0999984741211,
+          754.300048828125,
+          100.89999389648438,
+          754.300048828125
+        ],
+        "width": 0.800000011920929,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-32",
+    "font": "Courier New",
+    "margin": 72,
+    "underline": "dotted",
+    "story": "footer",
+    "lines": [
+      {
+        "rect": [
+          72.0999984741211,
+          754.300048828125,
+          100.89999389648438,
+          754.300048828125
+        ],
+        "width": 0.800000011920929,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[ .8 ] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-33",
+    "font": "Courier New",
+    "margin": 90,
+    "underline": "none",
+    "story": "footer",
+    "lines": []
+  },
+  {
+    "id": "story-underline-origin-34",
+    "font": "Courier New",
+    "margin": 90,
+    "underline": "single",
+    "story": "footer",
+    "lines": [
+      {
+        "rect": [
+          90.0999984741211,
+          754.300048828125,
+          118.89999389648438,
+          754.300048828125
+        ],
+        "width": 0.800000011920929,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[] 0"
+      }
+    ]
+  },
+  {
+    "id": "story-underline-origin-35",
+    "font": "Courier New",
+    "margin": 90,
+    "underline": "dotted",
+    "story": "footer",
+    "lines": [
+      {
+        "rect": [
+          90.0999984741211,
+          754.300048828125,
+          118.89999389648438,
+          754.300048828125
+        ],
+        "width": 0.800000011920929,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "dashes": "[ .8 ] 0"
+      }
+    ]
+  }
+]

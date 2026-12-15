@@ -117,11 +117,11 @@ it(`preserves wrapped ${story} word underlines, spaces and resets at tracking ${
     assert.ok(start?.kind === "move" && end?.kind === "line");
     // Decoration uses layout advances (Arial H=722, space=278 units),
     // while painted spaces use quantized embedded widths. Anchor each line
-    // at its first glyph minus the separately verified 0.1pt paint offset.
+    // at its first painted glyph; underline origins share that device offset.
     const lineFirst = glyphs.find(g => g.baselineY === first.baselineY)!;
     const prefix = actual.glyphs.slice(actual.glyphs.indexOf(lineFirst), actual.glyphs.indexOf(first));
     const tracking = Math.trunc(spacing / 20 / 12 * 1000) * 12 / 1000;
-    const left = lineFirst.matrix[4] - 0.1 + prefix.reduce((x, glyph) => x + (glyph.unicode === " " ? 3.336 : 8.664) + tracking, 0);
+    const left = lineFirst.matrix[4] + prefix.reduce((x, glyph) => x + (glyph.unicode === " " ? 3.336 : 8.664) + tracking, 0);
     assert.ok(Math.abs(start.x - left) < 0.001);
     assert.ok(Math.abs(end.x - (left + 2 * (8.664 + tracking))) < 0.001);
     assert.ok(Math.abs(start.y - (first.baselineY - 1.3)) < 0.001);
@@ -492,7 +492,7 @@ it(`preserves ${family} ${size}pt layout, spaces and resets in ${story} (${route
           const h = family === "Courier New" ? 7.2 : family === "Arial" ? 8.664 : 18.672;
           const space = family === "Courier New" ? 7.2 : family === "Arial" ? 3.336 : 6;
           const tracking = Math.trunc(-2 / size * 1000) * size / 1000;
-          const right = first.matrix[4] - 0.1 + text.reduce((width, glyph) => width + (glyph.unicode.trim() ? h : space) + tracking, 0);
+          const right = first.matrix[4] - (story === "header" || story === "footer" ? 0 : 0.1) + text.reduce((width, glyph) => width + (glyph.unicode.trim() ? h : space) + tracking, 0);
           assert.ok(Math.abs(Math.max(...ends) - right) < 0.001, `terminal layout extent in ${style}`);
         }
       }

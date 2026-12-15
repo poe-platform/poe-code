@@ -6,6 +6,7 @@ import { PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import originReference from "./fixtures/docx-story-underline-origin/metrics.json" with {type: "json"};
 import wordReference from "./fixtures/docx-story-word-underline/metrics.json" with {type: "json"};
 import reference from "./fixtures/docx-story-double-underline/metrics.json" with {type: "json"};
 
@@ -192,4 +193,32 @@ it(`keeps ${decoration} story underlines bounded and output atomic on ${failure}
     assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), saved);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
   } finally { await fs.destroy(); }
+});
+
+for (const route of ["sync", "async", "file", "command"] as const)
+for (const control of originReference.filter(row => row.underline === "none"
+  && (route === "sync" || route === "file" || row.font === "Arial" && row.margin === 72)))
+it(`aligns ${control.story} underline origins for ${control.font}, margin ${control.margin} (${route})`, async () => {
+  const input = (id: string) => new Uint8Array(readFileSync(new URL(`./fixtures/docx-story-underline-origin/${id}.docx`, import.meta.url)));
+  const plain = (await convert(input(control.id), route)).getPage(0).evaluateDisplayList();
+  assert.equal(plain.paths.length, 0);
+  for (const row of originReference.filter(row => row.story === control.story && row.font === control.font && row.margin === control.margin && row.underline !== "none")) {
+    const pdf = await convert(input(row.id), route), page = pdf.getPage(0), display = page.evaluateDisplayList();
+    assert.equal(pdf.pageCount, 1);
+    assert.equal(page.width, 612); assert.equal(page.height, 792);
+    assert.deepEqual(display.glyphs.map(geometry), plain.glyphs.map(geometry));
+    assert.equal(display.paths.length, row.lines.length);
+    for (const [index, path] of display.paths.entries()) {
+      const expected = row.lines[index]!, [start, end] = path.segments;
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      close(start.x, expected.rect[0]!, 0.0001);
+      close(end.x, expected.rect[2]!, 0.0001);
+      close(page.height - start.y, expected.rect[1]!, 0.0001);
+      close(start.y, end.y, 0.0001);
+      close(path.strokeWidth, expected.width, 0.0001);
+      assert.deepEqual(path.dashArray ?? [], expected.dashes.slice(1, expected.dashes.indexOf("]")).trim().split(" ").filter(Boolean).map(Number));
+      assert.equal(path.dashPhase ?? 0, 0);
+      assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+    }
+  }
 });

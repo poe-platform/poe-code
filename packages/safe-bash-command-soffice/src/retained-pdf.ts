@@ -2936,24 +2936,29 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             const underlineAdvance = advance + (run.breakSpace ?? 0)
               + ((run.underline === 2 || (run.underline === 1 || run.underline === true) && !run.outline) && !run.text.includes("\u00a0") ? Math.min(0, docxPortionTracking(run.text.at(-1) ?? "", "", docxCharacterSpacing(run.characterSpacing, size))) : 0);
+            // Paint decorations in the text device's local coordinates, preserving layout widths.
+            const localUnderline = !!run.underline && !!textOriginOffset;
+            const underlineX = localUnderline ? 0 : finalLayout.left + run.x;
+            const underlineBaseline = localUnderline ? 0 : baseline;
+            if (localUnderline) await pdf.append(`q\n1 0 0 1 ${paintX} ${baseline} cm\n`);
             if (run.shadow) {
-              await pdf.append(serializeContentAst(docxUnderlineShadow(run, finalLayout.left + run.x, finalLayout.left + run.x + underlineAdvance, baseline, size)));
+              await pdf.append(serializeContentAst(docxUnderlineShadow(run, underlineX, underlineX + underlineAdvance, underlineBaseline, size)));
               await pdf.append("\n");
             }
             if (typeof run.underline === "number" && run.underline >= 4 || (run.underline === true || run.underline === 1) && run.outline) {
               await pdf.append(`${rgb} RG\n`);
               for (const [left, right] of patternUnderlineRanges(run.text, value => docxRunWidth(value, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning, 0, !!stories?.bodyFontMetrics) * scale, docxCharacterSpacing(run.characterSpacing, size))) {
                 const end = right + (Math.abs(right - advance) < 0.001 ? run.breakSpace ?? 0 : 0);
-                await pdf.patternUnderline(run.underline === true ? 1 : run.underline!, finalLayout.left + run.x + left, finalLayout.left + run.x + end, baseline, size, !!run.bold, !!run.italic, run.fontFamily);
+                await pdf.patternUnderline(run.underline === true ? 1 : run.underline!, underlineX + left, underlineX + end, underlineBaseline, size, !!run.bold, !!run.italic, run.fontFamily);
               }
             } else if (run.underline) {
-              const size = run.size ?? 11, left = finalLayout.left + run.x;
+              const size = run.size ?? 11, left = underlineX;
               const underlinePaint = run.underlineColor ? [0, 2, 4].map(i => parseInt(run.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : rgb;
               const single = run.underline === 2 ? undefined : docxSingleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
               const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!run.bold, !!run.italic, run.fontFamily);
               const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, run.autoKerning, 0, !!stories?.bodyFontMetrics) * scale + value.length * docxCharacterSpacing(run.characterSpacing, size)) : [[0, underlineAdvance]];
               for (const [start, end] of ranges) for (const offset of metrics.offsets) {
-                const bottom = baseline + offset;
+                const bottom = underlineBaseline + offset;
                 if ((run.emboss || run.imprint) && (run.underline === 1 || run.underline === true)) {
                   await pdf.append(serializeContentAst([docxReliefUnderline(left + start!, left + end!, bottom, metrics.width, run.color, run.underlineColor, run.imprint ? -0.3 : 0.3)]));
                   await pdf.append("\n");
@@ -2961,6 +2966,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 else await pdf.append(`${underlinePaint} RG\n${metrics.width} w\n${left + start!} ${bottom} m ${left + end!} ${bottom} l S\n`);
               }
             }
+            if (localUnderline) await pdf.append("Q\n");
             if (run.strike) {
               const size = run.size ?? 11, left = finalLayout.left + run.x;
               const single = run.strike === "double" ? undefined : docxSingleStrike(size, !!run.bold, !!run.italic, run.fontFamily);

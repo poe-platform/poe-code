@@ -97,7 +97,9 @@
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.16",
     "miniflare": "4.20260708.1",
     "esbuild": "0.28.1",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.28"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.28",
+    "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.19",
+    "safe-bash-command-pdfseparate": "npm:@poe-platform/safe-bash-command-pdfseparate@0.0.20"
   },
   "sideEffects": false
 }

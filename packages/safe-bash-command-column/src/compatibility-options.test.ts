@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { toByteSource, type CommandContext } from "safe-bash-contracts";
+import { createColumnCommand, type ColumnCommandsOptions } from "./index.js";
+
+async function run(args: readonly string[], input = "", options: ColumnCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
+  let stdout = "", stderr = "";
+  const result = await createColumnCommand(options).execute({
+    command: "column", args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
+    signal: new AbortController().signal, stdin: toByteSource(input),
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    ...overrides,
+  });
+  return { ...result, stdout, stderr };
+}
+
+// Recorded util-linux 2.39.3 output; version text identifies our implementation.
+for (const args of [["--columns", "8"], ["--columns=8"], ["--output-width=8"], ["-c8"]]) {
+  test(`column output width: ${args.join(" ")}`, async () => {
+    assert.deepEqual(await run(args, "a\nb\nc\n"), { exitCode: 0, stdout: "a\nb\nc\n", stderr: "" });
+  });
+}
+
+for (const option of ["--table-empty-lines", "--keep-empty-lines", "-L"]) {
+  test(`column retains blank table rows: ${option}`, async () => {
+    assert.deepEqual(await run(["-t", option], "a 1\n\nb 22\n"), {
+      exitCode: 0, stdout: "a  1\n   \nb  22\n", stderr: "",
+    });
+  });
+}
+
+test("column still omits blank table rows by default", async () => {
+  assert.deepEqual(await run(["-t"], "a 1\n\nb 22\n"), {
+    exitCode: 0, stdout: "a  1\nb  22\n", stderr: "",
+  });
+});
+
+for (const args of [["--version"], ["-V"], ["--version", "--bad"], ["-Vh"], ["-J", "-V"]]) {
+  test(`column version exits without reading files or stdin: ${args.join(" ")}`, async () => {
+    let reads = 0;
+    const result = await run(["/missing", ...args], "", {}, {
+      stdin: { async *[Symbol.asyncIterator]() { reads++; yield new TextEncoder().encode("unused"); } },
+    });
+    assert.deepEqual(result, { exitCode: 0, stdout: "column (safe-bash virtual implementation)\n", stderr: "" });
+    assert.equal(reads, 0);
+  });
+}
+
+test("column honors the first information option", async () => {
+  const help = await run(["--help"]);
+  assert.equal(help.exitCode, 0);
+  assert.equal(help.stderr, "");
+  assert.ok(help.stdout.startsWith("Usage: column "));
+  for (const args of [["-hV"], ["--help", "--version"]]) assert.deepEqual(await run(args), help);
+});
+
+test("column version preserves earlier option errors and the end-of-options marker", async () => {
+  for (const args of [["--bad", "--version"], ["--version=value"], ["--", "--version"], ["-tx", "--version"]]) {
+    const result = await run(args);
+    assert.equal(result.exitCode, 1, args.join(" "));
+    assert.equal(result.stdout, "");
+    assert.notEqual(result.stderr, "");
+  }
+});
+
+test("column aliases and version preserve argument, width, row and output limits", async () => {
+  for (const [args, input, limits, diagnostic] of [
+    [["--columns"], "", {}, "requires an argument"],
+    [["--columns=0"], "", {}, "width limit"],
+    [["--columns=9"], "", { maxWidth: 8 }, "width limit"],
+    [["--table-empty-lines=value"], "", {}, "unsupported option"],
+    [["-t", "--table-empty-lines"], "a\n\nb\n", { maxRows: 2 }, "rows limit"],
+    [["--version"], "", { maxArgumentBytes: 8 }, "argument limit"],
+    [["-V"], "", { maxOutputBytes: 1 }, "output limit"],
+  ] as const) {
+    const result = await run(args, input, { limits });
+    assert.equal(result.exitCode, 1, args.join(" "));
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.includes(diagnostic), result.stderr);
+  }
+});

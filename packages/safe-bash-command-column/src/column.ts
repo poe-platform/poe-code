@@ -41,6 +41,7 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
         inputs = new ColumnInputs(context, limits);
         const budget = inputs.budget;
         if (parsed.help) await budget.text(helpText);
+        else if (parsed.version) await budget.text("column (safe-bash virtual implementation)\n");
         else {
           const hideTokens = parsed.selectors.hide ? parsed.selectors.hide.split(",") : [];
           const isColumnHidden = (index: number, count: number): boolean => {

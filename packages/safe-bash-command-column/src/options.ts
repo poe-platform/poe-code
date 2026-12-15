@@ -62,6 +62,7 @@ export interface ParsedOptions {
   readonly width: number;
   readonly files: readonly string[];
   readonly help: boolean;
+  readonly version: boolean;
   readonly noHeadings: boolean;
   readonly keepEmpty: boolean;
   readonly maxout: boolean;
@@ -90,7 +91,7 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
     argumentBytes += utf8ByteLength(token);
     if (argumentBytes > limits.maxArgumentBytes) usage("argument limit exceeded");
   }
-  let table = false, json = false, across = false, literal = false, help = false;
+  let table = false, json = false, across = false, literal = false, help = false, version = false;
   let names: string[] = [], tableName = "table";
   let noHeadings = false, keepEmpty = false, maxout = false, headerRepeat = false, columnLimit = 0, order = "";
   const selectors = { hide: "", right: "", truncate: "", wrap: "", noextreme: "" };
@@ -140,7 +141,7 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
       if (!Number.isSafeInteger(width) || width < 1 || width > limits.maxWidth) usage("output width exceeds configured width limit or is zero");
     }
   };
-  for (let index = 0; index < args.length; index++) {
+  options: for (let index = 0; index < args.length; index++) {
     const token = args[index]!;
     if (literal || token === "-" || !token.startsWith("-")) {
       if (files.length >= limits.maxFiles) usage("file limit exceeded");
@@ -153,14 +154,15 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
       if (token === "--table") { table = true; continue; }
       if (token === "--json") { json = true; table = true; continue; }
       if (token === "--fillrows") { across = true; continue; }
-      if (token === "--help") { help = true; continue; }
+      if (token === "--help") { help = true; break; }
+      if (token === "--version") { version = true; break; }
       if (token === "--table-noheadings") { noHeadings = true; continue; }
-      if (token === "--keep-empty-lines") { keepEmpty = true; continue; }
+      if (token === "--keep-empty-lines" || token === "--table-empty-lines") { keepEmpty = true; continue; }
       if (token === "--table-maxout") { maxout = true; continue; }
       if (token === "--table-header-repeat") { headerRepeat = true; continue; }
       const equals = token.indexOf("="), name = equals < 0 ? token : token.slice(0, equals);
       const option = name === "--separator" || name === "--input-separator" ? "s"
-        : name === "--output-separator" ? "o" : name === "--output-width" ? "c"
+        : name === "--output-separator" ? "o" : name === "--output-width" || name === "--columns" ? "c"
         : name === "--table-columns" ? "N" : name === "--table-name" ? "n"
         : name === "--table-order" ? "O" : name === "--table-hide" ? "H"
         : name === "--table-right" ? "R" : name === "--table-truncate" ? "T"
@@ -177,7 +179,8 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
       if (option === "t") table = true;
       else if (option === "J") { json = true; table = true; }
       else if (option === "x") across = true;
-      else if (option === "h") help = true;
+      else if (option === "h") { help = true; break options; }
+      else if (option === "V") { version = true; break options; }
       else if (option === "d") noHeadings = true;
       else if (option === "L") keepEmpty = true;
       else if (option === "m") maxout = true;
@@ -191,13 +194,13 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
     }
   }
   if (table && across) usage("-x/--fillrows cannot be combined with table mode");
-  if (definitions.length && names.length) usage("--table-columns and --table-column are mutually exclusive");
+  if (!version && definitions.length && names.length) usage("--table-columns and --table-column are mutually exclusive");
   if (definitions.length) names = definitions.map(definition => definition.name);
-  if (!table && (names.length || order || tableName !== "table" || Object.values(selectors).some(value => value))) usage("table options require -t/--table");
-  if (json && (!names.length || (definitions.length && !definitions.some(definition => definition.named && definition.name))) && !help) usage("JSON output requires --table-columns");
-  if (!table && (separator !== undefined || outputSet)) usage("input/output separators require -t/--table");
+  if (!version && !table && (names.length || order || tableName !== "table" || Object.values(selectors).some(value => value))) usage("table options require -t/--table");
+  if (json && (!names.length || (definitions.length && !definitions.some(definition => definition.named && definition.name))) && !help && !version) usage("JSON output requires --table-columns");
+  if (!version && !table && (separator !== undefined || outputSet)) usage("input/output separators require -t/--table");
   if (!table && width > limits.maxWidth) width = limits.maxWidth;
-  return { table, json, names, tableName, across, separator, outputSeparator, width, files: files.length ? files : ["-"], help,
+  return { table, json, names, tableName, across, separator, outputSeparator, width, files: files.length ? files : ["-"], help, version,
     noHeadings, keepEmpty, maxout, headerRepeat, columnLimit, order, selectors, definitions };
 }
 
@@ -218,12 +221,15 @@ export const helpText = `Usage: column [-t] [-s characters] [-o string] [-c widt
   -e, --table-header-repeat  repeat headings every 24 output lines
   -m, --table-maxout       expand table padding to the output width
   -L, --keep-empty-lines   retain empty input records
+      --table-empty-lines deprecated alias for --keep-empty-lines
   -s, --separator          table input delimiter characters; preserve empty fields
       --input-separator   alias for --separator
   -o, --output-separator   table output separator (default two spaces)
   -c, --output-width       positive layout width (default 80)
+      --columns           deprecated alias for --output-width
   -x, --fillrows           fill across rows instead of down columns
   -h, --help              show this supported profile
+  -V, --version           show implementation version information
   --                      end options; - reads shared stdin
 Invalid UTF-8 bytes are escaped; deterministic scalar widths; retained tabs expand at 8-column stops.
 No terminal/locale detection, ANSI controls, colors, or tree mode.

@@ -9979,7 +9979,8 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                             } else metadata = readImageMetadata(bytes!);
                         }
                         validateCoder(metadata);
-                        // Identify numbers only zero-scene frames; decoding keeps the original page.
+                        // WebP numbers the selected list; other formats renumber only zero-scene frames.
+                        // Decoding always keeps the original page.
                         let offset = 0, zeroScene = 0;
                         for (const page of selectedInputPages(parsed.pageSpec, metadata.pages ?? 1, index => {
                             errParts.push(`identify: invalid image index ${index} '${inPath}'\n`);
@@ -9987,7 +9988,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                             exitCode = 1;
                         }, metadata.format)) {
                             yield;
-                            targets.splice(targetIndex + ++offset, 0, { path: `${parsed.baseToken}[${page}]`, originalInput: target.originalInput, apngFrames: target.apngFrames, outputScene: page === 0 ? zeroScene++ : page, listIndex: offset - 1, ping: target.ping, readState, identifyDepths, customFormat, channelSelection, density });
+                            targets.splice(targetIndex + ++offset, 0, { path: `${parsed.baseToken}[${page}]`, originalInput: target.originalInput, apngFrames: target.apngFrames, outputScene: metadata.format === "webp" ? offset - 1 : page === 0 ? zeroScene++ : page, listIndex: offset - 1, ping: target.ping, readState, identifyDepths, customFormat, channelSelection, density });
                         }
                         for (let index = 1; index <= offset; index++) targets[targetIndex + index]!.sceneCount = offset;
                     }

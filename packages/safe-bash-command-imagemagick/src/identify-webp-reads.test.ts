@@ -108,7 +108,7 @@ it.each(["partial", "empty", "error"])("preserves %s input read behavior and rel
         return original(ino, fh, offset, fault === "partial" ? Math.min(size, 257) : size, options);
     });
     const result = await runIdentifyCli(["-ping", "-format", "%s;", "/in.webp[99,0,99]"], { filesystem: fs, cwd: "/" });
-    if (fault === "partial") expect(result).toEqual({ exitCode: 0, stderr: "", stdout: "99;0;99;" });
+    if (fault === "partial") expect(result).toEqual({ exitCode: 0, stderr: "", stdout: "0;1;2;" });
     else {
         expect(result).toMatchObject({ exitCode: 1, stdout: "" });
         expect(result.stderr).toContain(fault === "empty" ? "EIO: input/output error" : reason.message);

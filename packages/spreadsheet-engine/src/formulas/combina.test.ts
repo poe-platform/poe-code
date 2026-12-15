@@ -55,8 +55,8 @@ it("saves COMBINA zero selections as numeric XLSX caches while preserving formul
     expect(cell.value).toEqual({ kind: "blank" });
   }
   const calculated = recalculateWorkbook(imported, context, true);
-  const saved = read(await createXlsxWriter("2008")(calculated, [], context)).Sheets.Checks!;
-  const before = read(input).Sheets.Checks!;
+  const saved = read(await createXlsxWriter("2008")(calculated, [], context), { xlfn: true }).Sheets.Checks!;
+  const before = read(input, { xlfn: true }).Sheets.Checks!;
   for (const [address, cell] of Object.entries(before)) {
     if (address.startsWith("!")) continue;
     if (cell.f) expect(saved[address]!.f, address).toBe(cell.f);

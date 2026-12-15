@@ -32,6 +32,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "UNICODE": "_xlfn.UNICODE",
   "NUMBERVALUE": "_xlfn.NUMBERVALUE",
   "ARABIC": "_xlfn.ARABIC",
+  "COMBINA": "_xlfn.COMBINA",
   "EXCEL.LINEST": "LINEST",
   "EXCEL.TREND": "TREND",
   "TREND": "_xlfngnumeric.TREND",

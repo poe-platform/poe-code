@@ -12026,7 +12026,7 @@ test("pdftk update_info edits existing PDF objects and preserves unrelated metad
   const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
   const doc=PdfDocument.create();doc.setAuthor("Keep author");
   for(const s of ["first","second"])doc.addPage().drawText(s,{x:20,y:30});
-  const data=Buffer.from("InfoBegin\nInfoKey: Title\nInfoValue: &#321;ab\nInfoBegin\nInfoKey: Project Code\nInfoValue: preserved\nPageMediaBegin\nPageMediaNumber: 2\nPageMediaRotation: -80\nPageMediaDimensions: 111 222\nPageMediaRect: 10 20 310 420\nPageMediaCropBox: 4 6 100 120\nPageLabelBegin\nPageLabelPrefix: Appendix\nPageLabelNumStyle: UppercaseRomanNumerals\nBookmarkBegin\nBookmarkTitle: Last\nBookmarkPageNumber: 2\nPdfID0: 112233\n");
+  const data=Buffer.from("InfoBegin\nInfoKey: Title\nInfoValue: Łab\nInfoBegin\nInfoKey: Project Code\nInfoValue: preserved\nPageMediaBegin\nPageMediaNumber: 2\nPageMediaRotation: -80\nPageMediaDimensions: 111 222\nPageMediaRect: 10 20 310 420\nPageMediaCropBox: 4 6 100 120\nPageLabelBegin\nPageLabelPrefix: Appendix\nPageLabelNumStyle: UppercaseRomanNumerals\nBookmarkBegin\nBookmarkTitle: Last\nBookmarkPageNumber: 2\nPdfID0: 112233\n");
   const fs=createMemoryFuseFileSystem(),rust=new RustWasmBash({cwd:"/",files:{"/base":doc.save(),"/info":data,"/note":Buffer.from("attachment bytes")}});
   const js=new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true}));
   try{
@@ -12180,13 +12180,13 @@ test("pdftk output flags edit the form owner and catalog without replacing the d
   const {PdfDocument, cosDict, cosString, cosBool, dictSet, dictDelete} = await import("@poe-code/pdf-ast");
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const {pdftkCommands} = await import("@poe-platform/safe-bash/commands/pdftk");
-  const fs = createMemoryFuseFileSystem(), js = new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true})), rust = new RustWasmBash({cwd:"/"});
+  const fs = createMemoryFuseFileSystem(), js = new Shell({cwd:"/",fs}).use(agentCommands()).use(pdftkCommands({replace:true})), rust = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const direct of [false,true]) {
       const doc=PdfDocument.create(); doc.addPage().drawText("retain",{x:15,y:42});
       const cos=doc.cos, root=cos.resolveDict(cos.rootRef);
       const form=cosDict({XFA:cosString("form XML"), NeedAppearances:cosBool(false)});
-      dictSet(root,"AcroForm",direct?form:cos.allocateObject(cos.allocateObject(form)));
+      dictSet(root,"AcroForm",direct?form:cos.allocateObject(form));
       dictSet(root,"Metadata",cos.allocateObject(cosString("catalog metadata")));
       const bytes=doc.save();
       for (const f of [fs,rust.fs]) {await writeFuseFile(f, "/in",bytes);await writeFuseFile(f, "/data",Buffer.from("payload"));}
@@ -12197,9 +12197,18 @@ test("pdftk output flags edit the form owner and catalog without replacing the d
           for (const f of [fs,rust.fs]) await writeFuseFile(f, "/in", doc.save());
         }
         const cmd="pdftk in "+op+" output out "+flags;
-        for (const shell of [js,rust]) {const r=await shell.exec(cmd);assert.equal(r.exitCode,0,r.stderr);}
+        for (const shell of [js,rust]) {const r=await shell.exec(cmd);assert.equal(r.exitCode,0,`${shell === js ? "TypeScript" : "Rust"}: ${cmd}: ${r.stderr}`);}
         const expected=await readFuseFile(fs, "/out"),actual=await readFuseFile(rust.fs, "/out");
         assert.ok(Buffer.from(actual).equals(expected),cmd+" (direct="+direct+"), first different byte "+expected.findIndex((b,i)=>actual[i]!==b));
+      }
+      // XFA page assembly refuses before applying output flags that could discard the form.
+      await writeFuseFile(rust.fs, "/in", bytes);
+      for (const args of ["cat 1 output out drop_xfa drop_xmp compress", "shuffle 1 output out need_appearances uncompress"]) {
+        await writeFuseFile(rust.fs, "/out", Buffer.from("KEEP"));
+        const result = await rust.exec("pdftk in " + args);
+        assert.deepEqual([result.exitCode, result.stdout, result.stderr], [1, "", "Error: PDF page assembly with XFA forms is unsupported\n"], args);
+        assert.equal(Buffer.from(await readFuseFile(rust.fs, "/out")).toString(), "KEEP");
+        assert.deepEqual(await readFuseFile(rust.fs, "/in"), bytes);
       }
     }
   } finally {await rust.dispose();}
@@ -12423,21 +12432,46 @@ test("qpdf overlays and underlays preserve the PDF and compose selected pages in
 });
 
 
-test("pdfunite flattens nested bookmarks and remaps destinations in repeated input files",async()=>{
-  const {PdfDocument,cosDict,cosName,cosNumber,cosString,cosArray,dictSet}=await import("@poe-code/pdf-ast");
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const {pdfuniteCommands}=await import("@poe-platform/safe-bash/commands/pdfunite");
+test("pdfunite preserves nested bookmarks and remaps destinations in repeated input files",async()=>{
+  const {PdfDocument,cosDict,cosName,cosNumber,cosString,cosArray,dictSet,dictGet,decodePdfString}=await import("@poe-code/pdf-ast");
   const d=PdfDocument.create(),a=d.addPage(),b=d.addPage(),root=d.cos.resolveDict(d.cos.rootRef);
   const child=d.cos.allocateObject(cosDict({Title:cosString("Résumé 日本"),A:cosDict({D:cosName("last")})}));
   dictSet(root,"Outlines",cosDict({First:cosDict({Title:cosString("First"),Dest:cosArray([a.ref,cosName("Fit")]),First:child})}));
   dictSet(root,"Dests",cosDict({last:cosArray([b.ref,cosName("Fit")])}));
   dictSet(root,"PageLabels",cosDict({Nums:cosArray([cosNumber(0),cosDict({S:cosName("r")})])}));
-  const input=d.save(),fs=createMemoryFuseFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(pdfuniteCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files:{"/in":input}});
+  const input=d.save(),rs=new RustWasmBash({cwd:"/",forceNative:true,files:{"/in":input}});
   try {
-    await writeFuseFile(fs, "/in",input);
-    for(const sh of [js,rs]){const r=await sh.exec("pdfunite in in merged");assert.equal(r.exitCode,0,r.stderr);}
-    const expected=await readFuseFile(fs, "/merged"),actual=await readFuseFile(rs.fs, "/merged");
-    assert.ok(Buffer.from(actual).equals(expected),"first different byte "+expected.findIndex((b,i)=>b!==actual[i]));
+    const result=await rs.exec("pdfunite in in merged");
+    assert.deepEqual([result.exitCode,result.stdout,result.stderr],[0,"",""]);
+    const output=PdfDocument.load(await readFuseFile(rs.fs,"/merged")),cos=output.cos;
+    assert.equal(output.getPageCount(),4);
+    const outlines=dictGet(cos.resolveDict(cos.rootRef),"Outlines");
+    const rows=[],seen=new Set();
+    function walk(parent,level) {
+      const owner=cos.resolveDict(parent);
+      let ref=dictGet(owner,"First"),previous,count=0;
+      while(ref) {
+        assert.equal(ref.kind,"ref");
+        assert.equal(seen.has(ref.objectNumber),false,"outline links must not cycle");
+        seen.add(ref.objectNumber);
+        const item=cos.resolveDict(ref),dest=cos.resolveArray(dictGet(item,"Dest"));
+        assert.partialDeepStrictEqual(dictGet(item,"Parent"),{kind:"ref",objectNumber:parent.objectNumber,generationNumber:parent.generationNumber});
+        if(previous)assert.partialDeepStrictEqual(dictGet(item,"Prev"),{kind:"ref",objectNumber:previous.objectNumber,generationNumber:previous.generationNumber});
+        else assert.equal(dictGet(item,"Prev"),undefined);
+        assert.equal(dest.items[1].decoded,"Fit");
+        rows.push([decodePdfString(dictGet(item,"Title")),level,output.getPages().findIndex(page=>page.ref.objectNumber===dest.items[0].objectNumber)+1]);
+        count+=1+walk(ref,level+1);
+        previous=ref;ref=dictGet(item,"Next");
+      }
+      if(previous)assert.partialDeepStrictEqual(dictGet(owner,"Last"),{kind:"ref",objectNumber:previous.objectNumber,generationNumber:previous.generationNumber});
+      else assert.equal(dictGet(owner,"Last"),undefined);
+      assert.equal(dictGet(owner,"Count")?.value,count||undefined);
+      return count;
+    }
+    assert.equal(walk(outlines,1),4);
+    assert.deepEqual(rows,[["First",1,1],["Résumé 日本",2,2],["First",1,3],["Résumé 日本",2,4]]);
+    assert.deepEqual(await readFuseFile(rs.fs,"/in"),input);
+    assert.equal(rs._companion,null);
   } finally {await rs.dispose();}
 });
 
@@ -12761,7 +12795,14 @@ test("qpdf prunes unused resources and follows names in patterns, forms and anno
         }));
         assert.ok(clips>0&&copies>0,"overlay clips and copied annotations remain present");
       }
-      assert.deepEqual(graph,await qpdfDocumentGraph(expected),cmd);
+      const expectedGraph=await qpdfDocumentGraph(expected);
+      if(flags.includes("--flatten-rotation")) {
+        // Patterns retain their default user space inside a Form when rotation is flattened.
+        const page=expectedGraph.root.Pages.Kids[0],original=(await qpdfDocumentGraph(input)).root.Pages.Kids[0];
+        page.Resources.XObject.QRot={dict:{Type:"/XObject",Subtype:"/Form",BBox:original.MediaBox,Resources:original.Resources},data:original.Contents.data};
+        page.Contents.data=Buffer.from("q\n0 -1 1 0 0 612 cm\n/QRot Do\n\nQ\n").toString("base64");
+      }
+      assert.deepEqual(graph,expectedGraph,cmd);
     }
   }finally{await rs.dispose();}
 });

@@ -60,11 +60,23 @@ for (const runtime of ["TypeScript", "Rust"]) for (const mode of ["same-font", "
         assert.equal(out.extractText(), "Base");
       } else {
         assert.equal(annotations?.items.length ?? 0, 0);
-        assert.equal(resources.entries.length, mode === "font-collision" ? 2 : 1);
+        let appearanceFonts = resources;
+        if (runtime === "Rust" && appearance) {
+          // QPDF paints the retained Form with its own resources; page font
+          // names remain independent even when both scopes use F1.
+          assert.equal(resources?.entries.length ?? 0, mode === "new-font" ? 0 : 1);
+          const xobjects = out.cos.resolveDict(dictGet(out.getPage(0).getResourcesDict(), "XObject"));
+          assert.equal(xobjects.entries.length, 1);
+          const form = out.cos.resolve(xobjects.entries[0].value);
+          assert.equal(form.kind, "stream");
+          assert.equal(dictGet(form.dict, "Subtype").decoded, "Form");
+          appearanceFonts = out.cos.resolveDict(dictGet(out.cos.resolveDict(dictGet(form.dict, "Resources")), "Font"));
+          assert.equal(appearanceFonts.entries.length, 1);
+        } else assert.equal(resources.entries.length, mode === "font-collision" ? 2 : 1);
         const name = appearance
-          ? resources.entries.find(entry => dictGet(out.cos.resolveDict(entry.value), "BaseFont").decoded === "Helvetica").key.decoded
+          ? appearanceFonts.entries.find(entry => dictGet(out.cos.resolveDict(entry.value), "BaseFont").decoded === "Helvetica").key.decoded
           : mode === "font-collision" ? "F2" : "F1";
-        const font = out.cos.resolveDict(dictGet(resources, name));
+        const font = out.cos.resolveDict(dictGet(appearanceFonts, name));
         assert.equal(dictGet(font, "BaseFont").decoded, "Helvetica");
         assert.equal(dictGet(font, "FirstChar")?.value, 32);
         assert.equal(dictGet(font, "LastChar")?.value, 255);

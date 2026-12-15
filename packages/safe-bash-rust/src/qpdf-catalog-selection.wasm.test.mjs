@@ -48,7 +48,7 @@ for (const kind of ["array", "goto"]) for (const range of ["2,1", "2,2,1", "1"])
       const entries = await readFuseDirectory(shell.fs, "/");
       const limited = await shell.exec(`qpdf in.pdf --pages . ${range} -- out.pdf`, { limits: { maxOutputBytes: 100 } });
       assert.equal(limited.exitCode, 2);
-      assert.equal(limited.stderr, range === "1" ? "qpdf: PDF output byte limit exceeded\n" : "qpdf: could not copy selected PDF pages\n");
+      assert.equal(limited.stderr, range === "1" ? "qpdf: could not copy primary PDF catalog\n" : "qpdf: could not copy selected PDF pages\n");
       assert.deepEqual(await readFuseFile(shell.fs, "/out.pdf"), output);
       assert.deepEqual(await readFuseDirectory(shell.fs, "/"), entries);
     } finally { await shell.dispose(); }

@@ -60,10 +60,27 @@ function createNamedBzip2Command(
         const defaults = [context.env.BZIP2 ?? "", context.env.BZIP ?? ""]
           .flatMap(value => value.split(/[ \t\n\r\v\f]+/).filter(Boolean));
         const parsed = parseOptions(name, [...defaults, ...context.args]);
+        for (const warning of parsed.bzip2Warnings ?? []) {
+          await writeDiagnostic(context.stderr, `${name}: ${warning}\n`, context.signal);
+        }
+        if (parsed.bzip2License) {
+          await writeDiagnostic(context.stderr,
+            `${name}, a block-sorting file compressor.  Version 1.1.0-libbz2-rs-sys-0.2.7.\n\n` +
+            "   Copyright (C) 1996-2019 by Julian Seward.\n" +
+            "   Rust implementation: libbz2-rs-sys, distributed under the bzip2 license.\n\n" +
+            "   This program is free software; you can redistribute it and/or modify\n" +
+            "   it under the terms set out in the LICENSE file, which is included\n" +
+            "   in the bzip2 source distribution.\n\n" +
+            "   This program is distributed in the hope that it will be useful,\n" +
+            "   but WITHOUT ANY WARRANTY; without even the implied warranty of\n" +
+            "   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.\n",
+            context.signal);
+          return { exitCode: 0 };
+        }
         if (parsed.help) {
           await output(
             context,
-            `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-z, --compress\n-k, --keep\n-f, --force\n-t, --test\n-1..-9, --fast, --best\nDefault compression level: ${parsed.level}.\n-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`
+            `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-z, --compress\n-k, --keep\n-f, --force\n-t, --test\n-1..-9, --fast, --best\nDefault compression level: ${parsed.level}.\n-v, --verbose (repeat up to four times)\n-V, --version, -L, --license\n--repetitive-fast, --repetitive-best (obsolete; warn and continue)\n-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`
           );
           return { exitCode: 0 };
         }
@@ -79,13 +96,18 @@ function createNamedBzip2Command(
             try {
             for (const plan of plans) {
               const statistics = { inputBytes: 0, outputBytes: 0 };
+              const detailed = (parsed.bzip2Verbose ?? 0) >= 2;
+              if (detailed) {
+                await writeDiagnostic(context.stderr, `  ${label}: ${parsed.decompress ? "" : "\n"}`, context.signal);
+                parsed.onBzip2Diagnostic = text => writeDiagnostic(context.stderr, text, context.signal);
+              }
               const warned = await runOperand(context, plan, parsed.bzip2Verbose ? { ...parsed, statistics } : parsed, decodedBudget);
               if (parsed.bzip2Verbose) {
                 const { inputBytes, outputBytes } = statistics;
                 const result = parsed.test ? "ok" : parsed.decompress ? "done"
                   : inputBytes === 0 ? " no data compressed."
                   : ` ${(inputBytes / outputBytes).toFixed(3)}:1, ${(8 * outputBytes / inputBytes).toFixed(3).padStart(6)} bits/byte, ${(100 * (1 - outputBytes / inputBytes)).toFixed(2)}% saved, ${inputBytes} in, ${outputBytes} out.`;
-                await writeDiagnostic(context.stderr, `  ${label}: ${result}\n`, context.signal);
+                await writeDiagnostic(context.stderr, `${detailed ? parsed.decompress ? "\n    " : "" : `  ${label}: `}${result}\n`, context.signal);
               }
               if (warned) {
                 if (!parsed.quiet) {

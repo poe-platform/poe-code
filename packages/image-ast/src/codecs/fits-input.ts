@@ -70,11 +70,12 @@ export async function decodeFitsToStorage(source: ImageByteSource, storage: Imag
   const { metadata, offset } = await readFitsFromSource(source, signal), { width, height } = metadata;
   checkLimitInputPixels(width, height, options);
   const position = storage.allocate(width * height * 4);
+  // Bottom-up rows share aligned pages instead of reopening overlapping forward windows.
+  const reader = new SourceBytes(source, signal, "FITS");
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x += 1024) {
     await defaultRuntime.yieldTurn(signal);
     signal.throwIfAborted();
-    const count = Math.min(1024, width - x), bytes = await source.read(offset + (height - 1 - y) * width + x, count, { signal });
-    if (bytes.length !== count) throw new Error("Truncated FITS raster");
+    const count = Math.min(1024, width - x), bytes = await reader.read(offset + (height - 1 - y) * width + x, count);
     await storage.write(position + (y * width + x) * 4, fitsPixels(bytes), { signal });
   }
   return { ...metadata, position };

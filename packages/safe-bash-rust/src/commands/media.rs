@@ -10835,20 +10835,18 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 i += 2;
             }
             "-x" | "-y" | "-W" | "-H" => {
-                if i + 1 >= args.len()
-                    || args[i + 1].parse::<f64>().map_or(true, |v| !v.is_finite())
-                {
+                let Some(value) = args.get(i + 1).and_then(|value| value.parse::<i64>().ok()) else {
                     return err_out(
                         &format!("Command Line Error: Invalid numeric argument for {a}\n"),
                         99,
                     );
-                }
+                };
                 crop[match a {
                     "-x" => 0,
                     "-y" => 1,
                     "-W" => 2,
                     _ => 3,
-                }] = args[i + 1].parse().ok();
+                }] = Some(value as f64);
                 i += 2;
             }
             "-upw" | "-opw" if i + 1 < args.len() => {

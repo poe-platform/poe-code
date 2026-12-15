@@ -187,8 +187,8 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
       }
       res.resolution = val;
     } else if (arg === "-x" || arg === "-y" || arg === "-W" || arg === "-H") {
-      const val = Number.parseFloat(argv[++i] ?? "");
-      if (!Number.isFinite(val)) {
+      const val = parseStrictIntArg(argv[++i]);
+      if (val === undefined) {
         res.error = `Command Line Error: Invalid numeric argument for ${arg}\n`;
         res.errorExitCode = 99;
         return res;

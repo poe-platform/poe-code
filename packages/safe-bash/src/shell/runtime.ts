@@ -2448,6 +2448,12 @@ export function getOrParseSingleEvalUnit(source: string, unitLocale: boolean, pa
   evalSingleUnitCache.set(key, entry);
   return entry;
 }
+interface GlobDirectoryCache {
+  entries: Map<string, Awaited<ReturnType<typeof readDirectory>>>;
+  remainingBytes: number;
+  scope: ValueScope;
+}
+
 export class Runtime {
   [key: string]: any;
   persistentIO(state: State, io: IO): IO {
@@ -10900,7 +10906,7 @@ export class Runtime {
   }
   fastValueWord(_word: Word, _state: State, _io: IO, _split: boolean, _pattern: boolean, _hereDocument: boolean, _braces: boolean, _assignmentStart?: number, _overrideDiagnosticLine?: number): ShellValue | undefined { return undefined; }
   isPureArgWord(_word: Word, _rawState: State): boolean { return false; }
-  private async valueWord(word: Word, state: State, io: IO, split = true, pattern = false, hereString = false, conditionalPattern = false, regexAppend?: (text: string, literal: boolean, value: ShellValue) => void, hereDocument = false, braces = split && !pattern && !hereString && !hereDocument, assignmentStart?: number, skipFast = false): Promise<ShellValue[]> {
+  private async valueWord(word: Word, state: State, io: IO, split = true, pattern = false, hereString = false, conditionalPattern = false, regexAppend?: (text: string, literal: boolean, value: ShellValue) => void, hereDocument = false, braces = split && !pattern && !hereString && !hereDocument, assignmentStart?: number, skipFast = false, directories?: GlobDirectoryCache): Promise<ShellValue[]> {
     if (!conditionalPattern && !regexAppend && !skipFast && io.nameExpansionContext !== "case") {
       const fast = this.fastValueWord(word, state, io, split, pattern, hereDocument, braces, assignmentStart);
       if (fast !== undefined) return [fast];
@@ -10919,8 +10925,12 @@ export class Runtime {
     if (braces && state.braceexpand !== false && word.parts.some(part => part.kind === "text" && !part.quoted && part.value.includes("{"))) {
       const fields: ShellValue[] = [];
       let bytes = 0;
+      // Only literal alternatives can share listings: substitutions may mutate the filesystem.
+      const directories: GlobDirectoryCache | undefined = split && word.parts.every(part => part.kind === "text")
+        ? { entries: new Map(), remainingBytes: Math.min(64 * 1024, this.budget.limits.maxExpansionBytes), scope: this.budget.values.scope() } : undefined;
+      try {
       for await (const expanded of expandBraces(word, this.budget, this.signal)) {
-        const values = await this.valueWord(expanded, state, io, split, pattern, hereString, conditionalPattern, regexAppend, hereDocument, false, assignmentStart);
+        const values = await this.valueWord(expanded, state, io, split, pattern, hereString, conditionalPattern, regexAppend, hereDocument, false, assignmentStart, false, directories);
         if (values.length > this.budget.limits.maxExpansionFields - fields.length) this.budget.fail("maxExpansionFields");
         for (const value of values) {
           const size = shellValueByteLength(value);
@@ -10931,6 +10941,7 @@ export class Runtime {
         }
       }
       return fields;
+      } finally { directories?.scope.close(); }
     }
     const arrayOwned = word.parts.some(part => part.kind === "variable" && !part.prefixNames && (getArraySelector(part) !== undefined || arrayStore(state)?.get(part.name) !== undefined || (part.indirect || state.variableAttributes?.get(part.name)?.includes("n")) && state.variables[part.name]?.includes("[") === true));
     const prefixOwned = word.parts.some(part => part.kind === "variable" && (part.prefixNames === "@" || (part.transform || memberPatternOperators.includes(part.operator ?? "")) && part.name === "@"));
@@ -11214,7 +11225,7 @@ export class Runtime {
       }
       if (scratch && field.patterns && field.patterns.length > 1) scratch.reserve(field.patterns.reduce((bytes, text) => bytes + text.length * 2, 0), 0);
       const fieldPattern = field.patterns ? field.patterns.join("") : projection;
-      const expanded = split ? await this.glob(projection, fieldPattern, state) : [pattern ? fieldPattern : projection];
+      const expanded = split ? await this.glob(projection, fieldPattern, state, directories) : [pattern ? fieldPattern : projection];
       for (const text of expanded) {
         if (result.length >= this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
         const value = !pattern && expanded.length === 1 && text === projection ? assembled : text;
@@ -11645,7 +11656,7 @@ export class Runtime {
       return found.length ? found : state.nullglob ? [] : [value];
     } finally { scratch.close(); }
   }
-  async glob(value: string, pattern: string, state: State): Promise<string[]> {
+  async glob(value: string, pattern: string, state: State, directories?: GlobDirectoryCache): Promise<string[]> {
     if (state.noglob) return [value];
     if (!(state.extglob ? /(?:^|[^\\])(?:\\\\)*(?:[*?[]|[?*+@!]\()/u.test(pattern) : /(?:^|[^\\])(?:\\\\)*[*?[]/u.test(pattern))) return [value];
     if (state.globstar) {
@@ -11692,8 +11703,26 @@ export class Runtime {
           for (const candidate of candidates) {
             let entries;
             try {
-              const pending = readDirectory(this.fs, pathOf(state, candidate || (separator ? "/" : ".")), { signal: this.signal });
-              entries = stateMonitor(state)?.store ? await interruptible(pending, this.signal) : await pending;
+              this.signal.throwIfAborted();
+              const path = pathOf(state, candidate || (separator ? "/" : "."));
+              entries = directories?.entries.get(path);
+              if (!entries) {
+                const pending = readDirectory(this.fs, path, { signal: this.signal });
+                entries = stateMonitor(state)?.store ? await interruptible(pending, this.signal) : await pending;
+                if (directories) {
+                  let bytes = 64 + path.length * 2;
+                  for (const entry of entries) {
+                    bytes += 64 + entry.name.length * 2;
+                    if (bytes > directories.remainingBytes) break;
+                  }
+                  const usage = this.budget.values.usage;
+                  if (bytes <= directories.remainingBytes && bytes + 64 <= this.budget.values.maximumBytes - usage.bytes && usage.slots < this.budget.values.maximumSlots) {
+                    directories.scope.reserveBytes(bytes);
+                    directories.remainingBytes -= bytes;
+                    directories.entries.set(path, entries);
+                  }
+                }
+              }
             }
             catch (error) {
               this.signal.throwIfAborted();

@@ -232,3 +232,75 @@ fn pdftohtml_stdout_preserves_image_destinations_when_conversion_fails() {
         }
     }
 }
+
+#[test]
+fn pdftohtml_stdout_omits_only_unpublished_images() {
+    let input = document(&format!(
+        "q 10 0 0 10 0 0 cm /Im Do Q q 20 0 0 20 30 0 cm /Im Do Q {HEALTHY}"
+    ));
+    for (flags, missing_image, retained_image) in [
+        ("-xml", "out-1_1.png", Some("out-1_2.png")),
+        ("-s", "out001.png", None),
+    ] {
+        for missing_directory in [true, false] {
+            let (mut shell, fs) = safe_bash_rust::Shell::with_memory_fs();
+            let fuse = fs.fuse();
+            run_fuse_future(write_fuse_file(
+                &fuse,
+                b"/in.pdf",
+                &input,
+                &Default::default(),
+            ))
+            .unwrap();
+            let directory = if missing_directory { "missing/" } else { "" };
+            if !missing_directory {
+                assert_eq!(
+                    shell
+                        .exec(&format!("mkdir /{missing_image}"))
+                        .unwrap()
+                        .exit_code,
+                    0
+                );
+            }
+            let result = shell
+                .exec(&format!(
+                    "pdftohtml {flags} -stdout /in.pdf /{directory}out"
+                ))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{result:?}");
+            assert!(result.stderr.contains(missing_image), "{result:?}");
+            assert!(result.stdout.contains("ALPHA BETA"), "{result:?}");
+            assert!(
+                result.stdout.contains(if flags == "-xml" {
+                    "<page number=\"1\""
+                } else {
+                    "id=\"page1-div\""
+                }),
+                "{result:?}"
+            );
+            assert!(!result.stdout.contains(missing_image), "{result:?}");
+            if let Some(image) = retained_image {
+                assert_eq!(
+                    result.stdout.contains(image),
+                    !missing_directory,
+                    "{result:?}"
+                );
+                if !missing_directory {
+                    let bytes = run_fuse_future(read_fuse_file(
+                        &fuse,
+                        format!("/{image}").as_bytes(),
+                        &Default::default(),
+                    ))
+                    .unwrap();
+                    assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+                }
+            }
+            assert!(!result.used_typescript_bridge);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fuse, b"/in.pdf", &Default::default())).unwrap(),
+                input
+            );
+            assert!(shell.exec("test -d /missing").unwrap().exit_code != 0);
+        }
+    }
+}

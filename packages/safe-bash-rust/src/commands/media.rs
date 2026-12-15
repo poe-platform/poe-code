@@ -11865,6 +11865,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 }
             }
         }
+        let image_count = if data_urls { 0 } else { markup.len() };
         if let Some(source) = source.as_mut() {
             let layout = source.text_lines(pno, Some(0.7), false, include_hidden)
                 .ok_or("PDF Error: Invalid, unsupported or oversized PDF text\n")?;
@@ -11939,10 +11940,11 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 });
             }
         }
-        Ok((page_width, page_height, fonts, markup))
+        Ok((page_width, page_height, fonts, markup, image_count))
     };
     let title = html_escape_str(&encode_text(if doc.title.is_empty() { input_path } else { &doc.title }));
     let mut page_files = Vec::new();
+    let mut image_lines = Vec::new();
     let mut lines = if xml_mode {
         let mut lines = vec![
             format!("<?xml version=\"1.0\" encoding=\"{charset}\"?>"),
@@ -11950,7 +11952,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             "<pdf2xml producer=\"@poe-code/pdf-ast\" version=\"24.08.0\">".to_string(),
         ];
         for pno in first_p..=end_p {
-            let (pw, ph, fonts, markup) = match page_content(pno) {
+            let (pw, ph, fonts, markup, image_count) = match page_content(pno) {
                 Ok(page) => page,
                 Err(e) => return failure(e),
             };
@@ -11980,6 +11982,9 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                     html_escape_str(&encode_text(family))
                 ));
             }
+            if stdout_output {
+                image_lines.extend(lines.len()..lines.len() + image_count);
+            }
             lines.extend(markup);
             lines.push("  </page>".to_string());
         }
@@ -11996,7 +12001,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         ];
         let header_len = lines.len();
         for pno in first_p..=end_p {
-            let (pw, ph, fonts, markup) = match page_content(pno) {
+            let (pw, ph, fonts, markup, image_count) = match page_content(pno) {
                 Ok(page) => page,
                 Err(e) => return failure(e),
             };
@@ -12014,6 +12019,9 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                     lines.push(format!(".ft{}{id}{{font-size:{size}px;font-family:\"{family}\";color:#{red:02x}{green:02x}{blue:02x};}}", pno-1));
                 }
                 lines.push("</style>".into());
+            }
+            if stdout_output {
+                image_lines.extend(lines.len()..lines.len() + image_count);
             }
             lines.extend(markup);
             lines.push(if positioned { "</div>" } else { "<hr/>" }.to_string());
@@ -12100,14 +12108,19 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         }
         .into(),
     );
-    let rendered = format!("{}\n", lines.join("\n"));
     if stdout_output {
-        for (path, bytes) in image_files {
+        // Finish conversion before writing any sidecars, then omit only the
+        // references whose writes failed. Image lines precede each page's text.
+        for ((path, bytes), line) in image_files.drain(..).zip(image_lines) {
             let absolute = crate::vfs::path::absolute_operand(cwd, &path);
             if publish_media_output(fs, budget, &absolute, &bytes, false).is_err() {
                 diagnostics.push_str(&format!("I/O Error: Couldn't open html file '{path}'\n"));
+                lines[line].clear();
             }
         }
+    }
+    let rendered = format!("{}\n", lines.join("\n"));
+    if stdout_output {
         BuiltinOutcome { stdout: crate::vfs::bytes_to_stream_string(&encode_output(rendered)), stderr: diagnostics, exit_code: 0 }
     } else {
         image_files.extend(page_files);

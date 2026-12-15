@@ -1,0 +1,51 @@
+[
+  {
+    "name": "padded",
+    "suffix": "   X  ",
+    "expected": "  X  ",
+    "ending": "\n"
+  },
+  {
+    "name": "whitespace only",
+    "suffix": "   \t  ",
+    "expected": "  \t  ",
+    "ending": "\r\n"
+  },
+  {
+    "name": "empty without separator",
+    "suffix": "",
+    "expected": "",
+    "ending": "\n"
+  },
+  {
+    "name": "empty with separator",
+    "suffix": " ",
+    "expected": "",
+    "ending": "\r\n"
+  },
+  {
+    "name": "ordinary",
+    "suffix": " NEW",
+    "expected": "NEW",
+    "ending": "\n"
+  },
+  {
+    "name": "without separator",
+    "suffix": "X  ",
+    "expected": "X  ",
+    "ending": "\n"
+  },
+  {
+    "name": "initial tab",
+    "suffix": "\tX\t",
+    "expected": "\tX\t",
+    "ending": "\n"
+  },
+  {
+    "name": "entities at EOF",
+    "suffix": "  &#32;X&#32;  ",
+    "expected": " &#32;X&#32;  ",
+    "ascii": "  X   ",
+    "ending": ""
+  }
+]

@@ -30,10 +30,10 @@ async function* lines(chunks: AsyncIterable<Uint8Array>, texts: PdfTextStore, si
   }
   try {
     while (!ended || offset < buffer.length) {
-      const id = await texts.append(line()); let start = -1, end = 0, position = 0, head = "";
+      const id = await texts.append(line()); let start = -1, end = 0, position = 0, head = "", last = "";
       for await (const part of texts.text(id)) {
         for (let at = 0; at < part.length; at++) {
-          const character = part[at]!;
+          const character = part[at]!; last = character;
           if (character.trim()) { if (start < 0) start = position; end = position + 1; }
           if (start >= 0 && head.length < 64) head += character;
           position++;
@@ -56,7 +56,14 @@ async function* lines(chunks: AsyncIterable<Uint8Array>, texts: PdfTextStore, si
       const streamed = head.startsWith("BookmarkTitle:") ? "BookmarkTitle:" : head.startsWith("PageLabelPrefix:") ? "PageLabelPrefix:" : head.startsWith("InfoValue:") ? "InfoValue:" : head.startsWith("InfoKey:") ? "InfoKey:" : undefined;
       if (streamed) {
         let body = start + streamed.length;
-        for await (const part of texts.text(id, body)) {
+        if (streamed === "InfoValue:") {
+          // Only the conventional separator and CRLF terminator are syntax.
+          end = position - (last === "\r" ? 1 : 0);
+          for await (const part of texts.text(id, body)) {
+            if (part.startsWith(" ")) body++;
+            break;
+          }
+        } else for await (const part of texts.text(id, body)) {
           const value = part.trimStart(); body += part.length - value.length; if (value) break;
         }
         async function* readText(offset: number) {

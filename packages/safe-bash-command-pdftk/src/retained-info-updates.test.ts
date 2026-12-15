@@ -6,7 +6,7 @@ import { retainedInfoUpdates } from "./retained-info-updates.js";
 
 it("preserves UTF-8 literals across input and scratch chunk boundaries", async () => {
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
-  const value = "Łódź 中文 😀 &#65; &amp; &#x1F600; &#1114112; ".repeat(200).trim();
+  const value = "  " + "Łódź 中文 😀 &#65; &amp; &#x1F600; &#1114112; ".repeat(200) + " \t  ";
   const bytes = new TextEncoder().encode(`InfoBegin\nInfoKey: Title\nInfoValue: ${value}\n`);
   async function* chunks() { for (let at = 0; at < bytes.length; at += 7) yield bytes.subarray(at, at + 7); }
   let found = 0;

@@ -780,7 +780,8 @@ function applyUpdateInfoText(doc: PdfDocument, text: string, utf8: boolean): voi
       curKey = line.slice("InfoKey:".length).trim();
       if (!utf8) curKey = decodePdftkEntities(curKey);
     } else if (mode === "info" && line.startsWith("InfoValue:") && curKey) {
-      const value = line.slice("InfoValue:".length).trim();
+      const payload = raw.trimStart().slice("InfoValue:".length);
+      const value = payload.startsWith(" ") ? payload.slice(1) : payload;
       const val = utf8 ? value : decodePdftkEntities(value);
       if (curKey === "Title") doc.setTitle(val);
       else if (curKey === "Author") doc.setAuthor(val);

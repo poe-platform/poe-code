@@ -123,15 +123,20 @@ impl Updates {
             }
             f.clear();
         };
-        for line in input.lines().map(str::trim) {
+        for raw in input.lines() {
+            let line = raw.trim();
             if matches!(
                 line,
                 "InfoBegin" | "BookmarkBegin" | "PageLabelBegin" | "PageMediaBegin"
             ) {
                 flush(stanza, &mut fields);
                 stanza = line;
-            } else if let Some((key, value)) = line.split_once(':') {
-                let value = value.trim();
+            } else if let Some((key, value)) = raw.trim_start().split_once(':') {
+                let value = if key == "InfoValue" {
+                    value.strip_prefix(' ').unwrap_or(value)
+                } else {
+                    value.trim()
+                };
                 match key {
                     "PdfID0" | "PdfID1" => {
                         let units: Vec<_> = value.encode_utf16().collect();

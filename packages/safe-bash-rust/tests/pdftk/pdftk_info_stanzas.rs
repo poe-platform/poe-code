@@ -274,3 +274,111 @@ fn pdftk_incomplete_bookmarks_skip_records_without_losing_other_updates() {
         }
     }
 }
+
+#[test]
+fn pdftk_info_values_preserve_whitespace_and_empty_strings() {
+    use mcp_protocol_rust::json::{self, Value};
+    let Value::Array(cases) = json::parse(
+        include_bytes!("../../../safe-bash-command-pdftk/src/fixtures/info-value-whitespace.json"),
+        Default::default(),
+    )
+    .unwrap() else {
+        panic!("expected cases");
+    };
+    let (mut shell, fs) = Shell::with_memory_fs();
+    let source = document();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in",
+        &source,
+        &Default::default(),
+    ))
+    .unwrap();
+    for operation in ["update_info", "update_info_utf8"] {
+        for case in &cases {
+            let text = |key| {
+                let Value::String(value) = case.get(key).unwrap() else {
+                    panic!("expected string");
+                };
+                String::from_utf16(value).unwrap()
+            };
+            let expected = text(
+                if operation == "update_info" && case.get("ascii").is_some() {
+                    "ascii"
+                } else {
+                    "expected"
+                },
+            );
+            let data = ["Title", "Author", "NotPreviouslySet"]
+                .map(|key| {
+                    format!(
+                        "InfoBegin\nInfoKey: {key}\nInfoValue:{}{}",
+                        text("suffix"),
+                        text("ending")
+                    )
+                })
+                .join("\n");
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/info",
+                data.as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
+            let result = shell
+                .exec(&format!("pdftk /in {operation} /info output /out"))
+                .unwrap();
+            assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+            let report = shell
+                .exec("qpdf /out --json --json-key=qpdf --json-object=8")
+                .unwrap();
+            assert_eq!(report.exit_code, 0, "{}", report.stderr);
+            let report = json::parse(report.stdout.as_bytes(), Default::default()).unwrap();
+            let Value::Array(sections) = report.get("qpdf").unwrap() else {
+                panic!("expected objects");
+            };
+            let info = sections[1].get("obj:8 0 R").unwrap().get("value").unwrap();
+            for key in ["Title", "Author", "NotPreviouslySet"] {
+                assert_eq!(
+                    info.get(&format!("/{key}")),
+                    Some(&Value::String(
+                        format!("u:{expected}").encode_utf16().collect()
+                    )),
+                    "{operation}: {}: {key}",
+                    text("name")
+                );
+            }
+            assert_eq!(info.get("/Count"), Some(&Value::Number(42.)));
+            assert_eq!(info.get("/Flag"), Some(&Value::Bool(true)));
+            assert_eq!(
+                info.get("/Kind"),
+                Some(&Value::String("/Custom".encode_utf16().collect()))
+            );
+            assert_eq!(
+                info.get("/Values"),
+                Some(&Value::Array(vec![
+                    Value::Number(1.),
+                    Value::String("u:two".encode_utf16().collect())
+                ]))
+            );
+            for object in ["1", "2", "3", "4 --filtered-stream-data", "5", "6", "7"] {
+                let before = shell
+                    .exec(&format!("qpdf /in --show-object={object}"))
+                    .unwrap();
+                let after = shell
+                    .exec(&format!("qpdf /out --show-object={object}"))
+                    .unwrap();
+                assert_eq!((before.exit_code, after.exit_code), (0, 0));
+                assert_eq!(before.stdout, after.stdout, "object {object}");
+            }
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/in", &Default::default())).unwrap(),
+                source
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/info", &Default::default())).unwrap(),
+                data.as_bytes()
+            );
+        }
+    }
+}

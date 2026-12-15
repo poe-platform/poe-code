@@ -12,10 +12,10 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { evalSyncChmod } from "./command.js";
 
-async function run(args: string[], fs = createMemoryFuseFileSystem()) {
+async function run(args: string[], fs = createMemoryFuseFileSystem(), umask = 0) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
-  const result = await createChmodCommand({ umask: 0 }).execute({
+  const result = await createChmodCommand({ umask }).execute({
     command: "chmod", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
@@ -82,4 +82,65 @@ for (const files of [12, 180]) test(`chmod releases recursive lookup references 
   assert.equal(outstanding, 0);
   assert.ok(highWater < 8, `retained ${highWater} lookup references for a shallow tree`);
   assert.equal((await statFusePath(owner, `/tree/file-${files - 1}`)).mode! & 0o777, 0o755);
+});
+
+// Recorded GNU coreutils 9.5 behavior: only extra permissions trigger the
+// leading-minus warning; -- disables it and -f does not suppress it.
+for (const [args, initial, umask, expected, warning] of [
+  [["-w"], 0o666, 0o022, 0o466, true],
+  [["-f", "-w"], 0o666, 0o022, 0o466, true],
+  [["-v", "-w"], 0o666, 0o022, 0o466, true],
+  [["--", "-w"], 0o666, 0o022, 0o466, false],
+  [["a-w"], 0o666, 0o022, 0o444, false],
+  [["-w"], 0o666, 0, 0o444, false],
+  [["-w"], 0o444, 0o022, 0o444, false],
+  [["-022"], 0o666, 0o022, 0o644, false],
+  [["-w,+x"], 0o666, 0o111, 0o444, false],
+] as const) test(`chmod ${args.join(" ")} with mode ${initial.toString(8)} and umask ${umask.toString(8)}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Uint8Array.of(7), { mode: initial });
+  assert.deepEqual(await run([...args, "/file"], fs, umask), {
+    exitCode: warning ? 1 : 0,
+    stdout: args.some(arg => arg === "-v") ? "mode of '/file' changed from 0666 (rw-rw-rw-) to 0466 (r--rw-rw-)\n" : "",
+    stderr: warning ? "chmod: '/file': new permissions are r--rw-rw-, not r--r--r--\n" : "",
+  });
+  assert.equal((await statFusePath(fs, "/file")).mode! & 0o7777, expected);
+  assert.deepEqual(await readFuseFile(fs, "/file"), Uint8Array.of(7));
+});
+
+test("chmod reports each recursive umask surprise after applying permissions", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/tree", { mode: 0o777 });
+  await writeFuseFile(fs, "/tree/file", new Uint8Array(), { mode: 0o666 });
+  assert.deepEqual(await run(["-R", "-w", "/tree"], fs, 0o022), {
+    exitCode: 1, stdout: "",
+    stderr: "chmod: '/tree/file': new permissions are r--rw-rw-, not r--r--r--\n"
+      + "chmod: '/tree': new permissions are r-xrwxrwx, not r-xr-xr-x\n",
+  });
+  assert.equal((await statFusePath(fs, "/tree")).mode! & 0o7777, 0o577);
+  assert.equal((await statFusePath(fs, "/tree/file")).mode! & 0o7777, 0o466);
+});
+
+test("sync chmod falls back before changing any operand when a warning is needed", () => {
+  const modes = new Map([["/first", 0o600], ["/second", 0o666]]);
+  assert.equal(evalSyncChmod(["-w", ...modes.keys()], 0o022, (path, change) => {
+    modes.set(path, change({ type: "file", mode: modes.get(path)! }));
+    return true;
+  }), undefined);
+  assert.deepEqual([...modes.values()], [0o600, 0o666]);
+});
+
+test("sync chmod keeps leading-minus modes that need no diagnostic", () => {
+  for (const [args, umask, expected] of [
+    [["--", "-w"], 0o022, 0o466],
+    [["-w"], 0, 0o444],
+    [["-w,+x"], 0o111, 0o444],
+  ] as const) {
+    let mode = 0o666;
+    assert.equal(evalSyncChmod([...args, "/file"], umask, (_path, change) => {
+      mode = change({ type: "file", mode });
+      return true;
+    }), "");
+    assert.equal(mode, expected);
+  }
 });

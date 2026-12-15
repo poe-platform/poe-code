@@ -42,6 +42,7 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
     const mask: unknown = configuredUmask ?? Reflect.get(original.fs, creationUmask);
     const activeUmask = typeof mask === "number" ? mask : configured.umask;
     const change = mode === undefined ? undefined : modeChange(mode, activeUmask);
+    const naiveChange = modeOptions.length ? modeChange(mode!, 0) : undefined;
     const paths = parsed.operands;
     if (!fs.setattr) throw new FsError("ENOTSUP", { syscall: "chmod" });
     const referenceStat = reference === undefined ? undefined : await statFusePath(fs, pathOf(context, reference), { signal: context.signal });
@@ -65,6 +66,11 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
         await fs.setattr!(entry.ino, { mode }, undefined, { signal: context.signal });
         if (parsed.flags.has("v") || parsed.flags.has("c") && mode !== (oldMode & 0o7777)) {
           await budget.output(`mode of '${display}' ${mode === (oldMode & 0o7777) ? "retained as" : "changed from " + (oldMode & 0o7777).toString(8).padStart(4, "0") + " (" + permissionString(oldMode, stat.type).slice(1) + ") to"} ${mode.toString(8).padStart(4, "0")} (${permissionString(mode, stat.type).slice(1)})\n`);
+        }
+        const expectedMode = naiveChange?.(stat);
+        if (expectedMode !== undefined && (mode & ~expectedMode) !== 0) {
+          exitCode = 1;
+          await diagnostic(context, new UsageError(`'${display}': new permissions are ${permissionString(mode, stat.type).slice(1)}, not ${permissionString(expectedMode, stat.type).slice(1)}`));
         }
       };
       const deferred = stat.type === "directory" && parsed.flags.has("R") && (oldMode & 0o777 & ~mode) !== 0;
@@ -148,10 +154,15 @@ export function evalSyncChmod(
     }
     const mode = modeOptions.length ? modeOptions.join(",") : reference === undefined ? parsed.operands.shift()! : undefined;
     const change = mode === undefined ? undefined : modeChange(mode, umask);
+    const naiveChange = modeOptions.length ? modeChange(mode!, 0) : undefined;
     for (const op of parsed.operands) {
       if (/(?:^|\/)((?!\.\.?(?:\/|$))[^/]+)\/\.\.(?:\/|$)/u.test(op)) return undefined;
-      let opType = "";
-      if (!chmodNodeSync(op, stat => { opType = stat.type; return stat.mode; }) || ((op.endsWith("/") || op.endsWith("/.") || op.includes("/./")) && opType !== "directory")) return undefined;
+      let opType = "", surprise = false;
+      if (!chmodNodeSync(op, stat => {
+        opType = stat.type;
+        surprise = naiveChange !== undefined && (change!(stat) & ~naiveChange(stat)) !== 0;
+        return stat.mode;
+      }) || surprise || ((op.endsWith("/") || op.endsWith("/.") || op.includes("/./")) && opType !== "directory")) return undefined;
     }
     let out = "";
     for (const op of parsed.operands) {

@@ -30,6 +30,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Octal and symbolic modes operate on the supplied filesystem's permission capabilities. Leading-minus modes such as `-r` remove permissions. Recursive changes protect the virtual root by default; `--no-preserve-root` explicitly changes that policy. Metadata traversal and output quotas remain available through command options.
+Octal and symbolic modes operate on the supplied filesystem's permission capabilities. Leading-minus modes such as `-r` remove permissions. If the umask leaves permissions that would otherwise be removed, the command applies the change, warns, and exits with status 1. Put `--` before the mode to accept the umask-filtered result without that warning, or use `a-w` to remove write permissions regardless of the umask. Recursive changes protect the virtual root by default; `--no-preserve-root` explicitly changes that policy. Metadata traversal and output quotas remain available through command options.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

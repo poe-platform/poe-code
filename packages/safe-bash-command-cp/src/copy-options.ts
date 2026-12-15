@@ -13,22 +13,13 @@ export function copyOptions(context: CommandContext) {
   let update = "all";
   for (let index = 0; index < context.args.length; index++) {
     const argument = context.args[index]!;
-    args.push(!ended && argument === "--backup" ? `--backup=${context.env.VERSION_CONTROL ?? "existing"}`
+    args.push(!ended && argument.startsWith("--b") && "--backup".startsWith(argument) ? `--backup=${context.env.VERSION_CONTROL ?? "existing"}`
       : !ended && argument.startsWith("--u") && "--update".startsWith(argument) ? "--update=older"
       : !ended && argument.startsWith("--pr") && "--preserve".startsWith(argument) ? "--preserve=mode,ownership,timestamps" : argument);
     if (argument === "--") ended = true;
     const valueOffset = argument.startsWith("-") && !argument.startsWith("--")
       ? [...argument].findIndex((character, offset) => offset > 0 && (character === "S" || character === "t")) : -1;
-    if (!ended) {
-      if (argument === "--interactive") overwrite = "i";
-      else if (argument === "--no-clobber") overwrite = "n";
-      else if (argument.startsWith("-") && !argument.startsWith("--")) {
-        for (const flag of argument.slice(1, valueOffset > 0 ? valueOffset : undefined)) {
-          if (flag === "i" || flag === "n") overwrite = flag;
-        }
-      }
-    }
-    if (!ended && (argument === "--suffix" || argument === "--target-directory" || argument === "--no-preserve" || valueOffset > 0 && valueOffset === argument.length - 1)) {
+    if (!ended && (argument.startsWith("--") && argument.length > 2 && ["--suffix", "--target-directory", "--no-preserve"].some(option => option.startsWith(argument)) || valueOffset > 0 && valueOffset === argument.length - 1)) {
       if (context.args[index + 1] !== undefined) args.push(context.args[++index]!);
     }
   }
@@ -37,6 +28,7 @@ export function copyOptions(context: CommandContext) {
     recursive: "R", "one-file-system": "x", force: "f", interactive: "i", "no-clobber": "n", update: "update:", verbose: "v", dereference: "L", "no-dereference": "P",
     backup: "backup:", suffix: "S", "target-directory": "t", "no-target-directory": "T", "remove-destination": false,
   }, false, undefined, undefined, (flag, argument) => {
+    if (flag === "i" || flag === "n") overwrite = flag;
     if (flag === "a" || flag === "d") dereference = "P";
     else if (flag === "H" || flag === "L" || flag === "P") dereference = flag;
     if (flag === "u") update = "older";

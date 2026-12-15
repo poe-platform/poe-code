@@ -19,10 +19,12 @@ fn field_reports_include_nonterminal_records_and_charge_their_bytes() {
             .collect::<Vec<_>>()
     };
     let report = String::from_utf8(bytes("report")).unwrap();
-    for mode in ["nested", "terminal", "widgets"] {
+    for mode in ["nested", "terminal", "widgets", "nonvisual", "empty-kids"] {
         let input = bytes(mode);
         let expected = if mode == "terminal" {
             report[..126].replace("group.answer", "answer")
+        } else if mode == "nonvisual" {
+            report[..126].to_owned()
         } else {
             report.clone()
         };

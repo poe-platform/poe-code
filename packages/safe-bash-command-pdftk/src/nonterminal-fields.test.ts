@@ -7,9 +7,9 @@ import { expect, it } from "vitest";
 import fixtures from "./fixtures/nonterminal-fields.json" with { type: "json" };
 import { createPdftkCommand, runPdftkCli, runPdftkCliSync } from "./index.js";
 
-for (const mode of ["nested", "terminal", "widgets"] as const) {
+for (const mode of ["nested", "terminal", "widgets", "nonvisual", "empty-kids"] as const) {
   const input = Uint8Array.from(fixtures[mode], c => c.charCodeAt(0));
-  const expected = mode === "terminal" ? fixtures.report.slice(0, 126).replace("group.answer", "answer") : fixtures.report;
+  const expected = mode === "terminal" ? fixtures.report.slice(0, 126).replace("group.answer", "answer") : mode === "nonvisual" ? fixtures.report.slice(0, 126) : fixtures.report;
   for (const operation of ["dump_data_fields", "dump_data_fields_utf8"]) {
     it(`reports children before parents without widget duplicates (${mode}, ${operation})`, async () => {
       const args = ["in.pdf", operation];
@@ -35,9 +35,10 @@ for (const mode of ["nested", "terminal", "widgets"] as const) {
   }
 }
 
-for (const operation of ["dump_data_fields", "dump_data_fields_utf8"]) {
-  for (const limit of [126, 197, 198, 199]) it(`accounts the complete report before publication (${operation}, ${limit})`, async () => {
-    const input = Uint8Array.from(fixtures.nested, c => c.charCodeAt(0)), keep = new TextEncoder().encode("KEEP");
+for (const mode of ["nested", "nonvisual"] as const) for (const operation of ["dump_data_fields", "dump_data_fields_utf8"]) {
+  const expected = mode === "nonvisual" ? fixtures.report.slice(0, 126) : fixtures.report;
+  for (const limit of [expected.length - 1, expected.length, expected.length + 1]) it(`accounts the complete report before publication (${mode}, ${operation}, ${limit})`, async () => {
+    const input = Uint8Array.from(fixtures[mode], c => c.charCodeAt(0)), keep = new TextEncoder().encode("KEEP");
     const fs = createMemoryFuseFileSystem(), budget = new PdfMemoryBudget(64 * 1024 * 1024);
     const cleanups: (() => void | Promise<void>)[] = [];
     try {
@@ -51,10 +52,10 @@ for (const operation of ["dump_data_fields", "dump_data_fields_utf8"]) {
         charged += bytes.length; await sink.write(bytes);
       } }));
       const run = createPdftkCommand().execute(context);
-      if (limit < 198) await expect(run).rejects.toBe(refused);
-      else { expect((await run).exitCode).toBe(0); expect(charged).toBe(198); }
+      if (limit < expected.length) await expect(run).rejects.toBe(refused);
+      else { expect((await run).exitCode).toBe(0); expect(charged).toBe(expected.length); }
       for (const cleanup of cleanups) await cleanup();
-      expect(await readFuseFile(fs, "/out.txt")).toEqual(limit < 198 ? keep : new TextEncoder().encode(fixtures.report));
+      expect(await readFuseFile(fs, "/out.txt")).toEqual(limit < expected.length ? keep : new TextEncoder().encode(expected));
       expect(await readFuseFile(fs, "/in.pdf")).toEqual(input);
       expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
       expect(budget.liveBytes).toBe(0);

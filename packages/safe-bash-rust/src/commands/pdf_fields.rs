@@ -42,7 +42,9 @@ impl<'a> Objects<'a> {
 }
 fn fdf_string(s: &str) -> String {
     // FDF 1.2 literal strings are PDFDocEncoding, never raw UTF-8.
-    if s.chars().any(|c| !matches!(c, ' '..='~' | '\u{8}' | '\t' | '\n' | '\u{c}' | '\r')) {
+    if s.chars()
+        .any(|c| !matches!(c, ' '..='~' | '\u{8}' | '\t' | '\n' | '\u{c}' | '\r'))
+    {
         use std::fmt::Write;
         let mut result = String::from("<FEFF");
         for unit in s.encode_utf16() {
@@ -90,15 +92,15 @@ impl Report {
         node: &Value<'a>,
         parent: &Field,
         depth: usize,
-    ) -> Result<(), &'static str> {
+    ) -> Result<bool, &'static str> {
         if depth > 128 {
             return Err("PDF form field depth limit exceeded");
         }
         if node.reference().is_some_and(|id| self.active.contains(&id)) {
-            return Ok(());
+            return Ok(false);
         }
         let Some(d @ Value::Dict(_)) = obj.resolve(node) else {
-            return Ok(());
+            return Ok(false);
         };
         let mut get = |k: &[u8]| d.get(k).and_then(|v| obj.resolve(v));
         let partial = get(b"T").as_ref().and_then(text).unwrap_or_default();
@@ -135,24 +137,27 @@ impl Report {
                 || kids
                     .iter()
                     .any(|kid| obj.resolve(kid).is_some_and(|d| d.get(b"T").is_some())));
+        let mut named_leaf = false;
         if branch {
             if let Some(id) = node.reference() {
                 self.active.insert(id);
             }
             for kid in &kids {
                 if obj.resolve(kid).is_some_and(|d| d.get(b"T").is_some()) {
-                    self.field(obj, kid, &field, depth + 1)?;
+                    named_leaf |= self.field(obj, kid, &field, depth + 1)?;
                 }
             }
             if let Some(id) = node.reference() {
                 self.active.remove(&id);
             }
-            if self.fdf_values.is_some() {
-                return Ok(());
+            // PDFtk propagates only named nodes without Kids. A node printed
+            // after an empty Kids array or widget children does not count.
+            if self.fdf_values.is_some() || named_leaf {
+                return Ok(named_leaf);
             }
         }
         if field.name.is_empty() {
-            return Ok(());
+            return Ok(false);
         }
         let button = field.kind == "Btn";
         let mut options = Vec::new();
@@ -246,7 +251,7 @@ impl Report {
                 .checked_sub(field.name.len() + value.len())
                 .ok_or("PDF form field byte limit exceeded")?;
             fdf.insert(field.name, value);
-            return Ok(());
+            return Ok(false);
         }
         self.line("---", "")?;
         self.line(
@@ -293,7 +298,7 @@ impl Report {
         if let Some(n) = field.max_length {
             self.line("FieldMaxLength: ", &n.to_string())?;
         }
-        Ok(())
+        Ok(d.get(b"T").is_some() && d.get(b"Kids").is_none())
     }
     fn push(&mut self, s: &str) -> Result<(), &'static str> {
         if s.len() > self.limit.saturating_sub(self.output.len()) {

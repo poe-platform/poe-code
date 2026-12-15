@@ -28,11 +28,11 @@ export function* fieldReportSteps(root: PdfCosNode, utf8: boolean, maxDepth: num
       current = yield parent;
     }
   }
-  function* field(node: PdfCosNode, prefix = "", parentFt = "", parentFlags = 0, parentQ = 0, parentMax?: number, depth = 0): ReportSteps {
+  function* field(node: PdfCosNode, prefix = "", parentFt = "", parentFlags = 0, parentQ = 0, parentMax?: number, depth = 0): ReportSteps<boolean> {
     if (depth > maxDepth) throw new PdfError("E_LIMIT", "PDF form field depth limit exceeded");
-    if (node.kind === "ref" && active.has(node.objectNumber)) return;
+    if (node.kind === "ref" && active.has(node.objectNumber)) return false;
     const resolved = yield node;
-    if (resolved?.kind !== "dict") return;
+    if (resolved?.kind !== "dict") return false;
     const dict = resolved;
     const arena = new PdfMemoryArena(memoryBudget);
     if (node.kind === "ref") active.add(node.objectNumber);
@@ -46,7 +46,7 @@ export function* fieldReportSteps(root: PdfCosNode, utf8: boolean, maxDepth: num
       const q = ownQ?.kind === "number" ? ownQ.value : parentQ;
       const max = ownMax?.kind === "number" ? ownMax.value : parentMax;
       const kids = yield dictGet(dict, "Kids");
-      let branch = false;
+      let branch = false, namedLeaf = false;
       if (kids?.kind === "array" && kids.items.length) {
         for (const kid of kids.items) {
           const child = yield kid;
@@ -57,11 +57,15 @@ export function* fieldReportSteps(root: PdfCosNode, utf8: boolean, maxDepth: num
           for (const kid of kids.items) {
             const child = yield kid;
             // Widget-only children contribute appearance states, never records.
-            if (child?.kind === "dict" && dictGet(child, "T")) yield* field(kid, name, ft, flags, q, max, depth + 1);
+            if (child?.kind === "dict" && dictGet(child, "T")) {
+              if (yield* field(kid, name, ft, flags, q, max, depth + 1)) namedLeaf = true;
+            }
           }
         }
       }
-      if (!name) return;
+      // PDFtk propagates names only from nodes without Kids, even when an
+      // empty Kids array or widget children caused the child itself to print.
+      if (namedLeaf || !name) return namedLeaf;
       const seen = new Set<string>();
       function* options(): ReportSteps {
         function* option(value: string | undefined): ReportSteps {
@@ -111,6 +115,7 @@ export function* fieldReportSteps(root: PdfCosNode, utf8: boolean, maxDepth: num
       yield* line("FieldJustification: ", q === 1 ? "Centered" : q === 2 ? "Right" : "Left");
       yield* options();
       if (max !== undefined) yield* line("FieldMaxLength: ", max);
+      return dictGet(dict, "T") !== undefined && dictGet(dict, "Kids") === undefined;
     } finally { arena.close(); if (node.kind === "ref") active.delete(node.objectNumber); }
   }
   const catalog = yield root, form = catalog?.kind === "dict" ? yield dictGet(catalog, "AcroForm") : undefined;

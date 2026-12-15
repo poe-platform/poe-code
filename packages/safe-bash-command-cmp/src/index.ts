@@ -17,7 +17,8 @@ function byteCount(text: string, option = "bytes", legacy = true): bigint {
   const invalid = (): never => { throw new UsageError(`invalid --${option} value ${quote(text)}`); };
   let position = 0;
   while (text[position] === " " || text.charCodeAt(position) >= 9 && text.charCodeAt(position) <= 13) position++;
-  if (text[position] === "+") position++;
+  const negative = text[position] === "-";
+  if (negative || text[position] === "+") position++;
   let base = 10;
   if (text[position] === "0") {
     base = 8;
@@ -44,7 +45,7 @@ function byteCount(text: string, option = "bytes", legacy = true): bigint {
     if (!power || !["", "B", "D", "iB"].includes(suffix.slice(1))) invalid();
     count *= (suffix.endsWith("B") && !suffix.endsWith("iB") || suffix.endsWith("D") ? 1000n : 1024n) ** BigInt(power);
   }
-  if (legacy && count > maximum) invalid();
+  if (negative && count !== 0n || legacy && count > maximum) invalid();
   return !legacy && count > 9223372036854775807n ? 9223372036854775808n : count;
 }
 

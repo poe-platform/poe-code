@@ -1015,7 +1015,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       }
       flush();
       if (blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill});
-      const level = pdf ? outlineLevel(element) : undefined;
+      const level = outlineLevel(element);
       if (level) {
         const paragraphs = blocks.slice(firstBlock).filter(block => block.kind === "heading" || block.kind === "paragraph");
         const first = paragraphs.find(block => block.text);
@@ -3828,7 +3828,9 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document"): Ui
     }
     text += escapeHtmlText((b.text ?? "").slice(offset));
     if (b.kind === "heading") {
-      html += `<h1>${text}</h1>\n`;
+      const level = b.outline?.level;
+      const tag = `h${level && level <= 6 ? level : 1}`;
+      html += `<${tag}>${text}</${tag}>\n`;
     } else if (b.kind === "paragraph") {
       const tag = b.preformatted ? "pre" : "p";
       html += `<${tag}>${text}</${tag}>\n`;

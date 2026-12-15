@@ -278,9 +278,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     if (documentBlocks) { if (!image) await documentBlocks.paragraph(span, heading); return; }
     if (!markup) { if (blocks++) await output.add(gap); await output.add(span); return; }
     if (html && image) return;
-    await output.add(await literal(html ? `<${heading ? "h1" : "p"}${await htmlParagraphStyle(element, true)}>` : "<w:p>" + (heading ? '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' : "") + "<w:r><w:t>"));
+    const level = html && heading && element ? await outlineLevels?.get(BigInt(element.first)) : undefined;
+    const tag = heading ? `h${level && level <= 6n ? level : 1}` : "p";
+    await output.add(await literal(html ? `<${tag}${await htmlParagraphStyle(element, true)}>` : "<w:p>" + (heading ? '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' : "") + "<w:r><w:t>"));
     await output.add(html && element ? await inlineHtml(element, heading) : await escaped(span));
-    await output.add(await literal(html ? heading ? "</h1>\n" : "</p>\n" : "</w:t></w:r></w:p>"));
+    await output.add(await literal(html ? `</${tag}>\n` : "</w:t></w:r></w:p>"));
   };
   const runStyle = async (run: OfficeElement) => {
     let bold = false, italic = false, strike: boolean | "double" = false, underline = 0, size: number | undefined;
@@ -1972,6 +1974,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
       if (html && !styles) {
+        outlineLevels = await retainDocxOutline(xml, undefined, storage, context);
         tableProperties = await retainDocxTableProperties(xml, undefined, storage, context, settings, defaultCompatibilityMode);
         paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context);
         runProperties = await retainDocxRunProperties(xml, undefined, storage, context);
@@ -1996,6 +1999,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (documentBlocks?.preserveTextCase) defaultSourceFontFamily = await fonts?.defaultFontFamily();
           }
           if (html) {
+            outlineLevels ??= await retainDocxOutline(xml, owner, storage, context);
             tableProperties ??= await retainDocxTableProperties(xml, owner, storage, context, settings, defaultCompatibilityMode);
             paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context);

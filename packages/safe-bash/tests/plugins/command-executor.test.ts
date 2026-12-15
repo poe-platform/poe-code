@@ -43,3 +43,12 @@ for (const search of [searchCommands, grepCommands]) {
     assert.equal(split.stderr, "split: split suffix length limit exceeded\n");
   });
 }
+
+test("bc plugin executes void functions with reference and copied arrays", async context => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(bcCommands());
+  context.after(() => shell.dispose());
+  const result = await shell.exec("bc", {
+    stdin: "define void bump(*a[]) { a[0]+=1; }; define copied(a[]) { bump(a[]); return a[0]; }; a[0]=4; bump(a[]); copied(a[]); a[0]\n",
+  });
+  assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "6\n5\n", ""]);
+});

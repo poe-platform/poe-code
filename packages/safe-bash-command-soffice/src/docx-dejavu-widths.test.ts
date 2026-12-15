@@ -15,8 +15,8 @@ import reference from "./fixtures/docx-dejavu-widths/reference.json" with {type:
 const text = "AgAAAAiiiiMixAb12";
 for (const route of ["sync", "file", "async", "command"] as const)
 for (const sample of reference.positions)
-if (route === "sync" || route === "file" || sample.size === 24 && sample.style === "bold")
-it(`matches DejaVu Sans ${sample.size}pt ${sample.style} PDF widths (${route})`, async () => {
+if (route === "sync" || route === "file" || sample.size === 8 && (sample.style === "regular" || sample.style === "italic"))
+it(`matches DejaVu Sans ${sample.size}pt ${sample.style} PDF widths and positions (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-dejavu-widths/${sample.id}.docx`, import.meta.url)));
   const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
   const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.docx"];
@@ -42,10 +42,7 @@ it(`matches DejaVu Sans ${sample.size}pt ${sample.style} PDF widths (${route})`,
       assert.equal(glyph.fontSize, sample.size);
       assert.ok(Math.abs(glyph.advanceWidth * 1000 / sample.size - widths[glyph.unicode]!) < 0.000001,
         `${glyph.unicode}: PDF width ${glyph.advanceWidth * 1000 / sample.size}, recorded ${widths[glyph.unicode]}`);
-      // The independent 8pt regular/italic TJ quantization discrepancy is at
-      // most 0.008pt; it must not be hidden by changing the font widths.
-      const tolerance = sample.size === 8 && (sample.style === "regular" || sample.style === "italic") ? 0.0081 : 0.0001;
-      assert.ok(Math.abs(glyph.matrix[4] - sample.x[index % text.length]!) < tolerance,
+      assert.ok(Math.abs(glyph.matrix[4] - sample.x[index % text.length]!) < 0.0001,
         `glyph ${index}: X ${glyph.matrix[4]}, recorded ${sample.x[index % text.length]}`);
       assert.ok(Math.abs(page.height - glyph.baselineY - sample.baselines[Math.floor(index / text.length)]!) < 0.0001);
     }

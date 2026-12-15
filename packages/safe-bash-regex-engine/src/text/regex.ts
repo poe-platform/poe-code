@@ -1539,11 +1539,13 @@ export class Pattern {
     return advance(undefined);
   }
 
-  async find(text: string, budget: PatternBudget, from = 0, continuation = from): Promise<Match | undefined> {
+  /** With final=false, POSIX matching returns only matches stable under appended input. */
+  async find(text: string, budget: PatternBudget, from = 0, continuation = from, final = true): Promise<Match | undefined> {
+    if (!final && this.dialect !== "awk" && this.dialect !== "sed") throw new ProgramError("partial matching requires a POSIX pattern");
     this.assertInstructionLimit(budget);
     if (!this.code.length) await this.prepare(budget);
     if (this.dialect === "jq" || this.dialect === "rust" || this.dialect === "yq") return (await this.findJq(text, budget, from, { pc: 0, continuation }))?.match;
-    if (this.simpleRepeatMatch) {
+    if (final && this.simpleRepeatMatch) {
       const initialCheck = (budget.checkpointSync ? budget.checkpointSync() : budget.checkpoint());
       if (initialCheck) await initialCheck;
       return await this.execSimpleRepeat(text, budget, from);
@@ -1552,6 +1554,7 @@ export class Pattern {
     if (initialCheck) await initialCheck;
     if (this.literalMatch) {
       const { value, anchoredStart, anchoredEnd, groups } = this.literalMatch;
+      if (anchoredEnd && !final) return undefined;
       const len = value.length;
       if (from > text.length || (anchoredStart && from > 0)) return undefined;
       let found = -1;
@@ -1586,7 +1589,7 @@ export class Pattern {
       units %= 64;
       return (budget.checkpointSync ? budget.checkpointSync() : budget.checkpoint());
     };
-    if (this.linear) {
+    if (final && this.linear) {
       for (let start = from; start <= text.length && (!this.anchored || start === 0); start += (text.codePointAt(start) ?? 0) > 0xffff ? 2 : 1) {
         let position = start;
         for (const instruction of this.code) {
@@ -1619,6 +1622,7 @@ export class Pattern {
     const positions = new Map<number, Thread[]>();
     let earliestStarts: Map<number, number> | undefined;
     let nextStart = from;
+    let incompleteStart = Infinity;
     let bestStart: number | undefined;
     let bestEnd: number | undefined;
     let bestCaptures: number[] = [];
@@ -1696,6 +1700,13 @@ export class Pattern {
             } else stateBytes += bytes;
             visited.set(state, thread.start);
             const instruction = this.code[thread.pc]!;
+            // At an open input boundary, these paths can still change the
+            // leftmost-longest result. Do not treat the boundary as EOF.
+            if (!final && position === text.length && (instruction.kind === "character"
+              || instruction.kind === "end" || instruction.kind === "boundary")) {
+              incompleteStart = Math.min(incompleteStart, thread.start);
+              continue;
+            }
             if (instruction.kind === "character") {
               if (position < text.length) {
                 const character = String.fromCodePoint(text.codePointAt(position)!);
@@ -1704,7 +1715,11 @@ export class Pattern {
             } else if (instruction.kind === "backreference") {
               const begin = thread.captures[instruction.index * 2];
               const end = thread.captures[instruction.index * 2 + 1];
-              if (begin === undefined || end === undefined || position + end - begin > text.length) continue;
+              if (begin === undefined || end === undefined) continue;
+              if (position + end - begin > text.length) {
+                if (!final) incompleteStart = Math.min(incompleteStart, thread.start);
+                continue;
+              }
               let matches = true;
               for (let offset = 0; offset < end - begin; offset++) {
                 const compared = work();
@@ -1760,7 +1775,7 @@ export class Pattern {
           position = nextStart;
         } else position += (text.codePointAt(position) ?? 0) > 0xffff ? 2 : 1;
       }
-      if (bestStart !== undefined && bestEnd !== undefined) {
+      if (bestStart !== undefined && bestEnd !== undefined && incompleteStart > bestStart) {
         let characters = bestEnd - bestStart;
         for (let index = 1; index <= this.groupCount; index++) {
           const counted = work();
@@ -2733,10 +2748,18 @@ export class BytePattern extends Pattern {
       : this.byteMatch(result, decoded, budget);
   }
 
-  override async find(text: string, budget: PatternBudget, from = 0, continuation = from): Promise<Match | undefined> {
-    if (!this.usesUnicode(budget)) return super.find(text, budget, from, continuation);
+  override async find(text: string, budget: PatternBudget, from = 0, continuation = from, final = true): Promise<Match | undefined> {
+    if (!this.usesUnicode(budget)) return super.find(text, budget, from, continuation, final);
+    // Leave a trailing incomplete UTF-8 character for the next input chunk.
+    if (!final) {
+      let start = text.length - 1;
+      while (start >= Math.max(0, text.length - 3) && text.charCodeAt(start) >= 0x80 && text.charCodeAt(start) <= 0xbf) start--;
+      const first = text.charCodeAt(start);
+      const width = first >= 0xc2 && first <= 0xdf ? 2 : first >= 0xe0 && first <= 0xef ? 3 : first >= 0xf0 && first <= 0xf4 ? 4 : 0;
+      if (width && start + width > text.length) text = text.slice(0, start);
+    }
     const decoded = this.input(text, budget);
     return this.byteMatch(await this.unicode.find(decoded.text, budget, byteTextPosition(decoded, from),
-      byteTextPosition(decoded, continuation)), decoded, budget);
+      byteTextPosition(decoded, continuation), final), decoded, budget);
   }
 }

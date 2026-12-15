@@ -11,6 +11,7 @@ const hidden = '<w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>SECRET</w:t></w:r></w:p
 function document(body: string, width: number, height: number, decorated = false) {
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${w}" xmlns:r="${r}">${decorated ? '<w:background w:color="EEEEFF"/>' : ""}<w:body>${body}<w:sectPr><w:pgSz w:w="${width * 20}" w:h="${height * 20}"${width > height ? ' w:orient="landscape"' : ""}/>${decorated ? '<w:footerReference w:type="default" r:id="footer"/><w:pgNumType w:start="5" w:fmt="upperRoman"/><w:pgMar w:top="1000" w:bottom="1000" w:left="900" w:right="900" w:header="400" w:footer="400"/><w:pgBorders w:offsetFrom="page"><w:top w:val="single" w:sz="8" w:space="24"/></w:pgBorders>' : ""}</w:sectPr></w:body></w:document>`,
+    ...(decorated ? {"word/settings.xml": `<w:settings xmlns:w="${w}"><w:displayBackgroundShape/></w:settings>`} : {}),
     "word/_rels/document.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="footer" Type="${r}/footer" Target="footer.xml"/></Relationships>`,
     "word/footer.xml": `<w:ftr xmlns:w="${w}"><w:p><w:fldSimple w:instr="PAGE"><w:r><w:t>999</w:t></w:r></w:fldSimple></w:p></w:ftr>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));

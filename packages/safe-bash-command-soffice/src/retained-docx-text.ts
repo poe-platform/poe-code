@@ -1042,10 +1042,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const span = await retainXmlText(storage, owner.xml.read(range), signal, false);
         return new TextDecoder().decode(await storage.read(span.position, span.size));
       };
-      for await (const background of xml.elements(0, xml.count, ["background"], true)) {
-        documentBlocks.pageBackground = docxPageBackground(await value(xml, background, "color"));
-        break;
-      }
       let sectionCount = 0, hasStories = false, hasColumns = false, hasBorders = false, hasOtherSectionType = false;
       for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
         sectionCount++;
@@ -1093,20 +1089,25 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       {
         // DOCX defaults apply even without section or margin declarations.
         const stories: DocxStories<SofficeSnapshot> = {headerFontMetrics: true, header: [], footer: [], first: {header: [], footer: []}, margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
-        let noColumnBalance = false;
+        let noColumnBalance = false, displayBackgroundShape = false;
         const settings = await names.get(await literal("word/settings.xml"));
         if (settings) {
           const owner = await open(settings);
           try {
-            for await (const setting of owner.elements(0, owner.count, ["noColumnBalance", "gutterAtTop", "mirrorMargins", "doNotUseHTMLParagraphAutoSpacing", ...(hasStories ? ["evenAndOddHeaders"] : [])], true)) {
+            for await (const setting of owner.elements(0, owner.count, ["noColumnBalance", "gutterAtTop", "mirrorMargins", "doNotUseHTMLParagraphAutoSpacing", "displayBackgroundShape", ...(hasStories ? ["evenAndOddHeaders"] : [])], true)) {
               if (["0", "false", "off"].includes(await value(owner, setting, "val") ?? "")) continue;
               if (await owner.name(setting.name) === "noColumnBalance") noColumnBalance = true;
+              else if (await owner.name(setting.name) === "displayBackgroundShape") displayBackgroundShape = [undefined, "1", "true", "on"].includes(await value(owner, setting, "val"));
               else if (await owner.name(setting.name) === "gutterAtTop") stories.gutterAtTop = true;
               else if (await owner.name(setting.name) === "mirrorMargins") stories.mirrorMargins = true;
               else if (await owner.name(setting.name) === "doNotUseHTMLParagraphAutoSpacing") stories.addParaTableSpacing = [undefined, "1", "true", "on"].includes(await value(owner, setting, "val"));
               else stories.even = {header: [], footer: []};
             }
           } finally { await owner.xml.close(); }
+        }
+        if (displayBackgroundShape) for await (const background of xml.elements(0, xml.count, ["background"], true)) {
+          documentBlocks.pageBackground = docxPageBackground(await value(xml, background, "color"));
+          break;
         }
         let storyIndex = 0;
         for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {

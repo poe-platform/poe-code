@@ -51,6 +51,7 @@ it(`paints backgrounds beneath borders, text and images on every Word page (${mo
   const body = '<w:p><w:r><w:t>Visible text</w:t></w:r></w:p><w:p><w:r><w:drawing><wp:extent cx="914400" cy="914400"/><a:blip r:embed="red"/></w:drawing></w:r></w:p>';
   const pdf = await convert(createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r"><w:background w:color="92d050"/><w:body>${body}<w:p><w:r><w:br w:type="page"/></w:r></w:p>${body}<w:sectPr><w:pgSz w:w="15840" w:h="12240"/><w:pgBorders w:offsetFrom="page"><w:top w:val="single" w:sz="24" w:space="24" w:color="0000FF"/></w:pgBorders></w:sectPr></w:body></w:document>`),
+    "word/settings.xml": encode('<w:settings xmlns:w="w"><w:displayBackgroundShape/></w:settings>'),
     "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="red" Target="media/red.png"/></Relationships>'),
     "word/media/red.png": encodePng({width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255)})
   }), mode);
@@ -89,4 +90,49 @@ it(`preserves Word background source and existing output on ${mode}`, async () =
   assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
   assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), original);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
+});
+
+function displayBackgroundDocument(body: string, setting: string | undefined, fill = true) {
+  const encode = (xml: string) => new TextEncoder().encode(xml);
+  const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  return createStoredZipArchive({
+    "word/document.xml": encode(`<w:document xmlns:w="${namespace}">${fill ? '<w:background w:color="EEF4FF"/>' : ""}<w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgBorders w:offsetFrom="page"><w:top w:val="single" w:sz="8" w:space="24"/></w:pgBorders></w:sectPr></w:body></w:document>`),
+    ...(setting === undefined ? {} : {"word/settings.xml": encode(`<w:settings xmlns:w="${namespace}"><w:zoom w:percent="100"/>${setting}</w:settings>`)})
+  });
+}
+// Recorded LibreOffice WASM 2.7.2: absent/0 settings and missing fills stay
+// white; 1 and an empty element paint EEF4FF for empty, hidden and visible bodies.
+// Only fill presence/color is compared: the reference's page rectangle differs
+// by 0.05pt, independently of this setting.
+for (const mode of ["soffice", "sync"] as const)
+for (const content of ["empty", "hidden", "visible"] as const)
+it(`honors the page background display setting for ${content} bodies (${mode})`, async () => {
+  const body = content === "empty" ? "<w:p/>" : `<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>${content === "hidden" ? "<w:vanish/>" : ""}<w:sz w:val="24"/></w:rPr><w:t>Visible</w:t></w:r></w:p>`;
+  const control = (await convert(displayBackgroundDocument(body, "", false), mode)).getPage(0).evaluateDisplayList();
+  assert.equal(control.glyphs.map(glyph => glyph.unicode).join(""), content === "visible" ? "Visible" : "");
+  assert.equal(control.paths.length, 1, "top border remains visible");
+  const settings = ["absent", "0", "1", "empty", ...(content === "visible" ? ["false", "off", "true", "on", "no-settings"] : [])];
+  for (const setting of settings) {
+    const enabled = ["1", "empty", "true", "on"].includes(setting);
+    const element = setting === "no-settings" ? undefined : setting === "absent" ? "" : setting === "empty" ? "<w:displayBackgroundShape/>" : `<w:displayBackgroundShape w:val="${setting}"/>`;
+    const pdf = await convert(displayBackgroundDocument(body, element), mode);
+    assert.equal(pdf.pageCount, 1, setting);
+    const page = pdf.getPage(0).evaluateDisplayList();
+    assert.deepEqual([page.width, page.height], [612, 792], setting);
+    assert.deepEqual(page.glyphs, control.glyphs, `unchanged glyphs: ${setting}`);
+    const fills = page.paths.filter(path => path.fillColor);
+    assert.equal(fills.length, enabled ? 1 : 0, `background fill: ${setting}`);
+    if (enabled) assert.deepEqual([fills[0]!.fillColor!.r, fills[0]!.fillColor!.g, fills[0]!.fillColor!.b].map(channel => Math.round(channel * 255)), [238, 244, 255], setting);
+    assert.deepEqual(page.paths.filter(path => !path.fillColor), control.paths, `unchanged border: ${setting}`);
+  }
+  const noFill = await convert(displayBackgroundDocument(body, "<w:displayBackgroundShape/>", false), mode);
+  assert.deepEqual(noFill.getPage(0).evaluateDisplayList(), control, "enabled setting needs a background color");
+});
+
+for (const mode of ["async", "retained"] as const)
+it(`leaves an explicitly disabled page background white (${mode})`, async () => {
+  const body = "<w:p><w:r><w:t>Visible</w:t></w:r></w:p>";
+  const disabled = await convert(displayBackgroundDocument(body, '<w:displayBackgroundShape w:val="0"/>'), mode);
+  const white = await convert(displayBackgroundDocument(body, "", false), mode);
+  assert.deepEqual(disabled.getPage(0).evaluateDisplayList(), white.getPage(0).evaluateDisplayList());
 });

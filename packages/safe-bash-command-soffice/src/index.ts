@@ -294,7 +294,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   if (pdf && !pptxElements(root, "chart").next().done)
     throw new Error("Unsupported DOCX chart in PDF export: replace the chart with an image before converting.");
   const background = root.children.find(child => child.localName === "document")?.children.find(child => child.localName === "background");
-  const pageBackground = pdf ? docxPageBackground(background && attribute(background, "color")) : undefined;
+  const displayBackground = settingsRoot && pptxElements(settingsRoot, "displayBackgroundShape").next().value;
+  const pageBackground = pdf && displayBackground && [undefined, "1", "true", "on"].includes(attribute(displayBackground, "val")) ? docxPageBackground(background && attribute(background, "color")) : undefined;
   const pageSizes = docxPageSizes(root);
   const section = [...pptxElements(root, "sectPr")][0];
   const size = section?.children.find(child => child.localName === "pgSz");

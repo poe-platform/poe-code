@@ -75,6 +75,7 @@ export class AwkPipes {
     for (const map of [this.reads, this.writes]) {
       const pipe = map.get(command);
       if (!pipe) continue;
+      if (!pipe.closing && !pipe.abort.signal.aborted && !this.context.signal.aborted) await this.beforeRead?.();
       status = await (pipe.closing ??= this.finish(pipe).finally(() => {
         map.delete(command);
         this.retention.release(shellValueByteLength(command));

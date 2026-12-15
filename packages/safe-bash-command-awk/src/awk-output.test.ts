@@ -10,7 +10,7 @@ import { AwkRetention } from "./awk-retention.js";
 import { AwkParser, builtinArities } from "./awk-syntax.js";
 import { createAwkCommand } from "./index.js";
 
-function fixture(source: string, options: TextProgramOptions = {}) {
+function fixture(source: string, options: TextProgramOptions = {}, outputLimit?: number) {
   const backing = createMemoryFuseFileSystem();
   const counts = new Map<string, number>();
   const handles = new Set<unknown>();
@@ -22,10 +22,13 @@ function fixture(source: string, options: TextProgramOptions = {}) {
     if (typeof value !== "function") return value;
     return async (...args: unknown[]) => {
       counts.set(String(key), (counts.get(String(key)) ?? 0) + 1);
-      const result: unknown = await Reflect.apply(value, target, args);
+      let result: unknown;
+      try { result = await Reflect.apply(value, target, args); }
+      finally {
+        if (key === "release") { handles.delete(args[1]); live = handles.size; }
+      }
       if (key === "open") handles.add(result);
       if (key === "create") handles.add((result as FuseCreatedEntry).fh);
-      if (key === "release") handles.delete(args[1]);
       live = handles.size;
       peak = Math.max(peak, live);
       return result;
@@ -39,10 +42,11 @@ function fixture(source: string, options: TextProgramOptions = {}) {
     registerCleanup(cleanup) { cleanups.push(cleanup); },
   };
   bindFileOutputBudget(context, sink => sink, async (chunk, write) => {
+    if (chunk.length > (outputLimit ?? Infinity) - charged) throw new Error("output budget exceeded");
     const count = await write();
     charged += count;
     return count;
-  });
+  }, outputLimit === undefined ? undefined : () => outputLimit - charged);
   const retention = new AwkRetention(options.maxRetainedBytes ?? 4096, controller.signal);
   const instance = new AwkRuntime(new AwkParser(source, builtinArities).parse(), context,
     new Budget(context, options), retention, [], []);
@@ -381,6 +385,214 @@ for (const flow of ["", "; next", "; nextfile", "; exit 7"]) test(`record-phase 
   assert.equal(await host.read("/out"), flow.includes("exit") || flow.includes("nextfile") ? "one\nend\n" : "one\ntwo\nend\n");
   assert.equal(host.counts.get("create"), 1);
   assert.equal(host.counts.get("release"), 1);
+  assert.equal(host.live(), 0);
+  assert.equal(host.retention.retainedBytes, 0);
+});
+
+for (const statement of ['print "record" > "out"', 'print "record" >> "out"', 'printf "%s\\n", "record" > "out"']) {
+  test(`named output batches beyond capacity: ${statement}`, async () => {
+    const metadata = [];
+    for (const records of [100, 20000]) {
+      const host = fixture(`BEGIN { for (i=0; i<${records}; i++) { ${statement} } }`, { maxRetainedBytes: 262144 }, Infinity);
+      await writeFuseFile(host.backing, "/out", Buffer.from("seed\n"));
+      assert.equal(await host.instance.runSyncOrAsync(), 0);
+      assert.equal(await host.read("/out"), (statement.includes(">>") ? "seed\n" : "") + "record\n".repeat(records));
+      const writes = (host.counts.get("write") ?? 0) + (host.counts.get("append") ?? 0);
+      assert.ok(writes <= Math.ceil(records * 7 / 16384) + 1, `${writes} writes for ${records} records`);
+      assert.ok((host.counts.get("flush") ?? 0) <= writes + 1);
+      assert.equal(host.charged(), records * 7);
+      assert.equal(host.live(), 0);
+      assert.equal(host.retention.retainedBytes, 0);
+      metadata.push(Object.fromEntries(["lookup", "getattr", "open", "create", "release", "fileInfo"].map(key => [key, host.counts.get(key) ?? 0])));
+    }
+    assert.deepEqual(metadata[0], metadata[1]);
+  });
+}
+
+for (const redirect of [">", ">>"]) for (const limit of [22, 44]) {
+  test(`buffered ${redirect} preserves the admitted quota prefix (${limit})`, async () => {
+    const host = fixture(`BEGIN { for (i=0; i<100; i++) print "123456789012345678901" ${redirect} "out" }`, {}, limit);
+    await assert.rejects(async () => await host.instance.runSyncOrAsync(), /output budget exceeded/);
+    assert.equal(await host.read("/out"), "123456789012345678901\n".repeat(limit / 22));
+    assert.equal(host.charged(), limit);
+    assert.equal(host.live(), 0);
+    assert.equal(host.retention.retainedBytes, 0);
+  });
+}
+
+test("explicit per-record fflush prevents batching", async () => {
+  const host = fixture('BEGIN { for (i=0; i<100; i++) { print "record" > "out"; fflush("out") } }', {}, Infinity);
+  assert.equal(await host.instance.runSyncOrAsync(), 0);
+  assert.equal(host.counts.get("write"), 100);
+  assert.equal(await host.read("/out"), "record\n".repeat(100));
+  assert.equal(host.live(), 0);
+});
+
+for (const boundary of ['system("observe")', 'getline line < "out"', '"observe" | getline line', 'print "pipe" | "observe"; close("observe")', 'close("out")']) {
+  test(`buffered files publish at ${boundary}`, async () => {
+    const host = fixture(`BEGIN { print "first" >> "out"; ${boundary}; print "second" >> "out" }`, {}, Infinity);
+    Object.assign(host.context, { invoke: async (_command: string, _args: readonly string[], options: Parameters<NonNullable<CommandContext["invoke"]>>[2]) => {
+      assert.equal(await host.read("/out"), "first\n");
+      if (boundary.includes("getline")) await options!.stdout!.write(Buffer.from("observed\n"));
+      else if (boundary.includes('print "pipe"')) for await (const ignoredChunk of options!.stdin!) { /* drain the pipe */ }
+      return { exitCode: 0 };
+    } });
+    assert.equal(await host.instance.runSyncOrAsync(), 0);
+    assert.equal(await host.read("/out"), "first\nsecond\n");
+    assert.equal(host.counts.get("append"), 2);
+    assert.equal(host.live(), 0);
+    assert.equal(host.retention.retainedBytes, 0);
+  });
+}
+
+for (const redirect of [">", ">>"]) test(`buffered ${redirect} retains partial receipts and output quota prefixes`, async () => {
+  const host = fixture(`BEGIN { for (i=0; i<4; i++) print "one" ${redirect} "out" }`, {}, 12);
+  const write = host.backing.write!.bind(host.backing), append = host.backing.append!.bind(host.backing);
+  host.backing.write = (ino, fh, offset, bytes, options) => write(ino, fh, offset, bytes.subarray(0, 3), options);
+  host.backing.append = (ino, fh, bytes, options) => append(ino, fh, bytes.subarray(0, 3), options);
+  await assert.rejects(async () => await host.instance.runSyncOrAsync(), /output budget exceeded/);
+  assert.equal(host.charged(), 12);
+  assert.equal(await host.read("/out"), "one\none\none\n");
+  assert.equal(host.live(), 0);
+  assert.equal(host.retention.retainedBytes, 0);
+});
+
+for (const failure of ["memory", "program"]) test(`buffered prefix survives ${failure} failure`, async () => {
+  const host = fixture(`BEGIN { print "one" > "out"; ${failure === "memory" ? 'x=sprintf("%1000s", "x")' : 'x[1]=1; x=2'} }`, { maxRetainedBytes: 512 }, Infinity);
+  await assert.rejects(async () => await host.instance.runSyncOrAsync(), failure === "memory" ? /retained text limit/ : /array/);
+  assert.equal(await host.read("/out"), "one\n");
+  assert.equal(host.charged(), 4);
+  assert.equal(host.live(), 0);
+  assert.equal(host.retention.retainedBytes, 0);
+});
+
+for (const operation of ["write", "flush", "release", "fileInfo"] as const) test(`buffered ${operation} failure releases storage and handles`, async () => {
+  const host = fixture('BEGIN { print "one" > "out"; print "two" > "out" }', {}, Infinity);
+  const original = host.backing[operation]!.bind(host.backing);
+  const failure = new FsError("EIO", { syscall: operation });
+  Object.assign(host.backing, { [operation]: async (...args: never[]) => {
+    if (operation === "release") await Reflect.apply(original, host.backing, args);
+    throw failure;
+  } });
+  await assert.rejects(async () => await host.instance.runSyncOrAsync(), error => error === failure);
+  assert.equal(host.live(), 0);
+  assert.equal(host.retention.retainedBytes, 0);
+  assert.equal(host.charged(), operation === "flush" || operation === "release" ? 8 : 0);
+});
+
+test("buffered zero progress fails once and releases the buffer", async () => {
+  const host = fixture('BEGIN { print "one" > "out"; print "two" > "out" }', {}, Infinity);
+  host.backing.write = async () => 0;
+  await assert.rejects(async () => await host.instance.runSyncOrAsync(), { code: "EIO" });
+  assert.equal(host.counts.get("write"), 1);
+  assert.equal(host.charged(), 0);
+  assert.equal(host.live(), 0);
+  assert.equal(host.retention.retainedBytes, 0);
+});
+
+test("buffered cancellation preserves the last published chunk and retires every handle", async () => {
+  const host = fixture('BEGIN { for (i=0; i<20000; i++) print "record" > "out" }', { maxRetainedBytes: 524288 }, Infinity);
+  const flush = host.backing.flush!.bind(host.backing);
+  const cancelled = new Error("cancelled after publication");
+  host.backing.flush = async (...args) => { await flush(...args); host.controller.abort(cancelled); };
+  await assert.rejects(async () => await host.instance.runSyncOrAsync(), error => error === cancelled);
+  const content = await host.read("/out");
+  assert.equal(content, "record\n".repeat(Math.floor(65536 / 7)));
+  assert.equal(host.charged(), content.length);
+  assert.equal(host.live(), 0);
+  assert.equal(host.retention.retainedBytes, 0);
+});
+
+for (const publication of ["staged", "conditional"] as const) for (const failure of ["quota", "write", "flush", "cancel"]) {
+  test(`${publication} publication retains its prefix on ${failure}`, async () => {
+    const host = fixture('BEGIN { print "one" > "out"; print "two" > "out" }', {}, failure === "quota" ? 4 : Infinity);
+    const write = host.backing.write!.bind(host.backing), flush = host.backing.flush!.bind(host.backing), release = host.backing.release.bind(host.backing);
+    const pending = new Map<unknown, (() => Promise<number>)[]>();
+    const refused = new FsError("EIO", { syscall: failure });
+    let writes = 0, flushes = 0;
+    host.backing.fileInfo = async () => ({ seekable: true, publication });
+    host.backing.write = async (ino, fh, offset, data, options) => {
+      if (++writes === 2) {
+        if (failure === "write") throw refused;
+        if (failure === "cancel") host.controller.abort(refused);
+      }
+      const held = data.slice();
+      const operations = pending.get(fh) ?? [];
+      operations.push(() => write(ino, fh, offset, held, options));
+      pending.set(fh, operations);
+      return data.length;
+    };
+    host.backing.flush = async (...args) => {
+      if (++flushes === 2 && failure === "flush") throw refused;
+      for (const operation of pending.get(args[1]) ?? []) await operation();
+      pending.delete(args[1]);
+      await flush(...args);
+    };
+    host.backing.release = async (...args) => { pending.delete(args[1]); await release(...args); };
+    await assert.rejects(async () => await host.instance.runSyncOrAsync(), failure === "quota" ? /output budget exceeded/ : error => error === refused);
+    assert.equal(await host.read("/out"), "one\n");
+    assert.equal(host.charged(), failure === "flush" ? 8 : 4);
+    assert.equal(pending.size, 0);
+    assert.equal(host.live(), 0);
+    assert.equal(host.retention.retainedBytes, 0);
+  });
+}
+
+for (const call of ['fflush("out")', 'fflush("")', 'fflush()', 'close("out")']) {
+  test(`buffered ${call} reports publication failure as a status`, async () => {
+    const host = fixture(`BEGIN { print "one" > "out"; print ${call}; print "continued" }`, {}, Infinity);
+    const flush = host.backing.flush!.bind(host.backing);
+    let flushes = 0;
+    host.backing.flush = async (...args) => {
+      if (++flushes === 1) throw new FsError("EIO", { syscall: "flush" });
+      await flush(...args);
+    };
+    assert.equal(await host.instance.runSyncOrAsync(), 0);
+    assert.equal(host.stdout(), "-1\ncontinued\n");
+    assert.equal(host.live(), 0);
+    assert.equal(host.retention.retainedBytes, 0);
+  });
+}
+
+for (const first of [">", ">>"]) for (const second of [">", ">>"]) {
+  test(`buffered output retains first mode and renamed inode: ${first}, ${second}`, async () => {
+    const host = fixture(`BEGIN { print "first" ${first} "out"; print "second" ${second} "out"; system("rename"); print "third" > "out"; close("out"); print "new" > "out" }`, {}, Infinity);
+    await writeFuseFile(host.backing, "/out", Buffer.from("seed\n"));
+    Object.assign(host.context, { invoke: async () => {
+      assert.equal(await host.read("/out"), (first === ">>" ? "seed\n" : "") + "first\nsecond\n");
+      await renameFusePath(host.backing, "/out", "/old");
+      return { exitCode: 0 };
+    } });
+    assert.equal(await host.instance.runSyncOrAsync(), 0);
+    assert.equal(await host.read("/old"), (first === ">>" ? "seed\n" : "") + "first\nsecond\nthird\n");
+    assert.equal(await host.read("/out"), "new\n");
+    assert.equal(host.live(), 0);
+    assert.equal(host.retention.retainedBytes, 0);
+  });
+}
+
+test("named batching obeys the per-buffer limit and preserves binary printf bytes", async () => {
+  const host = fixture('BEGIN { for (i=0; i<100; i++) printf "a\\000\\377\\r\\n" > "out" }', { maxBufferBytes: 64, maxRetainedBytes: 1024 }, Infinity);
+  const write = host.backing.write!.bind(host.backing);
+  const sizes: number[] = [];
+  host.backing.write = async (...args) => { sizes.push(args[3].length); return write(...args); };
+  assert.equal(await host.instance.runSyncOrAsync(), 0);
+  assert.deepEqual(await readFuseFile(host.backing, "/out"), Uint8Array.from(Array.from({ length: 100 }, () => [97, 0, 255, 13, 10]).flat()));
+  assert.ok(sizes.every(size => size <= 64));
+  assert.ok(sizes.length < 20);
+  assert.equal(host.live(), 0);
+  assert.equal(host.retention.retainedBytes, 0);
+});
+
+test("closing a writer pipe publishes named output before the child observes EOF", async () => {
+  const host = fixture('BEGIN { print "trigger" | "observe"; print "one" > "out"; close("observe"); print "two" > "out" }', {}, Infinity);
+  Object.assign(host.context, { invoke: async (_command: string, _args: readonly string[], options: Parameters<NonNullable<CommandContext["invoke"]>>[2]) => {
+    for await (const ignoredChunk of options!.stdin!) { /* wait for writer close */ }
+    assert.equal(await host.read("/out"), "one\n");
+    return { exitCode: 0 };
+  } });
+  assert.equal(await host.instance.runSyncOrAsync(), 0);
+  assert.equal(await host.read("/out"), "one\ntwo\n");
   assert.equal(host.live(), 0);
   assert.equal(host.retention.retainedBytes, 0);
 });

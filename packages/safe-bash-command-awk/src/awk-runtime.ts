@@ -7,6 +7,7 @@ import { decodeString } from "./awk-syntax.js";
 import { AwkArray,SCALAR_ONE,SCALAR_ZERO,compare,formatted,inputValue,number,numeric,scalar,string,text,truth,unset,type Scalar,type Value } from "./awk-values.js";
 import { FsError,writeBytes,type CommandContext } from "safe-bash-contracts";
 import { openCommandFile, type CommandFileDescriptor } from "safe-bash-contracts/filesystem-descriptor";
+import { budgetedFileOutput, filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
 import { isSyncResolved } from "safe-bash-contracts/runtime-control";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import { decodeBytes,encodeBytes,latin1Bytes,latin1Text } from "safe-bash-io-engine/byte-encoding";
@@ -101,6 +102,13 @@ class Flow {
   constructor(readonly kind: string, readonly value: Scalar = unset) {}
 }
 
+interface AwkOutput {
+  file: CommandFileDescriptor;
+  position: bigint | undefined;
+  readerOpenedLater: boolean;
+  buffered: boolean;
+}
+
 interface Reference { get(): Value; set(value: Scalar): void | Promise<void> }
 
 export class AwkRuntime {
@@ -108,7 +116,8 @@ export class AwkRuntime {
   private readonly frames: Map<string, Value>[] = [];
   private readonly arrays = new Map<AwkArray, { bytes: number; references: number }>();
   private regexes: Map<string, Pattern> | undefined;
-  private outputs: Map<string, { file: CommandFileDescriptor; position: bigint | undefined; readerOpenedLater: boolean }> | undefined;
+  private outputs: Map<string, AwkOutput> | undefined;
+  private pendingOutput: { target: AwkOutput; chunks: Uint8Array[]; length: number; retained: number } | undefined;
   private inputs: Map<string, Reader> | undefined;
   private pipes: AwkPipes | undefined;
   private environInitialized = false;
@@ -1091,6 +1100,7 @@ export class AwkRuntime {
   private async getline(expression: Extract<Expression, { kind: "getline" }>): Promise<Scalar> {
     if (expression.pipe) {
       const command = textDecoder.decode(latin1Bytes(this.asText(await this.scalarExpression(expression.pipe))));
+      await this.flushNamedOutput();
       const record = await (this.pipes ??= new AwkPipes(this.context, this.budget, this.retention, this.flushStdout)).read(command, this.varText("RS"));
       if (record === undefined) return numeric(0);
       if (expression.target) await (await this.reference(expression.target)).set(inputValue(record));
@@ -1100,6 +1110,7 @@ export class AwkRuntime {
     if (!expression.file) {
       const target = expression.target ? await this.reference(expression.target) : undefined;
       target?.get();
+      await this.flushNamedOutput();
       const record = await this.readMainRecord();
       if (record === undefined) return numeric(0);
       if (target) await target.set(inputValue(record));
@@ -1117,6 +1128,7 @@ export class AwkRuntime {
       this.set("ERRNO", string(byteString(error.message)));
       return numeric(-1);
     }
+    await this.flushNamedOutput();
     const inputs = this.inputs ??= new Map<string, Reader>();
     let reader = inputs.get(path);
     if (!reader) {
@@ -1368,11 +1380,14 @@ export class AwkRuntime {
     if (name === "fflush") {
       const filename = this.asText(first);
       if (args.length === 0 || filename === "" || filename === "/dev/stdout") {
-        await this.flushStdout();
+        await this.flushStdoutBuffer();
         if (filename === "/dev/stdout") return numeric(0);
         let status = 0;
         for (const { file } of this.outputs?.values() ?? []) {
-          try { await file.flush(); }
+          try {
+            if (this.pendingOutput?.target.file === file) await this.flushNamedOutput();
+            else await file.flush();
+          }
           catch (error) {
             this.context.signal.throwIfAborted();
             if (!(error instanceof FsError)) throw error;
@@ -1389,7 +1404,11 @@ export class AwkRuntime {
       const path = virtualPath(this.context, decoded);
       const output = this.outputs?.get(path);
       if (!output) return numeric(-1);
-      try { await output.file.flush(); return numeric(0); }
+      try {
+        if (this.pendingOutput?.target === output) await this.flushNamedOutput();
+        else await output.file.flush();
+        return numeric(0);
+      }
       catch (error) {
         this.context.signal.throwIfAborted();
         if (!(error instanceof FsError)) throw error;
@@ -1411,7 +1430,7 @@ export class AwkRuntime {
         return numeric(0);
       }
       if (output) {
-        try { await this.closeOutput(output.file); }
+        try { await this.closeOutput(output); }
         catch (error) {
           this.context.signal.throwIfAborted();
           if (!(error instanceof FsError)) throw error;
@@ -1429,9 +1448,13 @@ export class AwkRuntime {
     return numeric(result);
   }
 
-  private async closeOutput(file: CommandFileDescriptor, discard = false): Promise<void> {
+  private async closeOutput(target: AwkOutput, discard = false): Promise<void> {
+    const { file } = target;
     try {
-      if (!discard) await file.flush();
+      if (!discard) {
+        if (this.pendingOutput?.target === target) await this.flushNamedOutput();
+        else await file.flush();
+      }
     } catch (error) {
       await file.release({ discard: true }).catch(() => {});
       throw error;
@@ -1439,16 +1462,86 @@ export class AwkRuntime {
     await file.release({ discard });
   }
 
+  private outputAllowance(): number {
+    const owner = this.context.registerCleanup;
+    const budget = owner && filesystemOutputBudgets.get(owner);
+    return budget ? budget.remainingBytes?.() ?? 0 : Infinity;
+  }
+
+  private async writeOutput(target: AwkOutput, data: Uint8Array, recordEnds?: number[]): Promise<void> {
+    for (let offset = 0; offset < data.length;) {
+      await this.budget.checkpoint();
+      const chunk = data.subarray(offset, offset + 65536);
+      const options = recordEnds ? { recordEnds } : {};
+      const count = target.position === undefined ? (await target.file.append(chunk, options)).count
+        : await target.file.write(target.position, chunk, options);
+      if (!count) throw new FsError("EIO", { syscall: "write", message: "descriptor write made no progress" });
+      if (target.position !== undefined) target.position += BigInt(count);
+      offset += count;
+      if (recordEnds) {
+        let consumed = 0;
+        while (consumed < recordEnds.length && recordEnds[consumed]! <= count) consumed++;
+        recordEnds.splice(0, consumed);
+        for (let index = 0; index < recordEnds.length; index++) recordEnds[index]! -= count;
+      }
+    }
+    await target.file.flush();
+  }
+
+  private async flushNamedOutput(): Promise<void> {
+    const pending = this.pendingOutput;
+    if (!pending) return;
+    this.pendingOutput = undefined;
+    try {
+      const data = new Uint8Array(pending.length);
+      const ends: number[] = [];
+      let offset = 0;
+      for (const chunk of pending.chunks) {
+        data.set(chunk, offset);
+        offset += chunk.length;
+        ends.push(offset);
+      }
+      await this.writeOutput(pending.target, data, ends);
+    } finally { this.retention.release(pending.retained); }
+  }
+
+  private async outputRecord(target: AwkOutput, data: Uint8Array): Promise<void> {
+    const pending = this.pendingOutput;
+    // Drain before the next record can exceed its allowance. Opaque budgets and
+    // staged handles retain their per-record admission/publication contract.
+    if (pending && (pending.target !== target || data.length === 0 || pending.length + data.length > Math.min(65536, this.budget.maxBufferBytes)
+      || pending.length + data.length > this.outputAllowance()
+      || 2 * data.length + 16 > this.retention.capacity - this.retention.retainedBytes)) await this.flushNamedOutput();
+    if (!target.buffered || data.length === 0 || data.length > Math.min(65536, this.budget.maxBufferBytes)
+      || data.length > this.outputAllowance()
+      || 2 * data.length + 16 > this.retention.capacity - this.retention.retainedBytes) {
+      await this.writeOutput(target, data);
+      return;
+    }
+    // Account both the owned records and their drain buffer, plus boundaries.
+    const retained = 2 * data.length + 16;
+    this.retention.admit(0, retained);
+    const batch = this.pendingOutput ??= { target, chunks: [], length: 0, retained: 0 };
+    batch.chunks.push(data);
+    batch.length += data.length;
+    batch.retained += retained;
+  }
+
   private recordChecks = 0;
   private stdoutBuffer = "";
 
   private readonly flushStdout = (): void | Promise<void> => {
+    if (this.pendingOutput) return this.flushNamedOutput().then(() => this.flushStdoutBuffer());
+    return this.flushStdoutBuffer();
+  };
+
+  private flushStdoutBuffer(): void | Promise<void> {
     if (this.stdoutBuffer.length === 0) return undefined;
     const chunk = this.stdoutBuffer;
     this.stdoutBuffer = "";
     const p = write(this.context, chunk);
     return isSyncResolved(p) ? undefined : p;
-  };
+  }
 
   private executeSync(statement: Statement): void | Promise<void> {
     if (!this.inspection) {
@@ -1641,7 +1734,7 @@ export class AwkRuntime {
         }
         const destination = textDecoder.decode(latin1Bytes(this.asText(await this.scalarExpression(statement.redirect.destination))));
         if (statement.redirect.pipe) {
-          if (this.stdoutBuffer.length > 0) await this.flushStdout();
+          await this.flushStdout();
           await (this.pipes ??= new AwkPipes(this.context, this.budget, this.retention, this.flushStdout)).write(destination, output);
           return;
         }
@@ -1651,9 +1744,9 @@ export class AwkRuntime {
           return;
         }
         if (this.stdoutBuffer.length > 0) await this.flushStdout();
-        if (destination === "/dev/stderr") { this.context.signal.throwIfAborted(); await writeBytes(this.context.stderr, bytes(output), this.context.signal); return; }
+        if (destination === "/dev/stderr") { await this.flushNamedOutput(); this.context.signal.throwIfAborted(); await writeBytes(this.context.stderr, bytes(output), this.context.signal); return; }
         const path = virtualPath(this.context, destination);
-        const outputs = this.outputs ??= new Map<string, { file: CommandFileDescriptor; position: bigint | undefined; readerOpenedLater: boolean }>();
+        const outputs = this.outputs ??= new Map<string, AwkOutput>();
         let target = outputs.get(path);
         if (!target) {
           if (outputs.size >= (this.budget.options.maxGetlineFiles ?? Infinity)) throw new ProgramError("awk output open-file limit exceeded");
@@ -1663,22 +1756,19 @@ export class AwkRuntime {
             const { fs, signal, registerCleanup } = this.context;
             const file = await openCommandFile({ fs, signal, ...(registerCleanup ? { registerCleanup } : {}), descriptorCleanup: "caller" }, name,
               { access: "write", flag, writeOperation: flag === "a" ? "append" : "write" });
-            target = { file, position: statement.redirect.append ? undefined : 0n, readerOpenedLater: false };
+            target = { file, position: statement.redirect.append ? undefined : 0n, readerOpenedLater: false, buffered: false };
+            try {
+              const budget = registerCleanup && filesystemOutputBudgets.get(registerCleanup);
+              const routed = (fs as typeof fs & { [budgetedFileOutput]?: (path: string) => boolean })[budgetedFileOutput]?.(path);
+              if (file.attr.type === "file" && !routed && (!budget || budget.remainingBytes)) {
+                const info = await file.fileInfo();
+                target.buffered = info !== undefined && info.publication === undefined;
+              }
+            } catch (error) { await file.release({ discard: true }).catch(() => {}); throw error; }
             outputs.set(name, target);
           } catch (error) { this.retention.release(shellValueByteLength(name)); throw error; }
         }
-        const data = bytes(output);
-        for (let offset = 0; offset < data.length;) {
-          await this.budget.checkpoint();
-          const chunk = data.subarray(offset, offset + 65536);
-          const count = target.position === undefined ? (await target.file.append(chunk)).count
-            : await target.file.write(target.position, chunk);
-          if (!count) throw new FsError("EIO", { path, syscall: "write", message: "descriptor write made no progress" });
-          if (target.position !== undefined) target.position += BigInt(count);
-          offset += count;
-        }
-        // Preserve eager visibility to system(), getline and other descriptors.
-        await target.file.flush();
+        await this.outputRecord(target, bytes(output));
         return;
       }
       case "if": {
@@ -1841,11 +1931,20 @@ export class AwkRuntime {
     let failure: unknown;
     try {
       status = await programPromise;
-      if (this.stdoutBuffer.length > 0) await this.flushStdout();
+      await this.flushStdout();
       this.syncSpecialVars();
       await this.inspection?.publish(this.variables);
     }
     catch (error) { failed = true; failure = error; }
+    if (this.pendingOutput) {
+      if (this.context.signal.aborted) {
+        this.retention.release(this.pendingOutput.retained);
+        this.pendingOutput = undefined;
+      } else {
+        try { await this.flushNamedOutput(); }
+        catch (error) { if (!failed) { failed = true; failure = error; } }
+      }
+    }
     try { await this.pipes?.closeAll(failed); }
     catch (error) { if (!failed) { failed = true; failure = error; } }
     if (this.stdoutBuffer.length > 0) {
@@ -1873,7 +1972,7 @@ export class AwkRuntime {
       const outputs = [...this.outputs.values()];
       for (const name of this.outputs.keys()) this.retention.release(shellValueByteLength(name));
       this.outputs.clear();
-      const closed = await Promise.allSettled(outputs.map(({ file }) => this.closeOutput(file, failed)));
+      const closed = await Promise.allSettled(outputs.map(target => this.closeOutput(target, failed)));
       (cleanup ??= []).push(...closed);
     }
     const res = this.finishSyncCleanup(status);

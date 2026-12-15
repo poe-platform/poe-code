@@ -30,6 +30,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Audio effects operate on WAV PCM. WAV output retains the first input’s tags, bit depth, and integer or floating-point encoding unless output `-b` or `-e` options override the format. Inspection also supports MP3, FLAC, Vorbis/Opus Ogg and M4A, but compressed transcoding is unsupported. Defaults bound input/output to 32 MiB each and interleaved samples to 4,194,304.
+Audio effects operate on WAV PCM. WAV output retains the first input’s tags, bit depth, and integer or floating-point encoding unless output `-b` or `-e` options override the format. Inspection also supports AIFF/AIFC, AU, MP3, FLAC, Vorbis/Opus Ogg and M4A, but compressed transcoding is unsupported. `sox --i -e` reports sample encoding; `-T` totals `-s`, `-d`, or `-D` across files. The last information flag selects the value. Default reports include file size and sample encoding. Defaults bound input/output to 32 MiB each and interleaved samples to 4,194,304.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

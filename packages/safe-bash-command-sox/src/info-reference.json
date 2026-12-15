@@ -1,0 +1,228 @@
+{
+  "reference": "SoX 14.4.2; mono 16-bit silence: a=800 frames at 8000 Hz, b=800 frames at 16000 Hz; AIFF/AU converted from a.wav",
+  "cases": [
+    {
+      "args": [
+        "-e",
+        "a.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "Signed Integer PCM\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-r",
+        "-c",
+        "a.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-cr",
+        "a.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "8000\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-T",
+        "-s",
+        "a.wav",
+        "b.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "1600.000000\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-T",
+        "-D",
+        "a.wav",
+        "b.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "0.150000\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-Td",
+        "a.wav",
+        "b.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "00:00:00.15\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-T",
+        "-r",
+        "a.wav",
+        "b.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "8000\n16000\n",
+      "stderr": "soxi: ignoring -T; n/a with other given option"
+    },
+    {
+      "args": [
+        "a.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "\nInput File     : 'a.wav'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.10 = 800 samples ~ 7.5 CDDA sectors\nFile Size      : 1.64k\nBit Rate       : 132k\nSample Encoding: 16-bit Signed Integer PCM\n\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "a.wav",
+        "b.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "\nInput File     : 'a.wav'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.10 = 800 samples ~ 7.5 CDDA sectors\nFile Size      : 1.64k\nBit Rate       : 132k\nSample Encoding: 16-bit Signed Integer PCM\n\n\nInput File     : 'b.wav'\nChannels       : 1\nSample Rate    : 16000\nPrecision      : 16-bit\nDuration       : 00:00:00.05 = 800 samples ~ 3.75 CDDA sectors\nFile Size      : 1.64k\nBit Rate       : 263k\nSample Encoding: 16-bit Signed Integer PCM\n\nTotal Duration of 2 files: 00:00:00.15\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-D",
+        "a.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "0.100000\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-t",
+        "a.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "wav\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-e",
+        "a.aiff"
+      ],
+      "exitCode": 0,
+      "stdout": "Signed Integer PCM\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-e",
+        "a.au"
+      ],
+      "exitCode": 0,
+      "stdout": "Signed Integer PCM\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-e",
+        "u8.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "Unsigned Integer PCM\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-e",
+        "f32.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "Floating Point PCM\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-e",
+        "f64.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "Floating Point PCM\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-b",
+        "f32.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "32\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-T",
+        "a.wav",
+        "b.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "\nInput File     : 'a.wav'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.10 = 800 samples ~ 7.5 CDDA sectors\nFile Size      : 1.64k\nBit Rate       : 132k\nSample Encoding: 16-bit Signed Integer PCM\n\n\nInput File     : 'b.wav'\nChannels       : 1\nSample Rate    : 16000\nPrecision      : 16-bit\nDuration       : 00:00:00.05 = 800 samples ~ 3.75 CDDA sectors\nFile Size      : 1.64k\nBit Rate       : 263k\nSample Encoding: 16-bit Signed Integer PCM\n\nTotal Duration of 2 files: 00:00:00.15\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-sT",
+        "a.wav",
+        "b.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "1600.000000\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-t",
+        "a.aiff"
+      ],
+      "exitCode": 0,
+      "stdout": "aiff\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-t",
+        "a.au"
+      ],
+      "exitCode": 0,
+      "stdout": "au\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "a.aiff"
+      ],
+      "exitCode": 0,
+      "stdout": "\nInput File     : 'a.aiff'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.10 = 800 samples ~ 7.5 CDDA sectors\nFile Size      : 1.69k\nBit Rate       : 135k\nSample Encoding: 16-bit Signed Integer PCM\nComment        : 'Processed by SoX'\n\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "a.au"
+      ],
+      "exitCode": 0,
+      "stdout": "\nInput File     : 'a.au'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.10 = 800 samples ~ 7.5 CDDA sectors\nFile Size      : 1.64k\nBit Rate       : 132k\nSample Encoding: 16-bit Signed Integer PCM\nComment        : 'Processed by SoX'\n\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "--",
+        "a.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "\nInput File     : 'a.wav'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.10 = 800 samples ~ 7.5 CDDA sectors\nFile Size      : 1.64k\nBit Rate       : 132k\nSample Encoding: 16-bit Signed Integer PCM\n\n",
+      "stderr": ""
+    }
+  ]
+}

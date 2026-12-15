@@ -1582,8 +1582,10 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
               selected = name.decoded === "Compatible" ? "Normal" : name.decoded;
             }
           };
-          if (bmNode.kind === "array") yield* visitEvaluationArray(bmNode, selectBlend);
-          else yield* selectBlend(bmNode);
+          if (bmNode.kind === "array") {
+            yield* visitEvaluationArray(bmNode, selectBlend);
+            selected ??= "Normal";
+          } else yield* selectBlend(bmNode);
           if (!selected) throw new PdfError("E_CAPABILITY", "Unsupported PDF blend mode");
           st.blendMode = selected;
         }

@@ -79,7 +79,8 @@
       "scripts/pdf-optional-content.test.ts",
       "scripts/pdf-subpixel-fills.test.ts",
       "scripts/qpdf-xref-cycles.test.ts",
-      "scripts/qpdf-repeated-leaves.test.ts"
+      "scripts/qpdf-repeated-leaves.test.ts",
+      "scripts/pdf-blend-arrays.test.ts"
     ]
   },
   "devDependencies": {

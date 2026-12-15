@@ -1955,7 +1955,8 @@
         "$TURBO_ROOT$/scripts/pdf-article-threads.test.ts",
         "$TURBO_ROOT$/scripts/pdf-optional-content.test.ts",
         "$TURBO_ROOT$/tests/fixtures/media/optional-content-merge.json",
-        "$TURBO_ROOT$/scripts/qpdf-xref-cycles.test.ts"
+        "$TURBO_ROOT$/scripts/qpdf-xref-cycles.test.ts",
+        "$TURBO_ROOT$/scripts/pdf-blend-arrays.test.ts"
       ]
     },
     "@poe-code/safe-fs#test:unit": {

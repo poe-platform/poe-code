@@ -21,7 +21,7 @@ for (const run of [runPdftoppmCli, runPdftocairoCli]) {
     expect([...png.data.slice((5*200+8)*4, (5*200+8)*4+3)]).toEqual([0,255,0]);
   });
   it(`${run.name} rejects malformed or unsupported blend state without replacing output`, async () => {
-    for (const value of ["/Unknown ", "123456789", "[]       ", "[/Bad]   ", "null     ", "9 0 R    ", "[/Bad 1] "]) {
+    for (const value of ["/Unknown ", "123456789", "null     ", "9 0 R    ", "[/Bad 1] "]) {
       const invalid = Buffer.from(input.toString("latin1").replace("/BM /Multiply", `/BM ${value}`), "latin1");
       const existing = new Uint8Array([1,2,3]);
       const files = new Map([["input.pdf", invalid], ["page.png", existing]]);

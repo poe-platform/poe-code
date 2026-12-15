@@ -398,6 +398,8 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
     let customPaperH = false;
     let origPageSizes = false;
     let namedPaper = false;
+    let level2 = false;
+    let level3 = false;
     let password = "";
     const forwardedArgs: string[] = ["-scale-dimension-before-rotation"];
     const positionals: string[] = [];
@@ -510,9 +512,13 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
         else if (arg === "-origpagesizes") {
             origPageSizes = true;
         }
-        else if (arg === "-level2" ||
-            arg === "-level3" ||
-            arg === "-nocrop" ||
+        else if (arg === "-level2") {
+            level2 = true;
+        }
+        else if (arg === "-level3") {
+            level3 = true;
+        }
+        else if (arg === "-nocrop" ||
             arg === "-expand" ||
             arg === "-noshrink" ||
             arg === "-nocenter" ||
@@ -562,6 +568,12 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
         else {
             positionals.push(arg);
         }
+    }
+    if ((level2 || level3) && (format === "png" || format === "jpg" || format === "tif")) {
+        return { exitCode: 99, stdout: "", stderr: `Error: ${level2 ? "-level2" : "-level3"} may only be used with the -ps, -eps, -pdf, or -svg output options.\n` };
+    }
+    if (level2 && level3) {
+        return { exitCode: 99, stdout: "", stderr: "Error: use only one of the 'level' options.\n" };
     }
     if (origPageSizes && namedPaper) {
         return { exitCode: 99, stdout: "", stderr: "Error: -origpagesizes and -paper may not be used together.\n" };

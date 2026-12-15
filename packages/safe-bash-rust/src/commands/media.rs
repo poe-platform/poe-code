@@ -12069,6 +12069,8 @@ pub fn cmd_pdftoppm(
     let mut custom_paper = [false; 2];
     let mut named_paper = false;
     let mut original_sizes = false;
+    let mut level2 = false;
+    let mut level3 = false;
     let mut has_crop = false;
     let mut pw_opt: Option<String> = None;
     let mut pos: Vec<String> = Vec::new();
@@ -12399,6 +12401,8 @@ pub fn cmd_pdftoppm(
                 i += 1;
             }
             "-origpagesizes" if is_cairo => original_sizes = true,
+            "-level2" if is_cairo => level2 = true,
+            "-level3" if is_cairo => level3 = true,
             "-icc" | "-freetype" | "-defaultgray" | "-defaultrgb" | "-defaultcmyk" => {
                 i += 1;
             }
@@ -12427,6 +12431,16 @@ pub fn cmd_pdftoppm(
         i += 1;
     }
     if is_cairo {
+        if (level2 || level3) && !matches!(ext, "ps" | "eps" | "pdf" | "svg") {
+            let flag = if level2 { "-level2" } else { "-level3" };
+            return err_out(
+                &format!("Error: {flag} may only be used with the -ps, -eps, -pdf, or -svg output options.\n"),
+                99,
+            );
+        }
+        if level2 && level3 {
+            return err_out("Error: use only one of the 'level' options.\n", 99);
+        }
         if original_sizes && named_paper {
             return err_out(
                 "Error: -origpagesizes and -paper may not be used together.\n",

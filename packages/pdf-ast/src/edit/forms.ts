@@ -799,7 +799,7 @@ function extractAttributeValue(tagBody: string, attrName: string): string | unde
 function parseXfdfString(text: string, out: Map<string, string | boolean | string[]>): void {
   const fieldStack: string[] = [];
   let valueTag = "", value = "";
-  let pos = 0;
+  let pos = 0, depth = 0;
   while (pos < text.length) {
     const lt = text.indexOf("<", pos);
     if (lt === -1) break;
@@ -810,17 +810,20 @@ function parseXfdfString(text: string, out: Map<string, string | boolean | strin
     if (cdata || comment || instruction) {
       const start = lt + (cdata ? 9 : comment ? 4 : 2);
       const end = text.indexOf(cdata ? "]]>" : comment ? "-->" : "?>", start);
-      if (end === -1) break;
+      if (end === -1) throw new PdfError("E_PARSE", "Failed to open form data file: incomplete XFDF document. No output created.");
       if (cdata && valueTag) value += text.slice(start, end);
       pos = end + (instruction ? 2 : 3);
       continue;
     }
     const gt = text.indexOf(">", lt + 1);
-    if (gt === -1) break;
+    if (gt === -1) throw new PdfError("E_PARSE", "Failed to open form data file: incomplete XFDF document. No output created.");
     const rawTag = text.slice(lt + 1, gt).trim();
     pos = gt + 1;
 
     if (rawTag.startsWith("?") || rawTag.startsWith("!")) continue;
+    // Count boundaries without imposing matching-tag validation on PDFtk input.
+    if (rawTag.startsWith("/")) depth = Math.max(0, depth - 1);
+    else if (!rawTag.endsWith("/")) depth++;
     if (valueTag) {
       if (rawTag.startsWith("/") && rawTag.slice(1).trim() === valueTag) {
         const name = fieldStack.filter(Boolean).join(".");
@@ -859,6 +862,7 @@ function parseXfdfString(text: string, out: Map<string, string | boolean | strin
       valueTag = `${qualifiedName.slice(0, qualifiedName.indexOf(":") + 1)}value`;
     }
   }
+  if (depth) throw new PdfError("E_PARSE", "Failed to open form data file: incomplete XFDF document. No output created.");
 }
 
 function decodeTokenString(tok: CosToken): string {

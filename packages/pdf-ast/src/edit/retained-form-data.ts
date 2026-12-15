@@ -3,6 +3,7 @@ import { appendStoredRecord, readStoredRecord } from "../content/stored-record.j
 import { PdfNameIndex } from "../cos/name-index.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import type { PdfFileSource } from "../source.js";
+import { PdfError } from "../errors.js";
 import { decodeFormDataEntities } from "./forms.js";
 import { parseRetainedFdf } from "./retained-form-data-fdf.js";
 import type { RetainedFormUpdate } from "./retained-form-appearances.js";
@@ -62,20 +63,22 @@ export async function* parseRetainedFormData(source:PdfFileSource,storage:PdfInd
     await text.load(source);const prefix=await text.prefix();
     if(prefix==="%FDF-"||(await text.indexOf("/FDF")>=0&&await text.indexOf("/Fields")>=0))await parseRetainedFdf(source,storage,set,signal);
     else if(prefix.startsWith("<")||await text.indexOf("<fields")>=0){
-      let position=0,head=-1,field="",valueTag="",value="";
+      let position=0,head=-1,field="",valueTag="",value="",depth=0;
       while(position<text.length){
         await checkpoint();const lt=await text.indexOf("<",position);if(lt<0)break;
         if(valueTag)value+=decodeFormDataEntities(await text.read(position,lt));
         const marker=await text.read(lt,Math.min(text.length,lt+9)),cdata=marker.startsWith("<![CDATA["),comment=marker.startsWith("<!--"),instruction=marker.startsWith("<?");
         if(cdata||comment||instruction){
           const start=lt+(cdata?9:comment?4:2),end=await text.indexOf(cdata?"]]>" :comment?"-->":"?>",start);
-          if(end<0)break;
+          if(end<0)throw new PdfError("E_PARSE", "Failed to open form data file: incomplete XFDF document. No output created.");
           if(cdata&&valueTag)value+=await text.read(start,end);
           position=end+(instruction?2:3);continue;
         }
-        const gt=await text.indexOf(">",lt+1);if(gt<0)break;
+        const gt=await text.indexOf(">",lt+1);if(gt<0)throw new PdfError("E_PARSE", "Failed to open form data file: incomplete XFDF document. No output created.");
         const raw=(await text.read(lt+1,gt)).trim();position=gt+1;
         if(raw.startsWith("?")||raw.startsWith("!"))continue;
+        // Preserve permissive tag spelling; only require complete boundaries.
+        if(raw.startsWith("/"))depth=Math.max(0,depth-1);else if(!raw.endsWith("/"))depth++;
         if(valueTag){
           if(raw.startsWith("/")&&raw.slice(1).trim()===valueTag){if(field)await set(field,value?[value]:[],true);valueTag="";value="";}
           continue;
@@ -93,6 +96,7 @@ export async function* parseRetainedFormData(source:PdfFileSource,storage:PdfInd
           valueTag=`${qualifiedName.slice(0,qualifiedName.indexOf(":")+1)}value`;
         }
       }
+      if(depth)throw new PdfError("E_PARSE", "Failed to open form data file: incomplete XFDF document. No output created.");
     }else{
       const report=await text.indexOf("FieldName:")>=0;let position=0,name="",type="";
       while(position<text.length){

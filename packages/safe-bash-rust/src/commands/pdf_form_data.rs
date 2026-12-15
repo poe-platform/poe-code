@@ -54,13 +54,34 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
         let mut rest = text.as_ref();
         let mut parents = Vec::new();
         let mut field = String::new();
+        let mut depth = 0usize;
         while let Some((_, tag)) = rest.split_once('<') {
-            let Some((tag, tail)) = tag.split_once('>') else {
-                break;
+            let delimiter = if tag.starts_with("!--") {
+                Some("-->")
+            } else if tag.starts_with("![CDATA[") {
+                Some("]]>")
+            } else if tag.starts_with('?') {
+                Some("?>")
+            } else {
+                None
             };
+            if let Some(delimiter) = delimiter {
+                let (_, tail) = tag.split_once(delimiter).ok_or(
+                    "Failed to open form data file: incomplete XFDF document. No output created.",
+                )?;
+                rest = tail;
+                continue;
+            }
+            let (tag, tail) = tag.split_once('>').ok_or(
+                "Failed to open form data file: incomplete XFDF document. No output created.",
+            )?;
             rest = tail;
             let tag = tag.trim();
+            if tag.starts_with('!') {
+                continue;
+            }
             if let Some(end) = tag.strip_prefix('/') {
+                depth = depth.saturating_sub(1);
                 if end.trim().eq_ignore_ascii_case("field")
                     && let Some(len) = parents.pop()
                 {
@@ -79,6 +100,8 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
                 }
                 continue;
             }
+            // PDFtk tolerates mismatched tag names; require complete boundaries only.
+            depth += 1;
             let kind = tag.split(' ').next().unwrap();
             if kind.eq_ignore_ascii_case("field") {
                 parents.push(field.len());
@@ -110,7 +133,14 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
                     )?;
                 }
                 rest = end;
+                depth -= 1;
             }
+        }
+        if depth != 0 {
+            return Err(
+                "Failed to open form data file: incomplete XFDF document. No output created."
+                    .into(),
+            );
         }
     } else if text.contains("FieldName:") {
         let mut name = String::new();

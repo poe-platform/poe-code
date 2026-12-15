@@ -55,7 +55,11 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
         let mut parents = Vec::new();
         let mut field = String::new();
         let mut depth = 0usize;
-        while let Some((_, tag)) = rest.split_once('<') {
+        let mut value: Option<(usize, String)> = None;
+        while let Some((chars, tag)) = rest.split_once('<') {
+            if let Some((_, value)) = &mut value {
+                value.push_str(&entities(chars)?);
+            }
             let delimiter = if tag.starts_with("!--") {
                 Some("-->")
             } else if tag.starts_with("![CDATA[") {
@@ -66,9 +70,14 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
                 None
             };
             if let Some(delimiter) = delimiter {
-                let (_, tail) = tag.split_once(delimiter).ok_or(
+                let (content, tail) = tag.split_once(delimiter).ok_or(
                     "Failed to open form data file: incomplete XFDF document. No output created.",
                 )?;
+                if let Some(chars) = content.strip_prefix("![CDATA[")
+                    && let Some((_, value)) = &mut value
+                {
+                    value.push_str(chars);
+                }
                 rest = tail;
                 continue;
             }
@@ -81,6 +90,20 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
                 continue;
             }
             if let Some(end) = tag.strip_prefix('/') {
+                if value.as_ref().is_some_and(|(start, _)| *start == depth) {
+                    let (_, value) = value.take().unwrap();
+                    if end.trim().eq_ignore_ascii_case("value") && !field.is_empty() {
+                        put(
+                            &field,
+                            Input::Values(if value.is_empty() {
+                                vec![]
+                            } else {
+                                vec![value]
+                            }),
+                            true,
+                        )?;
+                    }
+                }
                 depth = depth.saturating_sub(1);
                 if end.trim().eq_ignore_ascii_case("field")
                     && let Some(len) = parents.pop()
@@ -116,24 +139,8 @@ pub(super) fn parse(bytes: &[u8], limit: usize) -> Result<Vec<(String, Input)>, 
                     }
                     field.push_str(&entities(name)?);
                 }
-            } else if kind.eq_ignore_ascii_case("value")
-                && !parents.is_empty()
-                && let Some((value, end)) = rest.split_once("</value>")
-            {
-                if !field.is_empty() {
-                    let value = entities(value)?;
-                    put(
-                        &field,
-                        Input::Values(if value.is_empty() {
-                            vec![]
-                        } else {
-                            vec![value]
-                        }),
-                        true,
-                    )?;
-                }
-                rest = end;
-                depth -= 1;
+            } else if kind.eq_ignore_ascii_case("value") && !parents.is_empty() && value.is_none() {
+                value = Some((depth, String::new()));
             }
         }
         if depth != 0 {

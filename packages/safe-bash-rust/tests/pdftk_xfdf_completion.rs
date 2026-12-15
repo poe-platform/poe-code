@@ -1,5 +1,5 @@
 use safe_bash_rust::vfs::fuse_runtime::{read_fuse_file, run_fuse_future, write_fuse_file};
-use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellLimits, ShellOptions};
 use std::{fmt::Write, sync::Arc};
 
 fn input(answer: &str) -> Vec<u8> {
@@ -50,6 +50,8 @@ fn incomplete_xfdf_never_publishes_partial_updates() {
         "<?unfinished",
         "<![CDATA[unfinished",
         "</fields></xfdf><!--unfinished",
+        "<field name=\"control\"><value><![CDATA[unfinished</value></field></fields></xfdf>",
+        "<field name=\"control\"><value><!--unfinished</value></field></fields></xfdf>",
     ] {
         for destination in ["/out", "-"] {
             let fs = MemoryVfs::new();
@@ -200,4 +202,169 @@ fn complete_nested_xfdf_preserves_unicode_and_entities() {
     );
     assert!(report.stdout.contains("FieldValue: café & é"), "{report:?}");
     assert!(!report.stdout.contains("FieldValue: OLD"), "{report:?}");
+}
+
+#[test]
+fn xfdf_character_data_preserves_values_and_appearances() {
+    for (xml, escaped, expected) in [
+        ("<![CDATA[A&B]]>", "A&amp;B", "A&B"),
+        (
+            "left &amp; <![CDATA[</value></field>&amp;]]> &#233;",
+            "left &amp; &lt;/value&gt;&lt;/field&gt;&amp;amp; &#233;",
+            "left & </value></field>&amp; é",
+        ),
+        (
+            "<![CDATA[café]]><![CDATA[ & €]]>&#x0152;",
+            "café &amp; €&#x0152;",
+            "café & €Œ",
+        ),
+        (
+            "A<!-- </value> ignored --><?ignored value?>&amp;<![CDATA[B]]>",
+            "A&amp;B",
+            "A&B",
+        ),
+        ("<![CDATA[]]>", "", ""),
+    ] {
+        let fs = MemoryVfs::new();
+        let mut shell = Shell::new(
+            Arc::new(fs.fuse()),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        let input = input("parent.answer");
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/in",
+            &input,
+            &Default::default(),
+        ))
+        .unwrap();
+        shell.exec("mkdir /scratch").unwrap();
+        let mut outputs = Vec::new();
+        for value in [escaped, xml] {
+            let data = format!(
+                "<?xml version=\"1.0\"?><xfdf><fields><field name=\"parent\"><field name=\"answer\"><value>{value}</value></field></field><field name=\"control\"><value>UNCHANGED</value></field></fields></xfdf>"
+            );
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/data",
+                data.as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
+            let result = shell
+                .exec("TMPDIR=/scratch pdftk /in fill_form /data output /out uncompress")
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{xml}: {result:?}");
+            assert!(!result.used_typescript_bridge);
+            let report = shell.exec("pdftk /out dump_data_fields_utf8").unwrap();
+            assert_eq!(report.exit_code, 0, "{report:?}");
+            assert!(
+                report.stdout.contains("FieldName: parent.answer"),
+                "{report:?}"
+            );
+            if !expected.is_empty() {
+                assert!(
+                    report
+                        .stdout
+                        .lines()
+                        .any(|line| line == format!("FieldValue: {expected}")),
+                    "{xml}: {report:?}"
+                );
+            }
+            assert!(
+                report.stdout.contains("FieldValue: UNCHANGED"),
+                "{report:?}"
+            );
+            let output =
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap();
+            if expected == "A&B" {
+                assert!(String::from_utf8_lossy(&output).contains("(A&B) Tj"));
+            }
+            outputs.push(output);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/data", &Default::default())).unwrap(),
+                data.as_bytes()
+            );
+            assert_eq!(shell.exec("find /scratch -type f").unwrap().stdout, "");
+        }
+        assert_eq!(
+            outputs[0], outputs[1],
+            "{xml}: equivalent character data must produce identical PDFs"
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/in", &Default::default())).unwrap(),
+            input
+        );
+    }
+}
+
+#[test]
+fn xfdf_cdata_resource_failures_preserve_files_and_allow_retry() {
+    let fs = MemoryVfs::new();
+    let mut shell = Shell::new(
+        Arc::new(fs.fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    let input = input("answer");
+    let data = b"<?xml version=\"1.0\"?><xfdf><fields><field name=\"answer\"><value><![CDATA[A&B]]></value></field></fields></xfdf>";
+    shell.exec("mkdir /scratch").unwrap();
+    for limits in [
+        ShellLimits {
+            max_input_bytes: data.len() - 1,
+            ..Default::default()
+        },
+        ShellLimits {
+            max_memory_bytes: 1024,
+            ..Default::default()
+        },
+        ShellLimits {
+            max_output_bytes: 1,
+            ..Default::default()
+        },
+    ] {
+        for (path, bytes) in [
+            (b"/in".as_slice(), input.as_slice()),
+            (b"/data", data.as_slice()),
+            (b"/out", b"KEEP".as_slice()),
+        ] {
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                path,
+                bytes,
+                &Default::default(),
+            ))
+            .unwrap();
+        }
+        let before = shell.exec("find / -type f").unwrap().stdout;
+        shell.set_limits(limits);
+        let result = shell.exec("TMPDIR=/scratch pdftk /in fill_form /data output /out");
+        assert!(
+            !matches!(result, Ok(ref result) if result.exit_code == 0),
+            "{result:?}"
+        );
+        for (path, bytes) in [
+            (b"/in".as_slice(), input.as_slice()),
+            (b"/data", data.as_slice()),
+            (b"/out", b"KEEP".as_slice()),
+        ] {
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), path, &Default::default())).unwrap(),
+                bytes
+            );
+        }
+        shell.set_limits(Default::default());
+        assert_eq!(shell.exec("find / -type f").unwrap().stdout, before);
+        let retry = shell
+            .exec("TMPDIR=/scratch pdftk /in fill_form /data output /out")
+            .unwrap();
+        assert_eq!(retry.exit_code, 0, "{retry:?}");
+        assert!(!retry.used_typescript_bridge);
+        assert_eq!(shell.exec("find /scratch -type f").unwrap().stdout, "");
+    }
 }

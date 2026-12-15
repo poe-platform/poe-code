@@ -61,7 +61,7 @@ export class RetainedRtfText {
     let pageNumberStart: number | undefined;
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
     let sourcePage = -1, sourceBytes = new Uint8Array(), used = 0, length = 0;
-    let leftIndent = 0, firstLineIndent = 0;
+    let leftIndent = 0, firstLineIndent = 0, rightIndent = 0;
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
     let before = 0, after = 0;
     let lineSpacing: DocxLineSpacing | undefined;
@@ -97,8 +97,9 @@ export class RetainedRtfText {
       if (start === undefined) return;
       await finishRun();
       if (!inRow && !pageBreak) {
-        await this.indents.set(BigInt(this.count * 2), BigInt(Math.abs(leftIndent) * 2 + (leftIndent < 0 ? 1 : 0)));
-        await this.indents.set(BigInt(this.count * 2 + 1), BigInt(Math.abs(firstLineIndent) * 2 + (firstLineIndent < 0 ? 1 : 0)));
+        await this.indents.set(BigInt(this.count * 3), BigInt(Math.abs(leftIndent) * 2 + (leftIndent < 0 ? 1 : 0)));
+        await this.indents.set(BigInt(this.count * 3 + 1), BigInt(Math.abs(firstLineIndent) * 2 + (firstLineIndent < 0 ? 1 : 0)));
+        await this.indents.set(BigInt(this.count * 3 + 2), BigInt(Math.abs(rightIndent) * 2 + (rightIndent < 0 ? 1 : 0)));
       }
       const target = inRow ? this.cells : blocks;
       if (!inRow) {
@@ -259,7 +260,7 @@ export class RetainedRtfText {
       }
       else if (step.kind === "text") {
         lineSpacing = step.lineSpacing;
-        alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent;
+        alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
         if (!inRow) tableBlock = undefined;
         if (step.value === "\n" && !inRow && (!(pdf || html) || step.paragraphEnd)) await paragraph();
         else {
@@ -319,9 +320,10 @@ export class RetainedRtfText {
     return alignment === 3n ? "both" : alignment === 2n ? "right" : alignment === 1n ? "center" : undefined;
   }
   async indent(snapshot: RetainedTextSnapshot, index: number) {
-    const at = BigInt((snapshot.firstBlock + index) * 2);
+    const at = BigInt((snapshot.firstBlock + index) * 3);
     const left = Number(await this.indents.get(at) ?? 0n), first = Number(await this.indents.get(at + 1n) ?? 0n);
-    return {left: Math.floor(left / 2) / 20 * (left % 2 ? -1 : 1), firstLine: Math.floor(first / 2) / 20 * (first % 2 ? -1 : 1)};
+    const right = Number(await this.indents.get(at + 2n) ?? 0n);
+    return {right: Math.floor(right / 2) / 20 * (right % 2 ? -1 : 1), left: Math.floor(left / 2) / 20 * (left % 2 ? -1 : 1), firstLine: Math.floor(first / 2) / 20 * (first % 2 ? -1 : 1)};
   }
   async table(snapshot: RetainedTextSnapshot, index: number) {
     const at = BigInt((snapshot.firstBlock + index) * 6);

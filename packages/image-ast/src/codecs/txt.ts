@@ -21,7 +21,7 @@ function txtValues(tokens: string[], maximum: number): number[] {
 }
 
 type Step = { kind: "read"; position: number } | { kind: "header"; metadata: ImageMetadata; extraChannels: number } | { kind: "pixel"; offset: number; values: number[]; metaSamples: number[]; hueSamples?: number[] };
-function* txtSteps(size: number, page: number, options?: SharpInputOptions): Generator<Step, ImageMetadata, number | undefined> {
+export function* txtSteps(size: number, page: number | undefined, options?: SharpInputOptions): Generator<Step, ImageMetadata, number | undefined> {
   let position = 0, index = -1, metadata: ImageMetadata | undefined, selected: ImageMetadata | undefined, maximum = 0, range = 0, pixels = 0, extraChannels = 0;
   while (position < size) {
     let line = "";
@@ -54,7 +54,7 @@ function* txtSteps(size: number, page: number, options?: SharpInputOptions): Gen
       const cmyk = space.startsWith("cmyk"), hasAlpha = space.endsWith("a"), channels = cmyk ? (hasAlpha ? 5 : 4) : space.startsWith("gray") || linearGray ? (hasAlpha ? 2 : 1) : (hasAlpha ? 4 : 3);
       metadata = { ...(magickColorspace ? { magickColorspace } : {}), format: "txt", width, height, channels, hasAlpha, space: cmyk ? "cmyk" : channels < 3 ? "b-w" : "srgb", depth: bitsPerSample > 16 ? "uint" : bitsPerSample > 8 ? "ushort" : "uchar", bitsPerSample, density: 72, size, ...(space === "rgb" || space === "rgba" ? { gamma: 1 } : {}), ...(linearGray ? { gamma: 1 } : {}) };
       pixels = 0;
-      if (++index === page) { selected = metadata; yield { kind: "header", metadata, extraChannels }; }
+      if (++index === page || page === undefined) { selected = metadata; yield { kind: "header", metadata, extraChannels }; }
       continue;
     }
     if (!metadata) throw new Error("Invalid TXT signature");

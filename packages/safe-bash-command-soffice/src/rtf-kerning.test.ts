@@ -48,13 +48,15 @@ for (const enabled of [true, false]) it(`measures RTF wrapping with kerning ${en
   const glyphs = await convert(String.raw`\li720\fi360${enabled ? "" : String.raw`\kerning0`} ${Array(28).fill("Alpha").join(" ")}`);
   const lines = new Map<number, string>();
   for (const g of glyphs) lines.set(g.baselineY, (lines.get(g.baselineY) ?? "") + g.unicode);
-  assert.deepEqual([...lines.values()].map(line => line.split(" ").length), enabled ? [12, 13, 3] : [12, 12, 4]);
+  assert.deepEqual([...lines.values()].map(line => line.trimEnd().split(" ").length), enabled ? [12, 13, 3] : [12, 12, 4]);
 });
 
 for (const alignment of [String.raw`\qr`, String.raw`\qc`]) it(`aligns using the painted kerning advances (${alignment})`, async () => {
   const glyphs = await convert(`${alignment} Target AVATAR HHHHHH`);
   const left = glyphs[0]!.matrix[4], right = glyphs.at(-1)!.matrix[4] + 8.664;
-  assert.ok(Math.abs(alignment === String.raw`\qr` ? right - 540 : (left + right) / 2 - 306) < 0.025);
+  // Body alignment rounds layout widths and origins to twips; painted
+  // advances can differ by less than 0.08pt from the alignment boundary.
+  assert.ok(Math.abs(alignment === String.raw`\qr` ? right - 540 : (left + right) / 2 - 306) < 0.08);
 });
 
 it("restores kerning after nested group state spills from the bounded cache", async () => {

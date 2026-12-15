@@ -90,7 +90,8 @@ for (const story of ["body", "header", "footer"]) {
     const glyphs = (await convert(document(`\\${alignment}\\fs24 H {\\fs48\\cf1 A}`, story))).filter(g => "H A".includes(g.unicode));
     const left = glyphs[0]!.matrix[4], right = glyphs[2]!.matrix[4] + 16.008;
     assert.ok(Math.abs(glyphs[2]!.matrix[4] - left - 11.35) < 0.04);
-    assert.ok(Math.abs(alignment === "qr" ? right - 540 : alignment === "qc" ? (left + right) / 2 - 306 : left - 72) < 0.04);
+    // Body right alignment includes Writer's one-twip boundary adjustment.
+    assert.ok(Math.abs(alignment === "qr" ? right - 540 : alignment === "qc" ? (left + right) / 2 - 306 : left - 72) < (story === "body" && alignment === "qr" ? 0.08 : 0.04));
     assert.deepEqual(glyphs.map(g => [g.fontName, g.fontSize, g.color.b]), [["LiberationSans", 12, 0], ["LiberationSans", 12, 0], ["LiberationSans", 24, 1]]);
   });
   for (const control of [String.raw`\b`, String.raw`\i`, String.raw`\b\i`, String.raw`\f1`]) it(`${story} takes the pair from the left font (${control})`, async () => {

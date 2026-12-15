@@ -28,7 +28,7 @@ async function convert(content: string, width: number, story: string, route: str
     for (const glyph of pdf.getPage(0).evaluateDisplayList().glyphs) {
       if (glyph.fontSize === 24) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
     }
-    return [...lines.values()];
+    return [...lines.values()].map(line => line.trimEnd());
   } finally { await fs.destroy(); }
 }
 

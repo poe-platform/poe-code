@@ -26,23 +26,24 @@ const inputFor = (properties: string, defaults = "") => createStoredZipArchive({
 "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:docDefaults><w:pPrDefault><w:pPr>${defaults}</w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Break"><w:pPr><w:keepNext/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Derived"><w:basedOn w:val="Break"/></w:style><w:style w:type="paragraph" w:styleId="Reset"><w:basedOn w:val="Break"/><w:pPr>${none}</w:pPr></w:style></w:styles>`)
 });
 
+const paragraphs = (html: string) => {
+  const result: {text: string; before: string; after: string}[] = [];
+  const text = (node: DefaultTreeAdapterMap["node"]): string => "value" in node ? node.value : "childNodes" in node ? node.childNodes.map(text).join("") : "";
+  const visit = (node: DefaultTreeAdapterMap["node"]) => {
+    if ("tagName" in node && node.tagName === "p") {
+      const style = Object.fromEntries((node.attrs.find(attr => attr.name === "style")?.value ?? "").split(";").filter(Boolean).map(entry => entry.split(":").map(value => value.trim())));
+      result.push({text: text(node), before: style["page-break-before"] ?? "auto", after: style["page-break-after"] ?? "auto"});
+    }
+    if ("childNodes" in node) node.childNodes.forEach(visit);
+  };
+  visit(parse(html));
+  return result;
+};
+
 describe("DOCX HTML resolved paragraph keep-with-next", () => {
   it("matches the recorded WASM page-boundary HTML without adding forced breaks", async () => {
     const fixture = JSON.parse(readFileSync(new URL("./fixtures/docx-html-keep-next-flow.json", import.meta.url), "utf8")) as {
       cases: {keep: boolean; parts: Record<string, string>; html: string}[];
-    };
-    const paragraphs = (html: string) => {
-      const result: {text: string; before: string; after: string}[] = [];
-      const text = (node: DefaultTreeAdapterMap["node"]): string => "value" in node ? node.value : "childNodes" in node ? node.childNodes.map(text).join("") : "";
-      const visit = (node: DefaultTreeAdapterMap["node"]) => {
-        if ("tagName" in node && node.tagName === "p") {
-          const style = Object.fromEntries((node.attrs.find(attr => attr.name === "style")?.value ?? "").split(";").filter(Boolean).map(entry => entry.split(":").map(value => value.trim())));
-          result.push({text: text(node), before: style["page-break-before"] ?? "auto", after: style["page-break-after"] ?? "auto"});
-        }
-        if ("childNodes" in node) node.childNodes.forEach(visit);
-      };
-      visit(parse(html));
-      return result;
     };
     for (const test of fixture.cases) {
       const input = createStoredZipArchive(Object.fromEntries(Object.entries(test.parts).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
@@ -78,12 +79,11 @@ describe("DOCX HTML resolved paragraph keep-with-next", () => {
         assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
         await fs.destroy();
       }
-      const html = new TextDecoder().decode(output);
-      const opening = `<p style="margin-bottom:0pt;line-height:100%${test.keepNext ? `;page-break-after:${test.keepNext}` : ""}">`;
-      const target = html.slice(html.indexOf("</p>") + 4, html.lastIndexOf("<p"));
-      assert.ok(target.trim().startsWith(opening), test.name + ": " + html);
-      assert.ok(target.includes("Target"));
-      for (const text of ["Before", "After"]) assert.ok(html.includes(`<p style="margin-bottom:0pt;line-height:100%;page-break-after:auto">${text}</p>`));
+      assert.deepEqual(paragraphs(new TextDecoder().decode(output)), [
+        {text: "Before", before: "auto", after: "auto"},
+        {text: "Target", before: "auto", after: test.keepNext ?? "auto"},
+        {text: "After", before: "auto", after: "auto"}
+      ], test.name);
     }
   });
 

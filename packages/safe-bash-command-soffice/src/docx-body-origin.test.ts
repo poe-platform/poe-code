@@ -9,7 +9,9 @@ import measurements from "./fixtures/docx-body-origin/metrics.json" with {type: 
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM results. The 23 exact
 // controls isolate Writer's 720dpi text-device offset. Other controls retain
-// their independent alignment/RTL/mixed-font residuals from before this fix.
+// their independent alignment/RTL residuals. The mixed-font control includes
+// whole-twip portion advances: Arial "Mix" is 3185/2048 * 12pt, rounded
+// to 18.65pt before Courier starts at 90 + 18.65 + 0.1pt.
 const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-body-origin/${name}`, import.meta.url)));
 for (const route of ["sync", "file", "async", "command"] as const)
 for (const sample of measurements)

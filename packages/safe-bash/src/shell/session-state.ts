@@ -211,6 +211,12 @@ export async function restoreShellSessionState(
       if (typeof value === "string") state.variables[name] = value;
     }
   }
+  if (snapshot.exported) {
+    state.exported.clear();
+    for (const name of snapshot.exported) {
+      state.exported.add(name);
+    }
+  }
   if (explicitOptions.env) {
     for (const [name, value] of Object.entries(explicitOptions.env)) {
       state.variables[name] = value;
@@ -219,11 +225,6 @@ export async function restoreShellSessionState(
   }
   state.variables.PWD = resolvedCwd;
 
-  if (snapshot.exported) {
-    for (const name of snapshot.exported) {
-      state.exported.add(name);
-    }
-  }
   if (snapshot.readonlyVariables && snapshot.readonlyVariables.length > 0) {
     state.readonlyVariables ??= new Set();
     for (const name of snapshot.readonlyVariables) {

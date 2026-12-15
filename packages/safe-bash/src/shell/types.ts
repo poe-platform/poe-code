@@ -164,6 +164,9 @@ export interface ShellSessionState {
   /** Wall-clock origin in milliseconds, including any SECONDS assignment. */
   readonly secondsOrigin?: number | undefined;
   readonly secondsDisabled?: boolean | undefined;
+  readonly epochSecondsDisabled?: boolean | undefined;
+  readonly epochRealtimeDisabled?: boolean | undefined;
+  readonly srandomDisabled?: boolean | undefined;
   readonly aliases?: Readonly<Record<string, string>> | undefined;
   readonly cwd: string;
   /** Resolved directory when cwd retains a logical symlink spelling. */

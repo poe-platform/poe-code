@@ -121,6 +121,9 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     randomDisabled: state.randomDisabled,
     secondsOrigin: state.secondsOrigin,
     secondsDisabled: state.secondsDisabled,
+    epochSecondsDisabled: state.epochSecondsDisabled,
+    epochRealtimeDisabled: state.epochRealtimeDisabled,
+    srandomDisabled: state.srandomDisabled,
     cwd: state.logicalCwd ?? state.cwd,
     ...(state.logicalCwd === undefined || state.logicalCwd === state.cwd ? {} : { physicalCwd: state.cwd }),
     umask: state.umask ?? 0o022,
@@ -157,6 +160,9 @@ export async function restoreShellSessionState(
   state.logicalCwd = resolvedCwd;
   if (snapshot.arg0 !== undefined) state.arg0 = snapshot.arg0;
   if (snapshot.bashArgv0Disabled !== undefined) state.bashArgv0Disabled = snapshot.bashArgv0Disabled;
+  if (snapshot.epochSecondsDisabled !== undefined) state.epochSecondsDisabled = snapshot.epochSecondsDisabled;
+  if (snapshot.epochRealtimeDisabled !== undefined) state.epochRealtimeDisabled = snapshot.epochRealtimeDisabled;
+  if (snapshot.srandomDisabled !== undefined) state.srandomDisabled = snapshot.srandomDisabled;
   if (snapshot.randomSeed !== undefined) state.randomSeed = snapshot.randomSeed;
   if (snapshot.randomDisabled !== undefined) state.randomDisabled = snapshot.randomDisabled;
   if (snapshot.getopts) {

@@ -2185,7 +2185,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const strike = active.fontStrike ? docxFontStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : active.strike === true ? docxSingleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const doubleUnderline = active.underline === 2 ? docxDoubleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const joinStrike = active.strike && bodyPaint && !frame && !!textOriginOffset && !active.revision
-          && !active.characterSpacing && !active.rotation && !active.autoKerning && !active.verticalAlign
+          && !active.characterSpacing && !active.rotation && !active.verticalAlign
           && !active.smallCaps && !active.emphasis && !wordSpacing;
         if (joinStrike) {
           if (joinedStrike && (!sameDocxRunProperties(joinedStrike.active, active) || joinedStrike.rise !== rise || joinedStrike.paint !== paint || Math.abs(joinedStrike.right - runLeft) > 0.001)) await finishStrike();

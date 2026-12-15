@@ -90,11 +90,13 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
         && !style.characterSpacing && !glyph.rotation && !style.verticalAlign && !style.smallCaps && !style.emphasis;
       if (deviceStrike && index > strikeEnd) {
         strikeEnd = index; strikeLeft = left + paintOffset; strikeWidth = glyph.advance;
-        // A shaped word owns one device span. Sum the resolved advances,
-        // including pair adjustments, without changing any glyph positions.
-        while (glyphs[strikeEnd]!.unicode.trim() && strikeEnd + 1 < glyphs.length) {
+        // Ordinary body text owns a continuous strike across words and spaces.
+        // Paint it after the last glyph, retaining logical and style boundaries.
+        // Other shaped text keeps its word spans and existing paint order.
+        while ((latinBody || glyphs[strikeEnd]!.unicode.trim()) && strikeEnd + 1 < glyphs.length) {
           const previous = glyphs[strikeEnd]!, next = glyphs[strikeEnd + 1]!;
-          if (!next.unicode.trim() || next.style !== style || next.font !== glyph.font || next.size !== glyph.size
+          if ((latinBody ? !sameDocxRunProperties(next.style, style) || next.index !== previous.index + previous.unicode.length
+            : !next.unicode.trim() || next.style !== style) || next.font !== glyph.font || next.size !== glyph.size
             || next.y !== glyph.y || next.baselineRise !== glyph.baselineRise || next.rotation
             || Math.abs(next.x - previous.x - previous.advance) > 0.001) break;
           strikeWidth += next.advance; strikeEnd++;

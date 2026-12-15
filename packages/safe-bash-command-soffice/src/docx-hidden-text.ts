@@ -177,7 +177,7 @@ export async function* docxVisibleTokens(xml: RetainedXml, tokens: AsyncIterable
         const direct = await onOff(document, await child(document, properties, "vanish"));
         const style = await lookup(document, await child(document, properties, "rStyle"));
         const characterToggle = await toggle(style);
-        const hidden = direct ?? (table && !paragraphToggle.specified && !characterToggle.specified ? table === 2n : paragraphHidden !== characterToggle.hidden);
+        const hidden = direct ?? (characterToggle.specified && !characterToggle.hidden ? false : table && !paragraphToggle.specified && !characterToggle.specified ? table === 2n : paragraphHidden !== characterToggle.hidden);
         if (hidden) { hiddenRuns = true; await discarded.set(BigInt(run.name.start), 1n); }
         else for await (const content of document.children(run)) {
           if (content.kind !== "element" || await wordName(document, content, "rPr") || await wordName(document, content, "delText")) continue;

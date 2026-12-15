@@ -56,7 +56,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     }
     // Resolve each chain before applying paragraph overrides and character toggles.
     if (paragraph && (name === "b" || name === "i" || name === "outline" || name === "shadow" || name === "vanish") && inherited !== undefined) return inherited;
-    if ((name === "b" || name === "i" || name === "outline" || name === "shadow") && inherited === false) return false;
+    if ((name === "b" || name === "i" || name === "outline" || name === "shadow" || name === "vanish") && inherited === false) return false;
     return inherited ? !active : active;
   };
   const noteLabelFonts = {

@@ -2364,7 +2364,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (!rows) await table.add(await literal(html ? "<table>\n" : "<w:tbl>"));
                 rows++; await table.add(await literal(html ? "  <tr>" : "<w:tr>"));
               }
-              cells++; await table.add(await literal(html ? "<td>" : "<w:tc><w:p><w:r><w:t>"));
+              cells++; await table.add(await literal(html ? (colSpan > 1 ? `<td colspan="${colSpan}">` : "<td>") : "<w:tc><w:p><w:r><w:t>"));
               if (html) {
                 for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"], true)) {
                   const content = await inlineHtml(paragraph);

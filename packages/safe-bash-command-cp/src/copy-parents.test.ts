@@ -1,8 +1,9 @@
-import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath, readlinkFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath, readlinkFusePath, readFuseDirectory, statFusePath, setattrFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { toByteSource } from "safe-bash-contracts";
+import { FsError, toByteSource } from "safe-bash-contracts";
+import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { createCpCommand } from "./index.js";
 
 async function fixture() {
@@ -87,4 +88,97 @@ test("cp help advertises --parents", async () => {
   const result = await run(await fixture(), ["--help"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok(result.stdout.includes("--parents"));
+});
+
+// Recorded GNU cp: new ancestors retain these modes and nanosecond timestamps
+// with -p/-a; an existing destination ancestor keeps its own metadata.
+for (const option of ["-p", "-a"]) {
+  test(`cp --parents ${option} preserves new ancestors after copying their contents`, async () => {
+    const fs = await fixture();
+    const metadata = [
+      { path: "a", mode: 0o750, atimeNs: 1000000000n, mtimeNs: 2000000000n },
+      { path: "a/b", mode: 0o551, atimeNs: 3000000000n, mtimeNs: 4000000000n },
+    ];
+    for (const { path, ...attributes } of metadata) await setattrFusePath(fs, `/work/${path}`, attributes);
+    const result = await run(fs, ["--parents", option, "a/b/f", "d"]);
+    assert.deepEqual(result, { exitCode: 0, stdout: "", stderr: "" });
+    for (const { path, mode, atimeNs, mtimeNs } of metadata) {
+      const source = await statFusePath(fs, `/work/${path}`);
+      const copied = await statFusePath(fs, `/work/d/${path}`);
+      assert.equal(copied.mode! & 0o7777, mode, path);
+      assert.equal(copied.atimeNs, atimeNs, path);
+      assert.equal(copied.mtimeNs, mtimeNs, path);
+      assert.equal(copied.uid, source.uid, path);
+      assert.equal(copied.gid, source.gid, path);
+    }
+    assert.deepEqual(await readFuseFile(fs, "/work/d/a/b/f"), new TextEncoder().encode("1\n"));
+  });
+}
+
+test("cp --parents -p leaves existing ancestor metadata alone", async () => {
+  const fs = await fixture();
+  await mkdirFusePath(fs, "/work/d/a");
+  await setattrFusePath(fs, "/work/a", { mode: 0o750, atimeNs: 1000000000n, mtimeNs: 2000000000n });
+  await setattrFusePath(fs, "/work/d/a", { mode: 0o711, atimeNs: 5000000000n });
+  assert.deepEqual(await run(fs, ["--parents", "-p", "a/b/f", "d"]), { exitCode: 0, stdout: "", stderr: "" });
+  const existing = await statFusePath(fs, "/work/d/a");
+  assert.equal(existing.mode! & 0o7777, 0o711);
+  assert.equal(existing.atimeNs, 5000000000n);
+  assert.notEqual(existing.mtimeNs, 2000000000n);
+  assert.deepEqual(await readFuseFile(fs, "/work/d/a/b/f"), new TextEncoder().encode("1\n"));
+});
+
+test("cp --parents applies umask when mode preservation is disabled", async () => {
+  const fs = await fixture();
+  Object.defineProperty(fs, creationUmask, { value: 0o027 });
+  await setattrFusePath(fs, "/work/a", { mode: 0o777 });
+  await setattrFusePath(fs, "/work/a/b", { mode: 0o555 });
+  const result = await run(fs, ["--parents", "-p", "--no-preserve=mode", "a/b/f", "d"]);
+  assert.deepEqual(result, { exitCode: 0, stdout: "", stderr: "" });
+  assert.equal((await statFusePath(fs, "/work/d/a")).mode! & 0o7777, 0o750);
+  assert.equal((await statFusePath(fs, "/work/d/a/b")).mode! & 0o7777, 0o550);
+});
+
+test("cp --parents restores ancestor permissions if copying fails", async () => {
+  const fs = await fixture();
+  await setattrFusePath(fs, "/work/a/b", { mode: 0o551 });
+  Object.defineProperty(fs, "open", { value: async () => { throw new FsError("EIO"); } });
+  const result = await run(fs, ["--parents", "-p", "a/b/f", "d"]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.ok(result.stderr.includes("EIO"), result.stderr);
+  assert.equal((await statFusePath(fs, "/work/d/a/b")).mode! & 0o7777, 0o551);
+  await assert.rejects(statFusePath(fs, "/work/d/a/b/f"), { code: "ENOENT" });
+});
+
+test("cp --parents refuses unsupported ancestor ownership before copying contents", async () => {
+  const fs = await fixture();
+  const source = await statFusePath(fs, "/work/a/b");
+  const lookup = fs.lookup.bind(fs);
+  Object.defineProperty(fs, "lookup", { value: async (...args: Parameters<typeof lookup>) => {
+    const entry = await lookup(...args);
+    return entry.attr.ino === source.ino ? { ...entry, attr: { ...entry.attr, uid: source.uid! + 1 } } : entry;
+  } });
+  const result = await run(fs, ["--parents", "-p", "a/b/f", "d"]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.ok(result.stderr.includes("ownership changes are unavailable"), result.stderr);
+  await assert.rejects(statFusePath(fs, "/work/d/a/b/f"), { code: "ENOENT" });
+});
+
+test("cp --parents admits ancestor metadata before creating any destination", async () => {
+  const fs = await fixture();
+  const source = await statFusePath(fs, "/work/a/b");
+  const lookup = fs.lookup.bind(fs);
+  Object.defineProperty(fs, "lookup", { value: async (...args: Parameters<typeof lookup>) => {
+    const entry = await lookup(...args);
+    if (entry.attr.ino !== source.ino) return entry;
+    const { mode: ignoredMode, ...attr } = entry.attr;
+    return { ...entry, attr };
+  } });
+  const result = await run(fs, ["--parents", "-p", "a/g", "a/b/f", "d"]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.ok(result.stderr.includes("ENOTSUP"), result.stderr);
+  assert.deepEqual(await readFuseDirectory(fs, "/work/d"), []);
 });

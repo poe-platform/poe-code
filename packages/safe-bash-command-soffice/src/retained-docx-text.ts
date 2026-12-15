@@ -246,6 +246,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     if (bodyParagraph && element) {
       const before = await paragraphProperties?.spacing.get(BigInt(element.first) * 4n);
       if (before !== undefined) styles.push(`margin-top:${Number(before - 1n) / 20}pt`);
+      const after = await paragraphProperties?.spacing.get(BigInt(element.first) * 4n + 1n);
+      styles.push(`margin-bottom:${Number((after ?? 1n) - 1n) / 20}pt`);
     }
     return styles.length ? ` style="${styles.join(";")}"` : "";
   };

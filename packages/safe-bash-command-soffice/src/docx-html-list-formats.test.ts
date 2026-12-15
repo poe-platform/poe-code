@@ -22,7 +22,7 @@ for (const [format, type, starts] of [
   assert.equal(result.exitCode, 0);
   const html = new TextDecoder().decode(await readFuseFile(fs, "/input.html"));
   const ordered = format && format !== "bullet";
-  const expected = !format ? items.map(text => `<p>${text}</p>\n`).join("")
+  const expected = !format ? items.map(text => `<p style="margin-bottom:0pt">${text}</p>\n`).join("")
     : `${ordered ? `<ol start="${start}"${type ? ` type="${type}"` : ""}>` : "<ul>"}\n${items.map((text, index) => `<li${ordered ? ` value="${start + index}"` : ""}>${text}</li>\n`).join("")}${ordered ? "</ol>" : "</ul>"}`;
   assert.ok(html.includes(expected), html);
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);

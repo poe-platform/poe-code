@@ -47,7 +47,7 @@ for (const route of ["sync", "async", "file", "command"] as const) it(`exports i
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
   }
   const html = new TextDecoder().decode(output);
-  const paragraphs = html.split("<p>").slice(1).map(part => part.split("</p>")[0]);
+  const paragraphs = html.replaceAll('<p style="margin-bottom:0pt">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]);
   assert.equal(paragraphs.length, controls.length);
   for (const [index, test] of controls.entries()) assert.equal(paragraphs[index], `Before ${test.name === "bold" ? "<b>" : ""}${test.underline ? "<u>" : ""}Target&lt;&amp;&gt;${test.underline ? "</u>" : ""}${test.name === "bold" ? "</b>" : ""} After<b> bold</b>`, test.name);
 });
@@ -78,5 +78,5 @@ it("exports direct underline without a styles part", async () => {
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body><w:p>${run("Before ", "")}${run("Target", '<w:u w:val="single"/>')}${run(" After", "")}</w:p></w:body></w:document>`)});
   const files = new Map([["/input.docx", input]]);
   assert.equal((await runSofficeCli(["--convert-to", "html", "/input.docx"], files)).exitCode, 0);
-  assert.ok(new TextDecoder().decode(files.get("/input.html")).includes("<p>Before <u>Target</u> After</p>"));
+  assert.ok(new TextDecoder().decode(files.get("/input.html")).includes("<p style=\"margin-bottom:0pt\">Before <u>Target</u> After</p>"));
 });

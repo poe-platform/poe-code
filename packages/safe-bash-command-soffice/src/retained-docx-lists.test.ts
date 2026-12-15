@@ -30,8 +30,8 @@ for (const format of ["txt", "html", "pdf"]) it(`preserves real Pandoc DOCX bull
   else assert.deepEqual(fileOutput, output);
   const text = format === "pdf" ? PdfDocument.load(output).extractText().split("\n").filter(Boolean).join(" ") : new TextDecoder().decode(output);
   if (format === "html") {
-    assert.ok(text.includes("<ul>\n<li>Apple</li>\n<li>Banana</li>\n</ul>"), text);
-    assert.ok(text.includes('<ol start="1">\n<li value="1">Plan</li>\n<li value="2">Execute</li>\n</ol>'), text);
+    assert.ok(text.includes('<ul>\n<li><span style="font-size:12pt;font-family:&quot;Aptos&quot;">Apple</span></li>\n<li><span style="font-size:12pt;font-family:&quot;Aptos&quot;">Banana</span></li>\n</ul>'), text);
+    assert.ok(text.includes('<ol start="1">\n<li value="1"><span style="font-size:12pt;font-family:&quot;Aptos&quot;">Plan</span></li>\n<li value="2"><span style="font-size:12pt;font-family:&quot;Aptos&quot;">Execute</span></li>\n</ol>'), text);
   } else {
     // Pandoc authors the Symbol-font bullet as U+F0B7 in numbering.xml.
     for (const item of ["\uf0b7 Apple", "\uf0b7 Banana", "1. Plan", "2. Execute"]) assert.ok(text.includes(item), text);
@@ -52,8 +52,8 @@ for (const format of ["txt", "html", "pdf"]) it(`preserves DOCX starts, nesting,
   const text = format === "pdf" ? PdfDocument.load(output).extractText().split("\n").filter(Boolean).join(" ") : new TextDecoder().decode(output);
   if (format === "html") {
     assert.ok(text.includes('<ol start="4">\n<li value="4">First<ol start="1">'), text);
-    assert.ok(text.includes('</ol>\n<p>Break</p>\n<ol start="6">'), text);
-    assert.ok(text.includes('<ol start="1">\n<li value="1">Restart</li>\n</ol>\n<p>Plain</p>'), text);
+    assert.ok(text.includes('</ol>\n<p style="margin-bottom:0pt">Break</p>\n<ol start="6">'), text);
+    assert.ok(text.includes('<ol start="1">\n<li value="1">Restart</li>\n</ol>\n<p style="margin-bottom:0pt">Plain</p>'), text);
   } else for (const item of ["4. First", "4.1. Child", "5. Second", "5.1. Another child", "6. Continued", "1. Restart"]) assert.ok(text.includes(item), text);
 });
 
@@ -75,7 +75,7 @@ for (const name of ["direct", "style", "inherited"]) for (const format of ["txt"
   assert.deepEqual(files.get("/input.docx"), original);
   const output = files.get(`/input.${format}`)!;
   const text = format === "pdf" ? PdfDocument.load(output).extractText().split("\n").filter(Boolean).join(" ") : new TextDecoder().decode(output);
-  if (format === "html") assert.ok(text.includes('<ol start="7">\n<li value="7">First</li>\n<li value="8">Second</li>\n</ol>'), text);
+  if (format === "html") assert.ok(text.includes('<ol start="7">\n<li value="7"><span style="font-size:11pt;font-family:&quot;Calibri&quot;">First</span></li>\n<li value="8"><span style="font-size:11pt;font-family:&quot;Calibri&quot;">Second</span></li>\n</ol>'), text);
   else for (const item of ["7. First", "8. Second"]) assert.ok(text.includes(item), text);
 });
 

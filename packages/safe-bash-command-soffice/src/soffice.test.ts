@@ -184,7 +184,7 @@ describe("safe-bash-command-soffice", () => {
     );
     assert.equal(htmlRes.exitCode, 0);
     const html = new TextDecoder().decode(files.get("/out/report.html")!);
-    assert.match(html, /<h1>Executive Summary 2026<\/h1>/);
+    assert.match(html, /<h1 style="margin-bottom:0pt">Executive Summary 2026<\/h1>/);
     assert.match(html, /<table>/);
   });
 
@@ -299,7 +299,7 @@ describe("safe-bash-command-soffice", () => {
     assert.equal(new TextDecoder().decode(files.get("/test.csv")), ",Hello World\n");
 
     await runSofficeCli(["--headless", "--convert-to", "html", "doc.docx"], files, "/");
-    assert.match(new TextDecoder().decode(files.get("/doc.html")), /<p>1 &lt; 2 &amp; 3 &gt; 0<\/p>/);
+    assert.match(new TextDecoder().decode(files.get("/doc.html")), /<p style="margin-bottom:0pt">1 &lt; 2 &amp; 3 &gt; 0<\/p>/);
 
     await runSofficeCli(["--headless", "--convert-to", "html", "note.txt"], files, "/");
     const noteHtml = new TextDecoder().decode(files.get("/note.html"));
@@ -349,8 +349,8 @@ describe("safe-bash-command-soffice", () => {
     const htmlRes = await runSofficeCli(["--headless", "--convert-to", "html", "styled.docx"], files, "/");
     assert.equal(htmlRes.exitCode, 0);
     const htmlOut = new TextDecoder().decode(files.get("/styled.html")!);
-    assert.match(htmlOut, /<h1>Report Title<\/h1>/);
-    assert.match(htmlOut, /<h1>Section One<\/h1>/);
+    assert.match(htmlOut, /<h1 style="margin-bottom:0pt">Report Title<\/h1>/);
+    assert.match(htmlOut, /<h1 style="margin-bottom:0pt">Section One<\/h1>/);
 
     const xmldomDocx = createStoredZipArchive({
       "word/document.xml": new TextEncoder().encode(

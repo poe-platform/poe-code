@@ -48,9 +48,9 @@ for (const side of ["left", "right", "firstLine"] as const) describe(`DOCX HTML 
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
     }
     const html = new TextDecoder().decode(output);
-    for (const test of controls) assert.ok(html.includes(`<p${test.points === "0" ? "" : ` style="${css}:${test.points}pt"`}>${test.name}</p>`), test.name + ": " + html);
-    assert.equal(html.split("<p>Before</p>").length - 1, controls.length);
-    assert.equal(html.split("<p>After</p>").length - 1, controls.length);
+    for (const test of controls) assert.ok(html.includes(`<p style="${test.points === "0" ? "" : `${css}:${test.points}pt${test.name === "cell" ? "" : ";"}`}${test.name === "cell" ? "" : "margin-bottom:0pt"}">${test.name}</p>`), test.name + ": " + html);
+    assert.equal(html.split('<p style="margin-bottom:0pt">Before</p>').length - 1, controls.length);
+    assert.equal(html.split('<p style="margin-bottom:0pt">After</p>').length - 1, controls.length);
     if (route === "async") assert.ok(html.includes(`<td><p style="${css}:36pt">cell</p><p>Cell reset</p></td>`));
 
   });
@@ -83,9 +83,9 @@ for (const side of ["left", "right", "firstLine"] as const) describe(`DOCX HTML 
     const result = await runSofficeCli(["--convert-to", "html", "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
     const html = new TextDecoder().decode(files.get("/input.html"));
-    assert.ok(html.includes(clear ? "<p>default</p>" : `<p style="${css}:72pt">default</p>`));
-    assert.ok(html.includes("<p>Before</p>"));
-    assert.ok(html.includes("<p>After</p>"));
+    assert.ok(html.includes(clear ? '<p style="margin-bottom:0pt">default</p>' : `<p style="${css}:72pt;margin-bottom:0pt">default</p>`));
+    assert.ok(html.includes('<p style="margin-bottom:0pt">Before</p>'));
+    assert.ok(html.includes('<p style="margin-bottom:0pt">After</p>'));
   });
 
   it("resolves direct indentation without styles using bounded storage reads", async context => {
@@ -94,7 +94,7 @@ for (const side of ["left", "right", "firstLine"] as const) describe(`DOCX HTML 
     const files = new Map([["/input.docx", input]]);
     const result = await runSofficeCli(["--convert-to", "html", "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.ok(new TextDecoder().decode(files.get("/input.html")).includes(`<p style="${css}:36pt">direct</p>`));
+    assert.ok(new TextDecoder().decode(files.get("/input.html")).includes(`<p style="${css}:36pt;margin-bottom:0pt">direct</p>`));
     assert.ok(reads.mock.calls.length > 0);
     assert.ok(reads.mock.calls.every(call => call.arguments[1] <= 65536));
     assert.deepEqual(files.get("/input.docx"), input);
@@ -105,7 +105,7 @@ for (const side of ["left", "right", "firstLine"] as const) describe(`DOCX HTML 
     const files = new Map([["/input.docx", input]]);
     const result = await runSofficeCli(["--convert-to", "html", "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.ok(new TextDecoder().decode(files.get("/input.html")).includes('<p style="text-align:center;margin-left:36pt;margin-right:72pt;text-indent:12pt">combined</p>'));
+    assert.ok(new TextDecoder().decode(files.get("/input.html")).includes('<p style="text-align:center;margin-left:36pt;margin-right:72pt;text-indent:12pt;margin-bottom:0pt">combined</p>'));
   });
 
 });

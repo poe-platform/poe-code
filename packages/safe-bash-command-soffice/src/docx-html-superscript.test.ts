@@ -50,7 +50,7 @@ for (const alignment of ["superscript", "subscript"] as const) {
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
     }
     const html = new TextDecoder().decode(output);
-    const paragraphs = html.split("<p>").slice(1).map(part => part.split("</p>")[0]);
+    const paragraphs = html.replaceAll('<p style="margin-bottom:0pt">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]);
     assert.equal(paragraphs.length, controls.length);
     for (const [index, test] of controls.entries()) assert.equal(paragraphs[index], `Before ${test.script ? `<${tag}>` : ""}${test.name === "bold" ? "<b>" : ""}${test.name === "italic" ? "<i>" : ""}Target&lt;&amp;&gt;${test.name === "italic" ? "</i>" : ""}${test.name === "bold" ? "</b>" : ""}${test.script ? `</${tag}>` : ""} After<b> bold</b>`, test.name);
   });
@@ -81,6 +81,6 @@ for (const alignment of ["superscript", "subscript"] as const) {
     const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body><w:p>${run("Before ", "")}${run("Target", `<w:vertAlign w:val="${alignment}"/>`)}${run(" After", "")}</w:p></w:body></w:document>`)});
     const files = new Map([["/input.docx", input]]);
     assert.equal((await runSofficeCli(["--convert-to", "html", "/input.docx"], files)).exitCode, 0);
-    assert.ok(new TextDecoder().decode(files.get("/input.html")).includes(`<p>Before <${tag}>Target</${tag}> After</p>`));
+    assert.ok(new TextDecoder().decode(files.get("/input.html")).includes(`<p style="margin-bottom:0pt">Before <${tag}>Target</${tag}> After</p>`));
   });
 }

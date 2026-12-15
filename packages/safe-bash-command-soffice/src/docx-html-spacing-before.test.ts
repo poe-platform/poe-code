@@ -46,10 +46,9 @@ describe("DOCX HTML spacing before paragraphs", () => {
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
     }
     const html = new TextDecoder().decode(output);
-    for (const test of controls) assert.ok(html.includes(`<p${test.points === "" ? "" : ` style="margin-top:${test.points}pt"`}>${test.name}</p>`), test.name + ": " + html);
-    assert.equal(html.split('<p style="margin-top:0pt">Before</p>').length - 1, controls.length);
-    assert.equal(html.split('<p style="margin-top:0pt">After</p>').length - 1, controls.length);
-    assert.ok(!html.includes("margin-bottom"));
+    for (const test of controls) assert.ok(html.includes(`<p style="${test.points === "" ? "" : `margin-top:${test.points}pt;`}margin-bottom:${test.name === "other edge" ? "72" : "0"}pt">${test.name}</p>`), test.name + ": " + html);
+    assert.equal(html.split('<p style="margin-top:0pt;margin-bottom:0pt">Before</p>').length - 1, controls.length);
+    assert.equal(html.split('<p style="margin-top:0pt;margin-bottom:0pt">After</p>').length - 1, controls.length);
   });
 
   for (const mode of ["cancel", "budget"] as const) it(`preserves the HTML destination and cleans storage on ${mode}`, async () => {
@@ -80,9 +79,9 @@ describe("DOCX HTML spacing before paragraphs", () => {
     const result = await runSofficeCli(["--convert-to", "html", "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
     const html = new TextDecoder().decode(files.get("/input.html"));
-    assert.ok(html.includes(clear ? '<p style="margin-top:0pt">default</p>' : `<p style="margin-top:72pt">default</p>`));
-    assert.ok(html.includes('<p style="margin-top:0pt">Before</p>'));
-    assert.ok(html.includes('<p style="margin-top:0pt">After</p>'));
+    assert.ok(html.includes(clear ? '<p style="margin-top:0pt;margin-bottom:0pt">default</p>' : `<p style="margin-top:72pt;margin-bottom:0pt">default</p>`));
+    assert.ok(html.includes('<p style="margin-top:0pt;margin-bottom:0pt">Before</p>'));
+    assert.ok(html.includes('<p style="margin-top:0pt;margin-bottom:0pt">After</p>'));
   });
 
   it("resolves direct spacing before without styles using bounded storage reads", async context => {
@@ -91,7 +90,7 @@ describe("DOCX HTML spacing before paragraphs", () => {
     const files = new Map([["/input.docx", input]]);
     const result = await runSofficeCli(["--convert-to", "html", "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.ok(new TextDecoder().decode(files.get("/input.html")).includes(`<p style="margin-top:36pt">direct</p>`));
+    assert.ok(new TextDecoder().decode(files.get("/input.html")).includes(`<p style="margin-top:36pt;margin-bottom:0pt">direct</p>`));
     assert.ok(reads.mock.calls.length > 0);
     assert.ok(reads.mock.calls.every(call => call.arguments[1] <= 65536));
     assert.deepEqual(files.get("/input.docx"), input);
@@ -105,9 +104,8 @@ describe("DOCX HTML spacing before paragraphs", () => {
     const result = await runSofficeCli(["--convert-to", "html", "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
     const html = new TextDecoder().decode(files.get("/input.html"));
-    assert.ok(html.includes('<p style="text-align:right;margin-left:12pt;margin-top:36.05pt">Combined</p>'));
+    assert.ok(html.includes('<p style="text-align:right;margin-left:12pt;margin-top:36.05pt;margin-bottom:72pt">Combined</p>'));
     assert.ok(html.includes('<td><p>Cell</p></td>'));
-    assert.ok(!html.includes("margin-bottom"));
     assert.ok(!html.includes("line-height"));
   });
 

@@ -32,7 +32,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Columns start at one and include both endpoints. Decimal operands accept an optional `+` and values through `18446744073709551615`; operands after the first two are ignored. An omitted or zero end removes the remainder; no operands or a zero start passes bytes through unchanged. Tabs use eight-column stops and wide characters occupy two columns. Filtering requires valid UTF-8; pass-through preserves arbitrary bytes.
+Columns start at one and include both endpoints. Decimal operands accept an optional `+` and values through `18446744073709551615`; operands after the first two are ignored. An omitted or zero end removes the remainder; no operands or a zero start passes bytes through unchanged. Tabs use eight-column stops and wide characters occupy two columns. Filtering stops at malformed UTF-8 with a nonzero status, preserving output from preceding valid characters; pass-through preserves arbitrary bytes.
 
 Display widths use the shared, fixed gnulib Unicode 17 table from GNU coreutils 9.10, independent of `LC_ALL`, `LC_CTYPE`, and `LANG`. This portable profile does not emulate the host libc’s locale-dependent `wcwidth`: for example, U+00AD SOFT HYPHEN has zero width here, so `colrm 2 2` turns `a\u00adz\n` into `a\u00ad\n`, while a libc that assigns it one column produces `az\n`.
 

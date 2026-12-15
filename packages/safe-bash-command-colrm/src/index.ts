@@ -69,7 +69,15 @@ export function createColrmCommand(options: ColrmCommandsOptions = {}): CommandD
     await session.files(["-"], async source => {
       for await (const bytes of source) {
         if (start === 0n) await session.output(bytes);
-        else await consume(decoder.decode(bytes, { stream: true }));
+        else for (let offset = 0; offset < bytes.length;) {
+          // ASCII runs cannot contain a later decoding error. Feed non-ASCII
+          // bytes individually so a fatal error preserves preceding output.
+          let end = offset + 1;
+          if (bytes[offset]! < 128) while (end < bytes.length && bytes[end]! < 128) end++;
+          const text = decoder.decode(bytes.subarray(offset, end), { stream: true });
+          if (text) await consume(text);
+          offset = end;
+        }
       }
       if (start !== 0n) await consume(decoder.decode());
     });

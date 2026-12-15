@@ -111,6 +111,54 @@ test("colrm handles UTF-8 split across reused chunks", async () => {
   assert.equal((await run(["2", "4"], input)).stdout.toString(), "az\n");
 });
 
+// util-linux 2.41 colrm.c reads with fgetwc_or_err: valid preceding
+// characters are emitted before malformed UTF-8 terminates the command.
+for (const invalid of [[0xff], [0xc3, 0x28], [0xed, 0xa0, 0x80], [0xf4, 0x90, 0x80, 0x80], [0xe7, 0x95]]) {
+  test(`colrm retains valid text before invalid UTF-8 ${invalid.join(" ")}`, async () => {
+    const bytes = Buffer.concat([Buffer.from("ab\né界z"), Buffer.from(invalid)]);
+    for (const size of [bytes.length, 1, 2, 4]) {
+      let closed = false;
+      const input: ByteSource = { async *[Symbol.asyncIterator]() {
+        try {
+          for (let offset = 0; offset < bytes.length; offset += size) yield bytes.subarray(offset, offset + size);
+        } finally { closed = true; }
+      } };
+      const result = await run(["2"], input);
+      assert.equal(result.stdout.toString(), "a\né", `chunk size ${size}`);
+      assert.equal(result.exitCode, 1);
+      assert.ok(result.stderr.startsWith("colrm: "));
+      assert.ok(closed);
+    }
+  });
+}
+
+test("colrm stops at the malformed byte without reading another chunk", async () => {
+  let closed = false, readAfterError = false;
+  const input: ByteSource = { async *[Symbol.asyncIterator]() {
+    try {
+      yield Uint8Array.of(0x61, 0x62, 0xff, 0x0a);
+      readAfterError = true;
+      yield Buffer.from("unread\n");
+    } finally { closed = true; }
+  } };
+  const result = await run(["2"], input);
+  assert.equal(result.stdout.toString(), "a");
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.startsWith("colrm: "));
+  assert.ok(closed);
+  assert.equal(readAfterError, false);
+});
+
+test("colrm preserves valid replacement characters, BOMs and split Unicode", async () => {
+  const bytes = Buffer.from("\ufeffa\ufffdé界\u{1f600}z\n");
+  for (const size of [bytes.length, 1, 3]) {
+    const input: ByteSource = { async *[Symbol.asyncIterator]() {
+      for (let offset = 0; offset < bytes.length; offset += size) yield bytes.subarray(offset, offset + size);
+    } };
+    assert.deepEqual(await run(["99"], input), { exitCode: 0, stdout: bytes, stderr: "" });
+  }
+});
+
 for (const limits of [{ maxInputBytes: 2 }, { maxOutputBytes: 2 }, { maxSteps: 2 }]) {
   test(`colrm enforces ${JSON.stringify(limits)}`, async () => {
     const result = await run(["8"], "abc\n", { limits });

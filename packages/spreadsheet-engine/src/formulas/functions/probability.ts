@@ -212,9 +212,16 @@ export function distributionValue(family: string, operation: string, x: number, 
   if (family === 't' && p[0] === 1) {
     // The Cauchy inverse avoids squaring a finite quantile in the beta CDF.
     // Use the smaller tail so upper and logarithmic probabilities retain precision.
+    if (x === (log ? -Math.LN2 : .5)) return 0;
     const small = log ? x <= -Math.LN2 : x <= .5;
     const tail = log ? Math.exp(small ? x : logComplement(x)) : small ? x : 1 - x;
-    return tail === .5 ? 0 : (small === lower ? -1 : 1) / Math.tan(Math.PI * tail);
+    if (tail > .25) {
+      // tan(pi * (p - .5)) avoids a rounded angle near pi/2.
+      // expm1 retains log-input offsets; the low part restores ln(2) - Math.LN2.
+      const offset = log ? Math.expm1((x + Math.LN2) + 2.3190468138462996e-17) / 2 : x - .5;
+      return (lower ? 1 : -1) * Math.tan(Math.PI * offset);
+    }
+    return (small === lower ? -1 : 1) / Math.tan(Math.PI * tail);
   }
   if (family === 'nbinom' && log) {
     const converted = lower ? Math.exp(x) : -Math.expm1(x);

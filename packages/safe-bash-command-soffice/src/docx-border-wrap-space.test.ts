@@ -129,6 +129,11 @@ it(`retains only fitting authored spaces from a wrap gap (${route})`, async () =
   const document = (gap: string) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
     `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:bdr w:val="single" w:sz="4" w:space="3" w:color="0000FF"/></w:rPr><w:t xml:space="preserve">HH HH${gap}HH</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="3860" w:h="15840"/><w:pgMar w:left="1440" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)});
   const one = await convert(document(" "), route), three = await convert(document("   "), route);
-  assert.deepEqual(three.glyphs, one.glyphs, "wrap gaps emit no glyphs");
+  assert.deepEqual(
+    three.glyphs.filter(g => g.unicode !== " ").map(({textShow: _textShow, ...glyph}) => glyph),
+    one.glyphs.filter(g => g.unicode !== " ").map(({textShow: _textShow, ...glyph}) => glyph),
+    "wrap spaces do not move visible glyphs"
+  );
+  assert.equal(one.glyphs.length, three.glyphs.length + 1, "only the whole fitting gap emits text");
   assert.deepEqual(three.paths, one.paths, "exactly one of the three authored spaces fits");
 });

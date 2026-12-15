@@ -2708,10 +2708,22 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               offset = end;
             }
           }
-          // Soft-wrap spaces retain their decoration without emitting text or
-          // participating in line measurement and justification.
+          // Soft-wrap spaces retain their decoration without participating in
+          // line measurement and justification.
           if (!lastLine && !manualBreaks.has(lineIndex)) {
-            let backgroundX = x + layoutLoss;
+            let gapWidth = 0, gapStyleIndex = styleIndex;
+            for (let position = offset; text[position] === " "; position++) {
+              while (styles[gapStyleIndex] && styles[gapStyleIndex]!.end <= position) gapStyleIndex++;
+              const active = styles[gapStyleIndex] && styles[gapStyleIndex]!.start <= position ? styles[gapStyleIndex] : undefined;
+              const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
+              const width = bodyPaint && !wordSpacing && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman")
+                ? docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
+                : docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint);
+              gapWidth += Math.max(0, width * (active?.horizontalScale ?? 100) / 100 + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)));
+            }
+            const emitSpaces = !alignment && bodyPaint
+              && x + layoutLoss + gapWidth <= left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0);
+            let backgroundX = x + layoutLoss, spaceX = x;
             while (text[offset] === " ") {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
@@ -2721,6 +2733,23 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const rise = active?.baselineRise ?? baselineRise;
               const width = docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint);
               const physicalWidth = Math.max(0, (bodyPaint && !wordSpacing && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman") ? docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : width) * (active?.horizontalScale ?? 100) / 100 + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)));
+              if (emitSpaces && !active?.math && !active?.image) {
+                const paint = active?.color;
+                const spaceColor = paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color;
+                const font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic, " ", bodyPaint);
+                if (link?.uri !== active?.uri) finishLink();
+                if (active?.uri && !link) link = {uri: active.uri, left: spaceX + textOriginOffset, right: spaceX};
+                page.drawText(" ", {x: spaceX + textOriginOffset, y: y + rise, size: paintSize, font, color: spaceColor});
+                if (active?.horizontalScale !== undefined && active.horizontalScale !== 100) {
+                  const scale = active.horizontalScale / 100, content = page.getContentAst(), drawing = content.pop()!;
+                  content.push({kind: "graphics-group", ops: [
+                    {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (spaceX + textOriginOffset) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                  ]});
+                  page.setContentAst(content);
+                }
+                spaceX += font.widthOfTextAtSize(" ", paintSize) * (active?.horizontalScale ?? 100) / 100 + docxCharacterSpacing(active?.characterSpacing, paintSize);
+                if (link) link.right = spaceX + textOriginOffset;
+              }
               if (active?.highlight && !active.math && !active.image) {
                 const portionSize = active.escapementSize ?? active.size ?? size;
                 const portionRise = active.position !== undefined || active.escapementSize !== undefined || active.verticalAlign ? 0 : rise;

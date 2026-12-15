@@ -2607,11 +2607,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
       }
       // Retained body spaces belong to the preceding line's decoration at a soft
-      // wrap, but add no text, justification spacing, or width to either line.
+      // wrap, without adding justification spacing or width to either line.
       if (!shaped && end > first && end < count && !manualBreak && await words.get(BigInt(end * 9 + 5))) {
         let offset = Number(await words.get(BigInt(end * 9 + 6)));
         const limit = retainGaps && !frame ? Number(await words.get(BigInt(end * 9))) : offset + 1;
-        let left = x, backgroundLeft = x + layoutLoss;
+        const encodedGap = Number(await words.get(BigInt(end * 9 + 5)));
+        const gapWidth = (encodedGap % 2 ? -(encodedGap + 1) / 2 : encodedGap / 2) / unitScale;
+        const emitSpaces = !alignment && bodyPaint && !frame && retainGaps
+          && x + layoutLoss + gapWidth <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine);
+        let left = x, backgroundLeft = x + layoutLoss, spaceX = x;
         while (offset < limit) {
           while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
           const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
@@ -2620,6 +2624,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const width = docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint) * (next - offset);
           const physicalWidth = Math.max(0, (bodyPaint && !wordSpacing && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman") ? docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (next - offset) : width) * (active?.horizontalScale ?? 100) / 100
             + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)) * (next - offset));
+          if (emitSpaces && !active?.math && !active?.image) {
+            const script = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
+            const scale = (active?.horizontalScale ?? 100) / 100;
+            const tracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
+            const color = active?.color ? [0, 2, 4].map(i => parseInt(active.color!.slice(i, i + 2), 16) / 255).join(" ") : defaultPaint;
+            const rise = active?.baselineRise ?? script.baselineRise;
+            if (link?.uri.position !== active?.uri?.position) await finishLink();
+            if (active?.uri && !link) link = {uri: active.uri, left: spaceX + textOriginOffset, right: spaceX};
+            // Emit incrementally without allocating the authored gap.
+            for (let position = offset; position < next; position++) {
+              await pdf.append(`${scale} 0 0 1 ${spaceX + textOriginOffset} ${y + rise} Tm\n${color} rg\n`);
+              spaceX += await pdf.text(" ", active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, active?.verticalAlign ? script.layoutSize : undefined, bodyPaint) * scale + tracking;
+            }
+            if (link) link.right = spaceX + textOriginOffset;
+            await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+          }
           if (active?.highlight && !frame && retainGaps && !active.math && !active.image) {
             const portionSize = active.escapementSize ?? active.size ?? size;
             const rise = active.position !== undefined || active.escapementSize !== undefined || active.verticalAlign ? 0 : active.baselineRise ?? 0;

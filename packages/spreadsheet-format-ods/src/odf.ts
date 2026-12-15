@@ -1,4 +1,5 @@
 import { odfExcelPower } from "./odf-power.js";
+import { odfExcelTrig } from "./odf-trig.js";
 import { xlsxConditionalRegions } from "@poe-code/xlsx-ast/xlsx-conditional";
 import { xlsxValidationRegions } from "@poe-code/xlsx-ast/xlsx-validations";
 import { readOdfStyleDefinitions } from "@poe-code/spreadsheet-engine/codecs/odf-read-styles";
@@ -1139,6 +1140,11 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
         if (node.kind === "call") {
           if (!Object.hasOwn(aliases, node.name)) aliases[node.name] = node.name.startsWith("ODF.") ? node.name.slice(4) : "ORG.GNUMERIC." + node.name;
           const args = node.args.map(visit);
+          if (["EXCEL.SIN", "EXCEL.COS", "EXCEL.TAN"].includes(node.name) && args.length === 1) {
+            const result = odfExcelTrig(node, args[0]!, context.environment.locale);
+            visitFormula(result, child => xml.charge(Math.max(1, child.end - child.start)));
+            return result;
+          }
           if (node.name === "EXCEL.POWER" && node.args.length === 2 && scalar(node))
             return power(node, args[0]!, args[1]!);
           if (node.name === "EXCEL.IF" && node.args.length === 3) {

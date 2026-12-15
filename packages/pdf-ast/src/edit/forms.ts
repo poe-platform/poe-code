@@ -467,64 +467,41 @@ export function setDocumentFormField(
       const strVal = Array.isArray(value) ? value[0] ?? "" : String(value);
       let displayVal = strVal;
       const isList = existingFt === "Ch" && !(existing.inheritedFf & (1 << 17));
-      if (existingFt === "Ch") dictSet(existing.dict, "I", cosArray([]));
-      const isMultiSelectChoice = existingFt === "Ch" && (existing.inheritedFf & (1 << 21)) !== 0;
-      if (isMultiSelectChoice) {
-        const selParts = Array.isArray(value) ? value : strVal.split(",").map(s => s.trim()).filter(Boolean);
-        const exports = [...selParts];
-        const optArr = doc.resolveArray(dictGet(existing.dict, "Opt"));
-        if (optArr) {
-          const matchedIndices: number[] = [];
-          for (let idx = 0; idx < optArr.items.length; idx++) {
-            const item = doc.resolve(optArr.items[idx]);
-            if (item?.kind === "string" && selParts.includes(decodePdfString(item))) {
-              matchedIndices.push(idx);
-            } else if (item?.kind === "array" && item.items.length >= 2) {
-              const expNode = doc.resolve(item.items[0]);
-              const dispNode = doc.resolve(item.items[1]);
-              const expStr = expNode?.kind === "string" ? decodePdfString(expNode) : "";
-              const dispStr = dispNode?.kind === "string" ? decodePdfString(dispNode) : "";
-              if (selParts.includes(expStr) || selParts.includes(dispStr)) {
-                matchedIndices.push(idx);
-                for (let selected = 0; selected < selParts.length; selected++) if (selParts[selected] === dispStr) exports[selected] = expStr;
-              }
-            }
-          }
-          if (matchedIndices.length > 0) {
-            dictSet(existing.dict, "I", cosArray(matchedIndices.map(i => cosNumber(i))));
+      const multi = existingFt === "Ch" && (existing.inheritedFf & (1 << 21)) !== 0;
+      const selected = multi ? (Array.isArray(value) ? value : strVal.split(",").map(s => s.trim()).filter(Boolean)) : [strVal];
+      const exports = [...selected];
+      if (existingFt === "Ch") {
+        const options = doc.resolveArray(dictGet(existing.dict, "Opt")), indices: number[] = [];
+        // Resolve exact exports across all options before considering display labels.
+        const exact = new Set<string>();
+        if (options) for (const choice of options.items) {
+          const option = doc.resolve(choice);
+          const exported = option?.kind === "array" && option.items.length >= 2 ? doc.resolve(option.items[0]) : option;
+          if (exported?.kind === "string") {
+            const value = decodePdfString(exported);
+            if (selected.includes(value)) exact.add(value);
           }
         }
-        dictSet(existing.dict, "V", cosArray(exports.map(p => cosString(p))));
-      } else {
-        dictSet(existing.dict, "V", cosString(strVal));
-        if (existingFt === "Ch") {
-          const optArr = doc.resolveArray(dictGet(existing.dict, "Opt"));
-          if (optArr) {
-            let matchedIdx = -1;
-            for (let idx = 0; idx < optArr.items.length; idx++) {
-              const item = doc.resolve(optArr.items[idx]);
-              if (item?.kind === "string" && decodePdfString(item) === strVal) {
-                matchedIdx = idx;
-                break;
-              }
-              if (item?.kind === "array" && item.items.length >= 2) {
-                const expNode = doc.resolve(item.items[0]);
-                const dispNode = doc.resolve(item.items[1]);
-                const expStr = expNode?.kind === "string" ? decodePdfString(expNode) : "";
-                const dispStr = dispNode?.kind === "string" ? decodePdfString(dispNode) : "";
-                if (expStr === strVal || dispStr === strVal) {
-                  matchedIdx = idx;
-                  if (dispStr) displayVal = dispStr;
-                  break;
-                }
-              }
+        if (options) for (let index = 0; index < options.items.length; index++) {
+          const option = doc.resolve(options.items[index]);
+          let exported = "", label = "";
+          if (option?.kind === "string") { exported = decodePdfString(option); label = exported; }
+          else if (option?.kind === "array" && option.items.length >= 2) {
+            const first = doc.resolve(option.items[0]), second = doc.resolve(option.items[1]);
+            exported = first?.kind === "string" ? decodePdfString(first) : "";
+            label = second?.kind === "string" ? decodePdfString(second) : "";
+          } else continue;
+          if (selected.includes(exported) || (!exact.has(label) && selected.includes(label))) {
+            indices.push(index);
+            if (multi) for (let j = 0; j < selected.length; j++) {
+              if (selected[j] === label && !exact.has(label)) exports[j] = exported;
             }
-            if (matchedIdx >= 0) {
-              dictSet(existing.dict, "I", cosArray([cosNumber(matchedIdx)]));
-            }
+            if (!multi) { if (label) displayVal = label; break; }
           }
         }
+        dictSet(existing.dict, "I", cosArray(indices.map(value => cosNumber(value))));
       }
+      dictSet(existing.dict, "V", multi ? cosArray(exports.map(value => cosString(value))) : cosString(strVal));
       const isComb = (existing.inheritedFf & (1 << 24)) !== 0;
       const isPassword = (existing.inheritedFf & (1 << 13)) !== 0;
       synthesizeTextAppearanceStream(

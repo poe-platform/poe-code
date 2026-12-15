@@ -720,8 +720,26 @@ impl<'a> Fill<'_, 'a> {
                 if a.kind == "Ch"
                     && let Some(Value::Array(opts)) = self.attr(&d, b"Opt")
                 {
+                    // Display labels are fallbacks only for values without an exact export.
+                    let mut exact = BTreeSet::new();
+                    for option in &opts {
+                        self.objects.tokens.consume(1).ok_or(LIMIT)?;
+                        let exported = match self.resolve(option).map(|x| x.1) {
+                            Some(Value::Array(pair)) if pair.len() >= 2 => {
+                                self.resolve(&pair[0]).and_then(|(_, v)| text(&v))
+                            }
+                            Some(v @ Value::String { .. }) => text(&v),
+                            _ => None,
+                        };
+                        if let Some(exported) = exported
+                            && vals.contains(&exported.as_str())
+                        {
+                            exact.insert(exported);
+                        }
+                    }
                     let mut inds = vec![];
                     for (i, v) in opts.iter().enumerate() {
+                        self.objects.tokens.consume(1).ok_or(LIMIT)?;
                         let pair = match self.resolve(v).map(|x| x.1) {
                             Some(Value::Array(p)) if p.len() >= 2 => {
                                 let mut label = |i: usize| {
@@ -737,11 +755,13 @@ impl<'a> Fill<'_, 'a> {
                             }
                             _ => continue,
                         };
-                        if vals.contains(&pair.0.as_str()) || vals.contains(&pair.1.as_str()) {
+                        if vals.contains(&pair.0.as_str())
+                            || (!exact.contains(&pair.1) && vals.contains(&pair.1.as_str()))
+                        {
                             inds.push(Value::Word(i.to_string().into_bytes().into()));
                             if multi {
                                 for (selected, export) in vals.iter().zip(&mut exports) {
-                                    if *selected == pair.1 {
+                                    if *selected == pair.1 && !exact.contains(&pair.1) {
                                         *export = pair.0.clone();
                                     }
                                 }

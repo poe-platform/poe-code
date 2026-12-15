@@ -206,6 +206,16 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
         const exports = [...selected];
         if (inherited.ft === "Ch") {
           const choices = await resolve(dictGet(field.value, "Opt")), indices: number[] = [];
+          // A label is a fallback only when no option exports the requested value.
+          const exact = new Set<string>();
+          if (choices?.kind === "array") for (const choice of choices.items) {
+            await checkpoint(); const option = await resolve(choice);
+            const exported = option?.kind === "array" && option.items.length >= 2 ? await resolve(option.items[0]) : option;
+            if (exported?.kind === "string") {
+              const value = decodePdfString(exported);
+              if (selected.includes(value)) exact.add(value);
+            }
+          }
           if (choices?.kind === "array") for (let i = 0; i < choices.items.length; i++) {
             await checkpoint(); const option = await resolve(choices.items[i]);
             let exported = "", label = "", valid = false;
@@ -214,7 +224,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
               const first = await resolve(option.items[0]), second = await resolve(option.items[1]);
               exported = first?.kind === "string" ? decodePdfString(first) : ""; label = second?.kind === "string" ? decodePdfString(second) : ""; valid = true;
             }
-            if (valid && (selected.includes(exported) || selected.includes(label))) { indices.push(i); if (multi) for (let j = 0; j < selected.length; j++) { if (selected[j] === label) exports[j] = exported; } if (!multi) { if (label) text = label; break; } }
+            if (valid && (selected.includes(exported) || (!exact.has(label) && selected.includes(label)))) { indices.push(i); if (multi) for (let j = 0; j < selected.length; j++) { if (selected[j] === label && !exact.has(label)) exports[j] = exported; } if (!multi) { if (label) text = label; break; } }
           }
           dictSet(field.value, "I", cosArray(indices.map(value => cosNumber(value))));
         }

@@ -2396,6 +2396,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (!runBox) { runBox = {border, left: x, right: x + clearance, ascent: a, descent: d}; x += clearance; }
             else { runBox.ascent = Math.max(runBox.ascent, a); runBox.descent = Math.max(runBox.descent, d); }
           };
+          const shadowLineEnd = end;
+          let shadowEnd = 0, shadowScanEnd = 0, continuousShadow = false;
           const words = line.split(" ");
           for (const [index, word] of words.entries()) {
             const hardBlank = word.includes("\u00a0");
@@ -2746,22 +2748,40 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * segment.size / paintSize : undefined);
                   const paintX = x + (rotation ? 0 : textOriginOffset) + (quantizedTracking ? trackedGlyphs!(segment.text) : 0);
                   const paint = active?.color;
-                  if (active?.shadow && !active.emboss && !active.imprint) {
-                    const offset = docxShadowOffset(segment.size, bold, !!italic, active.fontFamily);
+                  if (active?.shadow && !active.emboss && !active.imprint && offset >= shadowEnd) {
+                    const sourceEnd = Math.min(active.end, shadowLineEnd);
+                    if (offset >= shadowScanEnd) {
+                      shadowScanEnd = sourceEnd;
+                      continuousShadow = !wordSpacing && !active.characterSpacing && !active.spaceExpansion
+                        && !active.autoKerning && !active.verticalAlign && !active.smallCaps && !active.rotation
+                        && !active.pageField && !active.highlight && !active.emphasis;
+                      const advances = quantizedTracking ? docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, 0) : undefined;
+                      for (let at = offset; continuousShadow && at < sourceEnd; at++)
+                        if (text.charCodeAt(at) < 32 || text.charCodeAt(at) >= 127 || (advances?.(text[at]!) ?? 0) !== 0) continuousShadow = false;
+                    }
+                    const shadowText = continuousShadow ? text.slice(offset, sourceEnd) : segment.text;
+                    if (continuousShadow) shadowEnd = sourceEnd;
+                    const shadowOffset = docxShadowOffset(segment.size, bold, !!italic, active.fontFamily);
                     const shadow = docxShadowColor(paint ?? (heading ? "1A2647" : "000000"));
-                    page.drawText(segment.text, {x: paintX + offset, y: y + rise - offset, size: segment.size, font: paintFont, color: rgb(shadow, shadow, shadow)});
+                    const scale = (active.horizontalScale ?? 100) / 100;
+                    page.drawText(shadowText, {x: paintX + shadowOffset, y: y + rise - shadowOffset, size: segment.size, font: paintFont, color: rgb(shadow, shadow, shadow)});
                     const content = page.getContentAst(), drawing = content.pop()!;
                     // Keep the native gray precise: six decimal places can
                     // quantize 192/255 to a darker raster color.
                     if (drawing.kind === "graphics-group") for (const [index, op] of drawing.ops.entries()) {
                       if (op.kind === "state-op" && op.operator === "rg") drawing.ops[index] = {...op, operands: [shadow, shadow, shadow].map(value => ({...cosNumber(value), raw: String(value)}))};
                     }
-                    const scale = (active.horizontalScale ?? 100) / 100;
+                    // Apply the scale in Tm itself: an equivalent outer cm can
+                    // round differently in the font rasterizer at high resolution.
+                    if (continuousShadow && drawing.kind === "graphics-group") for (const op of drawing.ops) {
+                      if (op.kind === "text-object") for (const [index, command] of op.commands.entries())
+                        if (command.kind === "matrix") op.commands[index] = {...command, matrix: [scale, 0, 0, 1, paintX + shadowOffset, y + rise - shadowOffset]};
+                    }
                     // Keep all script shadows behind the word's foreground,
                     // even when quantization paints one glyph at a time.
                     if (!quantizedTracking || !active.verticalAlign || reliefStyle !== active) { reliefStart = content.length; reliefStyle = active; }
-                    content.splice(reliefStart++, 0, {kind: "marked-content", tag: "Artifact", properties: cosDict({ActualText: cosString("")}), children: [{kind: "graphics-group", ops: [
-                      {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (paintX + offset) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                    content.splice(reliefStart++, 0, {kind: "marked-content", tag: "Artifact", properties: cosDict({ActualText: cosString("")}), children: continuousShadow ? [drawing] : [{kind: "graphics-group", ops: [
+                      {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (paintX + shadowOffset) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
                     ]}]});
                     page.setContentAst(content);
                   }

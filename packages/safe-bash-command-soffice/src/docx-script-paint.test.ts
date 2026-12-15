@@ -67,7 +67,7 @@ it(`quantizes automatic-script paint: ${sample.family} ${sample.mode} shadow=${s
         assert.ok(lastShadow < firstForeground, "complete the word's shadow before its foreground");
       }
     }
-    const shadow = paint.glyphs.filter(g => g.actualText === "");
+    const shadow = paint.glyphs.filter(g => g.actualText === "" && g.unicode.trim());
     assert.equal(shadow.length, sample.shadow ? 7 : 0);
     for (const [index, glyph] of shadow.entries()) {
       const original = foreground.filter(g => g.unicode !== " ")[index]!;

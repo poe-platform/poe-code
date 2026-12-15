@@ -2194,6 +2194,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await emitComments(comment.value.offset);
         }
       }
+      const shadowLastWord = end - 1;
+      let shadowLineEnd: number | undefined;
+      let shadowEnd = 0, shadowScanEnd = 0, continuousShadow = false;
       let paintedCharacter = "", paintedStyle: typeof paragraphStyle, paintedSize = size;
       for (let word = first; !shaped && word < end; word++) {
         const terminalWord = word === end - 1 && (manualBreak || end === count);
@@ -2479,13 +2482,36 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const endnotePaint = endnoteSeparator !== undefined && !bidi;
                 const paintX = x + paintOffset + textOriginOffset;
                 if (quantizedTracking) await pdf.append(`${scale} 0 0 1 ${paintX} ${y} Tm\n`);
-                if (active?.shadow && !active.emboss && !active.imprint && !scriptShadow && value) {
-                  const offset = docxShadowOffset(fontSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+                if (active?.shadow && !active.emboss && !active.imprint && !scriptShadow && value && offset >= shadowEnd) {
+                  const shadowOffset = docxShadowOffset(fontSize, active.bold ?? heading, !!active.italic, active.fontFamily);
                   const shadow = docxShadowColor(active.color ?? (heading ? "1A2647" : "000000"));
                   // Reuse foreground encoding and font rasterization, but expose no
                   // additional semantic text. q/Q restores color and text state.
-                  await pdf.append(`ET\n/Artifact << /ActualText <> >> BDC\nq\n${shadow} ${shadow} ${shadow} rg\nBT\n0 Tr\n${scale} 0 0 1 ${paintX + offset} ${y - offset} Tm\n`);
-                  await pdf.text(value, active.bold ?? heading, fontSize, active.italic, active.fontFamily, 0, !frame && active.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint || endnotePaint);
+                  await pdf.append(`ET\n/Artifact << /ActualText <> >> BDC\nq\n${shadow} ${shadow} ${shadow} rg\nBT\n0 Tr\n${scale} 0 0 1 ${paintX + shadowOffset} ${y - shadowOffset} Tm\n`);
+                  // Read the unchanged portion twice in bounded chunks: validate its
+                  // controls first, then encode one continuous shadow text show.
+                  const sourceStart = offset;
+                  shadowLineEnd ??= Number(await words.get(BigInt(shadowLastWord * 9))) + Number(await words.get(BigInt(shadowLastWord * 9 + 1)));
+                  const sourceEnd = Math.min(active.start + active.length, shadowLineEnd);
+                  if (sourceStart >= shadowScanEnd) {
+                    shadowScanEnd = sourceEnd;
+                    continuousShadow = retainGaps && !wordSpacing && !active.characterSpacing && !active.spaceExpansion
+                      && !active.autoKerning && !active.verticalAlign && !active.smallCaps && !active.rotation
+                      && !active.pageField && !active.highlight && !active.emphasis;
+                    const advances = quantizedTracking ? docxTrackedGlyphs(fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, 0) : undefined;
+                    if (continuousShadow) for await (const bytes of text.streamBlock(snapshot, block, {start: sourceStart, length: sourceEnd - sourceStart})) {
+                      // Retain explicit glyph adjustments and control/fallback portions.
+                      if (bytes.some(byte => byte < 32 || byte >= 127 || (advances?.(String.fromCharCode(byte)) ?? 0) !== 0)) { continuousShadow = false; break; }
+                    }
+                  }
+                  if (continuousShadow) {
+                    shadowEnd = sourceEnd;
+                    await pdf.text((async function* () {
+                      const decoder = new TextDecoder();
+                      for await (const bytes of text.streamBlock(snapshot, block, {start: sourceStart, length: sourceEnd - sourceStart}))
+                        yield decoder.decode(bytes);
+                    })(), active.bold ?? heading, fontSize, active.italic, active.fontFamily, 0, undefined, bodyPaint || endnotePaint);
+                  } else await pdf.text(value, active.bold ?? heading, fontSize, active.italic, active.fontFamily, 0, !frame && active.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint || endnotePaint);
                   await pdf.append(`ET\nQ\nEMC\nBT\n${scale} 0 0 1 ${paintX} ${y} Tm\n`);
                 }
                 justifiedSpaces?.append(value);

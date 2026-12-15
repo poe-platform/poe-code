@@ -309,7 +309,7 @@ export class RetainedPdf {
     this.page = page;
     await this.append(`ET\n/Form${this.formCount++} Do\nBT\n`);
   }
-  async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily | ParsedTrueTypeFont, characterSpacing = 0, layoutSize?: number, bodyPaint = false): Promise<number> {
+  async text(value: string | AsyncIterable<string>, heading: boolean, size: number, italic = false, family?: DocxFontFamily | ParsedTrueTypeFont, characterSpacing = 0, layoutSize?: number, bodyPaint = false): Promise<number> {
     const spacing = docxCharacterSpacing(characterSpacing, size);
     if (spacing) await this.append(`${spacing} Tc\n`);
     // Preserve standard faces; embed supported Unicode and validate CJK coverage.
@@ -317,9 +317,12 @@ export class RetainedPdf {
     const font = family && family !== "Helvetica" ? name : italic ? heading ? "BoldItalic" : "Italic" : heading ? "Heading" : "Body";
     if (family && family !== "Helvetica") this.standardFonts.add(name);
     await this.append(`/${font} ${size} Tf\n`);
-    let run = "", selected: ReturnType<typeof docxPdfFont> = "standard", width = 0;
-    const flush = async () => {
+    let run = "", selected: ReturnType<typeof docxPdfFont> = "standard", width = 0, open = false;
+    const streaming = typeof value !== "string";
+    const flush = async (finish = true) => {
+      if (open && finish && !run) { await this.append(`> Tj\n/${font} ${size} Tf\n`); open = false; }
       if (!run) return;
+      let bytes: Uint8Array, resourceName = font;
       if (typeof selected !== "string") {
         let resource = this.embeddedFonts.get(selected);
         if (!resource) {
@@ -328,44 +331,54 @@ export class RetainedPdf {
         }
         const encoded = selected.encodeTextToCidHex(run);
         for (const [glyph, character] of encoded.usedGlyphs) resource.glyphs.set(glyph, character);
-        await this.append(`/${resource.name} ${size} Tf\n`);
-        await this.append(serializeCosNodeBytes(cosString(encoded.hexBytes)));
-        await this.append(` Tj\n/${font} ${size} Tf\n`);
+        resourceName = resource.name;
+        bytes = encoded.hexBytes;
       } else if (selected === "cjk") {
-        const bytes = new Uint8Array(run.length * 2);
+        bytes = new Uint8Array(run.length * 2);
         const view = new DataView(bytes.buffer);
         for (let index = 0; index < run.length; index++) view.setUint16(index * 2, run.charCodeAt(index));
-        await this.append(`/Unicode ${size} Tf\n`);
-        await this.append(serializeCosNodeBytes(cosString(bytes)));
-        await this.append(` Tj\n/${font} ${size} Tf\n`);
+        resourceName = "Unicode";
+      } else bytes = encodeWinAnsiBytes(run);
+      if (streaming) {
+        if (!open) await this.append(`/${resourceName} ${size} Tf\n<`);
+        let hex = "";
+        for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
+        await this.append(hex);
+        open = !finish;
+        if (finish) await this.append(`> Tj\n/${font} ${size} Tf\n`);
       } else {
-        await this.append(serializeCosNodeBytes(cosString(encodeWinAnsiBytes(run))));
+        if (resourceName !== font) await this.append(`/${resourceName} ${size} Tf\n`);
+        await this.append(serializeCosNodeBytes(cosString(bytes)));
         await this.append(" Tj\n");
+        if (resourceName !== font) await this.append(`/${font} ${size} Tf\n`);
       }
       run = "";
     };
-    for (const character of value) {
-      this.signal.throwIfAborted();
-      const next = typeof family === "object" ? family : docxPdfFont(character, heading, italic, family, bodyPaint);
-      if (next !== selected) await flush();
-      if (next === "cjk") {
-        const code = BigInt(character.codePointAt(0)!);
-        if (!await this.unicodeCharacters.get(code)) {
-          await this.unicodeCharacters.set(code, 1n);
-          let hex = "";
-          for (let index = 0; index < character.length; index++) hex += character.charCodeAt(index).toString(16).padStart(4, "0");
-          await this.unicodeMappings.append(this.encoder.encode(`1 beginbfchar\n<${hex}> <${hex}>\nendbfchar\n`));
+    for await (const chunk of typeof value === "string" ? [value] : value) {
+      for (const character of chunk) {
+        this.signal.throwIfAborted();
+        const next = typeof family === "object" ? family : docxPdfFont(character, heading, italic, family, bodyPaint);
+        if (next !== selected) await flush();
+        if (next === "cjk") {
+          const code = BigInt(character.codePointAt(0)!);
+          if (!await this.unicodeCharacters.get(code)) {
+            await this.unicodeCharacters.set(code, 1n);
+            let hex = "";
+            for (let index = 0; index < character.length; index++) hex += character.charCodeAt(index).toString(16).padStart(4, "0");
+            await this.unicodeMappings.append(this.encoder.encode(`1 beginbfchar\n<${hex}> <${hex}>\nendbfchar\n`));
+          }
+        }
+        const advance = next === "cjk" ? size : next === "standard" ? measureStandard14TextWidth(character, name, size) : next.measureTextWidth(character, size);
+        const layoutAdvance = layoutSize === undefined ? advance : docxFitWidth(character, layoutSize, heading, italic, typeof family === "object" ? undefined : family);
+        width += layoutAdvance;
+        width += spacing;
+        selected = next; run += character;
+        if (layoutSize !== undefined) {
+          await flush();
+          await this.append(`[${formatPdfNumber((advance - layoutAdvance) * 1000 / size)}] TJ\n`);
         }
       }
-      const advance = next === "cjk" ? size : next === "standard" ? measureStandard14TextWidth(character, name, size) : next.measureTextWidth(character, size);
-      const layoutAdvance = layoutSize === undefined ? advance : docxFitWidth(character, layoutSize, heading, italic, typeof family === "object" ? undefined : family);
-      width += layoutAdvance;
-      width += spacing;
-      selected = next; run += character;
-      if (layoutSize !== undefined) {
-        await flush();
-        await this.append(`[${formatPdfNumber((advance - layoutAdvance) * 1000 / size)}] TJ\n`);
-      }
+      if (streaming) await flush(false);
     }
     await flush();
     if (spacing) await this.append("0 Tc\n");

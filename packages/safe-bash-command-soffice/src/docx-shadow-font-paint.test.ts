@@ -27,7 +27,7 @@ it(`paints decorative body shadows with ${family} ${size} font glyphs (${route})
   const [plain, shadow] = pages;
   assert.equal(shadow!.extractText(), plain!.extractText(), "single authored semantic copy");
   const paint = shadow!.evaluateDisplayList(), control = plain!.evaluateDisplayList();
-  const decorative = paint.glyphs.filter(g => g.actualText === "");
+  const decorative = paint.glyphs.filter(g => g.actualText === "" && g.unicode.trim());
   assert.equal(decorative.map(g => g.unicode).join(""), "MixAb12");
   assert.equal(paint.paths.length, 0, "font rasterization must not use vector outlines");
   const geometry = (glyphs: typeof paint.glyphs) => glyphs.map(g => ({text: g.unicode, matrix: g.matrix.map(v => +v.toFixed(9)), font: g.fontName, size: g.fontSize, color: g.color}));

@@ -7039,7 +7039,7 @@ export class Runtime {
       catch (error) { restoration?.close(); throw error; }
       try { return await this.dispatch(targetValue, args, state, forwardedIO, assignments, true, getCommandArguments(context).values.slice(context.args.length - args.length), undefined, command && (defaultPath || inheritedDefaultPath), builtin); }
       finally {
-        const restore = () => { state.depth--; state.evalDepth = evalDepth; };
+        const restore = () => { state.depth--; };
         if (restoration) restoration.apply(restore);
         else restore();
       }
@@ -7685,7 +7685,7 @@ export class Runtime {
     try {
       return await this.runCurrentText(source.text, state, { ...io, diagnosticOffset: (io.diagnosticLine ?? 1) - 1, assignmentDiagnosticContext: { name: context.command } }, special, `${io.scriptName ?? "shell"}: eval`, false, true, source.values);
     } finally {
-      const restore = () => { state.depth--; };
+      const restore = () => { state.depth--; state.evalDepth = evalDepth; };
       if (restoration) restoration.apply(restore);
       else restore();
     }

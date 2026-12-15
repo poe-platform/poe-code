@@ -409,7 +409,7 @@ async function copy(
     }
     const retired = await Promise.allSettled([...retained].map(entry => entry.forget()));
     const failure = retired.find(result => result.status === "rejected");
-    if (!failed && parentFailure !== undefined) throw parentFailure;
+    if (!failed && parentFailure !== undefined) await Promise.reject(parentFailure);
     if (!failed && failure?.status === "rejected") await Promise.reject(failure.reason);
   }
 }

@@ -96,12 +96,17 @@ it(`distinguishes inherited, transparent and explicit cell fills without moving 
 });
 
 for (const route of ["command", "sync"] as const)
-it(`does not treat explicit nil color attributes as an absent property (${route})`, async () => {
-  for (const attribute of ['w:fill="auto"', 'w:fill=""', 'w:fill="FFFFFF"', 'w:color="auto"', 'w:color=""', 'w:color="99CCFF"', 'w:themeFill="accent1"']) {
+it(`resolves explicit nil attributes by background precedence (${route})`, async () => {
+  for (const [attribute, expected] of [
+    ['w:fill="auto"', [238, 238, 238]], ['w:fill="FFFFFF"', [255, 255, 255]],
+    ['w:color="auto"', [255, 204, 102]], ['w:color=""', [255, 204, 102]],
+    ['w:color="99CCFF"', [255, 204, 102]], ['w:themeFill="accent1"', undefined]
+  ] as const) {
     const pdf = await convert(await cellShading("EEEEEE", true, `<w:shd w:val="nil" ${attribute}/>`), route);
     const page = pdf.getPage(0).evaluateDisplayList();
-    assert.equal(page.paths.filter(path => path.fillColor).length, 7, attribute);
-    assert.ok(page.paths.every(path => !path.fillColor || path.segments.every(segment => segment.kind === "rect" && (segment.x >= 210 || segment.y + segment.height <= 690))), attribute);
+    assert.equal(page.paths.filter(path => path.fillColor).length, expected ? 8 : 7, attribute);
+    const target = page.paths.find(path => path.fillColor && path.segments.some(segment => segment.kind === "rect" && 200 > segment.x && 200 < segment.x + segment.width && 697 > segment.y && 697 < segment.y + segment.height));
+    assert.deepEqual(target?.fillColor && Object.values(target.fillColor).map(value => Math.round(value * 255)), expected, attribute);
   }
 });
 

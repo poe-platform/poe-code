@@ -13,9 +13,9 @@ function document(shading: string, repeated = false, selected = 0, styles = "") 
 }
 const red = '<w:shd w:val="clear" w:fill="FF0000" w:color="auto"/>';
 
-it("keeps nil explicit auto, theme, paragraph and run shading separate from cell inheritance", () => {
+it("keeps nil automatic backdrop, theme, paragraph and run shading separate from cell inheritance", () => {
   for (const foreground of [undefined, "auto", "FF0000", "0000FF"]) {
-    assert.equal(docxShading("nil", "auto", foreground, false, "cell", "00FFFF", "D9D9D9"), undefined);
+    assert.equal(docxShading("nil", "auto", foreground, false, "cell", "00FFFF", "D9D9D9"), "D9D9D9");
     assert.equal(docxShading("nil", undefined, foreground, true, "cell", "00FFFF"), undefined);
     assert.equal(docxShading("nil", undefined, foreground, false, "paragraph", "00FFFF"), undefined);
     assert.equal(docxShading("nil", undefined, foreground, false, "run", "00FFFF"), undefined);
@@ -152,6 +152,32 @@ for (const mode of ["sync", "async", "file", "command"] as const) {
     }
   });
 
+  // Recorded LibreOffice WASM 2.7.2: nil/auto and clear/auto expose the same table layer.
+  for (const [backdrop, conditional] of [[undefined, false], [undefined, true], ["D9D9D9", false], ["D9D9D9", true], ["0000FF", true]] as const)
+  it(`reveals table backdrop through nil automatic shading (${mode}, ${backdrop}, conditional=${conditional})`, async () => {
+    const styles = `<w:style w:type="table" w:styleId="Grid"><w:tblPr><w:tblLook w:firstRow="1"/></w:tblPr>${backdrop ? `<w:tcPr><w:shd w:val="clear" w:fill="${backdrop}"/></w:tcPr>` : ""}${conditional ? '<w:tblStylePr w:type="firstRow"><w:tcPr><w:shd w:val="clear" w:fill="00FFFF"/></w:tcPr></w:tblStylePr>' : ""}</w:style>`;
+    const displays = [];
+    for (const shading of ['<w:shd w:val="nil" w:fill="auto"/>', '<w:shd w:val="clear" w:fill="auto"/>', "", '<w:shd w:val="clear" w:fill="FFFFFF"/>']) {
+      const result = await convert(document(shading, false, 0, styles));
+      assert.equal(result.exitCode, 0, result.stderr);
+      const pdf = PdfDocument.load(result.output);
+      assert.equal(pdf.pageCount, 1);
+      displays.push(pdf.getPage(0).evaluateDisplayList());
+    }
+    const [actual, clear, absent, white] = displays;
+    assert.deepEqual(actual, clear, "nil/auto matches clear/auto paint, automatic foreground and geometry");
+    const fill = backdrop === "0000FF" ? {r: 0, g: 0, b: 1} : backdrop ? {r: 0.85098, g: 0.85098, b: 0.85098} : undefined;
+    for (const [display, expected] of [[actual!, fill], [absent!, conditional ? {r: 0, g: 1, b: 1} : fill], [white!, {r: 1, g: 1, b: 1}]] as const) {
+      const target = display.paths.find(path => path.segments.some(segment => segment.kind === "rect" && segment.x === 54 && segment.y === top - 22));
+      assert.deepEqual(target?.fillColor && Object.values(target.fillColor).map(value => Math.round(value * 255)), expected && Object.values(expected).map(value => Math.round(value * 255)));
+      assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "TargetNeighborBelowOtherAfter");
+    }
+    assert.deepEqual(actual!.glyphs.slice(0, 6).map(glyph => glyph.color), Array.from({length: 6}, () => backdrop === "0000FF" ? {r: 1, g: 1, b: 1} : {r: 0, g: 0, b: 0}));
+    assert.deepEqual(actual!.glyphs.slice(6), absent!.glyphs.slice(6), "neighbor text is unchanged");
+    const neighbors = (display: typeof actual) => display!.paths.filter(path => !path.segments.some(segment => segment.kind === "rect" && segment.x === 54 && segment.y === top - 22));
+    assert.deepEqual(neighbors(actual), neighbors(absent), "neighbor backgrounds are unchanged");
+  });
+
   it(`repeats shaded table headers on each page (${mode})`, async () => {
     const result = await convert(document(red, true));
     assert.equal(result.exitCode, 0, result.stderr);
@@ -171,7 +197,7 @@ for (const mode of ["sync", "async", "file", "command"] as const) {
     assert.deepEqual(PdfDocument.load(result.output).getPage(0).evaluateDisplayList(), PdfDocument.load(control.output).getPage(0).evaluateDisplayList());
   });
 
-  for (const shading of ['<w:shd w:val="clear" w:fill="invalid"/>', '<w:shd w:val="clear" w:themeFill="accent1"/>', '<w:shd w:val="diagStripe" w:fill="FF0000"/>'])
+  for (const shading of ['<w:shd w:val="nil" w:fill=""/>', '<w:shd w:val="clear" w:fill="invalid"/>', '<w:shd w:val="clear" w:themeFill="accent1"/>', '<w:shd w:val="diagStripe" w:fill="FF0000"/>'])
   it(`rejects unsupported cell shading atomically (${mode}, ${shading})`, async () => {
     const result = await convert(document(shading));
     assert.equal(result.exitCode, 1);
@@ -180,7 +206,7 @@ for (const mode of ["sync", "async", "file", "command"] as const) {
 }
 
 for (const format of ["pdf", "odt"])
-for (const shading of ['<w:shd w:val="nil" w:fill="FF0000"/>', '<w:shd w:val="nil" w:color="FF0000"/>'])
+for (const shading of ['<w:shd w:val="nil" w:fill="FF0000"/>', '<w:shd w:val="nil" w:color="FF0000"/>', '<w:shd w:val="nil" w:fill="auto"/>'])
 for (const failure of ["input limit", "output limit", "cancel"] as const)
 it(`preserves shaded source and existing output on ${failure} (${format}, ${shading})`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();

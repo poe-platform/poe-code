@@ -25,9 +25,9 @@ export function docxShading(value: string | undefined, fill: string | undefined,
     const paint = (value === "solid" ? color : fill) ?? "auto";
     return value !== "solid" && paint === "auto" ? undefined : docxRunColor(paint, false);
   }
-  // Cell nil has no pattern, but an explicit RGB background still paints like clear.
+  // Cell nil has no pattern; explicit fills, including auto, behave like clear.
   if (value === "nil") {
-    if (scope === "cell" && !themed && fill !== undefined && fill !== "auto") value = "clear";
+    if (scope === "cell" && !themed && fill !== undefined) value = "clear";
     // Foreground alone cannot paint a background when there is no pattern.
     else return scope === "cell" && fill === undefined && !themed ? inherited : undefined;
   }

@@ -42,6 +42,7 @@ async function* records(file: PatchFile<PatchText>, original: IndexedDocument | 
   }
   const old = original!;
   let cursor = 0, emitted = 0;
+  let appends = false;
   for await (const hunk of file.hunks) {
     let anchorPosition: number | undefined;
     for await (const anchor of hunk.anchors) {
@@ -57,6 +58,7 @@ async function* records(file: PatchFile<PatchText>, original: IndexedDocument | 
       if (line.kind !== "+") { patternLength++; first ??= line.text; last = line.text; }
       if (line.kind !== "-") { replacementLength++; lastReplacement = line.text; }
     }
+    if (!patternLength) { appends = true; continue; }
     const pattern = { length: patternLength, async *[Symbol.asyncIterator]() {
       let offset = 0;
       for await (const line of hunk.lines) {
@@ -65,7 +67,7 @@ async function* records(file: PatchFile<PatchText>, original: IndexedDocument | 
       }
     } };
     const searchStart = anchorPosition !== undefined && first !== undefined && await matches(old, anchorPosition, first, 3, work) ? anchorPosition : cursor;
-    let start = pattern.length ? await find(old, pattern, searchStart, hunk.eof, work) : hunk.eof ? old.length : cursor;
+    let start = await find(old, pattern, searchStart, hunk.eof, work);
     // Retry once without the empty terminator sentinel, retaining bounded storage.
     if (start < 0 && last !== undefined && await equalText(last, "", 0, work)) {
       pattern.length--;
@@ -87,7 +89,18 @@ async function* records(file: PatchFile<PatchText>, original: IndexedDocument | 
     cursor = emitted = start + pattern.length;
   }
   while (emitted < old.length) yield await record(old, emitted++);
-
+  // Replay append-only hunks after contextual edits without retaining their metadata.
+  if (appends) for await (const hunk of file.hunks) {
+    let insertionOnly = true;
+    for await (const line of hunk.lines) {
+      await work.charge(1);
+      if (line.kind !== "+") { insertionOnly = false; break; }
+    }
+    if (insertionOnly) for await (const line of hunk.lines) {
+      await work.charge(1);
+      yield { start: 0, end: 0, ending, text: line.text };
+    }
+  }
 }
 
 /** Retain only one output record while deciding the final newline convention. */

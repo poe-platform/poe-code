@@ -19,9 +19,9 @@ const cases = [
   {name: "cell", paragraph: "", properties: shade("FFFF00"), color: "FFFF00"}
 ];
 const run = (text: string, properties: string) => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
-const inputFor = (controls = cases, defaults = "") => createStoredZipArchive({
+const inputFor = (controls = cases, defaults = "", styleColor = "FFFF00") => createStoredZipArchive({
   "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body>${controls.map(test => `${test.name === "cell" ? "<w:tbl><w:tr><w:tc>" : ""}<w:p><w:pPr><w:pStyle w:val="${test.paragraph}"/></w:pPr>${run("Before ", reset)}${run("Target&lt;&amp;&gt;", test.properties)}${run(" After", reset)}</w:p>${test.name === "cell" ? "</w:tc></w:tr></w:tbl>" : ""}`).join("")}</w:body></w:document>`),
-  "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr>${defaults}</w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Emphasis"><w:rPr>${shade("FFFF00")}</w:rPr></w:style><w:style w:type="character" w:styleId="Derived"><w:basedOn w:val="Emphasis"/></w:style><w:style w:type="paragraph" w:styleId="EmphasisParagraph"><w:rPr>${shade("FFFF00")}</w:rPr></w:style></w:styles>`)
+  "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr>${defaults}</w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Emphasis"><w:rPr>${shade(styleColor)}</w:rPr></w:style><w:style w:type="character" w:styleId="Derived"><w:basedOn w:val="Emphasis"/></w:style><w:style w:type="paragraph" w:styleId="EmphasisParagraph"><w:rPr>${shade(styleColor)}</w:rPr></w:style></w:styles>`)
 });
 const input = inputFor();
 for (const route of ["async", "file", "command"] as const) it(`exports inherited DOCX run backgrounds and explicit resets (${route})`, async () => {
@@ -51,6 +51,35 @@ for (const route of ["async", "file", "command"] as const) it(`exports inherited
   const paragraphs = html.replaceAll('<p style="margin-bottom:0pt;line-height:100%">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]);
   assert.equal(paragraphs.length, controls.length);
   for (const [index, test] of controls.entries()) assert.equal(paragraphs[index], `Before ${test.color ? `<span style="background-color:#${test.color}">` : ""}${test.name === "bold" ? "<b>" : ""}Target&lt;&amp;&gt;${test.name === "bold" ? "</b>" : ""}${test.color ? "</span>" : ""} After`, test.name);
+});
+
+// Recorded LibreOffice WASM controls: bare nil restores only document defaults.
+for (const [name, defaults, paragraph, properties, styleColor, color] of [
+  ...["FFFF00", "00FFFF", "FF00FF"].map(color => [color, shade(color), "", '<w:shd w:val="nil"/>', "FFFF00", color] as const),
+  ["paragraph override", shade("FFFF00"), "EmphasisParagraph", '<w:shd w:val="nil"/>', "00FFFF", "FFFF00"],
+  ["character override", shade("FFFF00"), "", '<w:rStyle w:val="Emphasis"/><w:shd w:val="nil"/>', "00FFFF", "FFFF00"],
+  ["paragraph nil", "", "EmphasisParagraph", '<w:shd w:val="nil"/>', "FFFF00", ""],
+  ["character nil", "", "", '<w:rStyle w:val="Emphasis"/><w:shd w:val="nil"/>', "FFFF00", ""],
+  ["default inherited", shade("FFFF00"), "", "", "FFFF00", "FFFF00"],
+  ["nil auto", shade("FFFF00"), "", '<w:shd w:val="nil" w:fill="auto"/>', "FFFF00", ""],
+  ["clear auto", shade("FFFF00"), "", reset, "FFFF00", ""],
+  ["plain nil", "", "", '<w:shd w:val="nil"/>', "FFFF00", ""],
+  ["paragraph inherited", "", "EmphasisParagraph", "", "FFFF00", "FFFF00"],
+  ["character inherited", "", "", '<w:rStyle w:val="Emphasis"/>', "FFFF00", "FFFF00"]
+] as const) it(`resolves bare nil shading: ${name}`, async () => {
+  const input = inputFor([{name, paragraph, properties, color}], defaults, styleColor);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.docx", input);
+  const args = ["--convert-to", "html", "/input.docx"];
+  const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
+  const result = name === "FFFF00" ? await createSofficeCommand().execute({
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...sinks
+  }) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
+  assert.equal(result.exitCode, 0);
+  const html = new TextDecoder().decode(await readFuseFile(fs, "/input.html"));
+  assert.ok(html.includes(`<p style="margin-bottom:0pt;line-height:100%">Before ${color ? `<span style="background-color:#${color}">Target&lt;&amp;&gt;</span>` : "Target&lt;&amp;&gt;"} After</p>`), html);
+  assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
 });
 
 for (const mode of ["cancel", "budget"] as const) it(`preserves the HTML destination and cleans storage on ${mode}`, async () => {

@@ -130,7 +130,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const value = await attribute(owner, property, "val");
       const kind = value ? await small(owner.text(value)) : "clear";
       const fill = await attribute(owner, property, "fill");
-      if (kind === "nil" && !fill && owner === definitions) return undefined;
+      // Bare nil on a run resets to docDefaults, not the preceding style fill.
+      if (kind === "nil" && !fill) return owner === definitions ? undefined : defaultShading ?? 0n;
       const color = await attribute(owner, property, "color");
       const paint = docxShading(kind, fill ? await small(owner.text(fill)) : undefined, color ? await small(owner.text(color)) : undefined, false, "run");
       return paint === undefined ? 0n : BigInt(parseInt(paint, 16) + 1);

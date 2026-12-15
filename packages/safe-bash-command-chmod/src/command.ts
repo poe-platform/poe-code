@@ -7,6 +7,11 @@ import { codeOf, diagnostic, options, pathOf, requireOperands, syncCommandEvalua
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { MetadataBudget, metadataCommand, permissionString, settings, type MetadataCommandsOptions } from "safe-bash-metadata-engine";
 
+const longOptions = {
+  recursive: "R", verbose: "v", changes: "c", silent: "f", quiet: "f", reference: "reference:",
+  "no-dereference": "h", dereference: false, "preserve-root": false, "no-preserve-root": false,
+} as const;
+
 export function createChmodCommand(configuration: MetadataCommandsOptions = {}) {
   const configured = settings(configuration);
   const configuredUmask = configuration.umask === undefined ? undefined : configured.umask;
@@ -23,11 +28,7 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
       if (referenceValue) { referenceValue = false; return [argument]; }
       if (argument === "--") ended = true;
       if (ended) return [argument];
-      if (argument === "--preserve-root" || argument === "--no-preserve-root") {
-        preserveRoot = argument === "--preserve-root";
-        return [];
-      }
-      if (argument === "--reference") referenceValue = true;
+      if (argument.startsWith("--ref") && "--reference".startsWith(argument)) referenceValue = true;
       if (argument.startsWith("-") && argument.length > 1 && "rwxXstugo01234567".includes(argument[1]!)) {
         modeOptions.push(argument);
         return [];
@@ -36,10 +37,8 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
     });
     let traversal = "H";
     let dereference: boolean | undefined;
-    const parsed = options(args, "RvcfHLPh", {
-      recursive: "R", verbose: "v", changes: "c", silent: "f", quiet: "f", reference: "reference:",
-      "no-dereference": "h", dereference: false,
-    }, false, undefined, undefined, option => {
+    const parsed = options(args, "RvcfHLPh", longOptions, false, undefined, undefined, option => {
+      if (option === "preserve-root" || option === "no-preserve-root") preserveRoot = option === "preserve-root";
       if (option === "H" || option === "L" || option === "P") traversal = option;
       if (option === "h" || option === "dereference") dereference = option === "dereference";
     });
@@ -167,15 +166,15 @@ export function evalSyncChmod(
     for (const argument of opArgs) {
       if (referenceValue) { referenceValue = false; args.push(argument); continue; }
       if (argument === "--") { ended = true; args.push(argument); continue; }
-      if (!ended && (argument === "--preserve-root" || argument === "--no-preserve-root")) continue;
-      if (!ended && argument === "--reference") { referenceValue = true; args.push(argument); continue; }
+      if (!ended && argument.startsWith("--ref") && "--reference".startsWith(argument)) { referenceValue = true; args.push(argument); continue; }
       if (!ended && argument.startsWith("-") && argument.length > 1 && "rwxXstugo01234567".includes(argument[1]!)) {
         modeOptions.push(argument);
         continue;
       }
       args.push(argument);
     }
-    const parsed = options(args, "vcf", { verbose: "v", changes: "c", silent: "f", quiet: "f", reference: "reference:" });
+    const parsed = options(args, "vcf", longOptions);
+    if (parsed.flags.has("dereference")) return undefined;
     const reference = value(parsed, "reference");
     if (reference !== undefined && modeOptions.length) return undefined;
     const minOps = reference !== undefined || modeOptions.length ? 1 : 2;

@@ -144,3 +144,84 @@ test("sync chmod keeps leading-minus modes that need no diagnostic", () => {
     assert.equal(mode, expected);
   }
 });
+
+// GNU coreutils 9.5 accepts unique long-option prefixes and consumes required
+// option arguments before interpreting leading-minus mode strings.
+for (const option of ["--preserve-ro", "--no-preserve-ro"]) test(`chmod accepts ${option}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Uint8Array.of(7), { mode: 0o777 });
+  assert.deepEqual(await run([option, "-w", "/file"], fs), { exitCode: 0, stdout: "", stderr: "" });
+  assert.equal((await statFusePath(fs, "/file")).mode! & 0o777, 0o555);
+  assert.deepEqual(await readFuseFile(fs, "/file"), Uint8Array.of(7));
+  let mode = 0o777;
+  assert.equal(evalSyncChmod([option, "-w", "/file"], 0, (_path, change) => {
+    mode = change({ type: "file", mode });
+    return true;
+  }), "");
+  assert.equal(mode, 0o555);
+});
+
+test("chmod reference prefixes consume option-looking filenames", async () => {
+  for (const reference of ["--reference", "--ref", "--refe"]) {
+    for (const filename of ["-r", "--preserve-root", "--"]) {
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, `/${filename}`, Uint8Array.of(1), { mode: 0o640 });
+      await writeFuseFile(fs, "/file", Uint8Array.of(7), { mode: 0o777 });
+      assert.deepEqual(await run([reference, filename, "/file"], fs), { exitCode: 0, stdout: "", stderr: "" });
+      assert.equal((await statFusePath(fs, "/file")).mode! & 0o777, 0o640);
+      assert.equal((await statFusePath(fs, `/${filename}`)).mode! & 0o777, 0o640);
+      assert.deepEqual(await readFuseFile(fs, "/file"), Uint8Array.of(7));
+      const modes = new Map([[filename, 0o640], ["/file", 0o777]]);
+      assert.equal(evalSyncChmod([reference, filename, "/file"], 0, (path, change) => {
+        assert.ok(modes.has(path), path);
+        modes.set(path, change({ type: "file", mode: modes.get(path)! }));
+        return true;
+      }), "");
+      assert.deepEqual([...modes.values()], [0o640, 0o640]);
+    }
+  }
+});
+
+test("chmod help follows root controls and minus modes without changing files", async () => {
+  for (const preceding of [["--preserve-root"], ["--no-preserve-ro"], ["-r"], ["--ref", "-r"]]) {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", Uint8Array.of(7), { mode: 0o777 });
+    const expected = await run(["--help"], fs);
+    assert.equal(expected.exitCode, 0);
+    assert.ok(expected.stdout.startsWith("Usage: chmod "));
+    assert.equal(expected.stderr, "");
+    assert.deepEqual(await run([...preceding, "--help", "/file"], fs), expected);
+    assert.equal((await statFusePath(fs, "/file")).mode! & 0o777, 0o777);
+    assert.equal(evalSyncChmod([...preceding, "--help", "/file"], 0, () => assert.fail("help must not access files")), expected.stdout);
+  }
+});
+
+test("chmod keeps root protection and rejects ambiguous or valued root flags", async () => {
+  for (const controls of [["--no-preserve-ro", "--preserve-ro"], ["--preserve-ro", "--no-preserve-ro"]]) {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", Uint8Array.of(7), { mode: 0o600 });
+    const allowed = controls.at(-1) === "--no-preserve-ro";
+    const result = await run(["-R", ...controls, "755", "/"], fs);
+    assert.equal(result.exitCode, allowed ? 0 : 1);
+    assert.equal(result.stdout, "");
+    if (allowed) assert.equal(result.stderr, "");
+    else assert.ok(result.stderr.includes("refusing recursive mode changes at virtual root"));
+    assert.equal((await statFusePath(fs, "/file")).mode! & 0o777, allowed ? 0o755 : 0o600);
+  }
+  for (const option of ["--re", "--no", "--preserve-ro=yes"]) {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", Uint8Array.of(7), { mode: 0o600 });
+    const result = await run([option, "755", "/file"], fs);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.includes(option.includes("=") ? "does not take an argument" : "ambiguous"), result.stderr);
+    assert.equal((await statFusePath(fs, "/file")).mode! & 0o777, 0o600);
+    let calls = 0;
+    assert.equal(evalSyncChmod([option, "755", "/file"], 0, (_path, change) => {
+      calls++;
+      change({ type: "file", mode: 0o600 });
+      return true;
+    }), undefined);
+    assert.equal(calls, 0);
+  }
+});

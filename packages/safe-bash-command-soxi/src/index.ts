@@ -20,7 +20,7 @@ export function createSoxiCommand(options: SoxiCommandsOptions = {}): CommandDef
       try {
         const args = getCommandArguments(context).args;
         if (args.includes("--help") || args.includes("-h"))
-          await writeText(context.stdout, "Usage: soxi [-t|-r|-c|-s|-d|-D|-b|-B|-a] FILE...\n");
+          await writeText(context.stdout, "Usage: soxi [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-e|-a] FILE...\n");
         else await audioInfo(context, args, limits);
         return { exitCode: 0 };
       } catch (error) {

@@ -15,6 +15,8 @@ flowchart LR
 | Read a summary           | `soxi recording.wav`    |
 | Read sample rate         | `soxi -r recording.wav` |
 | Read duration in seconds | `soxi -D recording.wav` |
+| Read sample encoding | `soxi -e recording.wav` |
+| Total duration in seconds | `soxi -TD first.wav second.wav` |
 
 ## Use in Safe Bash
 
@@ -30,6 +32,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Inspection supports WAV, MP3, FLAC, Vorbis/Opus Ogg and M4A containers. It does not transcode audio or launch native tools. The same inspection flags are available through `sox --i`.
+Inspection supports WAV, AIFF/AIFC, AU, MP3, FLAC, Vorbis/Opus Ogg and M4A containers. It does not transcode audio or launch native tools. The default report includes file size and sample encoding. Multiple information flags select the last one; `-T` totals samples (`-s`) or duration (`-d`, `-D`). The same inspection flags are available through `sox --i`.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

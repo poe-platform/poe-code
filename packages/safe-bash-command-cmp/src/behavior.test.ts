@@ -45,6 +45,21 @@ test("skip maxima, limit minima, positional skips, base and suffix support", asy
   }
 });
 
+// Recorded GNU diffutils 3.12 behavior: a colon-free -i propagates the
+// accumulated first skip, while each file keeps its greatest skip.
+for (const [options, left, right] of [
+  [["-i2:1", "-i0"], "xxabc", "xxabc"],
+  [["--ignore-initial=2:1", "--ignore-initial=0"], "xxabc", "xxabc"],
+  [["-i1:2", "-i0"], "xabc", "xxabc"],
+  [["-i2:1", "-i0:0"], "xxabc", "xabc"],
+] as const) {
+  test(`repeated skips ${options.join(" ")}`, async () => {
+    assert.deepEqual(await run([...options, "left", "right"], Buffer.from(left), Buffer.from(right)), {
+      exitCode: 0, stdout: "", stderr: "",
+    });
+  });
+}
+
 test("silent suppresses open errors, but not read errors or usage errors", async () => {
   assert.deepEqual(await run(["-s", "missing", "right"]), { exitCode: 2, stdout: "", stderr: "" });
   assert.equal((await run(["-s", "-l", "left", "right"])).stderr,

@@ -84,7 +84,7 @@ function parse(context: CommandContext, legacy: boolean): CmpOptions {
       try { firstSkip = byteCount(first, "ignore-initial", legacy); }
       catch { throw new UsageError(`invalid --ignore-initial value '${argument}'`); }
       if (firstSkip > parsed.skips[0]) parsed.skips[0] = firstSkip;
-      const secondSkip = delimiter < 0 ? firstSkip : byteCount(argument!.slice(delimiter + 1), "ignore-initial", legacy);
+      const secondSkip = delimiter < 0 ? parsed.skips[0] : byteCount(argument!.slice(delimiter + 1), "ignore-initial", legacy);
       if (secondSkip > parsed.skips[1]) parsed.skips[1] = secondSkip;
     } else parsed.information = key === "v" ? "version" : "help";
   };

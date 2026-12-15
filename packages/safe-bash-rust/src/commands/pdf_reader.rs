@@ -1248,16 +1248,21 @@ fn unauthenticated_index<'a>(bytes: &'a [u8], memory: Memory, limits: &crate::Sh
     }
 }
 
-// QPDF recognizes linearization from the first object after the PDF header.
-// Reading that dictionary must not touch unrelated objects or content streams.
-pub(super) fn is_linearized(bytes: &[u8]) -> bool {
-    let Some(header) = bytes[..bytes.len().min(1024)].windows(5).position(|w| w == b"%PDF-") else { return false; };
+// Reading the first dictionary must not touch unrelated objects or content streams.
+fn linearization_version(bytes: &[u8]) -> Option<f64> {
+    let header = bytes[..bytes.len().min(1024)].windows(5).position(|w| w == b"%PDF-")?;
     let mut cursor = Cursor(&bytes[header..]);
-    if cursor.object_header().is_none() { return false; }
-    let Some(dict) = cursor.value(0, &mut Tokens::new(bytes.len()), false) else { return false; };
-    cursor.word() == Some(b"endobj")
-        && dict.get(b"Linearized").and_then(Value::number).is_some_and(|n| n.floor() == 1.)
-        && dict.get(b"L").and_then(Value::number) == Some((bytes.len() - header) as f64)
+    cursor.object_header()?;
+    let dict = cursor.value(0, &mut Tokens::new(bytes.len()), false)?;
+    let version = dict.get(b"Linearized")?.number()?;
+    (cursor.word() == Some(b"endobj") && version > 0.
+        && dict.get(b"L").and_then(Value::number) == Some((bytes.len() - header) as f64))
+        .then_some(version)
+}
+
+pub(super) fn is_linearized(bytes: &[u8]) -> bool {
+    // QPDF requires version 1; Poppler accepts any positive numeric marker.
+    linearization_version(bytes).is_some_and(|version| version.floor() == 1.)
 }
 
 #[derive(Clone, Copy)]
@@ -1641,18 +1646,7 @@ fn read_pages<'a>(bytes: &[u8], objects: &mut Objects<'a>, trailer: Value<'a>) -
             _ => return None,
         }
     }
-    doc.linearized = objects
-        .xref
-        .keys()
-        .copied()
-        .collect::<Vec<_>>()
-        .into_iter()
-        .any(|id| {
-            objects.object(id).is_some_and(|(v, mut cursor)| {
-                cursor.skip();
-                !cursor.0.starts_with(b"stream") && v.get(b"Linearized").is_some()
-            })
-        });
+    doc.linearized = linearization_version(bytes).is_some();
     doc.bookmarks = objects
         .outlines(&catalog, &page_ids)?
         .into_iter()

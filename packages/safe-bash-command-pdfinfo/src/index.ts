@@ -17,7 +17,7 @@ import { createBytePipe, readBytes, writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import { PdfMemoryBudget, PdfMemoryArena } from "@poe-code/pdf-ast";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, type PdfOutputEntry, type PdfIndexStorage, type PdfRetainedDestination, type PdfRetainedFont, type PdfRetainedAttachment, PdfDocument, dictGet, decodePdfString, decodeFontCharacters, resolvePageFonts, type ResolvedPageFont, parseContentStream, type PdfPage, type PdfCosNode, type PdfCosDict, type ParsedCosDocument, type PdfXRefEntry, type PdfIndirectObject } from "@poe-code/pdf-ast";
+import { readPdfHeader, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, type PdfOutputEntry, type PdfIndexStorage, type PdfRetainedDestination, type PdfRetainedFont, type PdfRetainedAttachment, PdfDocument, dictGet, decodePdfString, decodeFontCharacters, resolvePageFonts, type ResolvedPageFont, parseContentStream, type PdfPage, type PdfCosNode, type PdfCosDict, type ParsedCosDocument, type PdfXRefEntry, type PdfIndirectObject } from "@poe-code/pdf-ast";
 
 export interface PdfinfoLimits {
   readonly maxInputBytes: number;
@@ -919,6 +919,13 @@ function dumpUrls(doc: PdfDocument, cos: ParsedCosDocument, firstPage: number, l
   return out;
 }
 
+function validLinearization(value: PdfCosNode | undefined, length: number): boolean {
+  if (value?.kind !== "dict") return false;
+  const marker = dictGet(value, "Linearized"), declaredLength = dictGet(value, "L");
+  return marker?.kind === "number" && marker.value > 0
+    && declaredLength?.kind === "number" && declaredLength.value === length;
+}
+
 function checkLinearized(cos: ParsedCosDocument): boolean {
   // Compressed objects have no file span; only the first physical object can
   // contain the linearization dictionary, just as in the retained path.
@@ -926,7 +933,8 @@ function checkLinearized(cos: ParsedCosDocument): boolean {
   for (const object of cos.objects.values()) {
     if (object.span && object.span.start < (firstObject?.span?.start ?? Infinity)) firstObject = object;
   }
-  return firstObject?.value.kind === "dict" && !!dictGet(firstObject.value, "Linearized");
+  const headerOffset = new TextDecoder("latin1").decode(cos.bytes.subarray(0, 1024)).indexOf("%PDF-");
+  return headerOffset >= 0 && validLinearization(firstObject?.value, cos.bytes.length - headerOffset);
 }
 
 
@@ -1284,7 +1292,7 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
   const args = parseArgs(argv);
   const plan = pdfinfoArgumentResult(args)
     ?? { inputPath: args.inputFile ?? "-", password: args.opw ?? args.upw ?? "" };
-  return executeRetainedPdf(context, options, plan, async (doc, plan, { emit, error, signal, fileSize, storage }) => {
+  return executeRetainedPdf(context, options, plan, async (doc, plan, { emit, error, signal, source, storage }) => {
     let pageCount = 0;
     for await (const ignored of doc.pages()) pageCount++;
     const firstPage = Math.max(1, args.firstPage);
@@ -1438,7 +1446,7 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
         else await field(label, formatBox8([...box]));
       }
     }
-    await field("File size", `${plan.inputPath === "-" ? 0 : fileSize} bytes`);
+    await field("File size", `${plan.inputPath === "-" ? 0 : source.size} bytes`);
     // A linearization dictionary must be the first indirect object in the file.
     // Inspect xref offsets without parsing unrelated (or compressed) objects.
     let firstObject: PdfXRefEntry | undefined;
@@ -1446,7 +1454,8 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
       if (entry.type === "uncompressed" && entry.offset !== undefined && entry.offset > 0 && entry.offset < (firstObject?.offset ?? Infinity)) firstObject = entry;
     }
     const object = firstObject ? await doc.objects.get(firstObject.objectNumber, firstObject.generationNumber ?? 0) : undefined;
-    const linearized = !object?.stream && object?.value.kind === "dict" && dictGet(object.value, "Linearized");
+    const { offset: headerOffset } = await readPdfHeader(source, signal);
+    const linearized = !object?.stream && validLinearization(object?.value, source.size - headerOffset);
     await field("Optimized", linearized ? "yes" : "no");
     await field("PDF version", effectivePdfVersion(doc.crossReference.version, await resolve(rootEntry("Version"))));
     await emitInfo(formatPdfXSubtype(await infoValue("GTS_PDFXVersion")));
@@ -2062,7 +2071,7 @@ export function createPdffontsCommand(options: PdfinfoCommandOptions = {}): Comm
 export const pdffontsCommand: CommandDefinition = createPdffontsCommand();
 
 interface RetainedCommandOutput {
-  fileSize: number;
+  source: PdfFileSource;
   storage: PdfIndexStorage;
   signal: AbortSignal;
   emit(text: string | Uint8Array): Promise<void>;
@@ -2132,7 +2141,7 @@ async function executeRetainedPdf<Plan extends { inputPath: string; password: st
       if (style === "info") return await error(`Syntax Error: ${message}\n`, 1);
       return await error(`PDF Error: ${message}\n`, 1);
     }
-    if (style !== "info") return await inspect(document, plan, { storage, signal, emit, error, fileSize: source.size });
+    if (style !== "info") return await inspect(document, plan, { storage, signal, emit, error, source });
     // Preserve the buffered command's all-or-nothing inspection errors while
     // keeping the output payload in caller-backed storage, not a resident string.
     // One consumed, one queued and one pending chunk can coexist in the pipe.
@@ -2146,7 +2155,7 @@ async function executeRetainedPdf<Plan extends { inputPath: string; password: st
     });
     void staging.catch(() => {});
     try {
-      const result = await inspect(document, plan, { storage, signal, error, fileSize: source.size,
+      const result = await inspect(document, plan, { storage, signal, error, source,
         emit: text => emitTo(pipe.writable, text),
       });
       await pipe.close(); stagedOutput = await staging;

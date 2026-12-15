@@ -154,14 +154,5 @@ export async function parseRecords<T>(lines: { readonly length: number; get(inde
     files.push({ kind, path, label, added, hunks, ...(destination === undefined ? {} : { destination, destinationLabel: destinationLabel! }) });
   }
   if (!files.length) throw new PatchError("patch contains no file operations", 2);
-  const paths: string[] = [];
-  for (const file of files) for (const path of [file.path, ...(file.destination ? [file.destination] : [])]) {
-    for (const previous of paths) {
-      await work.charge(path.length + previous.length + 1);
-      if (path === previous || path.startsWith(previous + "/") || previous.startsWith(path + "/")) throw new PatchError("duplicate or conflicting patch paths", 2);
-      await work.checkpoint();
-    }
-    paths.push(path);
-  }
   return files;
 }

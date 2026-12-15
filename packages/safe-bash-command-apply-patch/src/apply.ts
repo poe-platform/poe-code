@@ -16,7 +16,7 @@ import { diagnostic, FileFailure, PatchError, Work } from "./shared.js";
 type PatchFile = ParsedFile<StoredText>;
 
 interface Snapshot { readonly path: string; readonly stat: FuseStat; readonly entry: FuseEntry; document?: IndexedDocument; }
-interface Plan { readonly file: PatchFile; readonly original?: Snapshot; readonly output?: IndexedDocument; }
+interface Plan { readonly file: PatchFile; readonly original?: Snapshot; readonly destination?: Snapshot; readonly output?: IndexedDocument; }
 
 class Invocation {
   readonly work: Work;
@@ -178,17 +178,18 @@ class Invocation {
     const snapshots: Snapshot[] = [];
     const byPath = new Map<string, Snapshot>();
     for (const file of files) {
-      const stat = await this.inspect(file.path, true);
-      if (stat && stat.type !== "file") throw new PatchError(`target is not a regular file: ${file.label}`);
-      if (!stat && file.kind !== "add") throw new PatchError(`missing target: ${file.label}`);
-      if (stat) {
-        if (stat.size < 0n || this.work.limits.maxFileBytes !== Infinity && stat.size > BigInt(this.work.limits.maxFileBytes)) throw new PatchError("target size limit exceeded or invalid size");
-        if (stat.revision === undefined) throw new PatchError("target requires conditional mutation revisions");
-        const snapshot = { path: file.path, stat, entry: this.entries.get(file.path)! };
-        snapshots.push(snapshot);
-        byPath.set(file.path, snapshot);
+      for (const path of new Set([file.path, ...(file.destination ? [file.destination] : [])])) {
+        const stat = await this.inspect(path, true);
+        if (stat && stat.type !== "file") throw new PatchError(`target is not a regular file: ${file.label}`);
+        if (!stat && path === file.path && file.kind !== "add") throw new PatchError(`missing target: ${file.label}`);
+        if (stat) {
+          if (stat.size < 0n || this.work.limits.maxFileBytes !== Infinity && stat.size > BigInt(this.work.limits.maxFileBytes)) throw new PatchError("target size limit exceeded or invalid size");
+          if (stat.revision === undefined) throw new PatchError("target requires conditional mutation revisions");
+          const snapshot = { path, stat, entry: this.entries.get(path)! };
+          snapshots.push(snapshot);
+          byPath.set(path, snapshot);
+        }
       }
-      if (file.destination && await this.inspect(file.destination, true)) throw new PatchError(`Move destination already exists: ${file.destinationLabel}`);
     }
     for (let left = 0; left < snapshots.length; left++) for (let right = left + 1; right < snapshots.length; right++) {
       const source = snapshots[left]!;
@@ -204,7 +205,7 @@ class Invocation {
         while (!this.entries.has(directory)) directory = dirname(directory);
         const parent = this.entries.get(directory)!;
         if (file.kind !== "delete" && (!this.fs.publish || parent.attr.atomicPublication !== true
-          || byPath.has(file.path) && !file.destination && parent.attr.preserveIdentityPublication !== true)) {
+          || byPath.has(path) && (!file.destination || path === file.destination) && parent.attr.preserveIdentityPublication !== true)) {
           throw new PatchError("filesystem does not support atomic conditional patch mutations");
         }
         if ((file.kind === "delete" || file.destination) && !this.fs.unlink) throw new PatchError("filesystem does not support conditional patch removal");
@@ -223,7 +224,8 @@ class Invocation {
       const original = byPath.get(file.path);
       const output = await this.work.fs(file.path, () => storedContents(file, original?.document, this.work));
       if (output) this.documents.add(output);
-      plans.push({ file, ...(original ? { original } : {}), ...(output ? { output } : {}) });
+      const destination = file.destination ? byPath.get(file.destination) : undefined;
+      plans.push({ file, ...(original ? { original } : {}), ...(destination ? { destination } : {}), ...(output ? { output } : {}) });
     }
     return plans;
   }
@@ -261,10 +263,10 @@ class Invocation {
     return this.entries.get(dirname(path))!;
   }
 
-  private async write(path: string, output: IndexedDocument, parent: FuseEntry, expected: FuseStat | undefined): Promise<void> {
+  private async write(path: string, output: IndexedDocument, parent: FuseEntry, expected: FuseStat | undefined): Promise<FuseEntry> {
     if (!this.fs.publish || parent.attr.atomicPublication !== true || expected && parent.attr.preserveIdentityPublication !== true)
       throw new PatchError("filesystem does not support atomic conditional patch mutations");
-    await this.work.fs(path, () => this.fs.publish!(parent.ino, new TextEncoder().encode(basename(path)), output.range(0, output.size), {
+    return this.work.fs(path, () => this.fs.publish!(parent.ino, new TextEncoder().encode(basename(path)), output.range(0, output.size), {
       expected: expected?.revision ?? null, ancestors: this.ancestors(path), signal: this.context.signal,
       ...(expected ? { preserveIdentity: true, ...(expected.mode === undefined ? {} : { mode: expected.mode & 0o7777 }), atimeNs: expected.atimeNs } : {}),
     }));
@@ -278,20 +280,25 @@ class Invocation {
       { expected: stat.revision!, ancestors: this.ancestors(path), signal: this.context.signal }));
   }
 
-  private async publish(plans: readonly Plan[]): Promise<void> {
+  private async publish(plans: readonly Plan[], offset: number): Promise<void> {
     for (let index = 0; index < plans.length; index++) {
-      this.ordinal = index + 1;
-      const { file, original, output } = plans[index]!;
+      this.ordinal = offset + index + 1;
+      const { file, original, destination, output } = plans[index]!;
       if (original) await this.unchanged(original);
       else if (await this.inspect(file.path, false)) throw new PatchError(`new target appeared: ${file.path}`);
       if (file.kind === "delete") {
         await this.remove(original!);
       } else if (file.destination) {
-        if (await this.inspect(file.destination, false)) throw new PatchError(`Move destination appeared: ${file.destination}`);
+        if (destination) await this.unchanged(destination);
+        else if (await this.inspect(file.destination, false)) throw new PatchError(`Move destination appeared: ${file.destination}`);
         const parent = await this.parents(file.destination);
-        await this.write(file.destination, output!, parent, undefined);
-        await this.unchanged(original!);
-        await this.remove(original!);
+        const entry = await this.write(file.destination, output!, parent, destination?.stat);
+        if (file.destination === file.path) {
+          await this.remove({ path: file.path, stat: entry.attr, entry });
+        } else {
+          await this.unchanged(original!);
+          await this.remove(original!);
+        }
       } else if (!original || !await this.equal(original.document!, output!)) {
         const parent = await this.parents(file.path);
         await this.write(file.path, output!, parent, original?.stat);
@@ -312,7 +319,6 @@ class Invocation {
         const metadata = new PatchMetadata(input, work);
         this.documents.add(metadata);
         const files = await parseDocument(input, work, metadata);
-        const plans = await this.prepare(files);
         const header = "Success. Updated the following files:\n";
         const summaryLine = (file: PatchFile) => `${file.kind === "add" ? "A" : file.kind === "delete" ? "D" : "M"} ${file.destinationLabel ?? file.label}\n`;
         summaryBytes = header.length;
@@ -332,7 +338,28 @@ class Invocation {
         await stage(header);
         for (const file of files) await stage(summaryLine(file));
         await work.checkpoint();
-        await this.publish(plans);
+        // Preflight independent operations together, then refresh after each
+        // overlapping group so later edits see the earlier published contents.
+        let start = 0;
+        while (start < files.length) {
+          const paths: string[] = [];
+          let end = start;
+          for (; end < files.length; end++) {
+            const file = files[end]!;
+            const next = [file.path, ...(file.destination ? [file.destination] : [])];
+            let overlaps = false;
+            for (const path of next) for (const previous of paths) {
+              await work.charge(path.length + previous.length + 1);
+              if (path === previous || path.startsWith(previous + "/") || previous.startsWith(path + "/")) overlaps = true;
+            }
+            if (overlaps) break;
+            paths.push(...next);
+          }
+          this.entries.clear();
+          if (start) this.ordinal = start + 1;
+          await this.publish(await this.prepare(files.slice(start, end)), start);
+          start = end;
+        }
         work.check();
       } catch (error) {
         context.signal.throwIfAborted();

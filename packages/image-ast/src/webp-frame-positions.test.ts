@@ -1,4 +1,6 @@
-import { expect, it, vi } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import sharp from "./index.js";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { readWebpMetadataFromSource } from "./codecs/webp-input-storage.js";
 import { webpFrameSteps } from "./codecs/webp-frame.js";
 
@@ -54,4 +56,10 @@ it("honors cancellation when accessing retained positions", async () => {
   controller.abort(reason);
   await expect(metadata.storedWebpFramePosition!.at(0)).rejects.toBe(reason);
   expect(storage.read).not.toHaveBeenCalled();
+});
+
+it("keeps retained frame positions out of materialized metadata", async () => {
+  const filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
+  expect(await sharp(pair, { filesystem }).metadata()).toEqual(sharp(pair).metadataSync());
 });

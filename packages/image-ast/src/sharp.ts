@@ -916,7 +916,7 @@ export class SharpInstance extends Duplex {
   async metadata(callback?: (err: Error | null, metadata?: ImageMetadata) => void): Promise<ImageMetadata> {
     try {
       const result=await this.inspectMetadata(async retained=>{
-        const {storedDelay,...metadata}=retained;
+        const {storedDelay,storedWebpFramePosition:ignoredFramePositions,...metadata}=retained;
         if(!storedDelay)return metadata;
         const delay:number[]=[];for(let i=0;i<storedDelay.length;i++)delay.push((await storedDelay.at(i))!);
         return {...metadata,delay};

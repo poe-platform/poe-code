@@ -320,6 +320,7 @@ export interface DiagramStyle {
 }
 
 export interface DocumentNode {
+  readonly icon?: string | undefined;
   readonly links?: readonly { readonly label: string; readonly href: string }[] | undefined;
   readonly href?: string | undefined;
   readonly id: string;
@@ -396,6 +397,11 @@ export interface ChartData {
 }
 
 export interface MermaidDocument {
+  readonly gantt?: {
+    axisFormat?: string;
+    tickInterval?: { count: number; unit: string };
+    weekday?: number;
+  } | undefined;
   readonly block?: {
     readonly cells: readonly { id: string; span: number; groupId?: string | undefined }[];
     readonly columns: Readonly<Record<string, number>>;
@@ -462,6 +468,8 @@ export interface SceneDivider {
 }
 
 export interface SceneNode {
+  readonly classes?: readonly string[] | undefined;
+  readonly icon?: string | undefined;
   readonly href?: string | undefined;
   readonly id: string;
   readonly shape: NodeShape;

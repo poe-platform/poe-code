@@ -1360,11 +1360,13 @@ export function* layoutGraphDocumentSteps(
   const shiftX = Math.round(pad - minSceneX);
   const shiftY = Math.round(pad - minSceneY);
 
-  const hrefsById = new Map(document.nodes.map(node => [node.id, node.href]));
+  const nodesById = new Map(document.nodes.map(node => [node.id, node]));
   const stylesById = new Map(document.nodes.map(node => [node.id, node.style]));
   const finalNodes: SceneNode[] = rawSceneNodes.map((n) => ({
     ...n,
-    href: hrefsById.get(n.id),
+    href: nodesById.get(n.id)?.href,
+    classes: nodesById.get(n.id)?.classes,
+    icon: nodesById.get(n.id)?.icon,
     fill: stylesById.get(n.id)?.fill ?? n.fill,
     stroke: stylesById.get(n.id)?.stroke ?? n.stroke,
     strokeWidth: stylesById.get(n.id)?.strokeWidth ?? n.strokeWidth,

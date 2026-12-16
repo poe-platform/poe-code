@@ -190,7 +190,7 @@ function renderNode(
     .map((l) => renderTextLine(l, fontFamily, monoFontFamily))
     .join("");
 
-  const content = `<g class="mmdc-node" data-id="${escapeXml(node.id)}">${shapeSvg}${dividersSvg}${badgesSvg}${linesSvg}</g>`;
+  const content = `<g class="${escapeXml(["mmdc-node", ...(node.classes ?? [])].join(" "))}" data-id="${escapeXml(node.id)}"${node.icon ? ` data-icon="${escapeXml(node.icon)}"` : ""}>${shapeSvg}${dividersSvg}${badgesSvg}${linesSvg}</g>`;
   return node.href === undefined ? content : `<a href="${escapeXml(node.href)}">${content}</a>`;
 }
 

@@ -1,4 +1,6 @@
-import { admitMermaidLimits, MermaidBudget, type MermaidDocument, type MermaidLayoutOptions, type MermaidScene, type SceneNode } from '../contracts.js';
+import { utcFormat } from 'd3-time-format';
+import { utcMillisecond, utcSecond, utcMinute, utcHour, utcDay, utcSunday, utcMonday, utcTuesday, utcWednesday, utcThursday, utcFriday, utcSaturday, utcMonth, type CountableTimeInterval } from 'd3-time';
+import { admitMermaidLimits, MermaidBudget, MermaidError, type MermaidDocument, type MermaidLayoutOptions, type MermaidScene, type SceneNode, type SceneLifeline } from '../contracts.js';
 import { resolveMermaidTheme } from '../theme.js';
 import { measureLineWidth } from '../text.js';
 
@@ -34,8 +36,38 @@ export function* layoutGantt(document: MermaidDocument, options?: MermaidLayoutO
       lines: [{ text, width: measureLineWidth(text, fontSize, 'ui', 400), x: align === 'left' ? x : align === 'right' ? x + available : x + available / 2, y: y + Math.round(fontSize * 1.3), color: theme.text, fontSize, fontWeight: 400, fontFamily: 'ui', align }] });
   };
   const timeLabel = (time: number): string => new Date(time).toISOString().slice(0, end - start < 86400000 ? 19 : 10);
-  addText('gantt_start', timeLabel(start), plotX, padding, plotWidth / 2 - 16);
-  addText('gantt_end', timeLabel(end), plotX + plotWidth / 2 + 16, padding, plotWidth / 2 - 16, 'right');
+  const axisLabel = document.gantt?.axisFormat ? utcFormat(document.gantt.axisFormat) : (date: Date): string => timeLabel(date.getTime());
+  const ticks: number[] = [];
+  if (document.gantt?.tickInterval) {
+    const { count, unit } = document.gantt.tickInterval;
+    const weekdays = [utcSunday, utcMonday, utcTuesday, utcWednesday, utcThursday, utcFriday, utcSaturday];
+    const intervals: Record<string, CountableTimeInterval> = { millisecond: utcMillisecond, second: utcSecond, minute: utcMinute, hour: utcHour, day: utcDay, week: weekdays[document.gantt.weekday ?? 0]!, month: utcMonth };
+    const interval = intervals[unit]?.every(count);
+    if (!interval) throw new MermaidError('E_SYNTAX', 'Invalid Gantt tickInterval');
+    let lastLabelRight = -Infinity;
+    for (let tick = interval.ceil(new Date(start)); tick.getTime() <= end; tick = interval.offset(tick, 1)) {
+      yield;
+      budget.chargeWork(1);
+      budget.chargeMemoryBytes(128);
+      const time = tick.getTime();
+      if (ticks.length && time <= ticks.at(-1)!) throw new MermaidError('E_SYNTAX', 'Gantt tickInterval does not advance');
+      ticks.push(time);
+      const text = axisLabel(tick);
+      budget.chargeWork(text.length);
+      budget.checkLabelBytes(new TextEncoder().encode(text).byteLength);
+      const x = plotX + (time - start) / Math.max(1, end - start) * plotWidth;
+      const align = time === start ? 'left' : time === end ? 'right' : 'center';
+      const labelWidth = measureLineWidth(text, fontSize, 'ui', 400);
+      const left = align === 'left' ? x : align === 'right' ? x - labelWidth : x - labelWidth / 2;
+      if (left >= lastLabelRight + 8) {
+        addText(`gantt_tick_${ticks.length - 1}`, text, left, padding, labelWidth, align);
+        lastLabelRight = left + labelWidth;
+      }
+    }
+  } else {
+    addText('gantt_start', axisLabel(new Date(start)), plotX, padding, plotWidth / 2 - 16);
+    addText('gantt_end', axisLabel(new Date(end)), plotX + plotWidth / 2 + 16, padding, plotWidth / 2 - 16, 'right');
+  }
   let y = padding + (config?.topPadding ?? 48);
   let previousGroup: string | undefined;
   for (const task of tasks) {
@@ -52,11 +84,18 @@ export function* layoutGantt(document: MermaidDocument, options?: MermaidLayoutO
     const x = plotX + (task.start - start) / span * plotWidth;
     const barWidth = task.milestone ? 16 : Math.max(1, (task.end - task.start) / span * plotWidth);
     const fill = task.status?.includes('crit') ? '#dc2626' : task.status?.includes('done') ? '#64748b' : theme.accent;
-    nodes.push({ id: task.id, shape: task.milestone ? 'diamond' : 'rect', x: task.milestone ? x - 8 : x, y, width: barWidth, height: barHeight, rx: 3, fill, stroke: theme.border, strokeWidth: 1, shadow: false, dividers: [], badges: [], lines: [] });
+    nodes.push({ id: task.id, href: node.href, shape: task.milestone ? 'diamond' : 'rect', x: task.milestone ? x - 8 : x, y, width: barWidth, height: barHeight, rx: 3, fill, stroke: theme.border, strokeWidth: 1, shadow: false, dividers: [], badges: [], lines: [] });
     const schedule = `${timeLabel(task.start)} → ${timeLabel(task.end)}${task.status ? ` · ${task.status}` : ''}`;
     if (barGap >= fontSize * 3) addText(`schedule_${task.id}`, schedule, plotX, y + barHeight + 24, plotWidth);
     y += barHeight + barGap;
   }
   const height = y + padding;
-  return { family: 'gantt', direction: 'LR', width, height, viewBox: { x: 0, y: 0, width, height }, naturalBounds: { width, height }, padding, theme, backgroundColor, title: document.title, nodes, groups: [], edges: [], notes: [], lifelines: [], activations: [] };
+  const lifelines: SceneLifeline[] = [];
+  for (const [index, time] of ticks.entries()) {
+    yield;
+    budget.chargeWork(1);
+    const x = plotX + (time - start) / Math.max(1, end - start) * plotWidth;
+    lifelines.push({ participantId: `gantt_grid_${index}`, x, y1: padding + 28, y2: height - padding, stroke: theme.border });
+  }
+  return { family: 'gantt', direction: 'LR', width, height, viewBox: { x: 0, y: 0, width, height }, naturalBounds: { width, height }, padding, theme, backgroundColor, title: document.title, description: document.description, nodes, groups: [], edges: [], notes: [], lifelines, activations: [] };
 }

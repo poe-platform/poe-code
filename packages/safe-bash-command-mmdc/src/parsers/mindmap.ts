@@ -1,5 +1,5 @@
 import { MermaidError, type MermaidBudget, type MermaidDocument, type NodeShape } from '../contracts.js';
-import { unquoteText, type ScannedStatement } from '../scanner.js';
+import { checkSafeLabelText, isIdentifierChar, unquoteText, type ScannedStatement } from '../scanner.js';
 import { CoreDocument } from './core-document.js';
 
 export function* parseMindmap(statements: readonly ScannedStatement[], budget: MermaidBudget): Generator<void, MermaidDocument, void> {
@@ -11,7 +11,19 @@ export function* parseMindmap(statements: readonly ScannedStatement[], budget: M
     let label = statement.text;
     let id: string | undefined;
     let shape: NodeShape = 'rounded';
-    if (label.startsWith('::')) throw new MermaidError('E_UNSUPPORTED', 'Mindmap icons and CSS classes are unsupported', { span: statement });
+    if (label.startsWith('::')) {
+      const index = document.nodes.length - 1;
+      const node = document.nodes[index];
+      if (!node) throw new MermaidError('E_SYNTAX', 'Mindmap annotation requires a preceding node', { span: statement });
+      budget.chargeWork(label.length);
+      const icon = label.startsWith('::icon(') && label.endsWith(')');
+      const value = icon ? label.slice(7, -1).trim() : label.startsWith(':::') ? label.slice(3).trim() : '';
+      checkSafeLabelText(value, budget, statement);
+      const names = value.split(' ').filter(Boolean);
+      if (!names.length || names.some(name => [...name].some(ch => !isIdentifierChar(ch)))) throw new MermaidError('E_SYNTAX', 'Invalid mindmap icon or class annotation', { span: statement });
+      document.nodes[index] = icon ? { ...node, icon: value } : { ...node, classes: [...(node.classes ?? []), ...names] };
+      continue;
+    }
     for (const [open, close, candidate] of shapes) {
       const index = label.indexOf(open);
       if (index < 0) continue;

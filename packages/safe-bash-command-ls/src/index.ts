@@ -49,6 +49,17 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     maxFormatWidth: Math.min(configuration.limits?.maxFormatWidth ?? Infinity, configuration.limits?.maxOutputBytes ?? Infinity),
   } }).limits;
   const definition = define("ls", async context => {
+    const encoder = new TextEncoder();
+    let outputBytes = 0;
+    const emit = (text: string): Promise<void> => {
+      context.signal.throwIfAborted();
+      const bytes = encoder.encode(text);
+      outputBytes += bytes.length;
+      if (outputBytes > timeLimits.maxOutputBytes) {
+        throw new FsError("EFBIG", { message: `ls output limit exceeded (${timeLimits.maxOutputBytes})` });
+      }
+      return output(context, bytes);
+    };
     const now = Date.now();
     let hidden: "none" | "all" | "almost-all" = "none";
     let dereference: "default" | "all" | "operands" | "operand-directories" = "default";
@@ -348,7 +359,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       let suffix = suffixFor(stat);
       const inode = parsed.flags.has("i") ? `${"ino" in stat ? stat.ino ?? "?" : "?"} ` : "";
       if (parsed.flags.has("l") && !("size" in stat)) {
-        await output(context, `${inode}${modeText(stat)} ?${showOwner ? " ?" : ""}${showGroup ? " ?" : ""} ? ? ${formatName(display)}${suffix}\n`);
+        await emit(`${inode}${modeText(stat)} ?${showOwner ? " ?" : ""}${showGroup ? " ?" : ""} ? ? ${formatName(display)}${suffix}\n`);
       } else if (parsed.flags.has("l") && "size" in stat) {
         let size = parsed.flags.has("h") ? humanSize(stat.size, path) : String(stat.size);
         // GNU ls uses half an average Gregorian year to classify recent times.
@@ -376,8 +387,8 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           }
           size = `${stat.rdevMajor ?? "?"}, ${stat.rdevMinor ?? "?"}`;
         }
-        await output(context, `${inode}${modeText(stat)} ${stat.nlink ?? 1}${showOwner ? ` ${stat.uid ?? 0}` : ""}${showGroup ? ` ${stat.gid ?? 0}` : ""} ${size} ${date} ${formatName(display)}${suffix}${target}\n`);
-      } else await output(context, `${inode}${formatName(display)}${suffix}\n`);
+        await emit(`${inode}${modeText(stat)} ${stat.nlink ?? 1}${showOwner ? ` ${stat.uid ?? 0}` : ""}${showGroup ? ` ${stat.gid ?? 0}` : ""} ${size} ${date} ${formatName(display)}${suffix}${target}\n`);
+      } else await emit(`${inode}${formatName(display)}${suffix}\n`);
       outputWritten = true;
     };
     const renderEntries = async (entries: ListingEntry[]): Promise<void> => {
@@ -392,12 +403,12 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
           if (index % 128 === 0) await yieldTurn(context.signal);
           const next = name + (index < names.length - 1 ? "," : "");
           if (line && width && line.length + 1 + next.length > width) {
-            await output(context, line + "\n");
+            await emit(line + "\n");
             line = "";
           }
           line += (line ? " " : "") + next;
         }
-        if (line) await output(context, line + "\n");
+        if (line) await emit(line + "\n");
       } else if (names.length) {
         let columns = width ? Math.min(names.length, Math.max(1, Math.floor((width + 2) / 3))) : names.length;
         let widths: number[] = [];
@@ -423,7 +434,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
             line += name;
             if (column < columns - 1 && next < names.length) line += " ".repeat(widths[column]! - name.length + 2);
           }
-          await output(context, line + "\n");
+          await emit(line + "\n");
         }
       }
       if (entries.length) outputWritten = true;
@@ -439,7 +450,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       }
       ancestors.add(physical);
       try {
-        if (header) { await output(context, `${outputWritten ? "\n" : ""}${formatName(display)}:\n`); outputWritten = true; }
+        if (header) { await emit(`${outputWritten ? "\n" : ""}${formatName(display)}:\n`); outputWritten = true; }
         const entries = await readDirectory(context, path, sort !== "none");
         const byName = new Map(entries.map(entry => [entry.name, entry.type] as const));
         let names = entries.map(entry => entry.name).filter(name => (hidden !== "none" || !name.startsWith(".")) && (!parsed.flags.has("B") || !name.endsWith("~")));
@@ -507,7 +518,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
             // without presenting logical size as provider-reported allocation.
             totalBytes += child.stat.allocatedBytes ?? ((child.stat.size + 4095n) / 4096n) * 4096n;
           }
-          await output(context, `total ${parsed.flags.has("h") ? humanSize(totalBytes, path) : (totalBytes + 1023n) / 1024n}\n`);
+          await emit(`total ${parsed.flags.has("h") ? humanSize(totalBytes, path) : (totalBytes + 1023n) / 1024n}\n`);
           outputWritten = true;
         }
         await renderEntries(children);

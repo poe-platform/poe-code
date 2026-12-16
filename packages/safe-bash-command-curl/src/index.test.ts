@@ -1,6 +1,7 @@
 import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createCurlCommand, createCurlCommands, curlCommands } from "./index.js";
@@ -298,4 +299,56 @@ test("curl infers HTTP before authorization and saves a redirected response", as
   assert.deepEqual(requested, ["http://example.test/start", "https://example.test/final"]);
   assert.deepEqual(authorized, requested);
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/download")), "download");
+});
+
+// curl --max-redirs documents -1 as unlimited; host policy still caps hops.
+for (const [option, cap, code, visits] of [
+  ["-1", Infinity, 0, 4], ["-1", 1, 47, 2], ["2", Infinity, 47, 3],
+  ["0", Infinity, 47, 1], ["-2", Infinity, 2, 0],
+] as const) test(`max-redirs ${option} respects host cap ${cap}`, async () => {
+  const requested: string[] = [], authorized: string[] = [];
+  let disposed = 0;
+  const command = createCurlCommand({
+    limits: { maxRedirects: cap },
+    authorize: request => { authorized.push(request.url); return true; },
+    transport: async request => {
+      requested.push(request.url);
+      const hop = Number(new URL(request.url).pathname.slice(1));
+      return { status: hop < 3 ? 302 : 200, statusText: "",
+        headers: hop < 3 ? [["Location", `/${hop + 1}`]] : [],
+        body: toByteSource(hop < 3 ? "" : "ok"), async dispose() { disposed++; } };
+    },
+  });
+  const result = await run(command, ["-L", "--max-redirs", option, "https://example.test/0"]);
+  assert.equal(result.exitCode, code, result.stderr);
+  assert.equal(result.stdout, code === 0 ? "ok" : "");
+  if (code === 0) assert.equal(result.stderr, "");
+  else assert.ok(result.stderr.includes(`(${code})`), result.stderr);
+  assert.equal(requested.length, visits);
+  assert.deepEqual(authorized, requested);
+  assert.equal(disposed, visits);
+});
+
+
+test("curl max-time resets across retries through the published network engine", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let now = 0, calls = 0;
+  t.mock.method(performance, "now", () => now);
+  const command = createCurlCommand({ authorize: () => true, transport: async () => {
+    const first = ++calls === 1;
+    await new Promise(resolve => setTimeout(resolve, 60));
+    return { status: first ? 503 : 200, statusText: "", headers: [],
+      body: toByteSource(first ? "" : "ok"), async dispose() {} };
+  } });
+  let settled = false;
+  const pending = run(command, ["--max-time", "0.1", "--retry", "1", "--retry-delay", "0.2", "https://example.test/"])
+    .finally(() => { settled = true; });
+  for (let turn = 0; turn < 100 && !settled; turn++) {
+    await setImmediate();
+    now += 10;
+    t.mock.timers.tick(10);
+  }
+  assert.equal(settled, true);
+  assert.deepEqual(await pending, { exitCode: 0, stdout: "ok", stderr: "" });
+  assert.equal(calls, 2);
 });

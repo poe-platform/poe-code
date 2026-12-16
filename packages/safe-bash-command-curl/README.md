@@ -45,6 +45,8 @@ Only HTTP and HTTPS transfers are supported. `curl example.com/path` infers HTTP
 
 Requests are denied by default. Supply `authorize`, which is checked at every redirect hop, and optionally a custom `transport`. The default transport uses Fetch. With Fetch, `--connect-timeout` bounds the wait for response headers rather than only DNS/TCP/TLS connection time.
 
+`--max-time` applies separately to each transfer attempt and excludes retry delays; `--retry-max-time` bounds retries across attempts and delays. `--max-redirs -1` removes the command redirect limit. Host time and redirect quotas still apply.
+
 Cookies and output files use the virtual filesystem. Retries can repeat request side effects or output. `--insecure` requires a transport advertising that capability; unsupported TLS changes fail explicitly. Omitted quotas are unbounded; set download, upload, redirect, and other network limits for the intended workload.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

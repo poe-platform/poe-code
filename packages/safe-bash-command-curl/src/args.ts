@@ -169,7 +169,7 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
         break;
       }
       case "max-filesize": result.maxFileSize = Math.min(number(value!, true), limits.maxDownloadBytes); break;
-      case "max-redirs": result.maxRedirects = Math.min(number(value!, true), limits.maxRedirects); break;
+      case "max-redirs": result.maxRedirects = Math.min(value === "-1" ? Infinity : number(value!, true), limits.maxRedirects); break;
       case "retry": result.retries = Math.min(number(value!, true), limits.maxRetries); break;
       case "retry-delay": result.retryDelayMs = Math.min(number(value!) * 1000, limits.maxTimeMs); break;
       case "help": result.help = true; break;

@@ -196,7 +196,7 @@ for (const option of ["-d", "--delimiters", "--d"]) {
 for (const serial of [false, true]) {
  for (const literal of [false, true]) {
   const options = [...(serial ? ["-s"] : []), ...(literal ? ["--"] : [])];
-  test(`paste rejects raw invalid UTF-8 filenames in ${serial ? "serial" : "parallel"} mode, literal=${literal}`, async () => {
+  test(`paste preserves the memory backend byte-filename restriction in ${serial ? "serial" : "parallel"} mode, literal=${literal}`, async () => {
    const invalid = shellValueFromBytes(Uint8Array.of(255));
    const result = await run([...options, invalid], { "/�": "other-file\n" }, { LC_ALL: "C" });
    assert.equal(result.stdout, "");

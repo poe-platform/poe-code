@@ -1,8 +1,8 @@
 import { FsError, getCommandArguments, shellValueBytes, type ShellValue, type CommandDefinition } from "safe-bash-contracts";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import { quoteShellOperand } from "safe-bash-contracts/escaping";
+import { quoteBytes } from "safe-bash-byte-codec-engine/quote";
 import { diagnostic } from "safe-bash-io-engine/internal";
-import { command, empty, encode, fail, Inputs, settings, type TableTextCommandsOptions } from "safe-bash-table-text-engine/table-text/internal";
+import { command, empty, encode, Inputs, settings, type TableTextCommandsOptions } from "safe-bash-table-text-engine/table-text/internal";
 
 function delimiters(bytes: Uint8Array, locale: string): readonly Uint8Array[] {
   const name = locale.split("@")[0]!;
@@ -66,15 +66,6 @@ function usageError(message: string): never {
   throw new PublicDiagnostic(`${message}\nTry 'paste --help' for more information.`);
 }
 
-function operandName(value: ShellValue): string {
-  if (typeof value === "string") return value;
-  try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(shellValueBytes(value));
-  } catch {
-    fail("filename is not valid UTF-8");
-  }
-}
-
 function fileError(error: unknown, file: ShellValue, locale: string): unknown {
   if (!(error instanceof FsError)) return error;
   const reasons: Partial<Record<FsError["code"], string>> = {
@@ -84,12 +75,10 @@ function fileError(error: unknown, file: ShellValue, locale: string): unknown {
   };
   const reason = reasons[error.code];
   if (!reason) return error;
-  const name = operandName(file);
   const encoding = locale.split("@")[0]!.split(".")[1]?.toLowerCase();
   const utf8 = encoding === "utf-8" || encoding === "utf8";
-  const quoted = !name || "#~".includes(name[0]!) || name === "{" || name === "}"
-    || [...name].some(character => character <= " " || (character >= "\x7f" && (!utf8 || /[\p{Cc}\p{Cn}\p{Zl}\p{Zp}]/u.test(character))) || "\"'`$&*():;<=>?[\\^|!".includes(character));
-  return new PublicDiagnostic(`${quoted ? quoteShellOperand(name, utf8) : name}: ${reason}`);
+  const name = new TextDecoder("utf-8", { ignoreBOM: true }).decode(quoteBytes(shellValueBytes(file), "filename", utf8));
+  return new PublicDiagnostic(`${name}: ${reason}`);
 }
 
 export function createPasteCommand(options: TableTextCommandsOptions = {}): CommandDefinition {
@@ -154,7 +143,7 @@ export function createPasteCommand(options: TableTextCommandsOptions = {}): Comm
       if (serial) {
         for (const file of files) {
           let reader;
-          try { reader = await inputs.open(operandName(file)); }
+          try { reader = await inputs.open(file); }
           catch (error) {
             context.signal.throwIfAborted();
             if (budget.hasPendingOutput()) await budget.flushOutput();
@@ -175,7 +164,7 @@ export function createPasteCommand(options: TableTextCommandsOptions = {}): Comm
       const readers = [];
       const directoryErrors: unknown[] = [];
       for (const file of files) {
-        try { readers.push(await inputs.open(operandName(file))); }
+        try { readers.push(await inputs.open(file)); }
         catch (error) {
           context.signal.throwIfAborted();
           if (!(error instanceof FsError) || error.code !== "EISDIR") throw fileError(error, file, locale);

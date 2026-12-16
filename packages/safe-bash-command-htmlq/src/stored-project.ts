@@ -98,7 +98,7 @@ export async function* projectStoredHtmlq(source: AsyncIterable<Uint8Array>, arg
       if (removedRoot) continue;
     }
     const node = await tree.read(id);
-    if (base && node.namespace === "html" && ["a", "area", "link"].includes(await knownName(text, node.name))) {
+    if (base && ["a", "area", "link"].includes(await knownName(text, node.name))) {
       for await (const a of tree.attributes(id)) {
         if (a.namespace !== "none" || !await query.literal(a.name, "href")) continue;
         const hrefLength = (await text.info(a.value)).length;

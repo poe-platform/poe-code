@@ -79,7 +79,7 @@ export function evalSyncHtmlq(
         for (const match of matches) detachHtmlNode(match, invocation);
         if (matches.includes(node)) continue;
       }
-      if (base && node.namespace === "html" && ["a", "area", "link"].includes(node.name)) {
+      if (base && ["a", "area", "link"].includes(node.name)) {
         const href = node.attributes.find(a => a.namespace === "none" && a.name === "href")?.value;
         if (href !== undefined) {
           let value: string;

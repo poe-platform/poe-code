@@ -574,7 +574,6 @@ export class Pattern {
           offset = end + 2; continue;
         }
         if (source.startsWith("[.", offset) || source.startsWith("[=", offset)) {
-          if (collate === undefined) throw new ProgramError("collating and equivalence classes are not supported");
           const marker = source[offset + 1]!, end = source.indexOf(`${marker}]`, offset + 2);
           const element = end < 0 ? "" : source.slice(offset + 2, end);
           if ([...element].length !== 1) throw new ProgramError("invalid collation character");

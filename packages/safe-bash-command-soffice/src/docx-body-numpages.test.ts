@@ -10,7 +10,7 @@ const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r
 const field = (complex: boolean) => complex
   ? '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> NUM</w:instrText></w:r><w:r><w:instrText>PAGES \\* MERGEFORMAT </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' + run("99") + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
   : '<w:fldSimple w:instr=" NUMPAGES ">' + run("99") + '</w:fldSimple>';
-const document = (body: string) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="3600"/></w:sectPr></w:body></w:document>`)});
+const document = (body: string) => createStoredZipArchive({"word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault></w:docDefaults></w:styles>'), "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="3600"/><w:pgMar w:top="720" w:bottom="720" w:left="1080" w:right="1080"/></w:sectPr></w:body></w:document>`)});
 async function convert(input: Uint8Array, mode: "command" | "sync", filter = "pdf") {
   const fs = createMemoryFuseFileSystem(), files = new Map([["/doc.docx", input]]);
   await writeFuseFile(fs, "/doc.docx", input);
@@ -29,7 +29,7 @@ for (const mode of ["command", "sync"] as const) {
   });
   for (const complex of [false, true]) {
     it(`uses physical totals in tables despite a numbering restart (${mode}, ${complex})`, async () => {
-      const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode('<w:document xmlns:w="w"><w:body><w:tbl><w:tr><w:tc><w:p>' + run("Total: ") + field(complex) + run(" literal 99") + '</w:p></w:tc></w:tr></w:tbl><w:p><w:pPr><w:pageBreakBefore/></w:pPr>' + run("Second") + '</w:p><w:sectPr><w:pgNumType w:start="99"/></w:sectPr></w:body></w:document>')});
+      const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tr><w:tc><w:p>' + run("Total: ") + field(complex) + run(" literal 99") + '</w:p></w:tc></w:tr></w:tbl><w:p><w:pPr><w:pageBreakBefore/></w:pPr>' + run("Second") + '</w:p><w:sectPr><w:pgNumType w:start="99"/></w:sectPr></w:body></w:document>')});
       const pdf = await convert(input, mode);
       assert.equal(pdf.pageCount, 2);
       assert.equal(pdf.getPage(0).extractText().trim(), "Total: 2 literal 99");

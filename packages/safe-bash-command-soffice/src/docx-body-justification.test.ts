@@ -71,7 +71,7 @@ for (const mode of ["async", "file"] as const) test(`DOCX body space rounding th
 
 function styledDocument(runs: readonly (readonly [string, string])[], width = 270, size = 12) {
   const font = `<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="${size * 2}"/>`;
-  return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
+  return createStoredZipArchive({"word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault></w:docDefaults></w:styles>'), "word/document.xml": new TextEncoder().encode(
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:jc w:val="both"/><w:ind w:right="' + (432 - width) * 20 + '"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>'
     + runs.map(([text, properties]) => `<w:r><w:rPr>${font}${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("")
     + `<w:r><w:rPr>${font}</w:rPr><w:br/><w:t>Tail</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)});

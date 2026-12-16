@@ -518,20 +518,20 @@
           "portable": true
         },
         "safe-bash-command-file": {
-          "version": "0.0.20",
+          "version": "0.0.25",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.26",
-            "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.12"
+            "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.21"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.26",
-            "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.12"
+            "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.21"
           },
           "portable": true
         },
@@ -5088,7 +5088,7 @@
     "memfs": "4.56.10",
     "safe-bash-command-ffmpeg": "npm:@poe-platform/safe-bash-command-ffmpeg@0.0.27",
     "safe-bash-command-qpdf": "npm:@poe-platform/safe-bash-command-qpdf@0.0.69",
-    "safe-bash-command-file": "npm:@poe-platform/safe-bash-command-file@0.0.20",
+    "safe-bash-command-file": "npm:@poe-platform/safe-bash-command-file@0.0.25",
     "safe-bash-command-fgrep": "npm:@poe-platform/safe-bash-command-fgrep@0.0.17",
     "safe-bash-command-envsubst": "npm:@poe-platform/safe-bash-command-envsubst@0.0.23",
     "safe-bash-command-fold": "npm:@poe-platform/safe-bash-command-fold@0.0.16",

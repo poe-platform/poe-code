@@ -32,7 +32,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Default searches skip input containing NUL or invalid UTF-8; `-a` explicitly treats it as text. UTF-8 literals are supported, but case folding and word boundaries use ASCII rules. `-P` supports lookahead and fixed-length lookbehind, not variable-length lookbehind or backreferences.
+Default searches report matching binary input on stderr and return success; `-I` skips binary input, while `-a` searches it as text and preserves the original output bytes. UTF-8 literals are supported, but case folding and word boundaries use ASCII rules. `-P` supports lookahead and fixed-length lookbehind, not variable-length lookbehind or backreferences.
 
 Use `-F` for literal matching, `-E` for extended patterns, and `-r` for recursion. Regex and stream limits are configurable. Aliases are available as separate [egrep](../safe-bash-command-egrep/README.md) and [fgrep](../safe-bash-command-fgrep/README.md) plugins.
 

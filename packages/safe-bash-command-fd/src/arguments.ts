@@ -6,13 +6,13 @@ export interface FdArguments {
   fullPath: boolean; absolute: boolean; print0: boolean; quiet: boolean; details: boolean;
   minDepth: number; maxDepth: number; maxResults: number; extensions: string[]; types: string[]; excludes: string[];
   sizes: string[]; within: string | undefined; before: string | undefined; format: string | undefined;
-  baseDirectory: string | undefined; pathSeparator: string | undefined; stripCwdPrefix: boolean; exec: string[]; batch: boolean; help: boolean; version: boolean;
+  baseDirectory: string | undefined; pathSeparator: string | undefined; stripCwdPrefix: boolean; exec: string[][]; batch: boolean; batchSize: number; threads: number; help: boolean; version: boolean;
 }
-const aliases: Record<string, string> = { c:'color', C:'base-directory', H:'hidden', I:'no-ignore', u:'unrestricted', L:'follow', g:'glob', F:'fixed-strings', s:'case-sensitive', i:'ignore-case', p:'full-path', a:'absolute-path', '0':'print0', q:'quiet', l:'list-details', d:'max-depth', e:'extension', t:'type', E:'exclude', S:'size', '1':'one', h:'help', V:'version', x:'exec', X:'exec-batch' };
-const values = new Set(['search-path','ignore-file','path-separator','and','extension','type','exclude','max-depth','min-depth','exact-depth','max-results','size','changed-within','changed-before','format','color','base-directory']);
+const aliases: Record<string, string> = { c:'color', C:'base-directory', H:'hidden', I:'no-ignore', u:'unrestricted', L:'follow', g:'glob', F:'fixed-strings', s:'case-sensitive', i:'ignore-case', p:'full-path', a:'absolute-path', '0':'print0', q:'quiet', l:'list-details', d:'max-depth', e:'extension', t:'type', E:'exclude', S:'size', '1':'one', h:'help', V:'version', x:'exec', X:'exec-batch', j:'threads' };
+const values = new Set(['threads','batch-size','search-path','ignore-file','path-separator','and','extension','type','exclude','max-depth','min-depth','exact-depth','max-results','size','changed-within','changed-before','format','color','base-directory']);
 export function parseFdArguments(argv: readonly string[]): FdArguments {
-  const a: FdArguments = { patterns:[], roots:[], prune:false, ignoreFiles:[], mode:'regex', caseMode:'smart', hidden:false, ignore:true, ignoreVcs:true, ignoreGlobal:true, requireGit:true, ignoreParent:true, follow:false, fullPath:false, absolute:false, print0:false, quiet:false, details:false, minDepth:1, maxDepth:Infinity, maxResults:Infinity, extensions:[], types:[], excludes:[], sizes:[], within:undefined, before:undefined, format:undefined, baseDirectory:undefined, pathSeparator:undefined, stripCwdPrefix:false, exec:[], batch:false, help:false, version:false };
-  const operands: string[] = []; let ended = false; let unrestricted = 0;
+  const a: FdArguments = { patterns:[], roots:[], prune:false, ignoreFiles:[], mode:'regex', caseMode:'smart', hidden:false, ignore:true, ignoreVcs:true, ignoreGlobal:true, requireGit:true, ignoreParent:true, follow:false, fullPath:false, absolute:false, print0:false, quiet:false, details:false, minDepth:1, maxDepth:Infinity, maxResults:Infinity, extensions:[], types:[], excludes:[], sizes:[], within:undefined, before:undefined, format:undefined, baseDirectory:undefined, pathSeparator:undefined, stripCwdPrefix:false, exec:[], batch:false, batchSize:0, threads:globalThis.navigator?.hardwareConcurrency ?? 2, help:false, version:false };
+  const operands: string[] = []; let ended = false; let unrestricted = 0; let batchSizeSet = false;
   const number = (value: string): number => { if (!value || [...value].some(c => c < '0' || c > '9') || !Number.isSafeInteger(Number(value))) throw new FdUsageError(`invalid count '${value}'`); return Number(value); };
   for (let i=0;i<argv.length;i++) {
     const arg=argv[i]!;
@@ -23,10 +23,14 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
     for (let j=0;j<flags.length;j++) {
       const flag=long ? flags[j]! : aliases[flags[j]!] ?? flags[j]!;
       if (flag==='exec' || flag==='exec-batch') {
-        if (a.exec.length) throw new FdUsageError('execution modes cannot be combined');
+        if (a.exec.length && a.batch !== (flag==='exec-batch')) throw new FdUsageError('execution modes cannot be combined');
         a.batch=flag==='exec-batch';
-        while (++i<argv.length && argv[i]!==';') a.exec.push(argv[i]!);
-        if (!a.exec.length) throw new FdUsageError('execution command is required');
+        const command: string[] = [];
+        if (long && eq>=0) command.push(arg.slice(eq+1));
+        else if (!long && j+1<flags.length) command.push(arg.slice(j+2));
+        while (++i<argv.length && argv[i]!==';') command.push(argv[i]!);
+        if (!command.length || !command[0]) throw new FdUsageError('execution command is required');
+        a.exec.push(command);
         break;
       }
       let value='';
@@ -36,6 +40,11 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
         else { value=argv[++i] ?? ''; if (!value) throw new FdUsageError(`option --${flag} requires a value`); }
       } else if (long && eq>=0) throw new FdUsageError(`option --${flag} does not take a value`);
       switch(flag) {
+        case 'threads':
+          a.threads=number(value);
+          if (a.threads===0) throw new FdUsageError('--threads must be greater than zero');
+          break;
+        case 'batch-size': a.batchSize=number(value); batchSizeSet=true; break;
         case 'search-path': a.roots.push(value); break;
         case 'ignore-file': a.ignoreFiles.push(value); break;
         case 'prune': a.prune=true; break;
@@ -94,6 +103,10 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
   if (!a.roots.length) a.roots=operands.length ? operands : ['.'];
   if (a.caseMode==='smart') a.caseMode=a.patterns.some(pattern=>[...pattern].some(c=>c.toUpperCase()===c && c.toLowerCase()!==c)) ? 'sensitive' : 'insensitive';
   if (a.exec.length && (a.format!==undefined || a.details)) throw new FdUsageError('execution cannot be combined with formatting');
-  if (a.batch && a.exec.reduce((count,token)=>count+fdTemplate(token).count,0)>1) throw new FdUsageError('batch execution accepts only one placeholder');
+  if (batchSizeSet && !a.batch) throw new FdUsageError('--batch-size requires --exec-batch');
+  if (a.batch) for (const command of a.exec) {
+    if (command.reduce((count,token)=>count+fdTemplate(token).count,0)>1) throw new FdUsageError('batch execution accepts only one placeholder');
+    if (fdTemplate(command[0]!).count) throw new FdUsageError('batch execution requires a fixed command');
+  }
   return a;
 }

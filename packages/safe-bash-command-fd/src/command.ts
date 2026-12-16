@@ -94,15 +94,30 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
     failed = true;
     await writeBytes(context.stderr, sharedEncoder.encode(`fd: ${error instanceof Error ? error.message : 'filesystem error'}\n`), signal);
   };
+  const pending = new Set<Promise<void>>();
+  let invocationError: { error: unknown } | undefined;
   const invoke=async (paths: string[]) => {
-    const command: string[]=[]; let placeholder=false;
-    for (const token of a.exec) {
-      const has=fdTemplate(token).count>0; placeholder ||= has;
-      if (has) for (const path of paths) command.push(formatFdPath(token,path)); else command.push(formatFdPath(token,''));
+    for (const template of a.exec) {
+      signal.throwIfAborted();
+      const command: string[]=[]; let placeholder=false;
+      for (const token of template) {
+        const has=fdTemplate(token).count>0; placeholder ||= has;
+        if (has) for (const path of paths) command.push(formatFdPath(token,path)); else command.push(formatFdPath(token,''));
+      }
+      if (!placeholder) command.push(...paths);
+      const result=context.invoke ? await context.invoke(command[0]!,command.slice(1),{cwd:context.cwd,stdin:(async function*(){})(),stdinIsDefault:true,signal}) : execute ? await execute({...context,command:command[0]!,args:command.slice(1),stdin:(async function*(){})()}) : (()=>{throw new Error('command invocation is unavailable');})();
+      if (result.exitCode!==0) {
+        executionFailed = true;
+        if (!a.batch) break;
+      }
     }
-    if (!placeholder) command.push(...paths);
-    const result=context.invoke ? await context.invoke(command[0]!,command.slice(1),{cwd:context.cwd,stdin:(async function*(){})(),stdinIsDefault:true,signal}) : execute ? await execute({...context,command:command[0]!,args:command.slice(1),stdin:(async function*(){})()}) : (()=>{throw new Error('command invocation is unavailable');})();
-    executionFailed ||= result.exitCode!==0;
+  };
+  const dispatch = async (path: string) => {
+    if (invocationError) throw invocationError.error;
+    const task = invoke([path]).catch(error => { invocationError ??= { error }; }).finally(() => { pending.delete(task); });
+    pending.add(task);
+    if (pending.size >= a.threads) await Promise.race(pending);
+    signal.throwIfAborted();
   };
   const readRules = async (path: string, base: string, priority: number, optional=false): Promise<Rule[]> => {
     assertCommandRequirements(context,requirements,['ignore']);
@@ -221,7 +236,15 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
           found++; const rawOut=a.absolute ? path : !a.stripCwdPrefix && prefixCwd && (a.exec.length || a.print0 || a.details) && !display.startsWith('/') && rootPrefixNeeded(display) ? './'+display : display;
           const out=a.pathSeparator!==undefined ? rawOut.replaceAll('/',a.pathSeparator) : rawOut;
           if (!a.quiet) {
-            if (a.exec.length) { if (a.batch) matches.push(out); else await invoke([out]); }
+            if (a.exec.length) {
+              if (a.batch) {
+                matches.push(out);
+                if (a.batchSize && matches.length >= a.batchSize) {
+                  await invoke(matches);
+                  matches.length = 0;
+                }
+              } else await dispatch(out);
+            }
             else if (a.format!==undefined) await emit(formatFdPath(a.format,out)+(a.print0 ? '\0' : '\n'));
             else if (a.details) matches.push(out);
             else await emit(out+(directory ? (a.pathSeparator ?? '/') : '')+(a.print0 ? '\0' : '\n'));
@@ -238,24 +261,31 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
   // Validate even on an empty tree, before any output or command effects.
   for (const pattern of a.patterns) if (pattern) await matcher.pattern(pattern,'',a.mode,a.caseMode);
   for (const pattern of a.excludes) await matcher.glob(pattern,'',false,false);
-  for (const root of a.roots) {
-    try {
-      const path=resolvePath(context.cwd,root);
-      assertCommandRequirements(context,requirements,['metadata']);
-      if ((await statFusePath(fs,path,io)).type!=='directory') throw new Error(`search path '${root}' is not a directory`);
-      let inherited: Rule[]=[...customRules];
-      let repository=false;
-      if (a.ignore && (a.ignoreParent || (a.requireGit && a.ignoreVcs))) {
-        const parents: string[]=[]; let parent=posixPath.dirname(path);
-        if (path!=='/') { while (true) { parents.unshift(parent); if (parent==='/') break; parent=posixPath.dirname(parent); } }
-        for (const dir of parents) [inherited,repository]=await load(dir,inherited,repository,undefined,a.ignoreParent);
+  try {
+    for (const root of a.roots) {
+      try {
+        const path=resolvePath(context.cwd,root);
+        assertCommandRequirements(context,requirements,['metadata']);
+        if ((await statFusePath(fs,path,io)).type!=='directory') throw new Error(`search path '${root}' is not a directory`);
+        let inherited: Rule[]=[...customRules];
+        let repository=false;
+        if (a.ignore && (a.ignoreParent || (a.requireGit && a.ignoreVcs))) {
+          const parents: string[]=[]; let parent=posixPath.dirname(path);
+          if (path!=='/') { while (true) { parents.unshift(parent); if (parent==='/') break; parent=posixPath.dirname(parent); } }
+          for (const dir of parents) [inherited,repository]=await load(dir,inherited,repository,undefined,a.ignoreParent);
+        }
+        if (await walk(path,root==='.' ? '' : root,0,inherited,repository,new Set(),root==='.',path)) break;
+      } catch(error) {
+        if (invocationError) throw invocationError.error;
+        await report(error);
+        if (isFsErrorInstance(error) && (error.code === 'EFBIG' || error.code === 'EPIPE')) return {exitCode: 1};
       }
-      if (await walk(path,root==='.' ? '' : root,0,inherited,repository,new Set(),root==='.',path)) break;
-    } catch(error) {
-      await report(error);
-      if (isFsErrorInstance(error) && (error.code === 'EFBIG' || error.code === 'EPIPE')) return {exitCode: 1};
     }
+  } finally {
+    await Promise.all(pending);
+    signal.throwIfAborted();
   }
+  if (invocationError) throw invocationError.error;
   await flushEmit();
   if (a.batch && matches.length) await invoke(matches);
   if (a.details && matches.length) {

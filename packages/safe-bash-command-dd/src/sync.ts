@@ -118,6 +118,9 @@ export function evalSyncDd(
     }
     if (status !== "none") return undefined;
     if (output === undefined && seek > 0n) return undefined;
+    // Snapshot callbacks cannot preserve open/truncate/read order or file aliases.
+    // Named copies need the main driver's retained handles, including notrunc.
+    if (input !== undefined && output !== undefined) return undefined;
     if (blockSize !== undefined) {
       ibs = blockSize;
       obs = blockSize;

@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
+import { createFetchTransport } from "safe-bash-network-engine/fetch-transport";
+import { createCurlCommand } from "./index.js";
+
+async function run(command: CommandDefinition, args: string[], fs = createMemoryFuseFileSystem()) {
+  const values = createCommandArguments(args);
+  let stdout = "", stderr = "";
+  const result = await command.execute({
+    command: "curl", args: values.args, argumentValues: values, cwd: "/", env: {}, fs, stdin: toByteSource(""),
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    signal: new AbortController().signal,
+  });
+  return { ...result, stdout, stderr };
+}
+
+test("curl's Fetch entry point reports unknown protocol and encoded download size", async () => {
+  const command = createCurlCommand({ authorize: () => true, transport: createFetchTransport({ fetch: async input => {
+    assert.equal((input as Request).headers.get("accept-encoding"), "gzip, deflate");
+    return new Response("hello\n", { statusText: "OK", headers: { "content-encoding": "gzip", "content-length": "26" } });
+  } }) });
+  const result = await run(command, ["--compressed", "-i", "-w", "version=%{http_version};size=%{size_download}", "https://example.test/"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok(result.stdout.startsWith("HTTP 200 OK\r\n"));
+  assert.ok(result.stdout.endsWith("hello\nversion=;size=26"));
+  assert.equal(result.stderr, "");
+});
+
+test("curl rejects unavailable raw bytes without truncating an output file", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/response", new TextEncoder().encode("original"));
+  const command = createCurlCommand({ authorize: () => true, transport: createFetchTransport({ fetch: async () => new Response("hello\n", {
+    headers: { "content-encoding": "gzip", "content-length": "26" },
+  }) }) });
+  const result = await run(command, ["--raw", "-o", "/response", "https://example.test/"], fs);
+  assert.equal(result.exitCode, 61, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /cannot preserve encoded response bytes/);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/response")), "original");
+});

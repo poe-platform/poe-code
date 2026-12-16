@@ -364,7 +364,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       if (indexed?.document !== document) await closeIndex();
       const sourceCatalog = await sourceValue(document.crossReference.rootRef);
       const sourceForm = sourceCatalog?.kind === "dict" ? await sourceValue(dictGet(sourceCatalog, "AcroForm")) : undefined;
-      if (sourceForm?.kind === "dict" && dictGet(sourceForm, "XFA") && (await sourceValue(dictGet(sourceForm, "XFA")))?.kind !== "null") {
+      if (!options.preserveCatalog && sourceForm?.kind === "dict" && dictGet(sourceForm, "XFA") && (await sourceValue(dictGet(sourceForm, "XFA")))?.kind !== "null") {
         throw new PdfError("E_CAPABILITY", "PDF page assembly with XFA forms is unsupported");
       }
       if (options.preserveCatalog || copyCatalog || pageMap) {
@@ -659,6 +659,15 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
           for (const kid of kids?.kind === "array" ? kids.items : []) await copyDefaults(kid, false, localNames, depth + 1);
         }
         for (const root of fields.items) await copyDefaults(root, true, names, 0);
+      }
+
+      if (options.preserveCatalog && acro?.kind === "dict") {
+        const form = formRef ? (await store.get(formRef.objectNumber))!.value as PdfCosDict : cosDict({ Fields: cosArray([]) });
+        if (!formRef) { formRef = await store.allocate(form); dictSet(catalog, "AcroForm", formRef); }
+        for (const { key, value } of acro.entries) {
+          if (key.decoded !== "Fields" && !dictGet(form, key.decoded)) dictSet(form, key.decoded, await clone(value));
+        }
+        await store.set({ objectNumber: formRef.objectNumber, generationNumber: 0, value: form });
       }
 
       // Each occurrence owns its annotation dictionaries, even without optional /P.

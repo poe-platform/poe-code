@@ -285,7 +285,7 @@ export class PdfDocument {
   } = {}): Generator<void, PdfPage[], void> {
     const sourceCatalog = sourceDoc.cos.resolveDict(sourceDoc.cos.rootRef);
     const sourceForm = sourceCatalog && sourceDoc.cos.resolveDict(dictGet(sourceCatalog, "AcroForm"));
-    if (sourceForm && dictGet(sourceForm, "XFA") && sourceDoc.cos.resolve(dictGet(sourceForm, "XFA"))?.kind !== "null") {
+    if (!options.preserveCatalog && sourceForm && dictGet(sourceForm, "XFA") && sourceDoc.cos.resolve(dictGet(sourceForm, "XFA"))?.kind !== "null") {
       throw new PdfError("E_CAPABILITY", "PDF page assembly with XFA forms is unsupported");
     }
     function* repairStructure(this: PdfDocument): Generator<void, void, void> {
@@ -739,6 +739,18 @@ export class PdfDocument {
           for (const kid of sourceDoc.cos.resolveArray(dictGet(source, "Kids"))?.items ?? []) yield* copyDefaults.call(this, kid, false, localNames);
         };
         for (const root of srcFieldsArr.items) yield* copyDefaults.call(this, root, true, names);
+      }
+    }
+
+    if (options.preserveCatalog && srcAcroForm) {
+      const target = this.cos.resolveDict(this.cos.rootRef)!;
+      let form = this.cos.resolveDict(dictGet(target, "AcroForm"));
+      if (!form) {
+        form = cosDict({ Fields: cosArray([]) });
+        dictSet(target, "AcroForm", this.cos.allocateObject(form));
+      }
+      for (const { key, value } of srcAcroForm.entries) {
+        if (key.decoded !== "Fields" && !dictGet(form, key.decoded)) dictSet(form, key.decoded, yield* cloneNode(value));
       }
     }
 

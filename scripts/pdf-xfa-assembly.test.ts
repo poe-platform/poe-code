@@ -7,12 +7,13 @@ import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@
 import { PdfDocument, PdfMemoryBudget, dictGet, decodePdfString, dictDelete, dictSet, cosArray, cosDict, cosName, cosNumber, cosString, cosNull } from "../packages/pdf-ast/src/index.js";
 
 // Exercise the source library before advancing consumers' published pins.
-for (const name of ["qpdf", "pdftk"]) {
+for (const name of ["qpdf", "pdftk", "pdfseparate"]) {
   const dependency = findPackageJSON("@poe-code/pdf-ast", new URL(`../packages/safe-bash-command-${name}/src/index.ts`, import.meta.url))!;
   vi.doMock(join(dirname(dependency), "dist/index.js"), () => import("../packages/pdf-ast/src/index.js"));
 }
 const { createQpdfCommand, runQpdfCli, runQpdfCliSync } = await import("../packages/safe-bash-command-qpdf/src/index.js");
 const { createPdftkCommand, runPdftkCli, runPdftkCliSync } = await import("../packages/safe-bash-command-pdftk/src/index.js");
+const { createPdfseparateCommand, runPdfseparateCli } = await import("../packages/safe-bash-command-pdfseparate/src/index.js");
 const input = new Uint8Array(readFileSync(new URL("../tests/fixtures/media/xfa-empty-fields.pdf", import.meta.url)));
 const diagnostic = "PDF page assembly with XFA forms is unsupported";
 
@@ -92,4 +93,57 @@ for (const run of [runQpdfCliSync, runPdftkCliSync]) it(`reports synchronous XFA
   const result = run(run === runQpdfCliSync ? ["in.pdf", "--pages", ".", "1", "--", "out.pdf"] : ["in.pdf", "cat", "1", "output", "out.pdf"], files);
   expect(result.exitCode).not.toBe(0); expect(result.stderr).toContain(diagnostic);
   expect(files).toEqual(new Map([["in.pdf", input]]));
+});
+
+for (const retained of [false, true]) for (const liveXfa of [false, true]) it(`extracts static pages and retains XFA packets (retained=${retained}, XFA=${liveXfa})`, async () => {
+  const source = PdfDocument.load(input);
+  const form = source.cos.resolveDict(dictGet(source.cos.resolveDict(source.cos.rootRef)!, "AcroForm"))!;
+  if (!liveXfa) dictSet(form, "XFA", source.cos.allocateObject(cosNull()));
+  source.getPage(0).drawText("Static XFA page", { x: 10, y: 20 });
+  const bytes = source.save(), files = new Map([["in.pdf", bytes]]);
+  const args = ["in.pdf", "page-%d.pdf"];
+  if (retained) {
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", bytes);
+    let stderr = "", stdout = "";
+    try {
+      const result = await createPdfseparateCommand().execute({
+        command: "pdfseparate", args, fs, cwd: "/", env: { TMPDIR: "/scratch" }, signal: new AbortController().signal,
+        stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      });
+      expect({ exitCode: result.exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+      expect(await readFuseFile(fs, "/in.pdf")).toEqual(bytes);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+      expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["in.pdf", "page-1.pdf", "scratch"]);
+      files.set("page-1.pdf", await readFuseFile(fs, "/page-1.pdf"));
+    } finally { await fs.destroy(); }
+  } else {
+    expect(await runPdfseparateCli(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect([...files.keys()]).toEqual(["in.pdf", "page-1.pdf"]);
+    expect(files.get("in.pdf")).toEqual(bytes);
+  }
+  const output = PdfDocument.load(files.get("page-1.pdf")!);
+  expect(output.pageCount).toBe(1);
+  expect(output.getPage(0).getSize()).toEqual(source.getPage(0).getSize());
+  expect(output.extractText()).toBe(source.extractText());
+  const copied = output.cos.resolveDict(dictGet(output.cos.resolveDict(output.cos.rootRef)!, "AcroForm"))!;
+  expect(copied).toBeDefined();
+  expect(output.cos.resolveArray(dictGet(copied, "Fields"))!.items).toEqual([]);
+  const xfa = output.cos.resolve(dictGet(copied, "XFA"));
+  if (!liveXfa) expect(xfa?.kind).toBe("null");
+  else {
+    const original = source.cos.resolveArray(dictGet(form, "XFA"))!;
+    expect(xfa?.kind).toBe("array");
+    if (xfa?.kind !== "array") throw new Error("Expected XFA packets");
+    expect(xfa.items).toHaveLength(original.items.length);
+    for (let i = 0; i < original.items.length; i += 2) {
+      const name = output.cos.resolve(xfa.items[i]), originalName = source.cos.resolve(original.items[i]);
+      if (name?.kind !== "string" || originalName?.kind !== "string") throw new Error("Expected XFA packet name");
+      expect(decodePdfString(name)).toBe(decodePdfString(originalName));
+      const packet = output.cos.resolve(xfa.items[i + 1]), expected = source.cos.resolve(original.items[i + 1]);
+      expect(packet?.kind).toBe("stream");
+      if (packet?.kind !== "stream" || expected?.kind !== "stream") throw new Error("Expected XFA packet stream");
+      expect(output.cos.decodeStream(packet)).toEqual(source.cos.decodeStream(expected));
+    }
+  }
 });

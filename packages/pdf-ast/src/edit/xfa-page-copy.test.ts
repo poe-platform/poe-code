@@ -21,12 +21,23 @@ it("refuses buffered copying before changing the destination graph", () => {
   expect(target.save()).toEqual(before);
 });
 
-it("refuses retained copying and releases caller-budgeted scratch storage", async () => {
+it("allows catalog-preserving extraction, refuses assembly, and releases caller-budgeted storage", async () => {
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
   const memoryBudget = new PdfMemoryBudget(16 * 1024 * 1024), storage = { fs, directory: "/scratch", memoryBudget };
   const file = await PdfFileSource.open(fs, "/in.pdf"), document = await PdfRetainedDocument.open(file, storage);
   try {
     await expect(createRetainedPageCopy(document, [0], storage)).rejects.toMatchObject({ code: "E_CAPABILITY", message: diagnostic });
+    const copy = await createRetainedPageCopy(document, [0], storage, { preserveCatalog: true });
+    try {
+      const extracted = await copy.openDocument();
+      const catalog = (await extracted.lookup(extracted.crossReference.rootRef))!.value;
+      expect(catalog.kind).toBe("dict");
+      if (catalog.kind !== "dict") throw new Error("Expected catalog");
+      const form = (await extracted.lookup(dictGet(catalog, "AcroForm")))!.value;
+      expect(form.kind).toBe("dict");
+      if (form.kind !== "dict") throw new Error("Expected form");
+      expect((await extracted.lookup(dictGet(form, "XFA")))!.value.kind).toBe("array");
+    } finally { await copy.close(); }
     const controller = new AbortController(), reason = new Error("cancel XFA copy"); controller.abort(reason);
     await expect(createRetainedPageCopy(document, [0], storage, { signal: controller.signal })).rejects.toBe(reason);
   } finally { await document.close(); await file.close(); }

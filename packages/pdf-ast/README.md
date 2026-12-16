@@ -119,7 +119,8 @@ separate parser/decoder state or qualify aggregate Worker memory usage.
 ## Integration notes
 
 Page assembly (including `copyPagesFrom`) rejects XFA forms with `E_CAPABILITY`
-before producing output; XFA content cannot safely be remapped to selected pages.
+before producing output. Catalog-preserving page extraction retains the original
+XFA packets alongside the selected static pages; it does not remap dynamic XFA layouts.
 Ordinary document rewrites and rotations remain available. When combining layered
 PDFs, page assembly preserves each source's default visibility and keeps
 same-named layers distinct. Alternate configurations change only their source's

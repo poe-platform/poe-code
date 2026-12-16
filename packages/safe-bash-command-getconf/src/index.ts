@@ -198,11 +198,21 @@ export function createGetconfCommand(options: GetconfCommandsOptions = {}): Comm
           allMode = true;
           continue;
         }
-        if (!endOfOptions && arg === "-v") {
-          const spec = context.args[++i];
+        if (!endOfOptions && arg.startsWith("-v")) {
+          const spec = arg.length > 2 ? arg.slice(2) : context.args[++i];
           if (spec === undefined) {
             await writeText(context.stderr, "getconf: option requires an argument -- 'v'\n");
             return { exitCode: 1 };
+          }
+          const prefix = ["POSIX_V7_", "POSIX_V6_", "XBS5_"].find(value => spec.startsWith(value));
+          const model = prefix === undefined ? "" : spec.slice(prefix.length);
+          if (!["LP64_OFF64", "ILP32_OFF32", "ILP32_OFFBIG", "LPBIG_OFFBIG"].includes(model)) {
+            await writeText(context.stderr, `getconf: unknown specification "${spec}"\n`);
+            return { exitCode: 2 };
+          }
+          if (model !== "LP64_OFF64") {
+            await writeText(context.stderr, `getconf: unsupported specification "${spec}"\n`);
+            return { exitCode: 2 };
           }
           continue;
         }

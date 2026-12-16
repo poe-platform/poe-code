@@ -32,4 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 System variables include `PAGESIZE`, `LONG_BIT`, `ARG_MAX`, and processor-count values; path variables include `NAME_MAX`, `PATH_MAX`, and `PIPE_BUF`. Values describe the virtual profile, not a live host probe. System variables reject a pathname. Omitted argument and output quotas are unbounded.
 
+Select the virtual LP64 environment with `-v POSIX_V7_LP64_OFF64` or `-vPOSIX_V7_LP64_OFF64`. The corresponding `POSIX_V6_LP64_OFF64` and `XBS5_LP64_OFF64` specifications use the same profile. Unknown specifications and unsupported data models fail with status 2; the command never launches a host executable to select another environment.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

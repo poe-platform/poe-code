@@ -31,6 +31,42 @@ async function runGetconf(args: string[], options: GetconfCommandsOptions = {}) 
   return { exitCode: res.exitCode, stdout: Buffer.concat(chunks).toString("utf8"), stderr: Buffer.concat(errors).toString("utf8") };
 }
 
+// glibc 2.39 posix/getconf.c accepts attached specifications and reports
+// unknown specifications with status 2. The sandbox provides an LP64 profile.
+test("getconf rejects unknown specifications", async () => {
+  for (const args of [["-v", "nonsense", "ARG_MAX"], ["-vnonsense", "ARG_MAX"], ["-v", "", "ARG_MAX"]]) {
+    const spec = args[0] === "-v" ? args[1] : "nonsense";
+    assert.deepEqual(await runGetconf(args), {
+      exitCode: 2, stdout: "", stderr: `getconf: unknown specification "${spec}"\n`,
+    });
+  }
+});
+
+test("getconf accepts attached and separate LP64 specifications", async () => {
+  for (const spec of ["POSIX_V7_LP64_OFF64", "POSIX_V6_LP64_OFF64", "XBS5_LP64_OFF64"]) {
+    for (const prefix of [["-v", spec], [`-v${spec}`]]) {
+      assert.deepEqual(await runGetconf([...prefix, "ARG_MAX"]), {
+        exitCode: 0, stdout: "2097152\n", stderr: "",
+      });
+      assert.deepEqual(await runGetconf([...prefix, "NAME_MAX", "/tmp"]), {
+        exitCode: 0, stdout: "255\n", stderr: "",
+      });
+    }
+  }
+  assert.deepEqual(await runGetconf(["ARG_MAX"]), {
+    exitCode: 0, stdout: "2097152\n", stderr: "",
+  });
+});
+
+test("getconf rejects unavailable environments without using the host", async () => {
+  assert.deepEqual(await runGetconf(["-vPOSIX_V7_ILP32_OFF32", "LONG_BIT"]), {
+    exitCode: 2, stdout: "", stderr: 'getconf: unsupported specification "POSIX_V7_ILP32_OFF32"\n',
+  });
+  assert.deepEqual(await runGetconf(["-v"]), {
+    exitCode: 1, stdout: "", stderr: "getconf: option requires an argument -- 'v'\n",
+  });
+});
+
 test("getconf queries system and path variables and supports -a", async () => {
   assert.equal((await runGetconf(["PAGE_SIZE"])).stdout, "4096\n");
   assert.equal((await runGetconf(["_NPROCESSORS_ONLN"])).stdout, "4\n");

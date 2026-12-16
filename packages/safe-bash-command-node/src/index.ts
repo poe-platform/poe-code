@@ -46,7 +46,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
   const libraries = new Map<string, NodeLibrary[string]>();
   for (const library of options.libraries ?? []) for (const [name, loader] of Object.entries(library)) {
     if (!name || name.startsWith('.') || name.startsWith('/') || name.startsWith('#') || name.startsWith('node:') || name.includes('\0') ||
-      ['fs', 'fs/promises', 'https', 'child_process', 'path', 'process', 'buffer', 'crypto', 'os', 'util', 'url', 'assert', 'assert/strict', 'stream', 'stream/promises', 'events', 'string_decoder', 'module', 'zlib', 'constants', 'timers'].includes(name)) throw new TypeError(`Invalid library name: ${name}`);
+      ['fs', 'fs/promises', 'https', 'child_process', 'path', 'process', 'buffer', 'crypto', 'os', 'util', 'url', 'assert', 'assert/strict', 'stream', 'stream/promises', 'events', 'string_decoder', 'module', 'zlib', 'constants', 'timers', 'timers/promises'].includes(name)) throw new TypeError(`Invalid library name: ${name}`);
     if (typeof loader !== 'function') throw new TypeError(`Invalid library loader: ${name}`);
     if (libraries.has(name) && libraries.get(name) !== loader) throw new TypeError(`Conflicting library: ${name}`);
     libraries.set(name, loader);
@@ -66,7 +66,14 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     context.registerCleanup?.(async () => { closeRequested = true; controller.abort(); await completion; });
     let vm: QuickJSAsyncContext | undefined;
     let callbackError: QuickJSHandle | undefined;
-    const timers = new Map<number, { callback: QuickJSHandle; at: number }>();
+    const timers = new Map<number, { callback: QuickJSHandle; at: number; immediate: boolean; referenced: boolean }>();
+    let requestedExit: number | undefined;
+    let childEventsCallback: QuickJSHandle | undefined;
+    const childEvents: { id: number; type: string; bytes?: number[]; code?: number | null; signal?: string | null; error?: {message:string;code?:string} }[] = [];
+    const children = new Map<number, { controller: AbortController; input: Uint8Array[]; ended: boolean; wake?: () => void; task?: Promise<void>; signal: string | null }>();
+    let childId = 0;
+    let childInputBytes = 0;
+    let wakeChildren: (() => void) | undefined;
     const nextTicks: QuickJSHandle[] = [];
     const textDecoders = new Map<number, TextDecoder>();
     const hashes = new Map<number, RustHash>();
@@ -153,6 +160,9 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     };
     const dispose = async () => {
       try {
+        for (const child of children.values()) { child.controller.abort(); child.wake?.(); }
+        await Promise.allSettled([...children.values()].map(child => child.task));
+        childEventsCallback?.dispose();
         for (const timer of timers.values()) timer.callback.dispose();
         timers.clear();
         for (const callback of nextTicks) callback.dispose();
@@ -214,7 +224,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       check();
       if (!vm || !setupComplete || exitEmitted) return;
       exitEmitted = true;
-      vm.unwrapResult(await vm.evalCodeAsync(`${failure ? 'process.exitCode = 1;' : ''}process.emit('exit', process.exitCode);`, '[exit]')).dispose();
+      vm.unwrapResult(await vm.evalCodeAsync(`${failure ? 'process.exitCode = 1;' : ''}process._exiting = true; process.emit('exit', process.exitCode);`, '[exit]')).dispose();
       check();
     };
     try {
@@ -253,7 +263,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       vm.runtime.setMaxStackSize(512 * 1024);
       vm.runtime.setInterruptHandler(() => {
         // QuickJS must receive a boolean; rethrow the owning budget failure after it returns.
-        try { check(); return false; } catch { return true; }
+        try { check(); return requestedExit !== undefined; } catch { return true; }
       });
       const checkRejections = trackPromiseRejections(vm);
       if (selected.check) {
@@ -266,16 +276,31 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         check();
         return { exitCode: 0 };
       }
-      const schedule = vm.newFunction('__schedule', (callback, delay) => {
+      const schedule = vm.newFunction('__schedule', (callback, delay, immediate, referenced, existingId) => {
         check(); bound(++operations, limits.operations, 'operations');
         if (contextVm.typeof(callback) !== 'function') throw new TypeError('Timer callback must be a function');
         const milliseconds = contextVm.getNumber(delay);
         const duration = milliseconds >= 1 && milliseconds <= 2147483647 ? Math.trunc(milliseconds) : 1;
-        const id = ++timerId;
-        timers.set(id, { callback: callback.dup(), at: Date.now() + duration });
+        const id = contextVm.getNumber(existingId) || ++timerId;
+        timers.get(id)?.callback.dispose();
+        timers.set(id, { callback: callback.dup(), at: Date.now() + duration, immediate: contextVm.dump(immediate) === true, referenced: contextVm.dump(referenced) === true });
         return contextVm.newNumber(id);
       });
       vm.setProp(vm.global, '__schedule', schedule); schedule.dispose();
+      const timerRef = vm.newFunction('__timerRef', (id, referenced) => {
+        const timer = timers.get(contextVm.getNumber(id));
+        if (timer) timer.referenced = contextVm.dump(referenced) === true;
+      });
+      vm.setProp(vm.global, '__timerRef', timerRef); timerRef.dispose();
+      const exitProcess = vm.newFunction('__exitProcess', code => {
+        requestedExit = contextVm.getNumber(code) & 255;
+        exitEmitted = true;
+      });
+      vm.setProp(vm.global, '__exitProcess', exitProcess); exitProcess.dispose();
+      const childEventsHandler = vm.newFunction('__childEvents', callback => {
+        childEventsCallback = callback.dup();
+      });
+      vm.setProp(vm.global, '__childEvents', childEventsHandler); childEventsHandler.dispose();
       const nextTick = vm.newFunction('__nextTick', callback => {
         check(); bound(++operations, limits.operations, 'operations');
         if (contextVm.typeof(callback) !== 'function') throw new TypeError('Callback must be a function');
@@ -690,6 +715,83 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               else throw new Error('Unsupported path operation');
               break;
             }
+            case 'childStart': {
+              const request = values[0] as {command:string;args:string[];cwd:string;env:Record<string,string>;stdio:string[];timeout:number;killSignal:string};
+              if (!context.invoke) throw new Error('safe-bash command dispatch unavailable');
+              if (typeof request.command !== 'string' || !request.command || request.command.includes('\0') || !Array.isArray(request.args) || !request.args.every(arg => typeof arg === 'string' && !arg.includes('\0'))) throw new TypeError('Expected command and string argv');
+              for (const [key, value] of Object.entries(request.env)) if (key.includes('\0') || key.includes('=') || typeof value !== 'string' || value.includes('\0')) throw new TypeError('Invalid child environment');
+              const id = ++childId;
+              const child: typeof children extends Map<number, infer T> ? T : never = {controller:new AbortController(),input:[],ended:request.stdio[0] !== 'pipe',signal:null};
+              children.set(id, child);
+              const childSignal = AbortSignal.any([signal, child.controller.signal]);
+              const enqueue = (event: typeof childEvents[number]) => { childEvents.push(event); wakeChildren?.(); };
+              const childTimeout = request.timeout ? setTimeout(() => { child.signal = request.killSignal; child.controller.abort(); child.wake?.(); }, request.timeout) : undefined;
+              child.task = (async () => {
+                try {
+                  const cwd = await realpathFusePath(fs, path(request.cwd), { signal: childSignal });
+                  const directory = await statFusePath(fs, cwd, { signal: childSignal });
+                  if (directory.type !== 'directory') throw Object.assign(new Error('Child cwd is not a directory'), { code: 'ENOTDIR' });
+                  childSignal.throwIfAborted();
+                  enqueue({id,type:'spawn'});
+                  const capture = async (bytes: Uint8Array, stream: number) => {
+                    check(); childSignal.throwIfAborted();
+                    bound(++operations, limits.operations, 'operations');
+                    childOutputBytes += bytes.length;
+                    bound(childOutputBytes, limits.outputBytes, 'child output');
+                    if (request.stdio[stream] === 'inherit') await emit(bytes, stream === 2);
+                    else if (request.stdio[stream] === 'pipe') enqueue({id,type:stream === 1 ? 'stdout' : 'stderr',bytes:Array.from(bytes)});
+                  };
+                  const result = await context.invoke!(request.command, request.args, {
+                    signal: childSignal, cwd, env: request.env, replaceEnv: true, externalInvocation: true,
+                    stdin: request.stdio[0] === 'inherit' ? { async *[Symbol.asyncIterator]() { while (true) { const bytes = await readInputChunk(65536); if (!bytes.length) return; yield bytes; } } } : {
+                      async *[Symbol.asyncIterator]() {
+                        while (true) {
+                          childSignal.throwIfAborted();
+                          const bytes = child.input.shift();
+                          if (bytes) { yield bytes; continue; }
+                          if (child.ended) return;
+                          await new Promise<void>(resolve => {
+                            child.wake = resolve;
+                            childSignal.addEventListener('abort', child.wake, {once:true});
+                          });
+                          if (child.wake) childSignal.removeEventListener('abort', child.wake);
+                          delete child.wake;
+                        }
+                      },
+                    },
+                    stdout: { async write(bytes) { await capture(bytes, 1); } },
+                    stderr: { async write(bytes) { await capture(bytes, 2); } },
+                  });
+                  enqueue({id,type:'close',code:child.signal ? null : result.exitCode,signal:child.signal});
+                } catch (error) {
+                  const failure = error as Error & {code?:string};
+                  enqueue(child.signal ? {id,type:'close',code:null,signal:child.signal} : {id,type:'close',code:null,signal:null,error:{message:failure.message,...(failure.code ? {code:failure.code} : {})}});
+                } finally { if (childTimeout !== undefined) clearTimeout(childTimeout); children.delete(id); }
+              })();
+              value = id; break;
+            }
+            case 'childInput': {
+              const child = children.get(Number(values[0]));
+              if (child) {
+                if (values[1] === null) child.ended = true;
+                else {
+                  if (child.ended) throw Object.assign(new Error('Child stdin is closed'), {code:'EPIPE'});
+                  const bytes = new Uint8Array(values[1] as number[]);
+                  childInputBytes += bytes.length;
+                  bound(childInputBytes, limits.fileBytes, 'child input');
+                  child.input.push(bytes);
+                }
+                child.wake?.();
+              }
+              break;
+            }
+            case 'childKill': {
+              const child = children.get(Number(values[0]));
+              value = !!child;
+              if (child) { child.signal = String(values[1]); child.controller.abort(); child.wake?.(); }
+              break;
+            }
+            case 'childPoll': value = childEvents.splice(0); break;
             case 'exec': {
               if (!context.invoke) throw new Error('safe-bash command dispatch unavailable');
               if (typeof values[0] !== 'string' || !values[0] || values[0].includes('\0') || !Array.isArray(values[1]) || !values[1].every(v => typeof v === 'string' && !v.includes('\0'))) throw new TypeError('Expected command and string argv');
@@ -829,29 +931,55 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       try {
         if (!moduleMode) vm.unwrapResult(await vm.evalCodeAsync('module.loaded = true;', '[module]')).dispose();
         let drainJobs = moduleMode;
-        while (nextTicks.length > 0 || vm.runtime.hasPendingJob() || timers.size > 0) {
+        let beforeExit = false;
+        while (true) {
           check();
           await drainTurn(drainJobs);
           drainJobs = false;
           if (nextTicks.length > 0) continue;
           checkRejections();
-          if (timers.size === 0) break;
-          let next: [number, { callback: QuickJSHandle; at: number }] | undefined;
-          for (const timer of timers) if (!next || timer[1].at < next[1].at) next = timer;
-          const [id, timer] = next!;
-          const delay = timer.at - Date.now();
-          if (delay > 0) await new Promise<void>((resolve, reject) => {
-            const abort = () => { clearTimeout(wait); signal.removeEventListener('abort', abort); reject(signal.reason); };
-            const wait = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, delay);
-            signal.addEventListener('abort', abort, { once: true });
-            if (signal.aborted) abort();
-          });
-          check();
-          timers.delete(id);
-          try { await callGuestFunction(vm, timer.callback); }
-          finally { timer.callback.dispose(); }
-          if (callbackError) throw vm.dump(callbackError);
-          if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          if (childEvents.length) {
+            await callGuestFunction(vm, childEventsCallback!);
+            if (callbackError) throw vm.dump(callbackError);
+            beforeExit = false;
+            continue;
+          }
+          if (children.size === 0 && ![...timers.values()].some(timer => timer.referenced)) {
+            if (beforeExit) break;
+            beforeExit = true;
+            bound(++operations, limits.operations, 'operations');
+            vm.unwrapResult(await vm.evalCodeAsync("process.emit('beforeExit', process.exitCode)", '[beforeExit]')).dispose();
+            continue;
+          }
+          beforeExit = false;
+          const immediates = [...timers].filter(([, timer]) => timer.immediate);
+          const due = [...timers].filter(([, timer]) => !timer.immediate && timer.at <= Date.now());
+          const batch = [...due, ...immediates];
+          if (!batch.length) {
+            const at = Math.min(...[...timers.values()].map(timer => timer.at));
+            if (cpuStarted !== undefined) { cpuTime += performance.now() - cpuStarted; cpuStarted = undefined; }
+            await new Promise<void>((resolve, reject) => {
+              const finish = () => { if (wait !== undefined) clearTimeout(wait); signal.removeEventListener('abort', abort); wakeChildren = undefined; resolve(); };
+              const abort = () => { if (wait !== undefined) clearTimeout(wait); signal.removeEventListener('abort', abort); wakeChildren = undefined; reject(signal.reason); };
+              const wait = Number.isFinite(at) ? setTimeout(finish, Math.max(0, at - Date.now())) : undefined;
+              wakeChildren = finish;
+              signal.addEventListener('abort', abort, { once: true });
+              if (signal.aborted) abort();
+            });
+            if (limits.cpuTimeMs !== undefined) cpuStarted = performance.now();
+            continue;
+          }
+          for (const [id, timer] of batch) {
+            if (timers.get(id) !== timer) continue;
+            check(); bound(++operations, limits.operations, 'operations');
+            timers.delete(id);
+            try { await callGuestFunction(vm, timer.callback); }
+            finally { timer.callback.dispose(); }
+            if (callbackError) throw vm.dump(callbackError);
+            await drainTurn(false);
+            while (nextTicks.length > 0) await drainTurn(false);
+            if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          }
         }
         check();
         if (callbackError) throw vm.dump(callbackError);
@@ -873,6 +1001,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       failed = true;
       checkBudget();
       context.signal.throwIfAborted();
+      if (requestedExit !== undefined) { check(); failed = false; return { exitCode: requestedExit }; }
       if (!signal.aborted && !closeRequested && !limitFailure && (deadline === undefined || Date.now() <= deadline)) {
         try { await emitExit(true); } catch (exitError) { error = exitError; }
       }

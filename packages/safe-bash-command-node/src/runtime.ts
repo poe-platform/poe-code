@@ -11,6 +11,8 @@ import { fileDescriptorsSource } from './file-descriptors.js';
 import { fileStatsSource } from './file-stats.js';
 import { zlibSource } from './zlib.js';
 import { zlibStreamsSource } from './zlib-streams.js';
+import { timersSource } from './timers.js';
+import { childProcessSource } from './child-process.js';
 
 /** Executed only inside QuickJS. Private bridges never expose host objects to the guest. */
 export const bootstrap = String.raw`
@@ -24,6 +26,8 @@ delete globalThis.__hashUpdate;
 const schedule = globalThis.__schedule;
 const scheduleTick = globalThis.__nextTick;
 const cancelTimer = globalThis.__cancelTimer;
+const exitProcess = globalThis.__exitProcess;
+delete globalThis.__exitProcess;
 const reportCallbackError = globalThis.__reportCallbackError;
 delete globalThis.__schedule;
 delete globalThis.__nextTick;
@@ -36,13 +40,7 @@ const runCallback = (callback, args) => {
     if (result instanceof Promise) result.then(undefined, reportCallbackError);
   } catch (error) { reportCallbackError(error); }
 };
-globalThis.setTimeout = (callback, delay = 0, ...args) => {
-  if (typeof callback !== 'function') throw new TypeError('Timer callback must be a function');
-  return schedule(() => runCallback(callback, args), Number(delay));
-};
-globalThis.clearTimeout = id => cancelTimer(Number(id));
-globalThis.setImmediate = (callback, ...args) => setTimeout(callback, 0, ...args);
-globalThis.clearImmediate = clearTimeout;
+${timersSource}
 globalThis.queueMicrotask = callback => {
   if (typeof callback !== 'function') throw new TypeError('Microtask callback must be a function');
   Promise.resolve().then(() => runCallback(callback, []));
@@ -294,29 +292,16 @@ const https = {
   get() { throw new Error('Network access is unavailable in embedded Node'); },
   request() { throw new Error('Network access is unavailable in embedded Node'); },
 };
-const childResult = (command, args, options = {}) => {
-  for (const key of Object.keys(options)) if (!['encoding','input','cwd','env'].includes(key)) throw new Error('Unsupported child_process option: ' + key);
-  const enc = options.encoding === 'buffer' ? undefined : encoding(options.encoding);
-  let input = options.input;
-  if (input === undefined) input = [];
-  else if (typeof input === 'string') input = Array.from(Buffer.from(input, enc));
-  else if (ArrayBuffer.isView(input)) input = Array.from(new Uint8Array(input.buffer, input.byteOffset, input.byteLength));
-  else throw new TypeError('Child input must be a string or ArrayBuffer view');
-  const env = options.env === undefined ? process.env : options.env;
-  if (env === null || typeof env !== 'object' || Array.isArray(env)) throw new TypeError('Child environment must be an object');
-  const environment = Object.fromEntries(Object.entries(env).filter(([,value]) => value !== undefined).map(([key,value]) => [key,String(value)]));
-  const result = call('exec', command, args, input, options.cwd === undefined ? process.cwd() : options.cwd, environment);
-  const output = result.output.map(bytes => { const data = Buffer.from(bytes); return enc ? data.toString(enc) : data; });
-  const [stdout, stderr] = output;
-  if (result.status !== 0) throw Object.assign(new Error('Command failed: ' + command), {status: result.status, signal: null, stdout, stderr, output: [null, stdout, stderr]});
-  return stdout;
-};
-const child = {
-  execSync(command, options) { return childResult('sh', ['-c', command], options); },
-  execFileSync(command, args = [], options) { if (!Array.isArray(args)) { options = args; args = []; } return childResult(command, args, options); },
-};
 function __setup(config, platformSource) {
   globalThis.process = {argv: config.argv, argv0: 'node', execPath: '/virtual/bin/node', execArgv: [], version: 'v22.0.0', versions: {node: '22.0.0'}, platform: 'linux', arch: 'x64', pid: 1, ppid: 0, env: config.env, cwd: () => config.cwd, exitCode: 0,
+    exit(code) {
+      if (code !== undefined) process.exitCode = code;
+      const value = Number(process.exitCode);
+      if (!Number.isInteger(value)) throw new TypeError('Invalid exit code');
+      if (!process._exiting) { process._exiting = true; process.emit('exit', value); }
+      exitProcess(Number(process.exitCode));
+      while (true) {}
+    },
     chdir(directory) { config.cwd = call('chdir', directory); },
     umask(mask) {
       if (mask !== undefined) throw Object.assign(new Error('Changing process.umask is unsupported; configure filesystem permissions'), {code:'ERR_METHOD_NOT_IMPLEMENTED'});
@@ -352,9 +337,11 @@ function __setup(config, platformSource) {
   };
   path.posix = path;
   ${builtinsSource}
+  const child = {};
   const builtins = { fs, 'fs/promises': fs.promises, https, child_process: child, path, process: globalThis.process, buffer: bufferModule,
     crypto, os, util, url, assert, 'assert/strict': strictAssert,
-    timers: { setTimeout, clearTimeout, setImmediate, clearImmediate } };
+    timers: { setTimeout, clearTimeout, setInterval, clearInterval, setImmediate, clearImmediate },
+    'timers/promises': timerPromises };
   const platform = {exports:{}};
   new Function('require', 'module', platformSource)(name => {
     if (!Object.hasOwn(builtins, name)) throw new Error('Unsupported platform import: ' + name);
@@ -365,6 +352,7 @@ function __setup(config, platformSource) {
   builtins.events.EventEmitter.call(process);
   ${webStreamAdaptersSource}
   ${stdioSource}
+  ${childProcessSource}
   ${fileDescriptorsSource}
   ${fileOperationsSource}
   ${fileStreamsSource}

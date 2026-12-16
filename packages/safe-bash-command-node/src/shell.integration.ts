@@ -179,3 +179,24 @@ test('React SVG icons render through the shell and become PptxGenJS slide images
     assert.deepEqual(media[1], png);
   } finally { await shell.dispose(); }
 });
+
+test('asynchronous children share the shell filesystem, stdin, status and timer scheduler', async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({fs}).use(standardCommands()).use(nodeCommands());
+  t.after(async () => { await shell.dispose(); await fs.destroy(); });
+  const result = await shell.exec(`node -e '
+    const cp = require("child_process");
+    const child = cp.spawn("cat");
+    child.stdout.pipe(process.stdout);
+    child.on("close", code => {
+      console.log("close", code);
+      cp.exec("printf saved > /child-result; printf err >&2; exit 7", (error, out, err) => console.log(error.code, err));
+    });
+    setImmediate(() => child.stdin.end("streamed\\n"));
+    process.on("beforeExit", () => console.log(require("fs").readFileSync("/child-result", "utf8")));
+  '`);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, 'streamed\nclose 0\n7 err\nsaved\n');
+  assert.equal(result.stderr, '');
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/child-result')), 'saved');
+});

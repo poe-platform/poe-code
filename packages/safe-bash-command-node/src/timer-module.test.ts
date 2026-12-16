@@ -31,7 +31,7 @@ test('timer module imports share guest functions and drain virtual file writes',
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
     assert.equal(result.exitCode, 0, stderr);
-    assert.equal(stdout, 'number\n');
+    assert.equal(stdout, 'object\n');
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/immediate')), 'café 😀');
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/timeout')), 'nested');
   } finally { await fs.destroy(); }
@@ -39,6 +39,7 @@ test('timer module imports share guest functions and drain virtual file writes',
 
 test('timer module is reserved and callback rejections fail the command', async () => {
   assert.throws(() => createNodeCommand({ libraries: [{ timers: async () => ({ source: '', names: [] }) }] }), /Invalid library name/);
+  assert.throws(() => createNodeCommand({ libraries: [{ 'timers/promises': async () => ({ source: '', names: [] }) }] }), /Invalid library name/);
   const fs = createMemoryFuseFileSystem();
   let stderr = '';
   try {

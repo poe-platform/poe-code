@@ -15,6 +15,7 @@ flowchart LR
 | API                                | Use                                                                                |
 | ---------------------------------- | ---------------------------------------------------------------------------------- |
 | `parseDot(source)`                 | Read directed/undirected DOT, clusters, defaults, chains, ports and HTML label IDs |
+| `parseDotGraphs(source)`          | Iterate consecutive DOT graphs from a file or input stream                         |
 | `serializeDot(graph)`              | Write an editable DOT AST back to DOT                                              |
 | `layoutGraph(graph, options?)`     | Resolve graph semantics and calculate nodes, clusters, edge paths and bounds       |
 | `renderSvg(layout)`                | Render graph geometry and labels as SVG                                            |

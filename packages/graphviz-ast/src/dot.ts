@@ -148,6 +148,15 @@ function tokenize(source: string): Token[] {
 }
 
 export function parseDot(source: string): DotGraph {
+  const graphs = parseDotGraphs(source);
+  const first = graphs.next();
+  if (first.done) throw new SyntaxError(`Expected graph or digraph at offset ${source.length}`);
+  if (!graphs.next().done) throw new SyntaxError("Trailing input: expected a single graph");
+  return first.value;
+}
+
+/** Read consecutive graphs using the same lexer, keeping each graph's state separate. */
+export function* parseDotGraphs(source: string): Generator<DotGraph, void> {
   const tokens = tokenize(source);
   let position = 0;
   let nesting = 0;
@@ -203,16 +212,7 @@ export function parseDot(source: string): DotGraph {
     }
     return result;
   };
-  let strict = false;
-  if (keyword("strict")) {
-    strict = true;
-    position++;
-  }
-  if (!keyword("digraph") && !keyword("graph")) fail("Expected graph or digraph");
-  const directed = keyword("digraph");
-  position++;
-  const graph: DotGraph = { kind: "graph", directed, strict, statements: [] };
-  if (peek().kind !== "symbol") graph.id = id();
+  let directed = false;
   function subgraph(): Subgraph {
     const result: Subgraph = { kind: "subgraph", statements: [] };
     if (keyword("subgraph")) {
@@ -259,9 +259,20 @@ export function parseDot(source: string): DotGraph {
     nesting--;
     return result;
   }
-  graph.statements = statements();
-  if (peek().kind !== "eof") fail("Trailing input");
-  return graph;
+  while (peek().kind !== "eof") {
+    let strict = false;
+    if (keyword("strict")) {
+      strict = true;
+      position++;
+    }
+    if (!keyword("digraph") && !keyword("graph")) fail("Expected graph or digraph");
+    directed = keyword("digraph");
+    position++;
+    const graph: DotGraph = { kind: "graph", directed, strict, statements: [] };
+    if (peek().kind !== "symbol") graph.id = id();
+    graph.statements = statements();
+    yield graph;
+  }
 }
 
 function quote(value: string): string {

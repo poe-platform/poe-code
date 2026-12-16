@@ -259,13 +259,13 @@
           "portable": true
         },
         "safe-bash-command-fgrep": {
-          "version": "0.0.16",
+          "version": "0.0.17",
           "dependencies": {
-            "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.19",
+            "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.20",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
           },
           "devDependencies": {
-            "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.19",
+            "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.20",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
           },
           "portable": true
@@ -896,7 +896,7 @@
           ]
         },
         "safe-bash-regex-engine": {
-          "version": "0.0.38",
+          "version": "0.0.39",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
           },
@@ -1804,19 +1804,19 @@
           "portable": true
         },
         "safe-bash-command-grep": {
-          "version": "0.0.19",
+          "version": "0.0.20",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.22",
-            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.32",
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.39",
             "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.22"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.22",
-            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.32",
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.39",
             "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.22"
           },
           "portable": true
@@ -5068,7 +5068,7 @@
     "@poe-code/package-lint": "npm:@poe-platform/package-lint@0.0.19",
     "safe-bash-command-yes": "npm:@poe-platform/safe-bash-command-yes@0.0.22",
     "safe-bash-command-less": "npm:@poe-platform/safe-bash-command-less@0.0.15",
-    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.38",
+    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.39",
     "safe-bash-command-uname": "npm:@poe-platform/safe-bash-command-uname@0.0.19",
     "safe-bash-command-ssconvert": "npm:@poe-platform/safe-bash-command-ssconvert@0.0.43",
     "safe-bash-command-html-to-markdown": "npm:@poe-platform/safe-bash-command-html-to-markdown@0.0.15",
@@ -5089,7 +5089,7 @@
     "safe-bash-command-ffmpeg": "npm:@poe-platform/safe-bash-command-ffmpeg@0.0.26",
     "safe-bash-command-qpdf": "npm:@poe-platform/safe-bash-command-qpdf@0.0.69",
     "safe-bash-command-file": "npm:@poe-platform/safe-bash-command-file@0.0.20",
-    "safe-bash-command-fgrep": "npm:@poe-platform/safe-bash-command-fgrep@0.0.16",
+    "safe-bash-command-fgrep": "npm:@poe-platform/safe-bash-command-fgrep@0.0.17",
     "safe-bash-command-envsubst": "npm:@poe-platform/safe-bash-command-envsubst@0.0.23",
     "safe-bash-command-fold": "npm:@poe-platform/safe-bash-command-fold@0.0.16",
     "safe-bash-command-split": "npm:@poe-platform/safe-bash-command-split@0.0.18",
@@ -5143,7 +5143,7 @@
     "safe-bash-command-dd": "npm:@poe-platform/safe-bash-command-dd@0.0.21",
     "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.22",
     "safe-bash-command-env": "npm:@poe-platform/safe-bash-command-env@0.0.20",
-    "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.19",
+    "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.20",
     "safe-bash-command-install": "npm:@poe-platform/safe-bash-command-install@0.0.18",
     "safe-bash-command-sha512sum": "npm:@poe-platform/safe-bash-command-sha512sum@0.0.15",
     "safe-bash-command-pdftotext": "npm:@poe-platform/safe-bash-command-pdftotext@0.0.26",

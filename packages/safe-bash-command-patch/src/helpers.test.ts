@@ -21,6 +21,7 @@ export async function filesystem(files: Files = {}): Promise<FuseFileSystem> {
 }
 
 interface RunOptions {
+  readonly env?: Record<string, string>;
   readonly fs?: FuseFileSystem;
   readonly fuse?: FuseFileSystem;
   readonly files?: Files;
@@ -37,7 +38,7 @@ export async function run(tool: "patch", args: readonly string[], options: RunOp
   const command = createPatchCommand(options.options);
   const input = options.input ?? "";
   const result = await command.execute({
-    command: tool, args, fs: options.fuse ?? fs, cwd: "/work", env: {},
+    command: tool, args, fs: options.fuse ?? fs, cwd: "/work", env: options.env ?? {},
     signal: options.signal ?? new AbortController().signal,
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: options.stdout ?? { async write(chunk) { stdout.push(chunk.slice()); } },

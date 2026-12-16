@@ -30,6 +30,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+`patch` reads GNU defaults from the shell environment: `POSIXLY_CORRECT` enables POSIX target selection and backup behavior; `PATCH_VERSION_CONTROL` (or `VERSION_CONTROL` when unset) chooses backup numbering; `SIMPLE_BACKUP_SUFFIX` sets the simple backup suffix; and `QUOTING_STYLE` controls displayed filenames. Explicit command-line options override these defaults.
+
 Ed patches support the line edits and literal-dot quoting emitted by `diff -e`; they never execute shell commands or open an external editor. Like GNU patch, ed input ignores `-R` because it contains no original text.
 
 `Prereq:` checks for a whitespace-delimited version in the target before applying each file patch. A missing version aborts with status 2; `--force` warns and applies anyway. Safe Bash never prompts: reversed patches are skipped by default, `--batch` (`-t`) permits automatic reversal, and `--reverse` (`-R`) explicitly reverses a patch. `--forward` (`-N`) still skips already-applied patches in batch mode.

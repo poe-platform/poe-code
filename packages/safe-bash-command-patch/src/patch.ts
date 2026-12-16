@@ -18,8 +18,9 @@ import { Budget,ToolError,definition,inspect,integer,type DiffPatchOptions } fro
 
 interface PatchFlags extends BackupOptions { binary?: boolean; strip?: number; input: string; reverse: boolean; dryRun: boolean; atomic: boolean; quiet: boolean; force: boolean; batch?: boolean; backup: boolean; alwaysBackup?: boolean; forward?: boolean; output?: string; directory?: string; reject?: string; fuzz: number; ignoreWhitespace: boolean; removeEmpty: boolean; format?: PatchFormat; target?: string; posix?: boolean; verbose?: boolean; ifdef?: string; merge?: "merge" | "diff3"; setTime?: "local" | "utc"; rejectFormat?: "unified" | "context"; readOnly?: "ignore" | "warn" | "fail"; quotingStyle?: string }
 
-function flags(args: readonly string[]): PatchFlags {
+function flags(args: readonly string[], env: CommandContext["env"]): PatchFlags {
   const result: PatchFlags = { input: "-", reverse: false, dryRun: false, atomic: false, quiet: false, force: false, backup: true, fuzz: 2, ignoreWhitespace: false, removeEmpty: false };
+  const quotingStyles = ["literal", "shell", "shell-always", "shell-escape", "shell-escape-always", "c", "escape", "locale", "clocale"];
   const operands: string[] = [];
   const select = (format: PatchFormat) => {
     result.format = format;
@@ -71,7 +72,7 @@ function flags(args: readonly string[]): PatchFlags {
       const parameter = value(arg.includes("=") ? arg.slice(arg.indexOf("=") + 1) : undefined, name!);
       if (name === "--ifdef") result.ifdef = parameter;
       else if (name === "--quoting-style") {
-        if (!["literal", "shell", "shell-always", "shell-escape", "shell-escape-always", "c", "escape", "locale", "clocale"].includes(parameter)) throw new ToolError(`invalid quoting style: ${parameter}`);
+        if (!quotingStyles.includes(parameter)) throw new ToolError(`invalid quoting style: ${parameter}`);
         result.quotingStyle = parameter;
       } else if (name === "--reject-format") {
         if (parameter !== "unified" && parameter !== "context") throw new ToolError(`invalid reject format: ${parameter}`);
@@ -132,6 +133,11 @@ function flags(args: readonly string[]): PatchFlags {
   for (const path of [result.output, result.directory]) if (path !== undefined && (!path || path.includes("\0"))) throw new ToolError("invalid patch option path");
   if (result.ifdef !== undefined && (!result.ifdef || [...result.ifdef].some(c => !"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_".includes(c)))) throw new ToolError("invalid ifdef symbol");
   if (result.merge) result.fuzz = 0;
+  result.posix ||= env.POSIXLY_CORRECT !== undefined;
+  if (result.suffix === undefined && env.SIMPLE_BACKUP_SUFFIX) result.suffix = env.SIMPLE_BACKUP_SUFFIX;
+  const backupVersion = env.PATCH_VERSION_CONTROL ?? env.VERSION_CONTROL;
+  if (result.versionControl === undefined && backupVersion) versionControl(backupVersion);
+  if (result.quotingStyle === undefined && env.QUOTING_STYLE && quotingStyles.includes(env.QUOTING_STYLE)) result.quotingStyle = env.QUOTING_STYLE;
   if (result.posix && !backupSelected) result.backup = false;
   return result;
 }
@@ -256,7 +262,7 @@ async function publish(item: Prepared, budget: Budget, rejects: Set<string>, pub
 
 async function run(context: CommandContext, budget: Budget): Promise<number> {
   const initialBudget = budget;
-  const options = flags(context.args);
+  const options = flags(context.args, context.env);
   const outputToStdout = options.output === "-";
   if (options.directory !== undefined) {
     const cwd = resolvePath(context.cwd, options.directory);

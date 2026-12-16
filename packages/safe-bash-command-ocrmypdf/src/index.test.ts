@@ -141,3 +141,30 @@ test('image input failures leave PDF and sidecar files untouched', async () => {
     await fs.destroy();
   }
 });
+
+test('metadata and automation controls reach the engine without corrupting stdout', async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/scan.pdf', await readFile(new URL('../../tesseract-rust/tests/fixtures/scanned.pdf', import.meta.url)));
+  const execute = async (args: string[]) => {
+    let stdout = '', stderr = '';
+    const result = await createOcrmypdfCommand().execute({ command: 'ocrmypdf', args, fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    return { ...result, stdout, stderr };
+  };
+  const result = await execute(['--output-type=pdf', '--title=Résumé 世界', '--author=Writer', '--subject=', '--keywords=scan,doc', '-j', '2', '-v', '--no-progress-bar', '--pdf-renderer=sandwich', '/scan.pdf', '/out.pdf', '--sidecar=-']);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /HELLO WORLD/);
+  assert.match(result.stderr, /processed 1 page\(s\)/);
+  const pdf = Buffer.from(await readFuseFile(fs, '/out.pdf')).toString('latin1').toLowerCase();
+  assert.ok(pdf.includes('/title<feff005200e900730075006d00e900204e16754c>'));
+  assert.ok(pdf.includes('/author<feff005700720069007400650072>'));
+  assert.ok(pdf.includes('/subject<feff>'));
+  const quiet = await execute(['-q', '-j', '0', '--pdf-renderer=auto', '/scan.pdf', '/quiet.pdf']);
+  assert.deepEqual(quiet, { exitCode: 0, stdout: '', stderr: '' });
+  for (const flag of ['--plugin=untrusted.py', '--pdf-renderer=hocr', '--jobs=257']) {
+    const failure = await execute([flag, '/missing.pdf', '/rejected.pdf']);
+    assert.equal(failure.exitCode, 1);
+    assert.equal(failure.stdout, '');
+    assert.doesNotMatch(failure.stderr, /ENOENT/);
+    await assert.rejects(statFusePath(fs, '/rejected.pdf'));
+  }
+});

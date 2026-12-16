@@ -98,3 +98,20 @@ and recognition workspace, allocator overhead and filesystem-owned storage are
 not measured by these reservations. Native input, model, page, pixel, output and
 time limits remain independent controls; use process isolation for an OS memory
 boundary.
+
+Document metadata accepts `--title`, `--author`, `--subject`, and `--keywords`
+(including Unicode and empty strings). The JavaScript `recognizePdf` API exposes
+matching `title`, `author`, `subject`, and `keywords` options. With
+`--output-type=pdf`, unspecified information fields are retained; when editing metadata, the old XMP packet is
+removed so readers do not display conflicting values.
+
+`--jobs` / `-j` accepts 0–256 as a worker ceiling; processing remains serial
+under the existing memory, page and time limits. `--use-threads` and
+`--progress-bar` / `--no-progress-bar` are accepted for scripts; this engine has
+no interactive progress display. `--quiet` / `-q` keeps successful processing
+silent; `--verbose` / `-v` (0–2) writes a processing summary to stderr without
+mixing it into PDF or sidecar stdout. Quiet and positive verbosity conflict.
+`--pdf-renderer auto` and `sandwich` use the built-in searchable text overlay.
+The upstream hOCR renderer and Python `--plugin` extensions are unavailable;
+requests fail explicitly before reading input or writing output. Python code
+is never loaded from the host or virtual filesystem.

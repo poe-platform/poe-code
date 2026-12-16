@@ -115,10 +115,11 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
           config.push(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
         }
         const result = await recognizePdf(image, {
-          language: request.language, psm: request.psm, oem: request.oem, config, skipText: request.skipText, maxPages: options.limits?.maxPages ?? 100, oversample: request.oversample, ...(request.imageDpi === undefined ? {} : { imageDpi: request.imageDpi }), forceOcr: request.forceOcr, deskew: request.deskew, redoOcr: request.redoOcr, ...(request.pages === undefined ? {} : { pages: request.pages }), rotatePages: request.rotatePages, rotatePagesThreshold: request.rotatePagesThreshold, clean: request.clean, cleanFinal: request.cleanFinal, removeBackground: request.removeBackground, optimize: request.optimize, outputType: request.outputType,
+          ...request, config, maxPages: options.limits?.maxPages ?? 100,
           ...(model === undefined ? {} : { model }), sublanguages,
           limits: { ...options.limits, maxOutputBytes }, signal,
         });
+        if (request.verbose > 0) await writeBytes(context.stderr, new TextEncoder().encode(`ocrmypdf: processed ${result.pages} page(s) with the serial sandwich renderer\n`), signal);
         releaseBridge();
         const output = result.pdf;
         signal.throwIfAborted();

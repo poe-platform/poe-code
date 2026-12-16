@@ -4,12 +4,14 @@ import {
   CsvBudget,
   CsvParser,
   generatedHeaders,
+  formatCsvCell,
   parseCsvcutArguments,
   resolveColumns,
   serializeRow,
   createCsvcutCommand as createRawCsvcutCommand,
   createCsvcutCommands as createRawCsvcutCommands,
   csvcutCommand as rawCsvcutCommand,
+  type CsvCell,
   type CsvDialect,
   type CsvRow,
   type CsvcutCommandOptions,
@@ -83,7 +85,8 @@ export function evalSyncCsvcut(
     const rows: CsvRow[] = [...parser.push(sourceBytes), ...parser.end()];
     const first = rows[0];
     if (supplied.names && !first) return undefined;
-    const headers = supplied.headerless ? generatedHeaders(first?.cells.length ?? 0, budget) : first?.cells ?? [];
+    const headers = supplied.headerless ? generatedHeaders(first?.cells.length ?? 0, budget) :
+      first?.cells.map(cell => formatCsvCell(cell, budget)) ?? [];
     let out = supplied.addBom ? "\ufeff" : "";
     if (supplied.names) {
       for (let i = 0; i < headers.length; i++) {
@@ -92,8 +95,8 @@ export function evalSyncCsvcut(
       return out;
     }
     const columns = headers.length ? resolveColumns(supplied, headers, budget) : [];
-    const project = (cells: readonly string[]): string[] => {
-      const projected: string[] = [];
+    const project = (cells: readonly CsvCell[]): CsvCell[] => {
+      const projected: CsvCell[] = [];
       for (let i = 0; i < columns.length; i++) {
         projected.push(cells[columns[i]!] ?? "");
       }
@@ -105,7 +108,7 @@ export function evalSyncCsvcut(
     let number = 0;
     for (let i = supplied.headerless ? 0 : 1; i < rows.length; i++) {
       const cells = project(rows[i]!.cells);
-      if (supplied.deleteEmptyRows && cells.every(c => c === "")) continue;
+      if (supplied.deleteEmptyRows && cells.every(c => c === "" || c === 0)) continue;
       if (supplied.lineNumbers) cells.unshift(String(++number));
       out += serializeRow(cells, budget);
     }

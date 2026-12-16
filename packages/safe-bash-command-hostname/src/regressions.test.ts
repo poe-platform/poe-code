@@ -1,4 +1,4 @@
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
@@ -88,4 +88,57 @@ test("hostname changes override a stale HOSTNAME environment on writable and rea
     assert.equal((await run(command, { ...tenant, args: [] })).stdout, "changed\n");
     assert.equal((await run(command, { ...context(), env: { HOSTNAME: "other-tenant" } })).stdout, "other-tenant\n");
   }
+});
+
+// hostname(1): -y selects the NIS domain for both NAME and -F FILE setters.
+for (const args of [["-y", "example"], ["-y", "-F", "/name"]]) {
+  test(`NIS setter preserves the hostname: ${args.join(" ")}`, async () => {
+    const command = createHostnameCommand({ allowSet: true });
+    const ctx = context(args);
+    await mkdirFusePath(ctx.fs, "/etc");
+    await writeFuseFile(ctx.fs, "/etc/hostname", new TextEncoder().encode("node.dns.test\n"));
+    await writeFuseFile(ctx.fs, "/name", new TextEncoder().encode("# NIS domain\nexample\n"));
+    assert.deepEqual(await run(command, { ...ctx, args: ["-y"] }), { exitCode: 0, stdout: "(none)\n", stderr: "" });
+    assert.deepEqual(await run(command, ctx), { exitCode: 0, stdout: "", stderr: "" });
+    for (const flag of ["-y", "--yp", "--nis"]) {
+      assert.deepEqual(await run(command, { ...ctx, args: [flag] }), { exitCode: 0, stdout: "example\n", stderr: "" });
+    }
+    assert.deepEqual(await run(command, { ...ctx, args: [] }), { exitCode: 0, stdout: "node.dns.test\n", stderr: "" });
+    assert.deepEqual(await run(command, { ...ctx, args: ["-d"] }), { exitCode: 0, stdout: "dns.test\n", stderr: "" });
+    assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/etc/hostname")), "node.dns.test\n");
+    assert.deepEqual(await run(command, { ...ctx, args: ["other.host"] }), { exitCode: 0, stdout: "", stderr: "" });
+    assert.equal((await run(command, { ...ctx, args: [] })).stdout, "other.host\n");
+    assert.equal((await run(command, { ...ctx, args: ["-y"] })).stdout, "example\n");
+    assert.equal((await run(command, context(["-y"]))).stdout, "(none)\n");
+  });
+}
+
+test("NIS state works without filesystem writes or hostname reads", async () => {
+  const command = createHostnameCommand({ allowSet: true, limits: { maxFileBytes: 2 } });
+  const ctx = context();
+  await mkdirFusePath(ctx.fs, "/etc");
+  await writeFuseFile(ctx.fs, "/etc/hostname", new TextEncoder().encode("oversized-hostname\n"));
+  const fs = { ...ctx.fs, async mkdir() { throw new FsError("EROFS"); }, async write() { throw new FsError("EROFS"); } };
+  assert.deepEqual(await run(command, { ...ctx, fs, args: ["--nis", "example"] }), { exitCode: 0, stdout: "", stderr: "" });
+  assert.deepEqual(await run(command, { ...ctx, fs, args: ["-y"] }), { exitCode: 0, stdout: "example\n", stderr: "" });
+  assert.deepEqual(await run(command, { ...ctx, fs, args: ["--yp", ""] }), { exitCode: 0, stdout: "", stderr: "" });
+  assert.deepEqual(await run(command, { ...ctx, fs, args: ["-y"] }), { exitCode: 0, stdout: "\n", stderr: "" });
+});
+
+test("NIS setters preserve permission, input limits, and cancellation", async () => {
+  const ctx = context();
+  await writeFuseFile(ctx.fs, "/name", new TextEncoder().encode("example\n"));
+  const command = createHostnameCommand({ limits: { maxArgumentBytes: 20, maxFileBytes: 2 } });
+  for (const [args, env, stderr] of [
+    [["-y", "example"], ctx.env, "hostname: you must be root to change the NIS domain name\n"],
+    [["-y", "-F", "/name"], { UID: "0" }, "hostname: hostname file exceeds size limit\n"],
+    [["-y", "x".repeat(21)], { UID: "0" }, "hostname: argument budget exceeded\n"],
+  ] as const) {
+    assert.deepEqual(await run(command, { ...ctx, args, env }), { exitCode: 1, stdout: "", stderr });
+    assert.equal((await run(command, { ...ctx, args: ["-y"] })).stdout, "(none)\n");
+  }
+  const reason = new Error("cancelled");
+  await assert.rejects(run(command, { ...ctx, args: ["-y", "example"], env: { UID: "0" }, signal: AbortSignal.abort(reason) }), error => error === reason);
+  assert.equal((await run(command, { ...ctx, args: ["-y"] })).stdout, "(none)\n");
+  assert.deepEqual(await run(command, { ...ctx, args: ["-y", "example"], env: { UID: "0" } }), { exitCode: 0, stdout: "", stderr: "" });
 });

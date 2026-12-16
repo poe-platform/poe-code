@@ -78,6 +78,7 @@ async function readHostnameFile(context: CommandContext, filePath: string, maxBy
 export function createHostnameCommand(options: HostnameCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
   const sessionHostnames = new WeakMap<CommandContext["fs"], string>();
+  const sessionNisDomains = new WeakMap<CommandContext["fs"], string>();
   return {
     name: "hostname",
     description: "Show or set the Sandbox VFS-ish/GNU hostname",
@@ -235,8 +236,12 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
         }
         const isRoot = options.allowSet === true || context.env.EUID === "0" || context.env.UID === "0" || context.env.USER === "root";
         if (!isRoot) {
-          await writeText(context.stderr, "hostname: you must be root to change the host name\n");
+          await writeText(context.stderr, `hostname: you must be root to change the ${mode === "nis" ? "NIS domain" : "host"} name\n`);
           return { exitCode: 1 };
+        }
+        if (mode === "nis") {
+          sessionNisDomains.set(context.fs, newHost);
+          return { exitCode: 0 };
         }
         try {
           await mkdirFusePath(context.fs, "/etc", { recursive: true, signal: context.signal });
@@ -246,6 +251,11 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
           if (!isFsError(error, "EROFS") && !isFsError(error, "EACCES") && !isFsError(error, "EPERM")) throw error;
         }
         sessionHostnames.set(context.fs, newHost);
+        return { exitCode: 0 };
+      }
+
+      if (mode === "nis") {
+        await writeText(context.stdout, `${sessionNisDomains.get(context.fs) ?? "(none)"}\n`);
         return { exitCode: 0 };
       }
 
@@ -289,9 +299,6 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
           break;
         case "alias":
           await writeText(context.stdout, `${shortName}\n`);
-          break;
-        case "nis":
-          await writeText(context.stdout, "(none)\n");
           break;
         default:
           await writeText(context.stdout, `${rawHost}\n`);

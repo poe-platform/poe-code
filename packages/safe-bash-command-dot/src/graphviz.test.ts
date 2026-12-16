@@ -51,7 +51,7 @@ test("DOT formats and overrides work on stdin and virtual files", async () => {
   }
   const r = await run(createDotCommand(), ["-Tjson", "-Grankdir=LR"]);
   const g = JSON.parse(r.text);
-  expect(g.nodes[1].x).toBeGreaterThan(g.nodes[0].x);
+  expect(Number(g.objects[1].pos.split(",")[0])).toBeGreaterThan(Number(g.objects[0].pos.split(",")[0]));
   expect((await run(createDotCommand(), ["-Tsvg", "-Nshape=box"])).text).toContain("polygon");
 });
 test("raster output preserves bytes on stdout and in files", async () => {
@@ -72,11 +72,11 @@ test("raster output preserves bytes on stdout and in files", async () => {
 });
 test("neato selects a deterministic distinct layout, including -K", async () => {
   const input = "graph { a -- b; b -- c; c -- a }";
-  const a = await run(createNeatoCommand(), ["-Tjson"], input),
-    b = await run(createDotCommand(), ["-Tjson", "-Kneato"], input);
+  const a = await run(createNeatoCommand(), ["-Tplain"], input),
+    b = await run(createDotCommand(), ["-Tplain", "-Kneato"], input);
   expect(a.exitCode, a.stderr).toBe(0);
   expect(a.text).toBe(b.text);
-  expect(a.text).not.toBe((await run(createDotCommand(), ["-Tjson"], input)).text);
+  expect(a.text).not.toBe((await run(createDotCommand(), ["-Tplain"], input)).text);
 });
 test("help, version, invalid input, options and resource limits", async () => {
   for (const flag of ["--help", "-?", "-V"]) {

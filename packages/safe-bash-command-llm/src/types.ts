@@ -1,6 +1,6 @@
 import type { LlmFragmentLoader } from "./fragment-loaders.js";
 import type { LlmRegisteredTool, LlmToolLoader } from "./tool-registry.js";
-import type { ByteSource, CommandContext, CommandResult } from "safe-bash-contracts";
+import type { ByteSource, CommandContext, CommandDefinition, CommandResult } from "safe-bash-contracts";
 import type { LlmService } from "./service.js";
 import type { LlmTemplateLoader } from "./templates.js";
 import type {LlmCollectionCommands} from './collections-command-types.js';
@@ -116,6 +116,8 @@ export interface LlmLimits {
 export type LlmPackageManager = (request: {readonly context: CommandContext; readonly args: readonly string[]}) => Promise<CommandResult>;
 
 export interface LlmCommandsOptions {
+  /** Host-owned plugin subcommands, invoked with the group name removed. */
+  readonly commands?: readonly CommandDefinition[];
   readonly loaderProvider?: import('./loader-provider.js').LlmLoaderProvider;
   readonly managePackages?: LlmPackageManager;
   /** Opt in to collections, embed-multi, similar, and stored embeddings. Disabled when omitted or false. */

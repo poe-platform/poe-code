@@ -1,3 +1,4 @@
+import { openAiCommand } from "./openai-command.js";
 import { statFusePath, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { textChunkEnd } from "./python-unicode.js";
 import {loadLlmHelp} from './help-text.js';
@@ -190,7 +191,7 @@ function commandError(error: unknown, fallback?: string): Error {
 
 const collectionSubcommands = ['collections', 'similar', 'embed-multi'];
 
-async function execute(context: CommandContext, service: LlmService, limits: LlmCommandsOptions["limits"], templateLoaderOptions: TemplateLoaderOptions, collections:LlmCommandsOptions['collections'], fragmentLoaders: NonNullable<LlmCommandsOptions['fragmentLoaders']>, tools: NonNullable<LlmCommandsOptions['tools']>, loadTools: LlmCommandsOptions['loadTools'], managePackages: LlmCommandsOptions['managePackages']) {
+async function execute(context: CommandContext, service: LlmService, limits: LlmCommandsOptions["limits"], templateLoaderOptions: TemplateLoaderOptions, collections:LlmCommandsOptions['collections'], fragmentLoaders: NonNullable<LlmCommandsOptions['fragmentLoaders']>, tools: NonNullable<LlmCommandsOptions['tools']>, loadTools: LlmCommandsOptions['loadTools'], managePackages: LlmCommandsOptions['managePackages'], commands: readonly CommandDefinition[]) {
   context.signal.throwIfAborted();
   const controller = new AbortController();
   const operation = createOutputOperation(context, context.stdout);
@@ -315,7 +316,16 @@ async function execute(context: CommandContext, service: LlmService, limits: Llm
       return { exitCode: 0 };
     }
     if (eager === "help") {
-      const help = await loadLlmHelp('root');
+      let help = await loadLlmHelp('root');
+      for (const command of commands) {
+        const prefix = `  ${command.name} `;
+        const line = `  ${command.name.padEnd(14)}  ${command.description ?? ''}`;
+        const lines = help.trimEnd().split('\n');
+        const index = lines.findIndex(value => value.startsWith(prefix));
+        if (index < 0) lines.push(line);
+        else lines[index] = line;
+        help = lines.join('\n') + '\n';
+      }
       await emitText(collections ? help : help.split('\n').filter(line => !collectionSubcommands.some(command => line.startsWith(`  ${command} `))).join('\n'));
       return { exitCode: 0 };
     }
@@ -323,6 +333,18 @@ async function execute(context: CommandContext, service: LlmService, limits: Llm
     if (separator !== undefined) {
       argumentText(separator);
       argumentsValue = argumentsValue.select(Array.from({length:argumentsValue.args.length-1},(_,position)=>position<separator?position:position+1));
+    }
+    const pluginCommand = commands.find(command => command.name === argumentsValue.args[0]);
+    if (pluginCommand) {
+      for (let index = 0; index < argumentsValue.args.length; index++) { await step(); argumentText(index); }
+      const args = argumentsValue.select(Array.from({length: argumentsValue.args.length - 1}, (_, index) => index + 1));
+      return await interrupted(() => pluginCommand.execute({...loaderContext(), command: pluginCommand.name,
+        args: args.args, argumentValues: args, registerCleanup: operation.registerCleanup}), signal);
+    }
+    if (argumentsValue.args[0] === 'openai') {
+      const tokens = argumentsValue.args.map((_, index) => argumentText(index)).slice(1);
+      return {exitCode: await openAiCommand(loaderContext(), tokens, emitText,
+        text => writeDiagnostic(context.stderr, text, signal), step, admitBuffered, limits?.maxConfigurationBytes)};
     }
     if (argumentsValue.args.length === 2 && argumentsValue.args[0] === "models" && ["--help", "-h"].includes(argumentsValue.args[1]!)) {
       argumentText(0);
@@ -923,7 +945,7 @@ export function createLlmCommand(options: LlmCommandsOptions = {}): CommandDefin
   const templateLoaderOptions: TemplateLoaderOptions = { maxRemoteBytes, provider:options.loaderProvider, loaders:options.templateLoaders };
   const service = options.service ?? createLlmService({ ...options, providers: options.providers ?? [] });
   const collections=options.collections;
-  return { name: "llm", description: "Query injected language and media models", execute: context => execute(context, service, limits, templateLoaderOptions, collections, options.fragmentLoaders ?? new Map(), options.tools ?? new Map(), options.loadTools, options.managePackages) };
+  return { name: "llm", description: "Query injected language and media models", execute: context => execute(context, service, limits, templateLoaderOptions, collections, options.fragmentLoaders ?? new Map(), options.tools ?? new Map(), options.loadTools, options.managePackages, options.commands ?? []) };
 }
 
 export function createLlmCommands(options: LlmCommandsOptions = {}): readonly CommandDefinition[] {

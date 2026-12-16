@@ -5,8 +5,9 @@ import { jsonValue } from "./json-value.js";
 export async function* referenceJson(
   value: unknown,
   signal: AbortSignal,
-  pretty = false
+  pretty: boolean | number = false
 ): AsyncIterable<Uint8Array> {
+  const indentation = " ".repeat(typeof pretty === "number" ? pretty : 2);
   const encoder = new TextEncoder();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let formatted = "",
@@ -21,12 +22,12 @@ export async function* referenceJson(
       const code = json.charCodeAt(index);
       if (pretty && !quoted) {
         const closing = character === "}" || character === "]";
-        if (opening && !closing) formatted += "\n" + "  ".repeat(depth);
+        if (opening && !closing) formatted += "\n" + indentation.repeat(depth);
         const empty = opening && closing;
         opening = false;
         if (closing) {
           depth--;
-          if (!empty) formatted += "\n" + "  ".repeat(depth);
+          if (!empty) formatted += "\n" + indentation.repeat(depth);
         }
         if (character === "{" || character === "[") {
           depth++;
@@ -37,7 +38,7 @@ export async function* referenceJson(
       else {
         formatted += character;
         if (!quoted && (character === "," || character === ":"))
-          formatted += pretty && character === "," ? "\n" + "  ".repeat(depth) : " ";
+          formatted += pretty && character === "," ? "\n" + indentation.repeat(depth) : " ";
       }
       if (escaped) escaped = false;
       else if (character === "\\") escaped = true;

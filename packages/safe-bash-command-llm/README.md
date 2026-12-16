@@ -14,6 +14,7 @@ flowchart LR
 | ---------------------- | ----------------------------------- |
 | Prompt a model         | `llm -m demo 'Summarize this text'` |
 | List registered models | `llm models`                        |
+| List accessible OpenAI models | `llm openai models [--json]` |
 | Inspect prompt options | `llm prompt --help`                 |
 
 ## Use it in Safe Bash
@@ -35,6 +36,10 @@ console.log(result.stdout);
 ## Behavior and limits
 
 Register provider models through `providers` or supply a shared `service`. Prompts, attachments, options, structured schemas, and tool definitions are admitted against that model's declared capabilities. Credentials and remote access belong to the host provider.
+
+`llm openai models` uses the shell's explicitly supplied `fetch` capability to query the OpenAI API. It prints a table, or JSON with `--json`; credentials come from `--key`, the virtual LLM key store, or the shell's `OPENAI_API_KEY`. It never follows redirects. Response bytes count toward the input and buffered-input limits, and formatted output counts toward the output limit.
+
+Register additional plugin CLI groups with `commands: [{ name, description, execute }]`. These use the standard Safe Bash `CommandDefinition`: `execute` receives the remaining arguments, virtual filesystem, cancellation signal, bounded output streams, and invocation cleanup registration. Commands appear in root help; an explicit `llm prompt 'name'` still prompts the model.
 
 JSON result formatting and import staging share a SafeFS page cache plus bounded integer-table caches. `maxFileBytes` bounds index-file allocation, not resident cache size; spilled bytes remain in the caller’s filesystem.
 

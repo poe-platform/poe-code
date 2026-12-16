@@ -7,6 +7,9 @@ import {readFileSync, existsSync} from "node:fs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const commands = [
+  ["dgst", "-shake128", "-xoflen", "7", "-c"],
+  ["dgst", "-sha3-256", "-mac", "HMAC", "-macopt", "key:secret"],
+  ["passwd", "-aixmd5", "-salt", "salt", "password"],
   ["dgst", "-sha512"],
   ["dgst", "-sha384", "-hmac", "key".repeat(50)],
   ["passwd", "-1", "-salt", "salt", "password"],
@@ -17,6 +20,9 @@ const commands = [
 ];
 // Native OpenSSL 3, with stdin "abc".
 const expected = [
+  "SHAKE-128(stdin)= 58:81:09:2d:d8:18:bf\n",
+  "SHA3-256(stdin)= 7d3e435793ec9a27591d8f71cd29fae97161bebfccb46b83153a953cc406e5ee\n",
+  "salt$uAXZ0qUl5JrljFjP4vJfi1\n",
   "SHA2-512(stdin)= ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f\n",
   "SHA2-384(stdin)= 53dbbbfbb629d3a9ff531d65e6e72dab4553998d2752698cfa53db525355e697422cc4ad9c8814424b40f07214b4f9bc\n",
   "$1$salt$qJH7.N4xYta3aEG/dfqo/0\n",
@@ -26,7 +32,7 @@ const expected = [
   expect.stringContaining("-----BEGIN CERTIFICATE-----"),
 ];
 const source = `
-import {createOpensslCommand} from "safe-bash-command-openssl";
+import {createOpensslCommand} from "./packages/safe-bash-command-openssl/dist/index.js";
 import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 export async function run() {
   const results = [];

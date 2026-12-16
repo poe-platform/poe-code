@@ -1,0 +1,214 @@
+[
+  {
+    "args": [
+      "dgst",
+      "-sha224"
+    ],
+    "input": "abc",
+    "stdout": "SHA2-224(stdin)= 23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-sha3-224"
+    ],
+    "input": "abc",
+    "stdout": "SHA3-224(stdin)= e642824c3f8cf24ad09234ee7d3c766fc9a3a5168d0c94ad73b46fdf\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-sha3-256"
+    ],
+    "input": "abc",
+    "stdout": "SHA3-256(stdin)= 3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-sha3-384"
+    ],
+    "input": "abc",
+    "stdout": "SHA3-384(stdin)= ec01498288516fc926459f58e2c6ad8df9b473cb0fc08c2596da7cf0e49be4b298d88cea927ac7f539f1edf228376d25\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-sha3-512"
+    ],
+    "input": "abc",
+    "stdout": "SHA3-512(stdin)= b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-shake128"
+    ],
+    "input": "abc",
+    "stdout": "SHAKE-128(stdin)= 5881092dd818bf5cf8a3ddb793fbcba7\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-shake256"
+    ],
+    "input": "abc",
+    "stdout": "SHAKE-256(stdin)= 483366601360a8771c6863080cc4114d8db44530f8f1e1ee4f94ea37e78b5739\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-blake2b512"
+    ],
+    "input": "abc",
+    "stdout": "BLAKE2B-512(stdin)= ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-blake2s256"
+    ],
+    "input": "abc",
+    "stdout": "BLAKE2S-256(stdin)= 508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-sha256"
+    ],
+    "input": "abc",
+    "stdout": "SHA2-256(stdin)= ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-shake128",
+      "-xoflen",
+      "7",
+      "-c"
+    ],
+    "input": "abc",
+    "stdout": "SHAKE-128(stdin)= 58:81:09:2d:d8:18:bf\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-sha3-256",
+      "-mac",
+      "HMAC",
+      "-macopt",
+      "hexkey:736563726574"
+    ],
+    "input": "abc",
+    "stdout": "SHA3-256(stdin)= 7d3e435793ec9a27591d8f71cd29fae97161bebfccb46b83153a953cc406e5ee\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-sha224",
+      "-hmac",
+      "secret"
+    ],
+    "input": "abc",
+    "stdout": "SHA2-224(stdin)= d7990086331db8becde4fd978847367eeb0b967b3685c8829e4a021d\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-mac",
+      "CMAC",
+      "-macopt",
+      "cipher:AES-128-CBC",
+      "-macopt",
+      "hexkey:000102030405060708090a0b0c0d0e0f"
+    ],
+    "input": "abc",
+    "stdout": "(stdin)= 0a54a6a425d48438c3f8bbe09bf944cc\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-sha256",
+      "-c",
+      "-r"
+    ],
+    "input": "abc",
+    "stdout": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad *stdin\n"
+  },
+  {
+    "args": [
+      "passwd",
+      "-aixmd5",
+      "-salt",
+      "salt",
+      "-table",
+      "password"
+    ],
+    "input": "abc",
+    "stdout": "password\tsalt$uAXZ0qUl5JrljFjP4vJfi1\n"
+  },
+  {
+    "args": [
+      "passwd",
+      "-1",
+      "-salt",
+      "salt",
+      "-reverse",
+      "password"
+    ],
+    "input": "abc",
+    "stdout": "$1$salt$qJH7.N4xYta3aEG/dfqo/0\n"
+  },
+  {
+    "args": [
+      "passwd",
+      "-1",
+      "-salt",
+      "salt",
+      "-table",
+      "-reverse",
+      "password"
+    ],
+    "input": "abc",
+    "stdout": "$1$salt$qJH7.N4xYta3aEG/dfqo/0\tpassword\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-mac",
+      "CMAC",
+      "-macopt",
+      "cipher:AES-128-CBC",
+      "-macopt",
+      "hexkey:01010101010101010101010101010101"
+    ],
+    "input": "",
+    "stdout": "(stdin)= 368c6ccb03939dfba7182ddb9dc3d940\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-mac",
+      "CMAC",
+      "-macopt",
+      "cipher:AES-192-CBC",
+      "-macopt",
+      "hexkey:010101010101010101010101010101010101010101010101"
+    ],
+    "input": "aaaaaaaaaaaaaaaa",
+    "stdout": "(stdin)= 945e0ed7890230ef5b30d870cf81c352\n"
+  },
+  {
+    "args": [
+      "dgst",
+      "-mac",
+      "CMAC",
+      "-macopt",
+      "cipher:AES-256-CBC",
+      "-macopt",
+      "hexkey:0101010101010101010101010101010101010101010101010101010101010101"
+    ],
+    "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "stdout": "(stdin)= 2c466ef344a8f57f64c34fd443add08e\n"
+  }
+]

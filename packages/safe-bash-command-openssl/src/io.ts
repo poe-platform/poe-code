@@ -25,6 +25,8 @@ export function der(bytes: Uint8Array, format: string): Uint8Array<ArrayBuffer> 
   return decodePem(bytes);
 }
 
+export class HelpRequested extends Error {}
+
 export class Arguments {
   readonly values = new Map<string, string[]>();
   readonly positional: string[] = [];
@@ -33,6 +35,9 @@ export class Arguments {
     const valued = options.split(" ");
     for (let i = 0; i < args.length; i++) {
       const arg = args[i]!;
+      if (["-help", "--help", "-h"].includes(arg)) throw new HelpRequested(
+        [...booleans.filter(Boolean), "-help", ...valued.filter(Boolean).map(option => `${option} <value>`)].map(option => `  ${option}\n`).join(""),
+      );
       if (arg === "--") { this.positional.push(...args.slice(i + 1)); break; }
       if (!arg.startsWith("-")) { this.positional.push(arg); continue; }
       if (!booleans.includes(arg) && !valued.includes(arg)) throw new PublicDiagnostic(`unknown option: ${arg}`);

@@ -1,6 +1,9 @@
 //! Add a searchable text layer while retaining original PDF pages and resources.
 #[path = "pdf_image.rs"]
 mod image_input;
+#[path = "pdf_redo.rs"]
+mod redo;
+use crate::pdf_preprocess;
 use crate::{Limits, Options, Recognition, recognize, remaining_time, validate_options};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use safe_bash_rust::commands::archive::cmd_pdftoppm;
@@ -15,6 +18,13 @@ pub struct PdfOptions {
     pub max_pages: usize,
     pub force_ocr: bool,
     pub deskew: bool,
+    pub redo_ocr: bool,
+    pub pages: Option<String>,
+    pub rotate_pages: bool,
+    pub rotate_pages_threshold: f32,
+    pub clean: bool,
+    pub clean_final: bool,
+    pub remove_background: bool,
     pub oversample: u32,
     pub image_dpi: Option<u32>,
     pub output_type: String,
@@ -31,6 +41,13 @@ impl Default for PdfOptions {
             max_pages: 100,
             force_ocr: false,
             deskew: false,
+            redo_ocr: false,
+            pages: None,
+            rotate_pages: false,
+            rotate_pages_threshold: 15.,
+            clean: false,
+            clean_final: false,
+            remove_background: false,
             oversample: 0,
             image_dpi: None,
             output_type: "pdfa".into(),
@@ -71,10 +88,41 @@ pub fn recognize_pdf(
     {
         return Err("Invalid PDF OCR resolution or optimization level".into());
     }
-    if pdf_options.skip_text && pdf_options.force_ocr {
+    if [
+        pdf_options.skip_text,
+        pdf_options.force_ocr,
+        pdf_options.redo_ocr,
+    ]
+    .into_iter()
+    .filter(|v| *v)
+    .count()
+        > 1
+    {
         return Err("Choose only one existing-text mode".into());
     }
 
+    if pdf_options.redo_ocr
+        && (pdf_options.deskew || pdf_options.clean_final || pdf_options.remove_background)
+    {
+        return Err(
+            "Redo OCR cannot be combined with deskew, final cleaning or background removal".into(),
+        );
+    }
+    if !pdf_options.rotate_pages_threshold.is_finite() || pdf_options.rotate_pages_threshold < 0. {
+        return Err("Orientation confidence threshold must be finite and nonnegative".into());
+    }
+    let selected = pdf_options
+        .pages
+        .as_deref()
+        .map(crate::cli::page_ranges)
+        .transpose()?;
+    let is_selected = |number| {
+        selected.as_ref().is_none_or(|ranges| {
+            ranges
+                .iter()
+                .any(|&(first, last)| (first..=last).contains(&number))
+        })
+    };
     let archival = match pdf_options.output_type.as_str() {
         "auto" | "pdfa" | "pdfa-2" => Some(2),
         "pdfa-1" => Some(1),
@@ -111,6 +159,21 @@ pub fn recognize_pdf(
     if pages.is_empty() || pages.len() > pdf_options.max_pages {
         return Err("PDF page limit exceeded or document has no pages".into());
     }
+    let redo_input;
+    let bytes = if pdf_options.redo_ocr {
+        let selected_pages: Vec<_> = pages
+            .iter()
+            .filter(|(number, _)| is_selected(**number))
+            .map(|(_, id)| *id)
+            .collect();
+        for &id in &selected_pages {
+            redo::page(&mut doc, id, false, internal_bytes)?;
+        }
+        redo_input = redo::render_input(&doc, &selected_pages, internal_bytes)?;
+        redo_input.as_slice()
+    } else {
+        bytes
+    };
     // The input limit bounds the compressed PDF; page rasters use the pixel budget.
     let fs = Arc::new(
         MemoryVfs::with_limits(MemoryVfsLimits {
@@ -139,6 +202,10 @@ pub fn recognize_pdf(
     let mut skipped_from = None;
     for (&number, &id) in &pages {
         remaining_time(options, started)?;
+        if !is_selected(number) {
+            skipped_from.get_or_insert(number);
+            continue;
+        }
         let existing = doc
             .extract_text(&[number])
             .map_err(|e| format!("Cannot inspect PDF text: {e}"))?;
@@ -149,9 +216,9 @@ pub fn recognize_pdf(
         if let Some(first) = skipped_from.take() {
             append_skipped(&mut text, first, number - 1);
         }
-        if !existing.trim().is_empty() && !pdf_options.force_ocr {
+        if !existing.trim().is_empty() && !pdf_options.force_ocr && !pdf_options.redo_ocr {
             return Err(format!(
-                "Page {number} already contains text; use --skip-text or --force-ocr"
+                "Page {number} already contains text; use --skip-text, --force-ocr or --redo-ocr"
             ));
         }
         let mut geometry = geometry(&doc, id)?;
@@ -207,7 +274,7 @@ pub fn recognize_pdf(
             b"/page.png",
             &Default::default(),
         ))?;
-        let page_options = Options {
+        let mut page_options = Options {
             model: options.model,
             sublanguages: options.sublanguages,
             psm: options.psm,
@@ -221,12 +288,46 @@ pub fn recognize_pdf(
             },
             cancellation: options.cancellation,
         };
+        if pdf_options.rotate_pages {
+            let correction = pdf_preprocess::orientation(
+                &image,
+                &page_options,
+                pdf_options.rotate_pages_threshold,
+            )?;
+            if correction != 0 {
+                image = pdf_preprocess::turn(&image, correction)?;
+                let rotation = inherited(&doc, id, b"Rotate")?
+                    .and_then(|v| v.as_i64().ok())
+                    .unwrap_or(0);
+                doc.get_dictionary_mut(id)
+                    .map_err(|e| e.to_string())?
+                    .set("Rotate", (rotation + correction).rem_euclid(360));
+            }
+            page_options.limits.timeout_ms = remaining_time(options, started)?;
+        }
+        if pdf_options.remove_background {
+            image = pdf_preprocess::cleanup(&image, true, false, &page_options)?;
+            page_options.limits.timeout_ms = remaining_time(options, started)?;
+        }
         if pdf_options.deskew {
             let angle = crate::deskew_angle(&image, &page_options)?;
             image = rotate_image(&image, angle)?;
         }
-        if pdf_options.force_ocr || pdf_options.deskew {
+        page_options.limits.timeout_ms = remaining_time(options, started)?;
+        if pdf_options.clean_final {
+            image = pdf_preprocess::cleanup(&image, false, true, &page_options)?;
+            page_options.limits.timeout_ms = remaining_time(options, started)?;
+        }
+        if pdf_options.force_ocr
+            || pdf_options.deskew
+            || pdf_options.clean_final
+            || pdf_options.remove_background
+        {
             geometry = replace_page_image(&mut doc, id, &image, geometry)?;
+        }
+        if pdf_options.clean && !pdf_options.clean_final {
+            image = pdf_preprocess::cleanup(&image, false, true, &page_options)?;
+            page_options.limits.timeout_ms = remaining_time(options, started)?;
         }
         let mut recognition = recognize(&image, &page_options)?;
         if number > 1 {

@@ -7,6 +7,10 @@ English model: tesseract-ocr/tessdata_fast, commit
 87416418657359cb625c412a48b6e1d6d41c29bd, Apache-2.0.
 The model is embedded without modification.
 
+Orientation model: tesseract-ocr/tessdata, commit
+4767ea922bcc460e70b87b1d303ebdfed0897da8, Apache-2.0.
+The osd model is embedded without modification.
+
 Searchable PDFs embed DejaVu Sans. See licenses/LICENSE.DejaVu.
 PDF/A output embeds sRGB-v2-micro.icc from Compact ICC Profiles (CC0).
 See licenses/LICENSE.ICC.

@@ -57,9 +57,23 @@ TSV has one header and numbered pages, and hOCR keeps each page's coordinates.
 Scans with RGB ICC profiles are color-managed for recognition while their original
 image and profile remain in the searchable PDF.
 
+`recognizePdf` also accepts `redoOcr`, `pages` (for example `"1,3-5"`),
+`rotatePages`, `rotatePagesThreshold` (default 15), `clean`, `cleanFinal`, and
+`removeBackground`. The CLI exposes the corresponding hyphenated options.
+Page selection retains all pages and reports skipped ranges in the sidecar.
+Rotation uses the bundled Tesseract orientation model and preserves the original
+PDF content, with the searchable text positioned in the corrected orientation.
+
+Redo replaces invisible OCR while retaining visible text and images. It cannot
+be combined with deskew, final cleaning, or background removal. Text used as a
+clipping path, or visible text positioned relative to removed invisible text,
+is rejected rather than moved. `--clean` removes isolated dark speckles only
+from the OCR image. `--clean-final` also updates the output image;
+`--remove-background` normalizes paper color and uneven illumination in both.
+
 ## Additional languages
 
-Only the 4.1 MB `tessdata_fast` English model is embedded. Pass a compatible
+The 4.1 MB `tessdata_fast` English model and the 10 MB orientation model are embedded. Pass a compatible
 LSTM `.traineddata` model per call, for example `chi_sim`, `chi_tra`, or `kor`:
 
 ```js

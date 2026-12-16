@@ -98,7 +98,7 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
     Ok(Action::Recognize(request))
 }
 
-pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT OUTPUT.pdf\n\nAdd searchable text to scanned PDFs or PNG/JPEG images.\n\n  -l, --language LANG  OCR languages, joined by + or repeated (default: eng)\n  --tessdata-dir DIR    Read language models from DIR\n  --tesseract-pagesegmode N  Page segmentation (3–11 or 13)\n  --tesseract-oem N     OCR engine mode (0–3, default: 3)\n  --tesseract-config FILE  Read supported recognition settings; repeatable\n  -s, --skip-text       Skip pages that already contain text\n  -f, --force-ocr       Rasterize all content and replace existing OCR\n  -d, --deskew          Straighten scanned page images\n  --sidecar [FILE]      Write recognized text (default: OUTPUT.pdf.txt)\n  --image-dpi DPI       Resolution of an input image (1 through 5000)\n  --oversample DPI      Minimum image resolution for OCR\n  --output-type TYPE   pdfa (default, PDF/A-2b), auto, pdfa-1, pdfa-2, pdfa-3, pdf, none\n  -O, --optimize N      Optimization level, 0 through 3 (default: 1)\n  --title TEXT         Set document title (also --author, --subject, --keywords)\n  -j, --jobs N          Worker ceiling, 0 through 256 (engine runs serially)\n  -q, --quiet           Suppress informational logging\n  -v, --verbose [0-2]   Report processing summary on stderr\n  --pdf-renderer TYPE  auto or sandwich; hocr is unavailable\n  --[no-]progress-bar  Accepted; this engine has no interactive progress display\n  --use-threads        Accepted; this engine runs serially\n  --plugin MODULE      Unavailable: Python plugins cannot run in this sandbox\n  --version            Show engine version\n  --help               Show this help\n";
+pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT OUTPUT.pdf\n\nAdd searchable text to scanned PDFs or PNG/JPEG images.\n\n  -l, --language LANG  OCR languages, joined by + or repeated (default: eng)\n  --tessdata-dir DIR    Read language models from DIR\n  --tesseract-pagesegmode N  Page segmentation (3–11 or 13)\n  --tesseract-oem N     OCR engine mode (0–3, default: 3)\n  --tesseract-config FILE  Read supported recognition settings; repeatable\n  -s, --skip-text       Skip pages that already contain text\n  -f, --force-ocr       Rasterize all content and replace existing OCR\n  --redo-ocr           Replace invisible OCR, retaining visible text\n  --pages LIST         Select one-based pages and ranges (1,3-5)\n  -r, --rotate-pages   Correct sideways and upside-down pages\n  --rotate-pages-threshold N  Minimum orientation confidence (15)\n  -c, --clean          Remove isolated scan noise before OCR\n  --clean-final        Also clean the output page image\n  --remove-background  Normalize scanned page backgrounds\n  -d, --deskew          Straighten scanned page images\n  --sidecar [FILE]      Write recognized text (default: OUTPUT.pdf.txt)\n  --image-dpi DPI       Resolution of an input image (1 through 5000)\n  --oversample DPI      Minimum image resolution for OCR\n  --output-type TYPE   pdfa (default, PDF/A-2b), auto, pdfa-1, pdfa-2, pdfa-3, pdf, none\n  -O, --optimize N      Optimization level, 0 through 3 (default: 1)\n  --title TEXT         Set document title (also --author, --subject, --keywords)\n  -j, --jobs N          Worker ceiling, 0 through 256 (engine runs serially)\n  -q, --quiet           Suppress informational logging\n  -v, --verbose [0-2]   Report processing summary on stderr\n  --pdf-renderer TYPE  auto or sandwich; hocr is unavailable\n  --[no-]progress-bar  Accepted; this engine has no interactive progress display\n  --use-threads        Accepted; this engine runs serially\n  --plugin MODULE      Unavailable: Python plugins cannot run in this sandbox\n  --version            Show engine version\n  --help               Show this help\n";
 
 #[derive(Debug)]
 pub enum PdfAction {
@@ -121,6 +121,13 @@ pub struct PdfRequest {
     pub skip_text: bool,
     pub force_ocr: bool,
     pub deskew: bool,
+    pub redo_ocr: bool,
+    pub pages: Option<String>,
+    pub rotate_pages: bool,
+    pub rotate_pages_threshold: f32,
+    pub clean: bool,
+    pub clean_final: bool,
+    pub remove_background: bool,
     pub output_type: String,
     pub optimize: u8,
     pub sidecar: Option<String>,
@@ -160,6 +167,13 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
         skip_text: false,
         force_ocr: false,
         deskew: false,
+        redo_ocr: false,
+        pages: None,
+        rotate_pages: false,
+        rotate_pages_threshold: 15.,
+        clean: false,
+        clean_final: false,
+        remove_background: false,
         output_type: "pdfa".into(),
         optimize: 1,
         sidecar: None,
@@ -192,6 +206,13 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
                     | "-f"
                     | "--deskew"
                     | "-d"
+                    | "--redo-ocr"
+                    | "--rotate-pages"
+                    | "-r"
+                    | "--clean"
+                    | "-c"
+                    | "--clean-final"
+                    | "--remove-background"
                     | "--quiet"
                     | "-q"
                     | "--progress-bar"
@@ -206,6 +227,14 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
                 "--skip-text" | "-s" => request.skip_text = true,
                 "--force-ocr" | "-f" => request.force_ocr = true,
                 "--deskew" | "-d" => request.deskew = true,
+                "--redo-ocr" => request.redo_ocr = true,
+                "--rotate-pages" | "-r" => request.rotate_pages = true,
+                "--clean" | "-c" => request.clean = true,
+                "--clean-final" => {
+                    request.clean = true;
+                    request.clean_final = true;
+                }
+                "--remove-background" => request.remove_background = true,
                 "--quiet" | "-q" => request.quiet = true,
                 _ => {}
             }
@@ -251,6 +280,8 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
                     | "--tesseract-pagesegmode"
                     | "--tesseract-oem"
                     | "--tesseract-config"
+                    | "--pages"
+                    | "--rotate-pages-threshold"
                     | "--title"
                     | "--author"
                     | "--subject"
@@ -301,6 +332,15 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
                 "-O" | "--optimize" => {
                     request.optimize = value.parse().map_err(|_| "Invalid optimization level")?
                 }
+                "--pages" => {
+                    page_ranges(value)?;
+                    request.pages = Some(value.into());
+                }
+                "--rotate-pages-threshold" => {
+                    request.rotate_pages_threshold = value
+                        .parse()
+                        .map_err(|_| "Invalid orientation confidence threshold")?
+                }
                 "--title" => request.title = Some(value.into()),
                 "--author" => request.author = Some(value.into()),
                 "--subject" => request.subject = Some(value.into()),
@@ -329,6 +369,7 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
                     "default" => {}
                     "skip" => request.skip_text = true,
                     "force" => request.force_ocr = true,
+                    "redo" => request.redo_ocr = true,
                     _ => return Err(format!("Invalid OCR mode: {value}")),
                 },
                 _ => unreachable!(),
@@ -366,8 +407,22 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
     if request.quiet && request.verbose > 0 {
         return Err("Choose only one of --quiet and --verbose".into());
     }
-    if request.skip_text && request.force_ocr {
-        return Err("Choose only one of --skip-text and --force-ocr".into());
+    if [request.skip_text, request.force_ocr, request.redo_ocr]
+        .into_iter()
+        .filter(|v| *v)
+        .count()
+        > 1
+    {
+        return Err("Choose only one of --skip-text, --force-ocr and --redo-ocr".into());
+    }
+    if request.redo_ocr && (request.deskew || request.clean_final || request.remove_background) {
+        return Err(
+            "--redo-ocr cannot be combined with --deskew, --clean-final or --remove-background"
+                .into(),
+        );
+    }
+    if !request.rotate_pages_threshold.is_finite() || request.rotate_pages_threshold < 0. {
+        return Err("Orientation confidence threshold must be finite and nonnegative".into());
     }
 
     if request.language.is_empty() {
@@ -385,4 +440,21 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
         return Err("Sidecar must differ from input and PDF output".into());
     }
     Ok(PdfAction::Recognize(Box::new(request)))
+}
+
+/// Keep ranges compact: a caller-supplied endpoint must not allocate that many pages.
+pub fn page_ranges(value: &str) -> Result<Vec<(u32, u32)>, String> {
+    value
+        .split(',')
+        .map(|part| {
+            let part = part.trim();
+            let (first, last) = part.split_once('-').unwrap_or((part, part));
+            let first: u32 = first.parse().map_err(|_| "Invalid page range")?;
+            let last: u32 = last.parse().map_err(|_| "Invalid page range")?;
+            if first == 0 || last < first {
+                return Err("Page ranges must be positive and ascending".into());
+            }
+            Ok((first, last))
+        })
+        .collect()
 }

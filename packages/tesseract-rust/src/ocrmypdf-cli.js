@@ -22,7 +22,7 @@ try {
         remaining -= bytes.length;
         config.push(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
       }
-      const result = await recognizePdf(image, { language: request.language, psm: request.psm, oem: request.oem, config, ...models, skipText: request.skipText, oversample: request.oversample, imageDpi: request.imageDpi, forceOcr: request.forceOcr, deskew: request.deskew, optimize: request.optimize, outputType: request.outputType, title: request.title, author: request.author, subject: request.subject, keywords: request.keywords, signal: controller.signal });
+      const result = await recognizePdf(image, { language: request.language, psm: request.psm, oem: request.oem, config, ...models, skipText: request.skipText, oversample: request.oversample, imageDpi: request.imageDpi, forceOcr: request.forceOcr, deskew: request.deskew, redoOcr: request.redoOcr, pages: request.pages, rotatePages: request.rotatePages, rotatePagesThreshold: request.rotatePagesThreshold, clean: request.clean, cleanFinal: request.cleanFinal, removeBackground: request.removeBackground, optimize: request.optimize, outputType: request.outputType, title: request.title, author: request.author, subject: request.subject, keywords: request.keywords, signal: controller.signal });
       if (request.verbose > 0) process.stderr.write(`ocrmypdf: processed ${result.pages} page(s) with the serial sandwich renderer\n`);
       const output = result.pdf;
       if (request.output && request.outputType !== "none") await writeFile(request.output, output);

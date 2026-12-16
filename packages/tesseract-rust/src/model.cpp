@@ -46,7 +46,7 @@ extern "C" int PoeTesseractInit(void *handle, const unsigned char *data,
     variable_values.emplace_back(values[i]);
   }
   int status = api->Init(reinterpret_cast<const char *>(data), size, language,
-      static_cast<tesseract::OcrEngineMode>(oem), nullptr, 0, &variable_names, &variable_values, true,
+      std::string(language) == "osd" ? tesseract::OEM_DEFAULT : static_cast<tesseract::OcrEngineMode>(oem), nullptr, 0, &variable_names, &variable_values, true,
       ModelReader::read);
   if (status != 0) return status;
   // Upstream tolerates missing/broken secondary models. Fail instead of silently

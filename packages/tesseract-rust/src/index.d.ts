@@ -37,6 +37,13 @@ export interface PdfOcrOptions extends OcrOptions {
   skipText?: boolean;
   forceOcr?: boolean;
   deskew?: boolean;
+  redoOcr?: boolean;
+  pages?: string;
+  rotatePages?: boolean;
+  rotatePagesThreshold?: number;
+  clean?: boolean;
+  cleanFinal?: boolean;
+  removeBackground?: boolean;
   oversample?: number;
   /** Input image resolution; overrides embedded PNG/JPEG density. */
   imageDpi?: number;
@@ -74,6 +81,13 @@ export interface OcrMyPdfRequest {
   imageDpi?: number;
   forceOcr: boolean;
   deskew: boolean;
+  redoOcr: boolean;
+  pages?: string;
+  rotatePages: boolean;
+  rotatePagesThreshold: number;
+  clean: boolean;
+  cleanFinal: boolean;
+  removeBackground: boolean;
   optimize: number;
   outputType: "auto" | "pdf" | "pdfa" | "pdfa-1" | "pdfa-2" | "pdfa-3" | "none";
   skipText: boolean;

@@ -417,3 +417,13 @@ for (const suffix of ["kB", "KB"]) {
     });
   });
 }
+
+test("od treats information flags after -- as file operands", async () => {
+  const fs = createMemoryFuseFileSystem();
+  for (const info of ["--help", "--version"]) {
+    await writeFuseFile(fs, `/${info}`, Uint8Array.of(65));
+    assert.deepEqual(await run(["-An", "-tx1", "--", info], fs), {
+      exitCode: 0, stdout: " 41\n", stderr: "",
+    });
+  }
+});

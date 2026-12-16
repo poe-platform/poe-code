@@ -421,43 +421,13 @@ const OD_OPTIONS = [
   "--traditional",
 ];
 
-async function handleOdGnuInfo(context: CommandContext): Promise<CommandResult | undefined> {
-  if (!context.args.includes("--help") && !context.args.includes("--version")) return undefined;
-  const flags = new Map<string, "none" | "required" | "optional">();
-  for (const option of OD_OPTIONS) {
-    const takesValue = option.includes("[=") ? "optional" : option.includes("=") ? "required" : "none";
-    for (const spelling of option.split(", ")) flags.set(spelling.split("=")[0]!.split("[")[0]!, takesValue);
-  }
-  for (let index = 0; index < context.args.length; index++) {
-    const arg = context.args[index]!;
-    if (arg === "--") break;
-    if (arg === "--help" || arg === "--version") {
-      const text =
-        arg === "--version"
-          ? "od (safe-bash virtual implementation)\n"
-          : `Usage: od [OPTION]... [FILE]...\nPrint input bytes in selected numeric formats.\n\nCommon supported options (additional behavior is documented in the package):\n${OD_OPTIONS.map(option => `  ${option.split(", ").map(spelling => (spelling.startsWith("--") ? spelling : spelling.replace("=", " "))).join(", ")}`).join("\n")}\n  --help     display this help and exit\n  --version  display implementation information and exit\n\nThis is the safe-bash virtual implementation; filesystem operations require backend capabilities.\n`;
-      await writeBytes(context.stdout, encoder.encode(text), context.signal);
-      return { exitCode: 0 };
-    }
-    if (!arg.startsWith("-") || arg === "-") continue;
-    if (arg.startsWith("--")) {
-      const equal = arg.indexOf("=");
-      const spelling = equal < 0 ? arg : arg.slice(0, equal);
-      if (!flags.has(spelling)) return undefined;
-      if (flags.get(spelling) === "required" && equal < 0) index++;
-      else if (flags.get(spelling) === "none" && equal >= 0) return undefined;
-    } else {
-      for (let offset = 1; offset < arg.length; offset++) {
-        const spelling = `-${arg[offset]}`;
-        if (!flags.has(spelling)) return undefined;
-        if (flags.get(spelling) === "required") {
-          if (offset + 1 === arg.length) index++;
-          break;
-        }
-      }
-    }
-  }
-  return undefined;
+async function handleOdGnuInfo(context: CommandContext, arg: string): Promise<CommandResult> {
+  const text =
+    arg === "--version"
+      ? "od (safe-bash virtual implementation)\n"
+      : `Usage: od [OPTION]... [FILE]...\nPrint input bytes in selected numeric formats.\n\nCommon supported options (additional behavior is documented in the package):\n${OD_OPTIONS.map(option => `  ${option.split(", ").map(spelling => (spelling.startsWith("--") ? spelling : spelling.replace("=", " "))).join(", ")}`).join("\n")}\n  --help     display this help and exit\n  --version  display implementation information and exit\n\nThis is the safe-bash virtual implementation; filesystem operations require backend capabilities.\n`;
+  await writeBytes(context.stdout, encoder.encode(text), context.signal);
+  return { exitCode: 0 };
 }
 
 interface Format {
@@ -628,8 +598,6 @@ function defineOdCommand(handler: CommandHandler): CommandDefinition {
     async execute(context): Promise<CommandResult> {
       try {
         context.signal.throwIfAborted();
-        const info = await handleOdGnuInfo(context);
-        if (info) return info;
         return await handler(context);
       } catch (error) {
         context.signal.throwIfAborted();
@@ -686,6 +654,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
       strings: "S",
       traditional: false,
     } as const;
+    const shortOptions = "vA:j:N:t:w:S:";
     const rewritten: string[] = [];
     let ended = false;
     let traditional = true;
@@ -701,6 +670,10 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
         continue;
       }
       if (argument.startsWith("--")) {
+        if (argument === "--help" || argument === "--version") {
+          parseOptions(rewritten, shortOptions, longOptions);
+          return handleOdGnuInfo(context, argument);
+        }
         traditional = false;
         const equals = argument.indexOf("=");
         const name = argument.slice(2, equals < 0 ? undefined : equals);
@@ -751,7 +724,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
         } else rewritten.push(`-${flag}`);
       }
     }
-    const parsed = parseOptions(rewritten, "vA:j:N:t:w:S:", longOptions);
+    const parsed = parseOptions(rewritten, shortOptions, longOptions);
     const radix = validatedOption(
       parsed,
       "A",

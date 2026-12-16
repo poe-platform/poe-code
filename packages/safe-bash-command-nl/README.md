@@ -32,6 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-`-b a`, `-b t`, and `-b n` number all, nonempty, or no body lines; `-b pPATTERN` selects a basic regular expression. Header/footer sections have separate styles. Pattern selection honors `LC_ALL`, `LC_CTYPE`, then `LANG`: `C` and `POSIX` match bytes; UTF-8 locales (the default) match characters and Unicode character classes. Width, separator, format, start, and increment are configurable. Numbering preserves the input content while stream-format limits bound accepted work.
+`-b a`, `-b t`, and `-b n` number all, nonempty, or no body lines; `-b pPATTERN` selects a basic regular expression. Header/footer sections have separate styles. Pattern selection honors `LC_ALL`, `LC_CTYPE`, then `LANG`: `C` and `POSIX` match bytes; UTF-8 locales (the default) match characters and Unicode character classes. Width, separator, format, start, and increment are configurable. When `POSIXLY_CORRECT` is set (including an empty value), options must precede the first filename or `-`; later arguments are filenames. Numbering preserves the input content while stream-format limits bound accepted work.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

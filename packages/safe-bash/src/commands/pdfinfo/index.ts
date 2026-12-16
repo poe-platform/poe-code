@@ -94,7 +94,7 @@ export function evalSyncPdfinfo(
     }
     if (isHelpOrVer) {
       const res = inspectPdfBytes(new Uint8Array(0), opArgs);
-      if (res.exitCode !== 0 || res.stderr || res.stdout.includes("\0")) return undefined;
+      if (res.exitCode !== 0 || res.stderr || res.stdoutBytes || res.stdout.includes("\0")) return undefined;
       return res.stdout;
     }
     const target = inputFile ?? "-";
@@ -105,7 +105,7 @@ export function evalSyncPdfinfo(
       opArgs,
       target === "-" ? { isStdin: true, fileSize: 0 } : { fileSize: pdfBytes.byteLength },
     );
-    if (res.exitCode !== 0 || res.stderr || res.stdout.includes("\0")) return undefined;
+    if (res.exitCode !== 0 || res.stderr || res.stdoutBytes || res.stdout.includes("\0")) return undefined;
     return res.stdout;
   } catch {
     return undefined;
@@ -159,7 +159,7 @@ export function evalSyncPdfdetach(
     }
     const snap = new Map(files);
     const res = runPdfdetachCliSync(opArgs, files);
-    if (res.exitCode !== 0 || res.stderr || res.stdout.includes("\0")) return undefined;
+    if (res.exitCode !== 0 || res.stderr || res.stdoutBytes || res.stdout.includes("\0")) return undefined;
     for (const [k, v] of files.entries()) {
       if (snap.get(k) !== v) {
         if (k === "-" || k.endsWith("/") || /(?:^|\/)\.\.(?:\/|$)/.test(k) || !writeFileSync) return undefined;

@@ -137,3 +137,15 @@ test("dot applies size and dpi to virtual output and preserves files on pixel re
   expect(rejected.bytes).toHaveLength(0);
   expect(new TextDecoder().decode(await readFuseFile(rejected.fs, "/in.dot"))).toBe(source);
 });
+
+test("dpi does not change PDF physical size", async () => {
+  const { PdfDocument } = await import("@poe-code/pdf-ast");
+  const source = 'digraph { size="1,1!"; a -> b }';
+  const normal = await run(createDotCommand(), ["-Tpdf"], source);
+  const high = await run(createDotCommand(), ["-Tpdf", "-Gdpi=192"], source);
+  expect(normal.exitCode, normal.stderr).toBe(0);
+  expect(high.exitCode, high.stderr).toBe(0);
+  expect(PdfDocument.load(high.bytes).getPage(0).getSize()).toEqual(
+    PdfDocument.load(normal.bytes).getPage(0).getSize()
+  );
+});

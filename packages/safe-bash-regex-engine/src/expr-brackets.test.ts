@@ -5,7 +5,7 @@ import { createBoundedRegexProvider } from "./execution/bounded-provider.js";
 import { RegexExecutor } from "./execution/portable.js";
 import { exprMatchCeilings, type ExprMatchDescriptor } from "./execution/protocol.js";
 
-// Recorded GNU expr results in C.UTF-8; offsets in the provider contract are bytes.
+// Scalar BRE contract: Unicode ranges use code-point ordering; result offsets are bytes.
 for (const [pattern, subject, end] of [
   ["[[.a.]]", "a", 1], ["[[=a=]]", "a", 1],
   ["[[=a=]]", "A", null], ["[[.é.]]", "é", 2],

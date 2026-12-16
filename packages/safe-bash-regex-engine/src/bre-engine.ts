@@ -1,6 +1,7 @@
 import { ExprMatchError, breSearchSymbolWidth, type BreSearchDescriptor, type BreSearchResult, type ExprMatchDescriptor, type ExprMatchLimits, type ExprMatchResult } from "./execution/protocol.js";
 
-type CharacterSet = { negate: boolean; ranges: [number, number][]; classes: string[] };
+type CharacterSet = { negate: boolean; ranges: [number, number][]; classes: string[]; equivalents?: number[] };
+type Collation = { compare: (a: string, b: string) => number; equivalent: (a: string, b: string) => number };
 type Atom = { kind: "literal"; value: number } | { kind: "dot" } | { kind: "set"; set: CharacterSet }
   | { kind: "start" | "end" | "begbuf" | "endbuf" } | { kind: "backref"; group: number }
   | { kind: "assertion"; value: "word" | "not-word" | "word-start" | "word-end" };
@@ -540,7 +541,7 @@ class Parser {
     if (this.position === this.tokens.length) syntax("Invalid regular expression");
     const set: CharacterSet = { negate: this.at("^"), ranges: [], classes: [] };
     if (set.negate) this.position++;
-    const element = (): number | string => {
+    const element = (): number | string | { equivalent: number } => {
       if (this.at("[") && (this.emacs ? [".", "="] : [":", ".", "="]).includes(this.tokens[this.position + 1]!)) {
         const marker = this.tokens[this.position + 1]!;
         this.position += 2;
@@ -557,7 +558,7 @@ class Parser {
           return name;
         }
         if (Array.from(name).length !== 1) syntax("Invalid collation character");
-        return name.codePointAt(0)!;
+        return marker === "=" ? { equivalent: name.codePointAt(0)! } : name.codePointAt(0)!;
       }
       return this.tokens[this.position++]!.codePointAt(0)!;
     };
@@ -576,7 +577,8 @@ class Parser {
         if (this.emacs && this.unicode && (start > 127 || end > 127)) syntax("Invalid collation character");
         if (this.unicode && (start >= 0xdc80 && start <= 0xdcff || end >= 0xdc80 && end <= 0xdcff)) syntax("Invalid collation character");
         set.ranges.push([start, end]);
-      } else if (typeof start === "string") set.classes.push(start);
+      } else if (typeof start === "object") (set.equivalents ??= []).push(start.equivalent);
+      else if (typeof start === "string") set.classes.push(start);
       else set.ranges.push([start, start]);
     }
     syntax("Unmatched [, [^, [:, [., or [=");
@@ -772,6 +774,7 @@ export function* reverseEmacsSteps(descriptor: BreSearchDescriptor, subject: Uin
 }
 
 interface CachedBreSearch {
+  readonly collation: Collation | undefined;
   readonly instructions: readonly Instruction[];
   readonly groups: number;
   readonly closes: readonly (readonly number[])[];
@@ -793,7 +796,8 @@ function* prepareSearch(descriptor: BreSearchDescriptor, subject: Uint8Array, wo
   if (options.ownedUnits) work.allocate(options.ownedUnits);
   const unicode = descriptor.profile === "utf8-scalar";
   const emacs = Boolean(options.emacs);
-  const key = breCacheKey(descriptor.pattern, unicode, emacs);
+  const patternKey = breCacheKey(descriptor.pattern, unicode, emacs);
+  const key = patternKey === undefined ? undefined : JSON.stringify([descriptor.collate ?? "C", patternKey]);
   const cached = key !== undefined ? breSearchCache.get(key) : undefined;
   if (
     cached !== undefined &&
@@ -804,11 +808,28 @@ function* prepareSearch(descriptor: BreSearchDescriptor, subject: Uint8Array, wo
   ) {
     work.replayCompiled(cached.compileSteps, cached.compileAllocated, cached.compileNodes);
     const input = yield* searchSymbols(subject, unicode, work);
-    return { instructions: cached.instructions, input, groups: cached.groups, unicode, emacs, closes: cached.closes };
+    return { instructions: cached.instructions, input, groups: cached.groups, unicode, emacs, closes: cached.closes, collation: cached.collation };
   }
   const stepsBefore = work.steps;
   const allocatedBefore = work.allocatedValue;
   const nodesBefore = work.nodesValue;
+  let collation: Collation | undefined;
+  const locale = descriptor.collate;
+  if (locale && !["C", "POSIX", "C.UTF-8", "C.utf8"].includes(locale)) {
+    if (locale.length > 128) unsupported("collation locale name too long");
+    work.allocate(64 + locale.length);
+    const language = locale.split(".")[0]!.split("@")[0]!.split("_").join("-");
+    try {
+      if (!Intl.Collator.supportedLocalesOf([language]).length) unsupported(`collation locale ${locale}`);
+      collation = {
+        compare: new Intl.Collator(language, { caseFirst: "upper" }).compare,
+        equivalent: new Intl.Collator(language, { sensitivity: "base" }).compare,
+      };
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      unsupported(`collation locale ${locale}`);
+    }
+  }
   const pattern = yield* searchSymbols(descriptor.pattern, unicode, work);
   work.allocate(pattern.values.length);
   const tokens: string[] = [];
@@ -835,6 +856,7 @@ function* prepareSearch(descriptor: BreSearchDescriptor, subject: Uint8Array, wo
       if (oldest !== undefined) breSearchCache.delete(oldest);
     }
     breSearchCache.set(key, {
+      collation,
       instructions,
       groups: parser.groups,
       closes,
@@ -844,10 +866,11 @@ function* prepareSearch(descriptor: BreSearchDescriptor, subject: Uint8Array, wo
     });
   }
   const input = yield* searchSymbols(subject, unicode, work);
-  return { instructions, input, groups: parser.groups, unicode, emacs, closes };
+  return { instructions, input, groups: parser.groups, unicode, emacs, closes, collation };
 }
 
 interface SearchProgram {
+  readonly collation: Collation | undefined;
   readonly instructions: readonly Instruction[];
   readonly input: { readonly values: readonly number[]; readonly boundaries: readonly number[] };
   readonly groups: number;
@@ -940,12 +963,22 @@ function* searchCandidate(program: SearchProgram, candidate: number, work: Work,
           || program.unicode && value >= 0xdc80 && value <= 0xdcff && instruction.kind !== "literal") break;
         if (instruction.kind === "literal" && value !== instruction.value) break;
         if (instruction.kind === "set") {
-          work.charge(instruction.set.ranges.length + instruction.set.classes.length);
+          work.charge(instruction.set.ranges.length * (program.collation ? 3 : 1) + instruction.set.classes.length
+            + (instruction.set.equivalents?.length ?? 0) * (program.collation ? 2 : 1));
           if (work.checkpoint()) yield;
           let included = false;
           for (let index = 0; index < instruction.set.ranges.length; index++) {
             const [start, finish] = instruction.set.ranges[index]!;
-            if (value >= start && value <= finish) { included = true; break; }
+            const within = program.collation && start !== finish
+              ? program.collation.compare(String.fromCodePoint(start), String.fromCodePoint(value)) <= 0
+                && program.collation.compare(String.fromCodePoint(value), String.fromCodePoint(finish)) <= 0
+              : value >= start && value <= finish;
+            if (within) { included = true; break; }
+            if ((index + 1) % 256 === 0) yield;
+          }
+          if (!included) for (let index = 0; index < (instruction.set.equivalents?.length ?? 0); index++) {
+            const equivalent = instruction.set.equivalents![index]!;
+            if (program.collation ? program.collation.equivalent(String.fromCodePoint(value), String.fromCodePoint(equivalent)) === 0 : value === equivalent) { included = true; break; }
             if ((index + 1) % 256 === 0) yield;
           }
           if (!included) for (let index = 0; index < instruction.set.classes.length; index++) {

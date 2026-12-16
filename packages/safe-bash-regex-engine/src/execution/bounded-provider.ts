@@ -261,7 +261,7 @@ function admitExpr(input: RegexWorkerRequest, limits: Required<BoundedRegexProvi
     if (ownedUnits > allowance.maxAllocatedUnits) throw new ExprMatchError("limit", "bounded regex allocation limit exceeded");
     return {
       id: input.id,
-      descriptor: { kind: selected.kind, pattern: selected.pattern, profile: selected.profile, limits: allowance },
+      descriptor: { ...selected, limits: allowance },
       subject: row.bytes,
       ownedUnits,
     };
@@ -269,7 +269,10 @@ function admitExpr(input: RegexWorkerRequest, limits: Required<BoundedRegexProvi
   signal.throwIfAborted();
   record(input, ["id", "descriptor", "rows"]);
   const selected: unknown = input.descriptor;
-  record(selected, ["kind", "pattern", "profile", "limits"]);
+  const descriptorKeys = ["kind", "pattern", "profile", "limits"];
+  if (selected && typeof selected === "object" && Object.hasOwn(selected, "collate")) descriptorKeys.push("collate");
+  record(selected, descriptorKeys);
+  if (Object.hasOwn(selected, "collate") && (selected.kind !== "bre-search" || typeof selected.collate !== "string" || selected.collate.length > 128)) fail("protocol", "invalid BRE collation locale");
   if (selected.kind !== "expr-match" && selected.kind !== "bre-search" || selected.profile !== "byte" && selected.profile !== "utf8-scalar") fail("protocol", "invalid expr descriptor");
   const keys = Object.keys(exprMatchCeilings) as (keyof ExprMatchLimits)[];
   record(selected.limits, keys);
@@ -307,7 +310,8 @@ function admitExpr(input: RegexWorkerRequest, limits: Required<BoundedRegexProvi
   };
   return {
     id: input.id,
-    descriptor: { kind: selected.kind, pattern: copy(selected.pattern), profile: selected.profile, limits: allowance },
+    descriptor: { kind: selected.kind, pattern: copy(selected.pattern), profile: selected.profile, limits: allowance,
+      ...(typeof selected.collate === "string" ? { collate: selected.collate } : {}), },
     subject: copy(row.bytes), ownedUnits,
   };
 }

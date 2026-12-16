@@ -93,6 +93,7 @@ export interface ExprMatchResult {
 }
 export interface BreSearchDescriptor {
   readonly kind: "bre-search";
+  readonly collate?: string;
   readonly pattern: Uint8Array;
   readonly profile: "byte" | "utf8-scalar";
   readonly limits: ExprMatchLimits;
@@ -158,7 +159,10 @@ export function validateExprInput(descriptor: ExprMatchDescriptor, rows: readonl
 
 export function validateBreSearchInput(descriptor: BreSearchDescriptor, rows: readonly Row[], signal: AbortSignal): void {
   signal.throwIfAborted();
-  if (!breSearchRecord(descriptor, ["kind", "pattern", "profile", "limits"]) || descriptor.kind !== "bre-search"
+  const keys = ["kind", "pattern", "profile", "limits"];
+  if (descriptor && Object.hasOwn(descriptor, "collate")) keys.push("collate");
+  if (!breSearchRecord(descriptor, keys) || descriptor.kind !== "bre-search"
+    || Object.hasOwn(descriptor, "collate") && (typeof descriptor.collate !== "string" || descriptor.collate.length > 128)
     || !breSearchRecord(descriptor.limits, Object.keys(exprMatchCeilings)) || !Array.isArray(rows)
     || rows.length !== 1 || Reflect.ownKeys(rows).length !== 2) {
     throw new RegexExecutionError("PROTOCOL", "invalid BRE search request");
@@ -167,7 +171,7 @@ export function validateBreSearchInput(descriptor: BreSearchDescriptor, rows: re
   if (!row || !("value" in row) || !breSearchRecord(row.value, ["bytes", "all", "terminated"])) {
     throw new RegexExecutionError("PROTOCOL", "invalid BRE search subject");
   }
-  validateExprInput({ ...descriptor, kind: "expr-match" }, rows, signal);
+  validateExprInput({ kind: "expr-match", pattern: descriptor.pattern, profile: descriptor.profile, limits: descriptor.limits }, rows, signal);
 }
 
 export function validateBreSearchRequest(value: unknown): asserts value is BreSearchRequest {

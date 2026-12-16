@@ -214,6 +214,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
         const decoder = startSearch ? searchDecoder(name === "less" ? context.env
           : { ...context.env, LESSCHARSET: "", LESSCHARDEF: "" }) : undefined;
         let exitCode = 0;
+        let fileError = false;
         const fileChunks = async function* (file: string): AsyncGenerator<Uint8Array> {
           try {
             yield* readFuseFileStream(context.fs, pathPosix.resolve(context.cwd, file), {
@@ -224,10 +225,13 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             if (!(err instanceof FsError)) throw err;
             await writeText(context.stderr, `${name}: ${file}: ${err.message}\n`);
             exitCode = 1;
+            fileError = true;
           }
         };
         for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
           const file = files[fileIndex]!;
+          fileError = false;
+          let banner = name === "more" && files.length > 1 ? `::::::::::::::\n${file}\n::::::::::::::\n` : "";
           let bytes: Uint8Array;
           if (passThrough) {
             let quantum = 0;
@@ -235,10 +239,12 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             const source = file === "-" ? context.stdin : fileChunks(file);
             for await (const chunk of readBytes(source, context.signal)) {
               admit(chunk.byteLength);
+              if (banner) { await writeText(context.stdout, banner); banner = ""; }
               await writeBytes(context.stdout, chunk, context.signal);
               quantum += Math.max(1, chunk.byteLength);
               if (quantum >= 16384 || ++chunksRead >= 128) { quantum = 0; chunksRead = 0; await yieldTurn(context.signal); }
             }
+            if (banner && !fileError) await writeText(context.stdout, banner);
             continue;
           } else if (file === "-") {
             bytes = await readSourceBytes(context.stdin, context.signal, admit);
@@ -261,7 +267,8 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
               continue;
             }
           }
-          const select = everyFile || fileIndex === 0;
+          if (banner) await writeText(context.stdout, banner);
+          const select = name === "more" || everyFile || fileIndex === 0;
           const lineStarts = bytes.length ? [0] : [];
           for (let index = 0; index < bytes.length - 1; index++) {
             if ((index & 16383) === 0) await yieldTurn(context.signal);

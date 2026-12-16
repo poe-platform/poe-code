@@ -1,4 +1,6 @@
 import { createYqQuerySession } from "safe-bash-query-engine";
+import { templatePrintf, templatePrint } from "./template-printf.js";
+import { templateTimeAgo, templateTimeFormat } from "./template-time.js";
 type YqInput = Parameters<ReturnType<typeof createYqQuerySession>["run"]>[0];
 
 export function selectJsonFields(
@@ -62,7 +64,7 @@ function resolvePathValue(ctx: unknown, path: string): unknown {
       const idx = Number.parseInt(part, 10);
       current = Number.isFinite(idx) ? current[idx] : undefined;
     } else if (typeof current === "object") {
-      current = (current as Record<string, unknown>)[part];
+      current = Object.hasOwn(current, part) ? (current as Record<string, unknown>)[part] : undefined;
     } else {
       return undefined;
     }
@@ -77,45 +79,38 @@ function isTruthy(val: unknown): boolean {
   return true;
 }
 
-function tokenizeTemplateExpr(expr: string): string[] {
+// Split only outside strings and parenthesized pipelines. Keep quoted tokens intact.
+function splitTemplateExpr(expr: string, pipelines: boolean): string[] {
   const tokens: string[] = [];
-  let current = "";
-  let inQuotes: string | null = null;
+  let start = 0;
+  let quote: string | undefined;
+  let depth = 0;
   for (let i = 0; i < expr.length; i++) {
     const ch = expr[i]!;
-    if (inQuotes) {
-      if (ch === "\\" && i + 1 < expr.length) {
-        const next = expr[++i]!;
-        current += next === "n" ? "\n" : next === "t" ? "\t" : next;
-      } else if (ch === inQuotes) {
-        tokens.push(`"${current}"`);
-        current = "";
-        inQuotes = null;
-      } else {
-        current += ch;
-      }
-    } else if (ch === '"' || ch === "'" || ch === "`") {
-      if (current) {
-        tokens.push(current);
-        current = "";
-      }
-      inQuotes = ch;
-    } else if (/\s/u.test(ch)) {
-      if (current) {
-        tokens.push(current);
-        current = "";
-      }
-    } else {
-      current += ch;
+    if (quote) {
+      if (ch === "\\" && quote !== "`") i++;
+      else if (ch === quote) quote = undefined;
+    } else if (ch === '"' || ch === "'" || ch === "`") quote = ch;
+    else if (ch === "(") depth++;
+    else if (ch === ")") {
+      if (--depth < 0) throw new Error("unexpected closing parenthesis in template");
+    } else if (depth === 0 && (pipelines ? ch === "|" : ch.trim() === "")) {
+      const token = expr.slice(start, i).trim();
+      if (token || pipelines) tokens.push(token);
+      start = i + 1;
     }
   }
-  if (current) tokens.push(current);
+  if (quote || depth !== 0) throw new Error("unclosed string or parenthesis in template");
+  const tail = expr.slice(start).trim();
+  if (tail || pipelines) tokens.push(tail);
   return tokens;
 }
 
-function evalArgToken(token: string, ctx: unknown, vars: Readonly<Record<string, unknown>>): unknown {
+function evalArgToken(token: string, ctx: unknown, vars: Readonly<Record<string, unknown>>, tableRows: string[][]): unknown {
+  if (token.startsWith("(") && token.endsWith(")")) return evaluatePipeline(token.slice(1, -1), ctx, vars, tableRows);
+  if (token.startsWith("`") && token.endsWith("`")) return token.slice(1, -1);
   if (token.startsWith('"') && token.endsWith('"')) {
-    return token.slice(1, -1);
+    return JSON.parse(token);
   }
   if (token === "true") return true;
   if (token === "false") return false;
@@ -131,20 +126,29 @@ function evalArgToken(token: string, ctx: unknown, vars: Readonly<Record<string,
   if (token === "." || token.startsWith(".")) {
     return resolvePathValue(ctx, token);
   }
-  return resolvePathValue(ctx, token);
+  throw new Error(`function "${token}" not defined`);
 }
 
 function evalSingleCall(
   tokens: readonly string[],
   pipedValue: unknown,
-   hasPiped: boolean,
+  hasPiped: boolean,
   ctx: unknown,
   vars: Readonly<Record<string, unknown>>,
   tableRows: string[][]
 ): unknown {
   if (tokens.length === 0) return hasPiped ? pipedValue : "";
   const head = tokens[0]!;
-  const rawArgs = tokens.slice(1).map((t) => evalArgToken(t, ctx, vars));
+  // Go's and/or return an operand and short-circuit nested calls.
+  if (head === "and" || head === "or") {
+    let value: unknown;
+    for (const token of tokens.slice(1)) {
+      value = evalArgToken(token, ctx, vars, tableRows);
+      if (isTruthy(value) === (head === "or")) return value;
+    }
+    return hasPiped ? pipedValue : value;
+  }
+  const rawArgs = tokens.slice(1).map((t) => evalArgToken(t, ctx, vars, tableRows));
   const args = hasPiped ? [...rawArgs, pipedValue] : rawArgs;
 
   switch (head) {
@@ -180,8 +184,31 @@ function evalSingleCall(
       return str.length > len ? str.slice(0, Math.max(0, len - 3)) + "..." : str;
     }
     case "timeago":
+      if (args.length !== 1) throw new Error("timeago expects one argument");
+      return templateTimeAgo(args[0]);
     case "timefmt":
-      return String(args[args.length - 1] ?? "");
+      if (args.length !== 2) throw new Error("timefmt expects two arguments");
+      return templateTimeFormat(args[0], args[1]);
+    case "printf":
+      return templatePrintf(args[0], args.slice(1));
+    case "print":
+      return args.map((value, i) => (i > 0 && typeof value !== "string" && typeof args[i - 1] !== "string" ? " " : "") + templatePrint(value)).join("");
+    case "println":
+      return args.map(templatePrint).join(" ") + "\n";
+    case "contains":
+      return String(args[1]).includes(String(args[0]));
+    case "hasPrefix":
+      return String(args[1]).startsWith(String(args[0]));
+    case "hasSuffix":
+      return String(args[1]).endsWith(String(args[0]));
+    case "index": {
+      let value = args[0];
+      for (const key of args.slice(1)) {
+        if (value === null || value === undefined || (typeof value !== "object" && typeof value !== "string")) throw new Error("cannot index template value");
+        value = Object.hasOwn(Object(value), String(key)) ? (value as Record<string, unknown>)[String(key)] : undefined;
+      }
+      return value;
+    }
     case "color":
     case "autocolor":
       return String(args[args.length - 1] ?? "");
@@ -197,16 +224,16 @@ function evalSingleCall(
       return 0;
     }
     case "eq":
-      return args[0] === args[1];
+      return args.slice(1).some(value => args[0] === value);
     case "ne":
       return args[0] !== args[1];
     case "not":
       return !isTruthy(args[0]);
     default: {
       if (tokens.length === 1) {
-        return evalArgToken(head, ctx, vars);
+        return evalArgToken(head, ctx, vars, tableRows);
       }
-      return args.map((a) => (a === null || a === undefined ? "" : String(a))).join(" ");
+      throw new Error(`function "${head}" not defined`);
     }
   }
 }
@@ -217,15 +244,29 @@ function evaluatePipeline(
   vars: Readonly<Record<string, unknown>>,
   tableRows: string[][]
 ): unknown {
-  const stages = expr.split("|").map((s) => s.trim());
+  const stages = splitTemplateExpr(expr, true);
   let current: unknown = undefined;
   let hasPiped = false;
   for (const stage of stages) {
-    const tokens = tokenizeTemplateExpr(stage);
+    if (!stage) throw new Error("empty template pipeline");
+    const tokens = splitTemplateExpr(stage, false);
     current = evalSingleCall(tokens, current, hasPiped, ctx, vars, tableRows);
     hasPiped = true;
   }
   return current;
+}
+
+function findTagClose(template: string, start: number): number {
+  let quote: string | undefined;
+  for (let i = start; i < template.length; i++) {
+    const ch = template[i];
+    if (quote) {
+      if (ch === "\\" && quote !== "`") i++;
+      else if (ch === quote) quote = undefined;
+    } else if (ch === '"' || ch === "'" || ch === "`") quote = ch;
+    else if (ch === "}" && template[i + 1] === "}") return i;
+  }
+  throw new Error("unclosed template action");
 }
 
 function findMatchingEnd(template: string, startIndex: number): {
@@ -239,8 +280,7 @@ function findMatchingEnd(template: string, startIndex: number): {
   while (cursor < template.length) {
     const open = template.indexOf("{{", cursor);
     if (open === -1) break;
-    const close = template.indexOf("}}", open + 2);
-    if (close === -1) break;
+    const close = findTagClose(template, open + 2);
     const rawTag = template
       .slice(open + 2, close)
       .replace(/^-|-$/gu, "")
@@ -271,19 +311,15 @@ function renderTemplateBlock(
   while (i < template.length) {
     const open = template.indexOf("{{", i);
     if (open === -1) {
-      output += template.slice(i);
+      output += template.slice(i).split("\\n").join("\n").split("\\t").join("\t");
       break;
     }
-    let prefix = template.slice(i, open);
+    let prefix = template.slice(i, open).split("\\n").join("\n").split("\\t").join("\t");
     const trimLeft = template.slice(open + 2, open + 3) === "-";
     if (trimLeft) prefix = prefix.replace(/\s+$/u, "");
     output += prefix;
 
-    const close = template.indexOf("}}", open + 2);
-    if (close === -1) {
-      output += template.slice(open);
-      break;
-    }
+    const close = findTagClose(template, open + 2);
     const trimRight = template.slice(close - 1, close) === "-";
     const rawInner = template
       .slice(open + 2 + (trimLeft ? 1 : 0), close - (trimRight ? 1 : 0))
@@ -302,7 +338,7 @@ function renderTemplateBlock(
           : template.slice(nextIdx, matched.endIndex);
       const elseSlice =
         matched.elseIndex !== -1
-          ? template.slice(template.indexOf("}}", matched.elseIndex) + 2, matched.endIndex)
+          ? template.slice(findTagClose(template, matched.elseIndex + 2) + 2, matched.endIndex)
           : "";
 
       const rangeExpr = rawInner.slice("range ".length).trim();
@@ -324,9 +360,11 @@ function renderTemplateBlock(
         targetExpr = rangeExpr.slice(assignIdx + 2).trim();
       }
       const listVal = evaluatePipeline(targetExpr, ctx, vars, tableRows);
-      if (Array.isArray(listVal) && listVal.length > 0) {
-        for (let idx = 0; idx < listVal.length; idx++) {
-          const item = listVal[idx];
+      if (listVal != null && typeof listVal !== "object") throw new Error("range cannot iterate over this value");
+      const entries = Array.isArray(listVal) ? listVal.map((item, index) => [index, item] as const) :
+        listVal ? Object.keys(listVal).sort().map(key => [key, (listVal as Record<string, unknown>)[key]] as const) : [];
+      if (entries.length > 0) {
+        for (const [idx, item] of entries) {
           const childVars = { ...vars };
           if (idxVar) childVars[idxVar] = idx;
           if (valVar) childVars[valVar] = item;
@@ -349,7 +387,7 @@ function renderTemplateBlock(
           : template.slice(nextIdx, matched.endIndex);
       const elseSlice =
         matched.elseIndex !== -1
-          ? template.slice(template.indexOf("}}", matched.elseIndex) + 2, matched.endIndex)
+          ? template.slice(findTagClose(template, matched.elseIndex + 2) + 2, matched.endIndex)
           : "";
       const condVal = evaluatePipeline(condExpr, ctx, vars, tableRows);
       if (isTruthy(condVal)) {
@@ -371,11 +409,8 @@ function renderTemplateBlock(
 }
 
 export function evaluateGoTemplate(data: unknown, templateSource: string): string {
-  const unescaped = templateSource
-    .replace(/\\n/gu, "\n")
-    .replace(/\\t/gu, "\t");
   const tableRows: string[][] = [];
-  let result = renderTemplateBlock(unescaped, data, {}, tableRows);
+  let result = renderTemplateBlock(templateSource, data, { "": data }, tableRows);
   if (tableRows.length > 0) {
     result += tableRows.map((r) => r.join("\t")).join("\n") + "\n";
   }

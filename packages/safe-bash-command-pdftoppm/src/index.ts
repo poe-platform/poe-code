@@ -1,5 +1,5 @@
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { cairoPdfLayout } from "./pdf-layout.js";
+import { cairoPdfLayout, cairoPrintLayout } from "./pdf-layout.js";
 import { postscriptPageHeader, postscriptPixels } from "./postscript.js";
 import { monochromePixel } from "./monochrome.js";
 import { VALUE_FLAGS, parsePdftoppmArgsSteps, parsePdftocairoArgsSteps } from "./parse.js";
@@ -377,7 +377,7 @@ function* runPdftocairoCliSteps(argv: readonly string[], files: Map<string, Uint
 } = {}): Generator<void, PdftoppmCliResult, void> {
     const parsed = yield* parsePdftocairoArgsSteps(argv, files.has("-"));
     if (!("inputPath" in parsed)) return parsed;
-    const { format, grayMode, monoMode, quiet, firstPage, lastPage, oddOnly, evenOnly, cropX, cropY, cropW, cropH, hasCrop, password, forwardedArgs, positionals, inputPath } = parsed;
+    const { format, grayMode, monoMode, quiet, firstPage, lastPage, oddOnly, evenOnly, password, forwardedArgs, positionals, inputPath } = parsed;
     let cooperativeWork = 63;
     const inputStem = inputPath.toLowerCase().endsWith(".pdf") ? inputPath.slice(0, -4) : inputPath;
     if (format === "svg") {
@@ -439,7 +439,7 @@ function* runPdftocairoCliSteps(argv: readonly string[], files: Map<string, Uint
                 if (++cooperativeWork % 64 === 0)
                     yield;
                 const [copied] = outDoc.copyPagesFrom(doc, [idx]);
-                const layout = copied && cairoPdfLayout(parsed, copied.getMediaBox(), copied.getRotation());
+                const layout = copied && cairoPdfLayout(parsed, copied.getMediaBox(), copied.getCropBox(), copied.getRotation());
                 if (copied && layout) {
                     dictSet(copied.pageDict, "MediaBox", cosArray(layout.mediaBox.map(value => cosNumber(value))));
                     dictSet(copied.pageDict, "CropBox", cosArray(layout.cropBox.map(value => cosNumber(value))));
@@ -457,16 +457,13 @@ function* runPdftocairoCliSteps(argv: readonly string[], files: Map<string, Uint
             return { exitCode: 0, stdout: "", stderr: "" };
         }
         const firstIdx = selectedIndices[0] ?? 0;
-        const firstSize = doc.getPage(firstIdx).getSize();
-        const firstRotation = doc.getPage(firstIdx).getRotation();
-        if (firstRotation === 90 || firstRotation === 270) [firstSize.width, firstSize.height] = [firstSize.height, firstSize.width];
-        const bboxW = hasCrop && cropW > 0 ? cropW : Math.round(firstSize.width);
-        const bboxH = hasCrop && cropH > 0 ? cropH : Math.round(firstSize.height);
+        const firstOutputPage = doc.getPage(firstIdx);
+        const firstLayout = cairoPrintLayout(parsed, firstOutputPage.getMediaBox(), firstOutputPage.getCropBox(), firstOutputPage.getRotation());
         const psLines: string[] = [
             format === "eps" ? "%!PS-Adobe-3.0 EPSF-3.0" : "%!PS-Adobe-3.0",
             "%%Creator: @poe-code/pdf-ast (pdftocairo 24.08.0)",
             ...(parsed.duplex ? ["%%Requirements: duplex"] : []),
-            `%%BoundingBox: 0 0 ${bboxW} ${bboxH}`,
+            `%%BoundingBox: 0 0 ${Math.ceil(firstLayout.pageW)} ${Math.ceil(firstLayout.pageH)}`,
             `%%Pages: ${selectedIndices.length}`,
             "%%EndComments",
             ...(parsed.duplex ? ["%%BeginSetup", "%%IncludeFeature: *Duplex DuplexNoTumble", "%%EndSetup"] : []),
@@ -478,12 +475,15 @@ function* runPdftocairoCliSteps(argv: readonly string[], files: Map<string, Uint
             const raster = yield* parsePdftoppmArgsSteps([...forwardedArgs, "--", inputPath], true);
             if (!("inputPath" in raster)) return raster;
             const { dpiX, dpiY } = raster;
+            const layout = cairoPrintLayout(parsed, page.getMediaBox(), page.getCropBox(), page.getRotation());
+            const sideways = page.getRotation() === 90 || page.getRotation() === 270;
+            const xResolution = sideways ? dpiY : dpiX, yResolution = sideways ? dpiX : dpiY;
             const bitmap = yield* renderDisplayListToBitmapSteps(page.evaluateDisplayList(), {
-                dpiX, dpiY,
-                ...(hasCrop ? { cropRect: { x: cropX, y: cropY, width: cropW, height: cropH } } : {}),
+                dpiX, dpiY, useCropBox: !parsed.noCrop,
+                cropRect: { x: Math.floor(parsed.cropX * xResolution / 72), y: Math.floor(parsed.cropY * yResolution / 72), width: Math.ceil(layout.cropW * xResolution / 72), height: Math.ceil(layout.cropH * yResolution / 72) },
             });
             options.onAllocateBytes?.(bitmap.data.byteLength);
-            psLines.push(postscriptPageHeader(s + 1, bitmap.width, bitmap.height, dpiX, dpiY, format === "eps"));
+            psLines.push(postscriptPageHeader(s + 1, bitmap.width, bitmap.height, layout, format === "eps"));
             const pixels: string[] = [];
             for (const chunk of postscriptPixels(bitmap.data)) { yield; pixels.push(chunk); }
             psLines.push(pixels.join(""), "grestore", "showpage");

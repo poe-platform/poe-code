@@ -382,6 +382,10 @@ export interface PdftocairoPlan {
   readonly paperW: number;
   readonly paperH: number;
   readonly origPageSizes: boolean;
+  readonly noCrop: boolean;
+  readonly expand: boolean;
+  readonly noShrink: boolean;
+  readonly noCenter: boolean;
   readonly duplex: boolean;
   readonly password: string;
   readonly forwardedArgs: string[];
@@ -410,6 +414,10 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
     let customPaperW = false;
     let customPaperH = false;
     let origPageSizes = false;
+    let noCrop = false;
+    let expand = false;
+    let noShrink = false;
+    let noCenter = false;
     let duplex = false;
     let namedPaper = false;
     let level2 = false;
@@ -542,12 +550,10 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
         else if (arg === "-level3") {
             level3 = true;
         }
-        else if (arg === "-nocrop" ||
-            arg === "-expand" ||
-            arg === "-noshrink" ||
-            arg === "-nocenter") {
-            // Standard pdftocairo vector/print flags
-        }
+        else if (arg === "-nocrop") noCrop = true;
+        else if (arg === "-expand") expand = true;
+        else if (arg === "-noshrink") noShrink = true;
+        else if (arg === "-nocenter") noCenter = true;
         else if (VALUE_FLAGS.has(arg)) {
             const val = argv[++i] ?? "";
             forwardedArgs.push(arg, val);
@@ -604,6 +610,9 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
     if (level2 && level3) {
         return { exitCode: 99, stdout: "", stderr: "Error: use only one of the 'level' options.\n" };
     }
+    if (format === "eps" && (origPageSizes || namedPaper || customPaperW || customPaperH)) {
+        return { exitCode: 99, stdout: "", stderr: "Error: page size options may not be used with eps output.\n" };
+    }
     if (origPageSizes && namedPaper) {
         return { exitCode: 99, stdout: "", stderr: "Error: -origpagesizes and -paper may not be used together.\n" };
     }
@@ -616,5 +625,5 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
     }
     // Cairo vector SVG uses the visible page, unlike its raster output default.
     if (format === "svg") forwardedArgs.push("-cropbox");
-    return { format, grayMode, monoMode, quiet, firstPage, lastPage, oddOnly, evenOnly, cropX, cropY, cropW, cropH, hasCrop, paperW, paperH, origPageSizes, duplex, password, forwardedArgs, positionals, inputPath };
+    return { format, grayMode, monoMode, quiet, firstPage, lastPage, oddOnly, evenOnly, cropX, cropY, cropW, cropH, hasCrop, paperW, paperH, origPageSizes, noCrop, expand, noShrink, noCenter, duplex, password, forwardedArgs, positionals, inputPath };
 }

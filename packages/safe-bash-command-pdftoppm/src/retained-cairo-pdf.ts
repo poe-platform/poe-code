@@ -1,10 +1,10 @@
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
-import {cairoPdfLayout} from "./pdf-layout.js";
+import {cairoPdfLayout,cairoPrintLayout} from "./pdf-layout.js";
 import {postscriptPageHeader,postscriptPixels} from "./postscript.js";
 import {parsePdftoppmArgsSteps} from "./parse.js";
 import {drainCooperativeSteps} from "safe-bash-contracts/yield";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
-import {renderRetainedPagePixels,createRetainedPageCopy,PdfFileSource,PdfRetainedDocument,PdfStagingStorage,PdfMemoryBudget,PdfError,type PdfRetainedPageCopy,type PdfRect} from "@poe-code/pdf-ast";
+import {renderRetainedPagePixels,createRetainedPageCopy,PdfFileSource,PdfRetainedDocument,PdfStagingStorage,PdfMemoryBudget,PdfError,type PdfRetainedPageCopy} from "@poe-code/pdf-ast";
 import type {CommandContext} from "safe-bash-contracts/command";
 import {readBytes,writeBytes,type ByteSink} from "safe-bash-contracts/io";
 import {resolvePath} from "safe-bash-contracts/path";
@@ -37,17 +37,25 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
    return {exitCode:99};
   }
   const retained=document;
-  async function* selections(){for(let page=plan.firstPage;page<=last;page++){await yieldTurn(signal);if(plan.oddOnly&&page%2===0||plan.evenOnly&&page%2===1)continue;yield {document:retained,indices:[page-1]};}}
+  let pageLayout: ReturnType<typeof cairoPdfLayout>;
+  async function* selections(){for await(const page of retained.pages()){
+   await yieldTurn(signal);const number=page.index+1;
+   if(number<plan.firstPage||number>last||plan.oddOnly&&number%2===0||plan.evenOnly&&number%2===1)continue;
+   const geometry=await page.attributes();
+   pageLayout=cairoPdfLayout(plan,geometry.mediaBox,geometry.cropBox,geometry.rotation);
+   yield {document:retained,indices:[page.index]};
+  }}
   if(plan.format==="pdf"){
   // Cairo creates a new PDF 1.7 document, matching the buffered converter.
-  copy=await createRetainedPageCopy(selections(),storage,{signal,version:"1.7",metadataSource:key=>document!.streamInfoValue(key),pageBoxes:(_size,_index,geometry)=>cairoPdfLayout(plan,geometry.mediaBox,geometry.rotation)});
+  copy=await createRetainedPageCopy(selections(),storage,{signal,version:"1.7",metadataSource:key=>document!.streamInfoValue(key),pageBoxes:()=>pageLayout});
   result=await PdfFileSource.fromStream(storage.fs,directory,copy.chunks(),{signal,...(memoryBudget?{memoryBudget}:{})});
   }else{
    const selected=(page:number)=>page>=plan.firstPage&&page<=last&&!(plan.oddOnly&&page%2===0||plan.evenOnly&&page%2===1);
    let selectedCount=0,firstIndex=0;for(let page=plan.firstPage;page<=last;page++){if(selected(page)){if(!selectedCount)firstIndex=page-1;selectedCount++;}}
-   let box:PdfRect|undefined;for await(const page of retained.pages()){if(page.index===firstIndex){const attributes=await page.attributes();box=attributes.mediaBox;if(attributes.rotation===90||attributes.rotation===270)box=[box[1],box[0],box[3],box[2]];break;}}
-   if(!box)throw new PdfError("E_CAPABILITY",`Page index out of bounds: ${firstIndex}`);
-   const width=plan.hasCrop&&plan.cropW>0?plan.cropW:Math.round(Math.abs(box[2]-box[0])),height=plan.hasCrop&&plan.cropH>0?plan.cropH:Math.round(Math.abs(box[3]-box[1]));
+   let firstLayout:ReturnType<typeof cairoPrintLayout>|undefined;
+   for await(const page of retained.pages()){if(page.index===firstIndex){const attributes=await page.attributes();firstLayout=cairoPrintLayout(plan,attributes.mediaBox,attributes.cropBox,attributes.rotation);break;}}
+   if(!firstLayout)throw new PdfError("E_CAPABILITY",`Page index out of bounds: ${firstIndex}`);
+   const width=Math.ceil(firstLayout.pageW),height=Math.ceil(firstLayout.pageH);
    async function* postscript(){
     yield encoder.encode(`${plan.format==="eps"?"%!PS-Adobe-3.0 EPSF-3.0":"%!PS-Adobe-3.0"}\n%%Creator: @poe-code/pdf-ast (pdftocairo 24.08.0)\n${plan.duplex?"%%Requirements: duplex\n":""}%%BoundingBox: 0 0 ${width} ${height}\n%%Pages: ${selectedCount}\n%%EndComments\n${plan.duplex?"%%BeginSetup\n%%IncludeFeature: *Duplex DuplexNoTumble\n%%EndSetup\n":""}`);
     let ordinal=0;for await(const page of retained.pages()){
@@ -55,13 +63,17 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
      const raster=await drainCooperativeSteps(parsePdftoppmArgsSteps([...plan.forwardedArgs,"--",plan.inputPath],true),signal);
      if(!("inputPath" in raster))throw new PdfError("E_CAPABILITY","Invalid PostScript rendering options");
      const { dpiX, dpiY } = raster;
+     const attributes=await page.attributes();
+     const layout=cairoPrintLayout(plan,attributes.mediaBox,attributes.cropBox,attributes.rotation);
+     const sideways=attributes.rotation===90||attributes.rotation===270;
+     const xResolution=sideways?dpiY:dpiX,yResolution=sideways?dpiX:dpiY;
      const imageStorage=new PagedStorage({fs:context.fs,cwd:directory,env:{},signal,...(memoryBudget?{memoryBudget}:{})});
      const pageMemory=memoryBudget?new PdfMemoryBudget(undefined,memoryBudget):undefined;
      let pageFailed=false;
      try{
       const bitmap=await renderRetainedPagePixels(page,storage,{dpiX,dpiY,signal,imageStorage,tileSize:256,onAllocation:bytes=>{pageMemory?.reserve(bytes);},
-       ...(plan.hasCrop?{cropRect:{x:plan.cropX,y:plan.cropY,width:plan.cropW,height:plan.cropH}}:{})});
-      yield encoder.encode(postscriptPageHeader(++ordinal,bitmap.width,bitmap.height,dpiX,dpiY,plan.format==="eps")+"\n");
+       useCropBox:!plan.noCrop,cropRect:{x:Math.floor(plan.cropX*xResolution/72),y:Math.floor(plan.cropY*yResolution/72),width:Math.ceil(layout.cropW*xResolution/72),height:Math.ceil(layout.cropH*yResolution/72)}});
+      yield encoder.encode(postscriptPageHeader(++ordinal,bitmap.width,bitmap.height,layout,plan.format==="eps")+"\n");
       let work=0;
       for await(const pixels of bitmap.pixels)for(const chunk of postscriptPixels(pixels)){if(++work%64===0)await yieldTurn(signal);signal.throwIfAborted();yield encoder.encode(chunk);}
       yield encoder.encode("\ngrestore\nshowpage\n");

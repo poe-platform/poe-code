@@ -31,7 +31,7 @@ for (const retained of [false, true]) for (const format of ["ps", "eps"]) {
   it.each([[], ["-level2"], ["-level3"]].map(flags => ({ flags })))(`emits duplex DSC in ${retained ? "retained" : "buffered"} ${format} with $flags`, async ({ flags }) => {
     const outputs: string[] = [];
     for (const duplex of [false, true]) {
-      const args = [`-${format}`, "-r", "72", "-origpagesizes", ...flags, ...(duplex ? ["-duplex"] : []), "in.pdf", "-"];
+      const args = [`-${format}`, "-r", "72", ...(format === "ps" ? ["-origpagesizes"] : []), ...flags, ...(duplex ? ["-duplex"] : []), "in.pdf", "-"];
       if (retained) {
         const f = await fixture(args);
         try {

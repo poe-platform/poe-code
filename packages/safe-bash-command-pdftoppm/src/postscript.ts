@@ -1,8 +1,10 @@
+import type { cairoPrintLayout } from "./pdf-layout.js";
+
 /** Paint the rendered page using Level 2 RGB PostScript. The short data-source
  * string keeps interpreter memory bounded independently of the page width. */
-export function postscriptPageHeader(page: number, width: number, height: number, dpiX: number, dpiY: number, eps: boolean): string {
- const pageSize = `${width * 72 / dpiX} ${height * 72 / dpiY}`;
- return `%%Page: ${page} ${page}\n${eps ? "" : `<< /PageSize [${pageSize}] >> setpagedevice\n`}gsave\n${width * 72 / dpiX} ${height * 72 / dpiY} scale\n${width} ${height} 8 [${width} 0 0 -${height} 0 ${height}]\n{currentfile 3 string readhexstring pop} false 3 colorimage`;
+export function postscriptPageHeader(page: number, width: number, height: number, layout: ReturnType<typeof cairoPrintLayout>, eps: boolean): string {
+ const { pageW, pageH, cropW, cropH, scale, left, bottom } = layout;
+ return `%%Page: ${page} ${page}\n${eps ? "" : `<< /PageSize [${pageW} ${pageH}] >> setpagedevice\n`}gsave\n0 0 ${pageW} ${pageH} rectclip\n${left} ${bottom} translate\n${cropW * scale} ${cropH * scale} scale\n${width} ${height} 8 [${width} 0 0 -${height} 0 ${height}]\n{currentfile 3 string readhexstring pop} false 3 colorimage`;
 }
 
 export function* postscriptPixels(pixels: Uint8Array): Generator<string> {

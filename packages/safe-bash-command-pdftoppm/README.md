@@ -2,7 +2,7 @@
 
 Show users a PDF preview or give an image-processing step the pages it needs. `pdftoppm` renders selected pages into image files, so a workflow can create cover thumbnails, visual checks, or OCR inputs without opening a desktop PDF viewer.
 
-Choose page ranges, output dimensions, and PNG, JPEG, TIFF, or portable bitmap output. The related `pdftocairo` command covers additional supported output routes. For PostScript and EPS, `-duplex` adds the DSC duplex instructions used by print spoolers.
+Choose page ranges, output dimensions, and PNG, JPEG, TIFF, or portable bitmap output. The related `pdftocairo` command covers additional supported output routes. For PDF and PostScript, choose paper with `-paper A4` or `-paperw` / `-paperh`. Print output uses the CropBox by default; `-nocrop` selects the full page. Use `-expand` to enlarge smaller pages, `-noshrink` to keep oversized content at its original scale, and `-nocenter` to place content at the lower-left corner. Print crops (`-x` / `-y` / `-W` / `-H`) are in points regardless of raster resolution. EPS uses the source page size and rejects paper-size options. For PostScript and EPS, `-duplex` adds the DSC duplex instructions used by print spoolers.
 
 ```mermaid
 flowchart LR

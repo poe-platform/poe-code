@@ -73,7 +73,7 @@ test('htmlq atomic output reads source aliases fully and rejects destination sym
   assert.deepEqual(await readFuseFile(fs, '/source'), encoder.encode('A\n'));
   const denied = await shell.exec('htmlq p -t -f /source -o /alias');
   assert.equal(denied.exitCode, 1);
-  assert.equal(denied.stderr, 'htmlq: E_UNSUPPORTED\n');
+  assert.equal(denied.stderr, 'htmlq: E_UNSUPPORTED: Output must be a regular VFS file\n');
   assert.equal((await statFusePath(fs, '/alias', {followFinal:false})).type, 'symlink');
   assert.deepEqual(await readFuseFile(fs, '/source'), encoder.encode('A\n'));
 });
@@ -118,7 +118,8 @@ test('htmlq denied host paths and URLs never fetch or execute inert HTML', async
     const result = await shell.exec(`htmlq -f '${filename}'`);
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, '');
-    assert.equal(result.stderr, 'htmlq: E_IO\n');
+    assert.ok(result.stderr.startsWith('htmlq: ENOENT: no such file or directory, lookup '), result.stderr);
+    assert.ok(result.stderr.includes(filename), result.stderr);
   }
   assert.deepEqual(await shell.exec('/usr/bin/htmlq -f /etc/passwd'), await shell.exec('htmlq -f /etc/passwd'));
   assert.equal((await shell.exec('/usr/local/bin/htmlq')).exitCode, 127);
@@ -150,7 +151,8 @@ for (const existing of [false, true]) test(`htmlq native publication rejects con
   assert.equal(injected, 1);
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, '');
-  assert.equal(result.stderr, 'htmlq: E_IO\n');
+  assert.ok(result.stderr.startsWith(`htmlq: ${existing ? 'EAGAIN' : 'EEXIST'}: `), result.stderr);
+  assert.ok(result.stderr.includes('publish'), result.stderr);
   assert.deepEqual(await readFuseFile(fs, '/output'), encoder.encode('CONCURRENT'));
   assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => new TextDecoder().decode(entry.name)).sort(), ['input', 'output']);
 });

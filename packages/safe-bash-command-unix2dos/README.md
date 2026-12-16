@@ -33,4 +33,6 @@ The command uses the shared line-ending engine and supplied filesystem. Review e
 
 `-n` keeps the input and writes a separate file; `-k` preserves its date. The default safe mode skips binary-looking input. BOM and UTF-16 behavior can be selected explicitly; unsupported native flags fail rather than being silently accepted.
 
+Symbolic links are skipped by default (`-S`). Use `-F`/`--follow-symlink` to convert the target, or `-R`/`--replace-symlink` to replace the link with a converted file while preserving its target. Paths through symlinked directories are supported.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

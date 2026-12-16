@@ -16,7 +16,8 @@ flowchart LR
 - Latin-1 conversion with `-iso` (CP437), `-c iso`, or explicit `-1252`, `-437`, `-850`, `-860`, `-863`, and `-865` code pages. Unmappable characters become dots.
 - Classic Mac conversion with `-c mac`.
 - BOM and UTF-16 detection; UTF-8 output for locales such as `en_US.UTF-8` and `C.UTF-8`.
-- Shared file-information and binary-file handling.
+- Shared file-information and binary-file handling. `--error-binary` returns status 1 for skipped binary files; `--no-error-binary` restores the default status 0. Quiet mode suppresses these errors. Binary standard input remains an error unless quiet or forced.
+- `-h`/`--help`, `-V`/`--version`, and `-L`/`--license` print supported options, the Safe Bash engine version, or its license without reading standard input or later file operands.
 - Follow symlink targets with `-F`, replace links with `-R`, or leave links untouched with `-S` (the default). Paths through symlinked directories are supported; publication still rejects concurrent path changes.
 
 ## Use it
@@ -39,7 +40,7 @@ Register these definitions in your command registry, or use the corresponding co
 
 ## Behavior and limits
 
-The engine uses the supplied virtual filesystem, byte streams, and cancellation signal. Supported encodings, flags, and replacement behavior follow the public commands. It does not invoke native conversion tools. Filesystem failures report diagnostics and exit status `2`, preserve unpublished destinations, and allow later files to be processed. Quiet mode (`-q`) suppresses filesystem diagnostics and their error status; cancellation and explicit resource limits remain enforced.
+The engine uses the supplied virtual filesystem, byte streams, and cancellation signal. Supported encodings, flags, and replacement behavior follow the public commands. It does not invoke native conversion tools. Help describes this virtual profile, and messages remain in English regardless of locale; native translation catalogs and host locale directories are not accessed. Locale settings still select the supported output encoding. The binary-status switches follow dos2unix 7.5.5 and later. Filesystem failures report diagnostics and exit status `2`, preserve unpublished destinations, and allow later files to be processed. Quiet mode (`-q`) suppresses filesystem diagnostics and their error status; cancellation and explicit resource limits remain enforced.
 
 New-file conversion (`-n`) applies the shell’s current umask to the input permissions; direct command calls without a supplied umask use `022`. In-place conversion preserves the input permissions. Atomic publication cannot set user/group ownership: if the input and staging owners differ, conversion refuses to replace the input unless `--allow-chown` permits the ownership change.
 

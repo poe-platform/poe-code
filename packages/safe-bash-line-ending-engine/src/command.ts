@@ -1,3 +1,5 @@
+import packageMetadata from "../package.json" with { type: "json" };
+import { license } from "./license.js";
 import { FsError, outputFailure, type ByteSink, type CommandDefinition } from "safe-bash-contracts";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import { Budget, LineEndingError, settings, filesystemMessage, type ConversionOptions, type Direction, type LineEndingCommandsOptions } from "./internal.js";
@@ -52,7 +54,7 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
       const files = new Files(active);
       const args = await budget.arguments();
       const flags: ConversionOptions = { keepBom: direction === "unix2dos", addBom: false, keepUtf16: false, assume: "bytes", force: false, quiet: false, newline: false, sevenBit: false, mac: false, keepDate: false, newFile: false, addEol: false, verbose: false, allowChown: false };
-      let toStdout = false;
+      let toStdout = false, errorBinary = false;
       let symlinks: "skip" | "follow" | "replace" = "skip";
       const information = new FileInformation(active);
       const diagnostic = async (text: string) => { await active.diagnostic(`${direction}: ${text}\n`); };
@@ -103,7 +105,7 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
                 const writer = new Writer(active, bytes => active.stdout(bytes));
                 try {
                   const result = await convert(direction, reader, writer, active, flags, name, true);
-                  if (result.kind === "unicode" && !flags.quiet) status ||= 1;
+                  if ((result.kind === "unicode" || result.kind === "binary" && errorBinary) && !flags.quiet) status ||= 1;
                   if (result.kind === "ok") await converted(result, name, destination);
                 } finally { writer.release(); }
               }
@@ -126,7 +128,7 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
             if (result.kind === "ok") {
               await stage.publish(input.attr, flags);
               await converted(result, name, destination);
-            } else if (result.kind === "unicode" && !flags.quiet) status ||= 1;
+            } else if ((result.kind === "unicode" || result.kind === "binary" && errorBinary) && !flags.quiet) status ||= 1;
             else if (result.kind === "bom-error" && !flags.quiet) await diagnostic(`problems converting file ${name}${flags.newFile ? ` to file ${destination}` : ""}`);
           } catch (error) { failed = { reason: error }; }
           try { await reader.close(); await stage.cleanup(); }
@@ -166,6 +168,8 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
             case "-m": case "--add-bom": flags.addBom = true; break;
             case "-f": case "--force": flags.force = true; break;
             case "-s": case "--safe": flags.force = false; break;
+            case "--error-binary": errorBinary = true; break;
+            case "--no-error-binary": errorBinary = false; break;
             case "-q": case "--quiet": flags.quiet = true; flags.verbose = false; break;
             case "-v": case "--verbose": flags.verbose = true; flags.quiet = false; break;
             case "-e": case "--add-eol": flags.addEol = true; break;
@@ -204,9 +208,50 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
               else { await diagnostic(`invalid ${mode} conversion mode specified`); status = 1; sawFile = true; stop = true; }
               break;
             }
+            case "-V": case "--version":
+            case "-L": case "--license":
             case "-h": case "--help": {
-              const bytes = new TextEncoder().encode(`Usage: ${direction} [options] [file ...] [-n infile outfile ...]\nVirtual byte/UTF-16 profile:\n  -o -n -O -i[FLAGS] -e -v -b -r -m -f -s -q -k -l -u -ul -ub -7 -ascii --\n  -c, --convmode ascii|7bit|iso|mac\n  -iso -437 -850 -860 -863 -865 -1252\n  --no-add-eol --allow-chown --no-allow-chown\n`);
-              budget.emitted(bytes.length); await active.stdout(bytes); stop = true; sawFile = true; break;
+              const text = argument === "-V" || argument === "--version"
+                ? `${direction} (Safe Bash) ${packageMetadata.version}\nVirtual filesystem; UTF-16 and ISO conversion support.\nMessages are English; native locale catalogs are not used.\n`
+                : argument === "-L" || argument === "--license" ? license
+                : `Usage: ${direction} [options] [file ...] [-n infile outfile ...]
+Virtual byte/UTF-16 profile; messages are English.
+  -h, --help              display this help and exit
+  -V, --version           display implementation version and capabilities
+  -L, --license           display the software license
+  -o, --oldfile            convert files in place (default)
+  -n, --newfile            convert input/output file pairs
+  -O, --to-stdout          write converted files to standard output
+  -i[FLAGS], --info[=FLAGS] inspect line endings, BOM, and text/binary status
+  -c, --convmode MODE      ascii, 7bit, iso, or mac
+  -ascii, -7, -iso         select byte conversion mode
+  -437 -850 -860 -863 -865 -1252  select the ISO mode code page
+  -b, --keep-bom           keep an input BOM
+  -r, --remove-bom         remove the BOM
+  -m, --add-bom            add a BOM
+  -u, --keep-utf16         preserve UTF-16 encoding
+  -ul, --assume-utf16le    assume UTF-16 little endian without a BOM
+  -ub, --assume-utf16be    assume UTF-16 big endian without a BOM
+  -e, --add-eol            add a missing final line break
+      --no-add-eol         leave the last line as is (default)
+  -l, --newline            add an additional converted line break
+  -f, --force              convert binary files
+  -s, --safe               skip binary files (default)
+      --error-binary       return an error when a binary file is skipped
+      --no-error-binary    skip binary files without an error (default)
+  -q, --quiet              suppress conversion messages and errors
+  -v, --verbose            report encoding and line-break details
+  -k, --keepdate           preserve the input modification time
+  -S, --skip-symlink       leave symbolic links unchanged (default)
+  -F, --follow-symlink     convert symbolic link targets
+  -R, --replace-symlink    replace links with converted files
+      --allow-chown        allow ownership changes on replacement
+      --no-allow-chown     require unchanged ownership (default)
+  --                      treat remaining arguments as file names
+  -                       read standard input
+`;
+              const bytes = new TextEncoder().encode(text);
+              budget.emitted(bytes.length); await active.stdout(bytes); stop = true; sawFile = true; paired = true; break;
             }
             default:
               if (argument.startsWith("--info=")) information.configure(argument.slice(7));

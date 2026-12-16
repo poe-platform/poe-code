@@ -75,10 +75,11 @@ async function readHostnameFile(context: CommandContext, filePath: string, maxBy
   return "";
 }
 
+const sessionHostnames = new WeakMap<object, string>();
+const sessionNisDomains = new WeakMap<object, string>();
+
 export function createHostnameCommand(options: HostnameCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
-  const sessionHostnames = new WeakMap<object, string>();
-  const sessionNisDomains = new WeakMap<object, string>();
   return {
     name: "hostname",
     description: "Show or set the Sandbox VFS-ish/GNU hostname",

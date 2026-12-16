@@ -76,6 +76,32 @@ test("read-only hostname fallback belongs to the filesystem", async () => {
   assert.equal((await run(command, context())).stdout, "sandbox\n");
 });
 
+for (const mode of [[], ["-y"]]) {
+  test(`${mode.length ? "NIS domain" : "hostname"} survives command recreation on a read-only filesystem`, async () => {
+    const ctx = context();
+    await mkdirFusePath(ctx.fs, "/etc");
+    await writeFuseFile(ctx.fs, "/etc/hostname", new TextEncoder().encode("old-file\n"));
+    const readonly = createReadOnlyFuseFileSystem(ctx.fs);
+    const view = () => scopeFuseFileSystem(createDeviceFuseFileSystem(readonly), () => {}, ctx.signal);
+    const setter = createHostnameCommand({ allowSet: true });
+    const reader = createHostnameCommand({ hostname: "configured" });
+    assert.deepEqual(await run(setter, { ...ctx, fs: view(), args: [...mode, "changed"] }), {
+      exitCode: 0, stdout: "", stderr: "",
+    });
+    const tenant = { ...ctx, fs: view(), args: mode, env: { HOSTNAME: "old-env" } };
+    assert.deepEqual(await run(reader, tenant), { exitCode: 0, stdout: "changed\n", stderr: "" });
+    assert.deepEqual(await run(createHostnameCommand(), tenant), { exitCode: 0, stdout: "changed\n", stderr: "" });
+    assert.deepEqual(await run(reader, { ...tenant, args: [...mode, "denied"] }), {
+      exitCode: 1, stdout: "", stderr: `hostname: you must be root to change the ${mode.length ? "NIS domain" : "host"} name\n`,
+    });
+    assert.deepEqual(await run(reader, tenant), { exitCode: 0, stdout: "changed\n", stderr: "" });
+    assert.deepEqual(await run(reader, context(mode)), {
+      exitCode: 0, stdout: mode.length ? "(none)\n" : "configured\n", stderr: "",
+    });
+    assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/etc/hostname")), "old-file\n");
+  });
+}
+
 test("hostname changes override a stale HOSTNAME environment on writable and read-only filesystems", async () => {
   for (const readonly of [false, true]) {
     const command = createHostnameCommand({ allowSet: true });
@@ -169,9 +195,7 @@ for (const readonly of [false, true]) {
       assert.deepEqual(await run(command, { ...tenant, args }), { exitCode: 0, stdout: "", stderr: "" });
       assert.deepEqual(await run(command, tenant), { exitCode: 0, stdout: "\n", stderr: "" });
       assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/etc/hostname")), readonly ? "old-file\n" : "\n");
-      if (!readonly) {
-        assert.deepEqual(await run(createHostnameCommand(), tenant), { exitCode: 0, stdout: "\n", stderr: "" });
-      }
+      assert.deepEqual(await run(createHostnameCommand(), tenant), { exitCode: 0, stdout: "\n", stderr: "" });
       assert.deepEqual(await run(command, context()), { exitCode: 0, stdout: "configured\n", stderr: "" });
       assert.deepEqual(await run(command, { ...tenant, args: ["restored"] }), { exitCode: 0, stdout: "", stderr: "" });
       assert.deepEqual(await run(command, tenant), { exitCode: 0, stdout: "restored\n", stderr: "" });

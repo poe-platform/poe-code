@@ -43,7 +43,7 @@ function parseUrl(text: string, redirect = false): { url: URL; user?: string } {
 }
 
 function requestHeaders(args: CurlArguments, contentType: string | undefined, user: string | undefined, scoped: boolean, maxBytes: number, previous?: string, cookie?: string): HttpHeaders {
-  const json = args.data[0]?.kind === "json";
+  const json = args.data.some(part => part.kind === "json");
   // --json supplies semantic headers even when a redirect or -G removes the body.
   if (json) contentType = "application/json";
   const defaults: [string, string][] = [["Accept", json ? "application/json" : "*/*"]];
@@ -164,11 +164,17 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
           const urls = expandUrls(args.urls, args.globoff, limits);
           const items = args.download ? urls : args.urls.flatMap((url, index) => expandUrls([url], args.globoff, limits)
             .map(item => ({ ...item, destination: args.outputs?.[index] ?? { remoteName: false } })));
-          for (const item of items) {
-            const url = inferUrlScheme(item.url);
-            parseUrl(url);
-            expanded.push({ ...item, url, args });
-            if (expanded.length > limits.maxUrls) throw new CurlError(2, "URL count exceeds host limit");
+          const uploads = args.upload === undefined ? [undefined] : expandUrls([args.upload], args.globoff, limits).map(item => item.url);
+          if (expanded.length + items.length * uploads.length > limits.maxUrls) throw new CurlError(2, "URL count exceeds host limit");
+          for (const item of items) for (const upload of uploads) {
+            let url = inferUrlScheme(item.url);
+            const parsed = parseUrl(url);
+            if (upload !== undefined && upload !== "-" && parsed.url.pathname.endsWith("/")) {
+              const destination = new URL(url);
+              destination.pathname += encodeURIComponent(posix.basename(upload));
+              url = destination.href;
+            }
+            expanded.push({ ...item, url, args: upload === undefined ? args : { ...args, upload } });
           }
         }
       } catch (error) {

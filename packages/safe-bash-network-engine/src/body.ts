@@ -13,6 +13,7 @@ import { collectNetworkBytes as collectBytes,encode } from "./shared.js";
 import { CurlError,type NetworkLimits } from "./types.js";
 
 interface Part {
+  readonly children?: readonly Part[];
   readonly headers?: readonly { value: string; file: boolean }[];
   readonly encoder?: string | undefined;
   readonly bytes?: Uint8Array;
@@ -99,7 +100,7 @@ function filenameContentType(filename: string): string | undefined {
   return dot < 0 ? undefined : multipartContentTypes.get(basename.slice(dot + 1).toLowerCase());
 }
 
-function multipart(argument: DataArgument, boundary: string): Part[] {
+function multipart(argument: DataArgument, boundary: string, nested: boolean, group?: { boundary: string; parts: Part[] }): Part[] {
   const equals = argument.value.indexOf("=");
   if (equals < 0) throw new CurlError(2, "Multipart form requires name=value");
   const name = quoted(argument.value.slice(0, equals));
@@ -148,13 +149,17 @@ function multipart(argument: DataArgument, boundary: string): Part[] {
   } while (start <= input.length);
   const mixed = entries.length > 1;
   const childBoundary = mixed ? multipartBoundary() : boundary;
-  const disposition = `form-data${name ? `; name="${name}"` : ""}`;
+  const disposition = `${nested ? "attachment" : "form-data"}${name ? `; name="${name}"` : ""}`;
   const parts: Part[] = [];
   if (mixed) parts.push({ bytes: encode(`--${boundary}\r\nContent-Disposition: ${disposition}\r\nContent-Type: multipart/mixed; boundary=${childBoundary}\r\n\r\n`) });
   for (const entry of entries) {
-    let preamble = `--${childBoundary}\r\nContent-Disposition: ${mixed ? "attachment" : disposition}`;
-    if (entry.filename !== undefined) preamble += `; filename="${quoted(entry.filename)}"`;
-    preamble += "\r\n";
+    let preamble = `--${childBoundary}\r\n`;
+    if (!nested || mixed || name || entry.filename !== undefined) {
+      preamble += `Content-Disposition: ${mixed ? "attachment" : disposition}`;
+      if (entry.filename !== undefined) preamble += `; filename="${quoted(entry.filename)}"`;
+      preamble += "\r\n";
+    }
+    if (group) entry.type = `${entry.type ?? "multipart/mixed"}; boundary=${group.boundary}`;
     if (entry.type || entry.filename !== undefined) {
       const inferred = entry.filename === undefined ? undefined : filenameContentType(entry.filename) ??
         (entry.file === undefined ? undefined : filenameContentType(entry.file));
@@ -162,7 +167,7 @@ function multipart(argument: DataArgument, boundary: string): Part[] {
     }
     if (entry.encoder) preamble += `Content-Transfer-Encoding: ${entry.encoder}\r\n`;
     const encoding = entry.encoder === undefined ? {} : { encoder: entry.encoder };
-    parts.push({ bytes: encode(preamble), headers: entry.headers ?? [] }, entry.file !== undefined ? { file: entry.file, ...encoding } : { bytes: encode(entry.value), ...encoding }, { bytes: encode("\r\n") });
+    parts.push({ bytes: encode(preamble), headers: entry.headers ?? [] }, group ? { children: group.parts, ...encoding } : entry.file !== undefined ? { file: entry.file, ...encoding } : { bytes: encode(entry.value), ...encoding }, { bytes: encode("\r\n") });
   }
   if (mixed) parts.push({ bytes: encode(`--${childBoundary}--\r\n\r\n`) });
   return parts;
@@ -227,18 +232,38 @@ export function createBody(context: CommandContext, args: CurlArguments, limits:
   if (form) {
     const boundary = multipartBoundary();
     contentType = `multipart/form-data; boundary=${boundary}`;
-    for (const argument of args.data) parts.push(...multipart(argument, boundary));
-    parts.push({ bytes: encode(`--${boundary}--\r\n`) });
+    const groups = [{ boundary, parts }];
+    for (const argument of args.data) {
+      if (argument.kind === "form" && argument.value === "=)") {
+        if (groups.length === 1) throw new CurlError(2, "Unmatched multipart group close");
+        const group = groups.pop()!;
+        group.parts.push({ bytes: encode(`--${group.boundary}--\r\n`) });
+        continue;
+      }
+      const parent = groups[groups.length - 1]!;
+      const equals = argument.value.indexOf("=");
+      const group = argument.kind === "form" && equals >= 0 && argument.value[equals + 1] === "("
+        ? { boundary: multipartBoundary(), parts: [] as Part[] } : undefined;
+      parent.parts.push(...multipart(argument, parent.boundary, groups.length > 1, group));
+      if (group) groups.push(group);
+    }
+    for (const group of groups) group.parts.push({ bytes: encode(`--${group.boundary}--\r\n`) });
   } else if (args.upload !== undefined) parts.push({ file: args.upload });
   else {
-    const json = args.data[0]?.kind === "json";
+    const json = args.data.some(part => part.kind === "json");
     contentType = json ? "application/json" : "application/x-www-form-urlencoded";
     args.data.forEach((argument, index) => {
-      if (index && !json) parts.push({ bytes: encode("&"), separator: true });
+      if (index && argument.kind !== "json") parts.push({ bytes: encode("&"), separator: true });
       parts.push(...dataPart(argument));
     });
   }
-  const hasStdin = parts.some(part => part.file === "-");
+  const pending = [...parts];
+  let hasStdin = false;
+  while (pending.length) {
+    const part = pending.pop()!;
+    if (part.file === "-") { hasStdin = true; break; }
+    if (part.children) for (const child of part.children) pending.push(child);
+  }
   let opened = false;
   let replayComplete = false;
   let replayable = true;
@@ -250,6 +275,10 @@ export function createBody(context: CommandContext, args: CurlArguments, limits:
   let closed = false;
   let stdinUsed = false;
   const source = async function* (part: Part, signal: AbortSignal): ByteSource {
+    if (part.children) {
+      for (const child of part.children) yield* transfer(source(child, signal), child.encoder, signal);
+      return;
+    }
     if (part.bytes !== undefined) {
       if (!part.headers) { yield part.bytes; return; }
       const headers: string[] = [];

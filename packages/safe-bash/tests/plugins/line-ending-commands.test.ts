@@ -113,3 +113,18 @@ test("bundled ISO conversion preserves bytes through VFS files and a pipeline", 
     assert.deepEqual(await readFuseFile(fs, "/input"), Uint8Array.of(0x9b, 13, 10));
   } finally { await shell.dispose(); }
 });
+
+test("bundled unix2dos -l preserves DOS breaks in streams and new files", async () => {
+  const fs = entry.createMemoryFuseFileSystem();
+  const input = Buffer.from("dos\r\nunix\n");
+  await writeFuseFile(fs, "/input", input);
+  const shell = new entry.Shell({ fs }).use(entry.lineEndingCommands());
+  try {
+    const result = await shell.exec("unix2dos -q -l -n input output && unix2dos -l < input");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(result.stdoutBytes, new Uint8Array(Buffer.from("dos\r\nunix\r\n\r\n")));
+    assert.deepEqual(await readFuseFile(fs, "/output"), result.stdoutBytes);
+    assert.deepEqual(await readFuseFile(fs, "/input"), new Uint8Array(input));
+  } finally { await shell.dispose(); }
+});

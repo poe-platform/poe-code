@@ -36,6 +36,10 @@ console.log(result.exitCode, result.stdout);
 
 Limits cover block and buffer sizes, transferred bytes, reads, and arguments. They default to `Infinity`; `maxTransferBytes` also accepts zero. `status=none` suppresses transfer diagnostics.
 
+When the caller supplies Safe Bash's `processSignals` channel, `SIGINFO` and `SIGUSR1` print current statistics and copying continues. `SIGINT` stops copying, closes the command's handles, prints final statistics, and returns status 130. These reports respect `status=none` and `status=noxfer`; invocation cancellation remains separate and preserves its original reason. No host signal handlers are installed.
+
+Interrupted descriptor reads, writes, and synchronization retry on `EINTR`, checking cancellation and execution budgets between attempts. Read retries count toward `maxReadOperations`. `conv=noerror` recovery requires a seekable input or a resumable FIFO; a failed opaque generator cannot resume.
+
 The exported `evalSyncDd` fast path returns `undefined` for operations that require the full command, including nonzero stdout seeking and `conv=fsync` or `conv=fdatasync`. It declines these operations before reading or writing files.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

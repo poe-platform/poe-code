@@ -9,7 +9,7 @@ import { writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { DdConverter } from "./conversions.js";
-import { errorMessage, openDdFile, writeDdOutput, type DdFileHandle, type DdFileOpener, type DdFileRequest } from "./io.js";
+import { errorMessage, openDdFile, retryInterrupted, writeDdOutput, type DdFileHandle, type DdFileOpener, type DdFileRequest } from "./io.js";
 import { DdError, parseDd, quote, type DdPlan } from "./options.js";
 import { DdReporter } from "./report.js";
 
@@ -152,6 +152,11 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
     }
     const operation = plan.output === undefined ? createOutputOperation(context, context.stdout) : undefined;
     if (operation) context = { ...context, ...(context.stdinInput ? { stdinInput: context.stdinInput } : {}), ...(context.stdoutFile ? { stdoutFile: context.stdoutFile } : {}), signal: operation.signal, stdout: operation.output };
+    const reportContext = context;
+    const interrupt = context.processSignals ? new AbortController() : undefined;
+    const interrupted = new Error("dd interrupted");
+    if (interrupt) context = { ...context, signal: AbortSignal.any([context.signal, interrupt.signal]) };
+    let unsubscribe: ReturnType<NonNullable<typeof context.processSignals>["subscribe"]> | undefined;
     const handles: { opening: Promise<DdFileHandle>; request: DdFileRequest }[] = [];
     let cleanup: Promise<void> | undefined;
     let closeFailure: { reason: unknown; request: DdFileRequest; handle: DdFileHandle } | undefined;
@@ -160,6 +165,7 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
     const close = (): Promise<void> => {
       closed = true;
       cleanup ??= (async () => {
+        await unsubscribe?.();
         for (const { opening, request } of handles) {
           let handle: DdFileHandle;
           try { handle = await opening; } catch { continue; }
@@ -206,8 +212,15 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
         truncate: !plan.convert.has("notrunc") && initialSeek === 0n, seek: initialSeek,
         ...(sync === undefined ? {} : { synchronization: sync }), blockSize: obs });
       syncOutput = output;
-      reporter = new DdReporter(context, plan.status, now);
+      reporter = new DdReporter(reportContext, plan.status, now);
       const report = reporter;
+      unsubscribe = context.processSignals?.subscribe(async event => {
+        context.signal.throwIfAborted();
+        if (event.name === "SIGINT") interrupt!.abort(interrupted);
+        else if (event.name === "SIGINFO" || event.name === "SIGUSR1") await report.report();
+        else throw new DdError(`${event.name}: signal not supported`);
+        return { sequence: event.sequence };
+      });
       const fsOptions = { signal: context.signal };
       let position = initialSeek;
       let lastSparse = false;
@@ -233,10 +246,11 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
       let partialRecord = 0;
       let warned = false;
       const read = async (size: number): Promise<Uint8Array> => {
-        context.signal.throwIfAborted();
-        if (++readOperations > limits.maxReadOperations) throw new DdError("input operation limit exceeded");
-        if (!input.read) throw new FsError("EBADF");
-        const bytes = await input.read(size, fsOptions);
+        const bytes = await retryInterrupted(context, async () => {
+          if (++readOperations > limits.maxReadOperations) throw new DdError("input operation limit exceeded");
+          if (!input.read) throw new FsError("EBADF");
+          return input.read(size, fsOptions);
+        });
         if (!(bytes instanceof Uint8Array) || bytes.length > size) throw new DdError("input reader returned an invalid byte block");
         inputBytes += BigInt(bytes.length);
         inputPosition += BigInt(bytes.length);
@@ -352,6 +366,7 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
           } while (length < wanted);
         } catch (error) {
           context.signal.throwIfAborted();
+          context.checkBudget?.();
           previousShort = 0;
           if (error instanceof DdError || !plan.convert.has("noerror")) {
             if (!(error instanceof DdError)) { await diagnostic(`${stage}: ${errorMessage(error)}`); exitCode = 1; break; }
@@ -395,7 +410,9 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
     } catch (error) {
       try {
         caller.signal.throwIfAborted();
+        caller.checkBudget?.();
         if (operation?.signal.aborted && operation.signal.reason instanceof FsError && operation.signal.reason.code === "EPIPE") exitCode = 141;
+        else if (interrupt?.signal.aborted && interrupt.signal.reason === interrupted) exitCode = 130;
         else {
           context.signal.throwIfAborted();
           exitCode = 1;
@@ -409,9 +426,10 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
         if (plan.convert.has("fdatasync")) {
           try {
             if (!syncOutput.sync) throw new FsError("ENOTSUP");
-            await syncOutput.sync(true, { signal: context.signal });
+            await retryInterrupted(context, () => syncOutput!.sync!(true, { signal: context.signal }));
           } catch (error) {
             context.signal.throwIfAborted();
+            context.checkBudget?.();
             metadata = true;
             if (!(error instanceof FsError) || !["ENOSYS", "EINVAL"].includes(error.code)) {
               exitCode = 1;
@@ -422,9 +440,10 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
         if (metadata) {
           try {
             if (!syncOutput.sync) throw new FsError("ENOTSUP");
-            await syncOutput.sync(false, { signal: context.signal });
+            await retryInterrupted(context, () => syncOutput!.sync!(false, { signal: context.signal }));
           } catch (error) {
             context.signal.throwIfAborted();
+            context.checkBudget?.();
             exitCode = 1;
             await diagnostic(`fsync failed for ${quote(plan.output ?? "standard output")}: ${errorMessage(error)}`);
           }
@@ -449,9 +468,10 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
     try { await operation?.close(); }
     catch (reason) { failure ??= { reason }; }
     caller.signal.throwIfAborted();
-    if (failure) throw failure.reason;
+    if (failure && failure.reason !== interrupted) throw failure.reason;
+    if (interrupt?.signal.aborted) exitCode = 130;
     if (exitCode === 141) return { exitCode };
-    context.signal.throwIfAborted();
+    if (exitCode !== 130) context.signal.throwIfAborted();
     if (!closeFailure) await reporter?.report();
     return { exitCode };
   } };

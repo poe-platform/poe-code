@@ -313,9 +313,14 @@ path and final partial-buffer flush diagnose `error writing`. Stream-only writer
 that fail without acknowledging a record do not expose a reliable partial byte
 count through ByteSink; no unknown prefix is invented in the statistics.
 
+Redirected stdout seeks relative to the retained descriptor's starting cursor,
+without writing padding over an existing prefix. Later shell writes observe the
+updated cursor; append mode still writes at EOF. `conv=fsync` and `conv=fdatasync`
+synchronize the borrowed output descriptor without closing it. Streams without
+these capabilities report an error instead of reopening the output pathname.
+
 Outstanding compatibility differences include native integer-ratio throughput
-rounding at extreme/sub-unit rates; locale-specific case/diagnostics; INFO/USR1
-and SIGINT report handling; native EINTR retry policy; descriptor-relative seek
+rounding at extreme/sub-unit rates; locale-specific case/diagnostics; descriptor-relative seek
 on redirected standard streams; output-seek fallback through readable output;
 and native recovery under kernel-specific offset anomalies. Recovery subtracts the
 previous completed partial input record when computing the next expected offset;
@@ -326,9 +331,16 @@ messages come from the provider; the selected numeric-overflow text is Darwin C.
 Help reproduces the immutable 3243-byte clean GNU 9.7 Darwin C-locale reference,
 including its platform-specific flag list, INFO-signal sentence and documentation
 footer. This is an exact CLI text-compatibility profile, not evidence that every
-advertised native facility exists in a virtual provider. INFO/USR1/SIGINT reporting
-remains unsupported, native-only flags require capabilities, and volatile memory
-sync does not become durable storage. The version response still identifies this
+advertised native facility exists in a virtual provider. The explicitly supplied
+`processSignals` channel accepts SIGINFO/SIGUSR1 to report and continue, and SIGINT
+to cancel copying, close handles, report once and return 130. Status none/noxfer
+still apply. Host signal listeners are never installed, and caller cancellation
+retains its original reason. Descriptor EINTR failures retry without advancing
+records or invoking noerror recovery; accepted short writes are not replayed.
+Read retries consume the read-operation budget, and all retries check cancellation
+and execution budgets and yield. A terminated opaque generator cannot resume and
+fails explicitly, including on EINTR. Native-only flags require capabilities,
+and volatile memory sync does not become durable storage. The version response still identifies this
 virtual implementation. No installed native binary, kernel-flag support or
 durable-storage parity is claimed by reproducing the reference help.
 

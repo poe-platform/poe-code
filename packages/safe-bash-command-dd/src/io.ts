@@ -21,6 +21,8 @@ export interface DdFileRequest {
 }
 
 export interface DdFileHandle {
+  // EINTR means no bytes were transferred and the operation can be retried.
+  // Report any accepted prefix as a successful short read/write instead.
   readonly size?: bigint;
   readonly type?: string;
   read?(size: number, options: FsOptions): Promise<Uint8Array>;
@@ -40,8 +42,21 @@ const countedHandles = new WeakSet<DdFileHandle>();
 
 export async function writeDdOutput(context: CommandContext, handle: DdFileHandle, chunk: Uint8Array, options: FsOptions, named: boolean): Promise<number> {
   if (!handle.write) throw new FsError("EBADF");
-  return named && !countedHandles.has(handle)
-    ? writeFileOutputCounted(context, chunk, () => handle.write!(chunk, options)) : handle.write(chunk, options);
+  return retryInterrupted(context, () => named && !countedHandles.has(handle)
+    ? writeFileOutputCounted(context, chunk, () => handle.write!(chunk, options)) : handle.write!(chunk, options));
+}
+
+export async function retryInterrupted<T>(context: CommandContext, operation: () => Promise<T>): Promise<T> {
+  for (;;) {
+    context.signal.throwIfAborted();
+    context.checkBudget?.();
+    try { return await operation(); }
+    catch (error) {
+      context.signal.throwIfAborted();
+      if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "EINTR") throw error;
+      await yieldTurn(context.signal);
+    }
+  }
 }
 
 async function openDescriptor(context: CommandContext, path: string, request: DdFileRequest): Promise<DdFileHandle> {
@@ -84,7 +99,7 @@ async function openDescriptor(context: CommandContext, path: string, request: Dd
           positionKnown = receipt!.position !== undefined;
           if (positionKnown) position = receipt!.position!;
         } else position += BigInt(count);
-        if (writeSync !== undefined) await descriptor.fsync(writeSync === "data", options);
+        if (writeSync !== undefined) await retryInterrupted(context, () => descriptor.fsync(writeSync === "data", options));
         return count;
       } }),
       ...(info?.seekable ? { async seek(offset: bigint, options: FsOptions) {
@@ -190,7 +205,14 @@ export async function openDdFile(context: CommandContext, request: DdFileRequest
         iterator ??= readBytes(context.stdin, signal)[Symbol.asyncIterator]();
         while (consumed === pending.length) {
           if (++pulls > request.maxReadOperations) throw new DdError("input operation limit exceeded");
-          const result = await iterator.next();
+          let result: IteratorResult<Uint8Array>;
+          try { result = await iterator.next(); }
+          catch (error) {
+            if (typeof error === "object" && error !== null && "code" in error && error.code === "EINTR") {
+              throw new DdError("interrupted input stream cannot resume");
+            }
+            throw error;
+          }
           if (result.done) return new Uint8Array();
           if (result.value.byteLength > request.maxBufferBytes) throw new DdError("input buffer limit exceeded");
           pending = new Uint8Array(result.value);

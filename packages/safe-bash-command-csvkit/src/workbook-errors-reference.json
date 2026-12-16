@@ -1,0 +1,102 @@
+{
+  "python": "3.14.2",
+  "platform": "linux",
+  "versions": {
+    "csvkit": "2.2.0",
+    "agate": "1.14.2",
+    "agate-excel": "0.4.2",
+    "openpyxl": "3.1.5",
+    "xlrd": "2.0.2"
+  },
+  "cases": [
+    {
+      "name": "valid workbook",
+      "format": "xlsx",
+      "input": "UEsDBBQAAAAAAAAAIVCU7PTV1AAAANQAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbDxUeXBlcyB4bWxucz0iaHR0cDovL3NjaGVtYXMub3BlbnhtbGZvcm1hdHMub3JnL3BhY2thZ2UvMjAwNi9jb250ZW50LXR5cGVzIj48T3ZlcnJpZGUgUGFydE5hbWU9Ii94bC93b3JrYm9vay54bWwiIENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi92bmQub3BlbnhtbGZvcm1hdHMtb2ZmaWNlZG9jdW1lbnQuc3ByZWFkc2hlZXRtbC5zaGVldC5tYWluK3htbCIvPjwvVHlwZXM+UEsDBBQAAAAAAAAAIVB189Qd4gAAAOIAAAAPAAAAeGwvd29ya2Jvb2sueG1sPHdvcmtib29rIHhtbG5zPSJodHRwOi8vc2NoZW1hcy5vcGVueG1sZm9ybWF0cy5vcmcvc3ByZWFkc2hlZXRtbC8yMDA2L21haW4iIHhtbG5zOnI9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9vZmZpY2VEb2N1bWVudC8yMDA2L3JlbGF0aW9uc2hpcHMiPjxzaGVldHM+PHNoZWV0IG5hbWU9IkRhdGEiIHNoZWV0SWQ9IjEiIHI6aWQ9InJJZDEiLz48L3NoZWV0cz48L3dvcmtib29rPlBLAwQUAAAAAAAAACFQr8EIB/EAAADxAAAAGgAAAHhsL19yZWxzL3dvcmtib29rLnhtbC5yZWxzPFJlbGF0aW9uc2hpcHMgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9wYWNrYWdlLzIwMDYvcmVsYXRpb25zaGlwcyI+PFJlbGF0aW9uc2hpcCBJZD0icklkMSIgVGFyZ2V0PSJ3b3Jrc2hlZXRzL3NoZWV0MS54bWwiIFR5cGU9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9vZmZpY2VEb2N1bWVudC8yMDA2L3JlbGF0aW9uc2hpcHMvd29ya3NoZWV0Ii8+PC9SZWxhdGlvbnNoaXBzPlBLAwQUAAAAAAAAACFQk+idPtUAAADVAAAAGAAAAHhsL3dvcmtzaGVldHMvc2hlZXQxLnhtbDx3b3Jrc2hlZXQgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9zcHJlYWRzaGVldG1sLzIwMDYvbWFpbiI+PHNoZWV0RGF0YT48cm93IHI9IjEiPjxjIHI9IkExIiB0PSJpbmxpbmVTdHIiPjxpcz48dD5uPC90PjwvaXM+PC9jPjwvcm93Pjxyb3cgcj0iMiI+PGMgcj0iQTIiPjx2PjM8L3Y+PC9jPjwvcm93Pjwvc2hlZXREYXRhPjwvd29ya3NoZWV0PlBLAQIUAxQAAAAAAAAAIVCU7PTV1AAAANQAAAATAAAAAAAAAAAAAACkgQAAAABbQ29udGVudF9UeXBlc10ueG1sUEsBAhQDFAAAAAAAAAAhUHXz1B3iAAAA4gAAAA8AAAAAAAAAAAAAAKSBBQEAAHhsL3dvcmtib29rLnhtbFBLAQIUAxQAAAAAAAAAIVCvwQgH8QAAAPEAAAAaAAAAAAAAAAAAAACkgRQCAAB4bC9fcmVscy93b3JrYm9vay54bWwucmVsc1BLAQIUAxQAAAAAAAAAIVCT6J0+1QAAANUAAAAYAAAAAAAAAAAAAACkgT0DAAB4bC93b3Jrc2hlZXRzL3NoZWV0MS54bWxQSwUGAAAAAAQABAAMAQAASAQAAAAA",
+      "stdout": "n\n3\n",
+      "stderr": "",
+      "status": 0
+    },
+    {
+      "name": "non-zip input",
+      "format": "xlsx",
+      "input": "YmFk",
+      "stdout": "",
+      "stderr": "BadZipFile: File is not a zip file\n",
+      "status": 1
+    },
+    {
+      "name": "truncated zip signature",
+      "format": "xlsx",
+      "input": "UEsDBA==",
+      "stdout": "",
+      "stderr": "BadZipFile: File is not a zip file\n",
+      "status": 1
+    },
+    {
+      "name": "content types CRC mismatch",
+      "format": "xlsx",
+      "input": "UEsDBBQAAAAAAAAAIVCU7PTV1AAAANQAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbCFUeXBlcyB4bWxucz0iaHR0cDovL3NjaGVtYXMub3BlbnhtbGZvcm1hdHMub3JnL3BhY2thZ2UvMjAwNi9jb250ZW50LXR5cGVzIj48T3ZlcnJpZGUgUGFydE5hbWU9Ii94bC93b3JrYm9vay54bWwiIENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi92bmQub3BlbnhtbGZvcm1hdHMtb2ZmaWNlZG9jdW1lbnQuc3ByZWFkc2hlZXRtbC5zaGVldC5tYWluK3htbCIvPjwvVHlwZXM+UEsDBBQAAAAAAAAAIVB189Qd4gAAAOIAAAAPAAAAeGwvd29ya2Jvb2sueG1sPHdvcmtib29rIHhtbG5zPSJodHRwOi8vc2NoZW1hcy5vcGVueG1sZm9ybWF0cy5vcmcvc3ByZWFkc2hlZXRtbC8yMDA2L21haW4iIHhtbG5zOnI9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9vZmZpY2VEb2N1bWVudC8yMDA2L3JlbGF0aW9uc2hpcHMiPjxzaGVldHM+PHNoZWV0IG5hbWU9IkRhdGEiIHNoZWV0SWQ9IjEiIHI6aWQ9InJJZDEiLz48L3NoZWV0cz48L3dvcmtib29rPlBLAwQUAAAAAAAAACFQr8EIB/EAAADxAAAAGgAAAHhsL19yZWxzL3dvcmtib29rLnhtbC5yZWxzPFJlbGF0aW9uc2hpcHMgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9wYWNrYWdlLzIwMDYvcmVsYXRpb25zaGlwcyI+PFJlbGF0aW9uc2hpcCBJZD0icklkMSIgVGFyZ2V0PSJ3b3Jrc2hlZXRzL3NoZWV0MS54bWwiIFR5cGU9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9vZmZpY2VEb2N1bWVudC8yMDA2L3JlbGF0aW9uc2hpcHMvd29ya3NoZWV0Ii8+PC9SZWxhdGlvbnNoaXBzPlBLAwQUAAAAAAAAACFQk+idPtUAAADVAAAAGAAAAHhsL3dvcmtzaGVldHMvc2hlZXQxLnhtbDx3b3Jrc2hlZXQgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9zcHJlYWRzaGVldG1sLzIwMDYvbWFpbiI+PHNoZWV0RGF0YT48cm93IHI9IjEiPjxjIHI9IkExIiB0PSJpbmxpbmVTdHIiPjxpcz48dD5uPC90PjwvaXM+PC9jPjwvcm93Pjxyb3cgcj0iMiI+PGMgcj0iQTIiPjx2PjM8L3Y+PC9jPjwvcm93Pjwvc2hlZXREYXRhPjwvd29ya3NoZWV0PlBLAQIUAxQAAAAAAAAAIVCU7PTV1AAAANQAAAATAAAAAAAAAAAAAACkgQAAAABbQ29udGVudF9UeXBlc10ueG1sUEsBAhQDFAAAAAAAAAAhUHXz1B3iAAAA4gAAAA8AAAAAAAAAAAAAAKSBBQEAAHhsL3dvcmtib29rLnhtbFBLAQIUAxQAAAAAAAAAIVCvwQgH8QAAAPEAAAAaAAAAAAAAAAAAAACkgRQCAAB4bC9fcmVscy93b3JrYm9vay54bWwucmVsc1BLAQIUAxQAAAAAAAAAIVCT6J0+1QAAANUAAAAYAAAAAAAAAAAAAACkgT0DAAB4bC93b3Jrc2hlZXRzL3NoZWV0MS54bWxQSwUGAAAAAAQABAAMAQAASAQAAAAA",
+      "stdout": "",
+      "stderr": "BadZipFile: Bad CRC-32 for file '[Content_Types].xml'\n",
+      "status": 1
+    },
+    {
+      "name": "missing shared string",
+      "format": "xlsx",
+      "input": "UEsDBBQAAAAAAAAAIVCU7PTV1AAAANQAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbDxUeXBlcyB4bWxucz0iaHR0cDovL3NjaGVtYXMub3BlbnhtbGZvcm1hdHMub3JnL3BhY2thZ2UvMjAwNi9jb250ZW50LXR5cGVzIj48T3ZlcnJpZGUgUGFydE5hbWU9Ii94bC93b3JrYm9vay54bWwiIENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi92bmQub3BlbnhtbGZvcm1hdHMtb2ZmaWNlZG9jdW1lbnQuc3ByZWFkc2hlZXRtbC5zaGVldC5tYWluK3htbCIvPjwvVHlwZXM+UEsDBBQAAAAAAAAAIVB189Qd4gAAAOIAAAAPAAAAeGwvd29ya2Jvb2sueG1sPHdvcmtib29rIHhtbG5zPSJodHRwOi8vc2NoZW1hcy5vcGVueG1sZm9ybWF0cy5vcmcvc3ByZWFkc2hlZXRtbC8yMDA2L21haW4iIHhtbG5zOnI9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9vZmZpY2VEb2N1bWVudC8yMDA2L3JlbGF0aW9uc2hpcHMiPjxzaGVldHM+PHNoZWV0IG5hbWU9IkRhdGEiIHNoZWV0SWQ9IjEiIHI6aWQ9InJJZDEiLz48L3NoZWV0cz48L3dvcmtib29rPlBLAwQUAAAAAAAAACFQr8EIB/EAAADxAAAAGgAAAHhsL19yZWxzL3dvcmtib29rLnhtbC5yZWxzPFJlbGF0aW9uc2hpcHMgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9wYWNrYWdlLzIwMDYvcmVsYXRpb25zaGlwcyI+PFJlbGF0aW9uc2hpcCBJZD0icklkMSIgVGFyZ2V0PSJ3b3Jrc2hlZXRzL3NoZWV0MS54bWwiIFR5cGU9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9vZmZpY2VEb2N1bWVudC8yMDA2L3JlbGF0aW9uc2hpcHMvd29ya3NoZWV0Ii8+PC9SZWxhdGlvbnNoaXBzPlBLAwQUAAAAAAAAACFQMGbGHtsAAADbAAAAGAAAAHhsL3dvcmtzaGVldHMvc2hlZXQxLnhtbDx3b3Jrc2hlZXQgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9zcHJlYWRzaGVldG1sLzIwMDYvbWFpbiI+PHNoZWV0RGF0YT48cm93IHI9IjEiPjxjIHI9IkExIiB0PSJpbmxpbmVTdHIiPjxpcz48dD5uPC90PjwvaXM+PC9jPjwvcm93Pjxyb3cgcj0iMiI+PGMgcj0iQTIiIHQ9InMiPjx2PjM8L3Y+PC9jPjwvcm93Pjwvc2hlZXREYXRhPjwvd29ya3NoZWV0PlBLAQIUAxQAAAAAAAAAIVCU7PTV1AAAANQAAAATAAAAAAAAAAAAAACkgQAAAABbQ29udGVudF9UeXBlc10ueG1sUEsBAhQDFAAAAAAAAAAhUHXz1B3iAAAA4gAAAA8AAAAAAAAAAAAAAKSBBQEAAHhsL3dvcmtib29rLnhtbFBLAQIUAxQAAAAAAAAAIVCvwQgH8QAAAPEAAAAaAAAAAAAAAAAAAACkgRQCAAB4bC9fcmVscy93b3JrYm9vay54bWwucmVsc1BLAQIUAxQAAAAAAAAAIVAwZsYe2wAAANsAAAAYAAAAAAAAAAAAAACkgT0DAAB4bC93b3Jrc2hlZXRzL3NoZWV0MS54bWxQSwUGAAAAAAQABAAMAQAATgQAAAAA",
+      "stdout": "",
+      "stderr": "IndexError: list index out of range\n",
+      "status": 1
+    },
+    {
+      "name": "empty XLS",
+      "format": "xls",
+      "input": "",
+      "stdout": "",
+      "stderr": "TypeError: expected str, bytes or os.PathLike object, not NoneType\n",
+      "status": 1
+    },
+    {
+      "name": "invalid XLS header",
+      "format": "xls",
+      "input": "bm90IGFuIEV4Y2VsIHdvcmtib29r",
+      "stdout": "",
+      "stderr": "XLRDError: Unsupported format, or corrupt file: Expected BOF record; found b'not an E'\n",
+      "status": 1
+    },
+    {
+      "name": "short XLS header",
+      "format": "xls",
+      "input": "YWJj",
+      "stdout": "",
+      "stderr": "XLRDError: Unsupported format, or corrupt file: Expected BOF record; found b'abc'\n",
+      "status": 1
+    },
+    {
+      "name": "binary XLS header",
+      "format": "xls",
+      "input": "AP8KCSciXH96eg==",
+      "stdout": "",
+      "stderr": "XLRDError: Unsupported format, or corrupt file: Expected BOF record; found b'\\x00\\xff\\n\\t\\'\"\\\\\\x7f'\n",
+      "status": 1
+    },
+    {
+      "name": "encrypted XLS",
+      "format": "xls",
+      "input": "CQgQAAAGBQC7DcwHAAAAAAYAAAAvAAQAAAAAAAoAAAA=",
+      "stdout": "",
+      "stderr": "XLRDError: Workbook is encrypted\n",
+      "status": 1
+    },
+    {
+      "name": "one-byte XLS header",
+      "format": "xls",
+      "input": "eA==",
+      "stdout": "",
+      "stderr": "XLRDError: Unsupported format, or corrupt file: Expected BOF record; met end of file\n",
+      "status": 1
+    }
+  ],
+  "capture": "in2csv -f FORMAT -; LC_ALL=C TZ=UTC; frozen requirements-cpython-3.14.2.txt distributions, Linux CPython replay"
+}

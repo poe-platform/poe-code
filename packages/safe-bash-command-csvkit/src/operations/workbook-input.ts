@@ -1,4 +1,4 @@
-import { formatA1, parseA1 } from '@poe-code/spreadsheet-ast';
+import { formatA1, parseA1, isSsconvertError } from '@poe-code/spreadsheet-ast';
 import { readCachedBiff } from '@poe-code/spreadsheet-format-xls/cached';
 import type { CsvkitWorkbook, CsvkitWorkbookCell } from '../workbook.js';
 import { createZipCodec, CodecError } from '@poe-code/office-package';
@@ -6,6 +6,7 @@ import { readCachedXlsx, CachedXlsxError } from '@poe-code/xlsx-ast';
 import type { Runtime } from '../runtime.js';
 import { CsvkitBlocked, CsvkitDiagnostic } from '../errors.js';
 import { repr, integer } from '../cli/lexical.js';
+import { bytesRepr } from '../python-text.js';
 import { decimalZeroes } from '../unicode-profile.js';
 import { nondecimalDigits } from './workbook-digit-profile.js';
 import { inputTable, csvifiedRow } from './input-table.js';
@@ -39,7 +40,7 @@ export class WorkbookInput {
     }
     r.step();
     if (this.format === 'xlsx') {
-      if (bytes[0] !== 80 || bytes[1] !== 75) throw new CsvkitDiagnostic('BadZipFile: File is not a zip file');
+      if (bytes.length < 22 || bytes[0] !== 80 || bytes[1] !== 75) throw new CsvkitDiagnostic('BadZipFile: File is not a zip file');
       const l = r.context.limits;
       try {
         const codec = createZipCodec(undefined, { zip64: true });
@@ -49,7 +50,16 @@ export class WorkbookInput {
           maxPaxBytes: l.maxInputBytes, maxTextBytes: l.maxInflatedBytes, chunkSize: 65536
         };
         const zip = await codec.readZipArchive(bytes, limits, r.context.signal);
-        for (const entry of zip.entries) for await (const ignoredChunk of codec.decodeZipEntry(entry, limits, r.context.signal)) { r.step(); }
+        for (const entry of zip.entries) {
+          try {
+            for await (const ignoredChunk of codec.decodeZipEntry(entry, limits, r.context.signal)) { r.step(); }
+          } catch (failure) {
+            r.context.signal.throwIfAborted();
+            if (failure instanceof CodecError && failure.message === 'ZIP CRC32 mismatch')
+              throw new CsvkitDiagnostic(`BadZipFile: Bad CRC-32 for file ${repr(entry.name)}`);
+            throw failure;
+          }
+        }
         r.retain(zip.entries.reduce((sum, entry) => sum + entry.size, 0));
         const cached = await readCachedXlsx({ archive: zip, codec, limits, signal: r.context.signal,
           maxXmlNodes: l.maxWork, work: r.step, retain: bytes => r.retain(bytes), namesOnly });
@@ -82,13 +92,21 @@ export class WorkbookInput {
         if (failure instanceof CachedXlsxError) {
           if (failure.code === 'missing-content-types') throw new CsvkitDiagnostic(`KeyError: "There is no item named '[Content_Types].xml' in the archive"`);
           if (failure.code === 'missing-workbook') throw new CsvkitDiagnostic('OSError: File contains no valid workbook part');
+          if (failure.code === 'invalid' && failure.message === 'invalid shared string index')
+            throw new CsvkitDiagnostic('IndexError: list index out of range');
           throw new CsvkitBlocked(`in2csv xlsx parser: ${failure.message}`);
         }
         if (failure instanceof SyntaxError) throw new CsvkitBlocked(`XLSX ISO metadata XML: ${failure.message}`);
         throw failure;
       }
     } else if (!((bytes[0] === 208 && bytes[1] === 207) || (bytes[0] === 9 && [0, 2, 4, 8].includes(bytes[1]!)))) {
-      throw new CsvkitBlocked('XLS non-OLE/non-BIFF input');
+      if (!bytes.length) throw new CsvkitDiagnostic('TypeError: expected str, bytes or os.PathLike object, not NoneType');
+      // xlrd inspects ZIP containers before attempting BIFF. Keep that unqualified
+      // path separate from its measured invalid-BOF byte diagnostic.
+      if (bytes[0] === 80 && bytes[1] === 75) throw new CsvkitBlocked('XLS non-OLE/non-BIFF input');
+      const detail = bytes.length < 2 ? 'Expected BOF record; met end of file'
+        : `Expected BOF record; found ${bytesRepr(bytes.subarray(0, 8))}`;
+      throw new CsvkitDiagnostic(`XLRDError: Unsupported format, or corrupt file: ${detail}`);
     }
     try {
       const limits = r.context.limits;
@@ -113,6 +131,8 @@ export class WorkbookInput {
     } catch (failure) {
       r.context.signal.throwIfAborted();
       if (failure instanceof CsvkitDiagnostic) throw failure;
+      if (isSsconvertError(failure) && failure.code === 'unsupported-feature' && failure.message === 'Workbook is encrypted')
+        throw new CsvkitDiagnostic('XLRDError: Workbook is encrypted');
       throw new CsvkitBlocked(`in2csv ${this.format} parser: ${failure instanceof Error ? failure.message : String(failure)}`);
     }
   }

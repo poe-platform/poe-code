@@ -1,5 +1,5 @@
 import { commandRuntimeIdentity, withInputByteBudget } from "safe-bash-contracts";
-import { planOperands,verifyOperandDestinations } from "safe-bash-compression-engine/files";
+import { planOperands } from "safe-bash-compression-engine/files";
 import { MultipleZipEntriesError } from "safe-bash-compression-engine/errors";
 import { runOperand } from "safe-bash-compression-engine/operand";
 import { parseOptions,profiles } from "safe-bash-compression-engine/options";
@@ -7,7 +7,7 @@ import { DecodedBudget,type CompressionCommandOptions } from "safe-bash-compress
 import type { CommandDefinition,VirtualShellPlugin } from "safe-bash-contracts";
 import { PublicDiagnostic, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
-import { builtInDirectContextExecutors,codeOf,define,diagnostic,output,pathOf } from "safe-bash-io-engine/internal";
+import { builtInDirectContextExecutors,define,diagnostic,output,pathOf } from "safe-bash-io-engine/internal";
 import { gzipListEntry, gzipListName, gzipRatio, printGzipListEntry } from "./list.js";
 export interface GzipLimits { readonly maxDecodedBytes: number; }
 export interface GzipCommandsOptions extends CompressionCommandOptions { readonly replace?: boolean; }
@@ -27,20 +27,10 @@ export function createGzipCommands(config: GzipCommandsOptions = {}): readonly C
     try {
     let planningFailed = false;
     try {
-      if (options.operands.length > 1) {
-        plans = [];
-        for (const name of options.operands) {
-          try {
-            plans.push(...await planOperands(context, { ...options, operands: [name] }));
-          } catch (error) {
-            context.signal.throwIfAborted();
-            if (codeOf(error) === "EROFS") throw error;
-            planningFailed = true;
-            if (options.quiet < 2) await diagnostic(context, error);
-          }
-        }
-        if (plans.length > 1) await verifyOperandDestinations(context, plans);
-      } else plans = await planOperands(context, options);
+      plans = await planOperands(context, options, async error => {
+        planningFailed = true;
+        if (options.quiet < 2) await diagnostic(context, error);
+      });
     }
     catch (error) {
       context.signal.throwIfAborted();

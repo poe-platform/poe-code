@@ -236,9 +236,10 @@ An endless device therefore terminates by count, the finite configured budget,
 or caller cancellation. Omitting both count and a transfer quota copies until EOF.
 
 DD consumes the raw argument carrier rather than reconstructing operands from
-lossy display strings. The VFS path API is text-based: invalid UTF-8 operands are
-explicitly refused before file acquisition instead of selecting replacement-byte
-names. This is not GNU arbitrary-byte filename parity. Valid UTF-8, including
+lossy display strings. Non-UTF-8 file operands use SafeFS BytePath through retained
+descriptor acquisition; byte-capable providers receive the original filename bytes.
+Text-only providers may reject those names. NUL operands are rejected before file
+acquisition. Valid UTF-8, including
 embedded BOM characters, retains its spelling. Commands carry the same runtime
 identity tag as the owning Shell.
 
@@ -319,8 +320,11 @@ updated cursor; append mode still writes at EOF. `conv=fsync` and `conv=fdatasyn
 synchronize the borrowed output descriptor without closing it. Streams without
 these capabilities report an error instead of reopening the output pathname.
 
-Outstanding compatibility differences include native integer-ratio throughput
-rounding at extreme/sub-unit rates; locale-specific case/diagnostics;
+Transfer sizes and rates use integer ratios with nearest-even rounding, including
+large byte counts and sub-unit rates. Injected millisecond clocks are rounded to
+nanoseconds for the rate calculation.
+
+Outstanding compatibility differences include locale-specific case/diagnostics;
 output-seek fallback through readable output;
 and native recovery under kernel-specific offset anomalies. Recovery subtracts the
 previous completed partial input record when computing the next expected offset;

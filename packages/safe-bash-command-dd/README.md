@@ -40,6 +40,8 @@ When the caller supplies Safe Bash's `processSignals` channel, `SIGINFO` and `SI
 
 Interrupted descriptor reads, writes, and synchronization retry on `EINTR`, checking cancellation and execution budgets between attempts. Read retries count toward `maxReadOperations`. `conv=noerror` recovery requires a seekable input or a resumable FIFO; a failed opaque generator cannot resume.
 
+File operands preserve arbitrary non-NUL filename bytes on byte-capable filesystem providers. Providers that only support UTF-8 can reject other names; `dd` never substitutes replacement-character filenames. File contents remain arbitrary bytes. Case conversion and diagnostics use the fixed C locale; locale environment variables do not change that profile. Transfer sizes and rates use integer ratios with nearest-even rounding.
+
 The exported `evalSyncDd` fast path returns `undefined` for operations that require the full command, including nonzero stdout seeking and `conv=fsync` or `conv=fdatasync`. It declines these operations before reading or writing files.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

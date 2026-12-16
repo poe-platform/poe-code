@@ -11,21 +11,26 @@ export interface DdStatistics {
   bytes: bigint;
 }
 
-function human(value: number, base: number): string {
+function nearest(numerator: bigint, denominator: bigint): bigint {
+  const whole = numerator / denominator;
+  const remainder = numerator % denominator * 2n;
+  return whole + (remainder > denominator || (remainder === denominator && whole % 2n !== 0n) ? 1n : 0n);
+}
+
+function human(value: bigint, base: bigint, denominator = 1n): string {
   let exponent = 0;
-  while (value >= base && exponent < 10) { value /= base; exponent++; }
-  if (Math.round(value) >= base && exponent < 10) { value /= base; exponent++; }
-  const tenths = Math.round(value * 10);
-  const number = exponent > 0 && tenths < 100 ? (tenths / 10).toFixed(1) : Math.round(value).toString();
-  const unit = exponent === 0 ? "B" : `${(base === 1000 ? "kMGTPEZYRQ" : "KMGTPEZYRQ")[exponent - 1]}${base === 1024 ? "i" : ""}B`;
+  while (value >= denominator * base && exponent < 10) { denominator *= base; exponent++; }
+  if (nearest(value, denominator) >= base && exponent < 10) { denominator *= base; exponent++; }
+  const tenths = nearest(value * 10n, denominator);
+  const number = exponent > 0 && tenths < 100n ? `${tenths / 10n}.${tenths % 10n}` : nearest(value, denominator).toString();
+  const unit = exponent === 0 ? "B" : `${(base === 1000n ? "kMGTPEZYRQ" : "KMGTPEZYRQ")[exponent - 1]}${base === 1024n ? "i" : ""}B`;
   return `${number} ${unit}`;
 }
 
 export function transferReport(bytes: bigint, elapsedMs: number, progress = false): string {
   const seconds = Math.max(0, elapsedMs) / 1000;
-  const size = Number(bytes);
-  const decimal = human(size, 1000), binary = human(size, 1024);
-  const suffix = size < 1000 ? "" : size < 1024 ? ` (${decimal})` : ` (${decimal}, ${binary})`;
+  const decimal = human(bytes, 1000n), binary = human(bytes, 1024n);
+  const suffix = bytes < 1000n ? "" : bytes < 1024n ? ` (${decimal})` : ` (${decimal}, ${binary})`;
   const rounded = Number(seconds.toPrecision(6));
   let elapsed = progress ? Math.round(seconds).toString() : rounded.toString();
   if (!progress && rounded && (rounded < 0.0001 || rounded >= 1000000)) {
@@ -33,7 +38,8 @@ export function transferReport(bytes: bigint, elapsedMs: number, progress = fals
     const power = Number(exponent);
     elapsed = `${significand}e${power < 0 ? "-" : "+"}${Math.abs(power).toString().padStart(2, "0")}`;
   }
-  const rate = seconds > 0 ? `${human(size / seconds, 1000)}/s` : "Infinity B/s";
+  // Match the native clock's nanosecond ratio without converting byte counts to Number.
+  const rate = seconds > 0 ? `${human(bytes * 1000000000n, 1000n, BigInt(Math.max(1, Math.round(elapsedMs * 1000000))))}/s` : "Infinity B/s";
   return `${bytes} ${bytes === 1n ? "byte" : "bytes"}${suffix} copied, ${elapsed} s, ${rate}`;
 }
 

@@ -1,4 +1,5 @@
 import { FsError, readBytes } from "@poe-code/safe-fs/core";
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import type { FsOptions } from "@poe-code/safe-fs/core";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { writeBytes } from "safe-bash-contracts/io";
@@ -9,7 +10,7 @@ import { DdError } from "./options.js";
 
 export interface DdFileRequest {
   readonly direction: "input" | "output";
-  readonly path?: string;
+  readonly path?: string | BytePath;
   readonly flags: ReadonlySet<string>;
   readonly creation: "allow" | "exclusive" | "never";
   readonly truncate: boolean;
@@ -59,11 +60,12 @@ export async function retryInterrupted<T>(context: CommandContext, operation: ()
   }
 }
 
-async function openDescriptor(context: CommandContext, path: string, request: DdFileRequest): Promise<DdFileHandle> {
+async function openDescriptor(context: CommandContext, target: string | BytePath, request: DdFileRequest): Promise<DdFileHandle> {
+  const path = typeof target === "string" ? target : new TextDecoder("utf-8", { ignoreBOM: true }).decode(target.bytes());
   const input = request.direction === "input";
   const writeSync = !input && request.flags.has("sync") ? "all" : !input && request.flags.has("dsync") ? "data" : undefined;
   const append = !input && request.flags.has("append");
-  const descriptor = await openCommandFile({ ...context, descriptorCleanup: "caller" }, path, {
+  const descriptor = await openCommandFile({ ...context, descriptorCleanup: "caller" }, target, {
     access: input ? "read" : "write",
     ...(!input ? { writeOperation: append ? "append" as const : "write" as const } : {}),
     flag: input || request.creation === "never" ? "r" : request.creation === "exclusive" ? "wx" : request.truncate ? "w" : "a",
@@ -159,8 +161,19 @@ export async function openDdFile(context: CommandContext, request: DdFileRequest
     if (request.path !== undefined && request.direction === "output" && (flag === "dsync" || flag === "sync")) continue;
     throw new DdError(`${flag}: Operation not supported by the filesystem stream adapter`);
   }
-  const path = request.path === undefined || request.path === "" ? request.path
-    : request.path.startsWith("/") ? request.path : `${context.cwd}/${request.path}`;
+  let path = request.path;
+  if (typeof path === "string") {
+    if (path && !path.startsWith("/")) path = `${context.cwd}/${path}`;
+  } else if (path !== undefined) {
+    const name = path.bytes();
+    if (name[0] !== 47) {
+      const cwd = new TextEncoder().encode(`${context.cwd}/`);
+      const absolute = new Uint8Array(cwd.length + name.length);
+      absolute.set(cwd);
+      absolute.set(name, cwd.length);
+      path = new BytePath(absolute);
+    }
+  }
   if (path !== undefined) return openDescriptor(context, path, request);
   if (request.synchronization && !context.stdoutFile?.sync) throw new DdError(`${request.synchronization === "all" ? "fsync" : "fdatasync"}: Operation not supported by the filesystem stream adapter`);
   if (path === undefined && request.direction === "input" && context.stdinInput) {

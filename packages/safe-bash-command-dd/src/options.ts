@@ -1,3 +1,5 @@
+import type { BytePath } from "@poe-code/safe-fs/contracts";
+
 export const conversions = new Set(["ascii", "ebcdic", "ibm", "block", "unblock", "lcase", "ucase", "sparse", "swab", "sync", "noerror", "notrunc", "excl", "nocreat", "fdatasync", "fsync"]);
 export const flags = new Set(["append", "binary", "text", "cio", "direct", "directory", "dsync", "noatime", "nocache", "noctty", "nofollow", "nolinks", "nonblock", "sync", "fullblock", "count_bytes", "skip_bytes", "seek_bytes"]);
 const maxInteger = (1n << 63n) - 1n;
@@ -6,13 +8,13 @@ export class DdError extends Error {
   constructor(message: string, readonly usage = false, readonly warnings: readonly string[] = []) { super(message); }
 }
 
-export function quote(text: string, style: "shell" | "locale" = "shell"): string {
-  if (style === "shell" && text.includes("'") && !["$", "`", "\\", '"'].some(character => text.includes(character))
+export function quote(text: string | BytePath, style: "shell" | "locale" = "shell"): string {
+  if (typeof text === "string" && style === "shell" && text.includes("'") && !["$", "`", "\\", '"'].some(character => text.includes(character))
     && [...text].every(character => character >= " " && character <= "~")) return `"${text}"`;
   let result = "'";
   let escaped = false;
   const escapes = new Map([[7, "a"], [8, "b"], [9, "t"], [10, "n"], [11, "v"], [12, "f"], [13, "r"]]);
-  for (const byte of new TextEncoder().encode(text)) {
+  for (const byte of typeof text === "string" ? new TextEncoder().encode(text) : text.bytes()) {
     const special = byte < 32 || byte >= 127;
     if (style === "locale") {
       result += special ? `\\${escapes.get(byte) ?? byte.toString(8).padStart(3, "0")}`
@@ -30,8 +32,8 @@ export function quote(text: string, style: "shell" | "locale" = "shell"): string
 }
 
 export interface DdPlan {
-  input?: string;
-  output?: string;
+  input?: string | BytePath;
+  output?: string | BytePath;
   ibs: bigint;
   obs: bigint;
   cbs: bigint;

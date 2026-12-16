@@ -5,6 +5,7 @@ import { shellValueByteLength } from "safe-bash-contracts/value";
 import { assertCountedFileOutput, writeFileOutputCounted } from "safe-bash-contracts/filesystem-output-budget";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import { FsError } from "@poe-code/safe-fs/core";
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import { writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -117,7 +118,7 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
     let plan: DdPlan;
     try {
       let argumentBytes = 0;
-      for (const argument of context.args) {
+      for (const argument of context.argumentValues ? [] : context.args) {
         for (const character of argument) {
           const point = character.codePointAt(0)!;
           argumentBytes += point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
@@ -132,9 +133,19 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
       }
       const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
       const operands: string[] = [];
+      const paths: Pick<DdPlan, "input" | "output"> = {};
       for (let index = 0; index < argumentsValue.args.length; index++) {
-        try { operands.push(decoder.decode(argumentsValue.bytes(index)!)); }
-        catch { throw new DdError("operand contains invalid UTF-8 bytes; byte-path operands are not supported"); }
+        const raw = argumentsValue.bytes(index)!;
+        if (raw.includes(0)) throw new DdError("NUL is not supported in arguments");
+        const name = raw[1] === 102 && raw[2] === 61 ? raw[0] === 105 ? "input" : raw[0] === 111 ? "output" : undefined : undefined;
+        if (name) {
+          try { paths[name] = decoder.decode(raw.subarray(3)); }
+          catch { paths[name] = new BytePath(raw.subarray(3)); }
+          operands.push(name === "input" ? "if=" : "of=");
+        } else {
+          try { operands.push(decoder.decode(raw)); }
+          catch { throw new DdError(`unrecognized operand ${quote(new BytePath(raw))}`, true); }
+        }
       }
       const parsed = parseDd(operands);
       if (parsed === "help" || parsed === "version") {
@@ -142,6 +153,7 @@ export function createDdCommand(options: DdCommandsOptions = {}): CommandDefinit
         return { exitCode: 0 };
       }
       plan = parsed;
+      Object.assign(plan, paths);
       for (const warning of plan.warnings) await diagnostic(warning);
     } catch (error) {
       context.signal.throwIfAborted();

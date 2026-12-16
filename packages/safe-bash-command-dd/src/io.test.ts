@@ -81,6 +81,7 @@ function fixture(initial: Record<string, string>) {
   const openFile: DdFileOpener = async (context, request) => {
     requests.push(request);
     if (request.path === undefined) return openDdFile(context, request);
+    assert.ok(typeof request.path === "string");
     const path = request.path;
     const flag = request.direction === "input" ? "r" : request.creation === "exclusive" ? "wx+"
       : request.creation === "never" ? "r+" : request.truncate ? "w+" : fs.existsSync(path) ? "r+" : "w+";

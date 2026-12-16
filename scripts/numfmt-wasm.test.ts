@@ -8,6 +8,7 @@ import {workerdBundle} from "./workerd-bundle.fixture.js";
 const source = `
 import {parseDecimal, parseSuffix, parseFormat, parseNumber, scaleNumber, formatNumber, unitSize, integerOption} from "./packages/safe-bash-command-numfmt/src/numeric.ts";
 import {fields} from "./packages/safe-bash-command-numfmt/src/selection.ts";
+import {numericLocale, localizeNumber} from "./packages/safe-bash-command-numfmt/src/locale.ts";
 export function run() {
   const parsed = parseDecimal(new TextEncoder().encode("-.125Ki"));
   const overflow = parseDecimal(new TextEncoder().encode("0".repeat(1_000_000) + "9".repeat(34)));
@@ -29,6 +30,9 @@ export function run() {
       .map(value => integerOption(new TextEncoder().encode(value), header).toString())),
     parseSuffix(new TextEncoder().encode(" \0iX"), 1, 1),
     parseSuffix(new TextEncoder().encode("·Ki"), 4, 1, new TextEncoder().encode("·")),
+    localizeNumber(formatNumber(parseDecimal(new TextEncoder().encode("1.234,5"), ",", ".").value,
+      1n, 1, 0, "from-zero").text, numericLocale("de_DE.UTF-8"), true),
+    localizeNumber("123456789", numericLocale("en_IN.UTF-8"), true),
   ];
 }`;
 
@@ -55,7 +59,7 @@ it.each(["browser", "workerd"] as const)("shares numfmt extended precision in %s
     ["-0.125", 5, 3, 3, false, 0], [2, 1_000_033], "-4294967296", "9223372036854775807",
     "18446744073709551615", "0", "0", "2", "0", "-9223372036854775807", "0", "2",
     {error: 0, resetPrecision: true, power: 0, base: 1024, end: 3},
-    {error: 0, resetPrecision: true, power: 1, base: 1024, end: 4}]);
+    {error: 0, resetPrecision: true, power: 1, base: 1024, end: 4}, "1.234,5", "12,34,56,789"]);
 });
 
 it("keeps the numfmt Wasm loader conditional in the command package", async () => {

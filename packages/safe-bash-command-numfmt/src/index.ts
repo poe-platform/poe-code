@@ -1,3 +1,4 @@
+import { numericLocale, localizeNumber } from "./locale.js";
 import { emitPadded } from "./padding.js";
 import { parseDecimal, parseSuffix, parseFormat, parseNumber, scaleNumber, describeNumber, formatNumber, integerOption, type Binary, type Rounding } from "./numeric.js";
 import { blank, byteText, textBytes, utf8Size, quote, NumfmtDiagnostic } from "./presentation.js";
@@ -139,7 +140,7 @@ interface Settings {
   debug: boolean;
   developer: boolean;
   unicode: boolean;
-  thousands: boolean;
+  numeric: ReturnType<typeof numericLocale>;
   localeValid: boolean;
   operands: string[];
   information?: string;
@@ -147,8 +148,8 @@ interface Settings {
 
 function parse(context: CommandContext, limits: NumfmtLimits): Settings {
   const locale = context.env.LC_ALL || context.env.LC_MESSAGES || context.env.LANG || "C";
-  const numericLocale = context.env.LC_ALL || context.env.LC_NUMERIC || context.env.LANG || "C";
-  const settings: Settings = { from: "none", to: "none", fromUnit: 1n, toUnit: 1n, rounding: "from-zero", invalid: "abort", padding: 0n, left: false, zeroPadding: 0n, precision: undefined, grouping: false, delimiter: undefined, separator: "\n", suffix: "", header: 0n, fields: undefined, format: undefined, prefix: "", postfix: "", debug: false, developer: false, unicode: locale.toLowerCase().includes("utf"), thousands: numericLocale.toLowerCase().startsWith("en_us."), localeValid: ["c", "posix", "c.utf-8", "c.utf8", "en_us.utf8", "en_us.utf-8"].includes(locale.toLowerCase()), operands: [] };
+  const numeric = numericLocale(context.env.LC_ALL || context.env.LC_NUMERIC || context.env.LANG || "C");
+  const settings: Settings = { from: "none", to: "none", fromUnit: 1n, toUnit: 1n, rounding: "from-zero", invalid: "abort", padding: 0n, left: false, zeroPadding: 0n, precision: undefined, grouping: false, delimiter: undefined, separator: "\n", suffix: "", header: 0n, fields: undefined, format: undefined, prefix: "", postfix: "", debug: false, developer: false, unicode: locale.toLowerCase().includes("utf"), numeric, localeValid: numeric.valid && numericLocale(locale).valid, operands: [] };
   if (context.args.length > limits.maxArguments) throw new PublicDiagnostic("argument limit exceeded");
   let bytes = 0;
   for (const argument of context.args) {
@@ -271,7 +272,7 @@ class Converter {
     if (settings.debug && settings.unitSeparator !== undefined && settings.delimiter === undefined) await this.warning("field delimiters have higher precedence than unit separators");
     if (settings.grouping) {
       if (settings.to !== "none") throw new NumfmtDiagnostic("grouping cannot be combined with --to");
-      if (settings.debug && !settings.thousands) await this.warning("grouping has no effect in this locale");
+      if (settings.debug && !settings.numeric.thousands) await this.warning("grouping has no effect in this locale");
     }
     this.autoPadding = !settings.padding && settings.delimiter === undefined;
     if (settings.debug && settings.header && settings.operands.length) await this.warning("--header ignored with command-line input");
@@ -304,10 +305,10 @@ class Converter {
     const settings = this.settings;
     let cachedQuoted: string | undefined;
     const getQuoted = (): string => cachedQuoted ??= quote(text, settings.unicode);
-    if (settings.developer) await this.output.emit(`simple_strtod_human:\n  input string: ${getQuoted()}\n  locale decimal-point: ${quote(".", settings.unicode)}\n  MAX_UNSCALED_DIGITS: 18\n`, true);
+    if (settings.developer) await this.output.emit(`simple_strtod_human:\n  input string: ${getQuoted()}\n  locale decimal-point: ${quote(settings.numeric.decimal, settings.unicode)}\n  MAX_UNSCALED_DIGITS: 18\n`, true);
     // Two minus signs and a decimal point may precede the first digit over budget.
-    const admitted = Math.min(text.length, this.limits.maxWork - this.work + 4);
-    const parsed = parseDecimal(backing.subarray(start, start + admitted));
+    const admitted = Math.min(text.length, this.limits.maxWork - this.work + settings.numeric.decimal.length + 3);
+    const parsed = parseDecimal(backing.subarray(start, start + admitted), settings.numeric.decimal, settings.numeric.thousands);
     for (let work = 0; work < parsed.work; work += 1024) {
       const pending = this.tick(Math.min(1024, parsed.work - work));
       if (pending) await pending;
@@ -352,7 +353,7 @@ class Converter {
     const settings = this.settings;
     const precision = settings.precision ?? BigInt(inputPrecision);
     const base = settings.to === "none" ? 0 : settings.to === "si" ? 1000 : 1024;
-    const result = formatNumber(value, settings.precision, inputPrecision, base, settings.rounding, settings.grouping && settings.thousands, settings.developer);
+    const result = formatNumber(value, settings.precision, inputPrecision, base, settings.rounding, false, settings.developer);
     if (result.error === 1) return this.failure(precision ? `value/precision too large to be printed: '${result.text}/${precision}' (consider using --to)` : `value too large to be printed: '${result.text}' (consider using --to)`);
     if (result.error === 2) return this.failure(`value too large to be printed: '${result.text}' (cannot handle values > 999Q)`);
     if (settings.developer) {
@@ -363,7 +364,7 @@ class Converter {
       }
     }
     if (result.error === 3) throw new NumfmtDiagnostic(`failed to prepare value '${result.text}' for printing`);
-    let rendered = result.text;
+    let rendered = localizeNumber(result.text, settings.numeric, settings.grouping);
     const powerIndex = result.power;
     if (settings.developer && !base) await this.output.emit(`  no scaling, returning ${settings.grouping ? "(grouped) " : ""}value: ${rendered}\n`, true);
     if (settings.zeroPadding > 0n) {
@@ -432,14 +433,14 @@ class Converter {
         while (blank(text[skipped])) skipped++;
         const numPart = skipped === 0 ? text : text.slice(skipped);
         if (!numPart || numPart.length > 18) return bail();
-        const parsed = parseDecimal(textBytes(numPart));
+        const parsed = parseDecimal(textBytes(numPart), settings.numeric.decimal, settings.numeric.thousands);
         if (parsed.error || parsed.precision || parsed.end !== numPart.length) return bail();
         if (this.tick(parsed.work)) return bail();
         const value = parsed.value;
         const base = settings.to === "none" ? 0 : settings.to === "si" ? 1000 : 1024;
         const result = formatNumber(value, settings.precision, 0, base, settings.rounding);
         if (result.error) return bail();
-        let rendered = result.text;
+        let rendered = localizeNumber(result.text, settings.numeric, settings.grouping);
         if (result.power) {
           rendered += (settings.unitSeparator ?? "") + (settings.to === "si" && result.power === 1 ? "k" : unitPrefixes[result.power - 1] ?? "(error)");
         }

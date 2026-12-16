@@ -15,23 +15,24 @@ pub struct DecimalError {
     pub work: usize,
 }
 
-fn digits<'a>(
-    source: &'a [u8],
+fn digits(
+    source: &[u8],
     end: &mut usize,
     work: &mut usize,
     loss: &mut bool,
-) -> Result<(&'a [u8], bool), DecimalError> {
+    decimal_point: &[u8],
+    thousands: &[u8],
+) -> Result<(Vec<u8>, bool), DecimalError> {
     let negative = source.get(*end) == Some(&b'-');
     *end += usize::from(negative);
     let start = *end;
-    let mut significant = start;
-    while let Some(byte) = source.get(*end).filter(|byte| byte.is_ascii_digit()) {
-        if significant == *end && *byte == b'0' {
-            significant += 1;
+    let mut significant = Vec::new();
+    while let Some(&byte) = source.get(*end).filter(|byte| byte.is_ascii_digit()) {
+        if !significant.is_empty() || byte != b'0' {
+            significant.push(byte);
         }
-        let length = (*end + 1).saturating_sub(significant);
-        *loss |= length > 18;
-        if length > 33 {
+        *loss |= significant.len() > 18;
+        if significant.len() > 33 {
             return Err(DecimalError {
                 overflow: true,
                 work: *work,
@@ -39,28 +40,50 @@ fn digits<'a>(
         }
         *end += 1;
         *work += 1;
+        // GNU accepts separators between integral digits, without validating
+        // group widths. Fractions pass an empty separator.
+        if !thousands.is_empty()
+            && source[*end..].starts_with(thousands)
+            && source
+                .get(*end + thousands.len())
+                .is_some_and(u8::is_ascii_digit)
+        {
+            *end += thousands.len();
+            *work += thousands.len();
+        }
     }
-    if *end == start && source.get(*end) != Some(&b'.') {
+    if *end == start && !source[*end..].starts_with(decimal_point) {
         return Err(DecimalError {
             overflow: false,
             work: *work,
         });
     }
-    Ok((&source[significant..*end], negative))
+    Ok((significant, negative))
 }
 
-pub fn parse_decimal(source: &[u8]) -> Result<DecimalInput, DecimalError> {
+pub fn parse_decimal(
+    source: &[u8],
+    decimal_point: &[u8],
+    thousands: &[u8],
+) -> Result<DecimalInput, DecimalError> {
     let mut end = 0;
     let mut work = 0;
     let mut loss = false;
-    let (integral, negative) = digits(source, &mut end, &mut work, &mut loss)?;
-    let mut fraction = &[][..];
+    let (integral, negative) = digits(
+        source,
+        &mut end,
+        &mut work,
+        &mut loss,
+        decimal_point,
+        thousands,
+    )?;
+    let mut fraction = Vec::new();
     let mut precision = 0;
-    if source.get(end) == Some(&b'.') {
-        end += 1;
+    if source[end..].starts_with(decimal_point) {
+        end += decimal_point.len();
         let start = end;
         let fraction_negative = source.get(end) == Some(&b'-');
-        fraction = digits(source, &mut end, &mut work, &mut loss)
+        fraction = digits(source, &mut end, &mut work, &mut loss, decimal_point, b"")
             .map_err(|mut error| {
                 if fraction_negative {
                     error.overflow = false;
@@ -77,7 +100,7 @@ pub fn parse_decimal(source: &[u8]) -> Result<DecimalInput, DecimalError> {
         precision = end - start;
     }
     Ok(DecimalInput {
-        value: decimal(integral, fraction, precision, negative),
+        value: decimal(&integral, &fraction, precision, negative),
         end,
         precision,
         work,

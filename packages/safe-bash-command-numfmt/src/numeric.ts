@@ -11,7 +11,7 @@ interface Exports {
   numfmt_integer_option(request: number, header: boolean): void;
   numfmt_unit(request: number): void;
   numfmt_fields(request: number, maxRanges: number): void;
-  numfmt_decimal(request: number): void;
+  numfmt_decimal(request: number, decimalLength: number, thousandsLength: number): void;
   numfmt_suffix(request: number, length: number, mode: number, separator: number): void;
   numfmt_format(request: number): void;
   numfmt_data(request: number): number;
@@ -43,8 +43,12 @@ export function parseNumber(integral: string, fraction = "", precision = 0, nega
   return run(encoder.encode(integral + fraction), (wasm, request) => wasm.numfmt_parse(request, integral.length, fraction.length, precision, negative));
 }
 
-export function parseDecimal(input: Uint8Array): { value: Binary; error: number; loss: boolean; end: number; precision: number; work: number } {
-  const bytes = run(input, (wasm, request) => wasm.numfmt_decimal(request));
+export function parseDecimal(input: Uint8Array, decimalPoint = ".", thousands = ""): { value: Binary; error: number; loss: boolean; end: number; precision: number; work: number } {
+  const source = new Uint8Array(decimalPoint.length + thousands.length + input.length);
+  for (let index = 0; index < decimalPoint.length; index++) source[index] = decimalPoint.charCodeAt(index);
+  for (let index = 0; index < thousands.length; index++) source[decimalPoint.length + index] = thousands.charCodeAt(index);
+  source.set(input, decimalPoint.length + thousands.length);
+  const bytes = run(source, (wasm, request) => wasm.numfmt_decimal(request, decimalPoint.length, thousands.length));
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return { value: bytes.subarray(0, 21), error: bytes[21]!, loss: bytes[22] !== 0,
     end: view.getUint32(23, true), precision: view.getUint32(27, true), work: view.getUint32(31, true) };

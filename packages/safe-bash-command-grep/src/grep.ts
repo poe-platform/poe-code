@@ -80,7 +80,8 @@ async function forEachGrepLineBatch(
   separator: number,
   maxLineBytes: number,
   maxRecords: () => number,
-  all = false,
+  all: boolean,
+  onChunk: (chunk: Uint8Array) => boolean,
   onBatch: (batch: GrepLine[], endOfChunk: boolean) => Promise<boolean> | boolean,
 ): Promise<void> {
   // This pool belongs to one invocation, including all of its suspended batches.
@@ -105,6 +106,7 @@ async function forEachGrepLineBatch(
         break;
       }
       const chunk = step.value;
+      if (!onChunk(chunk)) return;
       let start = 0;
       while (start < chunk.length) {
         const end = chunk.indexOf(separator, start);
@@ -280,7 +282,10 @@ async function tryFastGrepAsciiAsync(
     const source = fileArg === undefined || fileArg === "-"
       ? input(context)
       : requiredFileInput(context, grepRequirements, "file", fileArg, limits.maxFileBytes ?? Infinity);
-    await forEachGrepLineBatch(source, 10, limits.maxLineBytes ?? Infinity, () => 128, false, async (batch, endOfChunk) => {
+    await forEachGrepLineBatch(source, 10, limits.maxLineBytes ?? Infinity, () => 128, false, chunk => {
+      binary ||= chunk.includes(0);
+      return true;
+    }, async (batch, endOfChunk) => {
       if (!binary) for (const line of batch) {
         if (!hasNulOrNonAscii(line.bytes, 0, line.bytes.length)) continue;
         subjectLedger ??= new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
@@ -836,7 +841,11 @@ inspect the resulting state before repeating the action.
             if (endOfChunk || lineBuffered || outUsed - outStart >= 8192) await flushOut();
             return true;
           };
-          if (maxCount > 0) await forEachGrepLineBatch(source, parsed.flags.has("z") ? 0 : 10, limits.maxLineBytes ?? Infinity, () => batchSize, extractMatches, (batch, endOfChunk) => {
+          if (maxCount > 0) await forEachGrepLineBatch(source, parsed.flags.has("z") ? 0 : 10, limits.maxLineBytes ?? Infinity, () => batchSize, extractMatches, chunk => {
+            // Detect NULs in the input buffer before matcher batching or early matches.
+            if (binaryFiles.mode !== "text" && delimiterByte !== 0) binary ||= chunk.includes(0);
+            return !binary || binaryFiles.mode !== "without-match";
+          }, (batch, endOfChunk) => {
             const resOrPromise = runGrepBatch(batch);
             if (resOrPromise instanceof Promise || !canFastBufferLines || binary) {
               return resOrPromise instanceof Promise

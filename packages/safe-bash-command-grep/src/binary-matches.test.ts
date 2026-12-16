@@ -61,3 +61,31 @@ test("grep retains selection after a binary batch and closes input on a match", 
   });
   assert.deepEqual({ code: result.exitCode, stderr, closed }, { code: 0, stderr: "egrep: data: binary file matches\n", closed: true });
 });
+
+// A single small GNU grep 3.11 input buffer spans several matcher batches.
+for (const [flags, exitCode, expectedOut] of [
+  [[], 0, ""], [["-F"], 0, ""], [["-FI"], 1, ""],
+  [["-FIc"], 1, "0\n"], [["-FIl"], 1, ""], [["-FIq"], 1, ""],
+] as const) {
+  test(`grep checks NUL input before matcher batches ${flags.join(" ")}`, async () => {
+    let stdout = "", stderr = "", closed = false;
+    const result = await createGrepCommand().execute({
+      command: "grep", args: [...flags, "a1"], cwd: "/", env: {},
+      fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
+      stdin: (async function* () {
+        try {
+          yield Buffer.from("a1\n".repeat(129) + "\0b\n");
+          assert.fail("binary input should close without reading another chunk");
+        } finally { closed = true; }
+      })(),
+      stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString(); } },
+      stderr: { async write(bytes) { stderr += Buffer.from(bytes).toString(); } },
+    });
+    assert.deepEqual({ exitCode: result.exitCode, stdout, stderr, closed }, {
+      exitCode,
+      stdout: expectedOut,
+      stderr: exitCode ? "" : "grep: (standard input): binary file matches\n",
+      closed: true,
+    });
+  });
+}

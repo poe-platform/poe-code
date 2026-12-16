@@ -21,7 +21,11 @@ _gh() {
     done < <(gh __completeNoDesc "\${words[@]:1:$((CURRENT-2))}" "$PREFIX" 2>/dev/null)
     (( \${#candidates} )) && compadd -- "\${candidates[@]}"
 }
-compdef _gh gh
+if [[ $funcstack[1] == _gh ]]; then
+    _gh "$@"
+else
+    compdef _gh gh
+fi
 `,
   fish: `# fish completion for gh
 function __gh_complete

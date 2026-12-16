@@ -19,7 +19,7 @@ test('csvcut VFS script, pipeline and redirect match typed SDK bytes', async (t)
   assert.deepEqual(await shell.exec('sdk-cut'), await shell.exec('csvcut -xc note,id,note /input'));
 });
 
-test('csvcut quota failure leaves an opened redirect empty and prevents conditional publication', async (t) => {
+test('csvcut quota failure retains streamed output and prevents conditional publication', async (t) => {
   const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs: fs }).use(agentCommands()).use(csvcutCommands({ replace: true, limits: { outputBytes: 3 } }));
   t.after(() => shell.dispose());
   await writeFuseFile(fs, '/input', enc.encode('a\nx\n'));
@@ -27,7 +27,7 @@ test('csvcut quota failure leaves an opened redirect empty and prevents conditio
   await writeFuseFile(fs, '/partial', enc.encode('previous temporary content'));
   const result = await shell.exec('csvcut /input > /partial && cp /partial /published');
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, ''); assert.equal(result.stderr, '');
-  assert.deepEqual(await readFuseFile(fs, '/partial'), new Uint8Array());
+  assert.deepEqual(await readFuseFile(fs, '/partial'), enc.encode('a\n'));
   assert.deepEqual(await readFuseFile(fs, '/published'), enc.encode('previous'));
 });
 

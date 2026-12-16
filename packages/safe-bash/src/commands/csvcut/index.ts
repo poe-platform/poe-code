@@ -72,7 +72,11 @@ export function evalSyncCsvcut(
       sourceBytes = fileBytes;
     }
     if (supplied.names && supplied.headerless) return undefined;
-    const dialect: CsvDialect = { ...supplied.dialect, profile: supplied.dialect?.profile ?? "utf8-sig-permissive-v1" };
+    const dialect: CsvDialect = {
+      ...supplied.dialect,
+      profile: supplied.dialect?.profile ?? "utf8-sig-permissive-v1",
+      textFile: supplied.filePath !== undefined && supplied.filePath !== "-",
+    };
     if (Number.isSafeInteger(dialect.skipLines) && dialect.skipLines! < 0) dialect.skipLines = 0;
     if (sourceBytes === undefined || sourceBytes.includes(0)) return undefined;
     const parser = new CsvParser(dialect, budget);

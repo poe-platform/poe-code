@@ -6,7 +6,6 @@ export function defaultHeaders(count: number): string[] {
   });
 }
 import type { Runtime } from "../runtime.js";
-import { CsvkitBlocked } from "../errors.js";
 import { warningText } from "../diagnostics/index.js";
 
 // Python's warning registry spans every table constructed by one executable.
@@ -22,13 +21,12 @@ export async function normalizeHeaders(headers: readonly string[], runtime: Runt
   const warn = async (category: string, message: string, line: number, source: string): Promise<void> => {
     const profile = runtime.context.columnWarnings;
     if (profile?.suppressWarnings) return;
-    if (!profile?.utilsPath) throw new CsvkitBlocked("Agate duplicate/unnamed column warning provenance");
     // Python's default warnings filter emits a repeated message once per source location.
     const identity = category + message;
     if (emitted.has(identity)) return;
     runtime.retain(32 + identity.length * 2);
     emitted.add(identity);
-    await runtime.write(warningText({ path: profile.utilsPath, category, message, line, source }), "stderr");
+    await runtime.write(warningText({ path: profile?.utilsPath ?? "agate/utils.py", category, message, line, source }), "stderr");
   };
   for (const [index, header] of headers.entries()) {
     runtime.step();

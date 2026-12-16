@@ -10,7 +10,7 @@ export interface SniffingOptions {
   /** Product resource bound, separate from reference -y semantics. */
   readonly maxSampleCharacters?: number;
   readonly suppressWarnings?: boolean;
-  /** Frozen Agate deployment identity required for exact Python warning text. */
+  /** Optional Agate deployment location; defaults to the module-relative source location. */
   readonly warning?: { readonly path: string; readonly line: number; readonly source?: string };
 }
 
@@ -156,7 +156,7 @@ export interface CsvkitContext {
   readonly sqlDialects?: readonly DatabaseDialectDescriptor[];
   readonly interpreter?: InterpreterProvider;
   readonly sniffing?: SniffingOptions;
-  /** Frozen Agate utils deployment path for column warning diagnostics. */
+  /** Optional Agate utils deployment path; warnings default to agate/utils.py. */
   readonly columnWarnings?: { readonly utilsPath?: string; readonly suppressWarnings?: boolean };
   /** Open and close a named input without reading content. Host owns cleanup and
    * cancellation during this probe; a stat-only check is not an equivalent binding. */

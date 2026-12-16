@@ -242,8 +242,9 @@ export class Runtime {
       }
       if (detected) inferred = detected;
       else if (!this.context.sniffing?.suppressWarnings && !this.#sniffWarning) {
-        const warning = this.context.sniffing?.warning;
-        if (!warning) throw new CsvkitBlocked("sniff failure warning deployment identity");
+        const warning = this.context.sniffing?.warning ?? {
+          path: "agate/table/from_csv.py", line: 83, source: "kwargs['dialect'] = csv.Sniffer().sniff(sample)"
+        };
         await this.write(warningText({ ...warning, category: "RuntimeWarning", message: "Error sniffing CSV dialect: Could not determine delimiter" }), "stderr");
         this.#sniffWarning = true;
       }

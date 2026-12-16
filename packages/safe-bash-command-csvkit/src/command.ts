@@ -50,11 +50,11 @@ export function createCsvkitCommands(options: CsvkitCommandsOptions = {}): reado
   const locale = options.locale ?? portableLocale;
   const interpreter = options.interpreter, openMatchFile = options.openMatchFile;
   const terminal = Object.freeze({ stdinIsTTY: false, stdoutIsTTY: false, stderrIsTTY: false, columns: 80, lines: 24, ...options.terminal });
-  const sniffing = options.sniffing === undefined ? Object.freeze({ stream: defaultSniffStreamProfile, suppressWarnings: true }) : Object.freeze({
+  const sniffing = options.sniffing === undefined ? Object.freeze({ stream: defaultSniffStreamProfile }) : Object.freeze({
     ...options.sniffing,
     ...(options.sniffing.warning === undefined ? {} : { warning: Object.freeze({ ...options.sniffing.warning }) })
   });
-  const columnWarnings = options.columnWarnings === undefined ? Object.freeze({ suppressWarnings: true }) : Object.freeze({ ...options.columnWarnings });
+  const columnWarnings = Object.freeze({ ...options.columnWarnings });
   const probeInputOpen = options.probeInputOpen;
   const definitions = Object.freeze(commands.map<CommandDefinition>(descriptor => ({
     name: descriptor.name,

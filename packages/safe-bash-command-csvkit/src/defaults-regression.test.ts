@@ -6,6 +6,8 @@ import type { CommandContext } from "safe-bash-contracts";
 import { createCsvkitCommand, type CsvkitCommandsOptions } from "./command.js";
 import { portableLocale } from "./portable-locale.js";
 
+const sniffWarning = "agate/table/from_csv.py:83: RuntimeWarning: Error sniffing CSV dialect: Could not determine delimiter\n  kwargs['dialect'] = csv.Sniffer().sniff(sample)\n";
+
 async function invoke(name: string, input: string | Uint8Array, args: string[], files: Record<string, string | Uint8Array> = {}, options: CsvkitCommandsOptions = {}) {
   let stdout = "", stderr = "";
   const encoder = new TextEncoder();
@@ -25,7 +27,7 @@ async function invoke(name: string, input: string | Uint8Array, args: string[], 
 }
 
 test.each(["csvlook", "csvjson", "csvsort", "csvstat"])("%s rejects empty input before emitting output", async name => {
-  expect(await invoke(name, "", [])).toEqual({ exitCode: 1, stdout: "", stderr: "StopIteration: \n" });
+  expect(await invoke(name, "", [])).toEqual({ exitCode: 1, stdout: "", stderr: sniffWarning + "StopIteration: \n" });
 });
 
 test.each(["csvlook", "csvjson", "csvsort", "csvstat"])("%s accepts a header without data rows", async name => {
@@ -33,13 +35,13 @@ test.each(["csvlook", "csvjson", "csvsort", "csvstat"])("%s accepts a header wit
 });
 
 test("portable commands normalize missing and duplicate headers", async () => {
-  expect(await invoke("csvsort", "a,a\n2,1\n1,2\n", ["-c", "1"])).toEqual({ exitCode: 0, stdout: "a,a_2\n1,2\n2,1\n", stderr: "" });
+  expect(await invoke("csvsort", "a,a\n2,1\n1,2\n", ["-c", "1"])).toEqual({ exitCode: 0, stdout: "a,a_2\n1,2\n2,1\n", stderr: 'agate/utils.py:288: DuplicateColumnWarning: Column name "a" already exists in Table. Column will be renamed to "a_2".\n  warn_duplicate_column(new_value, final_value)\n' });
   const look = await invoke("csvlook", "a,,c\n1,2,3\n", []);
   expect(look.exitCode).toBe(0);
   expect(look.stdout.split("\n")[0]!.split("|").map(cell => cell.trim())).toEqual(["", "a", "b", "c", ""]);
   expect(await invoke("csvjoin", "", ["-I", "-c", "id", "/a.csv", "/b.csv"], {
     "/a.csv": "id,val,val2\n1,x,z\n", "/b.csv": "id,val\n1,y\n"
-  })).toEqual({ exitCode: 0, stdout: "id,val,val2,val2_2\n1,x,z,y\n", stderr: "" });
+  })).toEqual({ exitCode: 0, stdout: "id,val,val2,val2_2\n1,x,z,y\n", stderr: 'agate/utils.py:288: DuplicateColumnWarning: Column name "val2" already exists in Table. Column will be renamed to "val2_2".\n  warn_duplicate_column(new_value, final_value)\n' });
 });
 
 test("portable csvgrep reads a match file from the VFS", async () => {
@@ -92,7 +94,7 @@ test.each(["csvlook", "csvstat", "csvjson", "csvsort", "csvjoin", "csvsql", "in2
   const result = await invoke(name, "x\n2\n4\n", name === "in2csv" ? ["-f", "csv"] : []);
   expect(result.exitCode).toBe(0);
   expect(result.stdout.length).toBeGreaterThan(0);
-  expect(result.stderr).toBe("");
+  expect(result.stderr).toBe(sniffWarning);
 });
 
 
@@ -112,7 +114,7 @@ test.each([
 
 test.each([[[], "1,230\n"], [["-G"], "1230\n"]] as const)("csvstat preserves integer zeroes with decimal patterns (%s)", async (args, stdout) => {
   expect(await invoke("csvstat", "a\n1230\n", ["--min", "--decimal-format", "#,##0.###", ...args]))
-    .toEqual({ exitCode: 0, stdout, stderr: "" });
+    .toEqual({ exitCode: 0, stdout, stderr: sniffWarning });
 });
 
 test("portable csvstat formats decimal scores without host locale bindings", async () => {
@@ -125,7 +127,7 @@ test("portable csvstat formats decimal scores without host locale bindings", asy
 
 test.each([[[], "1,234.5\n"], [["-G"], "1234.5\n"]] as const)("portable csvstat accepts grouped printf formats (%s)", async (args, stdout) => {
   expect(await invoke("csvstat", "score\n1234.5\n", ["--min", "--decimal-format", "%,.3f", ...args]))
-    .toEqual({ exitCode: 0, stdout, stderr: "" });
+    .toEqual({ exitCode: 0, stdout, stderr: sniffWarning });
 });
 
 test("portable csvsql executes a query with its default SQLite provider", async () => {

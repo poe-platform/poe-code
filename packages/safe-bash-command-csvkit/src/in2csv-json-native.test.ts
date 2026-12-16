@@ -110,11 +110,11 @@ test("JSON output awaits each write and cancellation preserves the original reas
   assert.equal(closed, 1);
 });
 
-test("unnamed JSON scalar rows require injected warning provenance", async () => {
+test("unnamed JSON scalar rows warn without requiring deployment provenance", async () => {
   const f = fixture("[2]", ["-f", "json"]);
   try {
-    assert.equal(await execute("in2csv", f.context), 78);
-    assert.deepEqual(f.result(), { stdout: "", stderr: "csvkit: unsupported or unqualified: Agate duplicate/unnamed column warning provenance\n" });
+    assert.equal(await execute("in2csv", f.context), 0);
+    assert.deepEqual(f.result(), { stdout: "a\n2\n", stderr: 'agate/utils.py:272: UnnamedColumnWarning: Column 0 has no name. Using "a".\n  warn_unnamed_column(i, new_value)\n' });
   } finally { await Promise.all(f.cleanups.map(cleanup => cleanup())); }
 });
 

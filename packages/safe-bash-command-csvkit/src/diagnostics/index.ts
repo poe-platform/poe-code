@@ -9,16 +9,18 @@ export function diagnosticReport(failure: CsvkitDiagnostic, verbose: boolean, en
   let text = failure instanceof PythonException ? `${failure.exceptionClass}: ${failure.detail}` : failure.message;
   if (!(failure instanceof CsvkitBlocked) && failure.status === 1) {
     if (verbose) {
-      if (!(failure instanceof PythonException) || !failure.traceback?.profile || !failure.traceback.frames.length ||
-        failure.traceback.frames.some(frame => !frame.path || !frame.function || !Number.isSafeInteger(frame.line) || frame.line < 1))
-        return { status: 78, stderr: "csvkit: unsupported or unqualified: frozen Python traceback frames and deployment identity\n" };
-      text = "Traceback (most recent call last):\n";
-      for (const frame of failure.traceback.frames) {
-        text += `  File "${frame.path}", line ${frame.line}, in ${frame.function}\n`;
-        const source = frame.source === undefined ? "" : stripWhitespace(frame.source);
-        if (source) text += `    ${source}\n`;
+      // Deployment metadata enriches a diagnostic; it must not change its status.
+      // The portable runtime has no Python stack to invent when frames are absent.
+      let traceback = "Traceback (most recent call last):\n";
+      if (failure instanceof PythonException && failure.traceback?.profile) {
+        for (const frame of failure.traceback.frames) {
+          if (!frame.path || !frame.function || !Number.isSafeInteger(frame.line) || frame.line < 1) continue;
+          traceback += `  File "${frame.path}", line ${frame.line}, in ${frame.function}\n`;
+          const source = frame.source === undefined ? "" : stripWhitespace(frame.source);
+          if (source) traceback += `    ${source}\n`;
+        }
       }
-      text += `${failure.exceptionClass}: ${failure.detail}`;
+      text = traceback + text;
     } else if (failure instanceof PythonException && failure.exceptionClass === "UnicodeDecodeError") {
       text = `Your file is not "${encoding}" encoded. Please specify the correct encoding with the --encoding flag. Use the -v flag to see the complete error.`;
     }

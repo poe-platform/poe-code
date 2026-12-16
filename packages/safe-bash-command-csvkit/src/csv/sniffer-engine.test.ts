@@ -21,10 +21,10 @@ test("failed sniffing reports the injected frozen warning and falls back without
   expect({ status: await execute("in2csv", f.context), ...f.result() }).toEqual({ status: 0,
     stdout: "name\nvalue\n", stderr: "/reference/agate/table/from_csv.py:83: RuntimeWarning: Error sniffing CSV dialect: Could not determine delimiter\n  kwargs['dialect'] = csv.Sniffer().sniff(sample)\n" });
 });
-test("unidentified warning deployment remains an explicit blocker", async () => {
+test("failed sniffing defaults to the Agate module location", async () => {
   const f = fixture("name\nvalue\n", ["-I", "-f", "csv"]);
-  expect({ status: await execute("in2csv", f.context), ...f.result() }).toEqual({ status: 78,
-    stdout: "", stderr: "csvkit: unsupported or unqualified: sniff failure warning deployment identity\n" });
+  expect({ status: await execute("in2csv", f.context), ...f.result() }).toEqual({ status: 0,
+    stdout: "name\nvalue\n", stderr: "agate/table/from_csv.py:83: RuntimeWarning: Error sniffing CSV dialect: Could not determine delimiter\n  kwargs['dialect'] = csv.Sniffer().sniff(sample)\n" });
 });
 test("zero disables inference without reading a peek profile", async () => {
   const f = fixture("a;b\nx;y\n", ["-I", "-f", "csv", "-y", "0"], { sniffing: { stream: {

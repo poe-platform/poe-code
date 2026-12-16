@@ -83,10 +83,10 @@ test("empty source lines follow distinct Python warning and traceback rules", ()
   }
 });
 
-test("invalid Python frame metadata cannot masquerade as a qualified traceback", () => {
+test("invalid Python frame metadata does not mask the original exception", () => {
   assert.deepEqual(diagnosticReport(new PythonException("ValueError", "invalid", { profile: "", frames: [
     { path: "reference.py", line: 0, function: "main" }
-  ] }), true, "utf-8"), { status: 78, stderr: "csvkit: unsupported or unqualified: frozen Python traceback frames and deployment identity\n" });
+  ] }), true, "utf-8"), { status: 1, stderr: "Traceback (most recent call last):\nValueError: invalid\n" });
 });
 
 test("verbose successful operations run without requiring a traceback", async () => {
@@ -125,12 +125,24 @@ test("delayed missing input uses Python application status and class, after help
   assert.deepEqual(f.result(), { stdout: "", stderr: "FileNotFoundError: [Errno 2] No such file or directory: 'missing.csv'\n" });
 });
 
-test("verbose unqualified error frames remain a blocker after actual input acquisition", async () => {
+test("verbose missing input preserves its exception and status without deployment frames", async () => {
   let reads = 0;
   const f = fixture("", ["-v", "missing.csv"], { fs: {
     readFile: async () => { reads++; throw Object.assign(new Error(), { code: "ENOENT" }); }, writeFile: async () => {}
   } });
-  assert.equal(await execute("csvcut", f.context), 78);
+  assert.equal(await execute("csvcut", f.context), 1);
   assert.equal(reads, 1);
-  assert.equal(f.result().stderr, "csvkit: unsupported or unqualified: frozen Python traceback frames and deployment identity\n");
+  assert.deepEqual(f.result(), { stdout: "", stderr: "Traceback (most recent call last):\nFileNotFoundError: [Errno 2] No such file or directory: 'missing.csv'\n" });
+});
+
+
+test("verbose application diagnostics keep their original text without injected Python exceptions", async () => {
+  const f = fixture("a\nx\n", ["-v", "-c", "absent"]);
+  assert.equal(await execute("csvcut", f.context), 1);
+  assert.deepEqual(f.result(), { stdout: "", stderr: "Traceback (most recent call last):\nColumnIdentifierError: Column 'absent' is invalid. It is neither an integer nor a column name. Column names are: 'a'\n" });
+});
+
+test("verbose decoding exposes the detailed exception without deployment frames", () => {
+  assert.deepEqual(diagnosticReport(new PythonException("UnicodeDecodeError", "invalid byte 0xff"), true, "utf-8"),
+    { status: 1, stderr: "Traceback (most recent call last):\nUnicodeDecodeError: invalid byte 0xff\n" });
 });

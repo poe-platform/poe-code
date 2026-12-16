@@ -57,3 +57,54 @@ test('default help identifies NG and no libraries are implicitly enabled', async
     assert.ok(stdout.includes(expected), stdout);
   }
 });
+
+for (const filename of ["mark_artifact_operation_started.mjs", "ordinary.mjs"]) {
+  test(`the default Node adapter reports a missing ${filename}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    let stdout = "", stderr = "";
+    try {
+      const result = await createNodeCommand().execute({
+        command: "node",
+        args: [filename, "--operation-kind", "create", "--expected-output-count", "1", "--output-format", "pdf"],
+        fs, cwd: "/", env: {}, signal: new AbortController().signal,
+        stdin: toByteSource(""),
+        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      });
+      assert.equal(result.exitCode, 1);
+      assert.equal(stdout, "");
+      assert.ok(stderr.includes("ENOENT"), stderr);
+    } finally {
+      await fs.destroy();
+    }
+  });
+
+  test(`the default Node adapter executes ${filename} with artifact arguments`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    let stdout = "", stderr = "";
+    try {
+      await writeFuseFile(fs, "/" + filename, new TextEncoder().encode(`
+        import { writeFileSync } from 'node:fs';
+        writeFileSync('/result', process.argv.slice(2).join(' '));
+        console.log('executed');
+        console.error('diagnostic');
+        process.exitCode = 7;
+      `));
+      const result = await defaultNodeCommand.execute({
+        command: "node",
+        args: [filename, "--operation-kind", "edit", "--expected-output-count", "100", "--output-format", "XLSX"],
+        fs, cwd: "/", env: {}, signal: new AbortController().signal,
+        stdin: toByteSource(""),
+        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      });
+      assert.equal(result.exitCode, 7, stderr);
+      assert.equal(stdout, "executed\n");
+      assert.equal(stderr, "diagnostic\n");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/result")),
+        "--operation-kind edit --expected-output-count 100 --output-format XLSX");
+    } finally {
+      await fs.destroy();
+    }
+  });
+}

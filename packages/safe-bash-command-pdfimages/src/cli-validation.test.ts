@@ -36,8 +36,8 @@ it.each(invalidArgs)("rejects invalid arguments %j before reading or writing PDF
 });
 it("documents the required image root for extraction and its absence for listing", async () => {
   const help = await runPdfimagesCli(["--help"], new Map());
-  expect(help.stdout).toContain("Usage: pdfimages [options] <PDF-file> <image-root>\n");
-  expect(help.stdout).toContain("pdfimages -list [options] <PDF-file>\n");
+  expect(help.stderr).toContain("Usage: pdfimages [options] <PDF-file> <image-root>\n");
+  expect(help.stdout).toBe("");
   const extraction = await runPdfimagesCli(["in.pdf"], new Map([["in.pdf", pdf]]));
   expect(extraction.stderr).toBe("Usage: pdfimages [options] <PDF-file> <image-root>\n");
   const listing = await runPdfimagesCli(["-list", "in.pdf", "out"], new Map([["in.pdf", pdf]]));

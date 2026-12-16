@@ -32,6 +32,8 @@ console.log(result.stdout);
 
 Inputs use retained range reads and outputs use atomic staging on the supplied filesystem. Output directories and the scratch directory selected by `TMPDIR` must exist. Masks are exported separately; primary images do not have those masks composited onto them. Configure `limits.maxInputBytes` for bounded input. The shell’s `maxMemoryBytes` allowance is shared across retained inputs, decoder work, and staged outputs; it bounds cooperating allocations rather than total process memory.
 
+`-v` (also `--version`) and the help flags write to stderr and exit successfully, matching the Poppler 24.08.0 banner and help text with PNG/TIFF enabled. This identifies the CLI compatibility reference, not a bundled Poppler binary. Additional supported options include `-min-width`, `-min-height`, and `-u`.
+
 `-f` and `-l` select a page range; `-p` includes page numbers in output names. Native JPEG and JPX exports can retain encoded payloads. PNG/TIFF/PNM export decodes images one at a time. Invalid page content fails before staged outputs are published.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

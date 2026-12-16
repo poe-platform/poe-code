@@ -94,6 +94,34 @@ interface PdfimagesPlan {
   positionals: string[];
   inputPath: string;
 }
+// Poppler 24.08.0 banner and usage (PNG/TIFF enabled).
+const PDFIMAGES_VERSION = `pdfimages version 24.08.0
+Copyright 2005-2024 The Poppler Developers - http://poppler.freedesktop.org
+Copyright 1996-2011, 2022 Glyph & Cog, LLC
+`;
+const PDFIMAGES_HELP = PDFIMAGES_VERSION + `Usage: pdfimages [options] <PDF-file> <image-root>
+  -f <int>                 : first page to convert
+  -l <int>                 : last page to convert
+  -png                     : change the default output format to PNG
+  -tiff                    : change the default output format to TIFF
+  -j                       : write JPEG images as JPEG files
+  -jp2                     : write JPEG2000 images as JP2 files
+  -jbig2                   : write JBIG2 images as JBIG2 files
+  -ccitt                   : write CCITT images as CCITT files
+  -all                     : equivalent to -png -tiff -j -jp2 -jbig2 -ccitt
+  -list                    : print list of images instead of saving
+  -opw <string>            : owner password (for encrypted files)
+  -upw <string>            : user password (for encrypted files)
+  -p                       : include page numbers in output file names
+  -print-filenames         : print image filenames to stdout
+  -q                       : don't print any messages or errors
+  -v                       : print copyright and version info
+  -h                       : print usage information
+  -help                    : print usage information
+  --help                   : print usage information
+  -?                       : print usage information
+`;
+
 function* parsePdfimagesArgs(argv: readonly string[]): Generator<void, PdfimagesPlan | PdfimagesCliResult, void> {
     let cooperativeWork = 63;
     let listOnly = false;
@@ -134,14 +162,10 @@ function* parsePdfimagesArgs(argv: readonly string[]): Generator<void, Pdfimages
             }
         }
         if (arg === "-v" || arg === "--version") {
-            return { exitCode: 0, stdout: "pdfimages version 24.08.0\n", stderr: "" };
+            return { exitCode: 0, stdout: "", stderr: PDFIMAGES_VERSION };
         }
         if (arg === "-h" || arg === "-help" || arg === "--help" || arg === "-?") {
-            return {
-                exitCode: 0,
-                stdout: "Usage: pdfimages [options] <PDF-file> <image-root>\n       pdfimages -list [options] <PDF-file>\n  -list / -png / -j / -all / -f <int> / -l <int> / -p\n  -min-width <int> / -min-height <int> : ignore smaller images\n",
-                stderr: "",
-            };
+            return { exitCode: 0, stdout: "", stderr: PDFIMAGES_HELP };
         }
         if (arg === "-list")
             listOnly = true;

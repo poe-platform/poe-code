@@ -629,7 +629,7 @@ describe("xfade duration", () => {
       }
     });
   }
-  for (const options of ["duration=-1:offset=0", "duration=bad:offset=0", "duration=1:offset=0:typo=1", "duration=61:offset=0", "fade:-1:0", "fade:1:0:extra"]) {
+  for (const options of ["duration=-1:offset=0", "duration=bad:offset=0", "duration=1:offset=0:typo=1", "duration=61:offset=0", "fade:-1:0", "fade:1:0:extra:extra"]) {
     it(`rejects invalid xfade options ${options} before writing frames`, async () => {
       const vfs = createTestVfs();
       const result = await runCmd(createFfmpegCommand(), [

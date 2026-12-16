@@ -56,16 +56,22 @@ export function parse(budget: Budget): Parsed | { readonly information: string }
     budget.charge(argument.length + 1);
     if (ended || argument === "-" || !argument.startsWith("-")) { files.push(argument); continue; }
     if (argument === "--") { ended = true; continue; }
-    if (argument === "--list") return { information: information.l! };
-    if (argument === "--help") return { information: information["?"]! };
-    if (argument === "--version") return { information: information.V! };
-    if (argument === "--usage") return { information: usage };
-    if (argument === "--silent") continue;
-    if (argument === "--verbose") { verbose = true; continue; }
     if (argument.startsWith("--")) {
       const equals = argument.indexOf("=");
-      const option = equals < 0 ? argument : argument.slice(0, equals);
-      if (option !== "--from-code" && option !== "--to-code" && option !== "--output") throw new IconvError(`unsupported option: ${argument}`, 64);
+      const prefix = equals < 0 ? argument : argument.slice(0, equals);
+      const matches = ["--from-code", "--to-code", "--output", "--list", "--help", "--version", "--usage", "--silent", "--verbose"]
+        .filter(option => option.startsWith(prefix));
+      if (matches.length !== 1) throw new IconvError(`${matches.length ? "ambiguous" : "unsupported"} option: ${argument}`, 64);
+      const option = matches[0]!;
+      if (option !== "--from-code" && option !== "--to-code" && option !== "--output") {
+        if (equals >= 0) throw new IconvError(`option '${option}' doesn't allow an argument`, 64);
+        if (option === "--list") return { information: information.l! };
+        if (option === "--help") return { information: information["?"]! };
+        if (option === "--version") return { information: information.V! };
+        if (option === "--usage") return { information: usage };
+        if (option === "--verbose") verbose = true;
+        continue;
+      }
       const value = equals < 0 ? args[++index] : argument.slice(equals + 1);
       if (value === undefined) throw new IconvError(`option '${option}' requires an argument`, 64);
       if (option === "--from-code") from = value;
@@ -87,6 +93,8 @@ export function parse(budget: Budget): Parsed | { readonly information: string }
       break;
     }
   }
+  // GNU iconv ignores source suffixes; only target suffixes affect conversion.
+  from = from?.split("//", 1)[0];
   let transliterate: Parsed["transliterate"] = false;
   if (to !== undefined) {
     const [name, ...suffixes] = to.split("//");
@@ -97,7 +105,7 @@ export function parse(budget: Budget): Parsed | { readonly information: string }
     }
     to = name!;
   }
-  if (from === undefined || to === undefined || transliterate) {
+  if (!from || !to || transliterate) {
     const env = budget.context.env;
     budget.assertOpen();
     let locale = "";
@@ -123,8 +131,7 @@ export function parse(budget: Budget): Parsed | { readonly information: string }
       transliterate = language === "de" ? "de" : "default";
     }
     const fallback = plain ? "ASCII" : codeset;
-    from ??= fallback; to ??= fallback;
+    from ||= fallback; to ||= fallback;
   }
-  // GNU iconv ignores source suffixes; only target suffixes affect conversion.
-  return { from: encoding(from.split("//", 1)[0]!), to: encoding(to), discard, transliterate, files: files.length ? files : ["-"], output, verbose };
+  return { from: encoding(from), to: encoding(to), discard, transliterate, files: files.length ? files : ["-"], output, verbose };
 }

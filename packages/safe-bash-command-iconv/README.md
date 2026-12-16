@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 Supported families include ASCII, ISO-8859-1/2/15, Windows-1252, UTF-8/16/32, Shift_JIS, and EUC-JP. Explicit LE/BE variants do not add or strip a BOM. `LC_ALL`, `LC_CTYPE`, then `LANG` select the default encoding from the locale’s codeset (for example, `en_US.ISO-8859-1`); `C`, `POSIX`, and an unset locale default to ASCII. Locale modifiers such as `@euro` are accepted after an explicit codeset. `//TRANSLIT` handles supported substitutions independently of that codeset, including German umlaut spellings (`ü` → `ue`) in `de` locales. Other locales with supported codesets use the common accent and substitution table. Bare language names without a codeset are unsupported.
 
+Long options accept unambiguous abbreviations, such as `--from=UTF-8` and `--to=LATIN1`. Omitted or empty encoding names (`-f ''`, `--to-code=`) use the selected locale. Ambiguous prefixes such as `--ver` are rejected.
+
 `-c` and target `//IGNORE` discard invalid or unrepresentable input, but discarded input still produces status 1. Limits bound byte consumption and conversion work.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

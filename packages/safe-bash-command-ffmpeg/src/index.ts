@@ -7892,7 +7892,10 @@ function applyStreamDispositions(tracks: readonly MediaTrack[], dispositions: re
         const remove = token.startsWith("-");
         const flag = remove ? token.slice(1) : token;
         const name = flag === "1" ? "default" : flag;
-        if (!["0", "default", "comment", "attached_pic", "forced", "hearing_impaired", "visual_impaired"].includes(name)) throw new Error(`Unsupported disposition: ${value}`);
+        if (!["0", "default", "dub", "original", "comment", "lyrics", "karaoke", "forced",
+          "hearing_impaired", "visual_impaired", "clean_effects", "attached_pic", "timed_thumbnails",
+          "non_diegetic", "captions", "descriptions", "metadata", "dependent", "still_image", "multilayer"
+        ].includes(name)) throw new Error(`Unsupported disposition: ${value}`);
         return { name, remove };
       });
       if (!operations.length) throw new Error(`Unsupported disposition: ${value}`);

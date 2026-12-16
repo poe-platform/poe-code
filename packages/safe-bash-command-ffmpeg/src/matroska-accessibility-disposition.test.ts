@@ -20,6 +20,13 @@ const packetHashes = [
 for (const { value, flags } of [
   { value: undefined, flags: ["hearing_impaired"] },
   { value: "visual_impaired", flags: ["visual_impaired"] },
+  { value: "original", flags: ["original"] },
+  { value: "descriptions", flags: ["descriptions"] },
+  // FFmpeg accepts these AV_DISPOSITION names even though Matroska cannot store them.
+  ...["dub", "lyrics", "karaoke", "clean_effects", "timed_thumbnails", "non_diegetic",
+    "captions", "metadata", "dependent", "still_image", "multilayer"].map(value => ({ value, flags: [] })),
+  { value: "+original-hearing_impaired", flags: ["original"] },
+  { value: "original+descriptions-original", flags: ["descriptions"] },
   { value: "-hearing_impaired", flags: [] },
   { value: "+comment", flags: ["comment", "hearing_impaired"] },
   { value: "+forced-hearing_impaired", flags: ["forced"] },
@@ -49,3 +56,19 @@ for (const { value, flags } of [
       `SHA256:${createHash("sha256").update(sample.data).digest("hex")}`).join("\n")).digest("hex")), packetHashes);
   });
 }
+
+it("rejects unknown disposition names without writing output", async () => {
+  const volume = Volume.fromJSON({});
+  volume.writeFileSync("/in.mkv", input);
+  const errors: Uint8Array[] = [];
+  const result = await executeWithVolume(createFfmpegCommand(), {
+    args: ["-i", "/in.mkv", "-map", "0:a", "-c", "copy", "-disposition:a:1", "original+unknown", "/out.mkv"],
+    cwd: "/", env: {}, signal: new AbortController().signal,
+    stdin: (async function* () {})(), stdout: { async write() {} },
+    stderr: { async write(data: Uint8Array) { errors.push(data); } }
+  } as never, volume);
+  assert.equal(result.exitCode, 1);
+  assert.equal(Buffer.concat(errors).toString(), "ffmpeg: Unsupported disposition: original+unknown\n");
+  assert.equal(volume.existsSync("/out.mkv"), false);
+  assert.deepEqual(volume.readFileSync("/in.mkv"), input);
+});

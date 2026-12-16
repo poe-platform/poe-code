@@ -47,7 +47,7 @@ export async function certificateConfig(a: Arguments, io: Io, csr: boolean): Pro
         const fields = [...getSection(req.get("distinguished_name")!)].map(([key, value]) => {
           const dot = key.indexOf(".");
           if (dot >= 0 && Array.from(key.slice(0, dot)).every(c => "0123456789".includes(c))) key = key.slice(dot + 1);
-          return `${key}=${value.split("\\").join("\\\\").split("/").join("\\/")}`;
+          return `${key}=${value.split("\\").join("\\\\").split("/").join("\\/").split("+").join("\\+")}`;
         });
         a.values.set("-subj", [`/${fields.join("/")}`]);
       }

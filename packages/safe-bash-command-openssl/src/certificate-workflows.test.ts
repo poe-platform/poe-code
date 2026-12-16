@@ -182,3 +182,12 @@ test("subject inspection distinguishes multivalued RDNs, literal plus signs and 
   assert.deepEqual(await run(["req", "-in", "/request", "-noout", "-verify", "-subject", "-nameopt", "RFC2253"]),
     {exitCode: 0, stdout: "subject=UID=123+CN=Name\n", stderr: "Certificate request self-signature verify OK\n"});
 });
+
+test("configured distinguished-name values retain literal plus signs", async () => {
+  const {fs, run} = fixture();
+  await writeFuseFile(fs, "/req.cnf", encoder.encode("[req]\nprompt = no\ndistinguished_name = dn\n[dn]\nCN = A+B\n"));
+  const result = await run(["req", "-new", "-x509", "-newkey", "ec:prime256v1", "-config", "/req.cnf", "-out", "/cert"]);
+  assert.deepEqual(result, {exitCode: 0, stdout: "", stderr: ""});
+  assert.deepEqual(await run(["x509", "-in", "/cert", "-noout", "-subject", "-nameopt", "RFC2253"]),
+    {exitCode: 0, stdout: "subject=CN=A\\+B\n", stderr: ""});
+});

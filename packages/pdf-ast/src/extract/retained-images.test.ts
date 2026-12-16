@@ -92,11 +92,9 @@ it.each([false, true])("observes queued cancellation during short Form visits (i
   } finally { clearTimeout(timer); await f.close(); }
 });
 
-it("yields while visiting auxiliary dictionaries without content streams", async () => {
+it("yields while visiting annotations without appearance streams", async () => {
   const f = await fixture("", doc => {
-    dictSet(doc.getPage(0).getResourcesDict(), "Pattern", cosDict({
-      P: cosDict(Object.fromEntries(Array.from({ length: 128 }, (_, i) => [`State${i}`, cosDict()]))),
-    }));
+    dictSet(doc.getPage(0).pageDict, "Annots", cosArray(Array.from({ length: 128 }, () => cosDict())));
   });
   const controller = new AbortController(), reason = new Error("cancel auxiliary visits");
   const timer = setTimeout(() => controller.abort(reason), 0);
@@ -151,16 +149,55 @@ it.each([false,true])("ignores unpainted resource images and selects pages (back
   expect(empty).toEqual([]); await f.close();
 });
 
-it("walks patterns, Type 3 glyphs and selected normal annotation appearances in order", async () => {
-  const f = await fixture("/I Do", doc => {
-    const page = doc.getPage(0); const resources = doc.cos.resolveDict(page.pageDict.entries.find(entry => entry.key.decoded === "Resources")!.value)!;
+// Poppler ImageOutputDev skips tilingPatternFill and interpretType3Chars.
+it.each([false, true])("ignores pattern and Type 3 programs, including used resources (backed=%s)", async backed => {
+  const f = await fixture("/Pattern cs /P scn 0 0 10 10 re f BT /F 10 Tf (A) Tj ET /I Do", doc => {
+    const resources = doc.getPage(0).getResourcesDict();
     const stream = () => doc.cos.allocateObject(cosStream(cosDict(), bytes("/I Do")));
-    dictSet(resources, "Pattern", cosDict({ P: stream() }));
-    dictSet(resources, "Font", cosDict({ F: cosDict({ Subtype: cosName("Type3"), CharProcs: cosDict({ A: stream() }) }) }));
-    dictSet(page.pageDict, "Annots", cosArray([cosDict({ AP: cosDict({ N: cosDict({ On: stream(), Off: stream() }), R: stream() }) })]));
+    dictSet(resources, "Pattern", cosDict({ P: stream(), Unused: stream() }));
+    dictSet(resources, "Font", cosDict({ F: cosDict({ Subtype: cosName("Type3"), CharProcs: cosDict({ A: stream(), B: stream() }) }) }));
+  }, backed);
+  try {
+    const rows = []; for await (const image of f.document.images()) rows.push([image.imageIndex, image.reference?.objectNumber]);
+    expect(rows).toEqual([[0, f.image.objectNumber]]);
+  } finally { await f.close(); }
+});
+
+it.each(["On", "Off", "Missing", undefined])("selects only the %s normal annotation state", async state => {
+  const f = await fixture("/I Do", doc => {
+    const stream = (content: string) => doc.cos.allocateObject(cosStream(cosDict({
+      BBox: cosArray([0, 0, 10, 10].map(n => cosNumber(n))),
+    }), bytes(content)));
+    const annotation = cosDict({
+      Rect: cosArray([10, 20, 30, 50].map(n => cosNumber(n))),
+      AP: cosDict({ N: cosDict({ On: stream("2 0 0 3 0 0 cm /I Do"), Off: stream("/I Do") }), R: stream("/I Do") }),
+    });
+    if (state) dictSet(annotation, "AS", cosName(state));
+    dictSet(doc.getPage(0).pageDict, "Annots", cosArray([annotation]));
   });
-  const rows = []; for await (const image of f.document.images()) rows.push(image.imageIndex);
-  expect(rows).toEqual([0, 1, 2, 3, 4]); await f.close();
+  try {
+    const rows = []; for await (const image of f.document.images()) rows.push([image.imageIndex, image.matrix]);
+    expect(rows).toEqual([[0, [1, 0, 0, 1, 0, 0]], ...(state === "On" ? [[1, [4, 0, 0, 9, 10, 20]]] : state === "Off" ? [[1, [2, 0, 0, 3, 10, 20]]] : [])]);
+  } finally { await f.close(); }
+});
+
+it.each([false, true])("places direct appearances using Matrix, BBox and normalized Rect (reversed=%s)", async reversed => {
+  const f = await fixture("9 0 0 9 0 0 cm /I Do", doc => {
+    const resources = doc.getPage(0).getResourcesDict();
+    const stream = doc.cos.allocateObject(cosStream(cosDict({
+      BBox: cosArray([2, 3, 12, 23].map(n => cosNumber(n))),
+      Matrix: cosArray([0, 2, -3, 0, 7, 11].map(n => cosNumber(n))),
+      Resources: resources,
+    }), bytes("/F Do")));
+    dictSet(doc.getPage(0).pageDict, "Annots", cosArray([cosDict({
+      Rect: cosArray((reversed ? [140, 80, 20, 40] : [20, 40, 140, 80]).map(n => cosNumber(n))),
+      AP: cosDict({ N: stream }),
+    })]));
+  });
+  try {
+    const rows = []; for await (const image of f.document.images()) rows.push(image.matrix);
+    expect(rows).toEqual([[9, 0, 0, 9, 0, 0], [0, 8, -18, 0, 158, 32]]);
+  } finally { await f.close(); }
 });
 
 it("cleans suspended content and graphics-state staging on early return and cancellation", async () => {

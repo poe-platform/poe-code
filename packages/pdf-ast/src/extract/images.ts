@@ -22,6 +22,7 @@ import { parseContentStream } from "../content/parser.js";
 import { evalShadingFunctionToComponents, evalShadingFunctionSteps, type PdfFunctionSource } from "../content/evaluator.js";
 import { decodePdfFilter, extractDecodeParms } from "../cos/filters.js";
 import { lzwImageSize } from "./lzw-image-size.js";
+import { imageAppearanceMatrixSteps } from "./image-appearance.js";
 import { ParsedCosDocument } from "../cos/parser.js";
 import type { RgbaBitmap } from "../render/raster.js";
 const cmykColorSpace = new DeviceCmykCS();
@@ -1463,99 +1464,27 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
         };
         const visitedForms = new Set<string | PdfCosStream>();
         (yield* walkAstSteps(rootAst, pageResources, visitedForms));
-        // Also walk /Resources /Pattern tiling pattern streams and Type 3 /CharProcs streams
-        if (pageResources) {
-            const patMap = doc.resolveDict(dictGet(pageResources, "Pattern"));
-            if (patMap) {
-                for (const pEntry of patMap.entries) {
-                    yield;
-                    if (++work % 16384 === 0)
-                        yield;
-                    const patStream = doc.resolve(pEntry.value);
-                    if (patStream?.kind === "stream") {
-                        const patRes = doc.resolveDict(dictGet(patStream.dict, "Resources")) ?? pageResources;
-                        try {
-                            (yield* walkAstSteps(parseContentStream(doc.decodeStream(patStream)), patRes, visitedForms));
-                        }
-                        catch (error) {
-                            if (options.signal?.aborted)
-                                throw options.signal.reason;
-                            if (error instanceof PdfError && error.code === "E_LIMIT")
-                                throw error;
-                        }
-                    }
-                }
-            }
-            const fontMap = doc.resolveDict(dictGet(pageResources, "Font"));
-            if (fontMap) {
-                for (const fEntry of fontMap.entries) {
-                    yield;
-                    if (++work % 16384 === 0)
-                        yield;
-                    const fDict = doc.resolveDict(fEntry.value);
-                    const sub = fDict ? doc.resolve(dictGet(fDict, "Subtype")) : undefined;
-                    if (fDict && sub?.kind === "name" && sub.decoded === "Type3") {
-                        const fRes = doc.resolveDict(dictGet(fDict, "Resources")) ?? pageResources;
-                        const charProcs = doc.resolveDict(dictGet(fDict, "CharProcs"));
-                        if (charProcs) {
-                            for (const cpEntry of charProcs.entries) {
-                                yield;
-                                if (++work % 16384 === 0)
-                                    yield;
-                                const cpStream = doc.resolve(cpEntry.value);
-                                if (cpStream?.kind === "stream") {
-                                    try {
-                                        (yield* walkAstSteps(parseContentStream(doc.decodeStream(cpStream)), fRes, visitedForms));
-                                    }
-                                    catch (error) {
-                                        if (options.signal?.aborted)
-                                            throw options.signal.reason;
-                                        if (error instanceof PdfError && error.code === "E_LIMIT")
-                                            throw error;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        // Also walk page /Annots /AP /N Form XObject appearance streams
+        // ImageOutputDev skips tiling patterns and Type 3 glyph programs.
         const annotsArr = doc.resolveArray(dictGet(leaf.pageDict, "Annots"));
-        if (annotsArr) {
-            const walkApNodeSteps = function* (apNode: PdfCosNode | undefined): Generator<void, void, void> {
-                const resolved = doc.resolve(apNode);
-                if (!resolved)
-                    return;
-                if (resolved.kind === "stream") {
-                    const apRes = doc.resolveDict(dictGet(resolved.dict, "Resources")) ?? pageResources;
-                    try {
-                        (yield* walkAstSteps(parseContentStream(doc.decodeStream(resolved)), apRes, visitedForms));
-                    }
-                    catch (error) {
-                        if (options.signal?.aborted)
-                            throw options.signal.reason;
-                        if (error instanceof PdfError && error.code === "E_LIMIT")
-                            throw error;
-                    }
-                }
-                else if (resolved.kind === "dict") {
-                    for (const entry of resolved.entries) {
-                        yield;
-                        (yield* walkApNodeSteps(entry.value));
-                    }
-                }
-            };
-            for (const item of annotsArr.items) {
-                yield;
-                if (++work % 16384 === 0)
-                    yield;
-                const aDict = doc.resolveDict(item);
-                const apDict = aDict ? doc.resolveDict(dictGet(aDict, "AP")) : undefined;
-                if (apDict) {
-                    (yield* walkApNodeSteps(dictGet(apDict, "N")));
-                }
+        if (annotsArr) for (const item of annotsArr.items) {
+            yield;
+            const annotation = doc.resolveDict(item);
+            if (!annotation) continue;
+            const appearance = doc.resolveDict(dictGet(annotation, "AP"));
+            let normal = doc.resolve(appearance ? dictGet(appearance, "N") : undefined);
+            if (normal?.kind === "dict") {
+                const state = doc.resolve(dictGet(annotation, "AS"));
+                normal = doc.resolve(state?.kind === "name" ? dictGet(normal, state.decoded) : undefined);
             }
+            if (normal?.kind !== "stream") continue;
+            const placement = imageAppearanceMatrixSteps(annotation, normal.dict);
+            let step = placement.next();
+            while (!step.done) step = placement.next(doc.resolve(step.value));
+            if (!step.value) continue;
+            const resources = doc.resolveDict(dictGet(normal.dict, "Resources")) ?? pageResources;
+            ctmStack.length = 1;
+            ctmStack[0] = step.value;
+            yield* walkAstSteps(parseContentStream(doc.decodeStream(normal)), resources, visitedForms);
         }
     }
     return extracted;

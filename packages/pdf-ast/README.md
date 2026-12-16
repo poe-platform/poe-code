@@ -157,6 +157,10 @@ Page rendering honors `/UserUnit` for physical DPI and SVG point dimensions,
 including rotated pages and crop boxes; content coordinates remain in PDF user space.
 Page rendering applies graphics-state `TR`/`TR2` color transfer functions, including
 Identity resets and saved states, while image extraction preserves the raw samples.
+Image extraction follows page content, invoked Forms and selected normal
+annotation appearances, fitting each appearance to its rectangle for PPI.
+Like Poppler `pdfimages`, it skips tiling pattern cells, Type 3 glyph programs
+and unpainted resources.
 `renderDisplayListWindowSteps(list, {x, y, width, height}, options)` renders a
 pixel window in the scaled, unrotated media-box grid. Page, group and mask
 surfaces use that window, and image-mask caching is bounded. It preserves the

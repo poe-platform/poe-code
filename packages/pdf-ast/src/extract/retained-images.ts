@@ -1,4 +1,4 @@
-import { readPdfDictionaryEntries, readPdfDictionaryValue } from "../content/stored-dictionary.js";
+import { readPdfDictionaryValue } from "../content/stored-dictionary.js";
 import { cosArray, cosNumber, dictGet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
 import { multiplyMatrices } from "../content/evaluator.js";
 import { PdfOperandStack } from "../content/operand-stack.js";
@@ -11,6 +11,7 @@ import { PdfFileSource } from "../source.js";
 import { extractDecodeParms } from "../cos/filters.js";
 import { resolveRetainedImageColor } from "./retained-color.js";
 import { lzwImageSize } from "./lzw-image-size.js";
+import { imageAppearanceMatrixSteps } from "./image-appearance.js";
 
 type Matrix = [number, number, number, number, number, number];
 export interface PdfImageSelection { readonly firstPage?: number; readonly lastPage?: number; readonly separateMasks?: boolean; readonly separateSoftMasks?: boolean }
@@ -180,35 +181,28 @@ export async function* walkRetainedImages(document: PdfRetainedDocument, storage
       }
     }
     const identity: Matrix = [1, 0, 0, 1, 0, 0];
-    async function* auxiliary(node: PdfCosNode | undefined, inherited: PdfCosDict, depth = 0): AsyncGenerator<PdfRetainedImage, void, void> {
-      await checkpoint();
-      if (depth > options.maxDepth) throw new PdfError("E_LIMIT", "PDF image appearance depth limit exceeded");
-      const value = await document.lookup(node);
-      if (value?.value.kind !== "dict") return;
-      if (value.stream && value.reference) {
-        yield* content(document.objects.decodeStream(value.reference.objectNumber, value.reference.generationNumber),
-          await dictionary(dictGet(value.value, "Resources"), "Resources") ?? inherited, identity, new Set([value.reference.objectNumber]), 0);
-      } else for (const entry of value.value.entries) yield* auxiliary(entry.value, inherited, depth + 1);
-    }
+    // ImageOutputDev does not interpret tiling pattern cells or Type 3 glyphs.
     yield* content(page.streamContents(), resources, identity, new Set(), 0);
-    const patterns = await dictionary(dictGet(resources, "Pattern"), "Pattern");
-    if (patterns) for await (const entry of readPdfDictionaryEntries(patterns, options.signal)) yield* auxiliary(entry.value, resources);
-    const fonts = await dictionary(dictGet(resources, "Font"), "Font");
-    if (fonts) for await (const entry of readPdfDictionaryEntries(fonts, options.signal)) {
-      await checkpoint();
-      const font = await dictionary(entry.value); if (!font) continue;
-      const subtype = (await document.lookup(dictGet(font, "Subtype")))?.value;
-      if (subtype?.kind !== "name" || subtype.decoded !== "Type3") continue;
-      const procedures = await dictionary(dictGet(font, "CharProcs"));
-      const inherited = await dictionary(dictGet(font, "Resources"), "Resources") ?? resources;
-      if (procedures) for (const entry of procedures.entries) yield* auxiliary(entry.value, inherited);
-    }
     const annotations = (await document.lookup(dictGet(page.dict, "Annots")))?.value;
     if (annotations?.kind === "array") for (const node of annotations.items) {
       await checkpoint();
       const annotation = await dictionary(node);
-      const appearance = annotation ? await dictionary(dictGet(annotation, "AP")) : undefined;
-      if (appearance) yield* auxiliary(dictGet(appearance, "N"), resources);
+      if (!annotation) continue;
+      const appearance = await dictionary(dictGet(annotation, "AP"));
+      let normal = await document.lookup(appearance ? dictGet(appearance, "N") : undefined);
+      if (normal?.value.kind === "dict" && !normal.stream) {
+        const state = (await document.lookup(dictGet(annotation, "AS")))?.value;
+        normal = await document.lookup(state?.kind === "name" ? await readPdfDictionaryValue(normal.value, state.decoded, options.signal) : undefined);
+      }
+      if (normal?.value.kind !== "dict" || !normal.stream || !normal.reference) continue;
+      const placement = imageAppearanceMatrixSteps(annotation, normal.value);
+      let step = placement.next();
+      while (!step.done) step = placement.next((await document.lookup(step.value))?.value);
+      const transform = step.value;
+      if (!transform) continue;
+      const ref = normal.reference;
+      yield* content(document.objects.decodeStream(ref.objectNumber, ref.generationNumber),
+        await dictionary(dictGet(normal.value, "Resources"), "Resources") ?? resources, transform, new Set([ref.objectNumber]), 0);
     }
   }
 }

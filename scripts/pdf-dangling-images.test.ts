@@ -58,3 +58,55 @@ it.each(["dangling-image", "font-resources/clean", "font-resources/fontless"])("
     expect(input).toEqual(original);
   } finally { await fs.destroy(); }
 });
+
+it.each(["retained", "buffered"])("%s extracts selected appearances with placed PPI and skips pattern/glyph programs", async mode => {
+  const { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, dictSet } = await import("../packages/pdf-ast/src/index.js");
+  const { runPdfimagesCliSync } = await import("../packages/safe-bash-command-pdfimages/src/index.js");
+  const doc = PdfDocument.create(), page = doc.addPage([100, 100]);
+  const image = doc.embedRgbImage(1, 1, new Uint8Array([10, 20, 30]));
+  const resources = cosDict({ XObject: cosDict({ I: image.xobjectRef }) });
+  const numbers = (values: number[]) => cosArray(values.map(value => cosNumber(value)));
+  const stream = (content: string) => doc.cos.allocateObject(cosStream(cosDict({
+    Subtype: cosName("Form"), BBox: numbers([0, 0, 10, 10]), Resources: resources,
+  }), new TextEncoder().encode(content)));
+  const selected = stream("10 0 0 10 0 0 cm /I Do");
+  dictSet(page.pageDict, "Resources", cosDict({
+    XObject: cosDict({ I: image.xobjectRef }), Pattern: cosDict({ Unused: stream("/I Do") }),
+    Font: cosDict({ F: cosDict({ Subtype: cosName("Type3"), CharProcs: cosDict({ A: stream("/I Do") }) }) }),
+  }));
+  page.setRawContentStream("q 4 0 0 4 0 0 cm /I Do Q 99 0 0 99 0 0 cm");
+  dictSet(page.pageDict, "Annots", cosArray([cosDict({
+    Subtype: cosName("Stamp"), Rect: numbers([20, 30, 40, 60]), AS: cosName("On"),
+    AP: cosDict({ N: cosDict({ Off: stream("/I Do"), On: selected }), R: stream("/I Do") }),
+  })]));
+  const input = doc.save(), original = input.slice(), files = new Map([["in.pdf", input]]);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
+  const live = trackAnonymousFiles(fs), memoryBudget = new PdfMemoryBudget(32 * 1024 * 1024);
+  async function run(args: string[]) {
+    if (mode === "buffered") return runPdfimagesCliSync(args, files);
+    let stdout = "", stderr = "";
+    const result = await createPdfimagesCommand().execute({
+      command: "pdfimages", args, fs, cwd: "/", env: { TMPDIR: "/scratch" }, memoryBudget,
+      signal: new AbortController().signal, stdin: (async function* () {})(),
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    expect(live.size).toBe(0); expect(memoryBudget.liveBytes).toBe(0);
+    return { ...result, stdout, stderr };
+  }
+  try {
+    const listing = await run(["-list", "in.pdf"]);
+    expect(listing.exitCode).toBe(0); expect(listing.stderr).toBe("");
+    const rows = listing.stdout.trimEnd().split("\n").slice(2).map(line => line.trim().split(/\s+/));
+    expect(rows.map(row => [row[1], row[12], row[13]])).toEqual([["0", "18", "18"], ["1", "4", "2"]]);
+    expect(await run(["-print-filenames", "in.pdf", "image"])).toEqual({ exitCode: 0, stdout: "image-000.ppm\nimage-001.ppm\n", stderr: "" });
+    const expected = new Uint8Array([...new TextEncoder().encode("P6\n1 1\n255\n"), 10, 20, 30]);
+    for (const name of ["image-000.ppm", "image-001.ppm"]) {
+      expect(mode === "retained" ? await readFuseFile(fs, `/${name}`) : files.get(name)).toEqual(expected);
+    }
+    expect(mode === "retained" ? (await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort() : [...files.keys()].sort())
+      .toEqual(["image-000.ppm", "image-001.ppm", "in.pdf", ...(mode === "retained" ? ["scratch"] : [])]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+    expect(await readFuseFile(fs, "/in.pdf")).toEqual(original); expect(input).toEqual(original);
+  } finally { await fs.destroy(); }
+});

@@ -251,7 +251,12 @@ export async function parseEnvOptions(
     if (argument.startsWith("--")) {
       const equals = argument.indexOf("=");
       const name = argument.slice(2, equals < 0 ? undefined : equals);
-      const key = longOptions.get(name);
+      let key = longOptions.get(name);
+      if (name && !key) {
+        const matches = [...longOptions.keys()].filter(option => option.startsWith(name));
+        if (matches.length > 1) throw new UsageError(`option '${argument}' is ambiguous; possibilities: ${matches.map(option => `'--${option}'`).join(" ")}`);
+        if (matches.length === 1) key = longOptions.get(matches[0]!);
+      }
       if (!key) throw new UsageError(`unrecognized option '${argument}'`);
       const required = key === "a" || key === "u" || key === "C" || key === "S";
       if (!required && equals >= 0) throw new UsageError(`option '--${name}' does not take an argument`);

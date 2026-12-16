@@ -30,13 +30,15 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Reports include format, streams, chapters, programs, packets, and frames for supported containers. Writers include JSON, compact, CSV, default, flat, INI, and XML. `-show_entries` narrows fields and `-select_streams` narrows tracks. Packet positions describe the actual input representation. `-read_intervals` restricts packet and frame inspection and counts; packet-count intervals such as `%+#10` select packets before frame reordering.
+Reports include format, streams, chapters, programs, packets, and frames for supported containers. `-show_stream_groups` reports an empty list for the currently supported containers. `-show_log LEVEL` accepts a numeric FFmpeg log level; with `-show_frames`, nonzero levels include empty frame logs because metadata inspection does not run native decoders. Writers include JSON, compact, CSV, default, flat, INI, and XML. `-show_entries` narrows fields and `-select_streams` narrows tracks. Packet positions describe the actual input representation. `-read_intervals` restricts packet and frame inspection and counts; packet-count intervals such as `%+#10` select packets before frame reordering.
 
 FLAC, MP3, and WAV probes use retained reads or caller-backed staging for supported metadata and packet/frame requests. Replay Gain tags appear as stream side data for supported FLAC and MP3 inputs; Broadcast WAV exposes its recording metadata. Independent storage caches inherit SafeFS defaults and add their resident pages. Use external backing for large inputs; other formats and readFile-only backends still have buffering paths.
 
 MP4 frame reports describe container samples in presentation order without decoding compressed payloads. `pict_type` is absent, unknown pixel formats and channel layouts are omitted, and success does not verify that the payload will decode. Declared AAC layouts, including 5.1 and 7.1, are preserved.
 
 `-codecs` distinguishes implemented decoding and encoding from container-only stream-copy support. `-decoders` and `-encoders` list the available implementations; `-filters` lists portable audio, video, source, and graph filters. Container support does not imply decoder or encoder support. Seek-dependent fields can be absent on stdin. Reading and traversal honor cancellation and configured byte/media limits; owned sources close on early return or failure.
+
+`-show_program_version`, `-show_library_versions`, and `-show_versions` provide structured build identity without an input file. The compatibility identity is `7.1-safe-bash`; the native-library list is empty because this runtime uses portable AST readers. `-show_pixel_formats` describes the raw-video layouts accepted by this command (`yuv420p` and `rgb24`). These reports support the same writers and `-show_entries` field selection as media reports.
 
 Headerless raw video requires `-f rawvideo -video_size WIDTHxHEIGHT`. Its pixel format defaults to `yuv420p`; use `-pixel_format rgb24` for packed RGB. Both formats support packet and frame inspection, including odd-sized YUV420P images.
 

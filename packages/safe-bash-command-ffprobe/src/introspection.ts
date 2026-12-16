@@ -1,5 +1,6 @@
 import type { MediaAstPlugin } from "@poe-code/mp4-ast";
 import { codecCapabilities } from "./codec-capabilities.js";
+import { programVersion } from "./reports.js";
 import { mediaFilters } from "./filters.js";
 
 export function formatIntrospectionOutput(
@@ -10,12 +11,9 @@ export function formatIntrospectionOutput(
   if (flag === "-version" || flag === "--version") {
     const astIds = plugins.map((p) => p.id).join(", ");
     return [
-      `${command} version 7.1-safe-bash Copyright (c) 2000-2025 the FFmpeg developers`,
+      `${command} version ${programVersion.version} ${programVersion.copyright}`,
       `  built with @poe-code/mp4-ast (registered ASTs: ${astIds || "none"})`,
-      "  libavutil      59. 39.100 / 59. 39.100",
-      "  libavcodec     61. 19.100 / 61. 19.100",
-      "  libavformat    61.  7.100 / 61.  7.100",
-      "  libavfilter    10.  4.100 / 10.  4.100",
+      `  ${programVersion.configuration}`,
       ""
     ].join("\n");
   }

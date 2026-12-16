@@ -1,3 +1,4 @@
+import { programVersion, pixelFormats } from "./reports.js";
 import { formatIntrospectionOutput } from "./introspection.js";
 export { audioGraphFilterNames } from "./filters.js";
 export { formatIntrospectionOutput } from "./introspection.js";
@@ -241,6 +242,11 @@ export type FfprobeFormatOptions = {
     showFrames: boolean;
     showChapters: boolean;
     showPrograms: boolean;
+    showProgramVersion?: boolean;
+    showLibraryVersions?: boolean;
+    showPixelFormats?: boolean;
+    showStreamGroups?: boolean;
+    showLog?: number;
     selectStreams?: string | undefined;
     showEntries?: string | undefined;
     countFrames?: boolean | undefined;
@@ -255,7 +261,8 @@ export function formatFfprobeResult(probe: MediaProbeResult, opts: FfprobeFormat
 
 /** Output selection may omit format metadata entirely, as in a packet-only scan. */
 type ProbeSourceRows = Omit<MediaProbeSourceRecords, "format"> & { readonly error?: { code: number; string: string }; readonly packetSource?: MediaProbeSource; readonly format?: MediaProbeSourceRecords["format"] };
-type SyncProbeRows = Omit<MediaProbeRecords, "streams" | "chapters"> & {
+type SyncProbeRows = Omit<MediaProbeRecords, "streams" | "chapters" | "format"> & {
+  readonly format?: MediaProbeRecords["format"];
   readonly streams: Iterable<MediaProbeStream>;
   readonly chapters: Iterable<MediaProbeResult["chapters"][number]>;
 };
@@ -529,6 +536,17 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   const includeChapters = opts.showChapters || includesEntries("chapter");
   const includePrograms = opts.showPrograms || includesEntries("program") || includesEntries("program_tags") || includesEntries("stream");
 
+  const includeGroups = opts.showStreamGroups || includesEntries("stream") || [...entryFilter.keys()].some(section => section.startsWith("stream_group") && includesEntries(section));
+  const version = opts.showProgramVersion ? filterObject(programVersion, "program_version") : undefined;
+  const pixels = opts.showPixelFormats ? pixelFormats.map(({ flags, components, ...fields }) => {
+    const row = filterObject(fields, "pixel_format");
+    const full = !entryFilter.has("pixel_format") || entryFilter.get("pixel_format") === null;
+    if (full || includesEntries("pixel_format_flags")) row.flags = filterObject(flags, "pixel_format_flags");
+    if (full || includesEntries("pixel_format_component") || includesEntries("pixel_format_components"))
+      row.components = components.map(component => filterObject(component, "pixel_format_component"));
+    return row;
+  }) : [];
+
   const matchesStream = createStreamSelector(opts.selectStreams, probe.programs);
   const prepareStream = (row: unknown): Record<string, unknown> | undefined => {
     const stream = row as MediaProbeStream;
@@ -615,7 +633,9 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       delete record.stream_index;
       delete record.pkt_dts;
     }
-    return filterObject(record, section, `${section}_tags`);
+    const prepared = filterObject(record, section, `${section}_tags`);
+    if (section === "frame" && opts.showLog) prepared.logs = [];
+    return prepared;
   };
   const format: Record<string, unknown> = { ...probe.format };
   if (format.format_name === "webvtt") {
@@ -654,8 +674,11 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
 
   if (fmt === "json") {
     const sections: { name: string; rows?: Iterable<unknown> | AsyncIterable<unknown>; value?: unknown }[] = [];
+    if (version) sections.push({ name: "program_version", value: version });
+    if (opts.showLibraryVersions) sections.push({ name: "library_versions", rows: [] });
+    if (opts.showPixelFormats) sections.push({ name: "pixel_formats", rows: pixels });
     if (includePrograms) sections.push({ name: "programs", rows: programs });
-    if (includesEntries("stream")) sections.push({ name: "stream_groups", rows: [] });
+    if (includeGroups) sections.push({ name: "stream_groups", rows: [] });
     if (includePackets && includeFrames) {
       sections.push({ name: "packets_and_frames", rows: interleaveProbeRecords(probe.packets ?? [], probe.frames ?? []) });
     } else {
@@ -713,8 +736,8 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
 
   function probeEntries(section: Record<string, unknown>, tagPrefix: string, dispositionPrefix: string): [string, unknown][] {
     return Object.entries(section).flatMap(([key, value]) =>
-      (key === "tags" || key === "disposition") && value && typeof value === "object"
-        ? Object.entries(value).map(([tag, text]): [string, unknown] => [(key === "tags" ? tagPrefix : dispositionPrefix) + tag, text])
+      (key === "tags" || key === "disposition" || key === "flags") && value && typeof value === "object"
+        ? Object.entries(value).map(([tag, text]): [string, unknown] => [(key === "tags" ? tagPrefix : key === "flags" ? "flags" + (fmt === "flat" ? paramMap.sep_char ?? "." : ":") : dispositionPrefix) + tag, text])
         : [[key, value]]
     );
   }
@@ -752,13 +775,17 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   let streamIndex = 0;
   function* render(section: Record<string, unknown>, name: string, index = 0, parentPath = ""): Generator<ProbeOutputPart> {
     if (fmt === "xml") {
-      yield* xmlSection(section, name, name === "format" || name === "error" ? 1 : 2);
+      yield* xmlSection(section, name, name === "format" || name === "error" || name === "program_version" ? 1 : 2);
     } else if (fmt === "ini") {
       const hierarchical = parseWriterBoolean(paramMap.hierarchical ?? "1");
       const parent = includePackets && includeFrames && (name === "packet" || name === "frame") ? "packets_and_frames" : name + "s";
-      const path = name === "format" || name === "error" ? name : `${hierarchical ? parent + "." : ""}${name}.${index}`;
+      const path = name === "format" || name === "error" || name === "program_version" ? name : `${hierarchical ? parent + "." : ""}${name}.${index}`;
       const { streams: members, ...fields } = section;
-      yield* iniSection(fields, parentPath + path);
+      if (name === "pixel_format" && Array.isArray(fields.components)) {
+        const { components, ...descriptor } = fields;
+        yield* iniSection(descriptor, parentPath + path);
+        for (const [i, component] of components.entries()) yield* iniSection(component, `${parentPath}${path}.components.component.${i}`);
+      } else yield* iniSection(fields, parentPath + path);
       if (Array.isArray(members)) for (const [i, member] of members.entries()) yield* render(member, "stream", i, path + ".");
     } else if (fmt === "csv" || fmt === "compact") {
       const sep = paramMap.item_sep ?? (fmt === "csv" ? "," : "|");
@@ -776,12 +803,21 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
         if (i === 0 && !first) yield sep;
         yield* render(member, "stream", i);
       }
+      if (name === "pixel_format" && Array.isArray(section.components)) for (const component of section.components) {
+        yield sep;
+        const fields = Object.entries(component);
+        for (const [i, [key, value]] of fields.entries()) {
+          if (i) yield sep;
+          if (!noKey) yield `${key}=`;
+          yield probeText(value, sep);
+        }
+      }
       yield "\n";
     } else if (fmt === "flat") {
       const sep = paramMap.sep_char ?? ".";
       const hierarchical = parseWriterBoolean(paramMap.hierarchical ?? "1");
       const parent = includePackets && includeFrames && (name === "packet" || name === "frame") ? "packets_and_frames" : name + "s";
-      const prefix = parentPath + (["program", "stream", "packet", "frame"].includes(name)
+      const prefix = parentPath + (["program", "stream", "packet", "frame", "pixel_format", "component"].includes(name)
         ? `${hierarchical ? parent + sep : ""}${name}${sep}${index}${sep}`
         : `${name}${sep}`);
       for (const [key, value] of probeEntries(section, `tags${sep}`, `disposition${sep}`)) {
@@ -789,6 +825,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
         yield `${prefix}${key}=`; yield probeText(value); yield "\n";
       }
       if (Array.isArray(section.streams)) for (const [i, member] of section.streams.entries()) yield* render(member, "stream", i, prefix);
+      if (name === "pixel_format" && Array.isArray(section.components)) for (const [i, component] of section.components.entries()) yield* render(component, "component", i, prefix);
     } else {
       const wrapper = name.toUpperCase();
       if (!noWrappers) yield `[${wrapper}]\n`;
@@ -802,9 +839,18 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
         } else if (typeof value !== "object") yield (noKey ? String(value) : `${key}=${String(value)}`) + "\n";
       }
       if (Array.isArray(section.streams)) for (const [i, member] of section.streams.entries()) yield* render(member, "stream", i);
+      if (name === "pixel_format") {
+        if (section.flags) yield* render(section.flags as Record<string, unknown>, "flags");
+        if (Array.isArray(section.components)) for (const component of section.components) yield* render(component, "component");
+      }
       if (!noWrappers) yield `[/${wrapper}]\n`;
     }
   }
+  if (version) yield* render(version, "program_version");
+  if (fmt === "xml" && opts.showLibraryVersions) yield "    <library_versions>\n    </library_versions>\n";
+  if (fmt === "xml" && opts.showPixelFormats) yield "    <pixel_formats>\n";
+  for (const [index, pixel] of pixels.entries()) yield* render(pixel, "pixel_format", index);
+  if (fmt === "xml" && opts.showPixelFormats) yield "    </pixel_formats>\n";
   let packetIndex = 0, frameIndex = 0;
   if ((fmt === "xml" || fmt === "flat") && includePackets && includeFrames) {
     if (fmt === "xml") yield "    <packets_and_frames>\n";
@@ -831,7 +877,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
   if (fmt === "xml" && includePrograms) yield "    <programs>\n";
   for (const [index, program] of programs.entries()) yield* render(program, "program", index);
   if (fmt === "xml" && includePrograms) yield "    </programs>\n";
-  if (fmt === "xml" && includesEntries("stream")) yield "    <stream_groups>\n    </stream_groups>\n";
+  if (fmt === "xml" && includeGroups) yield "    <stream_groups>\n    </stream_groups>\n";
   if (fmt === "ini") {
     if (includePrograms || includeStreams) yield "\n";
     if (includeStreams) yield "\n";
@@ -885,13 +931,15 @@ const probeSections = new Set([
   "stream_side_data", "packets", "packet", "packet_tags",
   "packet_side_data_list", "packet_side_data", "error", "program_version",
   "library_versions", "library_version", "pixel_formats", "pixel_format",
-  "flags", "pixel_format_flags", "pixel_format_components",
+  "flags", "pixel_format_flags", "pixel_format_components", "pixel_format_component",
 ]);
 
 function parseProbeArguments(args: readonly string[]) {
   let printFormat = "default", showError = false, showFormat = false, showStreams = false,
     showPackets = false, showFrames = false, showChapters = false, showPrograms = false,
     countFrames = false, countPackets = false, showData = false, unit = false, sexagesimal = false, prefix = false, byteBinaryPrefix = false;
+  let showProgramVersion = false, showLibraryVersions = false, showPixelFormats = false, showStreamGroups = false;
+  let showLog = 0;
   let showPrivateData = true;
   let webvttKind: string | undefined;
   let ignoreLength = false, exportPathMetadata = false, segmentTimeMetadata = false, safe = true;
@@ -955,6 +1003,17 @@ function parseProbeArguments(args: readonly string[]) {
     else if (arg === "-show_frames") showFrames = true;
     else if (arg === "-show_chapters") showChapters = true;
     else if (arg === "-show_programs") showPrograms = true;
+    else if (arg === "-show_program_version") showProgramVersion = true;
+    else if (arg === "-show_library_versions") showLibraryVersions = true;
+    else if (arg === "-show_versions") showProgramVersion = showLibraryVersions = true;
+    else if (arg === "-show_pixel_formats") showPixelFormats = true;
+    else if (arg === "-show_stream_groups") showStreamGroups = true;
+    else if (arg === "-show_log") {
+      const level = value();
+      showLog = Number(level);
+      if (!level.trim() || !Number.isInteger(showLog) || showLog < -2147483648 || showLog > 2147483647)
+        throw new Error("-show_log requires an integer from -2147483648 to 2147483647");
+    }
     else if (arg === "-count_frames") countFrames = true;
     else if (arg === "-count_packets") countPackets = true;
     else if (arg === "-select_streams") selectStreams = value();
@@ -987,7 +1046,7 @@ function parseProbeArguments(args: readonly string[]) {
       inputTarget = input;
     }
   }
-  if (!inputTarget) throw new Error("must specify an input file");
+
   if (selectStreams) {
     let spec = selectStreams;
     while (spec) {
@@ -1051,8 +1110,12 @@ You need to disable such option with '-no${option}'`);
   const entryFilter = parseEntryFilter(showEntries);
   showPackets ||= entryFilter.has("packet") && entryFilter.get("packet")?.size !== 0;
   showFrames ||= entryFilter.has("frame") && entryFilter.get("frame")?.size !== 0;
-  return { printFormat, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
-    selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget, readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe };
+  showProgramVersion ||= entryFilter.has("program_version") && entryFilter.get("program_version")?.size !== 0;
+  showLibraryVersions ||= ["library_version", "library_versions"].some(section => entryFilter.has(section) && entryFilter.get(section)?.size !== 0);
+  showPixelFormats ||= [...entryFilter.keys()].some(section => section.startsWith("pixel_format") && entryFilter.get(section)?.size !== 0);
+  if (!inputTarget && !showProgramVersion && !showLibraryVersions && !showPixelFormats) throw new Error("must specify an input file");
+  return { showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
+    selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe };
 }
 
 type SourceProbe = ProbeSourceRows | { oggRows: (args: readonly string[]) => AsyncIterable<TaggedAudioRow> };
@@ -1276,9 +1339,15 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
       let publishing = false;
       try {
         parsed = parseProbeArguments(args);
-        const { printFormat, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showPackets: requestedPackets, showData, showDataHash, showFrames: requestedFrames, showChapters, showPrograms,
+        const { printFormat, showFormat, showStreams, showPackets: requestedPackets, showData, showDataHash, showFrames: requestedFrames, showChapters, showPrograms,
           selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget, readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe } = parsed;
         const validation = new StringValidation(printFormat);
+        if (!inputTarget) {
+          await writeProbeOutput(context, formatFfprobeSourceChunks({ streams: [], chapters: [] }, parsed, undefined, context.signal, validation),
+            total => budget.checkOutputBytes(total));
+          options.onMetrics?.(budget.getStats());
+          return { exitCode: 0 };
+        }
         const showFrames = requestedFrames || !!readIntervals && countFrames;
         const showPackets = requestedPackets || !!readIntervals && (countPackets || showFrames);
         const inlineInput = inputTarget.startsWith("data:");
@@ -1432,28 +1501,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           ? formatTaggedRows(probeResult.oggRows(args), args, validation)
           : storedTags && audioInput && "audio" in audioInput
           ? formatTaggedAudio(audioInput.audio, audioInput.size, audioInput.args, storedTags, validation)
-          : formatFfprobeSourceChunks(probeResult, {
-          printFormat,
-          showOptionalFields,
-          showPrivateData,
-          sexagesimal,
-          prefix,
-          byteBinaryPrefix,
-          unit,
-          showFormat,
-          showStreams,
-          showPackets: requestedPackets,
-          showData,
-          showDataHash,
-          showFrames: requestedFrames,
-          showChapters,
-          showPrograms,
-          selectStreams,
-          showEntries,
-          countFrames,
-          countPackets,
-          maxSize
-        }, audioInput, context.signal, validation);
+          : formatFfprobeSourceChunks(probeResult, parsed, audioInput, context.signal, validation);
 
         publishing = true;
         await writeProbeOutput(context, formatted, total => budget.checkOutputBytes(total), closeInputs);
@@ -1515,9 +1563,11 @@ export function evalSyncFfprobe(
   }
 
   try {
-    const { printFormat, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showPackets, showData, showDataHash, showFrames, showChapters, showPrograms,
-      selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata } = parseProbeArguments(args);
+    const parsed = parseProbeArguments(args);
+    const { printFormat, showPackets, showData, showDataHash, showFrames,
+      countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata } = parsed;
     if (new StringValidation(printFormat).requested) return undefined;
+    if (!inputTarget) return Array.from(formatFfprobeResultChunks({ streams: [], chapters: [] }, parsed)).join("");
     const imagePlugin = explicitFormat ? registry.findByFormatName(explicitFormat) : registry.findByFilename(inputTarget);
     if (inputTarget.startsWith("concat:") || tsFromFile !== 0 || imagePlugin?.id === "image2" && imageSequenceFilename(inputTarget, 0) !== undefined) return undefined;
     if (inputTarget.startsWith("data:")) return undefined;
@@ -1552,28 +1602,7 @@ export function evalSyncFfprobe(
       return { ...packet, ...(showData ? { data: "\n" + [...packetHexRows(bytes.subarray(offset, offset + size))].join("") } : {}), ...(showDataHash ? { data_hash: packetHash(bytes.subarray(offset, offset + size), showDataHash) } : {}) };
     }) : probeResult.packets;
     const probeOut = formatFfprobeResult({ ...probeResult, packets: exportPathMetadata && plugin?.id === "image2" && !isStdin(inputTarget)
-      ? packets?.map(packet => ({ ...packet, ...imagePathMetadata(inputTarget) })) : packets }, {
-      showData,
-      showDataHash,
-      printFormat,
-      showOptionalFields,
-      showPrivateData,
-      sexagesimal,
-      prefix,
-      byteBinaryPrefix,
-      unit,
-      showFormat,
-      showStreams,
-      showPackets,
-      showFrames,
-      showChapters,
-      showPrograms,
-      selectStreams,
-      showEntries,
-      countFrames,
-      countPackets,
-      maxSize,
-    }, !explicitFormat || explicitFormat === "mp3" ? { bytes, args } : undefined);
+      ? packets?.map(packet => ({ ...packet, ...imagePathMetadata(inputTarget) })) : packets }, parsed, !explicitFormat || explicitFormat === "mp3" ? { bytes, args } : undefined);
     return probeOut.includes("\0") ? undefined : probeOut;
   } catch {
     return undefined;

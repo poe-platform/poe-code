@@ -120,8 +120,6 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
       }
 
       let exitCode = 0;
-      const pathMax = checkBasicPosix ? 256 : 4096;
-      const nameMax = checkBasicPosix ? 14 : 255;
 
       let checked = 0;
       for (const position of operands) {
@@ -140,10 +138,10 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
         }
 
         const byteLen = shellValueByteLength(value);
-        if (byteLen >= pathMax) {
+        if (checkBasicPosix && byteLen >= 256) {
           await writeText(
             context.stderr,
-            `pathchk: limit ${pathMax} exceeded by length ${byteLen} of file name '${name}'\n`
+            `pathchk: limit 256 exceeded by length ${byteLen} of file name '${name}'\n`
           );
           exitCode = 1;
           continue;
@@ -176,10 +174,10 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
             componentFailed = true;
             break;
           }
-          if (compBytes > nameMax) {
+          if (checkBasicPosix && compBytes > 14) {
             await writeText(
               context.stderr,
-              `pathchk: limit ${nameMax} exceeded by length ${compBytes} of file name component '${comp}'\n`
+              `pathchk: limit 14 exceeded by length ${compBytes} of file name component '${comp}'\n`
             );
             componentFailed = true;
             break;

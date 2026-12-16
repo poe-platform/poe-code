@@ -48,6 +48,27 @@ try {
   const encrypted = await shell.exec('gh secret set TEST_VALUE -R owner/repo -b synthetic-value');
   assert.equal(encrypted.exitCode, 0, encrypted.stderr);
   assert.equal(requests.length, beforeEncryption + 2);
+  const beforeApi = requests.length;
+  for (let i = 0; i < 2; i++) {
+    const cached = await shell.exec('gh api repos/owner/repo -p cors --preview squirrel-girl --cache 1h');
+    assert.equal(cached.exitCode, 0, cached.stderr);
+    assert.equal(JSON.parse(cached.stdout).name, 'repo');
+    assert.equal(cached.stderr, '');
+  }
+  assert.equal(requests.length, beforeApi + 1, 'Repeated API requests reuse the cached response');
+  assert.equal(requests.at(-1).headers.accept, 'application/vnd.github.cors-preview+json, application/vnd.github.squirrel-girl-preview');
+  const verbose = await shell.exec('gh api repos/owner/repo --verbose');
+  assert.equal(verbose.exitCode, 0, verbose.stderr);
+  assert.equal(verbose.stderr, '');
+  for (const expected of ['> GET /repos/owner/repo', '< HTTP/2.0 200', '"name":"repo"']) {
+    assert.ok(verbose.stdout.includes(expected), verbose.stdout);
+  }
+  assert.equal(requests.length, beforeApi + 2);
+  const conflict = await shell.exec('gh api repos/owner/repo --verbose --silent');
+  assert.equal(conflict.exitCode, 1);
+  assert.equal(conflict.stdout, '');
+  assert.ok(conflict.stderr.includes('only one'), conflict.stderr);
+  assert.equal(requests.length, beforeApi + 2, 'Conflicting output options fail before HTTP');
   const before = requests.length;
   const denied = await shell.exec('gh auth token');
   assert.equal(denied.exitCode, 1);

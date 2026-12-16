@@ -97,3 +97,13 @@ test('uncaught errors and thrown values use readable Node diagnostics', async ()
     assert.doesNotMatch(result.stderr, /^node: /);
   }
 });
+
+test('rejected module evaluation reports its thrown value without classifying it as an unhandled promise', async () => {
+  const result = await run(['--input-type=module', '-e', `
+    setTimeout(()=>require('fs').writeFileSync('/unexpected','bad'),1);
+    await Promise.reject(42);
+  `]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, '42\n\nNode.js v22.0.0\n');
+});

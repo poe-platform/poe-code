@@ -269,7 +269,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         // QuickJS must receive a boolean; rethrow the owning budget failure after it returns.
         try { check(); return requestedExit !== undefined; } catch { return true; }
       });
-      const checkRejections = trackPromiseRejections(vm);
+      const checkUnhandledRejections = trackPromiseRejections(vm);
       if (selected.check) {
         // QuickJS resolves module edges while compiling. Syntax checks must not
         // read or execute dependencies; export linkage is checked only on run.
@@ -971,6 +971,14 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         moduleMode ? { type: 'module' } : inputType === 'commonjs' ? { type: 'global' } : {});
       const entry = unwrapGuestResult(result);
       try {
+        const checkRejections = () => {
+          if (moduleMode) {
+            const state = contextVm.getPromiseState(entry);
+            if (state.type === 'rejected') throw new GuestError(state.error);
+            if (state.type === 'fulfilled' && !state.notAPromise) state.value.dispose();
+          }
+          checkUnhandledRejections();
+        };
         if (!moduleMode) unwrapGuestResult(await vm.evalCodeAsync('module.loaded = true;', '[module]')).dispose();
         let drainJobs = moduleMode;
         let beforeExit = false;

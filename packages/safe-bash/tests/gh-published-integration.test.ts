@@ -1,4 +1,4 @@
-import { ghCommands, createGitHubBackend, createGhCommand, DEFAULT_GH_LIMITS } from "safe-bash-command-gh";
+import { ghCommands, createGitHubBackend } from "safe-bash-command-gh";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
@@ -157,6 +157,33 @@ test("bundled gh preserves API input bodies, typed placeholders, and empty array
     assert.equal(requests[1]!.method, "POST");
     assert.deepEqual([...new URL(requests[1]!.url).searchParams], [["existing", "keep"], ["count", "2"]]);
     assert.deepEqual(requests[1]!.body, encoder.encode(body));
+  } finally {
+    await shell.dispose();
+    await fs.destroy();
+  }
+});
+
+test("bundled gh resolves workflow names and reruns jobs with debug logging", async () => {
+  const { Shell, ghCommands } = await import("../src/index.js");
+  const fs = createMemoryFuseFileSystem();
+  const encoder = new TextEncoder();
+  const requests: import("safe-bash-command-gh").GhHttpRequest[] = [];
+  const shell = new Shell({ fs }).use(ghCommands({ http: async request => {
+    requests.push(request);
+    const data = new URL(request.url).pathname.endsWith("/workflows")
+      ? { workflows: [{ id: 88, name: "Build Checks", state: "active" }] } : {};
+    return { status: 200, headers: {}, body: encoder.encode(JSON.stringify(data)) };
+  } }));
+  try {
+    const result = await shell.exec('gh workflow run "Build Checks" -R acme/project --ref main && gh run rerun -R acme/project -j 73 -d');
+    assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { exitCode: 0, stdout: "", stderr: "" });
+    assert.deepEqual(requests.map(request => [request.method, new URL(request.url).pathname]), [
+      ["GET", "/repos/acme/project/actions/workflows"],
+      ["POST", "/repos/acme/project/actions/workflows/88/dispatches"],
+      ["POST", "/repos/acme/project/actions/jobs/73/rerun"],
+    ]);
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(requests[1]!.body)), { ref: "main", inputs: {} });
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(requests[2]!.body)), { enable_debug_logging: true });
   } finally {
     await shell.dispose();
     await fs.destroy();

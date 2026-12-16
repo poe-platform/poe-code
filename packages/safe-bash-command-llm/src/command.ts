@@ -280,7 +280,7 @@ async function execute(context: CommandContext, service: LlmService, limits: Llm
       input.admit(shellValueByteLength(value), true);
       const bytes = argumentsValue.bytes(index);
       if (!bytes) throw new Error("Missing option argument");
-      return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
     };
     // Click parses the root options before running eager callbacks. Unknown
     // options are forwarded to the default command, but do not stop this scan.

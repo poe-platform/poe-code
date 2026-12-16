@@ -93,6 +93,67 @@
       "exitCode": 0,
       "stdout": "Usage: llm schemas dsl [OPTIONS] INPUT\n\n  Convert LLM's schema DSL to a JSON schema\n\n      llm schema dsl 'name, age int, bio: their bio'\n\nOptions:\n  --multi     Wrap in an array\n  -h, --help  Show this message and exit.\n",
       "stderr": ""
+    },
+    {
+      "argv": [
+        "schemas",
+        "dsl",
+        "age\u0085int"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"age\": {\n      \"type\": \"integer\"\n    }\n  },\n  \"required\": [\n    \"age\"\n  ]\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "schemas",
+        "dsl",
+        "\ufeffage int"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"\ufeffage\": {\n      \"type\": \"integer\"\n    }\n  },\n  \"required\": [\n    \"\ufeffage\"\n  ]\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "schemas",
+        "dsl",
+        "\u001c,\u0085age\u001dint\u001e:\u001f years\u0085,\u0085"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"age\": {\n      \"type\": \"integer\",\n      \"description\": \"years\"\n    }\n  },\n  \"required\": [\n    \"age\"\n  ]\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "schemas",
+        "dsl",
+        "age int:\ufeffyears\ufeff"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"age\": {\n      \"type\": \"integer\",\n      \"description\": \"\ufeffyears\ufeff\"\n    }\n  },\n  \"required\": [\n    \"age\"\n  ]\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "schemas",
+        "dsl",
+        "age\ufeffint, active\u00a0bool"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"age\ufeffint\": {\n      \"type\": \"string\"\n    },\n    \"active\": {\n      \"type\": \"boolean\"\n    }\n  },\n  \"required\": [\n    \"age\ufeffint\",\n    \"active\"\n  ]\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "schemas",
+        "dsl",
+        "\u0085\n\u001cage\u0085int\u001f\nname str",
+        "--multi"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"items\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"age\": {\n            \"type\": \"integer\"\n          },\n          \"name\": {\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"age\",\n          \"name\"\n        ]\n      }\n    }\n  },\n  \"required\": [\n    \"items\"\n  ]\n}\n",
+      "stderr": ""
     }
   ]
 }

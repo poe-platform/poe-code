@@ -449,7 +449,7 @@ class Parser {
   private position = 0;
   groups = 0;
   private readonly closed = new Set<number>();
-  constructor(private readonly tokens: readonly string[], private readonly work: Work, private readonly search = false, private readonly unicode = false, private readonly emacs = false) {}
+  constructor(private readonly tokens: readonly string[], private readonly work: Work, private readonly unicode = false, private readonly emacs = false) {}
   private at(value: string): boolean { return this.tokens[this.position] === value; }
   private escaped(value: string): boolean { return this.at("\\") && this.tokens[this.position + 1] === value; }
   private tree<TreeNode extends Tree>(node: TreeNode): TreeNode { this.work.node(); return node; }
@@ -464,11 +464,9 @@ class Parser {
         if (this.work.checkpoint()) yield;
         let child = yield* this.atom(depth, children.length === 0);
         while ((this.at("*") || (this.emacs ? this.at("+") || this.at("?") : this.escaped("+") || this.escaped("?") || this.escaped("{")))
-          && (!this.search || child.kind !== "start" && child.kind !== "end" && child.kind !== "assertion")) {
+          && child.kind !== "start" && child.kind !== "end" && child.kind !== "assertion") {
           const repetition = this.repetition();
-          if (child.kind === "start" || child.kind === "end") unsupported("repeated anchor");
           child = this.tree({ kind: "repeat", child, ...repetition });
-          if (!this.search && (this.at("*") || this.escaped("+") || this.escaped("?") || this.escaped("{"))) unsupported("stacked repetition operators");
         }
         children.push(child);
       }
@@ -499,18 +497,12 @@ class Parser {
       if (!this.closed.has(group)) syntax("Invalid back reference");
       return this.tree({ kind: "backref", group });
     }
-    if (this.search) {
-      if (escaped === "`" || escaped === "'") return this.tree({ kind: escaped === "`" ? "begbuf" : "endbuf" });
-      if (escaped === "b" || escaped === "B" || escaped === "<" || escaped === ">") {
-        return this.tree({ kind: "assertion", value: escaped === "b" ? "word" : escaped === "B" ? "not-word" : escaped === "<" ? "word-start" : "word-end" });
-      }
-      if (escaped === "w" || escaped === "W" || escaped === "s" || escaped === "S") {
-        return this.tree({ kind: "set", set: { negate: escaped === "W" || escaped === "S", ranges: [], classes: [escaped === "w" || escaped === "W" ? "word" : "space"] } });
-      }
-    } else {
-      if (escaped === "{" || escaped === "+" || escaped === "?") unsupported("leading escaped repetition operator");
-      if (escaped === "`" || escaped === "'" || escaped === "<" || escaped === ">"
-        || escaped >= "a" && escaped <= "z" || escaped >= "A" && escaped <= "Z" || escaped === "0") unsupported("alphabetic, word or buffer escape");
+    if (escaped === "`" || escaped === "'") return this.tree({ kind: escaped === "`" ? "begbuf" : "endbuf" });
+    if (escaped === "b" || escaped === "B" || escaped === "<" || escaped === ">") {
+      return this.tree({ kind: "assertion", value: escaped === "b" ? "word" : escaped === "B" ? "not-word" : escaped === "<" ? "word-start" : "word-end" });
+    }
+    if (escaped === "w" || escaped === "W" || escaped === "s" || escaped === "S") {
+      return this.tree({ kind: "set", set: { negate: escaped === "W" || escaped === "S", ranges: [], classes: [escaped === "w" || escaped === "W" ? "word" : "space"] } });
     }
     return this.tree({ kind: "literal", value: escaped.codePointAt(0)! });
   }
@@ -528,7 +520,7 @@ class Parser {
       }
       return count ? value : undefined;
     };
-    const minimum = number() ?? (this.search && this.at(",") ? 0 : undefined);
+    const minimum = number() ?? (this.at(",") ? 0 : undefined);
     if (minimum === undefined) syntax("Invalid content of \\{\\}");
     let maximum: number = minimum;
     if (this.at(",")) { this.position++; maximum = number() ?? Infinity; }
@@ -585,43 +577,7 @@ class Parser {
   }
 }
 
-function* validateCaptureRepetition(tree: Tree, work: Work): Generator<void> {
-  const references = new Set<number>(), ambiguous = new Set<number>();
-  const cached = new Map<Tree, boolean>();
-  function* nullable(node: Tree): Generator<void, boolean> {
-    work.charge();
-    if (work.checkpoint()) yield;
-    const prior = cached.get(node);
-    if (prior !== undefined) return prior;
-    let result = node.kind === "start" || node.kind === "end" || node.kind === "begbuf" || node.kind === "endbuf" || node.kind === "backref";
-    if (node.kind === "group") result = yield* nullable(node.child);
-    else if (node.kind === "repeat") result = node.minimum === 0 || (yield* nullable(node.child));
-    else if (node.kind === "sequence" || node.kind === "alternative") {
-      result = node.kind === "sequence";
-      for (const child of node.children) {
-        const childNullable = yield* nullable(child);
-        if (childNullable !== result) { result = childNullable; break; }
-      }
-    }
-    work.allocate(2); cached.set(node, result);
-    return result;
-  }
-  function* visit(node: Tree, repeatedNullable: boolean): Generator<void> {
-    work.charge();
-    if (work.checkpoint()) yield;
-    if (node.kind === "backref") { work.allocate(1); references.add(node.group); }
-    else if (node.kind === "group") {
-      if (repeatedNullable) { work.allocate(1); ambiguous.add(node.group); }
-      yield* visit(node.child, repeatedNullable);
-    } else if (node.kind === "repeat") yield* visit(node.child, repeatedNullable || node.maximum > 1 && (yield* nullable(node.child)));
-    else if (node.kind === "sequence" || node.kind === "alternative") for (const child of node.children) yield* visit(child, repeatedNullable);
-  }
-  yield* visit(tree, false);
-  for (const group of references) if (ambiguous.has(group)) unsupported("backreference to a capture in nullable repetition");
-}
-
 function* compile(tree: Tree, work: Work, captureHistory = false): Generator<void, Instruction[]> {
-  if (!captureHistory) yield* validateCaptureRepetition(tree, work);
   const instructions: Instruction[] = [];
   const emit = (instruction: Instruction): number => { work.node(); instructions.push(instruction); return instructions.length - 1; };
   function* build(node: Tree): Generator<void> {
@@ -800,7 +756,7 @@ function* prepareSearch(descriptor: BreSearchDescriptor, subject: Uint8Array, wo
     tokens.push(String.fromCodePoint(pattern.values[index]!));
     if ((index + 1) % 256 === 0) yield;
   }
-  const parser = new Parser(tokens, work, true, unicode, options.emacs);
+  const parser = new Parser(tokens, work, unicode, options.emacs);
   const instructions = yield* compile(yield* parser.parse(), work, true);
   work.allocate(parser.groups * 2 + 4);
   const closes: number[][] = Array.from({ length: parser.groups }, () => []);
@@ -1028,35 +984,53 @@ export function* matchExprSteps(descriptor: ExprMatchDescriptor, subject: Uint8A
     tokens.push(String.fromCodePoint(pattern.values[index]!));
     if ((index + 1) % 256 === 0) yield;
   }
-  const parser = new Parser(tokens, work, false, descriptor.profile === "utf8-scalar");
+  const parser = new Parser(tokens, work, descriptor.profile === "utf8-scalar");
   const instructions = yield* compile(yield* parser.parse(), work);
   const input = yield* symbols(subject, descriptor.profile === "utf8-scalar", work, options.asciiOnly ?? false);
-  interface State { program: number; position: number; captures: number[]; visited: number[] }
-  work.allocate(parser.groups * 2 + 4);
-  const stack: State[] = [{ program: 0, position: 0, captures: new Array<number>(parser.groups * 2).fill(-1), visited: [] }];
+  interface Visit { program: number; captures: readonly number[] }
+  interface State { program: number; position: number; captures: number[]; visited: Visit[]; emptyIteration: boolean }
+  work.allocate(parser.groups * 2 + 5);
+  const stack: State[] = [{ program: 0, position: 0, captures: new Array<number>(parser.groups * 2).fill(-1), visited: [], emptyIteration: false }];
   work.state();
   let best: State | undefined;
   while (stack.length) {
     const state = stack.pop()!;
     while (true) {
-      work.charge(state.visited.length + 1);
+      work.charge(state.visited.length * (state.captures.length + 1) + 1);
       if (work.checkpoint()) yield;
-      if (state.visited.includes(state.program)) break;
-      work.allocate(1); state.visited.push(state.program);
+      let visited = false;
+      for (let index = 0; index < state.visited.length; index++) {
+        const visit = state.visited[index]!;
+        if (visit.program === state.program) {
+          if (visit.captures.every((value, capture) => value === state.captures[capture])) { visited = true; break; }
+          state.emptyIteration = true;
+        }
+        if ((index + 1) % 256 === 0) yield;
+      }
+      if (visited) break;
+      work.allocate(state.captures.length + 2);
+      state.visited.push({ program: state.program, captures: [...state.captures] });
       const instruction = instructions[state.program]!;
       state.program++;
       if (instruction.kind === "accept") {
-        if (!best || state.position > best.position) best = state;
+        // Prefer a consuming capture path over a gratuitous empty iteration at
+        // the same endpoint. Empty iterations still participate in longer matches.
+        if (!best || state.position > best.position || state.position === best.position && best.emptyIteration && !state.emptyIteration) best = state;
         break;
       }
       if (instruction.kind === "split") {
-        work.state(); work.allocate(state.captures.length + state.visited.length + 4);
-        stack.push({ program: instruction.second, position: state.position, captures: [...state.captures], visited: [...state.visited] });
+        work.state(); work.allocate(state.captures.length + state.visited.length + 5);
+        stack.push({ program: instruction.second, position: state.position, captures: [...state.captures], visited: [...state.visited], emptyIteration: state.emptyIteration });
         state.program = instruction.first;
       } else if (instruction.kind === "jump") state.program = instruction.target;
       else if (instruction.kind === "save") state.captures[instruction.slot] = state.position;
-      else if (instruction.kind === "start") { if (state.position !== 0) break; }
-      else if (instruction.kind === "end") { if (state.position !== input.values.length) break; }
+      else if (instruction.kind === "start" || instruction.kind === "begbuf") { if (state.position !== 0) break; }
+      else if (instruction.kind === "end" || instruction.kind === "endbuf") { if (state.position !== input.values.length) break; }
+      else if (instruction.kind === "assertion") {
+        const before = state.position > 0 && searchMember(input.values[state.position - 1]!, "word", descriptor.profile === "utf8-scalar", work);
+        const after = state.position < input.values.length && searchMember(input.values[state.position]!, "word", descriptor.profile === "utf8-scalar", work);
+        if (!(instruction.value === "word" ? before !== after : instruction.value === "not-word" ? before === after : instruction.value === "word-start" ? !before && after : before && !after)) break;
+      }
       else if (instruction.kind === "backref") {
         const start = state.captures[(instruction.group - 1) * 2]!, end = state.captures[(instruction.group - 1) * 2 + 1]!;
         if (start < 0 || end < start || end - start > input.values.length - state.position) break;

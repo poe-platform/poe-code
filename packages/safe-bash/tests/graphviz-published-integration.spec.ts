@@ -74,3 +74,45 @@ test("bundled dot defaults to layout DOT and names each selected output", async 
     expect(new TextDecoder().decode(await readFuseFile(fs, "/graph.dot.plain"))).toContain("graph 1 ");
   } finally { await shell.dispose(); }
 });
+
+test("bundled DOT rendering preserves rich content through an SVG pipeline", async () => {
+  const shellSource: string = "../src/shell/shell.js";
+  const pluginSource: string = "../src/commands/graphviz/index.js";
+  const { Shell } = await import(shellSource);
+  const { graphvizCommands } = await import(pluginSource);
+  const fs = createMemoryFuseFileSystem();
+  const source = 'digraph { a [shape=hexagon,URL="/node",label=<<TABLE><TR><TD><B>Bold</B></TD><TD HREF="/cell">Cell</TD></TR></TABLE>>]; a -> b [arrowhead=diamond] }';
+  const shell = new Shell({ fs, cwd: "/" }).use(graphvizCommands());
+  try {
+    expect(await shell.exec("dot -Tsvg | svgo - -o rich.svg", { stdin: source })).toMatchObject({
+      exitCode: 0, stdout: "", stderr: ""
+    });
+    const svg = new TextDecoder().decode(await readFuseFile(fs, "/rich.svg"));
+    expect(svg).toContain('font-weight="bold"');
+    expect(svg).toContain('href="/node"');
+    expect(svg).toContain('href="/cell"');
+    expect(svg.split('points="').slice(1).map(points => points.split('"')[0]!.split(' ').length)).toEqual([4, 6]);
+  } finally {
+    await shell.dispose();
+  }
+});
+
+test("bundled dot writes xdot drawings and extended plain ports", async () => {
+  const shellSource: string = "../src/shell/shell.js";
+  const { Shell } = await import(shellSource);
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, cwd: "/" }).use(dotCommands());
+  const source = 'digraph { a [shape=record,label="<out> café"]; b [shape=record,label="<in> In"]; a:out:e -> b:in:w }';
+  try {
+    expect(await shell.exec("dot -Txdot -Tplain-ext -o graph.xdot -o ports.txt", { stdin: source })).toMatchObject({
+      exitCode: 0, stdout: "", stderr: ""
+    });
+    const xdot = new TextDecoder().decode(await readFuseFile(fs, "/graph.xdot"));
+    expect(xdot).toContain('"xdotversion"="1.7"');
+    expect(xdot).toContain('"_draw_"=');
+    expect(xdot).toContain("5 -café");
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/ports.txt"))).toContain('edge "a:out:e" "b:in:w" ');
+  } finally {
+    await shell.dispose();
+  }
+});

@@ -23,12 +23,12 @@ export class SortWork {
   }
 }
 
-export function sortRecords(records: Uint32Array, compare: (left: number, right: number) => number | Promise<number>, work: SortWork): Promise<Uint32Array>;
+export function sortRecords(records: Uint32Array, compare: (left: number, right: number) => number | Promise<number>, work: SortWork, scratch?: Uint32Array): Promise<Uint32Array>;
 export function sortRecords<Record>(records: Record[], compare: (left: Record, right: Record) => number | Promise<number>, work: SortWork): Promise<Record[]>;
-export async function sortRecords<Record>(records: Record[] | Uint32Array, compare: (left: Record, right: Record) => number | Promise<number>, work: SortWork): Promise<Record[] | Uint32Array> {
+export async function sortRecords<Record>(records: Record[] | Uint32Array, compare: (left: Record, right: Record) => number | Promise<number>, work: SortWork, scratch?: Uint32Array): Promise<Record[] | Uint32Array> {
   if (records.length < 2) return records;
   let source = records;
-  let target: Record[] | Uint32Array = records instanceof Uint32Array ? new Uint32Array(records.length) : new Array<Record>(records.length);
+  let target: Record[] | Uint32Array = scratch ?? (records instanceof Uint32Array ? new Uint32Array(records.length) : new Array<Record>(records.length));
   for (let width = 1; width < records.length; width *= 2) {
     for (let begin = 0; begin < records.length; begin += width * 2) {
       const middle = Math.min(begin + width, records.length);

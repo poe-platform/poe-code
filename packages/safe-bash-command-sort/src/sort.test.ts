@@ -955,7 +955,8 @@ for (const args of [[], ["-u"], ["-z", "-r"]]) test(`short byte records avoid pe
   assert.equal(closes, 0);
 });
 
-for (const flags of [[], ["-u"], ["-z", "-r"]]) test(`packed byte sort spills once either table or payload fills: ${flags.join(" ")}`, async () => {
+for (const flags of [[], ["-u"], ["-z", "-r"]]) test(`packed byte sort spills once either table or payload fills: ${flags.join(" ")}`, async t => {
+  t.mock.method(SortRecord.prototype, "read", () => { throw new Error("short spilled records must remain packed"); });
   for (const width of [0, 24]) {
     const ctx = await context(["-S", "1M", ...flags]);
     const separator = flags.includes("-z") ? "\0" : "\n";

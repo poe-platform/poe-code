@@ -171,7 +171,7 @@ test("ENOENT after a successful lookup remains a processing failure", async () =
 test("shared input/output/chunk/step limits include multiple operands and bounded diagnostics", async () => {
   const backing = createMemoryFuseFileSystem(); const fs = backing; await writeFuseFile(backing, "/one", Buffer.from("hello")); await writeFuseFile(backing, "/two", Buffer.from("world"));
   const input = await run(["-b", "one", "two"], { limits: { maxInputBytes: 9 } }, { fs });
-  assert.equal(input.exitCode, 1); assert.equal(input.stdout, "ASCII text\n"); assert.match(input.stderr, /input limit/);
+  assert.equal(input.exitCode, 1); assert.equal(input.stdout, "ASCII text, with no line terminators\n"); assert.match(input.stderr, /input limit/);
   for (const limits of [{ maxChunkBytes: 4 }, { maxSteps: 1 }]) {
     const result = await run(["-b", "-"], { limits }, { stdin: toByteSource("hello") });
     assert.equal(result.exitCode, 1); assert.match(result.stderr, /chunk|step/);

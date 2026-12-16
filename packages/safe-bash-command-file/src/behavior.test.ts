@@ -7,6 +7,30 @@ import { createFileCommand, createFileCommands, fileCommands } from "./index.js"
 import { fixtures } from "./fixtures.js";
 import { proxyFs, run } from "./helpers.js";
 
+test("Office ZIP recognition crosses descriptors and ZIP64 entries within the sniff cap", async () => {
+  // APPNOTE local entries: readme.txt (abc), then word/document.xml.
+  for (const hex of [
+    "504b0304140008000000000000000000000000000000000000000a000000726561646d652e747874616263504b0708000000000300000003000000504b03041400000000000000000000000000000000000000000011000000776f72642f646f63756d656e742e786d6c",
+    "504b03042d00000000000000000000000000ffffffffffffffff0a001400726561646d652e7478740100100003000000000000000300000000000000616263504b03041400000000000000000000000000000000000000000011000000776f72642f646f63756d656e742e786d6c",
+  ]) {
+    const bytes = Buffer.from(hex, "hex");
+    for (const [length, expected] of [
+      [bytes.length, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+      [bytes.length - 1, "application/zip"],
+    ] as const) {
+      let closed = false;
+      const stdin = (async function* () {
+        try { yield bytes; assert.fail("must not read beyond the sniff cap"); }
+        finally { closed = true; }
+      })();
+      const result = await run(["-bi", "-"], { limits: { maxSniffBytes: length } }, { stdin });
+      assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
+      assert.equal(result.stdout, `${expected}; charset=binary\n`);
+      assert.equal(closed, true);
+    }
+  }
+});
+
 test("Latin-1 fallback decodes JSON and rejects controls without overriding Unicode", async () => {
   const cases = [
     [Uint8Array.from([123, 34, 233, 34, 58, 49, 125]), "application/json; charset=iso-8859-1"],
@@ -227,7 +251,7 @@ test("directories, empty files, links, dangling links, errors and multiple opera
   const dangling = await run(["-bL", "dangling"], {}, { fs });
   assert.equal(dangling.exitCode, 0); assert.equal(dangling.stderr, "");
   assert.equal(dangling.stdout, "cannot open `dangling' (No such file or directory)\n");
-  assert.equal((await run(["-b", "-", "-"], {}, { stdin: toByteSource("hello") })).stdout, "ASCII text\nempty\n");
+  assert.equal((await run(["-b", "-", "-"], {}, { stdin: toByteSource("hello") })).stdout, "ASCII text, with no line terminators\nempty\n");
 });
 
 test("POSIXLY_CORRECT follows links by default and explicit flags override it", async () => {

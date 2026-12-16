@@ -3,7 +3,7 @@ import test from "node:test";
 import { createPathchkCommand } from "./index.js";
 
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { type CommandContext, createCommandArguments, shellValueFromBytes } from "safe-bash-contracts";
+import { type CommandContext, createCommandArguments, FsError, shellValueFromBytes } from "safe-bash-contracts";
 
 function fixture(args: string[] = [], input = "abcdef") {
   let diagnostic = "";
@@ -51,14 +51,19 @@ test("pathchk allows timer cancellation with a frozen clock and no setImmediate"
   }
 });
 
-test("pathchk admits original argument bytes rather than replacement UTF-8", async () => {
-  const run = fixture();
-  const carrier = createCommandArguments([shellValueFromBytes(new Uint8Array([255]))]);
-  assert.equal((await createPathchkCommand({ limits: { maxArgumentBytes: 1 } }).execute({ ...run.context, args: carrier.args, argumentValues: carrier })).exitCode, 0);
-});
-
-test("pathchk component limits count original bytes", async () => {
-  const run = fixture();
-  const carrier = createCommandArguments([shellValueFromBytes(new Uint8Array(100).fill(255))]);
-  assert.equal((await createPathchkCommand().execute({ ...run.context, args: carrier.args, argumentValues: carrier })).exitCode, 0);
-});
+for (const length of [1, 100]) {
+  test(`pathchk admits and looks up ${length} original argument bytes`, async () => {
+    const run = fixture();
+    const bytes = new Uint8Array(length).fill(255);
+    const carrier = createCommandArguments([shellValueFromBytes(bytes)]);
+    let lookedUp = false;
+    run.context.fs.lookup = run.context.fs.statChild = async (_parent, name) => {
+      assert.deepEqual(name, bytes);
+      lookedUp = true;
+      throw new FsError("ENOENT");
+    };
+    assert.equal((await createPathchkCommand({ limits: { maxArgumentBytes: length } }).execute({ ...run.context, args: carrier.args, argumentValues: carrier })).exitCode, 0);
+    assert.equal(run.diagnostic(), "");
+    assert.equal(lookedUp, true);
+  });
+}

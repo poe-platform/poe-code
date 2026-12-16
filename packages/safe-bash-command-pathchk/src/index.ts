@@ -1,4 +1,5 @@
-import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { BytePath } from "@poe-code/safe-fs/contracts";
+import { isFsError, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import {
   commandRuntimeIdentity,
@@ -190,26 +191,27 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
         }
 
         if (!checkBasicPosix) {
-          // Verify existing ancestor prefixes on VFS are directories
-          const full = name.startsWith("/") ? name : `${context.cwd}/${name}`;
-          const parts = full.split("/");
-          let current = "";
-          for (let k = 0; k < parts.length - 1; k++) {
+          let full: string | BytePath = name.startsWith("/") ? name : `${context.cwd}/${name}`;
+          if (typeof value !== "string") {
+            const prefix = new TextEncoder().encode(bytes[0] === 47 ? "" : `${context.cwd}/`);
+            const absolute = new Uint8Array(prefix.length + bytes.length);
+            absolute.set(prefix);
+            absolute.set(bytes, prefix.length);
+            full = new BytePath(absolute);
+          }
+          try {
+            await statFusePath(context.fs, full, { signal: context.signal, followFinal: false });
+          } catch (error) {
             context.signal.throwIfAborted();
-            if ((k & 127) === 0) await yieldTurn(context.signal);
-            if (!parts[k]) continue;
-            current += "/" + parts[k]!;
-            try {
-              const st = await statFusePath(context.fs, current, { signal: context.signal });
-              if (st.type !== "directory") {
-                await writeText(context.stderr, `pathchk: '${name}': Not a directory\n`);
-                exitCode = 1;
-                break;
-              }
-            } catch {
-              context.signal.throwIfAborted();
-              break;
-            }
+            if (!isFsError(error)) throw error;
+            if (error.code === "ENOENT") continue;
+            const descriptions: Partial<Record<typeof error.code, string>> = {
+              EACCES: "Permission denied", EPERM: "Operation not permitted",
+              ELOOP: "Too many levels of symbolic links", EIO: "Input/output error",
+              ENOTDIR: "Not a directory", ENAMETOOLONG: "File name too long",
+            };
+            await writeText(context.stderr, `pathchk: '${name}': ${descriptions[error.code] ?? error.message}\n`);
+            exitCode = 1;
           }
         }
       }

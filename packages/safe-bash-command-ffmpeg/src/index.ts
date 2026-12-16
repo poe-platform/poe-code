@@ -146,7 +146,7 @@ import { createFfprobeCommand } from "safe-bash-command-ffprobe";
 export { createFfprobeCommand } from "safe-bash-command-ffprobe";
 export { evalSyncFfprobe } from "safe-bash-command-ffprobe/media";
 import { isStdin, rethrowRuntimeError, createInputReader, loadManifestResources, resolvePath,
-  formatIntrospectionOutput, getDefaultMediaRegistry, parseConcatManifest, parseHlsDuration,
+  formatIntrospectionOutput, audioGraphFilterNames, getDefaultMediaRegistry, parseConcatManifest, parseHlsDuration,
   type MediaCommandsOptions as FfmpegCommandsOptions } from "safe-bash-command-ffprobe/media";
 export type { MediaCommandsOptions as FfmpegCommandsOptions } from "safe-bash-command-ffprobe/media";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -2043,25 +2043,6 @@ const audioDelayTails = new WeakMap<MediaTrack, Set<string>>();
 const audioPassthroughFormats = new WeakMap<MediaTrack, Set<string>>();
 const audioGraphFormats = new WeakMap<MediaTrack, string>();
 const audioGraphTimeBases = new WeakMap<MediaTrack, number>();
-
-// Recognize filters before graph binding can hide an unknown filter in a later chain.
-const audioGraphFilterNames = new Set([
-  "acompressor", "acontrast", "acopy", "acrossfade", "acrusher", "adeclick", "adeclip",
-  "adecorrelate", "adelay", "adenorm", "adynamicequalizer", "adynamicsmooth", "aecho", "aemphasis", "aeval", "aexciter",
-  "afade", "afftdn", "afftfilt", "aformat", "afreqshift", "afwtdn", "agate", "alimiter",
-  "aloop", "amerge", "ametadata", "amix", "amultiply", "anlmf", "anlms",
-  "anull", "anullsink", "apad", "aphasemeter", "aphaser", "aphaseshift", "apsyclip",
-  "apulsator", "arealtime", "aresample", "areverse", "asegment", "aselect", "asendcmd",
-  "asetnsamples", "asetpts", "asetrate", "asettb", "ashowinfo", "asoftclip", "asplit",
-  "astats", "astreamselect", "asubboost", "asubcut", "asupercut", "atempo", "atilt",
-  "atrim", "axcorrelate", "bandpass", "bandreject", "bass", "channelmap", "channelsplit", "chorus",
-  "compand", "compensationdelay", "concat", "crossfeed", "crystalizer", "dcshift", "deesser",
-  "dialoguenhance", "drmeter", "dynaudnorm", "earwax", "ebur128", "equalizer", "extrastereo", "flanger", "haas",
-  "headphone", "highpass", "highshelf", "join", "loudnorm", "lowpass", "lowshelf",
-  "mcompand", "pan", "replaygain", "sidechaincompress", "sidechaingate", "silencedetect", "silenceremove",
-  "speechnorm", "stereotools", "stereowiden", "surround", "treble", "tremolo", "vibrato",
-  "virtualbass", "volume", "volumedetect",
-]);
 
 // Resolve audio graph inputs and transitions before the PCM filter evaluator runs.
 async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: string[], outputMaps: Set<string>, mappedLabels: Set<string>, filterAudio: (track: MediaTrack, expression: string, index?: number, downstreamFilter?: string) => Promise<MediaTrack>, graphCommands: { time: number; target: string; action: string; expression: string }[], budget: MediaBudgetTracker, signal?: AbortSignal, outputSampleFormat?: string, simple = false) {

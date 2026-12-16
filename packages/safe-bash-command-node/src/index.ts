@@ -978,6 +978,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             if (callbackError) throw vm.dump(callbackError);
             await drainTurn(false);
             while (nextTicks.length > 0) await drainTurn(false);
+            checkRejections();
             if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
           }
         }

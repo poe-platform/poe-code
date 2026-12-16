@@ -6,6 +6,7 @@ import { ordinaryTextBounds, textPageGeometry } from "./text-geometry.js";
 import { htmlNavigationBody, htmlPageHref } from "./complex-html.js";
 import { executeRetainedHtml } from "./retained-html.js";
 import { parseHtmlArguments, SUPPORTED_ENCODINGS } from "./html-arguments.js";
+import { parseStrictIntArg } from "./integer-argument.js";
 import { escapeXml, textHtmlMetadata } from "./text-markup.js";
 import { applyPopplerOutputEncoding, applyHtmlOutputEncoding, encodeHtmlOutput } from "./output-encoding.js";
 import { executeRetainedText } from "./retained-raw.js";
@@ -78,21 +79,6 @@ interface ParsedArgs {
   error?: string;
   errorExitCode?: number;
   earlyErrorIgnoreQuiet?: boolean;
-}
-
-function parseStrictIntArg(raw: string | undefined): number | undefined {
-  if (!raw || raw.length === 0) return undefined;
-  let start = 0;
-  if (raw[0] === "-" || raw[0] === "+") {
-    if (raw.length === 1) return undefined;
-    start = 1;
-  }
-  for (let i = start; i < raw.length; i++) {
-    const c = raw.charCodeAt(i);
-    if (c < 0x30 || c > 0x39) return undefined;
-  }
-  const val = Number.parseInt(raw, 10);
-  return Number.isSafeInteger(val) ? val : undefined;
 }
 
 function parseStrictFloatArg(raw: string | undefined): number | undefined {

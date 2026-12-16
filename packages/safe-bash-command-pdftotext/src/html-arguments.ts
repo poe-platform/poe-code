@@ -1,3 +1,5 @@
+import { parseStrictIntArg } from "./integer-argument.js";
+
 export const SUPPORTED_ENCODINGS = new Set([
   "ASCII7",
   "Latin1",
@@ -72,10 +74,12 @@ export function parseHtmlArguments(argv: readonly string[], hasStdin = false): H
             nodrm = true;
         else if (arg === "-dataurls")
             dataUrls = true;
-        else if (arg === "-f")
-            firstPage = Math.max(1, Number(argv[++i] ?? "1") || 1);
-        else if (arg === "-l")
-            lastPage = Math.max(0, Number(argv[++i] ?? "0") || 0);
+        else if (arg === "-f" || arg === "-l") {
+            const page = parseStrictIntArg(argv[++i]);
+            if (page === undefined) return { exitCode: 1, stdout: "", stderr: `Command Line Error: Invalid ${arg} page number\n` };
+            if (arg === "-f") firstPage = Math.max(1, page);
+            else lastPage = Math.max(0, page);
+        }
         else if (arg === "-zoom") {
             const z = Number.parseFloat(argv[++i] ?? "1");
             if (Number.isFinite(z) && z > 0)
@@ -119,8 +123,8 @@ export function parseHtmlArguments(argv: readonly string[], hasStdin = false): H
         }
     }
     const inputPath = positionals[0] ?? (hasStdin ? "-" : undefined);
-    if (!inputPath) {
-        return { exitCode: 99, stdout: "", stderr: "Usage: pdftohtml [options] <PDF-file> [<html-file>]\n" };
+    if (!inputPath || positionals.length > 2) {
+        return { exitCode: positionals.length > 2 ? 1 : 99, stdout: "", stderr: "Usage: pdftohtml [options] <PDF-file> [<html-file>]\n" };
     }
     const explicitOut = positionals[1];
     const complexPages = complex && !xmlMode && !singleDocument;

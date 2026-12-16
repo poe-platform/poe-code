@@ -209,6 +209,7 @@ async function executeFold(context: CommandContext, configuration: FoldCommandOp
       const messages: Partial<Record<FsError['code'], string>> = { ENOENT: 'No such file or directory', EACCES: 'Permission denied', EISDIR: 'Is a directory', ENOTDIR: 'Not a directory' };
       await diagnostic(`fold: '${file}': ${messages[error.code] ?? error.code}\n`);
     };
+    let stdin: AsyncIterator<Uint8Array> | undefined;
     for (const file of options.files.length ? options.files : ['-']) {
       await yieldTurn(signal);
       signal.throwIfAborted();
@@ -223,7 +224,7 @@ async function executeFold(context: CommandContext, configuration: FoldCommandOp
         }
       } catch (error) { await fileError(file, error); continue; }
       let producer: AsyncIterator<Uint8Array>;
-      try { producer = source[Symbol.asyncIterator](); }
+      try { producer = file === '-' ? stdin ??= source[Symbol.asyncIterator]() : source[Symbol.asyncIterator](); }
       catch (error) { await fileError(file, error); continue; }
       let inputClosing: Promise<IteratorResult<Uint8Array>> | undefined;
       const closeInput = (): Promise<IteratorResult<Uint8Array>> => inputClosing ??= Promise.resolve().then(() =>

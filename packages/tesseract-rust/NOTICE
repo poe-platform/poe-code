@@ -8,6 +8,8 @@ English model: tesseract-ocr/tessdata_fast, commit
 The model is embedded without modification.
 
 Searchable PDFs embed DejaVu Sans. See licenses/LICENSE.DejaVu.
+PDF/A output embeds sRGB-v2-micro.icc from Compact ICC Profiles (CC0).
+See licenses/LICENSE.ICC.
 Native archives include THIRD_PARTY_NOTICES.txt with Rust dependency licenses.
 The ocrmypdf command is a focused Rust implementation. It does not include
 or require the Python OCRmyPDF application.

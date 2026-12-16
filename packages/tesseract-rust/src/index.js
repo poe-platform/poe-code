@@ -38,7 +38,7 @@ export async function recognize(image, { signal, ...options } = {}) {
   }
 }
 
-export async function recognizePdf(pdf, { signal, skipText = false, forceOcr = false, deskew = false, oversample, imageDpi, outputType = "pdf", optimize = 1, maxPages = 100, title, author, subject, keywords, ...options } = {}) {
+export async function recognizePdf(pdf, { signal, skipText = false, forceOcr = false, deskew = false, oversample, imageDpi, outputType = "pdfa", optimize = 1, maxPages = 100, title, author, subject, keywords, ...options } = {}) {
   signal?.throwIfAborted();
   validateNumbers({ ...options, maxPages });
   if (imageDpi !== undefined && (!Number.isInteger(imageDpi) || imageDpi < 1 || imageDpi > 5000)) throw new TypeError('imageDpi must be an integer between 1 and 5000');

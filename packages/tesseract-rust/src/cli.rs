@@ -98,7 +98,7 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
     Ok(Action::Recognize(request))
 }
 
-pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT OUTPUT.pdf\n\nAdd searchable text to scanned PDFs or PNG/JPEG images.\n\n  -l, --language LANG  OCR language (default: eng)\n  --tessdata-dir DIR    Read language models from DIR\n  -s, --skip-text       Skip pages that already contain text\n  -f, --force-ocr       Rasterize all content and replace existing OCR\n  -d, --deskew          Straighten scanned page images\n  --sidecar [FILE]      Write recognized text (default: OUTPUT.pdf.txt)\n  --image-dpi DPI       Resolution of an input image (1 through 5000)\n  --oversample DPI      Minimum image resolution for OCR\n  --output-type TYPE   pdf (default) or none\n  -O, --optimize N      Optimization level, 0 through 3 (default: 1)\n  --title TEXT         Set document title (also --author, --subject, --keywords)\n  -j, --jobs N          Worker ceiling, 0 through 256 (engine runs serially)\n  -q, --quiet           Suppress informational logging\n  -v, --verbose [0-2]   Report processing summary on stderr\n  --pdf-renderer TYPE  auto or sandwich; hocr is unavailable\n  --[no-]progress-bar  Accepted; this engine has no interactive progress display\n  --use-threads        Accepted; this engine runs serially\n  --plugin MODULE      Unavailable: Python plugins cannot run in this sandbox\n  --version            Show engine version\n  --help               Show this help\n";
+pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT OUTPUT.pdf\n\nAdd searchable text to scanned PDFs or PNG/JPEG images.\n\n  -l, --language LANG  OCR language (default: eng)\n  --tessdata-dir DIR    Read language models from DIR\n  -s, --skip-text       Skip pages that already contain text\n  -f, --force-ocr       Rasterize all content and replace existing OCR\n  -d, --deskew          Straighten scanned page images\n  --sidecar [FILE]      Write recognized text (default: OUTPUT.pdf.txt)\n  --image-dpi DPI       Resolution of an input image (1 through 5000)\n  --oversample DPI      Minimum image resolution for OCR\n  --output-type TYPE   pdfa (default, PDF/A-2b), auto, pdfa-1, pdfa-2, pdfa-3, pdf, none\n  -O, --optimize N      Optimization level, 0 through 3 (default: 1)\n  --title TEXT         Set document title (also --author, --subject, --keywords)\n  -j, --jobs N          Worker ceiling, 0 through 256 (engine runs serially)\n  -q, --quiet           Suppress informational logging\n  -v, --verbose [0-2]   Report processing summary on stderr\n  --pdf-renderer TYPE  auto or sandwich; hocr is unavailable\n  --[no-]progress-bar  Accepted; this engine has no interactive progress display\n  --use-threads        Accepted; this engine runs serially\n  --plugin MODULE      Unavailable: Python plugins cannot run in this sandbox\n  --version            Show engine version\n  --help               Show this help\n";
 
 #[derive(Debug)]
 pub enum PdfAction {
@@ -154,7 +154,7 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
         skip_text: false,
         force_ocr: false,
         deskew: false,
-        output_type: "pdf".into(),
+        output_type: "pdfa".into(),
         optimize: 1,
         sidecar: None,
         title: None,

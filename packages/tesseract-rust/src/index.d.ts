@@ -35,6 +35,7 @@ export interface PdfOcrOptions extends OcrOptions {
   oversample?: number;
   /** Input image resolution; overrides embedded PNG/JPEG density. */
   imageDpi?: number;
+  /** Defaults to PDF/A-2b (`pdfa`); `pdf` keeps ordinary PDF output. */
   outputType?: "auto" | "pdf" | "pdfa" | "pdfa-1" | "pdfa-2" | "pdfa-3" | "none";
   optimize?: number;
   maxPages?: number;

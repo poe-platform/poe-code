@@ -33,7 +33,7 @@ impl Default for PdfOptions {
             deskew: false,
             oversample: 0,
             image_dpi: None,
-            output_type: "pdf".into(),
+            output_type: "pdfa".into(),
             optimize: 1,
             title: None,
             author: None,
@@ -75,9 +75,13 @@ pub fn recognize_pdf(
         return Err("Choose only one existing-text mode".into());
     }
 
-    if pdf_options.output_type == "auto" || pdf_options.output_type.starts_with("pdfa") {
-        return Err("PDF/A conversion requires a conforming PDF/A converter".into());
-    }
+    let archival = match pdf_options.output_type.as_str() {
+        "auto" | "pdfa" | "pdfa-2" => Some(2),
+        "pdfa-1" => Some(1),
+        "pdfa-3" => Some(3),
+        "pdf" | "none" => None,
+        _ => return Err("Invalid PDF output type".into()),
+    };
     let internal_bytes = options
         .limits
         .max_input_bytes
@@ -365,6 +369,9 @@ pub fn recognize_pdf(
             .remove(b"Metadata");
     }
     doc.prune_objects();
+    if let Some(part) = archival {
+        crate::pdfa::finalize(&mut doc, part)?;
+    }
     let mut output = PdfOutput {
         bytes: Vec::new(),
         remaining: options.limits.max_output_bytes.saturating_sub(text.len()),

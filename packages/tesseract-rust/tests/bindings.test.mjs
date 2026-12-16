@@ -73,10 +73,12 @@ test('PDF sidecars and existing-text exit codes match OCRmyPDF', async () => {
   assert.match(forced.text, /HELLO WORLD 12345/);
 });
 
-test('explicit PDF/A is never silently replaced with ordinary PDF', async () => {
+test('PDF/A modes produce archival output and default to PDF/A-2b', async () => {
   const input = await readFile(new URL('./fixtures/scanned.pdf', import.meta.url));
-  for (const outputType of ['auto', 'pdfa', 'pdfa-1', 'pdfa-2', 'pdfa-3']) {
-    await assert.rejects(recognizePdf(input, { outputType }), error => error.exitCode === 10);
+  for (const [outputType, part] of [[undefined, 2], ['pdfa-3', 3]]) {
+    const result = await recognizePdf(input, { outputType });
+    assert.match(result.text, /HELLO WORLD/);
+    assert.ok(Buffer.from(result.pdf).includes(`<pdfaid:part>${part}</pdfaid:part>`));
   }
 });
 
@@ -126,7 +128,7 @@ test('sublanguages are explicit, bounded and available to both image and PDF OCR
 
 test('PDF metadata crosses the JavaScript/native boundary', async () => {
   const input = await readFile(new URL('./fixtures/scanned.pdf', import.meta.url));
-  const result = await recognizePdf(input, { title: 'Résumé 世界', author: 'Writer', subject: '', keywords: 'scan,doc' });
+  const result = await recognizePdf(input, { outputType: 'pdf', title: 'Résumé 世界', author: 'Writer', subject: '', keywords: 'scan,doc' });
   const pdf = Buffer.from(result.pdf).toString('latin1').toLowerCase();
   assert.ok(pdf.includes('/title<feff005200e900730075006d00e900204e16754c>'));
   assert.ok(pdf.includes('/author<feff005700720069007400650072>'));

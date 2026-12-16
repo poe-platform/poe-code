@@ -424,6 +424,7 @@ fn metadata_overrides_are_unicode_and_preserve_unspecified_info() {
         &bytes,
         &Options::default(),
         &PdfOptions {
+            output_type: "pdf".into(),
             title: Some("Résumé 世界".into()),
             subject: Some(String::new()),
             keywords: Some("scan, document".into()),

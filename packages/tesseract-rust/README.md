@@ -35,6 +35,14 @@ on the CLI). DPI sets the PDF page size; `oversample` controls OCR rasterization
 Images without usable density require an explicit DPI. Remove alpha channels
 before conversion.
 
+PDF output defaults to PDF/A-2b. `outputType` (`--output-type` on the CLI)
+accepts `pdfa-1`, `pdfa-2`, and `pdfa-3` for archival conformance level B;
+`pdfa` and `auto` select PDF/A-2b. Use `pdf` for ordinary PDF or `none` for
+sidecar-only processing. Archival output embeds an sRGB output intent and OCR
+fonts while retaining the original scan. Source features that cannot be retained
+conformingly, such as unembedded fonts or PDF/A-1 transparency, fail with exit
+code 10; `--force-ocr` replaces page content with its rendered image and new OCR.
+
 Defaults bound input and aggregate model bytes to 64 MiB each, decoded pixels to 40 million,
 output to 16 MiB, and processing to 30 seconds. Override these with `limits`:
 `maxInputBytes`, `maxModelBytes`, `maxPixels`, `maxOutputBytes`, `timeoutMs`.

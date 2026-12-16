@@ -89,6 +89,7 @@ fn pdf_cli_explicitly_handles_existing_text_and_sidecar_output() {
     assert!(request.skip_text);
     assert_eq!(request.sidecar.as_deref(), Some("out.txt"));
     assert_eq!(request.output, "out.pdf");
+    assert_eq!(request.output_type, "pdfa");
 }
 
 #[test]
@@ -196,5 +197,14 @@ fn pdf_cli_retains_metadata_and_rejects_unsafe_or_invalid_controls() {
                 .unwrap_err()
                 .contains(message)
         );
+    }
+}
+
+#[test]
+fn pdf_help_describes_the_archival_default_and_output_choices() {
+    let help = poe_tesseract::cli::PDF_HELP;
+    assert!(help.contains("pdfa (default, PDF/A-2b)"));
+    for mode in ["auto", "pdfa-1", "pdfa-2", "pdfa-3", "pdf", "none"] {
+        assert!(help.contains(mode), "missing output type {mode}");
     }
 }

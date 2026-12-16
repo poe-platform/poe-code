@@ -242,7 +242,7 @@ pub fn recognize_pdf(
             deskew: pdf.deskew.unwrap_or(false),
             oversample: pdf.oversample.unwrap_or(0),
             image_dpi: pdf.image_dpi,
-            output_type: pdf.output_type.unwrap_or_else(|| "pdf".into()),
+            output_type: pdf.output_type.unwrap_or_else(|| "pdfa".into()),
             optimize: pdf.optimize.unwrap_or(1),
             max_pages: pdf.max_pages.unwrap_or(100) as usize,
             title: pdf.title,

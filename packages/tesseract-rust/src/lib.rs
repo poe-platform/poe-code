@@ -12,6 +12,8 @@ use std::{
 pub mod cli;
 #[cfg(feature = "pdf")]
 pub mod pdf;
+#[cfg(feature = "pdf")]
+mod pdfa;
 
 pub const ENGLISH: &[u8] = include_bytes!("../assets/eng.traineddata");
 

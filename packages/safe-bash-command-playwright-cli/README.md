@@ -33,6 +33,10 @@ console.log(result.stdout);
 
 The host supplies the browser adapter and its capabilities. This opt-in integration does not implicitly launch a host browser. Navigation, profiles and restoration follow the configured controller policy.
 
+Use `open --persistent` to reuse the host's session profile, or `open --profile=profiles/customer` to select a profile directory. The browser source must declare `persistent: true` and return its native persistent `context` from `acquireBrowser`, configured with the supplied `contextOptions`. The host authorizes and maps the untrusted `userDataDir` selector to its owned storage, enforces profile locking and storage quotas, and releases the browser without deleting its profile. Providers without this capability reject these options before acquisition. A normal `open` remains isolated.
+
+Persistent profiles retain native browser data across close/open; they are not storage-state snapshots. `config-print` reports the selected profile. Interrupted-operation recovery requires an explicit `open` because a native profile can restore active pages. `delete-data` deletes controller checkpoints; native profile removal remains host-owned.
+
 Start a session with `open` before using tab operations. When `tabRestoration: "navigate"` is enabled by the host, saved URLs load when a tab is selected or used; merely attaching or listing tabs does not navigate. Dispose the controller when finished; a rejected disposal can be retried to release remaining provider leases.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

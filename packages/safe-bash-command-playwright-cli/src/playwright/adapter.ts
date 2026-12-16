@@ -280,15 +280,22 @@ export interface PlaywrightAcquireOptions {
   readonly headless: boolean;
   readonly signal: AbortSignal;
   readonly contextOptions?: PlaywrightContextOptions;
+  readonly persistent?: boolean;
+  /** Untrusted profile selector; the host must authorize/map it within its owned storage. */
+  readonly userDataDir?: string;
 }
 
 export interface PlaywrightBrowserSource {
   readonly headed?: boolean;
+  /** Host supports native persistent contexts, including profile ownership and locking. */
+  readonly persistent?: boolean;
   // Trusted host callback. Owns cleanup of partial acquisition before return.
   // release terminates an owned browser, detaches an owned connection, or
   // returns a pool resource. It must never terminate a borrowed browser.
   acquireBrowser(options: PlaywrightAcquireOptions): Promise<{
     readonly browser: PlaywrightBrowser;
+    /** Required for persistent acquisition; already configured with contextOptions. */
+    readonly context?: PlaywrightContext;
     readonly prepareStorageOrigin?: import('./native-storage-replacement.js').PlaywrightStorageOriginPreparer;
     readonly captureArtifact?: PlaywrightArtifactCapture;
     readonly captureDownload?: PlaywrightDownloadCapture;
@@ -396,7 +403,7 @@ export interface PlaywrightLease {
 }
 
 export interface PlaywrightAdapter {
-  readonly browsers: Readonly<Partial<Record<BrowserEngine, { readonly headed: boolean }>>>;
+  readonly browsers: Readonly<Partial<Record<BrowserEngine, { readonly headed: boolean; readonly persistent?: boolean }>>>;
   readonly devices?: Readonly<Record<string, PlaywrightDeviceDescriptor>>;
   acquire(options: PlaywrightAcquireOptions): Promise<PlaywrightLease>;
 }
@@ -406,34 +413,38 @@ export function createPlaywrightAdapter(sources: Partial<Record<BrowserEngine, P
   if (!options || typeof options !== 'object' || Object.keys(options).some(key => key !== 'devices') || options.devices !== undefined && (!options.devices || typeof options.devices !== 'object' || Array.isArray(options.devices))) throw new TypeError('Invalid Playwright adapter options');
   const devices = Object.freeze(structuredClone({ ...canonicalPlaywrightDevices, ...options.devices }));
   const configured = new Map<BrowserEngine, PlaywrightBrowserSource>();
-  const browsers: Partial<Record<BrowserEngine, { readonly headed: boolean }>> = {};
+  const browsers: Partial<Record<BrowserEngine, { readonly headed: boolean; readonly persistent?: boolean }>> = {};
   for (const engine of ["chromium", "firefox", "webkit"] as const) {
     const source = sources[engine];
     if (source === undefined) continue;
     if (!source || typeof source !== 'object' || typeof source.acquireBrowser !== 'function'
       || source.headed !== undefined && typeof source.headed !== 'boolean'
-      || Object.keys(source).some(key => !['headed', 'acquireBrowser'].includes(key))) throw new TypeError('Invalid Playwright browser capability');
-    configured.set(engine, { headed: source.headed === true, acquireBrowser: source.acquireBrowser.bind(source) });
-    browsers[engine] = Object.freeze({ headed: source.headed === true });
+      || source.persistent !== undefined && typeof source.persistent !== 'boolean'
+      || Object.keys(source).some(key => !['headed', 'persistent', 'acquireBrowser'].includes(key))) throw new TypeError('Invalid Playwright browser capability');
+    configured.set(engine, { headed: source.headed === true, persistent: source.persistent === true, acquireBrowser: source.acquireBrowser.bind(source) });
+    browsers[engine] = Object.freeze({ headed: source.headed === true, ...(source.persistent ? { persistent: true } : {}) });
   }
   return {
     browsers: Object.freeze(browsers),
     ...(devices ? { devices } : {}),
     async acquire(options) {
-      if (!options || typeof options !== 'object' || Object.keys(options).some(key => !['acquisitionId', 'session', 'browser', 'headless', 'signal', 'contextOptions'].includes(key))
+      if (!options || typeof options !== 'object' || Object.keys(options).some(key => !['acquisitionId', 'session', 'browser', 'headless', 'signal', 'contextOptions', 'persistent', 'userDataDir'].includes(key))
         || typeof options.headless !== 'boolean' || typeof options.acquisitionId !== 'string' || !options.acquisitionId
         || typeof options.session !== 'string' || !options.session
         || typeof options.signal?.throwIfAborted !== 'function') throw new TypeError('Invalid Playwright acquisition options');
       if (options.contextOptions !== undefined && (!options.contextOptions || typeof options.contextOptions !== 'object' || Array.isArray(options.contextOptions))) throw new TypeError('Invalid Playwright context options');
+      if (options.persistent !== undefined && typeof options.persistent !== 'boolean'
+        || options.userDataDir !== undefined && (options.persistent !== true || typeof options.userDataDir !== 'string' || !options.userDataDir || options.userDataDir.includes('\0'))) throw new TypeError('Invalid persistent browser profile');
       const contextOptions = options.contextOptions === undefined ? undefined : structuredClone(options.contextOptions);
       const source = configured.get(options.browser);
       if (!source) throw new Error(`Unsupported browser: ${options.browser}`);
       if (!options.headless && !source.headed) throw new Error(`Headed mode is unsupported for ${options.browser}`);
+      if (options.persistent && !source.persistent) throw new Error('Persistent browser profiles are unsupported by this browser provider');
       options.signal.throwIfAborted();
       // No race against abort: opaque host acquisition must settle so its late
       // resource can be retired. Hosts may cooperatively honor the signal.
       const resource = await source.acquireBrowser(options);
-      let context: PlaywrightContext | undefined;
+      let context: PlaywrightContext | undefined = resource.context;
       let closed = false;
       let contextCloseObserved = false;
       let browserDisconnectedObserved = false;
@@ -502,7 +513,12 @@ export function createPlaywrightAdapter(sources: Partial<Record<BrowserEngine, P
         options.signal.throwIfAborted();
         if (!resource.browser.isConnected()) onDisconnected();
         if (closed) throw new Error("Playwright browser is closed");
-        context = await resource.browser.newContext(contextOptions);
+        if (options.persistent) {
+          if (!context) throw new Error('Persistent browser provider did not supply a persistent context');
+        } else {
+          if (context) throw new Error('Isolated browser acquisition supplied a persistent context');
+          context = await resource.browser.newContext(contextOptions);
+        }
         context.on("close", onContextClosed);
         if (!context.setStorageState && resource.prepareStorageOrigin) retireStorage = await bindPlaywrightStorageContext(context, resource.prepareStorageOrigin, options.signal, contextOptions?.storageState?.origins.map(item => item.origin));
         options.signal.throwIfAborted();
@@ -661,6 +677,7 @@ export function createPlaywrightAdapter(sources: Partial<Record<BrowserEngine, P
             return operation;
           } } : {}),
           replaceContext(state, replaceOptions = {}) {
+            if (options.persistent) return Promise.reject(new Error('Cannot replace a persistent context with isolated storage state'));
             if (closed || releasing) return Promise.reject(new Error('Playwright lease is closed'));
             if (replacement) return Promise.reject(new Error('Playwright context replacement is already in progress'));
             const operation = (async () => {

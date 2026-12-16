@@ -113,7 +113,10 @@ export async function resolvePlaywrightOpenOptions(options: Readonly<Record<stri
   keys(config, new Set(['browser', 'timeouts', 'network', 'console', 'snapshot', 'outputDir', 'outputMaxSize', 'testIdAttribute', 'codegen']), 'Playwright configuration');
   const browserConfig = config.browser === undefined ? {} : object(config.browser, 'browser configuration');
   keys(browserConfig, new Set(['browserName', 'isolated', 'userDataDir', 'launchOptions', 'contextOptions', 'initScript', 'initPage']), 'browser configuration');
-  if (options.persistent || options.profile !== undefined || browserConfig.userDataDir !== undefined || browserConfig.isolated === false || stringEnv('PLAYWRIGHT_MCP_USER_DATA_DIR') || boolEnv('PLAYWRIGHT_MCP_ISOLATED') === false) throw new Error('Persistent browser profiles are unsupported by this browser provider');
+  if (browserConfig.isolated !== undefined && typeof browserConfig.isolated !== 'boolean') throw new Error('Invalid browser isolated option');
+  const userDataDir = options.profile ?? stringEnv('PLAYWRIGHT_MCP_USER_DATA_DIR') ?? browserConfig.userDataDir;
+  if (userDataDir !== undefined && (typeof userDataDir !== 'string' || !userDataDir || userDataDir.includes('\0'))) throw new Error('Invalid persistent browser profile');
+  const persistent = options.persistent === true || userDataDir !== undefined || (boolEnv('PLAYWRIGHT_MCP_ISOLATED') ?? browserConfig.isolated) === false;
   const launch = browserConfig.launchOptions === undefined ? {} : object(browserConfig.launchOptions, 'browser launch options');
   keys(launch, new Set(['headless']), 'browser launch option');
   if (launch.headless !== undefined && typeof launch.headless !== 'boolean') throw new Error('Invalid browser headless option');
@@ -124,6 +127,7 @@ export async function resolvePlaywrightOpenOptions(options: Readonly<Record<stri
   const capability = adapter.browsers[browser];
   if (!capability) throw new Error(`Unsupported browser: ${browser}`);
   if (!headless && !capability.headed) throw new Error(`Headed mode is unsupported for ${browser}`);
+  if (persistent && !capability.persistent) throw new Error('Persistent browser profiles are unsupported by this browser provider');
   let context = browserConfig.contextOptions === undefined ? {} : { ...object(browserConfig.contextOptions, 'browser context options') };
   keys(context, contextKeys, 'browser context option');
   if (context.serviceWorkers === 'allow') throw new Error('Unsupported browser context option: serviceWorkers=allow');
@@ -163,6 +167,8 @@ export async function resolvePlaywrightOpenOptions(options: Readonly<Record<stri
   const idleTimeoutMs = typeof idle === 'string' && idle.trim() !== '' ? Number(idle) : idle;
   if (typeof idleTimeoutMs !== 'number' || (idleTimeoutMs !== Infinity && !Number.isSafeInteger(idleTimeoutMs)) || idleTimeoutMs < 0) throw new Error('Invalid idle timeout');
   const effective: Record<string, unknown> = {};
+  if (persistent) effective.persistent = true;
+  if (userDataDir !== undefined) effective.userDataDir = userDataDir;
   if (selectedConfig !== undefined || Object.keys(local).length) effective.configFile = filename;
   for (const name of ['testIdAttribute', 'outputDir', 'outputMaxSize', 'codegen']) if (config[name] !== undefined) effective[name] = config[name];
   for (const name of ['network', 'console', 'snapshot']) if (Object.keys(config[name] as object).length) effective[name] = config[name];

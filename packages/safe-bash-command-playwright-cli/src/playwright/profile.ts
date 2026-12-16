@@ -132,20 +132,26 @@ export async function restoreBrowserProfile(options: {
   const limits = validateProfileLimits(options.limits);
   signal.throwIfAborted();
   const profile = parseBrowserProfile(encodeBrowserProfile(options.profile, limits), limits);
+  const persistent = profile.configuration?.persistent;
+  if (persistent && options.recovery) throw new Error('Persistent browser recovery requires an explicit open; native profiles may restore active pages');
+  if (persistent && !adapter.browsers[profile.configuration?.browserName ?? 'chromium']?.persistent) throw new Error('Persistent browser profiles are unsupported by this browser provider');
   const lease = await adapter.acquire({
     acquisitionId: crypto.randomUUID(), session: name,
     browser: profile.configuration?.browserName ?? 'chromium',
     headless: profile.configuration?.headless ?? true,
-    contextOptions: { ...profile.contextOptions, storageState: profile.state }, signal,
+    ...(persistent ? { persistent: true, ...(profile.configuration?.userDataDir === undefined ? {} : { userDataDir: profile.configuration.userDataDir }) } : {}),
+    contextOptions: { ...profile.contextOptions, ...(persistent ? {} : { storageState: profile.state }) }, signal,
   });
   try {
     signal.throwIfAborted();
+    // Persistent contexts can already contain the native profile's initial tabs.
+    const existing = persistent ? lease.context.pages() : [];
     const pages: PlaywrightPage[] = [];
     const urls = options.recovery ? ['about:blank'] : profile.tabs.length ? profile.tabs : ['about:blank'];
-    if (lease.context.pages().length + urls.length > limits.maxTabs) throw new Error('Browser profile tab limit exceeded');
+    if (lease.context.pages().length + Math.max(0, urls.length - existing.length) > limits.maxTabs) throw new Error('Browser profile tab limit exceeded');
     for (const url of urls) {
       signal.throwIfAborted();
-      const page = await lease.context.newPage();
+      const page = existing[pages.length] ?? await lease.context.newPage();
       pages.push(page);
       if (!options.recovery && tabRestoration === 'navigate') savedTabDestinations.set(page, url);
     }

@@ -1446,13 +1446,14 @@ export function createPlaywrightController(options: PlaywrightControllerOptions 
             active.configuration = { ...openOptions.configuration, browserName: openOptions.browser, headless: openOptions.headless };
             sessions.set(parsed.session, active);
             const session = active;
-            session.lease = await options.adapter!.acquire({ acquisitionId: `playwright-${session.generation}`, session: session.name, browser: openOptions.browser, headless: openOptions.headless, contextOptions: openOptions.contextOptions, signal: local.signal });
+            session.lease = await options.adapter!.acquire({ acquisitionId: `playwright-${session.generation}`, session: session.name, browser: openOptions.browser, headless: openOptions.headless, contextOptions: openOptions.contextOptions, ...(openOptions.configuration?.persistent ? { persistent: true, ...(openOptions.configuration.userDataDir === undefined ? {} : { userDataDir: openOptions.configuration.userDataDir }) } : {}), signal: local.signal });
             check();
             observeSession(session);
             await initializeContext(session);
             checkSession(session);
-            if (session.lease.context.pages().length >= maxTabs) throw new PlaywrightResourceLimitError('Playwright tab limit exceeded');
-            await selectPage(session, await session.lease.context.newPage(), () => checkSession(session));
+            const initialPage = openOptions.configuration?.persistent ? session.lease.context.pages()[0] : undefined;
+            if (session.lease.context.pages().length + (initialPage ? 0 : 1) > maxTabs) throw new PlaywrightResourceLimitError('Playwright tab limit exceeded');
+            await selectPage(session, initialPage ?? await session.lease.context.newPage(), () => checkSession(session));
             session.pages = [...session.lease.context.pages()];
             checkSession(session);
             if (options.persistence?.resumeAfterIdle) {
@@ -1502,7 +1503,8 @@ export function createPlaywrightController(options: PlaywrightControllerOptions 
             if (parsed.command === 'config-print') {
               const config = { browser: {
                 ...(session.configuration?.browserName ? { browserName: session.configuration.browserName } : {}),
-                isolated: true,
+                isolated: !session.configuration?.persistent,
+                ...(session.configuration?.userDataDir === undefined ? {} : { userDataDir: session.configuration.userDataDir }),
                 launchOptions: session.configuration?.headless === undefined ? {} : { headless: session.configuration.headless },
                 contextOptions: session.contextOptions ?? {},
                 ...(session.configuration?.initScriptFiles ? { initScript: session.configuration.initScriptFiles } : {}),

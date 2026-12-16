@@ -36,4 +36,6 @@ Default mode combines corresponding records; `-s` joins each input's records ser
 
 With `POSIXLY_CORRECT`, options must precede operands. Filename bytes are preserved for backends that support non-UTF-8 names; they never alias a Unicode replacement-character filename. Read failures identify the failing operand with GNU-style diagnostics, preserve already admitted output and return status 1. Byte and record limits are available through the table-text options.
 
+Diagnostics use English text; `LC_MESSAGES` and `LANGUAGE` do not load host GNU translation catalogs. Locale names and encodings are recognized through the runtime's ICU and `TextDecoder` support, not the host's installed `setlocale` database. `LC_ALL` overrides category settings, which override `LANG`; an unsupported category falls back to C diagnostics. Printable delimiter bytes retain their original encoding, including Latin-1 and EUC-JP; invalid or nonprintable bytes are escaped.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

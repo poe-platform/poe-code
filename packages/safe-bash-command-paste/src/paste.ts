@@ -4,42 +4,13 @@ import { quoteBytes } from "safe-bash-byte-codec-engine/quote";
 import { diagnostic } from "safe-bash-io-engine/internal";
 import { command, empty, encode, Inputs, settings, type TableTextCommandsOptions } from "safe-bash-table-text-engine/table-text/internal";
 
-function delimiters(bytes: Uint8Array, locale: string): readonly Uint8Array[] {
-  const name = locale.split("@")[0]!;
-  const codeset = name.slice(name.indexOf(".") + 1).toLowerCase();
-  let decoder: TextDecoder | undefined;
-  try { decoder = new TextDecoder(codeset === "eucjp" ? "euc-jp" : codeset, { fatal: true, ignoreBOM: true }); }
-  catch { /* C/POSIX and unknown encodings use bytewise diagnostic quoting. */ }
+function delimiters(bytes: Uint8Array): readonly Uint8Array[] | undefined {
   const result: Uint8Array[] = [];
   const escapes: Record<number, number> = { 98: 8, 102: 12, 110: 10, 114: 13, 116: 9, 118: 11 };
   for (let offset = 0; offset < bytes.length;) {
     if (bytes[offset] === 92) {
       const escaped = bytes[++offset];
-      if (escaped === undefined) {
-        // GNU quotes the entire list only for colons, quotes, or nonprintable characters.
-        let quoted = bytes.includes(34) || bytes.includes(58);
-        const escapes: Record<number, string> = { 7: "\\a", 8: "\\b", 9: "\\t", 10: "\\n", 11: "\\v", 12: "\\f", 13: "\\r", 34: '\\"', 92: "\\\\" };
-        let list = "";
-        for (let index = 0; index < bytes.length; index++) {
-          const byte = bytes[index]!;
-          if (decoder?.encoding === "utf-8" && byte >= 0xc2 && byte <= 0xf4) {
-            const width = byte < 0xe0 ? 2 : byte < 0xf0 ? 3 : 4;
-            try {
-              const text = decoder.decode(bytes.subarray(index, index + width));
-              if (!/[\p{Cc}\p{Cn}\p{Zl}\p{Zp}]/u.test(text)) {
-                list += text;
-                index += width - 1;
-                continue;
-              }
-            } catch { /* Invalid UTF-8 retains bytewise octal escapes. */ }
-          }
-          const nonprintable = byte < 32 || byte >= 127;
-          quoted ||= nonprintable;
-          list += escapes[byte] ?? (nonprintable ? `\\${byte.toString(8).padStart(3, "0")}` : String.fromCharCode(byte));
-        }
-        const value = quoted ? `"${list}"` : new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
-        throw new PublicDiagnostic(`delimiter list ends with an unescaped backslash: ${value}`);
-      }
+      if (escaped === undefined) return undefined;
       if (escaped === 48) { result.push(empty); offset++; continue; }
       if (escapes[escaped] !== undefined) { result.push(Uint8Array.of(escapes[escaped]!)); offset++; continue; }
     }
@@ -47,6 +18,45 @@ function delimiters(bytes: Uint8Array, locale: string): readonly Uint8Array[] {
     offset++;
   }
   return result.length ? result : [empty];
+}
+
+function quoteDelimiterList(bytes: Uint8Array, locale: string): Uint8Array {
+  const codeset = locale.split("@")[0]!.split(".")[1]?.toLowerCase();
+  let decoder: TextDecoder | undefined;
+  try { if (codeset) decoder = new TextDecoder(codeset === "eucjp" ? "euc-jp" : codeset, { fatal: true, ignoreBOM: true }); }
+  catch { /* C/POSIX and unknown encodings use bytewise diagnostic quoting. */ }
+  // WHATWG maps Latin-1 to Windows-1252, whose C1 range is printable instead.
+  const latin1 = codeset === "iso-8859-1" || codeset === "iso8859-1" || codeset === "latin1";
+  let quoted = bytes.includes(34) || bytes.includes(58);
+  const escapes: Record<number, string> = { 7: "\\a", 8: "\\b", 9: "\\t", 10: "\\n", 11: "\\v", 12: "\\f", 13: "\\r", 34: '\\"', 92: "\\\\" };
+  const list: number[] = [34];
+  for (let index = 0; index < bytes.length; index++) {
+    const byte = bytes[index]!;
+    let printableWidth = 0;
+    if (decoder && byte >= 128 && !(latin1 && byte < 160)) {
+      for (let width = 1; width <= 4 && index + width <= bytes.length; width++) {
+        try {
+          const text = decoder.decode(bytes.subarray(index, index + width));
+          if (!/[\p{Cc}\p{Cn}\p{Zl}\p{Zp}]/u.test(text)) printableWidth = width;
+          break;
+        } catch { /* Retry an incomplete multibyte character, then escape invalid bytes. */ }
+      }
+    }
+    if (printableWidth) {
+      for (let offset = 0; offset < printableWidth; offset++) list.push(bytes[index + offset]!);
+      index += printableWidth - 1;
+      continue;
+    }
+    const nonprintable = byte < 32 || byte >= 127;
+    quoted ||= nonprintable;
+    const escaped = escapes[byte] ?? (nonprintable ? `\\${byte.toString(8).padStart(3, "0")}` : undefined);
+    if (escaped) for (const char of escaped) list.push(char.charCodeAt(0));
+    else list.push(byte);
+  }
+  // Retain the original encoding rather than decoding and re-encoding as UTF-8.
+  if (!quoted) return bytes;
+  list.push(34);
+  return Uint8Array.from(list);
 }
 
 function validLocale(locale: string): boolean {
@@ -85,7 +95,7 @@ export function createPasteCommand(options: TableTextCommandsOptions = {}): Comm
   const limits = settings(options);
   return command("paste", limits, async (context, budget) => {
     const files: ShellValue[] = [];
-    // GNU initializes all locale categories together; any failure leaves C active.
+    // Model GNU's all-category fallback using runtime locale support, not host setlocale.
     const locales = ["LC_CTYPE", "LC_NUMERIC", "LC_TIME", "LC_COLLATE", "LC_MONETARY", "LC_MESSAGES",
       "LC_PAPER", "LC_NAME", "LC_ADDRESS", "LC_TELEPHONE", "LC_MEASUREMENT", "LC_IDENTIFICATION"]
       .map(category => context.env.LC_ALL || context.env[category] || context.env.LANG || "C");
@@ -130,7 +140,13 @@ export function createPasteCommand(options: TableTextCommandsOptions = {}): Comm
         }
       }
     }
-    const list = delimiters(delimiterList, locale);
+    const list = delimiters(delimiterList);
+    if (!list) {
+      await context.stderr.write(encode("paste: delimiter list ends with an unescaped backslash: "));
+      await context.stderr.write(quoteDelimiterList(delimiterList, locale));
+      await context.stderr.write(encode("\n"));
+      return { exitCode: 1 };
+    }
     if (!files.length) files.push("-");
     budget.check(files.length, limits.maxFiles, "file");
     let status = 0;

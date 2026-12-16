@@ -43,3 +43,44 @@ for (const pattern of [String.raw`\1(a)`, String.raw`(a\1)`]) test(`reject inval
     kind: "grep", extended: true, fixed: false, caseMode: "sensitive", whole: false, word: false, nullData: false,
   }), /backreference/);
 });
+
+// Recorded GNU grep 3.11 BRE results; the VM must retain capture numbering.
+for (const [pattern, input, expected] of [
+  [String.raw`\(a\)\1`, "aa ab", ["aa"]],
+  [String.raw`\(a\|aa\)\1`, "aaaa", ["aaaa"]],
+  [String.raw`\(a\(b\)\)\2\1`, "abbab", ["abbab"]],
+  [String.raw`\(a\)\?b\1`, "b aba", ["aba"]],
+  [String.raw`\(\)\1a`, "a", ["a"]],
+  [String.raw`\(a\)\10`, "aa0", ["aa0"]],
+  [String.raw`\(a\)\1`, "ab", []],
+] as const) test(`GNU BRE reference: ${pattern} on ${input}`, () => {
+  const prepared = prepareErgonomicRegex([pattern], {
+    kind: "grep", extended: false, fixed: false, caseMode: "sensitive",
+    whole: false, word: false, nullData: false,
+  });
+  if (prepared.mode !== "vm") assert.fail("expected capture VM");
+  assert.deepEqual(prepared.vm.matchBytes(new TextEncoder().encode(input), true)
+    .map(match => input.slice(match.start, match.end)), expected);
+});
+
+for (const pattern of [String.raw`\1\(a\)`, String.raw`\(a\1\)`, String.raw`\(a\)\2`]) {
+  test(`reject invalid BRE reference ${pattern}`, () => {
+    assert.throws(() => prepareErgonomicRegex([pattern], {
+      kind: "grep", extended: false, fixed: false, caseMode: "sensitive",
+      whole: false, word: false, nullData: false,
+    }), /backreference/);
+  });
+}
+
+for (const patterns of [
+  [String.raw`\(a\)\1`, String.raw`\(b\)\1`],
+  [String.raw`(a)\1`, String.raw`(b)\1`],
+]) test(`GNU grep numbers captures within each pattern: ${patterns.join(" | ")}`, () => {
+  const prepared = prepareErgonomicRegex(patterns, {
+    kind: "grep", extended: !patterns[0]!.startsWith("\\("), fixed: false,
+    caseMode: "sensitive", whole: false, word: false, nullData: false,
+  });
+  if (prepared.mode !== "vm") assert.fail("expected capture VM");
+  assert.deepEqual(prepared.vm.matchBytes(new TextEncoder().encode("aa bb ab"), true)
+    .map(({ start, end }) => [start, end]), [[0, 2], [3, 5]]);
+});

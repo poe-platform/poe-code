@@ -542,20 +542,22 @@ function parsePattern(
         if (pos >= pattern.length) throw new SearchError("invalid ERE: trailing backslash");
         const esc = pattern[pos++]!;
         if (esc >= "1" && esc <= "9") {
-          if (!perl && !grepEre) throw new SearchError("unsupported ERE backreference");
-          const index = Number(esc);
-          if (index > captureCount || grepEre && !closedCaptures.has(index)) throw new SearchError("invalid backreference");
+          if (!perl && !grepEre && !bre) throw new SearchError("unsupported ERE backreference");
+          const index = Number(esc) + (grepEre || bre ? captureOffset : 0);
+          if (index > captureCount || (grepEre || bre) && !closedCaptures.has(index)) throw new SearchError("invalid backreference");
           needsVm = true;
           atomNode = { type: "backref", index, insensitive };
           atomEre = "";
         } else if (bre && esc === "(") {
+          const index = ++captureCount;
           const inner = parseAlternation(true);
           if (pos + 1 >= pattern.length || pattern[pos] !== "\\" || pattern[pos + 1] !== ")") {
             throw new SearchError("invalid BRE: unclosed '\\('");
           }
           pos += 2;
           if (inner.node.type === "empty") needsVm = true;
-          atomNode = inner.node;
+          closedCaptures.add(index);
+          atomNode = { type: "capture", child: inner.node, index };
           atomEre = `(${inner.ere})`;
         } else if (bre && esc === ")") {
           throw new SearchError("invalid BRE: unmatched '\\)'");
@@ -1416,7 +1418,7 @@ export function prepareErgonomicRegex(
     }
     result = {
       mode: "vm",
-      vm: new ErgonomicVmMatcher(root, multiline, config.captures || config.perl || grepEre ? captureCount : 0, captureNames, Boolean(config.binaryText), config.kind === "rg", config.kind === "grep" && !config.perl),
+      vm: new ErgonomicVmMatcher(root, multiline, config.captures || config.perl || grepEre || bre ? captureCount : 0, captureNames, Boolean(config.binaryText), config.kind === "rg", config.kind === "grep" && !config.perl),
       crossLine: multiline && anyCrossLine,
     };
   }

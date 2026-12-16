@@ -359,8 +359,12 @@ async function breFragments(pattern: string, ledger: EreLedger, signal: AbortSig
     } else if (character === "\\") {
       character = pattern[++index]!;
       ledger.charge("work", 1, signal);
-      if (character === undefined || !"\\.^$[]*()+?{}|".includes(character)) fail("unsupported", "BRE backreferences and character-class escape extensions are unsupported");
-      literal = !"()+?{}|".includes(character);
+      if (character !== undefined && character >= "1" && character <= "9") {
+        character = `\\${character}`;
+      } else {
+        if (character === undefined || !"\\.^$[]*()+?{}|".includes(character)) fail("unsupported", "BRE character-class escape extensions are unsupported");
+        literal = !"()+?{}|".includes(character);
+      }
     } else if ("()+?{}|".includes(character)) literal = true;
     else if (character === "[") { bracket = index; member = false; }
     else if (character === "^" && index !== 0 || character === "$" && index !== pattern.length - 1) {

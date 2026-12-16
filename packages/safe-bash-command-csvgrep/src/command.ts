@@ -1,4 +1,4 @@
-import { readFuseFileStream } from "safe-bash-contracts/filesystem";
+import { openFuseFile, readFuseFileStream } from "safe-bash-contracts/filesystem";
 import {
   commandRuntimeIdentity,
   getCommandArguments,
@@ -52,6 +52,14 @@ export interface CsvgrepResult {
   readonly accounting: Readonly<CsvBudget["accounting"]>;
 }
 export function parseCsvgrepArguments(args: readonly string[], b: CsvBudget): CsvgrepOptions {
+  const parsing = parseArguments(args, b);
+  let next = parsing.next();
+  while (!next.done) next = parsing.next();
+  return next.value;
+}
+
+// Suspend at each FileType operand so execution can acquire it before parsing on.
+function* parseArguments(args: readonly string[], b: CsvBudget): Generator<string, CsvgrepOptions> {
   const options: CsvgrepOptions = {},
     dialect: CsvDialect = {};
   let operand = false,
@@ -88,8 +96,8 @@ export function parseCsvgrepArguments(args: readonly string[], b: CsvBudget): Cs
   for (let i = 0; i < args.length; i++) {
     b.charge("work", 1);
     const raw = args[i]!;
-    const equals = !ended && raw.startsWith("--") ? raw.indexOf("=") : -1;
-    const short = !ended && raw.startsWith("-") && !raw.startsWith("--") && raw.length > 1;
+    const equals: number = !ended && raw.startsWith("--") ? raw.indexOf("=") : -1;
+    const short: boolean = !ended && raw.startsWith("-") && !raw.startsWith("--") && raw.length > 1;
     const arg = short ? `-${raw[shortOffset]}` : equals < 0 ? raw : raw.slice(0, equals);
     const groupedBoolean = short &&
       (Object.hasOwn(boolean, arg) || ["-t", "-b", "-S"].includes(arg));
@@ -150,8 +158,10 @@ export function parseCsvgrepArguments(args: readonly string[], b: CsvBudget): Cs
           (value[1] === "." && value.length > 2 && value.charCodeAt(2) >= 48 && value.charCodeAt(2) <= 57));
       if (value === undefined || (inline === undefined && value.startsWith("-") && value !== "-" && !negativeNumber))
         throw new CsvError("ARGUMENT", `Expected a value for ${arg}`);
-      if (isString) Object.assign(options, { [string[arg]!]: value });
-      else if (arg === "-d" || arg === "--delimiter") dialect.delimiter = value;
+      if (isString) {
+        if (string[arg] === "file") yield value;
+        Object.assign(options, { [string[arg]!]: value });
+      } else if (arg === "-d" || arg === "--delimiter") dialect.delimiter = value;
       else if (arg === "-q" || arg === "--quotechar") dialect.quote = value;
       else if (arg === "-p" || arg === "--escapechar") dialect.escape = value;
       else if (arg === "-e" || arg === "--encoding") {
@@ -371,6 +381,40 @@ export async function csvgrep(
       }
       if (failure) throw failure.error;
     };
+    let matchFile: Awaited<ReturnType<typeof openFuseFile>> | undefined;
+    const acquireMatchFile = async (path: string): Promise<void> => {
+      await matchFile?.release();
+      matchFile = undefined;
+      signal.throwIfAborted();
+      if (path === "-") return;
+      b.charge("work", 1);
+      b.charge("retainedBytes", 128);
+      try {
+        if (path.includes("\0")) throw new CsvError("ARGUMENT", "NUL is unavailable in VFS paths");
+        matchFile = await openFuseFile(context.fs, path === "" || path.startsWith("/") ? path : `${context.cwd}/${path}`, { flag: "r", signal });
+        if (matchFile.attr.type === "directory") throw new FsError("EISDIR");
+      } catch (error) {
+        signal.throwIfAborted();
+        if (error instanceof FsError)
+          throw new CsvError("ARGUMENT", `argument -f/--file: ${error.message}`);
+        throw error;
+      }
+    };
+    const matchSource = async function* (): AsyncGenerator<Uint8Array> {
+      const file = matchFile!;
+      let position = 0n;
+      for (;;) {
+        signal.throwIfAborted();
+        const size = Math.max(1, Math.min(65536, b.remaining("inputBytes"), b.remaining("retainedBytes")));
+        const bytes = await context.fs.read(file.ino, file.fh, position, size, { signal });
+        signal.throwIfAborted();
+        const length = byteExtent.call(bytes) as number;
+        if (length > size) throw new FsError("EIO");
+        if (!length) return;
+        position += BigInt(length);
+        yield bytes;
+      }
+    };
     try {
       let options: CsvgrepOptions;
       if (supplied) {
@@ -383,6 +427,7 @@ export async function csvgrep(
             b.charge("argumentBytes", new TextEncoder().encode(value).length - value.length);
           }
         options = supplied;
+        if (options.file !== undefined) await acquireMatchFile(options.file);
       } else {
         // Bound text before obtaining the canonical carrier, which may allocate for direct hosts.
         for (const value of context.args) {
@@ -404,7 +449,13 @@ export async function csvgrep(
             throw new CsvError("ARGUMENT", "Arguments must be valid UTF-8");
           }
         }
-        options = parseCsvgrepArguments(context.args, b);
+        const parsing = parseArguments(context.args, b);
+        let next = parsing.next();
+        while (!next.done) {
+          await acquireMatchFile(next.value);
+          next = parsing.next();
+        }
+        options = next.value;
       }
       if (options.help || options.version) {
         await write(options.version ? "csvgrep 2.2.0\n" : "usage: csvgrep [options] [file]\n  -c, --columns COLUMNS    Columns to search\n  -m, --match TEXT         Match text\n  -r, --regex PATTERN      Match a regular expression\n  -f, --file FILE          Read matching values from a file\n  -i, --invert-match       Select nonmatching rows\n  -a, --any-match          Match any selected column\n  -n, --names              List column names\n  -d, --delimiter CHAR     Input delimiter\n  -t, --tabs               Use tab-delimited input\n  -q, --quotechar CHAR     Input quote character\n  -u, --quoting MODE       Input quoting mode (0 through 5)\n  -b, --no-doublequote     Disable doubled-quote escaping\n  -p, --escapechar CHAR    Input escape character\n  -e, --encoding NAME      Input encoding (default: UTF-8 with BOM handling)\n  -S, --skipinitialspace   Ignore spaces after input delimiters\n  -z, --maxfieldsize N     Maximum input field size in characters\n  -K, --skip-lines N       Skip initial input lines\n  -H, --no-header-row      Generate column names for headerless input\n  -l, --linenumbers        Prepend line numbers\n      --zero               Use zero-based column numbers\n      --add-bom            Prepend a UTF-8 BOM for Excel compatibility\n  -V, --version            Show csvkit compatibility version\n  -h, --help               Show this help\n");
@@ -430,61 +481,64 @@ export async function csvgrep(
       } else if (options.headerless) throw new CsvError("ARGUMENT", "Names requires a header row");
       const parser = new CsvParser(options.dialect ?? {}, b),
         set = new Set<string>();
-      if (!options.names && !options.regex && options.file !== undefined) {
-        const decoder = new TextDecoder("utf-8", { fatal: true }),
-          put = (line: string): void => {
-            b.charge("work", line.length + 1);
-            b.charge("fieldBytes", line.length * 2);
-            const value = pythonRstrip(line);
-            b.text(value);
-            if (!set.has(value)) {
-              b.charge("setEntries", 1);
-              b.charge("setBytes", value.length * 2 + 32);
-              b.charge("retainedBytes", value.length * 2 + 64);
-              set.add(value);
+      const prepareMatcher = async (): Promise<ReturnType<typeof createMatcher>> => {
+        if (!options.names && !options.regex && options.file !== undefined) {
+          const decoder = new TextDecoder("utf-8", { fatal: true }),
+            put = (line: string): void => {
+              b.charge("work", line.length + 1);
+              b.charge("fieldBytes", line.length * 2);
+              const value = pythonRstrip(line);
+              b.text(value);
+              if (!set.has(value)) {
+                b.charge("setEntries", 1);
+                b.charge("setBytes", value.length * 2 + 32);
+                b.charge("retainedBytes", value.length * 2 + 64);
+                set.add(value);
+              }
+            };
+          let line = "",
+            cr = false;
+          const decoded = async (text: string): Promise<void> => {
+            b.charge("decodedBytes", text.length * 2);
+            for (const char of text) {
+              b.charge("work", 1);
+              if (char === "\r" || char === "\n") {
+                if (!(char === "\n" && cr)) put(line);
+                line = "";
+                cr = char === "\r";
+              } else {
+                cr = false;
+                b.charge("fieldBytes", (line.length + char.length) * 2);
+                b.charge("retainedBytes", (line.length + char.length) * 2);
+                b.charge("work", line.length + char.length);
+                line += char;
+              }
             }
           };
-        let line = "",
-          cr = false;
-        const decoded = async (text: string): Promise<void> => {
-          b.charge("decodedBytes", text.length * 2);
-          for (const char of text) {
-            b.charge("work", 1);
-            if (char === "\r" || char === "\n") {
-              if (!(char === "\n" && cr)) put(line);
-              line = "";
-              cr = char === "\r";
-            } else {
-              cr = false;
-              b.charge("fieldBytes", (line.length + char.length) * 2);
-              b.charge("retainedBytes", (line.length + char.length) * 2);
-              b.charge("work", line.length + char.length);
-              line += char;
+          await consume(options.file === "-" ? context.stdin : matchSource(), async (bytes) => {
+            b.charge("inputBytes", bytes.length);
+            b.charge("work", bytes.length);
+            b.charge("retainedBytes", bytes.length * 2 + 8);
+            let text: string;
+            try {
+              text = decoder.decode(bytes, { stream: true });
+            } catch {
+              throw new CsvError("INPUT", "Invalid UTF-8 match file");
             }
-          }
-        };
-        await consume(source(options.file), async (bytes) => {
-          b.charge("inputBytes", bytes.length);
-          b.charge("work", bytes.length);
-          b.charge("retainedBytes", bytes.length * 2 + 8);
-          let text: string;
+            await decoded(text);
+          });
+          let tail: string;
           try {
-            text = decoder.decode(bytes, { stream: true });
+            tail = decoder.decode();
           } catch {
-            throw new CsvError("INPUT", "Invalid UTF-8 match file");
+            throw new CsvError("INPUT", "Truncated UTF-8 match file");
           }
-          await decoded(text);
-        });
-        let tail: string;
-        try {
-          tail = decoder.decode();
-        } catch {
-          throw new CsvError("INPUT", "Truncated UTF-8 match file");
+          await decoded(tail);
+          if (line) put(line);
         }
-        await decoded(tail);
-        if (line) put(line);
-      }
-      const matcher = options.names ? undefined : createMatcher(options, set, b);
+        return createMatcher(options, set, b);
+      };
+      let matcher: ReturnType<typeof createMatcher>;
       let headers: readonly string[] | undefined,
         columns: readonly number[] = [];
       const deliver = async (rows: readonly CsvRow[]): Promise<void> => {
@@ -507,6 +561,7 @@ export async function csvgrep(
             columns = selectColumns(options.columns!, headers, options.zero ?? false, b,
               { profile: "csvkit-2.2.0-ascii-v1" },
               options.lineNumbers ? 1 : 0);
+            matcher = await prepareMatcher();
             await write(serializeRow(headers, b));
             if (!options.headerless) continue;
           }
@@ -529,6 +584,7 @@ export async function csvgrep(
       if (!options.names || headers === undefined) await deliver(parser.end());
       if (headers === undefined) {
         if (options.names) throw new CsvError("INPUT", "No header row available");
+        await prepareMatcher();
         await write(serializeRow([], b));
       }
       await flushStdout();
@@ -543,7 +599,8 @@ export async function csvgrep(
         accounting: Object.freeze({ ...b.accounting, retainedBytes: 0 })
       };
     } finally {
-      b.dispose();
+      try { await matchFile?.release(); }
+      finally { b.dispose(); }
     }
   });
   try {

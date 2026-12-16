@@ -88,7 +88,7 @@ for (const cell of cells) test(`independent byte control: ${cell.id}`, async () 
     assert.deepEqual(paths, cell.file === undefined ? [] : ["/vfs/F"]);
     assert.equal(result.accounting.retainedBytes, 0);
     await Promise.all(cleanups.flatMap((cleanup) => [cleanup(), cleanup()]));
-    assert.equal(closed, cell.status === undefined ? 1 : 0);
+    assert.equal(closed, 1);
   }
 });
 

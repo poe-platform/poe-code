@@ -226,7 +226,7 @@ test("blocked output cancellation closes the producer and idempotent cleanup", a
 });
 test("cancellation during an unfinished CSV field and match-file line retires each source", async () => {
   for (const fileMode of [false, true]) {
-    const f = await fixture(["-cx", fileMode ? "-fF" : "-ma"], "unused");
+    const f = await fixture(["-cx", fileMode ? "-fF" : "-ma"], "x\na\n");
     let retired = 0;
     const input = (async function* () {
       try {
@@ -240,11 +240,11 @@ test("cancellation during an unfinished CSV field and match-file line retires ea
       (error) => error === "parse canceled");
     assert.equal(retired, 1);
     assert.equal(f.text(), fileMode ? "" : "x\n");
-    assert.equal(f.closed(), 0);
+    assert.equal(f.closed(), fileMode ? 1 : 0);
     await Promise.all(f.cleanups.map((cleanup) => cleanup()));
   }
 });
-test("invalid and truncated UTF-8 match files fail before CSV input admission", async () => {
+test("invalid and truncated UTF-8 match files fail after CSV header admission", async () => {
   for (const bytes of [Uint8Array.of(255), Uint8Array.of(0xc3)]) {
     const f = await fixture(["-cx", "-fF"], "x\na\n");
     let retired = 0;
@@ -255,7 +255,7 @@ test("invalid and truncated UTF-8 match files fail before CSV input admission", 
     assert.equal(result.exitCode, 1);
     assert.equal(f.text(), "");
     assert.match(f.error(), /error: (Invalid|Truncated) UTF-8 match file\n/);
-    assert.equal(f.closed(), 0);
+    assert.equal(f.closed(), 1);
     assert.equal(retired, 1);
   }
 });
@@ -293,14 +293,16 @@ test("independent aggregate controls and CLI/SDK parity", async () => {
     assert.equal(cli.closed(), 1);
   }
 });
-test("match-file Unicode rstrip exactness, losing file is never opened", async () => {
+test("match-file Unicode rstrip exactness, missing losing file fails admission", async () => {
   const f = await fixture(["-c", "x", "-f", "F"], "x,id\na,1\na ,2\na\t,3\n,4\n", {
     "/vfs/F": "a \na\t\n\u00a0\n"
   });
   assert.equal((await createCsvgrepCommand().execute(f.context)).exitCode, 0);
   assert.equal(f.text(), "x,id\na,1\n,4\n");
   const losing = await fixture(["-c", "x", "-r", "b", "-f", "missing"], base);
-  await createCsvgrepCommand().execute(losing.context);
+  assert.equal((await createCsvgrepCommand().execute(losing.context)).exitCode, 2);
+  assert.equal(losing.text(), "");
+  assert.match(losing.error(), /ENOENT/);
   assert.equal(losing.reads(), 0);
 });
 test("an explicitly supplied empty match-file path cannot fall through to substring mode", async () => {
@@ -311,9 +313,9 @@ test("an explicitly supplied empty match-file path cannot fall through to substr
       { ...f.context, fs },
       sdk ? { columns: "x", file: "", match: "a" } : undefined
     );
-    assert.equal(result.exitCode, 1);
+    assert.equal(result.exitCode, 2);
     assert.equal(f.text(), "");
-    assert.match(f.error(), /EISDIR/);
+    assert.match(f.error(), /ENOENT/);
     assert.equal(f.closed(), 0);
   }
 });

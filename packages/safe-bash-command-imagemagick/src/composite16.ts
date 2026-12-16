@@ -72,8 +72,8 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
             const alpha = evaluate ? new Float64Array(bytes.slice().buffer) : new Uint16Array(bytes.slice().buffer);
             for (let i = 3; i < samples.length; i += 4) samples[i] = alpha[i]! / (evaluate ? 1 : 257);
         }
-        if (outside && displacementCache) {
-            // Displacement replaces the canvas, including pixels beyond the map.
+        if (outside && displacementCache && x >= left && y >= top) {
+            // Native places a black canvas at the map offset, preserving pixels before it.
             for (let i = 0; i < samples.length; i++)
                 if (!channels || channels[i % 4]) samples[i] = i % 4 === 3 && !base.hasAlpha ? 255 : 0;
         } else if (outside && maskDestination && !tile && !clipToOverlay) {

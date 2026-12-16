@@ -42,6 +42,8 @@ export function* distortCompositeSteps(base: Raster, overlay: Raster, left: numb
         const sampler = warpPixelSteps(base, {
             width: count, height: 1, hasAlpha: base.hasAlpha,
             map(i) {
+                // Preserve pixels before the displaced canvas at the map offset.
+                if (sx < 0 || sy < 0) return [x + i, y, true];
                 if (!map) return [-1, -1];
                 // Native Q16 maps are centered at 32768, not half of 65535.
                 return [centerX + scaleX * (map[i * 4]! * 257 - 32768) / 32768,

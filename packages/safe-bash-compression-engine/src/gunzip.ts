@@ -3,6 +3,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import type { ByteSource } from "safe-bash-contracts";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
 import { codec, CodecReader, type CodecInput } from "./codec.js";
+import { MultipleZipEntriesError } from "./errors.js";
 import { uncompress } from "./uncompress.js";
 
 class Input {
@@ -183,6 +184,9 @@ async function* decodeZipMember(input: Input, signal: AbortSignal): ByteSource {
   }
   if (crc !== expectedCrc) throw new PublicDiagnostic("incorrect data check (CRC)");
   if (size !== expectedSize) throw new PublicDiagnostic("incorrect length check");
+  // A central directory (or EOF) ends the only entry gzip can decode.
+  for (const byte of [0x50, 0x4b, 3, 4]) if (await input.byte() !== byte) return;
+  throw new MultipleZipEntriesError("has more than one entry");
 }
 
 async function* decodeMember(input: Input, signal: AbortSignal, magic: Uint8Array, statistics?: { gzipOverhead?: number }): ByteSource {

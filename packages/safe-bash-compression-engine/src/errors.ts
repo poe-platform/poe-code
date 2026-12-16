@@ -1,5 +1,7 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 
+export class MultipleZipEntriesError extends PublicDiagnostic {}
+
 export class CompressedDataError extends PublicDiagnostic {}
 
 export class UnrecognizedCompressionFormatError extends CompressedDataError {}

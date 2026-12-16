@@ -6,7 +6,7 @@ export interface Parsed {
   readonly from: Encoding;
   readonly to: Encoding;
   readonly discard: boolean;
-  readonly transliterate: false | "C" | "UTF-8";
+  readonly transliterate: false | "C" | "default" | "de";
   readonly verbose: boolean;
   readonly output: string | undefined;
   readonly files: readonly string[];
@@ -109,14 +109,20 @@ export function parse(budget: Budget): Parsed | { readonly information: string }
       if (locale) break;
     }
     locale ||= "C";
-    const codeset = locale.slice(locale.indexOf(".") + 1).toUpperCase();
-    const utf8 = codeset === "UTF-8" || codeset === "UTF8";
-    if (transliterate && utf8) transliterate = "UTF-8";
-    if (transliterate && !utf8 && locale !== "C" && locale !== "POSIX") throw new IconvError(`unsupported transliteration locale: ${locale}; supported: C, POSIX, UTF-8 locales, or unset`);
-    let fallback: string;
-    if (locale === "C" || locale === "POSIX") fallback = "ASCII";
-    else if (utf8) fallback = "UTF-8";
-    else throw new IconvError(`unsupported default encoding locale: ${locale}; specify -f and -t`);
+    const [name] = locale.split("@", 1);
+    const dot = name!.indexOf(".");
+    const codeset = dot < 0 ? "" : name!.slice(dot + 1).toUpperCase();
+    const plain = locale === "C" || locale === "POSIX";
+    const supported = plain || Object.hasOwn(aliases, codeset);
+    if (!supported) {
+      if (transliterate) throw new IconvError(`unsupported transliteration locale: ${locale}; supported: C, POSIX, locales with supported codesets, or unset`);
+      throw new IconvError(`unsupported default encoding locale: ${locale}; specify -f and -t`);
+    }
+    if (transliterate && !plain) {
+      const language = name!.slice(0, dot).split("_", 1)[0];
+      transliterate = language === "de" ? "de" : "default";
+    }
+    const fallback = plain ? "ASCII" : codeset;
     from ??= fallback; to ??= fallback;
   }
   // GNU iconv ignores source suffixes; only target suffixes affect conversion.

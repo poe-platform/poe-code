@@ -1782,3 +1782,9 @@ export const cTransliterations: Readonly<Partial<Record<number, string>>> = Obje
   917630: "",
   917631: "",
 });
+
+// glibc de_DE LC_CTYPE overrides: German umlauts and Danish ringed letters.
+export const germanTransliterations: Readonly<Partial<Record<number, string>>> = Object.freeze({
+  196: "AE", 214: "OE", 220: "UE", 228: "ae", 246: "oe", 252: "ue",
+  197: "AA", 229: "aa",
+});

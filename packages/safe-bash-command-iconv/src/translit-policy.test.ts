@@ -20,7 +20,7 @@ for (const locale of ["en_US", "de_DE", "c"]) test(`explicitly unsupported trans
   const stdin: ByteSource = { async *[Symbol.asyncIterator]() { acquired++; yield Uint8Array.of(65); } };
   const result = await run(args, undefined, {}, { env: { LC_ALL: locale, LC_CTYPE: "C" }, stdin });
   assert.equal(result.exitCode, 1); assert.equal(result.stdoutHex, ""); assert.equal(acquired, 0);
-  assert.equal(Buffer.from(result.stderrHex, "hex").toString(), `iconv: unsupported transliteration locale: ${locale}; supported: C, POSIX, UTF-8 locales, or unset\n`);
+  assert.equal(Buffer.from(result.stderrHex, "hex").toString(), `iconv: unsupported transliteration locale: ${locale}; supported: C, POSIX, locales with supported codesets, or unset\n`);
 });
 for (const reason of [false, 0, "", null]) {
   test(`locale getter cancellation prevents lower lookups and I/O: ${JSON.stringify(reason)}`, async () => {

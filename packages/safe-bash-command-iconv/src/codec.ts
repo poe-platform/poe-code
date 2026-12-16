@@ -1,6 +1,6 @@
 import { Lifecycle } from "./lifecycle.js";
 import type { Encoding, Parsed } from "./options.js";
-import { cTransliterations } from "./transliterations.js";
+import { cTransliterations, germanTransliterations } from "./transliterations.js";
 import { windows1252, latin2, latin9, jis0208, jis0212 } from "./encoding-tables.js";
 
 type Decoded = { readonly count: number; readonly value: number } | { readonly count: number; readonly error: "illegal" | "incomplete" };
@@ -217,8 +217,8 @@ export async function convert(input: Uint8Array, options: Parsed, state: Convers
         const transliterated = bytes === undefined && options.transliterate !== false;
         if (transliterated) {
           let replacement = Object.hasOwn(cTransliterations, decoded.value) ? cTransliterations[decoded.value]! : "?";
-          if (options.transliterate === "UTF-8") {
-            // Canonically decomposed accents reduce to their ASCII base in UTF-8 locales.
+          if (options.transliterate !== "C") {
+            // Locale transliteration is independent of the input/output codeset.
             let base = "";
             for (const character of String.fromCodePoint(decoded.value).normalize("NFD")) {
               const value = character.codePointAt(0)!;
@@ -227,6 +227,9 @@ export async function convert(input: Uint8Array, options: Parsed, state: Convers
               base += character;
             }
             if (base !== "?") replacement = base;
+          }
+          if (options.transliterate === "de" && Object.hasOwn(germanTransliterations, decoded.value)) {
+            replacement = germanTransliterations[decoded.value]!;
           }
           budget.charge(replacement.length + 1);
           const mutableBytes: number[] = [];

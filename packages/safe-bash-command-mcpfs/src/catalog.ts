@@ -32,7 +32,7 @@ export interface FileData {
   mimeType?: string;
 }
 export interface CatalogEntry { readonly path: string[]; readonly data: FileData }
-export interface Catalog { readonly entries: CatalogEntry[]; readonly metadata: object }
+export interface Catalog { readonly entries: CatalogEntry[]; readonly metadata: object; readonly templates?: readonly ResourceTemplate[] }
 export type CatalogKind = "tools" | "files";
 
 export async function discover(server: McpFsServer, kind: CatalogKind, options: SchemaFetchOptions,
@@ -157,7 +157,7 @@ export async function discover(server: McpFsServer, kind: CatalogKind, options: 
     }
     const metadata = { serverInfo: connection.serverInfo, capabilities: connection.capabilities, instructions: server.instructions ?? connection.instructions, ...(kind === "files" ? { resourceTemplates: templates } : {}) };
     charge(metadata);
-    return { entries, metadata };
+    return { entries, metadata, templates };
   });
 }
 

@@ -2,6 +2,7 @@ import { FsError, BytePath, type FuseFileSystem, type FuseInode, type FuseFileHa
 import { accessRemoteMcpResources, callRemoteMcpTool, compileToolArguments, preflightRemoteMcpServers, snapshotRemoteMcpServer } from "safe-bash-command-mcp";
 import { parseDocument } from "yaml";
 import { discover, catalogBytes, type CatalogKind, type FileData, type McpFileSystemOptions, type McpFsServer, type McpfsLimits, type ResourceReadResult } from "./catalog.js";
+import { templatePaths, templateMatches, templateUri, type TemplatePath } from "./templates.js";
 import { bounded, component, decoder, digest, encoder } from "./paths.js";
 
 interface Node {
@@ -13,6 +14,8 @@ interface Node {
   search?: McpFsServer | "all";
   server?: McpFsServer;
   load?: (signal: AbortSignal) => Promise<void>;
+  resource?: { server: McpFsServer; parts: string[]; templates: readonly TemplatePath[] };
+  origin?: Node;
   path: string;
   refs: number;
   opens: number;
@@ -134,10 +137,12 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
     const bytes = encoder.encode(`#!/bin/mcpfs\n${help.split("\n").map(line => `# ${line}`).join("\n")}\n`);
     reserveCatalog(bytes.length); node.script = bytes; node.size = bytes.length;
   };
-  const tree = (entries: Awaited<ReturnType<typeof discover>>["entries"], base: string): Map<string, Node> => {
+  const tree = (catalog: Awaited<ReturnType<typeof discover>>, base: string, server: McpFsServer): Map<string, Node> => {
     const top = make(base);
     const files = new Map<FileData, Node>();
-    for (const { path, data } of entries) {
+    const templates = templatePaths(catalog.templates ?? []);
+    if (templates.length) reserveCatalog(catalogBytes(templates.map(template => template.parts)));
+    for (const { path, data } of catalog.entries) {
       let parent = top;
       for (const name of path) {
         let child = parent.children!.get(name);
@@ -147,10 +152,30 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
       if (parent.data && parent.data !== data) throw new Error("Conflicting MCP catalog paths");
       parent.data = data;
     }
-    const finalize = (node: Node): Node => {
-      for (const [name, child] of node.children!) node.children!.set(name, finalize(child));
+    for (const template of templates) {
+      let parent = top;
+      for (const part of ["resources", ...template.parts]) {
+        if (typeof part !== "string") break;
+        let child = parent.children!.get(part);
+        if (!child) { child = make(`${parent.path}/${part}`); parent.children!.set(part, child); }
+        parent = child;
+      }
+    }
+    const finalize = (node: Node, path: string[] = []): Node => {
+      const parts = path.slice(1);
+      if (path[0] === "resources") {
+        const matching = templates.filter(template => templateMatches(template, parts));
+        if (matching.some(template => template.parts.length > parts.length)) node.resource = { server, parts, templates };
+        const complete = matching.find(template => template.parts.length === parts.length);
+        if (!node.data && complete) {
+          const uri = templateUri(complete, parts);
+          const data = { uri, name: uri, description: complete.template.description, mimeType: complete.template.mimeType };
+          reserveCatalog(catalogBytes(data)); node.data = { server, ...data };
+        }
+      }
+      for (const [name, child] of node.children!) node.children!.set(name, finalize(child, [...path, name]));
       if (!node.data) return node;
-      if (node.children!.size) {
+      if (node.children!.size || node.resource) {
         const value = make(`${node.path}/~value`); value.data = node.data;
         node.children!.set("~value", finalize(value)); return node;
       }
@@ -187,11 +212,13 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
           const before = count, bytesBefore = catalogUsed;
           let children: Map<string, Node>;
           try {
-            children = tree(catalog.entries, `/${serverDirectory(server)}`);
+            children = tree(catalog, `/${serverDirectory(server)}`, server);
           } catch (error) { count = before; catalogUsed = bytesBefore; throw error; }
           reserved += catalogUsed - bytesBefore;
           for (const namespace of kind === "tools" ? ["tools"] : ["resources", "skills"]) {
-            named.get(server)!.get(namespace)!.children = children.get(namespace)?.children ?? new Map();
+            const node = named.get(server)!.get(namespace)!;
+            node.children = children.get(namespace)?.children ?? new Map();
+            node.resource = children.get(namespace)?.resource;
           }
           metadata.set(server, { ...metadata.get(server), ...catalog.metadata }); loaded.add(key);
         } catch (cause) {
@@ -222,7 +249,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
         else { const node = make(`${path}/${qualified}`); node.children = merge([origin], node.path, namespace); result.set(qualified, node); }
       }
       else if (group.length === 1 && !group[0].node.children) result.set(name, group[0].node);
-      else { const node = make(`${path}/${name}`); node.children = merge(group, node.path, namespace); result.set(name, node); }
+      else { const node = make(`${path}/${name}`); node.children = merge(group, node.path, namespace); if (namespace === "resources") node.origin = group[0].node; result.set(name, node); }
     }
     return result;
   };
@@ -248,7 +275,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
           await ensure(server, "files", signal);
           if (!ready) {
             const before = count, bytesBefore = catalogUsed;
-            try { branch.children = merge([{ server, node: named.get(server)!.get(namespace)! }], branch.path, namespace); ready = true; }
+            try { branch.children = merge([{ server, node: named.get(server)!.get(namespace)! }], branch.path, namespace); if (namespace === "resources") branch.origin = named.get(server)!.get(namespace)!; ready = true; }
             catch (error) { count = before; catalogUsed = bytesBefore; throw error; }
           }
         };
@@ -267,6 +294,42 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
     };
   }
   const search = make("/search", false); search.search = "all"; script(search, "Search mounted MCP tools, resources and skills"); root.children!.set("search", search);
+
+  const materialize = (parent: Node, key: string): void => {
+    if (parent.children!.has(key) || !parent.resource) return;
+    const { server, templates } = parent.resource, parts = [...parent.resource.parts, key];
+    const matching = templates.filter(template => templateMatches(template, parts));
+    if (!matching.length) return;
+    const before = count, bytesBefore = catalogUsed;
+    try {
+      const directory = matching.some(template => template.parts.length > parts.length);
+      const child = make(`${parent.path}/${key}`, directory);
+      if (directory) child.resource = { server, parts, templates };
+      const complete = matching.find(template => template.parts.length === parts.length);
+      if (complete) {
+        const uri = templateUri(complete, parts);
+        const data = { server, uri, name: uri, description: complete.template.description, mimeType: complete.template.mimeType };
+        reserveCatalog(catalogBytes({ uri, name: uri, description: data.description, mimeType: data.mimeType }));
+        const file = directory ? make(`${child.path}/~value`, false) : child;
+        file.data = data; file.links = 2;
+        if (directory) child.children!.set("~value", file);
+      }
+      parent.children!.set(key, child); directorySnapshots.delete(parent);
+    } catch (error) { count = before; catalogUsed = bytesBefore; throw error; }
+  };
+  const refreshAlias = (node: Node): void => {
+    if (!node.origin || node.children!.size === node.origin.children!.size) return;
+    const additions = new Map<string, Node>(), before = count, bytesBefore = catalogUsed;
+    try {
+      for (const [name, child] of node.origin.children!) {
+        if (node.children!.has(name)) continue;
+        if (!child.children) additions.set(name, child);
+        else { const alias = make(`${node.path}/${name}`); alias.origin = child; additions.set(name, alias); }
+      }
+    } catch (error) { count = before; catalogUsed = bytesBefore; throw error; }
+    for (const [name, child] of additions) node.children!.set(name, child);
+    if (additions.size) directorySnapshots.delete(node);
+  };
 
   const readContent = async (node: Node, signal: AbortSignal): Promise<Pick<Handle, "bytes" | "modified">> => {
     if (node.script) return { bytes: node.script, modified: node.modified };
@@ -339,6 +402,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
       try { key = decoder.decode(name); } catch { fail("ENOENT"); }
       if (!key || key === "." || key === ".." || key.includes("/") || key.includes("\0")) fail("EINVAL");
       await parent.load?.(signal); signal.throwIfAborted();
+      materialize(parent.origin ?? parent, key); refreshAlias(parent);
       const child = parent.children.get(key); if (!child) fail("ENOENT"); child.refs++;
       return { ino: child.ino, attr: stat(child) };
     }),
@@ -373,6 +437,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
     readlink: (_ino, controls) => run(controls, () => fail("EINVAL")),
     opendir: (ino, controls) => run(controls, async signal => {
       const node = inode(ino); if (!node.children) fail("ENOTDIR"); await node.load?.(signal); signal.throwIfAborted();
+      refreshAlias(node);
       if (directories.size + handles.size >= limits.maxOpenFiles) fail("EMFILE");
       let entries = directorySnapshots.get(node);
       if (!entries) {
@@ -418,10 +483,11 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
             const directory = node.search === "all" ? root.children!.get(namespace)! : named.get(node.search)!.get(namespace)!;
             await directory.load?.(signal);
             if (node.search === "all" && namespace !== "tools") for (const branch of directory.children!.values()) await branch.load?.(signal);
-            const walk = (children: Map<string, Node>, prefix: string) => {
-              for (const [name, child] of children) {
+            const walk = (node: Node, prefix: string) => {
+              refreshAlias(node);
+              for (const [name, child] of node.children!) {
                 const path = `${prefix}/${name}`;
-                if (child.children) walk(child.children, path);
+                if (child.children) walk(child, path);
                 else if (child.data && (namespace !== "skills" || child.data.uri?.endsWith("/SKILL.md")) && `${child.data.name}\n${child.data.description ?? ""}`.toLowerCase().includes(query)) {
                   outputBytes += encoder.encode(path).length + 1;
                   if (outputBytes > limits.maxOutputBytes) fail("EFBIG");
@@ -429,7 +495,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
                 }
               }
             };
-            walk(directory.children!, namespace);
+            walk(directory, namespace);
           }
           return encoder.encode(matches.sort().map(path => path + "\n").join(""));
         }

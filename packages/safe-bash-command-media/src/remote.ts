@@ -251,7 +251,7 @@ export function createRemoteMediaCommands(options: RemoteMediaOptions): VirtualS
           yield fragment;
         }
       }
-      function produce(channelId: number, source: AsyncIterable<Uint8Array>) {
+      function produce(channelId: number, correlationId: bigint, source: AsyncIterable<Uint8Array>) {
         inputLane ??= client.attach(identity, nativeJob.jobId, { direction: 'input', consumerId: crypto.randomUUID() }, crypto.randomUUID(), inputSignal)
           .then(input => { sequence = BigInt(input.nextSequence); return input; });
         const producer = (async () => {
@@ -263,7 +263,7 @@ export function createRemoteMediaCommands(options: RemoteMediaOptions): VirtualS
                 const offset = offsets.get(channelId)!;
                 // Native exit retires reads, but dispatched writes still need receipts.
                 try {
-                  await client.sendFrames(identity, nativeJob.jobId, input.laneId, [{ kind, channelId, sequence, offset, correlationId: 0n, payload }], { maxFrameBytes: input.maxFrameBytes, maxControlBytes: input.maxFrameBytes, channels }, crypto.randomUUID(), signal);
+                  await client.sendFrames(identity, nativeJob.jobId, input.laneId, [{ kind, channelId, sequence, offset, correlationId, payload }], { maxFrameBytes: input.maxFrameBytes, maxControlBytes: input.maxFrameBytes, channels }, crypto.randomUUID(), signal);
                 } catch (cause) { receiptFailed = true; throw cause; }
                 sequence++; offsets.set(channelId, offset + BigInt(payload.length));
               });
@@ -287,15 +287,6 @@ export function createRemoteMediaCommands(options: RemoteMediaOptions): VirtualS
         })();
         producers.push(producer);
         work.add(producer);
-      }
-      // All producers share one serialized input lane, including channels opened
-      // while output is flowing. Borrow cursors without closing host resources.
-      const stdinRead = context.stdinInput?.read.bind(context.stdinInput);
-      if (streamStdin) produce(1, readBytes(stdinRead ? { [Symbol.asyncIterator]: () => readInput(stdinRead, 'stdinInput') } : context.stdin, inputSignal));
-      for (const descriptor of reads) {
-        const lease = leases.get(descriptor.fd)!;
-        const read = lease.read!.bind(lease);
-        produce(descriptor.fd + 1, readBytes({ [Symbol.asyncIterator]: () => readInput(read, 'admitted descriptor') }, inputSignal));
       }
       const output = await client.attach(identity, nativeJob.jobId, { direction: 'output', consumerId: crypto.randomUUID() }, crypto.randomUUID(), signal);
       const binaryLimits = { maxFrameBytes: output.maxFrameBytes, maxControlBytes: output.maxFrameBytes, channels: [...sinks.keys()], maxChannels: limits.maxHandles + 2 };
@@ -328,7 +319,7 @@ export function createRemoteMediaCommands(options: RemoteMediaOptions): VirtualS
             channels.push(channelId);
             offsets.set(channelId, 0n);
             const read = source.read.bind(source);
-            produce(channelId, readBytes({ [Symbol.asyncIterator]: () => readInput(read, 'input channel') }, inputSignal));
+            produce(channelId, BigInt(control.correlationId), readBytes({ [Symbol.asyncIterator]: () => readInput(read, 'input channel') }, inputSignal));
           } else if (control.type === 'Callback' || control.type === 'CanonicalCallback') {
             if (!options.onControl) throw new Error('Remote resource callback requires an explicit host control binding');
             const callback = structuredClone(control);
@@ -359,6 +350,15 @@ export function createRemoteMediaCommands(options: RemoteMediaOptions): VirtualS
       }, signal);
       work.add(download);
       void download.catch(() => controller.abort(new Error('Remote output failed')));
+      // All producers share one serialized input lane, including channels opened
+      // while output is flowing. Borrow cursors without closing host resources.
+      const stdinRead = context.stdinInput?.read.bind(context.stdinInput);
+      if (streamStdin) produce(1, 0n, readBytes(stdinRead ? { [Symbol.asyncIterator]: () => readInput(stdinRead, 'stdinInput') } : context.stdin, inputSignal));
+      for (const descriptor of reads) {
+        const lease = leases.get(descriptor.fd)!;
+        const read = lease.read!.bind(lease);
+        produce(descriptor.fd + 1, 0n, readBytes({ [Symbol.asyncIterator]: () => readInput(read, 'admitted descriptor') }, inputSignal));
+      }
       try { await download; }
       catch (cause) { throw inputFailure ? inputFailure.cause : cause; }
       await Promise.all(producers);

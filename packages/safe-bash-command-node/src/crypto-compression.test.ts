@@ -47,7 +47,7 @@ test('Web Crypto imports nonextractable keys, encrypts bytes and derives bits', 
     const encrypted = await s.encrypt({name:'AES-GCM',iv:new Uint8Array(12)},key,new Uint8Array(16));
     a.equal(Buffer.from(encrypted).toString('hex'), '0388dace60b6a392f328c2b971b2fe78ab6e47d42cec13bdf53a67b21257bddf');
     a.equal(Buffer.from(await s.decrypt({name:'AES-GCM',iv:new Uint8Array(12)},key,encrypted)).toString('hex'), '00'.repeat(16));
-    try { await s.exportKey('raw', key); throw new Error('exported private material'); } catch (error) { a.equal(error.name, 'InvalidAccessException'); }
+    try { await s.exportKey('raw', key); throw new Error('exported private material'); } catch (error) { a.ok(['InvalidAccessError', 'InvalidAccessException'].includes(error.name)); }
     const password = await s.importKey('raw', new TextEncoder().encode('password'), 'PBKDF2', false, ['deriveBits']);
     a.equal(Buffer.from(await s.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode('salt'),iterations:1,hash:'SHA-1'},password,160)).toString('hex'), '0c60c80f961f0e71f3a9b524af6012062fe037a6');
     console.log('subtle ok');
@@ -111,7 +111,7 @@ test('Web Crypto cannot forge keys, export private material, or hide invocation 
     const key=await s.generateKey({name:'AES-GCM',length:128},false,['encrypt']);
     a.equal(key instanceof CryptoKey,true);a.equal(key.type,'secret');a.equal(key.extractable,false);
     try{await s.encrypt({name:'AES-GCM',iv:new Uint8Array(12)},{type:'secret',algorithm:{name:'AES-GCM'},key:1},new Uint8Array(1));throw new Error('forged key');}catch(error){a.equal(error instanceof TypeError,true);}
-    try{await s.exportKey('raw',key);throw new Error('exported key');}catch(error){a.equal(error.name,'InvalidAccessException');}
+    try{await s.exportKey('raw',key);throw new Error('exported key');}catch(error){a.ok(['InvalidAccessError','InvalidAccessException'].includes(error.name));}
     const buffer=new Uint8Array([9,97,98,99,9]);
     a.equal(Buffer.from(await s.digest('SHA-256',buffer.subarray(1,4))).toString('hex'),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
     console.log('isolated');

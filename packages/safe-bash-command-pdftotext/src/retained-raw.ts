@@ -3,7 +3,7 @@ import { ordinaryTextBounds, textPageGeometry } from "./text-geometry.js";
 import { publishPdfOutput } from "./retained-output.js";
 import { streamTextGeometryPage, type RawTextGeometry } from "./retained-bbox.js";
 import { streamTextHtml, streamTextHtmlStart } from "./text-markup.js";
-import { getPdfEncryptionInfo, PdfPasswordError, PdfMemoryBudget, PdfError, PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfStagingStorage, type PdfRetainedPage } from "@poe-code/pdf-ast";
+import { getPdfEncryptionInfo, PdfPasswordError, PdfMemoryBudget, PdfError, PdfFileSource, PdfRetainedDocument, PdfStagingStorage, type PdfRetainedPage, type PdfLinkAnnotation } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { readBytes, writeBytes, type ByteSink } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -131,28 +131,18 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
             yield encoder.encode(`1\t${page.index + 1}\t0\t0\t0\t0\t0.000000\t0.000000\t${geometry.reportedWidth.toFixed(6)}\t${geometry.reportedHeight.toFixed(6)}\t-1\t###PAGE###\n`);
             continue;
           }
-          const textOptions={...allocation,pageBounds:ordinaryTextBounds(geometry, plan),textTransform:geometry.textTransform,rejoinHyphens:!plan.raw&&plan.removeHyphens,discardDiagonal:plan.nodiag,clipText:plan.clip,colSpacing:plan.colspacing,fixedPitch:plan.fixed,lineSpacing:plan.linespacing,signal};
+          const inlineLinks: PdfLinkAnnotation[] = [];
+          if (plan.urls) for await (const annotation of page.annotations()) {
+            await yieldTurn(signal);
+            // Retain only link metadata, charged to the existing page budget.
+            // Include room for escaped/encoded URI output as well as the source.
+            pageMemory?.reserve(128 + 8 * (annotation.uri?.length ?? 0));
+            inlineLinks.push({ rect: annotation.rect, uri: annotation.uri, destinationPage: annotation.destinationPage, remoteDestinationPage: annotation.remoteDestinationPage });
+          }
+          const textOptions={...allocation,pageBounds:ordinaryTextBounds(geometry, plan),textTransform:geometry.textTransform,rejoinHyphens:!plan.raw&&plan.removeHyphens,discardDiagonal:plan.nodiag,clipText:plan.clip,colSpacing:plan.colspacing,fixedPitch:plan.fixed,lineSpacing:plan.linespacing,signal,...(plan.urls ? { inlineLinks } : {})};
           const raw = plan.raw?page.streamRawText(storage,textOptions):plan.layout?page.streamLayoutText(storage,textOptions):page.streamLogicalText(storage,textOptions);
           let lastByte: number | undefined;
-          if (!plan.urls) { for await(const bytes of raw){lastByte=bytes.at(-1)??lastByte;yield bytes;} }
-          else {
-            const names = new PdfNameIndex(storage, Infinity, signal);
-            let body: PdfFileSource | undefined, pageFailed = false;
-            try {
-              body = await PdfFileSource.fromStream(storage.fs, directory, raw, { signal, ...(memoryBudget ? { memoryBudget } : {}) });
-              for await (const bytes of body.stream(0, body.size, signal)) { lastByte = bytes.at(-1) ?? lastByte; yield bytes; }
-              for await (const annotation of page.annotations()) {
-                const uri = annotation.uri;
-                if (!uri || !(await names.intern(uri)).added || await containsText(body, uri, signal)) continue;
-                if (lastByte !== undefined && lastByte !== 10) yield new Uint8Array([10]);
-                yield encoder.encode(uri); yield new Uint8Array([10]); lastByte = 10;
-              }
-            } catch (failure) { pageFailed = true; throw failure; }
-            finally {
-              const results = await Promise.allSettled([raw.return(), body?.close(), names.close()]);
-              if (!pageFailed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
-            }
-          }
+          for await(const bytes of raw){lastByte=bytes.at(-1)??lastByte;yield bytes;}
           if(!plan.raw&&lastByte!==undefined){if(lastByte!==10)yield new Uint8Array([10]);if(!plan.layout)yield new Uint8Array([10]);}
           if (!plan.nopgbrk) yield new Uint8Array([12]);
         } finally { pageMemory?.close(); }
@@ -239,19 +229,6 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
       if (!failed) for (const entry of closed) if (entry.status === "rejected") await Promise.reject(entry.reason);
     } finally { memoryBudget?.close(); }
   }
-}
-
-/** Search staged UTF-8 text without retaining the page. Only one annotation's
- * overlap is live; individual COS string admission remains the parser's job. */
-async function containsText(source: PdfFileSource, needle: string, signal: AbortSignal): Promise<boolean> {
-  const decoder = new TextDecoder(); let overlap = "";
-  for await (const bytes of source.stream(0, source.size, signal)) {
-    await yieldTurn(signal);
-    const text = overlap + decoder.decode(bytes, { stream: true });
-    if (text.includes(needle)) return true;
-    overlap = needle.length > 1 ? text.slice(-(needle.length - 1)) : "";
-  }
-  return (overlap + decoder.decode()).includes(needle);
 }
 
 async function rawGeometry(page: PdfRetainedPage, plan: RawTextPlan): Promise<RawTextGeometry> {

@@ -634,7 +634,7 @@ argv: readonly string[] = []): Generator<void, PdftotextCliResult> {
   }
 
   const mode = args.raw ? "raw" : args.layout ? "layout" : "logical";
-  const pages: Array<{ pageNumber: number; extracted: PdfExtractedPage; reportedWidth: number; reportedHeight: number }> = [];
+  const pages: Array<{ pageNumber: number; extracted: PdfExtractedPage; textTransform: ReturnType<typeof textPageGeometry>["textTransform"]; reportedWidth: number; reportedHeight: number }> = [];
   for (let p = firstPage; p <= lastPage; p++) {
     yield;
     const page = doc.getPage(p - 1);
@@ -673,6 +673,7 @@ argv: readonly string[] = []): Generator<void, PdftotextCliResult> {
     const extracted = { ...rawExtracted, width: geometry.width, height: geometry.height };
     pages.push({
       pageNumber: p,
+      textTransform: geometry.textTransform,
       reportedWidth: geometry.reportedWidth,
       reportedHeight: geometry.reportedHeight,
       extracted: args.bbox || args.tsv ? filterExtractedPageByCrop(extracted, args,
@@ -717,31 +718,16 @@ argv: readonly string[] = []): Generator<void, PdftotextCliResult> {
 
   const eolChar = args.eol === "dos" ? "\r\n" : args.eol === "mac" ? "\r" : "\n";
   let textOut = "";
-  for (const { pageNumber, extracted } of pages) {
+  for (const { pageNumber, extracted, textTransform } of pages) {
     yield;
     let pageText = formatExtractedPageText(extracted, {
       mode,
       rejoinHyphens: mode === "logical" && args.removeHyphens,
       colSpacing: args.colspacing,
       fixedPitch: args.fixed,
-      lineSpacing: args.linespacing
+      lineSpacing: args.linespacing,
+      ...(args.urls ? { inlineLinks: extractPageAnnotations(doc.cos, doc.getPage(pageNumber - 1).pageDict), textTransform } : {})
     });
-    if (args.urls) {
-      const annots = extractPageAnnotations(doc.cos, doc.getPage(pageNumber - 1).pageDict);
-      const uris: string[] = [];
-      for (const ann of annots) {
-    yield;
-        if (ann.uri && !pageText.includes(ann.uri) && !uris.includes(ann.uri)) {
-          uris.push(ann.uri);
-        }
-      }
-      if (uris.length > 0) {
-        if (pageText.length > 0 && !pageText.endsWith("\n")) {
-          pageText += "\n";
-        }
-        pageText += uris.join("\n") + "\n";
-      }
-    }
     if (eolChar !== "\n") {
       pageText = pageText.replaceAll("\n", eolChar);
     }

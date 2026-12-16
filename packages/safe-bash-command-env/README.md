@@ -33,7 +33,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Assignment and inherited values retain their original bytes when printed or passed to a child command. Assignments replace existing values without changing their position; new names append in assignment order. `-i` starts from an empty environment and `-u` removes a name. Child execution uses the virtual invocation capability. Host process environment is not mutated. Argument and split-string limits are configurable.
+Assignment and inherited values retain their original bytes when printed or passed to a child command. Assignment and inherited values retain their original bytes when printed or passed to a child command. Assignments replace existing values without changing their position; new names append in assignment order. `-i` starts from an empty environment and `-u` removes a name. Child execution uses the virtual invocation capability. Host process environment is not mutated. Argument and split-string limits are configurable.
 
 Signal options use GNU/Linux names or numbers and accept comma-separated lists after `=`. Omitting a list selects all signals; an empty list selects none. Options apply in order, and `--default-signal` also unblocks the selected signals. Nested `env` calls inherit these settings. Explicitly resetting or ignoring KILL or STOP fails with status 125; selecting all skips them.
 

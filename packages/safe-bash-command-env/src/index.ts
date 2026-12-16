@@ -1,5 +1,5 @@
 import { statFusePath, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
-import { shellValueByteLength } from "safe-bash-contracts/value";
+import { concatShellValues, getEnvironmentValue, setEnvironmentValue, shellValueByteLength, shellValueBytes, shellValueFromBytes } from "safe-bash-contracts/value";
 import type { CommandDefinition, CommandHandler } from "safe-bash-contracts";
 import { FsError, getCommandArguments } from "safe-bash-contracts";
 import { quoteShellOperand, writeDiagnostic } from "safe-bash-contracts/escaping";
@@ -32,7 +32,8 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
         }
         debug = parsed.flags.has("v");
         if (debug && parsed.flags.has("i")) await writeDiagnostic(context.stderr, "cleaning environ\n", context.signal);
-        env = Object.assign(Object.create(null) as Record<string, string>, parsed.flags.has("i") ? {} : context.env);
+        env = Object.create(null) as Record<string, string>;
+        if (!parsed.flags.has("i")) for (const name of Object.keys(context.env)) setEnvironmentValue(env, name, getEnvironmentValue(context.env, name)!);
         for (const name of parsed.values.get("u") ?? []) {
           if (!name || name.includes("=") || name.includes("\0")) throw new UsageError(`cannot unset '${name}': Invalid argument`);
           if (debug) await writeDiagnostic(context.stderr, `unset:    ${name}\n`, context.signal);
@@ -48,7 +49,12 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
           if (content.includes("\0")) throw new UsageError("environment values cannot contain NUL");
           if (debug) await writeDiagnostic(context.stderr, `setenv:   ${assignment}\n`, context.signal);
           if (!Object.hasOwn(env, name)) names.push(name);
-          env[name] = content;
+          const operand = parsed.operandValues!.values[offset - 1]!;
+          if (typeof operand === "string") setEnvironmentValue(env, name, content);
+          else {
+            const bytes = parsed.operandValues!.bytes(offset - 1)!;
+            setEnvironmentValue(env, name, shellValueFromBytes(bytes.subarray(bytes.indexOf(61) + 1)));
+          }
         }
         if (offset < parsed.operands.length && parsed.flags.has("0")) throw new UsageError("cannot specify --null with a command");
         if (offset < parsed.operands.length && (parsed.signalOptions !== undefined || parsed.flags.has("list-signal-handling"))) {
@@ -87,16 +93,15 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
           }
         }
         const childArguments = parsed.operandValues!.slice(offset + 1);
-        const childEnv: Record<string, string> = Object.assign(Object.create(null) as Record<string, string>, Object.fromEntries(names.map(name => [name, env[name]!])));
         try {
           if (context.invoke) return await context.invoke(parsed.operands[offset]!, childArguments.args, {
             argumentValues: childArguments, externalInvocation: true,
             ...(processSignals === undefined ? {} : { processSignals }),
             ...(argv0 === undefined ? {} : { argv0 }),
-            env: childEnv, replaceEnv: true, cwd, stdin: context.stdin, stdout: context.stdout, stderr: context.stderr,
+            env, replaceEnv: true, cwd, stdin: context.stdin, stdout: context.stdout, stderr: context.stderr,
             ...(context.stdinIsDefault === undefined ? {} : { stdinIsDefault: context.stdinIsDefault }),
           });
-          return await execute({ ...context, argv0, processSignals, command: parsed.operands[offset]!, args: childArguments.args, argumentValues: childArguments, env: childEnv, cwd });
+          return await execute({ ...context, argv0, processSignals, command: parsed.operands[offset]!, args: childArguments.args, argumentValues: childArguments, env, cwd });
         } catch (error) {
           context.signal.throwIfAborted();
           if (!(error instanceof FsError) || error.code === "EPIPE") throw error;
@@ -104,7 +109,7 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
           return { exitCode: error.code === "ENOENT" ? 127 : 126 };
         }
       }
-      for (const name of names) await output(context, `${name}=${env[name]}${parsed.flags.has("0") ? "\0" : "\n"}`);
+      for (const name of names) await output(context, shellValueBytes(concatShellValues([`${name}=`, getEnvironmentValue(env, name)!, parsed.flags.has("0") ? "\0" : "\n"])));
       return { exitCode: 0 };
     });
  return definition;

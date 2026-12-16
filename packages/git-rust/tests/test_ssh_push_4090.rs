@@ -31,9 +31,10 @@ fn rejected_pushes_preserve_remote_objects_and_refs() {
         if rejection == "not-fast-forward" {
             commit(&fs, "/remote", "diverged");
         } else {
-            fs.write_str(
+            fs.write_with_mode(
                 &format!("/remote/.git/hooks/{rejection}"),
-                &format!("#!/bin/sh\ngit cat-file -p {new_oid} > .git/inspected\nexit 1\n"),
+                format!("#!/bin/sh\ngit cat-file -p {new_oid} > .git/inspected\nexit 1\n").as_bytes(),
+                0o755,
             );
         }
         let objects = fs.list_paths_under("/remote/.git/objects");
@@ -95,11 +96,16 @@ fn accepted_push_hooks_read_quarantined_objects_before_promotion() {
         "#!/bin/sh\nif test -f {object_path}; then\n exit 1\nfi\ngit cat-file -p {new_oid} > .git/inspected\n"
     );
     for hook in ["pre-receive", "update"] {
-        fs.write_str(&format!("/remote/.git/hooks/{hook}"), &script);
+        fs.write_with_mode(
+            &format!("/remote/.git/hooks/{hook}"),
+            script.as_bytes(),
+            0o755,
+        );
     }
-    fs.write_str(
+    fs.write_with_mode(
         "/remote/.git/hooks/post-receive",
-        &format!("#!/bin/sh\ngit cat-file -p {new_oid} > .git/promoted\n"),
+        format!("#!/bin/sh\ngit cat-file -p {new_oid} > .git/promoted\n").as_bytes(),
+        0o755,
     );
     git(&fs, "/client", &["push", "origin", "main"]);
     assert!(fs.exists(&object_path));

@@ -13,9 +13,10 @@ fn test_pre_commit_prepare_commit_msg_commit_msg_and_post_commit() {
     execute_git_cli(&fs, cwd, &["add", "app.ts"]);
 
     // 1. Install a failing pre-commit hook
-    fs.write_str(
+    fs.write_with_mode(
         "/repo/.git/hooks/pre-commit",
-        "#!/bin/sh\necho \"pre-commit blocked\" >&2\nexit 1\n",
+        b"#!/bin/sh\necho \"pre-commit blocked\" >&2\nexit 1\n",
+        0o755,
     );
     let blocked = execute_git_cli(&fs, cwd, &["commit", "-m", "feat: blocked"]);
     assert_eq!(blocked.exit_code, 1);
@@ -26,21 +27,25 @@ fn test_pre_commit_prepare_commit_msg_commit_msg_and_post_commit() {
     assert_eq!(bypassed.exit_code, 0, "stderr: {}", bypassed.stderr);
 
     // 3. Passing pre-commit + prepare-commit-msg + commit-msg + post-commit
-    fs.write_str(
+    fs.write_with_mode(
         "/repo/.git/hooks/pre-commit",
-        "#!/bin/sh\necho \"ok\" > .git/pre-commit-ok\nexit 0\n",
+        b"#!/bin/sh\necho \"ok\" > .git/pre-commit-ok\nexit 0\n",
+        0o755,
     );
-    fs.write_str(
+    fs.write_with_mode(
         "/repo/.git/hooks/prepare-commit-msg",
-        "#!/bin/sh\necho \"Signed-off-by: Hook <hook@example.com>\" >> \"$1\"\n",
+        b"#!/bin/sh\necho \"Signed-off-by: Hook <hook@example.com>\" >> \"$1\"\n",
+        0o755,
     );
-    fs.write_str(
+    fs.write_with_mode(
         "/repo/.git/hooks/commit-msg",
-        "#!/bin/sh\nif grep -q \"WIP\" \"$1\"; then\n  echo \"WIP commits not allowed\" >&2\n  exit 1\nfi\n",
+        b"#!/bin/sh\nif grep -q \"WIP\" \"$1\"; then\n  echo \"WIP commits not allowed\" >&2\n  exit 1\nfi\n",
+        0o755,
     );
-    fs.write_str(
+    fs.write_with_mode(
         "/repo/.git/hooks/post-commit",
-        "#!/bin/sh\necho \"$(git rev-parse HEAD)\" > .git/last-post-commit\n",
+        b"#!/bin/sh\necho \"$(git rev-parse HEAD)\" > .git/last-post-commit\n",
+        0o755,
     );
 
     fs.write_str("/repo/app.ts", "console.log('v2');\n");
@@ -67,9 +72,10 @@ fn test_pre_commit_prepare_commit_msg_commit_msg_and_post_commit() {
     assert!(log_out.contains("Signed-off-by: Hook <hook@example.com>"));
 
     // 4. post-rewrite on commit --amend
-    fs.write_str(
+    fs.write_with_mode(
         "/repo/.git/hooks/post-rewrite",
-        "#!/bin/sh\nwhile read old_sha new_sha; do\n  echo \"$1:$old_sha->$new_sha\" > .git/rewritten\ndone\n",
+        b"#!/bin/sh\nwhile read old_sha new_sha; do\n  echo \"$1:$old_sha->$new_sha\" > .git/rewritten\ndone\n",
+        0o755,
     );
     let amend_res = execute_git_cli(&fs, cwd, &["commit", "--amend", "-m", "feat: amended v2"]);
     assert_eq!(amend_res.exit_code, 0);
@@ -93,9 +99,10 @@ fn test_post_checkout_post_merge_pre_rebase_pre_push_and_core_hooks_path() {
     let base_oid = execute_git_cli(&fs, cwd, &["rev-parse", "HEAD"]).stdout.trim().to_string();
 
     // Custom .githooks/post-checkout
-    fs.write_str(
+    fs.write_with_mode(
         "/repo/.githooks/post-checkout",
-        "#!/bin/sh\necho \"$1 $2 $3\" > .git/post-checkout-args\n",
+        b"#!/bin/sh\necho \"$1 $2 $3\" > .git/post-checkout-args\n",
+        0o755,
     );
     let co_res = execute_git_cli(&fs, cwd, &["checkout", "-b", "feature"]);
     assert_eq!(co_res.exit_code, 0);
@@ -110,9 +117,10 @@ fn test_post_checkout_post_merge_pre_rebase_pre_push_and_core_hooks_path() {
     execute_git_cli(&fs, cwd, &["commit", "-m", "feature commit"]);
 
     execute_git_cli(&fs, cwd, &["checkout", "main"]);
-    fs.write_str(
+    fs.write_with_mode(
         "/repo/.githooks/post-merge",
-        "#!/bin/sh\necho \"merged:$1\" > .git/post-merge-ran\n",
+        b"#!/bin/sh\necho \"merged:$1\" > .git/post-merge-ran\n",
+        0o755,
     );
     let merge_res = execute_git_cli(&fs, cwd, &["merge", "feature"]);
     assert_eq!(merge_res.exit_code, 0);
@@ -122,18 +130,20 @@ fn test_post_checkout_post_merge_pre_rebase_pre_push_and_core_hooks_path() {
     );
 
     // pre-rebase hook blocking rebase
-    fs.write_str(
+    fs.write_with_mode(
         "/repo/.githooks/pre-rebase",
-        "#!/bin/sh\necho \"rebase blocked for $1\" >&2\nexit 1\n",
+        b"#!/bin/sh\necho \"rebase blocked for $1\" >&2\nexit 1\n",
+        0o755,
     );
     let rb_res = execute_git_cli(&fs, cwd, &["rebase", "main"]);
     assert_eq!(rb_res.exit_code, 1);
     assert!(rb_res.stderr.contains("rebase blocked for main"));
 
     // pre-push hook reading stdin and blocking push
-    fs.write_str(
+    fs.write_with_mode(
         "/repo/.githooks/pre-push",
-        "#!/bin/sh\nwhile read lref lsha rref rsha; do\n  echo \"$1|$2|$lref\" > .git/pre-push-seen\ndone\nexit 1\n",
+        b"#!/bin/sh\nwhile read lref lsha rref rsha; do\n  echo \"$1|$2|$lref\" > .git/pre-push-seen\ndone\nexit 1\n",
+        0o755,
     );
     execute_git_cli(&fs, cwd, &["remote", "add", "origin", "https://example.com/repo.git"]);
     let push_res = execute_git_cli(&fs, cwd, &["push", "origin", "main"]);
@@ -151,9 +161,10 @@ fn test_post_rewrite_hook_cat_stdin_on_amend_and_rebase() {
     assert_eq!(execute_git_cli(&fs, repo, &["config", "user.name", "Tester"]).exit_code, 0);
     assert_eq!(execute_git_cli(&fs, repo, &["config", "user.email", "tester@example.com"]).exit_code, 0);
 
-    fs.write_str(
+    fs.write_with_mode(
         "/repo-rewrite/.git/hooks/post-rewrite",
-        "#!/bin/sh\necho \"mode:$1\" >> /repo-rewrite/rewrite.log\ncat >> /repo-rewrite/rewrite.log\nexit 0\n",
+        b"#!/bin/sh\necho \"mode:$1\" >> /repo-rewrite/rewrite.log\ncat >> /repo-rewrite/rewrite.log\nexit 0\n",
+        0o755,
     );
 
     fs.write_str("/repo-rewrite/a.txt", "v1\n");

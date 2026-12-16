@@ -4,9 +4,10 @@ use git_rust::{MemoryFs, cli::execute_git_cli};
 fn successful_exit_inside_if_stops_hook() {
     let fs = MemoryFs::new();
     execute_git_cli(&fs, "/repo", &["init"]);
-    fs.write_str(
+    fs.write_with_mode(
         "/repo/.git/hooks/pre-commit",
-        "if [ 1 = 1 ]; then\n exit 0\nfi\nexit 1\n",
+        b"if [ 1 = 1 ]; then\n exit 0\nfi\nexit 1\n",
+        0o755,
     );
     let result = execute_git_cli(&fs, "/repo", &["commit", "--allow-empty", "-m", "base"]);
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
@@ -16,7 +17,11 @@ fn successful_exit_inside_if_stops_hook() {
 fn hook_quotes_preserve_semicolons_and_literal_variables() {
     let fs = MemoryFs::new();
     execute_git_cli(&fs, "/repo", &["init"]);
-    fs.write_str("/repo/.git/hooks/prepare-commit-msg", "echo 'literal;$1;${GIT_DIR}' >> \"$1\"; echo \"double;quoted\" >> \"$1\"\necho escaped\\;semicolon >> \"$1\"\n");
+    fs.write_with_mode(
+        "/repo/.git/hooks/prepare-commit-msg",
+        b"echo 'literal;$1;${GIT_DIR}' >> \"$1\"; echo \"double;quoted\" >> \"$1\"\necho escaped\\;semicolon >> \"$1\"\n",
+        0o755,
+    );
     let result = execute_git_cli(&fs, "/repo", &["commit", "--allow-empty", "-m", "base"]);
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     let log = execute_git_cli(&fs, "/repo", &["log", "-1"]).stdout;
@@ -29,9 +34,10 @@ fn hook_quotes_preserve_semicolons_and_literal_variables() {
 fn hook_single_quotes_disable_expansion() {
     let fs = MemoryFs::new();
     execute_git_cli(&fs, "/repo", &["init"]);
-    fs.write_str(
+    fs.write_with_mode(
         "/repo/.git/hooks/prepare-commit-msg",
-        "echo '$1 ${GIT_DIR} $?' >> \"$1\"\n",
+        b"echo '$1 ${GIT_DIR} $?' >> \"$1\"\n",
+        0o755,
     );
     let result = execute_git_cli(&fs, "/repo", &["commit", "--allow-empty", "-m", "base"]);
     assert_eq!(result.exit_code, 0, "{}", result.stderr);

@@ -92,17 +92,20 @@ fn test_ssh_clone_fetch_pull_push_auth_known_hosts_and_receive_hooks() {
     assert!(ls_res.stdout.contains("refs/heads/main"));
 
     // 5. Configure server-side pre-receive, update, and post-receive hooks on remote
-    fs.write_str(
+    fs.write_with_mode(
         &format!("{remote_dir}/.git/hooks/pre-receive"),
-        "#!/bin/sh\nwhile read old_sha new_sha refname; do\n  echo \"pre-receive:$refname\" > .git/pre-receive.log\ndone\n",
+        b"#!/bin/sh\nwhile read old_sha new_sha refname; do\n  echo \"pre-receive:$refname\" > .git/pre-receive.log\ndone\n",
+        0o755,
     );
-    fs.write_str(
+    fs.write_with_mode(
         &format!("{remote_dir}/.git/hooks/update"),
-        "#!/bin/sh\necho \"update:$1:$2->$3\" > .git/update.log\n",
+        b"#!/bin/sh\necho \"update:$1:$2->$3\" > .git/update.log\n",
+        0o755,
     );
-    fs.write_str(
+    fs.write_with_mode(
         &format!("{remote_dir}/.git/hooks/post-receive"),
-        "#!/bin/sh\nwhile read old_sha new_sha refname; do\n  echo \"post-receive:$new_sha\" > .git/post-receive.log\ndone\n",
+        b"#!/bin/sh\nwhile read old_sha new_sha refname; do\n  echo \"post-receive:$new_sha\" > .git/post-receive.log\ndone\n",
+        0o755,
     );
 
     // 6. Commit in /work/client and git push over SSH

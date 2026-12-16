@@ -44,7 +44,7 @@ pub fn resolve_hook_path(fs: &MemoryFs, repo_root: &str, gitdir: &str, hook_name
     };
 
     let candidate = format!("{hooks_dir}/{hook_name}");
-    if fs.exists(&candidate) && !fs.stat(&candidate).is_ok_and(|st| st.is_directory()) {
+    if fs.stat(&candidate).is_ok_and(|st| st.is_file() && st.mode & 0o111 != 0) {
         Some(candidate)
     } else {
         None

@@ -19,7 +19,7 @@ async function fixture(count = 3, duplicateNames = false, nested = false) {
   dictSet(original.cos.resolveDict(tree)!, "Kids", cosArray([...kids, tree]));
   dictSet(original.cos.resolveDict(original.cos.rootRef)!, "Names", cosDict({ EmbeddedFiles: tree }));
   dictSet(original.cos.resolveDict(original.cos.rootRef)!, "AF", duplicateNames && nested ? specs[0]! : cosArray(specs));
-  dictSet(page.pageDict, "AF", cosArray([specs[0]!]));
+  dictSet(page.pageDict, "AF", cosArray([specs[2]!]));
   dictSet(page.pageDict, "Annots", cosArray([cosDict({ Subtype: cosName("FileAttachment"), FS: specs[1]! })]));
   const bytes = original.save(); const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const source = await PdfFileSource.open(rangeFileSystem(()=>(bytes.length),async (at: number, count: number) => bytes.slice(at, at + count),async () => {}), "/input", { chunkBytes: 64, cacheBytes: 128 });
@@ -45,6 +45,18 @@ describe("retained attachment discovery", () => {
     const names = [];
     for await (const attachment of f.document.attachments()) names.push(attachment.name);
     expect(names).toEqual(["file-0", "file-1", "file-2"]); expect(decode).not.toHaveBeenCalled(); await f.close();
+  });
+
+  it("excludes associated files without shifting annotation indices", async () => {
+    const f = await fixture();
+    const files = [];
+    for await (const attachment of f.document.attachments({ includeAssociatedFiles: false })) {
+      const bytes = [];
+      for await (const chunk of attachment.contents()) bytes.push(...chunk);
+      files.push([attachment.index, attachment.name, new TextDecoder().decode(new Uint8Array(bytes))]);
+    }
+    expect(files).toEqual([[0, "file-0", "payload-0"], [1, "file-1", "payload-1"]]);
+    await f.close();
   });
 
   it("streams only selected attachment payloads in bounded chunks", async () => {

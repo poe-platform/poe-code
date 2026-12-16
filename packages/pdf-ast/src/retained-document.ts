@@ -159,11 +159,11 @@ export class PdfRetainedDocument extends PdfRetainedReader {
     const work = visit(this); return work;
   }
 
-  attachments(): AsyncGenerator<PdfRetainedAttachment, void, void> {
+  attachments(options: { includeAssociatedFiles?: boolean } = {}): AsyncGenerator<PdfRetainedAttachment, void, void> {
     async function* visit(doc: PdfRetainedDocument): AsyncGenerator<PdfRetainedAttachment, void, void> {
       doc.assertOpen(); doc.walks.add(work);
       try {
-        yield* walkRetainedAttachments(doc, doc.storage, { maxDepth: doc.depthLimit,
+        yield* walkRetainedAttachments(doc, doc.storage, { maxDepth: doc.depthLimit, ...options,
           ...(doc.options.maxTraversalStagingBytes === undefined ? {} : { maxStagingBytes: doc.options.maxTraversalStagingBytes }),
           ...(doc.options.signal ? { signal: doc.options.signal } : {}),
         });

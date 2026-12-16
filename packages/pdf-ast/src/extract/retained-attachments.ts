@@ -12,7 +12,7 @@ export interface PdfRetainedAttachment {
 }
 
 export async function* walkRetainedAttachments(document: PdfRetainedDocument, storage: PdfIndexStorage, options: {
-  maxDepth: number; maxStagingBytes?: number; signal?: AbortSignal;
+  maxDepth: number; maxStagingBytes?: number; signal?: AbortSignal; includeAssociatedFiles?: boolean;
 }): AsyncGenerator<PdfRetainedAttachment, void, void> {
   const filespecs = new PdfReferenceSet(storage, options.maxStagingBytes, options.signal);
   const visited = new PdfReferenceSet(storage, options.maxStagingBytes, options.signal);
@@ -56,10 +56,10 @@ export async function* walkRetainedAttachments(document: PdfRetainedDocument, st
     if (root?.kind === "dict") {
       const dictionary = (await document.lookup(dictGet(root, "Names")))?.value;
       if (dictionary?.kind === "dict") yield* tree(dictGet(dictionary, "EmbeddedFiles"), 0);
-      yield* associated(dictGet(root, "AF"), "catalog");
+      if (options.includeAssociatedFiles !== false) yield* associated(dictGet(root, "AF"), "catalog");
     }
     for await (const page of document.pages()) {
-      yield* associated(dictGet(page.dict, "AF"), `page${page.index + 1}`);
+      if (options.includeAssociatedFiles !== false) yield* associated(dictGet(page.dict, "AF"), `page${page.index + 1}`);
       const annots = (await document.lookup(dictGet(page.dict, "Annots")))?.value;
       if (annots?.kind !== "array") continue;
       for (const item of annots.items) {

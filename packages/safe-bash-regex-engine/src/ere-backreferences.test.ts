@@ -43,3 +43,10 @@ for (const pattern of [String.raw`\1(a)`, String.raw`(a\1)`, "[[.ab.]]", "[[=ab=
     await assert.rejects(compileEre(pattern, ledger));
   });
 }
+
+test("quoted group contents cannot become a noncapturing group marker", async () => {
+  const ledger = new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });
+  const program = await compileEre([{ text: "(", literal: false }, { text: "?:a", literal: true }, { text: ")", literal: false }], ledger);
+  const result = await matchEre(program, "?:a", ledger);
+  assert.deepEqual(result.values, ["?:a", "?:a"]);
+});

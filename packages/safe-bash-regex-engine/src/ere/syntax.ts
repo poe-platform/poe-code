@@ -200,7 +200,7 @@ class Parser {
     this.offset += character.length;
     if (this.quoted?.[begin]) return this.node(() => ({ kind: "literal", code, insensitive: this.insensitive, nullable: false, captured: false }));
     if (character === "(") {
-      const capturing = !this.pattern.startsWith("?:", this.offset);
+      const capturing = !(this.at("?") && this.at(":", this.offset + 1));
       if (!capturing) this.offset += 2;
       if (this.at("?")) throw new EreUnsupportedError("extended group syntax", begin);
       const index = capturing ? ++this.groups : 0;

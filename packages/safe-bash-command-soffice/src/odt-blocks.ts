@@ -1,3 +1,4 @@
+import type { OdtTextTransform } from "./retained-odt-fonts.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import type { DocBlock } from "./html.js";
@@ -29,31 +30,31 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
     return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
   };
-  const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {horizontalScale: number | undefined; smallCaps: boolean | undefined; caps: boolean | undefined}) => {
-    const properties = (style: XmlElement | undefined) => {
+  const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {horizontalScale: number | undefined; smallCaps: boolean | undefined; textTransform: OdtTextTransform | undefined}) => {
+    const properties = (style: XmlElement | undefined): NonNullable<typeof inherited> => {
       const text = style?.children.find(child => child.localName === "text-properties");
       const raw = text && attribute(text, "text-scale");
       const value = raw?.endsWith("%") ? Number(raw.slice(0, -1)) : NaN;
       const transform = text && attribute(text, "text-transform");
       const variant = text && attribute(text, "font-variant");
       return {horizontalScale: Number.isInteger(value) && value > 0 && value <= 32767 ? value : undefined,
-        caps: transform === "uppercase" ? true : transform === "none" ? false : undefined,
+        textTransform: transform === "uppercase" || transform === "lowercase" || transform === "none" ? transform : undefined,
         smallCaps: variant === "small-caps" ? true : variant === "normal" ? false : undefined};
     };
     let name = attribute(element, "style-name"), remaining = styles.size + 1;
-    let horizontalScale: number | undefined, smallCaps: boolean | undefined, caps: boolean | undefined;
+    let horizontalScale: number | undefined, smallCaps: boolean | undefined, textTransform: OdtTextTransform | undefined;
     while (name !== undefined) {
       if (!remaining--) throw new Error("Invalid ODT font style inheritance cycle");
       const style = styles.get(`${family}:${name}`);
       if (!style) break;
       const resolved = properties(style);
-      horizontalScale ??= resolved.horizontalScale; smallCaps ??= resolved.smallCaps; caps ??= resolved.caps;
-      if (horizontalScale !== undefined && smallCaps !== undefined && caps !== undefined) return {horizontalScale, smallCaps, caps};
+      horizontalScale ??= resolved.horizontalScale; smallCaps ??= resolved.smallCaps; textTransform ??= resolved.textTransform;
+      if (horizontalScale !== undefined && smallCaps !== undefined && textTransform !== undefined) return {horizontalScale, smallCaps, textTransform};
       name = attribute(style, "parent-style-name");
     }
     const defaults = family === "paragraph" ? properties(styles.get("paragraph:")) : undefined;
     return {horizontalScale: horizontalScale ?? inherited?.horizontalScale ?? defaults?.horizontalScale,
-      caps: caps ?? inherited?.caps ?? defaults?.caps,
+      textTransform: textTransform ?? inherited?.textTransform ?? defaults?.textTransform,
       smallCaps: smallCaps ?? inherited?.smallCaps ?? defaults?.smallCaps};
   };
   const frame = (element: XmlElement): DocBlock | undefined => {
@@ -99,8 +100,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
             }
             else inline(part, part.localName === "span" ? font(part, "text", format) : format);
           } else if (part.kind === "text" || part.kind === "cdata") {
-            const value = format.caps ? docxDisplayUppercase(part.text) : part.text;
-            if (format.horizontalScale !== undefined || format.smallCaps || format.caps) styles.push({start: text.length, end: text.length + value.length, bold: heading, italic: false, ...format, smallCaps: format.smallCaps && !format.caps});
+            const value = format.textTransform === "uppercase" ? docxDisplayUppercase(part.text) : format.textTransform === "lowercase" ? part.text.toLowerCase() : part.text;
+            if (format.horizontalScale !== undefined || format.smallCaps || format.textTransform === "uppercase" || format.textTransform === "lowercase") styles.push({start: text.length, end: text.length + value.length, bold: heading, italic: false, ...format, smallCaps: format.smallCaps && (format.textTransform === undefined || format.textTransform === "none")});
             text += value;
           }
         }

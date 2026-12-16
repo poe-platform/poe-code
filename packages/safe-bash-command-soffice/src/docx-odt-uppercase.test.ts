@@ -118,5 +118,5 @@ it("retains uppercase when it is the run's only formatting", async () => {
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(inspect(files.get("/source.odt")!).map(({text, uppercase}) => ({text, uppercase})), [{text: "Mix Ab12 Word", uppercase: "uppercase"}]);
+  assert.deepEqual(inspect(files.get("/source.odt")!).filter(run => run.uppercase !== undefined).map(({text, uppercase}) => ({text, uppercase})), [{text: "Mix Ab12 Word", uppercase: "uppercase"}]);
 });

@@ -339,13 +339,6 @@ function* runPdfimagesCliSteps(argv: readonly string[], files: Map<string, Uint8
         if (!listOnly) {
             let ext: string;
             let outBytes: Uint8Array;
-            let monochrome = img.colorSpace === "gray" && img.bitsPerComponent === 1;
-            if (monochrome && (usePng || useTiff)) {
-                for (let at = 0; at < img.bitmap.data.length; at += 4) {
-                    if (at > 0 && at % 65536 === 0) yield;
-                    if (img.bitmap.data[at] !== 0 && img.bitmap.data[at] !== 255) { monochrome = false; break; }
-                }
-            }
             if (useJpeg && img.encoding === "jpeg" && img.rawJpegBytes) {
                 ext = "jpg";
                 outBytes = img.rawJpegBytes;
@@ -362,21 +355,30 @@ function* runPdfimagesCliSteps(argv: readonly string[], files: Map<string, Uint8
                 ext = "ccitt";
                 outBytes = img.rawEncodedBytes;
             }
-            else if (useTiff && (!usePng || img.colorSpace === "cmyk")) {
-                ext = "tif";
-                outBytes = (yield* encodeTiffSteps(img.bitmap, 72, "none", 72, img.colorSpace === "gray", monochrome, img.colorSpace === "cmyk"));
-            }
-            else if (usePng) {
-                ext = "png";
-                outBytes = (yield* encodePngSteps(img.bitmap, 72, 72, img.colorSpace === "gray" ? monochrome ? "mono" : "gray" : "rgb"));
-            }
-            else if (img.colorSpace === "gray" && img.bitsPerComponent === 1) {
-                ext = "pbm";
-                outBytes = (yield* encodePbmSteps(img.bitmap));
-            }
             else {
-                ext = "ppm";
-                outBytes = (yield* encodePpmSteps(img.bitmap));
+                let monochrome = img.colorSpace === "gray" && img.bitsPerComponent === 1;
+                if (monochrome && (usePng || useTiff)) {
+                    for (let at = 0; at < img.bitmap.data.length; at += 4) {
+                        if (at > 0 && at % 65536 === 0) yield;
+                        if (img.bitmap.data[at] !== 0 && img.bitmap.data[at] !== 255) { monochrome = false; break; }
+                    }
+                }
+                if (useTiff && (!usePng || img.colorSpace === "cmyk")) {
+                    ext = "tif";
+                    outBytes = (yield* encodeTiffSteps(img.bitmap, 72, "none", 72, img.colorSpace === "gray", monochrome, img.colorSpace === "cmyk"));
+                }
+                else if (usePng) {
+                    ext = "png";
+                    outBytes = (yield* encodePngSteps(img.bitmap, 72, 72, img.colorSpace === "gray" ? monochrome ? "mono" : "gray" : "rgb"));
+                }
+                else if (img.colorSpace === "gray" && img.bitsPerComponent === 1) {
+                    ext = "pbm";
+                    outBytes = (yield* encodePbmSteps(img.bitmap));
+                }
+                else {
+                    ext = "ppm";
+                    outBytes = (yield* encodePpmSteps(img.bitmap));
+                }
             }
             const outName = includePage
                 ? `${root}-${String(img.pageNumber).padStart(3, "0")}-${numStr}.${ext}`

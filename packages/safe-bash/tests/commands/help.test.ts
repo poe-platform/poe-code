@@ -165,9 +165,10 @@ test("expand information preserves GNU option order through the shell", async ()
     assert.equal(help.exitCode, 0, help.stderr);
     assert.equal(help.stderr, "");
     assert.ok(help.stdout.startsWith("Usage: expand "));
+    for (const text of ["/N", "+N", "one space"]) assert.ok(help.stdout.includes(text), text);
     const invalid = await shell.exec("expand -t bad --help");
     assert.equal(invalid.exitCode, 1);
     assert.equal(invalid.stdout, "");
-    assert.equal(invalid.stderr, "expand: invalid number 'bad'\n");
+    assert.equal(invalid.stderr, "expand: tab size contains invalid character(s): 'bad'\n");
   } finally { await shell.dispose(); }
 });

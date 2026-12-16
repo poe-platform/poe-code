@@ -4,7 +4,7 @@ import { retrieveOutputs, type OutputDestination, type OutputTransferCursor, typ
 import { binaryContentType, decodeFrames, encodeFrame, type BinaryFrame, type BinaryOptions } from './binary.js';
 import { validateWire } from './wire-validation.js';
 import { uploadRouteId, uploadByteLength, validateUploadState } from './upload-protocol.js';
-import type { Failure, DependencyJobRequest, StoredManifest, EffectManifest,FileOpenRequest,FileHandle,FileMetadata,FileListRequest,FileListing,Ack, Blob, CallbackResult, Capabilities, Job, JobRequest, Lane, LaneRequest, Manifest, Materialization, MaterializeRequest, OperationLookup, ReleaseRequest, Session, SessionRequest, Upload, UploadRequest } from './wire.generated.js';
+import type { Failure, DependencyJobRequest, StoredManifest, EffectManifest,FileOpenRequest,FileHandle,FileMetadata,FileListRequest,FileListing,Ack, Blob, CallbackResult, CanonicalCallbackResult, Capabilities, Job, JobRequest, Lane, LaneRequest, Manifest, Materialization, MaterializeRequest, OperationLookup, ReleaseRequest, Session, SessionRequest, Upload, UploadRequest } from './wire.generated.js';
 export interface SessionIdentity { sessionId: string; epoch: string }
 export interface RecoveryIdentity extends Partial<SessionIdentity> { jobId?: string; operationId?: string; operationKey?: string; laneId?: string; sequence?: string }
 export interface StreamCursor extends SessionIdentity {jobId:string;laneId:string;nextSequence:bigint;offsets:Map<number,bigint>;endedChannels:Set<number>;deliveryUnknown?:boolean;deliveryCause?:unknown;busy?:boolean}
@@ -502,7 +502,7 @@ export function createClient(options: ClientOptions) {
       return receipt;
     },
     ackFrames(s:SessionIdentity,id:string,laneId:string,ack:Ack,key:string,signal?:AbortSignal,owner:'jobs'|'materializations'='jobs'):Promise<Ack>{return control(ownerPath(s,id,owner)+`/lanes/${encodeURIComponent(laneId)}/ack`,'Ack','POST',ack,s,key,signal,{jobId:id,laneId});},
-    answerCallback(s:SessionIdentity,id:string,result:CallbackResult,key:string,signal?:AbortSignal,owner:'jobs'|'materializations'='jobs'):Promise<CallbackResult>{return control(ownerPath(s,id,owner)+`/callbacks/${encodeURIComponent(result.callbackId)}/result`,'CallbackResult','POST',result,s,key,signal,{jobId:id,operationId:result.operationId});},
+    answerCallback<T extends CallbackResult | CanonicalCallbackResult>(s:SessionIdentity,id:string,result:T,key:string,signal?:AbortSignal,owner:'jobs'|'materializations'='jobs'):Promise<T extends CanonicalCallbackResult ? CanonicalCallbackResult : CallbackResult>{return control(ownerPath(s,id,owner)+`/callbacks/${encodeURIComponent(result.callbackId)}/result`,result.type,'POST',result,s,key,signal,{jobId:id,operationId:result.operationId});},
     releaseResources(s:SessionIdentity,id:string,input:ReleaseRequest,key:string,signal?:AbortSignal):Promise<Job>{return control(path(s,`jobs/${encodeURIComponent(id)}/resources/release`),'Job','POST',input,s,key,signal,{jobId:id});},
     /** Cursor belongs to the same canonical sinks and host bindings across reconnects.
      * Completed writes advance before HTTP acknowledgment. A rejected sink may

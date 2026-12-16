@@ -37,7 +37,7 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
         return { result: { exitCode: 0, stdout: "pdftk port to Java 3.3.3 (safe-bash @poe-code/pdf-ast)\n", stderr: "" } };
     }
     const inputPasswords = new Map<string, string>();
-    let defaultInputPassword = "";
+    const positionalInputPasswords: string[] = [];
     for (let p = 0; p < argv.length; p++) {
         if (++cooperativeWork % 64 === 0)
             yield;
@@ -52,7 +52,7 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
                 if (eq > 0)
                     inputPasswords.set(tok.slice(0, eq), tok.slice(eq + 1));
                 else
-                    defaultInputPassword = tok;
+                    positionalInputPasswords.push(tok);
             }
         }
     }
@@ -82,7 +82,7 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
         else {
             handleName = String.fromCharCode(autoHandleCharCode++);
         }
-        inputs.push({ handle: handleName, file: filePath, password: inputPasswords.get(handleName) ?? defaultInputPassword });
+        inputs.push({ handle: handleName, file: filePath, password: inputPasswords.get(handleName) ?? positionalInputPasswords[inputs.length] ?? "" });
     }
     if (inputs.length === 0) {
         return { result: { exitCode: 1, stdout: "", stderr: "Error: No input PDF files specified.\n" } };

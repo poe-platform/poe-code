@@ -54,3 +54,26 @@ test('fold cannot resolve an absent VFS path using host files, URLs or executabl
   assert.equal((await shell.exec('/usr/local/bin/fold')).exitCode, 127);
   assert.equal(denied.mock.callCount(), 0);
 });
+
+for (const standalone of [false, true]) {
+  test(`bundled ${standalone ? 'standalone' : 'family'} fold honors shell locale variables`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs }).use(agentCommands());
+    if (standalone) shell.use(foldCommands({ replace: true }));
+    t.after(() => shell.dispose());
+    await writeFuseFile(fs, '/input', encoder.encode('é'));
+    const result = await shell.exec('LC_ALL=C fold -w1 /input > /output');
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, '');
+    assert.deepEqual(await readFuseFile(fs, '/output'), Uint8Array.of(0xc3, 10, 0xa9));
+    const utf8 = await shell.exec('LC_ALL=C.UTF-8 fold -w1 /input');
+    assert.equal(utf8.exitCode, 0);
+    assert.equal(utf8.stderr, '');
+    assert.equal(utf8.stdout, 'é');
+    const unsupported = await shell.exec('LC_ALL=ja_JP.EUC-JP fold -w1 /input');
+    assert.equal(unsupported.exitCode, 1);
+    assert.equal(unsupported.stdout, '');
+    assert.equal(unsupported.stderr, 'fold: Unavailable locale profile\n');
+    assert.deepEqual(await readFuseFile(fs, '/input'), encoder.encode('é'));
+  });
+}

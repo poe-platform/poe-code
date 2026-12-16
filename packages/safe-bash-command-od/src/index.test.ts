@@ -271,3 +271,42 @@ test("od rejects an overflowing trailing offset", async () => {
   const result = await run(["f", "9007199254740992."], createMemoryFuseFileSystem());
   assert.deepEqual(result, { exitCode: 2, stdout: "", stderr: "od: number out of range '9007199254740992.'\n" });
 });
+
+for (const format of ["fL", "f16"]) {
+  test(`od rejects unsupported long-double ${format} before reading input`, async () => {
+    let reads = 0;
+    let stdout = "";
+    let stderr = "";
+    const result = await createOdCommand().execute({
+      command: "od", args: createCommandArguments(["-t", format]).args,
+      cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
+      // x86-64 GNU long double 1.0: 80-bit extended value in a 16-byte record.
+      stdin: (async function* () {
+        reads++;
+        yield Uint8Array.of(0, 0, 0, 0, 0, 0, 0, 128, 255, 63, 0, 0, 0, 0, 0, 0);
+      })(),
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      signal: new AbortController().signal,
+    });
+    assert.deepEqual({ ...result, stdout, stderr, reads }, {
+      exitCode: 2, stdout: "", reads: 0,
+      stderr: `od: unsupported type '${format}': use a, c, f4/f8 or d/o/u/x with size 1, 2, 4, or 8\n`,
+    });
+  });
+}
+
+test("od retains float, double, and long integer formats", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/float", Uint8Array.of(0, 0, 128, 63));
+  await writeFuseFile(fs, "/double", Uint8Array.of(0, 0, 0, 0, 0, 0, 240, 63));
+  await writeFuseFile(fs, "/long", Uint8Array.of(1, 0, 0, 0, 0, 0, 0, 0));
+  for (const [format, file, width] of [
+    ["f4", "float", 15], ["fF", "float", 15],
+    ["f8", "double", 24], ["fD", "double", 24], ["dL", "long", 20],
+  ] as const) {
+    assert.deepEqual(await run(["-An", "-t", format, file], fs), {
+      exitCode: 0, stdout: " ".repeat(width) + "1\n", stderr: "",
+    });
+  }
+});

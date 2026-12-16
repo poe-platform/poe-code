@@ -32,8 +32,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-`-t` selects one or more types; `-a` and `-c` select named characters and C escapes. `-S` requires a string-length value; `--strings` defaults to three. Optional widths must be attached (`-w16` or `--width=16`).
+`-t` selects one or more types; `-a` and `-c` select named characters and C escapes. Floating-point formats support IEEE 754 single precision (`f4`, `fF`) and double precision (`f8`, `fD`). Long-double formats (`fL`, `f16`) are unsupported and return an error before reading input; they are never interpreted as ordinary doubles. `-S` requires a string-length value; `--strings` defaults to three. Optional widths must be attached (`-w16` or `--width=16`).
 
-Traditional offsets have different octal/decimal rules from modern `-j`. `limits.maxInputBytes` accepts nonnegative safe integers or `Infinity` and counts bytes actually read across all operands. On regular files with range or seek support, `-j` skips directly to the selected bytes and `-N` bounds the reads. Stdin and providers without those capabilities are read sequentially, including skipped bytes in the input limit.
+Traditional offsets have different octal/decimal rules from modern `-j`. `--traditional [FILE] OFFSET LABEL` also displays a parenthesized pseudo-address starting at `LABEL` and advancing with the dump; omit `FILE` or use `-` to read stdin. `limits.maxInputBytes` accepts nonnegative safe integers or `Infinity` and counts bytes actually read across all operands. On regular files with range or seek support, `-j` skips directly to the selected bytes and `-N` bounds the reads. Stdin and providers without those capabilities are read sequentially, including skipped bytes in the input limit.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

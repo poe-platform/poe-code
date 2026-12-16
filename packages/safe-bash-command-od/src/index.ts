@@ -472,7 +472,8 @@ function formats(text: string): Format[] {
       } else {
         size = kind === "f" ? 8 : 4;
       }
-      if (!(kind === "f" ? [4, 8] : [1, 2, 4, 8]).includes(size)) {
+      // Integer L is eight bytes; long double is not a portable double alias.
+      if ((kind === "f" && next === "L") || !(kind === "f" ? [4, 8] : [1, 2, 4, 8]).includes(size)) {
         throw new UsageError(`unsupported type '${text}': use a, c, f4/f8 or d/o/u/x with size 1, 2, 4, or 8`);
       }
     }

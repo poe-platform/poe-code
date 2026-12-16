@@ -36,6 +36,16 @@ test("getopt retains native partial normalization and target-error status", asyn
   } finally { await shell.dispose(); }
 });
 
+test("whitespace-separated getopt schemas do not introduce operands through eval", async () => {
+  const shell = new entry.Shell({ fs: entry.createMemoryFuseFileSystem() }).use(entry.agentCommands());
+  try {
+    const result = await shell.exec('parsed=$(getopt -o "" -l "alpha beta" -- --alpha); eval "set -- $parsed"; printf "%s\\n" "$#" "$@"');
+    assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
+      status: 0, stdout: "2\n--alpha\n--\n", stderr: "",
+    });
+  } finally { await shell.dispose(); }
+});
+
 test("getopt enhanced-mode detection returns native status four", async () => {
   const shell = new entry.Shell({ fs: (entry.createMemoryFuseFileSystem()), env: { LC_ALL: "C" } }).use(entry.agentCommands());
   try {

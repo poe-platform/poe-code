@@ -59,6 +59,25 @@ for (const { value, flags } of [
   });
 }
 
+it("removes a previously encoded dubbed disposition", async () => {
+  const volume = Volume.fromJSON({});
+  volume.writeFileSync("/in.mkv", input);
+  for (const [index, value] of ["dub", "-dub"].entries()) {
+    const errors: Uint8Array[] = [];
+    const result = await executeWithVolume(createFfmpegCommand(), {
+      args: ["-i", index ? "/out0.mkv" : "/in.mkv", "-map", "0:a", "-c", "copy",
+        "-disposition:a:1", value, `/out${index}.mkv`],
+      cwd: "/", env: {}, signal: new AbortController().signal,
+      stdin: (async function* () {})(), stdout: { async write() {} },
+      stderr: { async write(data: Uint8Array) { errors.push(data); } }
+    } as never, volume);
+    assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
+    const tracks = parseMkv(volume.readFileSync(`/out${index}.mkv`) as Buffer).tracks;
+    assert.equal(tracks[1]!.disposition?.dub ?? 0, index ? 0 : 1);
+    assert.deepEqual(tracks[1]!.samples.map(sample => sample.data), source.tracks[1]!.samples.map(sample => sample.data));
+  }
+});
+
 it("rejects unknown disposition names without writing output", async () => {
   const volume = Volume.fromJSON({});
   volume.writeFileSync("/in.mkv", input);

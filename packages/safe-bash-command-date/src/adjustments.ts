@@ -1,4 +1,4 @@
-import { boundedInstant, floorDivide, nanosecondsPerSecond, TimeZone, utcMilliseconds } from "safe-bash-calendar-engine/time-env/calendar";
+import { boundedInstant, floorDivide, nanosecondsPerSecond, monthNames, weekdayNames, TimeZone, utcMilliseconds } from "safe-bash-calendar-engine/time-env/calendar";
 import { CommandFailure } from "safe-bash-calendar-engine/time-env/shared";
 
 export function isEpochSeconds(value: string): boolean {
@@ -18,9 +18,16 @@ export interface DateAdjustment {
   readonly unit: string;
   readonly amount: number;
   readonly relative: boolean;
+  readonly direction?: -1 | 0 | 1;
 }
 
 export function parseAdjustment(value: string): DateAdjustment {
+  const direction = value[0] === "+" ? 1 : value[0] === "-" ? -1 : 0;
+  const name = (direction ? value.slice(1) : value).toLowerCase();
+  for (const [unit, names] of [["w", weekdayNames], ["m", monthNames]] as const) {
+    const index = names.findIndex(item => item.toLowerCase() === name || item.slice(0, 3).toLowerCase() === name);
+    if (index >= 0) return { unit, amount: index + (unit === "m" ? 1 : 0), relative: direction !== 0, direction };
+  }
   const unit = value.slice(-1);
   const number = value.slice(0, -1);
   if (!unit || !"ymwdHMS".includes(unit) || !isEpochSeconds(number) || number.includes(".")) {
@@ -38,7 +45,9 @@ export function parseAdjustment(value: string): DateAdjustment {
 }
 
 export function adjustDate(instant: bigint, adjustments: readonly DateAdjustment[], zone: TimeZone): bigint {
-  for (const { unit, amount, relative } of adjustments) {
+  for (const adjustment of adjustments) {
+    let { unit, amount } = adjustment;
+    const { relative, direction } = adjustment;
     if (relative && "HMS".includes(unit)) {
       const scale = unit === "H" ? 3600n : unit === "M" ? 60n : 1n;
       instant = boundedInstant(instant + BigInt(amount) * scale * nanosecondsPerSecond);
@@ -46,6 +55,12 @@ export function adjustDate(instant: bigint, adjustments: readonly DateAdjustment
     }
     const fields = zone.fields(instant);
     const date = new Date(utcMilliseconds(fields));
+    if (relative && direction !== undefined) {
+      const period = unit === "w" ? 7 : 12;
+      const current = unit === "w" ? date.getUTCDay() : fields.month;
+      amount = direction * ((direction * (amount - current) + period) % period);
+      if (unit === "w") unit = "d";
+    }
     const fraction = instant - floorDivide(instant, nanosecondsPerSecond) * nanosecondsPerSecond;
     if (unit === "y" || unit === "m") {
       // BSD month/year changes clamp the day to the destination month's last day.

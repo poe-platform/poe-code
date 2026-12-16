@@ -13,6 +13,8 @@ flowchart LR
 | Task                     | Use                                |
 | ------------------------ | ---------------------------------- |
 | Format an epoch          | `date -u -d @1700000000 +%F`       |
+| Select next Monday      | `date -d 2024-06-19 -v+mon +%F`    |
+| Parse a custom date     | `date -uj -f "%d/%m/%Y" 29/02/2024 +%F` |
 | Show an ISO date         | `date -u +%F`                      |
 | Inspect a file timestamp | `date --reference=/report.txt +%F` |
 
@@ -30,8 +32,10 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-The virtual `TZ` controls local dates; `-u` selects UTC. GNU `-d` accepts supported epochs, calendar dates, and relative expressions. BSD `-v` adjustments are applied in order and clamp month/year changes to the last valid day. Existing file operands take priority over the numeric `-r` epoch fallback; `--reference` is always file-only. This command formats and interprets dates without changing a host clock.
+The virtual `TZ` controls local dates; `-u` selects UTC. GNU `-d` accepts supported epochs, calendar dates, and relative expressions. BSD `-v` adjustments are applied in order and clamp month/year changes to the last valid day. English weekday/month names accept full names or three-letter abbreviations, ignoring case: `-v+mon` selects Monday on or after the input date, `-v-January` selects January on or before it, and unsigned names select within the current week/year. Existing file operands take priority over the numeric `-r` epoch fallback; `--reference` is always file-only. This command formats and interprets dates without changing a host clock.
 
 `LC_ALL`, then `LC_TIME`, then `LANG` select bundled GNU locale names, composite formats, eras (`%E`), and alternative numerals (`%O`). Empty settings are skipped; C, POSIX, and unknown locales use C output. For example, `LC_TIME=fr_FR.UTF-8 date -u -d 2024-01-05 +%A` prints `vendredi`. RFC email output stays in English. Input parsing remains locale-independent.
+
+With `-j`, short `-f` parses one input operand using an explicit format; without `-j`, `-f` reads dates from a virtual file. Long `--file` always selects file input. Input formats support `%Y`, `%y`, `%m`, `%b`/`%B`/`%h`, `%d`/`%e`, `%a`/`%A`, `%H`, `%I`, `%M`, `%S`, `%p`, `%z`, `%F`, `%D`/`%x`, `%R`, `%T`/`%X`, `%r`, `%c`, `%n`, `%t`, and `%%`. Names and composite input formats use English/C conventions. Unspecified fields retain the current virtual clock values; invalid dates, unsupported directives, and unconsumed input are rejected.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

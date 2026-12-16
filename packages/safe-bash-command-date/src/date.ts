@@ -1,3 +1,4 @@
+import { parseFormattedDate } from "./input-format.js";
 import { adjustDate, isEpochSeconds, type DateAdjustment, parseAdjustment } from "./adjustments.js";
 import { utf8ByteLength } from "safe-bash-byte-engine";
 import { FsError, statFusePath } from "safe-bash-contracts";
@@ -9,6 +10,7 @@ import { checkSize, command, CommandFailure, emit, ownEnvironment, timeEnvExecut
 
 interface DateArguments {
   readonly input?: string;
+  readonly inputFormat?: string;
   readonly reference?: string;
   readonly file?: string;
   readonly utc: boolean;
@@ -21,7 +23,9 @@ interface DateArguments {
 
 function parseArguments(args: readonly string[]): DateArguments {
   let input: string | undefined, reference: string | undefined, format: string | undefined, style: string | undefined;
-  let utc = false, ended = false, rfcEmail = false;
+  let utc = false, ended = false, rfcEmail = false, noSet = false;
+  let shortFile: string | undefined, hasLongFile = false;
+  const operands: string[] = [];
   let file: string | undefined;
   let epochReference = false;
   const adjustments: DateAdjustment[] = [];
@@ -60,7 +64,7 @@ function parseArguments(args: readonly string[]): DateArguments {
         case "--utc": case "--universal": utc = true; break;
         case "--date": input = required(); break;
         case "--reference": reference = required(); epochReference = false; break;
-        case "--file": file = required(); break;
+        case "--file": file = required(); hasLongFile = true; break;
         case "--iso-8601": formatted(iso(attached ?? "date")); break;
         case "--rfc-email": case "--rfc-2822": case "--rfc-822": formatted("%a, %d %b %Y %T %z"); rfcEmail = true; break;
         case "--rfc-3339": {
@@ -78,7 +82,7 @@ function parseArguments(args: readonly string[]): DateArguments {
       for (let position = 1; position < argument.length; position++) {
         const flag = argument[position]!;
         if (flag === "u") utc = true;
-        else if (flag === "j") continue;
+        else if (flag === "j") noSet = true;
         else if (flag === "R") { formatted("%a, %d %b %Y %T %z"); rfcEmail = true; }
         else if (flag === "I") { formatted(iso(argument.slice(position + 1) || "date")); break; }
         else if (flag === "d" || flag === "r" || flag === "f" || flag === "v") {
@@ -87,21 +91,32 @@ function parseArguments(args: readonly string[]): DateArguments {
           if (flag === "d") input = value;
           else if (flag === "r") { reference = value; epochReference = true; }
           else if (flag === "v") adjustments.push(parseAdjustment(value));
-          else file = value;
+          else file = shortFile = value;
           break;
         } else if (flag === "s") throw new CommandFailure("setting clocks is unsupported");
         else throw new CommandFailure(`unsupported option: -${flag}`);
       }
     } else {
-      if (!argument.startsWith("+")) throw new CommandFailure("expected +FORMAT; clock-setting operands are unsupported");
-      if (format !== undefined) throw new CommandFailure("extra format operand");
-      format = argument.slice(1);
+      operands.push(argument);
     }
+  }
+  const inputFormat = noSet ? shortFile : undefined;
+  if (inputFormat !== undefined) {
+    if (input !== undefined || reference !== undefined || hasLongFile) throw new CommandFailure("BSD input format, --date, --reference and --file are mutually exclusive");
+    file = undefined;
+    input = operands.shift();
+    if (input === undefined) throw new CommandFailure("BSD -j -f requires an input operand");
+  }
+  for (const operand of operands) {
+    if (!operand.startsWith("+")) throw new CommandFailure("expected +FORMAT; clock-setting operands are unsupported");
+    if (format !== undefined) throw new CommandFailure("extra format operand");
+    format = operand.slice(1);
   }
   if (input !== undefined && reference !== undefined) throw new CommandFailure("--date and --reference are mutually exclusive");
   if (file !== undefined && (input !== undefined || reference !== undefined)) throw new CommandFailure("--file, --date and --reference are mutually exclusive");
   if (format !== undefined && style !== undefined) throw new CommandFailure("multiple output formats specified");
   return { utc, epochReference, adjustments, rfcEmail, format: format ?? style,
+    ...(inputFormat === undefined ? {} : { inputFormat }),
     ...(input === undefined ? {} : { input }), ...(reference === undefined ? {} : { reference }),
     ...(file === undefined ? {} : { file }) };
 }
@@ -112,7 +127,7 @@ export function createDateWithSettings(configuration: Settings) {
     const parsed = parseArguments(context.args);
     if (parsed.informational) {
       await emit(context, parsed.informational === "version" ? "date (safe-bash virtual command)\n"
-        : "Usage: date [-uj] [-d DATE | -r FILE_OR_SECONDS | -f FILE] [-v[+|-]VALUE[ymwdHMS]] [+FORMAT]\n-f, --file=FILE reads one date per line; FILE - reads stdin.\nAlso: -I[date|hours|minutes|seconds|ns], -R, --rfc-3339=PRECISION\nDATE accepts @seconds, ISO calendar/time, RFC dates, now/today/yesterday/tomorrow, and integer seconds/minutes/hours relative to now.\nVirtual TZ defaults to UTC; no clock setting or host-locale parsing.\n", configuration.limits);
+        : "Usage: date [-uj] [-d DATE | -r FILE_OR_SECONDS | -f FILE] [-v[+|-]VALUE[ymwdHMS] | -v[+|-]NAME] [+FORMAT]\nBSD input: date -j -f INPUT_FORMAT INPUT [+FORMAT]\n-f, --file=FILE reads one date per line; FILE - reads stdin; -j makes short -f an input format.\nAlso: -I[date|hours|minutes|seconds|ns], -R, --rfc-3339=PRECISION\nDATE accepts @seconds, ISO calendar/time, RFC dates, now/today/yesterday/tomorrow, and integer seconds/minutes/hours relative to now.\nVirtual TZ defaults to UTC; no clock setting or host-locale parsing.\n", configuration.limits);
       return 0;
     }
     const locale = parsed.rfcEmail ? "C" : ownEnvironment(context, "LC_ALL") || ownEnvironment(context, "LC_TIME") || ownEnvironment(context, "LANG") || "C";
@@ -164,7 +179,8 @@ export function createDateWithSettings(configuration: Settings) {
           throw error;
         }
       }
-    } else instant = parsed.input === undefined ? now() : parseDate(parsed.input, zone, now);
+    } else instant = parsed.input === undefined ? now() : parsed.inputFormat === undefined ? parseDate(parsed.input, zone, now)
+      : parseFormattedDate(parsed.input, parsed.inputFormat, zone, now);
     await emit(context, formatDate(parsed.format, adjustDate(instant, parsed.adjustments ?? [], zone), zone, configuration.limits, locale), configuration.limits);
     return 0;
   });
@@ -228,7 +244,8 @@ export function evalSyncDate(
       if (mtimeMs === undefined) return undefined;
       instant = millisecondsInstant(mtimeMs);
     } else {
-      instant = parsed.input === undefined ? now() : parseDate(parsed.input, zone, now);
+      instant = parsed.input === undefined ? now() : parsed.inputFormat === undefined ? parseDate(parsed.input, zone, now)
+      : parseFormattedDate(parsed.input, parsed.inputFormat, zone, now);
     }
     const out = formatDate(parsed.format, adjustDate(instant, parsed.adjustments ?? [], zone), zone, limits, parsed.rfcEmail ? "C" : locale);
     if (utf8ByteLength(out) > limits.maxOutputBytes || out.includes("\0")) return undefined;

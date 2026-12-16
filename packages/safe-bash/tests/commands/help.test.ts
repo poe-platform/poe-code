@@ -2,6 +2,7 @@ import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-f
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/core.js";
+import { expandCommands } from "../../src/commands/expand/index.js";
 
 const gnuUtilities = "base32 base64 basename chmod cksum comm cp cut dirname env expand fold head join ln ls md5sum mkdir mktemp mv nl od paste readlink realpath rm rmdir seq sha1sum sha224sum sha256sum sha384sum sha512sum sort split stat tac tail tee touch tr unexpand uniq wc".split(" ");
 
@@ -154,5 +155,19 @@ test("help rejects attached values", async () => {
       assert.equal(result.exitCode, command === "cat" ? 1 : 2);
       assert.equal(result.stdout, "");
     }
+  } finally { await shell.dispose(); }
+});
+
+test("expand information preserves GNU option order through the shell", async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(expandCommands());
+  try {
+    const help = await shell.exec("expand -4 --he /missing");
+    assert.equal(help.exitCode, 0, help.stderr);
+    assert.equal(help.stderr, "");
+    assert.ok(help.stdout.startsWith("Usage: expand "));
+    const invalid = await shell.exec("expand -t bad --help");
+    assert.equal(invalid.exitCode, 1);
+    assert.equal(invalid.stdout, "");
+    assert.equal(invalid.stderr, "expand: invalid number 'bad'\n");
   } finally { await shell.dispose(); }
 });

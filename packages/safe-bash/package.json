@@ -1766,7 +1766,7 @@
           "portable": true
         },
         "safe-bash-command-locale": {
-          "version": "0.0.22",
+          "version": "0.0.23",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
           },
@@ -5101,7 +5101,7 @@
     "safe-bash-csv-engine": "npm:@poe-platform/safe-bash-csv-engine@0.0.24",
     "safe-bash-command-gh": "npm:@poe-platform/safe-bash-command-gh@0.0.31",
     "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.31",
-    "safe-bash-command-locale": "npm:@poe-platform/safe-bash-command-locale@0.0.22",
+    "safe-bash-command-locale": "npm:@poe-platform/safe-bash-command-locale@0.0.23",
     "safe-bash-command-df": "npm:@poe-platform/safe-bash-command-df@0.0.21",
     "safe-bash-command-od": "npm:@poe-platform/safe-bash-command-od@0.0.20",
     "safe-bash-command-tsort": "npm:@poe-platform/safe-bash-command-tsort@0.0.16",

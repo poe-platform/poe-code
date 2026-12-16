@@ -65,7 +65,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   });
   it(`exports half-point sizes and absolute units together with emphasis (command)`, async () => {
     const input = document('<text:p text:style-name="Half">A<text:span text:style-name="Inches">B</text:span>C</text:p>',
-      style("Half", "paragraph", 'fo:font-size="10.5pt" fo:font-weight="bold" fo:font-style="italic"') + style("Inches", "text", 'fo:font-size="0.5in"'));
+      style("Half", "paragraph", 'fo:font-family="Arial" fo:font-size="10.5pt" fo:font-weight="bold" fo:font-style="italic"') + style("Inches", "text", 'fo:font-size="0.5in"'));
     const output = await convert(input, "command");
     inspect(output, "ABC", [10.5, 36, 10.5]);
     const fs = createMemoryFuseFileSystem();
@@ -73,7 +73,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     const result = await runSofficeFileCli(["--convert-to", "pdf", "/roundtrip.docx"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(result.exitCode, 0);
     const glyphs = (await PdfDocument.load(await readFuseFile(fs, "/roundtrip.pdf"))).getPage(0).evaluateDisplayList().glyphs;
-    assert.deepEqual(glyphs.map(g => [g.unicode, g.fontSize, g.fontName]), [["A", 10.5, "Helvetica-BoldOblique"], ["B", 36, "Helvetica-BoldOblique"], ["C", 10.5, "Helvetica-BoldOblique"]]);
+    assert.deepEqual(glyphs.map(g => [g.unicode, g.fontSize, g.fontName]), [["A", 10.5, "LiberationSans-BoldItalic"], ["B", 36, "LiberationSans-BoldItalic"], ["C", 10.5, "LiberationSans-BoldItalic"]]);
   });
 }
 for (const failure of ["output limit", "cancellation"] as const) it(`preserves sized ODT source and existing DOCX on ${failure}`, async () => {

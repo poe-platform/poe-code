@@ -162,9 +162,9 @@ export async function parseRemoteMcpArtifact(value: unknown, options: ArtifactOp
   const { digest, ...payload } = artifact;
   if (await digestPayload(payload) !== digest) throw new Error("MCP artifact digest does not match its contents");
   const registry = snapshotRegistry(artifact.schemaRegistry, limit);
-  if (registry !== undefined) for (const schema of artifact.schemas) validateToolSchemas(schema.tools, { registry });
   const configuration = parseRemoteMcpConfiguration(artifact.configuration, options);
   preflightRemoteMcpServers(artifact.schemas, options);
+  for (const schema of artifact.schemas) validateToolSchemas(schema.tools, registry === undefined ? {} : { registry });
   if (configuration.servers.length !== artifact.schemas.length) throw new Error("MCP artifact schema/configuration mismatch");
   const schemas = new Map(artifact.schemas.map(schema => [schema.name, schema]));
   for (const server of configuration.servers) {

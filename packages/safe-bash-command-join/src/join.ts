@@ -24,20 +24,20 @@ interface Options {
 // GNU's 64-bit PTRDIFF_MAX bounds field numbers, including overflowing decimals.
 const maxField = 9223372036854775807n;
 
-function number(value: string): bigint {
+function number(value: string, kind: "field" | "file" = "field"): bigint {
   let result = 0n;
   let index = 0;
   while (index < value.length && " \t\n\r\v\f".includes(value[index]!)) index++;
   if (value[index] === "+") index++;
   for (; index < value.length; index++) {
     const digit = value.charCodeAt(index) - 48;
-    if (digit < 0 || digit > 9) throw new PublicDiagnostic(`invalid field number: '${value}'`);
+    if (digit < 0 || digit > 9) throw new PublicDiagnostic(`invalid ${kind} number: '${value}'`);
     if (result < maxField) {
       result = result * 10n + BigInt(digit);
       if (result > maxField) result = maxField;
     }
   }
-  if (result === 0n) throw new PublicDiagnostic(`invalid field number: '${value}'`);
+  if (result === 0n) throw new PublicDiagnostic(`invalid ${kind} number: '${value}'`);
   return result;
 }
 
@@ -66,8 +66,8 @@ function parse(context: CommandContext, budget: Budget, utf8: boolean): Options 
       if (flag !== "2") setField(0, field);
       if (flag !== "1") setField(1, field);
     } else if (flag === "a" || flag === "v") {
-      const file = number(value);
-      if (file !== 1n && file !== 2n) throw new PublicDiagnostic(`invalid field number: '${value}'`);
+      const file = number(value, "file");
+      if (file !== 1n && file !== 2n) throw new PublicDiagnostic(`invalid file number: '${value}'`);
       options.unpaired.add(Number(file) - 1);
       if (flag === "v") options.paired = false;
     } else if (flag === "e") {
@@ -111,7 +111,12 @@ function parse(context: CommandContext, budget: Budget, utf8: boolean): Options 
       budget.check(values.length, budget.limits.maxFields, "field");
       const fields = values.map(specification => {
         if (specification === "0") return { file: 0, index: 0 };
-        if ((specification[0] !== "1" && specification[0] !== "2") || specification[1] !== ".") fail(`invalid output field: ${specification}`);
+        if (specification[0] !== "0" && specification[0] !== "1" && specification[0] !== "2") {
+          throw new PublicDiagnostic(`invalid file number in field spec: '${specification}'`);
+        }
+        if (specification[0] === "0" || specification[1] !== ".") {
+          throw new PublicDiagnostic(`invalid field specifier: '${specification}'`);
+        }
         return { file: Number(specification[0]), index: Number(number(specification.slice(2)) - 1n) };
       });
       options.format = [...(Array.isArray(options.format) ? options.format : []), ...fields];

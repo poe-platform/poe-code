@@ -205,7 +205,7 @@ for (const format of ["", ",", ",0", " 0", "0,,1.2", "0  1.2", "0\t\t1.2", "0, 1
   const result = await run(["-o", format, "/a", "/b"], { "/a": "k A\n", "/b": "k B\n" });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
-  assert.ok(result.stderr.includes("invalid output field"));
+  assert.equal(result.stderr, "join: invalid file number in field spec: ''\n");
  });
 }
 
@@ -377,7 +377,7 @@ for (const flag of ["-a", "-v"]) {
    const result = await run([flag, selector, "/left", "/right"], { "/left": "k AA\n", "/right": "k BB\n" });
    assert.equal(result.exitCode, 1);
    assert.equal(result.stdout, "");
-   assert.equal(result.stderr, `join: invalid field number: '${selector}'\n`);
+   assert.equal(result.stderr, `join: invalid file number: '${selector}'\n`);
   });
  }
 }
@@ -550,7 +550,7 @@ for (const separator of [",", " ", "\t", "\u1680", "\u2000", "\u2001", "\u2002",
    assert.equal(result.exitCode, accepted ? 0 : 1, result.stderr);
    assert.equal(result.stdout, accepted ? "a red blue\n" : "");
    if (accepted) assert.equal(result.stderr, "");
-   else assert.ok(result.stderr.includes("invalid output field"), result.stderr);
+   else assert.equal(result.stderr, `join: invalid field specifier: '0${separator}1.2${separator}2.2'\n`);
   });
  }
 }
@@ -586,7 +586,7 @@ test("join locale blanks preserve trailing separators and reject empty fields", 
    assert.equal(result.exitCode, accepted ? 0 : 1, JSON.stringify(format) + result.stderr);
    assert.equal(result.stdout, accepted ? "a red blue\n" : "");
    if (accepted) assert.equal(result.stderr, "");
-   else assert.ok(result.stderr.includes("invalid output field"), result.stderr);
+   else assert.equal(result.stderr, "join: invalid file number in field spec: ''\n");
   }
  }
 });
@@ -597,20 +597,50 @@ for (const separator of ["\n", "\r", "\v", "\f", "\u0085", "\u00a0", "\u2007", "
    { "/left": "a red\n", "/right": "a blue\n" }, { LC_ALL: "C.UTF-8" });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
-  assert.ok(result.stderr.includes("invalid output field"), result.stderr);
+  assert.ok(result.stderr.includes("invalid field specifier"), result.stderr);
  });
 }
 
 for (const [args, field] of [
  [["-j", "x"], "x"], [["-1x"], "x"], [["-2", "x"], "x"],
  [["-o", "2.x"], "x"], [["-o1.0"], "0"], [["-o", "0,1.2,2.x"], "x"],
- [["-o", "1."], ""], [["-a", "3"], "3"], [["-v3"], "3"],
+ [["-o", "1."], ""],
 ] as const) {
  test(`join identifies rejected field numbers without a usage hint: ${args.join(" ")}`, async () => {
   const result = await run([...args], {}, { LC_ALL: "C" });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, `join: invalid field number: '${field}'\n`);
+ });
+}
+
+test("join keeps portable English diagnostics with message locale variables", async () => {
+ const result = await run(["-v3"], {}, { LANG: "fr_FR.UTF-8", LC_MESSAGES: "de_DE.UTF-8", LANGUAGE: "pl:fr" });
+ assert.equal(result.exitCode, 1);
+ assert.equal(result.stdout, "");
+ assert.equal(result.stderr, "join: invalid file number: '3'\n");
+});
+
+// GNU coreutils 9.10 decode_field_spec distinguishes the file and field grammar.
+for (const [format, diagnostic] of [
+ ["0.1", "invalid field specifier: '0.1'"],
+ ["00", "invalid field specifier: '00'"],
+ ["1", "invalid field specifier: '1'"],
+ ["2x", "invalid field specifier: '2x'"],
+ ["", "invalid file number in field spec: ''"],
+ ["3.1", "invalid file number in field spec: '3.1'"],
+ ["x.1", "invalid file number in field spec: 'x.1'"],
+ [".1", "invalid file number in field spec: '.1'"],
+ ["1.2,,2.2", "invalid file number in field spec: ''"],
+ ["0,3.1", "invalid file number in field spec: '3.1'"],
+ ["2.0", "invalid field number: '0'"],
+ ["1.x", "invalid field number: 'x'"],
+] as const) {
+ test(`join diagnoses malformed output specification ${JSON.stringify(format)}`, async () => {
+  const result = await run(["-o", format, "missing-left", "missing-right"], {}, { LC_ALL: "C" });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, `join: ${diagnostic}\n`);
  });
 }
 

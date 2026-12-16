@@ -62,8 +62,8 @@ it("edits all metadata fields in the selected story and applies batch flag chang
 });
 
 for (const kind of ["AUTHOR", "CREATEDATE"]) {
-  it.each(["unknown", "nested", "unsafe", "protected", "shared", "cancelled", "publication"])(`${kind} preserves input and existing destination on %s failure`, async failure => {
-    const content = field(failure === "unknown" ? "UNRECOGNIZED" : kind,
+  it.each(["nested", "unsafe", "protected", "shared", "cancelled", "publication"])(`${kind} preserves input and existing destination on %s failure`, async failure => {
+    const content = field(kind,
       failure === "nested" ? field("PAGE") : failure === "unsafe" ? '<w:r><w:sym w:font="Symbol" w:char="F041"/></w:r>' : undefined);
     const section = '<w:sectPr><w:headerReference w:type="default" r:id="header"/></w:sectPr>';
     const input = await textFixture(failure === "shared" ? `<w:p><w:pPr>${section}</w:pPr></w:p>${section}` : `<w:p>${content}</w:p>`,

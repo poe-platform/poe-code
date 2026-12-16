@@ -116,7 +116,7 @@ export async function editDocumentFields(input: Uint8Array, request: FieldEditRe
     }
     if (field.kind === "FORMTEXT") assertLegacyTextFieldEditable(field, options, budget);
     else if (field.formData) throw new UnsupportedEditError("Form definitions cannot be edited as ordinary field caches.");
-    if (!["AUTHOR", "CREATEDATE", "MERGEFIELD", "PAGE", "NUMPAGES", "REF", "PAGEREF", "SEQ", "TOC", "FORMTEXT"].includes(field.kind) || field.unsafe || options.result !== undefined && field.unsupported || !field.separated)
+    if (field.unsafe || options.result !== undefined && field.unsupported)
       throw new UnsupportedEditError("Selected field result cannot be edited while preserving its structure.");
     if (request.operation === "toc.set" && field.kind !== "TOC" || request.operation === "captions.set" && field.kind !== "SEQ") throw new UnsupportedEditError("Selected field has the wrong kind.");
     if (options.result !== undefined && [...options.result].some(c => "\t\r\n".includes(c)) && field.text.some(node => node.localName === "t" && node.content.some(part => part.kind !== "text" && part.kind !== "cdata")))
@@ -147,7 +147,12 @@ export async function editDocumentFields(input: Uint8Array, request: FieldEditRe
     if (options.result !== undefined && options.result !== field.result) {
       if (!field.text.length) {
         if (field.form === "simple") editor.insertChildren(field.node, paragraphTextRun(field.node.namespace, options.result));
-        else editor.replaceElement(field.separator!, editor.sourceXml(field.separator!) + textMarkup(field.node, options.result));
+        else if (field.separator) editor.replaceElement(field.separator, editor.sourceXml(field.separator) + textMarkup(field.node, options.result));
+        else {
+          let end = editor.root;
+          for (const i of field.endPath!) end = end.children[i]!;
+          editor.replaceElement(end, `<w:fldChar xmlns:w="${end.namespace}" w:fldCharType="separate"/>` + textMarkup(end, options.result) + editor.sourceXml(end));
+        }
       }
       field.text.forEach((node, i) => {
         const value = i === 0 ? options.result! : "";

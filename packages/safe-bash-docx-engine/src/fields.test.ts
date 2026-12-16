@@ -63,11 +63,9 @@ it.each([marker("end"), marker("begin"), marker("begin") + marker("separate") + 
   await expect(edit(input, { all: true, result: "No" })).rejects.toMatchObject({ code: malformed.startsWith("<w:fldSimple") ? "unsupported-edit" : "invalid-package" });
 });
 
-it("rejects unsupported result structures and inert instruction kinds", async () => {
-  for (const field of ['<w:fldSimple w:instr=" INCLUDETEXT file:///never-read ">' + styled + '</w:fldSimple>', '<w:fldSimple w:instr=" PAGE "><w:r><w:drawing/></w:r></w:fldSimple>']) {
-    const input = await textFixture(`<w:p>${field}</w:p>`);
-    await expect(edit(input, { field: 1, result: "No" })).rejects.toMatchObject({ code: "unsupported-edit" });
-  }
+it("rejects unsupported result structures", async () => {
+  const input = await textFixture('<w:p><w:fldSimple w:instr=" PAGE "><w:r><w:drawing/></w:r></w:fldSimple></w:p>');
+  await expect(edit(input, { field: 1, result: "No" })).rejects.toMatchObject({ code: "unsupported-edit" });
 });
 
 it("preserves spaced result text and explicitly changes update metadata only", async () => {
@@ -191,4 +189,39 @@ it("updates displayed run positions when filling an earlier empty field adds a r
 it("rejects structural text conversion that would discard an embedded comment", async () => {
   const input = await textFixture('<w:p><w:fldSimple w:instr=" PAGE "><w:r><w:t><!--keep-->Old</w:t></w:r></w:fldSimple></w:p>');
   await expect(edit(input, { field: 1, result: "A\nB" })).rejects.toMatchObject({ code: "unsupported-edit" });
+});
+
+for (const instruction of ["DATE", "DOCPROPERTY Title", "INCLUDETEXT file:///never-read", "UNRECOGNIZED", "PAGE"]) {
+  it.each(["simple", "complex", "unseparated"])(`edits inert ${instruction} caches in %s fields`, async form => {
+    const field = form === "simple" ? `<w:fldSimple w:instr=" ${instruction} ">${styled}</w:fldSimple>`
+      : marker("begin") + `<w:r><w:instrText> ${instruction} </w:instrText></w:r>`
+        + (form === "complex" ? marker("separate") + styled : "") + marker("end");
+    const input = await textFixture(`<w:p>${run("Before")}${field}${simple}${run("After")}</w:p>`);
+    const before = await docx.readDocumentArchive(input, textContext);
+    const result = await edit(input, { field: 1, result: "New", update: true });
+    const fields = await docx.inspectDocumentFields(result.output, {}, textContext);
+    expect(fields.items[0]).toMatchObject({ instruction: ` ${instruction} `, result: "New", update: true });
+    expect(result.xml).toContain(simple);
+    expect(result.xml).toContain(run("Before"));
+    expect(result.xml).toContain(run("After"));
+    if (form !== "unseparated") expect(result.xml).toContain(styled.replace(">Old<", ">New<"));
+    expect(result.data.changes).toHaveLength(1);
+    const after = await docx.readDocumentArchive(result.output, textContext);
+    expect(after.members.filter(m => m.name !== "word/document.xml")).toEqual(before.members.filter(m => m.name !== "word/document.xml"));
+    const unchanged = await edit(result.output, { field: 1, result: "New", update: true });
+    expect(unchanged.data.changed).toBe(false);
+    expect(unchanged.xml).toBe(result.xml);
+  });
+}
+
+it.each([false, true])("fills an unseparated field around nested instructions without changing them; strict=%s", async strict => {
+  const child = '<w:fldSimple w:instr=" DOCPROPERTY Title ">' + run("Title") + '</w:fldSimple>';
+  const field = marker("begin") + '<w:r><w:instrText> IF </w:instrText></w:r>' + child
+    + '<w:r><w:rPr><w:i/></w:rPr><w:instrText> = &quot;Title&quot; &quot;Yes&quot; &quot;No&quot; </w:instrText><w:fldChar w:fldCharType="end"/></w:r>';
+  const input = await textFixture(`<w:p>${field}${simple}</w:p>`, {}, strict);
+  const result = await edit(input, { field: 1, result: " Yes " });
+  expect(result.xml).toContain(child);
+  expect((await docx.inspectDocumentFields(result.output, {}, textContext)).items.map(item => item.result)).toEqual([" Yes ", "Title", "Old"]);
+  expect(result.xml).toContain('<w:rPr><w:i/></w:rPr><w:instrText> = &quot;Title&quot; &quot;Yes&quot; &quot;No&quot; </w:instrText>');
+  await expect(edit(input, { field: 1, kind: "PAGE" })).rejects.toMatchObject({ code: "unsupported-edit" });
 });

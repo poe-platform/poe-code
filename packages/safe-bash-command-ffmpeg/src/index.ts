@@ -10330,7 +10330,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let subtitleBitstreamFilter: string | undefined;
         let videoCodec: string | undefined;
         let videoQp: number | undefined;
-        let zeroLatency = false;
+        let videoTune: string | undefined;
         let maxBFrames: number | undefined;
         let videoPreset: string | undefined;
         let forceKeyFrames: number[] | undefined;
@@ -10678,12 +10678,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 1 };
             }
           } else if (arg === "-tune") {
-            const tune = args[++i];
-            if (tune !== "zerolatency") {
-              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Unsupported tune '${tune ?? ""}'\n`), context.signal);
-              return { exitCode: 1 };
-            }
-            zeroLatency = true;
+            videoTune = args[++i];
+            if (videoTune === undefined) throw new Error("Missing value for -tune");
           } else if (arg === "-preset" || arg === "-preset:v" || arg === "-preset:v:0") {
             videoPreset = args[++i];
             if (videoPreset === undefined) {
@@ -14394,9 +14390,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               if (maxBFrames > 0 && outPlugin?.id !== "mp4" && outPlugin?.id !== "mov") throw new Error("B-frame encoding requires MP4 or MOV output");
             }
 
-            if ((zeroLatency || crf !== undefined) && videoCodec !== "copy" && features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
+            const h264Encoding = videoCodec === "libx264" || videoCodec === "h264" ||
+              (videoCodec === undefined && outPlugin?.supportedVideoCodecs.includes("h264") === true);
+            if ((videoTune !== undefined || crf !== undefined || (h264Encoding && rawPixelFormat !== undefined)) && videoCodec !== "copy" && features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
             if (videoPreset !== undefined && videoCodec !== "copy") {
-              if (!h264Presets.some(name => name === videoPreset)) throw new Error(`invalid preset '${videoPreset}'`);
+              if (h264Encoding && !h264Presets.some(name => name === videoPreset)) throw new Error(`invalid preset '${videoPreset}'`);
               if (features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
             }
 
@@ -14408,7 +14406,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               workingDoc = {
                 ...workingDoc,
                 tracks: await mapWork(workingDoc.tracks, async (track, index) => {
-                  if (track.type !== "video" || (!zeroLatency && !imageOutput && videoPreset === undefined && crf === undefined && maxBFrames === undefined && forceKeyFrames === undefined && maxVideoFrames === undefined && videoQp === undefined && !videoBitrate && !track.decodedVideoFrames && !track.editList?.length)) return track;
+                  if (track.type !== "video" || (videoTune === undefined && !(h264Encoding && rawPixelFormat !== undefined) && !imageOutput && videoPreset === undefined && crf === undefined && maxBFrames === undefined && forceKeyFrames === undefined && maxVideoFrames === undefined && videoQp === undefined && !videoBitrate && !track.decodedVideoFrames && !track.editList?.length)) return track;
                   const limit = vfFilters.length === 0 && outputFps === undefined ? streamFrameLimits[index] : undefined;
                   const frames = await ensureDecodedFrames(track, workingDoc.timescale, budget, context.signal, limit);
                   return { ...track, samples: [], decodedVideoFrames: frames };
@@ -21017,10 +21015,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               }
             }
 
-            if ((videoPreset !== undefined || videoQp !== undefined || videoBitrate || crf !== undefined) && videoCodec !== "copy") {
-              if (videoCodec !== undefined && videoCodec !== "libx264" && videoCodec !== "h264") throw new Error("Presets and video bitrate require H.264 encoding");
+            if (h264Encoding && (videoPreset !== undefined || videoQp !== undefined || videoBitrate || crf !== undefined || videoTune !== undefined || rawPixelFormat !== undefined)) {
               workingDoc = { ...workingDoc, tracks: await mapWork(workingDoc.tracks, track =>
-                encodeH264PresetTrack(track, videoPreset ?? "medium", budget, forceKeyFrames, maxBFrames, videoQp, videoBitrate, zeroLatency, crf), context.signal) };
+                encodeH264PresetTrack(track, videoPreset ?? "medium", budget, forceKeyFrames, maxBFrames, videoQp, videoBitrate, videoTune, crf, rawPixelFormat), context.signal) };
             }
 
             if (filterInvalidData && logLevel >= 16) {

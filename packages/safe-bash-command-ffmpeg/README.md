@@ -16,6 +16,7 @@ flowchart LR
 | Generate a tone           | `ffmpeg -f lavfi -i sine=r=8000:d=0.25:f=400 /tone.wav` |
 | Transition between clips | `ffmpeg -i /a.mp4 -i /b.mp4 -filter_complex "[0:v][1:v]xfade=transition=slideright:duration=1:offset=2" /joined.mp4` |
 | Choose overwrite behavior | `ffmpeg -y -i /input.wav /output.wav`                   |
+| Tune H.264 video | `ffmpeg -i /input.mp4 -c:v libx264 -preset fast -tune film -crf 23 -pix_fmt yuv444p /output.mp4` |
 
 ## Use it in Safe Bash
 

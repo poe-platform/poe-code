@@ -49,3 +49,31 @@ test("pathchk checks directory components before parent traversal and trailing s
     assert.equal((await runPathchk([path])).exitCode, 0, path);
   }
 });
+
+// Recorded GNU coreutils 9.7 diagnostics in the C locale.
+const portable255 = "a/".repeat(127) + "a";
+const portable256 = portable255 + "/";
+const diagnosticCases: [string[], string][] = [
+  [["-p", portable255], ""],
+  [["-p", portable256], `pathchk: limit 255 exceeded by length 256 of file name '${portable256}'\n`],
+  [["-p", ""], "pathchk: empty file name\n"],
+  [[""], "pathchk: '': No such file or directory\n"],
+  [["-p", "a'b"], "pathchk: non-portable character '\\'' in file name \"a'b\"\n"],
+  [["-p", "a\nb"], "pathchk: non-portable character '\\n' in file name 'a'$'\\n''b'\n"],
+  [["-p", "bad$name"], "pathchk: non-portable character '$' in file name 'bad$name'\n"],
+  [["-P", "dir/-it's"], 'pathchk: leading \'-\' in a component of file name "dir/-it\'s"\n'],
+  [["-P", "dir/-a\nb"], "pathchk: leading '-' in a component of file name 'dir/-a'$'\\n''b'\n"],
+  [["-p", "a".repeat(15)], "pathchk: limit 14 exceeded by length 15 of file name component 'aaaaaaaaaaaaaaa'\n"],
+  [["--portability", "bad$/-x"], "pathchk: leading '-' in a component of file name 'bad$/-x'\n"],
+  [["-p", "a".repeat(15) + "/$"], "pathchk: non-portable character '$' in file name 'aaaaaaaaaaaaaaa/$'\n"],
+  [["--portability", portable256 + "-x"], `pathchk: leading '-' in a component of file name '${portable256}-x'\n`],
+  [["-p", portable256 + "$"], `pathchk: non-portable character '$' in file name '${portable256}$'\n`],
+  [[], "pathchk: missing operand\nTry 'pathchk --help' for more information.\n"],
+  [["--bad"], "pathchk: unrecognized option '--bad'\nTry 'pathchk --help' for more information.\n"],
+  [["-x"], "pathchk: invalid option -- 'x'\nTry 'pathchk --help' for more information.\n"],
+];
+for (const [args, stderr] of diagnosticCases) {
+  test(`GNU diagnostic: ${JSON.stringify(args)}`, async () => {
+    assert.deepEqual(await runPathchk(args), { exitCode: stderr ? 1 : 0, stderr });
+  });
+}

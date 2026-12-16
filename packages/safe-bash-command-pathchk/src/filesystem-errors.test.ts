@@ -124,11 +124,11 @@ for (const rawIsFile of [true, false]) {
         ]));
         assert.deepEqual(await run([operand], fs, "/work"), {
           exitCode: rawIsFile ? 1 : 0, stdout: "",
-          stderr: rawIsFile ? `pathchk: '${prefix}\ufffd/child': Not a directory\n` : "",
+          stderr: rawIsFile ? `pathchk: '${prefix}'$'\\357\\277\\275''/child': Not a directory\n` : "",
         });
         assert.deepEqual(await run([`${prefix}\ufffd/child`], fs, "/work"), {
           exitCode: rawIsFile ? 0 : 1, stdout: "",
-          stderr: rawIsFile ? "" : `pathchk: '${prefix}\ufffd/child': Not a directory\n`,
+          stderr: rawIsFile ? "" : `pathchk: '${prefix}'$'\\357\\277\\275''/child': Not a directory\n`,
         });
       }
       assert.deepEqual(await readFuseFile(fs, file), contents);

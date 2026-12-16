@@ -49,7 +49,7 @@ test("pathchk honors configured byte limits including the final missing componen
       exitCode: 1, stdout: "", stderr: "pathchk: '/12345678': File name too long\n",
     });
     assert.deepEqual(await run(["/éééé"], fs), {
-      exitCode: 1, stdout: "", stderr: "pathchk: '/éééé': File name too long\n",
+      exitCode: 1, stdout: "", stderr: "pathchk: '/'$'\\303\\251\\303\\251\\303\\251\\303\\251': File name too long\n",
     });
     assert.deepEqual(await run(["-p", "/12345678"], fs), { exitCode: 0, stdout: "", stderr: "" });
   } finally { await fs.destroy(); }
@@ -79,7 +79,7 @@ test("pathchk keeps POSIX length checks independent of filesystem limits", async
     });
     const name = "x/".repeat(128);
     assert.deepEqual(await run(["-p", name], fs), {
-      exitCode: 1, stdout: "", stderr: `pathchk: limit 256 exceeded by length 256 of file name '${name}'\n`,
+      exitCode: 1, stdout: "", stderr: `pathchk: limit 255 exceeded by length 256 of file name '${name}'\n`,
     });
     assert.deepEqual(await run(["-P", "/" + "x".repeat(15)], fs), { exitCode: 0, stdout: "", stderr: "" });
   } finally { await fs.destroy(); }

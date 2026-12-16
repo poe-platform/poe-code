@@ -1,5 +1,6 @@
 import { BytePath } from "@poe-code/safe-fs/contracts";
 import { isFsError, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import {
   commandRuntimeIdentity,
@@ -95,7 +96,7 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
             checkExtraPosix = true;
             continue;
           }
-          await writeText(context.stderr, `pathchk: unrecognized option '${arg}'\n`);
+          await writeText(context.stderr, `pathchk: unrecognized option '${arg}'\nTry 'pathchk --help' for more information.\n`);
           return { exitCode: 1 };
         }
         if (!endOfOptions && arg.startsWith("-") && arg.length > 1) {
@@ -104,7 +105,7 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
             if (ch === "p") checkBasicPosix = true;
             else if (ch === "P") checkExtraPosix = true;
             else {
-              await writeText(context.stderr, `pathchk: invalid option -- '${ch}'\n`);
+              await writeText(context.stderr, `pathchk: invalid option -- '${ch}'\nTry 'pathchk --help' for more information.\n`);
               return { exitCode: 1 };
             }
           }
@@ -115,7 +116,7 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
       }
 
       if (operands.length === 0) {
-        await writeText(context.stderr, "pathchk: missing operand\n");
+        await writeText(context.stderr, "pathchk: missing operand\nTry 'pathchk --help' for more information.\n");
         return { exitCode: 1 };
       }
 
@@ -128,7 +129,7 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
         context.signal.throwIfAborted();
         if ((checked++ & 127) === 0) await yieldTurn(context.signal);
         if (name.length === 0) {
-          if (checkExtraPosix) {
+          if (checkBasicPosix || checkExtraPosix) {
             await writeText(context.stderr, "pathchk: empty file name\n");
           } else {
             await writeText(context.stderr, "pathchk: '': No such file or directory\n");
@@ -137,19 +138,41 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
           continue;
         }
 
+        const components = name.split("/").filter(Boolean);
+        if (checkExtraPosix && components.some(component => component.startsWith("-"))) {
+          await writeText(context.stderr, `pathchk: leading '-' in a component of file name ${quoteShellOperand(name)}\n`);
+          exitCode = 1;
+          continue;
+        }
+        let badChar: string | undefined;
+        if (checkBasicPosix) {
+          for (const character of name) {
+            if (character !== "/" && !PORTABLE_CHAR_RE.test(character)) {
+              badChar = character;
+              break;
+            }
+          }
+        }
+        if (badChar !== undefined) {
+          const byte = shellValueBytes(badChar)[0]!;
+          const quoted = byte >= 128 ? `\\${byte.toString(8).padStart(3, "0")}`
+            : badChar === "'" ? "\\'" : escapeText(badChar, "display");
+          await writeText(context.stderr, `pathchk: non-portable character '${quoted}' in file name ${quoteShellOperand(name)}\n`);
+          exitCode = 1;
+          continue;
+        }
+
         const byteLen = shellValueByteLength(value);
         if (checkBasicPosix && byteLen >= 256) {
           await writeText(
             context.stderr,
-            `pathchk: limit 256 exceeded by length ${byteLen} of file name '${name}'\n`
+            `pathchk: limit 255 exceeded by length ${byteLen} of file name ${quoteShellOperand(name)}\n`
           );
           exitCode = 1;
           continue;
         }
 
-        const components = name.split("/").filter(Boolean);
         let componentFailed = false;
-
         const bytes = shellValueBytes(value);
         let byteOffset = 0;
         for (const comp of components) {
@@ -157,27 +180,10 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
           const componentStart = byteOffset;
           while (byteOffset < bytes.length && bytes[byteOffset] !== 47) byteOffset++;
           const compBytes = byteOffset - componentStart;
-          if (checkExtraPosix && comp.startsWith("-")) {
-            await writeText(context.stderr, `pathchk: leading '-' in a component of file name '${name}'\n`);
-            componentFailed = true;
-            break;
-          }
-          if (checkBasicPosix && !PORTABLE_CHAR_RE.test(comp)) {
-            let badChar = "";
-            for (const ch of comp) {
-              if (!PORTABLE_CHAR_RE.test(ch)) {
-                badChar = ch;
-                break;
-              }
-            }
-            await writeText(context.stderr, `pathchk: nonportable character '${badChar}' in file name '${name}'\n`);
-            componentFailed = true;
-            break;
-          }
           if (checkBasicPosix && compBytes > 14) {
             await writeText(
               context.stderr,
-              `pathchk: limit 14 exceeded by length ${compBytes} of file name component '${comp}'\n`
+              `pathchk: limit 14 exceeded by length ${compBytes} of file name component ${quoteShellOperand(comp)}\n`
             );
             componentFailed = true;
             break;
@@ -209,7 +215,7 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
               ELOOP: "Too many levels of symbolic links", EIO: "Input/output error",
               ENOTDIR: "Not a directory", ENAMETOOLONG: "File name too long",
             };
-            await writeText(context.stderr, `pathchk: '${name}': ${descriptions[error.code] ?? error.message}\n`);
+            await writeText(context.stderr, `pathchk: ${quoteShellOperand(name)}: ${descriptions[error.code] ?? error.message}\n`);
             exitCode = 1;
           }
         }

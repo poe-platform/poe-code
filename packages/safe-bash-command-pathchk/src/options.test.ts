@@ -28,7 +28,7 @@ for (const option of ["-p", "--portability", "--port", "--p"]) {
   test(`pathchk applies ${option} before operands`, async () => {
     assert.deepEqual(await run([option, "name with space"]), {
       exitCode: 1, stdout: "",
-      stderr: "pathchk: nonportable character ' ' in file name 'name with space'\n",
+      stderr: "pathchk: non-portable character ' ' in file name 'name with space'\n",
     });
   });
 }
@@ -54,7 +54,7 @@ for (const [option, full] of [["--h", "--help"], ["--v", "--version"]]) {
 
 test("pathchk rejects unknown options before operands", async () => {
   assert.deepEqual(await run(["--unknown", "valid"]), {
-    exitCode: 1, stdout: "", stderr: "pathchk: unrecognized option '--unknown'\n",
+    exitCode: 1, stdout: "", stderr: "pathchk: unrecognized option '--unknown'\nTry 'pathchk --help' for more information.\n",
   });
 });
 

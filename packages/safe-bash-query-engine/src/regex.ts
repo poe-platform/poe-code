@@ -97,7 +97,7 @@ export async function* scanRegex(input: Json, source: Json, budget: Budget, modi
 export function regexFlags(modifiers: Json, budget: Budget): string {
   if (modifiers !== null && typeof modifiers !== "string") throw new JqError(`${describe(modifiers, budget)} is not a string`);
   const flags = modifiers ?? "";
-  if ([...flags].some(flag => !"gimnpsx".includes(flag))) throw new JqError(`${flags} is not a valid modifier string`);
+  if ([...flags].some(flag => !"gimnpsxl".includes(flag))) throw new JqError(`${flags} is not a valid modifier string`);
   return flags;
 }
 

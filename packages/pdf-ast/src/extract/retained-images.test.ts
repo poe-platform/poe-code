@@ -163,21 +163,21 @@ it.each([false, true])("ignores pattern and Type 3 programs, including used reso
   } finally { await f.close(); }
 });
 
-it.each(["On", "Off", "Missing", undefined])("selects only the %s normal annotation state", async state => {
+it.each(["On", "Off", "Missing", undefined, "sole appearance"])("selects only the %s normal annotation state", async state => {
   const f = await fixture("/I Do", doc => {
     const stream = (content: string) => doc.cos.allocateObject(cosStream(cosDict({
       BBox: cosArray([0, 0, 10, 10].map(n => cosNumber(n))),
     }), bytes(content)));
     const annotation = cosDict({
       Rect: cosArray([10, 20, 30, 50].map(n => cosNumber(n))),
-      AP: cosDict({ N: cosDict({ On: stream("2 0 0 3 0 0 cm /I Do"), Off: stream("/I Do") }), R: stream("/I Do") }),
+      AP: cosDict({ N: cosDict({ On: stream("2 0 0 3 0 0 cm /I Do"), ...(state === "sole appearance" ? {} : { Off: stream("/I Do") }) }), R: stream("/I Do") }),
     });
-    if (state) dictSet(annotation, "AS", cosName(state));
+    if (state && state !== "sole appearance") dictSet(annotation, "AS", cosName(state));
     dictSet(doc.getPage(0).pageDict, "Annots", cosArray([annotation]));
   });
   try {
     const rows = []; for await (const image of f.document.images()) rows.push([image.imageIndex, image.matrix]);
-    expect(rows).toEqual([[0, [1, 0, 0, 1, 0, 0]], ...(state === "On" ? [[1, [4, 0, 0, 9, 10, 20]]] : state === "Off" ? [[1, [2, 0, 0, 3, 10, 20]]] : [])]);
+    expect(rows).toEqual([[0, [1, 0, 0, 1, 0, 0]], ...((state === "On" || state === "sole appearance") ? [[1, [4, 0, 0, 9, 10, 20]]] : (state === "Off" || state === undefined) ? [[1, [2, 0, 0, 3, 10, 20]]] : [])]);
   } finally { await f.close(); }
 });
 

@@ -1,4 +1,4 @@
-import { readPdfDictionaryValue } from "../content/stored-dictionary.js";
+import { readPdfDictionaryEntries, readPdfDictionaryValue } from "../content/stored-dictionary.js";
 import { cosArray, cosNumber, dictGet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
 import { multiplyMatrices } from "../content/evaluator.js";
 import { PdfOperandStack } from "../content/operand-stack.js";
@@ -192,7 +192,15 @@ export async function* walkRetainedImages(document: PdfRetainedDocument, storage
       let normal = await document.lookup(appearance ? dictGet(appearance, "N") : undefined);
       if (normal?.value.kind === "dict" && !normal.stream) {
         const state = (await document.lookup(dictGet(annotation, "AS")))?.value;
-        normal = await document.lookup(state?.kind === "name" ? await readPdfDictionaryValue(normal.value, state.decoded, options.signal) : undefined);
+        let name = state?.kind === "name" ? state.decoded : "Off";
+        if (state?.kind !== "name") {
+          let count = 0;
+          for await (const entry of readPdfDictionaryEntries(normal.value, options.signal)) {
+            if (++count === 2) { name = "Off"; break; }
+            name = entry.key.decoded;
+          }
+        }
+        normal = await document.lookup(await readPdfDictionaryValue(normal.value, name, options.signal));
       }
       if (normal?.value.kind !== "dict" || !normal.stream || !normal.reference) continue;
       const placement = imageAppearanceMatrixSteps(annotation, normal.value);

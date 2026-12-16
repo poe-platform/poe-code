@@ -59,7 +59,7 @@ it.each(["dangling-image", "font-resources/clean", "font-resources/fontless"])("
   } finally { await fs.destroy(); }
 });
 
-it.each(["retained", "buffered"])("%s extracts selected appearances with placed PPI and skips pattern/glyph programs", async mode => {
+it.each(["retained", "buffered"].flatMap(mode => ["On", "default", "sole"].map(state => ({ mode, state }))))("$mode extracts $state appearances with placed PPI and skips pattern/glyph programs", async ({ mode, state }) => {
   const { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, dictSet } = await import("../packages/pdf-ast/src/index.js");
   const { runPdfimagesCliSync } = await import("../packages/safe-bash-command-pdfimages/src/index.js");
   const doc = PdfDocument.create(), page = doc.addPage([100, 100]);
@@ -75,10 +75,12 @@ it.each(["retained", "buffered"])("%s extracts selected appearances with placed 
     Font: cosDict({ F: cosDict({ Subtype: cosName("Type3"), CharProcs: cosDict({ A: stream("/I Do") }) }) }),
   }));
   page.setRawContentStream("q 4 0 0 4 0 0 cm /I Do Q 99 0 0 99 0 0 cm");
-  dictSet(page.pageDict, "Annots", cosArray([cosDict({
-    Subtype: cosName("Stamp"), Rect: numbers([20, 30, 40, 60]), AS: cosName("On"),
-    AP: cosDict({ N: cosDict({ Off: stream("/I Do"), On: selected }), R: stream("/I Do") }),
-  })]));
+  const annotation = cosDict({
+    Subtype: cosName("Stamp"), Rect: numbers([20, 30, 40, 60]),
+    AP: cosDict({ N: cosDict({ On: selected, ...(state === "sole" ? {} : { Off: state === "default" ? selected : stream("/I Do") }) }), R: stream("/I Do") }),
+  });
+  if (state === "On") dictSet(annotation, "AS", cosName("On"));
+  dictSet(page.pageDict, "Annots", cosArray([annotation]));
   const input = doc.save(), original = input.slice(), files = new Map([["in.pdf", input]]);
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
   const live = trackAnonymousFiles(fs), memoryBudget = new PdfMemoryBudget(32 * 1024 * 1024);

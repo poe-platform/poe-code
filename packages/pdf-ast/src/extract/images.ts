@@ -1491,7 +1491,8 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
             let normal = doc.resolve(appearance ? dictGet(appearance, "N") : undefined);
             if (normal?.kind === "dict") {
                 const state = doc.resolve(dictGet(annotation, "AS"));
-                normal = doc.resolve(state?.kind === "name" ? dictGet(normal, state.decoded) : undefined);
+                const name = state?.kind === "name" ? state.decoded : normal.entries.length === 1 ? normal.entries[0]!.key.decoded : "Off";
+                normal = doc.resolve(dictGet(normal, name));
             }
             if (normal?.kind !== "stream") continue;
             const placement = imageAppearanceMatrixSteps(annotation, normal.dict);

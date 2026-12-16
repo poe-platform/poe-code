@@ -112,7 +112,7 @@
           "portable": true
         },
         "safe-bash-command-exiftool": {
-          "version": "0.0.24",
+          "version": "0.0.25",
           "dependencies": {
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.12",
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.75",
@@ -5150,7 +5150,7 @@
     "safe-bash-command-sha512sum": "npm:@poe-platform/safe-bash-command-sha512sum@0.0.15",
     "safe-bash-command-pdftotext": "npm:@poe-platform/safe-bash-command-pdftotext@0.0.26",
     "safe-bash-command-du": "npm:@poe-platform/safe-bash-command-du@0.0.27",
-    "safe-bash-command-exiftool": "npm:@poe-platform/safe-bash-command-exiftool@0.0.24",
+    "safe-bash-command-exiftool": "npm:@poe-platform/safe-bash-command-exiftool@0.0.25",
     "safe-bash-command-iconv": "npm:@poe-platform/safe-bash-command-iconv@0.0.15",
     "safe-bash-command-getopt": "npm:@poe-platform/safe-bash-command-getopt@0.0.15",
     "safe-bash-command-bzip2": "npm:@poe-platform/safe-bash-command-bzip2@0.0.19",

@@ -582,7 +582,7 @@ export function numfmtCommand(options: NumfmtCommandsOptions = {}): CommandDefin
       const settings = parse(context, limits);
       const converter = new Converter(settings, limits, local, output);
       if (settings.information) {
-        await output.emit(settings.information === "version" ? "numfmt (virtual-bash)\n" : helpText);
+        await output.emit(settings.information === "version" ? "numfmt (safe-bash; GNU coreutils 9.7 target)\n" : helpText);
         outcome = { exitCode: 0 };
       } else {
         await converter.initialize();

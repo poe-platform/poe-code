@@ -119,6 +119,18 @@ async function runNumfmt(args: string[], options: Parameters<typeof createNumfmt
   return { ...result, stdout: Buffer.concat(output).toString(), stderr: Buffer.concat(errors).toString() };
 }
 
+test("numfmt reports its implementation and GNU compatibility version", async () => {
+  assert.deepEqual(await runNumfmt(["--version"], {}, [Buffer.from("invalid\n")]), {
+    exitCode: 0,
+    stdout: "numfmt (safe-bash; GNU coreutils 9.7 target)\n",
+    stderr: "",
+  });
+  const help = await runNumfmt(["--help"]);
+  assert.equal(help.exitCode, 0);
+  assert.equal(help.stderr, "");
+  assert.ok(help.stdout.startsWith("Usage: numfmt [OPTION]... [NUMBER]...\n"));
+});
+
 test("numfmt defaults admit records, arguments, field ranges and empty chunks beyond former bounds", async () => {
   const header = "x".repeat(1024 * 1024 + 1);
   const record = await runNumfmt(["--header"], {}, [Buffer.from(header.slice(0, 100)), Buffer.from(header.slice(100) + "\n1\n")]);

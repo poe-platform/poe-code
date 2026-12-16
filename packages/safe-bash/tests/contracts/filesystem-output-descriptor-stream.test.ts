@@ -9,7 +9,7 @@ import { Shell } from "../../src/shell/index.js";
 import { streamCommands } from "../../src/commands/streams.js";
 import { createPrintfCommand } from "../../src/commands/printf/index.js";
 
-test("actual Shell printf redirection writes a MiB once and cat reads bounded 64 KiB chunks", async () => {
+test("actual Shell printf redirection writes a MiB in 16 KiB chunks and cat reads bounded 64 KiB chunks", async () => {
   const fs = createMemoryFuseFileSystem();
   const bytes = new Uint8Array(1024 * 1024).fill(98);
   await writeFuseFile(fs, "/read1m", bytes);
@@ -27,8 +27,8 @@ test("actual Shell printf redirection writes a MiB once and cat reads bounded 64
   try {
     const result = await shell.exec("payload=$(cat ~/read1m); printf '%s' \"$payload\" > ~/write1m");
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(writes, [bytes.length]);
-    assert.deepEqual(effects, ["truncate", "write"]);
+    assert.deepEqual(writes, Array.from({ length: 64 }, () => 16 * 1024));
+    assert.deepEqual(effects, ["truncate", ...Array.from({ length: 64 }, () => "write")]);
     assert.deepEqual(reads, Array.from({ length: 17 }, () => 64 * 1024));
     const actual = await readFuseFile(fs, "/write1m");
     assert.equal(createHash("sha256").update(actual).digest("hex"), createHash("sha256").update(bytes).digest("hex"));

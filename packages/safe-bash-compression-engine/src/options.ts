@@ -11,6 +11,8 @@ export interface CompressionOptions {
   xzFlushTimeout?: number;
   xzList?: boolean;
   gzipList?: boolean;
+  gzipName?: boolean;
+  gzipHeader?: import("./gunzip.js").GzipHeader;
   zstdList?: boolean;
   xzRobot?: boolean;
   xzVerbose?: number;
@@ -78,7 +80,7 @@ export const profiles = [
 
 const aliases: Readonly<Record<string, string>> = {
   stdout: "c", "to-stdout": "c", decompress: "d", uncompress: "d", keep: "k",
-  force: "f", test: "t", best: "9", "no-name": "n", help: "h", quiet: "q", recursive: "r", compress: "z", small: "s",
+  force: "f", test: "t", best: "9", "no-name": "n", name: "N", help: "h", quiet: "q", recursive: "r", compress: "z", small: "s",
   verbose: "v", list: "l",
 };
 
@@ -328,7 +330,9 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
           result.recursive = true;
           break;
         case "n":
+        case "N":
           if (profile.format !== "gzip") throw new UsageError(`invalid option -- '${flag}'`);
+          result.gzipName = flag === "N";
           break;
         default:
           if (flag >= String(profile.minimumLevel) && flag <= "9") {

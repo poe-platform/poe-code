@@ -7,11 +7,13 @@ import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { formats, type CompressionOptions } from "./options.js";
 import { chunkBytes, stagingLimit, transform } from "./stream.js";
 import { FileOperation } from "./file-operation.js";
+import { readGzipHeader, type GzipHeader } from "./gunzip.js";
 
 const gzipSuffixes = [".gz", ".z", "-gz", "-z", "_z"];
 type Parent = Awaited<ReturnType<typeof resolveFuseParent>>;
 export interface Operand {
   readonly source: string;
+  readonly gzipHeader?: GzipHeader;
   readonly name?: string;
   readonly realSource?: string;
   readonly sourceStat?: FuseStat;
@@ -123,6 +125,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
     let sourceEntry: ResolvedFusePath | undefined;
     let sourceStat: FuseStat | undefined;
     let realSource: string | undefined;
+    let gzipHeader: GzipHeader | undefined;
     if (name !== "-") {
       if (!name) throw new FsError("ENOENT", { path: name });
       if (options.format === "bzip2" && !options.decompress && !options.test
@@ -150,13 +153,20 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
       if (options.recursive && sourceStat.type === "symlink") continue;
       if (sourceStat.type !== "file") throw new FsError("EINVAL", { path: source, message: "input must be a regular, non-symlink file" });
       realSource = spelling(sourceEntry);
-      if (options.stdout || options.test) { plans.push({ ...base, source, sourceStat, sourceEntry, realSource, name: source === pathOf(context, name) ? name : name + (options.suffix ?? ".gz") }); continue; }
+      if (options.format === "gzip" && !options.decompress && options.gzipName !== false) {
+        const seconds = (sourceStat.mtimeNs ?? 0n) / 1000000000n;
+        gzipHeader = { name: realSource.slice(realSource.lastIndexOf("/") + 1), mtime: seconds > 0n && seconds <= 0xffffffffn ? Number(seconds) : 0 };
+      } else if (options.format === "gzip" && options.decompress && options.gzipName && !options.stdout && !options.test) {
+        gzipHeader = await readGzipHeader(sourceBytes(context, { ...base, source, sourceEntry }, context.signal), context.signal);
+      }
+      if (options.stdout || options.test) { plans.push({ ...base, source, sourceStat, sourceEntry, realSource, ...(gzipHeader ? { gzipHeader } : {}), name: source === pathOf(context, name) ? name : name + (options.suffix ?? ".gz") }); continue; }
     }
     if (options.format === "gzip" && !options.decompress && !options.force && options.output === undefined) {
       const suffix = [(options.suffix ?? ".gz").toLowerCase(), ...gzipSuffixes, ".tgz", ".taz"].find(value => realSource!.toLowerCase().endsWith(value));
       if (suffix) { if (!options.quiet) await diagnostic(context, new PublicDiagnostic(`${name} already has ${realSource!.slice(-suffix.length)} suffix -- unchanged`)); continue; }
     }
-    const destination = options.output !== undefined ? pathOf(context, options.output) : outputPath(realSource!, options);
+    const destination = options.output !== undefined ? pathOf(context, options.output)
+      : options.decompress && gzipHeader?.name ? joinPath(dirname(realSource!), gzipHeader.name) : outputPath(realSource!, options);
     if (options.format === "bzip2" && options.decompress && destination === realSource + ".out" && !options.quiet) await diagnostic(context, new PublicDiagnostic(`Can't guess original name for ${name} -- using ${name}.out`));
     if (!options.keep && !options.force && (sourceStat?.nlink ?? 1n) > 1n) throw new FsError("EINVAL", { path: source, message: "input has multiple links (use -k or -f)" });
     const sourceParent = !options.keep && realSource ? await resolveFuseParent(context.fs, realSource, { signal: context.signal }) : undefined;
@@ -180,7 +190,7 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
       if (!options.force) throw new FsError("EEXIST", { path: destination });
       if (destinationEntry.attr.revision === undefined) throw new FsError("ENOTSUP", { path: destination, message: "conditional publication unavailable" });
     }
-    plans.push({ ...base, source, destination, destinationParent, ...(sourceEntry ? { sourceEntry, sourceStat: sourceEntry.attr } : {}), ...(sourceParent ? { sourceParent } : {}), ...(realSource ? { realSource } : {}), ...(destinationEntry ? { destinationEntry } : {}) });
+    plans.push({ ...base, source, destination, destinationParent, ...(gzipHeader ? { gzipHeader } : {}), ...(sourceEntry ? { sourceEntry, sourceStat: sourceEntry.attr } : {}), ...(sourceParent ? { sourceParent } : {}), ...(realSource ? { realSource } : {}), ...(destinationEntry ? { destinationEntry } : {}) });
   }
   await verifyOperandDestinations(context, plans);
   return plans;
@@ -229,7 +239,8 @@ export async function writeFileOperand(context: CommandContext, plan: Operand, o
         expected: plan.destinationEntry?.attr.revision ?? null, ancestors: parent.ancestors, maxBytes: stagingLimit,
         ...mode,
         ...(source?.atimeNs === undefined ? {} : { atimeNs: source.atimeNs }),
-        ...(source?.mtimeNs === undefined ? {} : { mtimeNs: source.mtimeNs }), signal,
+        ...(options.decompress && plan.gzipHeader?.mtime ? { mtimeNs: BigInt(plan.gzipHeader.mtime) * 1000000000n }
+          : source?.mtimeNs === undefined ? {} : { mtimeNs: source.mtimeNs }), signal,
       });
       try {
         if (plan.fs.setattr && entry.attr.revision !== undefined && source?.uid !== undefined && source.gid !== undefined
@@ -244,7 +255,7 @@ export async function writeFileOperand(context: CommandContext, plan: Operand, o
           }
         }
       } finally { await plan.fs.forget(entry.ino, 1); }
-    }, { ...options, force: options.format === "bzip2" && options.force }, operation.signal, stagingLimit, decodedBudget));
+    }, { ...options, ...(plan.gzipHeader ? { gzipHeader: plan.gzipHeader } : {}), force: options.format === "bzip2" && options.force }, operation.signal, stagingLimit, decodedBudget));
     if (!options.keep && plan.sourceParent) {
       await operation.run(() => plan.fs.unlink!(plan.sourceParent!.ino, plan.sourceParent!.name, { expected: plan.sourceEntry!.attr.revision!, ancestors: plan.sourceParent!.ancestors, signal: operation.signal }));
     }

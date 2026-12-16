@@ -35,7 +35,12 @@ class Input {
   release(): void { this.upstream.restore(this.pending); }
 }
 
-async function header(input: Input, magic: Uint8Array, signal: AbortSignal): Promise<void> {
+export interface GzipHeader {
+  readonly name?: string;
+  readonly mtime: number;
+}
+
+async function header(input: Input, magic: Uint8Array, signal: AbortSignal, saveName = false): Promise<GzipHeader> {
   const fixed = await input.exact(8);
   if (fixed[0] !== 8) throw new PublicDiagnostic("unknown compression method");
   const flags = fixed[1]!;
@@ -57,9 +62,19 @@ async function header(input: Input, magic: Uint8Array, signal: AbortSignal): Pro
     const length = (await next()) | ((await next()) << 8);
     for (let offset = 0; offset < length; offset++) await next();
   }
+  const name = saveName ? new Uint8Array(255) : undefined;
+  let length = 0;
   for (const flag of [8, 16]) if (flags & flag) {
     for (;;) {
-      if (await next() === 0) break;
+      const byte = await next();
+      if (byte === 0) break;
+      if (name && flag === 8) {
+        if (byte === 47) length = 0; // A stored path never escapes the archive's directory.
+        else {
+          if (length === name.length) throw new PublicDiagnostic("gzip filename is too long");
+          name[length++] = byte;
+        }
+      }
     }
   }
   if (bytes) {
@@ -67,6 +82,20 @@ async function header(input: Input, magic: Uint8Array, signal: AbortSignal): Pro
     const expected = (await input.required()) | ((await input.required()) << 8);
     if ((crc & 0xffff) !== expected) throw new PublicDiagnostic("header crc mismatch");
   }
+  const filename = name && length ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(name.subarray(0, length)) : undefined;
+  if (filename === "." || filename === "..") throw new PublicDiagnostic("invalid gzip filename");
+  return { mtime: new DataView(fixed.buffer).getUint32(2, true), ...(filename ? { name: filename } : {}) };
+}
+
+export async function readGzipHeader(source: ByteSource, signal: AbortSignal): Promise<GzipHeader | undefined> {
+  const reader = new CodecReader(source, signal);
+  const input = new Input(reader, signal);
+  try {
+    const first = await input.byte();
+    const second = await input.byte();
+    if (first !== 31 || (second !== 139 && second !== 158)) return undefined;
+    return await header(input, Uint8Array.of(first, second), signal, true);
+  } finally { await reader.close(); }
 }
 
 export async function* gunzipMembers(source: ByteSource, parentSignal: AbortSignal, force: boolean, warn: () => void): ByteSource {

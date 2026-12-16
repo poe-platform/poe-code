@@ -157,20 +157,35 @@ export async function transform(
   const transformed = options.format !== "gzip"
     ? nativeTransform(reader!, { format: options.format, decompress: options.decompress, level: options.level, extreme: options.extreme ?? false, xzFormat: options.xzFormat, xzFilters: options.xzFilters, xzBlockSize: options.xzBlockSize, xzBlockList: options.xzBlockList, xzFlushTimeout: options.xzFlushTimeout, xzCheck: options.xzCheck, xzIgnoreCheck: options.xzIgnoreCheck, xzDecompressMemory: options.xzDecompressMemory, xzCompressMemory: options.xzCompressMemory, xzNoAdjust: options.xzNoAdjust, onXzAdjust: options.onXzAdjust, small: options.small, bzip2Verbose: options.bzip2Verbose, onBzip2Diagnostic: options.onBzip2Diagnostic, zstd: options.zstd, singleMember: options.singleStream === true, onTrailingGarbage: () => { warned = true; }, onFailure: fail }, signal)
     : reader ? codec(reader, { mode: "gzip", level: options.level, onFailure: fail }, signal) : prepared;
+  const gzipHeader = new Uint8Array(10);
+  gzipHeader[3] = options.gzipHeader?.name ? 8 : 0;
+  new DataView(gzipHeader.buffer).setUint32(4, options.gzipHeader?.mtime ?? 0, true);
+  gzipHeader[9] = 255;
+  const gzipName = options.gzipHeader?.name ? new TextEncoder().encode(options.gzipHeader.name + "\0") : undefined;
+  let gzipOffset = 0;
   let consumed = false;
   const output = (async function* (): AsyncGenerator<Uint8Array> {
     let size = 0;
     try {
       for await (const chunk of readBytes(transformed, signal)) {
         if (options.decompress) decodedBudget.admit(chunk.byteLength);
-        if (chunk.length > maxOutput - size) throw new FsError("EFBIG", { message: `staged output exceeds ${maxOutput} bytes` });
         let bytes = chunk;
-        if (options.format === "gzip" && !options.decompress && size <= 9 && size + chunk.length > 9) {
-          bytes = chunk.slice();
-          bytes[9 - size] = 255;
+        if (options.format === "gzip" && !options.decompress && gzipOffset < 10) {
+          const end = Math.min(chunk.length, 10 - gzipOffset);
+          const insertName = gzipOffset + end === 10 ? gzipName : undefined;
+          bytes = new Uint8Array(chunk.length + (insertName?.length ?? 0));
+          bytes.set(chunk.subarray(0, end));
+          for (let offset = 0; offset < end; offset++) {
+            const index = gzipOffset + offset;
+            if (index >= 3 && index <= 7 || index === 9) bytes[offset] = gzipHeader[index]!;
+          }
+          if (insertName) bytes.set(insertName, end);
+          bytes.set(chunk.subarray(end), end + (insertName?.length ?? 0));
+          gzipOffset += end;
         }
-        size += chunk.length;
-        if (options.statistics) options.statistics.outputBytes += chunk.length;
+        if (bytes.length > maxOutput - size) throw new FsError("EFBIG", { message: `staged output exceeds ${maxOutput} bytes` });
+        size += bytes.length;
+        if (options.statistics) options.statistics.outputBytes += bytes.length;
         yield bytes;
       }
       consumed = true;

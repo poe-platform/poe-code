@@ -9,10 +9,10 @@
   "license": "MIT",
   "types": "dist/index.d.ts",
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.45",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.21",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-    "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.17",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
+    "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.27",
     "safe-bash-command-xq": "npm:@poe-platform/safe-bash-command-xq@0.0.16"
   },
   "exports": {
@@ -32,5 +32,9 @@
     "test:unit": "node --import tsx --test src/*.test.ts"
   },
   "main": "dist/index.js",
-  "dependencies": {}
+  "dependencies": {},
+  "overrides": {
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.45",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz"
+  }
 }

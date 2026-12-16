@@ -32,6 +32,6 @@ console.log(result.stdout);
 
 The XML engine provides a bounded XPath profile and configured parser limits. Empty XPath node sets return status 10. External-resource and DTD behavior follows the documented supported profile; input is not delegated to a host xmllint process.
 
-Formatting and canonicalization support the documented encoding and whitespace options. XPath includes comparisons, predicates, common scalar functions and explicit axes. Large XML uses caller-backed storage, but individual values and query results can still require memory. Parser and query quotas are opt-in.
+Formatting and canonicalization support the documented encoding and whitespace options. XPath includes comparisons, predicates, common scalar functions and explicit axes. Small XPath inputs use a bounded, memory-admitted tree. Larger inputs, namespace declarations, and recovery or whitespace transformations use caller-backed storage; individual values and query results can still require memory. Parser and query quotas are opt-in.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

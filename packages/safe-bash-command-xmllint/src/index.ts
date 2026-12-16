@@ -155,19 +155,88 @@ async function executeDocument(
   let stored: StoredXmlDocument | undefined;
   let fileOutput: XmlFileOutput | undefined;
   let completed = false;
+  const memory: (() => void)[] = [];
   try {
     const recoveryMessages = new Set<string>();
-    let parsedRoot: XmlElement;
+    let parsedRoot: XmlElement | undefined;
     if (options.query || !options.noout) {
-      const source = readXmlChunks(context, file, budget, runtime);
-      stored = await StoredXmlDocument.parse(source, context, budget, 64,
-        options.recover ? message => { recoveryMessages.add(message); } : undefined);
-      await stored.transform({ noblanks: options.noblanks ?? false, nocdata: options.nocdata ?? false });
-      parsedRoot = await stored.metadata(stored.root) as XmlElement;
+      const input = readXmlChunks(context, file, budget, runtime);
+      let source: AsyncIterable<string> = input;
+      try {
+        if (options.query && !options.recover && !options.noblanks && !options.nocdata) {
+          // Keep both decoded source and chunk bookkeeping bounded. Reserve the
+          // decoder window before reading, then source copies before retaining.
+          const reserve = (bytes: number): void => {
+            const release = context.memoryBudget?.reserve(bytes);
+            if (release) memory.push(release);
+          };
+          reserve(32768);
+          const prefix: string[] = [];
+          let length = 0;
+          while (true) {
+            const next = await input.next();
+            if (next.done) {
+              const text = prefix.join("");
+              prefix.length = 0;
+              // Each '<' bounds an element/content pair, '=' bounds attributes.
+              // Allow source normalization, text copies, tree nodes, namespace
+              // nodes, and the evaluator's arrays/maps before constructing them.
+              let markup = 1, attributes = 0;
+              for (let offset = 0; offset < text.length; offset += 512) {
+                const end = Math.min(offset + 512, text.length);
+                for (let at = offset; at < end; at++) {
+                  if (text[at] === "<") markup++;
+                  if (text[at] === "=") attributes++;
+                }
+                const checkpoint = budget.tick(end - offset); if (checkpoint) await checkpoint;
+              }
+              const treeBytes = text.length * 16 + markup * 1024 + attributes * 512;
+              // The shared in-memory evaluator registers document prefixes;
+              // xmllint must keep its CLI namespace semantics. Namespace-rich
+              // trees can also amplify index memory, so retain the stored path.
+              if (treeBytes <= 40 * 1024 * 1024 && !text.includes("xmlns")) {
+                reserve(treeBytes);
+                const parser = parseXmlSteps(text, {
+                  ...limits, maxContentNodes: limits.maxNodes, expectedEncoding: budget.inputEncoding
+                });
+                let step = parser.next();
+                try {
+                  while (!step.done) {
+                    const checkpoint = budget.tick(step.value); if (checkpoint) await checkpoint;
+                    step = parser.next();
+                  }
+                  parsedRoot = step.value;
+                } finally { if (!step.done) parser.return(undefined as never); }
+              } else source = (async function* () { yield text; })();
+              break;
+            }
+            if (!next.value.length) continue;
+            if (length + next.value.length > 256 * 1024 || prefix.length === 4096) {
+              source = (async function* () {
+                yield* prefix;
+                prefix.length = 0;
+                yield next.value;
+                yield* input;
+              })();
+              break;
+            }
+            reserve(next.value.length * 8 + 128);
+            prefix.push(next.value);
+            length += next.value.length;
+          }
+        }
+        if (!parsedRoot) stored = await StoredXmlDocument.parse(source, context, budget, 64,
+          options.recover ? message => { recoveryMessages.add(message); } : undefined);
+      } finally { await input.return(undefined); }
+      if (stored) {
+        await stored.transform({ noblanks: options.noblanks ?? false, nocdata: options.nocdata ?? false });
+        parsedRoot = await stored.metadata(stored.root) as XmlElement;
+      }
     } else {
       parsedRoot = await parseStoredXml(readXmlChunks(context, file, budget, runtime), context, budget,
         options.recover ? message => { recoveryMessages.add(message); } : undefined);
     }
+    if (!parsedRoot) throw new SyntaxError("Invalid XML: missing root element");
     for (const message of recoveryMessages)
       await runtime.writeDiagnostic(context.stderr, `xmllint: ${message} (recovered)\n`, context.signal);
     let encoding = options.encoding;
@@ -301,7 +370,10 @@ async function executeDocument(
     return reportError(context, runtime, error, outputFailed);
   } finally {
     try { if (fileOutput) await fileOutput.close().catch(error => { if (completed) throw error; }); }
-    finally { if (stored) await stored.close().catch(error => { if (completed) throw error; }); }
+    finally {
+      try { if (stored) await stored.close().catch(error => { if (completed) throw error; }); }
+      finally { for (const release of memory) release(); }
+    }
   }
 }
 

@@ -104,7 +104,18 @@ async function attributes(operation: Operation, path: FusePath, display: Uint8Ar
   if (directoryStat && directoryStat.mode === undefined) throw new FsError("ENOTSUP");
   const ownershipChanges = uid !== undefined && uid !== directoryStat?.uid || gid !== undefined && gid !== directoryStat?.gid;
   if (ownershipChanges) {
-    try { await settings.chown!(path, uid, gid, context); context.signal.throwIfAborted(); }
+    try {
+      if (settings.chown) await settings.chown(path, uid, gid, context);
+      else {
+        const changes = { ...(uid === undefined ? {} : { uid }), ...(gid === undefined ? {} : { gid }) };
+        const fsOptions = { signal: context.signal };
+        if (descriptor) await descriptor.setattr(changes, fsOptions);
+        else await setattrFusePath(context.fs, path, changes, fsOptions);
+        const actual = descriptor ? await descriptor.getattr(fsOptions) : await statFusePath(context.fs, path, fsOptions);
+        if (uid !== undefined && actual.uid !== uid || gid !== undefined && actual.gid !== gid) throw new FsError("ENOTSUP");
+      }
+      context.signal.throwIfAborted();
+    }
     catch (error) { throw failure(`cannot change ownership of ${quote(display)}`, error); }
   }
   const change = !directoryStat || (directoryStat.mode! & 0o7777) !== mode || ownershipChanges && (directoryStat.mode! & 0o6111) !== 0;
@@ -455,7 +466,6 @@ export function createInstallCommand(options: InstallCommandsOptions = {}): Comm
       if (args.compare && (modes.file & 0o7000)) await report("the --compare (-C) option is ignored when you specify a mode with non-permission bits");
       const uid = await account(context, args.owner, "user", settings), gid = await account(context, args.group, "group", settings);
       if (!context.fs.setattr && !settings.setMode) throw new InstallError("cannot set installation modes: Operation not supported");
-      if ((uid !== undefined || gid !== undefined) && !settings.chown) throw new InstallError("cannot set ownership: Operation not supported (chown unavailable)");
       if (args.strip && !settings.strip) throw new InstallError("cannot strip files: Operation not supported (trusted strip hook unavailable)");
       if (args.preserve && !args.directory && !context.fs.setattr) throw new InstallError("cannot preserve timestamps: Operation not supported");
       if (args.contextMode && !settings.securityContext) throw new InstallError("cannot apply security context: Operation not supported (host profile unavailable)");

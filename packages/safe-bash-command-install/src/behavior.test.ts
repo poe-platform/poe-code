@@ -160,14 +160,12 @@ test("strip is a trusted hook; failure removes newly installed file, retaining b
   assert.deepEqual(await readFuseFile(fs, "/target~"), Uint8Array.of(9));
 });
 
-test("missing capabilities never fabricate ownership or strip success", async () => {
+test("missing capabilities never fabricate strip or mode success", async () => {
   const fs = await seed();
-  for (const args of [["-o1", "source", "target"], ["-s", "source", "target"]]) {
-    const result = await run(args, fs);
-    assert.equal(result.exitCode, 1);
-    assert.match(result.stderr, /Operation not supported/u);
-    await assert.rejects(statFusePath(fs, "/target"), { code: "ENOENT" });
-  }
+  const result = await run(["-s", "source", "target"], fs);
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /Operation not supported/u);
+  await assert.rejects(statFusePath(fs, "/target"), { code: "ENOENT" });
   const host = { ...fs };
   delete host.setattr;
   assert.equal((await run(["source", "target"], host)).exitCode, 1);

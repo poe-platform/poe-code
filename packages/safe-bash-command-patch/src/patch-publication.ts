@@ -51,17 +51,16 @@ export class PatchPublication {
     this.directories.set(path, entry);
   }
 
-  async write(path: string, source: ByteSource | string, destination: FuseStat | undefined, mode?: number, mtimeMs?: number): Promise<void> {
+  async write(path: string, source: ByteSource | string, destination: FuseStat | undefined, mode?: number, mtimeNs?: bigint): Promise<void> {
     const ancestors = await this.capture(path);
     const fs = this.context.fs;
     const parent = this.directories.get(dirname(path));
     if (!parent) throw new ToolError(`patch parent does not exist: ${dirname(path)}`);
     if (!fs.publish || destination && destination.revision === undefined) throw new ToolError("filesystem does not support conditional patch publication");
-    const timestamp = mtimeMs === undefined ? undefined : BigInt(Math.trunc(mtimeMs * 1000000));
     await host(this.context, () => fs.publish!(parent.ino, new TextEncoder().encode(basename(path)),
       typeof source === "string" ? targetBytes(source) : source, {
         expected: destination?.revision ?? null, ancestors, ...(mode === undefined ? {} : { mode }),
-        ...(timestamp === undefined ? {} : { atimeNs: timestamp, mtimeNs: timestamp }), signal: this.context.signal,
+        ...(mtimeNs === undefined ? {} : { atimeNs: mtimeNs, mtimeNs }), signal: this.context.signal,
       }));
 
   }

@@ -176,7 +176,7 @@ interface Prepared {
   readonly rejectPath?: string;
   readonly reject?: IndexedDocument;
   readonly skipWrite?: boolean;
-  readonly mtimeMs?: number;
+  readonly mtimeNs?: bigint;
   readonly mode?: number;
   readonly parents: readonly string[];
 }
@@ -255,14 +255,14 @@ async function unchanged(item: Prepared, budget: Budget, documents: TargetDocume
 
 async function publish(item: Prepared, budget: Budget, rejects: Set<string>, publication: PatchPublication, documents: TargetDocuments): Promise<void> {
   await unchanged(item, budget, documents);
-  const write = async (path: string, text: IndexedDocument, append = false, createParents = true, mode?: number, mtimeMs?: number) => {
+  const write = async (path: string, text: IndexedDocument, append = false, createParents = true, mode?: number, mtimeNs?: bigint) => {
     if (createParents) await ensureParents(path, budget, publication);
     else if ((await inspect(budget, dirname(path)))?.type !== "directory") throw new ToolError(`reject parent does not exist: ${dirname(path)}`);
     const stat = await inspect(budget, path);
     regular(stat, path);
     const publicationMode = mode ?? (stat?.permissions === false || stat?.mode === undefined ? undefined : stat.mode & 0o7777);
     if (append && stat) text = await documents.concat(await documents.read(path), text);
-    await publication.write(path, text.range(0, text.size), stat, publicationMode, mtimeMs);
+    await publication.write(path, text.range(0, text.size), stat, publicationMode, mtimeNs);
   };
   if (item.backup !== undefined && item.backupPath !== undefined) await write(item.backupPath, item.backup, false, true, item.backupMode);
   if (item.remove) {
@@ -273,7 +273,7 @@ async function publish(item: Prepared, budget: Budget, rejects: Set<string>, pub
       await publication.remove(item.path, expected);
     }
   } else if (!item.skipWrite) {
-    await write(item.path, item.result, false, true, item.mode, item.mtimeMs);
+    await write(item.path, item.result, false, true, item.mode, item.mtimeNs);
   }
   if (item.rejectPath !== undefined && item.reject !== undefined) {
     await write(item.rejectPath, item.reject, rejects.has(item.rejectPath), false);
@@ -539,17 +539,17 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
       const outputPrior = outputPath === undefined ? undefined : staged.get(outputPath);
       const outputOriginal = outputPath === undefined ? original : outputPrior ? outputPrior.original : await inspect(budget, outputPath) ? await documents.read(outputPath) : undefined;
       if (outputPath !== undefined) outputContents = await documents.concat(outputContents, result);
-      let mtimeMs: number | undefined;
+      let mtimeNs: bigint | undefined;
       let timeMessage = "";
       if (options.setTime) {
         const oldTime = patchTimestamp(reversed ? sourcePatch.newHeader : sourcePatch.oldHeader, options.setTime);
         const newTime = patchTimestamp(reversed ? sourcePatch.oldHeader : sourcePatch.newHeader, options.setTime);
         if (newTime !== undefined) {
-          if (!options.force && stat && oldTime !== undefined && stat.mtimeNs !== undefined && BigInt(Math.trunc(oldTime * 1000000)) !== stat.mtimeNs) timeMessage = `Not setting time of file ${name} (time mismatch)\n`;
+          if (!options.force && stat && oldTime !== undefined && stat.mtimeNs !== undefined && oldTime !== stat.mtimeNs) timeMessage = `Not setting time of file ${name} (time mismatch)\n`;
           else if (!options.force && mismatch) timeMessage = `Not setting time of file ${name} (contents mismatch)\n`;
           else {
             if (!options.dryRun && !context.fs.setattr) throw new ToolError("filesystem does not support setting timestamps");
-            mtimeMs = newTime;
+            mtimeNs = newTime;
           }
         }
       }
@@ -564,7 +564,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
         ...(backup === undefined ? prior?.backup === undefined ? {} : { backup: prior.backup } : { backup }),
         ...(backupPath === undefined ? {} : { backupPath }),
         ...(prior?.backupMode !== undefined ? { backupMode: prior.backupMode } : backup !== undefined && stat?.permissions !== false && stat?.mode !== undefined ? { backupMode: stat.mode & 0o7777 } : {}),
-        ...(mtimeMs === undefined ? {} : { mtimeMs }),
+        ...(mtimeNs === undefined ? {} : { mtimeNs }),
         ...(rejectPath === undefined ? {} : { rejectPath, reject: rejected! }), parents: remove ? pruning : [] };
       const displayName = quotePatchName(name, options.quotingStyle);
       budget.outputLength(result.size);
@@ -648,14 +648,21 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
 
 export function patchCommand(options: DiffPatchOptions = {}) { return definition("patch", options, run); }
 
-function patchTimestamp(header: string | undefined, zone: "local" | "utc"): number | undefined {
+function patchTimestamp(header: string | undefined, zone: "local" | "utc"): bigint | undefined {
   const separator = header?.indexOf("\t") ?? -1;
   if (separator < 0) return undefined;
   let text = header!.slice(separator + 1).trim();
   const parts = text.split(" ").filter(Boolean);
   if (zone === "utc" && parts.length === 2) text += " +0000";
+  // Parse only whole seconds as a number; retain the fraction as nanoseconds.
+  const fraction = /(:\d{2})\.(\d+)/u.exec(text);
+  let nanos = 0n;
+  if (fraction) {
+    nanos = BigInt(fraction[2]!.slice(0, 9).padEnd(9, "0"));
+    text = text.slice(0, fraction.index) + fraction[1] + text.slice(fraction.index + fraction[0].length);
+  }
   const time = Date.parse(text);
-  return Number.isFinite(time) ? time : undefined;
+  return Number.isFinite(time) ? BigInt(time) * 1000000n + nanos : undefined;
 }
 
 function quotePatchName(name: string, style = "shell"): string {

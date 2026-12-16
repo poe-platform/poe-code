@@ -15,12 +15,12 @@ function offsetText(offset: number, colons: number): { value: string; width: num
   return { value: `${sign}${hours}`, width: 3 };
 }
 
-export function formatDate(format: string | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName = "C"): string {
+export function formatDate(format: string | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName = "C", clockResolutionNanoseconds = 1_000_000): string {
   const fields = zone.fields(instant);
   const locale = dateLocale(localeName);
   format ??= locale?.date_fmt ?? "%a %b %e %T %Z %Y";
   const era = dateEra(locale, fields.year, fields.month, fields.day);
-  const expand = (pattern: string): string => formatDate(pattern, instant, zone, limits, localeName).slice(0, -1);
+  const expand = (pattern: string): string => formatDate(pattern, instant, zone, limits, localeName, clockResolutionNanoseconds).slice(0, -1);
   // Gregorian weekdays repeat every 400 years. Keep helper dates inside the
   // Date range even when the actual year starts or ends outside that range.
   const calendarYear = 2000 + (fields.year % 400 + 400) % 400;
@@ -64,13 +64,10 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
     const code = format[offset++];
     if (!code) { append(format.slice(next)); break; }
     if (colons > 3 || (colons && code !== "z")) throw new CommandFailure("unsupported date format directive");
-    if (code === "%" && (padding !== undefined || upper || swap || width !== undefined || modifier)) {
-      throw new CommandFailure("only an unmodified %% literal is supported");
-    }
-    if (modifier && !(modifier === "E" ? "cCxXyY" : "CdeHImMpSuUVwWy").includes(code)) throw new CommandFailure(`unsupported date format modifier: %${modifier}${code}`);
+    if (code !== "%" && modifier && !(modifier === "E" ? "cCxXyY" : "CdeHImMpSuUVwWy").includes(code)) throw new CommandFailure(`unsupported date format modifier: %${modifier}${code}`);
     let value: string, defaultWidth = 0, defaultPadding = "0";
     switch (code) {
-      case "%": value = "%"; break;
+      case "%": value = offset === next + 2 ? "%" : format.slice(next, offset); break;
       case "a": value = (locale?.abday[weekday] ?? weekdayNames[weekday]!.slice(0, 3)); break;
       case "A": value = locale?.day[weekday] ?? weekdayNames[weekday]!; break;
       case "b": case "h": value = locale?.abmon[fields.month - 1] ?? monthNames[fields.month - 1]!.slice(0, 3); break;
@@ -98,9 +95,10 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
       case "n": value = "\n"; break;
       case "N": {
         // GNU date rewrites only this exact token using clock resolution.
-        // Use the selected Darwin profile deterministically, without host probes.
         if (format.slice(next, offset) === "%-N") {
-          append(nano.slice(0, 6)); continue;
+          // A whole-second resolution rewrites to %0N, whose default is nine digits.
+          const precision = 9 - Math.floor(Math.log10(clockResolutionNanoseconds));
+          append(nano.slice(0, precision || 9)); continue;
         }
         const precision = width ?? 9;
         const digits = nano.slice(0, precision).replace(/0+$/, "") || "0";
@@ -141,7 +139,8 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
     if (code === "P" || (swap && "pZ".includes(code))) value = value.toLowerCase();
     else if (upper || (swap && "aAbBh".includes(code))) value = value.toUpperCase();
     const fill = padding ?? (defaultWidth || code === "z" ? defaultPadding : " ");
-    const minimum = width ?? defaultWidth;
+    // GNU preserves modified percent directives and pads before the final %.
+    const minimum = width === undefined ? defaultWidth : width + (code === "%" ? 1 : 0);
     checkSize(size + utf8ByteLength(value) + (fill ? Math.max(0, minimum - value.length) : 0) + 1, limits.maxOutputBytes, "output");
     if (fill && minimum > value.length) value = /^[+-]/.test(value) && fill === "0"
       ? `${value[0]}${value.slice(1).padStart(minimum - 1, fill)}` : value.padStart(minimum, fill);

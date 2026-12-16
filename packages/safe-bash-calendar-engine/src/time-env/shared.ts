@@ -25,6 +25,7 @@ export interface TimeEnvLimits {
 export interface TimeEnvCommandsOptions {
   readonly replace?: boolean;
   readonly clock?: () => number;
+  readonly clockResolutionNanoseconds?: number;
   readonly defaultTimeZone?: string;
   readonly scheduler?: SleepScheduler;
   readonly maxTimerMilliseconds?: number;
@@ -33,6 +34,7 @@ export interface TimeEnvCommandsOptions {
 
 export interface Settings {
   readonly clock: () => number;
+  readonly clockResolutionNanoseconds: number;
   readonly defaultTimeZone: string;
   readonly scheduler: SleepScheduler;
   readonly maxTimerMilliseconds: number;
@@ -54,7 +56,11 @@ export function settings(options: TimeEnvCommandsOptions): Settings {
     throw new TypeError("Invalid sleep scheduler");
   }
   if (options.clock !== undefined && typeof options.clock !== "function") throw new TypeError("Invalid date clock");
-  return { clock: options.clock ?? Date.now, defaultTimeZone: options.defaultTimeZone ?? "UTC",
+  const clockResolutionNanoseconds = options.clockResolutionNanoseconds ?? 1_000_000;
+  if (!Number.isInteger(clockResolutionNanoseconds) || clockResolutionNanoseconds < 1 || clockResolutionNanoseconds > 1_000_000_000) {
+    throw new RangeError("clockResolutionNanoseconds must be an integer between 1 and 1000000000");
+  }
+  return { clock: options.clock ?? Date.now, clockResolutionNanoseconds, defaultTimeZone: options.defaultTimeZone ?? "UTC",
     scheduler, maxTimerMilliseconds, limits };
 }
 

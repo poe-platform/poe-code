@@ -31,6 +31,8 @@ const byteBuffer = Object.getOwnPropertyDescriptor(bytePrototype, "buffer")!.get
 const byteOffset = Object.getOwnPropertyDescriptor(bytePrototype, "byteOffset")!.get!;
 export interface CsvgrepOptions extends MatchOptions {
   help?: boolean;
+  version?: boolean;
+  addBom?: boolean;
   columns?: string;
   any?: boolean;
   invert?: boolean;
@@ -57,6 +59,9 @@ export function parseCsvgrepArguments(args: readonly string[], b: CsvBudget): Cs
   const boolean: Record<string, keyof CsvgrepOptions> = {
     "-h": "help",
     "--help": "help",
+    "-V": "version",
+    "--version": "version",
+    "--add-bom": "addBom",
     "-a": "any",
     "--any-match": "any",
     "-i": "invert",
@@ -113,6 +118,7 @@ export function parseCsvgrepArguments(args: readonly string[], b: CsvBudget): Cs
     }
     if (!ended && isBoolean) {
       Object.assign(options, { [boolean[arg]!]: true });
+      if (options.help || options.version) return options;
       continue;
     }
     if (
@@ -400,11 +406,12 @@ export async function csvgrep(
         }
         options = parseCsvgrepArguments(context.args, b);
       }
-      if (options.help) {
-        await write("usage: csvgrep [options] [file]\n  -c, --columns COLUMNS  Columns to search\n  -m, --match TEXT       Match text\n  -r, --regex PATTERN    Match a regular expression\n  -f, --file FILE        Read matching values from a file\n  -i, --invert-match     Select nonmatching rows\n  -a, --any-match        Match any selected column\n  -n, --names            List column names\n  -h, --help             Show this help\n");
+      if (options.help || options.version) {
+        await write(options.version ? "csvgrep 2.2.0\n" : "usage: csvgrep [options] [file]\n  -c, --columns COLUMNS    Columns to search\n  -m, --match TEXT         Match text\n  -r, --regex PATTERN      Match a regular expression\n  -f, --file FILE          Read matching values from a file\n  -i, --invert-match       Select nonmatching rows\n  -a, --any-match          Match any selected column\n  -n, --names              List column names\n  -d, --delimiter CHAR     Input delimiter\n  -t, --tabs               Use tab-delimited input\n  -q, --quotechar CHAR     Input quote character\n  -u, --quoting MODE       Input quoting mode (0 through 5)\n  -b, --no-doublequote     Disable doubled-quote escaping\n  -p, --escapechar CHAR    Input escape character\n  -e, --encoding NAME      Input encoding (default: UTF-8 with BOM handling)\n  -S, --skipinitialspace   Ignore spaces after input delimiters\n  -z, --maxfieldsize N     Maximum input field size in characters\n  -K, --skip-lines N       Skip initial input lines\n  -H, --no-header-row      Generate column names for headerless input\n  -l, --linenumbers        Prepend line numbers\n      --zero               Use zero-based column numbers\n      --add-bom            Prepend a UTF-8 BOM for Excel compatibility\n  -V, --version            Show csvkit compatibility version\n  -h, --help               Show this help\n");
         await flushStdout();
         return { exitCode: 0, accounting: Object.freeze({ ...b.accounting, retainedBytes: 0 }) };
       }
+      if (options.addBom) await write("\ufeff");
       if (!options.names) {
         if (!options.columns)
           throw new CsvError(

@@ -757,3 +757,76 @@ for (const flag of ["--help", "-h"]) test(`csvgrep ${flag} prints usage without 
  assert.equal(f.error(), "");
  assert.equal(f.reads(), 0);
 });
+
+// csvkit 2.2.0 cli.py: run() writes BOM_UTF8 before CSVGrep.main();
+// argparse version actions print "%(prog)s 2.2.0" and exit before opening input.
+test("csvgrep adds one UTF-8 BOM before CSV, names, empty input and semantic errors", async () => {
+  for (const [args, input, output, status] of [
+    [["-c", "x", "-m", "a"], "x,y\na,b\nz,c\n", "x,y\na,b\n", 0],
+    [["-n"], "x,y\na,b\n", "  1: x\n  2: y\n", 0],
+    [["-c", "x", "-m", "a"], "", "\n", 0],
+    [[], "x\na\n", "", 2]
+  ] as const) {
+    const f = await fixture(["--add-bom", ...args], input);
+    const result = await csvgrep(f.context);
+    assert.equal(result.exitCode, status, f.error());
+    assert.deepEqual(f.out, [...encoder.encode(`\ufeff${output}`)]);
+    if (status === 0) assert.equal(f.error(), "");
+    else assert.ok(f.error().includes("You must specify at least one column"));
+  }
+  const plain = await fixture(["-c", "x", "-m", "a"], "x,y\na,b\nz,c\n");
+  assert.equal((await csvgrep(plain.context)).exitCode, 0);
+  assert.deepEqual(plain.out, [...encoder.encode("x,y\na,b\n")]);
+  assert.equal(plain.error(), "");
+});
+
+test("csvgrep version shortcuts do not read input or emit a BOM", async () => {
+  for (const args of [["-V"], ["--version"], ["--add-bom", "-V", "/missing.csv"], ["-nV"], ["--version", "--unknown"]]) {
+    const f = await fixture(args, "x\na\n");
+    const result = await createCsvgrepCommand().execute(f.context);
+    assert.equal(result.exitCode, 0, f.error());
+    assert.deepEqual(f.out, [...encoder.encode("csvgrep 2.2.0\n")]);
+    assert.equal(f.error(), "");
+    assert.equal(f.reads(), 0);
+    assert.equal(f.closed(), 0);
+  }
+});
+
+test("csvgrep common flags reject attached values without output", async () => {
+  for (const flag of ["--add-bom=yes", "--version=yes"]) {
+    const f = await fixture([flag], "x\na\n");
+    assert.equal((await csvgrep(f.context)).exitCode, 2);
+    assert.deepEqual(f.out, []);
+    assert.ok(f.error().includes("does not accept a value"));
+    assert.equal(f.closed(), 0);
+  }
+});
+
+test("csvgrep SDK exposes BOM and version with the same output budgets", async () => {
+  const f = await fixture([], "x\na\n");
+  assert.equal((await csvgrep(f.context, { columns: "x", match: "a", addBom: true })).exitCode, 0);
+  assert.deepEqual(f.out, [...encoder.encode("\ufeffx\na\n")]);
+  const version = await fixture([], "");
+  assert.equal((await csvgrep(version.context, { version: true, addBom: true, filePath: "/missing.csv" })).exitCode, 0);
+  assert.deepEqual(version.out, [...encoder.encode("csvgrep 2.2.0\n")]);
+  assert.equal(version.reads(), 0);
+  for (const outputBytes of [2, 3]) {
+    const limited = await fixture(["--add-bom", "-c", "x", "-m", "a"], "x\na\n");
+    const result = await csvgrep(limited.context, undefined, { limits: { outputBytes } });
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(limited.out, outputBytes === 3 ? [239, 187, 191] : []);
+    assert.equal(result.accounting.outputBytes, outputBytes === 3 ? 3 : 0);
+  }
+  const limited = await fixture(["-V"], "");
+  assert.equal((await csvgrep(limited.context, undefined, { limits: { outputBytes: 0 } })).exitCode, 1);
+  assert.deepEqual(limited.out, []);
+  assert.equal(limited.closed(), 0);
+});
+
+test("csvgrep help lists supported dialect and common controls", async () => {
+  const f = await fixture(["--help"], "");
+  assert.equal((await csvgrep(f.context)).exitCode, 0);
+  for (const flag of ["--delimiter", "--tabs", "--quotechar", "--quoting", "--no-doublequote", "--escapechar", "--encoding", "--skipinitialspace", "--maxfieldsize", "--skip-lines", "--no-header-row", "--linenumbers", "--zero", "--add-bom", "--version"]) {
+    assert.ok(f.text().includes(flag), `help is missing ${flag}`);
+  }
+});

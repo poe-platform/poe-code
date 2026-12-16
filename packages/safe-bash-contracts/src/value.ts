@@ -92,6 +92,7 @@ export function setEnvironmentValue(env: Record<string, string>, name: string, v
 /** Read the owned value of this exact environment binding, never infer bytes from display text. */
 export function getEnvironmentValue(env: Readonly<Record<string, string | undefined>>, name: string): ShellValue | undefined {
   const descriptor = Object.getOwnPropertyDescriptor(env, name);
+  if (!descriptor) return undefined;
   return descriptor?.get ? environmentGetters.get(descriptor.get) ?? env[name] : env[name];
 }
 

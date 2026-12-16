@@ -3,6 +3,21 @@ import test from "node:test";
 import { concatShellValues, getEnvironmentValue, setEnvironmentValue, shellValueByteLength, shellValueBytes, shellValueFromBytes, shellValueRetainedBytes, shellValueText } from "./value.js";
 import type { ValueAllocation } from "./value.js";
 
+test("environment reads ignore inherited bindings without invoking their getters", () => {
+  const prototype = Object.create(Object.prototype, {
+    INHERITED: { get() { throw new Error("inherited getter invoked"); } },
+  });
+  const env: Record<string, string> = Object.create(prototype);
+  for (const name of ["constructor", "toString", "__proto__", "INHERITED", "MISSING"]) {
+    assert.equal(getEnvironmentValue(env, name), undefined);
+  }
+  setEnvironmentValue(env, "constructor", "bound");
+  assert.equal(getEnvironmentValue(env, "constructor"), "bound");
+  setEnvironmentValue(env, "__proto__", shellValueFromBytes(Uint8Array.of(255)));
+  assert.deepEqual(shellValueBytes(getEnvironmentValue(env, "__proto__")!), Uint8Array.of(255));
+  assert.equal(Object.getPrototypeOf(env), prototype);
+});
+
 test("environment byte identity belongs to the binding and is invalidated by string writes", () => {
   const env: Record<string, string> = {};
   setEnvironmentValue(env, "A", shellValueFromBytes(Uint8Array.of(255)));

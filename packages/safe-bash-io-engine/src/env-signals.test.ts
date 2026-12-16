@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { gnuInformationSync } from './gnu-information.js';
 import { createProcessSignalChannel, type ProcessSignalEvent } from 'safe-bash-contracts/process';
 import { EnvProcessSignals, EnvSignalError, parseEnvOptions } from './commands/env-split.js';
 
@@ -84,4 +85,9 @@ test('env ignore/block all preserves KILL and STOP and cannot suppress cancellat
   const reason = new Error('cancelled by owner');
   controller.abort(reason);
   await assert.rejects(parseEnvOptions(['--ignore-signal'], {}, controller.signal), error => error === reason);
+});
+
+test('env help documents its signal options', () => {
+  const help = gnuInformationSync('env', ['--help'])!;
+  for (const option of ['--default-signal[=SIG]', '--ignore-signal[=SIG]', '--block-signal[=SIG]', '--list-signal-handling']) assert.ok(help.includes(option), option);
 });

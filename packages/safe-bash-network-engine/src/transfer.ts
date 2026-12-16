@@ -63,7 +63,7 @@ function requestHeaders(args: CurlArguments, contentType: string | undefined, us
     if (/[\r\n\0]/.test(args.bearer)) throw new CurlError(2, "Invalid bearer token");
     defaults.push(["Authorization", `Bearer ${args.bearer}`]);
   }
-  const custom = scoped ? args.headers : [];
+  const custom = scoped ? args.headers : args.headers.filter(([name]) => !["authorization", "cookie"].includes(name.toLowerCase()));
   const names = new Set(custom.map(([name]) => name.toLowerCase()));
   const result = [...defaults.filter(([name]) => !names.has(name.toLowerCase())),
     ...custom.filter((entry): entry is [string, string] => entry[1] !== null)];

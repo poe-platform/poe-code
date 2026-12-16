@@ -1,0 +1,98 @@
+#include <libheif/heif.h>
+#include <libheif/heif_properties.h>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+
+// Each JS operation owns one isolated, capped runtime and closes all native objects.
+static heif_context* context;
+static heif_image* image;
+static heif_image_handle* handle;
+static heif_encoder* encoder;
+static std::vector<unsigned char> output;
+static int stride;
+static char error_message[256];
+
+static int check(heif_error error) {
+  if (error.code == heif_error_Ok) return 1;
+  std::strncpy(error_message, error.message ? error.message : "HEIF codec failed", sizeof(error_message) - 1);
+  return 0;
+}
+
+static void open_context() {
+  context = heif_context_alloc();
+  auto* limits = heif_context_get_security_limits(context);
+  limits->max_image_size_pixels = 16777216;
+  limits->max_memory_block_size = 134217728;
+  limits->max_total_memory = 201326592;
+  heif_context_set_max_decoding_threads(context, 0);
+}
+
+extern "C" {
+const char* codec_error() { return error_message; }
+void codec_close() {
+  if (encoder) heif_encoder_release(encoder);
+  if (handle) heif_image_handle_release(handle);
+  if (image) heif_image_release(image);
+  if (context) heif_context_free(context);
+  encoder = nullptr; handle = nullptr; image = nullptr; context = nullptr;
+  std::vector<unsigned char>().swap(output);
+}
+
+int codec_decode(const void* bytes, int length) {
+  open_context();
+  if (!check(heif_context_read_from_memory_without_copy(context, bytes, length, nullptr)) ||
+      !check(heif_context_get_primary_image_handle(context, &handle))) return 0;
+  auto* options = heif_decoding_options_alloc();
+  options->convert_hdr_to_8bit = 1;
+  options->strict_decoding = 1;
+  auto error = heif_decode_image(handle, &image, heif_colorspace_RGB, heif_chroma_interleaved_RGBA, options);
+  heif_decoding_options_free(options);
+  return check(error);
+}
+int codec_oriented() {
+  const auto id = heif_image_handle_get_item_id(handle);
+  return heif_item_get_properties_of_type(context, id, heif_item_property_type_transform_rotation, nullptr, 0) ||
+    heif_item_get_properties_of_type(context, id, heif_item_property_type_transform_mirror, nullptr, 0);
+}
+int codec_width() { return heif_image_get_primary_width(image); }
+int codec_height() { return heif_image_get_primary_height(image); }
+unsigned char* codec_pixels() { return heif_image_get_plane(image, heif_channel_interleaved, &stride); }
+int codec_stride() { return stride; }
+int codec_create(int width, int height) {
+  open_context();
+  return check(heif_image_create(width, height, heif_colorspace_RGB, heif_chroma_interleaved_RGBA, &image)) &&
+    check(heif_image_add_plane_safe(image, heif_channel_interleaved, width, height, 8,
+      heif_context_get_security_limits(context)));
+}
+int codec_profile(const void* bytes, int length) {
+  return check(heif_image_set_raw_color_profile(image, "prof", bytes, length));
+}
+static heif_error write_output(heif_context*, const void* data, size_t size, void*) {
+  if (size > 67108864 || output.size() > 67108864 - size)
+    return {heif_error_Memory_allocation_error, heif_suberror_Unspecified, "HEIF encoded output exceeds 64 MiB"};
+  const auto* bytes = static_cast<const unsigned char*>(data);
+  output.insert(output.end(), bytes, bytes + size);
+  return {heif_error_Ok, heif_suberror_Unspecified, "Success"};
+}
+int codec_encode(int av1, int quality, int lossless, int alpha, int orientation) {
+  if (!check(heif_context_get_encoder_for_format(context, av1 ? heif_compression_AV1 : heif_compression_HEVC, &encoder)) ||
+      !check(heif_encoder_set_lossy_quality(encoder, quality)) ||
+      !check(heif_encoder_set_lossless(encoder, lossless))) return 0;
+  if (av1) {
+    if (!check(heif_encoder_set_parameter_integer(encoder, "speed", 8)) ||
+        !check(heif_encoder_set_parameter_integer(encoder, "threads", 1))) return 0;
+    if (lossless && !check(heif_encoder_set_parameter_string(encoder, "chroma", "444"))) return 0;
+  }
+  auto* options = heif_encoding_options_alloc();
+  options->save_alpha_channel = alpha;
+  options->image_orientation = static_cast<heif_orientation>(orientation);
+  auto error = heif_context_encode_image(context, image, encoder, options, &handle);
+  heif_encoding_options_free(options);
+  if (!check(error)) return 0;
+  heif_writer writer{1, write_output};
+  return check(heif_context_write(context, &writer, nullptr));
+}
+const unsigned char* codec_output() { return output.data(); }
+int codec_output_size() { return output.size(); }
+}

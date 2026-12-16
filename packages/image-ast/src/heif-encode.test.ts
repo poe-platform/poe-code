@@ -1,20 +1,22 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, statFusePath } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "./index.js";
+import { decodeHeifImage } from "./codecs/heif.js";
 
-
-it.each(["heic", "heif", "avif"] as const)("rejects %s output without creating or replacing files", async format => {
+it.each(["heic", "heif", "avif"] as const)("encodes %s through sync, async and retained APIs", async format => {
   const input = await sharp({ create: { width: 3, height: 2, channels: 4, background: "red" } }).png().toBuffer();
-  expect(() => sharp(input).toFormat(format).toBufferSync()).toThrow("no HEVC/AV1 encode delegate");
-  await expect(sharp(input)[format]().toBuffer()).rejects.toThrow("no HEVC/AV1 encode delegate");
+  const outputs = [sharp(input).toFormat(format).toBufferSync(), await sharp(input)[format]().toBuffer()];
   const filesystem = createMemoryFuseFileSystem();
   onTestFinished(() => filesystem.destroy());
   await writeFuseFile(filesystem, "/in.png", input);
-  for (const existing of [false, true]) {
-    if (existing) await writeFuseFile(filesystem, "/out", Uint8Array.of(42));
-    await expect(sharp("/in.png", { filesystem: filesystem }).toFormat(format).toFile("/out")).rejects.toThrow("no HEVC/AV1 encode delegate");
-    if (existing) expect(await readFuseFile(filesystem, "/out")).toEqual(Uint8Array.of(42));
-    else await expect(statFusePath(filesystem, "/out")).rejects.toMatchObject({ code: "ENOENT" });
+  await writeFuseFile(filesystem, "/out", Uint8Array.of(42));
+  await sharp("/in.png", { filesystem }).toFormat(format).toFile("/out");
+  outputs.push(await readFuseFile(filesystem, "/out"));
+  for (const bytes of outputs) {
+    const image = decodeHeifImage(bytes);
+    expect(image).toMatchObject({ width: 3, height: 2 });
+    expect(image.data[0]).toBeGreaterThan(245);
+    expect(image.data[3]).toBe(255);
   }
-  expect(sharp.format[format].output).toEqual({ file: false, buffer: false, stream: false });
+  expect(sharp.format[format].output).toEqual({ file: true, buffer: true, stream: true });
 });

@@ -4,16 +4,17 @@ import { expect, it } from "vitest";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { fileURLToPath } from "node:url";
-it("rejects HEIF output in Workerd and releases injected scratch", async () => {
+import { readFileSync } from "node:fs";
+it("encodes HEIF in Workerd with bounded I/O and releases injected scratch", async () => {
   const bundle = await build({plugins: [spillStorage],
     stdin: {
       resolveDir: fileURLToPath(new URL("../../../", import.meta.url)),
       sourcefile: "stream-output-worker.ts",
       contents: `
- import sharp from './packages/image-ast/src/index.ts';
+ import sharp, {decodeHeifImage} from './packages/image-ast/src/index.ts';
  import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/core';
  export default {async fetch(request,env){
- const {observeInfo}=await request.json();let handles=0,closed=0,writes=0,maxAllocation=0;
+ const {observeInfo,avif}=await request.json();let handles=0,closed=0,writes=0,maxAllocation=0,maxNativeAllocation=0;
  const native=createMemoryFuseFileSystem(),ids=new Map();
  const fs=new Proxy(native,{get(target,key){
  if(key==='createAnonymous')return async(...args)=>{const file=await target.createAnonymous(...args);ids.set(file.fh,++handles);return file;};
@@ -22,13 +23,13 @@ it("rejects HEIF output in Workerd and releases injected scratch", async () => {
  if(key==='release')return async(...args)=>{await target.release(...args);ids.delete(args[1]);closed++;};
  const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
  }});
- const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value?.byteLength??value?.length??0;maxAllocation=Math.max(maxAllocation,length);if(length>65536)throw new Error('large allocation');return Reflect.construct(target,args);}});
+ const Native=Uint8Array;globalThis.Uint8Array=new Proxy(Native,{construct(target,args){const value=args[0],length=typeof value==='number'?value:value?.byteLength??value?.length??0;if(value instanceof ArrayBuffer){maxNativeAllocation=Math.max(maxNativeAllocation,length);if(length>268435456)throw new Error('large native arena');}else{maxAllocation=Math.max(maxAllocation,length);if(length>65536)throw new Error('large allocation');}return Reflect.construct(target,args);}});
  const input=sharp({create:{width:531,height:513,channels:4,background:'red'},filesystem:fs,workingDirectory:'/'}).heif();let error,chunks=0;
  if(observeInfo)input.on('info',()=>{});
- try{for await(const bytes of input){chunks++;}}
+ let decoded;try{const raster=decodeHeifImage(Uint8Array.from(atob(avif),c=>c.charCodeAt(0)));decoded={width:raster.width,height:raster.height,icc:raster.icc.length,alpha:[...new Set(raster.data.filter((_,i)=>i%4===3))].sort((a,b)=>a-b)};for await(const bytes of input){chunks++;}}
  catch(reason){error=reason.message;}
  finally{try{await input.dispose();}finally{await fs.destroy();globalThis.Uint8Array=Native;}}
- return Response.json({error,chunks,handles,closed,writes,maxAllocation,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
+ return Response.json({decoded,error,chunks,handles,closed,writes,maxAllocation,maxNativeAllocation,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
  }};`
     },
     bundle: true,
@@ -64,10 +65,11 @@ it("rejects HEIF output in Workerd and releases injected scratch", async () => {
     for (const observeInfo of [false, true]) {
       const response = await runtime.dispatchFetch("https://output/", {
         method: "POST",
-        body: JSON.stringify({ observeInfo })
+        body: JSON.stringify({ observeInfo, avif: readFileSync(new URL("./fixtures/avif/alpha-profile.avif", import.meta.url)).toString("base64") })
       });
       expect(response.status).toBe(200);
       const result = (await response.json()) as {
+        decoded: { width: number; height: number; icc: number; alpha: number[] };
         error: string;
         total: number;
         chunks: number;
@@ -75,14 +77,17 @@ it("rejects HEIF output in Workerd and releases injected scratch", async () => {
         closed: number;
         writes: number;
         maxAllocation: number;
+        maxNativeAllocation: number;
         nodeGlobals: boolean;
       };
-      expect(result.error).toContain("no HEVC/AV1 encode delegate");
-      expect(result.chunks).toBe(0);
+      expect(result.error).toBeUndefined();
+      expect(result.decoded).toEqual({ width: 64, height: 48, icc: 588, alpha: [0, 85, 170, 255] });
+      expect(result.chunks).toBeGreaterThan(0);
       expect(result.handles).toBeGreaterThan(0);
       expect(result.closed).toBe(result.handles);
       expect(result.writes).toBeGreaterThan(0);
       expect(result.maxAllocation).toBeLessThanOrEqual(65536);
+      expect(result.maxNativeAllocation).toBeLessThanOrEqual(268435456);
       expect(result.nodeGlobals).toBe(false);
     }
   } finally {

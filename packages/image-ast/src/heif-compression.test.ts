@@ -142,9 +142,9 @@ it.each(["truncated", "corrupt", "empty"])("rejects %s pixel payload", async (ki
       kind === "empty" ? start : kind === "truncated" ? start + 4 : original.length
     );
   if (kind === "corrupt") bytes[start] = 0;
-  expect(() => decodeHeifImage(bytes)).toThrow("Unsupported HEIF/HEIC/AVIF compression");
+  expect(() => decodeHeifImage(bytes)).toThrow("HEIF");
   await expect(decodeHeifToStorage(source(bytes), backing(), signal)).rejects.toThrow(
-    "Unsupported HEIF/HEIC/AVIF compression"
+    "HEIF"
   );
 });
 it("propagates backing failures without turning them into fallback pixels", async () => {
@@ -162,9 +162,9 @@ it("rejects malformed embedded previews", async () => {
     bytes = input.slice(0, start + 20);
   bytes[start] = 0;
   bytes.set([255, 216, 255, 0, 0, 0, 0, 0], start + 3);
-  expect(() => decodeHeifImage(bytes)).toThrow("Unsupported HEIF/HEIC/AVIF compression");
+  expect(() => decodeHeifImage(bytes)).toThrow("HEIF");
   await expect(decodeHeifToStorage(source(bytes), backing(), signal)).rejects.toThrow(
-    "Unsupported HEIF/HEIC/AVIF compression"
+    "HEIF"
   );
 });
 it("preserves primary property association order", async () => {
@@ -185,6 +185,6 @@ it("rejects empty pixels when container metadata requires a pixel", async () => 
     start = payload(encoded);
   expect(new Uint8Array(inflateSync(encoded.subarray(start)))).toEqual(input.data);
   const memory = backing();
-  expect(() => decodeHeifImage(encoded)).toThrow("Unsupported HEIF/HEIC/AVIF compression");
-  await expect(decodeHeifToStorage(source(encoded), memory, signal)).rejects.toThrow("Unsupported HEIF/HEIC/AVIF compression");
+  expect(() => decodeHeifImage(encoded)).toThrow("HEIF");
+  await expect(decodeHeifToStorage(source(encoded), memory, signal)).rejects.toThrow("HEIF");
 });

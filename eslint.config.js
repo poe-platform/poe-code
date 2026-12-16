@@ -38,6 +38,7 @@ export default tseslint.config(
       // Generated codec artifacts are authenticated by media-codecs/scripts/verify.mjs.
       'packages/media-codecs/vendor/runtime.js',
       'packages/media-codecs/vendor/x264-encoder.js',
+      'packages/image-ast/src/codecs/heif-runtime/runtime.js',
       'packages/git-rust/target/**',
       'packages/safe-bash-rust/target/**',
       'packages/safe-bash/src/commands/xan',

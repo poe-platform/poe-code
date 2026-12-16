@@ -1,10 +1,9 @@
+import { createHeifCodec, checkHeifResult, allocateHeifInput, finishHeifEncoding } from "./heif-codec.js";
 import { readHeifCleanAperture } from "./heif-aperture.js";
 import { transformBytes } from "@poe-code/compression";
 import type { ColorSpace, ImageMetadata, RgbaImage } from "../ast.js";
 import { heifMiniMetadataSteps } from "./heif-mini.js";
 import { heifMetadataItemSteps } from "./heif-metadata-items.js";
-import { decodeJpegImage, isJpegBytes } from "./jpeg.js";
-import { decodePngImage, isPngBytes } from "./png.js";
 import { composeHeifOrientation } from "./heif-orientation.js";
 
 import {detectHeifFormat} from "./heif-format.js";
@@ -270,7 +269,7 @@ export function readHeifMetadata(bytes: Uint8Array): ImageMetadata {
   };
 }
 
-export function encodeHeifImage(_img: RgbaImage, _options?: {
+export function encodeHeifImage(img: RgbaImage, options?: {
   readonly format?: "heic" | "heif" | "avif";
   readonly quality?: number;
   readonly compression?: "hevc" | "av1";
@@ -278,24 +277,37 @@ export function encodeHeifImage(_img: RgbaImage, _options?: {
   readonly density?: number;
   readonly orientation?: number;
 }): Uint8Array {
-  throw new Error("Unsupported HEIF/HEIC/AVIF output: no HEVC/AV1 encode delegate");
-}
-
-function findSubarray(haystack: Uint8Array, needle: Uint8Array): number {
-  outer: for (let i = 0; i <= haystack.length - needle.length; i++) {
-    for (let j = 0; j < needle.length; j++) {
-      if (haystack[i + j] !== needle[j]) continue outer;
-    }
-    return i;
-  }
-  return -1;
+  const codec = createHeifCodec(img.width, img.height);
+  try {
+    checkHeifResult(codec, codec._codec_create(img.width, img.height));
+    const pixels = codec._codec_pixels(), stride = codec._codec_stride();
+    for (let row = 0; row < img.height; row++)
+      codec.HEAPU8.set(img.data.subarray(row * img.width * 4, (row + 1) * img.width * 4), pixels + row * stride);
+    finishHeifEncoding(codec, img, options ?? {});
+    const start = codec._codec_output();
+    return codec.HEAPU8.slice(start, start + codec._codec_output_size());
+  } finally { codec._codec_close(); }
 }
 
 export function decodeHeifImage(bytes: Uint8Array): RgbaImage {
   const meta = readHeifMetadata(bytes);
 
   // 1. Check for our lossless POEHEIF1 pixel payload in mdat
-  const magicIdx = findSubarray(bytes, POE_PIXEL_MAGIC);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let magicIdx = -1;
+  for (let offset = 0; offset + 8 <= bytes.length;) {
+    const size = view.getUint32(offset), header = size === 1 ? 16 : 8;
+    if (offset + header > bytes.length) break;
+    const length = size === 1 ? Number(view.getBigUint64(offset + 8)) : size || bytes.length - offset;
+    if (length < header) break;
+    if (readAscii(bytes, offset + 4, 4) === "mdat" &&
+        POE_PIXEL_MAGIC.every((byte, index) => bytes[offset + header + index] === byte)) {
+      magicIdx = offset + header;
+      break;
+    }
+    if (offset + length > bytes.length) break;
+    offset += length;
+  }
   if (magicIdx >= 0) {
     const compressedStart = magicIdx + POE_PIXEL_MAGIC.length;
     try {
@@ -319,45 +331,19 @@ export function decodeHeifImage(bytes: Uint8Array): RgbaImage {
     }
   }
 
-  // 2. Check if an embedded JPEG or PNG preview stream is present inside mdat
-  for (let i = 16; i + 4 < bytes.length; i++) {
-    if (bytes[i] === 0xff && bytes[i + 1] === 0xd8 && bytes[i + 2] === 0xff) {
-      const sub = bytes.subarray(i);
-      if (isJpegBytes(sub)) {
-        try {
-          const decoded = decodeJpegImage(sub);
-          return {
-            ...decoded,
-            format: meta.format,
-            density: meta.density,
-            ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {})
-          };
-        } catch {
-          // Continue
-        }
-      }
-    } else if (
-      bytes[i] === 0x89 &&
-      bytes[i + 1] === 0x50 &&
-      bytes[i + 2] === 0x4e &&
-      bytes[i + 3] === 0x47
-    ) {
-      const sub = bytes.subarray(i);
-      if (isPngBytes(sub)) {
-        try {
-          const decoded = decodePngImage(sub);
-          return {
-            ...decoded,
-            format: meta.format,
-            density: meta.density,
-            ...(meta.orientation !== undefined ? { orientation: meta.orientation } : {})
-          };
-        } catch {
-          // Continue
-        }
-      }
-    }
+  const codec = createHeifCodec(meta.width, meta.height);
+  let input = 0;
+  try {
+    input = allocateHeifInput(codec, bytes.length);
+    codec.HEAPU8.set(bytes, input);
+    checkHeifResult(codec, codec._codec_decode(input, bytes.length));
+    const width = codec._codec_width(), height = codec._codec_height(),
+      pixels = codec._codec_pixels(), stride = codec._codec_stride(), data = new Uint8Array(width * height * 4);
+    for (let row = 0; row < height; row++)
+      data.set(codec.HEAPU8.subarray(pixels + row * stride, pixels + row * stride + width * 4), row * width * 4);
+    return { ...meta, width, height, data, ...(codec._codec_oriented() ? { orientation: 1 } : {}), depth: "uchar" };
+  } finally {
+    codec._codec_close();
+    if (input) codec._free(input);
   }
-
-  throw new Error("Unsupported HEIF/HEIC/AVIF compression: no HEVC/AV1 decode delegate or decodable pixel payload");
 }

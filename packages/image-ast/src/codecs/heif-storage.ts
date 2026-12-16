@@ -1,3 +1,4 @@
+import { createHeifCodec, checkHeifResult, allocateHeifInput, finishHeifEncoding } from "./heif-codec.js";
 import { readHeifCleanAperture } from "./heif-aperture.js";
 import { createByteCodec, defaultRuntime, ByteCodecError } from "@poe-code/compression";
 import type { ImageMetadata, OutputEncodeOptions, SharpInputOptions } from "../ast.js";
@@ -6,9 +7,7 @@ import { SourceBytes } from "./storage-source.js";
 import { heifMiniMetadataSteps } from "./heif-mini.js";
 import { heifMetadataItemSteps } from "./heif-metadata-items.js";
 import { composeHeifOrientation } from "./heif-orientation.js";
-import { decodeJpegToStorage } from "./jpeg-input-storage.js";
 import {
-  decodePngToStorage,
   type ImageByteSource,
   type ImageByteStorage,
   type StoredRgbaImage
@@ -277,24 +276,18 @@ export async function decodeHeifToStorage(
     length = meta.width * meta.height * 4;
   if (!Number.isSafeInteger(length)) throw new RangeError("Invalid HEIF dimensions");
   checkLimitInputPixels(meta.width, meta.height, options);
-  const position = storage.allocate(length);
-  if (!Number.isSafeInteger(position) || position < 0)
-    throw new RangeError("Invalid HEIF backing allocation");
-  const reader = new HeifSource(source, signal),
-    bytes = new SourceBytes(source, signal, "HEIF");
-  let match = 0,
-    compressedStart = -1;
-  const magic = new TextEncoder().encode("POEHEIF1");
-  for (let p = 0; p < source.size; p++) {
-    const byte = await bytes.at(p);
-    match = byte === magic[match] ? match + 1 : byte === magic[0] ? 1 : 0;
-    if (match === magic.length) {
-      compressedStart = p + 1;
+  const reader = new HeifSource(source, signal);
+  let compressedStart = -1;
+  for await (const box of reader.boxes(0, source.size)) {
+    if (box.type === "mdat" && box.end >= box.start + 16 && await reader.ascii(box.start + 8, 8) === "POEHEIF1") {
+      compressedStart = box.start + 16;
       break;
     }
   }
   const { size: ignored, ...raster } = meta;
   if (compressedStart >= 0) {
+    const position = storage.allocate(length);
+    if (!Number.isSafeInteger(position) || position < 0) throw new RangeError("Invalid HEIF backing allocation");
     const codec = createByteCodec({ direction: "decode", format: "zlib", chunkSize: windowSize });
     let written = 0,
       valid = false;
@@ -319,83 +312,65 @@ export async function decodeHeifToStorage(
     }
     if (valid) return { ...raster, position };
   }
-  // Try embedded JPEG and PNG previews before rejecting unsupported pixels.
-  for (let p = 16; p + 4 < source.size; p++) {
-    const b = await bytes.at(p),
-      jpeg = b === 255 && (await bytes.at(p + 1)) === 216 && (await bytes.at(p + 2)) === 255,
-      png =
-        b === 137 &&
-        (await bytes.at(p + 1)) === 80 &&
-        (await bytes.at(p + 2)) === 78 &&
-        (await bytes.at(p + 3)) === 71;
-    if (!jpeg && !png) continue;
-    let ioFailed = false;
-    const preview = {
-      size: source.size - p,
-      async read(offset: number, length: number) {
-        try {
-          return await reader.range(p + offset, length);
-        } catch (error) {
-          ioFailed = true;
-          throw error;
-        }
-      }
-    };
-    const backing: ImageByteStorage = {
-      allocate(length) {
-        try {
-          return storage.allocate(length);
-        } catch (error) {
-          ioFailed = true;
-          throw error;
-        }
-      },
-      async read(position, length, options) {
-        try {
-          return await storage.read(position, length, options);
-        } catch (error) {
-          ioFailed = true;
-          throw error;
-        }
-      },
-      async write(position, bytes, options) {
-        try {
-          await storage.write(position, bytes, options);
-        } catch (error) {
-          ioFailed = true;
-          throw error;
-        }
-      }
-    };
-    try {
-      const decoded = await (jpeg ? decodeJpegToStorage : decodePngToStorage)(
-        preview,
-        backing,
-        signal,
-        options
-      );
-      return {
-        ...decoded,
-        format: meta.format,
-        density: meta.density,
-        ...(meta.orientation === undefined ? {} : { orientation: meta.orientation })
-      };
-    } catch (error) {
-      signal.throwIfAborted();
-      if (ioFailed) throw error;
+  const codec = createHeifCodec(meta.width, meta.height);
+  let input = 0;
+  try {
+    input = allocateHeifInput(codec, source.size);
+    for (let offset = 0; offset < source.size; offset += windowSize) {
+      codec.HEAPU8.set(await reader.range(offset, Math.min(windowSize, source.size - offset)), input + offset);
+      if (offset % 65536 === 0) await defaultRuntime.yieldTurn(signal);
     }
+    signal.throwIfAborted();
+    checkHeifResult(codec, codec._codec_decode(input, source.size));
+    const width = codec._codec_width(), height = codec._codec_height(),
+      pixels = codec._codec_pixels(), stride = codec._codec_stride();
+    checkLimitInputPixels(width, height, options);
+    const target = storage.allocate(width * height * 4);
+    if (!Number.isSafeInteger(target) || target < 0) throw new RangeError("Invalid HEIF backing allocation");
+    for (let row = 0; row < height; row++) {
+      for (let offset = 0; offset < width * 4; offset += windowSize) {
+        signal.throwIfAborted();
+        const start = pixels + row * stride + offset;
+        await storage.write(target + row * width * 4 + offset,
+          codec.HEAPU8.subarray(start, start + Math.min(windowSize, width * 4 - offset)), { signal });
+      }
+      await defaultRuntime.yieldTurn(signal);
+    }
+    return { ...raster, width, height, position: target, ...(codec._codec_oriented() ? { orientation: 1 } : {}), depth: "uchar" };
+  } finally {
+    codec._codec_close();
+    if (input) codec._free(input);
   }
-  throw new Error("Unsupported HEIF/HEIC/AVIF compression: no HEVC/AV1 decode delegate or decodable pixel payload");
 }
 
-// Preserve the streaming API while rejecting unsupported output before yielding bytes.
-// eslint-disable-next-line require-yield
 export async function* encodeHeifFromStorage(
-  _image: StoredRgbaImage,
-  _storage: ImageByteStorage,
+  image: StoredRgbaImage,
+  storage: ImageByteStorage,
   signal: AbortSignal,
-  _options: OutputEncodeOptions = {}
+  options: OutputEncodeOptions = {}
 ): AsyncGenerator<Uint8Array> {
   signal.throwIfAborted();
-  throw new Error("Unsupported HEIF/HEIC/AVIF output: no HEVC/AV1 encode delegate");
+  const codec = createHeifCodec(image.width, image.height);
+  try {
+    checkHeifResult(codec, codec._codec_create(image.width, image.height));
+    const pixels = codec._codec_pixels(), stride = codec._codec_stride();
+    for (let row = 0; row < image.height; row++) {
+      for (let offset = 0; offset < image.width * 4; offset += windowSize) {
+        signal.throwIfAborted();
+        const length = Math.min(windowSize, image.width * 4 - offset),
+          bytes = await storage.read(image.position + row * image.width * 4 + offset, length, { signal });
+        if (bytes.length !== length) throw new Error("Truncated HEIF pixel storage");
+        codec.HEAPU8.set(bytes, pixels + row * stride + offset);
+      }
+      await defaultRuntime.yieldTurn(signal);
+    }
+    signal.throwIfAborted();
+    finishHeifEncoding(codec, image, options);
+    const start = codec._codec_output(), length = codec._codec_output_size();
+    for (let offset = 0; offset < length; offset += windowSize) {
+      signal.throwIfAborted();
+      yield codec.HEAPU8.slice(start + offset, start + Math.min(offset + windowSize, length));
+      await defaultRuntime.yieldTurn(signal);
+    }
+  } finally { codec._codec_close(); }
 }

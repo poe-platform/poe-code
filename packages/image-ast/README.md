@@ -41,9 +41,9 @@ Supported codecs include PNG, JPEG, WebP, GIF, Netpbm, BMP, TIFF, and FITS.
 FITS primary images support 8/16/32/64-bit integers, 32/64-bit floats,
 `BSCALE`/`BZERO`, and one to four axes. Select a grayscale plane with `{ page }`;
 floating samples without a declared range use the plane’s finite extrema. HEIC,
-HEIF, and AVIF metadata can be inspected; pixel decoding supports the internal
-lossless payload and embedded JPEG/PNG previews. Unsupported HEVC/AV1 pixels
-fail explicitly. PDF and SVG rasterization use the PDF engine.
+HEIF, and AVIF support compressed pixel decoding and encoding, including alpha
+and ICC profiles. The portable codec accepts up to 16 megapixels and 64 MiB of
+compressed input, with a 256 MiB native memory ceiling; retained I/O uses 4 KiB chunks. PDF and SVG rasterization use the PDF engine.
 
 Set `pdfBackground: "none"` to preserve PDF transparency, or a color such as
 `pdfBackground: "blue"` to render against that background. The default is white;

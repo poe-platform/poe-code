@@ -1,0 +1,13 @@
+--- a/libheif/api/libheif/heif.cc
++++ b/libheif/api/libheif/heif.cc
+@@ -20,11 +20,6 @@
+ 
+ #include "heif.h"
+ 
+-#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_STANDALONE_WASM__)
+-#include "api_structs.h"
+-#include "heif_emscripten.h"
+-#endif
+-
+ 
+ #include "error.h"

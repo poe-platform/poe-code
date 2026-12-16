@@ -36,7 +36,9 @@
     "dist",
     "README.md",
     "LICENSE.jpeg",
-    "LICENSE.webp"
+    "LICENSE.webp",
+    "LICENSE.heif",
+    "scripts/heif"
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && rm -rf dist && tsc && esbuild src/index.ts --bundle --minify-syntax --platform=browser --conditions=workerd --format=esm --target=es2022 --external:safe-bash-checksum-engine/* --external:safe-bash-byte-codec-engine --external:safe-bash-compression-engine/* --external:@poe-code/pdf-ast --external:@poe-code/safe-fs --external:@poe-code/safe-fs/* --outfile=dist/index.js && printf 'export * from \"./index.js\";\\nexport { default } from \"./index.js\";\\n' > dist/portable.js && printf 'export * from \"./index.js\";\\nexport { default } from \"./index.js\";\\n' > dist/index.browser.js && tsc -p tsconfig.browser.json",
@@ -59,7 +61,8 @@
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.11",
     "miniflare": "4.20260708.1",
     "sharp": "0.34.5",
-    "esbuild": "0.28.1"
+    "esbuild": "0.28.1",
+    "acorn": "https://registry.npmjs.org/acorn/-/acorn-8.17.0.tgz"
   },
   "poeCode": {
     "safeLibraryExports": {
@@ -74,7 +77,8 @@
     "safeLibraryNotices": {
       "safe-bash": [
         "./LICENSE.jpeg",
-        "./LICENSE.webp"
+        "./LICENSE.webp",
+        "./LICENSE.heif"
       ]
     },
     "scriptTests": [

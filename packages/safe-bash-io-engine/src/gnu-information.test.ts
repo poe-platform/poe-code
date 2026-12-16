@@ -2,6 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gnuInformationSync } from "./gnu-information.js";
 
+test("mktemp information accepts the supported -t flag without consuming an argument", () => {
+  // GNU coreutils 9.5: -t --help and -t --version exit successfully.
+  for (const option of ["--help", "--version"]) {
+    const information = gnuInformationSync("mktemp", [option]);
+    assert.ok(information);
+    for (const preceding of [["-t"], ["-dt"], ["-d"]]) {
+      assert.equal(gnuInformationSync("mktemp", [...preceding, option]), information);
+    }
+    for (const preceding of [["-t", "--"], ["-tp"], ["--suffix"]]) {
+      assert.equal(gnuInformationSync("mktemp", [...preceding, option]), undefined);
+    }
+  }
+});
+
 test("readlink information scanning stops at the first POSIX operand", () => {
  for (const option of ["--help", "--version"]) {
   const information = gnuInformationSync("readlink", [option]);

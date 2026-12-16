@@ -125,5 +125,7 @@ pub use cli::*;
 pub use http::{GitHttpRequest, GitHttpResponse, HttpClient, MockHttpServer};
 
 mod cli_rebase;
+mod cli_rebase_todo;
+mod cli_rerere;
 mod cli_blame;
 mod cli_date;

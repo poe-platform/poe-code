@@ -108,6 +108,54 @@ pub fn run_hook(
     }
 }
 
+// Editors and rebase exec commands run in the same virtual filesystem as hooks.
+// Only this interpreter's builtins are available; never launch a host process.
+pub(crate) fn run_command(
+    fs: &MemoryFs, root: &str, gitdir: &str, command: &str, args: &[&str],
+) -> HookOutput {
+    let tokens = tokenize_shell(command);
+    let script = tokens.first().and_then(|path| fs.read_str(&resolve_fs_path(root, path)));
+    let mut env = BTreeMap::from([
+        ("GIT_DIR".into(), gitdir.into()),
+        ("GIT_WORK_TREE".into(), root.into()),
+        ("PWD".into(), root.into()),
+    ]);
+    let parameters: Vec<_> = tokens.iter().skip(if script.is_some() { 1 } else { tokens.len() }).map(String::as_str).chain(args.iter().copied()).collect();
+    for (i, arg) in parameters.iter().enumerate() {
+        env.insert((i + 1).to_string(), (*arg).into());
+    }
+    let mut stdout = String::new();
+    let mut stderr = String::new();
+    let lines: Vec<_> = script.as_deref().unwrap_or(command).lines().collect();
+    let exit_code = eval_script_lines(fs, root, gitdir, &lines, &mut env, &[], &mut 0, &mut stdout, &mut stderr);
+    HookOutput { ran: true, exit_code, stdout, stderr }
+}
+
+thread_local! {
+    static SCRIPT_BUDGET: std::cell::Cell<(u32, u32)> = const { std::cell::Cell::new((0, 0)) };
+}
+struct ScriptStep;
+impl ScriptStep {
+    fn enter(env: &mut BTreeMap<String, String>, stderr: &mut String) -> Option<Self> {
+        SCRIPT_BUDGET.with(|budget| {
+            let (depth, mut remaining) = budget.get();
+            if depth == 0 { remaining = 10_000; }
+            if depth >= 32 || remaining == 0 {
+                env.insert("__EARLY_EXIT__".into(), "1".into());
+                stderr.push_str("virtual script execution limit exceeded\n");
+                return None;
+            }
+            budget.set((depth + 1, remaining - 1));
+            Some(Self)
+        })
+    }
+}
+impl Drop for ScriptStep {
+    fn drop(&mut self) {
+        SCRIPT_BUDGET.with(|budget| { let (depth, remaining) = budget.get(); budget.set((depth - 1, remaining)); });
+    }
+}
+
 fn expand_vars(input: &str, env: &BTreeMap<String, String>, last_status: i32) -> String {
     let mut out = String::new();
     let chars: Vec<char> = input.chars().collect();
@@ -390,6 +438,7 @@ fn eval_script_lines(
     stdout: &mut String,
     stderr: &mut String,
 ) -> i32 {
+    let Some(_step) = ScriptStep::enter(env, stderr) else { return 1; };
     let mut last_status = 0;
     let mut i = 0;
     while i < lines.len() {
@@ -540,7 +589,7 @@ fn eval_script_lines(
         }
         i += 1;
     }
-    last_status
+    if env.contains_key("__EARLY_EXIT__") && last_status == 0 { 1 } else { last_status }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -556,6 +605,7 @@ fn eval_single_command(
     stderr: &mut String,
     last_status: i32,
 ) -> Option<i32> {
+    let Some(_step) = ScriptStep::enter(env, stderr) else { return Some(1); };
     let mut cmd_str = stmt.trim().to_string();
     let mut to_stderr = false;
     if cmd_str.ends_with(">&2") || cmd_str.ends_with("1>&2") {
@@ -787,7 +837,10 @@ fn eval_single_command(
                 1
             }
         }
-        _ => 0,
+        _ => {
+            stderr.push_str(&format!("unsupported virtual command: {}\n", toks[0]));
+            127
+        },
     };
 
     if let Some(append_target) = redirect_append {

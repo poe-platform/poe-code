@@ -1269,7 +1269,7 @@ pub fn merge_many(
     }
     if independent.len() < 2 {
         return merge(
-            fs, dir, &gdir, None, independent.first().unwrap_or(&our_oid),
+            fs, dir, &gdir, if no_update_branch { Some("HEAD") } else { None }, independent.first().unwrap_or(&our_oid),
             fast_forward, fast_forward_only, false, no_update_branch, false,
             message, author, committer, allow_unrelated_histories,
         );
@@ -1690,6 +1690,10 @@ pub(crate) fn merge_trees_3way(
             })?;
         }
 
+    if !conflicts.is_empty() && !abort_on_conflict && !dry_run
+        && let Some(root) = dir && crate::cli_rerere::enabled(fs, gitdir) {
+        crate::cli_rerere::run(fs, root, gitdir, &[])?;
+    }
     Ok((merged_tree_oid, conflicts))
 }
 

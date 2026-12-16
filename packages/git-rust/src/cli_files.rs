@@ -439,7 +439,7 @@ fn line_counts(left: &[u8], right: &[u8]) -> (usize, usize) {
     (new.len() - pairs.len(), old.len() - pairs.len())
 }
 
-fn patch(a: &str, b: &str, context: usize) -> String {
+pub(crate) fn patch(a: &str, b: &str, context: usize) -> String {
     let old: Vec<_> = a.split_inclusive('\n').collect();
     let new: Vec<_> = b.split_inclusive('\n').collect();
     let mut pairs = Vec::new();

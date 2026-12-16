@@ -452,18 +452,22 @@ export class CsvParser {
     return rows;
   }
 }
-function decimalPosition(token: string): number | undefined {
-  let start = 0,
-    end = token.length;
-  const space = (char: string): boolean => char === " " || (char >= "\t" && char <= "\r");
-  while (start < end && space(token[start]!)) start++;
-  while (end > start && space(token[end - 1]!)) end--;
-  const first = start;
-  if (token[start] === "+" || token[start] === "-") start++;
-  if (start === end) return undefined;
-  for (let i = start; i < end; i++) if (token[i]! < "0" || token[i]! > "9") return undefined;
-  const value = Number(token.slice(first, end));
-  return value; // Syntactically numeric selectors stay positional even beyond JS precision.
+// Python isdigit includes non-decimal digits that int() deliberately rejects.
+const digitOnly = /^[\p{Decimal_Number}\u{b2}-\u{b3}\u{b9}\u{1369}-\u{1371}\u{19da}\u{2070}\u{2074}-\u{2079}\u{2080}-\u{2089}\u{2460}-\u{2468}\u{2474}-\u{247c}\u{2488}-\u{2490}\u{24ea}\u{24f5}-\u{24fd}\u{24ff}\u{2776}-\u{277e}\u{2780}-\u{2788}\u{278a}-\u{2792}\u{10a40}-\u{10a43}\u{10e60}-\u{10e68}\u{11052}-\u{1105a}\u{1f100}-\u{1f10a}]+$/u;
+
+function decimalPosition(token: string): bigint | undefined {
+  // Python integer whitespace differs from JavaScript trim (notably BOM and NEL).
+  const integer = token.replace(/^[\t-\r \u0085\p{Separator}]+|[\t-\r \u0085\p{Separator}]+$/gu, "");
+  if (!/^[+-]?\p{Decimal_Number}(?:_?\p{Decimal_Number})*$/u.test(integer)) return undefined;
+  const ascii = integer.replace(/\p{Decimal_Number}/gu, char => {
+    if (char >= "0" && char <= "9") return char;
+    const code = char.codePointAt(0)!;
+    let first = code;
+    // Decimal blocks contain consecutive groups of ten (including math styles).
+    while (/\p{Decimal_Number}/u.test(String.fromCodePoint(first - 1))) first--;
+    return String((code - first) % 10);
+  }).replaceAll("_", "");
+  return BigInt(ascii);
 }
 export function selectColumns(
   selector: string,
@@ -483,38 +487,41 @@ export function selectColumns(
     budget.charge("retainedBytes", 64);
     if (!names.has(header)) names.set(header, i);
   }
-  const position = (token: string): number => {
-    budget.charge("work", token.length + 1);
-    const numeric = decimalPosition(token);
-    const number = numeric === undefined ? (names.get(token) ?? -1) : numeric - (zero ? 0 : 1) + numericOffset;
-    if (number < (numeric === undefined ? 0 : numericOffset) || number >= headers.length)
+  const position = (token: string | bigint): number => {
+    budget.charge("work", typeof token === "string" ? token.length + 1 : 1);
+    if (typeof token === "string" && !digitOnly.test(token) && names.has(token)) return names.get(token)!;
+    const numeric = typeof token === "bigint" ? token : decimalPosition(token);
+    if (numeric === undefined) throw new CsvError("INPUT", `Column ${token} does not exist`);
+    const index = numeric - (zero ? 0n : 1n) + BigInt(numericOffset);
+    if (index < numericOffset || index >= headers.length)
       throw new CsvError("INPUT", `Column ${token} does not exist`);
-    return number === 0 ? 0 : number;
+    return Number(index);
   };
   budget.charge("retainedBytes", selector.length * 40 + 32);
   for (const token of selector.split(",")) {
     budget.charge("retainedBytes", token.length * 2 + 32);
     if (token === "" && !policy?.exclude && !(policy && names.has(token)))
       throw new CsvError("INPUT", "Empty column selector");
+    if (names.has(token) && !digitOnly.test(token)) {
+      result.push(position(token));
+      continue;
+    }
     const numeric = decimalPosition(token);
-    const index = numeric === undefined ? -1 : numeric - (zero ? 0 : 1) + numericOffset;
+    const index = numeric === undefined ? -1 : Number(numeric) - (zero ? 0 : 1) + numericOffset;
     if (policy && index >= numericOffset && index < headers.length) {
       result.push(position(token));
       continue;
     }
-    if (names.has(token) && numeric === undefined) {
-      result.push(position(token));
-      continue;
-    }
     if (policy && (token.includes(":") || token.includes("-"))) {
-      const parts = token.split(token.includes(":") ? ":" : "-");
-      if (parts.length !== 2) throw new CsvError("INPUT", "Invalid column range");
-      const startToken = parts[0] || "1";
+      const separator = token.indexOf(token.includes(":") ? ":" : "-");
+      const startToken = token.slice(0, separator) || "1";
       // Preserve release 2.2.0's exclusion open-end defect independently.
-      const endToken = parts[1] || String(headers.length - numericOffset + (policy.exclude ? -1 : 0));
-      if (decimalPosition(startToken) === undefined || decimalPosition(endToken) === undefined)
+      const endToken = token.slice(separator + 1) || String(headers.length - numericOffset + (policy.exclude ? -1 : 0));
+      const first = decimalPosition(startToken), last = decimalPosition(endToken);
+      if (first === undefined || last === undefined)
         throw new CsvError("INPUT", "Column range endpoints must be integers");
-      const start = position(startToken), end = position(endToken);
+      if (first > last) continue;
+      const start = position(first), end = position(last);
       for (let index = start; index <= end; index++) {
         budget.charge("work", 1);
         budget.charge("retainedBytes", 8);
@@ -533,7 +540,7 @@ export function selectColumns(
         result.push(index);
       }
     } else {
-      if (policy?.exclude && (numeric === undefined ? !names.has(token) : index < numericOffset || index >= headers.length)) continue;
+      if (policy?.exclude) continue;
       result.push(position(token));
     }
   }
@@ -544,7 +551,7 @@ export interface CsvSelection {
   readonly exclude?: string;
   readonly zero?: boolean;
 }
-/** Candidate csvkit release contract: ASCII numeric syntax, no inference. */
+/** csvkit release column selection, without type inference. */
 export function resolveColumns(selection: CsvSelection, headers: readonly string[], budget: CsvBudget): number[] {
   budget.charge("work", 0);
   const zero = selection.zero ?? false;

@@ -114,3 +114,27 @@ test("the bundled mmdc plugin renders requirement relationships", async () => {
     await shell.dispose();
   }
 });
+
+test("mmdc generation status and quiet mode agree across shell and synchronous entry points", async () => {
+  const { evalSyncMmdc } = await import("../../src/commands/mmdc/registration.js");
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(mmdcCommands());
+  const source = encoder.encode("flowchart LR; A-->B");
+  try {
+    await writeFuseFile(fs, "/source.mmd", source);
+    for (const flags of [[], ["-q"]]) {
+      const argv = ["-i", "/source.mmd", "-o", "/result.svg", ...flags];
+      const expected = flags.length ? "" : "Generating single mermaid chart\n";
+      const result = await shell.exec("mmdc " + argv.join(" "));
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, expected);
+      assert.equal(result.stderr, "");
+      const svg = await readFuseFile(fs, "/result.svg");
+      assert.ok(decoder.decode(svg).startsWith("<svg"));
+      assert.equal(evalSyncMmdc(undefined, argv, () => source, (_path, bytes) => {
+        assert.deepEqual(bytes, svg);
+        return true;
+      }), expected);
+    }
+  } finally { await shell.dispose(); }
+});

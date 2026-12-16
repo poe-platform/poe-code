@@ -72,7 +72,7 @@ export function evalSyncMmdc(
     if (res.svg.includes("\0")) return undefined;
     if (parsed.output !== "-") {
       if (!writeFileSync || !writeFileSync(parsed.output, mmdcUtf8Encoder.encode(res.svg))) return undefined;
-      return "";
+      return parsed.quiet ? "" : "Generating single mermaid chart\n";
     }
     return res.svg;
   } catch {

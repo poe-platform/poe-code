@@ -5,9 +5,9 @@ import { encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { output,UsageError } from "safe-bash-io-engine/internal";
 
 export interface FindFormatEntry {
-  readonly display: string;
-  readonly root: string;
-  readonly relative: string;
+  readonly display: string | Uint8Array;
+  readonly root: string | Uint8Array;
+  readonly relative: string | Uint8Array;
   readonly depth: number;
   readonly stat?: FuseStat;
   readonly type?: FuseStat["type"];
@@ -62,7 +62,7 @@ export class FindFormatBudget {
   }
 }
 
-async function field(entry: FindFormatEntry, code: string, budget: FindFormatBudget): Promise<string> {
+async function field(entry: FindFormatEntry, code: string, budget: FindFormatBudget): Promise<string | Uint8Array> {
   if (code === "p") return entry.display;
   if (code === "P") return entry.relative;
   if (code === "H") return entry.root;
@@ -70,12 +70,12 @@ async function field(entry: FindFormatEntry, code: string, budget: FindFormatBud
   if (code === "d") return String(entry.depth);
   if (code === "y") return ({ file: "f", directory: "d", symlink: "l", character: "c", fifo: "p", socket: "s" })[entry.type ?? entry.stat!.type];
   let end = entry.display.length;
-  while (end > 1 && entry.display[end - 1] === "/") { { const s = budget.step(); if (s) await s; } end--; }
+  while (end > 1 && (entry.display[end - 1] === "/" || entry.display[end - 1] === 47)) { { const s = budget.step(); if (s) await s; } end--; }
   let slash = end - 1;
-  while (slash >= 0 && entry.display[slash] !== "/") { { const s = budget.step(); if (s) await s; } slash--; }
+  while (slash >= 0 && entry.display[slash] !== "/" && entry.display[slash] !== 47) { { const s = budget.step(); if (s) await s; } slash--; }
   const start = code === "f" ? slash + 1 : 0;
   const finish = code === "f" ? end : slash === 0 ? 1 : slash;
-  if (code === "f" && end === 1 && entry.display[0] === "/") return "/";
+  if (code === "f" && end === 1 && (entry.display[0] === "/" || entry.display[0] === 47)) return "/";
   if (code === "h" && slash < 0) return ".";
   // Charge retained substring copying as well as the backwards component scan.
   for (let offset = start; offset < finish; offset += 4096) await budget.step(Math.min(4096, finish - offset));
@@ -124,7 +124,11 @@ export async function compileFindFormat(value: ShellValue, budget: FindFormatBud
   return Object.assign(async (entry: FindFormatEntry) => {
     for (const part of parts) {
       { const s = budget.step(); if (s) await s; }
-      if ("directive" in part) await budget.text(await field(entry, part.directive, budget));
+      if ("directive" in part) {
+        const value = await field(entry, part.directive, budget);
+        if (typeof value === "string") await budget.text(value);
+        else await budget.write(value);
+      }
       else if ("byte" in part) await budget.write(Uint8Array.of(part.byte));
       else await budget.write(source.subarray(part.start, part.end));
     }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
-import { createDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
+import { createByteDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
 import { compileFindExpression } from "./expression.js";
 
 test("expression compilation preserves lazy boolean actions independently of traversal", async () => {
@@ -16,7 +16,7 @@ test("expression compilation preserves lazy boolean actions independently of tra
   const expression = await compileFindExpression(context, async child => {
     calls.push([...child.args]);
     return { exitCode: 0 };
-  }, createDirectoryReader());
+  }, createByteDirectoryReader());
   assert.deepEqual(calls, []);
   assert.deepEqual(expression.roots, ["."]);
   assert.equal(await expression.evaluate({ path: "/", display: ".", root: ".", relative: "", depth: 0,

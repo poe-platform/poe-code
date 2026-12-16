@@ -1,7 +1,11 @@
+import type { FusePath } from "@poe-code/safe-fs";
+import { decodeFindName } from "./find-path.js";
 import { statFusePath, accessFusePath, resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
 import { basename, FsError, getCommandArguments, type CommandContext, type CommandHandler } from "safe-bash-contracts";
+import { shellValueBytes } from "safe-bash-contracts/value";
+import { decodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import type { DirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
+import type { ByteDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
 import { modeChange } from "safe-bash-io-engine/commands/mode-change";
 import { touchTimes } from "safe-bash-io-engine/commands/touch-times";
 import { codeOf, diagnostic, integer, output, pathOf, UsageError } from "safe-bash-io-engine/internal";
@@ -9,14 +13,14 @@ import { compilePattern } from "safe-bash-io-engine/shell/pattern";
 import { compileFindFormat, FindFormatBudget, type FindFormatEntry } from "./find-format.js";
 import type { FuseStat } from "safe-bash-contracts";
 import { createFindInvocation } from "./invocation.js";
-export interface Entry extends FindFormatEntry { path: string; display: string; relative: string; depth: number; root: string; name: string; type: FuseStat["type"]; symlink: boolean; prune: boolean }
+export interface Entry extends FindFormatEntry { path: FusePath; name: string | Uint8Array; type: FuseStat["type"]; symlink: boolean; prune: boolean }
 type Expression = (entry: Entry) => boolean | Promise<boolean>;
 const timeFields: Readonly<Record<string, "atimeNs" | "ctimeNs" | "mtimeNs" | "birthtimeNs">> = {
   a: "atimeNs", c: "ctimeNs", m: "mtimeNs", B: "birthtimeNs",
 };
 
 /** Compile actions before traversal, preserving their left-to-right lazy evaluation. */
-export async function compileFindExpression(context: CommandContext, execute: CommandHandler, readDirectory: DirectoryReader) {
+export async function compileFindExpression(context: CommandContext, execute: CommandHandler, readDirectory: ByteDirectoryReader) {
     const startedAt = Date.now();
     const rawArgumentValues = context.argumentValues ? getCommandArguments(context) : undefined;
     const args = rawArgumentValues ? [...rawArgumentValues.args] : [...context.args];
@@ -34,8 +38,8 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       debugTree = true;
     }
     if (args[0] === "--") { args.shift(); values.shift(); }
-    const roots: string[] = [];
-    while (args.length && !args[0]!.startsWith("-") && !["!", "("].includes(args[0]!)) { roots.push(args.shift()!); values.shift(); }
+    const roots: (string | Uint8Array)[] = [];
+    while (args.length && !args[0]!.startsWith("-") && !["!", "("].includes(args[0]!)) { args.shift(); const root = values.shift()!; roots.push(typeof root === "string" ? root : decodeFindName(shellValueBytes(root))); }
     if (!roots.length) roots.push(".");
     let maxDepth = Infinity;
     let minDepth = 0;
@@ -117,7 +121,14 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           let regex: RegExp;
           try { regex = new RegExp(`^(?:${operand})$`, token === "-iregex" ? "iu" : "u"); }
           catch { throw new UsageError(`invalid regular expression '${operand}'`); }
-          return entry => regex.test(entry.display);
+          const bytePattern = decodeBytes(shellValueBytes(values[offset - 1]!), "latin1");
+          let byteRegex: RegExp | undefined;
+          return entry => {
+            if (typeof entry.display === "string") return regex.test(entry.display);
+            try { byteRegex ??= new RegExp(`^(?:${bytePattern})$`, token === "-iregex" ? "iu" : "u"); }
+            catch { throw new UsageError(`invalid byte regular expression '${operand}'`); }
+            return byteRegex.test(decodeBytes(entry.display, "latin1"));
+          };
         }
         if (["-mtime", "-atime", "-ctime", "-mmin", "-amin", "-cmin"].includes(token)) {
           needsStat = true;
@@ -134,7 +145,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           }
           return entry => {
             const stamp = entry.stat![field] ?? entry.stat!.mtimeNs;
-            if (stamp === undefined) throw new FsError("ENOTSUP", { path: entry.path, message: "timestamp unavailable" });
+            if (stamp === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.path === "string" ? { path: entry.path } : {}), message: "timestamp unavailable" });
             const delta = stamp - BigInt(reference) * 1_000_000n;
             return match[1] === "+" ? delta < 0 : match[1] === "-" ? delta > 0 : delta > 0 && delta <= BigInt(unit) * 1_000_000n;
           };
@@ -159,7 +170,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           const evalMode = modeChange(spec, 0);
           return async entry => {
             const bits = evalMode({ mode: 0, type: entry.type });
-            if (entry.stat!.mode === undefined) throw new FsError("ENOTSUP", { path: entry.path, message: "file mode unavailable" });
+            if (entry.stat!.mode === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.path === "string" ? { path: entry.path } : {}), message: "file mode unavailable" });
             const permissions = entry.stat!.mode & 0o7777;
             return comparison === "-" ? (permissions & bits) === bits
               : (comparison === "/" || comparison === "+") ? bits === 0 || (permissions & bits) !== 0 : permissions === bits;
@@ -172,7 +183,7 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           if (!digits || [...digits].some(digit => digit < "0" || digit > "9")) throw new UsageError(`invalid link count '${operand}'`);
           const count = BigInt(digits);
           return async entry => {
-            if (entry.stat!.nlink === undefined) throw new FsError("ENOTSUP", { path: entry.path, message: "link count unavailable" });
+            if (entry.stat!.nlink === undefined) throw new FsError("ENOTSUP", { ...(typeof entry.path === "string" ? { path: entry.path } : {}), message: "link count unavailable" });
             return comparison === "+" ? entry.stat!.nlink > count : comparison === "-" ? entry.stat!.nlink < count : entry.stat!.nlink === count;
           };
         }
@@ -193,11 +204,21 @@ export async function compileFindExpression(context: CommandContext, execute: Co
           signal: context.signal,
           exhausted(): never { throw new UsageError(`pattern work limit exceeded for '${operand}'`); },
         };
-        const matcherPromise = compilePattern(operand, work, ignoreCase);
-        let compiledMatcher: ((value: string) => boolean | Promise<boolean>) | undefined;
-        formats.push(async () => { compiledMatcher = await matcherPromise; });
+        const rawOperand = values[offset - 1]!;
+        const bytes = shellValueBytes(rawOperand);
+        const decoded = decodeFindName(bytes);
+        const matcherPromise = compilePattern(typeof decoded === "string" ? decoded : "", work, ignoreCase);
+        const byteMatcherPromise = compilePattern(decodeBytes(bytes, "latin1"), work, ignoreCase);
+        let compiledMatcher: Awaited<typeof matcherPromise>;
+        let byteMatcher: Awaited<typeof byteMatcherPromise>;
+        formats.push(async () => { compiledMatcher = await matcherPromise; byteMatcher = await byteMatcherPromise; });
         const useName = token === "-name" || token === "-iname";
-        return entry => compiledMatcher!(useName ? entry.name : entry.display);
+        return entry => {
+          const value = useName ? entry.name : entry.display;
+          if (typeof value === "string" && typeof decoded === "string") return compiledMatcher(value);
+          const octets = typeof value === "string" ? new TextEncoder().encode(value) : value;
+          return byteMatcher(decodeBytes(octets, "latin1"));
+        };
       }
       if (token === "-readable" || token === "-writable" || token === "-executable") {
         needsStat = true;
@@ -225,16 +246,16 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         needsStat = true;
         return async entry => {
           context.signal.throwIfAborted();
-          if (basename(entry.display) === ".") return true;
+          if (typeof entry.display === "string" && basename(entry.display) === ".") return true;
           try {
             const directory = entry.type === "directory" && !entry.symlink;
             const target = await resolveFuseParent(context.fs, entry.path, { signal: context.signal });
             try {
               if (directory) {
-                if (!context.fs.rmdir || target.attr.snapshotRmdir) throw new FsError("ENOTSUP", { syscall: "rmdir", path: entry.path });
+                if (!context.fs.rmdir || target.attr.snapshotRmdir) throw new FsError("ENOTSUP", { syscall: "rmdir", ...(typeof entry.path === "string" ? { path: entry.path } : {}) });
                 await context.fs.rmdir(target.ino, target.name, { signal: context.signal });
               } else {
-                if (!context.fs.unlink) throw new FsError("ENOTSUP", { syscall: "unlink", path: entry.path });
+                if (!context.fs.unlink) throw new FsError("ENOTSUP", { syscall: "unlink", ...(typeof entry.path === "string" ? { path: entry.path } : {}) });
                 await context.fs.unlink(target.ino, target.name, { signal: context.signal });
               }
             } finally { await target.forget(); }
@@ -245,7 +266,16 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       }
       if (token === "-print" || token === "-print0") {
         explicitAction = true;
-        return async entry => { await output(context, `${entry.display}${token === "-print0" ? "\0" : "\n"}`); return true; };
+        return async entry => {
+          const delimiter = token === "-print0" ? "\0" : "\n";
+          if (typeof entry.display === "string") await output(context, entry.display + delimiter);
+          else {
+            const bytes = new Uint8Array(entry.display.length + 1);
+            bytes.set(entry.display); bytes[entry.display.length] = delimiter.charCodeAt(0);
+            await output(context, bytes);
+          }
+          return true;
+        };
       }
       if (token === "-printf") {
         if (args[offset] === undefined) throw new UsageError("-printf requires a format");

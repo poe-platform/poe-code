@@ -32,7 +32,7 @@ console.log(result.exitCode, result.stdout);
 
 Name/type-only searches use directory listings for regular-file leaves without fetching their metadata. Size, timestamp, permission, and mutation operations retain real metadata checks.
 
-Predicates include name/type selection, access checks, and supported timestamp comparisons. Date expressions use the virtual `TZ`, defaulting to UTC. `-exec` and `-execdir` invoke registered virtual commands through the context; they never start host processes.
+Predicates include name/type selection, access checks, and supported timestamp comparisons. Date expressions use the virtual `TZ`, defaulting to UTC. `-exec` and `-execdir` invoke registered virtual commands through the context; they never start host processes. Traversal, print actions, and command arguments preserve native filename bytes, including names that are not UTF-8. `-execdir` requires a UTF-8 working directory because virtual command contexts use string working directories.
 
 `-quit` immediately stops expression evaluation and traversal. Actions after it do not run; queued `-exec … +` and `-execdir … +` batches still finish before exit.
 

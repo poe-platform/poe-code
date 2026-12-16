@@ -1,10 +1,11 @@
-import { statFuseChildren, statFusePath, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
+import { statFuseChildren, statFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { decodeFindName, findPath, joinFindPath } from "./find-path.js";
 import { compileFindExpression, type Entry } from "./expression.js";
 import { basename,FsError,type CommandDefinition,type CommandHandler,type FuseStat } from "safe-bash-contracts";
 import { isSyncResolved } from "safe-bash-contracts/runtime-control";
-import { writeEncodedBytes } from "safe-bash-io-engine/byte-encoding";
-import { createDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
-import { codeOf,define,diagnostic,output,pathOf } from "safe-bash-io-engine/internal";
+import { decodeBytes, writeEncodedBytes } from "safe-bash-io-engine/byte-encoding";
+import { createByteDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
+import { codeOf,define,diagnostic,output } from "safe-bash-io-engine/internal";
 
 const sharedFindPrintBuf = new Uint8Array(8192);
 function writeUtf8(buf: Uint8Array, pos: number, s: string): number {
@@ -18,7 +19,7 @@ function writeUtf8(buf: Uint8Array, pos: number, s: string): number {
 }
 let sharedFindPrintBufInUse = false;
 export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntries?: number): CommandDefinition[] {
-  const readDirectory = createDirectoryReader(maxDirectoryEntries);
+  const readDirectory = createByteDirectoryReader(maxDirectoryEntries);
   return [define("find", executeFindSlow)];
   async function executeFindSlow(context: Parameters<Parameters<typeof define>[1]>[0]) {
     const { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, needsStat, evaluate, flushes, status } =
@@ -34,24 +35,26 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
       const p = output(context, chunk);
       return isSyncResolved(p) ? undefined : p;
     };
-    const appendPrintLine = async (escaped: string): Promise<void> => {
-      const maxNeed = escaped.length * 3 + 1;
+    const appendPrintLine = async (escaped: string | Uint8Array): Promise<void> => {
+      const maxNeed = escaped.length * (typeof escaped === "string" ? 3 : 1) + 1;
       if (printPos + maxNeed > printBuf.length) {
         const fp = flushPrintBuffer();
         if (fp) await fp;
       }
       if (maxNeed > printBuf.length) {
-        const p = output(context, `${escaped}\n`);
+        const p = output(context, escaped);
         if (!isSyncResolved(p)) await p;
+        await output(context, "\n");
         return;
       }
-      printPos += writeUtf8(printBuf, printPos, escaped);
+      if (typeof escaped === "string") printPos += writeUtf8(printBuf, printPos, escaped);
+      else { printBuf.set(escaped, printPos); printPos += escaped.length; }
       printBuf[printPos++] = 10;
     };
-    const visit = async (display: string, depth: number, ancestors: ReadonlySet<string>, root: string, relative: string, knownName?: string, known?: FuseStat, knownType?: FuseStat["type"]): Promise<void> => {
+    const visit = async (display: string | Uint8Array, depth: number, ancestors: ReadonlySet<string>, root: string | Uint8Array, relative: string | Uint8Array, knownName?: string | Uint8Array, known?: FuseStat, knownType?: FuseStat["type"]): Promise<void> => {
       if (status.quitRequested) return;
       context.signal.throwIfAborted();
-      const path = pathOf(context, display);
+      const path = findPath(context, display);
       try {
         // Only regular-file leaves can use the admitted directory observation.
         // Roots, directories, links and metadata-dependent expressions retain real stats.
@@ -63,7 +66,16 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
           catch (error) { if (codeOf(error) !== "ENOENT") throw error; }
         }
         const type = stat?.type ?? knownType!;
-        const entry: Entry = { path, display, name: knownName ?? (basename(display) || "/"), ...(stat ? { stat } : {}), type, symlink, depth, root, relative, prune: false };
+        let name = knownName;
+        if (name === undefined) {
+          if (typeof display === "string") name = basename(display) || "/";
+          else {
+            let end = display.length;
+            while (end > 1 && display[end - 1] === 47) end--;
+            name = decodeFindName(display.slice(display.lastIndexOf(47, end - 1) + 1, end));
+          }
+        }
+        const entry: Entry = { path, display, name, ...(stat ? { stat } : {}), type, symlink, depth, root, relative, prune: false };
         if (!depthFirst && depth >= minDepth) {
           const res = evaluate(entry);
           const ok = typeof res === "boolean" ? res : await res;
@@ -71,21 +83,24 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
           if (status.quitRequested) return;
         }
         if (type === "directory" && depth < maxDepth && (!entry.prune || depthFirst)) {
-          const physical = await realpathFusePath(context.fs, path, { signal: context.signal });
-          if (ancestors.has(physical)) throw new FsError("ELOOP", { path });
+          const resolved = await resolveFusePath(context.fs, path, { signal: context.signal });
+          let physical: string;
+          try { physical = decodeBytes(resolved.canonicalPath.bytes(), "hex"); }
+          finally { await resolved.forget(); }
+          if (ancestors.has(physical)) throw new FsError("ELOOP");
           let next: Set<string> | undefined;
-          let parent = display;
-          while (parent.endsWith("/")) parent = parent.slice(0, -1);
           const children = await readDirectory(context, path, true);
-          const stats = needsStat
-            ? await statFuseChildren(context.fs, path, children.map(child => child.name), { signal: context.signal })
+          const names = children.map(child => decodeFindName(child.name));
+          const stats = needsStat && typeof path === "string" && names.every(name => typeof name === "string")
+            ? await statFuseChildren(context.fs, path, names, { signal: context.signal })
             : [];
           for (const [index, child] of children.entries()) {
             if (status.quitRequested) return;
             next ??= new Set(ancestors).add(physical);
-            const childDisplay = `${parent}/${child.name}`;
-            const childRel = relative ? `${relative}/${child.name}` : child.name;
-            await visit(childDisplay, depth + 1, next, root, childRel, child.name, stats[index], child.type);
+            const name = names[index]!;
+            const childDisplay = joinFindPath(display, name);
+            const childRel = relative.length ? joinFindPath(relative, name) : name;
+            await visit(childDisplay, depth + 1, next, root, childRel, name, stats[index], child.type);
           }
         }
         if (status.quitRequested) return;

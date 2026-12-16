@@ -218,6 +218,9 @@ export function createObjectBackend(options: OpObjectBackendOptions = {}): OpObj
     },
     async execute(request, context) {
       context.signal.throwIfAborted();
+      for (const flag of ["config", "cache", "debug"]) {
+        if (request.flags[flag] !== undefined && request.flags[flag] !== false) throw new Error(`--${flag} is not supported by the object backend`);
+      }
       const prepared = !context.binding && request.resource === "plugin" && request.action === "inspect" && request.args.length === 0
         ? await bindings.prepareBinding([request], context) : undefined;
       if (prepared) context = { ...context, binding: prepared.handle };

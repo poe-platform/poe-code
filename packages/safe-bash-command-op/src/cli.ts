@@ -6,6 +6,7 @@ import { createOpTextCodec } from "./encoding.js";
 import { createCompletionCallbackHandler } from "./completion.js";
 import { renderOpHelp } from "./help-renderer.js";
 import { renderPluginList } from "./plugin-list-output.js";
+import { renderOpHumanOutput } from "./human-output.js";
 import { validateOpFlagValue } from "./flag-values.js";
 import { parseOpFileMode } from "./file-mode.js";
 import { parseOpCsv } from "./csv-values.js";
@@ -300,17 +301,7 @@ export function renderOpOutput(result: unknown, request: OpBackendRequest): Uint
   if (value instanceof Uint8Array) return value;
   if (format === "json") return encoder.encode(`${JSON.stringify(value, null, 2)}\n`);
   if (typeof value === "string") return encoder.encode(value.endsWith("\n") ? value : `${value}\n`);
-  if (Array.isArray(value)) {
-    if (value.length === 0) return new Uint8Array();
-    if (value.every(row => row !== null && typeof row === "object" && !Array.isArray(row))) {
-      const keys = [...new Set(value.flatMap(row => Object.keys(row)))];
-      return encoder.encode(`${keys.join("\t")}\n${value.map(row => keys.map(key => typeof row[key] === "object" ? JSON.stringify(row[key]) : String(row[key] ?? "")).join("\t")).join("\n")}\n`);
-    }
-  }
-  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
-    return encoder.encode(`${Object.entries(value).map(([key, entry]) => `${key}: ${typeof entry === "object" ? JSON.stringify(entry) : String(entry)}`).join("\n")}\n`);
-  }
-  return encoder.encode(`${JSON.stringify(value)}\n`);
+  return encoder.encode(renderOpHumanOutput(value, request));
 }
 
 async function policyResult<Value>(callback: () => Value | Promise<Value>, signal: AbortSignal): Promise<Value> {

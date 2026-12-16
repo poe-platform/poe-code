@@ -820,8 +820,9 @@ test("all item metadata output strips attachment bodies while preserving field v
       const text = new TextDecoder().decode(output);
       assert.ok(!text.includes("private-body"));
       assert.ok(!text.includes('"content":'));
-      assert.ok(text.includes("binary.dat"));
-      assert.ok(text.includes("note content"));
+      const includesContents = format === "json" || action !== "list";
+      assert.equal(text.includes("binary.dat"), includesContents);
+      assert.equal(text.includes("note content"), includesContents);
       if (format === "json") {
         const parsed = JSON.parse(text);
         assert.deepEqual((action === "list" ? parsed[0] : parsed).files, [

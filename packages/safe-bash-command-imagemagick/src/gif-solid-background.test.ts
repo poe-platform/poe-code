@@ -1,7 +1,9 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { runMagickCliSync } from "./index.js";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+
+import { runMagickCli, runMagickCliSync } from "./index.js";
 
   it.each([
     ["red", [255, 0, 0]],
@@ -28,3 +30,29 @@ import { runMagickCliSync } from "./index.js";
       expect(Array.from(image.data)).toEqual([...rgb, 255, ...rgb, 255]);
     }
   });
+
+// ImageMagick 7.1.2: a new solid first frame owns the screen background,
+// even when an explicit background is absent from that frame's palette.
+for (const retained of [false, true]) {
+  it.each([undefined, "red", "black"])(`uses the first solid animation color (retained=${retained}, background=%s)`, async background => {
+    const files = new Map<string, Uint8Array>();
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    const result = await runMagickCli([
+      "(", "-size", "2x2", "-delay", "1x24", "xc:red", ")",
+      "(", "-size", "2x2", "-delay", "7x1000", "xc:red", ")",
+      "(", "-size", "2x2", "-delay", "1x3", "xc:blue", ")",
+      ...(background ? ["-background", background] : []),
+      "-loop", "4", "-write", "/copy.gif", "/out.gif"
+    ], retained ? { filesystem, cwd: "/" } : files);
+    expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+    for (const path of ["/copy.gif", "/out.gif"]) {
+      const bytes = retained ? await readFuseFile(filesystem, path) : files.get(path)!;
+      const offset = 13 + bytes[11]! * 3;
+      expect([...bytes.subarray(offset, offset + 3)]).toEqual([255, 0, 0]);
+      const decoded = decodeImage(bytes, { animated: true });
+      expect(decoded).toMatchObject({ width: 2, height: 6, pageHeight: 2, delay: [40, 0, 330], loop: 4 });
+      expect([...decoded.data]).toEqual([[255, 0, 0, 255], [255, 0, 0, 255], [0, 0, 255, 255]].flatMap(pixel => Array.from({ length: 4 }, () => pixel).flat()));
+    }
+  });
+}

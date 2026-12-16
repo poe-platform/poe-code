@@ -1542,7 +1542,7 @@
           "portable": true
         },
         "safe-bash-command-imagemagick": {
-          "version": "0.0.64",
+          "version": "0.0.65",
           "dependencies": {
             "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.62",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
@@ -5060,7 +5060,7 @@
     "safe-bash-command-chmod": "npm:@poe-platform/safe-bash-command-chmod@0.0.18",
     "safe-bash-command-stat": "npm:@poe-platform/safe-bash-command-stat@0.0.15",
     "safe-bash-command-mktemp": "npm:@poe-platform/safe-bash-command-mktemp@0.0.26",
-    "safe-bash-command-imagemagick": "npm:@poe-platform/safe-bash-command-imagemagick@0.0.64",
+    "safe-bash-command-imagemagick": "npm:@poe-platform/safe-bash-command-imagemagick@0.0.65",
     "safe-bash-command-printenv": "npm:@poe-platform/safe-bash-command-printenv@0.0.15",
     "safe-bash-media-engine": "npm:@poe-platform/safe-bash-media-engine@0.0.23",
     "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.26",

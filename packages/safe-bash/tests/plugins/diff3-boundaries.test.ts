@@ -31,6 +31,26 @@ test('diff3 executes VFS scripts, pipes and redirects with literal SDK parity', 
   assert.deepEqual(await readFuseFile(fs, '/ours'), bytes('a\nours\nz\n'));
 });
 
+test('bundled diff3 preserves GNU 3.12 X output and status through shell execution', async t => {
+  const { fs, shell } = await fixture();
+  t.after(() => shell.dispose());
+  for (const [script, expected] of [
+    ['diff3 -X /ours /base /theirs', '2c\ntheirs\n.\n'],
+    ['diff3 -mX /ours /base /theirs', 'a\ntheirs\nz\n'],
+    ['merged=$(diff3 -mX /ours /base /theirs); printf "%s\\n" "$merged"', 'a\ntheirs\nz\n'],
+  ] as const) {
+    const result = await shell.exec(script);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, expected);
+    assert.equal(result.stderr, '');
+  }
+  const rejected = await shell.exec('diff3 -X -L mine /ours /base /theirs');
+  assert.equal(rejected.exitCode, 2);
+  assert.equal(rejected.stdout, '');
+  assert.ok(rejected.stderr.includes('Labels require a flagging mode'));
+  assert.deepEqual(await readFuseFile(fs, '/ours'), bytes('a\nours\nz\n'));
+});
+
 test('diff3 redirects truncate same-file symlink aliases before operand reads', async t => {
   const { fs, shell } = await fixture();
   t.after(() => shell.dispose());

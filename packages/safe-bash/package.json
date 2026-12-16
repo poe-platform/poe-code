@@ -1316,16 +1316,16 @@
           "portable": true
         },
         "safe-bash-command-diff3": {
-          "version": "0.0.17",
+          "version": "0.0.18",
           "dependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-diff-engine": "npm:@poe-platform/safe-bash-diff-engine@0.0.16"
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
+            "safe-bash-diff-engine": "npm:@poe-platform/safe-bash-diff-engine@0.0.26"
           },
           "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-diff-engine": "npm:@poe-platform/safe-bash-diff-engine@0.0.16"
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
+            "safe-bash-diff-engine": "npm:@poe-platform/safe-bash-diff-engine@0.0.26"
           },
           "portable": true
         },
@@ -5114,7 +5114,7 @@
     "safe-bash-command-op": "npm:@poe-platform/safe-bash-command-op@0.0.20",
     "safe-bash-markdown-engine": "npm:@poe-platform/safe-bash-markdown-engine@0.0.17",
     "safe-bash-command-getconf": "npm:@poe-platform/safe-bash-command-getconf@0.0.21",
-    "safe-bash-command-diff3": "npm:@poe-platform/safe-bash-command-diff3@0.0.17",
+    "safe-bash-command-diff3": "npm:@poe-platform/safe-bash-command-diff3@0.0.18",
     "safe-bash-command-factor": "npm:@poe-platform/safe-bash-command-factor@0.0.15",
     "safe-bash-command-realpath": "npm:@poe-platform/safe-bash-command-realpath@0.0.15",
     "safe-bash-pptx-engine": "npm:@poe-platform/safe-bash-pptx-engine@0.0.18",

@@ -18,7 +18,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-parsers.mjs && tsc --emitDeclarationOnly && esbuild src/index.ts --bundle --platform=neutral --format=esm --target=es2022 --external:../dist/parsers.js --outfile=dist/index.js --metafile=dist/metafile.json",
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-parsers.mjs && tsc --emitDeclarationOnly && esbuild src/index.ts --bundle --platform=neutral --format=esm --target=es2022 --external:#parsers --outfile=dist/index.js --metafile=dist/metafile.json",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "cd ../.. && vitest run packages/ts-ast",
@@ -36,5 +36,12 @@
     "web-tree-sitter": "https://registry.npmjs.org/web-tree-sitter/-/web-tree-sitter-0.27.3.tgz",
     "tree-sitter-wasm": "https://registry.npmjs.org/tree-sitter-wasm/-/tree-sitter-wasm-2.0.5.tgz",
     "fflate": "https://registry.npmjs.org/fflate/-/fflate-0.8.2.tgz"
+  },
+  "imports": {
+    "#parsers": {
+      "types": "./dist/parsers.d.ts",
+      "workerd": "./dist/parsers.workerd.js",
+      "default": "./dist/parsers.js"
+    }
   }
 }

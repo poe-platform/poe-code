@@ -4,7 +4,7 @@ import { parser as json } from '@lezer/json';
 import { parser as yaml } from '@lezer/yaml';
 import { parser as html } from '@lezer/html';
 import { parser as css } from '@lezer/css';
-import { parse as parseTreeSitter, type SyntaxNode as TreeSitterNode } from '../dist/parsers.js';
+import { parse as parseTreeSitter, type SyntaxNode as TreeSitterNode } from '#parsers';
 
 export type Language = 'typescript' | 'tsx' | 'javascript' | 'jsx' | 'json' | 'yaml' | 'html' | 'css'
   | 'bash' | 'c' | 'cpp' | 'csharp' | 'dart' | 'elixir' | 'go' | 'haskell' | 'hcl'

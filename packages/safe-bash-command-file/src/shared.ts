@@ -1,3 +1,4 @@
+import stringWidth from "fast-string-width";
 import { subscribeAbort } from "safe-bash-contracts";
 import { utf8ByteLength } from "safe-bash-byte-engine";
 import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
@@ -37,7 +38,13 @@ export class FileFailure extends Error {}
 export class FileLimitError extends FileFailure {}
 
 const utf8Encoder = new TextEncoder();
-const printableAsciiNoBackslash = /^[\x20-\x5b\x5d-\x7e]*$/;
+const printableAscii = /^[\x20-\x7e]*$/;
+
+export function filenameWidth(value: string): number {
+  let width = 0;
+  for (const character of value) width += Math.max(1, stringWidth(character));
+  return width;
+}
 export class SharedBudget {
   inputBytes = 0;
   private outputBytes = 0;
@@ -101,7 +108,7 @@ export class SharedBudget {
     if (metadata) this.check(value.length, this.remainingInputBytes, "input");
     if (render) this.check(value.length, this.limits.maxOutputBytes - this.outputBytes, "output");
     this.work(value.length);
-    if (value.length < 4096 && printableAsciiNoBackslash.test(value)) {
+    if (value.length < 4096 && printableAscii.test(value)) {
       if (metadata) this.inputBytes += value.length;
       return render ? value : "";
     }
@@ -115,8 +122,8 @@ export class SharedBudget {
         this.inputBytes += size;
       }
       if (render) {
-        const piece = character === "\\" ? "\\\\" : /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(character)
-          ? `\\u{${character.codePointAt(0)!.toString(16)}}` : character;
+        const piece = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(character)
+          ? Array.from(utf8Encoder.encode(character), byte => `\\${byte.toString(8).padStart(3, "0")}`).join("") : character;
         outputBytes += utf8ByteLength(piece);
         this.check(outputBytes, this.limits.maxOutputBytes - this.outputBytes, "output");
         pieces.push(piece);

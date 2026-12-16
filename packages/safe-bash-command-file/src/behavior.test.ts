@@ -217,7 +217,7 @@ test("filename lists preserve lines, option order, stdin consumption and entry b
   await writeFuseFile(backing, "/two words", Buffer.from("hello\n"));
   await writeFuseFile(backing, "/names", Buffer.from("two words\ninput"));
   assert.equal((await run(["-f", "names", "-F", "=", "input"], {}, { fs })).stdout,
-    "two words: ASCII text\ninput: ASCII text\ninput= ASCII text\n");
+    "two words: ASCII text\ninput:     ASCII text\ninput= ASCII text\n");
   assert.equal((await run(["-f", "-", "-"], {}, { fs, stdin: toByteSource("input\n") })).stdout,
     "input: ASCII text\n/dev/stdin: empty\n");
   await writeFuseFile(backing, "/names", Buffer.from(""));
@@ -242,7 +242,7 @@ test("directories, empty files, links, dangling links, errors and multiple opera
   const backing = createMemoryFuseFileSystem(); const fs = backing; await mkdirFusePath(backing, "/dir"); await writeFuseFile(backing, "/empty", new Uint8Array());
   await writeFuseFile(backing, "/text", Buffer.from("hello\n")); await symlinkFusePath(backing, "text", "/link"); await symlinkFusePath(backing, "missing", "/dangling");
   const mixed = await run(["dir", "empty", "missing", "text"], {}, { fs });
-  assert.equal(mixed.exitCode, 0); assert.equal(mixed.stdout, "dir: directory\nempty: empty\nmissing: cannot open `missing' (No such file or directory)\ntext: ASCII text\n");
+  assert.equal(mixed.exitCode, 0); assert.equal(mixed.stdout, "dir:     directory\nempty:   empty\nmissing: cannot open `missing' (No such file or directory)\ntext:    ASCII text\n");
   assert.equal(mixed.stderr, "");
   assert.equal((await run(["-bi", "link", "dangling", "dir"], {}, { fs })).stdout,
     "inode/symlink; charset=binary\ninode/symlink; charset=binary\ninode/directory; charset=binary\n");
@@ -290,7 +290,7 @@ test("missing diagnostics retain MIME-independent text and configured record for
     [["-b00", "absent"], `${diagnostic}\0`],
     [[""], "cannot open `' (No such file or directory)\n"],
     [["-00", ""], "cannot open `' (No such file or directory)\0"],
-    [["-b", "bad\nname"], "cannot open `bad\\u{a}name' (No such file or directory)\n"],
+    [["-b", "bad\nname"], "cannot open `bad\\012name' (No such file or directory)\n"],
   ] as const) {
     const result = await run(args);
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
@@ -317,7 +317,7 @@ test("terminal-dangerous filenames and link targets are escaped without mutating
   const backing = createMemoryFuseFileSystem(); const fs = backing; const name = "bad\n\u001b\u202e";
   await writeFuseFile(backing, "/" + name, Buffer.from("hello\n")); await symlinkFusePath(backing, name, "/link");
   const result = await run([name, "link"], {}, { fs });
-  assert.equal(result.stdout, "bad\\u{a}\\u{1b}\\u{202e}: ASCII text\nlink: symbolic link to bad\\u{a}\\u{1b}\\u{202e}\n");
+  assert.equal(result.stdout, "bad\\012\\033\\342\\200\\256: ASCII text\nlink:                    symbolic link to bad\\012\\033\\342\\200\\256\n");
 });
 
 // Recorded with file 5.45, LC_ALL=C: unreadable operands are successful results.
@@ -327,7 +327,7 @@ test("permission diagnostics retain formatting and later operand processing", as
   const fs = memory;
   const diagnostic = "regular file, no read permission";
   for (const [args, stdout] of [
-    [["denied", "ok"], `denied: ${diagnostic}\nok: ASCII text\n`],
+    [["denied", "ok"], `denied: ${diagnostic}\nok:     ASCII text\n`],
     [["-bi", "denied"], `${diagnostic}\n`],
     [["--mime-type", "denied"], `denied: ${diagnostic}\n`],
     [["--mime-encoding", "denied"], `denied: ${diagnostic}\n`],

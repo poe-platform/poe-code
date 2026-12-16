@@ -3,7 +3,7 @@ import { utf8ByteLength } from "safe-bash-byte-engine";
 import { FsError, readBytes, type ByteSource, type CommandContext, type CommandDefinition, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
 import { pathOf, registerDefaultExecutor } from "safe-bash-io-engine/internal";
 import { classify, type Classification } from "./classify.js";
-import { limitMessage, FileFailure, FileLimitError, settings, SharedBudget, type FileCommandsOptions } from "./shared.js";
+import { filenameWidth, limitMessage, FileFailure, FileLimitError, settings, SharedBudget, type FileCommandsOptions } from "./shared.js";
 
 export type { FileCommandsOptions, FileLimits } from "./shared.js";
 
@@ -21,11 +21,12 @@ interface Arguments {
   names: string[];
   listed: { name: string; format: Arguments }[];
   stdinUsed: boolean;
+  width: number;
 }
 
 async function parse(context: CommandContext, budget: SharedBudget): Promise<Arguments> {
   const args = context.args;
-  const result: Arguments = { brief: false, follow: context.env.POSIXLY_CORRECT !== undefined, mimeType: false, mimeEncoding: false, separator: ":", print0: 0, names: [], listed: [], stdinUsed: false };
+  const result: Arguments = { brief: false, follow: context.env.POSIXLY_CORRECT !== undefined, mimeType: false, mimeEncoding: false, separator: ":", print0: 0, names: [], listed: [], stdinUsed: false, width: 0 };
   let argumentBytes = 0;
   budget.check(args.length, budget.limits.maxArgumentBytes, "argument");
   for (const argument of args) {
@@ -224,7 +225,16 @@ export function createFileCommand(options: FileCommandsOptions = {}): CommandDef
       }
       let failed = false;
       let stdinUsed = args.stdinUsed;
-      for (const { name, format } of [...args.listed, ...args.names.map(name => ({ name, format: args }))]) {
+      const entries = [...args.listed, ...args.names.map(name => ({ name, format: args }))]
+        .map(entry => ({ ...entry, label: "", width: 0 }));
+      for (const entry of entries) {
+        await budget.step();
+        if (entry.format.brief || !entry.name) continue;
+        entry.label = await budget.escapeName(entry.name);
+        entry.width = filenameWidth(entry.label);
+        entry.format.width = Math.max(entry.format.width, entry.width);
+      }
+      for (const { name, format, label: escaped, width } of entries) {
         await budget.step();
         let detected: Classification | string;
         try { detected = await inspect(context, name, format.follow, !format.mimeType && !format.mimeEncoding, budget, stdinUsed); }
@@ -241,7 +251,7 @@ export function createFileCommand(options: FileCommandsOptions = {}): CommandDef
         } finally { if (name === "-") stdinUsed = true; }
         const content = typeof detected === "string" ? detected : format.mimeType && format.mimeEncoding ? `${detected.mime}; charset=${detected.encoding}`
           : format.mimeType ? detected.mime : format.mimeEncoding ? detected.encoding : detected.description;
-        const label = format.brief || !name ? "" : `${name === "-" ? "/dev/stdin" : await budget.escapeName(name)}${format.print0 ? "\0" : ""}${format.print0 >= 2 ? "" : `${format.separator} `}`;
+        const label = format.brief || !name ? "" : `${name === "-" ? "/dev/stdin" : escaped}${format.print0 ? "\0" : ""}${format.print0 >= 2 ? "" : `${format.separator}${" ".repeat(format.width - width + 1)}`}`;
         writing = true;
         await budget.output(context.stdout, `${label}${content}${format.print0 >= 2 ? "\0" : "\n"}`);
         writing = false;
@@ -312,7 +322,7 @@ export function evalSyncFile(
     const arg = opArgs[i]!;
     if (options && arg === "--") { options = false; continue; }
     if (!options || !arg.startsWith("-") || arg === "-") {
-      if (!arg || /[\x00-\x1f\x7f]/.test(arg)) return undefined;
+      if (hasFilesFrom || !arg || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(arg)) return undefined;
       names.push(arg);
       continue;
     }
@@ -328,7 +338,7 @@ export function evalSyncFile(
         if (flag === "-F" || flag === "--separator") {
           separator = val;
         } else {
-          if (names.length > 0) return undefined;
+          if (hasFilesFrom || names.length > 0) return undefined;
           hasFilesFrom = true;
           const listBytes = val === "-" ? (stdinUsed ? new Uint8Array(0) : inBytes) : readFileSync?.(val);
           if (val === "-") stdinUsed = true;
@@ -341,7 +351,7 @@ export function evalSyncFile(
           }
           const fromLines = listText.endsWith("\n") ? listText.slice(0, -1).split("\n") : (listText.length === 0 ? [] : listText.split("\n"));
           for (const fn of fromLines) {
-            if (!fn || /[\x00-\x1f\x7f]/.test(fn)) return undefined;
+            if (!fn || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(fn)) return undefined;
             names.push(fn);
           }
         }
@@ -363,6 +373,8 @@ export function evalSyncFile(
   }
   if (names.length === 0 || print0 > 0) return undefined;
   const outLines: string[] = [];
+  let width = 0;
+  for (const name of names) width = Math.max(width, filenameWidth(name));
   for (const name of names) {
     let detected: Classification;
     if (name === "-") {
@@ -388,7 +400,7 @@ export function evalSyncFile(
     const content = mimeType && mimeEncoding
       ? `${detected.mime}; charset=${detected.encoding}`
       : mimeType ? detected.mime : mimeEncoding ? detected.encoding : detected.description;
-    const label = brief ? "" : `${name === "-" ? "/dev/stdin" : name}${print0 ? "\0" : ""}${print0 >= 2 ? "" : `${separator} `}`;
+    const label = brief ? "" : `${name === "-" ? "/dev/stdin" : name}${print0 ? "\0" : ""}${print0 >= 2 ? "" : `${separator}${" ".repeat(width - filenameWidth(name) + 1)}`}`;
     outLines.push(`${label}${content}${print0 >= 2 ? "\0" : "\n"}`);
   }
   return outLines.join("");

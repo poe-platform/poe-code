@@ -30,7 +30,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Identification uses supported content signatures, including Office ZIP documents, SVG, common images, FLAC, Ogg audio and Theora video, MPEG audio (including ID3-tagged MP3), MP4, ELF, Mach-O, Java classes, 7z, and RAR. An unknown type remains a generic result; the command does not unpack or execute the file. Factories expose typed options and limits for bounded inspection.
+Identification uses supported content signatures, including Office ZIP documents, SVG, common images, FLAC, Ogg audio and Theora video, MPEG audio (including ID3-tagged MP3), MP4, ELF, Mach-O, Java classes, 7z, and RAR. An unknown type remains a generic result; the command does not unpack or execute the file. Human output includes PNG dimensions, depth and interlace, available ELF architecture and linking details, and text line terminators. Filename columns align within each operand or filename-list group. Control characters use octal byte escapes; terminal-dangerous Unicode characters remain escaped. Factories expose typed options and limits for bounded inspection.
 
 Symbolic links are identified without following them by default. Setting `POSIXLY_CORRECT` in the shell environment, even to an empty value, follows links instead. Use `-h` to inspect the link itself or `-L` to inspect its target; the last explicit flag wins.
 

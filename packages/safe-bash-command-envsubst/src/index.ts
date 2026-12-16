@@ -1,12 +1,11 @@
 import { yieldTurn } from "safe-bash-contracts/yield";
 import {
-  collectBytes,
+  readBytes,
   commandRuntimeIdentity,
   getEnvironmentValue,
   shellValueBytes,
   writeBytes,
   writeText,
-  type ByteSource,
   type CommandContext,
   type CommandDefinition,
   type CommandResult,
@@ -115,90 +114,100 @@ export function extractVariablesFromBytes(bytes: Uint8Array): string[] {
 }
 
 export function substituteBytes(input: Uint8Array, env: Readonly<Record<string, string | undefined>>, allowedVars: ReadonlySet<string> | undefined, maxOutputBytes: number): Uint8Array {
-  const steps = substituteSteps(input, env, allowedVars, maxOutputBytes);
-  let step = steps.next();
-  while (!step.done) step = steps.next();
-  return step.value;
+  const substitution = new Substitution(env, allowedVars, maxOutputBytes);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (const chunk of substitution.write(input, true)) {
+    if (chunk) { chunks.push(chunk); size += chunk.byteLength; }
+  }
+  const output = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.byteLength; }
+  return output;
 }
 
-function* substituteSteps(
-  input: Uint8Array,
-  env: Readonly<Record<string, string | undefined>>,
-  allowedVars: ReadonlySet<string> | undefined,
-  maxOutputBytes: number
-): Generator<void, Uint8Array> {
-  const chunks: Uint8Array[] = [];
-  let totalOut = 0;
-  const pushChunk = (chunk: Uint8Array) => {
-    if (chunk.byteLength === 0) return;
-    totalOut += chunk.byteLength;
-    if (totalOut > maxOutputBytes) {
+class Substitution {
+  // Only an unfinished variable reference survives an input chunk.
+  private pending = "";
+  private output = new Uint8Array(4096);
+  private used = 0;
+  private totalOut = 0;
+  private work = 0;
+
+  constructor(
+    private readonly env: Readonly<Record<string, string | undefined>>,
+    private readonly allowedVars: ReadonlySet<string> | undefined,
+    private readonly maxOutputBytes: number,
+  ) {}
+
+  private *append(bytes: Uint8Array): Generator<Uint8Array> {
+    if (bytes.byteLength > this.maxOutputBytes - this.totalOut) {
       throw new Error("envsubst: output byte budget exceeded");
     }
-    chunks.push(chunk);
-  };
-
-  let segStart = 0;
-  let i = 0;
-  let nextTurn = 4096;
-  while (i < input.byteLength) {
-    if (i >= nextTurn) { yield; nextTurn = i + 4096; }
-    if (input[i] !== 36) {
-      i++;
-      continue;
-    }
-    if (i + 1 >= input.byteLength) {
-      i++;
-      continue;
-    }
-    const next = input[i + 1]!;
-    let varName: string | undefined;
-    let endIdx = i;
-
-    if (next === 123) {
-      let j = i + 2;
-      if (j < input.byteLength && isIdentStart(input[j]!)) {
-        j++;
-        while (j < input.byteLength && isIdentPart(input[j]!)) {
-          if (j >= nextTurn) { yield; nextTurn = j + 4096; }
-          j++;
-        }
-        if (j < input.byteLength && input[j] === 125) {
-          varName = sharedDecoder.decode(input.subarray(i + 2, j));
-          endIdx = j + 1;
-        }
+    this.totalOut += bytes.byteLength;
+    for (let offset = 0; offset < bytes.byteLength;) {
+      const size = Math.min(bytes.byteLength - offset, this.output.byteLength - this.used);
+      this.output.set(bytes.subarray(offset, offset + size), this.used);
+      this.used += size;
+      offset += size;
+      if (this.used === this.output.byteLength) {
+        yield this.output;
+        this.output = new Uint8Array(4096);
+        this.used = 0;
       }
-    } else if (isIdentStart(next)) {
-      let j = i + 2;
-      while (j < input.byteLength && isIdentPart(input[j]!)) {
-          if (j >= nextTurn) { yield; nextTurn = j + 4096; }
-          j++;
+    }
+  }
+
+  private replacement(reference: string): Uint8Array {
+    const name = reference.startsWith("${") ? reference.slice(2, -1) : reference.slice(1);
+    return this.allowedVars !== undefined && !this.allowedVars.has(name)
+      ? sharedEncoder.encode(reference)
+      : shellValueBytes(getEnvironmentValue(this.env, name) ?? "");
+  }
+
+  *write(input: Uint8Array, final = false): Generator<Uint8Array | undefined> {
+    let i = 0;
+    while (i < input.byteLength) {
+      if (this.work >= 4096) { yield; this.work = 0; }
+      if (this.pending === "") {
+        const start = i;
+        while (i < input.byteLength && input[i] !== 36 && this.work < 4096) { i++; this.work++; }
+        yield* this.append(input.subarray(start, i));
+        if (i < input.byteLength && input[i] === 36) { this.pending = "$"; i++; this.work++; }
+      } else if (this.pending === "$" || this.pending === "${") {
+        const byte = input[i]!;
+        if ((this.pending === "$" && byte === 123) || isIdentStart(byte)) {
+          this.pending += String.fromCharCode(byte);
+          i++;
+          this.work++;
+        } else {
+          yield* this.append(sharedEncoder.encode(this.pending));
+          this.pending = "";
         }
-      varName = sharedDecoder.decode(input.subarray(i + 1, j));
-      endIdx = j;
+      } else {
+        const start = i;
+        while (i < input.byteLength && isIdentPart(input[i]!) && this.work < 4096) { i++; this.work++; }
+        this.pending += sharedDecoder.decode(input.subarray(start, i));
+        if (i === input.byteLength || this.work >= 4096) continue;
+        const braced = this.pending.startsWith("${");
+        if (braced && input[i] === 125) { this.pending += "}"; i++; this.work++; }
+        yield* this.append(!braced || this.pending.endsWith("}")
+          ? this.replacement(this.pending)
+          : sharedEncoder.encode(this.pending));
+        this.pending = "";
+      }
     }
-
-    if (varName !== undefined && (allowedVars === undefined || allowedVars.has(varName))) {
-      pushChunk(input.subarray(segStart, i));
-      const val = getEnvironmentValue(env, varName) ?? "";
-      pushChunk(shellValueBytes(val));
-      i = endIdx;
-      segStart = i;
-    } else if (varName !== undefined) {
-      i = endIdx;
-    } else {
-      i++;
+    if (final && this.pending !== "") {
+      yield* this.append(this.pending.length > 1 && !this.pending.startsWith("${")
+        ? this.replacement(this.pending)
+        : sharedEncoder.encode(this.pending));
+      this.pending = "";
+    }
+    if (this.used > 0) {
+      yield this.output.slice(0, this.used);
+      this.used = 0;
     }
   }
-  pushChunk(input.subarray(segStart, input.byteLength));
-
-  const out = new Uint8Array(totalOut);
-  let offset = 0;
-  for (const c of chunks) {
-    out.set(c, offset);
-    offset += c.byteLength;
-  }
-  return out;
 }
 
 export function createEnvsubstCommand(options: EnvsubstCommandsOptions = {}): CommandDefinition {
@@ -288,23 +297,22 @@ export function createEnvsubstCommand(options: EnvsubstCommandsOptions = {}): Co
         ? new Set(extractVariablesFromBytes(sharedEncoder.encode(operands[0]!)))
         : undefined;
 
-      const input = await collectBytes(context.stdin as ByteSource, { signal: context.signal });
-      if (input.byteLength > limits.maxInputBytes) {
-        await writeText(context.stderr, "envsubst: input byte budget exceeded\n");
-        return { exitCode: 1 };
-      }
-
       try {
-        const steps = substituteSteps(input, context.env, allowedVars, limits.maxOutputBytes);
-        let step = steps.next();
-        while (!step.done) {
-          await yieldTurn(context.signal);
-          context.signal.throwIfAborted();
-          step = steps.next();
+        const substitution = new Substitution(context.env, allowedVars, limits.maxOutputBytes);
+        let inputBytes = 0;
+        for await (const input of readBytes(context.stdin, context.signal)) {
+          if (input.byteLength > limits.maxInputBytes - inputBytes) {
+            throw new Error("envsubst: input byte budget exceeded");
+          }
+          inputBytes += input.byteLength;
+          for (const output of substitution.write(input)) {
+            if (output) await writeBytes(context.stdout, output, context.signal);
+            else await yieldTurn(context.signal);
+            context.signal.throwIfAborted();
+          }
         }
-        const output = step.value;
-        if (output.byteLength > 0) {
-          await writeBytes(context.stdout, output);
+        for (const output of substitution.write(new Uint8Array(), true)) {
+          if (output) await writeBytes(context.stdout, output, context.signal);
         }
         return { exitCode: 0 };
       } catch (err) {

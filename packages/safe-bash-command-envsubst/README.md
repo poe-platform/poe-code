@@ -32,6 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Only `$VAR` and `${VAR}` references are expanded. A `SHELL-FORMAT` argument selects which variables may change; `-v` lists references instead of consuming a template. Values come from the shell invocation's environment. Limits default to `Infinity`; configure input, output, and work bounds for large templates.
+Only `$VAR` and `${VAR}` references are expanded. A `SHELL-FORMAT` argument selects which variables may change; `-v` lists references instead of consuming a template. Values come from the shell invocation's environment. Input is processed incrementally, with completed substitutions written before EOF; only an unfinished variable reference is retained between chunks. Input and output byte limits are enforced as the stream is consumed, so a limit failure can leave an already-written prefix on stdout. Limits default to `Infinity`; configure input, output, and argument byte bounds for large templates.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

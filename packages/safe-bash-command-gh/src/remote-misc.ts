@@ -6,7 +6,7 @@ import { findGitRoot, parseRepoSpec, readCurrentBranch, readHeadOid, resolveRepo
 import { nextHttpPage } from "./http.js";
 import { formatCommandOutput } from "./template.js";
 import type { ApiHandlerEnv } from "./commands/api.js";
-import type { GhHttpTransport } from "./types.js";
+import type { GhBrowserOpener, GhHttpTransport } from "./types.js";
 
 type Data = Record<string, unknown>;
 function object(value: unknown): Data {
@@ -23,7 +23,7 @@ function required(value: unknown, name: string): string {
 }
 
 export async function handleRemoteMiscCommand(
-  env: ApiHandlerEnv & { readonly http: GhHttpTransport },
+  env: ApiHandlerEnv & { readonly http: GhHttpTransport; readonly openBrowser?: GhBrowserOpener | undefined },
   command: string,
   rawArgs: readonly string[],
 ): Promise<number | undefined> {
@@ -82,7 +82,7 @@ export async function handleRemoteMiscCommand(
   if (command === "variable" && sub === "set" && args[1] !== undefined && (flag("body") !== undefined || flag("body-file") !== undefined)) throw new Error("positional value and body flags are mutually exclusive");
   if (command === "extension" && flag("sort") && !["best-match", "forks", "help-wanted-issues", "stars", "updated"].includes(flag("sort")!)) throw new Error("invalid extension sort");
   if (command === "extension" && flag("order") && !["asc", "desc"].includes(flag("order")!)) throw new Error("invalid extension order");
-  if (command === "browse" && !bool("no-browser")) throw new Error("browse requires --no-browser with injected HTTP");
+  if (command === "browse" && !bool("no-browser") && !env.openBrowser) throw new Error("browser opening requires an explicit openBrowser callback");
   if (command === "ruleset" && bool("default") && args.length) throw new Error("branch and --default are mutually exclusive");
 
   let host = context.env.GH_HOST ?? backend.defaultHost;
@@ -264,6 +264,7 @@ export async function handleRemoteMiscCommand(
       if (args[0]) target += `/${args[0].split("/").filter(Boolean).map(encodeURIComponent).join("/")}`;
     }
     if (new URL(target).protocol !== "https:") throw new Error("invalid GitHub browser URL");
+    if (!bool("no-browser")) await env.openBrowser!(target);
     await writeOut(`${target}\n`);
     return 0;
   }

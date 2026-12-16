@@ -150,6 +150,46 @@ test("browse no-browser returns truthful repository, issue, branch and file URLs
   }
 });
 
+test("HTTP browse opens the resolved destination through the configured browser callback", async () => {
+  const opened: string[] = [];
+  const h = harness(() => json({ html_url: "https://github.com/owner/repo" }), {
+    openBrowser: async url => { opened.push(url); },
+  });
+  assert.deepEqual(await h.run(["browse", "--settings", "-R", "owner/repo"]), {
+    exitCode: 0, stdout: "https://github.com/owner/repo/settings\n", stderr: "",
+  });
+  assert.deepEqual(opened, ["https://github.com/owner/repo/settings"]);
+  assert.deepEqual(h.requests.map(request => [request.method, path(request)]), [["GET", "/repos/owner/repo"]]);
+});
+
+test("HTTP browse requires a browser capability unless --no-browser is selected", async () => {
+  const h = harness(() => json({ html_url: "https://github.com/owner/repo" }));
+  assert.deepEqual(await h.run(["browse", "-R", "owner/repo"]), {
+    exitCode: 1, stdout: "", stderr: "gh: browser opening requires an explicit openBrowser callback\n",
+  });
+  assert.equal(h.requests.length, 0);
+  assert.deepEqual(await h.run(["browse", "-n", "-R", "owner/repo"]), {
+    exitCode: 0, stdout: "https://github.com/owner/repo\n", stderr: "",
+  });
+});
+
+test("HTTP browse validates URLs and propagates browser errors without successful output", async () => {
+  const opened: string[] = [];
+  const h = harness(() => json({ html_url: "http://github.com/owner/repo" }), {
+    openBrowser: async url => { opened.push(url); },
+  });
+  assert.deepEqual(await h.run(["browse", "-R", "owner/repo"]), {
+    exitCode: 1, stdout: "", stderr: "gh: invalid GitHub browser URL\n",
+  });
+  assert.deepEqual(opened, []);
+  const failing = harness(() => json({ html_url: "https://github.com/owner/repo" }), {
+    openBrowser: async () => { throw new Error("browser failed"); },
+  });
+  assert.deepEqual(await failing.run(["browse", "-R", "owner/repo"]), {
+    exitCode: 1, stdout: "", stderr: "gh: browser failed\n",
+  });
+});
+
 test("secret scopes preserve user, organization app and environment endpoints", async () => {
   for (const [args, endpoint] of [
     [["--user"], "/user/codespaces/secrets"], [["--org", "acme", "--app", "dependabot"], "/orgs/acme/dependabot/secrets"],

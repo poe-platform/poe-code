@@ -7,7 +7,7 @@ import { docxCharacterSpacing, sameDocxRunProperties } from "./docx-run-size.js"
 import {docxScript} from "./docx-font-height.js";
 import { PdfWatermark } from "./pdf-watermark.js";
 import { courierPdfFont } from "./courier-pdf-font.js";
-import { docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
+import { docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline, docxSingleOverline } from "./docx-font-height.js";
 import { docxPdfFont, docxFitWidth } from "./docx-pdf-font.js";
 import type { DocxShapedBorder, DocxShapedGlyph } from "./docx-bidi.js";
 import { ParsedCosDocument, serializeContentAst, embedTrueTypeFontInCos, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
@@ -258,6 +258,11 @@ export class RetainedPdf {
           await this.append(serializeContentAst([{kind: "path-op", segments, paint: "f*"}]));
           await this.append("\nQ\nBT\n");
         }
+      }
+      if (style?.overline) {
+        const overline = docxSingleOverline(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
+        const lineY = bottom + overline.offset;
+        await this.append(`ET\nq\n${color} RG\n${overline.width} w\n${left + paintOffset} ${lineY} m ${left + paintOffset + glyph.advance} ${lineY} l S\nQ\nBT\n`);
       }
       if (style?.underline || style?.strike) {
         const doubleStrike = style.strike === "double" ? docxDoubleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;

@@ -153,6 +153,18 @@ export function docxSingleUnderline(size: number, bold = false, italic = false, 
   return {width: width / 10, offset: offset / 10};
 }
 
+/** Writer places a single overline inside the font's internal leading band. */
+export function docxSingleOverline(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont) {
+  const {font} = metrics(bold, italic, family, resolved);
+  const scale = size * 10 / font.unitsPerEm;
+  const ascent = Math.round(font.ascent * scale), descent = Math.round(-font.descent * scale);
+  const leading = ascent + descent - Math.round(size * 10);
+  const band = leading > 0 ? leading : Math.max(1, Math.trunc(ascent * 15 / 100));
+  const {width} = docxSingleUnderline(size, bold, italic, family, resolved);
+  // PDF strokes are centered on the top-edge metric, in integer 720dpi units.
+  return {width, offset: (ascent - Math.trunc((band - width * 10 + 1) / 2) - Math.trunc(width * 10 / 2)) / 10};
+}
+
 /** Writer reduces in integer twips; the WASM PDF rounds size/ascent to tenths and leading to twips. */
 export function rtfSuperscript(size: number, bold: boolean, italic: boolean, family: DocxFontFamily, scale = 58) {
   const font = metrics(bold, italic, family);

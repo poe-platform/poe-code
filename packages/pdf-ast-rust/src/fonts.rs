@@ -78,7 +78,11 @@ pub async fn serialize_font_objects_async(
         bodies: Vec::new(),
         offset: first_object - 1,
     };
-    let id = font_object(&mut objects, &font, name, bytes, glyphs).await?;
+    let mapping = glyphs
+        .iter()
+        .map(|(&c, &cid)| (cid, (font.glyph_index(c as u32), c.to_string())))
+        .collect();
+    let id = font_object(&mut objects, &font, name, bytes, &mapping).await?;
     let mut size = 0;
     for body in &objects.bodies {
         charge(&mut size, body.len(), limits.output_bytes, "outputBytes")?;
@@ -91,9 +95,9 @@ pub(super) async fn font_object(
     font: &Font<'_>,
     name: &str,
     font_bytes: &[u8],
-    glyphs: &BTreeMap<char, u16>,
+    glyphs: &BTreeMap<u16, (u16, String)>,
 ) -> Result<usize, String> {
-    let selected: Vec<_> = glyphs.keys().map(|c| font.glyph_index(*c as u32)).collect();
+    let selected: Vec<_> = glyphs.values().map(|(glyph, _)| *glyph).collect();
     let subset =
         terminal_png_rust::font::subset_glyphs_async(font_bytes, &selected, font_bytes.len())
             .await
@@ -139,8 +143,8 @@ pub(super) async fn font_object(
     for chunk in glyphs.iter().collect::<Vec<_>>().chunks(100) {
         yield_now().await;
         writeln!(cmap, "{} beginbfchar", chunk.len()).unwrap();
-        for &(c, cid) in chunk {
-            let glyph = font.glyph_index(*c as u32);
+        for &(cid, (glyph, text)) in chunk {
+            let glyph = *glyph;
             mapping[usize::from(*cid) * 2..usize::from(*cid) * 2 + 2]
                 .copy_from_slice(&glyph.to_be_bytes());
             widths.insert(
@@ -149,9 +153,11 @@ pub(super) async fn font_object(
                     / f64::from(font.units_per_em())
                     * 1000.,
             );
-            let mut units = [0u16; 2];
-            let encoded = c.encode_utf16(&mut units);
+            let encoded = text.encode_utf16();
             write!(cmap, "<{cid:04X}> <").unwrap();
+            if text.is_empty() {
+                cmap.push_str("200B");
+            }
             for unit in encoded {
                 write!(cmap, "{unit:04X}").unwrap();
             }

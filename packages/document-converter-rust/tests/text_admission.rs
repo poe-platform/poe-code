@@ -7,34 +7,19 @@ fn request(json: &str) -> Vec<u8> {
 }
 
 #[test]
-fn html_and_pandoc_pdf_exports_refuse_unshaped_text_with_a_capability_error() {
-    for (json, reason) in [
-        (
-            r#"{"mode":"html","html":"<p>Arabic: مرحبا بالعالم</p>"}"#,
-            "text shaping is not available",
-        ),
-        (
-            r#"{"mode":"html","html":"<p dir='rtl'>שלום עולם</p>"}"#,
-            "right-to-left direction",
-        ),
-        (
-            r#"{"mode":"html","html":"<p>á</p>"}"#,
-            "text shaping is not available",
-        ),
-        (
-            r#"{"mode":"pandoc","document":{"metadata":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"مرحبا بالعالم"}]}]}}"#,
-            "text shaping is not available",
-        ),
-        (
-            r#"{"mode":"pandoc","document":{"metadata":{},"blocks":[{"t":"Para","c":[{"t":"Span","c":[["",[],[["dir","rtl"]]],[{"t":"Str","c":"שלום עולם"}]]}]}]}}"#,
-            "right-to-left direction",
-        ),
+fn html_and_pandoc_pdf_exports_shape_arabic_hebrew_and_combining_text() {
+    for json in [
+        r#"{"mode":"html","html":"<p>Arabic: مرحبا بالعالم</p>"}"#,
+        r#"{"mode":"html","html":"<p dir='rtl'>שלום עולם</p>"}"#,
+        r#"{"mode":"html","html":"<p>á</p>"}"#,
+        r#"{"mode":"pandoc","document":{"metadata":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"مرحبا بالعالم"}]}]}}"#,
+        r#"{"mode":"pandoc","document":{"metadata":{},"blocks":[{"t":"Para","c":[{"t":"Span","c":[["",[],[["dir","rtl"]]],[{"t":"Str","c":"שלום עולם"}]]}]}]}}"#,
     ] {
-        let error = convert(&request(json), Format::Pdf)
-            .err()
-            .expect("unsupported text was published as a PDF");
-        assert_eq!(error.code, "E_CAPABILITY");
-        assert!(error.message.contains(reason), "{}", error.message);
+        let output = convert(&request(json), Format::Pdf).unwrap();
+        assert!(output.bytes.starts_with(b"%PDF-1.7"));
+        let pdf = String::from_utf8_lossy(&output.bytes);
+        assert!(pdf.contains("/ToUnicode"));
+        assert!(pdf.contains("/FontFile2"));
     }
 }
 

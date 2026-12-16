@@ -219,11 +219,11 @@ fn ltr_block_boundaries_do_not_separate_headings_from_following_tables() {
 }
 
 #[test]
-fn unsupported_inline_direction_is_rejected_even_for_ascii_links_and_nested_notes() {
-    for (direction, override_order, message) in [
-        (Direction::Rtl, false, "right-to-left"),
-        (Direction::Rtl, true, "directional overrides"),
-        (Direction::Ltr, true, "directional overrides"),
+fn inline_direction_preserves_ascii_links_and_nested_notes() {
+    for (direction, override_order) in [
+        (Direction::Rtl, false),
+        (Direction::Rtl, true),
+        (Direction::Ltr, true),
     ] {
         let inline = Inline::Direction {
             direction,
@@ -254,21 +254,21 @@ fn unsupported_inline_direction_is_rejected_even_for_ascii_links_and_nested_note
             }]),
             paragraph(vec![Inline::Note(vec![table(vec![node])])]),
         ] {
-            let error = write_pdf_with_options(
+            let pdf = write_pdf_with_options(
                 &Document {
                     title: String::new(),
                     blocks: vec![block],
                 },
                 &PdfOptions::default(),
             )
-            .unwrap_err();
-            assert!(error.contains(message) && error.contains("DOCX"), "{error}");
+            .unwrap();
+            assert!(String::from_utf8_lossy(&pdf).contains("/URI (https://example.com)"));
         }
     }
 }
 
 #[test]
-fn rtl_block_scopes_are_rejected_before_they_can_be_flattened() {
+fn rtl_block_scopes_render_in_nested_blocks_and_notes() {
     for contents in [Vec::new(), vec![paragraph(vec![text("ASCII (123)")])]] {
         let rtl = Block::Direction {
             direction: Direction::Rtl,
@@ -289,18 +289,15 @@ fn rtl_block_scopes_are_rejected_before_they_can_be_flattened() {
             },
             paragraph(vec![Inline::Note(vec![rtl])]),
         ] {
-            let error = write_pdf_with_options(
+            let pdf = write_pdf_with_options(
                 &Document {
                     title: String::new(),
                     blocks: vec![block],
                 },
                 &PdfOptions::default(),
             )
-            .unwrap_err();
-            assert!(
-                error.contains("right-to-left") && error.contains("DOCX"),
-                "{error}"
-            );
+            .unwrap();
+            assert!(pdf.starts_with(b"%PDF-1.7"));
         }
     }
 }

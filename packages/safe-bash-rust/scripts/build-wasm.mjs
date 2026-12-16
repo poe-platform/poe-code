@@ -62,6 +62,7 @@ await build({
 for (const file of ["index.d.ts", "browser.d.ts"]) {
   copyFileSync(path.join(pkgDir, "src", file), path.join(distDir, file));
 }
+copyFileSync(path.join(pkgDir, "../pdf-ast-rust/LICENSE.SHAPING"), path.join(distDir, "LICENSE.SHAPING"));
 copyFileSync(path.join(pkgDir, "LICENSE.UNICODE"), path.join(distDir, "LICENSE.UNICODE"));
 copyFileSync(path.join(pkgDir, "../lua-rust/LICENSE.LUA"), path.join(distDir, "LICENSE.LUA"));
 copyFileSync(path.join(pkgDir, "../lua-rust/LICENSE.SPRINTF"), path.join(distDir, "LICENSE.SPRINTF"));

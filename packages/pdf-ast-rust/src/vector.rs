@@ -7,7 +7,7 @@ pub(super) fn paints(items: &[Paint]) -> impl Iterator<Item = &Paint> {
         loop {
             let iter = stack.last_mut()?;
             if let Some(paint) = iter.next() {
-                if let Paint::Group { paints, .. } = paint {
+                if let Paint::Group { paints, .. } | Paint::TextSpan { paints, .. } = paint {
                     stack.push(paints.iter());
                 }
                 return Some(paint);
@@ -20,7 +20,9 @@ pub(super) fn remap_fonts(items: &mut [Paint], map: &BTreeMap<usize, usize>) {
     for item in items {
         match item {
             Paint::Text { font, .. } => *font = map[font],
-            Paint::Group { paints, .. } => remap_fonts(paints, map),
+            Paint::Group { paints, .. } | Paint::TextSpan { paints, .. } => {
+                remap_fonts(paints, map)
+            }
             _ => {}
         }
     }
@@ -37,7 +39,7 @@ pub(super) fn validate_depth(items: &[Paint]) -> Result<(), String> {
             return Err("PDF vector paint limit exceeded".into());
         }
         for item in items {
-            if let Paint::Group { paints, .. } = item {
+            if let Paint::Group { paints, .. } | Paint::TextSpan { paints, .. } = item {
                 stack.push((paints, depth + 1));
             }
         }
@@ -70,6 +72,8 @@ impl Layout<'_> {
         };
         Ok(Line {
             atoms: vec![Atom {
+                level: Level::ltr(),
+                paragraph_rtl: false,
                 content: Content::Vector(Arc::new(paint), height),
                 width,
                 size: self.options.font_size,
@@ -309,6 +313,7 @@ pub(super) async fn write_vector(
     usages: &[FontUse],
     font_resources: &str,
     image_resources: &str,
+    actual_text: bool,
 ) {
     match paint {
         Paint::Path {
@@ -406,6 +411,7 @@ pub(super) async fn write_vector(
                     usages,
                     font_resources,
                     image_resources,
+                    actual_text,
                 ))
                 .await;
             } else {
@@ -424,6 +430,7 @@ pub(super) async fn write_vector(
                     usages,
                     font_resources,
                     image_resources,
+                    actual_text,
                 ))
                 .await;
                 let [left, top, width, height] = bounds;

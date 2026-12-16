@@ -8,7 +8,7 @@ fn request(document: &str) -> Vec<u8> {
 }
 
 #[test]
-fn pandoc_direction_scopes_reach_word_and_pdf_rejects_unsupported_visual_order() {
+fn pandoc_direction_scopes_reach_word_and_pdf() {
     for (document, marker) in [
         (
             r#"{"direction":"rtl","blocks":[{"t":"Para","c":[{"t":"Str","c":"ABC 123"}]}],"metadata":{}}"#,
@@ -28,10 +28,8 @@ fn pandoc_direction_scopes_reach_word_and_pdf_rejects_unsupported_visual_order()
         let xml = String::from_utf8_lossy(&word.bytes);
         assert!(xml.contains(marker), "missing {marker}");
         assert!(xml.contains("ABC 123"), "logical text was changed");
-        let error = convert(&bytes, Format::Pdf)
-            .err()
-            .expect("unsupported direction silently rendered");
-        assert_eq!(error.code, "E_CAPABILITY");
+        let pdf = convert(&bytes, Format::Pdf).unwrap();
+        assert!(pdf.bytes.starts_with(b"%PDF-1.7"));
     }
 }
 

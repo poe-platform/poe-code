@@ -9,3 +9,7 @@ description = "PDF page display AST and document layout"
 [dependencies]
 document-ast-rust = { path = "../document-ast-rust" }
 terminal-png-rust = { path = "../terminal-png-rust" }
+rustybuzz = "=0.20.1"
+unicode-bidi = "=0.3.18"
+unicode-segmentation = "=1.12.0"
+unicode-script = "=0.5.8"

@@ -5,11 +5,13 @@ use document_ast_rust::{
     Align, Block, Direction, Document, Image, Inline, ListDelimiter, ListStyle, TableRow,
     TextStyle, list_item_checked,
 };
-mod vector;
 mod fonts;
+mod text;
+mod vector;
+use document_ast_rust::vector as scene;
 use fonts::font_object;
 pub use fonts::{builtin_font, serialize_font_objects_async};
-use document_ast_rust::vector as scene;
+use unicode_bidi::Level;
 mod images;
 use images::image_pixels;
 use terminal_png_rust::png::deflate_async as zlib_compress;
@@ -59,6 +61,7 @@ pub const FONT_NAMES: [&str; 15] = [
 #[derive(Clone)]
 enum Content {
     Char(char),
+    Shaped(String),
     Checkbox(bool),
     Vector(Arc<Paint>, f64),
     Image(usize, f64),
@@ -69,6 +72,8 @@ enum Content {
 }
 #[derive(Clone)]
 struct Atom {
+    level: Level,
+    paragraph_rtl: bool,
     content: Content,
     width: f64,
     size: f64,
@@ -80,6 +85,7 @@ struct Line {
     atoms: Vec<Atom>,
     anchors: Vec<String>,
     keep_with_next: bool,
+    rtl: bool,
     markers: Vec<(f64, Vec<Atom>)>,
     inset: f64,
     width: f64,
@@ -88,6 +94,13 @@ struct Line {
 }
 #[derive(Clone, Debug)]
 pub enum Paint {
+    /// Logical text for a visually reordered line; children retain their positions.
+    TextSpan {
+        x: f64,
+        y: f64,
+        text: String,
+        paints: Vec<Paint>,
+    },
     Path {
         x: f64,
         y: f64,
@@ -228,8 +241,11 @@ impl TableLayout {
 }
 struct FontUse {
     glyphs: BTreeMap<char, u16>,
+    shaped: BTreeMap<String, Vec<text::Glyph>>,
+    mappings: BTreeMap<(u16, String), u16>,
 }
 struct Layout<'a> {
+    direction: Option<Direction>,
     options: &'a PdfOptions,
     sources: Vec<&'a [u8]>,
     fonts: Vec<Font<'a>>,
@@ -294,47 +310,13 @@ fn rgb(source: &str, fallback: [f64; 3]) -> [f64; 3] {
     fallback
 }
 
-fn admit_direction(direction: Direction, override_order: bool) -> Result<(), String> {
-    if override_order {
-        return Err("PDF export does not yet support directional overrides; export DOCX to preserve this content".into());
-    }
-    if direction == Direction::Rtl {
-        return Err("PDF export does not yet support right-to-left direction; export DOCX to preserve this content".into());
-    }
-    Ok(())
-}
-
-async fn direction_blocks(blocks: &[Block]) -> Result<Vec<&Block>, String> {
-    let mut pending = vec![blocks.iter()];
-    let mut out = Vec::new();
-    while let Some(iter) = pending.last_mut() {
-        yield_now().await;
-        match iter.next() {
-            Some(Block::Direction { direction, blocks }) => {
-                admit_direction(*direction, false)?;
-                pending.push(blocks.iter());
-            }
-            Some(block) => out.push(block),
-            None => {
-                pending.pop();
-            }
-        }
-    }
-    Ok(out)
-}
-
-async fn direction_inlines(inlines: &[Inline]) -> Result<Vec<&Inline>, String> {
+async fn direction_inlines(inlines: &[Inline]) -> Vec<&Inline> {
     let mut pending = vec![inlines.iter()];
     let mut out = Vec::new();
     while let Some(iter) = pending.last_mut() {
         yield_now().await;
         match iter.next() {
-            Some(Inline::Direction {
-                direction,
-                override_order,
-                inlines,
-            }) => {
-                admit_direction(*direction, *override_order)?;
+            Some(Inline::Direction { inlines, .. }) => {
                 pending.push(inlines.iter());
             }
             Some(inline) => out.push(inline),
@@ -343,7 +325,7 @@ async fn direction_inlines(inlines: &[Inline]) -> Result<Vec<&Inline>, String> {
             }
         }
     }
-    Ok(out)
+    out
 }
 
 impl<'a> Layout<'a> {
@@ -375,6 +357,7 @@ impl<'a> Layout<'a> {
             parsed_fonts.push(Font::new(source).map_err(str::to_owned)?);
         }
         Ok(Self {
+            direction: None,
             options,
             sources: sources.clone(),
             fonts: parsed_fonts,
@@ -461,20 +444,26 @@ impl<'a> Layout<'a> {
         width: f64,
     ) -> Result<Vec<Atom>, String> {
         let mut atoms = Vec::new();
-        for inline in direction_inlines(inlines).await? {
+        for inline in text::inlines(inlines).await {
             yield_now().await;
-            match inline {
+            match inline.as_ref() {
                 Inline::Direction { .. } => unreachable!("direction scopes were admitted above"),
                 Inline::RawOpenXml(_) => return Err("Raw OpenXML is not PDF content".into()),
                 Inline::Note(blocks) => {
                     let number = self.notes.len() + 1;
-                    self.notes.push(
-                        direction_blocks(blocks)
-                            .await?
-                            .into_iter()
-                            .cloned()
-                            .collect(),
-                    );
+                    let notes = text::blocks(blocks, self.direction)
+                        .await
+                        .into_iter()
+                        .cloned()
+                        .collect();
+                    self.notes.push(if let Some(direction) = self.direction {
+                        vec![Block::Direction {
+                            direction,
+                            blocks: notes,
+                        }]
+                    } else {
+                        notes
+                    });
                     let marker = [Inline::Text {
                         text: format!("[{number}]"),
                         style: TextStyle::default(),
@@ -520,6 +509,8 @@ impl<'a> Layout<'a> {
                         }
                         if c == '\n' {
                             atoms.push(Atom {
+                                level: Level::ltr(),
+                                paragraph_rtl: false,
                                 content: Content::Break,
                                 width: 0.,
                                 size,
@@ -529,12 +520,15 @@ impl<'a> Layout<'a> {
                             continue;
                         }
                         let c = if c == '\t' { ' ' } else { c };
-                        admit_text_scalar(c)?;
                         charge(&mut self.glyphs, 1, self.options.limits.glyphs, "glyphs")?;
                         let font = std::iter::once(preferred)
                             .chain(self.options.fonts.is_empty().then_some(8))
                             .chain(0..self.fonts.len())
-                            .find(|&i| self.fonts[i].glyph_index(c as u32) != 0)
+                            .find(|&i| {
+                                text::control(c)
+                                    || matches!(c, '\u{200c}' | '\u{200d}')
+                                    || self.fonts[i].glyph_index(c as u32) != 0
+                            })
                             .ok_or_else(|| {
                                 format!("No supplied PDF font covers U+{:04X}", c as u32)
                             })?;
@@ -543,10 +537,10 @@ impl<'a> Layout<'a> {
                             f64::from(self.fonts[font].advance(glyph).map_err(str::to_owned)?)
                                 / f64::from(self.fonts[font].units_per_em())
                                 * size;
-                        if advance <= 0. {
-                            return Err(format!("Nonadvancing PDF glyph U+{:04X}", c as u32));
-                        }
+
                         atoms.push(Atom {
+                            level: Level::ltr(),
+                            paragraph_rtl: false,
                             content: Content::Char(c),
                             width: advance,
                             size,
@@ -556,6 +550,8 @@ impl<'a> Layout<'a> {
                     }
                 }
                 Inline::Break => atoms.push(Atom {
+                    level: Level::ltr(),
+                    paragraph_rtl: false,
                     content: Content::Break,
                     width: 0.,
                     size,
@@ -563,6 +559,8 @@ impl<'a> Layout<'a> {
                     style: TextStyle::default(),
                 }),
                 Inline::Anchor(id) => atoms.push(Atom {
+                    level: Level::ltr(),
+                    paragraph_rtl: false,
                     content: Content::Anchor(id.clone()),
                     width: 0.,
                     size,
@@ -580,6 +578,8 @@ impl<'a> Layout<'a> {
                     let h = image.height * 0.75 * scale;
                     let id = self.image(image)?;
                     atoms.push(Atom {
+                        level: Level::ltr(),
+                        paragraph_rtl: false,
                         content: Content::Image(id, h),
                         width: w,
                         size,
@@ -592,7 +592,11 @@ impl<'a> Layout<'a> {
                 }
             }
         }
-        Ok(atoms)
+        if self.direction == Some(Direction::Rtl) || atoms.iter().any(|atom| matches!(atom.content, Content::Char(c) if admit_text_scalar(c).is_err() || text::control(c) || self.fonts[atom.font].glyph_index(c as u32) == 0)) {
+            self.shape_atoms(atoms).await
+        } else {
+            Ok(atoms)
+        }
     }
     async fn lines(
         &mut self,
@@ -659,6 +663,9 @@ impl<'a> Layout<'a> {
         if !line.is_empty() || lines.is_empty() {
             lines.push(make_line(line, size, line_height));
         }
+        for line in &mut lines {
+            line.rtl = line.atoms.first().is_some_and(|atom| atom.paragraph_rtl);
+        }
         Ok(lines)
     }
     async fn paint_line(&mut self, line: &Line, x: f64, y: f64, width: f64, align: Align) {
@@ -667,6 +674,7 @@ impl<'a> Layout<'a> {
             self.anchor(id, y);
         }
         let mut x = x + match align {
+            Align::Default if line.rtl => (width - line.width).max(0.),
             Align::Default | Align::Left => 0.,
             Align::Center => (width - line.width).max(0.) / 2.,
             Align::Right => (width - line.width).max(0.),
@@ -677,12 +685,17 @@ impl<'a> Layout<'a> {
             Box::pin(self.paint_line(&marker, x + inset, y, marker.width, Align::Left)).await;
         }
         x += line.inset;
+        let start_paint = self.page().paints.len();
+        let visual = unicode_bidi::BidiInfo::reorder_visual(
+            &line.atoms.iter().map(|a| a.level).collect::<Vec<_>>(),
+        );
+        let atoms: Vec<_> = visual.iter().map(|&i| &line.atoms[i]).collect();
         let mut index = 0;
-        while index < line.atoms.len() {
+        while index < atoms.len() {
             if index % 512 == 0 {
                 yield_now().await;
             }
-            let atom = &line.atoms[index];
+            let atom = atoms[index];
             match &atom.content {
                 Content::Checkbox(checked) => {
                     self.page().paints.push(Paint::Checkbox {
@@ -761,25 +774,48 @@ impl<'a> Layout<'a> {
                     x += atom.width;
                     index += 1;
                 }
-                Content::Char(_) => {
-                    let mut text = String::new();
+                Content::Char(_) | Content::Shaped(_) => {
+                    let start = index;
                     let mut run_width = 0.;
-                    while let Some(next) = line.atoms.get(index) {
-                        let Content::Char(c) = next.content else {
+                    while let Some(next) = atoms.get(index) {
+                        if !matches!(next.content, Content::Char(_) | Content::Shaped(_)) {
                             break;
-                        };
+                        }
                         if next.font != atom.font
                             || next.size != atom.size
                             || next.style != atom.style
+                            || next.level != atom.level
                         {
                             break;
                         }
                         if index % 512 == 0 {
                             yield_now().await;
                         }
-                        text.push(c);
                         run_width += next.width;
                         index += 1;
+                    }
+                    let mut text = String::new();
+                    let mut append = |atom: &&Atom| match &atom.content {
+                        Content::Char(c) => text.push(*c),
+                        Content::Shaped(source) => text.push_str(source),
+                        _ => unreachable!(),
+                    };
+                    if atom.level.is_rtl() {
+                        atoms[start..index].iter().rev().for_each(&mut append);
+                    } else {
+                        atoms[start..index].iter().for_each(&mut append);
+                    }
+                    // Retain resolved direction through serialization, including
+                    // neutral-only runs and explicit directional overrides.
+                    if matches!(atom.content, Content::Shaped(_)) {
+                        text = format!(
+                            "{}{text}\u{202c}",
+                            if atom.level.is_rtl() {
+                                '\u{202e}'
+                            } else {
+                                '\u{202d}'
+                            }
+                        );
                     }
                     let baseline = y
                         + line.baseline
@@ -849,6 +885,28 @@ impl<'a> Layout<'a> {
                     index += 1;
                 }
             }
+        }
+        if line
+            .atoms
+            .iter()
+            .any(|a| matches!(a.content, Content::Shaped(_)))
+        {
+            let text = line
+                .atoms
+                .iter()
+                .map(|a| match &a.content {
+                    Content::Char(c) => c.to_string(),
+                    Content::Shaped(text) => text.clone(),
+                    _ => String::new(),
+                })
+                .collect();
+            let paints = self.page().paints.split_off(start_paint);
+            self.page().paints.push(Paint::TextSpan {
+                x: 0.,
+                y: 0.,
+                text,
+                paints,
+            });
         }
     }
     async fn paragraph(
@@ -920,6 +978,8 @@ impl<'a> Layout<'a> {
                     "layoutWork",
                 )?;
                 vec![Atom {
+                    level: Level::ltr(),
+                    paragraph_rtl: false,
                     content: Content::Checkbox(checked),
                     width: size,
                     size,
@@ -965,6 +1025,7 @@ impl<'a> Layout<'a> {
         // Measure in isolation so notes, resource deduplication and work counters
         // are not changed before the actual document order is laid out.
         let mut measure = Layout::new(self.options).await?;
+        measure.direction = self.direction;
         measure.notes = vec![Vec::new(); self.notes.len()];
         measure
             .measure_keep(blocks, x, width, depth, list_item)
@@ -992,8 +1053,21 @@ impl<'a> Layout<'a> {
                 break;
             }
             yield_now().await;
+            if let Block::Direction { direction, blocks } = block {
+                let previous = self.direction.replace(*direction);
+                Box::pin(self.measure_keep(
+                    &text::blocks(blocks, self.direction).await,
+                    x,
+                    width,
+                    depth + 1,
+                    list_item,
+                ))
+                .await?;
+                self.direction = previous;
+                break;
+            }
             if let Block::Paragraph(p) = block {
-                let inlines = direction_inlines(&p.inlines).await?;
+                let inlines = direction_inlines(&p.inlines).await;
                 if !inlines.is_empty() && inlines.iter().all(|i| matches!(i, Inline::Anchor(_))) {
                     continue;
                 }
@@ -1122,7 +1196,7 @@ impl<'a> Layout<'a> {
                     self.y += first_lines_height(&lines, capacity);
                 } else {
                     Box::pin(self.measure_keep(
-                        &direction_blocks(blocks).await?,
+                        &text::blocks(blocks, self.direction).await,
                         x + 13.,
                         width - 18.,
                         depth + 1,
@@ -1157,7 +1231,7 @@ impl<'a> Layout<'a> {
                 let inset = marker_width + 7.;
                 let start = self.y;
                 Box::pin(self.measure_keep(
-                    &direction_blocks(first).await?,
+                    &text::blocks(first, self.direction).await,
                     x + inset,
                     width - inset,
                     depth + 1,
@@ -1191,7 +1265,7 @@ impl<'a> Layout<'a> {
         }
         let mut keeping = false;
         let mut trailing_margin = 0.;
-        let blocks = direction_blocks(blocks).await?;
+        let blocks = text::blocks(blocks, self.direction).await;
         for (index, block) in blocks.iter().enumerate() {
             yield_now().await;
             let keep = matches!(block, Block::Heading { .. })
@@ -1223,10 +1297,14 @@ impl<'a> Layout<'a> {
                 keeping = false;
             }
             match block {
-                Block::Direction { .. } => unreachable!("direction scopes were admitted above"),
+                Block::Direction { direction, blocks } => {
+                    let previous = self.direction.replace(*direction);
+                    Box::pin(self.blocks(blocks, x, width, depth + 1, list_item)).await?;
+                    self.direction = previous;
+                }
                 Block::RawOpenXml(_) => return Err("Raw OpenXML is not PDF content".into()),
                 Block::Paragraph(p) => {
-                    let inlines = direction_inlines(&p.inlines).await?;
+                    let inlines = direction_inlines(&p.inlines).await;
                     if !inlines.is_empty() && inlines.iter().all(|i| matches!(i, Inline::Anchor(_)))
                     {
                         if !p.id.is_empty() {
@@ -1271,7 +1349,7 @@ impl<'a> Layout<'a> {
                     }
                     self.outlines.push(Outline {
                         title: direction_inlines(inlines)
-                            .await?
+                            .await
                             .into_iter()
                             .filter_map(|i| {
                                 if let Inline::Text { text, .. } = i {
@@ -1328,8 +1406,7 @@ impl<'a> Layout<'a> {
                         let target = (start_page..self.pages.len()).find_map(|page| {
                             let start = if page == start_page { start_paint } else { 0 };
                             let paints = &self.pages[page].paints[start..];
-                            let baseline = paints
-                                .iter()
+                            let baseline = vector::paints(paints)
                                 .find_map(|paint| match paint {
                                     Paint::Text { y, size, style, .. } => Some(
                                         *y - if style.sub {
@@ -1352,6 +1429,7 @@ impl<'a> Layout<'a> {
                                             | Paint::Stroke { y, .. }
                                             | Paint::Checkbox { y, .. }
                                             | Paint::Path { y, .. }
+                                            | Paint::TextSpan { y, .. }
                                             | Paint::Group { y, .. } => *y,
                                         };
                                         y + self.options.font_size
@@ -1376,6 +1454,7 @@ impl<'a> Layout<'a> {
                             | Paint::Stroke { y, .. }
                             | Paint::Checkbox { y, .. }
                             | Paint::Path { y, .. }
+                            | Paint::TextSpan { y, .. }
                             | Paint::Group { y, .. }) = paint;
                             *y += target.2 - before - marker.baseline;
                         }
@@ -1529,17 +1608,19 @@ impl<'a> Layout<'a> {
         }
         let mut lines = Vec::new();
         let mut anchors = Vec::new();
-        for block in direction_blocks(blocks).await? {
+        for block in text::blocks(blocks, self.direction).await {
             yield_now().await;
             let (inlines, size, strong, literal) = match block {
-                Block::Direction { .. } => unreachable!("direction scopes were admitted above"),
+                Block::Direction { direction, blocks } => {
+                    let previous = self.direction.replace(*direction);
+                    lines
+                        .extend(Box::pin(self.cell_lines(blocks, width, header, depth + 1)).await?);
+                    self.direction = previous;
+                    continue;
+                }
                 Block::RawOpenXml(_) => return Err("Raw OpenXML is not PDF content".into()),
                 Block::Paragraph(p) => {
-                    let mut inlines = direction_inlines(&p.inlines)
-                        .await?
-                        .into_iter()
-                        .cloned()
-                        .collect::<Vec<_>>();
+                    let mut inlines = p.inlines.clone();
                     if !p.id.is_empty() {
                         inlines.insert(0, Inline::Anchor(p.id.clone()));
                     }
@@ -1558,11 +1639,7 @@ impl<'a> Layout<'a> {
                     (inlines, 10., header, false)
                 }
                 Block::Heading { level, id, inlines } => {
-                    let mut inlines = direction_inlines(inlines)
-                        .await?
-                        .into_iter()
-                        .cloned()
-                        .collect::<Vec<_>>();
+                    let mut inlines = inlines.clone();
                     if !id.is_empty() {
                         inlines.insert(0, Inline::Anchor(id.clone()));
                     }
@@ -1663,6 +1740,8 @@ impl<'a> Layout<'a> {
                 Block::Rule => {
                     lines.push(make_line(
                         vec![Atom {
+                            level: Level::ltr(),
+                            paragraph_rtl: false,
                             content: Content::Rule,
                             width,
                             size: 5.,
@@ -2003,6 +2082,7 @@ fn first_visible_baseline(line: &Line) -> Option<f64> {
         let baseline = match &atom.content {
             Content::Checkbox(_) => Some(line.baseline),
             Content::Char(c) if !c.is_whitespace() => Some(line.baseline),
+            Content::Shaped(text) if !text.trim().is_empty() => Some(line.baseline),
             Content::Image(_, height) | Content::Vector(_, height) => {
                 Some(line.baseline - height + atom.size)
             }
@@ -2040,6 +2120,8 @@ fn table_line(table: Arc<TableLayout>, rows: std::ops::Range<usize>, width: f64)
     let height = table.heights[rows.clone()].iter().sum();
     Line {
         atoms: vec![Atom {
+            level: Level::ltr(),
+            paragraph_rtl: false,
             content: Content::Table(table, rows),
             width,
             size: 10.,
@@ -2164,9 +2246,16 @@ fn prepend_table_header(lines: &mut Vec<Line>) {
 fn whitespace(atom: &Atom) -> bool {
     // Unicode no-break spaces are visible content, not wrapping or trimming
     // opportunities. This also preserves them at the start of a line.
-    matches!(atom.content, Content::Char(c)
-        if c.is_whitespace() && !matches!(c, '\u{00a0}' | '\u{2007}' | '\u{202f}'))
-        && !atom.style.code
+    !atom.style.code
+        && match &atom.content {
+            Content::Char(c) => {
+                c.is_whitespace() && !matches!(c, '\u{00a0}' | '\u{2007}' | '\u{202f}')
+            }
+            Content::Shaped(text) => text
+                .chars()
+                .all(|c| c.is_whitespace() && !matches!(c, '\u{00a0}' | '\u{2007}' | '\u{202f}')),
+            _ => false,
+        }
 }
 fn heading_size(level: u8, font_size: f64) -> f64 {
     font_size
@@ -2333,7 +2422,11 @@ pub async fn layout_document_async(
                 text: format!("[{}] ", i + 1),
                 style: TextStyle::default(),
             };
-            if let Some(Block::Paragraph(p)) = blocks.first_mut() {
+            let mut first = blocks.first_mut();
+            while let Some(Block::Direction { blocks, .. }) = first {
+                first = blocks.first_mut();
+            }
+            if let Some(Block::Paragraph(p)) = first {
                 p.inlines.insert(0, marker);
             } else {
                 blocks.insert(
@@ -2451,15 +2544,37 @@ pub async fn serialize_pdf_with_usage_async(
     let mut usages: Vec<_> = (0..layout.fonts.len())
         .map(|_| FontUse {
             glyphs: BTreeMap::new(),
+            shaped: BTreeMap::new(),
+            mappings: BTreeMap::new(),
         })
         .collect();
     // CIDs represent Unicode characters across the entire document, not a
     // face-local insertion order. Each face still owns its glyph widths.
     let mut characters = BTreeMap::new();
+    let mut emitted_glyphs = 0;
     for page in &layout.pages {
         yield_now().await;
         for paint in vector::paints(&page.paints) {
             if let Paint::Text { font, text, .. } = paint {
+                if text::needs_shaping(text) {
+                    if !usages[*font].shaped.contains_key(text) {
+                        let glyphs = text::shape(&layout.fonts[*font].bytes, text, None).await?;
+                        usages[*font].shaped.insert(text.clone(), glyphs);
+                    }
+                    charge(
+                        &mut emitted_glyphs,
+                        usages[*font].shaped[text].len(),
+                        limits.glyphs,
+                        "glyphs",
+                    )?;
+                    continue;
+                }
+                charge(
+                    &mut emitted_glyphs,
+                    text.chars().count(),
+                    limits.glyphs,
+                    "glyphs",
+                )?;
                 for (i, c) in text.chars().enumerate() {
                     if i % 512 == 0 {
                         yield_now().await;
@@ -2488,14 +2603,24 @@ pub async fn serialize_pdf_with_usage_async(
         }
     }
     for usage in &mut usages {
-        if !usage.glyphs.is_empty() {
+        if !usage.glyphs.is_empty() || !usage.shaped.is_empty() {
             usage.glyphs = characters.clone();
+            for glyph in usage.shaped.values().flatten() {
+                let next = usage.glyphs.len() + usage.mappings.len() + 1;
+                if next > u16::MAX as usize {
+                    return Err("PDF contains too many distinct glyphs".into());
+                }
+                usage
+                    .mappings
+                    .entry((glyph.id, glyph.source.clone()))
+                    .or_insert(next as u16);
+            }
         }
     }
     let mut font_count = 0;
     let mut font_bytes = 0;
     for (i, usage) in usages.iter().enumerate() {
-        if !usage.glyphs.is_empty() {
+        if !usage.glyphs.is_empty() || !usage.mappings.is_empty() {
             charge(&mut font_count, 1, limits.fonts, "fonts")?;
             charge(
                 &mut font_bytes,
@@ -2508,14 +2633,17 @@ pub async fn serialize_pdf_with_usage_async(
     if limits.objects < 3 {
         return Err("E_LIMIT: PDF objects limit exceeded".into());
     }
-    let mut objects = Objects { bodies: Vec::new(), offset: 0 };
+    let mut objects = Objects {
+        bodies: Vec::new(),
+        offset: 0,
+    };
     let catalog = objects.reserve();
     let pages_root = objects.reserve();
     let page_ids: Vec<_> = layout.pages.iter().map(|_| objects.reserve()).collect();
     let mut fonts = Vec::new();
     for (index, usage) in usages.iter().enumerate() {
         yield_now().await;
-        fonts.push(if usage.glyphs.is_empty() {
+        fonts.push(if usage.glyphs.is_empty() && usage.mappings.is_empty() {
             0
         } else {
             font_object(
@@ -2523,7 +2651,22 @@ pub async fn serialize_pdf_with_usage_async(
                 &parsed_fonts[index],
                 &layout.fonts[index].id,
                 &layout.fonts[index].bytes,
-                &usage.glyphs,
+                &usage
+                    .glyphs
+                    .iter()
+                    .map(|(&c, &cid)| {
+                        (
+                            cid,
+                            (parsed_fonts[index].glyph_index(c as u32), c.to_string()),
+                        )
+                    })
+                    .chain(
+                        usage
+                            .mappings
+                            .iter()
+                            .map(|(glyph, &cid)| (cid, glyph.clone())),
+                    )
+                    .collect(),
             )
             .await?
         });
@@ -2614,6 +2757,7 @@ pub async fn serialize_pdf_with_usage_async(
             &usages,
             &font_resources,
             &image_resources,
+            false,
         )
         .await;
         let stream = objects.stream("", content.as_bytes(), true).await;
@@ -2749,18 +2893,20 @@ pub async fn serialize_pdf_with_usage_async(
     if output.len() > limits.output_bytes {
         return Err("E_LIMIT: PDF outputBytes limit exceeded".into());
     }
-    let glyphs = layout
-        .pages
-        .iter()
-        .flat_map(|p| vector::paints(&p.paints))
-        .filter_map(|p| {
-            if let Paint::Text { text, .. } = p {
-                Some(text.chars().count())
-            } else {
-                None
-            }
-        })
-        .sum();
+    let glyphs = emitted_glyphs.max(
+        layout
+            .pages
+            .iter()
+            .flat_map(|p| vector::paints(&p.paints))
+            .filter_map(|p| {
+                if let Paint::Text { text, .. } = p {
+                    Some(text.chars().count())
+                } else {
+                    None
+                }
+            })
+            .sum(),
+    );
     let usage = PdfUsage {
         fonts: font_count,
         font_bytes,
@@ -2829,6 +2975,10 @@ async fn validate_display(document: &PdfDocument, limits: &PdfLimits) -> Result<
             }
             charge(&mut work, 1, limits.layout_work, "layoutWork")?;
             let (x, y, w, h) = match paint {
+                Paint::TextSpan { x, y, text, .. } => {
+                    charge(&mut work, text.len(), limits.layout_work, "layoutWork")?;
+                    (*x, *y, 0., 0.)
+                }
                 Paint::Path {
                     x, y, path, stroke, ..
                 } => {
@@ -2900,11 +3050,17 @@ async fn validate_display(document: &PdfDocument, limits: &PdfLimits) -> Result<
                             return Err("PDF text colors must be six hexadecimal digits".into());
                         }
                     }
+                    let shaped = text::needs_shaping(text);
                     for (i, c) in text.chars().enumerate() {
                         if i % 512 == 0 {
                             yield_now().await;
                         }
-                        admit_text_scalar(c)?;
+                        if c.is_control() {
+                            return Err("Unsupported PDF text control character".into());
+                        }
+                        if !shaped {
+                            admit_text_scalar(c)?;
+                        }
                         charge(&mut glyphs, 1, limits.glyphs, "glyphs")?;
                     }
                     (*x, *y, *size, *size)
@@ -3000,12 +3156,36 @@ async fn write_paints(
     usages: &[FontUse],
     font_resources: &str,
     image_resources: &str,
+    actual_text: bool,
 ) {
     for (paint_index, paint) in paints.iter().enumerate() {
         if paint_index % 64 == 0 {
             yield_now().await;
         }
         match paint {
+            Paint::TextSpan { x, y, text, paints } => {
+                writeln!(content, "q 1 0 0 1 {x} {} cm", -y).unwrap();
+                if !actual_text {
+                    writeln!(content, "/Span << /ActualText {} >> BDC", unicode(text)).unwrap();
+                }
+                Box::pin(write_paints(
+                    paints,
+                    page_height,
+                    content,
+                    objects,
+                    resources,
+                    layout,
+                    usages,
+                    font_resources,
+                    image_resources,
+                    true,
+                ))
+                .await;
+                if !actual_text {
+                    content.push_str("EMC\n");
+                }
+                content.push_str("Q\n");
+            }
             Paint::Path { .. } | Paint::Group { .. } => {
                 vector::write_vector(
                     paint,
@@ -3017,6 +3197,7 @@ async fn write_paints(
                     usages,
                     font_resources,
                     image_resources,
+                    actual_text,
                 )
                 .await;
             }
@@ -3037,6 +3218,60 @@ async fn write_paints(
                     } else {
                         [13. / 255.; 3]
                     });
+                if let Some(glyphs) = usages[*font].shaped.get(text) {
+                    if !actual_text {
+                        writeln!(
+                            content,
+                            "/Span << /ActualText {} >> BDC",
+                            unicode(&text::visible(text))
+                        )
+                        .unwrap();
+                    }
+                    writeln!(
+                        content,
+                        "q {} {} {} rg {} {} {} RG BT /F{font} {size} Tf {} Tr {:.3} w",
+                        color[0],
+                        color[1],
+                        color[2],
+                        color[0],
+                        color[1],
+                        color[2],
+                        if layout.fonts[*font].synthetic && style.bold {
+                            2
+                        } else {
+                            0
+                        },
+                        if layout.fonts[*font].synthetic && style.bold {
+                            size * 0.025
+                        } else {
+                            0.
+                        }
+                    )
+                    .unwrap();
+                    for (i, glyph) in glyphs.iter().enumerate() {
+                        if i % 256 == 0 {
+                            yield_now().await;
+                        }
+                        let cid = usages[*font].mappings[&(glyph.id, glyph.source.clone())];
+                        let left = x + glyph.x * size;
+                        let bottom = page_height - y + glyph.y * size;
+                        writeln!(
+                            content,
+                            "1 0 {:.3} 1 {left:.3} {bottom:.3} Tm <{cid:04X}> Tj",
+                            if layout.fonts[*font].synthetic && style.italic {
+                                0.21
+                            } else {
+                                0.
+                            }
+                        )
+                        .unwrap();
+                    }
+                    content.push_str("ET Q\n");
+                    if !actual_text {
+                        content.push_str("EMC\n");
+                    }
+                    continue;
+                }
                 let mut encoded = String::new();
                 for (character_index, c) in text.chars().enumerate() {
                     if character_index % 512 == 0 {

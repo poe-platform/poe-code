@@ -148,15 +148,9 @@ fn covered_emoticons_have_outlines_and_utf16_mappings() {
 }
 
 #[test]
-fn emoji_sequences_and_other_scripts_still_fail_in_both_public_trees() {
+fn unsupported_emoji_sequences_still_fail_in_both_public_trees() {
     let options = PdfOptions::default();
-    for text in [
-        "😀\u{200d}😀",
-        "😀\u{fe0f}",
-        "😀\u{1f3fb}",
-        "a\u{301}",
-        "か\u{3099}",
-    ] {
+    for text in ["😀\u{200d}😀", "😀\u{fe0f}", "😀\u{1f3fb}"] {
         assert!(write_pdf(&document(text)).is_err(), "{text}");
         let mut layout = layout_document(&document("😀"), &options).unwrap();
         let Paint::Text { text: painted, .. } = &mut layout.pages[0].paints[0] else {

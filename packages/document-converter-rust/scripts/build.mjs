@@ -18,6 +18,7 @@ await build({entryPoints:[resolve(root,'src/index.ts')],outdir:resolve(root,'dis
 await writeFile(resolve(root,'dist/index.d.ts'), 'export * from "./runtime.js";\nexport declare const convert: ReturnType<typeof import("./runtime.js").createConverter>;\n');
 
 for (const [source,name] of [
+  ['../pdf-ast-rust/LICENSE.SHAPING','LICENSE.SHAPING'],
   ['../pdf-ast-rust/src/fonts/LICENSE.Liberation','LICENSE.Liberation'],
   ['../pdf-ast-rust/src/fonts/LICENSE.DejaVu','LICENSE.DejaVu'],
   ['../pdf-ast-rust/src/fonts/LICENSE.NotoSansSC','LICENSE.NotoSansSC'],

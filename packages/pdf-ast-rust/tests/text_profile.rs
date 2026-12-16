@@ -15,39 +15,36 @@ fn document(text: &str) -> Document {
 }
 
 #[test]
-fn unsupported_scripts_fail_explicitly_in_semantic_and_public_pdf_trees() {
+fn shaped_scripts_work_in_semantic_and_public_pdf_trees() {
     let options = PdfOptions::default();
     for text in [
         "مرحبا بالعالم",
         "שלום עולם",
         "سلام دنیا",
         "ߒߞߏ",
-        "क्षि",
         "a\u{0301}",
         "а\u{0483}",
     ] {
-        let error = write_pdf(&document(text))
-            .err()
-            .expect("unsupported text was silently painted");
-        assert!(
-            error.contains("Unsupported PDF script or combining sequence"),
-            "{text}: {error}"
-        );
-        assert!(error.contains("text shaping is not available"), "{error}");
-
+        let bytes = write_pdf(&document(text)).unwrap();
+        assert!(bytes.starts_with(b"%PDF-1.7"));
         let mut layout = layout_document(&document("Body"), &options).unwrap();
+        // Direct display edits use their selected face, without implicit fallback.
+        layout.fonts[0].bytes = pdf_ast_rust::FONT_DATA[8].to_vec();
         let Paint::Text { text: painted, .. } = &mut layout.pages[0].paints[0] else {
             panic!("missing editable text paint");
         };
         *painted = text.into();
-        let error = serialize_pdf(&layout, &options.limits)
-            .err()
-            .expect("direct display edit bypassed text admission");
         assert!(
-            error.contains("Unsupported PDF script or combining sequence"),
-            "{text}: {error}"
+            serialize_pdf(&layout, &options.limits)
+                .unwrap()
+                .starts_with(b"%PDF-1.7")
         );
     }
+}
+
+#[test]
+fn missing_font_coverage_still_fails_explicitly() {
+    assert!(write_pdf(&document("क्षि")).unwrap_err().contains("font"));
 }
 
 #[test]

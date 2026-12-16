@@ -61,11 +61,11 @@ it("renders supported CJK glyphs in visible PDF metadata", async () => {
   expect(plain.text.trim().split(/\s+/)).toEqual(["東京", "BODY"]);
 });
 
-it("rejects unshaped text in visible PDF metadata", async () => {
-  await expect(writeDocument({...document, metadata: {title: {t: "MetaString", c: "مرحبا"}}}, {to: "pdf"}, context)).rejects.toMatchObject({
-    code: "E_CAPABILITY",
-    message: "Unsupported PDF script or combining sequence U+0645; text shaping is not available",
-  });
+it("shapes visible PDF metadata and preserves its logical text", async () => {
+  const result = await writeDocument({...document, metadata: {title: {t: "MetaString", c: "مرحبا"}}}, {to: "pdf"}, context);
+  if (result.kind !== "binary") throw Error("Expected PDF");
+  expect((await PDFDocument.load(result.bytes)).getTitle()).toBe("مرحبا");
+  expect(await convert([{bytes: result.bytes}], {from: "pdf", to: "plain"}, context)).toMatchObject({kind: "text", text: expect.stringContaining("مرحبا")});
 });
 
 it.each(["docx", "pdf"] as const)("applies explicit raw policy before image acquisition in %s", async to => {

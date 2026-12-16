@@ -168,17 +168,21 @@ it.each(["html", "pandoc"] as const)("preserves Word direction scopes and logica
   expect(xml).toContain('<w:bdo w:val="rtl">');
   const logicalText = [...xml.matchAll(/<w:t(?:\s[^>]*)?>(.*?)<\/w:t>/gs)].map(match => match[1]).join("").replace(/[\u2066-\u2069]/g, "");
   expect(logicalText).toBe("OUTERRESET ABC 123");
-  await expect(render("pdf")).rejects.toMatchObject({code: "E_CAPABILITY", message: expect.stringContaining("right-to-left direction")});
+  const pdf = await render("pdf");
+  if (pdf.kind !== "binary") throw Error("Expected PDF");
+  expect(await convert([{bytes: pdf.bytes}], {from: "pdf", to: "plain"}, context)).toMatchObject({kind: "text", text: expect.stringContaining("RESET ABC 123")});
 });
 
-it.each(["html", "pandoc"] as const)("rejects PDF directional overrides through %s even with ASCII text", async from => {
+it.each(["html", "pandoc"] as const)("preserves PDF directional overrides through %s even with ASCII text", async from => {
   const document: Document = {metadata: {}, resources: [], blocks: [{t: "Para", c: [
     {t: "Span", c: [["", [], [["dir", "ltr"], ["style", "unicode-bidi:isolate-override"]]], [{t: "Str", c: "ABC 123"}]]},
   ]}]};
   const result = from === "html"
     ? convert([{bytes: new TextEncoder().encode('<p><bdo dir="ltr">ABC 123</bdo></p>')}], {from, to: "pdf"}, context)
     : writeDocument(document, {to: "pdf"}, context);
-  await expect(result).rejects.toMatchObject({code: "E_CAPABILITY", message: expect.stringContaining("directional overrides")});
+  const pdf = await result;
+  if (pdf.kind !== "binary") throw Error("Expected PDF");
+  expect(await convert([{bytes: pdf.bytes}], {from: "pdf", to: "plain"}, context)).toMatchObject({kind: "text", text: "ABC 123\n"});
 });
 
 it.each(["html", "pandoc"] as const)("keeps explicit LTR PDF scopes supported through %s", async from => {
@@ -207,19 +211,15 @@ it.each(["html", "pandoc"] as const)("rejects unresolved direction and unreprese
 });
 
 it.each((["html", "pandoc"] as const).flatMap(from => [
-  {text: "مرحبا بالعالم", codepoint: "0645"},
-  {text: "שלום עולם", codepoint: "05E9"},
-  {text: "a\u0301", codepoint: "0301"},
-  {text: "😀\ufe0f", codepoint: "FE0F"},
-  {text: "😀\u{1f3fb}", codepoint: "1F3FB"},
-].map(input => ({from, ...input}))))("rejects unshaped PDF text through $from while preserving DOCX: $text", async ({from, text, codepoint}) => {
+  "مرحبا بالعالم", "سلام", "שָׁלוֹם עולם", "a\u0301 x\u0301 か\u3099", "ABC שלום 123 XYZ",
+].map(text => ({from, text}))))("shapes PDF text and retains logical extraction through $from: $text", async ({from, text}) => {
   const render = (to: "pdf" | "docx") => from === "html"
     ? convert([{bytes: new TextEncoder().encode(`<p>${text}</p>`)}], {from, to}, context)
     : writeDocument({blocks: [{t: "Para", c: [{t: "Str", c: text}]}], metadata: {}, resources: []}, {to}, context);
-  await expect(render("pdf")).rejects.toMatchObject({
-    code: "E_CAPABILITY",
-    message: `Unsupported PDF script or combining sequence U+${codepoint}; text shaping is not available`,
-  });
+  const pdf = await render("pdf");
+  if (pdf.kind !== "binary") throw Error("Expected PDF");
+  expect(painting(await PDFDocument.load(pdf.bytes)).join("\n")).toContain("/ActualText");
+  expect(await convert([{bytes: pdf.bytes}], {from: "pdf", to: "plain"}, context)).toMatchObject({kind: "text", text: text + "\n"});
   const word = await render("docx");
   if (word.kind !== "binary") throw Error("Expected DOCX");
   expect(new TextDecoder().decode(readZipArchiveEntries(word.bytes).get("word/document.xml"))).toContain(text);
@@ -236,7 +236,7 @@ it.each(["html", "pandoc"] as const)("preserves supported multilingual PDF text 
 });
 
 it.each(["html", "pandoc"] as const)("rejects unsupported joiner sequences and missing Emoticon glyphs through %s", async from => {
-  for (const text of ["😀\u200d😀", "🙏"]) {
+  for (const text of ["😀\u200d😀", "😀\ufe0f", "😀\u{1f3fb}", "🙏"]) {
     const result = from === "html"
       ? convert([{bytes: new TextEncoder().encode(`<p>${text}</p>`)}], {from, to: "pdf"}, context)
       : writeDocument({blocks: [{t: "Para", c: [{t: "Str", c: text}]}], metadata: {}, resources: []}, {to: "pdf"}, context);

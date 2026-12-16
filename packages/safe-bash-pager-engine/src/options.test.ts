@@ -92,3 +92,22 @@ test("the option terminator preserves option-like file operands", async t => {
   assert.match(result.stderr, /less: \+G: ENOENT/u);
   assert.ok(result.reads > 0);
 });
+
+// less(1): -n/--line-numbers suppress numbering; -N/--LINE-NUMBERS enable it.
+for (const [args, stdout] of [
+  [["--line-numbers"], "skip\nmatch\ntail\n"],
+  [["--LINE-NUMBERS"], "     1  skip\n     2  match\n     3  tail\n"],
+  [["-n"], "skip\nmatch\ntail\n"],
+  [["-N"], "     1  skip\n     2  match\n     3  tail\n"],
+  [["-N", "--line-numbers"], "skip\nmatch\ntail\n"],
+  [["--LINE-NUMBERS", "--line-numbers"], "skip\nmatch\ntail\n"],
+  [["--line-numbers", "--LINE-NUMBERS"], "     1  skip\n     2  match\n     3  tail\n"],
+  [["--LINE-NUMBERS", "-n"], "skip\nmatch\ntail\n"],
+] satisfies [string[], string][]) {
+  test(`less line numbering: ${args.join(" ")}`, async t => {
+    assert.deepEqual(await run(t, args), { exitCode: 0, stdout, stderr: "", reads: 1 });
+  });
+  test(`sync less line numbering: ${args.join(" ")}`, () => {
+    assert.equal(evalSyncLess(new TextEncoder().encode("skip\nmatch\ntail\n"), args), stdout);
+  });
+}

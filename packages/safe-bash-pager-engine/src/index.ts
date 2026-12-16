@@ -124,7 +124,8 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
               return { exitCode: 1 };
             }
           }
-          else if (arg === "--LINE-NUMBERS" || arg === "--line-numbers") lineNumbers = true;
+          else if (arg === "--LINE-NUMBERS") lineNumbers = true;
+          else if (arg === "--line-numbers") lineNumbers = false;
           else if (arg === "--squeeze-blank-lines") squeezeBlank = true;
           else if (arg === "--ignore-case") ignoreCase = "smart";
           else if (arg === "--IGNORE-CASE") ignoreCase = "always";
@@ -308,7 +309,8 @@ export function evalSyncLess(
       continue;
     }
     if (parsingFlags && arg.startsWith("--")) {
-      if (arg === "--LINE-NUMBERS" || arg === "--line-numbers") lineNumbers = true;
+      if (arg === "--LINE-NUMBERS") lineNumbers = true;
+      else if (arg === "--line-numbers") lineNumbers = false;
       else if (arg === "--squeeze-blank-lines") squeezeBlank = true;
       else if (arg === "--ignore-case" || arg === "--IGNORE-CASE") continue;
       else if (arg === "--pattern" || arg.startsWith("--pattern=")) {

@@ -130,6 +130,7 @@ export async function handleRemoteCommand(
     ...(command === "pr" && sub === "review" ? [{ short: "a", long: "approve", type: "boolean" as const }, { short: "r", long: "request-changes", type: "boolean" as const }, { short: "c", long: "comment", type: "boolean" as const }] : []),
     ...(command === "pr" && sub === "checks" ? [{ short: "i", long: "interval", type: "string" as const }, { long: "fail-fast", type: "boolean" as const }] : []),
     ...(command === "run" ? [{ short: "w", long: "workflow", type: "string" as const }, { short: "s", long: "status", type: "string" as const }, { short: "u", long: "user", type: "string" as const }, { short: "e", long: "event", type: "string" as const }, { short: "j", long: "job", type: "string" as const }] : []),
+    ...(command === "run" && sub === "rerun" ? [{ short: "d", long: "debug", type: "boolean" as const }] : []),
     ...(["create", "edit"].includes(sub) ? [{ short: "t", long: "title", type: "string" as const }] : []),
     ...(command === "workflow" ? [...(sub === "run" ? [{ long: "json", type: "boolean" as const }] : []), { short: "r", long: "ref", type: "string" as const }, { short: "f", long: "raw-field", type: "string[]" as const }, { short: "F", long: "field", type: "string[]" as const }, { short: "y", long: "yaml", type: "boolean" as const }] : []),
     ...(command === "release" ? [{ short: "n", long: "notes", type: "string" as const }, { short: "p", long: "prerelease", type: "boolean" as const }, { long: "latest", type: "boolean" as const }] : []),
@@ -153,7 +154,7 @@ export async function handleRemoteCommand(
     issue: { view: "comments", list: "limit state label author assignee search", comment: "body body-file edit-last delete-last create-if-none", create: "title body body-file label assignee", edit: "title body body-file add-label remove-label add-assignee remove-assignee milestone remove-milestone add-project remove-project", close: "reason comment", reopen: "comment", lock: "reason", unlock: "" },
     search: { code: "limit owner language filename extension match", issues: "limit state author assignee label owner match visibility updated created sort order", prs: "limit state author assignee label owner match visibility updated created sort order draft merged base head", repos: "limit owner language visibility updated created sort order", commits: "limit author owner sort order" },
     release: { view: "", list: "limit exclude-drafts exclude-pre-releases", create: "title notes body body-file draft prerelease target", edit: "title notes target tag draft prerelease latest", delete: "" },
-    run: { view: "log log-failed job verbose exit-status", list: "limit branch status user event workflow commit created", cancel: "", rerun: "failed", delete: "" },
+    run: { view: "log log-failed job verbose exit-status", list: "limit branch status user event workflow commit created", cancel: "", rerun: "failed job debug", delete: "" },
     workflow: { view: "yaml ref", list: "limit all", enable: "", disable: "", run: "ref raw-field field json" },
     gist: { view: "filename raw files", list: "limit public secret", delete: "" }, label: { list: "limit", create: "color description force", edit: "name color description", delete: "" },
     secret: { list: "limit org env app", delete: "org env app", remove: "org env app" },
@@ -231,6 +232,28 @@ export async function handleRemoteCommand(
       next = nextHttpPage(response.headers, next);
     }
     return items;
+  };
+  const workflowSelector = async (value: string): Promise<string> => {
+    const lower = value.toLowerCase();
+    if ([...value].every(char => char >= "0" && char <= "9") || lower.endsWith(".yml") || lower.endsWith(".yaml")) return value;
+    let next: string | undefined = `${repoPath}/actions/workflows?per_page=${Math.min(limits.maxItems, 100)}`;
+    const seen = new Set<string>();
+    const matches: Data[] = [];
+    let count = 0;
+    while (next) {
+      if (seen.has(next)) throw new Error("GitHub pagination repeated a page");
+      seen.add(next);
+      const response = await request(next);
+      const workflows = records(object(JSON.parse(decodeUtf8(response.body))).workflows);
+      count += workflows.length;
+      next = nextHttpPage(response.headers, new URL(next, baseUrl).href);
+      if (count > limits.maxItems || next && count >= limits.maxItems) throw new Error("workflow selection exceeds maxItems");
+      matches.push(...workflows.filter(item => String(item.name).toLowerCase() === lower
+        && (command === "workflow" && ["enable", "disable"].includes(sub) || item.state === "active")));
+    }
+    if (!matches.length) throw new Error(`could not find any workflows named ${value}`);
+    if (matches.length > 1) throw new Error(`could not resolve to a unique workflow: ${value}`);
+    return String(matches[0]!.id);
   };
   const query = (path: string, values: Record<string, string | undefined>) => {
     const url = new URL(path, baseUrl);
@@ -553,14 +576,19 @@ export async function handleRemoteCommand(
   if (command === "run") {
     let path = `${repoPath}/actions/runs`;
     if (sub === "list") {
-      if (flag("workflow")) path = `${repoPath}/actions/workflows/${encodeURIComponent(flag("workflow")!)}/runs`;
+      if (flag("workflow")) path = `${repoPath}/actions/workflows/${encodeURIComponent(await workflowSelector(flag("workflow")!))}/runs`;
       const data = (await list(query(path, { branch: flag("branch"), status: flag("status"), actor: flag("user"), event: flag("event"), head_sha: flag("commit"), created: flag("created") }), "workflow_runs")).map(run);
       await emit(data, RUN_JSON_FIELDS, () => lines(data, item => `${item.status}\t${item.conclusion ?? ""}\t${item.displayTitle}\t${item.workflowName}\t${item.headBranch}\t${item.event}\t${item.databaseId}`));
       return 0;
     }
     if (!selector && !flag("job")) throw new Error("run ID required");
     path += `/${encodeURIComponent(selector ?? "")}`;
-    if (sub === "cancel" || sub === "rerun") return mutate(`${path}/${sub === "cancel" ? "cancel" : bool("failed") ? "rerun-failed-jobs" : "rerun"}`, "POST");
+    if (sub === "cancel") return mutate(`${path}/cancel`, "POST");
+    if (sub === "rerun") {
+      const rerunPath = flag("job") ? `${repoPath}/actions/jobs/${encodeURIComponent(flag("job")!)}/rerun`
+        : `${path}/${bool("failed") ? "rerun-failed-jobs" : "rerun"}`;
+      return mutate(rerunPath, "POST", bool("debug") ? { enable_debug_logging: true } : undefined);
+    }
     if (sub === "delete") return mutate(path, "DELETE");
     let job: Data | undefined;
     if (flag("job")) { job = await get(`${repoPath}/actions/jobs/${encodeURIComponent(flag("job")!)}`); path = `${repoPath}/actions/runs/${job.run_id}`; }
@@ -579,8 +607,8 @@ export async function handleRemoteCommand(
       await emit(data, WORKFLOW_JSON_FIELDS, () => lines(data, item => `${item.name}\t${item.state}\t${item.id}`));
       return 0;
     }
-    if (!selector) throw new Error("workflow ID or filename required");
-    const itemPath = `${path}/${encodeURIComponent(selector)}`;
+    if (!selector) throw new Error("workflow ID, name or filename required");
+    const itemPath = `${path}/${encodeURIComponent(await workflowSelector(selector))}`;
     if (sub === "enable" || sub === "disable") return mutate(`${itemPath}/${sub}`, "PUT");
     if (sub === "run") {
       const inputs: Data = {};

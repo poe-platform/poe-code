@@ -717,3 +717,82 @@ test("invalid flags fail before HTTP requests, including API mutations", async (
   assert.deepEqual(result, { exitCode: 0, stdout: '{"ok":true}', stderr: "" });
   assert.equal(h.requests.length, 1);
 });
+
+// Recorded contract: cli/cli v2.67.0 run/rerun and workflow/shared.
+test("HTTP rerun supports job selection and debug while retaining ordinary and failed reruns", async () => {
+  for (const [args, endpoint, debug] of [
+    [["42"], "runs/42/rerun", false],
+    [["42", "--failed"], "runs/42/rerun-failed-jobs", false],
+    [["42", "--failed", "--debug"], "runs/42/rerun-failed-jobs", true],
+    [["42", "-d"], "runs/42/rerun", true],
+    [["--job", "73", "--debug"], "jobs/73/rerun", true],
+    [["42", "-j", "73", "--failed", "--debug=false"], "jobs/73/rerun", false],
+  ] as const) {
+    const h = harness(() => json({}));
+    const result = await h.run(["run", "rerun", ...args, "-R", "owner/repo"]);
+    assert.deepEqual(result, { exitCode: 0, stdout: "", stderr: "" });
+    const writes = h.requests.filter(request => request.method === "POST");
+    assert.equal(writes.length, 1);
+    assert.equal(new URL(writes[0]!.url).pathname, `/repos/owner/repo/actions/${endpoint}`);
+    assert.equal(new TextDecoder().decode(writes[0]!.body), debug ? '{"enable_debug_logging":true}' : "");
+  }
+});
+
+test("HTTP workflow names resolve across pages for workflow operations and run filters", async () => {
+  for (const args of [
+    ["workflow", "view", "build checks", "--json", "id,name"],
+    ["workflow", "run", "build checks", "--ref", "main"],
+    ["workflow", "enable", "build checks"],
+    ["workflow", "disable", "build checks"],
+    ["run", "list", "-w", "build checks", "--json", "databaseId"],
+  ]) {
+    const h = harness(request => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith("/workflows")) return url.searchParams.has("page")
+        ? json({ workflows: [{ id: 88, name: "Build Checks", state: "active" }] })
+        : json({ workflows: [{ id: 1, name: "Other", state: "active" }] }, { link: '<https://api.github.com/repos/owner/repo/actions/workflows?page=2>; rel="next"' });
+      assert.ok(url.pathname.startsWith("/repos/owner/repo/actions/workflows/88"), url.pathname);
+      return json(args[0] === "run" ? { workflow_runs: [{ id: 42 }] } : { id: 88, name: "Build Checks" });
+    });
+    const result = await h.run([...args, "-R", "owner/repo"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, args[1] === "view" ? JSON.stringify({ id: 88, name: "Build Checks" }, null, 2) + "\n" : args[0] === "run" ? JSON.stringify([{ databaseId: 42 }], null, 2) + "\n" : "");
+    assert.equal(h.requests.length, 3);
+  }
+});
+
+test("HTTP workflow ID and file selectors retain direct routing", async () => {
+  for (const selector of ["88", "build.yml", "Build.YAML"]) {
+    const h = harness(() => json({}));
+    assert.equal((await h.run(["workflow", "run", selector, "--ref", "main", "-R", "owner/repo"])).exitCode, 0);
+    assert.equal(h.requests.length, 1);
+    assert.equal(new URL(h.requests[0]!.url).pathname, `/repos/owner/repo/actions/workflows/${selector}/dispatches`);
+  }
+});
+
+test("HTTP workflow selection rejects missing, ambiguous and truncated names before mutation", async () => {
+  for (const [workflows, options, headers, error] of [
+    [[], {}, {}, "not find"],
+    [[{ id: 1, name: "CI" }, { id: 2, name: "ci" }], {}, {}, "unique"],
+    [[{ id: 1, name: "CI" }], { limits: { maxItems: 1 } }, { link: '<https://api.github.com/repos/owner/repo/actions/workflows?page=2>; rel="next"' }, "maxItems"],
+  ] as const) {
+    const h = harness(() => json({ workflows }, headers), options);
+    const result = await h.run(["workflow", "enable", "CI", "-R", "owner/repo"]);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes(error), result.stderr);
+    assert.equal(result.stdout, "");
+    assert.ok(h.requests.every(request => request.method === "GET"));
+  }
+});
+
+
+test("HTTP workflow name lookup excludes disabled workflows from view and dispatch", async () => {
+  for (const command of [["workflow", "run", "CI", "--ref", "main"], ["workflow", "view", "CI"], ["run", "list", "-w", "CI"]]) {
+    const h = harness(() => json({ workflows: [{ id: 1, name: "CI", state: "disabled_manually" }] }));
+    const result = await h.run([...command, "-R", "owner/repo"]);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes("not find"), result.stderr);
+    assert.equal(h.requests.length, 1);
+  }
+});

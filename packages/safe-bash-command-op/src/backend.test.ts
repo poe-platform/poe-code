@@ -169,12 +169,15 @@ test("bulk generation cancellation publishes no items and does not alias caller 
   assert.deepEqual(input, [{ title: "First" }, { title: "Second" }]);
 });
 
-test("duplicating a single item removes source lifecycle metadata without changing the source", async () => {
+test("duplicating a single item regenerates lifecycle metadata without changing the source", async () => {
   const original = { id: "original", title: "Original", vault: "vault", version: 7, created_at: "old", updated_at: "old", last_edited_by: "old-user" };
   const backend = createObjectBackend({ vaults: [{ id: "vault", name: "Private" }], items: [original] });
   const copy = await backend.execute(request("item", "create", [], original), context) as OpItem;
   assert.notEqual(copy.id, original.id);
-  for (const key of ["version", "created_at", "updated_at", "last_edited_by"]) assert.equal(Object.hasOwn(copy, key), false);
+  assert.equal(copy.version, 1);
+  assert.equal(copy.created_at, copy.updated_at);
+  assert.notEqual(copy.created_at, original.created_at);
+  assert.equal(copy.last_edited_by, "");
   assert.equal(backend.snapshot().items?.[0]?.version, 7);
   assert.equal(original.id, "original");
 });

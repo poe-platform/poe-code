@@ -230,6 +230,18 @@ export function createObjectBackend(options: OpObjectBackendOptions = {}): OpObj
       const authentication = beginAuthentication(request, context, executionResources, authenticationPolicy, clock);
       request = authentication.request;
       const scope = createAccountScope(request, authentication.resources);
+      function itemMetadata(previous?: OpObject) {
+        const timestamp = new Date(clock.now()).toISOString().split(".")[0] + "Z";
+        const session = authentication.resources.get("session")?.find(entry => entry.id === authentication.sessionId);
+        const identity = record(session?.identity) ? session.identity : undefined;
+        const editor = session?.user ?? identity?.user_uuid ?? identity?.id;
+        return {
+          version: (typeof previous?.version === "number" ? previous.version : 0) + 1,
+          created_at: previous?.created_at ?? timestamp,
+          updated_at: timestamp,
+          last_edited_by: typeof editor === "string" ? editor : "",
+        };
+      }
       async function executeScoped(resources: Map<string, OpObject[]>): Promise<unknown> {
       const { resource, action, args, flags } = request;
       if (["session", "session default"].includes(resource)) throw new Error("Session state requires typed authentication hooks");
@@ -389,6 +401,7 @@ export function createObjectBackend(options: OpObjectBackendOptions = {}): OpObj
           created.vault = vaultReference(selectCreationVault(resources.get("vault") ?? [], flags.vault ?? input.vault, defaultVault).id, resources);
           created.state = "ACTIVE";
         }
+        if (resource === "item") Object.assign(created, itemMetadata());
         context.signal.throwIfAborted();
         const current = [...resources.get(resource) ?? [], ...createdItems];
         if (current.some(entry => entry.id.toLowerCase() === created.id.toLowerCase())) throw new Error("Invalid or duplicate object ID");
@@ -452,7 +465,10 @@ export function createObjectBackend(options: OpObjectBackendOptions = {}): OpObj
       const updates = new Map(targets.map(object => {
         if (Object.hasOwn(patch, "id") && patch.id !== object.id) throw new Error("Object IDs cannot be changed");
         let updated = merge(object, patch) as OpObject;
-        if (resource === "item") updated = itemPatch(updated, args.slice(1), flags, nextId) as OpObject;
+        if (resource === "item") {
+          updated = itemPatch(updated, args.slice(1), flags, nextId) as OpObject;
+          Object.assign(updated, itemMetadata(object));
+        }
         if (resource === "vault") {
           for (const key of ["name", "description", "icon", "travel-mode"]) if (flags[key] !== undefined) updated[key] = flags[key];
           validateVaultOptions(updated);

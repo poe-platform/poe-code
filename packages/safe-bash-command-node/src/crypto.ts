@@ -1,5 +1,11 @@
 /** Native keys stay in an invocation-owned host map; algorithms and bytes are copied. */
 export const cryptoSource = String.raw`
+for (const name of ['createCipheriv','createDecipheriv','Sign','Verify','pbkdf2','pbkdf2Sync','scryptSync','getCiphers','createECDH']) {
+  Object.defineProperty(crypto,name,{get(){
+    new Function('require','module',call('cryptoSource'))(platformRequire,{exports:{}});
+    return crypto[name];
+  },configurable:true,enumerable:true});
+}
 const cryptoKeys = new WeakMap();
 class CryptoKey {
   constructor() { throw new TypeError('Illegal constructor'); }

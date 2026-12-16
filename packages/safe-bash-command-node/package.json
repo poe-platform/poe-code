@@ -207,7 +207,8 @@
     },
     "#node-platform": "./dist/platform/index.js",
     "#node-engine": "./dist/platform/engine.mjs",
-    "#node-codecs": "./dist/platform/codecs.js"
+    "#node-codecs": "./dist/platform/codecs.js",
+    "#node-crypto": "./dist/platform/crypto.js"
   },
   "overrides": {
     "@poe-code/safe-js": {

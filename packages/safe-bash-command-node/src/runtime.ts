@@ -353,11 +353,11 @@ function __setup(config, platformSource) {
     timers: { setTimeout, clearTimeout, setInterval, clearInterval, setImmediate, clearImmediate },
     'timers/promises': timerPromises };
   const platform = {exports:{}};
-  new Function('require', 'module', platformSource)(name => {
-    if (name === 'stream') return platform.exports.stream;
+  const platformRequire = name => {
     if (!Object.hasOwn(builtins, name)) throw new Error('Unsupported platform import: ' + name);
     return builtins[name];
-  }, platform);
+  };
+  new Function('require', 'module', platformSource)(platformRequire, platform);
   Object.assign(builtins, platform.exports);
   ${cryptoSigningSource}
   Object.setPrototypeOf(process, builtins.events.EventEmitter.prototype);

@@ -27,39 +27,38 @@ const result = await build({
       streamProcess.nextTick = globalThis.process.nextTick;
       for (const name of ['stdout','stderr']) Object.defineProperty(streamProcess, name, {get: () => globalThis.process[name]});
       const stream = require('readable-stream/lib/stream');
-      module.exports.stream = stream;
-      const crypto = require('crypto');
-      const installCrypto = () => {
+      module.exports = { stream, 'stream/promises': stream.promises, events: require('events'), string_decoder: require('string_decoder') };`,
+    resolveDir: fileURLToPath(new URL('..', import.meta.url)),
+  },
+  bundle: true, write: false, format: 'cjs', platform: 'browser', target: 'es2022',
+  external: ['buffer', 'util'],
+  minify: true, legalComments: 'external', metafile: true, outfile: 'platform.js',
+});
+await writeFile(new URL('index.js', directory), `export default ${JSON.stringify(result.outputFiles.find(file => file.path.endsWith('/platform.js')).text)};\n`);
+const crypto = await build({
+  stdin: {contents: `const crypto = require('crypto');
         const implementation = require('crypto-browserify');
         for (const [name,value] of Object.entries(implementation)) {
           if (!['createHash','createHmac','randomBytes','randomFill','randomFillSync','createSign','createVerify'].includes(name)) Object.defineProperty(crypto,name,{value,writable:true,configurable:true,enumerable:true});
         }
         const { scrypt } = require('@noble/hashes/scrypt.js');
         const bytes = value => typeof value === 'string' ? new TextEncoder().encode(value) : value;
-        Object.defineProperty(crypto,'scryptSync',{value:(password,salt,length,options={}) => Buffer.from(scrypt(bytes(password),bytes(salt),{N:options.N ?? options.cost ?? 16384,r:options.r ?? options.blockSize ?? 8,p:options.p ?? options.parallelization ?? 1,dkLen:length,maxmem:options.maxmem ?? 32*1024*1024})),writable:true,configurable:true,enumerable:true});
-      };
-      for (const name of ['createCipheriv','createDecipheriv','Sign','Verify','pbkdf2','pbkdf2Sync','scryptSync','getCiphers','createECDH']) {
-        Object.defineProperty(crypto,name,{get(){installCrypto();return crypto[name];},configurable:true,enumerable:true});
-      }
-      module.exports = { stream, 'stream/promises': stream.promises, events: require('events'), string_decoder: require('string_decoder') };`,
-    resolveDir: fileURLToPath(new URL('..', import.meta.url)),
-  },
-  bundle: true, write: false, format: 'cjs', platform: 'browser', target: 'es2022',
-  external: ['buffer', 'util', 'crypto', 'stream', 'assert'],
-  minify: true, legalComments: 'external', metafile: true, outfile: 'platform.js',
+        Object.defineProperty(crypto,'scryptSync',{value:(password,salt,length,options={}) => Buffer.from(scrypt(bytes(password),bytes(salt),{N:options.N ?? options.cost ?? 16384,r:options.r ?? options.blockSize ?? 8,p:options.p ?? options.parallelization ?? 1,dkLen:length,maxmem:options.maxmem ?? 32*1024*1024})),writable:true,configurable:true,enumerable:true});`,resolveDir:fileURLToPath(new URL('..',import.meta.url))},
+  bundle:true,write:false,format:'cjs',platform:'browser',target:'es2022',minify:true,legalComments:'external',metafile:true,outfile:'crypto.js',
+  external:['buffer','util','crypto','stream','assert'],
 });
-await writeFile(new URL('index.js', directory), `export default ${JSON.stringify(result.outputFiles.find(file => file.path.endsWith('/platform.js')).text)};\n`);
+await writeFile(new URL('crypto.js',directory),`export default ${JSON.stringify(crypto.outputFiles.find(file=>file.path.endsWith('/crypto.js')).text)};\n`);
 const codecs = await build({
   stdin: {contents: `export { Deflate, Inflate } from 'pako'; export { compress, decompress } from 'brotli';`,resolveDir:fileURLToPath(new URL('..',import.meta.url))},
   bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',minify:true,legalComments:'external',metafile:true,outfile:'codecs.js',
 });
 await writeFile(new URL('codecs.js',directory),codecs.outputFiles.find(file=>file.path.endsWith('/codecs.js')).text);
-const notices = [...result.outputFiles,...codecs.outputFiles].filter(file => file.path.endsWith('.LEGAL.txt')).map(file => file.text);
+const notices = [...result.outputFiles,...crypto.outputFiles,...codecs.outputFiles].filter(file => file.path.endsWith('.LEGAL.txt')).map(file => file.text);
 for (const name of ['quickjs-ng', 'quickjs-emscripten', 'emscripten']) {
   notices.push(await readFile(new URL('../engine/LICENSE.' + name, import.meta.url), 'utf8'));
 }
 const roots = new Set();
-for (const input of Object.keys({...result.metafile.inputs,...codecs.metafile.inputs})) {
+for (const input of Object.keys({...result.metafile.inputs,...crypto.metafile.inputs,...codecs.metafile.inputs})) {
   const parts = input.split('/'), index = parts.lastIndexOf('node_modules');
   if (index >= 0) roots.add(resolve(...parts.slice(0, index + (parts[index + 1].startsWith('@') ? 3 : 2))));
 }

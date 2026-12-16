@@ -11,3 +11,5 @@ declare module '#node-codecs' {
   export function compress(bytes: Uint8Array, options: {mode: number; quality: number; lgwin: number}): Promise<Uint8Array | null>;
   export function decompress(bytes: Uint8Array, maximum: number): Uint8Array;
 }
+
+declare module '#node-crypto' { const source: string; export default source; }

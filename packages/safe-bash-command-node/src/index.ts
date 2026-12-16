@@ -510,6 +510,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.length; }
               value = Array.from(output); break;
             }
+            case 'cryptoSource': value = (await import('#node-crypto')).default; break;
             case 'cryptoBound': bound(Number(values[0]),limits.fileBytes,'crypto'); break;
             case 'subtle': {
               let stopListening: (() => void) | undefined;

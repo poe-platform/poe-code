@@ -49,7 +49,7 @@ Curl is bundled in Safe Bash and also published independently as `@poe-platform/
 
 Only HTTP and HTTPS transfers are supported. `curl example.com/path` infers HTTP; an explicit `https://` selects HTTPS. As in curl, hostnames starting with `dict.`, `ftp.`, `imap.`, `ldap.`, `pop3.`, or `smtp.` infer those protocols and fail as unsupported. FTP(S), SFTP/SCP, FILE, mail, and other non-HTTP protocols are outside this HTTP transport contract, including when a custom transport is supplied.
 
-Requests are denied by default. Supply `authorize`, which is checked at every redirect hop, and optionally a custom `transport`. The default transport uses Fetch. With Fetch, `--connect-timeout` bounds the wait for response headers rather than only DNS/TCP/TLS connection time.
+Requests are denied by default. Supply `authorize`, which is checked at every redirect hop, and optionally a custom `transport`. With `-L`, custom `-H` headers follow redirects, including header overrides and removals. Authorization and Cookie headers stop after a cross-origin redirect. The default transport uses Fetch. With Fetch, `--connect-timeout` bounds the wait for response headers rather than only DNS/TCP/TLS connection time.
 
 `--max-time` applies separately to each transfer attempt and excludes retry delays; `--retry-max-time` bounds retries across attempts and delays. `--max-redirs -1` removes the command redirect limit. Host time and redirect quotas still apply.
 

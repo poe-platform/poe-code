@@ -12,6 +12,17 @@ it("reports native FFmpeg track dispositions and preserves them when remuxing", 
   }
 });
 
+it("preserves Matroska's explicit dubbed flag independently of absent or original", () => {
+  const source = parseMkv(readFileSync(new URL("./fixtures/track-dispositions.mkv", import.meta.url)));
+  for (const disposition of [{}, { original: 1 }, { dub: 1 }]) {
+    const output = serializeMkv({ ...source, tracks: source.tracks.map(track => ({ ...track, disposition })) });
+    for (const stream of probeMkv(output).streams) {
+      assert.equal(stream.disposition.original, "original" in disposition ? 1 : 0);
+      assert.equal(stream.disposition.dub, "dub" in disposition ? 1 : 0);
+    }
+  }
+});
+
 it("applies Matroska defaults and reads every supported track flag independently", () => {
   const element = (id: number[], ...parts: Uint8Array[]) => {
     const payload = Buffer.concat(parts);

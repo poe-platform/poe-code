@@ -369,7 +369,11 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
             const tEnd = Math.min(elemEnd, tPos + tsz.value);
             const tPay = bytes.subarray(tPos, tEnd);
 
-            if (TRACK_DISPOSITIONS[tid.value]) info.disposition[TRACK_DISPOSITIONS[tid.value]!] = readEbmlUint(tPay) ? 1 : 0;
+            if (TRACK_DISPOSITIONS[tid.value]) {
+              const value = readEbmlUint(tPay) ? 1 : 0;
+              info.disposition[TRACK_DISPOSITIONS[tid.value]!] = value;
+              if (tid.value === 0x55ae) info.disposition.dub = 1 - value;
+            }
             else if (tid.value === 0xd7) info.trackNumber = readEbmlUint(tPay);
             else if (tid.value === 0x73c5) info.uid = readEbmlUid(tPay);
             else if (tid.value === 0x536e) info.name = decodeUtf8(tPay).split("\0", 1)[0]!;
@@ -1022,7 +1026,8 @@ export function serializeMkv(
     if (seekPreRollNs !== undefined) entryParts.push(makeEbmlUint(0x56bb, seekPreRollNs));
 
     for (const [id, name] of Object.entries(TRACK_DISPOSITIONS)) {
-      const value = trk.disposition?.[name];
+      const value = name === "original" && trk.disposition?.dub && !trk.disposition.original
+        ? 0 : trk.disposition?.[name];
       if (value !== undefined) entryParts.push(makeEbmlUint(Number(id), value));
     }
 

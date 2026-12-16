@@ -51,3 +51,15 @@ it("applies film tuning rather than treating every tune as zerolatency", () => {
   assert.ok(zero.every(packet => packet.pts === packet.dts));
   assert.equal(film.length, frames.length);
 });
+
+it("allows lossless 4:4:4 packets larger than their uncompressed planes", () => {
+  let state = 12345;
+  const plane = () => Uint8Array.from({ length: 512 * 512 }, () => {
+    state = Math.imul(state, 1664525) + 1013904223 | 0;
+    return state >>> 24;
+  });
+  const frame = { y: plane(), u: plane(), v: plane(), pts: 0, keyframe: false };
+  const packets = [...encodeH264Preset([frame], 512, 512, 24, 1, "ultrafast", 0, 0, 0, false, 23, "yuv444p")];
+  const decoded = [...decodeH264(packets.map(packet => ({ ...packet, duration: 1 })), new Uint8Array(), 512 * 512)];
+  assert.deepEqual(decoded[0]!.native!.pixels, new Uint8Array([...frame.y, ...frame.u, ...frame.v]));
+});

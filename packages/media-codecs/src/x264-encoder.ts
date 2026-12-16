@@ -68,7 +68,8 @@ export function* encodeH264Preset(
     if (!pointer) return undefined;
     const view = new DataView(module.HEAPU8.buffer, pointer, 28);
     const data = view.getUint32(0, true), length = view.getInt32(4, true);
-    if (length <= 0 || length > ySize + chromaSize * 2 + 65536) throw new Error("Invalid H.264 encoded frame size");
+    // Lossless entropy coding can expand high-entropy planes.
+    if (length <= 0 || length > size * bytesPerSample * 8 + 65536) throw new Error("Invalid H.264 encoded frame size");
     return { data: module.HEAPU8.slice(data, data + length), pts: view.getFloat64(8, true),
       dts: view.getFloat64(16, true), keyframe: view.getInt32(24, true) !== 0 };
   }

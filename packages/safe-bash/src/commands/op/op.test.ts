@@ -209,3 +209,21 @@ test("op file uploads have no implicit 16 MiB ceiling", async () => {
     assert.equal(size, bytes.byteLength);
   } finally { await shell.dispose(); }
 });
+
+test("pinned op templates support category creation without host schemas", async () => {
+  const backend = createObjectBackend({ defaultVault: "demo", vaults: [{ id: "demo", name: "Demo" }] });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() });
+  shell.use(opCommands({ backend, authorize: () => "allow" }));
+  try {
+    const template = await shell.exec("op item template get 'SSH Key' --format=json");
+    assert.equal(template.exitCode, 0, template.stderr);
+    assert.equal(JSON.parse(template.stdout).fields.find((field: { id: string }) => field.id === "private_key").type, "SSHKEY");
+    const created = await shell.exec("op item create --category Server --title Example username=alice password=synthetic-secret --format=json");
+    assert.equal(created.exitCode, 0, created.stderr);
+    assert.equal(JSON.parse(created.stdout).category, "SERVER");
+    const read = await shell.exec("op read op://Demo/Example/password");
+    assert.equal(read.exitCode, 0, read.stderr);
+    assert.equal(read.stdout, "synthetic-secret\n");
+    assert.equal(backend.snapshot().items?.length, 1);
+  } finally { await shell.dispose(); }
+});

@@ -1947,7 +1947,7 @@
           "portable": true
         },
         "safe-bash-command-op": {
-          "version": "0.0.20",
+          "version": "0.0.26",
           "dependencies": {
             "@kayahr/text-encoding": "^2.2.0",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
@@ -5134,7 +5134,7 @@
     "safe-bash-command-ssh": "npm:@poe-platform/safe-bash-command-ssh@0.0.22",
     "safe-bash-command-csvkit": "npm:@poe-platform/safe-bash-command-csvkit@0.0.31",
     "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.24",
-    "safe-bash-command-op": "npm:@poe-platform/safe-bash-command-op@0.0.20",
+    "safe-bash-command-op": "npm:@poe-platform/safe-bash-command-op@0.0.26",
     "safe-bash-markdown-engine": "npm:@poe-platform/safe-bash-markdown-engine@0.0.17",
     "safe-bash-command-getconf": "npm:@poe-platform/safe-bash-command-getconf@0.0.26",
     "safe-bash-command-diff3": "npm:@poe-platform/safe-bash-command-diff3@0.0.18",

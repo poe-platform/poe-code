@@ -212,3 +212,27 @@ it.each([false, true].flatMap(named => [undefined, "chapter & 2.html", null].map
   } finally { await document.close(); await source.close(); }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
+
+it.each([false, true])("streams paragraph lines with noMerge=%s", async noMerge => {
+  const original = PdfDocument.create(), p = original.addPage([200, 200]);
+  p.drawText("First", { x: 10, y: 160, size: 12 });
+  p.drawText("Second", { x: 10, y: 148, size: 12 });
+  p.drawText("Separate", { x: 10, y: 100, size: 12 });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input.pdf", original.save());
+  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input.pdf");
+  const document = await PdfRetainedDocument.open(source, storage);
+  try {
+    for await (const page of document.pages()) {
+      const index = await page.indexText(storage, { mode: "logical", preserveSpaces: true, retainFontNames: true });
+      try {
+        let result = "";
+        for await (const part of streamHtmlPageText(document, page, index, storage, { noMerge, zoom: 1.5, height: 200 })) result += part;
+        expect(result.split("<p ").length - 1).toBe(noMerge ? 3 : 2);
+        expect(result).toContain(noMerge ? "First</p>" : "First<br/>Second</p>");
+        expect(result).toContain("Separate</p>");
+        if (!noMerge) expect(result).toContain("line-height:18px;");
+      } finally { await index.close(); }
+    }
+  } finally { await document.close(); await source.close(); }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});

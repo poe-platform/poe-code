@@ -1,7 +1,7 @@
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { mergeBBox } from "./text-glyphs.js";
 import type { ExtractTextOptions } from "./text.js";
-import { decodePdfString, decodeStoredPdfString, type PdfCosNode, type PdfCosDict, type PdfLinkAnnotation } from "../ast.js";
+import { decodePdfString, decodeStoredPdfString, type PdfCosNode, type PdfCosDict, type PdfLinkAnnotation, type PdfRect } from "../ast.js";
 import { readRawPdfDictionaryEntries, readPdfDictionaryValue } from "../content/stored-dictionary.js";
 import { PdfNameIndex } from "../cos/name-index.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
@@ -10,6 +10,8 @@ import type { PdfRawTextIndex, PdfStoredTextLine, PdfStoredTextWord } from "./ra
 
 export interface PdfHtmlPageTextOptions {
   readonly xml?: boolean;
+  /** Keep adjacent paragraph lines separate. XML always disables merging. */
+  readonly noMerge?: boolean;
   /** Convert explicit remote PDF destinations to HTML file/page links. */
   readonly convertPdfLinks?: boolean;
   /** Shared XML font identities across pages; the caller owns and closes this index. */
@@ -30,6 +32,14 @@ export interface PdfHtmlPageTextOptions {
   /** Resolve internal page destinations; undefined leaves the linked text unwrapped. */
   readonly pageHref?: (pageNumber: number) => string | undefined;
 }
+/** Poppler joins left-aligned lines separated by less than half a line height. */
+export function htmlParagraphLineHeight(previous: PdfRect, next: PdfRect, zoom: number): number | undefined {
+  const height = previous[3] - previous[1], gap = previous[1] - next[3];
+  if (Math.abs(previous[0] - next[0]) * zoom >= 0.4 || gap < 0 || gap >= height * 0.5) return undefined;
+  const advance = previous[1] - next[1];
+  return advance > height * 0.5 ? Math.round(advance * zoom) : undefined;
+}
+
 export function htmlLinkUri(annotation: PdfLinkAnnotation, convertPdfLinks = false): string | undefined {
   const { uri, remoteDestinationPage } = annotation;
   if (!convertPdfLinks || uri === undefined || remoteDestinationPage === undefined) return uri;
@@ -231,6 +241,15 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
       if (group) yield { ...group, text };
     } finally { await replay.return(); }
   }
+  async function* pageRuns() {
+    let lineNumber = 0;
+    for await (const block of index.blocks()) for await (const line of block.lines()) {
+      for await (const run of runs(line)) yield { ...run, lineNumber };
+      lineNumber++;
+    }
+  }
+  // A second geometry cursor supplies one run of lookahead without retaining text.
+  const ahead = pageRuns();
   try {
     if (xml || !options.flowing) {
       if (!xml) yield '<style type="text/css">\np {margin: 0; padding: 0;}\n';
@@ -252,10 +271,19 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
       if (!xml) yield "</style>\n";
     }
     if (options.images) yield* options.images();
-    for await (const block of index.blocks()) for await (const line of block.lines()) {
-      signal?.throwIfAborted();
-      let previousSpace = false;
-      for await (const run of runs(line)) {
+    await ahead.next();
+    let paragraphOpen = false, lineHeight: number | undefined, previousSpace = false, previousLine = -1;
+    for await (const run of pageRuns()) {
+        signal?.throwIfAborted();
+        const following = await ahead.next(), next = following.done ? undefined : following.value;
+        if (run.lineNumber !== previousLine) previousSpace = false;
+        previousLine = run.lineNumber;
+        const spacing = !xml && !options.noMerge && next && next.lineNumber !== run.lineNumber
+          && !run.word.htmlTransform && !next.word.htmlTransform
+          && (options.flowing || run.identity === next.identity)
+          ? htmlParagraphLineHeight(run.word.bbox, next.word.bbox, zoom) : undefined;
+        const mergeNext: boolean = spacing !== undefined && (options.flowing || !paragraphOpen || spacing === lineHeight);
+        if (!paragraphOpen) lineHeight = mergeNext ? spacing : undefined;
         const { word, uri } = run;
         const [x0, y0, x1, y1] = word.bbox;
         const [anchorX, anchorY] = !xml && word.htmlAnchor ? word.htmlAnchor : [x0, y1];
@@ -266,8 +294,8 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
         }
         if (xml) {
           yield `    <text top="${top}" left="${left}" width="${xml && options.noRoundCoord ? ((x1 - x0) * zoom).toFixed(6) : Math.max(1, Math.round((x1 - x0) * zoom))}" height="${xml && options.noRoundCoord ? ((y1 - y0) * zoom).toFixed(6) : Math.max(1, Math.round((y1 - y0) * zoom))}" font="${run.identity}">`;
-        } else if (!options.flowing) {
-          yield `  <p style="position:absolute;top:${top}px;left:${left}px;white-space:pre;margin:0;" class="${fontClass(run.identity)}">`;
+        } else if (!options.flowing && !paragraphOpen) {
+          yield `  <p style="position:absolute;top:${top}px;left:${left}px;white-space:pre;margin:0;${lineHeight === undefined ? "" : `line-height:${lineHeight}px;`}" class="${fontClass(run.identity)}">`;
         }
         if (!options.flowing || xml) previousSpace = false;
         if (options.flowing && !xml && run.spaceBefore) { yield previousSpace ? "&#160;" : " "; previousSpace = true; }
@@ -283,13 +311,14 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
           yield escaped;
         }
         if (italic) yield "</i>"; if (bold) yield "</b>"; if (uri) yield "</a>";
-        if (xml) yield "</text>\n"; else if (!options.flowing) yield "</p>\n";
-      }
-      if (!xml && options.flowing) yield "<br/>\n";
+        if (xml) yield "</text>\n";
+        else if (!options.flowing) yield mergeNext ? "<br/>" : "</p>\n";
+        else if (!next || next.lineNumber !== run.lineNumber) yield mergeNext ? "<br/>" : "<br/>\n";
+        paragraphOpen = !options.flowing && mergeNext;
     }
   } catch (error) { failed = true; throw error; }
   finally {
-    const results = await Promise.allSettled([links?.close(), ...(!options.fontIndex ? [names.close()] : [])]);
+    const results = await Promise.allSettled([ahead.return(), links?.close(), ...(!options.fontIndex ? [names.close()] : [])]);
     if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
   }
 }

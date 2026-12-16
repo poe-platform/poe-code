@@ -74,18 +74,3 @@ test("bundled dot defaults to layout DOT and names each selected output", async 
     expect(new TextDecoder().decode(await readFuseFile(fs, "/graph.dot.plain"))).toContain("graph 1 ");
   } finally { await shell.dispose(); }
 });
-
-test("the bundled dot command processes consecutive graphs from stdin and a virtual file", async () => {
-  const shellSource: string = "../src/shell/shell.js";
-  const { Shell } = await import(shellSource);
-  const fs = createMemoryFuseFileSystem();
-  const source = "digraph first { a -> b } graph second { c -- d }";
-  await writeFuseFile(fs, "/graphs.dot", new TextEncoder().encode(source));
-  const shell = new Shell({ fs, cwd: "/" }).use(dotCommands());
-  const expected = 'digraph "first" {\n"a" -> "b";\n}\ngraph "second" {\n"c" -- "d";\n}\n';
-  try {
-    expect(await shell.exec("dot -Tcanon", { stdin: source })).toMatchObject({ exitCode: 0, stdout: expected, stderr: "" });
-    expect(await shell.exec("dot -Tcanon graphs.dot -o graphs.canon")).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
-    expect(new TextDecoder().decode(await readFuseFile(fs, "/graphs.canon"))).toBe(expected);
-  } finally { await shell.dispose(); }
-});

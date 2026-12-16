@@ -1,3 +1,4 @@
+import { dateEra, dateLocale } from "./locale.js";
 import { utf8ByteLength } from "safe-bash-byte-engine";
 import { checkSize, CommandFailure, type TimeEnvLimits } from "./shared.js";
 import { floorDivide, monthNames, nanosecondsPerSecond, TimeZone, utcMilliseconds, weekdayNames } from "./calendar.js";
@@ -14,8 +15,12 @@ function offsetText(offset: number, colons: number): { value: string; width: num
   return { value: `${sign}${hours}`, width: 3 };
 }
 
-export function formatDate(format: string, instant: bigint, zone: TimeZone, limits: TimeEnvLimits): string {
+export function formatDate(format: string | undefined, instant: bigint, zone: TimeZone, limits: TimeEnvLimits, localeName = "C"): string {
   const fields = zone.fields(instant);
+  const locale = dateLocale(localeName);
+  format ??= locale?.date_fmt ?? "%a %b %e %T %Z %Y";
+  const era = dateEra(locale, fields.year, fields.month, fields.day);
+  const expand = (pattern: string): string => formatDate(pattern, instant, zone, limits, localeName).slice(0, -1);
   const midnight = utcMilliseconds({ ...fields, hour: 0, minute: 0, second: 0 });
   const weekday = new Date(midnight).getUTCDay();
   const ordinal = Math.floor((midnight - utcMilliseconds({ ...fields, month: 1, day: 1, hour: 0, minute: 0, second: 0 })) / 86400000) + 1;
@@ -26,7 +31,7 @@ export function formatDate(format: string, instant: bigint, zone: TimeZone, limi
   const number = (value: number, width = 2, padding = "0"): string => value < 0 && padding === "0" ? `-${Math.abs(value).toString().padStart(Math.max(0, width - 1), padding)}` : value.toString().padStart(width, padding);
   const time = `${number(fields.hour)}:${number(fields.minute)}:${number(fields.second)}`;
   const hour12 = fields.hour % 12 || 12;
-  const meridian = fields.hour < 12 ? "AM" : "PM";
+  const meridian = locale?.am_pm[fields.hour < 12 ? 0 : 1] ?? (fields.hour < 12 ? "AM" : "PM");
   const pieces: string[] = [];
   let size = 0;
   const append = (value: string): void => {
@@ -63,15 +68,15 @@ export function formatDate(format: string, instant: bigint, zone: TimeZone, limi
     let value: string, defaultWidth = 0, defaultPadding = "0";
     switch (code) {
       case "%": value = "%"; break;
-      case "a": value = weekdayNames[weekday]!.slice(0, 3); break;
-      case "A": value = weekdayNames[weekday]!; break;
-      case "b": case "h": value = monthNames[fields.month - 1]!.slice(0, 3); break;
-      case "B": value = monthNames[fields.month - 1]!; break;
-      case "c": value = `${weekdayNames[weekday]!.slice(0, 3)} ${monthNames[fields.month - 1]!.slice(0, 3)} ${number(fields.day, 2, " ")} ${time} ${number(fields.year, 4)}`; break;
+      case "a": value = (locale?.abday[weekday] ?? weekdayNames[weekday]!.slice(0, 3)); break;
+      case "A": value = locale?.day[weekday] ?? weekdayNames[weekday]!; break;
+      case "b": case "h": value = locale?.abmon[fields.month - 1] ?? monthNames[fields.month - 1]!.slice(0, 3); break;
+      case "B": value = locale?.mon[fields.month - 1] ?? monthNames[fields.month - 1]!; break;
+      case "c": value = locale ? expand(modifier === "E" && locale.era_d_t_fmt || locale.d_t_fmt) : `${weekdayNames[weekday]!.slice(0, 3)} ${monthNames[fields.month - 1]!.slice(0, 3)} ${number(fields.day, 2, " ")} ${time} ${number(fields.year, 4)}`; break;
       case "C": value = String(Math.floor(fields.year / 100)); defaultWidth = 2; break;
       case "d": case "e": value = String(fields.day); defaultWidth = 2; if (code === "e") defaultPadding = " "; break;
       case "D": value = `${number(fields.month)}/${number(fields.day)}/${number(Math.abs(fields.year % 100), 2, padding ?? "0")}`; break;
-      case "x": value = `${number(fields.month)}/${number(fields.day)}/${number(Math.abs(fields.year % 100))}`; break;
+      case "x": value = locale ? expand(modifier === "E" && locale.era_d_fmt || locale.d_fmt) : `${number(fields.month)}/${number(fields.day)}/${number(Math.abs(fields.year % 100))}`; break;
       case "F": {
         const yearWidth = width === undefined && padding === undefined ? 4 : Math.max(0, (width ?? 0) - 6);
         const yearLength = padding === "" ? String(fields.year).length : Math.max(String(fields.year).length, yearWidth);
@@ -102,12 +107,13 @@ export function formatDate(format: string, instant: bigint, zone: TimeZone, limi
       case "p": value = meridian; break;
       case "P": value = meridian.toLowerCase(); break;
       case "q": value = String(Math.ceil(fields.month / 3)); defaultWidth = 1; break;
-      case "r": value = `${number(hour12)}:${number(fields.minute)}:${number(fields.second)} ${meridian}`; break;
+      case "r": value = locale ? expand(locale.t_fmt_ampm || "%I:%M:%S %p") : `${number(hour12)}:${number(fields.minute)}:${number(fields.second)} ${meridian}`; break;
       case "R": value = `${number(fields.hour)}:${number(fields.minute)}`; break;
       case "s": value = floorDivide(instant, nanosecondsPerSecond).toString(); defaultWidth = 1; break;
       case "S": value = String(fields.second); defaultWidth = 2; break;
       case "t": value = "\t"; break;
-      case "T": case "X": value = time; break;
+      case "T": value = time; break;
+      case "X": value = locale ? expand(modifier === "E" && locale.era_t_fmt || locale.t_fmt) : time; break;
       case "u": value = String(weekday || 7); defaultWidth = 1; break;
       case "U": value = String(Math.floor((ordinal - 1 + 7 - weekday) / 7)); defaultWidth = 2; break;
       case "V": value = String(isoWeek); defaultWidth = 2; break;
@@ -118,6 +124,15 @@ export function formatDate(format: string, instant: bigint, zone: TimeZone, limi
       case "z": { const offset = offsetText(fields.offset, colons); value = offset.value; defaultWidth = offset.width; break; }
       case "Z": value = fields.zone; break;
       default: append(format.slice(next, offset)); continue;
+    }
+    if (modifier === "E" && era) {
+      if (code === "C") { value = era.name; defaultWidth = 0; }
+      else if (code === "y") value = String(era.year);
+      else if (code === "Y") { value = expand(era.format); defaultWidth = 0; }
+    }
+    if (modifier === "O" && locale?.alt_digits?.[Number(value)]) {
+      value = locale.alt_digits[Number(value)]!;
+      defaultWidth = 0;
     }
     if (code === "P" || (swap && "pZ".includes(code))) value = value.toLowerCase();
     else if (upper || (swap && "aAbBh".includes(code))) value = value.toUpperCase();

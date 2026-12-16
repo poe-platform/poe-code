@@ -37,6 +37,20 @@ function officeZip(bytes: Uint8Array): Classification | undefined {
   return undefined;
 }
 
+function mpegAudio(bytes: Uint8Array): boolean {
+  let offset = 0;
+  if (bytes.length >= 10 && ascii(bytes, 0, 3) === "ID3") {
+    if (![2, 3, 4].includes(bytes[3]!) || bytes[4] === 255 || bytes.subarray(6, 10).some(value => value >= 128)) return false;
+    // ID3 sizes use four seven-bit integers; never scan or allocate the tag body.
+    offset = 10 + bytes[6]! * 2 ** 21 + bytes[7]! * 2 ** 14 + bytes[8]! * 128 + bytes[9]!;
+    if (bytes[3] === 4 && (bytes[5]! & 16) !== 0) offset += 10;
+  }
+  return bytes.length >= offset + 4 && bytes[offset] === 255 && (bytes[offset + 1]! & 224) === 224
+    && (bytes[offset + 1]! & 24) !== 8 && (bytes[offset + 1]! & 6) !== 0
+    && (bytes[offset + 2]! & 240) !== 240 && (bytes[offset + 2]! & 12) !== 12
+    && (bytes[offset + 3]! & 3) !== 2;
+}
+
 function magic(bytes: Uint8Array): Classification | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.length >= 33 && matches(bytes, [137, 80, 78, 71, 13, 10, 26, 10]) && view.getUint32(8) === 13 && ascii(bytes, 12, 4) === "IHDR"
@@ -48,6 +62,18 @@ function magic(bytes: Uint8Array): Classification | undefined {
   if (bytes.length >= 4 && matches(bytes, [255, 216, 255]) && bytes[3]! >= 192 && bytes[3]! <= 254) return result("JPEG image data", "image/jpeg");
   if (bytes.length >= 16 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP" && ["VP8 ", "VP8L", "VP8X"].includes(ascii(bytes, 12, 4)) && view.getUint32(4, true) >= 12) return result("WebP image data", "image/webp");
   if (bytes.length >= 12 && ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WAVE" && view.getUint32(4, true) >= 4) return result("RIFF WAVE audio", "audio/x-wav");
+  if (ascii(bytes, 0, 4) === "fLaC") return result("FLAC audio bitstream data", "audio/flac");
+  if (bytes.length >= 27 && ascii(bytes, 0, 4) === "OggS" && bytes[4] === 0 && (bytes[5]! & ~4) === 2 && bytes[26]! > 0) {
+    const packet = 27 + bytes[26]!;
+    for (const [signature, description, mime] of [
+      ["\x01vorbis", "Vorbis audio", "audio/ogg"], ["OpusHead", "Opus audio", "audio/ogg"],
+      ["Speex   ", "Speex audio", "audio/ogg"], ["\x7fFLAC", "FLAC audio", "audio/ogg"],
+      ["\x80theora", "Theora video", "video/ogg"],
+    ] as const) {
+      if (bytes[27]! >= signature.length && ascii(bytes, packet, signature.length) === signature) return result(`Ogg data, ${description}`, mime);
+    }
+  }
+  if (mpegAudio(bytes)) return result("MPEG audio", "audio/mpeg");
   if (bytes.length >= 16 && ascii(bytes, 4, 4) === "ftyp" && view.getUint32(0) >= 16
     && ["isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V "].includes(ascii(bytes, 8, 4))) return result("ISO Media, MP4 video", "video/mp4");
   if (bytes.length >= 8 && (matches(bytes, [73, 73, 42, 0]) || matches(bytes, [77, 77, 0, 42]))) return result("TIFF image data", "image/tiff");
@@ -73,6 +99,13 @@ function magic(bytes: Uint8Array): Classification | undefined {
     const type = view.getUint16(16, bytes[5] === 1);
     const mime = type === 1 ? "application/x-object" : type === 2 ? "application/x-executable" : type === 3 ? "application/x-sharedlib" : "application/octet-stream";
     return result(`ELF ${bytes[4] === 1 ? "32" : "64"}-bit ${type === 2 ? "executable" : type === 3 ? "shared object" : "object"}`, mime);
+  }
+  if (bytes.length >= 4 && [0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe].includes(view.getUint32(0))) return result("Mach-O binary", "application/x-mach-binary");
+  if (bytes.length >= 8 && view.getUint32(0) === 0xcafebabe) {
+    // Universal Mach-O counts architectures where Java stores its class version.
+    const version = view.getUint32(4);
+    if (version > 30) return result(`compiled Java class data, version ${view.getUint16(6)}.${view.getUint16(4)}`, "application/x-java-applet");
+    if (version > 0 && version < 20) return result("Mach-O universal binary", "application/x-mach-binary");
   }
   if (bytes.length >= 64 && ascii(bytes, 0, 2) === "MZ") {
     const offset = view.getUint32(60, true);

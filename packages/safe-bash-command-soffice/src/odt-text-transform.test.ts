@@ -29,8 +29,8 @@ async function convert(input: Uint8Array, route: "command" | "file" | "async" | 
     return PdfDocument.load((route === "async" || route === "sync") ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
   } finally { await fs.destroy(); }
 }
-// Recorded LibreOffice WASM 2.7.2 paints and extracts ABC DEF / abc def at the authored size.
-for (const transform of ["uppercase", "lowercase"] as const) {
+// Recorded LibreOffice WASM 2.7.2 paints and extracts ABC DEF / abc def / ABc DeF at the authored size.
+for (const transform of ["uppercase", "lowercase", "capitalize"] as const) {
 for (const route of ["command", "sync"] as const)
 for (const family of route === "command" ? ["Arial", "Times New Roman", "Courier New"] : ["Arial"])
 it(`imports ${transform} from direct, inherited and span styles (${route}, ${family})`, async () => {
@@ -42,7 +42,7 @@ it(`imports ${transform} from direct, inherited and span styles (${route}, ${fam
   assert.equal(glyphs.length, 42);
   for (let line = 0; line < 6; line++) {
     const active = line > 0 && line < 4, row = glyphs.slice(line * 7, line * 7 + 7);
-    assert.equal(row.map(g => g.unicode).join(""), active ? (transform === "uppercase" ? "ABC DEF" : "abc def") : "aBc deF");
+    assert.equal(row.map(g => g.unicode).join(""), active ? (transform === "uppercase" ? "ABC DEF" : transform === "lowercase" ? "abc def" : "ABc DeF") : "aBc deF");
     for (const [index, glyph] of row.entries()) {
       const plain = glyphs[index]!;
       assert.ok(Math.abs(glyph.fontSize - plain.fontSize) < 0.001);
@@ -57,6 +57,7 @@ it(`imports ${transform} from direct, inherited and span styles (${route}, ${fam
   }
 });
 
+if (transform !== "capitalize")
 for (const route of ["command", "sync", "async", "file"] as const)
 it(`restores ${transform} across nested spans and Unicode word boundaries (${route})`, async () => {
   const token = transform === "uppercase" ? "éß aB-" : "Éß AB-", on = `fo:text-transform="${transform}"`, off = 'fo:text-transform="none"';
@@ -74,6 +75,7 @@ it(`restores ${transform} across nested spans and Unicode word boundaries (${rou
   }
   assert.deepEqual(glyphs.slice(-token.length).map(g => g.matrix), plain.slice(-token.length).map(g => g.matrix));
 });
+if (transform !== "capitalize")
 for (const route of ["command", "sync"] as const)
 it(`overrides ${transform} with the opposite case and restores nested resets (${route})`, async () => {
   const other = transform === "uppercase" ? "lowercase" : "uppercase";
@@ -128,6 +130,7 @@ it(`retains ${transform} defaults and resets with one storage cache page`, async
 });
 
 
+if (transform !== "capitalize")
 for (const route of ["command", "sync"] as const)
 it(`wraps Unicode ${transform} expansions without moving adjacent styles (${route})`, async () => {
   const text = (transform === "uppercase" ? "aﬃéß deF " : "AİÉẞ DEF ").repeat(16).trim();
@@ -170,5 +173,45 @@ it("keeps lowercase word context and UTF-8 offsets across storage chunks", async
     for await (const bytes of blocks.streamBlock(blocks.snapshot(), 0)) actual += decoder.decode(bytes, {stream: true});
     actual += decoder.decode();
     assert.equal(actual, text.toLowerCase() + "TAIL");
+  } finally {await xml.close(); await storage.close(); await fs.destroy();}
+});
+
+for (const route of ["command", "sync", "async", "file"] as const)
+it(`keeps capitalize context through nested styles and unchanged text (${route})`, async () => {
+  const styles = style("On", "paragraph", 'fo:text-transform="capitalize"') +
+    style("Span", "text", 'fo:text-transform="capitalize"') + style("Child", "text", "", "Span") +
+    style("Reset", "text", 'fo:text-transform="none"');
+  const body = '<text:p text:style-name="On">a<text:span>bC</text:span>d <text:span text:style-name="Reset">eF <text:span text:style-name="Child">gH<text:span>iJ</text:span></text:span> kL</text:span>mN oP</text:p><text:p>x<text:span text:style-name="Span">yZ éß a-b c.d 2ef</text:span> tail</text:p>';
+  const pdf = await convert(document(body, styles), route);
+  assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "AbCd eF GHiJ kLmN OPxyZ Éß A-b C.d 2ef tail");
+});
+
+for (const route of ["command", "sync"] as const)
+it(`wraps capitalize expansions without moving adjacent styles (${route})`, async () => {
+  const styles = style("On", "text", 'fo:text-transform="capitalize" style:text-scale="100%"') + style("Plain", "text", 'style:text-scale="100%"') + style("Tail", "text", 'fo:font-size="12pt" fo:color="#A33466"');
+  const body = (value: string, name: string) => `<text:p>Before <text:span text:style-name="${name}">${value}</text:span><text:span text:style-name="Tail"> tail</text:span></text:p>`;
+  const actual = (await convert(document(body("ﬃéß aBc ".repeat(24), "On"), styles), route)).getPage(0).evaluateDisplayList();
+  const expected = (await convert(document(body("FFIéß ABc ".repeat(24), "Plain"), styles), route)).getPage(0).evaluateDisplayList();
+  assert.ok(new Set(actual.glyphs.map(g => g.baselineY)).size > 1);
+  assert.deepEqual(actual.glyphs, expected.glyphs);
+});
+
+it("keeps capitalize context and UTF-8 offsets across bounded storage chunks", async () => {
+  const { PagedStorage } = await import("@poe-code/safe-fs/storage");
+  const { openRetainedXml } = await import("@poe-code/office-xml");
+  const { SpanMap } = await import("./retained-office-xml.js");
+  const { RetainedOfficeBlocks } = await import("./retained-office-blocks.js");
+  const { retainOdtBlocks } = await import("./retained-odt-blocks.js");
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
+  const text = "a".repeat(16383) + "éb " + "c".repeat(16380) + " ﬃé e\u0301F";
+  const xml = await openRetainedXml(toByteSource(`<office ${namespaces}><styles>${style("On", "paragraph", 'fo:text-transform="capitalize"')}</styles><text:p text:style-name="On">${text}<text:span>dE</text:span><text:tab/>fG<text:s text:c="2"/>hI</text:p></office>`), {signal, workingStorage: {fs, directory: "/"}});
+  try {
+    const blocks = new RetainedOfficeBlocks(storage, signal);
+    await retainOdtBlocks(xml, storage, signal, blocks, new SpanMap(storage, signal));
+    const decoder = new TextDecoder(); let actual = "";
+    for await (const bytes of blocks.streamBlock(blocks.snapshot(), 0)) actual += decoder.decode(bytes, {stream: true});
+    actual += decoder.decode();
+    assert.equal(actual, "A" + "a".repeat(16382) + "éb C" + "c".repeat(16379) + " FFIé E\u0301FdE\tFG  HI");
   } finally {await xml.close(); await storage.close(); await fs.destroy();}
 });

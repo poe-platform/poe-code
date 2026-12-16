@@ -5,7 +5,7 @@ import { OfficeXml, SpanMap } from "./retained-office-xml.js";
 import { odtLength } from "./odt-length.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
-export type OdtTextTransform = "none" | "uppercase" | "lowercase";
+export type OdtTextTransform = "none" | "uppercase" | "lowercase" | "capitalize";
 
 type OdtFontRelief = "none" | "embossed" | "engraved";
 
@@ -71,7 +71,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       const family = (name ? await (owner === content ? contentFaces : styleFaces).get(name) : undefined) ?? await face(owner, properties);
       if (family) result.face = family;
       const transform = await value(owner, properties, "text-transform");
-      if (transform === "uppercase" || transform === "lowercase" || transform === "none") result.textTransform = transform;
+      if (transform === "uppercase" || transform === "lowercase" || transform === "capitalize" || transform === "none") result.textTransform = transform;
       const variant = await value(owner, properties, "font-variant");
       if (variant === "small-caps" || variant === "normal") result.smallCaps = variant === "small-caps";
       const scale = await value(owner, properties, "text-scale");

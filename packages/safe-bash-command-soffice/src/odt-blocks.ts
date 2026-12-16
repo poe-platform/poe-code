@@ -1,3 +1,4 @@
+import { odtCapitalize } from "./odt-capitalize.js";
 import type { OdtTextTransform } from "./retained-odt-fonts.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
@@ -38,7 +39,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const transform = text && attribute(text, "text-transform");
       const variant = text && attribute(text, "font-variant");
       return {horizontalScale: Number.isInteger(value) && value > 0 && value <= 32767 ? value : undefined,
-        textTransform: transform === "uppercase" || transform === "lowercase" || transform === "none" ? transform : undefined,
+        textTransform: transform === "uppercase" || transform === "lowercase" || transform === "capitalize" || transform === "none" ? transform : undefined,
         smallCaps: variant === "small-caps" ? true : variant === "normal" ? false : undefined};
     };
     let name = attribute(element, "style-name"), remaining = styles.size + 1;
@@ -79,6 +80,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (element.localName === "frame" && element.children.some(child => child.localName === "image")) { blocks.push(frame(element)!); return; }
     if (element.localName === "p" || element.localName === "h") {
       const firstBlock = blocks.length, heading = element.localName === "h";
+      let wordStart = true;
       let text = "", styles: NonNullable<DocBlock["styles"]> = [];
       const hasText = (element: XmlElement): boolean => element.localName !== "frame" && element.content.some(part => part.kind === "element" ? hasText(part) : (part.kind === "text" || part.kind === "cdata") && !!part.text.trim());
       const mixed = hasText(element);
@@ -100,8 +102,10 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
             }
             else inline(part, part.localName === "span" ? font(part, "text", format) : format);
           } else if (part.kind === "text" || part.kind === "cdata") {
-            const value = format.textTransform === "uppercase" ? docxDisplayUppercase(part.text) : format.textTransform === "lowercase" ? part.text.toLowerCase() : part.text;
-            if (format.horizontalScale !== undefined || format.smallCaps || format.textTransform === "uppercase" || format.textTransform === "lowercase") styles.push({start: text.length, end: text.length + value.length, bold: heading, italic: false, ...format, smallCaps: format.smallCaps && (format.textTransform === undefined || format.textTransform === "none")});
+            const capitalized = format.textTransform === "capitalize" ? odtCapitalize(part.text, wordStart) : undefined;
+            const value = capitalized?.text ?? (format.textTransform === "uppercase" ? docxDisplayUppercase(part.text) : format.textTransform === "lowercase" ? part.text.toLowerCase() : part.text);
+            if (part.text.length) wordStart = capitalized?.wordStart ?? (part.text.endsWith(" ") || part.text.endsWith("\t"));
+            if (format.horizontalScale !== undefined || format.smallCaps || format.textTransform === "uppercase" || format.textTransform === "lowercase" || format.textTransform === "capitalize") styles.push({start: text.length, end: text.length + value.length, bold: heading, italic: false, ...format, smallCaps: format.smallCaps && (format.textTransform === undefined || format.textTransform === "none")});
             text += value;
           }
         }

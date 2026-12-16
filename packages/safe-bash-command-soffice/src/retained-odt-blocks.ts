@@ -1,3 +1,4 @@
+import { odtCapitalize } from "./odt-capitalize.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import { footnoteHeight, type FootnoteLine } from "./docx-footnotes.js";
 import { DocxStoryLines, type DocxStoryStyle } from "./docx-stories.js";
@@ -374,6 +375,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (heading && await attribute(element, "style-name", 4096)) bold ??= false;
     if (presentation) size ??= 18;
     let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
+    let wordStart: boolean = true;
     let uri: SofficeSnapshot | undefined;
     let emptyParagraph: {start: number; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; family: bigint} | undefined;
     const retainEmptyParagraph = async () => {
@@ -569,6 +571,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             view.setFloat64(8, alignment === "center" ? 0.5 : alignment === "right" ? 1 : 0);
             await alignments.add({position: await storage.append(bytes), size: bytes.length});
           }
+          wordStart = true;
           ({size, bold, italic, underline, strike, textPosition, hidden, outline, shadow, relief, characterSpacing, horizontalScale, smallCaps, textTransform} = await font(paragraph, "paragraph"));
           if (presentation) size ??= 18;
           if (cell && !presentation) emptyParagraph = {start: length, size, bold, italic,
@@ -605,7 +608,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             bytes[32] = (strike === undefined ? 3 : strike === "double" ? 2 : Number(strike)) | (hidden ? 4 : 0) | (outline ? 8 : 0) | (shadow ? 16 : 0) | (relief === "embossed" ? 32 : relief === "engraved" ? 64 : relief === "none" ? 128 : 0);
             view.setFloat64(50, characterSpacing ?? NaN);
             view.setUint16(58, horizontalScale ?? 0);
-            bytes[60] = (smallCaps === undefined ? 2 : Number(smallCaps)) | ((textTransform === "none" ? 1 : textTransform === "uppercase" ? 2 : textTransform === "lowercase" ? 3 : 0) << 2);
+            bytes[60] = (smallCaps === undefined ? 2 : Number(smallCaps)) | ((textTransform === "none" ? 1 : textTransform === "uppercase" ? 2 : textTransform === "lowercase" ? 3 : textTransform === "capitalize" ? 4 : 0) << 2);
             bytes[49] = underline === undefined ? 255 : Number(underline);
             stack = storage.allocate(61); await storage.write(stack, bytes);
             ({size, bold, italic, underline, strike, textPosition, hidden, outline, shadow, relief, characterSpacing, horizontalScale, smallCaps, textTransform} = resolved);
@@ -615,7 +618,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       } else if (token.kind === "end-name" && await index.name(token.range) === "span" && stack) {
         const bytes = await storage.read(stack, 61), view = new DataView(bytes.buffer, bytes.byteOffset, 61);
         smallCaps = (bytes[60]! & 3) === 2 ? undefined : !!(bytes[60]! & 1);
-        textTransform = ([undefined, "none", "uppercase", "lowercase"] as const)[(bytes[60]! >> 2) & 3];
+        textTransform = ([undefined, "none", "uppercase", "lowercase", "capitalize"] as const)[(bytes[60]! >> 2) & 7];
         horizontalScale = view.getUint16(58) || undefined;
         characterSpacing = Number.isNaN(view.getFloat64(50)) ? undefined : view.getFloat64(50);
         textPosition = Number.isNaN(view.getFloat64(33)) ? undefined : {offset: view.getFloat64(33), scale: view.getFloat64(41)};
@@ -625,7 +628,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const position = await storage.append(new Uint8Array([9]));
         await runs.add({position, size: 1});
         if (trim < 0) trim = length;
-        last = ++length; hasTabs = true;
+        last = ++length; hasTabs = true; wordStart = true;
       } else if (citation || pageField || token.kind === "text" || pageCount || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {
         if (hidden) { at = Math.max(at, noteEnd, fieldEnd); continue; }
         if (documentField?.emitted) continue;
@@ -656,7 +659,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         } else run = pageCount ? {position: await storage.append(Uint8Array.of(49)), size: 1}
           : lineBreak ? {position: await storage.append(Uint8Array.of(10)), size: 1}
           : await retainXmlText(storage, xml.read(token.range), signal, false);
-        if ((textTransform === "uppercase" || textTransform === "lowercase") && !pageField && !pageCount && !citation) {
+        if ((textTransform === "uppercase" || textTransform === "lowercase" || textTransform === "capitalize") && !pageField && !pageCount && !citation) {
           // Match DOCX's PDF text preparation; keep source bytes and use displayed
           // UTF-8 lengths for subsequent runs when a case mapping changes the encoded length.
           const source = run, position = storage.allocate(0);
@@ -666,7 +669,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             await yieldTurn(signal);
             const chunk = await storage.read(source.position + offset, Math.min(16384, source.size - offset));
             const text = decoder.decode(chunk, {stream: offset + 16384 < source.size});
-            const bytes = encoder.encode(textTransform === "uppercase" ? docxDisplayUppercase(text) : text.toLowerCase());
+            const capitalized: ReturnType<typeof odtCapitalize> | undefined = textTransform === "capitalize" ? odtCapitalize(text, wordStart) : undefined;
+            if (capitalized) wordStart = capitalized.wordStart;
+            const bytes = encoder.encode(capitalized?.text ?? (textTransform === "uppercase" ? docxDisplayUppercase(text) : text.toLowerCase()));
             await storage.append(bytes);
             if (textTransform === "lowercase") {
               // Final sigma depends on word context across storage chunks. Both
@@ -696,6 +701,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         }
         const decoder = new TextDecoder(); let offset = length;
         const inspect = (text: string) => { for (const char of text) {
+          wordStart = char === " " || char === "\t" || lineBreak;
           const point = char.codePointAt(0)!, bytes = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
           if (counted || lineBreak || char.trim()) { if (trim < 0) trim = offset; last = offset + bytes; }
           offset += bytes;

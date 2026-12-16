@@ -67,7 +67,7 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
     if (code === "%" && (padding !== undefined || upper || swap || width !== undefined || modifier)) {
       throw new CommandFailure("only an unmodified %% literal is supported");
     }
-    if (modifier && !(modifier === "E" ? "cCxXyY" : "deHImMSuUVwWy").includes(code)) throw new CommandFailure(`unsupported date format modifier: %${modifier}${code}`);
+    if (modifier && !(modifier === "E" ? "cCxXyY" : "CdeHImMpSuUVwWy").includes(code)) throw new CommandFailure(`unsupported date format modifier: %${modifier}${code}`);
     let value: string, defaultWidth = 0, defaultPadding = "0";
     switch (code) {
       case "%": value = "%"; break;

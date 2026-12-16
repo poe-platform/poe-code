@@ -37,3 +37,8 @@ test("locale formatting uses the selected timezone's calendar date", () => {
   const beforeMidnight = parseDate("2024-01-05 23:30:00", zone, () => 0n);
   assert.equal(formatDate("%A %x %X", beforeMidnight, paris, settings({}).limits, "fr_FR"), "samedi 06/01/2024 00:30:00\n");
 });
+
+test("locale composites can use alternative century and meridian directives", () => {
+  assert.equal(formatDate("%x", instant, zone, settings({}).limits, "lzh_TW"), "廿廿四年一月五日\n");
+  assert.equal(formatDate("%Op", instant, zone, settings({}).limits, "ja_JP"), "午前\n");
+});

@@ -4,9 +4,11 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { CodecReader } from "safe-bash-compression-engine/codec";
 import { FileOperation } from "safe-bash-compression-engine/file-operation";
 import { sourceBytes, type Operand } from "safe-bash-compression-engine/files";
+import { gunzipMembers } from "safe-bash-compression-engine/gunzip";
+import type { DecodedBudget } from "safe-bash-compression-engine/stream";
 import { output } from "safe-bash-io-engine/internal";
 
-export async function gzipListEntry(context: CommandContext, plan: Operand, restoreTime = false) {
+export async function gzipListEntry(context: CommandContext, plan: Operand, decodedBudget: DecodedBudget, restoreTime = false) {
   const operation = new FileOperation(context);
   try {
     return await operation.run(async () => {
@@ -23,7 +25,36 @@ export async function gzipListEntry(context: CommandContext, plan: Operand, rest
         return value;
       };
       try {
-        if (await byte() !== 31 || await byte() !== 139) throw new PublicDiagnostic("not in gzip format");
+        const first = await byte();
+        const second = await byte();
+        if (first !== 31 || (second !== 139 && second !== 158)) {
+          const method = first === 31 ? new Map([[157, "compr"], [30, "pack"], [160, "lzh"]]).get(second)
+            : first === 80 && second === 75 ? "defla" : undefined;
+          if (!method) throw new PublicDiagnostic("not in gzip format");
+          const input = (async function* () {
+            yield Uint8Array.of(first, second);
+            for (;;) {
+              const chunk = await reader.chunk();
+              if (!chunk) return;
+              compressed += chunk.length;
+              yield chunk;
+            }
+          })();
+          let uncompressed = 0;
+          for await (const chunk of gunzipMembers(input, operation.signal, false, () => {})) {
+            decodedBudget.admit(chunk.length);
+            uncompressed += chunk.length;
+          }
+          // ZIP decoding stops before its central directory. Count the remaining
+          // archive bytes too, without retaining them or extracting any files.
+          for (;;) {
+            const chunk = await reader.chunk();
+            if (!chunk) break;
+            compressed += chunk.length;
+          }
+          return { compressed, uncompressed, overhead: 0, method, crc: -1,
+            mtime: Number((plan.sourceStat?.mtimeNs ?? 0n) / 1000000000n) };
+        }
         if (await byte() !== 8) throw new PublicDiagnostic("unknown compression method");
         const flags = await byte();
         if (flags & 0xe0) throw new PublicDiagnostic("invalid gzip header flags");
@@ -61,7 +92,7 @@ export async function gzipListEntry(context: CommandContext, plan: Operand, rest
 }
 
 export async function printGzipListEntry(
-  context: CommandContext, entry: { compressed: number; uncompressed: number; overhead: number; crc?: number; mtime?: number }, name: string, verbose = false,
+  context: CommandContext, entry: { compressed: number; uncompressed: number; overhead: number; method?: string; crc?: number; mtime?: number }, name: string, verbose = false,
 ): Promise<void> {
   let prefix = "";
   if (verbose) {
@@ -70,7 +101,8 @@ export async function printGzipListEntry(
       const date = new Date(entry.mtime * 1000);
       const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][date.getUTCMonth()];
       const time = `${month} ${String(date.getUTCDate()).padStart(2)} ${String(date.getUTCHours()).padStart(2, "0")}:${String(date.getUTCMinutes()).padStart(2, "0")}`;
-      prefix = `defla ${entry.crc.toString(16).padStart(8, "0")} ${time} `;
+      const crc = entry.crc === -1 ? "ffffffffffffffff" : entry.crc.toString(16).padStart(8, "0");
+      prefix = `${(entry.method ?? "defla").padEnd(5)} ${crc} ${time} `;
     }
   }
   await output(context, `${prefix}${String(entry.compressed).padStart(19)} ${String(entry.uncompressed).padStart(19)} ${gzipRatio(entry.compressed, entry.uncompressed, entry.overhead)} ${name}\n`);

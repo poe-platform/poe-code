@@ -1,8 +1,4 @@
-interface Element {
-  name: string;
-  attributes: Record<string, string>;
-  children: (Element | string)[];
-}
+import { parseXml, type Element } from "./xml.js";
 export interface OptimizeSvgOptions {
   precision?: number;
   pretty?: boolean;
@@ -31,106 +27,6 @@ const numericAttributes = new Set([
   "font-size",
   "offset"
 ]);
-/** Small XML parser preserving text and attribute entities verbatim. No DTD expansion. */
-function parseXml(source: string): Element {
-  const roots: Element[] = [];
-  const stack: Element[] = [];
-  let i = 0;
-  const fail = (): never => {
-    throw new SyntaxError(`Malformed SVG at offset ${i}`);
-  };
-  const ws = () => {
-    while (i < source.length && space(source[i]!)) i++;
-  };
-  const name = () => {
-    const start = i;
-    while (i < source.length && !space(source[i]!) && !"/=<>\"'".includes(source[i]!)) i++;
-    if (i === start) fail();
-    return source.slice(start, i);
-  };
-  while (i < source.length) {
-    if (source[i] !== "<") {
-      const start = i;
-      while (i < source.length && source[i] !== "<") i++;
-      if (stack.length) stack.at(-1)!.children.push(source.slice(start, i));
-      else if (source.slice(start, i).trim()) fail();
-      continue;
-    }
-    if (source.startsWith("<!--", i)) {
-      const end = source.indexOf("-->", i + 4);
-      if (end < 0) fail();
-      i = end + 3;
-      continue;
-    }
-    if (source.startsWith("<?", i)) {
-      const end = source.indexOf("?>", i + 2);
-      if (end < 0) fail();
-      i = end + 2;
-      continue;
-    }
-    if (source.startsWith("<![CDATA[", i)) {
-      const end = source.indexOf("]]>", i + 9);
-      if (end < 0 || !stack.length) fail();
-      stack.at(-1)!.children.push(source.slice(i, end + 3));
-      i = end + 3;
-      continue;
-    }
-    if (source.startsWith("<!DOCTYPE", i)) {
-      let quote = "";
-      let brackets = 0;
-      i += 9;
-      while (i < source.length) {
-        const c = source[i++]!;
-        if (quote) {
-          if (c === quote) quote = "";
-        } else if (c === '"' || c === "'") quote = c;
-        else if (c === "[") brackets++;
-        else if (c === "]") brackets--;
-        else if (c === ">" && !brackets) break;
-      }
-      continue;
-    }
-    i++;
-    if (source[i] === "/") {
-      i++;
-      const closing = name();
-      ws();
-      if (source[i++] !== ">" || stack.pop()?.name !== closing) fail();
-      continue;
-    }
-    const element: Element = { name: name(), attributes: {}, children: [] };
-    ws();
-    while (i < source.length && source[i] !== ">" && source[i] !== "/") {
-      const key = name();
-      ws();
-      if (source[i++] !== "=") fail();
-      ws();
-      const quote = source[i++];
-      if (quote !== '"' && quote !== "'") fail();
-      const start = i;
-      while (i < source.length && source[i] !== quote) {
-        if (source[i] === "<") fail();
-        i++;
-      }
-      if (i === source.length || Object.hasOwn(element.attributes, key)) fail();
-      element.attributes[key] = source.slice(start, i).split('"').join("&quot;");
-      i++;
-      ws();
-    }
-    if (stack.length) stack.at(-1)!.children.push(element);
-    else roots.push(element);
-    if (source[i] === "/") {
-      i++;
-      if (source[i++] !== ">") fail();
-    } else {
-      if (source[i++] !== ">") fail();
-      stack.push(element);
-      if (stack.length > 256) throw new RangeError("SVG nesting exceeds 256");
-    }
-  }
-  if (stack.length || roots.length !== 1 || roots[0]!.name !== "svg") fail();
-  return roots[0]!;
-}
 interface NumberToken {
   value: number;
   end: number;
@@ -255,6 +151,7 @@ export function optimizeSvg(source: string, options: OptimizeSvgOptions = {}): s
     throw new RangeError("indent must be an integer from 0 to 16");
   const format = (n: number) => String(Number(n.toFixed(precision)));
   const root = parseXml(source);
+  if (root.name !== "svg") throw new SyntaxError("Expected SVG root");
   const visit = (element: Element): (Element | string)[] => {
     if (element.name === "metadata") return [];
     for (const [key, value] of Object.entries(element.attributes)) {

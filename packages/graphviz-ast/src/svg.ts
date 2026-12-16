@@ -1,18 +1,12 @@
 import { graphOutputSize } from "./output-size.js";
 import type { Attributes } from "./dot.js";
+import { arrow } from "./arrows.js";
+import { htmlLabel } from "./html-label.js";
+import { polygonVertices } from "./polygons.js";
+import { escapeXml as escape, hyperlink } from "./xml.js";
 import type { GraphLayout, LayoutNode, Point } from "./layout.js";
 import { labelLines, numeric, recordFields, textWidth, type RecordField } from "./metrics.js";
 const f = (n: number) => String(Math.round(n * 1000) / 1000);
-const escape = (s: string) =>
-  s
-    .split("&")
-    .join("&amp;")
-    .split("<")
-    .join("&lt;")
-    .split(">")
-    .join("&gt;")
-    .split('"')
-    .join("&quot;");
 function style(a: Attributes, filled = false): string {
   const parts = [
     `fill="${escape(filled || a.style?.includes("filled") ? (a.fillcolor ?? "lightgrey") : "none")}"`,
@@ -24,6 +18,10 @@ function style(a: Attributes, filled = false): string {
   return parts.join(" ");
 }
 function text(label: string, x: number, y: number, a: Attributes, id = ""): string {
+  if (label.startsWith("<") && label.endsWith(">")) {
+    const box = htmlLabel(label, a);
+    return box.render(x - box.width / 2, y - box.height / 2);
+  }
   const size = numeric(a.fontsize, 14, 1);
   const lines = labelLines(label, id);
   return lines
@@ -51,13 +49,18 @@ function shape(node: LayoutNode): string {
   if (s === "ellipse" || s === "oval" || s === "circle") return ellipse(w / 2, h / 2);
   if (s === "doublecircle")
     return ellipse(w / 2, h / 2) + ellipse(Math.max(1, w / 2 - 4), Math.max(1, h / 2 - 4));
-  if (s === "diamond")
-    return polygon([
-      { x, y: top },
-      { x: right, y },
-      { x, y: bottom },
-      { x: left, y }
-    ]);
+  const vertices = polygonVertices(a, w, h);
+  if (vertices) {
+    const outlines = s === "doubleoctagon" ? 2 : s === "tripleoctagon" ? 3 : 1;
+    return Array.from({ length: outlines }, (_, i) =>
+      polygon(
+        polygonVertices(a, Math.max(1, w - i * 8), Math.max(1, h - i * 8))!.map((p) => ({
+          x: x + p.x,
+          y: y + p.y
+        }))
+      )
+    ).join("");
+  }
   if (s === "cylinder") {
     const arc = Math.min(10, h / 5);
     return (
@@ -95,7 +98,9 @@ function shape(node: LayoutNode): string {
       rect() +
       `<rect ${style(a)} x="${f(left - 4)}" y="${f(top + h * 0.2)}" width="8" height="${f(h * 0.2)}"/><rect ${style(a)} x="${f(left - 4)}" y="${f(top + h * 0.6)}" width="8" height="${f(h * 0.2)}"/>`
     );
-  return rect(s === "Mrecord" || a.style?.includes("rounded") ? 8 : 0);
+  if (["box", "rect", "rectangle", "square", "record", "Mrecord"].includes(s))
+    return rect(s === "Mrecord" || a.style?.includes("rounded") ? 8 : 0);
+  throw new SyntaxError(`Unsupported DOT shape: ${s}`);
 }
 function record(node: LayoutNode): string {
   const walk = (
@@ -132,16 +137,6 @@ function record(node: LayoutNode): string {
     true
   );
 }
-function arrow(point: Point, previous: Point, attributes: Attributes): string {
-  const size = numeric(attributes.arrowsize, 1) * 10;
-  let dx = point.x - previous.x;
-  let dy = point.y - previous.y;
-  const length = Math.hypot(dx, dy) || 1;
-  dx /= length;
-  dy /= length;
-  const base = { x: point.x - size * dx, y: point.y - size * dy };
-  return `<polygon fill="${escape(attributes.color ?? "black")}" stroke="${escape(attributes.color ?? "black")}" points="${f(point.x)},${f(point.y)} ${f(base.x + dy * size * 0.4)},${f(base.y - dx * size * 0.4)} ${f(base.x - dy * size * 0.4)},${f(base.y + dx * size * 0.4)}"/>`;
-}
 /** Render geometry without platform fonts, DOM or native Graphviz. */
 export function renderSvg(layout: GraphLayout): string {
   const output = graphOutputSize(layout);
@@ -150,11 +145,14 @@ export function renderSvg(layout: GraphLayout): string {
   ];
   if (layout.attributes.bgcolor)
     content.push(
-      `<rect x="0" y="0" width="${f(layout.width)}" height="${f(layout.height)}" fill="${escape(layout.attributes.bgcolor)}"/>`
+      hyperlink(
+        `<rect x="0" y="0" width="${f(layout.width)}" height="${f(layout.height)}" fill="${escape(layout.attributes.bgcolor)}"/>`,
+        layout.attributes
+      )
     );
   for (const c of [...layout.clusters].reverse()) {
     content.push(
-      `<g class="cluster"><title>${escape(c.id)}</title><rect ${style(c.attributes)} x="${f(c.x)}" y="${f(c.y)}" width="${f(c.width)}" height="${f(c.height)}"/>${c.attributes.label ? text(c.attributes.label, c.x + c.width / 2, c.y + 12, c.attributes) : ""}</g>`
+      `<g class="cluster"><title>${escape(c.id)}</title>${hyperlink(`<rect ${style(c.attributes)} x="${f(c.x)}" y="${f(c.y)}" width="${f(c.width)}" height="${f(c.height)}"/>${c.attributes.label ? text(c.attributes.label, c.x + c.width / 2, c.y + (c.attributes.label.startsWith("<") ? htmlLabel(c.attributes.label, c.attributes).height / 2 + 6 : 12), c.attributes) : ""}`, c.attributes)}</g>`
     );
   }
   for (const e of layout.edges) {
@@ -163,33 +161,55 @@ export function renderSvg(layout: GraphLayout): string {
       `<g class="edge"><title>${escape(e.tail.id)}${layout.directed ? "-&gt;" : "--"}${escape(e.head.id)}</title>`
     );
     if (e.path) {
-      content.push(`<path ${style({ ...e.attributes, fillcolor: "none" })} d="${e.path}"/>`);
+      content.push(
+        hyperlink(
+          `<path ${style({ ...e.attributes, fillcolor: "none" })} d="${e.path}"/>`,
+          e.attributes
+        )
+      );
       if (
         ((layout.directed && e.attributes.dir !== "none" && e.attributes.dir !== "back") ||
           e.attributes.dir === "both" ||
           e.attributes.dir === "forward") &&
         e.attributes.arrowhead !== "none"
       )
-        content.push(arrow(e.points.at(-1)!, e.points.at(-2)!, e.attributes));
+        content.push(
+          `<g class="arrowhead">${hyperlink(arrow(e.points.at(-1)!, e.points.at(-2)!, e.attributes, e.attributes.arrowhead), e.attributes)}</g>`
+        );
       if (
         (e.attributes.dir === "back" || e.attributes.dir === "both") &&
         e.attributes.arrowtail !== "none"
       )
-        content.push(arrow(e.points[0]!, e.points[1]!, e.attributes));
+        content.push(
+          `<g class="arrowtail">${hyperlink(arrow(e.points[0]!, e.points[1]!, e.attributes, e.attributes.arrowtail), e.attributes)}</g>`
+        );
     }
     if (e.attributes.label)
-      content.push(text(e.attributes.label, e.label.x, e.label.y, e.attributes));
+      content.push(
+        hyperlink(text(e.attributes.label, e.label.x, e.label.y, e.attributes), e.attributes)
+      );
     content.push("</g>");
   }
   for (const n of layout.nodes) {
     if (n.attributes.style?.includes("invis")) continue;
     content.push(
-      `<g class="node"><title>${escape(n.id)}</title>${shape(n)}${n.attributes.shape === "record" || n.attributes.shape === "Mrecord" ? record(n) : text(n.attributes.label ?? n.id, n.x, n.y, n.attributes, n.id)}</g>`
+      `<g class="node"><title>${escape(n.id)}</title>${hyperlink(shape(n), n.attributes)}${hyperlink(n.attributes.shape === "record" || n.attributes.shape === "Mrecord" ? record(n) : text(n.attributes.label ?? n.id, n.x, n.y, n.attributes, n.id), n.attributes)}</g>`
     );
   }
   if (layout.attributes.label)
     content.push(
-      text(layout.attributes.label, layout.width / 2, layout.height - 12, layout.attributes)
+      hyperlink(
+        text(
+          layout.attributes.label,
+          layout.width / 2,
+          layout.height -
+            (layout.attributes.label.startsWith("<")
+              ? htmlLabel(layout.attributes.label, layout.attributes).height / 2 + 6
+              : 12),
+          layout.attributes
+        ),
+        layout.attributes
+      )
     );
   content.push("</g></svg>");
   return content.join("");

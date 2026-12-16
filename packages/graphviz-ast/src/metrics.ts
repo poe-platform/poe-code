@@ -1,9 +1,13 @@
 import type { Attributes } from "./dot.js";
+import { htmlLabel } from "./html-label.js";
 /** Relative advance widths for the default Times-like font; CJK and emoji use an em. */
 export function textWidth(text: string, size: number, font = "Times-Roman"): number {
   let width = 0;
   const mono = font.toLowerCase().includes("mono") || font.toLowerCase().includes("courier");
-  const sans = font.toLowerCase().includes("arial") || font.toLowerCase().includes("helvetica") || font.toLowerCase().includes("sans");
+  const sans =
+    font.toLowerCase().includes("arial") ||
+    font.toLowerCase().includes("helvetica") ||
+    font.toLowerCase().includes("sans");
   for (const c of text) {
     let advance = 0.5;
     if (mono) advance = 0.6;
@@ -145,6 +149,12 @@ export function nodeSize(id: string, attributes: Attributes): [number, number] {
   let width =
     Math.max(...lines.map((line) => textWidth(line, size, attributes.fontname)), 0) + mx * 144;
   let height = lines.length * size * 1.2 + my * 144;
+  const label = attributes.label ?? id;
+  if (label.startsWith("<") && label.endsWith(">") && shape !== "record" && shape !== "Mrecord") {
+    const box = htmlLabel(label, attributes);
+    width = box.width + mx * 144;
+    height = box.height + my * 144;
+  }
   if (shape === "ellipse" || shape === "oval" || shape === "diamond") {
     width *= Math.SQRT2;
     height *= Math.SQRT2;

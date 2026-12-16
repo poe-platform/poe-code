@@ -49,3 +49,10 @@ frames. Numeric `ratio`, `ratio=fill`, and `ratio=expand` adjust layout spacing;
 node dimensions stay unchanged. `size` bounds rendered output in inches (`!`
 also allows enlargement), and `dpi` scales SVG output without changing layout
 coordinates.
+
+SVG previews preserve DOT arrow primitives (including open, half and compound arrows),
+polygon shapes such as hexagons, HTML table cells and text styles, and graph, cluster,
+node and edge hyperlinks. HTML labels are measured with their cells and padding so
+layout reserves space for the rendered label. Labels never load external resources;
+unsupported shapes and HTML tags return an error instead of silently substituting
+content. HTML nesting, table spans and polygon sides are bounded.

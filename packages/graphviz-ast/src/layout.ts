@@ -1,5 +1,7 @@
 import type { Attributes, DotGraph, NodeRef } from "./dot.js";
 import { resolveGraph } from "./model.js";
+import { htmlLabel } from "./html-label.js";
+import { polygonVertices } from "./polygons.js";
 import {
   nodeSize,
   numeric,
@@ -115,8 +117,23 @@ function boundary(node: LayoutNode, toward: Point, ref: NodeRef): Point {
   let scale: number;
   if (["ellipse", "oval", "circle", "doublecircle"].includes(shape))
     scale = 1 / Math.sqrt((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry));
-  else if (shape === "diamond") scale = 1 / (Math.abs(dx) / rx + Math.abs(dy) / ry);
-  else scale = Math.min(dx ? rx / Math.abs(dx) : Infinity, dy ? ry / Math.abs(dy) : Infinity);
+  else {
+    scale = Math.min(dx ? rx / Math.abs(dx) : Infinity, dy ? ry / Math.abs(dy) : Infinity);
+    const vertices = polygonVertices(node.attributes, node.width, node.height);
+    if (vertices) {
+      for (let i = 0; i < vertices.length; i++) {
+        const a = vertices[i]!,
+          b = vertices[(i + 1) % vertices.length]!;
+        const ex = b.x - a.x,
+          ey = b.y - a.y;
+        const cross = dx * ey - dy * ex;
+        if (!cross) continue;
+        const t = (a.x * ey - a.y * ex) / cross;
+        const u = (a.x * dy - a.y * dx) / cross;
+        if (t >= 0 && u >= 0 && u <= 1) scale = Math.min(scale, t);
+      }
+    }
+  }
   if (ref.port && !ref.compass) return { x: center.x, y: center.y };
   return { x: center.x + dx * scale, y: center.y + dy * scale };
 }
@@ -177,6 +194,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
   const groupOf = nodes.map((_, i) => groupIndex.get(find(i))!);
   const edgeAttributes = model.edges.map((e) => e.attributes);
   const labelSizes = edgeAttributes.map((a) => {
+    if (a.label?.startsWith("<") && a.label.endsWith(">")) return htmlLabel(a.label, a);
     const size = numeric(a.fontsize, 14, 1);
     const lines = labelLines(a.label ?? "");
     return {
@@ -308,12 +326,16 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
   const clusters: LayoutCluster[] = model.clusters.map((c) => {
     const members = c.nodes.map((id) => nodes[index.get(id)!]!);
     const margin = numeric(c.attributes.margin, 8);
+    const label = c.attributes.label;
+    const html =
+      label?.startsWith("<") && label.endsWith(">") ? htmlLabel(label, c.attributes) : undefined;
     const x = (members.length ? Math.min(...members.map((n) => n.x - n.width / 2)) : 0) - margin;
     const y =
       (members.length ? Math.min(...members.map((n) => n.y - n.height / 2)) : 0) -
       margin -
-      (c.attributes.label ? 24 : 0);
-    const right = Math.max(...members.map((n) => n.x + n.width / 2), x) + margin;
+      (html ? html.height + 12 : c.attributes.label ? 24 : 0);
+    const right =
+      Math.max(...members.map((n) => n.x + n.width / 2), x + (html?.width ?? 0) + margin) + margin;
     const bottom = Math.max(...members.map((n) => n.y + n.height / 2), y) + margin;
     return { ...c, x, y, width: right - x, height: bottom - y };
   });
@@ -555,8 +577,20 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     c.x += dx;
     c.y += dy;
   }
-  const labelHeight = attributes.label ? numeric(attributes.fontsize, 14) * 1.2 + 12 : 0;
-  let width = Math.max(1, maxX - minX + (mx + px) * 144);
+  const graphLabel =
+    attributes.label?.startsWith("<") && attributes.label.endsWith(">")
+      ? htmlLabel(attributes.label, attributes)
+      : undefined;
+  const labelHeight = graphLabel
+    ? graphLabel.height + 12
+    : attributes.label
+      ? numeric(attributes.fontsize, 14) * 1.2 + 12
+      : 0;
+  let width = Math.max(
+    1,
+    maxX - minX + (mx + px) * 144,
+    (graphLabel?.width ?? 0) + (mx + px) * 144
+  );
   let height = Math.max(1, maxExtentY - minY + (my + py) * 144 + labelHeight);
   const [sizeX, sizeY] = pair(attributes.size?.split("!")[0], 0);
   const ratio =

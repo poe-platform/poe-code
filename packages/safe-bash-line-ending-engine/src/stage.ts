@@ -1,6 +1,6 @@
 import { FsError } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
-import { dirname, resolvePath, resolveFusePath, resolveFusePublicationTarget, isFsError, type ResolvedFusePath, type FusePublicationTarget, type FuseCreatedEntry, type FuseStat } from "@poe-code/safe-fs/runtime-core";
+import { resolvePath, resolveFusePath, resolveFusePublicationTarget, isFsError, type ResolvedFusePath, type FusePublicationTarget, type FuseCreatedEntry, type FuseStat } from "@poe-code/safe-fs/runtime-core";
 import { LineEndingError, missing, type ConversionOptions } from "./internal.js";
 import { Lifecycle } from "./io.js";
 
@@ -18,7 +18,7 @@ export class Files {
   }
   async stat(path: string, followFinal = false): Promise<ResolvedFusePath | undefined> {
     try { return await this.life.operation(async () => {
-      const entry = await resolveFusePath(this.life.budget.context.fs, path, { signal: this.life.budget.signal, followFinal });
+      const entry = await resolveFusePath(this.life.budget.context.fs, path, { signal: this.life.budget.signal, followFinal, pathLimits: { maxPathBytes: this.life.budget.limits.maxPathBytes, maxPathComponents: this.life.budget.limits.maxDepth } });
       this.entries.push(entry);
       return entry;
     }); }
@@ -55,19 +55,12 @@ export class Stage {
       if (failures.length > 1) throw new AggregateError(failures, "line-ending staging cleanup failed");
     })();
   }
-  async open(): Promise<void> {
+  async open(followFinal: boolean): Promise<void> {
     const { life } = this.files;
     const { context: { fs }, signal } = life.budget;
     if (!fs.createAnonymous || !fs.write || !fs.publish) throw new LineEndingError("file conversion requires anonymous staging and atomic publication");
-    let parentPath = "/";
-    for (const component of dirname(this.path).split("/").filter(Boolean)) {
-      parentPath = resolvePath(parentPath, component);
-      const parent = await this.files.stat(parentPath);
-      if (!parent) throw new FsError("ENOENT");
-      if (parent.attr.type !== "directory") throw new LineEndingError("output requires non-symlink directories");
-    }
     await life.operation(async () => {
-      this.target = await resolveFusePublicationTarget(fs, this.path, { signal, followFinal: false });
+      this.target = await resolveFusePublicationTarget(fs, this.path, { signal, followFinal, pathLimits: { maxPathBytes: life.budget.limits.maxPathBytes, maxPathComponents: life.budget.limits.maxDepth } });
       const current = this.target.entry;
       if (current) {
         if (!this.expected) throw new LineEndingError("destination changed before publication");

@@ -53,6 +53,7 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
       const args = await budget.arguments();
       const flags: ConversionOptions = { keepBom: direction === "unix2dos", addBom: false, keepUtf16: false, assume: "bytes", force: false, quiet: false, newline: false, sevenBit: false, mac: false, keepDate: false, newFile: false, addEol: false, verbose: false, allowChown: false };
       let toStdout = false;
+      let symlinks: "skip" | "follow" | "replace" = "skip";
       const information = new FileInformation(active);
       const diagnostic = async (text: string) => { await active.diagnostic(`${direction}: ${text}\n`); };
       const converted = async (result: Awaited<ReturnType<typeof convert>>, name: string, destination: string) => {
@@ -67,9 +68,9 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
         budget.file();
         const inputPath = files.path(name);
         const outputPath = files.path(destination);
-        const expected = await files.stat(outputPath);
+        const expected = await files.stat(outputPath, symlinks === "follow");
         const readOnly = !flags.newFile && (toStdout || information.flags.size > 0);
-        if (!readOnly && expected?.attr.type === "symlink") {
+        if (!readOnly && symlinks === "skip" && expected?.attr.type === "symlink") {
           if (!flags.quiet) await diagnostic(flags.newFile ? `Skipping ${name}, output file ${destination} is a symbolic link.` : `Skipping symbolic link ${name}.`);
           return;
         }
@@ -105,7 +106,7 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
           } finally { await reader.close(); }
           return;
         }
-        if (expected && expected.attr.type !== "file") throw new LineEndingError("file conversion requires regular-file output");
+        if (expected && expected.attr.type !== "file" && !(symlinks === "replace" && expected.attr.type === "symlink")) throw new LineEndingError("file conversion requires regular-file output");
         const reader = new Reader(active);
         const stage = new Stage(files, outputPath, expected);
         const writer = new Writer(active, bytes => stage.append(bytes));
@@ -114,13 +115,13 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
         try {
           await reader.open(input);
           let opened = false;
-          try { await stage.open(); opened = true; }
+          try { await stage.open(symlinks === "follow"); opened = true; }
           catch (error) {
             if (error instanceof FsError && error.code === "ENOENT") {
               if (!flags.quiet) { status = 2; await diagnostic("Failed to open temporary output file: No such file or directory"); await diagnostic(`problems converting file ${name}${flags.newFile ? ` to file ${destination}` : ""}`); }
             } else throw error;
           }
-          if (opened && await files.stat(outputPath) !== undefined && expected === undefined) throw new LineEndingError("destination appeared during acquisition");
+          if (opened && await files.stat(outputPath, symlinks === "follow") !== undefined && expected === undefined) throw new LineEndingError("destination appeared during acquisition");
           if (opened) result = await convert(direction, reader, writer, active, flags, name, false);
           await reader.close();
           if (result?.kind === "ok") {
@@ -171,7 +172,9 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
             case "-ub": case "--assume-utf16be": flags.assume = "be"; break;
             case "-7": flags.sevenBit = true; flags.assume = "bytes"; break;
             case "-ascii": flags.assume = "bytes"; flags.sevenBit = false; flags.keepUtf16 = false; break;
-            case "-S": case "--skip-symlink": break;
+            case "-S": case "--skip-symlink": symlinks = "skip"; break;
+            case "-F": case "--follow-symlink": symlinks = "follow"; break;
+            case "-R": case "--replace-symlink": symlinks = "replace"; break;
             case "-o": case "--oldfile": case "-n": case "--newfile": case "-O": case "--to-stdout":
               if (!paired) { await diagnostic(`target of file ${args[index - 1]} not specified in new-file mode`); status = 1; sawFile = true; stop = true; }
               flags.newFile = argument === "-n" || argument === "--newfile";

@@ -16,6 +16,7 @@ flowchart LR
 - Classic Mac conversion with `-c mac`.
 - BOM and UTF-16 detection; UTF-8 output for locales such as `en_US.UTF-8` and `C.UTF-8`.
 - Shared file-information and binary-file handling.
+- Follow symlink targets with `-F`, replace links with `-R`, or leave links untouched with `-S` (the default). Paths through symlinked directories are supported; publication still rejects concurrent path changes.
 
 ## Use it
 

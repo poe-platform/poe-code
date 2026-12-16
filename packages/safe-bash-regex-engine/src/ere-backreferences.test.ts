@@ -14,6 +14,7 @@ for (const [pattern, subject, expected] of [
   ["[[.a.]]+", "baa", "aa"],
   ["[[=a=]]+", "baa", "aa"],
   ["[a-c]+", "abcd", "abc"],
+  ["[[.a.]-[.c.]]+", "abcd", "abc"],
 ] as const) test(`GNU ERE ${pattern} / ${subject}`, async () => {
   for (let run = 0; run < 2; run++) {
     const ledger = new EreLedger({ maxExpansionBytes: Infinity, maxExpansionFields: Infinity });

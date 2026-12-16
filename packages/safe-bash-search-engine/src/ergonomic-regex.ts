@@ -216,6 +216,7 @@ function parsePattern(
   let hasCrossLinePotential = dotall;
   let hasUppercaseLiteral = false;
   let captureCount = captureOffset;
+  const closedCaptures = new Set<number>();
   const captureNames = new Map<string, number>();
 
   if (!multiline && pattern.includes("\n")) {
@@ -517,6 +518,7 @@ function parsePattern(
         }
         pos++;
         if (inner.node.type === "empty") needsVm = true;
+        if (capturing) closedCaptures.add(index);
         atomNode = (captures || perl || grepEre) && capturing ? { type: "capture", child: inner.node, index } : inner.node;
         if (look) {
           const behind = look.behind ? fixedScalarLength(inner.node) : undefined;
@@ -542,7 +544,7 @@ function parsePattern(
         if (esc >= "1" && esc <= "9") {
           if (!perl && !grepEre) throw new SearchError("unsupported ERE backreference");
           const index = Number(esc);
-          if (index > captureCount) throw new SearchError("invalid PCRE backreference");
+          if (index > captureCount || grepEre && !closedCaptures.has(index)) throw new SearchError("invalid backreference");
           needsVm = true;
           atomNode = { type: "backref", index, insensitive };
           atomEre = "";

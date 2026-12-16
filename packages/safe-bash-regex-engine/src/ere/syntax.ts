@@ -245,6 +245,22 @@ class Parser {
     return this.node(() => ({ kind: "literal", code, insensitive: this.insensitive, nullable: false, captured: false }));
   }
 
+  bracketMember(): number {
+    const begin = this.offset;
+    let code: number;
+    if (this.at("[") && (this.at(".", this.offset + 1) || this.at("=", this.offset + 1))) {
+      const marker = this.pattern[this.offset + 1]!;
+      code = this.pattern.charCodeAt(this.offset + 2);
+      if (!this.at(marker, this.offset + 3) || !this.at("]", this.offset + 4)) throw new EreSyntaxError("invalid collating element", begin);
+      this.offset += 5;
+    } else {
+      if (this.at("[") && this.at(":", this.offset + 1)) throw new EreSyntaxError("nonliteral range endpoint", begin);
+      code = this.pattern.charCodeAt(this.offset++);
+    }
+    if (code > 127) throw new EreUnsupportedError("non-ASCII bracket member", begin);
+    return code;
+  }
+
   async set(begin: number): Promise<EreNode> {
     this.ledger.charge("allocationUnits", 128, this.signal);
     const members: boolean[] = new Array<boolean>(128).fill(false);
@@ -269,15 +285,6 @@ class Parser {
         return this.node(() => ({ kind: "set", members: Object.freeze(members), nonAscii: negate, nullable: false, captured: false }));
       }
       first = false;
-      if (this.at("[") && (this.at(".", this.offset + 1) || this.at("=", this.offset + 1))) {
-        const marker = this.pattern[this.offset + 1]!;
-        const code = this.pattern.charCodeAt(this.offset + 2);
-        if (!this.at(marker, this.offset + 3) || !this.at("]", this.offset + 4)) throw new EreSyntaxError("invalid collating element", this.offset);
-        if (code > 127) throw new EreUnsupportedError("non-ASCII bracket member", this.offset + 2);
-        members[code] = true;
-        this.offset += 5;
-        continue;
-      }
       if (this.at("[") && this.at(":", this.offset + 1)) {
         if (!this.localeProfile.classes) throw new EreUnsupportedError("locale character class", this.offset);
         const classBegin = this.offset;
@@ -298,14 +305,11 @@ class Parser {
         }
         if (this.at("-") && !this.at("]", this.offset + 1)) throw new EreSyntaxError("class cannot be a range endpoint", this.offset);
       } else {
-        const lower = this.pattern.charCodeAt(this.offset++);
-        if (lower > 127) throw new EreUnsupportedError("non-ASCII bracket member", this.offset - 1);
+        const lower = this.bracketMember();
         if (this.at("-") && !this.at("]", this.offset + 1) && this.pattern[this.offset + 1] !== undefined) {
           if (!this.localeProfile.ranges) throw new EreUnsupportedError("collation locale range", this.offset);
           this.offset++;
-          if (this.at("[")) throw new EreSyntaxError("nonliteral range endpoint", this.offset);
-          const upper = this.pattern.charCodeAt(this.offset++);
-          if (upper > 127) throw new EreUnsupportedError("non-ASCII bracket member", this.offset - 1);
+          const upper = this.bracketMember();
           if (lower > upper) throw new EreSyntaxError("descending range", this.offset - 3);
           for (let code = lower; code <= upper; code++) {
             this.ledger.charge("work", 1, this.signal);

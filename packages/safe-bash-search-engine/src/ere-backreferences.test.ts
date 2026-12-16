@@ -37,3 +37,9 @@ test("backreference searches enforce an execution budget", () => {
   if (prepared.mode !== "vm") return;
   assert.throws(() => prepared.vm.matchBytes(new TextEncoder().encode("a".repeat(1000)), true), /execution limit exceeded/);
 });
+
+for (const pattern of [String.raw`\1(a)`, String.raw`(a\1)`]) test(`reject invalid ERE reference ${pattern}`, () => {
+  assert.throws(() => prepareErgonomicRegex([pattern], {
+    kind: "grep", extended: true, fixed: false, caseMode: "sensitive", whole: false, word: false, nullData: false,
+  }), /backreference/);
+});

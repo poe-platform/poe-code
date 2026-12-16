@@ -1,12 +1,13 @@
 import type { CommandDefinition } from "safe-bash-contracts";
 import { integer, UsageError } from "safe-bash-io-engine/internal";
-import { numericOptions } from "safe-bash-text-stream-engine/stream-inspection/numeric-options";
 import { ByteOutput, command, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
 
-function tabs(specifications: readonly string[]): (column: number) => number {
+function parseArguments(args: readonly string[], posixlyCorrect: boolean) {
+  const operands: string[] = [];
+  let initialOnly = false, ended = false;
   const stops: number[] = [];
   let absoluteRepeat = 0, relativeRepeat = 0;
-  for (const specification of specifications) {
+  const addTabs = (specification: string): void => {
     const entries = specification.split(/[, \t]+/u);
     let marker = "";
     for (const entry of entries) {
@@ -15,7 +16,7 @@ function tabs(specifications: readonly string[]): (column: number) => number {
       if (prefix) marker = prefix.at(-1)!;
       const number = entry.slice(prefix.length);
       if (!number) continue;
-      const stop = integer(number, marker ? 0 : 1);
+      const stop = integer(number);
       if (marker === "+") {
         if (relativeRepeat) throw new UsageError("repeating tab stop must be last");
         relativeRepeat = stop;
@@ -23,17 +24,61 @@ function tabs(specifications: readonly string[]): (column: number) => number {
         if (absoluteRepeat) throw new UsageError("repeating tab stop must be last");
         absoluteRepeat = stop;
       } else {
-        if (stop <= (stops.at(-1) ?? 0)) throw new UsageError("tab stops must be ascending");
         stops.push(stop);
       }
     }
+  };
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]!;
+    if (ended || arg === "-" || !arg.startsWith("-")) {
+      operands.push(arg);
+      ended ||= posixlyCorrect;
+      continue;
+    }
+    if (arg === "--") { ended = true; continue; }
+    if (arg.startsWith("--")) {
+      const equal = arg.indexOf("=");
+      const name = arg.slice(2, equal < 0 ? undefined : equal);
+      const matches = ["initial", "tabs", "help", "version"].filter(option => name.length > 0 && option.startsWith(name));
+      if (matches.length !== 1) throw new UsageError(`unrecognized option '${arg}'`);
+      const option = matches[0]!;
+      if (option === "tabs") {
+        const value = equal < 0 ? args[++index] : arg.slice(equal + 1);
+        if (value === undefined) throw new UsageError("option '--tabs' requires an argument");
+        addTabs(value);
+      } else {
+        if (equal >= 0) throw new UsageError(`option '--${option}' does not take an argument`);
+        if (option === "initial") initialOnly = true;
+        else return { information: option === "version" ? "expand (safe-bash virtual implementation)\n"
+          : "Usage: expand [OPTION]... [FILE]...\nConvert tabs to spaces.\n\n  -i, --initial    convert only leading tabs\n  -t, --tabs=LIST  use the specified tab stops\n      --help      display this help and exit\n      --version   display implementation information and exit\n" };
+      }
+      continue;
+    }
+    for (let offset = 1; offset < arg.length; offset++) {
+      const option = arg[offset]!;
+      if (option === "i") initialOnly = true;
+      else if (option === "t") {
+        const value = arg.slice(offset + 1) || args[++index];
+        if (value === undefined) throw new UsageError("option requires an argument -- 't'");
+        addTabs(value);
+        break;
+      } else if (option >= "0" && option <= "9") {
+        addTabs(arg.slice(offset));
+        break;
+      } else throw new UsageError(`invalid option -- '${option}'`);
+    }
+  }
+  // GNU finalizes tab ordering only after all options, including information.
+  for (let index = 0; index < stops.length; index++) {
+    if (stops[index] === 0) throw new UsageError("tab size cannot be 0");
+    if (stops[index]! <= (stops[index - 1] ?? 0)) throw new UsageError("tab stops must be ascending");
   }
   if (absoluteRepeat && relativeRepeat) throw new UsageError("'/' specifier is mutually exclusive with '+'");
   let repeat = absoluteRepeat || relativeRepeat;
   const relative = relativeRepeat !== 0;
   if (!stops.length && !repeat) repeat = 8;
   if (stops.length === 1 && !repeat) repeat = stops.pop()!;
-  return column => {
+  const nextTab = (column: number): number => {
     let lower = 0, upper = stops.length;
     while (lower < upper) {
       const middle = Math.floor((lower + upper) / 2);
@@ -44,15 +89,19 @@ function tabs(specifications: readonly string[]): (column: number) => number {
     const origin = relative ? stops.at(-1) ?? 0 : 0;
     return column + repeat - (column - origin) % repeat;
   };
+  return { nextTab, initialOnly, operands };
 }
 
 export function createExpandWithSettings(limits: StreamInspectionLimits): CommandDefinition {
   return command("expand", limits, async session => {
-    const parsed = numericOptions(session.context.args, "it:", { initial: "i", tabs: "t" }, "t");
-    const nextTab = tabs(parsed.values.get("t") ?? []);
+    const parsed = parseArguments(session.context.args, session.context.env.POSIXLY_CORRECT !== undefined);
+    if (parsed.information !== undefined) {
+      await session.output(new TextEncoder().encode(parsed.information));
+      return;
+    }
+    const { nextTab, initialOnly } = parsed;
     const output = new ByteOutput(session);
     let column = 0, initial = true;
-    const initialOnly = parsed.flags.has("i");
     await session.files(session.names(parsed.operands), async source => {
       for await (const chunk of source) {
         for (let i = 0; i < chunk.length; i++) {

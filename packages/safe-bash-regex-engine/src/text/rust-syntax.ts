@@ -39,7 +39,7 @@ export function unicodeProperty(name: string, insensitive: boolean): (char: stri
   throw new ProgramError(`Unicode property not found: ${name}`);
 }
 
-export function parseRustPattern(source: string, ignoreCase: boolean, maximumDepth = Infinity, dialect: "rust" | "yq" = "rust"): { root: Node; groupCount: number; groupNames: Map<string, number>; captureNames: Map<number, string>; depth: number } {
+export function parseRustPattern(source: string, ignoreCase: boolean, maximumDepth = Infinity, dialect: "rust" | "rust-regex" | "yq" = "rust"): { root: Node; groupCount: number; groupNames: Map<string, number>; captureNames: Map<number, string>; depth: number } {
   let at = 0, depth = 0, groupCount = 0, peakDepth = 0;
   let flags = new Set(ignoreCase ? ["u", "i"] : ["u"]);
   const captureNames = new Map<number, string>();
@@ -223,6 +223,10 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
       let capturing = true, atomic = false, name: string | undefined, assertion: { positive: boolean; behind: boolean } | undefined;
       if (source[at] === "?") {
         at++; const kind = source[at];
+        if (dialect === "rust-regex" && ("=!>#(".includes(kind ?? "\0") || source.startsWith("P=", at)
+          || kind === "<" && "=!".includes(source[at + 1] ?? "\0"))) {
+          fail("unsupported Rust regular expression group", atomStart);
+        }
         if (dialect === "yq") {
           if (kind === "=" || kind === "!" || source.startsWith("P=", at)) {
             fail(`error parsing regexp: invalid or unsupported Perl syntax: \`${source.slice(atomStart, at + 1)}\``, atomStart);
@@ -295,6 +299,9 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
       const octal = yqEscape(false); if (octal !== undefined) return literal(octal);
       const accepts = classEscape(); if (accepts) return { type: "character", accepts };
       const escapedChar = source[at];
+      if (dialect === "rust-regex" && escapedChar !== undefined && "0123456789kgGKZ<>".includes(escapedChar)) {
+        fail("unsupported Rust regular expression escape", at - 1);
+      }
       if (escapedChar === "b" || escapedChar === "B" || escapedChar === "<" || escapedChar === ">") { at++; return { type: "boundary", accepts: word, positive: escapedChar !== "B", ...(escapedChar === "<" ? { edge: "start" } : escapedChar === ">" ? { edge: "end" } : {}) }; }
       if (escapedChar === "A" || escapedChar === "z" || escapedChar === "Z") { at++; return { type: escapedChar === "A" ? "begin" : "end", strict: true, ...(escapedChar === "Z" ? { trailingNewlines: true } : {}) }; }
       if (escapedChar === "G" || escapedChar === "K") { at++; return { type: escapedChar === "G" ? "continue" : "reset" }; }
@@ -351,7 +358,7 @@ export function parseRustPattern(source: string, ignoreCase: boolean, maximumDep
     if (node.type === "repeat") {
       node.lazy = flags.has("U");
       if (source[at] === "?") { node.lazy = !node.lazy; at++; }
-      else if (source[at] === "+" && dialect !== "yq") { node = { type: "atomic", node }; at++; }
+      else if (source[at] === "+" && dialect !== "yq") { if (dialect === "rust-regex") fail("unsupported Rust possessive repetition", at); node = { type: "atomic", node }; at++; }
       if (dialect === "yq" && quantifier === "{" && node.type === "repeat" && (node.minimum >= 2 || node.maximum !== Infinity && node.maximum >= 2) && !yqRepeatValid(node)) {
         fail(`error parsing regexp: invalid repeat count: \`${source.slice(quantifierStart, at)}\``, quantifierStart);
       }

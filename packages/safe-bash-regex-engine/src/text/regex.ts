@@ -473,14 +473,16 @@ export class Pattern {
   private trailingNewlineAnchor = false;
   private fastPrefixInfo: { readonly anchoredStart: boolean; readonly anchoredEnd: boolean; readonly prefix: string } | undefined;
 
-  constructor(source: string, extended = true, private readonly ignoreCase = false, private readonly dialect: "sed" | "awk" | "jq" | "rust" | "yq" = "sed", private readonly modifiers = "", limits: PatternLimits = {}, unicode = false, collate?: string) {
+  constructor(source: string, extended = true, private readonly ignoreCase = false, private readonly dialect: "sed" | "awk" | "jq" | "rust" | "rust-regex" | "yq" = "sed", private readonly modifiers = "", limits: PatternLimits = {}, unicode = false, collate?: string) {
+    const rustRegex = dialect === "rust-regex";
+    if (rustRegex) this.dialect = dialect = "rust";
     this.sourceLength = source.length;
     const prefix = dialect === "jq" || dialect === "rust" ? dialect + " " : "";
     const maximumInstructions = limits.maxPatternInstructions ?? Infinity;
     if ([maximumInstructions, limits.maxPatternSource ?? Infinity, limits.maxPatternDepth ?? Infinity].some(value => value !== Infinity && (!Number.isSafeInteger(value) || value < 1))) throw new ProgramError("limits must be positive safe integers");
     if (source.length > (limits.maxPatternSource ?? Infinity)) throw new ProgramError(`${prefix}regular expression source limit exceeded`);
     if (dialect === "rust" || dialect === "yq") {
-      const parsed = parseRustPattern(source, ignoreCase, limits.maxPatternDepth, dialect), counts = instructionCounts(parsed.root);
+      const parsed = parseRustPattern(source, ignoreCase, limits.maxPatternDepth, rustRegex ? "rust-regex" : dialect), counts = instructionCounts(parsed.root);
       if (!Number.isSafeInteger(counts.get(parsed.root)! + 1) || counts.get(parsed.root)! + 1 > maximumInstructions) throw new ProgramError(`${prefix}regular expression program limit exceeded`);
       this.patternDepth = parsed.depth;
       this.instructionCount = counts.get(parsed.root)! + 1;

@@ -1,8 +1,9 @@
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import { resolveFusePath, scopeFuseFileSystem, type FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
 import { FsError, resolvePath, type ByteSink, type ByteSource } from "safe-bash-contracts";
 import type { OutputOperation } from "safe-bash-contracts/output";
 import { filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
-import { Budget, HexdumpError, bytes, pathText } from "./internal.js";
+import { Budget, HexdumpError, bytes, raw } from "./internal.js";
 
 const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype) as object;
 const viewBuffer = Object.getOwnPropertyDescriptor(typedArrayPrototype, "buffer")!.get!;
@@ -149,12 +150,12 @@ export class Reader {
         if (this.name === "") throw new FsError("ENOENT", { path: this.name });
         const cwd = budget.context.cwd;
         this.lifecycle.assertOpen();
-        const path = resolvePath(cwd, pathText(this.name));
+        const path = resolvePath(raw(new TextEncoder().encode(cwd)), this.name);
         const fs = scopeFuseFileSystem(budget.context.fs, () => this.lifecycle.assertOpen(), budget.signal);
         this.lifecycle.cleanup(() => fs.destroy());
         this.lifecycle.assertOpen();
         const controls = { signal: budget.signal };
-        const resolved = await resolveFusePath(fs, path, controls);
+        const resolved = await resolveFusePath(fs, new BytePath(bytes(path)), controls);
         let fh: FuseFileHandle | undefined;
         this.release = async () => {
           try { if (fh !== undefined) await fs.release(resolved.ino, fh); }
@@ -164,7 +165,7 @@ export class Reader {
         const type = resolved.attr.type;
         if (this.name.endsWith("/") && type !== "directory") throw new FsError("ENOTDIR", { path });
         if (type === "directory") throw new FsError("EISDIR", { path });
-        if (type !== "file" && type !== "character") throw new FsError("ENOTSUP", { path });
+        if (type !== "file" && type !== "character" && type !== "fifo") throw new FsError("ENOTSUP", { path });
         let positioned = false;
         if (type === "file") {
           if (fs.openReadRange) {
@@ -185,7 +186,7 @@ export class Reader {
           }
         }
         if (fh === undefined) fh = await fs.open(resolved.ino, {
-          access: "read", ...(type === "character" ? { special: "character" } : {}), ...controls,
+          access: "read", ...(type === "file" ? {} : { special: type }), ...controls,
         });
         const attr = await fs.getattr(resolved.ino, fh, controls);
         try {

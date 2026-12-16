@@ -34,7 +34,7 @@ console.log(result.exitCode, result.stdout);
 
 `hd` defaults to canonical hex/ASCII display. Multiple files form one byte stream; `-s` skips bytes, `-n` limits input, and `-v` disables repeated-row squeezing. `-e` accepts custom layouts; `-f` / `--format-file` reads one layout per line from a virtual file, ignoring blank lines and lines whose first nonblank character is `#`. Repeat or combine `-e` and `-f` to display layouts in option order.
 
-For named files whose provider supports positioned or range reads, `-s` skips the prefix without reading it and `-n` bounds the bytes fetched. Stdin and unseekable inputs are consumed sequentially.
+For named files whose provider supports positioned or range reads, `-s` skips the prefix without reading it and `-n` bounds the bytes fetched. Stdin and unseekable inputs, including FIFOs exposed by the filesystem provider, are consumed sequentially. Data and format-file operands preserve filename bytes, including non-UTF-8 names when the provider supports them. Provider access restrictions still apply; block devices are outside SafeFS’s supported file types.
 
 The `dialect` option selects BSD or util-linux behavior. With `dialect: "util-linux"`, `hd` accepts `-C` and uses canonical output only when no explicit format is selected. BSD and the default dialect retain the canonical prefix when adding other formats and reject `hd -C`. Configure limits for input/output, retained buffers, format counts, and work when accepting custom formats. Format-file reads share these limits with the data being displayed.
 

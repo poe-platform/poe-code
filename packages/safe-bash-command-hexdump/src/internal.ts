@@ -51,11 +51,6 @@ export function bytes(value: string): Uint8Array {
   return out;
 }
 
-export function pathText(value: string): string {
-  try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes(value)); }
-  catch { throw new HexdumpError("filesystem paths must be valid UTF-8"); }
-}
-
 export class Budget {
   private work = 0;
   private checkpoint = 0;

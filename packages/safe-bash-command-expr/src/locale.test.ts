@@ -37,3 +37,27 @@ for (const locale of ["en_US.UTF-8", "en_US.utf8", "fr_FR.UTF-8", "UTF-8", "de_D
     });
   }
 }
+
+// GNU expr compares nonnumeric operands using collation for every operator.
+for (const [env, equal] of [
+  [{ LC_ALL: "en_US.UTF-8" }, true],
+  [{ LC_COLLATE: "fr_FR.UTF-8", LANG: "C" }, true],
+  [{ LC_ALL: "C", LC_COLLATE: "en_US.UTF-8" }, false],
+  [{ LANG: "C.UTF-8" }, false],
+] as const) {
+  test(`canonical string equivalence under ${JSON.stringify(env)}`, async () => {
+    for (const [operator, expected] of [["=", equal], ["==", equal], ["!=", !equal]] as const) {
+      const args = ["é", operator, "e\u0301"];
+      let stdout = "", stderr = "";
+      const result = await createExprCommand().execute({
+        command: "expr", args, cwd: "/", env,
+        fs: createMemoryFuseFileSystem(),
+        stdin: { [Symbol.asyncIterator]() { throw new Error("comparison acquired stdin"); } },
+        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+        signal: new AbortController().signal,
+      });
+      assert.deepEqual([result.exitCode, stdout, stderr], [expected ? 0 : 1, `${Number(expected)}\n`, ""], operator);
+    }
+  });
+}

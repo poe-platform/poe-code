@@ -69,13 +69,13 @@ function arithmetic(operator: string, left: Value, right: Value, budget: Budget)
   return { number: result, text: resultText };
 }
 
-function compare(left: Value, right: Value, budget: Budget, equality: boolean): number {
+function compare(left: Value, right: Value, budget: Budget): number {
   if (numericShape(left, budget) && numericShape(right, budget)) {
     const first = integer(left, budget), second = integer(right, budget);
     return first < second ? -1 : first > second ? 1 : 0;
   }
   const firstBytes = bytes(left, budget), secondBytes = bytes(right, budget);
-  const collator = equality ? undefined : stringCollator(budget.context);
+  const collator = stringCollator(budget.context);
   if (collator) {
     budget.allocation(firstBytes.length + secondBytes.length);
     const decoder = new TextDecoder();
@@ -137,7 +137,7 @@ export async function evaluateCall(operator: string, values: readonly Value[], b
 
 export async function evaluateBinary(operator: string, left: Value, right: Value, budget: Budget, match: Matcher): Promise<Value> {
   if (["<", "<=", "=", "==", "!=", ">=", ">"].includes(operator)) {
-    const order = compare(left, right, budget, operator === "=" || operator === "==" || operator === "!=");
+    const order = compare(left, right, budget);
     return smallInteger(Number(operator === "<" ? order < 0 : operator === "<=" ? order <= 0
       : operator === ">" ? order > 0 : operator === ">=" ? order >= 0 : operator === "!=" ? order !== 0 : order === 0), budget);
   }

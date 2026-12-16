@@ -147,6 +147,8 @@ function isPath(ast: Ast): boolean {
   while (pending.length) {
     const node = pending.pop()!;
     if (node.kind === "identity" || node.kind === "parameter" || node.kind === "invoke" || node.kind === "descend") continue;
+    // Only the executed branch must produce paths; inactive branches may produce values.
+    if (node.kind === "if" || node.kind === "try") continue;
     if (node.kind === "index" || node.kind === "iterate" || node.kind === "slice") pending.push(node.base);
     else if (node.kind === "optional") pending.push(node.operand);
     else if (node.kind === "bind" || node.kind === "define") pending.push(node.body);

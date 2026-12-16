@@ -814,6 +814,25 @@ export class Interpreter {
       for await (const value of this.run(ast.source, input)) yield* this.binding(ast.name, value).paths(ast.body, input, depth);
       return;
     }
+    if (ast.kind === "if") {
+      for await (const condition of this.run(ast.condition, input)) yield* this.paths(truth(condition) ? ast.yes : ast.no, input, depth);
+      return;
+    }
+    if (ast.kind === "try") {
+      try { yield* this.paths(ast.body, input, depth); }
+      catch (error) {
+        if (!(error instanceof JqError) || error instanceof JqLimitError || this.budget.signal.aborted) throw error;
+        if (ast.handler) {
+          const value = error instanceof UserError ? error.value : error instanceof JqParseError ? error.diagnostic() : error.message;
+          // A catch handler receives the error value, which is not a path in the input.
+          for await (const result of this.run(ast.handler, value)) {
+            void result;
+            throw new JqError("invalid assignment path from catch handler");
+          }
+        }
+      }
+      return;
+    }
     if (ast.kind === "identity") { yield []; return; }
     if (ast.kind === "binary" && ast.operator === ",") { yield* this.paths(ast.left, input); yield* this.paths(ast.right, input); return; }
     if (ast.kind === "optional") {

@@ -22,11 +22,12 @@ const cases = [
   ["$for(empty)$empty$sep$, $endfor$|$for(title)$$title$$sep$, $endfor$", "|Straße Report"],
   ["$if(map.name)$$map.name$$else$missing$endif$|$if(missing.name)$bad$else$none$endif$", "Ada|none"],
   ["$for(author/uppercase)$$it.name$:$for(it.roles/lowercase)$$it$$sep$, $endfor$$sep$; $endfor$", "ADA:writer, editor; GRACE:reviewer"],
+  // Preserve this package's existing body-newline contract in these neighboring cases.
   ["$for(body/uppercase)$$it$|$body$$endfor$", "<P>HELLO</P>\n|<P>HELLO</P>\n"],
   ["$for(names)$$names$$endfor$|$$|$body$", "AdaGrace|$|<p>Hello</p>\n"]
 ] as const;
 
-it.each(cases)("renders recorded template %s in memory and caller storage", async (template, expected) => {
+it.each(cases)("renders template %s in memory and caller storage", async (template, expected) => {
   const options = {from: "json", to: "html", variables, template: input(template)};
   expect(await convert([source], options, {})).toMatchObject({kind: "text", text: expected, diagnostics: []});
   const fs = createMemoryFuseFileSystem();

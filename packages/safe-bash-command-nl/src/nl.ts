@@ -69,15 +69,13 @@ export function createNlWithSettings(limits: StreamFormatLimits): CommandDefinit
     let start = 1n, increment = 1n;
     let join = 1n;
     let width = 6, format = "rn";
-    const defaultDelimiter = bytesFrom("\\:");
-    let delimiter: Uint8Array = defaultDelimiter;
+    let delimiter: Uint8Array = bytesFrom("\\:");
     const parsed = options(session.context.args, "h:b:f:v:i:pl:s:w:n:d:", longOptions, false, undefined, (key, index, offset) => {
       if (key === "s") separator = bytesFrom(arguments_.bytes(index)!.subarray(offset));
       if (key === "d") {
         const next = arguments_.bytes(index)!.subarray(offset);
         if (next.length === 1 || next.length === 2) {
-          defaultDelimiter.set(next, 0);
-          delimiter = defaultDelimiter;
+          delimiter = concatBytes([next, delimiter.subarray(next.length)]);
         } else {
           delimiter = next;
         }

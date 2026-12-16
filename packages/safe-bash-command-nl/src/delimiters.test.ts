@@ -41,3 +41,28 @@ for (const byte of [0xff, 0x80, 0x21]) {
     }
   }
 }
+
+// GNU coreutils 9.10 keeps the current suffix for one- and two-byte -d values.
+for (const [values, delimiter] of [
+  [["abc", "x"], "xbc"],
+  [["abc", "xy"], "xyc"],
+  [["ab", "x"], "xb"],
+  [["abc", "wxyz"], "wxyz"],
+] as const) {
+  test(`nl updates the current delimiter: ${values.join(" then ")}`, async () => {
+    const argumentValues = createCommandArguments(["-w1", "-s|", ...values.flatMap(value => ["-d", value])]);
+    let stdout = "";
+    let stderr = "";
+    const result = await createNlCommand().execute({
+      command: "nl", args: argumentValues.args, argumentValues, cwd: "/", env: { LC_ALL: "C" },
+      fs: createMemoryFuseFileSystem(),
+      stdin: toByteSource(`a\n${delimiter}\nb\n${delimiter}${delimiter}\nc\n${delimiter}${delimiter}${delimiter}\nd\n`),
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      signal: new AbortController().signal,
+    });
+    assert.equal(result.exitCode, 0);
+    assert.equal(stderr, "");
+    assert.equal(stdout, "1|a\n\n  b\n\n1|c\n\n  d\n");
+  });
+}

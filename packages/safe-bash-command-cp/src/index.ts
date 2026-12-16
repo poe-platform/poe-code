@@ -63,6 +63,7 @@ async function copy(
 ): Promise<number> {
   context.signal.throwIfAborted();
   let exitCode = 0;
+  let copiedContents = false;
   const { flags, preserve: requestedPreserve, copiedLinks, backup } = settings;
   const attributesOnly = flags.has("attributes-only");
   const linkMode = flags.has("s") || flags.has("l");
@@ -120,7 +121,10 @@ async function copy(
   try { targetEntry = await resolveFusePath(context.fs, target, { followFinal: (sourceStat.type === "directory" || !backup) && !preserveLink && !removeDestination && !linkMode, signal: context.signal }); retained.add(targetEntry); }
   catch (error) { context.signal.throwIfAborted(); if (codeOf(error) !== "ENOENT") throw error; }
   const targetStat = targetEntry?.attr;
-  if (settings.update === "none" && sourceStat.type !== "directory" && await maybeStat(context, target, false)) return 0;
+  if ((settings.update === "none" || settings.update === "none-fail") && sourceStat.type !== "directory" && await maybeStat(context, target, false)) {
+    if (settings.update === "none-fail") throw new PublicDiagnostic(`not replacing ${quoteShellOperand(displayTarget)}`);
+    return 0;
+  }
   const physicalSource = preserveLink
     ? joinPath(await realpathFusePath(context.fs, dirname(source), { signal: context.signal }), basename(source))
     : await realpathFusePath(context.fs, source, { signal: context.signal });
@@ -346,6 +350,14 @@ async function copy(
       } else await writeFuseFile(context.fs, target, new Uint8Array(), { flag: "wx", ...(creationMode === undefined ? {} : { mode: creationMode }), signal: context.signal });
     }
   } else {
+    if (sourceStat.type !== "file" && (flags.has("R") || flags.has("r")) && !flags.has("copy-contents")) {
+      throw new FsError("ENOTSUP", { syscall: "cp", path: source, message: `recreating ${sourceStat.type} files is unavailable; use --copy-contents to request supported content reads` });
+    }
+    if (sourceStat.type !== "file" && sourceStat.type !== "character") {
+      throw new FsError("ENOTSUP", { syscall: "cp", path: source, message: `reading ${sourceStat.type} contents is unavailable` });
+    }
+    if (value(settings, "reflink") === "always") throw new FsError("ENOTSUP", { syscall: "cp", path: source, message: "reflink copies are unavailable" });
+    if (value(settings, "sparse") === "always") throw new FsError("ENOTSUP", { syscall: "cp", path: source, message: "sparse extent creation is unavailable" });
     const exclusive = !targetEntry || removeDestination || backup !== undefined;
     const replace = removeDestination || flags.has("f") && targetStat !== undefined && targetStat.type !== "character";
     if (!backup || !targetStat) await admitFilesystemModes(context, "cp", ["file", ...replace ? ["replace", "exclusive"] : exclusive ? ["exclusive"] : []]);
@@ -373,7 +385,10 @@ async function copy(
     }
     catch (error) {
       context.signal.throwIfAborted();
-      if (!targetEntry && codeOf(error) === "EEXIST" && (flags.has("n") || settings.update === "none")) return 0;
+      if (!targetEntry && codeOf(error) === "EEXIST") {
+        if (settings.update === "none-fail") throw new PublicDiagnostic(`not replacing ${quoteShellOperand(displayTarget)}`);
+        if (flags.has("n") || settings.update === "none") return 0;
+      }
       if (backup || removeDestination || !replace || codeOf(error) !== "EACCES") throw error;
       const existing = await maybeStat(context, target, false);
       if (existing) {
@@ -384,6 +399,7 @@ async function copy(
       }
       await copyCheckedSource(context, physicalSource, target, sourceEntry, true, creationMode);
     }
+    copiedContents = true;
   }
   if (!preflight) await preserveCopyMetadata(context, preserve, metadata, target);
   context.signal.throwIfAborted();
@@ -393,6 +409,7 @@ async function copy(
   }
   if (links && !previous) links.set(identity, { source: previousSource ?? sourceEntry, path: target, ...preflight ? {} : { entry: await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal }) } });
   if (!preflight && flags.has("v")) await output(context, `'${escapeText(displaySource, "display")}' -> '${escapeText(displayTarget, "display")}'\n`);
+  if (!preflight && flags.has("debug") && copiedContents) await output(context, "copy offload: unsupported, reflink: unsupported, sparse detection: unsupported\n");
   return exitCode;
   } catch (error) { failed = true; throw error; }
   finally {
@@ -443,6 +460,12 @@ export function createCpCommand(configuration: CpCommandsOptions = {}): CommandD
         throw new UsageError(`missing destination file operand after ${quoteShellOperand(parsed.operands[0]!)}`);
       }
       const destination = await destinations(context, parsed.operands, targetDirectory, parsed.flags.has("T"));
+      if (parsed.flags.has("strip-trailing-slashes")) {
+        destination.sources = destination.sources.map(operand => {
+          while (operand.length > 1 && operand.endsWith("/")) operand = operand.slice(0, -1);
+          return operand;
+        });
+      }
       const parents = parsed.flags.has("parents");
       if (parents && !destination.directory) throw new PublicDiagnostic("with --parents, the destination must be a directory");
       await preflightOperands(context, destination.sources, async operand => {

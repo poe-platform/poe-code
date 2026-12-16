@@ -36,4 +36,8 @@ New entries respect the shell umask. `-p` or `--preserve=mode` retains source pe
 
 Source reads and destination publication require the filesystem's supported capabilities. `-a` and `--preserve=all` preserve mode, matching ownership, timestamps (including symbolic links), and hard-link relationships. The sandbox has no ACL or security-context/extended-attribute write capability; these are omitted by archive/all, and explicit `--preserve=context` or `--preserve=xattr` requests fail before copying. Ownership changes remain unsupported; differing owners fail explicitly. `maxDirectoryEntries` and `maxRecursiveDirectoryDepth` default to `Infinity`.
 
+`--reflink=auto|never` and `--sparse=auto|never` use bounded ordinary copying. SafeFS does not expose reflink cloning or sparse extent creation: `--reflink` (equivalent to `--reflink=always`) and `--sparse=always` fail before changing destinations that require content copying. Recursive copies cannot recreate device nodes, FIFOs, or sockets; `--copy-contents` explicitly selects content reads where the supplied filesystem supports them, under the usual size, cancellation, and input-budget checks.
+
+`--strip-trailing-slashes` removes trailing slashes from source operands only. `--update=none-fail` leaves existing destinations unchanged, diagnoses each skipped file, and returns status 1 while continuing other copies. `--debug` includes verbose paths and reports unavailable offload, reflink, and sparse-detection methods for content copies.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

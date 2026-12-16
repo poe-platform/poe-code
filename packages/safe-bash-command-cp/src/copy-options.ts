@@ -14,18 +14,20 @@ export function copyOptions(context: CommandContext) {
   for (let index = 0; index < context.args.length; index++) {
     const argument = context.args[index]!;
     args.push(!ended && argument.startsWith("--b") && "--backup".startsWith(argument) ? `--backup=${context.env.VERSION_CONTROL ?? "existing"}`
+      : !ended && argument.startsWith("--ref") && "--reflink".startsWith(argument) ? "--reflink=always"
       : !ended && argument.startsWith("--u") && "--update".startsWith(argument) ? "--update=older"
       : !ended && argument.startsWith("--pr") && "--preserve".startsWith(argument) ? "--preserve=mode,ownership,timestamps" : argument);
     if (argument === "--") ended = true;
     const valueOffset = argument.startsWith("-") && !argument.startsWith("--")
       ? [...argument].findIndex((character, offset) => offset > 0 && (character === "S" || character === "t")) : -1;
-    if (!ended && (argument.startsWith("--") && argument.length > 2 && ["--suffix", "--target-directory", "--no-preserve"].some(option => option.startsWith(argument)) || valueOffset > 0 && valueOffset === argument.length - 1)) {
+    if (!ended && (argument.startsWith("--") && argument.length > 2 && ["--suffix", "--target-directory", "--no-preserve", "--sparse"].some(option => option.startsWith(argument)) || valueOffset > 0 && valueOffset === argument.length - 1)) {
       if (context.args[index + 1] !== undefined) args.push(context.args[++index]!);
     }
   }
   const parsed = options(args, "arRfinuvPHLpdbS:t:Tlsx", {
     archive: "a", preserve: "preserve:", "no-preserve": "no-preserve:", "attributes-only": false, parents: false, link: "l", "symbolic-link": "s",
     recursive: "R", "one-file-system": "x", force: "f", interactive: "i", "no-clobber": "n", update: "update:", verbose: "v", dereference: "L", "no-dereference": "P",
+    reflink: "reflink:", sparse: "sparse:", "copy-contents": false, "strip-trailing-slashes": false, debug: false,
     backup: "backup:", suffix: "S", "target-directory": "t", "no-target-directory": "T", "remove-destination": false,
   }, false, undefined, undefined, (flag, argument) => {
     if (flag === "i" || flag === "n") overwrite = flag;
@@ -33,10 +35,13 @@ export function copyOptions(context: CommandContext) {
     else if (flag === "H" || flag === "L" || flag === "P") dereference = flag;
     if (flag === "u") update = "older";
     else if (flag === "update") {
-      if (argument !== "none" && argument !== "older" && argument !== "all") {
+      if (argument !== "none" && argument !== "none-fail" && argument !== "older" && argument !== "all") {
         throw new UsageError(`invalid argument '${argument}' for 'update'`);
       }
       update = argument;
+    }
+    if ((flag === "reflink" || flag === "sparse") && argument !== "auto" && argument !== "always" && argument !== "never") {
+      throw new UsageError(`invalid argument '${argument}' for '${flag}'`);
     }
     if (flag === "a" || flag === "p") {
       for (const attribute of ["mode", "ownership", "timestamps"] as const) preserve.add(attribute);
@@ -58,6 +63,7 @@ export function copyOptions(context: CommandContext) {
       }
     }
   });
+  if (parsed.flags.has("debug")) parsed.flags.add("v");
   if (overwrite) parsed.flags.delete(overwrite === "i" ? "n" : "i");
   if (parsed.flags.has("l") && parsed.flags.has("s")) throw new UsageError("cannot make both hard and symbolic links");
   if (parsed.flags.has("a")) {

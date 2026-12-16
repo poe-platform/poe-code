@@ -133,6 +133,59 @@ for (const input of [new Uint8Array(), new TextEncoder().encode("not a PDF")]) t
   assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, expected.exitCode);
   assert.equal(new TextDecoder().decode(joined(f.stderr)), `pdftohtml: 'input.pdf': ${expected.stderr}`); await f.clean();
 });
+// Poppler documents -q as "don't print any messages or errors". Quiet mode
+// suppresses diagnostics without changing statuses, publication, or cleanup.
+for (const quiet of [false, true]) for (const kind of ["missing", "password", "permission", "range", "parse", "empty stdin"]) {
+  test(`retained HTML error diagnostics honor quiet=${quiet}: ${kind}`, async () => {
+    const doc = PdfDocument.create(); doc.addPage();
+    const input = kind === "parse" ? new TextEncoder().encode("not a PDF")
+      : kind === "empty stdin" ? new Uint8Array()
+      : doc.save(kind === "password" || kind === "permission"
+        ? { encrypt: { userPassword: "reader", ownerPassword: "owner", permissions: { copy: false } } } : {});
+    const path = kind === "missing" ? "missing.pdf" : kind === "empty stdin" ? "-" : "input.pdf";
+    const args = [...(quiet ? ["-q"] : []), ...(kind === "range" ? ["-f", "9"] : []),
+      ...(kind === "permission" ? ["-upw", "reader"] : []), "-noframes", path, "output.html"];
+    const f = await fixture(input, args, kind === "empty stdin");
+    await writeFuseFile(f.fs, "/output.html", new TextEncoder().encode("old output"));
+    assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, kind === "range" ? 99 : 1);
+    const stderr = new TextDecoder().decode(joined(f.stderr));
+    if (quiet) assert.equal(stderr, "");
+    else if (kind === "parse") assert.equal(stderr, "pdftohtml: 'input.pdf': PDF Error: Invalid PDF header: missing %PDF- signature\n");
+    else assert.equal(stderr, kind === "password" ? "Command Line Error: Incorrect password\n"
+      : kind === "permission" ? "Permission Error: Copying of text from this document is not allowed.\n"
+      : kind === "range" ? "Command Line Error: Wrong page range given: the first page (9) can not be after the last page (1).\n"
+      : `I/O Error: Couldn't open file '${path}'\n`);
+    assert.equal(joined(f.stdout).length, 0);
+    assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/output.html")), "old output");
+    assert.deepEqual(await readFuseFile(f.fs, "/input.pdf"), input);
+    assert.deepEqual(f.counts(), { wholeReads: 0, payloadWrites: 0, published: 0 });
+    await f.clean();
+  });
+}
+for (const quiet of [false, true]) test(`retained HTML output errors honor quiet=${quiet}`, async () => {
+  const doc = PdfDocument.create(); doc.addPage().drawText("preserve output", { x: 10, y: 100 });
+  const f = await fixture(doc.save(), [...(quiet ? ["-q"] : []), "-noframes", "input.pdf", "output.html"]);
+  await writeFuseFile(f.fs, "/output.html", new TextEncoder().encode("old output"));
+  f.context.fs = new Proxy(f.context.fs, { get(target, key) {
+    if (key === "publish") return async () => { throw new FsError("EIO"); };
+    return Reflect.get(target, key);
+  } });
+  assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
+  assert.equal(new TextDecoder().decode(joined(f.stderr)), quiet ? "" : "I/O Error: Couldn't open html file 'output.html'\n");
+  assert.equal(joined(f.stdout).length, 0);
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/output.html")), "old output");
+  await f.clean();
+});
+for (const quiet of [false, true]) test(`retained HTML progress honors quiet=${quiet} while publishing`, async () => {
+  const doc = PdfDocument.create(); doc.addPage().drawText("converted text", { x: 10, y: 100 });
+  const f = await fixture(doc.save(), [...(quiet ? ["-q"] : []), "-c", "-noframes", "input.pdf", "output.html"]);
+  assert.equal((await createPdftohtmlCommand().execute(f.context)).exitCode, 0);
+  assert.equal(new TextDecoder().decode(joined(f.stderr)), "");
+  assert.equal(new TextDecoder().decode(joined(f.stdout)), quiet ? "" : "Page-1\n");
+  assert.ok(new TextDecoder().decode(await readFuseFile(f.fs, "/output.html")).includes("converted text"));
+  await f.clean();
+});
+
 test("retained HTML cancellation while publishing a data URL releases staged images", async () => {
   const doc = PdfDocument.create(), page = doc.addPage([20, 20]);
   page.drawImage(doc.embedRgbImage(1, 1, Uint8Array.of(255, 0, 0)), { x: 0, y: 0, width: 8, height: 8 });

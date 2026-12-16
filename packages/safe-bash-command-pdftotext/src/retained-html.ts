@@ -25,7 +25,10 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
   const storage = new PdfStagingStorage({ fs: context.fs, directory, ...(memoryBudget ? { memoryBudget } : {}) });
   const fontIndex = plan.xmlMode ? new PdfNameIndex(storage, Infinity, signal) : undefined;
   let source: PdfFileSource | undefined, document: PdfRetainedDocument | undefined, outputs: PdfStagedOutputs | undefined, failed = false;
-  const error = async (message: string, exitCode: number) => { await writeBytes(context.stderr, encoder.encode(message), signal); return { exitCode }; };
+  const error = async (message: string, exitCode: number) => {
+    if (!plan.quiet) await writeBytes(context.stderr, encoder.encode(message), signal);
+    return { exitCode };
+  };
   try {
     await mkdirFusePath(context.fs, directory, { recursive: true, signal });
     try {

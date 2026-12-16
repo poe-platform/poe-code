@@ -7,7 +7,7 @@ import { grepRequirements, requiredFileInput } from "safe-bash-io-engine/command
 
 const bufferLimit = Infinity;
 
-interface GrepFile { name: string; nested: boolean }
+interface GrepFile { name: string; nested: boolean; size?: bigint }
 
 export async function* grepFiles(context: CommandContext, parsed: ParsedOptions, filters: readonly { key: string; pattern: string }[], report: () => void, directoriesOverride?: string): AsyncGenerator<GrepFile> {
   const directories = directoriesOverride ?? value(parsed, "d") ?? (parsed.flags.has("r") || parsed.flags.has("R") ? "recurse" : "read");
@@ -29,8 +29,9 @@ export async function* grepFiles(context: CommandContext, parsed: ParsedOptions,
     if (name === "-") { yield { name, nested: false }; return; }
     const base = name.slice(name.lastIndexOf("/") + 1);
     try {
+      let size: bigint | undefined;
       // Keep plain searches usable on read-only adapters without metadata.
-      if (directories !== "read" || parsed.flags.has("r") || parsed.flags.has("R") || devices === "skip") {
+      if (directories !== "read" || parsed.flags.has("r") || parsed.flags.has("R") || devices === "skip" || parsed.flags.has("T") && (parsed.flags.has("n") || parsed.flags.has("b"))) {
         assertCommandRequirements(context, grepRequirements, ["metadata"]);
         const path = pathOf(context, name);
         const stat = await (explicit || parsed.flags.has("R") ? statFusePath(context.fs, path, { signal: context.signal }) : statFusePath(context.fs, path, { signal: context.signal, followFinal: false }));
@@ -52,10 +53,11 @@ export async function* grepFiles(context: CommandContext, parsed: ParsedOptions,
           return;
         }
         if (stat.type !== "file" && devices === "skip") return;
+        if (stat.type === "file") size = stat.size;
       }
       let included = initialInclude;
       for (const rule of rules) if (await matchesPattern(rule.pattern, base, work)) included = rule.include;
-      if (included) yield { name, nested: depth > 0 };
+      if (included) yield { name, nested: depth > 0, ...(size === undefined ? {} : { size }) };
     } catch (error) {
       context.signal.throwIfAborted();
       report();

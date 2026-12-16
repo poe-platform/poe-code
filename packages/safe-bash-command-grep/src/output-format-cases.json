@@ -1,0 +1,316 @@
+[
+  {
+    "name": "all matches",
+    "args": [
+      "--color=always",
+      "a[0-9]"
+    ],
+    "stdin": "a1 b a2\nnone\na3\n",
+    "file": false,
+    "stdout": "\u001b[01;31m\u001b[Ka1\u001b[m\u001b[K b \u001b[01;31m\u001b[Ka2\u001b[m\u001b[K\n\u001b[01;31m\u001b[Ka3\u001b[m\u001b[K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "colour alias",
+    "args": [
+      "--colour=always",
+      "a[0-9]"
+    ],
+    "stdin": "a1\n",
+    "file": false,
+    "stdout": "\u001b[01;31m\u001b[Ka1\u001b[m\u001b[K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "auto remains plain",
+    "args": [
+      "--color=auto",
+      "a[0-9]"
+    ],
+    "stdin": "a1\n",
+    "file": false,
+    "stdout": "a1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "never remains plain",
+    "args": [
+      "--color=never",
+      "a[0-9]"
+    ],
+    "stdin": "a1\n",
+    "file": false,
+    "stdout": "a1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "last color wins",
+    "args": [
+      "--color=always",
+      "--colour=never",
+      "a"
+    ],
+    "stdin": "a\n",
+    "file": false,
+    "stdout": "a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "only matches and offsets",
+    "args": [
+      "--color=always",
+      "-onb",
+      "a[0-9]"
+    ],
+    "stdin": "a1 b a2\nnone\na3\n",
+    "file": false,
+    "stdout": "\u001b[32m\u001b[K1\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[32m\u001b[K0\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[01;31m\u001b[Ka1\u001b[m\u001b[K\n\u001b[32m\u001b[K1\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[32m\u001b[K5\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[01;31m\u001b[Ka2\u001b[m\u001b[K\n\u001b[32m\u001b[K3\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[32m\u001b[K13\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[01;31m\u001b[Ka3\u001b[m\u001b[K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "unicode matches",
+    "args": [
+      "--color=always",
+      "-o",
+      "é|x"
+    ],
+    "stdin": "café x\n",
+    "file": false,
+    "stdout": "\u001b[01;31m\u001b[Ké\u001b[m\u001b[K\n\u001b[01;31m\u001b[Kx\u001b[m\u001b[K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "zero length matches",
+    "args": [
+      "--color=always",
+      "a*"
+    ],
+    "stdin": "baab\n",
+    "file": false,
+    "stdout": "b\u001b[01;31m\u001b[Kaa\u001b[m\u001b[Kb\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "context groups",
+    "args": [
+      "--color=always",
+      "-nH",
+      "-C1",
+      "a[0-9]"
+    ],
+    "stdin": "none\na1\nafter\nskip\nskip\na2\n",
+    "file": false,
+    "stdout": "\u001b[35m\u001b[K(standard input)\u001b[m\u001b[K\u001b[36m\u001b[K-\u001b[m\u001b[K\u001b[32m\u001b[K1\u001b[m\u001b[K\u001b[36m\u001b[K-\u001b[m\u001b[Knone\n\u001b[35m\u001b[K(standard input)\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[32m\u001b[K2\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[01;31m\u001b[Ka1\u001b[m\u001b[K\n\u001b[35m\u001b[K(standard input)\u001b[m\u001b[K\u001b[36m\u001b[K-\u001b[m\u001b[K\u001b[32m\u001b[K3\u001b[m\u001b[K\u001b[36m\u001b[K-\u001b[m\u001b[Kafter\n\u001b[36m\u001b[K--\u001b[m\u001b[K\n\u001b[35m\u001b[K(standard input)\u001b[m\u001b[K\u001b[36m\u001b[K-\u001b[m\u001b[K\u001b[32m\u001b[K5\u001b[m\u001b[K\u001b[36m\u001b[K-\u001b[m\u001b[Kskip\n\u001b[35m\u001b[K(standard input)\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[32m\u001b[K6\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[01;31m\u001b[Ka2\u001b[m\u001b[K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "inverted context",
+    "args": [
+      "--color=always",
+      "-vn",
+      "-C1",
+      "a[0-9]"
+    ],
+    "stdin": "a1 b a2\nnone\na3\n",
+    "file": false,
+    "stdout": "\u001b[32m\u001b[K1\u001b[m\u001b[K\u001b[36m\u001b[K-\u001b[m\u001b[K\u001b[01;31m\u001b[Ka1\u001b[m\u001b[K b \u001b[01;31m\u001b[Ka2\u001b[m\u001b[K\n\u001b[32m\u001b[K2\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[Knone\n\u001b[32m\u001b[K3\u001b[m\u001b[K\u001b[36m\u001b[K-\u001b[m\u001b[K\u001b[01;31m\u001b[Ka3\u001b[m\u001b[K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "count filename",
+    "args": [
+      "--color=always",
+      "-cH",
+      "a"
+    ],
+    "stdin": "a\na\n",
+    "file": false,
+    "stdout": "\u001b[35m\u001b[K(standard input)\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K2\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "list filename",
+    "args": [
+      "--color=always",
+      "-lH",
+      "a"
+    ],
+    "stdin": "a\n",
+    "file": false,
+    "stdout": "\u001b[35m\u001b[K(standard input)\u001b[m\u001b[K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "null filename",
+    "args": [
+      "--color=always",
+      "-HnZ",
+      "a"
+    ],
+    "stdin": "a\n",
+    "file": false,
+    "stdout": "\u001b[35m\u001b[K(standard input)\u001b[m\u001b[K\u0000\u001b[32m\u001b[K1\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[01;31m\u001b[Ka\u001b[m\u001b[K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "null records",
+    "args": [
+      "--color=always",
+      "-z",
+      "a"
+    ],
+    "stdin": "a\u0000b\u0000",
+    "file": false,
+    "stdout": "\u001b[01;31m\u001b[Ka\u001b[m\u001b[K\u0000",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "quiet",
+    "args": [
+      "--color=always",
+      "-q",
+      "a"
+    ],
+    "stdin": "a\n",
+    "file": false,
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "nonmatch",
+    "args": [
+      "--color=always",
+      "z"
+    ],
+    "stdin": "a\n",
+    "file": false,
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 1
+  },
+  {
+    "name": "file padding",
+    "args": [
+      "-nbT",
+      "a[0-9]"
+    ],
+    "stdin": "a1 b a2\nnone\na3\n",
+    "file": true,
+    "stdout": " 1: 0:\ta1 b a2\n 3:13:\ta3\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "stream padding",
+    "args": [
+      "-nbT",
+      "a[0-9]"
+    ],
+    "stdin": "a1 b a2\nnone\na3\n",
+    "file": false,
+    "stdout": "                  1:                  0:\ta1 b a2\n                  3:                 13:\ta3\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "context padding",
+    "args": [
+      "-nT",
+      "-C1",
+      "a[0-9]"
+    ],
+    "stdin": "none\na1\nafter\n",
+    "file": true,
+    "stdout": " 1-\tnone\n 2:\ta1\n 3-\tafter\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "colored padding",
+    "args": [
+      "--color=always",
+      "-HnbT",
+      "a[0-9]"
+    ],
+    "stdin": "a1 b a2\nnone\na3\n",
+    "file": true,
+    "stdout": "\u001b[35m\u001b[Kinput\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[32m\u001b[K 1\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[32m\u001b[K 0\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\t\u001b[01;31m\u001b[Ka1\u001b[m\u001b[K b \u001b[01;31m\u001b[Ka2\u001b[m\u001b[K\n\u001b[35m\u001b[Kinput\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[32m\u001b[K 3\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[32m\u001b[K13\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\t\u001b[01;31m\u001b[Ka3\u001b[m\u001b[K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "no prefix no tab",
+    "args": [
+      "-T",
+      "a"
+    ],
+    "stdin": "a\n",
+    "file": true,
+    "stdout": "a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "unaligned neighbor",
+    "args": [
+      "-nb",
+      "a[0-9]"
+    ],
+    "stdin": "a1 b a2\nnone\na3\n",
+    "file": true,
+    "stdout": "1:0:a1 b a2\n3:13:a3\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "raw short spelling",
+    "args": [
+      "-U",
+      "a"
+    ],
+    "stdin": "a\r\n",
+    "file": false,
+    "stdout": "a\r\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "raw long spelling",
+    "args": [
+      "--binary",
+      "a"
+    ],
+    "stdin": "a\r\n",
+    "file": false,
+    "stdout": "a\r\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "raw nonmatch",
+    "args": [
+      "-U",
+      "z"
+    ],
+    "stdin": "a\r\n",
+    "file": false,
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 1
+  }
+]

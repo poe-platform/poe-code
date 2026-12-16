@@ -59,10 +59,10 @@ function isSyncResolved(promise: unknown): boolean {
 }
 const NEWLINE_BYTES = new Uint8Array([10]);
 const NUL_BYTES = new Uint8Array([0]);
-const SINGLE_STDIN_FILE: readonly { name: string; nested: boolean }[] = Object.freeze([Object.freeze({ name: "-", nested: false })]);
-export const GREP_SHORT_OPTIONS = "GEFPivnclLqhHowxae:f:m:szA:B:C:bZrRd:D:ITV";
+const SINGLE_STDIN_FILE: readonly { name: string; nested: boolean; size?: bigint }[] = Object.freeze([Object.freeze({ name: "-", nested: false })]);
+export const GREP_SHORT_OPTIONS = "GEFPivnclLqhHowxae:f:m:szA:B:C:bZrRd:D:ITUV";
 export const GREP_LONG_OPTIONS: Readonly<Record<string, string | false>> = Object.freeze({
-  color: "color:", colour: "color:", "binary-files": "binary-files:", binary: false,
+  color: "color:", colour: "color:", "binary-files": "binary-files:", binary: "U",
   label: "label:", "initial-tab": "T", "group-separator": "group-separator:", help: false, version: "V",
   "basic-regexp": "G", "extended-regexp": "E", "fixed-strings": "F", "perl-regexp": "P", "ignore-case": "i",
   "invert-match": "v", "line-number": "n", count: "c", "files-with-matches": "l",
@@ -479,11 +479,11 @@ Print lines matching PATTERN. With no FILE, or FILE -, read standard input.
       --no-group-separator Suppress separators between context groups
       --no-ignore-case    Use case-sensitive matching
       --line-buffered     Accepted; output writes are already awaited
-      --color=WHEN, --colour=WHEN Accept never or auto for non-terminal output
+      --color=WHEN, --colour=WHEN Highlight matches with always; auto stays plain for non-terminal output
       --binary-files=text Treat input as text within regex executor limits
-      --binary            Preserve bytes (no Windows text-mode translation)
+  -U, --binary            Preserve bytes (no Windows text-mode translation)
       --label=LABEL       Name standard input in filename prefixes
-      --initial-tab       Insert a tab after line prefixes
+  -T, --initial-tab       Align numeric fields and tab after line prefixes
       --group-separator=SEP Use SEP between context groups
       --help              Display this help and exit
   -V, --version           Display implementation information and exit
@@ -502,7 +502,9 @@ inspect the resulting state before repeating the action.
       }
       let positionalPattern: string | undefined;
       const color = value(parsed, "color");
-      if (color !== undefined && color !== "never" && color !== "auto") throw new UsageError(`unsupported color mode '${color}'; use never or auto (non-terminal output)`);
+      if (color !== undefined && color !== "never" && color !== "auto" && color !== "always") throw new UsageError(`unsupported color mode '${color}'; use never, auto or always`);
+      const colorize = color === "always";
+      const paint = (text: string, code: string) => colorize && text ? `\x1b[${code}m\x1b[K${text}\x1b[m\x1b[K` : text;
       if (!parsed.flags.has("e") && !parsed.flags.has("f")) {
         if (!parsed.operands.length) throw new UsageError("missing pattern");
         positionalPattern = parsed.operands.shift()!;
@@ -670,7 +672,7 @@ inspect the resulting state before repeating the action.
         outBuffer.set(bytes, outUsed);
         outUsed += bytes.length;
       };
-      const extractMatches = parsed.flags.has("o") && !["c", "q", "l", "L", "v"].some(flag => parsed.flags.has(flag));
+      const extractMatches = (parsed.flags.has("o") || colorize) && !["c", "q", "l", "L"].some(flag => parsed.flags.has(flag)) && (colorize || !parsed.flags.has("v"));
       const displayLines = !["c", "q", "l", "L"].some(flag => parsed.flags.has(flag));
       const withContext = (beforeContext > 0 || afterContext > 0) && displayLines && !(parsed.flags.has("o") && parsed.flags.has("v"));
       const before = withContext ? beforeContext : 0;
@@ -681,7 +683,7 @@ inspect the resulting state before repeating the action.
       const targets = (parsed.operands.length === 0 && directoriesAction === undefined && !parsed.flags.has("r") && !parsed.flags.has("R") && !parsed.values.has("d") && !parsed.values.has("D") && filters.length === 0)
         ? SINGLE_STDIN_FILE
         : grepFiles(context, parsed, filters, () => { failed = true; }, directoriesAction);
-      for await (const { name, nested } of targets) {
+      for await (const { name, nested, size } of targets) {
         let count = 0;
         let number = 0;
         let byteOffset = 0;
@@ -689,16 +691,33 @@ inspect the resulting state before repeating the action.
         let lastCovered = 0;
         let remainingAfter = 0;
         let pendingBytes = 0;
-        const pending = withContext ? new Map<number, Line & { offset: number }>() : undefined;
+        const pending = withContext ? new Map<number, Line & { offset: number; matches?: readonly { start: number; end: number }[] }>() : undefined;
         const named = name === "-" ? value(parsed, "label") ?? "(standard input)" : name;
-        const hasLinePrefix = (!parsed.flags.has("h") && (parsed.flags.has("H") || multipleFiles || nested)) || parsed.flags.has("n") || parsed.flags.has("b");
+        const showFilename = !parsed.flags.has("h") && (parsed.flags.has("H") || multipleFiles || nested);
+        const hasLinePrefix = showFilename || parsed.flags.has("n") || parsed.flags.has("b");
+        const numberWidth = parsed.flags.has("T") ? size === undefined ? 19 : String(size).length : 0;
         const delimiterByte = delimiterBytes[0]!;
-        const prefix = (lineNumber = false, position = number, separator = ":", offset = byteOffset) => `${!parsed.flags.has("h") && (parsed.flags.has("H") || multipleFiles || nested) ? `${named}${parsed.flags.has("Z") ? "\0" : separator}` : ""}${lineNumber && parsed.flags.has("n") ? `${position}${separator}` : ""}${lineNumber && parsed.flags.has("b") ? `${offset}${separator}` : ""}${lineNumber && parsed.flags.has("T") && (parsed.flags.has("n") || parsed.flags.has("b") || !parsed.flags.has("h") && (parsed.flags.has("H") || multipleFiles || nested)) ? "\t" : ""}`;
-        const emitContext = async (line: Line, position: number, offset = byteOffset) => {
+        const prefix = (lineNumber = false, position = number, separator = ":", offset = byteOffset) => {
+          const sep = paint(separator, "36");
+          return `${showFilename ? paint(named, "35") + (parsed.flags.has("Z") ? "\0" : sep) : ""}${lineNumber && parsed.flags.has("n") ? paint(String(position).padStart(numberWidth), "32") + sep : ""}${lineNumber && parsed.flags.has("b") ? paint(String(offset).padStart(numberWidth), "32") + sep : ""}${lineNumber && parsed.flags.has("T") && hasLinePrefix ? "\t" : ""}`;
+        };
+        const writeLine = async (bytes: Uint8Array, matches: readonly { start: number; end: number }[] = []) => {
+          let end = 0;
+          if (colorize) for (const match of matches) {
+            if (match.start === match.end || match.start < end) continue;
+            await writeOut(bytes.subarray(end, match.start));
+            await writeOut("\x1b[01;31m\x1b[K");
+            await writeOut(bytes.subarray(match.start, match.end));
+            await writeOut("\x1b[m\x1b[K");
+            end = match.end;
+          }
+          await writeOut(bytes.subarray(end));
+          await writeOut(delimiterBytes);
+        };
+        const emitContext = async (line: Line, position: number, offset = byteOffset, matches?: readonly { start: number; end: number }[]) => {
           if (!parsed.flags.has("o")) {
             await writeOut(prefix(true, position, "-", offset));
-            await writeOut(line.bytes);
-            await writeOut(delimiterBytes);
+            await writeLine(line.bytes, matches);
           }
           lastCovered = position;
         };
@@ -725,7 +744,7 @@ inspect the resulting state before repeating the action.
           const isListFiles = parsed.flags.has("l") || parsed.flags.has("L");
           const isCountOnly = parsed.flags.has("c");
           const isOnlyMatching = parsed.flags.has("o");
-          const canFastBufferLines = !isQuiet && !isListFiles && !isCountOnly && !withContext && !isOnlyMatching && !hasLinePrefix && !lineBuffered && binaryFiles.mode !== "without-match";
+          const canFastBufferLines = !colorize && !isQuiet && !isListFiles && !isCountOnly && !withContext && !isOnlyMatching && !hasLinePrefix && !lineBuffered && binaryFiles.mode !== "without-match";
           const processBatchSlow = async (batch: GrepLine[], endOfChunk: boolean, resultsPromise?: Promise<readonly (readonly { start: number; end: number }[])[] | undefined>, startIdx = 0, precomputedResults?: readonly (readonly { start: number; end: number }[])[]): Promise<boolean> => {
             const results = precomputedResults ?? await resultsPromise!;
             if (results === undefined) return false;
@@ -741,7 +760,7 @@ inspect the resulting state before repeating the action.
               if (!selected) {
                 if (binary) continue;
                 if (remainingAfter > 0) {
-                  await emitContext(line, number);
+                  await emitContext(line, number, byteOffset, found);
                   remainingAfter--;
                   if (count >= maxCount && remainingAfter === 0) return false;
                 } else if (before > 0) {
@@ -752,7 +771,7 @@ inspect the resulting state before repeating the action.
                   }
                   const size = line.bytes.length + 1;
                   if (size > (limits.maxContextBytes ?? Infinity) - pendingBytes) throw new UsageError(`context byte limit exceeded (${limits.maxContextBytes} bytes)`);
-                  pending!.set(number, { bytes: Uint8Array.from(line.bytes), terminated: line.terminated, offset: byteOffset });
+                  pending!.set(number, { bytes: Uint8Array.from(line.bytes), terminated: line.terminated, offset: byteOffset, ...(colorize ? { matches: found } : {}) });
                   pendingBytes += size;
                 }
                 continue;
@@ -768,8 +787,8 @@ inspect the resulting state before repeating the action.
                 }
                 if (withContext) {
                   const first = pending!.keys().next().value ?? number;
-                  if (!parsed.flags.has("no-group-separator") && emittedGroup && (lastCovered === 0 || first > lastCovered + 1)) await writeOut((value(parsed, "group-separator") ?? "--") + delimiter);
-                  for (const [position, previous] of pending!) await emitContext(previous, position, previous.offset);
+                  if (!parsed.flags.has("no-group-separator") && emittedGroup && (lastCovered === 0 || first > lastCovered + 1)) await writeOut(paint(value(parsed, "group-separator") ?? "--", "36") + delimiter);
+                  for (const [position, previous] of pending!) await emitContext(previous, position, previous.offset, previous.matches);
                   pending!.clear();
                   pendingBytes = 0;
                   remainingAfter = after;
@@ -782,13 +801,15 @@ inspect the resulting state before repeating the action.
                     for (const match of found) {
                       if (match.start === match.end || match.start < end) continue;
                       await writeOut(prefix(true, number, ":", byteOffset + match.start));
+                      if (colorize) await writeOut("\x1b[01;31m\x1b[K");
                       await writeOut(line.bytes.subarray(match.start, match.end));
+                      if (colorize) await writeOut("\x1b[m\x1b[K");
                       await writeOut(delimiterBytes);
                       end = match.end;
                     }
                   }
                 } else {
-                  if (!hasLinePrefix && !lineBuffered && line.chunk !== undefined && line.start !== undefined && line.searchEnd !== undefined) {
+                  if (!colorize && !hasLinePrefix && !lineBuffered && line.chunk !== undefined && line.start !== undefined && line.searchEnd !== undefined) {
                     const lStart = line.start;
                     const lEnd = line.searchEnd;
                     const lLen = lEnd - lStart;
@@ -805,8 +826,7 @@ inspect the resulting state before repeating the action.
                   }
                   const p = hasLinePrefix ? prefix(true) : "";
                   if (p) await writeOut(p);
-                  await writeOut(line.bytes);
-                  await writeOut(delimiterBytes);
+                  await writeLine(line.bytes, found);
                 }
               }
               if (count >= maxCount && remainingAfter === 0) return false;
@@ -864,7 +884,7 @@ inspect the resulting state before repeating the action.
           if (finalFlush) await finalFlush;
           if (parsed.flags.has("q")) continue;
           if (parsed.flags.has("l") && count > 0 || parsed.flags.has("L") && count === 0) {
-            await output(context, named + (parsed.flags.has("Z") ? "\0" : "\n"));
+            await output(context, paint(named, "35") + (parsed.flags.has("Z") ? "\0" : "\n"));
           } else if (maxCount > 0 && parsed.flags.has("c") && !parsed.flags.has("l") && !parsed.flags.has("L")) await output(context, prefix() + count + delimiter);
         } catch (error) {
           await flushOut();

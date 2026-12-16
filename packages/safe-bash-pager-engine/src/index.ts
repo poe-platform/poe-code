@@ -265,7 +265,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
 
           let startIdx = select ? startLine === Infinity ? Math.max(0, lineStarts.length - 1) : Math.max(0, startLine - 1) : 0;
           if (select && startSearch) {
-            const pattern = new Pattern(startSearch, true,
+            const pattern = new Pattern(startSearch, name === "less",
               ignoreCase === "always" || (ignoreCase === "smart" && startSearch === startSearch.toLowerCase()));
             const budget = new Budget(context, { maxSteps: Infinity, maxBufferBytes: Infinity });
             let found = -1;

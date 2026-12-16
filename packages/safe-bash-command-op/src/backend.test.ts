@@ -284,8 +284,6 @@ test("SSH generation cancellation prevents publication and formatting observes c
   assert.equal(calls, 1);
   controller = new AbortController();
   await assert.rejects(backend.execute(request("secret", "read", ["op://Private/Key/private key?ssh-format=openssh"]), { signal: controller.signal }), error => error === reason);
-  const unavailable = createObjectBackend({ vaults: [{ id: "private", name: "Private" }] });
-  await assert.rejects(unavailable.execute(request("item", "create", [], undefined, { "ssh-generate-key": true }), context));
 });
 
 test("SSH creation normalizes native case and RSA separator aliases only for the generation hook", async () => {

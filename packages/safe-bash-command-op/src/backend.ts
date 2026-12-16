@@ -1,6 +1,7 @@
 import { resolveItemLink } from "./item-links.js";
 import { deriveItemFieldReferences, parseSecretReference } from "./references.js";
 import { opCrypto } from "./crypto.js";
+import { defaultSsh } from "./ssh.js";
 import { generateOtp } from "./otp.js";
 import { createAccountScope, executeAdmittedAdminRequest } from "./admin.js";
 import { beginAuthentication, validateAuthentication } from "./auth.js";
@@ -171,7 +172,7 @@ export function createObjectBackend(options: OpObjectBackendOptions = {}): OpObj
   const adminHooks = { ...options.adminHooks };
   const authenticationPolicy = { ...options.authentication ?? { mode: "object-store" as const } };
   const clock = options.clock ?? { now: Date.now };
-  const ssh = options.ssh === undefined ? undefined : { ...options.ssh };
+  const ssh = { ...options.ssh ?? defaultSsh };
   let sequence = 0;
   function nextId(): string {
     let id: string;
@@ -288,7 +289,6 @@ export function createObjectBackend(options: OpObjectBackendOptions = {}): OpObj
         const attribute = reference.query?.attribute ?? reference.query?.attr ?? (Object.hasOwn(field, "content") ? "content" : "value");
         const sshFormat = reference.query?.["ssh-format"];
         if (sshFormat !== undefined) {
-          if (!ssh) throw new Error("SSH transformation requires an injected hook");
           if (sshFormat !== "openssh" && sshFormat !== "pkcs1" && sshFormat !== "pkcs8") throw new Error("Unsupported SSH format");
           if (attribute !== "value" || field.type !== "SSHKEY" || typeof field.value !== "string") throw new Error("SSH private key field is unavailable");
           context.signal.throwIfAborted();
@@ -335,7 +335,6 @@ export function createObjectBackend(options: OpObjectBackendOptions = {}): OpObj
           for (const key of ["id", "version", "created_at", "updated_at", "last_edited_by"]) delete input[key];
           const keyType = flags["ssh-generate-key"];
           if (keyType !== undefined && keyType !== false) {
-            if (!ssh) throw new Error("SSH generation requires an injected hook");
             let type = keyType === true || keyType === "" ? "ed25519" : keyType;
             if (typeof type === "string") {
               type = type.toLowerCase();

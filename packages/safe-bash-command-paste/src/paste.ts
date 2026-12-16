@@ -10,7 +10,6 @@ function delimiters(bytes: Uint8Array, locale: string): readonly Uint8Array[] {
   let decoder: TextDecoder | undefined;
   try { decoder = new TextDecoder(codeset === "eucjp" ? "euc-jp" : codeset, { fatal: true, ignoreBOM: true }); }
   catch { /* C/POSIX and unknown encodings use bytewise diagnostic quoting. */ }
-  const delimiterDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   const result: Uint8Array[] = [];
   const escapes: Record<number, number> = { 98: 8, 102: 12, 110: 10, 114: 13, 116: 9, 118: 11 };
   for (let offset = 0; offset < bytes.length;) {
@@ -44,20 +43,8 @@ function delimiters(bytes: Uint8Array, locale: string): readonly Uint8Array[] {
       if (escaped === 48) { result.push(empty); offset++; continue; }
       if (escapes[escaped] !== undefined) { result.push(Uint8Array.of(escapes[escaped]!)); offset++; continue; }
     }
-    const first = bytes[offset]!;
-    let length = 1;
-    if (first >= 0x80) {
-      // Delimiters use Unicode code points regardless of the diagnostic locale.
-      for (let width = 1; width <= 4 && offset + width <= bytes.length; width++) {
-        try {
-          delimiterDecoder.decode(bytes.subarray(offset, offset + width));
-          length = width;
-          break;
-        } catch { /* Try a longer character; invalid input retains one byte. */ }
-      }
-    }
-    result.push(bytes.subarray(offset, offset + length));
-    offset += length;
+    result.push(bytes.subarray(offset, offset + 1));
+    offset++;
   }
   return result.length ? result : [empty];
 }

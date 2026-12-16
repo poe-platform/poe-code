@@ -32,7 +32,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Default mode combines corresponding records; `-s` joins each input's records serially. Delimiters cycle through Unicode code points, and `-z` uses NUL records. Missing final newlines and empty serial inputs follow the supported command profile.
+Default mode combines corresponding records; `-s` joins each input's records serially. Delimiters cycle through bytes, including the individual bytes of UTF-8 characters, matching GNU coreutils 9.5 in every locale. `-z` uses NUL records. Missing final newlines and empty serial inputs follow the supported command profile.
 
 With `POSIXLY_CORRECT`, options must precede operands. Read failures preserve already admitted output and return status 1. Byte and record limits are available through the table-text options.
 

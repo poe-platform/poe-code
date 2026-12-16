@@ -42,7 +42,7 @@ const locales: { env: Record<string, string> }[] = [
 
 for (const { env } of locales) {
  for (const serial of [true, false]) {
-  test(`paste cycles Unicode code points in ${serial ? "serial" : "parallel"} mode with ${JSON.stringify(env)}`, async () => {
+  test(`paste cycles UTF-8 delimiter bytes in ${serial ? "serial" : "parallel"} mode with ${JSON.stringify(env)}`, async () => {
    const values = createCommandArguments(serial ? ["-sd", "é"] : ["-d", "é", "-", "-", "-"]);
    const stdout: Uint8Array[] = [];
    const stderr: Uint8Array[] = [];
@@ -55,7 +55,8 @@ for (const { env } of locales) {
    });
    assert.equal(result.exitCode, 0);
    assert.equal(Buffer.concat(stderr).length, 0);
-   assert.deepEqual(Buffer.concat(stdout), Buffer.from("1é2é3\n"));
+   // GNU coreutils 9.5 advances one byte per delimiter, independent of locale.
+   assert.deepEqual(Buffer.concat(stdout), Buffer.from("31c332a9330a", "hex"));
   });
  }
 }

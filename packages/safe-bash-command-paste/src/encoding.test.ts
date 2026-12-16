@@ -5,9 +5,9 @@ import { createCommandArguments, shellValueFromBytes, toByteSource } from "safe-
 import { createPasteCommand } from "./index.js";
 
 const encodingCases: { name: string; env: Record<string, string>; delimiter: number[]; cycle: number[][] }[] = [
- { name: "Latin-1", env: { LC_ALL: "en_US.ISO-8859-1" }, delimiter: [0xc3, 0xa9], cycle: [[0xc3, 0xa9]] },
- { name: "LC_CTYPE over LANG", env: { LC_CTYPE: "en_US.ISO-8859-1", LANG: "C.UTF-8" }, delimiter: [0xc3, 0xa9], cycle: [[0xc3, 0xa9]] },
- { name: "LC_ALL over LC_CTYPE", env: { LC_ALL: "C.UTF-8", LC_CTYPE: "en_US.ISO-8859-1" }, delimiter: [0xc3, 0xa9], cycle: [[0xc3, 0xa9]] },
+ { name: "Latin-1", env: { LC_ALL: "en_US.ISO-8859-1" }, delimiter: [0xc3, 0xa9], cycle: [[0xc3], [0xa9]] },
+ { name: "LC_CTYPE over LANG", env: { LC_CTYPE: "en_US.ISO-8859-1", LANG: "C.UTF-8" }, delimiter: [0xc3, 0xa9], cycle: [[0xc3], [0xa9]] },
+ { name: "LC_ALL over LC_CTYPE", env: { LC_ALL: "C.UTF-8", LC_CTYPE: "en_US.ISO-8859-1" }, delimiter: [0xc3, 0xa9], cycle: [[0xc3], [0xa9]] },
  { name: "EUC-JP", env: { LC_ALL: "ja_JP.EUC-JP" }, delimiter: [0xa4, 0xa2], cycle: [[0xa4], [0xa2]] },
  { name: "EUC-JP from LANG", env: { LC_ALL: "", LC_CTYPE: "", LANG: "ja_JP.eucJP" }, delimiter: [0xa4, 0xa2], cycle: [[0xa4], [0xa2]] },
  { name: "EUC-JP with modifier", env: { LC_ALL: "ja_JP.EUC-JP@calendar=japanese" }, delimiter: [0xa4, 0xa2], cycle: [[0xa4], [0xa2]] },

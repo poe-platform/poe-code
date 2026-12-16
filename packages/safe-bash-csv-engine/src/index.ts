@@ -183,7 +183,6 @@ const typedArrayByteLength = Object.getOwnPropertyDescriptor(
 )!.get!;
 export class CsvParser {
   private readonly decoder: PythonTextDecoder;
-  private readonly encoding: string;
   private fieldCharacters = 0;
   private fieldUnits = 0;
   private notifying = false;
@@ -207,10 +206,11 @@ export class CsvParser {
     if (events && (dialect.quoting === 2 || dialect.quoting === 4))
       throw new CsvError("ARGUMENT", "Streaming field events do not perform numeric field conversion");
     this.dialect = Object.freeze({ ...dialect });
-    this.encoding = (dialect.encoding ?? "utf-8-sig").toLowerCase().replaceAll("_", "-");
-    if (!["utf-8-sig", "utf-8", "utf8", "ascii", "us-ascii", "latin1", "latin-1", "iso-8859-1"].includes(this.encoding))
+    try { this.decoder = new PythonTextDecoder(dialect.encoding ?? "utf-8-sig"); }
+    catch (error) {
+      if (!(error instanceof RangeError)) throw error;
       throw new CsvError("UNSUPPORTED", "Unsupported CSV encoding");
-    this.decoder = new PythonTextDecoder(this.encoding);
+    }
     if (dialect.fieldCharacters !== undefined && (!Number.isSafeInteger(dialect.fieldCharacters) || dialect.fieldCharacters < 0))
       throw new CsvError("ARGUMENT", "Field size must be a nonnegative safe integer");
     this.delimiter = dialect.tabs ? "\t" : (dialect.delimiter ?? ",");

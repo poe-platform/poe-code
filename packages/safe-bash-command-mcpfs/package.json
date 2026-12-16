@@ -29,7 +29,7 @@
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-    "safe-bash-command-mcp": "npm:@poe-platform/safe-bash-command-mcp@0.0.16",
+    "safe-bash-command-mcp": "npm:@poe-platform/safe-bash-command-mcp@0.0.25",
     "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.13",
     "@noble/hashes": "2.4.0",
     "yaml": "2.9.0"
@@ -40,6 +40,12 @@
         "./mcpfs": ".",
         "./commands/mcpfs": "."
       }
+    }
+  },
+  "overrides": {
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+    "auth-store": {
+      "@poe-platform/safe-fs@1.0.43": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
     }
   }
 }

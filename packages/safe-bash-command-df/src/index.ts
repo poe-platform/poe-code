@@ -1,6 +1,7 @@
 import { readFuseDirectory, statFusePath, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { isFsError } from "safe-bash-contracts/errors";
 import { quote } from "safe-bash-command-fmt/quoting";
+import { portableWidth } from "safe-bash-command-fold";
 import {
   commandRuntimeIdentity,
   getCommandArguments,
@@ -517,17 +518,31 @@ export function evalSyncDf(
 }
 
 function formatTable(fields: readonly string[], header: string[], rows: string[][]): string {
-  const widths = header.map((title, col) => {
-    const field = fields[col];
-    let width = Math.max(title.length, field === "source" ? 14 : field === "size" || field === "used" ? 5 : 0);
-    for (const row of rows) width = Math.max(width, row[col]!.length);
+  const table = [header, ...rows].map(row => row.map(value => {
+    let text = "", width = 0;
+    for (const character of value) {
+      const point = character.codePointAt(0)!;
+      const columns = portableWidth(point);
+      if (point === 0 || columns < 0) {
+        text += "?";
+        width++;
+      } else {
+        text += character;
+        width += columns;
+      }
+    }
+    return { text, width };
+  }));
+  const widths = fields.map((field, col) => {
+    let width = field === "source" ? 14 : field === "size" || field === "used" ? 5 : 0;
+    for (const row of table) width = Math.max(width, row[col]!.width);
     return width;
   });
   const rightAligned = new Set(["itotal", "iused", "iavail", "ipcent", "size", "used", "avail", "pcent"]);
-  const line = (cells: string[]) => cells.map((cell, col) =>
-    rightAligned.has(fields[col]!) ? cell.padStart(widths[col]!) : col + 1 === cells.length ? cell : cell.padEnd(widths[col]!)
-  ).join(" ");
-  return [line(header), ...rows.map(line)].join("\n") + "\n";
+  return table.map(row => row.map(({ text, width }, col) => {
+    const padding = " ".repeat(widths[col]! - width);
+    return rightAligned.has(fields[col]!) ? padding + text : col + 1 === row.length ? text : text + padding;
+  }).join(" ")).join("\n") + "\n";
 }
 
 export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinition {

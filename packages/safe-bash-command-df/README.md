@@ -30,6 +30,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Tables align Unicode names by terminal display width and replace control characters with `?`. Long filesystem names stay on one line in both default and POSIX output, matching GNU coreutils 9.7.
+
 Capacity and inode values come from configured virtual mount data. Mounts accept `availableBytes` and `availableInodes` independently of total and used values; omitted availability is total minus used. Use `null` for an unknown counter, displayed as `-`. Percentages use `used / (used + available)`, so reserved space affects the percentage and negative availability can exceed 100%. Totals sum known counters.
 
 Without configured mounts, usage sums allocated bytes and unique inodes within each mount; unavailable allocation or identity metadata produces unknown counters instead of estimates. Usage is never capped at the configured capacity. File counts and usage do not describe the host machine's disks.

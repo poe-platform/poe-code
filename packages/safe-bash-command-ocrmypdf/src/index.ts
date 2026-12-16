@@ -105,7 +105,7 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
         const maxOutputBytes = options.limits?.maxOutputBytes ?? 16 * 1024 * 1024;
         retain(4 * maxOutputBytes);
         const result = await recognizePdf(image, {
-          language: request.language, skipText: request.skipText, maxPages: options.limits?.maxPages ?? 100, oversample: request.oversample, ...(request.imageDpi === undefined ? {} : { imageDpi: request.imageDpi }), forceOcr: request.forceOcr, deskew: request.deskew, optimize: request.optimize, outputType: request.outputType,
+          language: request.language, skipText: request.skipText, maxPages: options.limits?.maxPages ?? 100, oversample: request.oversample, ...(request.imageDpi === undefined ? {} : { imageDpi: request.imageDpi }), forceOcr: request.forceOcr, deskew: request.deskew, redoOcr: request.redoOcr, ...(request.pages === undefined ? {} : { pages: request.pages }), rotatePages: request.rotatePages, rotatePagesThreshold: request.rotatePagesThreshold, clean: request.clean, cleanFinal: request.cleanFinal, removeBackground: request.removeBackground, optimize: request.optimize, outputType: request.outputType,
           ...(model === undefined ? {} : { model, sublanguages }),
           limits: { ...options.limits, maxOutputBytes }, signal,
         });

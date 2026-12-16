@@ -16,6 +16,10 @@ flowchart LR
 | Convert an image scan   | `ocrmypdf --image-dpi 300 /scan.png /searchable.pdf`     |
 | Write extracted text    | `ocrmypdf /scan.pdf /searchable.pdf --sidecar /text.txt` |
 | Preserve existing text  | `ocrmypdf --skip-text /scan.pdf /searchable.pdf`         |
+| Replace old OCR | `ocrmypdf --redo-ocr /scan.pdf /searchable.pdf` |
+| Orient scanned pages | `ocrmypdf --rotate-pages --skip-text /scan.pdf /searchable.pdf` |
+| Process selected pages | `ocrmypdf --pages 1,3-5 /scan.pdf /searchable.pdf` |
+| Clean scan noise for OCR | `ocrmypdf --clean /scan.pdf /searchable.pdf` |
 
 ## Use it in Safe Bash
 
@@ -36,6 +40,15 @@ The packaged native OCR engine and English model target glibc Linux x64 and requ
 `--image-dpi` sets an input image’s resolution and PDF page size. PNG/JPEG images
 can also use embedded density; images without usable density need this option.
 Remove alpha channels before conversion.
+
+`--redo-ocr` replaces invisible OCR while retaining visible text and images.
+`--pages` selects one-based pages or ranges and retains the remaining pages.
+`--rotate-pages` uses the bundled orientation model; lower
+`--rotate-pages-threshold` from its default 15 for sparse pages when necessary.
+Rotation retains the original PDF content and aligns the new text layer.
+`--clean` removes isolated dark speckles before recognition without changing
+the visible scan. `--clean-final` also cleans the output image, while
+`--remove-background` normalizes paper color and uneven lighting.
 
 `--skip-text` retains pages with existing text; `--force-ocr` rasterizes and replaces their OCR. `--deskew`, `--oversample`, and `--optimize 0` control processing. Limits cover bytes, pixels, pages, and time. See [the OCR engine](../tesseract-rust/README.md) for platform and option support.
 

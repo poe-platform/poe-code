@@ -147,3 +147,23 @@ test("bundled neato exports Graphviz JSON and DOT edge geometry", async () => {
     await shell.dispose();
   }
 });
+
+test("bundled neato preserves pinned placement and honors preferred edge lengths", async () => {
+  const shellSource: string = "../src/shell/shell.js";
+  const pluginSource: string = "../src/commands/graphviz/index.js";
+  const { Shell } = await import(shellSource);
+  const { graphvizCommands } = await import(pluginSource);
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, cwd: "/" }).use(graphvizCommands());
+  try {
+    for (const [source, expected] of [
+      ['graph { a [pos="0,0!"]; b [pos="4,0!"]; a -- b }', 288],
+      ['graph { a -- b [len=5] }', 360]
+    ] as const) {
+      const result = await shell.exec("neato -Tjson", { stdin: source });
+      expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+      const [a, b] = JSON.parse(result.stdout).objects.map((node: { pos: string }) => node.pos.split(",").map(Number));
+      expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeCloseTo(expected, 1);
+    }
+  } finally { await shell.dispose(); }
+});

@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 The formatter joins and wraps paragraphs rather than simply splitting every input line. Width and prefix options control the resulting layout. `-s` avoids joining short lines. Use [fold](../safe-bash-command-fold/README.md) when every original line should be wrapped independently. Configure byte, paragraph, and work budgets through the exported options.
 
+Formatting is byte-based and does not depend on installed host locales. `LC_ALL`, `LC_CTYPE`, then `LANG` select diagnostic quoting: UTF-8 locale names use Unicode quotes; other names use byte-safe C quoting. Locale modifiers such as `@euro` are accepted.
+
 A downstream consumer such as `head` can close the output pipe without a diagnostic. The shell reports status 141 for `fmt` under `pipefail`; direct SDK callers receive the original `EPIPE` error after input cleanup.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

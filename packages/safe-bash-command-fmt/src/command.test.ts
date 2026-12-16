@@ -276,21 +276,64 @@ test('released profile reports directory read failures through VFS without chang
   assert.deepEqual(run.stderr, [...encoder.encode("fmt: error reading 'directory': Is a directory\n")]);
 });
 
-test('unavailable locale profiles fail equally in CLI and SDK before input acquisition', async () => {
-  for (const env of [{ LC_ALL: 'invented.UTF-8' }, { LC_CTYPE: 'fr_FR.UTF-8' }, { LANG: 'host-default' }]) {
+test('locale names do not prevent CLI or SDK byte formatting', async () => {
+  for (const env of [
+    { LC_ALL: 'fr_FR.UTF-8' }, { LC_CTYPE: 'de_DE.utf8' }, { LANG: 'ja_JP.UTF-8' },
+    { LC_ALL: 'fr_FR.UTF-8@euro' }, { LC_ALL: 'invented.UTF-8' },
+    { LC_ALL: 'fr_FR.ISO-8859-1' }, { LANG: 'host-default' }, { LC_ALL: 'C' },
+  ]) {
     for (const sdk of [false, true]) {
-      const run = fixture([], 'one two');
-      let acquired = false;
-      const context = { ...run.context, env, stdin: {
-        [Symbol.asyncIterator]() { acquired = true; throw new Error('unavailable profile acquired input'); },
-      } };
-      const result = sdk ? await fmt(context, { arguments: [] }) : await fmtCommand().execute(context);
-      assert.equal(result.exitCode, 1);
-      assert.equal(acquired, false);
-      assert.deepEqual(run.stdout, []);
-      assert.deepEqual(run.stderr, [...encoder.encode('fmt: Unavailable fmt byte/locale profile\n')]);
+      const run = fixture(sdk ? [] : ['-w8'], 'aa bb cc dd ee');
+      const context = { ...run.context, env };
+      const result = sdk ? await fmt(context, { width: 8 }) : await fmtCommand().execute(context);
+      assert.equal(result.exitCode, 0, JSON.stringify(env));
+      assert.deepEqual(run.stdout, [...encoder.encode('aa bb cc\ndd ee\n')]);
+      assert.deepEqual(run.stderr, []);
       await run.cleanups[0]!();
     }
+  }
+});
+test('help and version ignore locale availability without acquiring input', async () => {
+  for (const locale of ['fr_FR.UTF-8', 'host-default']) {
+    for (const argument of ['--help', '--version']) {
+      for (const sdk of [false, true]) {
+        const run = fixture(sdk ? [] : [argument], 'unused');
+        let acquired = false;
+        const context = { ...run.context, env: { LC_ALL: locale }, stdin: {
+          [Symbol.asyncIterator]() { acquired = true; throw new Error('information acquired input'); },
+        } };
+        const result = sdk ? await fmt(context, { arguments: [encoder.encode(argument)] })
+          : await fmtCommand().execute(context);
+        assert.equal(result.exitCode, 0);
+        assert.equal(acquired, false);
+        const output = new TextDecoder().decode(Uint8Array.from(run.stdout));
+        if (argument === '--help') assert.ok(output.startsWith('Usage: fmt '));
+        else assert.equal(output, 'fmt (virtual-bash)\n');
+        assert.deepEqual(run.stderr, []);
+        await run.cleanups[0]!();
+      }
+    }
+  }
+});
+test('diagnostic quoting follows locale encoding and environment precedence', async () => {
+  for (const [env, quoted] of [
+    [{ LC_ALL: 'fr_FR.UTF-8', LC_CTYPE: 'C' }, '‘é’'],
+    [{ LC_ALL: '', LC_CTYPE: 'de_DE.utf8', LANG: 'C' }, '‘é’'],
+    [{ LANG: 'ja_JP.UTF-8' }, '‘é’'],
+    [{ LC_ALL: 'fr_FR.UTF-8@euro' }, '‘é’'],
+    [{ LC_ALL: 'C', LC_CTYPE: 'fr_FR.UTF-8' }, "'\\303\\251'"],
+    [{ LC_CTYPE: 'POSIX', LANG: 'fr_FR.UTF-8' }, "'\\303\\251'"],
+    [{ LC_ALL: 'host-default' }, "'\\303\\251'"],
+  ] as const) {
+    const run = fixture(['-wé'], 'unused');
+    let acquired = false;
+    const context = { ...run.context, env, stdin: {
+      [Symbol.asyncIterator]() { acquired = true; throw new Error('invalid width acquired input'); },
+    } };
+    assert.equal((await fmtCommand().execute(context)).exitCode, 1);
+    assert.equal(acquired, false);
+    assert.deepEqual(run.stdout, []);
+    assert.deepEqual(run.stderr, [...encoder.encode(`fmt: invalid width: ${quoted}\n`)]);
   }
 });
 test('explicit empty SDK profile is rejected rather than selecting the default', async () => {

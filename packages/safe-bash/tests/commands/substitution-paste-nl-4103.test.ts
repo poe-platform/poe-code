@@ -46,7 +46,7 @@ for (const locale of [
         const result = await shell().exec(`export ${locale}; printf 'a\\nb\\nc\\n' > /input; ${capture ? `x=$(${command}); printf '%s\\n' "$x"` : command}`);
         assert.equal(result.exitCode, 0);
         assert.equal(result.stderr, "");
-        assert.deepEqual(result.stdoutBytes, new TextEncoder().encode("aébéc\n"));
+        assert.deepEqual(result.stdoutBytes, Uint8Array.of(97, 195, 98, 169, 99, 10));
       });
     }
   }

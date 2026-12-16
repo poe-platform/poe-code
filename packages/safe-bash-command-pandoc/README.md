@@ -44,7 +44,7 @@ Native AST, Jupyter notebooks (`ipynb`), Org, man, Typst, and JATS have readers 
 
 DOCX preserves supported rich text, tables, footnotes/endnotes, bookmarks, links, and embedded raster images. Import reads final revision text and cached field/content-control results without evaluating fields, refreshing bindings, or changing the source. Markdown footnotes and EPUB note references survive supported round trips. PDF input extracts semantic text, tables, pictures, and supported link annotations.
 
-DOCX exports supported TeX math as editable Word equations and imports basic Office Math as inline/display math nodes. Unsupported equations produce loss warnings; `--fail-if-warnings` stops before replacing the destination. Small caps survive supported JSON/HTML conversion but DOCX and PDF output reject them.
+DOCX exports supported TeX math as editable Word equations and imports Office Math fractions, scripts, radicals, matrices, delimiters, sums/integrals, equation arrays, accents, bars, limits, functions, and grouping braces as inline/display math nodes. Unsupported or malformed equations produce loss warnings; `--fail-if-warnings` stops before replacing the destination. Small caps survive supported JSON/HTML conversion but DOCX and PDF output reject them.
 
 PDF output uses bundled fonts and supported raster codecs; text requiring shaping, bidirectional layout, or unsupported combining sequences fails explicitly. Supported image dimensions preserve physical sizing. Media is not downloaded implicitly. Resources, JSON/Lua filters, and citation processing use supplied capabilities. The citation engine is Frank Bennett's citeproc-js, licensed under CPAL or AGPL.
 

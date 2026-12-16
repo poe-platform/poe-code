@@ -62,7 +62,6 @@ function parse(args: readonly string[]) {
   validatePath(suffix ?? "");
   if (suffix?.includes("/") || suffix !== undefined && !template.endsWith("X")) throw new UsageError("suffix requires a template ending in X and cannot contain '/'");
   const name = template.slice(template.lastIndexOf("/") + 1);
-  if (name.length + (suffix?.length ?? 0) > 255 || mktempEncoder.encode(name).byteLength + mktempEncoder.encode(suffix ?? "").byteLength > 255) throw new FsError("ENAMETOOLONG", { path: template });
   const end = name.lastIndexOf("X") + 1;
   let start = end;
   while (start > 0 && name[start - 1] === "X") start--;

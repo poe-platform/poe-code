@@ -440,6 +440,7 @@ fn parse_subject(subject: &str) -> Result<Name, String> {
     let subject = subject
         .strip_prefix('/')
         .ok_or("subject must use /name=value notation")?;
+    let mut rdns = Vec::new();
     let mut fields = Vec::new();
     let mut field = String::new();
     let mut escaped = false;
@@ -453,12 +454,15 @@ fn parse_subject(subject: &str) -> Result<Name, String> {
             escaped = false;
         } else if character == '\\' {
             escaped = true;
-        } else if character == '/' {
+        } else if character == '/' || character == '+' {
             if !field.is_empty() {
                 fields.push(std::mem::take(&mut field));
             }
+            if character == '/' && !fields.is_empty() {
+                rdns.push(std::mem::take(&mut fields));
+            }
         } else {
-            if matches!(character, ',' | '+' | ';' | '<' | '>' | '"' | '#') {
+            if matches!(character, ',' | ';' | '<' | '>' | '"' | '#') {
                 field.push('\\');
             }
             field.push(character);
@@ -470,31 +474,39 @@ fn parse_subject(subject: &str) -> Result<Name, String> {
     if !field.is_empty() {
         fields.push(field);
     }
+    if !fields.is_empty() {
+        rdns.push(fields);
+    }
     let mut name = Name::default();
-    for field in fields {
-        let (kind, value) = field.split_once('=').ok_or("invalid subject attribute")?;
-        let oid = match kind {
-            "E" => Some("1.2.840.113549.1.9.1"),
-            "G" => Some("2.5.4.42"),
-            "I" => Some("2.5.4.43"),
-            "T" => Some("2.5.4.12"),
-            _ => None,
-        };
-        let field = match oid {
-            Some(oid) => format!("{oid}={value}"),
-            None => field,
-        };
-        let mut attribute = field
-            .parse::<AttributeTypeAndValue>()
-            .map_err(|error| error.to_string())?;
-        if attribute.oid.to_string() == "1.2.840.113549.1.9.1" {
-            attribute.value = Any::encode_from(
-                &Ia5StringRef::new(attribute.value.value()).map_err(|error| error.to_string())?,
-            )
-            .map_err(|error| error.to_string())?;
+    for fields in rdns {
+        let mut attributes = Vec::new();
+        for field in fields {
+            let (kind, value) = field.split_once('=').ok_or("invalid subject attribute")?;
+            let oid = match kind {
+                "E" => Some("1.2.840.113549.1.9.1"),
+                "G" => Some("2.5.4.42"),
+                "I" => Some("2.5.4.43"),
+                "T" => Some("2.5.4.12"),
+                _ => None,
+            };
+            let field = match oid {
+                Some(oid) => format!("{oid}={value}"),
+                None => field,
+            };
+            let mut attribute = field
+                .parse::<AttributeTypeAndValue>()
+                .map_err(|error| error.to_string())?;
+            if attribute.oid.to_string() == "1.2.840.113549.1.9.1" {
+                attribute.value = Any::encode_from(
+                    &Ia5StringRef::new(attribute.value.value())
+                        .map_err(|error| error.to_string())?,
+                )
+                .map_err(|error| error.to_string())?;
+            }
+            attributes.push(attribute);
         }
         name.0.push(
-            vec![attribute]
+            attributes
                 .try_into()
                 .map_err(|error: x509_cert::der::Error| error.to_string())?,
         );

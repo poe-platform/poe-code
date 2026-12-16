@@ -143,16 +143,22 @@ export async function certificates(sub: string, args: readonly string[], io: Io,
     const escape = (value: string): string => Array.from(value).map((c, i) => {
       if (c.charCodeAt(0) < 32 || c.charCodeAt(0) > 126) return Array.from(utf8.encode(c), byte => `\\${nameopt === "compat" ? "x" : ""}${byte.toString(16).padStart(2, "0").toUpperCase()}`).join("");
       if (nameopt === "RFC2253" && (",+\\<>;\"".includes(c) || i === 0 && (c === " " || c === "#") || i === value.length - 1 && c === " ")) return `\\${c}`;
+      if (nameopt === "compat" && "/+".includes(c)) return `\\${c}`;
       if (nameopt === "oneline" && (c === "\\" || c === '"')) return `\\${c}`;
       return c;
     }).join("");
-    const parts = name.toJSON().map(part => Object.entries(part).flatMap(([key, values]) => values.map(value => {
-      if (!nameopt) return `${key}=${value}`;
-      if (nameopt === "multiline") return `${(longNames[key] ?? key).padEnd(25)} = ${value}`;
-      let encoded = escape(value);
-      if (nameopt === "oneline" && (Array.from(value).some(c => ",+<>;\"".includes(c)) || value.startsWith(" ") || value.endsWith(" "))) encoded = `"${encoded}"`;
-      return `${key}${nameopt === "oneline" ? " = " : "="}${encoded}`;
-    })).join(nameopt === "oneline" ? " + " : "+"));
+    const parts = name.toJSON().map(part => {
+      const attributes = Object.entries(part).flatMap(([key, values]) => values.map(value => {
+        if (key === "0.9.2342.19200300.100.1.1") key = "UID";
+        if (!nameopt) return `${key}=${value}`;
+        if (nameopt === "multiline") return `${(longNames[key] ?? key).padEnd(25)} = ${value}`;
+        let encoded = escape(value);
+        if (nameopt === "oneline" && (Array.from(value).some(c => ",+<>;\"".includes(c)) || value.startsWith(" ") || value.endsWith(" "))) encoded = `"${encoded}"`;
+        return `${key}${nameopt === "oneline" ? " = " : "="}${encoded}`;
+      }));
+      if (nameopt === "RFC2253") attributes.reverse();
+      return attributes.join(nameopt === "oneline" || nameopt === "multiline" ? " + " : "+");
+    });
     if (nameopt === "RFC2253") return parts.reverse().join(",");
     if (nameopt === "compat") return `/${parts.join("/")}`;
     if (nameopt === "multiline") return `\n    ${parts.join("\n    ")}`;

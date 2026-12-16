@@ -135,3 +135,50 @@ test("configuration errors preserve files and explicit subject overrides the con
   assert.equal(cert.serialNumber, "0102");
   assert.equal(Buffer.from(new ParsedCertificate(cert.raw).getExtension("1.2.3.7")!.value).toString("hex"), "0c0568656c6c6f");
 });
+
+// Recorded with OpenSSL 3.0.13; no native reference tool is needed at test time.
+test("subject inspection distinguishes multivalued RDNs, literal plus signs and separate RDNs", async () => {
+  const {fs, run} = fixture();
+  assert.equal((await run(["ecparam", "-name", "prime256v1", "-genkey", "-out", "/key"])).exitCode, 0);
+  const cases = [
+    ["/UID=123+CN=Name/O=Example", [
+      "O=Example,UID=123+CN=Name",
+      "/CN=Name+UID=123/O=Example",
+      "CN = Name + UID = 123, O = Example",
+      "\n    commonName                = Name + userId                    = 123\n    organizationName          = Example",
+    ]],
+    [String.raw`/UID=123\+CN=Name/O=Example`, [
+      String.raw`O=Example,UID=123\+CN=Name`,
+      String.raw`/UID=123\+CN=Name/O=Example`,
+      'UID = "123+CN=Name", O = Example',
+      "\n    userId                    = 123+CN=Name\n    organizationName          = Example",
+    ]],
+    ["/UID=123/CN=Name/O=Example", [
+      "O=Example,CN=Name,UID=123",
+      "/UID=123/CN=Name/O=Example",
+      "UID = 123, CN = Name, O = Example",
+      "\n    userId                    = 123\n    commonName                = Name\n    organizationName          = Example",
+    ]],
+    ["/CN=A+CN=B/O=Example", [
+      "O=Example,CN=B+CN=A",
+      "/CN=A+CN=B/O=Example",
+      "CN = A + CN = B, O = Example",
+      "\n    commonName                = A + commonName                = B\n    organizationName          = Example",
+    ]],
+  ] as const;
+  const modes = ["RFC2253", "compat", "oneline", "multiline"];
+  for (const [subject, expected] of cases) {
+    assert.deepEqual(await run(["req", "-new", "-x509", "-key", "/key", "-subj", subject, "-out", "/cert"]),
+      {exitCode: 0, stdout: "", stderr: ""});
+    const cert = new X509Certificate(await readFuseFile(fs, "/cert"));
+    assert.ok(cert.verify(cert.publicKey));
+    for (const [index, mode] of modes.entries()) {
+      assert.deepEqual(await run(["x509", "-in", "/cert", "-noout", "-subject", "-issuer", "-nameopt", mode]),
+        {exitCode: 0, stdout: `subject=${expected[index]}\nissuer=${expected[index]}\n`, stderr: ""}, `${subject}, ${mode}`);
+    }
+  }
+  assert.deepEqual(await run(["req", "-new", "-key", "/key", "-subj", "/UID=123+CN=Name", "-out", "/request"]),
+    {exitCode: 0, stdout: "", stderr: ""});
+  assert.deepEqual(await run(["req", "-in", "/request", "-noout", "-verify", "-subject", "-nameopt", "RFC2253"]),
+    {exitCode: 0, stdout: "subject=UID=123+CN=Name\n", stderr: "Certificate request self-signature verify OK\n"});
+});

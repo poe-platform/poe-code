@@ -261,3 +261,62 @@ fn request_verification_rejects_invalid_signature_parameters() {
         assert!(request.verify_request().is_err());
     }
 }
+
+#[test]
+fn certificate_subject_preserves_multivalued_rdns() {
+    let key = EcKey::generate("prime256v1", [7; 32]).unwrap();
+    let public = key.to_der(true).unwrap();
+    for (subject, expected) in [
+        (
+            "/UID=123+CN=Name/O=Example",
+            vec![vec!["Name", "123"], vec!["Example"]],
+        ),
+        (
+            r"/UID=123\+CN=Name/O=Example",
+            vec![vec!["123+CN=Name"], vec!["Example"]],
+        ),
+        (
+            "/UID=123/CN=Name/O=Example",
+            vec![vec!["123"], vec!["Name"], vec!["Example"]],
+        ),
+        (
+            "/CN=A+CN=B/O=Example",
+            vec![vec!["A", "B"], vec!["Example"]],
+        ),
+        (
+            r"/CN=a\+b+G=Jane/E=a@example.com+T=Engineer",
+            vec![vec!["a+b", "Jane"], vec!["Engineer", "a@example.com"]],
+        ),
+    ] {
+        for request in [false, true] {
+            let document = CertificateDocument::prepare(
+                CertificateParameters {
+                    subject,
+                    extensions: &[],
+                    timestamp: 1_796_510_000,
+                    days: 2,
+                    request,
+                    digest: "sha256",
+                },
+                SubjectPublicKeyInfoOwned::from_der(&public).unwrap(),
+                [5; 20],
+            )
+            .unwrap();
+            let name = match &document {
+                CertificateDocument::Certificate(value) => &value.tbs_certificate.subject,
+                CertificateDocument::Request(value) => &value.info.subject,
+            };
+            let actual: Vec<Vec<_>> = name
+                .0
+                .iter()
+                .map(|rdn| {
+                    rdn.0
+                        .iter()
+                        .map(|attribute| std::str::from_utf8(attribute.value.value()).unwrap())
+                        .collect()
+                })
+                .collect();
+            assert_eq!(actual, expected, "{subject}, request={request}");
+        }
+    }
+}

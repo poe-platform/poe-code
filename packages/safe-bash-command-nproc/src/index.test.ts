@@ -114,3 +114,41 @@ test("nproc checks the argument budget before informational options", async () =
     exitCode: 1, stdout: "", stderr: "nproc: argument budget exceeded\n",
   });
 });
+
+// GNU coreutils 9.7 on 64-bit platforms uses unsigned long counts. gnulib
+// parse_omp_threads requires a digit after whitespace and saturates overflow.
+test("nproc preserves unsigned 64-bit counts and exact subtraction", async () => {
+  for (const [args, env, stdout] of [
+    [["--ignore=9007199254740991"], {}, "1\n"],
+    [["--ignore=9007199254740992"], {}, "1\n"],
+    [["--ignore=18446744073709551615"], {}, "1\n"],
+    [["--ignore=+1"], {}, "3\n"],
+    [[], { OMP_NUM_THREADS: "9007199254740992" }, "9007199254740992\n"],
+    [[], { OMP_NUM_THREADS: "9007199254740993" }, "9007199254740993\n"],
+    [["--ignore=9007199254740991"], { OMP_NUM_THREADS: "9007199254740993" }, "2\n"],
+    [[], { OMP_NUM_THREADS: "18446744073709551615" }, "18446744073709551615\n"],
+    [[], { OMP_NUM_THREADS: "18446744073709551616" }, "18446744073709551615\n"],
+    [[], { OMP_NUM_THREADS: "18446744073709551615", OMP_THREAD_LIMIT: "9007199254740993" }, "9007199254740993\n"],
+    [["--all"], { OMP_NUM_THREADS: "9007199254740993" }, "4\n"],
+  ] as const) {
+    assert.deepEqual(await runNproc([...args], env), { exitCode: 0, stdout, stderr: "" });
+  }
+  const overflow = "18446744073709551616";
+  assert.deepEqual(await runNproc([`--ignore=${overflow}`]), {
+    exitCode: 1, stdout: "", stderr: `nproc: invalid number: '${overflow}'\n`,
+  });
+});
+
+test("nproc requires OpenMP counts to start with a digit after whitespace", async () => {
+  for (const [value, stdout] of [
+    ["8", "8\n"], [" 8 ,2", "8\n"], ["+8", "4\n"], [" +8", "4\n"],
+    ["0", "4\n"], ["-8", "4\n"], ["8x", "4\n"],
+  ] as const) {
+    assert.deepEqual(await runNproc([], { OMP_NUM_THREADS: value }), {
+      exitCode: 0, stdout, stderr: "",
+    });
+  }
+  assert.deepEqual(await runNproc([], { OMP_NUM_THREADS: "8", OMP_THREAD_LIMIT: "+2" }), {
+    exitCode: 0, stdout: "8\n", stderr: "",
+  });
+});

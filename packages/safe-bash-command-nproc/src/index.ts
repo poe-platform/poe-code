@@ -45,13 +45,15 @@ const VERSION_TEXT = `nproc (Sandbox VFS-ish/GNU coreutils) 9.7
 Packaged by Safe-Bash (Sandbox VFS-ish/GNU runtime)
 `;
 
-function parseOmpPositiveInt(raw: string | undefined): number | undefined {
+const ULONG_MAX = 18446744073709551615n;
+
+function parseOmpPositiveInt(raw: string | undefined): bigint | undefined {
   if (!raw) return undefined;
   const first = raw.split(",")[0]?.trim() ?? "";
-  if (!/^[+]?\d+$/.test(first)) return undefined;
-  const val = Number(first);
-  if (!Number.isSafeInteger(val) || val < 1) return undefined;
-  return val;
+  if (!/^\d+$/.test(first)) return undefined;
+  const val = BigInt(first);
+  if (val === 0n) return undefined;
+  return val > ULONG_MAX ? ULONG_MAX : val;
 }
 
 export function createNprocCommand(options: NprocCommandsOptions = {}): CommandDefinition {
@@ -76,7 +78,7 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
       }
 
       let all = false;
-      let ignore = 0;
+      let ignore = 0n;
       let endOfOptions = false;
       let operand: string | undefined;
 
@@ -122,8 +124,8 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
             await writeText(context.stderr, `nproc: invalid number: '${valStr}'\n`);
             return { exitCode: 1 };
           }
-          const parsed = Number(valStr.trim());
-          if (!Number.isSafeInteger(parsed) || parsed < 0) {
+          const parsed = BigInt(valStr.trim());
+          if (parsed > ULONG_MAX) {
             await writeText(context.stderr, `nproc: invalid number: '${valStr}'\n`);
             return { exitCode: 1 };
           }
@@ -139,7 +141,7 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
       }
 
       const envProcs = parseOmpPositiveInt(context.env.NPROC);
-      const installed = envProcs ?? defaultProcessors;
+      const installed = envProcs ?? BigInt(defaultProcessors);
       let count = installed;
 
       if (!all) {
@@ -153,7 +155,7 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
         }
       }
 
-      const result = count > ignore ? count - ignore : 1;
+      const result = count > ignore ? count - ignore : 1n;
       await writeText(context.stdout, `${result}\n`);
       return { exitCode: 0 };
     },

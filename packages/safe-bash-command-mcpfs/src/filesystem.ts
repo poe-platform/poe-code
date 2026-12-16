@@ -21,7 +21,7 @@ interface Node {
   modified: bigint;
   hash?: string;
 }
-interface Handle { node: Node; bytes: Uint8Array; pending: Set<Promise<unknown>>; closed: boolean }
+interface Handle { node: Node; bytes: Uint8Array; modified: bigint; pending: Set<Promise<unknown>>; closed: boolean }
 interface Directory { node: Node; entries: Array<[string, Node]> }
 interface Loading { controller: AbortController; waiters: number; promise: Promise<void>; done: boolean }
 
@@ -79,7 +79,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
   const handles = new Map<FuseFileHandle, Handle>();
   const directories = new Map<FuseDirectoryHandle, Directory>();
   const directorySnapshots = new Map<Node, Directory["entries"]>();
-  const cache = new Map<FileData, { bytes: Uint8Array; expires: number }>();
+  const cache = new Map<FileData, { bytes: Uint8Array; modified: bigint; expires: number }>();
   const epochs = new Map<McpFsServer, number>();
   const loads = new Map<string, Loading>();
   const loaded = new Set<string>();
@@ -104,9 +104,9 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
     nodes.set(node.ino, node); return node;
   };
   const root = make("/");
-  const stat = (node: Node, bytes?: Uint8Array): FuseStat => ({ type: node.children ? "directory" : "file",
-    size: BigInt(bytes?.length ?? node.size), mode: node.children ? 0o40555 : node.script ? 0o100555 : 0o100444,
-    nlink: BigInt(node.links), uid: 0, gid: 0, ino: node.id, atimeNs: 0n, ctimeNs: 0n, mtimeNs: node.modified,
+  const stat = (node: Node, snapshot?: Pick<Handle, "bytes" | "modified">): FuseStat => ({ type: node.children ? "directory" : "file",
+    size: BigInt(snapshot?.bytes.length ?? node.size), mode: node.children ? 0o40555 : node.script ? 0o100555 : 0o100444,
+    nlink: BigInt(node.links), uid: 0, gid: 0, ino: node.id, atimeNs: 0n, ctimeNs: 0n, mtimeNs: snapshot?.modified ?? node.modified,
     permissions: true, filesystemType: "mcpfs" });
   const inode = (ino: FuseInode): Node => {
     const node = nodes.get(ino);
@@ -268,11 +268,11 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
   }
   const search = make("/search", false); search.search = "all"; script(search, "Search mounted MCP tools, resources and skills"); root.children!.set("search", search);
 
-  const readContent = async (node: Node, signal: AbortSignal): Promise<Uint8Array> => {
-    if (node.script) return node.script;
+  const readContent = async (node: Node, signal: AbortSignal): Promise<Pick<Handle, "bytes" | "modified">> => {
+    if (node.script) return { bytes: node.script, modified: node.modified };
     const data = node.data!;
     const cached = cache.get(data);
-    if (cached && cached.expires > Date.now()) { cache.delete(data); cache.set(data, cached); return cached.bytes; }
+    if (cached && cached.expires > Date.now()) { cache.delete(data); cache.set(data, cached); return cached; }
     if (cached) { cache.delete(data); cacheUsed -= cached.bytes.length; }
     const epoch = epochs.get(data.server) ?? 0;
     let result: ResourceReadResult;
@@ -302,6 +302,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
     const hash = digest(bytes);
     if (node.hash !== hash) { node.hash = hash; node.modified = BigInt(Date.now()) * 1_000_000n; }
     node.size = bytes.length;
+    const snapshot = { bytes, modified: node.modified };
     const ttl = Math.min(30_000, result.ttlMs ?? 30_000);
     if (ttl > 0 && limits.maxCacheEntries > 0 && bytes.length <= limits.maxCacheBytes && epoch === (epochs.get(data.server) ?? 0)) {
       const previous = cache.get(data);
@@ -309,9 +310,9 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
       while (cache.size && (cache.size >= limits.maxCacheEntries || cacheUsed + bytes.length > limits.maxCacheBytes)) {
         const first = cache.entries().next().value!; cache.delete(first[0]); cacheUsed -= first[1].bytes.length;
       }
-      cache.set(data, { bytes, expires: Date.now() + ttl }); cacheUsed += bytes.length;
+      cache.set(data, { ...snapshot, expires: Date.now() + ttl }); cacheUsed += bytes.length;
     }
-    return bytes;
+    return snapshot;
   };
   const attrs = (node: Node): Record<string, string> => {
     const data = node.data;
@@ -345,7 +346,7 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
     getattr: (ino, fh, controls) => run(controls, () => {
       const held = fh === undefined ? undefined : handle(ino, fh), node = held?.node ?? inode(ino);
       if (controls?.expected !== undefined) fail("ENOTSUP");
-      return stat(node, held?.bytes);
+      return stat(node, held);
     }),
     getpath: (ino, controls) => run(controls, () => { const node = inode(ino); if (!node.children) fail("ENOTDIR"); return new BytePath(encoder.encode(node.path)); }),
     access: (ino, mask, controls) => run(controls, () => { const node = inode(ino); if (!Number.isInteger(mask) || mask < 0 || mask > 7) fail("EINVAL"); if (mask & 2) fail("EROFS"); if (mask & 1 && !node.children && !node.script) fail("EACCES"); }),
@@ -355,11 +356,11 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
       if (controls?.synchronization) fail("ENOTSUP");
       if (node.children) fail("EISDIR");
       if (handles.size + directories.size >= limits.maxOpenFiles) fail("EMFILE");
-      const bytes = await readContent(node, signal); signal.throwIfAborted();
+      const { bytes, modified } = await readContent(node, signal); signal.throwIfAborted();
       if (handles.size + directories.size >= limits.maxOpenFiles) fail("EMFILE");
       if (openUsed + bytes.length > limits.maxOpenBytes) fail("ENOSPC", "MCP open snapshot byte limit exceeded");
       const fh = Object.freeze({}) as FuseFileHandle; node.opens++; openUsed += bytes.length;
-      handles.set(fh, { node, bytes, pending: new Set(), closed: false }); return fh;
+      handles.set(fh, { node, bytes, modified, pending: new Set(), closed: false }); return fh;
     }),
     fileInfo: (ino, fh, controls) => run(controls, () => { handle(ino, fh); return { seekable: true, wholeFile: true }; }),
     seekEnd: (ino, fh, controls) => run(controls, () => BigInt(handle(ino, fh).bytes.length)),

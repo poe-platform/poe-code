@@ -227,10 +227,14 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
   transport: NonNullable<NetworkCommandsOptions["transport"]>, authorize: NonNullable<NetworkCommandsOptions["authorize"]>, started: number, status: (code: number) => number, headerState: { dumped: boolean }, cookieState: { cookies?: Cookie[] }): Promise<number> {
   let retainedBody: RequestBody | undefined;
   const start = performance.now();
-  const remaining = (): number => Math.min(args.maxTimeMs - (performance.now() - start), limits.maxTotalTimeMs - (performance.now() - started));
+  let attemptStarted = start;
+  const hostRemaining = (): number => Math.min(limits.maxTimeMs - (performance.now() - start), limits.maxTotalTimeMs - (performance.now() - started));
+  const remaining = (): number => Math.min(args.maxTimeMs - (performance.now() - attemptStarted), hostRemaining());
   const hasFileOutput = args.etagSave !== undefined && args.etagSave !== "-" || args.remoteName || args.output !== undefined && args.output !== "-" || args.dumpHeader !== undefined && args.dumpHeader !== "-";
-  const operation = createDeadlineOutput(context, hasFileOutput ? { write: chunk => context.stdout.write(chunk) } : context.stdout, remaining());
-  const signal = operation.signal;
+  const destination = hasFileOutput ? { write: (chunk: Uint8Array) => context.stdout.write(chunk) } : context.stdout;
+  const operation = createDeadlineOutput(context, destination, hostRemaining());
+  let attemptOperation = createDeadlineOutput({ ...context, signal: operation.signal }, destination, remaining());
+  let signal = attemptOperation.signal;
   const borrowed: ByteSource = context.stdout.ownedOutput ? { [Symbol.asyncIterator]() {
     const iterator = context.stdin[Symbol.asyncIterator]();
     return { next: () => iterator.next() };
@@ -348,6 +352,11 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
     requestHeaders(args, body?.contentType, args.user ?? parsed.user, true, limits.maxHeaderBytes);
     const retryRemaining = () => (args.retryMaxTimeMs ?? Infinity) - (performance.now() - start);
     attempts: for (let attempt = 0; attempt <= args.retries; attempt++) {
+      if (attempt) {
+        attemptStarted = performance.now();
+        attemptOperation = createDeadlineOutput({ ...context, signal: operation.signal }, destination, remaining());
+        signal = attemptOperation.signal;
+      }
       try {
       if (attempt && args.download?.resume && output && output !== "-") resumeOffset = await existingSize(context, output, signal) ?? 0;
       values.num_retries = String(attempt);
@@ -394,11 +403,11 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         const upload: ByteSource | undefined = currentBody && (async function* () {
           for await (const chunk of currentBody!.open(signal)) { uploaded += chunk.length; yield chunk; }
         })();
-        response = await operation.acquire(async () => {
+        response = await attemptOperation.acquire(async () => {
           const acquired = await transport({ url: currentUrl, method, headers, signal, responseBodyMode: args.download && method === "HEAD" || args.head || args.download?.spider ? "omit" : args.fail ? "omit-on-http-error" : "read",
             ...(args.httpVersion === undefined ? {} : { httpVersion: args.httpVersion }),
             ...(args.ignoreContentLength ? { ignoreContentLength: true as const } : {}),
-            registerCleanup: operation.registerCleanup, ...policy, ...(upload ? { body: upload } : {}),
+            registerCleanup: attemptOperation.registerCleanup, ...policy, ...(upload ? { body: upload } : {}),
             ...(args.insecure ? { insecure: true as const } : {}),
             ...(ca === undefined ? {} : { ca }),
             ...(args.connectTimeoutMs === undefined ? {} : transport.supportsConnectTimeout === true
@@ -551,19 +560,22 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         if (wait >= retryRemaining()) break;
         await stop(response, signal); response = undefined;
         if (published && output !== undefined && output !== "-" && !args.download?.resume) await writeOutput(context, output, toByteSource(""), signal);
-        await delay(Math.min(wait, limits.maxTimeMs), signal);
+        await attemptOperation.close();
+        await delay(Math.min(wait, limits.maxTimeMs), operation.signal);
         continue;
       }
       break;
-      } catch (error) {
-        signal.throwIfAborted();
+      } catch (caught) {
+        operation.signal.throwIfAborted();
+        const error = signal.aborted ? signal.reason : caught;
         const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
-        const retryable = args.retryAllErrors || args.retryConnrefused && code === "ECONNREFUSED" ||
+        const retryable = error instanceof CurlError && error.exitCode === 28 || args.retryAllErrors || args.retryConnrefused && code === "ECONNREFUSED" ||
           args.retryTransport && (code === "ECONNRESET" || code === "ETIMEDOUT" || code === "EPIPE");
         const wait = args.retryDelayMs || Math.min(1000 * 2 ** attempt, 600_000);
         if (!retryable || attempt >= args.retries || wait >= retryRemaining() || pipeClosed(error)) throw error;
         await stop(response, signal); response = undefined;
-        await delay(wait, signal);
+        await attemptOperation.close();
+        await delay(wait, operation.signal);
         continue attempts;
       }
     }
@@ -573,8 +585,11 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
     else if (!hasFileOutput && context.stdout.ownedOutput?.consumerClosed.aborted) failure = new CurlError(23, "Failed writing output");
     else failure = signal.aborted && signal.reason instanceof CurlError ? signal.reason : networkError(error);
   } finally {
-    try { await operation.close(); }
-    finally { context.signal.throwIfAborted(); }
+    try { await attemptOperation.close(); }
+    finally {
+      try { await operation.close(); }
+      finally { context.signal.throwIfAborted(); }
+    }
   }
   values.size_download = String(downloaded);
   values.size_upload = String(uploaded);

@@ -33,7 +33,7 @@ async function finishInput(retire: () => Promise<void>, failed: boolean): Promis
   catch (error) { if (!failed) throw error; }
 }
 
-/** Bounded, buffered projection. Ordinary input is validated before output;
+/** Bounded, incremental projection. Complete rows are emitted as they arrive;
  * names reads only the header. No width enforcement or table inference.
  * The permissive reader is a versioned candidate, not complete Python parity.
  */
@@ -89,105 +89,87 @@ export function cutCsv(
         b.text(value);
         b.charge("work", value.length);
       }
-      // Explicit BOM is the sole output permitted before validation.
+      // An explicit BOM precedes even header and selector validation.
       if (supplied.addBom) yield encode("\ufeff");
       if (supplied.names && supplied.headerless)
         throw new CsvError("INPUT", "RequiredHeaderError: You cannot use --no-header-row with the -n or --names options.");
       const dialect: CsvDialect = { ...supplied.dialect, profile: supplied.dialect.profile ?? "utf8-sig-permissive-v1" };
       if (Number.isSafeInteger(dialect.skipLines) && dialect.skipLines! < 0) dialect.skipLines = 0;
       parser = new CsvParser(dialect, b);
-      const rows: CsvRow[] = [];
-      const retain = (incoming: readonly CsvRow[]): void => {
-        for (const row of incoming) {
+      const utf8 = dialect.encoding === undefined || dialect.encoding === "utf-8" || dialect.encoding === "utf-8-sig";
+      const records = (async function* (): AsyncGenerator<CsvRow> {
+        producer = source(signal)[Symbol.asyncIterator]();
+        const next = producer.next;
+        while (true) {
+          signal.throwIfAborted();
           b.charge("work", 1);
-          b.charge("retainedBytes", 8);
-          rows.push(row);
-        }
-      };
-      producer = source(signal)[Symbol.asyncIterator]();
-      const next = producer.next;
-      while (!supplied.names || rows.length === 0) {
-        signal.throwIfAborted();
-        b.charge("work", 1);
-        const chunk = await next.call(producer);
-        signal.throwIfAborted();
-        if (chunk.done) { retain(parser.end()); break; }
-        let length: number;
-        let bytes: Uint8Array;
-        b.charge("retainedBytes", 32);
-        try {
-          if (kindOf.call(chunk.value) !== "Uint8Array")
+          const chunk = await next.call(producer);
+          signal.throwIfAborted();
+          if (chunk.done) {
+            const tail = parser!.end();
+            await retire();
+            yield* tail;
+            return;
+          }
+          let length: number;
+          let bytes: Uint8Array;
+          b.charge("retainedBytes", 32);
+          try {
+            if (kindOf.call(chunk.value) !== "Uint8Array")
+              throw new CsvError("INPUT", "Invalid CSV byte chunk");
+            length = extent.call(chunk.value) as number;
+            // Borrow storage only until the next producer read; never consult
+            // producer-controlled properties or copy the complete input chunk.
+            bytes = new Uint8Array(
+              bufferOf.call(chunk.value) as ArrayBuffer,
+              offsetOf.call(chunk.value) as number,
+              length
+            );
+          } catch {
             throw new CsvError("INPUT", "Invalid CSV byte chunk");
-          length = extent.call(chunk.value) as number;
-          // A borrowed view validates detached storage, including zero-length
-          // chunks, without trusting producer properties or copying its bytes.
-          bytes = new Uint8Array(
-            bufferOf.call(chunk.value) as ArrayBuffer,
-            offsetOf.call(chunk.value) as number,
-            length
-          );
-        } catch {
-          throw new CsvError("INPUT", "Invalid CSV byte chunk");
-        }
-        if (length > b.remaining("inputBytes"))
-          throw new CsvError("LIMIT", "inputBytes limit exceeded");
-        // Parse synchronously before producer advancement; never retain its views.
-        const step = supplied.names ? 1 : 4096;
-        for (let offset = 0; offset < length; offset += step) {
-          if (offset % 4096 === 0) {
-            await yieldTurn(signal);
-            signal.throwIfAborted();
           }
-          retain(parser.push(bytes.subarray(offset, Math.min(offset + step, length))));
-          await b.checkpoint();
-          if (supplied.names && rows.length) {
-            // Input counts delivered bytes, including the suffix deliberately
-            // left undecoded by names mode. Producer storage remains borrowed.
-            b.charge("inputBytes", length - offset - 1);
-            break;
+          if (length > b.remaining("inputBytes"))
+            throw new CsvError("LIMIT", "inputBytes limit exceeded");
+          for (let offset = 0; offset < length;) {
+            if (offset === 0) {
+              await yieldTurn(signal);
+              signal.throwIfAborted();
+            }
+            // UTF-8 line boundaries cannot split a scalar. Bound each scan and
+            // stop before the next line so its errors cannot swallow this row.
+            // Other codecs and names mode advance one byte at a time.
+            let end = offset + 1;
+            if (utf8 && !supplied.names) {
+              const limit = Math.min(offset + 4096, length);
+              while (end < limit && bytes[end - 1] !== 10 && bytes[end - 1] !== 13) end++;
+              b.charge("work", end - offset);
+            }
+            const rows = parser!.push(bytes.subarray(offset, end));
+            offset = end;
+            await b.checkpoint();
+            for (const row of rows) {
+              b.charge("work", 1);
+              await b.checkpoint();
+              if (supplied.names) {
+                b.charge("inputBytes", length - offset);
+                await retire();
+                yield row;
+                return;
+              }
+              yield row;
+            }
           }
         }
-      }
-      await retire();
-      const first = rows[0];
+      })();
+      const first = (await records.next()).value;
       if (supplied.names && !first) throw new CsvError("INPUT", "StopIteration: ");
       const headers = supplied.headerless ? generatedHeaders(first?.cells.length ?? 0, b) : first?.cells ?? [];
-      const output: Uint8Array[] = [];
-      let pendingBatch = "";
-      const chargeEncoded = (text: string): void => {
-        b.charge("work", text.length);
-        let length = 0;
-        for (let i = 0; i < text.length; i++) {
-          const code = text.charCodeAt(i);
-          if (code < 0x80) length += 1;
-          else if (code < 0x800) length += 2;
-          else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
-            const low = text.charCodeAt(i + 1);
-            if (low >= 0xdc00 && low <= 0xdfff) { length += 4; i++; } else length += 3;
-          } else length += 3;
-        }
-        b.charge("outputBytes", length);
-        b.charge("retainedBytes", length + 32);
-      };
-      const put = (text: string): void => {
-        b.charge("retainedBytes", 8);
-        if (output.length === 0) {
-          output.push(encode(text));
-          return;
-        }
-        chargeEncoded(text);
-        pendingBatch += text;
-        if (pendingBatch.length >= 16384) {
-          output.push(sharedEncoder.encode(pendingBatch));
-          pendingBatch = "";
-        }
-      };
       if (supplied.names) {
         for (let i = 0; i < headers.length; i++) {
           await b.checkpoint();
           b.charge("work", headers[i]!.length + 1);
           b.charge("retainedBytes", headers[i]!.length * 2 + 64);
-          put(`${String(i + (supplied.zero ? 0 : 1)).padStart(3, " ")}: ${headers[i]}\n`);
+          yield encode(`${String(i + (supplied.zero ? 0 : 1)).padStart(3, " ")}: ${headers[i]}\n`);
         }
       } else {
         const columns = headers.length ? resolveColumns(supplied, headers, b) : [];
@@ -203,22 +185,23 @@ export function cutCsv(
         };
         const heading = project(headers);
         if (supplied.lineNumbers) { b.charge("retainedBytes", 32); heading.unshift("line_number"); }
-        put(serializeRow(heading, b));
+        yield encode(serializeRow(heading, b));
         let number = 0;
-        for (let i = supplied.headerless ? 0 : 1; i < rows.length; i++) {
-          // Yield by charged work, including rows discarded before serialization.
+        let row = supplied.headerless ? first : (await records.next()).value;
+        while (row) {
           await b.checkpoint();
+          signal.throwIfAborted();
           b.charge("work", 1);
-          const cells = project(rows[i]!.cells);
+          const cells = project(row.cells);
           let empty = true;
           for (const cell of cells) { b.charge("work", 1); if (cell !== "") empty = false; }
-          if (supplied.deleteEmptyRows && empty) continue;
-          if (supplied.lineNumbers) { b.charge("retainedBytes", 64); cells.unshift(String(++number)); }
-          put(serializeRow(cells, b));
+          if (!supplied.deleteEmptyRows || !empty) {
+            if (supplied.lineNumbers) { b.charge("retainedBytes", 64); cells.unshift(String(++number)); }
+            yield encode(serializeRow(cells, b));
+          }
+          row = (await records.next()).value;
         }
       }
-      if (pendingBatch.length > 0) { output.push(sharedEncoder.encode(pendingBatch)); pendingBatch = ""; }
-      for (const bytes of output) { signal.throwIfAborted(); yield bytes; }
     } catch (error) {
       failed = true;
       signal.throwIfAborted();

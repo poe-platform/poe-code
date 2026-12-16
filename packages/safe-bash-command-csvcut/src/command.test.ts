@@ -145,10 +145,10 @@ test('SDK snapshots options before asynchronous resource acquisition', async () 
   const pending = csvcut(run.context, options); options.include = '1'; options.dialect.delimiter = ',';
   assert.equal((await pending).exitCode, 0); assert.equal(run.output(), 'b\ny\n');
 });
-test('output limits admit no partial ordinary CSV and native VFS reads are bounded', async () => {
+test('output limits preserve complete rows and native VFS reads are bounded', async () => {
   const run = fixture([], 'a\nx\n');
   assert.equal((await csvcut(run.context, {}, { limits: { outputBytes: 3 } })).exitCode, 1);
-  assert.equal(run.output(), '');
+  assert.equal(run.output(), 'a\n');
   const fallback = fixture([], '');
   const context = { ...fallback.context, fs: await retainedFixture(async (path, options) => {
     assert.equal(path, '/data/file'); assert.equal(options.maxBytes, 2); options.signal.throwIfAborted();

@@ -38,6 +38,6 @@ Named `.gz`, `.bz2`, and `.xz` files are decompressed automatically before CSV p
 
 Named files use text-file newline translation: CRLF and CR become LF, and NUL characters are removed after decoding. Standard input retains its existing stream behavior.
 
-The typed `csvcut(context, invocation, options)` SDK shares the command implementation. Output is streamed with caller-defined limits. This is a defined csvkit-compatible profile; unsupported encodings and selector forms fail rather than silently changing the input.
+The typed `csvcut(context, invocation, options)` SDK shares the command implementation. The header and each projected row are written as input arrives, with caller-defined limits and output backpressure. A later input error or exhausted limit returns a failure status while preserving complete rows already written. This is a defined csvkit-compatible profile; unsupported encodings and selector forms fail rather than silently changing the input.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -81,13 +81,12 @@ test("empty-header projection still validates input and output quotas", async ()
   await assert.rejects(run("", { include: "missing" }, { limits: { argumentBytes: 0 } }), { code: "LIMIT" });
 });
 
-test("selector and strict parser errors precede ordinary output", async () => {
+test("selector and header errors precede ordinary output", async () => {
   for (const [input, options] of [
     [a, { include: "1-", zero: true }], [a, { include: " name" }],
     [a, { include: "0" }], [a, { include: "4" }], [a, { include: "1," }],
     [a, { exclude: "id-name" }], [a, { exclude: "2-4" }],
     [a, { include: "missing", exclude: "missing" }],
-    ["a,b\n\"unfinished", { dialect: { profile: "utf8-sig-strict-v1" } }],
     ["", { names: true }], [a, { names: true, headerless: true }]
   ] as readonly [string, CsvcutOptions][]) {
     const out: Uint8Array[] = [];
@@ -314,7 +313,7 @@ test("invalid UTF-8 is rejected even in an unselected excess cell", async () => 
       await assert.rejects(async () => {
         for await (const chunk of cutCsv(source, { include: "1", dialect: { profile } }, { signal: new AbortController().signal })) output.push(chunk);
       }, { code: "INPUT" });
-      assert.equal(output.length, 0);
+      assert.equal(new TextDecoder().decode(Buffer.concat(output)), "a\n");
     }
   }
 });
@@ -355,7 +354,7 @@ test("UTF-8 output admission counts encoded scalars and an explicit BOM", async 
         signal: new AbortController().signal, limits: { outputBytes: size - 1 }
       })) output.push(chunk);
     }, { code: "LIMIT" });
-    assert.equal(new TextDecoder("utf-8", { ignoreBOM: true }).decode(Buffer.concat(output)), addBom ? "\ufeff" : "");
+    assert.equal(new TextDecoder("utf-8", { ignoreBOM: true }).decode(Buffer.concat(output)), addBom ? "\ufeffa\n" : "a\n");
   }
 });
 
@@ -424,32 +423,32 @@ test("names output charges encoding work for every row", async () => {
 });
 
 for (const [name, input, options] of [
-  ["selected rows", "a,b,c\n" + 'é,unused,"東京\n""quoted"""\n'.repeat(20000), { include: "3,1,3" }],
-  ["discarded empty rows", "a,b\n" + ",unused\n".repeat(20000), { include: "1", deleteEmptyRows: true }],
-  ["names", Array(10000).fill("header").join(",") + "\n", { names: true }]
+  ["selected rows", "a,b,c\n" + 'é,unused,"東京\n""quoted"""\n'.repeat(2000), { include: "3,1,3" }],
+  ["discarded empty rows", "a,b\n" + ",unused\n".repeat(2000), { include: "1", deleteEmptyRows: true }],
+  ["names", Array(2000).fill("header").join(",") + "\n", { names: true }]
 ] as readonly [string, string, CsvcutOptions][]) {
-  test(`timer cancellation interrupts preparation of ${name} before output`, async () => {
+  test(`timer cancellation interrupts streaming ${name}`, async () => {
     const controller = new AbortController();
-    const reason = new Error("cancel output preparation");
+    const reason = new Error("cancel streaming output");
     const budget = new CsvBudget({}, controller.signal);
     let retired = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const source = async function* () {
       try { yield encoder.encode(input); }
-      finally {
-        retired++;
-        timer = setTimeout(() => controller.abort(reason), 0);
-      }
+      finally { retired++; }
     };
     const output: Uint8Array[] = [];
     try {
       await assert.rejects(async () => {
-        for await (const chunk of cutCsv(source, options, { signal: controller.signal, budget })) output.push(chunk);
+        for await (const chunk of cutCsv(source, options, { signal: controller.signal, budget })) {
+          output.push(chunk);
+          timer ??= setTimeout(() => controller.abort(reason), 0);
+        }
       }, error => error === reason);
-      assert.equal(output.length, 0);
+      assert.ok(output.length > 0 && output.length < 2000);
       assert.equal(retired, 1);
-      if (options.names) assert.ok(budget.getUsage("outputBytes") < 10000 * "  1: header\n".length);
-      else assert.ok(budget.getUsage("scannedCells") < 20000);
+      if (options.names) assert.ok(budget.getUsage("outputBytes") < 2000 * "  1: header\n".length);
+      else assert.ok(budget.getUsage("scannedCells") < 2000);
     } finally {
       clearTimeout(timer);
       budget.dispose();

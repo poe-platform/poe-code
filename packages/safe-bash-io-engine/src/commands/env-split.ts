@@ -4,6 +4,9 @@ import { createCommandArguments, getCommandArguments, type CommandArguments } fr
 import { type ShellValue } from "safe-bash-contracts/value";
 import { decoder, encoder, UsageError, type ParsedOptions } from "../internal.js";
 
+import { setEnvSignalOption, type EnvSignalOptions } from "./env-signals.js";
+export { EnvProcessSignals } from "./env-signals.js";
+
 export class EnvSplitError extends Error {}
 
 export interface EnvSplitLimits {
@@ -204,7 +207,7 @@ async function splitBytes(source: Uint8Array, environment: Readonly<Record<strin
 
 export async function parseEnvOptions(
   args: readonly string[], environment: Readonly<Record<string, string>>, signal: AbortSignal, argumentValues?: CommandArguments, limits: EnvSplitLimits = {},
-): Promise<ParsedOptions & { readonly operandValues?: CommandArguments }> {
+): Promise<ParsedOptions & { readonly operandValues?: CommandArguments; readonly signalOptions?: EnvSignalOptions }> {
   const work = new SplitWork(signal, limits);
   const incoming = argumentValues === undefined ? createCommandArguments(args) : getCommandArguments({ args, argumentValues });
   const frames: { arguments: CommandArguments; offset: number }[] = [{ arguments: incoming, offset: 0 }];
@@ -224,11 +227,16 @@ export async function parseEnvOptions(
   const values = new Map<string, string[]>();
   const operands: string[] = [];
   const operandValues: ShellValue[] = [];
+  let signalOptions: EnvSignalOptions | undefined;
   const longOptions = new Map([
     ["argv0", "a"], ["ignore-environment", "i"], ["unset", "u"], ["null", "0"], ["chdir", "C"], ["split-string", "S"], ["debug", "v"],
+    ["default-signal", "default-signal"], ["ignore-signal", "ignore-signal"], ["block-signal", "block-signal"], ["list-signal-handling", "list-signal-handling"],
   ]);
   const accept = async (key: string, content?: string, source: ShellValue = content ?? "") => {
-    if (key === "S") {
+    if (key === "default-signal" || key === "ignore-signal" || key === "block-signal") {
+      signalOptions ??= { actions: new Map(), blocks: new Map() };
+      setEnvSignalOption(signalOptions, key, content);
+    } else if (key === "S") {
       const expanded = typeof source === "string" ? await splitString(source, environment, work) : await splitBytes(incoming.withValues([source]).bytes(0)!, environment, work);
       frames.push({ arguments: incoming.withValues(expanded), offset: 0 });
     } else {
@@ -259,8 +267,9 @@ export async function parseEnvOptions(
       }
       if (!key) throw new UsageError(`unrecognized option '${argument}'`);
       const required = key === "a" || key === "u" || key === "C" || key === "S";
-      if (!required && equals >= 0) throw new UsageError(`option '--${name}' does not take an argument`);
-      const content = required ? equals < 0 ? next() : argument.slice(equals + 1) : undefined;
+      const optional = key === "default-signal" || key === "ignore-signal" || key === "block-signal";
+      if (!required && !optional && equals >= 0) throw new UsageError(`option '--${name}' does not take an argument`);
+      const content = required ? equals < 0 ? next() : argument.slice(equals + 1) : optional && equals >= 0 ? argument.slice(equals + 1) : undefined;
       if (required && content === undefined) throw new UsageError(`option '--${name}' requires an argument`);
       await accept(key, content, key === "S" ? equals < 0 ? currentValue : remainder(equals + 1) : content);
       continue;
@@ -286,5 +295,5 @@ export async function parseEnvOptions(
   }
   if (operands[0] === "-") { flags.add("i"); operands.shift(); operandValues.shift(); }
   signal.throwIfAborted();
-  return { flags, values, operands, ...(argumentValues === undefined ? {} : { operandValues: incoming.withValues(operandValues) }) };
+  return { flags, values, operands, ...(signalOptions === undefined ? {} : { signalOptions }), ...(argumentValues === undefined ? {} : { operandValues: incoming.withValues(operandValues) }) };
 }

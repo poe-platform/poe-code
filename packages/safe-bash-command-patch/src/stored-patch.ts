@@ -107,7 +107,7 @@ export class PatchBodyStore {
 }
 
 export function reverseStoredPatch(patch: ReplayPatch): ReplayPatch {
-  return { ...patch, oldPath: patch.newPath, newPath: patch.oldPath, oldEpoch: patch.newEpoch, newEpoch: patch.oldEpoch,
+  return { ...patch, ...(patch.git ? { git: { ...patch.git, oldMode: patch.git.newMode, newMode: patch.git.oldMode } } : {}), oldPath: patch.newPath, newPath: patch.oldPath, oldEpoch: patch.newEpoch, newEpoch: patch.oldEpoch,
     hunks: { length: patch.hunks.length, async read(index) {
       const hunk = await patchHunk(patch, index);
       return { ...hunk, oldStart: hunk.newStart, oldCount: hunk.newCount,

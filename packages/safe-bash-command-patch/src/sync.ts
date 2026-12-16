@@ -85,6 +85,8 @@ export function evalSyncPatch(
   }
   if (patchText.includes("\r")) return undefined;
   const lines = patchText.split("\n");
+  // The synchronous callback interface cannot publish modes or rename/remove files.
+  if (lines.some(line => ["old mode ", "new mode ", "new file mode ", "deleted file mode ", "rename ", "copy "].some(prefix => line.startsWith(prefix)))) return undefined;
   let headerOld: string | undefined;
   let headerNew: string | undefined;
   let idx = 0;

@@ -73,7 +73,7 @@ test("bounded mail preamble, diffstat and signature apply and reverse", async ()
 });
 
 for (const input of [
-  "Subject: no patch\n\nbody\n", mail.replace("index 1234567..abcdef0 100644", "old mode 100644\nnew mode 100755"),
+  "Subject: no patch\n\nbody\n",
   mail.replace("index 1234567..abcdef0 100644", "rename from target\nrename to other"),
   mail.replace("+new\n", ""), mail + replacement, "Subject: oversized\n" + "body\n".repeat(1025) + replacement,
 ]) test("mail never hides malformed, unsupported, or oversized patch data", async () => {

@@ -1,3 +1,4 @@
+import { gitHeader, type GitHeader } from "./git-header.js";
 import { unifiedHeader, validateSection } from "./hunk-section.js";
 import { decodeHeaderPath,isEpochHeader } from "./patch-path.js";
 import { Budget,ToolError,integer } from "safe-bash-diff-engine/shared";
@@ -16,6 +17,7 @@ export interface Hunk<Lines = PatchLine[], Section = string> {
 }
 export interface FilePatch<Lines = PatchLine[], Hunks = Hunk<Lines>[]> {
   readonly oldPath: string; readonly newPath: string;
+  readonly git?: GitHeader;
   readonly oldEpoch: boolean; readonly newEpoch: boolean; readonly hunks: Hunks;
   readonly oldHeader?: string; readonly newHeader?: string;
   readonly indexPath?: string;
@@ -88,7 +90,22 @@ export async function parseUnifiedReader<Lines, Hunks extends { readonly length:
   while (index < physical.length) {
     budget.step();
     { const c = budget.checkpoint(); if (c) await c; }
-    const line = (await physical.read(index))!;
+    let line = (await physical.read(index))!;
+    let git: GitHeader | undefined;
+    if (line.startsWith("diff --git ")) {
+      const metadata = { input: physical, index };
+      git = await gitHeader(metadata, budget);
+      index = metadata.index;
+      line = (await physical.read(index)) ?? "";
+      if (!line.startsWith("--- ")) {
+        if (git.oldMode === undefined && git.newMode === undefined && !git.operation) throw new ToolError("metadata without a file patch");
+        budget.file();
+        patches.push({ oldPath: git.oldPath, newPath: git.newPath, oldEpoch: false, newEpoch: false, git, hunks: createHunks().hunks });
+        pendingMetadata = false;
+        if (single) break;
+        continue;
+      }
+    }
     if (line === "") { index++; continue; }
     if (/^diff (?:--git |-[^ ]+ )/u.test(line) || /^index [0-9a-f]+\.\.[0-9a-f]+(?: 100(?:644|755))?$/u.test(line)
       || /^(?:new file|deleted file) mode 100(?:644|755)$/u.test(line)) {
@@ -165,7 +182,8 @@ export async function parseUnifiedReader<Lines, Hunks extends { readonly length:
       await hunkBuilder.append({ oldStart, oldCount, newStart, newCount, lines: bodyLines.lines, section });
     }
     if (!hunks.length) throw new ToolError("file patch has no hunks");
-    patches.push({ oldPath, newPath, oldEpoch, newEpoch, oldHeader, newHeader, hunks });
+    if (git && (git.oldPath !== oldPath || git.newPath !== newPath)) throw new ToolError("inconsistent Git file headers");
+    patches.push({ oldPath, newPath, oldEpoch, newEpoch, oldHeader, newHeader, hunks, ...(git ? { git } : {}) });
     pendingMetadata = false;
     if (single) break;
   }
@@ -177,6 +195,7 @@ export async function parseUnifiedReader<Lines, Hunks extends { readonly length:
 export function reversePatch(patch: FilePatch): FilePatch {
   return {
     ...patch,
+    ...(patch.git ? { git: { ...patch.git, oldMode: patch.git.newMode, newMode: patch.git.oldMode } } : {}),
     oldPath: patch.newPath, newPath: patch.oldPath,
     oldEpoch: patch.newEpoch, newEpoch: patch.oldEpoch,
     hunks: patch.hunks.map(hunk => ({

@@ -150,6 +150,7 @@ interface Prepared {
   readonly reject?: IndexedDocument;
   readonly skipWrite?: boolean;
   readonly mtimeMs?: number;
+  readonly mode?: number;
   readonly parents: readonly string[];
 }
 
@@ -175,7 +176,7 @@ async function applyContent(sourcePatch: FilePatch, current: IndexedDocument, ex
     reversed = !reversed;
     autoReversed = true;
   }
-  if (!await creation() && !exists) return undefined;
+  if ((!await creation() || patch.git && patch.oldPath !== "/dev/null") && !exists) return undefined;
   let outcomes = outcomeStore.create(patch);
   let result = await applyStoredHunks(current, patch, options.fuzz, budget, options.ignoreWhitespace, {
     partial: true, outcomes, ...(options.ifdef === undefined ? {} : { ifdef: options.ifdef }), ...(options.merge === undefined ? {} : { merge: options.merge }), rejectAll: await creation() && current.size !== 0,
@@ -245,7 +246,7 @@ async function publish(item: Prepared, budget: Budget, rejects: Set<string>, pub
       await publication.remove(item.path, expected);
     }
   } else if (!item.skipWrite) {
-    await write(item.path, item.result, false, true, undefined, item.mtimeMs);
+    await write(item.path, item.result, false, true, item.mode, item.mtimeMs);
   }
   if (item.rejectPath !== undefined && item.reject !== undefined) {
     await write(item.rejectPath, item.reject, rejects.has(item.rejectPath), false);
@@ -368,9 +369,24 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
         exitCode = 1;
         return;
       }
-      const name = await selectTarget(authorizedPatch, async path => options.atomic && staged.has(path)
+      const operation = sourcePatch.git?.operation;
+      const transfer = operation !== undefined && options.target === undefined && output === undefined;
+      const sourceName = options.reverse ? authorizedPatch.newName : authorizedPatch.oldName;
+      const destinationName = options.reverse ? authorizedPatch.oldName : authorizedPatch.newName;
+      if (transfer && (!sourceName || !destinationName || sourceName === destinationName)) throw new ToolError("invalid Git rename/copy paths");
+      const name = transfer ? sourceName! : await selectTarget(authorizedPatch, async path => options.atomic && staged.has(path)
         ? !staged.get(path)!.remove : (options.atomic && stagedParents.has(path)) || await candidateStat(path, budget) !== undefined, budget);
       const path = resolvePath(context.cwd, name);
+      const destination = transfer ? resolvePath(context.cwd, destinationName!) : undefined;
+      const undoCopy = transfer && operation === "copy" && options.reverse;
+      if (destination !== undefined) {
+        if (destination === path) throw new ToolError("Git source and destination alias the same path");
+        if (destination === paths.input || backupPaths.has(destination) || rejectPaths.has(destination)) throw new ToolError("Git destination aliases an input or output path");
+        regular(await inspect(budget, destination), destination);
+        if (!undoCopy && (options.atomic && staged.has(destination) ? !staged.get(destination)!.remove : await inspect(budget, destination) !== undefined)) throw new ToolError(`Git destination already exists: ${destination}`, 1);
+        targets.add(destination);
+        if (!options.dryRun) await publication.capture(destination);
+      }
       activePath = path;
       const pruning = pruneParents(name, context.cwd).filter(parent => parent !== context.cwd);
       if (!options.dryRun && !outputToStdout) await publication.capture(path, pruning);
@@ -423,7 +439,8 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
         exitCode = 1;
         return;
       }
-      const { result, outcomes, reversed, autoReversed, reverseMismatch, deletion } = applied;
+      let { result, deletion } = applied;
+      const { outcomes, reversed, autoReversed, reverseMismatch } = applied;
       if (applied.skipped) {
         const destination = rejectName(outputToStdout ? "-" : name, paths);
         const rejectPath = options.dryRun || destination === undefined ? undefined : resolvePath(context.cwd, destination);
@@ -457,6 +474,12 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
         mismatch ||= outcome.failed || outcome.offset !== 0 || outcome.fuzz !== 0;
       }
       const conflict = failedCount > 0 || (deletion && result.size !== 0);
+      if (transfer && conflict) throw new ToolError(`Git ${operation} content does not match ${name}`, 1);
+      if (undoCopy) {
+        if (!await inspect(budget, destination!) || !await sameTarget(destination!, result, documents)) throw new ToolError("reversed Git copy does not match its source", 1);
+        result = empty;
+        deletion = true;
+      }
       if (options.atomic && conflict) throw new ToolError(failedCount ? `hunk ${firstFailed} does not match ${name}` : `deletion patch leaves content: ${name}`, 1);
       if (conflict) exitCode = 1;
       const backup = !options.dryRun && !outputToStdout && (options.alwaysBackup || options.backup && mismatch) && !touched.has(path) ? original ?? empty : undefined;
@@ -488,7 +511,12 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
           }
         }
       }
-      const item: Prepared = { path: outputPath ?? path, original: outputOriginal, result: outputPath === undefined ? result : outputContents, remove,
+      const move = transfer && !undoCopy;
+      const item: Prepared = { path: move ? destination! : outputPath ?? path, original: move ? staged.get(destination!)?.original : outputOriginal, result: outputPath === undefined ? result : outputContents, remove,
+        ...(move && !prior ? { sourcePath: path, ...(original ? { sourceOriginal: original } : {}) } : {}),
+        ...(!conflict && (reversed ? sourcePatch.git?.oldMode : sourcePatch.git?.newMode) !== undefined
+          ? { mode: reversed ? sourcePatch.git!.oldMode! : sourcePatch.git!.newMode! }
+          : prior?.mode !== undefined ? { mode: prior.mode } : move && stat?.mode !== undefined ? { mode: stat.mode & 0o777 } : {}),
         ...(outputToStdout ? { skipWrite: true } : {}),
         ...(outputPath === undefined ? {} : { sourcePath: path, ...(original === undefined ? {} : { sourceOriginal: original }) }),
         ...(backup === undefined ? prior?.backup === undefined ? {} : { backup: prior.backup } : { backup }),
@@ -522,11 +550,15 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
         if (outputToStdout) stdoutItems.push(item);
         else {
           staged.set(item.path, item);
+          if (move && operation === "rename") staged.set(path, { path, original, result: empty, remove: true, parents: pruning });
           if (!remove) for (let parent = dirname(path); parent !== "/"; parent = dirname(parent)) stagedParents.add(parent);
         }
       } else if (!options.dryRun || outputToStdout) {
         publishing = true;
-        if (!options.dryRun) await publish(item, budget, rejects, publication, documents);
+        if (!options.dryRun) {
+          await publish(item, budget, rejects, publication, documents);
+          if (move && operation === "rename") await publish({ path, original, result: empty, remove: true, parents: pruning }, budget, rejects, publication, documents);
+        }
         if (outputToStdout) await pipeBytes(result.range(0, result.size), context.stdout, context.signal);
         committed++;
         publishing = false;
@@ -543,7 +575,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
       }
     }
     if (options.atomic && (!options.dryRun || outputToStdout)) {
-      const prepared = outputToStdout ? stdoutItems : [...staged.values()].filter(item => !(item.remove && item.original === undefined));
+      const prepared = outputToStdout ? stdoutItems : [...staged.values()].filter(item => !(item.remove && item.original === undefined)).sort((left, right) => Number(left.remove) - Number(right.remove));
       for (const item of prepared) await unchanged(item, budget, documents);
       for (const item of prepared) {
         try {

@@ -7,6 +7,7 @@ import { sipsCommands, createIdentifyCommand } from "../../src/commands/sips/ind
 import { pdftoppmCommands } from "../../src/commands/pdftoppm/index.js";
 import { imagemagickCommands } from "../../src/commands/imagemagick/index.js";
 import { sharp } from "@poe-code/image-ast";
+import { decodeImage } from "@poe-code/image-ast/portable";
 import { PdfDocument, rgb } from "@poe-code/pdf-ast";
 
 describe("safe-bash sips & identify integration", () => {
@@ -46,7 +47,7 @@ describe("safe-bash sips & identify integration", () => {
   });
 });
 
-it("rejects HEIF-family exports through the caller filesystem", async () => {
+it("writes HEIF-family exports through the caller filesystem", async () => {
   const fs = createMemoryFuseFileSystem();
   const input = sharp({create: {width: 37, height: 29, channels: 4, background: "red"}}).png().toBufferSync();
   await writeFuseFile(fs, "/input.png", input);
@@ -57,9 +58,14 @@ it("rejects HEIF-family exports through the caller filesystem", async () => {
       await writeFuseFile(fs, path, Uint8Array.of(42));
       for (const command of [`sips -s format ${format} /input.png --out ${path}`, `magick /input.png ${path}`]) {
         const result = await shell.exec(command);
-        assert.equal(result.exitCode, 1);
-        assert.ok(result.stderr.includes("no HEVC/AV1 encode delegate"));
-        assert.deepEqual(await readFuseFile(fs, path), Uint8Array.of(42));
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, "");
+        const image = decodeImage(await readFuseFile(fs, path));
+        assert.partialDeepStrictEqual(image, {width: 37, height: 29});
+        const pixels = image.data;
+        assert.ok(pixels[0]! > 200);
+        assert.ok(pixels[1]! < 30);
+        assert.ok(pixels[2]! < 30);
       }
     }
   } finally {await shell.dispose();}

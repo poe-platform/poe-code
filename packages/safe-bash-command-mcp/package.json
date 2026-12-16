@@ -42,7 +42,7 @@
   "dependencies": {
     "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.13",
     "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.15",
-    "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
+    "toolcraft-schema": "https://registry.npmjs.org/toolcraft-schema/-/toolcraft-schema-1.0.14.tgz",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
     "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.30",

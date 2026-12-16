@@ -118,6 +118,26 @@ describe("schema-driven MCP arguments", () => {
     expect(parse.parse(["--yes", "--retries", "0", "--enabled", "false"])).toEqual({ retries: 0, enabled: false });
   });
 
+  it("applies only the selected alternative's defaults", () => {
+    const parse = compileToolArguments({ name: "choice", inputSchema: {
+      type: "object", oneOf: [
+        { properties: { kind: { const: "a" }, count: { type: "integer", default: 1 } }, required: ["kind"], additionalProperties: false },
+        { properties: { kind: { const: "b" }, label: { type: "string", default: "B" } }, required: ["kind"], additionalProperties: false }
+      ]
+    } });
+    expect(parse.parse(["--kind", "a"])).toEqual({ kind: "a" });
+    expect(parse.parse(["--kind", "a", "--yes"])).toEqual({ kind: "a", count: 1 });
+    expect(parse.parse(["--raw", '{"kind":"b"}', "--yes"])).toEqual({ kind: "b", label: "B" });
+  });
+
+  it("fills nested required defaults before validating named JSON arguments", () => {
+    const parse = parser({ config: { type: "object", properties: { retries: { type: "integer", default: 3 } }, required: ["retries"] } });
+    expect(() => parse.parse(["--config", "{}"])).toThrow("config");
+    expect(parse.parse(["--config", "{}", "--yes"])).toEqual({ config: { retries: 3 } });
+    expect(parse.parse(["--raw", '{"config":{}}'], { yes: true })).toEqual({ config: { retries: 3 } });
+    expect(parse.parse(["--config", '{"retries":0}', "--yes"])).toEqual({ config: { retries: 0 } });
+  });
+
   it("supports standalone boolean switches without inventing negation aliases", () => {
     const parse = parser({ enabled: { type: "boolean" }, no_cache: { type: "string" } });
     expect(parse.parse(["--enabled", "--no-cache", "value"])).toEqual({ enabled: true, no_cache: "value" });

@@ -90,11 +90,15 @@ export function compileToolArguments(tool: Tool, options: CompileJsonSchemaOptio
   const schema = structuredClone(tool.inputSchema);
   const snapshotOptions = {
     ...options,
+    applyDefaults: false,
     ...(options.registry === undefined ? {} : { registry: structuredClone(options.registry) }),
     ...(options.formats === undefined ? {} : { formats: { ...options.formats } })
   };
   const validator = compileJsonSchema(schema, snapshotOptions);
   const properties = projectJsonSchemaProperties(schema, snapshotOptions);
+  const defaultOptions = { ...snapshotOptions, applyDefaults: true };
+  let defaultValidator: ReturnType<typeof compileJsonSchema> | undefined;
+  let defaultProperties: Map<string, JsonSchemaProperty> | undefined;
   const names = new Map(properties.map(property => [property.name, property]));
   const natural = new Set(properties.map(property => flagStem(property.name)));
   const used = new Set(["raw", "yes", "help", "schema"]);
@@ -162,19 +166,16 @@ export function compileToolArguments(tool: Tool, options: CompileJsonSchemaOptio
         values.set(property.name, tokens);
       }
       if (rawInput !== undefined && values.size) throw new Error("--raw cannot be combined with named tool arguments");
+      if (yes) {
+        defaultValidator ??= compileJsonSchema(schema, defaultOptions);
+        defaultProperties ??= new Map(projectJsonSchemaProperties(schema, defaultOptions).map(property => [property.name, property]));
+      }
       const result: Record<string, unknown> = Object.create(null);
       if (rawInput !== undefined) for (const [name, value] of Object.entries(rawInput)) result[name] = value;
-      else for (const [name, tokens] of values) result[name] = parameterValue(names.get(name)!, tokens);
-      if (yes) {
-        for (const property of properties) {
-          if (Object.hasOwn(result, property.name)) continue;
-          const defaults = property.schemas.filter(schema => object(schema) && Object.hasOwn(schema, "default")) as Record<string, unknown>[];
-          if (defaults.length === 1) result[property.name] = structuredClone(defaults[0]!.default);
-        }
-      }
-      const validation = validator.validate(result);
+      else for (const [name, tokens] of values) result[name] = parameterValue((yes ? defaultProperties! : names).get(name)!, tokens);
+      const validation = (yes ? defaultValidator! : validator).validate(result);
       if (!validation.ok) throw new Error(`Invalid arguments for '${toolName}': ${formatIssues(validation.issues)}`);
-      return result;
+      return validation.value as Record<string, unknown>;
     }
   };
 }

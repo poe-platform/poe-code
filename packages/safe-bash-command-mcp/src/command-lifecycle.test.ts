@@ -13,7 +13,7 @@ function invocation(args = ["find", "--query", "private query"], signal = new Ab
   const context: CommandContext = { command: "tasks", args: carrier.args, argumentValues: carrier, signal,
     stdin: toByteSource(""), stdout: { async write(chunk) { output.push(chunk.slice()); } },
     stderr: { async write(chunk) { errors.push(chunk.slice()); } }, cwd: "/", env: {}, fs: {} as CommandContext["fs"] };
-  return { context, error: () => new TextDecoder().decode(Buffer.concat(errors)) };
+  return { context, output: () => new TextDecoder().decode(Buffer.concat(output)), error: () => new TextDecoder().decode(Buffer.concat(errors)) };
 }
 
 function remote(messages: string[] | ((query: string) => string[]) = ["halfway"], rejectSetup = false) {
@@ -245,4 +245,27 @@ it("propagates caller cancellation during the tool RPC and closes the session", 
   await rejected;
   expect(requestSignal?.aborted).toBe(true);
   expect(f.fetch.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(true);
+});
+
+it("sends only applicable defaults after command validation and makes no call for missing nested values", async () => {
+  const f = remote();
+  const [command] = await createRemoteMcpCommands([{ ...server, tools: [{ name: "find", inputSchema: {
+    type: "object", oneOf: [
+      { properties: { kind: { const: "a" }, config: { type: "object", properties: { count: { type: "integer", default: 3 } }, required: ["count"] } }, required: ["kind", "config"], additionalProperties: false },
+      { properties: { kind: { const: "b" }, label: { default: "B" } }, required: ["kind"], additionalProperties: false }
+    ]
+  } }] }], { fetch: f.fetch });
+  const missing = invocation(["find", "--kind", "a", "--config", "{}"]);
+  expect(await command.execute(missing.context)).toEqual({ exitCode: 2 });
+  expect(missing.output()).toBe("");
+  expect(missing.error()).toContain("config");
+  expect(f.fetch).not.toHaveBeenCalled();
+  const valid = invocation(["find", "--kind", "a", "--config", "{}", "--yes"]);
+  expect(await command.execute(valid.context)).toEqual({ exitCode: 0 });
+  expect(valid.error()).toBe("");
+  expect(JSON.parse(valid.output())).toEqual({ content: [{ type: "text", text: "done" }] });
+  const calls = f.fetch.mock.calls.filter(([, init]) => init?.method === "POST")
+    .map(([, init]) => JSON.parse(String(init?.body))).filter(request => request.method === "tools/call");
+  expect(calls).toHaveLength(1);
+  expect(calls[0].params.arguments).toEqual({ kind: "a", config: { count: 3 } });
 });

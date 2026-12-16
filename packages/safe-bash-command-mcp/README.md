@@ -32,7 +32,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Servers use remote HTTP or legacy HTTP/SSE; local process transports are not supported. Static schemas avoid discovery, and an explicitly empty tools list performs no discovery. Generated arguments are checked against JSON Schema before calls; defaults apply only with `--yes` or the corresponding SDK option. JSON numbers reject overflow, underflow to zero, rounded integers in any notation, and fractions whose decimal value changes when serialized. Use a schema-declared string for exact IDs or higher precision decimals.
+Servers use remote HTTP or legacy HTTP/SSE; local process transports are not supported. Static schemas avoid discovery, and an explicitly empty tools list performs no discovery. Generated arguments are checked against JSON Schema before calls; defaults apply only with `--yes` or the corresponding SDK option. Nested required defaults are filled before validation. Defaults from inactive alternatives are excluded, and ambiguous alternatives do not select defaults. JSON numbers reject overflow, underflow to zero, rounded integers in any notation, and fractions whose decimal value changes when serialized. Use a schema-declared string for exact IDs or higher precision decimals.
 
 Credentials, fetch policy, OAuth storage, and elicitation UI are explicit host dependencies. Each operation owns and closes its connection. Finite page, tool, byte, and request-time limits are opt-in; cancellation does not undo remote side effects. Progress observers and result transforms are supported without automatic retries. Output that exceeds the command byte ceiling returns exit code 1, with a JSON error on stderr only when the complete diagnostic fits within that ceiling.
 

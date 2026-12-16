@@ -21,7 +21,7 @@ import {
 import { writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { escapeHtmlXml, htmlLinkUri, getPdfEncryptionInfo, PdfPasswordError, PdfDocument, decodePdfString, dictGet, extractPageAnnotations, formatExtractedPageText, resolveDestinationPageIndex, type PdfCosDict, type PdfExtractedPage, type PdfTextBlock, type PdfTextLine, type PdfTextWord, renderDisplayListToBitmapSteps, encodeJpegSteps, encodePngSteps, extractDocumentImagesSteps } from "@poe-code/pdf-ast";
+import { escapeHtmlXml, htmlParagraphLineHeight, htmlLinkUri, getPdfEncryptionInfo, PdfPasswordError, PdfDocument, decodePdfString, dictGet, extractPageAnnotations, formatExtractedPageText, resolveDestinationPageIndex, type PdfCosDict, type PdfExtractedPage, type PdfTextBlock, type PdfTextLine, type PdfTextWord, renderDisplayListToBitmapSteps, encodeJpegSteps, encodePngSteps, extractDocumentImagesSteps } from "@poe-code/pdf-ast";
 
 export interface PdftotextLimits {
   readonly maxInputBytes: number;
@@ -1121,10 +1121,13 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                 const bounds = htmlImageGeometry(img.matrix, geometry, zoom);
                 lines.push(`  <img src="${src}" width="${bounds.width}" height="${bounds.height}"${parsed.singleDocument ? ` style="${bounds.style}"` : ""}/>`);
             }
+            let previous: { bbox: import("@poe-code/pdf-ast").PdfRect; id: number; output: number; lineHeight: number | undefined; lineNumber: number; transformed: boolean } | undefined;
+            let lineNumber = 0;
             for (const block of extracted.blocks) {
                 if (++cooperativeWork % 64 === 0)
                     yield;
                 for (const line of block.lines) {
+                    lineNumber++;
                     let flowingText = "", previousSpace = false;
                     for (const run of htmlTextRuns(line, annots, parsed.singleDocument)) {
                         if (++cooperativeWork % 64 === 0)
@@ -1176,10 +1179,24 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
                                 cssFamily = cssFamily.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\a ").replaceAll("\r", "\\d ").replaceAll("\f", "\\c ").replaceAll("<", "\\3c ");
                                 fontRules.push(`.ft${p - 1}${id}{font-size:${size}px;font-family:"${cssFamily}";color:${color};${run.htmlTransform ? `transform:matrix(${run.htmlTransform.join(",")},0,0);transform-origin:left 75%;` : ""}}`);
                             }
-                            lines.push(`  <p style="position:absolute;top:${top}px;left:${left}px;white-space:pre;margin:0;" class="ft${p - 1}${id}">${innerText}</p>`);
+                            const spacing = !parsed.noMerge && previous && previous.id === id && previous.lineNumber !== lineNumber && !previous.transformed && !run.htmlTransform
+                                ? htmlParagraphLineHeight(previous.bbox, run.bbox, zoom) : undefined;
+                            if (spacing !== undefined && previous && (previous.lineHeight === undefined || previous.lineHeight === spacing)) {
+                                if (previous.lineHeight === undefined) lines[previous.output] = lines[previous.output]!.replace("margin:0;", `margin:0;line-height:${spacing}px;`);
+                                lines[previous.output] = lines[previous.output]!.slice(0, -4) + `<br/>${innerText}</p>`;
+                                previous = { ...previous, bbox: run.bbox, lineHeight: spacing, lineNumber };
+                            } else {
+                                previous = { bbox: run.bbox, id, output: lines.length, lineHeight: undefined, lineNumber, transformed: !!run.htmlTransform };
+                                lines.push(`  <p style="position:absolute;top:${top}px;left:${left}px;white-space:pre;margin:0;" class="ft${p - 1}${id}">${innerText}</p>`);
+                            }
                         }
                     }
-                    if (!parsed.singleDocument) lines.push(`${flowingText}<br/>`);
+                    if (!parsed.singleDocument) {
+                        const spacing = !parsed.noMerge && previous ? htmlParagraphLineHeight(previous.bbox, line.bbox, zoom) : undefined;
+                        if (spacing !== undefined && previous) lines[previous.output] += `${flowingText}<br/>`;
+                        else previous = { bbox: line.bbox, id: 0, output: lines.push(`${flowingText}<br/>`) - 1, lineHeight: undefined, lineNumber, transformed: false };
+                        previous!.bbox = line.bbox;
+                    }
                 }
             }
             if (parsed.singleDocument) lines.splice(stylePosition, 0, '<style type="text/css">', 'p {margin: 0; padding: 0;}', ...fontRules, '</style>');

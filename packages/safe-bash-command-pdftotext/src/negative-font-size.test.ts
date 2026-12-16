@@ -48,7 +48,8 @@ for (const font of ['Type3', 'Helvetica']) for (const { command, flags, output }
       const sdk = extractPdfToTextBytes(input, args.slice(0, -2));
       assert.equal(sdk.exitCode, 0);
       assert.equal(sdk.output, retained);
-      if (font === 'Type3' && control !== 'first-six') assert.equal(retained, control === 'negative' ? 'C B A\n\f' : 'ABC\n\f');
+      // Reflected glyphs occupy separate layout columns, separated by three spaces.
+      if (font === 'Type3' && control !== 'first-six') assert.equal(retained, control === 'negative' ? 'C   B   A\n\f' : 'ABC\n\f');
     }
     for (const run of command === 'pdftotext' ? [runPdftotextCli] : [runPdftohtmlCli, runPdftohtmlCliSync]) {
       const files = new Map([['/input.pdf', input]]);

@@ -11,11 +11,13 @@ export const SUPPORTED_ENCODINGS = new Set([
 
 export interface HtmlPlan {
   readonly inputPath: string; readonly outPath: string; readonly companionPath: string | undefined; readonly imageDirectory: string; readonly imageBase: string;
+  readonly noMerge: boolean;
   readonly convertPdfLinks: boolean; readonly singleDocument: boolean; readonly complex: boolean; readonly noframes: boolean; readonly quiet: boolean; readonly fontFullName: boolean; readonly hidden: boolean; readonly noRoundCoord: boolean; readonly xmlMode: boolean; readonly stdoutOutput: boolean; readonly ignoreImages: boolean; readonly dataUrls: boolean; readonly nodrm: boolean;
   readonly firstPage: number; readonly lastPage: number; readonly zoom: number; readonly wordBreakThreshold: number;
   readonly imageFmt: "png" | "jpg"; readonly encoding: string; readonly userPassword: string | undefined; readonly ownerPassword: string | undefined;
 }
 export function parseHtmlArguments(argv: readonly string[], hasStdin = false): HtmlPlan | { exitCode: number; stdout: string; stderr: string } {
+    let noMerge = false;
     let convertPdfLinks = false;
     let singleDocument = false;
     let complex = false;
@@ -112,9 +114,7 @@ export function parseHtmlArguments(argv: readonly string[], hasStdin = false): H
         else if (arg === "-opw")
             ownerPassword = argv[++i] ?? "";
         else if (arg === "-p") convertPdfLinks = true;
-        else if (arg === "-nomerge") {
-            // Flag options
-        }
+        else if (arg === "-nomerge") noMerge = true;
         else if (!arg.startsWith("-") || arg === "-") {
             positionals.push(arg);
         }
@@ -147,5 +147,5 @@ export function parseHtmlArguments(argv: readonly string[], hasStdin = false): H
     complex = complexPages;
     const imageDirectory = outPath.slice(0, outPath.lastIndexOf("/") + 1);
     const imageBase = outPath.slice(imageDirectory.length, singleDocument && !xmlMode && !noframes && !stdoutOutput ? -10 : outPath.endsWith(".html") ? -5 : -4);
-    return { convertPdfLinks, imageBase, complex, noframes, quiet, inputPath, outPath, companionPath, imageDirectory, singleDocument: singleDocument || complex, fontFullName, hidden, noRoundCoord, xmlMode, stdoutOutput, ignoreImages, dataUrls, nodrm, firstPage, lastPage, zoom, wordBreakThreshold, imageFmt, encoding, userPassword, ownerPassword };
+    return { noMerge, convertPdfLinks, imageBase, complex, noframes, quiet, inputPath, outPath, companionPath, imageDirectory, singleDocument: singleDocument || complex, fontFullName, hidden, noRoundCoord, xmlMode, stdoutOutput, ignoreImages, dataUrls, nodrm, firstPage, lastPage, zoom, wordBreakThreshold, imageFmt, encoding, userPassword, ownerPassword };
 }

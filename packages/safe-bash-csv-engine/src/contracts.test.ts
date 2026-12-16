@@ -200,7 +200,7 @@ test("unregistered codec spellings fail CSV qualification", () => {
 test("QUOTE_NONNUMERIC converts unquoted numbers and field sizes count Unicode scalars", () => {
   const p = new CsvParser({ quoting: 2, fieldCharacters: 4 }, budget());
   assert.deepEqual(p.push(enc.encode('"name","n"\n"😀😀",2\n"x",-0\n')), [
-    { cells: ['name', 'n'], line: 1 }, { cells: ['😀😀', '2.0'], line: 2 }, { cells: ['x', '-0.0'], line: 3 }
+    { cells: ['name', 'n'], line: 1 }, { cells: ['😀😀', 2], line: 2 }, { cells: ['x', -0], line: 3 }
   ]);
   assert.throws(() => p.push(enc.encode('abc,1\n')), { code: 'INPUT' });
   assert.throws(() => new CsvParser({ fieldCharacters: 2 }, budget()).push(enc.encode('😀😀😀\n')), { code: 'INPUT' });
@@ -215,9 +215,9 @@ test("cooperative checkpoint observes cancellation after a frozen-clock yield", 
   finally { clearImmediate(timer); b.dispose(); }
 });
 
-test("numeric quoting uses Python decimal syntax and float text", () => {
+test("numeric quoting uses Python decimal syntax and retains floats", () => {
   const p = new CsvParser({ quoting: 2 }, budget());
-  assert.deepEqual(p.push(enc.encode('inf,-inf,nan,1e-7,1e16\n'))[0]!.cells, ['inf', '-inf', 'nan', '1e-07', '1e+16']);
+  assert.deepEqual(p.push(enc.encode('inf,-inf,nan,1e-7,1e16\n'))[0]!.cells, [Infinity, -Infinity, NaN, 1e-7, 1e16]);
   for (const value of ['0x10', ' ', '1__2']) {
     assert.throws(() => new CsvParser({ quoting: 2 }, budget()).push(enc.encode(value + '\n')), { code: 'INPUT' });
   }
@@ -242,7 +242,7 @@ for (const quoting of [4, 5] as const) test(`quoting mode ${quoting} preserves q
     try {
       assert.deepEqual([...p.push(bytes.subarray(0, split)), ...p.push(bytes.subarray(split)), ...p.end()], [
         { cells: ['name', 'value', 'empty'], line: 1 },
-        { cells: ['é,😀', quoting === 4 ? '2.0' : '2', ''], line: 2 },
+        { cells: ['é,😀', quoting === 4 ? 2 : '2', ''], line: 2 },
         { cells: ['text', '2', ''], line: 3 }
       ]);
     } finally { p.dispose(); b.dispose(); }

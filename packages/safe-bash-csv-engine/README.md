@@ -33,6 +33,6 @@ Internal consumers choose a `CsvDialect` and supply a `CsvBudget`. Event callbac
 
 ## Behavior and limits
 
-The default permissive UTF-8-sig profile accepts some malformed quote endings; choose `utf8-sig-strict-v1` for strict quote closure and NUL rejection. Limits default to `Infinity` and cover input, output, retained data, fields, cells, and work. Field byte limits count UTF-16 storage; character limits count Unicode characters. Null and empty values both appear as empty strings in the text-row API. This is not a claim of complete Python CSV compatibility or RFC 4180 strictness. Dispose both parser and budget after use.
+The default permissive UTF-8-sig profile accepts some malformed quote endings; choose `utf8-sig-strict-v1` for strict quote closure and NUL rejection. Limits default to `Infinity` and cover input, output, retained data, fields, cells, and work. Field byte limits count UTF-16 storage; character limits count Unicode characters. Quoting modes 2 and 4 retain unquoted numbers as numeric cells, including Unicode decimal digits; `serializeRow` formats them as Python-style floats. Null and empty values both appear as empty strings. This is not a claim of complete Python CSV compatibility or RFC 4180 strictness. Dispose both parser and budget after use.
 
 See [the parser and types](src/index.ts) for dialect and selector contracts.

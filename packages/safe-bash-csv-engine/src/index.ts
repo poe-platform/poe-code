@@ -1,3 +1,4 @@
+import { decimalZeroes, integerWhitespace } from "./numeric-unicode.js";
 import { PythonTextDecoder } from "./text-decoder.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 /** Original bounded CSV reader; UTF-8-sig, Python-style permissive quote closure profile. */
@@ -168,9 +169,10 @@ export interface CsvDialect {
   textFile?: boolean;
   fieldCharacters?: number;
 }
+export type CsvCell = string | number;
 export interface CsvRow {
-  /** Text representation: numeric modes use float text; null and empty fields both become empty strings. */
-  readonly cells: readonly string[];
+  /** Numeric modes retain floats; null and empty fields both become empty strings. */
+  readonly cells: readonly CsvCell[];
   readonly line: number;
 }
 /** Synchronous field events for callers that spool payloads instead of retaining
@@ -191,7 +193,7 @@ export class CsvParser {
   private quotedField = false;
   private readonly delimiter: string;
   private field = "";
-  private row: string[] = [];
+  private row: CsvCell[] = [];
   private state: "start" | "plain" | "quoted" | "closed" = "start";
   private escaped = false;
   private line = 1;
@@ -326,13 +328,25 @@ export class CsvParser {
   private finishField(): void {
     this.budget.charge("cells", 1);
     this.budget.charge("retainedBytes", 32);
-    let value = this.field;
+    let value: CsvCell = this.field;
     if ((this.dialect.quoting === 2 || this.dialect.quoting === 4) && !this.quotedField && value.length) {
-      this.budget.charge("work", value.length);
-      const raw = value.trim().toLowerCase();
+      // Normalize Python's Unicode decimal digits and float whitespace before
+      // applying the decimal grammar. Charge before allocating normalized text.
+      this.budget.charge("work", value.length * 4);
+      this.budget.charge("retainedBytes", value.length * 8);
+      let normalized = "";
+      for (const char of value) {
+        const code = char.codePointAt(0)!;
+        if (code < 128) { normalized += char; continue; }
+        this.budget.charge("work", decimalZeroes.length + integerWhitespace.length);
+        const zero = decimalZeroes.find(start => code >= start && code < start + 10);
+        if (zero !== undefined) normalized += String(code - zero);
+        else if (integerWhitespace.includes(code)) normalized += " ";
+        else throw new CsvError("INPUT", "Could not convert unquoted field to float");
+      }
+      const raw = normalized.trim().toLowerCase();
       const unsigned = raw.startsWith("+") || raw.startsWith("-") ? raw.slice(1) : raw;
-      const negative = raw.startsWith("-");
-      if (["inf", "infinity", "nan"].includes(unsigned)) value = unsigned === "nan" ? "nan" : negative ? "-inf" : "inf";
+      if (["inf", "infinity", "nan"].includes(unsigned)) value = unsigned === "nan" ? NaN : raw.startsWith("-") ? -Infinity : Infinity;
       else {
         const digit = (char: string | undefined): boolean => char !== undefined && char >= "0" && char <= "9";
         for (let i = 0; i < raw.length; i++) {
@@ -340,16 +354,9 @@ export class CsvParser {
           if (char === "_" && !(digit(raw[i - 1]) && digit(raw[i + 1])) ||
               !digit(char) && !".+-e_".includes(char)) throw new CsvError("INPUT", "Could not convert unquoted field to float");
         }
-        const number = Number(raw.replaceAll("_", ""));
-        if (!raw || Number.isNaN(number)) throw new CsvError("INPUT", "Could not convert unquoted field to float");
-        const absolute = Math.abs(number);
-        if (!Number.isFinite(number)) value = number < 0 ? "-inf" : "inf";
-        else if (absolute !== 0 && (absolute < 1e-4 || absolute >= 1e16)) {
-          const [mantissa, exponent] = number.toExponential().split("e") as [string, string];
-          value = mantissa + "e" + exponent[0] + exponent.slice(1).padStart(2, "0");
-        } else value = Object.is(number, -0) ? "-0.0" : Number.isInteger(number) ? number.toFixed(1) : String(number);
+        value = Number(raw.replaceAll("_", ""));
+        if (!raw || Number.isNaN(value)) throw new CsvError("INPUT", "Could not convert unquoted field to float");
       }
-      this.budget.charge("retainedBytes", value.length * 2);
     }
     if (this.events) {
       this.flushFieldText();
@@ -572,10 +579,24 @@ export function resolveColumns(selection: CsvSelection, headers: readonly string
   const removed = new Set(excluded);
   return included.filter(index => !removed.has(index));
 }
-export function serializeRow(cells: readonly string[], budget: CsvBudget): string {
+/** Python float spelling is applied only when a cell is rendered as text. */
+export function formatCsvCell(value: CsvCell, budget: CsvBudget): string {
+  if (typeof value === "string") return value;
+  budget.charge("work", 32);
+  budget.charge("retainedBytes", 128);
+  if (Number.isNaN(value)) return "nan";
+  if (!Number.isFinite(value)) return value < 0 ? "-inf" : "inf";
+  const absolute = Math.abs(value);
+  if (absolute !== 0 && (absolute < 1e-4 || absolute >= 1e16)) {
+    const [mantissa, exponent] = value.toExponential().split("e") as [string, string];
+    return mantissa + "e" + exponent[0] + exponent.slice(1).padStart(2, "0");
+  }
+  return Object.is(value, -0) ? "-0.0" : Number.isInteger(value) ? value.toFixed(1) : String(value);
+}
+export function serializeRow(cells: readonly CsvCell[], budget: CsvBudget): string {
   let result = "";
   for (let i = 0; i < cells.length; i++) {
-    const raw = cells[i]!;
+    const raw = formatCsvCell(cells[i]!, budget);
     let field = "",
       quoted = false,
       simple = true;

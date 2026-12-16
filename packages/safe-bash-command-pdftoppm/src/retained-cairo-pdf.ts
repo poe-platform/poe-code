@@ -97,7 +97,7 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
        yield encoder.encode("grestore\nshowpage\n");
        continue;
       }
-      const bitmap=await renderRetainedPagePixels(page,storage,{dpiX,dpiY,signal,imageStorage,tileSize:256,onAllocation:bytes=>{pageMemory?.reserve(bytes);},
+      const bitmap=await renderRetainedPagePixels(page,storage,{dpiX,dpiY,cairoAntialias:plan.antialias,signal,imageStorage,tileSize:256,onAllocation:bytes=>{pageMemory?.reserve(bytes);},
        useCropBox:!plan.noCrop,cropRect:{x:Math.floor(plan.cropX*xResolution/72),y:Math.floor(plan.cropY*yResolution/72),width:Math.ceil(layout.cropW*xResolution/72),height:Math.ceil(layout.cropH*yResolution/72)}});
       yield encoder.encode(postscriptPageHeader(++ordinal,bitmap.width,bitmap.height,layout,plan.format==="eps")+"\n");
       work=0;

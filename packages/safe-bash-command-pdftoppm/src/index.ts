@@ -3,7 +3,7 @@ import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { cairoPdfLayout, cairoPrintLayout } from "./pdf-layout.js";
 import { postscriptPageHeader, postscriptPixels, postscriptVectorPageHeader } from "./postscript.js";
 import { monochromePixel } from "./monochrome.js";
-import { VALUE_FLAGS, parsePdftoppmArgsSteps, parsePdftocairoArgsSteps } from "./parse.js";
+import { type PdftocairoPlan, VALUE_FLAGS, parsePdftoppmArgsSteps, parsePdftocairoArgsSteps } from "./parse.js";
 import { executeRetainedCairoDocument } from "./retained-cairo-pdf.js";
 import { executeRetainedRaster } from "./retained.js";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -59,7 +59,7 @@ function extractPdftoppmPositionals(argv: readonly string[]): string[] {
 function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8Array>, options: {
     readonly signal?: AbortSignal;
     readonly onAllocateBytes?: (bytes: number) => void;
-} = {}, cairo = false, grayscaleJpeg = false): Generator<void, PdftoppmCliResult, void> {
+} = {}, cairo: false | PdftocairoPlan["antialias"] = false, grayscaleJpeg = false): Generator<void, PdftoppmCliResult, void> {
     const parsed = yield* parsePdftoppmArgsSteps(argv, files.has("-"));
     if (!("inputPath" in parsed)) return parsed;
     const { format, colorMode, dpiX, dpiY, scaleTo, scaleToX: requestedX, scaleToY: requestedY, scaleDimensionBeforeRotation, firstPage, lastPage, oddOnly, evenOnly, singleFile, forceNum, sep, setPageNo, cropX, cropY, cropW, cropH, hasCrop, useCropBox, hideAnnotations, transparent, progress, quiet, jpegQuality, tiffCompression, antialiasText, antialiasVector, thinLineMode, password, positionals, inputPath } = parsed;
@@ -106,7 +106,7 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
         if (evenOnly && p % 2 === 1)
             continue;
         const page = doc.getPage(p - 1);
-        const displayList = page.evaluateDisplayList({ hideAnnotations });
+        const displayList = page.evaluateDisplayList({ useFreeType: parsed.useFreeType, hideAnnotations });
         const box = useCropBox ? getDisplayListCropBox(displayList) : [0, 0, displayList.width, displayList.height];
         const rot = page.getRotation();
         // Pixel targets need physical points; the renderer applies UserUnit to DPI.
@@ -164,7 +164,7 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 cropRect,
                 hideAnnotations,
                 transparent,
-                cairoSolidColors: cairo, splashImageSampling: !cairo,
+                cairoSolidColors: !!cairo, cairoAntialias: cairo || undefined, splashImageSampling: !cairo,
                 antialiasText: !cairo && colorMode === "mono" ? false : antialiasText,
                 antialiasVector,
                 thinLineMode,
@@ -383,7 +383,7 @@ function* runPdftocairoCliSteps(argv: readonly string[], files: Map<string, Uint
     const inputStem = inputPath.toLowerCase().endsWith(".pdf") ? inputPath.slice(0, -4) : inputPath;
     if (format === "svg") {
         const rawOut = positionals[1] ?? (inputPath === "-" ? "-" : `${inputStem}.svg`);
-        return (yield* runPdftoppmCliSteps(["-svg", "-singlefile", ...forwardedArgs, "--", inputPath, rawOut], files, options, true));
+        return (yield* runPdftoppmCliSteps(["-svg", "-singlefile", ...forwardedArgs, "--", inputPath, rawOut], files, options, parsed.antialias));
     }
     if (format === "pdf" || format === "ps" || format === "eps") {
         const pdfBytes = files.get(inputPath);
@@ -499,7 +499,7 @@ function* runPdftocairoCliSteps(argv: readonly string[], files: Map<string, Uint
                 continue;
             }
             const bitmap = yield* renderDisplayListToBitmapSteps(display, {
-                dpiX, dpiY, useCropBox: !parsed.noCrop,
+                dpiX, dpiY, cairoAntialias: parsed.antialias, useCropBox: !parsed.noCrop,
                 cropRect: { x: Math.floor(parsed.cropX * xResolution / 72), y: Math.floor(parsed.cropY * yResolution / 72), width: Math.ceil(layout.cropW * xResolution / 72), height: Math.ceil(layout.cropH * yResolution / 72) },
             });
             options.onAllocateBytes?.(bitmap.data.byteLength);
@@ -520,7 +520,7 @@ function* runPdftocairoCliSteps(argv: readonly string[], files: Map<string, Uint
     if (format === "tif" && (grayMode || monoMode)) forwardedArgs.push(monoMode ? "-mono" : "-gray");
     if (format === "png" && (grayMode || monoMode)) forwardedArgs.push("-png", monoMode ? "-mono" : "-gray");
     const rasterPositionals = positionals.length === 1 && inputPath !== "-" ? [inputPath, inputStem] : positionals;
-    return yield* runPdftoppmCliSteps([...forwardedArgs, "--", ...rasterPositionals], files, options, true, format === "jpg" && grayMode);
+    return yield* runPdftoppmCliSteps([...forwardedArgs, "--", ...rasterPositionals], files, options, parsed.antialias, format === "jpg" && grayMode);
 }
 export async function runPdftocairoCli(argv: readonly string[], files: Map<string, Uint8Array>, options: {
     readonly signal?: AbortSignal;
@@ -576,7 +576,7 @@ export function createPdftocairoCommand(options: PdftoppmCommandOptions = {}): C
             plan = { ...plan, format: "png", colorMode: parsed.monoMode ? "mono" : "gray" };
           }
           return await executeRetainedRaster(context, plan, invocation.child(context.stdout).output, invocation.signal, maxInputBytes,
-            name => ({ exitCode: 2, stderr: `Error opening output file ${name}\n` }), true, parsed.grayMode);
+            name => ({ exitCode: 2, stderr: `Error opening output file ${name}\n` }), parsed.antialias, parsed.grayMode);
         } finally { await invocation.close(); }
       }
     },

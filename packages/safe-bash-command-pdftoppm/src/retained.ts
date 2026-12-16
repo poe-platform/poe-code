@@ -9,9 +9,9 @@ import { isErrnoCode } from "safe-bash-contracts/errors";
 import { readBytes, writeBytes, type ByteSink } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import type { PdftoppmPlan } from "./parse.js";
+import type { PdftocairoPlan, PdftoppmPlan } from "./parse.js";
 
-export async function executeRetainedRaster(context: CommandContext, plan: PdftoppmPlan, stdout: ByteSink, signal: AbortSignal, maximum: number, publicationError?: (name: string) => { exitCode: number; stderr: string }, cairo = false, grayscaleJpeg = false): Promise<{ exitCode: number }> {
+export async function executeRetainedRaster(context: CommandContext, plan: PdftoppmPlan, stdout: ByteSink, signal: AbortSignal, maximum: number, publicationError?: (name: string) => { exitCode: number; stderr: string }, cairo: false | PdftocairoPlan["antialias"] = false, grayscaleJpeg = false): Promise<{ exitCode: number }> {
   const encoder = new TextEncoder(), directory = resolvePath(context.cwd, context.env.TMPDIR || "/tmp");
   if (plan.jpegDiagnostics) await writeBytes(context.stderr, encoder.encode(plan.jpegDiagnostics), signal);
   const memoryBudget = context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined;
@@ -82,7 +82,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
         const onAllocation = (bytes: number) => pageMemory?.reserve(bytes);
         try {
         if(plan.format === "svg") {
-          yield {name:name(number),chunks:renderRetainedPageToSvg(page,storage,{...(cairo ? { dimensionUnit: "pt" as const } : {}),dpiX,dpiY,useCropBox:plan.useCropBox,hideAnnotations:plan.hideAnnotations,transparent:plan.transparent,signal,onWarning,onAllocation,
+          yield {name:name(number),chunks:renderRetainedPageToSvg(page,storage,{...(cairo ? { dimensionUnit: "pt" as const } : {}),dpiX,dpiY,useFreeType:plan.useFreeType,useCropBox:plan.useCropBox,hideAnnotations:plan.hideAnnotations,transparent:plan.transparent,signal,onWarning,onAllocation,
             ...(plan.hasCrop?{cropRect:{x:plan.cropX,y:plan.cropY,width:plan.cropW,height:plan.cropH}}:{})})};
           if(plan.singleFile)break;
           continue;
@@ -93,7 +93,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
         try {
         const swapAxes = (cairo || plan.scaleDimensionBeforeRotation) && !(scaleToX > 0 || scaleToY > 0) && (attributes.rotation === 90 || attributes.rotation === 270);
         const bitmap = await renderRetainedPagePixels(page, storage, { dpiX: swapAxes ? dpiY : dpiX, dpiY: swapAxes ? dpiX : dpiY, useCropBox: plan.useCropBox, hideAnnotations: plan.hideAnnotations, transparent: plan.transparent,
-          cairoSolidColors: cairo, splashImageSampling: !cairo, antialiasText: !cairo && plan.colorMode === "mono" ? false : plan.antialiasText, antialiasVector: plan.antialiasVector, thinLineMode: plan.thinLineMode, tileSize: 1024, signal, imageStorage, onWarning, onAllocation,
+          cairoSolidColors: !!cairo, cairoAntialias: cairo || undefined, useFreeType: plan.useFreeType, splashImageSampling: !cairo, antialiasText: !cairo && plan.colorMode === "mono" ? false : plan.antialiasText, antialiasVector: plan.antialiasVector, thinLineMode: plan.thinLineMode, tileSize: 1024, signal, imageStorage, onWarning, onAllocation,
           ...(plan.hasCrop ? { cropRect: { x: plan.cropX, y: plan.cropY, width: plan.cropW, height: plan.cropH } } : {}) });
         pixelIterator = bitmap.pixels[Symbol.asyncIterator]();
         const ownedPixels = { [Symbol.asyncIterator]: () => pixelIterator! };

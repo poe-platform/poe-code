@@ -1,3 +1,4 @@
+import type { RenderToPngOptions } from "@poe-code/pdf-ast";
 import type { PdftoppmCliResult } from "./index.js";
 export const VALUE_FLAGS = new Set([
   "-r",
@@ -64,6 +65,7 @@ export interface PdftoppmPlan {
   readonly jpegProgressive: boolean;
   readonly jpegColorSpace: "rgb" | "cmyk";
   readonly tiffCompression: "none" | "packbits" | "deflate" | "lzw" | "jpeg";
+  readonly useFreeType: boolean;
   readonly antialiasText: boolean;
   readonly antialiasVector: boolean;
   readonly thinLineMode: "none" | "solid" | "shape";
@@ -105,6 +107,7 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
     let jpegOptions = "";
     let jpegColorSpace: "rgb" | "cmyk" = "rgb";
     let tiffCompression: "none" | "packbits" | "deflate" | "lzw" | "jpeg" = "none";
+    let useFreeType = true;
     let antialiasText = true;
     let antialiasVector = true;
     let thinLineMode: "none" | "solid" | "shape" = "none";
@@ -243,7 +246,10 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
                 return { exitCode: 99, stdout: "", stderr: quiet ? "" : `Bad '-thinlinemode' value on command line\n` };
             }
         }
-        else if (arg === "-freetype" ||
+        else if (arg === "-freetype") {
+            useFreeType = argv[++i] !== "no";
+        }
+        else if (
             arg === "-defaultgray" ||
             arg === "-defaultrgb" ||
             arg === "-defaultcmyk") {
@@ -326,7 +332,7 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
     if (dpi !== 0 && (dpiX === 150 || dpiY === 150)) dpiX = dpiY = dpi;
     // Signed origins apply to raster slices; preserve SVG geometry.
     if (format === "svg") { cropX = Math.max(0, cropX); cropY = Math.max(0, cropY); }
-    return { format, colorMode, dpiX: dpiX < 0 ? 1 : dpiX, dpiY: dpiY < 0 ? 1 : dpiY, scaleTo, scaleToX, scaleToY, scaleDimensionBeforeRotation, firstPage, lastPage, oddOnly, evenOnly, singleFile, forceNum, sep, setPageNo, cropX, cropY, cropW, cropH, hasCrop, useCropBox, hideAnnotations, transparent, progress, quiet, ...jpeg, jpegColorSpace, tiffCompression, antialiasText, antialiasVector, thinLineMode, password, positionals, inputPath };
+    return { format, colorMode, dpiX: dpiX < 0 ? 1 : dpiX, dpiY: dpiY < 0 ? 1 : dpiY, scaleTo, scaleToX, scaleToY, scaleDimensionBeforeRotation, firstPage, lastPage, oddOnly, evenOnly, singleFile, forceNum, sep, setPageNo, cropX, cropY, cropW, cropH, hasCrop, useCropBox, hideAnnotations, transparent, progress, quiet, ...jpeg, jpegColorSpace, tiffCompression, useFreeType, antialiasText, antialiasVector, thinLineMode, password, positionals, inputPath };
 }
 
 function* parseJpegOptionsSteps(options: string) {
@@ -390,6 +396,7 @@ export const CAIRO_VALUE_FLAGS = new Set([
 ]);
 
 export interface PdftocairoPlan {
+  readonly antialias: NonNullable<RenderToPngOptions["cairoAntialias"]>;
   readonly format: "png" | "jpg" | "tif" | "svg" | "pdf" | "ps" | "eps";
   readonly grayMode: boolean;
   readonly monoMode: boolean;
@@ -421,6 +428,7 @@ export interface PdftocairoPlan {
 export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boolean): Generator<void, PdftocairoPlan | PdftoppmCliResult, void> {
     let cooperativeWork = 63;
     let format: "png" | "jpg" | "tif" | "svg" | "pdf" | "ps" | "eps" = "png";
+    let antialias: PdftocairoPlan["antialias"] = "default";
     const outputFormats = new Set<PdftocairoPlan["format"]>();
     let grayMode = false;
     let monoMode = false;
@@ -519,12 +527,7 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
                     stderr: quiet ? "" : `Bad '-antialias' value on command line\n`,
                 };
             }
-            if (mode === "none") {
-                forwardedArgs.push("-aa", "no", "-aaVector", "no");
-            }
-            else {
-                forwardedArgs.push("-aa", "yes", "-aaVector", "yes");
-            }
+            antialias = mode as PdftocairoPlan["antialias"];
         }
         else if (arg === "-icc") {
             i++;
@@ -665,5 +668,5 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
     }
     // Cairo vector SVG uses the visible page, unlike its raster output default.
     if (format === "svg") forwardedArgs.push("-cropbox");
-    return { format, grayMode, monoMode, quiet, firstPage, lastPage, oddOnly, evenOnly, cropX, cropY, cropW, cropH, hasCrop, paperW, paperH, origPageSizes, noCrop, expand, noShrink, noCenter, duplex, postscriptLevel: level2 ? 2 : 3, password, forwardedArgs, positionals, inputPath };
+    return { antialias, format, grayMode, monoMode, quiet, firstPage, lastPage, oddOnly, evenOnly, cropX, cropY, cropW, cropH, hasCrop, paperW, paperH, origPageSizes, noCrop, expand, noShrink, noCenter, duplex, postscriptLevel: level2 ? 2 : 3, password, forwardedArgs, positionals, inputPath };
 }

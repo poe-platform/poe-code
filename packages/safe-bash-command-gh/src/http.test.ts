@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createGhCommand, createGitHubBackend, evalSyncGh, type GhHttpRequest, type GhHttpResponse, type GhCommandOptions } from "./index.js";
 
@@ -12,7 +13,7 @@ function harness(reply: (request: GhHttpRequest) => GhHttpResponse | Promise<GhH
   const backend = createGitHubBackend();
   const command = createGhCommand({ backend, ...options, http: async request => { requests.push(request); return reply(request); } });
   const fs = createMemoryFuseFileSystem();
-  return { requests, backend, command, async run(args: string[], signal = new AbortController().signal, stdin = "") {
+  return { requests, backend, command, fs, async run(args: string[], signal = new AbortController().signal, stdin = "") {
     let stdout = "";
     let stderr = "";
     const result = await command.execute({ command: "gh", args, cwd: "/", env: {}, fs, signal,
@@ -534,5 +535,102 @@ test("HTTP Codespace JSON matches native names and accepts empty lists", async (
     const result = await h.run(['codespace', 'list', '--json', 'displayName,owner,repository,machineName,gitStatus,createdAt']);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), codespaces.length ? [{ displayName: 'Work', owner: 'alice', repository: 'owner/repo', machineName: 'standard', gitStatus: { ref: 'topic', hasUnpushedChanges: true, hasUncommittedChanges: false, ahead: 1, behind: 0 }, createdAt: 'today' }] : []);
+  }
+});
+
+// Request expectations follow cli/cli v2.67.0 pkg/cmd/api/{api,fields,http}.go.
+test("HTTP API keeps input bytes and puts fields in the URL query", async () => {
+  for (const input of ["-", "payload.json"]) {
+    for (const method of [undefined, "PATCH", "GET"]) {
+      const h = harness(() => json({ accepted: true }));
+      const body = ' {"title":"unchanged"}\n';
+      await writeFuseFile(h.fs, "/payload.json", encoder.encode(body));
+      const result = await h.run([
+        "api", "items?existing=keep&name=old", "--input", input,
+        "-f", "name=a & b", "-F", "count=2", "-F", "enabled=true",
+        "-F", "labels[]=one", "-F", "labels[]=two", "-F", "empty=null",
+        ...(method ? ["-X", method] : []),
+      ], undefined, body);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, '{"accepted":true}');
+      assert.equal(result.stderr, "");
+      assert.equal(h.requests.length, 1);
+      const request = h.requests[0]!;
+      assert.equal(request.method, method ?? "POST");
+      assert.deepEqual([...new URL(request.url).searchParams], [
+        ["existing", "keep"], ["name", "old"], ["name", "a & b"],
+        ["count", "2"], ["enabled", "true"], ["labels[]", "one"],
+        ["labels[]", "two"], ["empty", ""],
+      ]);
+      assert.deepEqual(request.body, encoder.encode(body));
+    }
+  }
+});
+
+test("HTTP API expands typed field placeholders but leaves raw fields and file contents literal", async () => {
+  const h = harness(() => json({ accepted: true }));
+  await mkdirFusePath(h.fs, "/.git", { recursive: true });
+  await writeFuseFile(h.fs, "/.git/HEAD", encoder.encode("ref: refs/heads/feature/api\n"));
+  await writeFuseFile(h.fs, "/literal", encoder.encode("{owner}/{repo}/{branch}"));
+  const result = await h.run([
+    "api", "repos/{owner}/{repo}", "-R", "acme/project",
+    "-F", "name={owner}/{repo}/{branch}", "-F", "repeated={owner}/{owner}",
+    "-f", "raw={owner}/{repo}/{branch}", "-F", "file=@literal", "-F", "count=2",
+  ]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, '{"accepted":true}');
+  assert.equal(result.stderr, "");
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0]!.url, "https://api.github.com/repos/acme/project");
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(h.requests[0]!.body)), {
+    raw: "{owner}/{repo}/{branch}", name: "acme/project/feature/api", repeated: "acme/acme",
+    file: "{owner}/{repo}/{branch}", count: 2,
+  });
+});
+
+test("HTTP API typed placeholders require repository and branch context", async () => {
+  for (const args of [["-F", "name={owner}/{repo}"], ["-R", "acme/project", "-F", "name={branch}"]]) {
+    const h = harness(() => json({}));
+    const result = await h.run(["api", "items", ...args]);
+    assert.equal(result.exitCode, 1);
+    assert.notEqual(result.stderr, "");
+    assert.equal(result.stdout, "");
+    assert.equal(h.requests.length, 0);
+  }
+});
+
+test("HTTP API creates empty arrays without conflating empty strings or null elements", async () => {
+  for (const flag of ["-F", "-f"]) {
+    const h = harness(() => json({}));
+    const result = await h.run([
+      "api", "items", flag, "labels[]", flag, "nested[values][]",
+      flag, "strings[]=", "-F", "nulls[]=null", "-F", "count=2",
+    ]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "{}");
+    assert.equal(result.stderr, "");
+    assert.equal(h.requests.length, 1);
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(h.requests[0]!.body)), {
+      labels: [], nested: { values: [] }, strings: [""], nulls: [null], count: 2,
+    });
+  }
+});
+
+test("HTTP API sends ordinary POST fields as JSON and explicit GET fields as a query", async () => {
+  for (const method of ["POST", "GET"]) {
+    const h = harness(() => json({}));
+    const result = await h.run(["api", "items", "-X", method, "-f", "name=kept", "-F", "count=2"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "{}");
+    assert.equal(h.requests.length, 1);
+    const request = h.requests[0]!;
+    assert.equal(request.method, method);
+    if (method === "POST") {
+      assert.equal(request.url, "https://api.github.com/items");
+      assert.deepEqual(JSON.parse(new TextDecoder().decode(request.body)), { name: "kept", count: 2 });
+    } else {
+      assert.deepEqual([...new URL(request.url).searchParams], [["name", "kept"], ["count", "2"]]);
+      assert.equal(request.body.length, 0);
+    }
   }
 });

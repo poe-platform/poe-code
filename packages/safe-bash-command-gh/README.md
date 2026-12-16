@@ -34,6 +34,8 @@ The example uses seeded in-memory data and does not contact GitHub. To connect r
 
 Remote commands cover repository administration, search, PR/issue lifecycle, Projects v2, releases/assets, Actions workflows/logs/artifacts, and other supported REST operations. `--json`, `--jq`, and `--template` format GitHub data; Projects use `--format json`. Pagination shares request and byte budgets, and GraphQL errors fail even with HTTP 200. Git cloning/checkout, interactive editors, SSH sessions, and native extensions require unavailable host capabilities and fail explicitly. Browser opening requires `openBrowser`.
 
+`gh api` accepts raw strings with `-f` and typed values with `-F`, including repository placeholders such as `-F 'name={owner}/{repo}/{branch}'` and empty arrays with `-F 'labels[]'`. With `--input payload.json` (or `--input -`), the body is sent unchanged and field flags become URL query parameters.
+
 ## Keep credentials in the host
 
 The HTTP callback owns authentication. Keep its credential in a trusted closure, outside shell environment variables, virtual files, model input, and backend state. HTTP mode ignores `defaultToken`, rejects agent-supplied credential headers and URL credentials, and blocks credential retrieval or mutation through `gh auth`. `gh auth status` reports external management without claiming a verified account.

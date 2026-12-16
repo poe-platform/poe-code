@@ -105,15 +105,10 @@ export async function handleApiCommand(
     return parsed.help ? 0 : 1;
   }
 
-  let endpoint = parsed.positionals[0]!;
-  if (
-    endpoint.includes(":owner") ||
-    endpoint.includes(":repo") ||
-    endpoint.includes(":branch") ||
-    endpoint.includes("{owner}") ||
-    endpoint.includes("{repo}") ||
-    endpoint.includes("{branch}")
-  ) {
+  const fillPlaceholders = async (value: string): Promise<string> => {
+    if (![":owner", ":repo", ":branch", "{owner}", "{repo}", "{branch}"].some(key => value.includes(key))) {
+      return value;
+    }
     let owner = backend.getActiveUser();
     let repoName = "Hello-World";
     let branch = "main";
@@ -133,14 +128,15 @@ export async function handleApiCommand(
     const gitRoot = await findGitRoot(context.fs, context.cwd, context.signal);
     if (gitRoot) {
       branch = await readCurrentBranch(context, gitRoot, git);
-    } else if (http && (endpoint.includes(":branch") || endpoint.includes("{branch}"))) {
+    } else if (http && (value.includes(":branch") || value.includes("{branch}"))) {
       throw new Error("could not determine branch: run inside a git repository");
     }
-    endpoint = endpoint
-      .replace(/:owner|\{owner\}/gu, owner)
-      .replace(/:repo|\{repo\}/gu, repoName)
-      .replace(/:branch|\{branch\}/gu, branch);
-  }
+    return value
+      .replaceAll(":owner", () => owner).replaceAll("{owner}", () => owner)
+      .replaceAll(":repo", () => repoName).replaceAll("{repo}", () => repoName)
+      .replaceAll(":branch", () => branch).replaceAll("{branch}", () => branch);
+  };
+  const endpoint = await fillPlaceholders(parsed.positionals[0]!);
 
   const rawFields = getRawStringArrayFlag(parsed, "raw-field");
   const typedFields = getRawStringArrayFlag(parsed, "field");
@@ -152,32 +148,32 @@ export async function handleApiCommand(
   const method = explicitMethod ?? (isGraphQl || hasFields ? "POST" : "GET");
 
   const payload: Record<string, unknown> = {};
-  for (const item of rawFields) {
-    const eqIdx = item.indexOf("=");
-    if (eqIdx === -1) continue;
-    const key = item.slice(0, eqIdx);
-    const val = item.slice(eqIdx + 1);
-    setNestedField(payload, key, val);
-  }
-
-  for (const item of typedFields) {
-    const eqIdx = item.indexOf("=");
-    if (eqIdx === -1) continue;
-    const key = item.slice(0, eqIdx);
-    const rawVal = item.slice(eqIdx + 1);
-    let coerced: unknown = rawVal;
-    if (rawVal.startsWith("@")) {
-      const fileRef = rawVal.slice(1);
-      coerced =
-        fileRef === "-"
-          ? await readStdinText()
-          : decodeUtf8(await readFuseFile(context.fs, resolvePath(context.cwd, fileRef), { signal: context.signal }));
-    } else if (rawVal === "true") coerced = true;
-    else if (rawVal === "false") coerced = false;
-    else if (rawVal === "null" || rawVal === "nil") coerced = null;
-    else if (/^-?\d+$/u.test(rawVal)) coerced = Number.parseInt(rawVal, 10);
-    else if (/^-?\d+\.\d+$/u.test(rawVal)) coerced = Number.parseFloat(rawVal);
-    setNestedField(payload, key, coerced);
+  for (const [fields, typed] of [[rawFields, false], [typedFields, true]] as const) {
+    for (const item of fields) {
+      const eqIdx = item.indexOf("=");
+      if (eqIdx === -1) {
+        if (item.endsWith("[]")) setNestedField(payload, item.slice(0, -2), []);
+        continue;
+      }
+      const key = item.slice(0, eqIdx);
+      const rawVal = item.slice(eqIdx + 1);
+      let value: unknown = rawVal;
+      if (typed) {
+        if (rawVal.startsWith("@")) {
+          const fileRef = rawVal.slice(1);
+          value =
+            fileRef === "-"
+              ? await readStdinText()
+              : decodeUtf8(await readFuseFile(context.fs, resolvePath(context.cwd, fileRef), { signal: context.signal }));
+        } else if (rawVal === "true") value = true;
+        else if (rawVal === "false") value = false;
+        else if (rawVal === "null" || rawVal === "nil") value = null;
+        else if (/^-?\d+$/u.test(rawVal)) value = Number.parseInt(rawVal, 10);
+        else if (/^-?\d+\.\d+$/u.test(rawVal)) value = Number.parseFloat(rawVal);
+        else value = await fillPlaceholders(rawVal);
+      }
+      setNestedField(payload, key, value);
+    }
   }
 
   const host = getStringFlag(parsed, "hostname") ?? context.env.GH_HOST ?? backend.defaultHost;
@@ -193,13 +189,28 @@ export async function handleApiCommand(
     fullUrl = `${baseUrl}/${endpoint.replace(/^\/+/u, "")}`;
   }
 
+  if ((inputFlag !== undefined || method === "GET") && Object.keys(payload).length > 0) {
+    const url = new URL(fullUrl);
+    const appendQueryField = (key: string, value: unknown): void => {
+      if (Array.isArray(value)) {
+        for (const item of value) appendQueryField(`${key}[]`, item);
+      } else if (value !== null && typeof value === "object") {
+        for (const [name, item] of Object.entries(value)) appendQueryField(name, item);
+      } else {
+        url.searchParams.append(key, value === null ? "" : String(value));
+      }
+    };
+    for (const [key, value] of Object.entries(payload)) appendQueryField(key, value);
+    fullUrl = url.toString();
+  }
+
   let requestBodyBytes: Uint8Array = new Uint8Array();
   if (inputFlag !== undefined) {
     requestBodyBytes =
       inputFlag === "-"
         ? await readStdinBytes()
         : await readFuseFile(context.fs, resolvePath(context.cwd, inputFlag), { signal: context.signal });
-  } else if (isGraphQl) {
+  } else if (isGraphQl && method !== "GET") {
     const query = String(payload.query ?? "");
     const variables: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(payload)) {
@@ -212,13 +223,7 @@ export async function handleApiCommand(
         ...(payload.operationName ? { operationName: payload.operationName } : {}),
       })
     );
-  } else if (method === "GET" && Object.keys(payload).length > 0) {
-    const u = new URL(fullUrl);
-    for (const [k, v] of Object.entries(payload)) {
-      u.searchParams.set(k, String(v));
-    }
-    fullUrl = u.toString();
-  } else if (Object.keys(payload).length > 0) {
+  } else if (method !== "GET" && Object.keys(payload).length > 0) {
     requestBodyBytes = encodeUtf8(JSON.stringify(payload));
   }
 

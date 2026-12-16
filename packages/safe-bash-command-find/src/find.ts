@@ -88,6 +88,7 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
             await visit(childDisplay, depth + 1, next, root, childRel, child.name, stats[index], child.type);
           }
         }
+        if (status.quitRequested) return;
         if (depthFirst && depth >= minDepth) {
           const res = evaluate(entry);
           const ok = typeof res === "boolean" ? res : await res;

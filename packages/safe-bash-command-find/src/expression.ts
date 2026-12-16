@@ -280,7 +280,8 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         const right = primary();
         predicate = entry => {
           const l = left(entry);
-          return typeof l === "boolean" ? (l ? right(entry) : false) : l.then(lv => lv ? right(entry) : false);
+          return typeof l === "boolean" ? (l && !status.quitRequested ? right(entry) : false)
+            : l.then(lv => lv && !status.quitRequested ? right(entry) : false);
         };
         if (debugTree) trees.set(predicate, `AND(${trees.get(left)}, ${trees.get(right)})`);
       }
@@ -294,7 +295,8 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         const right = conjunction();
         predicate = entry => {
           const l = left(entry);
-          return typeof l === "boolean" ? (l ? true : right(entry)) : l.then(lv => lv ? true : right(entry));
+          return typeof l === "boolean" ? (l || status.quitRequested ? true : right(entry))
+            : l.then(lv => lv || status.quitRequested ? true : right(entry));
         };
         if (debugTree) trees.set(predicate, `OR(${trees.get(left)}, ${trees.get(right)})`);
       }
@@ -308,7 +310,8 @@ export async function compileFindExpression(context: CommandContext, execute: Co
         const right = disjunction();
         predicate = entry => {
           const l = left(entry);
-          return typeof l === "boolean" ? right(entry) : l.then(() => right(entry));
+          return typeof l === "boolean" ? !status.quitRequested && right(entry)
+            : l.then(() => !status.quitRequested && right(entry));
         };
         if (debugTree) trees.set(predicate, `LIST(${trees.get(left)}, ${trees.get(right)})`);
       }

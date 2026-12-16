@@ -34,6 +34,8 @@ Name/type-only searches use directory listings for regular-file leaves without f
 
 Predicates include name/type selection, access checks, and supported timestamp comparisons. Date expressions use the virtual `TZ`, defaulting to UTC. `-exec` and `-execdir` invoke registered virtual commands through the context; they never start host processes.
 
+`-quit` immediately stops expression evaluation and traversal. Actions after it do not run; queued `-exec … +` and `-execdir … +` batches still finish before exit.
+
 The explicit regex type is `posix-extended`; unsupported names fail. `limits.maxDirectoryEntries` bounds directory admission and is unbounded when omitted.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -32,7 +32,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Default searches report matching binary input on stderr and return success; `-I` skips binary input, while `-a` searches it as text and preserves the original output bytes. UTF-8 literals are supported, but case folding and word boundaries use ASCII rules. `-P` supports lookahead and fixed-length lookbehind, not variable-length lookbehind or backreferences.
+Default searches report matching binary input on stderr and return success; `-I` skips binary input, while `-a` searches it as text and preserves the original output bytes. Binary matches also honor `-c` counts, `-l` filenames, and `-q` status-only searches. C.UTF-8 searches support Unicode case folding, word boundaries, bracket members, and POSIX character classes while retaining byte offsets. Locale selection follows `LC_ALL`, `LC_CTYPE`, then `LANG`, defaulting to C.UTF-8; `C` and `POSIX` retain ASCII case and word rules. `-P` supports lookahead and fixed-length lookbehind, not variable-length lookbehind or backreferences.
 
 Use `--color=always` for GNU-style match highlighting; `auto` and `never` keep non-terminal output plain. `-T` aligns numeric prefixes and inserts a tab before the text. `-U` (or `--binary`) preserves raw bytes without text-mode translation.
 

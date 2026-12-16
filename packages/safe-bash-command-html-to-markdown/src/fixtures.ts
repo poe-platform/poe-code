@@ -49,7 +49,7 @@ export const renderCases: readonly [string, string, string][] = [
   ["image", '<img src="/logo.png" alt="A [logo]">', "![A \\[logo\\]](</logo.png>)\n"],
   ["image data denied", '<img src="data:image/png;base64,AA" alt="logo">', "logo\n"],
   ["duplicate attributes first wins", '<a href="/first" href="javascript:x">x</a>', "[x](</first>)\n"],
-  ["quoted greater than", '<a title="a > b" href="/x">link</a>', "[link](</x>)\n"],
+  ["quoted greater than", '<a title="a > b" href="/x">link</a>', '[link](</x> "a > b")\n'],
   ["unquoted URL trailing slash", "<a href=https://example.test/>x</a>", "[x](<https://example.test/>)\n"],
   ["entities", "&lt;x&gt; &amp; &copy; &#x1f600; &#233;", "\\<x\\> \\& © 😀 é\n"],
   ["unknown and nonrecursive entities", "&madeup; &amp;lt;", "\\&madeup; \\&lt;\n"],

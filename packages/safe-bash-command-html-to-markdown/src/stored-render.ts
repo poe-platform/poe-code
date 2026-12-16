@@ -1,5 +1,6 @@
 import { storedInteger, stepInteger } from "./stored-integer.js";
 import { storedTable } from "./stored-table.js";
+import { resolveStoredBase } from "./stored-base.js";
 import { storedDestination } from "./stored-destination.js";
 import type { Budget } from "./budget.js";
 import { blockTags } from "./parser.js";
@@ -16,6 +17,7 @@ type RenderFrame = Record<typeof frameFields[number], number>;
 
 export class StoredRenderer {
   private readonly text;
+  private base = 0;
   constructor(private readonly tree: StoredTree, private readonly budget: Budget) { this.text = tree.text; }
   private builder(maximum?: number): StoredBuilder { return new StoredBuilder(this.text, this.budget, maximum); }
   private async work(): Promise<void> { this.budget.work(1); await this.budget.checkpoint(); }
@@ -44,7 +46,8 @@ export class StoredRenderer {
   private async url(node: StoredNode): Promise<number> {
     if (node.destination !== -1) return node.destination;
     const value = node.tag === "img" ? node.src : node.href;
-    const root = await storedDestination(this.text, value, node.tag === "img", this.budget);
+    let root = value < 0 ? 0 : await storedDestination(this.text, value, node.tag === "img", this.budget);
+    if (this.base && (root || value === 0 && node.tag === "a")) root = await resolveStoredBase(this.tree, root, this.base, this.budget);
     await this.tree.patch(node.id, { destination: root });
     return root;
   }
@@ -410,7 +413,17 @@ export class StoredRenderer {
       const image = node.tag === "img", label = image ? await this.escape(await this.text.normalize(node.alt, "space"), maximum) : await this.text.trim(content), url = await this.url(node);
       if (!url) return image ? label : content;
       if (!image && htmlSpace(await this.text.at(content, 0))) await result.write(" ");
-      await result.write(image ? "![" : "["); await result.append(label); await result.write("](<"); await result.append(url); await result.write(">)");
+      await result.write(image ? "![" : "["); await result.append(label); await result.write("](<"); await result.append(url); await result.write(">");
+      if (node.title) {
+        await result.write(' "');
+        for await (const character of this.text.characters(await this.text.normalize(node.title, "space"))) {
+          await this.work();
+          const code = character.codePointAt(0)!;
+          await result.write(character === "&" ? "&amp;" : character === "\\" || character === '"' ? "\\" + character : code < 32 || code >= 127 && code <= 159 ? "�" : character);
+        }
+        await result.write('"');
+      }
+      await result.write(")");
       if (!image && htmlSpace(await this.text.at(content, -1))) await result.write(" ");
     } else if (node.tag === "blockquote") {
       const trimmed = await this.text.trim(content);
@@ -420,6 +433,16 @@ export class StoredRenderer {
   }
 
   async document(root: number): Promise<number> {
+    this.base = 0;
+    for await (const node of this.tree.walk(root, node => node.tag !== "text")) {
+      await this.work();
+      if (node.tag !== "base" || node.href === -1) continue;
+      const value = await storedDestination(this.text, node.href, true, this.budget);
+      let prefix = "";
+      for await (const character of this.text.characters(value)) { prefix += character; if (prefix.length === 8) break; }
+      if (prefix.startsWith("//") || prefix.toLowerCase().startsWith("http://") || prefix.toLowerCase().startsWith("https://")) this.base = value;
+      break;
+    }
     const output = await this.text.trim(await this.children(root));
     if (!output) return 0;
     const result = this.builder(); await result.append(output); await result.write("\n");

@@ -240,7 +240,7 @@ export async function storedDestination(text: TextStore, root: number, image: bo
   }
   if (first < 0) return 0;
   root = await text.slice(root, first, last);
-  if (await text.at(root, 0) === "/" && await text.at(root, 1) === "/") return 0;
+  if (await text.at(root, 0) === "/" && await text.at(root, 1) === "/" && !await authority(text, root, 2, budget)) return 0;
   let prefix = "", scheme = "";
   for await (const character of text.characters(root)) {
     budget.work(character.length);

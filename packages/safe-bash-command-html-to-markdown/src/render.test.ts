@@ -27,7 +27,7 @@ test("entities straddling tokenizer flush boundary", async () => {
   assert.equal((await convert(byteChunks(html, 1))).stdout, "x".repeat(4093) + "\u00a0y\n");
 });
 
-for (const url of ["javascript:alert(1)", "JaVaScRiPt:alert(1)", "java&#x73;cript:alert(1)", "javascript&colon;alert(1)", "java&#9;script:alert(1)", "data:text/html,x", "vbscript:x", "file:///etc/passwd", "//example.test/x", "https:\\evil.test", "https://example.test/%0afoo", "javascript&madeup;:x"]) test(`inactive destination ${url}`, async () => {
+for (const url of ["javascript:alert(1)", "JaVaScRiPt:alert(1)", "java&#x73;cript:alert(1)", "javascript&colon;alert(1)", "java&#9;script:alert(1)", "data:text/html,x", "vbscript:x", "file:///etc/passwd", "https:\\evil.test", "https://example.test/%0afoo", "javascript&madeup;:x"]) test(`inactive destination ${url}`, async () => {
   const result = await convert(`<a href="${url}"><strong>label</strong></a>`);
   assert.equal(result.exitCode, 0); assert.equal(result.stdout, "**label**\n"); assert.equal(result.stderr, "");
 });

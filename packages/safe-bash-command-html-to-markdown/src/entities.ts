@@ -100,7 +100,11 @@ export async function destination(value: string | undefined, image: boolean, bud
   while (last > first && value[last - 1] === " ") { budget.work(1); last--; { const c = budget.checkpoint(); if (c) await c; } }
   budget.work(last - first);
   const text = value.slice(first, last);
-  if (!text || text.startsWith("//")) return undefined;
+  if (!text) return undefined;
+  if (text.startsWith("//")) {
+    budget.work(text.length);
+    try { if (!new URL(`https:${text}`).hostname) return undefined; } catch { return undefined; }
+  }
   let boundary = 0;
   while (boundary < text.length && !"/?#".includes(text[boundary]!)) { budget.work(1); boundary++; { const c = budget.checkpoint(); if (c) await c; } }
   budget.work(boundary);

@@ -21016,8 +21016,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
 
             if (h264Encoding && (videoPreset !== undefined || videoQp !== undefined || videoBitrate || crf !== undefined || videoTune !== undefined || rawPixelFormat !== undefined)) {
+              // The format filter already removed chroma; encode those gray frames in the supported YUV420 layout.
+              const encoderPixelFormat = rawPixelFormat === "gray" || rawPixelFormat === "gray8" ? "yuv420p" : rawPixelFormat;
               workingDoc = { ...workingDoc, tracks: await mapWork(workingDoc.tracks, track =>
-                encodeH264PresetTrack(track, videoPreset ?? "medium", budget, forceKeyFrames, maxBFrames, videoQp, videoBitrate, videoTune, crf, rawPixelFormat), context.signal) };
+                encodeH264PresetTrack(track, videoPreset ?? "medium", budget, forceKeyFrames, maxBFrames, videoQp, videoBitrate, videoTune, crf, encoderPixelFormat), context.signal) };
             }
 
             if (filterInvalidData && logLevel >= 16) {

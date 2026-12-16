@@ -130,7 +130,7 @@ export const createGitCommand: gitModule["createGitCommand"] = (...args) => {
 export type { GitCommandsOptions } from "./commands/git/index.js";
 
 type sofficeModule = typeof import("./commands/soffice/index.js");
-const loadsoffice = /* @__PURE__ */ createLazyCommandLoader(() => import("./commands/soffice/index.js"));
+const loadsoffice = /* @__PURE__ */ createLazyCommandLoader(() => import("safe-bash-command-soffice/command"));
 const sofficeMetadata = [
   {
     name: "soffice",

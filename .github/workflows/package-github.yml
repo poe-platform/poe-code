@@ -72,21 +72,46 @@ jobs:
             npm install --ignore-scripts --no-audit --no-fund
           else
             bun run - <<'NODE'
-          import {existsSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {existsSync,mkdirSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
+          import {resolve} from 'node:path';
           import {pruneSharedRuntimeLock} from './packages/safe-bash/scripts/shared-runtime-lock.mjs';
           import {execFileSync} from 'node:child_process';
-          const args=['install','--omit=peer','--ignore-scripts','--no-audit','--no-fund','--package-lock-only'];
-          try {execFileSync('npm',[...args,'--prefer-offline'],{stdio:'inherit'});}
-          catch {execFileSync('npm',args,{stdio:'inherit'});}
           const read=filename=>JSON.parse(readFileSync(filename,'utf8'));
-          const packages=new Map(readdirSync('packages').filter(directory=>existsSync(`packages/${directory}/package.json`))
-           .map(directory=>{const manifest=read(`packages/${directory}/package.json`);return [manifest.name,{directory,manifest}];}));
-          const lock=read('package-lock.json');
-          pruneSharedRuntimeLock(lock,packages,Bun.semver.order);
-          writeFileSync('package-lock.json',JSON.stringify(lock,null,2)+'\n');
+          const filename='packages/safe-bash/package.json';
+          const original=readFileSync(filename,'utf8');
+          const manifest=JSON.parse(original);
+          const url=manifest.dependencies['@poe-platform/safe-fs'];
+          assert.match(url,/^https:\/\/registry\.npmjs\.org\/@poe-platform\/safe-fs\/-\/safe-fs-\d+\.\d+\.\d+\.tgz$/);
+          assert.equal(manifest.devDependencies['@poe-code/safe-fs'],url);
+          const receipt=read('packages/safe-bash/package-lock.json').packages['node_modules/@poe-platform/safe-fs'];
+          assert.equal(receipt.resolved,url);
+          const response=await fetch(url);
+          assert.ok(response.ok,'Failed to download the selected SafeFS tarball');
+          const archive=Buffer.from(await response.arrayBuffer());
+          assert.equal('sha512-'+createHash('sha512').update(archive).digest('base64'),receipt.integrity);
+          mkdirSync('out/safe-fs',{recursive:true});
+          const tarball=resolve('out/safe-fs/'+url.split('/').at(-1));
+          writeFileSync(tarball,archive);
           const originalRoot=readFileSync('package.json','utf8');
           const originalNpmrc=readFileSync('.npmrc','utf8');
           try {
+           const lock=read('package-lock.json');
+           for(const entry of [manifest,lock.packages['packages/safe-bash']]){
+            entry.dependencies['@poe-platform/safe-fs']='file:'+tarball;
+            entry.devDependencies['@poe-code/safe-fs']='file:'+tarball;
+           }
+           writeFileSync(filename,JSON.stringify(manifest,null,2)+'\n');
+           writeFileSync('package-lock.json',JSON.stringify(lock,null,2)+'\n');
+           const args=['install','--omit=peer','--ignore-scripts','--no-audit','--no-fund','--package-lock-only'];
+           try {execFileSync('npm',[...args,'--prefer-offline'],{stdio:'inherit'});}
+           catch {execFileSync('npm',args,{stdio:'inherit'});}
+           const packages=new Map(readdirSync('packages').filter(directory=>existsSync(`packages/${directory}/package.json`))
+            .map(directory=>{const manifest=read(`packages/${directory}/package.json`);return [manifest.name,{directory,manifest}];}));
+           const resolvedLock=read('package-lock.json');
+           pruneSharedRuntimeLock(resolvedLock,packages,Bun.semver.order);
+           writeFileSync('package-lock.json',JSON.stringify(resolvedLock,null,2)+'\n');
            const root=JSON.parse(originalRoot);
            // Keep npm's resolved versions; expose SafeJS's exact registry pin to Bun.
            Object.assign(root.overrides,root.overrides['@poe-code/safe-js']);
@@ -95,6 +120,7 @@ jobs:
            execFileSync('bun',['install','--ignore-scripts','--omit=peer','--backend=copyfile'],{stdio:'inherit'});
           }
           finally {
+           writeFileSync(filename,original);
            writeFileSync('package.json',originalRoot);
            writeFileSync('.npmrc',originalNpmrc);
           }

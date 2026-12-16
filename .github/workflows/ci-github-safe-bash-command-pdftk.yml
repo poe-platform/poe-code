@@ -13,6 +13,7 @@ on:
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs
       - scripts/workerd-package.fixture.ts
+      - packages/pdf-ast/src/fixtures/mupdf-name-keyed-cff.pdf
   pull_request:
     paths:
       - packages/safe-bash-command-pdftk/**
@@ -25,6 +26,7 @@ on:
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs
       - scripts/workerd-package.fixture.ts
+      - packages/pdf-ast/src/fixtures/mupdf-name-keyed-cff.pdf
   workflow_dispatch: {}
 permissions:
   contents: read

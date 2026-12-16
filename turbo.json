@@ -1888,7 +1888,8 @@
         "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
         "$TURBO_ROOT$/vitest.package-scripts.config.ts",
         "$TURBO_ROOT$/vitest.config.ts",
-        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/packages/pdf-ast/src/fixtures/mupdf-name-keyed-cff.pdf"
       ]
     },
     "@poe-code/compression#test:unit": {

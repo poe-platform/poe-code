@@ -30,7 +30,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-The built-in PDF engine uses retained inputs and caller-backed scratch storage selected by `TMPDIR`. Large jobs need external backing storage. Form text that cannot be represented by the selected font is rejected instead of being silently corrupted.
+The built-in PDF engine uses retained inputs and caller-backed scratch storage selected by `TMPDIR`. Large jobs need external backing storage. Text fields and list boxes reuse horizontal composite font CMaps, Type3 encodings, and embedded simple-font encodings. Form text that cannot be represented by the selected font is rejected instead of being silently corrupted.
 
 Use `do_ask` to confirm overwrites and retry incorrect input passwords, or `dont_ask` (the default) for unattended work. A filename or password set to `PROMPT` always reads an answer from the command's stdin. Answers are newline-delimited and limited to 4096 bytes; EOF fails instead of treating `PROMPT` as a literal value. Prompts and `verbose` progress go to stderr, preserving PDF and report bytes on stdout. The buffered `runPdftkCli` and `runPdftkCliSync` APIs accept the same answers through `options.stdin`; their PDF/data stdin still comes from `files.get("-")`. `pdftk --help` lists operations, range examples, and options.
 

@@ -186,6 +186,8 @@ export function createFormatRegistry(
         (descriptor) => descriptor[direction] && descriptor.suffixes.includes(suffix)
       );
       if (matches.length !== 1) return fail("E_FORMAT", `Unknown or ambiguous suffix: ${path}`);
+      if (matches[0]!.name === "gfm" && (suffix === "md" || suffix === "markdown"))
+        return "markdown";
       return matches[0]!.name;
     },
     validateOptions(source: string, direction: Direction, options: readonly string[]): void {

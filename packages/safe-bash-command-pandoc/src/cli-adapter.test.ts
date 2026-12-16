@@ -17,15 +17,15 @@ describe("CLI format selection", () => {
       expect(() => parseConversionArgs(args, files, signal)).toThrow();
   });
   it.each(["html", "docx", "pdf"])("infers agreeing inputs and %s output without yes", extension => {
-    expect(parseConversionArgs(["a.md", "b.md", "-o", `out.${extension}`], files, signal).options).toMatchObject({from: "gfm", to: extension === "html" ? "html5" : extension});
+    expect(parseConversionArgs(["a.md", "b.markdown", "-o", `out.${extension}`], files, signal).options).toMatchObject({from: "markdown", to: extension === "html" ? "html5" : extension});
   });
   it.each([[], ["-"], ["document"], ["dir.md/document", "-o", "dir.html/output"]])("defaults stdin, stdout and extensionless paths: %s", (...args) => {
     expect(parseConversionArgs(args, files, signal).options).toMatchObject({from: "markdown", to: "html5"});
   });
   it("keeps yes compatible and respects explicit formats and default inputs", () => {
-    expect(parseConversionArgs(["--yes", "a.md", "-o", "out.html"], files, signal).options).toMatchObject({from: "gfm", to: "html5"});
+    expect(parseConversionArgs(["--yes", "a.md", "-o", "out.html"], files, signal).options).toMatchObject({from: "markdown", to: "html5"});
     expect(parseConversionArgs(["-f", "plain", "a.md", "-o", "out.html"], files, signal).options).toMatchObject({from: "plain", to: "html5"});
-    expect(parseConversionArgs(["-t", "plain", "a.md", "-o", "out.html"], files, signal).options).toMatchObject({from: "gfm", to: "plain"});
+    expect(parseConversionArgs(["-t", "plain", "a.md", "-o", "out.html"], files, signal).options).toMatchObject({from: "markdown", to: "plain"});
     expect(parseConversionArgs([], files, signal, ["a.html"]).options).toMatchObject({from: "html", to: "html5"});
   });
   it("treats output dash as stdout and input dash after -- as stdin", () => {
@@ -34,7 +34,7 @@ describe("CLI format selection", () => {
     expect(result.operands?.[0]?.source).toBe("stdin");
   });
   it("rejects unknown and conflicting hints", () => {
-    for (const args of [["a.md", "b.csv"], ["a.unknown"], ["-o", "out.unknown"]])
+    for (const args of [["a.md", "b.csv"], ["a.md", "b.gfm"], ["a.unknown"], ["-o", "out.unknown"]])
       expect(() => parseConversionArgs(args, files, signal)).toThrow();
   });
   it("maps publication options to the same typed SDK", () => {

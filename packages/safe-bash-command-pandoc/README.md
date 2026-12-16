@@ -28,6 +28,8 @@ const result = await convert(
 );
 ```
 
+The CLI infers Pandoc Markdown for `.md` and `.markdown` files, with the same extension defaults as stdin or `-f markdown`. Use `-f gfm` or a `.gfm` suffix for GitHub Flavored Markdown.
+
 For shell pipelines, register `pandocCommands()` from the same module and run the commands above.
 
 ## Behavior and limits

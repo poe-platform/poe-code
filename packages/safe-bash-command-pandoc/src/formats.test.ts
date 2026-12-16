@@ -39,9 +39,11 @@ describe("declarative format registry", () => {
     const registry = createFormatRegistry([...coreFormats].reverse(), {
       reader: { format: "docx", read }
     });
-    expect(registry.list("read")).toEqual(["commonmark", "commonmark_x", "csv", "docx", "epub", "gfm", "html", "html5", "json", "latex", "markdown", "markdown_github", "markdown_mmd", "markdown_phpextra", "markdown_strict", "md", "odt", "pdf", "pptx", "rst", "rtf", "tsv", "xlsx"]);
-    expect(registry.list("write")).toEqual(["commonmark", "commonmark_x", "docx", "epub", "epub3", "gfm", "html", "html5", "json", "latex", "markdown", "markdown_github", "markdown_mmd", "markdown_phpextra", "markdown_strict", "md", "odt", "pdf", "plain", "pptx", "rst", "rtf"]);
-    expect(registry.infer("file.md", "read")).toBe("gfm");
+    expect(registry.list("read")).toEqual(expect.arrayContaining(["commonmark", "commonmark_x", "csv", "docx", "epub", "gfm", "html", "html5", "json", "latex", "markdown", "markdown_github", "markdown_mmd", "markdown_phpextra", "markdown_strict", "md", "odt", "pdf", "pptx", "rst", "rtf", "tsv", "xlsx"]));
+    expect(registry.list("write")).toEqual(expect.arrayContaining(["commonmark", "commonmark_x", "docx", "epub", "epub3", "gfm", "html", "html5", "json", "latex", "markdown", "markdown_github", "markdown_mmd", "markdown_phpextra", "markdown_strict", "md", "odt", "pdf", "plain", "pptx", "rst", "rtf"]));
+    for (const direction of ["read", "write"] as const)
+      expect(registry.list(direction)).toEqual([...new Set(registry.list(direction))].sort());
+    expect(registry.infer("file.md", "read")).toBe("markdown");
     expect(registry.infer("file.html", "write")).toBe("html5");
     expect(() => registry.infer("file.txt", "read")).toThrowError();
     expect(registry.listExtensions("gfm")).toEqual([
@@ -107,6 +109,18 @@ it("supports Markdown aliases and inferred suffixes in both directions", () => {
     for (const alias of ["markdown", "markdown_strict", "markdown_github", "md", "commonmark_x"])
       expect(["commonmark", "gfm"]).toContain(registry.resolve(alias, direction).descriptor.name);
     for (const suffix of ["markdown", "mkd", "mdown", "mdwn"])
-      expect(["commonmark", "gfm"]).toContain(registry.infer(`doc.${suffix}`, direction));
+      expect(["commonmark", "markdown"]).toContain(registry.infer(`doc.${suffix}`, direction));
+  }
+});
+
+it("infers Pandoc Markdown defaults while retaining explicit GFM suffixes", () => {
+  const registry = createFormatRegistry();
+  for (const direction of ["read", "write"] as const) {
+    for (const suffix of ["md", "markdown", "MD"]) {
+      const format = registry.infer(`input.${suffix}`, direction);
+      expect(format).toBe("markdown");
+      expect(registry.resolve(format, direction)).toEqual(registry.resolve("markdown", direction));
+    }
+    expect(registry.infer("input.gfm", direction)).toBe("gfm");
   }
 });

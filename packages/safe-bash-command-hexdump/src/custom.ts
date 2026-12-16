@@ -1,5 +1,7 @@
 import { colorSequence, parseColors, type ColorUnit } from './color.js';
 import { formatFloat } from './float.js';
+import { LITTLE_ENDIAN } from './format.js';
+import { ASCII_CHAR } from './locale.js';
 import { Budget, HexdumpError, raw } from './internal.js';
 
 interface Conversion { prefix: string; color?: string; colors?: ColorUnit[]; code: string; flags: string; width: number; precision?: number; bytes: number }
@@ -87,14 +89,17 @@ export function enableColors(format: CustomFormat, budget: Budget): void {
 }
 
 const controls = ['nul', 'soh', 'stx', 'etx', 'eot', 'enq', 'ack', 'bel', 'bs', 'ht', 'lf', 'vt', 'ff', 'cr', 'so', 'si', 'dle', 'dc1', 'dc2', 'dc3', 'dc4', 'nak', 'syn', 'etb', 'can', 'em', 'sub', 'esc', 'fs', 'gs', 'rs', 'us'];
-function converted(part: Conversion, block: Uint8Array, offset: number, used: number, address: number, budget: Budget): string {
+function converted(part: Conversion, block: Uint8Array, offset: number, used: number, address: number, budget: Budget, characters: readonly string[], decimalPoint: string): string {
   const { code, flags, width, precision, bytes } = part;
   budget.buffered(Math.max(width, precision ?? 0) * 6);
   budget.outputCapacity(width);
   budget.charge(width);
   if (bytes && offset >= used) return ' '.repeat(width);
   let value = 0n;
-  for (let i = code === 's' || ['e', 'E', 'f', 'g', 'G'].includes(code) ? -1 : bytes - 1; i >= 0; i--) value = value * 256n + BigInt(offset + i < used ? block[offset + i]! : 0);
+  for (let remaining = code === 's' || ['e', 'E', 'f', 'g', 'G'].includes(code) ? 0 : bytes; remaining > 0; remaining--) {
+    const i = LITTLE_ENDIAN ? remaining - 1 : bytes - remaining;
+    value = value * 256n + BigInt(offset + i < used ? block[offset + i]! : 0);
+  }
   let text: string;
   if (code === 's') {
     let end = Math.min(used, offset + bytes, offset + (precision ?? bytes));
@@ -102,11 +107,13 @@ function converted(part: Conversion, block: Uint8Array, offset: number, used: nu
     text = raw(block.subarray(offset, end));
   } else if (['c', '_p', '_c', '_u'].includes(code)) {
     const byte = Number(value);
-    text = code === 'c' ? String.fromCharCode(byte) : code === '_p' ? byte >= 32 && byte <= 126 ? String.fromCharCode(byte) : '.' : code === '_u' ? controls[byte] ?? (byte === 127 ? 'del' : byte > 127 ? byte.toString(16) : String.fromCharCode(byte)) : ({ 0: '\\0', 7: '\\a', 8: '\\b', 9: '\\t', 10: '\\n', 11: '\\v', 12: '\\f', 13: '\\r' } as Record<number, string>)[byte] ?? (byte >= 32 && byte <= 126 ? String.fromCharCode(byte) : byte.toString(8).padStart(3, '0'));
+    const character = characters[byte]!;
+    const printable = character !== '.' || byte === 46;
+    text = code === 'c' ? String.fromCharCode(byte) : code === '_p' ? character : code === '_u' ? controls[byte] ?? (byte === 127 ? 'del' : printable ? character : byte.toString(16)) : ({ 0: '\\0', 7: '\\a', 8: '\\b', 9: '\\t', 10: '\\n', 11: '\\v', 12: '\\f', 13: '\\r' } as Record<number, string>)[byte] ?? (printable ? character : byte.toString(8).padStart(3, '0'));
   } else if (['e', 'E', 'f', 'g', 'G'].includes(code)) {
     const copy = new Uint8Array(bytes); copy.set(block.subarray(offset, Math.min(used, offset + bytes)));
-    const view = new DataView(copy.buffer), number = bytes === 4 ? view.getFloat32(0, true) : view.getFloat64(0, true);
-    text = formatFloat(number, code, flags, precision, budget);
+    const view = new DataView(copy.buffer), number = bytes === 4 ? view.getFloat32(0, LITTLE_ENDIAN) : view.getFloat64(0, LITTLE_ENDIAN);
+    text = formatFloat(number, code, flags, precision, budget).replace(".", decimalPoint);
     if (flags.includes('0') && !flags.includes('-') && Number.isFinite(number)) {
       const signed = text.startsWith('-') || text.startsWith('+') || text.startsWith(' ');
       budget.buffered(Math.max(width, text.length) * 6);
@@ -131,7 +138,7 @@ function converted(part: Conversion, block: Uint8Array, offset: number, used: nu
   return flags.includes('-') ? text.padEnd(width, ' ') : text.padStart(width, ' ');
 }
 
-export async function formatCustom(format: CustomFormat, block: Uint8Array, used: number, address: number, final: boolean, budget: Budget): Promise<string> {
+export async function formatCustom(format: CustomFormat, block: Uint8Array, used: number, address: number, final: boolean, budget: Budget, characters: readonly string[] = ASCII_CHAR, decimalPoint = "."): Promise<string> {
   let offset = 0, result = '';
   const append = (text: string): void => {
     budget.buffered((result.length + text.length) * 6);
@@ -157,7 +164,7 @@ export async function formatCustom(format: CustomFormat, block: Uint8Array, used
           append(part.slice(0, end));
         } else {
           const sequence = part.colors ? colorSequence(part.colors, block, position, used, address, part.bytes, budget) : '';
-          const text = part.prefix + converted(part, block, position, used, address, budget);
+          const text = part.prefix + converted(part, block, position, used, address, budget, characters, decimalPoint);
           append(sequence ? sequence + text + '\x1b[0m' : text);
           position += part.bytes;
         }

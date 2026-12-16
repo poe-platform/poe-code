@@ -6,10 +6,14 @@ import { Lifecycle, Reader, fsDetail } from "./io.js";
 import { parse, type Parsed } from "./options.js";
 import { formatCustom } from "./custom.js";
 import { formatBlock } from "./format.js";
+import { formatLocale } from "./locale.js";
 
 async function dump(options: Parsed, lifecycle: Lifecycle, name: string): Promise<number> {
   if (options.count === 0) return 0;
   const { budget } = lifecycle;
+  budget.assertOpen();
+  const locale = formatLocale(budget);
+  budget.assertOpen();
   const blockSize = Math.max(options.formats.length ? 16 : 0, ...options.custom.map(format => format.size));
   if (blockSize === 0) return 0;
   budget.retain(blockSize * 2);
@@ -27,13 +31,13 @@ async function dump(options: Parsed, lifecycle: Lifecycle, name: string): Promis
     for (const format of options.ordered) {
       if (typeof format !== "string") {
         await lifecycle.flush();
-        await writeOut(await formatCustom(format, block, used, address, false, budget));
+        await writeOut(await formatCustom(format, block, used, address, false, budget, locale.characters, locale.decimalPoint));
         continue;
       }
       budget.charge(16);
       const cp = budget.checkpointWork();
       if (cp) await cp;
-      const w = writeOut(formatBlock(block, used, address, format));
+      const w = writeOut(formatBlock(block, used, address, format, locale.characters));
       if (w) await w;
     }
     previous.set(block);
@@ -58,7 +62,7 @@ async function dump(options: Parsed, lifecycle: Lifecycle, name: string): Promis
       budget.charge(16);
       const cp = budget.checkpointWork();
       if (!cp) {
-        const w = writeOut(formatBlock(block, used, address, options.formats[0]!));
+        const w = writeOut(formatBlock(block, used, address, options.formats[0]!, locale.characters));
         previous.set(block);
         hasPrevious = true;
         squeezed = false;
@@ -67,7 +71,7 @@ async function dump(options: Parsed, lifecycle: Lifecycle, name: string): Promis
         return w;
       }
       return cp.then(() => {
-        const w = writeOut(formatBlock(block, used, address, options.formats[0]!));
+        const w = writeOut(formatBlock(block, used, address, options.formats[0]!, locale.characters));
         previous.set(block);
         hasPrevious = true;
         squeezed = false;
@@ -139,7 +143,7 @@ async function dump(options: Parsed, lifecycle: Lifecycle, name: string): Promis
   if (used) { const p = emit(); if (p) await p; }
   await lifecycle.flush();
   const finalFormat = options.ordered.findLast(format => typeof format === "string" || format.finalUnit !== undefined);
-  if (finalFormat && typeof finalFormat !== "string") await lifecycle.write(await formatCustom(finalFormat, block, 0, address, true, budget));
+  if (finalFormat && typeof finalFormat !== "string") await lifecycle.write(await formatCustom(finalFormat, block, 0, address, true, budget, locale.characters, locale.decimalPoint));
   else if (address > 0 && finalFormat) await lifecycle.write(address.toString(16).padStart(finalFormat === "C" ? 8 : 7, "0") + "\n");
   return exitCode;
 }

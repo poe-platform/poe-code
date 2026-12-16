@@ -8,7 +8,7 @@ import { developmentArtifactPaths, sourceMapSuffixes } from "../../../scripts/fi
 import { sharedRuntimePackages } from "./shared-runtime-lock.mjs";
 
 export async function normalizeSharedRuntimes(directory, packages) {
-  if (!["safe-bash", "safe-js", "safe-bash-command-python", "safe-bash-command-llm", "safe-bash-command-sed", "safe-bash-command-awk", "safe-bash-command-grep", "safe-bash-command-nl", "safe-bash-command-rg"].includes(directory)) return;
+  if (!["safe-bash", "safe-js", "safe-bash-command-python", "safe-bash-command-llm", "safe-bash-command-sed", "safe-bash-command-awk", "safe-bash-command-grep", "safe-bash-command-nl", "safe-bash-command-rg", "safe-bash-command-pdfinfo"].includes(directory)) return;
   const semver = createRequire(import.meta.url)("semver");
   const read = filename => JSON.parse(fs.readFileSync(filename, "utf8"));
   assert.deepEqual(read("package.json").workspaces, ["packages/" + directory], "Expected an isolated Safe Bash installation");

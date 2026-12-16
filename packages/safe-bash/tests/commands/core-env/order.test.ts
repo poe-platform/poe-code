@@ -4,6 +4,8 @@ import { run } from "../helpers.js";
 
 // Verified with GNU coreutils 9.4 on Linux; the Darwin capture remains historical.
 const cases = [
+  { args: ["--ignore-env", "X=1"], expected: "X=1\n" },
+  { args: ["--un=A", "--nu"], expected: "B=parent\0C=before\0" },
   { args: ["-i"], expected: "" },
   { args: ["-i", "A=1", "B=2"], expected: "A=1\nB=2\n" },
   { args: ["-i", "B=2", "A=1"], expected: "B=2\nA=1\n" },

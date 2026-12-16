@@ -1300,16 +1300,16 @@
           "portable": true
         },
         "safe-bash-command-df": {
-          "version": "0.0.15",
+          "version": "0.0.16",
           "dependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-command-fmt": "npm:@poe-platform/safe-bash-command-fmt@0.0.14",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz",
+            "safe-bash-command-fmt": "npm:@poe-platform/safe-bash-command-fmt@0.0.15",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.37"
           },
           "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-command-fmt": "npm:@poe-platform/safe-bash-command-fmt@0.0.14",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz",
+            "safe-bash-command-fmt": "npm:@poe-platform/safe-bash-command-fmt@0.0.15",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.37"
           },
           "portable": true
         },
@@ -5095,7 +5095,7 @@
     "safe-bash-command-gh": "npm:@poe-platform/safe-bash-command-gh@0.0.22",
     "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.25",
     "safe-bash-command-locale": "npm:@poe-platform/safe-bash-command-locale@0.0.19",
-    "safe-bash-command-df": "npm:@poe-platform/safe-bash-command-df@0.0.15",
+    "safe-bash-command-df": "npm:@poe-platform/safe-bash-command-df@0.0.16",
     "safe-bash-command-od": "npm:@poe-platform/safe-bash-command-od@0.0.20",
     "safe-bash-command-tsort": "npm:@poe-platform/safe-bash-command-tsort@0.0.16",
     "safe-bash-command-pdfinfo": "npm:@poe-platform/safe-bash-command-pdfinfo@0.0.11",

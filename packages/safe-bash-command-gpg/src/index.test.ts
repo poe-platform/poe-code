@@ -373,3 +373,40 @@ test("gpg refuses key generation when host entropy fails", async t => {
   assert.match(result.stderr, /entropy unavailable/);
   await assert.rejects(readFuseFile(fs, "/home/user/.gnupg/keyring.json"));
 });
+
+for (const args of [
+  ["--quick-generate-key"],
+  ["--quick-generate-key", ""],
+  ["--symmetric", "--quick-generate-key", "Alice"],
+  ["--quick-generate-key", "Alice", "rsa4096"],
+  ["--quick-generate-key", "Alice", "ed25519", "encrypt"],
+  ["--quick-generate-key", "Alice", "ed25519", "sign", "1y"],
+  ["--quick-generate-key", "Alice", "ed25519", "sign", "never", "extra"],
+  ["--passphrase", "secret", "--quick-generate-key", "Alice"],
+  ["--passphrase-file", "/secret", "--quick-generate-key", "Alice"],
+  ["--passphrase-fd", "0", "--quick-generate-key", "Alice"],
+  ["--gen-key", "Alice"],
+  ["--full-generate-key", "Alice"],
+  ["--edit-key", "Alice"],
+  ["--delete-keys", "Alice"],
+  ["--export-secret-keys", "Alice"],
+  ["--import-ownertrust"],
+]) test(`gpg rejects unsupported key management without effects: ${args.join(" ")}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const before = await readFuseDirectory(fs, "/");
+  const result = await runGpg(fs, args, "secret");
+  assert.equal(result.exitCode, 2, JSON.stringify(result));
+  assert.equal(result.stdout, "");
+  assert.ok(result.stderr.startsWith("gpg: "));
+  assert.deepEqual(await readFuseDirectory(fs, "/"), before);
+});
+
+test("gpg accepts explicit unprotected Ed25519 signing keys with no expiry", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const result = await runGpg(fs, ["--passphrase", "", "--quick-gen-key", "Alice", "ed25519", "sign", "0"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const listed = await runGpg(fs, ["--with-colons", "--list-secret-keys"]);
+  assert.equal(listed.exitCode, 0, listed.stderr);
+  assert.ok(listed.stdout.includes("sec:u:255:22:"));
+  assert.equal(listed.stdout.split(":")[6], "");
+});

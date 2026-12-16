@@ -442,7 +442,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
         else if (a === "-d" || a === "--decrypt") decrypt = true;
         else if (a === "-a" || a === "--armor") armor = true;
         else if (a === "--list-keys" || a === "-k" || a === "--list-secret-keys" || a === "-K") { listKeys = true; listSecret = a === "--list-secret-keys" || a === "-K"; }
-        else if (a === "--quick-generate-key" || a === "--quick-gen-key" || a === "--gen-key" || a === "--full-generate-key")
+        else if (a === "--quick-generate-key" || a === "--quick-gen-key")
           quickGenKey = true;
         else if (a === "--export") exportKeys = true;
         else if (a === "-q" || a === "--quiet") quiet = true;
@@ -520,6 +520,31 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           return "";
         };
 
+        if (quickGenKey) {
+          const [uid, algorithm, usage, expiry] = positionals;
+          if (!uid || positionals.length > 4) {
+            throw new PublicDiagnostic("usage: --quick-generate-key USER-ID [ed25519 [sign [never|0]]]");
+          }
+          if (algorithm !== undefined && algorithm !== "ed25519") {
+            throw new PublicDiagnostic("unsupported key algorithm: only ed25519 is supported");
+          }
+          if (usage !== undefined && usage !== "sign") {
+            throw new PublicDiagnostic("unsupported key usage: only sign is supported");
+          }
+          if (expiry !== undefined && expiry !== "never" && expiry !== "0") {
+            throw new PublicDiagnostic("unsupported key expiry: only never or 0 is supported");
+          }
+          if ((passphrase !== undefined && passphrase !== "") || passphraseFile !== undefined || passphraseFd !== undefined) {
+            throw new PublicDiagnostic("passphrase-protected key generation is not supported");
+          }
+          if (symmetric || decrypt || detachSign || verify || listKeys || exportKeys || importKeys) {
+            throw new PublicDiagnostic("conflicting key generation operation");
+          }
+          const key = await generateKey(context, uid);
+          await writeText(context.stdout, `pub   ed25519/${key.keyIdHex} 2026-09-28 [SC]\nuid                 [ultimate] ${key.uid}\n`);
+          return { exitCode: 0 };
+        }
+
         if (symmetric) {
           const secret = await resolvePassphrase();
           const payload = positionals[0] && positionals[0] !== "-"
@@ -553,12 +578,6 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           return { exitCode: 0 };
         }
 
-        if (quickGenKey) {
-          const uid = positionals[0] ?? signerUid ?? "Git User <user@example.com>";
-          const key = await generateKey(context, uid);
-          await writeText(context.stdout, `pub   ed25519/${key.keyIdHex} 2026-09-28 [SC]\nuid                 [ultimate] ${key.uid}\n`);
-          return { exitCode: 0 };
-        }
 
         if (listKeys) {
           const keys = await loadKeyring(context);

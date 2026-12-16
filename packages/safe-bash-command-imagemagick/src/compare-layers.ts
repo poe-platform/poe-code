@@ -82,6 +82,23 @@ export function* compareLayerBounds(previous: Frame, current: Frame, fuzz: numbe
     if (right >= left) return { left, top, width: right - left + 1, height: bottom - top + 1 };
 }
 
+// Decide in playback order so consecutive Previous frames share their restored canvas.
+export function* shouldRestorePrevious(restored: Frame, previous: Frame, current: Frame, fuzz: number): Generator<
+    { image: 0 | 1 | 2; position: number; length: number; hue?: boolean } | undefined,
+    boolean,
+    Uint8Array | Uint16Array | Float64Array | undefined
+> {
+    const area = yield* compareLayerBounds(previous, current, fuzz, "compareany");
+    if (!area || area.width * area.height <= 1) return false;
+    const returning = compareLayerBounds(restored, current, fuzz, "compareany");
+    let next = returning.next();
+    while (!next.done) {
+        const request = next.value;
+        next = returning.next(yield request ? { ...request, image: request.image === 0 ? 2 : 1 } : undefined);
+    }
+    return !next.value || next.value.width * next.value.height < area.width * area.height;
+}
+
 // Clear the preceding patch before comparing the next displayed canvas. Include
 // its original update in the clearing rectangle so cropping cannot drop pixels.
 export function* backgroundFrameBounds(restored: Frame, previous: Frame, current: Frame, fuzz: number): Generator<

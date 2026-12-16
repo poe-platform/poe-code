@@ -80,7 +80,7 @@ import { rawRasterInput, rawPartitionPaths } from "./raw-rgb.js";
 import { yuvRasterInput } from "./yuv-input.js";
 import { encodeImage, encodeStoredImage, isRawCoder, type ImageFormat, type RawImage, type StoredRawImage } from "./raw-output.js";
 import { deskewAngleSteps, storedDeskewAngle, deskewPlan, deskewBackground } from "./deskew.js";
-import { backgroundFrameBounds, clearedLayerBounds, compareLayerBounds, initialFrameRestoreBounds, optimizePlusPixels, optimizeTransparencyPixels } from "./compare-layers.js";
+import { backgroundFrameBounds, clearedLayerBounds, compareLayerBounds, initialFrameRestoreBounds, shouldRestorePrevious, optimizePlusPixels, optimizeTransparencyPixels } from "./compare-layers.js";
 import { plasmaPixelSteps } from "./plasma.js";
 import { createMagickRandom } from "./random.js";
 import { evaluateNoiseSteps } from "./noise.js";
@@ -13298,17 +13298,35 @@ async function remapStoredImageList(stack: StoredImageStack, backend: CompareFil
 // Compare the first frame with an empty canvas to trim its transparent margins.
 // Clearing/restoring frames keep their disposal-dependent encoder optimization.
 function* optimizeFrameRectanglesSteps(stack: RgbaImage[], fuzz: number, optimize: boolean): Generator<void, void, void> {
-    // Defer Previous disposal until the preceding frame has also been cropped.
-    let restorePrevious = false;
+    const restoredCanvases = new Map<number, number>();
+    for (let n = 2; n < stack.length; n++) {
+        const current = stack[n]!, previous = stack[n - 1]!;
+        const restoredIndex = restoredCanvases.get(n - 1) ?? n - 2;
+        const restored = stack[restoredIndex]!;
+        if ([current, previous, restored].some(frame => frame.width !== current.width || frame.height !== current.height ||
+            typeof frame.disposal === "number" && frame.disposal > 1)) continue;
+        const restoring = shouldRestorePrevious(restored, previous, current, fuzz);
+        let next = restoring.next();
+        while (!next.done) {
+            if (!next.value) { yield; next = restoring.next(); }
+            else {
+                const { image, position, length, hue } = next.value;
+                const source = image === 2 ? restored : image ? current : previous;
+                next = restoring.next(hue ? source.hueSamples?.subarray(position, position + length)
+                    : (source.evaluateSamples ?? source.data16 ?? source.data).subarray(position, position + length));
+            }
+        }
+        if (next.value) restoredCanvases.set(n, restoredIndex);
+    }
     let clearingArea: { left: number; top: number; width: number; height: number } | undefined;
     for (let n = stack.length - 1; n >= 0; n--) {
-        const restoreCurrent = restorePrevious;
-        restorePrevious = false;
+        const restoreCurrent = restoredCanvases.has(n + 1) || n === stack.length - 1 && restoredCanvases.has(n);
         let current = stack[n]!;
-        const previous = n > 0 ? stack[n - 1]! : { ...current, width: 0, height: 0 };
+        const previousIndex = restoredCanvases.get(n) ?? n - 1;
+        const previous = n > 0 ? stack[previousIndex]! : { ...current, width: 0, height: 0 };
         const disposalArea = clearingArea;
         clearingArea = undefined;
-        const predecessor = n > 1 ? stack[n - 2] : undefined;
+        const predecessor = previousIndex > 0 ? stack[restoredCanvases.get(previousIndex) ?? previousIndex - 1] : undefined;
         let background: { area: { left: number; top: number; width: number; height: number }; previousArea: { left: number; top: number; width: number; height: number } } | undefined;
         if (predecessor && current.hasAlpha && current.disposal !== 3 && previous.disposal !== 3 &&
             predecessor.width === previous.width && predecessor.height === previous.height &&
@@ -13379,27 +13397,6 @@ function* optimizeFrameRectanglesSteps(stack: RgbaImage[], fuzz: number, optimiz
                 stack[n] = current;
             }
         }
-        // Restore the preceding canvas when it reduces the next rectangle (or makes a pause).
-        const restored = n > 1 ? stack[n - 2] : undefined;
-        if (!restoreCurrent && area && area.width * area.height > 1 && restored &&
-            restored.width === current.width && restored.height === current.height &&
-            (typeof restored.disposal !== "number" || restored.disposal <= 1)) {
-            const returning = compareLayerBounds(restored, current, fuzz, "compareany");
-            let back = returning.next();
-            while (!back.done) {
-                if (!back.value) { yield; back = returning.next(); }
-                else {
-                    const { image, position, length, hue } = back.value;
-                    const source = image ? current : restored;
-                    back = returning.next(hue ? source.hueSamples?.subarray(position, position + length) : (source.evaluateSamples ?? source.data16 ?? source.data).subarray(position, position + length));
-                }
-            }
-            if (!back.value || back.value.width * back.value.height < area.width * area.height) {
-                restorePrevious = true;
-                current = { ...current, disposal: n === stack.length - 1 ? 3 : 1 };
-                area = back.value;
-            }
-        }
         if (!area) {
             // An empty difference is a transparent pause, not a crop of an opaque pixel.
             const background = optimize ? { r: 0, g: 0, b: 0 } : current.backgroundColor ?? { r: 255, g: 255, b: 255 };
@@ -13417,17 +13414,38 @@ function* optimizeFrameRectanglesSteps(stack: RgbaImage[], fuzz: number, optimiz
 }
 
 async function optimizeStoredFrameRectangles(stack: StoredImageStack, backend: CompareFileSession, signal: AbortSignal, fuzz: number, optimize: boolean): Promise<void> {
-    // Defer Previous disposal until the preceding frame has also been cropped.
-    let restorePrevious = false;
+    const restoredCanvases = new Map<number, number>();
+    for (let n = 2; n < stack.length; n++) {
+        const current = (await stack.get(n))!, previous = (await stack.get(n - 1))!;
+        const restoredIndex = restoredCanvases.get(n - 1) ?? n - 2;
+        const restored = (await stack.get(restoredIndex))!;
+        if ([current, previous, restored].some(frame => frame.width !== current.width || frame.height !== current.height ||
+            typeof frame.disposal === "number" && frame.disposal > 1)) continue;
+        const restoring = shouldRestorePrevious(restored, previous, current, fuzz);
+        let next = restoring.next();
+        while (!next.done) {
+            if (!next.value) { await yieldTurn(signal); next = restoring.next(); }
+            else {
+                const { image, position, length, hue } = next.value;
+                const source = image === 2 ? restored : image ? current : previous;
+                const data = hue ? source.storedHueSamples === undefined ? undefined : new Float64Array((await backend.storage.read(source.storedHueSamples + position * 8, length * 8)).slice().buffer) : source.storedEvaluateSamples !== undefined
+                    ? new Float64Array((await backend.storage.read(source.storedEvaluateSamples + position * 8, length * 8)).slice().buffer) : source.storedData16
+                    ? new Uint16Array((await backend.storage.read(source.storedData16.position + position * 2, length * 2)).slice().buffer)
+                    : await backend.storage.read(source.position + position, length);
+                next = restoring.next(data);
+            }
+        }
+        if (next.value) restoredCanvases.set(n, restoredIndex);
+    }
     let clearingArea: { left: number; top: number; width: number; height: number } | undefined;
     for (let n = stack.length - 1; n >= 0; n--) {
-        const restoreCurrent = restorePrevious;
-        restorePrevious = false;
+        const restoreCurrent = restoredCanvases.has(n + 1) || n === stack.length - 1 && restoredCanvases.has(n);
         let current = (await stack.get(n))!;
-        const previous = n > 0 ? (await stack.get(n - 1))! : { ...current, width: 0, height: 0 };
+        const previousIndex = restoredCanvases.get(n) ?? n - 1;
+        const previous = n > 0 ? (await stack.get(previousIndex))! : { ...current, width: 0, height: 0 };
         const disposalArea = clearingArea;
         clearingArea = undefined;
-        const predecessor = n > 1 ? await stack.get(n - 2) : undefined;
+        const predecessor = previousIndex > 0 ? await stack.get(restoredCanvases.get(previousIndex) ?? previousIndex - 1) : undefined;
         let background: { area: { left: number; top: number; width: number; height: number }; previousArea: { left: number; top: number; width: number; height: number } } | undefined;
         if (predecessor && current.hasAlpha && current.disposal !== 3 && previous.disposal !== 3 &&
             predecessor.width === previous.width && predecessor.height === previous.height &&
@@ -13505,31 +13523,6 @@ async function optimizeStoredFrameRectangles(stack: StoredImageStack, backend: C
                 current = { ...current, disposal: n === stack.length - 1 ? 3 : 1 };
                 area = back.value;
                 await stack.set(n, current);
-            }
-        }
-        // Restore the preceding canvas when it reduces the next rectangle (or makes a pause).
-        const restored = n > 1 ? await stack.get(n - 2) : undefined;
-        if (!restoreCurrent && area && area.width * area.height > 1 && restored &&
-            restored.width === current.width && restored.height === current.height &&
-            (typeof restored.disposal !== "number" || restored.disposal <= 1)) {
-            const returning = compareLayerBounds(restored, current, fuzz, "compareany");
-            let back = returning.next();
-            while (!back.done) {
-                if (!back.value) { await yieldTurn(signal); back = returning.next(); }
-                else {
-                    const { image, position, length, hue } = back.value;
-                    const source = image ? current : restored;
-                    const data = hue ? source.storedHueSamples === undefined ? undefined : new Float64Array((await backend.storage.read(source.storedHueSamples + position * 8, length * 8)).slice().buffer) : source.storedEvaluateSamples !== undefined
-                        ? new Float64Array((await backend.storage.read(source.storedEvaluateSamples + position * 8, length * 8)).slice().buffer) : source.storedData16
-                        ? new Uint16Array((await backend.storage.read(source.storedData16.position + position * 2, length * 2)).slice().buffer)
-                        : await backend.storage.read(source.position + position, length);
-                    back = returning.next(data);
-                }
-            }
-            if (!back.value || back.value.width * back.value.height < area.width * area.height) {
-                restorePrevious = true;
-                current = { ...current, disposal: n === stack.length - 1 ? 3 : 1 };
-                area = back.value;
             }
         }
         if (!area) {

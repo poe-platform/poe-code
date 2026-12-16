@@ -49,6 +49,6 @@
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.26",
-    "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.12"
+    "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.21"
   }
 }

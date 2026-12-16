@@ -653,7 +653,7 @@ export function numfmtCommand(options: NumfmtCommandsOptions = {}): CommandDefin
             if (pendingStdout.length) await output.flush();
           }
           if (record.size) await process(record.finish(), false);
-          if (readFailure) await converter.warning(`error reading input: ${readFailure}`);
+          if (readFailure) throw new NumfmtDiagnostic(`error reading input: ${readFailure}`);
         }
         if (settings.debug && converter.invalid) await converter.warning("failed to convert some of the input numbers");
         await output.flush();

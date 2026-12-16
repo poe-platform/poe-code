@@ -98,7 +98,7 @@ export function evalSyncDd(
           if (
             item !== "ucase" && item !== "lcase" && item !== "swab" &&
             item !== "block" && item !== "unblock" && item !== "sync" &&
-            item !== "notrunc" && item !== "fsync" && item !== "fdatasync"
+            item !== "notrunc"
           ) return undefined;
           convert.add(item);
         }
@@ -117,6 +117,7 @@ export function evalSyncDd(
       }
     }
     if (status !== "none") return undefined;
+    if (output === undefined && seek > 0n) return undefined;
     if (blockSize !== undefined) {
       ibs = blockSize;
       obs = blockSize;

@@ -36,4 +36,6 @@ console.log(result.exitCode, result.stdout);
 
 Limits cover block and buffer sizes, transferred bytes, reads, and arguments. They default to `Infinity`; `maxTransferBytes` also accepts zero. `status=none` suppresses transfer diagnostics.
 
+The exported `evalSyncDd` fast path returns `undefined` for operations that require the full command, including nonzero stdout seeking and `conv=fsync` or `conv=fdatasync`. It declines these operations before reading or writing files.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

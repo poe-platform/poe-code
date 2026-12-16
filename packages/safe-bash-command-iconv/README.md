@@ -36,6 +36,6 @@ Supported families include ASCII, ISO-8859-1/2/15, Windows-1252, UTF-8/16/32, Sh
 
 Long options accept unambiguous abbreviations, such as `--from=UTF-8` and `--to=LATIN1`. Omitted or empty encoding names (`-f ''`, `--to-code=`) use the selected locale. Ambiguous prefixes such as `--ver` are rejected.
 
-`-c` and target `//IGNORE` discard invalid or unrepresentable input, but discarded input still produces status 1. Limits bound byte consumption and conversion work.
+`-c` and target `//IGNORE` discard invalid or unrepresentable input, but discarded input still produces status 1. Conversion writes each input chunk before reading more, preserving complete characters before a later read failure. Split characters and byte-order marks are retained across chunks. Limits bound byte consumption, retained memory, and conversion work.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

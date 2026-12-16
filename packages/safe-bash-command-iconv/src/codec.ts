@@ -1,3 +1,4 @@
+import type { Reader } from "./reader.js";
 import { Lifecycle } from "./lifecycle.js";
 import type { Encoding, Parsed } from "./options.js";
 import { cTransliterations, germanTransliterations } from "./transliterations.js";
@@ -143,11 +144,12 @@ function encode(value: number, encoding: Encoding): readonly number[] | undefine
   return result;
 }
 
-export async function convert(input: Uint8Array, options: Parsed, state: ConversionState, lifecycle: Lifecycle): Promise<{ status: number; fatal: boolean }> {
+export async function convert(reader: Reader, options: Parsed, state: ConversionState, lifecycle: Lifecycle): Promise<{ status: number; fatal: boolean }> {
   const { budget } = lifecycle;
   budget.retain(32_768 + 256);
   const buffer = new Uint8Array(32_768);
-  let used = 0, offset = 0, status = 0, batchCount = 0;
+  let used = 0, offset = 0, position = 0, status = 0, batchCount = 0;
+  let input: Uint8Array = new Uint8Array();
   let targetSuppressed = false, started = false, firstTargetBatch = true;
   const flush = async (): Promise<void> => {
     if (used) { await lifecycle.write(buffer.slice(0, used)); used = 0; }
@@ -170,6 +172,15 @@ export async function convert(input: Uint8Array, options: Parsed, state: Convers
     buffer.set(bytes, used); used += bytes.length;
   };
   try {
+    const refill = async (): Promise<void> => {
+      await flush();
+      input = await reader.next(offset);
+      position += offset;
+      offset = 0;
+    };
+    await refill();
+    const bomSize = options.from === "utf32" ? 4 : options.from === "utf16" ? 2 : 0;
+    while (input.length < bomSize && !reader.ended) await refill();
     state.swap = false;
     if (options.from === "utf32" && input.length >= 4) {
       if (input[0] === 0 && input[1] === 0 && input[2] === 0xfe && input[3] === 0xff) { state.swap = true; offset = 4; }
@@ -181,7 +192,8 @@ export async function convert(input: Uint8Array, options: Parsed, state: Convers
     }
     const asciiDirect = (options.from === "utf8" || options.from === "ascii" || options.from === "latin1")
       && (options.to === "utf8" || options.to === "ascii" || options.to === "latin1");
-    while (offset < input.length) {
+    while (offset < input.length || !reader.ended) {
+      if (offset === input.length) { await refill(); continue; }
       if (asciiDirect && input[offset]! < 128 && used < buffer.length && batchCount < 8160) {
         const maxRun = Math.min(input.length - offset, buffer.length - used, 8160 - batchCount, 256);
         let run = 1;
@@ -206,7 +218,10 @@ export async function convert(input: Uint8Array, options: Parsed, state: Convers
       { const cp = budget.checkpointWork(); if (cp) await cp; }
       const decoded = decode(input, offset, options.from, state.swap);
       let error: "illegal" | "incomplete" | undefined;
-      if ("error" in decoded) error = decoded.error;
+      if ("error" in decoded) {
+        if (decoded.error === "incomplete" && !reader.ended) { await refill(); continue; }
+        error = decoded.error;
+      }
       else {
         batchCount++;
         if (buffer.length - used < (options.to.startsWith("utf16") ? 2 : 1)) await flushFullOutput();
@@ -242,7 +257,7 @@ export async function convert(input: Uint8Array, options: Parsed, state: Convers
       if (error === "illegal" && options.discard) status = 1;
       else if (error) {
         await flush();
-        await lifecycle.diagnostic(error === "illegal" ? `illegal input sequence at position ${offset}` : "incomplete character or shift sequence at end of buffer");
+        await lifecycle.diagnostic(error === "illegal" ? `illegal input sequence at position ${position + offset}` : "incomplete character or shift sequence at end of buffer");
         return { status: 1, fatal: true };
       }
       offset += decoded.count;

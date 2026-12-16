@@ -22,8 +22,7 @@ async function transcode(options: Parsed, lifecycle: Lifecycle): Promise<number>
     let fatal = false;
     try {
       await reader.open();
-      const input = await reader.all();
-      const result = await convert(input, options, state, lifecycle);
+      const result = await convert(reader, options, state, lifecycle);
       exitCode ||= result.status; fatal = result.fatal;
     } catch (error) {
       lifecycle.budget.signal.throwIfAborted();

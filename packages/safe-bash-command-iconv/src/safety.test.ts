@@ -70,10 +70,10 @@ test("copies producer bytes before advancing or returning", async () => {
   assert.deepEqual(await run(args, undefined, {}, { stdin }), { exitCode: 0, stdoutHex: "4142", stderrHex: "" });
 });
 
-test("late read failure emits no converted prefix", async () => {
+test("late read failure preserves the converted prefix", async () => {
   const stdin: ByteSource = { async *[Symbol.asyncIterator]() { yield Uint8Array.of(65); throw new FsError("EIO"); } };
   const result = await run(args, undefined, {}, { stdin });
-  assert.equal(result.exitCode, 1); assert.equal(result.stdoutHex, "");
+  assert.equal(result.exitCode, 1); assert.equal(result.stdoutHex, "41");
   assert.equal(Buffer.from(result.stderrHex, "hex").toString(), "iconv: error while reading the input: Input/output error\n");
 });
 

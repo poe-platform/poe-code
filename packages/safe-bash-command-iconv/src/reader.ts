@@ -10,10 +10,9 @@ const viewLength = Object.getOwnPropertyDescriptor(typedArrayPrototype, "byteLen
 
 export class Reader {
   private iterator: AsyncIterator<Uint8Array> | undefined;
-  private ended = false;
+  ended = false;
   private retained = 0;
   private closed: Promise<void> | undefined;
-  private readonly chunks: Uint8Array[] = [];
   private content: Uint8Array | undefined;
   private readError: FsError | undefined;
   stage: "open" | "read" = "open";
@@ -21,25 +20,27 @@ export class Reader {
   readonly close = (): Promise<void> => this.closed ??= Promise.resolve().then(async () => {
     try { if (!this.ended) await this.iterator?.return?.(); }
     finally {
-      this.iterator = undefined; this.content = undefined; this.chunks.length = 0;
+      this.iterator = undefined; this.content = undefined;
       this.lifecycle.budget.retain(-this.retained - 256); this.retained = 0;
       this.lifecycle.forget(this.close);
     }
   });
-  private copy(value: Uint8Array): Uint8Array {
+  private copy(value: Uint8Array, pending: Uint8Array): Uint8Array {
     if (!(value instanceof Uint8Array)) throw new TypeError("iconv input requires bytes");
     const buffer = viewBuffer.call(value) as ArrayBuffer;
     const offset = viewOffset.call(value) as number;
     const size = viewLength.call(value) as number;
     this.lifecycle.assertOpen();
     this.lifecycle.budget.inputBytes(size);
-    this.lifecycle.budget.retain(size);
+    this.lifecycle.budget.retain(size + pending.length);
     try {
-      const copy = new Uint8Array(new Uint8Array(buffer, offset, size));
-      this.retained += size;
+      const copy = new Uint8Array(pending.length + size);
+      copy.set(pending);
+      copy.set(new Uint8Array(buffer, offset, size), pending.length);
+      this.retained += copy.length;
       return copy;
     } catch (error) {
-      this.lifecycle.budget.retain(-size);
+      this.lifecycle.budget.retain(-size - pending.length);
       throw error;
     }
   }
@@ -72,11 +73,15 @@ export class Reader {
       this.iterator = Reflect.apply(factory, source, []);
     });
   }
-  async all(): Promise<Uint8Array> {
+  async next(consumed: number): Promise<Uint8Array> {
     if (this.readError) throw this.readError;
-    if (this.content) return this.content;
     const { budget } = this.lifecycle;
-    let length = 0;
+    const remaining = (this.content?.length ?? 0) - consumed;
+    budget.retain(remaining);
+    const pending = this.content?.slice(consumed) ?? new Uint8Array();
+    budget.retain(-this.retained);
+    this.retained = remaining;
+    this.content = pending;
     while (!this.ended) {
       const result = await this.lifecycle.operation(() => {
         const iterator = this.iterator!;
@@ -89,18 +94,14 @@ export class Reader {
       if (done) { this.ended = true; this.iterator = undefined; break; }
       const value = result.value;
       this.lifecycle.assertOpen();
-      const owned = this.copy(value);
-      budget.retain(64); this.retained += 64;
-      this.chunks.push(owned); length += owned.length;
+      const owned = this.copy(value, pending);
+      budget.retain(-this.content.length);
+      this.retained -= this.content.length;
+      this.content = owned;
       { const cp = budget.checkpointWork(); if (cp) await cp; }
+      if (owned.length > pending.length) return owned;
     }
-    budget.retain(length); this.retained += length;
-    const content = new Uint8Array(length);
-    let offset = 0;
-    for (const chunk of this.chunks) { content.set(chunk, offset); offset += chunk.length; budget.charge(chunk.length + 1); { const cp = budget.checkpointWork(); if (cp) await cp; } }
-    budget.retain(-length - this.chunks.length * 64); this.retained -= length + this.chunks.length * 64;
-    this.chunks.length = 0; this.content = content;
-    return content;
+    return this.content;
   }
 }
 

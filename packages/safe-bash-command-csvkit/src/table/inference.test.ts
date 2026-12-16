@@ -26,6 +26,22 @@ for (const item of hypothesisReference.numericLocaleCases) test(`numeric locale 
   }
 });
 
+test.each([
+  ["fr_FR", "1234,50"], ["fr_FR", "1\u202f234,50"], ["fr", "1234,50"], ["fr_FR.UTF-8", "1234,50"],
+  ["ru_RU", "1\u00a0234,50"], ["de_CH", "1’234.50"], ["hi_IN", "1,234.50"],
+  ["ar_EG", "1,234.50"], ["en_US", "1,234.50"], ["de_DE", "1.234,50"]
+])("CLI and SDK infer numbers using frozen Babel symbols for %s", async (locale, value) => {
+  for (const sdk of [false, true]) {
+    const f = fixture(`amount\n"${value}"\n`, ["-y0", "--locale", locale]);
+    try {
+      const status = sdk
+        ? await run({ command: "csvjson", settings: { sniff_limit: 0, locale } }, f.context)
+        : await execute("csvjson", f.context);
+      expect({ status, ...f.result() }).toEqual({ status: 0, stdout: '[{"amount": 1234.5}]', stderr: "" });
+    } finally { await Promise.all(f.cleanups.map(cleanup => cleanup())); }
+  }
+});
+
 function fixture(input: string, argv: readonly string[]) {
   let stdout = ""; let stderr = "";
   const cleanups: (() => Promise<void>)[] = [];

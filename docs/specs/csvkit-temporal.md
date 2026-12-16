@@ -102,7 +102,7 @@ Other dialects without measured typed metadata explicitly block typed schemas.
 
 | Dependency | Reached from commands | Implemented boundary / remaining blocker |
 | --- | --- | --- |
-| Babel 2.18.0 / CLDR 47 | Agate Number Locale.parse and latn grouping/decimal symbols via inferred table commands | en_US comma/dot profile only; other locales and unknown-locale exception parity unqualified |
+| Babel 2.18.0 / CLDR 47 | Agate Number Locale.parse and latn grouping/decimal symbols via inferred table commands | Frozen Babel locale inventory, aliases and likely-subtag spellings; unknown-locale exception parity remains unqualified |
 | Python locale / libc | explicit date/datetime LC_TIME changes; csvstat import LC_ALL initialization and format_string | C/en_US temporal names; other LC_TIME settings/errors blocked; statistics formatting unimplemented |
 | parsedatetime 2.6 | Date Calendar.nlp with ZERO_DT; DateTime nlp and parseDT with source clock and timezone None | measured English dates/relative subset; broader NLP, locale fallback, multiple matches, date arithmetic, locale grammars and diagnostics unqualified |
 | isodate 0.7.2 | DateTime fallback parse_datetime | measured extended calendar dates, time fractions and minute offsets; basic/ordinal/week ISO dates, expanded/reduced precision, unusual timezone/time forms unqualified |

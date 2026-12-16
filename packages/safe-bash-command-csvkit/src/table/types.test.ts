@@ -85,3 +85,12 @@ test("native and text dates share inference without applying text formats to nat
   expect(inferTable(["value"], [[day], ["unparsed"]], options).rows).toEqual([[day.value], ["unparsed"]]);
   expect(inferTable(["day", "stamp"], [[day, stamp]], { ...options, noInference: true }).rows).toEqual([[day.value, stamp.value]]);
 });
+
+// Agate removes only the locale's exact group separator; it does not normalize spaces.
+test("French inference preserves text, leading-zero policy and Decimal limits", () => {
+  const options = { locale: "fr_FR", numberTextOnly: true };
+  expect(inferTable(["n"], [["1 234,50"]], options).rows).toEqual([["1 234,50"]]);
+  expect(inferTable(["n"], [["001,50"]], { ...options, noLeadingZeroes: true }).rows).toEqual([["001,50"]]);
+  expect(() => inferTable(["n"], [["1\u202f234,50"]], { ...options, maxDecimalDigits: 5 })).toThrow("Decimal admission budget exceeded");
+  expect(() => inferTable(["n"], [["1234,50"]], { ...options, locale: "invalid" })).toThrow("Agate Number locale invalid");
+});

@@ -1,6 +1,7 @@
 import type { CsvWriteCell } from "../csv.js";
 import { CsvkitBlocked, CsvkitDiagnostic } from "../errors.js";
 import { stripWhitespace, lowerText } from "../python-text.js";
+import { numberLocaleSymbols } from "../types/number-locales.js";
 import { Decimal } from "../types/decimal.js";
 import { duration, temporalDate, TemporalCastError } from "../types/temporal.js";
 import { decimalZeroes } from "../unicode-profile.js";
@@ -133,9 +134,8 @@ export function castValue(type: ColumnType, value: TableInputValue, options: Inf
     try { return type === "TimeDelta" ? duration(text, step) : temporalDate(type, text, temporalOptions, step); }
     catch (error) { if (error instanceof TemporalCastError) throw new CastError(error.message); throw error; }
   }
-  const separators = { en_US: { group: ",", decimal: "." }, de_DE: { group: ".", decimal: "," } };
   const locale = numberLocale ?? "en_US";
-  const symbols = separators[locale as keyof typeof separators];
+  const symbols = numberLocaleSymbols.get(locale.split(".")[0]!.split("@")[0]!.toLowerCase());
   if (!symbols) throw new CsvkitBlocked(`Agate Number locale ${locale}`);
   if (text.startsWith("%") || text.endsWith("%")) text = text.replace(/^%+|%+$/g, "");
   const negative = text.startsWith("-");

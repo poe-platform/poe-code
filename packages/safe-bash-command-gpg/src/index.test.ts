@@ -410,3 +410,114 @@ test("gpg accepts explicit unprotected Ed25519 signing keys with no expiry", asy
   assert.ok(listed.stdout.includes("sec:u:255:22:"));
   assert.equal(listed.stdout.split(":")[6], "");
 });
+
+test("gpg encrypts to a recipient and decrypts authenticated OpenPGP messages", async () => {
+  const fs = createMemoryFuseFileSystem();
+  assert.equal((await runGpg(fs, ["--quick-generate-key", "Recipient <recipient@example.com>"])).exitCode, 0);
+  const encrypted = await runGpg(fs, ["--encrypt", "--recipient", "recipient@example.com", "--armor", "--status-fd=2"], "recipient message\n");
+  assert.equal(encrypted.exitCode, 0, encrypted.stderr);
+  assert.match(encrypted.stdout, /^-----BEGIN PGP MESSAGE-----/);
+  assert.match(encrypted.stderr, /\[GNUPG:\] END_ENCRYPTION/);
+  const decrypted = await runGpg(fs, ["--decrypt", "--status-fd=2"], encrypted.stdout);
+  assert.equal(decrypted.exitCode, 0, decrypted.stderr);
+  assert.equal(decrypted.stdout, "recipient message\n");
+  assert.match(decrypted.stderr, /\[GNUPG:\] DECRYPTION_OKAY/);
+});
+
+test("gpg imports a native encryption certificate and secret key, then decrypts a recorded GnuPG message", async () => {
+  const {default: fixture} = await import("../tests/recipient.json", {with: {type: "json"}});
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/public", Buffer.from(fixture.public, "hex"));
+  await writeFuseFile(fs, "/secret", Buffer.from(fixture.secret, "hex"));
+  await writeFuseFile(fs, "/message", Buffer.from(fixture.message, "hex"));
+  const imported = await runGpg(fs, ["--import", "/public"]);
+  assert.equal(imported.exitCode, 0, imported.stderr);
+  const encrypted = await runGpg(fs, ["-e", "-rrecipient@example.test", "-a"], fixture.plaintext);
+  assert.equal(encrypted.exitCode, 0, encrypted.stderr);
+  const missing = await runGpg(fs, ["-d", "/message"]);
+  assert.equal(missing.exitCode, 2);
+  assert.equal(missing.stdout, "");
+  const secret = await runGpg(fs, ["--import", "/secret"]);
+  assert.equal(secret.exitCode, 0, secret.stderr);
+  const decrypted = await runGpg(fs, ["-d", "/message"]);
+  assert.equal(decrypted.exitCode, 0, decrypted.stderr);
+  assert.equal(decrypted.stdout, fixture.plaintext);
+  assert.equal((await runGpg(fs, ["-d"], encrypted.stdout)).stdout, fixture.plaintext);
+});
+
+test("gpg rejects tampered recipient ciphertext without replacing output or releasing plaintext", async () => {
+  const {default: fixture} = await import("../tests/recipient.json", {with: {type: "json"}});
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/secret", Buffer.from(fixture.secret, "hex"));
+  assert.equal((await runGpg(fs, ["--import", "/secret"])).exitCode, 0);
+  const corrupted = Buffer.from(fixture.message, "hex");
+  corrupted[corrupted.length - 1]! ^= 1;
+  await writeFuseFile(fs, "/message", corrupted);
+  await writeFuseFile(fs, "/output", new TextEncoder().encode("keep"));
+  const result = await runGpg(fs, ["--yes", "-d", "-o", "/output", "/message"]);
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.stdout, "");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "keep");
+});
+
+test("gpg resolves multiple recipients from public-only keyrings and preserves file overwrite rules", async () => {
+  const alice = createMemoryFuseFileSystem(), bob = createMemoryFuseFileSystem(), sender = createMemoryFuseFileSystem();
+  for (const [fs, name] of [[alice, "Alice"], [bob, "Bob"]] as const) {
+    assert.equal((await runGpg(fs, ["--quick-generate-key", name])).exitCode, 0);
+    const exported = await runGpg(fs, ["--export", "--armor"]);
+    assert.equal((await runGpg(sender, ["--import"], exported.stdout)).exitCode, 0);
+  }
+  await writeFuseFile(sender, "/payload", new TextEncoder().encode("two recipients\n"));
+  const encrypted = await runGpg(sender, ["-e", "-r", "Alice", "--recipient=Bob", "/payload"]);
+  assert.equal(encrypted.exitCode, 0, encrypted.stderr);
+  const ciphertext = await readFuseFile(sender, "/payload.gpg");
+  assert.equal((await runGpg(sender, ["-e", "-r", "Alice", "/payload"])).exitCode, 2);
+  assert.deepEqual(await readFuseFile(sender, "/payload.gpg"), ciphertext);
+  for (const fs of [alice, bob]) {
+    await writeFuseFile(fs, "/encrypted", ciphertext);
+    const result = await runGpg(fs, ["-d", "/encrypted"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "two recipients\n");
+  }
+});
+
+test("gpg rejects missing, ambiguous and signing-only recipients before creating output", async () => {
+  const fs = createMemoryFuseFileSystem();
+  assert.equal((await runGpg(fs, ["--quick-generate-key", "Signer", "ed25519", "sign"])).exitCode, 0);
+  assert.equal((await runGpg(fs, ["--quick-generate-key", "Alice One"])).exitCode, 0);
+  assert.equal((await runGpg(fs, ["--quick-generate-key", "Alice Two"])).exitCode, 0);
+  for (const args of [[], ["-r", "Missing"], ["-r", "Signer"], ["-r", "Alice"]]) {
+    const result = await runGpg(fs, ["-e", ...args, "-o", "/output"], "payload");
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.stdout, "");
+    await assert.rejects(readFuseFile(fs, "/output"));
+  }
+  const bounded = await runGpg(fs, ["-e", "-r", "Alice One", "-o", "/output"], "too large", 4);
+  assert.equal(bounded.exitCode, 2);
+  assert.match(bounded.stderr, /maximum buffered size/);
+  await assert.rejects(readFuseFile(fs, "/output"));
+});
+
+test("gpg verifies SEIPD integrity and bounds native compressed output", async () => {
+  const {default: fixture} = await import("../tests/recipient.json", {with: {type: "json"}});
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/secret", Buffer.from(fixture.secret, "hex"));
+  assert.equal((await runGpg(fs, ["--import", "/secret"])).exitCode, 0);
+  const seipd = Buffer.from(fixture.seipdMessage, "hex");
+  await writeFuseFile(fs, "/message", seipd);
+  const valid = await runGpg(fs, ["-d", "/message"]);
+  assert.equal(valid.exitCode, 0, valid.stderr);
+  assert.equal(valid.stdout, fixture.seipdPlaintext);
+  seipd[seipd.length - 1]! ^= 1;
+  await writeFuseFile(fs, "/message", seipd);
+  assert.equal((await runGpg(fs, ["-d", "/message"])).exitCode, 2);
+  const compressed = Buffer.from(fixture.compressedMessage, "hex");
+  assert.ok(compressed.length < 1024);
+  await writeFuseFile(fs, "/message", compressed);
+  const limited = await runGpg(fs, ["-d", "/message"], "", 1024);
+  assert.equal(limited.exitCode, 2);
+  assert.equal(limited.stdout, "");
+  const expanded = await runGpg(fs, ["-d", "/message"], "", 32768);
+  assert.equal(expanded.exitCode, 0, expanded.stderr);
+  assert.equal(expanded.stdout, "expanded message\n".repeat(1024));
+});

@@ -44,7 +44,7 @@ for (const [id, algorithm] of [[8, "sha256"], [9, "sha384"], [10, "sha512"]] as 
       const signature = sign(null, digest, key);
       const body = Buffer.concat([head, Buffer.from([0, 10, 9, 16]), fingerprint.subarray(12), digest.subarray(0, 2), mpi(signature.subarray(0, 32)), mpi(signature.subarray(32))]);
       const packet = Buffer.concat([Buffer.from([194, body.length]), body]);
-      assert.deepEqual(await verifyMessage(packet, fingerprint, publicKey, payload), {time: 1, hashAlgorithm: id, lifetime: undefined});
+      assert.deepEqual(await verifyMessage(packet, fingerprint, publicKey, payload), {kind: 0, time: 1, hashAlgorithm: id, lifetime: undefined});
       assert.equal(await verifyMessage(packet, fingerprint, publicKey, Buffer.from("tampered")), undefined);
       packet[5] = 99;
       assert.equal(await verifyMessage(packet, fingerprint, publicKey, payload), undefined);
@@ -80,4 +80,31 @@ test("OpenPGP certificate and signature bytes survive shared Rust parsing", asyn
     assert.equal(await verifyMessage(Buffer.concat([signature, Buffer.from([0])]), fp, publicKey, payload), undefined);
     assert.deepEqual(seed, bytes(2));
   }));
+});
+
+test("OpenPGP accepts omitted issuer metadata and unknown noncritical subpackets", async () => {
+  const key = createPrivateKey({key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.alloc(32, 19)]), format: "der", type: "pkcs8"});
+  const publicKey = createPublicKey(key).export({format: "der", type: "spki"}).subarray(-32);
+  const fp = Buffer.alloc(20, 42), payload = Buffer.from("issuer metadata is optional");
+  const mpi = (half: Buffer) => {
+    const start = half.findIndex(byte => byte !== 0), bytes = half.subarray(start < 0 ? half.length : start);
+    const bits = bytes.length * 8 - (bytes.length ? Math.clz32(bytes[0]!) - 24 : 0);
+    return Buffer.concat([Buffer.from([bits >> 8, bits & 255]), bytes]);
+  };
+  for (const [extra, unhashed, expected] of [
+    [Buffer.alloc(0), Buffer.alloc(0), true],
+    [Buffer.from([3, 100, 1, 2]), Buffer.from([2, 101, 3]), true],
+    [Buffer.from([3, 228, 1, 2]), Buffer.alloc(0), false],
+    [Buffer.alloc(0), Buffer.from([2, 229, 3]), false],
+    [Buffer.concat([Buffer.from([9, 16]), Buffer.alloc(8)]), Buffer.alloc(0), false],
+    [Buffer.alloc(0), Buffer.concat([Buffer.from([9, 16]), fp.subarray(12), Buffer.from([2, 101, 3])]), true],
+  ] as const) {
+    const subs = Buffer.concat([Buffer.from([5, 2, 0, 0, 0, 1]), extra]);
+    const head = Buffer.concat([Buffer.from([4, 0, 22, 8, 0, subs.length]), subs]);
+    const digest = createHash("sha256").update(payload).update(head).update(Buffer.from([4, 255, 0, 0, 0, head.length])).digest();
+    const sig = sign(null, digest, key);
+    const body = Buffer.concat([head, Buffer.from([0, unhashed.length]), unhashed, digest.subarray(0, 2), mpi(sig.subarray(0, 32)), mpi(sig.subarray(32))]);
+    const packet = Buffer.concat([Buffer.from([194, body.length]), body]);
+    assert.equal(Boolean(await verifyMessage(packet, fp, publicKey, payload)), expected);
+  }
 });

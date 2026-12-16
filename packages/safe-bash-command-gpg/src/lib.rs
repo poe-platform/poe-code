@@ -1,6 +1,11 @@
-// OpenPGP v4 EdDSALegacy (RFC 9580): a primary signing key, one user ID and its
-// positive self-certification. Reject other certificate structures as a unit.
+// OpenPGP v4 certificates and document signatures.
 use safe_bash_checksum_engine::{Digest, ed25519_sign, ed25519_verify};
+mod certificate;
+pub mod encryption;
+mod keys;
+pub mod signed_message;
+pub use certificate::{Certificate, merge_certificates, read_certificate};
+pub use keys::import_secret;
 
 #[cfg(all(target_arch = "wasm32", feature = "wasm"))]
 mod wasm;
@@ -68,6 +73,8 @@ fn header(class: u8, fp: &[u8; 20], time: u32) -> Vec<u8> {
     hashed.extend_from_slice(fp);
     if class == 0x13 {
         hashed.extend_from_slice(&[2, 27, 3]); // certify and sign
+    } else if class == 0x18 {
+        hashed.extend_from_slice(&[2, 27, 12]); // encrypt communications and storage
     }
     [
         &[4, class, 22, 8],
@@ -79,6 +86,8 @@ fn header(class: u8, fp: &[u8; 20], time: u32) -> Vec<u8> {
 
 fn signature_hash(head: &[u8]) -> Option<Digest> {
     let algorithm = match head.get(3)? {
+        2 => "sha1",
+        11 => "sha224",
         8 => "sha256",
         9 => "sha384",
         10 => "sha512",
@@ -164,119 +173,125 @@ pub struct Verified {
     pub time: u32,
     pub hash: u8,
     key_lifetime: u32,
+    pub(crate) flags: Option<u8>,
+    pub(crate) embedded: Vec<Vec<u8>>,
+}
+
+fn subpackets(mut bytes: &[u8]) -> Option<Vec<(u8, &[u8])>> {
+    let mut result = Vec::new();
+    while let Some((&first, tail)) = bytes.split_first() {
+        let (len, tail) = match first {
+            0..=191 => (usize::from(first), tail),
+            192..=254 => (
+                ((usize::from(first) - 192) << 8) + usize::from(*tail.first()?) + 192,
+                &tail[1..],
+            ),
+            255 => (
+                u32::from_be_bytes(tail.get(..4)?.try_into().ok()?) as usize,
+                &tail[4..],
+            ),
+        };
+        let (sub, tail) = tail.split_at_checked(len)?;
+        let (&tag, data) = sub.split_first()?;
+        result.push((tag, data));
+        bytes = tail;
+    }
+    Some(result)
 }
 
 fn verify(
     body: &[u8],
     class: u8,
     fp: &[u8; 20],
-    public: &[u8; 32],
+    public: &[u8],
     input: impl FnOnce(&mut Digest),
 ) -> Option<Verified> {
-    if body.get(..3)? != [4, class, 22] {
+    if body.get(..3)? != [4, class, keys::algorithm(public)] {
         return None;
     }
-    let len = u16::from_be_bytes(body.get(4..6)?.try_into().ok()?) as usize;
+    let len = usize::from(u16::from_be_bytes(body.get(4..6)?.try_into().ok()?));
     let (head, tail) = body.split_at_checked(6 + len)?;
-    let mut subs = &head[6..];
-    let (mut time, mut lifetime, mut issuer, mut flags) = (None, None, false, false);
-    while let Some((&first, after)) = subs.split_first() {
-        let (len, after) = match first {
-            0..=191 => (first as usize, after),
-            192..=254 => (
-                ((first as usize - 192) << 8) + *after.first()? as usize + 192,
-                &after[1..],
-            ),
-            255 => (
-                u32::from_be_bytes(after.get(..4)?.try_into().ok()?) as usize,
-                &after[4..],
-            ),
-        };
-        let (sub, rest) = after.split_at_checked(len)?;
-        let (&tag, data) = sub.split_first()?;
-        match tag & 127 {
-            2 if time.is_none() => time = Some(u32::from_be_bytes(data.try_into().ok()?)),
-            33 if !issuer && data.strip_prefix(&[4])? == fp => issuer = true,
-            27 if class == 0x13 && !flags && data.first()? & 2 != 0 => flags = true,
-            9 if class == 0x13 && lifetime.is_none() => {
-                lifetime = Some(u32::from_be_bytes(data.try_into().ok()?))
-            }
-            // Algorithm preferences, keyserver preferences and advertised features
-            // affect encryption/transport, not this primary key's signing authority.
-            11 | 21 | 22 | 23 | 30 | 34 if class == 0x13 && tag < 128 => (),
-            28 if class == 0 && tag < 128 => (), // signer hint; identity comes from the certificate
-            _ => return None,
-        }
-        subs = rest;
-    }
-    if !issuer || (class == 0x13 && !flags) {
-        return None;
-    }
-    let tail = tail
-        .strip_prefix(&[0, 10, 9, 16])?
-        .strip_prefix(&fp[12..])?;
-    let hash = digest(input, head)?;
-    let mut mpis = tail.strip_prefix(&hash[..2])?;
-    let mut sig = [0; 64];
-    sig[..32].copy_from_slice(&read_mpi(&mut mpis)?);
-    sig[32..].copy_from_slice(&read_mpi(&mut mpis)?);
-    (mpis.is_empty() && ed25519_verify(&sig, &hash, public)).then_some(Verified {
-        time: time?,
+    let (length, tail) = tail.split_at_checked(2)?;
+    let (unhashed, tail) =
+        tail.split_at_checked(usize::from(u16::from_be_bytes(length.try_into().ok()?)))?;
+    let mut verified = Verified {
+        time: 0,
         hash: head[3],
-        key_lifetime: lifetime.unwrap_or(0),
-    })
-}
-
-pub struct Certificate {
-    pub uid: String,
-    pub public: [u8; 32],
-    pub fingerprint: [u8; 20],
-    pub bytes: Vec<u8>,
-    pub created: u32,
-    pub certified: u32,
-    pub expires: Option<u64>,
-}
-
-pub fn read_certificate(rest: &mut &[u8]) -> Option<Certificate> {
-    let start = *rest;
-    let body = take_packet(rest, 6)?;
-    if body.first() != Some(&4) {
-        return None;
+        key_lifetime: 0,
+        flags: None,
+        embedded: Vec::new(),
+    };
+    let mut time = None;
+    for (hashed, subs) in [(true, &head[6..]), (false, unhashed)] {
+        for (tag, data) in subpackets(subs)? {
+            match tag & 127 {
+                2 if hashed => time = Some(u32::from_be_bytes(data.try_into().ok()?)),
+                9 if hashed => verified.key_lifetime = u32::from_be_bytes(data.try_into().ok()?),
+                16 => {
+                    if data != &fp[12..] {
+                        return None;
+                    }
+                }
+                33 => {
+                    if data.strip_prefix(&[4])? != fp {
+                        return None;
+                    }
+                }
+                27 if hashed => verified.flags = Some(*data.first()?),
+                32 => verified.embedded.push(data.to_vec()),
+                // These defined subpackets do not change verification authority.
+                3 | 4 | 5 | 6 | 7 | 11 | 12 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 28 | 29 | 30
+                | 31 | 34
+                    if tag < 128 => {}
+                _ if tag < 128 => (), // RFC 9580: unknown noncritical subpackets are ignored.
+                _ => return None,
+            }
+        }
     }
-    let public = body.get(5..)?.strip_prefix(CURVE)?.try_into().ok()?;
-    let uid = std::str::from_utf8(take_packet(rest, 13)?).ok()?;
-    let signature = take_packet(rest, 2)?;
-    let fingerprint = fingerprint(body);
-    let binding = verify(signature, 0x13, &fingerprint, public, |hash| {
-        hash.update(&certification_input(body, uid.as_bytes()))
-    })?;
-    let created = u32::from_be_bytes(body.get(1..5)?.try_into().ok()?);
-    if binding.time < created {
-        return None;
-    }
-    Some(Certificate {
-        created,
-        certified: binding.time,
-        expires: (binding.key_lifetime != 0)
-            .then_some(u64::from(created) + u64::from(binding.key_lifetime)),
-        uid: uid.into(),
-        public: *public,
-        fingerprint,
-        bytes: start[..start.len() - rest.len()].to_vec(),
-    })
+    verified.time = time?;
+    let hash = digest(input, head)?;
+    let signature = tail.strip_prefix(&hash[..2])?;
+    keys::verify(public, head[3], &hash, signature)?;
+    Some(verified)
 }
 
 pub fn verify_message(
     mut signature: &[u8],
     fingerprint: &[u8; 20],
-    public: &[u8; 32],
+    public: &[u8],
     input: impl FnOnce(&mut Digest),
 ) -> Option<Verified> {
     let body = take_packet(&mut signature, 2)?;
     if !signature.is_empty() {
         return None;
     }
-    verify(body, 0, fingerprint, public, input)
+    let class = *body.get(1)?;
+    if class > 1 {
+        return None;
+    }
+    verify(body, class, fingerprint, public, input)
+}
+
+pub fn sign_imported(
+    class: u8,
+    fp: &[u8; 20],
+    time: u32,
+    public: &[u8],
+    secret: &[u8],
+    entropy: &[u8; 32],
+    input: impl FnOnce(&mut Digest),
+) -> Option<Vec<u8>> {
+    let mut head = header(class, fp, time);
+    head[2] = keys::algorithm(public);
+    let hash = digest(input, &head)?;
+    let sig = keys::sign(public, secret, &hash, entropy)?;
+    head.extend_from_slice(&[0, 10, 9, 16]);
+    head.extend_from_slice(&fp[12..]);
+    head.extend_from_slice(&hash[..2]);
+    head.extend_from_slice(&sig);
+    let mut out = Vec::new();
+    packet(&mut out, 2, &head);
+    Some(out)
 }
 
 #[cfg(test)]

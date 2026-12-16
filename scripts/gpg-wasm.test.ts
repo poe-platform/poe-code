@@ -1,4 +1,3 @@
-import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
@@ -8,8 +7,9 @@ import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const rows = readFileSync(new URL("../packages/safe-bash-command-gpg/tests/openpgp.txt", import.meta.url), "utf8")
   .trim().split("\n").filter(line => !line.startsWith("#")).map(line => line.split(" "));
+const recipient = JSON.parse(readFileSync(new URL("../packages/safe-bash-command-gpg/tests/recipient.json", import.meta.url), "utf8")) as {secret: string; message: string; plaintext: string};
 const source = `
-import {certify, sign, readCertificates, verifyMessage} from "./packages/safe-bash-command-gpg/src/openpgp.ts";
+import {certify, sign, readCertificates, verifyMessage, importSecretKey, decryptMessage} from "./packages/safe-bash-command-gpg/src/openpgp.ts";
 const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
 export async function run() {
   const results = [];
@@ -23,6 +23,10 @@ export async function run() {
     const invalid = await verifyMessage(bytes(7), bytes(4), bytes(3), new Uint8Array());
     results.push([hex(generated.fp), hex(generated.bytes), hex(signature), cert.uid, cert.created, cert.certified, verified.time, invalid === undefined]);
   }
+  const decode = hex => Uint8Array.from(hex.match(/../g), byte => parseInt(byte, 16));
+  const key = importSecretKey(decode(${JSON.stringify(recipient.secret)}));
+  results.push(new TextDecoder().decode(decryptMessage(key.certificate, key.secret, decode(${JSON.stringify(recipient.message)}), 1024)));
+  key.seed.fill(0); key.secret.fill(0);
   return results;
 }`;
 
@@ -43,7 +47,7 @@ it.each(["browser", "workerd"] as const)("shares OpenPGP packet processing in %s
     try {results = await (await runtime.dispatchFetch("https://gpg.test")).json();}
     finally {await runtime.dispose();}
   }
-  expect(results).toEqual(rows.map(row => [row[4], row[5], row[7], Buffer.from(row[0]!, "hex").toString(), Number(row[1]), Number(row[1]), Number(row[1]) + 1, true]));
+  expect(results).toEqual([...rows.map(row => [row[4], row[5], row[7], Buffer.from(row[0]!, "hex").toString(), Number(row[1]), Number(row[1]), Number(row[1]) + 1, true]), recipient.plaintext]);
 });
 
 it("keeps the OpenPGP Wasm loader conditional in the command package", async () => {
@@ -51,10 +55,10 @@ it("keeps the OpenPGP Wasm loader conditional in the command package", async () 
   const bundle = await build({...options, entryPoints: undefined, outdir: undefined,
     outfile: "/memory/gpg.js", splitting: false,
     stdin: {contents: source, resolveDir: process.cwd()}});
-  expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports))
-    .toEqual([{path: "#gpg-wasm", kind: "import-statement", external: true},
+  expect(new Set(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports)))
+    .toEqual(new Set([{path: "#gpg-wasm", kind: "import-statement", external: true},
       {path: "@poe-code/safe-fs/runtime-core", kind: "import-statement", external: true},
-      {path: "@poe-code/safe-fs/contracts", kind: "import-statement", external: true}]);
+      {path: "@poe-code/safe-fs/contracts", kind: "import-statement", external: true}]));
   const manifest = JSON.parse(readFileSync(new URL("../packages/safe-bash-command-gpg/package.json", import.meta.url), "utf8"));
   expect(manifest.imports["#gpg-wasm"]).toEqual({workerd: "./dist/module.workerd.js", default: "./dist/module.js"});
   for (const target of Object.values(manifest.imports["#gpg-wasm"]) as string[])

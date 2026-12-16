@@ -17,7 +17,8 @@ import {
   type CommandResult,
   type VirtualShellPlugin,
 } from "safe-bash-contracts";
-import { certify, concat, readCertificates, sign, verifyMessage } from "./openpgp.js";
+import {canonicalText, cleartextMessage, cleartextPayload, readCleartext} from "./signed-text.js";
+import { attachSignature, readSignedMessage, addEncryptionKey, certify, concat, decryptMessage, encryptMessage, importSecretKey, mergeCertificates, readCertificates, readSignatures, sign, verifyMessage } from "./openpgp.js";
 import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
@@ -121,22 +122,29 @@ async function verifyOpenPgpDetachedSignature(
   signature: Uint8Array,
   payload: Uint8Array,
   keys: readonly StoredGpgKey[],
-): Promise<{ valid: boolean; signerUid: string; keyIdHex: string; validSig?: string; expired?: number; imported?: boolean }> {
+  textOnly = false,
+): Promise<{ valid: boolean; signerUid: string; keyIdHex: string; validSig?: string; expired?: number; imported?: boolean; revoked?: boolean; algorithm?: number }> {
   const pkt = signature[0]! & 128 ? signature : base64ToBytes(textDecoder.decode(signature)
     .split("\n").map(l => l.trim()).filter(l => !l.startsWith("-----") && !l.startsWith("=") && !l.includes(":")).join(""));
   for (const k of keys) {
     if (!k.certHex && !k.seedHex) continue;
     const cert = await certificate(k);
-    const signed = await verifyMessage(pkt, cert.fp, cert.publicKey, payload);
-    if (signed && signed.time >= cert.created) {
-      const time = signed.time;
-      const fp = bytesToHex(cert.fp).toUpperCase();
-      const date = new Date(time * 1000).toISOString().slice(0, 10);
-      return { valid: true, signerUid: k.uid, keyIdHex: fp.slice(-16), imported: !k.seedHex,
-        ...(cert.expires && cert.expires <= Date.now() / 1000 ? { expired: cert.expires } : {}), validSig: `${fp} ${date} ${time} 0 4 0 22 ${signed.hashAlgorithm} 00 ${fp}` };
+    for (const signer of cert.signers) {
+      const signed = await verifyMessage(pkt, signer.fp, signer.publicKey, payload);
+      if (signed && (!textOnly || signed.kind === 1) && signed.time >= signer.created) {
+        const time = signed.time;
+        const fp = bytesToHex(signer.fp).toUpperCase(), primary = bytesToHex(cert.fp).toUpperCase();
+        const date = new Date(time * 1000).toISOString().slice(0, 10);
+        const expires = Math.min(cert.expires ?? Infinity, signer.expires ?? Infinity);
+        const algorithm = signer.publicKey.length === 32 ? 22 : signer.publicKey[5]!;
+        return { valid: true, signerUid: k.uid, keyIdHex: fp.slice(-16), imported: !k.seedHex,
+          revoked: cert.revoked || signer.revoked, algorithm,
+          ...(expires <= Date.now() / 1000 ? { expired: expires } : {}),
+          validSig: `${fp} ${date} ${time} 0 4 0 ${algorithm} ${signed.hashAlgorithm} ${signed.kind.toString(16).padStart(2, "0")} ${primary}` };
+      }
     }
   }
-  if (pkt.byteLength < 10 || pkt[0] !== 0xc2) {
+  if (textOnly || pkt.byteLength < 10 || pkt[0] !== 0xc2) {
     return { valid: false, signerUid: "", keyIdHex: "" };
   }
   let idx = 1;
@@ -266,6 +274,8 @@ interface StoredGpgKey {
   uid: string;
   keyIdHex: string;
   seedHex?: string;
+  signingSecrets?: Record<string, string>;
+  encryptionSecretHex?: string;
   certHex?: string;
   pubHex: string;
 }
@@ -288,7 +298,7 @@ async function loadKeyring(context: CommandContext): Promise<StoredGpgKey[]> {
   throw new PublicDiagnostic("invalid keyring");
 }
 
-async function saveKeyring(context: CommandContext, keys: StoredGpgKey[], previous: number): Promise<void> {
+async function saveKeyring(context: CommandContext, keys: StoredGpgKey[], previous: readonly StoredGpgKey[]): Promise<void> {
   const { fs, signal } = context;
   const dir = "/home/user/.gnupg";
   await mkdirFusePath(fs, dir, { recursive: true, mode: 0o700, signal });
@@ -306,7 +316,7 @@ async function saveKeyring(context: CommandContext, keys: StoredGpgKey[], previo
       signal.throwIfAborted();
       if (!(error instanceof FsError && error.code === "ENOENT")) throw error;
     }
-    if (JSON.stringify(await loadKeyring(context)) !== JSON.stringify(keys.slice(0, previous))) throw new PublicDiagnostic("keyring changed during update");
+    if (JSON.stringify(await loadKeyring(context)) !== JSON.stringify(previous)) throw new PublicDiagnostic("keyring changed during update");
     const bytes = textEncoder.encode(JSON.stringify(keys, null, 2));
     await writeFileOutput(context, bytes, async data => {
       const entry = await fs.publish!(target.ino, target.name, toByteSource(data), {
@@ -321,17 +331,21 @@ async function matchesSelectors(key: StoredGpgKey, queries: readonly string[], f
   for (const value of queries) {
     const id = value.replace(/^0x/iu, "").replace(/!$/u, "").toUpperCase();
     if (/^(?:[A-F0-9]{8}|[A-F0-9]{16}|[A-F0-9]{40})$/u.test(id)) {
+      if (key.certHex && (await certificate(key)).signers.some(s => bytesToHex(s.fp).toUpperCase().endsWith(id))) return true;
       if (id.length === 40) {
         if (!key.certHex && !key.seedHex) continue;
         fingerprint ??= bytesToHex((await certificate(key)).fp).toUpperCase();
         if (fingerprint === id) return true;
       } else if (key.keyIdHex.toUpperCase().endsWith(id)) return true;
-    } else if (value && key.uid.toLowerCase().includes(value.toLowerCase())) return true;
+    } else if (value) {
+      const uids = key.certHex ? (await certificate(key)).uids : [key.uid];
+      if (uids.some(uid => uid.toLowerCase().includes(value.toLowerCase()))) return true;
+    }
   }
   return !queries.length;
 }
 
-async function generateKey(context: CommandContext, uid: string): Promise<StoredGpgKey> {
+async function generateKey(context: CommandContext, uid: string, encryption: boolean): Promise<StoredGpgKey> {
   const keys = await loadKeyring(context);
   const found = keys.find(k => k.uid === uid);
   if (found) {
@@ -339,15 +353,19 @@ async function generateKey(context: CommandContext, uid: string): Promise<Stored
     return found;
   }
   const seed = crypto.getRandomValues(new Uint8Array(32));
+  let secret: Uint8Array | undefined;
   try {
     const pub = deriveEd25519PublicKey(seed);
     const cert = await certify(uid, pub, seed, Math.floor(Date.now() / 1000));
+    if (encryption) {
+      secret = crypto.getRandomValues(new Uint8Array(32));
+      cert.bytes = addEncryptionKey(cert.bytes, seed, secret, Math.floor(Date.now() / 1000));
+    }
     const key = { uid, keyIdHex: bytesToHex(cert.fp.subarray(12)).toUpperCase(), seedHex: bytesToHex(seed),
-      pubHex: bytesToHex(pub), certHex: bytesToHex(cert.bytes) };
-    keys.push(key);
-    await saveKeyring(context, keys, keys.length - 1);
+      pubHex: bytesToHex(pub), certHex: bytesToHex(cert.bytes), ...(secret ? {encryptionSecretHex: bytesToHex(secret)} : {}) };
+    await saveKeyring(context, [...keys, key], keys);
     return key;
-  } finally { seed.fill(0); }
+  } finally { seed.fill(0); secret?.fill(0); }
 }
 
 async function collectSourceBytes(source: ByteSource, maxBytes: number, signal: AbortSignal): Promise<Uint8Array> {
@@ -411,6 +429,9 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
 
       let version = false;
       let detachSign = false;
+      let inlineSign = false;
+      let clearSign = false;
+      let textMode = false;
       let verify = false;
       let batch = false;
       let listKeys = false;
@@ -420,6 +441,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
       let quiet = false;
       let importKeys = false;
       let symmetric = false;
+      let encrypt = false;
       let decrypt = false;
       let armor = false;
       let overwrite = false;
@@ -431,14 +453,23 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
       let statusFd: string | undefined;
       let outFile: string | undefined;
       const positionals: string[] = [];
+      const recipients: string[] = [];
 
       for (let i = 0; i < args.length; i++) {
         const a = args[i]!;
         if (a === "--") { positionals.push(...args.slice(i + 1)); break; }
         else if (a === "--version") version = true;
         else if (a === "--detach-sign" || a === "-b" || a === "-bsa") { detachSign = true; if (a === "-bsa") armor = true; }
+        else if (a === "-s" || a === "--sign") inlineSign = true;
+        else if (a === "--clearsign" || a === "--clear-sign") clearSign = true;
+        else if (a === "--textmode" || a === "-t") textMode = true;
+        else if (a === "--no-textmode") textMode = false;
         else if (a === "--verify") verify = true;
         else if (a === "-c" || a === "--symmetric") symmetric = true;
+        else if (a === "-e" || a === "--encrypt") encrypt = true;
+        else if ((a === "-r" || a === "--recipient") && i + 1 < args.length) recipients.push(args[++i]!);
+        else if (a.startsWith("--recipient=")) recipients.push(a.slice("--recipient=".length));
+        else if (a.startsWith("-r") && a.length > 2) recipients.push(a.slice(2));
         else if (a === "-d" || a === "--decrypt") decrypt = true;
         else if (a === "-a" || a === "--armor") armor = true;
         else if (a === "--list-keys" || a === "-k" || a === "--list-secret-keys" || a === "-K") { listKeys = true; listSecret = a === "--list-secret-keys" || a === "-K"; }
@@ -479,7 +510,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
         else if ((a === "-o" || a === "--output") && i + 1 < args.length) outFile = args[++i];
         else if (a === "--yes") overwrite = true;
         else if (a === "--batch" || a === "--no-batch") batch = a === "--batch";
-        else if (a === "--no-tty" || a === "-s" || a === "--sign" || a === "--help" || a === "-h") continue;
+        else if (a === "--no-tty" || a === "--help" || a === "-h") continue;
         else if (a !== "-" && a.startsWith("-")) {
           await writeText(context.stderr, `gpg: unknown option: ${a}\n`);
           return { exitCode: 2 };
@@ -493,6 +524,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
       }
 
       try {
+        if ((clearSign && (detachSign || inlineSign)) || ((detachSign || inlineSign || clearSign) && (symmetric || decrypt || verify))) throw new PublicDiagnostic("conflicting commands");
         let usedStdin = false;
         const signedData = async (paths: string[]) => {
           const parts = [];
@@ -537,12 +569,42 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           if ((passphrase !== undefined && passphrase !== "") || passphraseFile !== undefined || passphraseFd !== undefined) {
             throw new PublicDiagnostic("passphrase-protected key generation is not supported");
           }
-          if (symmetric || decrypt || detachSign || verify || listKeys || exportKeys || importKeys) {
+          if (symmetric || encrypt || decrypt || detachSign || inlineSign || clearSign || verify || listKeys || exportKeys || importKeys) {
             throw new PublicDiagnostic("conflicting key generation operation");
           }
-          const key = await generateKey(context, uid);
+          const key = await generateKey(context, uid, algorithm === undefined && usage === undefined);
           await writeText(context.stdout, `pub   ed25519/${key.keyIdHex} 2026-09-28 [SC]\nuid                 [ultimate] ${key.uid}\n`);
           return { exitCode: 0 };
+        }
+
+        if (encrypt) {
+          if (symmetric || decrypt || detachSign || inlineSign || clearSign || verify) throw new PublicDiagnostic("conflicting commands");
+          if (!recipients.length || recipients.some(value => !value)) throw new PublicDiagnostic("encryption failed: No recipient");
+          if (positionals.length > 1) throw new PublicDiagnostic("encryption accepts one input file");
+          const keys = await loadKeyring(context);
+          const certs = [];
+          for (const recipient of recipients) {
+            const matching = [];
+            for (const key of keys) if (await matchesSelectors(key, [recipient])) matching.push(key);
+            if (matching.length !== 1) throw new PublicDiagnostic(`${recipient}: ${matching.length ? "Ambiguous name" : "No public key"}`);
+            const cert = await certificate(matching[0]!);
+            if (!cert.encryptionFingerprint.length) throw new PublicDiagnostic(`${recipient}: Unusable public key`);
+            certs.push(cert.bytes);
+          }
+          const payload = await signedData(positionals);
+          await yieldTurn(context.signal);
+          const raw = encryptMessage(concat(...certs), payload);
+          await yieldTurn(context.signal);
+          const encrypted = armor ? textEncoder.encode(armorPacket("MESSAGE", raw)) : raw;
+          const target = outFile ?? (positionals[0] && positionals[0] !== "-" ? `${positionals[0]}${armor ? ".asc" : ".gpg"}` : undefined);
+          if (target && target !== "-") {
+            const mask = Reflect.get(context.fs, creationUmask);
+            await writeFileOutput(context, encrypted, data => writeFuseFile(context.fs, pathPosix.resolve(context.cwd, target), data,
+              {signal: context.signal, mode: 0o666 & ~(typeof mask === "number" ? mask : 0o022), flag: overwrite ? "w" : "wx"}));
+          } else await context.stdout.write(encrypted);
+          if (statusFd === "1" || statusFd === "2") await writeText(statusFd === "1" ? context.stdout : context.stderr,
+            "[GNUPG:] BEGIN_ENCRYPTION 2 9\n[GNUPG:] END_ENCRYPTION\n");
+          return {exitCode: 0};
         }
 
         if (symmetric) {
@@ -567,14 +629,34 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           const payload = positionals[0] && positionals[0] !== "-"
             ? await readLimitedFile(context, pathPosix.resolve(context.cwd, positionals[0]), maxBytes)
             : await collectSourceBytes(context.stdin, maxBytes, context.signal);
-          const decrypted = await decryptSymmetric(payload, secret, context.signal);
+          const bytes = payload[0] === 45
+            ? base64ToBytes(textDecoder.decode(payload).split("\n").map(l => l.trim()).filter(l => !l.startsWith("-----") && !l.startsWith("=") && !l.includes(":")).join(""))
+            : payload;
+          let decrypted: Uint8Array | undefined;
+          const legacy = SYM_MAGIC.every((byte, index) => bytes[index] === byte);
+          if (legacy) decrypted = await decryptSymmetric(bytes, secret, context.signal);
+          else {
+            for (const key of await loadKeyring(context)) {
+              if (!key.encryptionSecretHex) continue;
+              const secret = fromHex(key.encryptionSecretHex);
+              try {
+                await yieldTurn(context.signal);
+                decrypted = decryptMessage((await certificate(key)).bytes, secret, bytes, maxBytes);
+              } finally { secret.fill(0); }
+              if (decrypted) break;
+            }
+            if (!decrypted) throw new PublicDiagnostic("decryption failed: No matching secret key, invalid message, or buffer limit exceeded");
+          }
+          await yieldTurn(context.signal);
           if (outFile && outFile !== "-") {
             await writeFileOutput(context, decrypted, data =>
-              writeFuseFile(context.fs, pathPosix.resolve(context.cwd, outFile!), data, { signal: context.signal }),
+              writeFuseFile(context.fs, pathPosix.resolve(context.cwd, outFile!), data, { signal: context.signal, flag: legacy || overwrite ? "w" : "wx" }),
             );
           } else {
             await context.stdout.write(decrypted);
           }
+          if (!legacy && (statusFd === "1" || statusFd === "2")) await writeText(statusFd === "1" ? context.stdout : context.stderr,
+            "[GNUPG:] DECRYPTION_OKAY\n[GNUPG:] GOODMDC\n[GNUPG:] END_DECRYPTION\n");
           return { exitCode: 0 };
         }
 
@@ -589,18 +671,24 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
             if (!await matchesSelectors(k, positionals, fp)) continue;
             const expired = cert?.expires !== undefined && cert.expires <= Date.now() / 1000;
             const kind = listSecret ? "sec" : "pub";
-            const validity = expired ? "e" : k.seedHex ? "u" : "-";
+            const validity = cert?.revoked ? "r" : expired ? "e" : k.seedHex ? "u" : "-";
+            const algorithm = cert?.algorithm ?? 22, bits = cert?.bits ?? 255;
+            const name = algorithm === 22 ? "ed25519" : algorithm === 19 ? `nistp${bits}` : `rsa${bits}`;
             if (withColons) {
-              const escaped = k.uid.replace(/[:\\\x00-\x1f\x7f]/gu, c => "\\x" + c.charCodeAt(0).toString(16).padStart(2, "0"));
-              lines.push(`${kind}:${validity}:255:22:${k.keyIdHex}:${cert?.created ?? ""}:${cert?.expires ?? ""}::${k.seedHex ? "u" : "-"}:::${expired ? "sc" : "scSC"}:::::ed25519:::0:`);
+              lines.push(`${kind}:${validity}:${bits}:${algorithm}:${k.keyIdHex}:${cert?.created ?? ""}:${cert?.expires ?? ""}::${k.seedHex ? "u" : "-"}:::${expired ? "sc" : "scSC"}:::::${algorithm === 19 || algorithm === 22 ? name : ""}:::0:`);
               if (fp) lines.push(`fpr:::::::::${fp}:`);
-              lines.push(`uid:${validity}::::${cert?.certified ?? ""}::::${escaped}::::::::::0:`);
+              for (const uid of cert?.uids ?? [k.uid]) {
+                const escaped = Array.from(uid, c => c === ":" || c === "\\" || c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? "\\x" + c.charCodeAt(0).toString(16).padStart(2, "0") : c).join("");
+                lines.push(`uid:${validity}::::${cert?.certified ?? ""}::::${escaped}::::::::::0:`);
+              }
             } else {
               const date = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
               const end = cert?.expires ? ` [${expired ? "expired" : "expires"}: ${date(cert.expires)}]` : "";
-              const label = expired ? "expired" : k.seedHex ? "ultimate" : "unknown";
-              lines.push(`${kind}   ed25519 ${cert ? date(cert.created) : ""} [SC]${end}`,
-                "      " + (fp || k.keyIdHex), `uid           [${label.padStart(8)}] ${k.uid}`, "");
+              const label = cert?.revoked ? "revoked" : expired ? "expired" : k.seedHex ? "ultimate" : "unknown";
+              lines.push(`${kind}   ${name} ${cert ? date(cert.created) : ""} [SC]${cert?.revoked ? " [revoked]" : end}`,
+                "      " + (fp || k.keyIdHex));
+              for (const uid of cert?.uids ?? [k.uid]) lines.push(`uid           [${label.padStart(8)}] ${uid}`);
+              lines.push("");
             }
           }
           await writeText(context.stdout, lines.length > 0 ? `${lines.join("\n")}\n` : "");
@@ -636,22 +724,52 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           const bytes = input[0] === 45
             ? base64ToBytes(textDecoder.decode(input).split("\n").map(l => l.trim()).filter(l => !l.startsWith("-----") && !l.startsWith("=") && !l.includes(":")).join(""))
             : input;
-          const imported: StoredGpgKey[] = bytes[0] === 91
-            ? (JSON.parse(textDecoder.decode(bytes)) as StoredGpgKey[]).map(({uid, pubHex, keyIdHex}) => ({uid, pubHex, keyIdHex}))
-            : (await readCertificates(bytes)).map(c => ({uid: c.uid, keyIdHex: bytesToHex(c.fp.subarray(12)).toUpperCase(),
-              pubHex: bytesToHex(c.publicKey), certHex: bytesToHex(c.bytes)}));
           const existing = await loadKeyring(context);
-          const previous = existing.length;
+          const previous = [...existing];
+          if (bytes[0] === 0xc2 || (bytes[0]! & 0xfc) === 0x88) {
+            let updated = false;
+            for (const key of existing) {
+              if (!key.certHex) continue;
+              const merged = mergeCertificates(fromHex(key.certHex), bytes);
+              if (!merged) continue;
+              existing[existing.indexOf(key)] = {...key, certHex: bytesToHex(merged)};
+              updated = true;
+            }
+            if (!updated) throw new PublicDiagnostic("no matching key for revocation certificate");
+            await saveKeyring(context, existing, previous);
+            await writeText(context.stderr, "gpg: revocation certificate imported\n");
+            return {exitCode: 0};
+          }
+          const secretKey = bytes[0] === 0xc5 || (bytes[0]! & 0xfc) === 0x94 ? importSecretKey(bytes) : undefined;
+          let imported: StoredGpgKey[];
+          try {
+            imported = bytes[0] === 91
+            ? (JSON.parse(textDecoder.decode(bytes)) as StoredGpgKey[]).map(({uid, pubHex, keyIdHex}) => ({uid, pubHex, keyIdHex}))
+            : (await readCertificates(secretKey?.certificate ?? bytes)).map(c => ({uid: c.uid, keyIdHex: bytesToHex(c.fp.subarray(12)).toUpperCase(),
+              pubHex: bytesToHex(c.publicKey), certHex: bytesToHex(c.bytes),
+              ...(secretKey ? {seedHex: bytesToHex(secretKey.seed), encryptionSecretHex: bytesToHex(secretKey.secret), signingSecrets: Object.fromEntries(secretKey.signers.map(s => [bytesToHex(s.fp), bytesToHex(s.secret)]))} : {})}));
+          } finally { secretKey?.seed.fill(0); secretKey?.secret.fill(0); for (const signer of secretKey?.signers ?? []) signer.secret.fill(0); }
           for (const key of imported) {
             if (typeof key.uid !== "string" || typeof key.keyIdHex !== "string" || typeof key.pubHex !== "string") throw new PublicDiagnostic("invalid public key");
-            if (!existing.some(e => e.keyIdHex === key.keyIdHex)) existing.push(key);
+            const index = existing.findIndex(e => e.keyIdHex === key.keyIdHex);
+            if (index < 0) existing.push(key);
+            else {
+              const old = existing[index]!;
+              const merged = old.certHex && key.certHex ? mergeCertificates(fromHex(old.certHex), fromHex(key.certHex)) : undefined;
+              if (old.certHex && key.certHex && !merged) throw new PublicDiagnostic("invalid certificate update");
+              const combined = {...old, ...key, ...(merged ? {certHex: bytesToHex(merged)} : {})};
+              if (old.signingSecrets || key.signingSecrets) combined.signingSecrets = {...old.signingSecrets, ...key.signingSecrets};
+              if (merged) combined.uid = (await readCertificates(merged))[0]!.uid;
+              existing[index] = combined;
+            }
           }
           await saveKeyring(context, existing, previous);
           await writeText(context.stderr, `gpg: Total number processed: ${imported.length}\ngpg:               imported: ${imported.length}\n`);
           return { exitCode: 0 };
         }
 
-        if (detachSign) {
+        if (detachSign || inlineSign || clearSign) {
+          if (!detachSign && positionals.length > 1) throw new PublicDiagnostic("signing accepts one input file");
           const payload = await signedData(positionals);
           let key: StoredGpgKey | undefined;
           for (const k of await loadKeyring(context)) {
@@ -664,13 +782,24 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           }
           const cert = await certificate(key);
           const time = Math.floor(Date.now() / 1000);
-          const seed = privateSeed(key);
+          if (cert.revoked || (cert.expires !== undefined && cert.expires <= time)) throw new PublicDiagnostic("Unusable secret key");
+          const forced = signerUid?.endsWith("!") ? signerUid.slice(0, -1).toLowerCase().replace(/^0x/u, "") : undefined;
+          const signer = [...cert.signers].reverse().find(s => !s.revoked && (s.expires === undefined || s.expires > time)
+            && (forced === undefined || bytesToHex(s.fp).endsWith(forced))
+            && (key.signingSecrets?.[bytesToHex(s.fp)] || (bytesToHex(s.fp) === bytesToHex(cert.fp) && key.seedHex)));
+          if (!signer) throw new PublicDiagnostic("Unusable secret key");
+          const secretHex = key.signingSecrets?.[bytesToHex(signer.fp)] ?? key.seedHex!;
+          const seed = fromHex(secretHex);
+          const algorithm = signer.publicKey.length === 32 ? 22 : signer.publicKey[5]!;
           let packet: Uint8Array;
-          try { packet = await sign(0, cert.fp, time, seed, payload); }
+          const kind = clearSign || textMode ? 1 : 0;
+          try { packet = await sign(kind, signer.fp, time, seed, clearSign ? cleartextPayload(payload) : payload, signer.publicKey); }
           finally { seed.fill(0); }
-          const signature = armor ? textEncoder.encode(armorPacket("SIGNATURE", packet)) : packet;
+          if (!detachSign && !clearSign) packet = attachSignature(packet, textMode ? canonicalText(payload) : payload, time);
+          const signature = clearSign ? cleartextMessage(payload, armorPacket("SIGNATURE", packet))
+            : armor ? textEncoder.encode(armorPacket(detachSign ? "SIGNATURE" : "MESSAGE", packet)) : packet;
           const last = positionals.at(-1);
-          const dest = outFile ?? (last && last !== "-" ? last + (armor ? ".asc" : ".sig") : undefined);
+          const dest = outFile ?? (last && last !== "-" ? last + (armor || clearSign ? ".asc" : detachSign ? ".sig" : ".gpg") : undefined);
           if (dest !== undefined && dest !== "-") {
             const mask = Reflect.get(context.fs, creationUmask);
             const mode = 0o666 & ~(typeof mask === "number" ? mask : 0o022);
@@ -684,7 +813,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           }
           if (statusFd === "1" || statusFd === "2") {
             await writeText(statusFd === "1" ? context.stdout : context.stderr,
-              `[GNUPG:] SIG_CREATED D 22 8 00 ${time} ${bytesToHex(cert.fp).toUpperCase()}\n`);
+              `[GNUPG:] SIG_CREATED ${clearSign ? "C" : detachSign ? "D" : "S"} ${algorithm} 8 0${kind} ${time} ${bytesToHex(signer.fp).toUpperCase()}\n`);
           }
           if (dest === "-" || dest === undefined) await context.stdout.write(signature);
           return { exitCode: 0 };
@@ -694,10 +823,27 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           const sigPath = positionals[0] ?? "-";
           const signature = await signedData([sigPath]);
           if (!signature.length) throw new PublicDiagnostic("verify signatures failed: Unknown system error");
-          let dataBytes: Uint8Array | undefined;
-          if (positionals.length > 1) {
-            dataBytes = await signedData(positionals.slice(1));
+          const cleartext = readCleartext(signature);
+          let raw = cleartext?.signature ?? signature;
+          raw = raw[0]! & 128 ? raw : base64ToBytes(textDecoder.decode(raw)
+            .split("\n").map(l => l.trim()).filter(l => !l.startsWith("-----") && !l.startsWith("=") && !l.includes(":")).join(""));
+          let packets: Uint8Array[];
+          let dataBytes = cleartext?.payload;
+          if (cleartext) {
+            packets = readSignatures(raw);
+            if (positionals.length > 1) throw new PublicDiagnostic("not a detached signature");
           } else {
+            try { packets = readSignatures(raw); }
+            catch {
+              const message = readSignedMessage(raw, maxBytes);
+              packets = readSignatures(message.signature);
+              dataBytes = message.payload;
+              if (positionals.length > 1) throw new PublicDiagnostic("not a detached signature");
+            }
+          }
+          if (dataBytes === undefined && positionals.length > 1) {
+            dataBytes = await signedData(positionals.slice(1));
+          } else if (dataBytes === undefined) {
             const suffix = [".sig", ".asc", ".sign"].find(ext => sigPath.endsWith(ext));
             const sibling = suffix && sigPath.slice(0, -suffix.length);
             if (!batch && sibling) {
@@ -713,22 +859,25 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
               return { exitCode: 2 };
             }
           }
-          const res = await verifyOpenPgpDetachedSignature(signature, dataBytes, await loadKeyring(context));
-          if (!res.valid) {
-            await writeText(context.stderr, `gpg: BAD signature from "${res.signerUid}"\n`);
-            return { exitCode: 1 };
+          const keys = await loadKeyring(context);
+          let exitCode = 0;
+          for (const packet of packets) {
+            const res = await verifyOpenPgpDetachedSignature(packet, dataBytes, keys, Boolean(cleartext));
+            if (!res.valid) {
+              await writeText(context.stderr, `gpg: BAD signature from "${res.signerUid}"\n`);
+              exitCode = 1;
+              continue;
+            }
+            if (statusFd === "1" || statusFd === "2") {
+              const status = res.revoked ? "REVKEYSIG" : res.expired ? "EXPKEYSIG" : "GOODSIG";
+              await writeText(statusFd === "1" ? context.stdout : context.stderr,
+                `${res.expired ? `[GNUPG:] KEYEXPIRED ${res.expired}\n` : ""}[GNUPG:] ${status} ${res.keyIdHex} ${res.signerUid}\n[GNUPG:] VALIDSIG ${res.validSig ?? `${res.keyIdHex} 2026-09-28 1609459200`}\n`);
+            }
+            const algorithm = res.algorithm === 19 ? "ECDSA" : res.algorithm && res.algorithm !== 22 ? "RSA" : "EDDSA";
+            await writeText(context.stderr,
+              `gpg: Signature made using ${algorithm} key ${res.keyIdHex}\ngpg: Good signature from "${res.signerUid}" [${res.revoked ? "revoked" : res.expired ? "expired" : res.imported ? "unknown" : "ultimate"}]\n`);
           }
-          if (statusFd) {
-            await writeText(
-              context.stdout,
-              `${res.expired ? `[GNUPG:] KEYEXPIRED ${res.expired}\n` : ""}[GNUPG:] ${res.expired ? "EXPKEYSIG" : "GOODSIG"} ${res.keyIdHex} ${res.signerUid}\n[GNUPG:] VALIDSIG ${res.validSig ?? `${res.keyIdHex} 2026-09-28 1609459200`}\n`,
-            );
-          }
-          await writeText(
-            context.stderr,
-            `gpg: Signature made using EDDSA key ${res.keyIdHex}\ngpg: Good signature from "${res.signerUid}" [${res.expired ? "expired" : res.imported ? "unknown" : "ultimate"}]\n`,
-          );
-          return { exitCode: 0 };
+          return { exitCode };
         }
 
         await writeText(context.stdout, "gpg (GnuPG) 2.4.5 (safe-bash)\n");

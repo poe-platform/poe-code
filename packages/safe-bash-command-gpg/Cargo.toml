@@ -18,3 +18,16 @@ strip = true
 
 [dependencies]
 safe-bash-checksum-engine = { path = "../safe-bash-checksum-engine" }
+x25519-dalek = { version = "=2.0.1", default-features = false, features = ["static_secrets", "zeroize"] }
+aes-kw = { version = "=0.2.1", features = ["alloc"] }
+aes = { version = "=0.8.4", features = ["zeroize"] }
+ocb3 = { version = "=0.1.0", default-features = false }
+miniz_oxide = "=0.8.9"
+zeroize = "=1.8.2"
+rsa = { version = "=0.9.10", default-features = false }
+sha1 = { version = "=0.10.6", default-features = false, features = ["oid"] }
+sha2 = { version = "=0.10.9", default-features = false, features = ["oid"] }
+p256 = { version = "=0.13.2", default-features = false, features = ["ecdsa"] }
+p384 = { version = "=0.13.1", default-features = false, features = ["ecdsa"] }
+p521 = { version = "=0.13.3", default-features = false, features = ["ecdsa"] }
+rand_chacha = { version = "=0.3.1", default-features = false }

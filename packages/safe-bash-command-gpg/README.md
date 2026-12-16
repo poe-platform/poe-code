@@ -1,20 +1,26 @@
 # gpg
 
-Attach a verifiable signature to a file produced in the virtual workspace, or check a received file against a public key already in its keyring. `gpg` provides supported OpenPGP signing operations so artifact exchange can include a signer check as well as the bytes.
+Encrypt a file for a recipient, attach a verifiable signature, or check a received file against a public key in the virtual keyring. `gpg` exchanges supported OpenPGP messages and signatures with GnuPG.
 
 The separate symmetric-encryption mode uses a Safe Bash-specific envelope; choose it only when both ends use that profile.
 
 ```mermaid
 flowchart LR
-    Input["An artifact and a signing or verification key"] --> Action["Create or verify a detached signature"]
-    Action --> Result["Signature data or a verification result"]
+    Input["File + recipient public key"] --> Encrypt["gpg --encrypt --recipient Alice"]
+    Encrypt --> Message["Authenticated OpenPGP message"]
+    Message --> Decrypt["gpg --decrypt + recipient secret key"]
+    Decrypt --> Output["Verified plaintext"]
 ```
 
 | Task               | Use                                        |
 | ------------------ | ------------------------------------------ |
 | List public keys   | `gpg --list-keys`                          |
-| Sign a document    | `gpg --detach-sign /report.txt`            |
+| Sign a document    | `gpg --sign /report.txt`                   |
+| Sign readable text | `gpg --clearsign /report.txt`              |
+| Detached signature | `gpg --detach-sign /report.txt`            |
 | Verify a signature | `gpg --verify /report.txt.sig /report.txt` |
+| Encrypt a file     | `gpg -e -r Alice /report.txt`              |
+| Decrypt a message  | `gpg -d /report.txt.gpg`                   |
 
 ## Use it in Safe Bash
 
@@ -30,9 +36,15 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-`--quick-generate-key USER-ID [ed25519 [sign [never|0]]]` creates an unencrypted Ed25519 signing key without expiry. The virtual keyring stores the private seed unencrypted. Other algorithms, usages, expirations, nonempty passphrases, and passphrase file/descriptor inputs are rejected before creating a key. Interactive and batch `--gen-key` / `--full-generate-key`, key editing/deletion, secret-key import/export, and ownertrust management are unsupported.
+`--quick-generate-key USER-ID [ed25519 [sign [never|0]]]` creates an unencrypted Ed25519 signing key without expiry. The virtual keyring stores the private seed unencrypted. Other algorithms, usages, expirations, nonempty passphrases, and passphrase file/descriptor inputs are rejected before creating a key. Interactive and batch `--gen-key` / `--full-generate-key`, key editing/deletion, secret-key export, and ownertrust management are unsupported.
 
-Generated Ed25519 certificates and detached signatures use OpenPGP packets; supported public certificates can be imported into GnuPG. Verification requires the signing public key in the current virtual keyring. `--armor` selects text armor and `--status-fd` provides machine-readable status.
+Generated Ed25519 certificates and document signatures use OpenPGP packets; supported public certificates can be imported into GnuPG. Import v4 RSA, ECDSA (NIST P-256/P-384/P-521), or Ed25519 certificates, including multiple identities, bound signing/encryption subkeys, and revocations. Unprotected secret-key exports can be imported for signing; public exports never include secret material. Verification requires a certified signing key in the current virtual keyring, processes every concatenated detached signature, and reports revoked keys with `REVKEYSIG`. Reimporting an older certificate retains existing revocations. `--armor` selects text armor and `--status-fd` provides machine-readable status.
+
+`--sign` / `-s` creates an attached `.gpg` message (or `.asc` with `--armor`). `--clearsign` / `--clear-sign` creates readable, dash-escaped signed text. Verify either form with `gpg --verify message` without a separate payload; supported attached inputs include ZIP/ZLIB-compressed GnuPG messages. `--textmode` / `-t` normalizes line endings for attached or detached signatures; cleartext verification also ignores trailing spaces and tabs. File signing respects `--output` and `--yes`; stdin signs to stdout.
+
+Default `--quick-generate-key Alice` keys include a Curve25519 encryption subkey. Import a recipient's public certificate with `--import`, then use `--encrypt` / `-e` with `--recipient` / `-r` (repeat for multiple recipients). File encryption writes `.gpg`, or `.asc` with `--armor`; stdin writes to stdout. `--output` selects a destination and `--yes` permits replacement.
+
+Recipient messages use v4 ECDH Curve25519 keys, AES key wrapping and AES-256 SEIPD encryption. Decryption also accepts GnuPG's v1 OCB messages and ZIP/ZLIB compression. Import unprotected Ed25519/Curve25519 secret-key exports to decrypt native messages. Authentication completes before plaintext is written, and decompressed data obeys the buffer limit. Other encryption algorithms, protected secret-key imports and signed-and-encrypted messages are unsupported; existing `PGPSYM1` symmetric messages remain readable.
 
 Symmetric `-c` / `-d` uses the Safe Bash-specific `PGPSYM1` envelope with PBKDF2 and AES-GCM. That envelope is not native GnuPG symmetric-message compatibility. Unsupported key formats and options fail explicitly. Keys, input, output, and work remain subject to command limits.
 

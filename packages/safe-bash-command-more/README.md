@@ -32,6 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Output is noninteractive. `-N` adds line numbers, `-s` squeezes blanks, and `+N` starts at line N. Unformatted output preserves binary bytes. Input buffering is unlimited by default; set `limits.maxInputBytes` to bound it.
+Output is noninteractive. `-N` adds line numbers, `-s` squeezes blanks, and `+N` starts at line N in each file. `+/PATTERN` starts at the matching line in each file. Multiple operands print filename banners; numbering and blank-line squeezing restart for each file. Unformatted output preserves binary bytes. Input buffering is unlimited by default; set `limits.maxInputBytes` to bound it.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

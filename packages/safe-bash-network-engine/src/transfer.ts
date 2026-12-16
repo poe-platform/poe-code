@@ -14,6 +14,7 @@ import { dumpHeaders,responseHeaders,writeOutFormat,writeOutput } from "./output
 import { createDefaultHttpTransport,requiresFiniteUrlLimits } from "./platform-portable.js";
 import { collectNetworkBytes as collectBytes,delay,diagnostic,encode,header,limitsFor,networkError,withSignal } from "./shared.js";
 import { CurlError,type HttpHeaders,type HttpResponse,type NetworkCommandsOptions,type NetworkLimits } from "./types.js";
+import { readCookies, learnCookies, cookieJar, type Cookie } from "./cookies.js";
 import { curlRequestTarget } from "./url.js";
 
 const retryStatuses = new Set([408, 429, 500, 502, 503, 504]);
@@ -72,42 +73,6 @@ function requestHeaders(args: CurlArguments, contentType: string | undefined, us
   return result;
 }
 
-interface Cookie { name: string; value: string; domain?: string; subdomains?: boolean; path?: string; secure?: boolean; expires?: number; }
-
-async function readCookies(context: CommandContext, args: CurlArguments, limits: NetworkLimits, signal: AbortSignal): Promise<Cookie[]> {
-  const cookies: Cookie[] = [];
-  for (const input of args.cookies ?? []) {
-    if (input.includes("=")) {
-      validateRequestHeader("Cookie", input);
-      cookies.push({ name: "", value: input });
-      continue;
-    }
-    if (!input) continue;
-    let bytes: Uint8Array;
-    try {
-      bytes = input === "-" ? await collectBytes(context.stdin, { signal, maxBytes: limits.maxBufferBytes })
-        : await collectBytes(readFuseFileStream(context.fs, pathOf(context, input), { signal }), { signal, maxBytes: limits.maxBufferBytes });
-    } catch (error) {
-      signal.throwIfAborted();
-      if (error instanceof FsError && error.code === "ENOENT") continue;
-      throw error;
-    }
-    if (bytes.length > limits.maxBufferBytes) throw new CurlError(63, "Cookie file exceeds host buffer limit");
-    for (let line of new TextDecoder().decode(bytes).split("\n")) {
-      if (line.endsWith("\r")) line = line.slice(0, -1);
-      if (line.startsWith("#HttpOnly_")) line = line.slice(10);
-      else if (line.startsWith("#")) continue;
-      const fields = line.split("\t");
-      if (fields.length !== 7) continue;
-      const [domain, subdomains, path, secure, expires, name, value] = fields as [string, string, string, string, string, string, string];
-      if (!["TRUE", "FALSE"].includes(subdomains) || !["TRUE", "FALSE"].includes(secure) || !Number.isFinite(Number(expires))) continue;
-      validateRequestHeader("Cookie", `${name}=${value}`);
-      cookies.push({ name, value, domain: domain.toLowerCase().startsWith(".") ? domain.slice(1).toLowerCase() : domain.toLowerCase(), subdomains: subdomains === "TRUE", path, secure: secure === "TRUE", expires: Number(expires) });
-      if (cookies.length % 256 === 0) await yieldTurn(signal);
-    }
-  }
-  return cookies;
-}
 
 async function stop(response: HttpResponse | undefined, signal: AbortSignal): Promise<void> {
   if (!response) return;
@@ -215,6 +180,7 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
       executions.set(scope, started);
       let exitCode = 0;
       const headerState = { dumped: false };
+      const cookieState: { cookies?: Cookie[] } = {};
       for (const item of expanded) {
         context.signal.throwIfAborted();
         if (performance.now() - started >= limits.maxTotalTimeMs) {
@@ -232,8 +198,19 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
           if (item.destination.output !== undefined) transferArgs.output = item.destination.output;
         }
         if (transferArgs.output !== undefined) transferArgs.output = globFilename(transferArgs.output, item.captures);
-        const code = await transfer(context, transferArgs, item.url, limits, transport, authorize, started, profile.status, headerState);
+        const code = await transfer(context, transferArgs, item.url, limits, transport, authorize, started, profile.status, headerState, cookieState);
         exitCode = args.download ? code || exitCode : code;
+      }
+      if (args.cookieJar !== undefined) {
+        const writing = createDeadlineOutput(context, context.stdout, limits.maxTotalTimeMs - (performance.now() - started));
+        try {
+          await writeOutput({ ...context, stdout: writing.output }, args.cookieJar, toByteSource(cookieJar(cookieState.cookies ?? [])), writing.signal);
+        } catch (error) {
+          context.signal.throwIfAborted();
+          const failure = error instanceof CurlError ? error : new CurlError(23, "Failed writing virtual cookie jar");
+          if (!args.silent || args.showError) await diagnostic(context, failure);
+          exitCode = profile.status(failure.exitCode);
+        } finally { await writing.close(); }
       }
       return { exitCode };
     },
@@ -243,7 +220,7 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
 }
 
 async function transfer(context: CommandContext, args: CurlArguments, input: string, limits: NetworkLimits,
-  transport: NonNullable<NetworkCommandsOptions["transport"]>, authorize: NonNullable<NetworkCommandsOptions["authorize"]>, started: number, status: (code: number) => number, headerState: { dumped: boolean }): Promise<number> {
+  transport: NonNullable<NetworkCommandsOptions["transport"]>, authorize: NonNullable<NetworkCommandsOptions["authorize"]>, started: number, status: (code: number) => number, headerState: { dumped: boolean }, cookieState: { cookies?: Cookie[] }): Promise<number> {
   let retainedBody: RequestBody | undefined;
   const start = performance.now();
   const remaining = (): number => Math.min(args.maxTimeMs - (performance.now() - start), limits.maxTotalTimeMs - (performance.now() - started));
@@ -315,7 +292,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
     if (format !== undefined) { writeOutFormat(format, values, limits.maxBufferBytes); formatReady = true; }
     const parsed = parseUrl(input);
     const initial = parsed.url;
-    const cookies = await readCookies(context, args, limits, signal);
+    const cookies = cookieState.cookies ??= await readCookies(context, args, limits, signal);
     const rawTarget = curlRequestTarget(input);
     let initialTarget = rawTarget;
     const initialSearch = initial.search;
@@ -397,7 +374,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
           return (domain === item.domain || item.subdomains && domain.endsWith(`.${item.domain}`)) &&
             (!item.secure || current.protocol === "https:") && (!item.expires || item.expires > Date.now() / 1000) &&
             (current.pathname === path || current.pathname.startsWith(path.endsWith("/") ? path : `${path}/`));
-        }).map(item => item.name ? `${item.name}=${item.value}` : item.value).join("; ");
+        }).sort((left, right) => (right.path?.length ?? 0) - (left.path?.length ?? 0)).map(item => item.name ? `${item.name}=${item.value}` : item.value).join("; ");
         const headers = requestHeaders(resumeOffset ? { ...args, range: `${resumeOffset}-` } : args, currentBody?.contentType, args.user ?? parsed.user, credentialsInScope, limits.maxHeaderBytes, previous, cookie);
         try { allowed = await withSignal(() => authorize({ url: currentUrl, method, headers, attempt, signal,
           requirePrivateNetworkDeny() { denyPrivateNetworks = true; },
@@ -429,6 +406,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         const block = responseHeaders(response, limits.maxHeaderBytes);
         headerBytes += block.length;
         if (headerBytes > limits.maxHeaderBytes) throw new CurlError(63, "Combined response headers exceed host byte limit");
+        if (args.cookies !== undefined || args.cookieJar !== undefined) learnCookies(cookies, response.headers, current, limits.maxBufferBytes);
         values.http_code = values.response_code = String(response.status).padStart(3, "0");
         values.content_type = header(response.headers, "content-type") ?? "";
         values.http_version = response.httpVersion ?? "1.1";

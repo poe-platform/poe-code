@@ -10,6 +10,7 @@ export interface CurlArguments {
   insecure?: boolean;
   createDirs?: boolean;
   cookies?: string[];
+  cookieJar?: string;
   retryAllErrors?: boolean;
   retryConnrefused?: boolean;
   retryMaxTimeMs?: number;

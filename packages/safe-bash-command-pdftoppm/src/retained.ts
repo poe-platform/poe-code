@@ -1,5 +1,6 @@
 import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-output";
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { prepareProfiles } from "./profiles.js";
 import { monochromePixel } from "./monochrome.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { PdfMemoryBudget, PdfError, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, PdfStagingStorage, renderRetainedPageToSvg, renderRetainedPagePixels, getDisplayListCropBox,
@@ -36,6 +37,28 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
       if (error instanceof Error && "code" in error && error.code === "ENOENT") return await diagnostic(`I/O Error: Couldn't open file '${plan.inputPath}'\n`, 1);
       throw error;
     }
+    const profileFiles = new Map<string, Uint8Array>();
+    let totalInputBytes = source.size;
+    for (const path of Object.values(plan.profiles)) {
+      if (profileFiles.has(path)) continue;
+      let profileSource: PdfFileSource | undefined;
+      try {
+        profileSource = await PdfFileSource.open(context.fs, resolvePath(context.cwd, path), { maxInputBytes: maxInputBytes - totalInputBytes, signal, ...(memoryBudget ? { memoryBudget } : {}) });
+        totalInputBytes += profileSource.size; context.inputBudget?.check(totalInputBytes);
+        // Admit profile bytes and the tag/curve metadata retained by its transforms.
+        memoryBudget?.reserve(profileSource.size * 8 + 4096);
+        const bytes = new Uint8Array(profileSource.size);
+        let offset = 0;
+        for await (const chunk of profileSource.stream(0, profileSource.size, signal)) { bytes.set(chunk, offset); offset += chunk.length; }
+        profileFiles.set(path, bytes);
+      } catch (error) {
+        signal.throwIfAborted();
+        if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
+      } finally { await profileSource?.close(); }
+    }
+    const preparedProfiles = prepareProfiles(plan, profileFiles, !!cairo);
+    if (preparedProfiles && "exitCode" in preparedProfiles) return await diagnostic(preparedProfiles.stderr, preparedProfiles.exitCode);
+    const profiles = preparedProfiles;
     if (!source.size) return await diagnostic("Syntax Error: Document stream is empty\n", 1);
     let count = 0;
     try {
@@ -93,7 +116,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
         try {
         const swapAxes = (cairo || plan.scaleDimensionBeforeRotation) && !(scaleToX > 0 || scaleToY > 0) && (attributes.rotation === 90 || attributes.rotation === 270);
         const bitmap = await renderRetainedPagePixels(page, storage, { dpiX: swapAxes ? dpiY : dpiX, dpiY: swapAxes ? dpiX : dpiY, useCropBox: plan.useCropBox, hideAnnotations: plan.hideAnnotations, transparent: plan.transparent,
-          cairoSolidColors: !!cairo, cairoAntialias: cairo || undefined, useFreeType: plan.useFreeType, splashImageSampling: !cairo, antialiasText: !cairo && plan.colorMode === "mono" ? false : plan.antialiasText, antialiasVector: plan.antialiasVector, thinLineMode: plan.thinLineMode, tileSize: 1024, signal, imageStorage, onWarning, onAllocation,
+          colorProfiles: profiles, overprint: plan.overprint, cairoSolidColors: !!cairo, cairoAntialias: cairo || undefined, useFreeType: plan.useFreeType, splashImageSampling: !cairo, antialiasText: !cairo && plan.colorMode === "mono" ? false : plan.antialiasText, antialiasVector: plan.antialiasVector, thinLineMode: plan.thinLineMode, tileSize: 1024, signal, imageStorage, onWarning, onAllocation,
           ...(plan.hasCrop ? { cropRect: { x: plan.cropX, y: plan.cropY, width: plan.cropW, height: plan.cropH } } : {}) });
         pixelIterator = bitmap.pixels[Symbol.asyncIterator]();
         const ownedPixels = { [Symbol.asyncIterator]: () => pixelIterator! };
@@ -114,7 +137,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
             yield bytes;
           }
         }
-        const chunks = plan.format === "png" ? encodeRetainedPng(bitmap.width, bitmap.height, pixels(), storage, { dpi: dpiX, dpiY, alpha: plan.transparent ? "auto" : "opaque", colorMode: cairo ? plan.colorMode : "rgb", signal })
+        const chunks = plan.format === "png" ? encodeRetainedPng(bitmap.width, bitmap.height, pixels(), storage, { dpi: dpiX, dpiY, ...(cairo && profiles?.display ? { iccProfile: profiles.display } : {}), alpha: plan.transparent ? "auto" : "opaque", colorMode: cairo ? plan.colorMode : "rgb", signal })
           : plan.format === "tif" ? encodeRetainedTiff(bitmap.width, bitmap.height, pixels(), storage, { dpi: dpiX, dpiY, compression: plan.tiffCompression, alpha: plan.transparent, grayscale: plan.colorMode === "gray" && !plan.transparent, monochrome: plan.colorMode === "mono", signal })
           : plan.format === "jpg" ? encodeJpegChunks(bitmap.width, bitmap.height, pixels(), { quality: plan.jpegQuality, optimize: plan.jpegOptimize, storage, progressive: plan.jpegProgressive, ...(pageMemory ? { memoryBudget: pageMemory } : {}), colorSpace: grayscaleJpeg ? "gray" : plan.jpegColorSpace, dpi: dpiX, dpiY, signal })
           : encodePortableBitmapChunks(plan.format === "pgm" || plan.format === "pbm" ? plan.format : "ppm", bitmap.width, bitmap.height, pixels(), { signal });

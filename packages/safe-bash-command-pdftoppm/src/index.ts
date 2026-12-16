@@ -2,6 +2,7 @@ import {canEncodePostscriptPaintSteps, encodePostscriptPaintSteps} from "@poe-co
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { cairoPdfLayout, cairoPrintLayout } from "./pdf-layout.js";
 import { postscriptPageHeader, postscriptPixels, postscriptVectorPageHeader } from "./postscript.js";
+import { prepareProfiles } from "./profiles.js";
 import { monochromePixel } from "./monochrome.js";
 import { type PdftocairoPlan, VALUE_FLAGS, parsePdftoppmArgsSteps, parsePdftocairoArgsSteps } from "./parse.js";
 import { executeRetainedCairoDocument } from "./retained-cairo-pdf.js";
@@ -71,6 +72,8 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
     if (pdfBytes.byteLength === 0) {
         return { exitCode: 1, stdout: "", stderr: parsed.jpegDiagnostics + (quiet ? "" : "Syntax Error: Document stream is empty\n") };
     }
+    const profiles = prepareProfiles(parsed, files, !!cairo);
+    if (profiles && "exitCode" in profiles) return { ...profiles, stderr: parsed.jpegDiagnostics + profiles.stderr };
     let doc: PdfDocument;
     try {
         doc = PdfDocument.load(pdfBytes, password ? { password } : undefined);
@@ -78,6 +81,7 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
     catch (err) {
         return { exitCode: 1, stdout: "", stderr: parsed.jpegDiagnostics + (quiet ? "" : `PDF Error: ${(err as Error).message}\n`) };
     }
+    doc.cos.colorProfiles = profiles;
     const warnings = new Set<string>();
     doc.cos.onWarning = message => { if (!quiet) warnings.add(`Syntax Error: ${message}`); };
     const totalPages = doc.pageCount;
@@ -106,7 +110,7 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
         if (evenOnly && p % 2 === 1)
             continue;
         const page = doc.getPage(p - 1);
-        const displayList = page.evaluateDisplayList({ useFreeType: parsed.useFreeType, hideAnnotations });
+        const displayList = page.evaluateDisplayList({ useFreeType: parsed.useFreeType, hideAnnotations, overprint: parsed.overprint });
         const box = useCropBox ? getDisplayListCropBox(displayList) : [0, 0, displayList.width, displayList.height];
         const rot = page.getRotation();
         // Pixel targets need physical points; the renderer applies UserUnit to DPI.
@@ -158,6 +162,7 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
             // Without pixel targets, Cairo and flagged Splash specify DPI in output axes.
             const swapAxes = (cairo || scaleDimensionBeforeRotation) && !(scaleToX > 0 || scaleToY > 0) && (rot === 90 || rot === 270);
             const bitmap = (yield* renderDisplayListToBitmapSteps(displayList, {
+                overprint: parsed.overprint, colorProfiles: profiles,
                 dpiX: swapAxes ? effDpiY : effDpiX,
                 dpiY: swapAxes ? effDpiX : effDpiY,
                 useCropBox,
@@ -188,7 +193,7 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 }
             }
             if (format === "png")
-                renderedBytes = (yield* encodePngSteps(bitmap, effDpiX, effDpiY, cairo ? colorMode : "rgb"));
+                renderedBytes = (yield* encodePngSteps(bitmap, effDpiX, effDpiY, cairo ? colorMode : "rgb", cairo ? profiles?.display : undefined));
             else if (format === "tif")
                 renderedBytes = (yield* encodeTiffSteps(bitmap, effDpiX, tiffCompression, effDpiY, colorMode === "gray" && !transparent, colorMode === "mono", false, transparent));
             else if (format === "jpg") {

@@ -16,9 +16,10 @@ export const VALUE_FLAGS = new Set([
   "-sz",
   "-sep",
   "-setpageno",
-  "-defaultgray",
-  "-defaultrgb",
-  "-defaultcmyk",
+  "-displayprofile",
+  "-defaultgrayprofile",
+  "-defaultrgbprofile",
+  "-defaultcmykprofile",
   "-upw",
   "-opw",
   "-tiffcompression",
@@ -33,6 +34,8 @@ const INTEGER_FLAGS = new Set(["-scale-to", "-scale-to-x", "-scale-to-y", "-f", 
 const RESOLUTION_FLAGS = new Set(["-r", "-rx", "-ry"]);
 
 export interface PdftoppmPlan {
+  readonly profiles: Partial<Record<"display" | "gray" | "rgb" | "cmyk", string>>;
+  readonly overprint: boolean;
   readonly format: "ppm" | "pgm" | "pbm" | "png" | "svg" | "jpg" | "tif";
   readonly colorMode: "rgb" | "gray" | "mono";
   readonly dpiX: number;
@@ -77,6 +80,8 @@ export interface PdftoppmPlan {
 export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boolean): Generator<void, PdftoppmPlan | PdftoppmCliResult, void> {
     let cooperativeWork = 63;
     let format: "ppm" | "pgm" | "pbm" | "png" | "svg" | "jpg" | "tif" = "ppm";
+    const profiles: PdftoppmPlan["profiles"] = {};
+    let overprint = false;
     let explicitContainer: "png" | "tif" | "jpg" | "svg" | undefined;
     let colorMode: "rgb" | "gray" | "mono" = "rgb";
     let dpi = 0;
@@ -192,7 +197,7 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
         else if (arg === "-transp")
             transparent = true;
         else if (arg === "-overprint") {
-            // Accepted for Poppler CLI compatibility
+            overprint = true;
         }
         else if (arg === "-progress")
             progress = true;
@@ -246,14 +251,12 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
                 return { exitCode: 99, stdout: "", stderr: quiet ? "" : `Bad '-thinlinemode' value on command line\n` };
             }
         }
+        else if (arg === "-displayprofile") profiles.display = argv[++i]!;
+        else if (arg === "-defaultgrayprofile") profiles.gray = argv[++i]!;
+        else if (arg === "-defaultrgbprofile") profiles.rgb = argv[++i]!;
+        else if (arg === "-defaultcmykprofile") profiles.cmyk = argv[++i]!;
         else if (arg === "-freetype") {
             useFreeType = argv[++i] !== "no";
-        }
-        else if (
-            arg === "-defaultgray" ||
-            arg === "-defaultrgb" ||
-            arg === "-defaultcmyk") {
-            i++;
         }
         else if (arg === "-setpageno") {
             const n = Number.parseInt(argv[++i] ?? "", 10);
@@ -332,7 +335,7 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
     if (dpi !== 0 && (dpiX === 150 || dpiY === 150)) dpiX = dpiY = dpi;
     // Signed origins apply to raster slices; preserve SVG geometry.
     if (format === "svg") { cropX = Math.max(0, cropX); cropY = Math.max(0, cropY); }
-    return { format, colorMode, dpiX: dpiX < 0 ? 1 : dpiX, dpiY: dpiY < 0 ? 1 : dpiY, scaleTo, scaleToX, scaleToY, scaleDimensionBeforeRotation, firstPage, lastPage, oddOnly, evenOnly, singleFile, forceNum, sep, setPageNo, cropX, cropY, cropW, cropH, hasCrop, useCropBox, hideAnnotations, transparent, progress, quiet, ...jpeg, jpegColorSpace, tiffCompression, useFreeType, antialiasText, antialiasVector, thinLineMode, password, positionals, inputPath };
+    return { profiles, overprint, format, colorMode, dpiX: dpiX < 0 ? 1 : dpiX, dpiY: dpiY < 0 ? 1 : dpiY, scaleTo, scaleToX, scaleToY, scaleDimensionBeforeRotation, firstPage, lastPage, oddOnly, evenOnly, singleFile, forceNum, sep, setPageNo, cropX, cropY, cropW, cropH, hasCrop, useCropBox, hideAnnotations, transparent, progress, quiet, ...jpeg, jpegColorSpace, tiffCompression, useFreeType, antialiasText, antialiasVector, thinLineMode, password, positionals, inputPath };
 }
 
 function* parseJpegOptionsSteps(options: string) {
@@ -454,6 +457,7 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
     let duplex = false;
     let namedPaper = false;
     let jpegOptions = "";
+    let icc: string | undefined;
     let level2 = false;
     let level3 = false;
     let password = "";
@@ -530,7 +534,9 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
             antialias = mode as PdftocairoPlan["antialias"];
         }
         else if (arg === "-icc") {
-            i++;
+            icc = argv[++i];
+            if (icc === undefined) return { exitCode: 99, stdout: "", stderr: "Missing value for '-icc'\n" };
+            forwardedArgs.push("-displayprofile", icc);
         }
         else if (arg === "-paper") {
             namedPaper = true;
@@ -636,6 +642,7 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
             positionals.push(arg);
         }
     }
+    if (icc !== undefined && format !== "png") return { exitCode: 99, stdout: "", stderr: "Error: -icc may only be used with PNG output.\n" };
     if (jpegOptions) {
         if (format !== "jpg") return { exitCode: 99, stdout: "", stderr: "Error: -jpegopt may only be used with jpeg output.\n" };
         const jpeg = yield* parseJpegOptionsSteps(jpegOptions);

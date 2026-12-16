@@ -13,7 +13,7 @@ test("bundled file treats unreadable operands as results and preserves their con
   const result = await shell.exec("file denied ok");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
-  assert.equal(result.stdout, "denied: regular file, no read permission\nok: ASCII text\n");
+  assert.equal(result.stdout, "denied: regular file, no read permission\nok:     ASCII text\n");
   await setattrFusePath(fs, "/work/denied", { mode: 0o600 });
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/denied")), "secret");
 });

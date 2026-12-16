@@ -180,7 +180,8 @@
     "@fast-csv/parse": "4.3.6",
     "@fast-csv/format": "4.3.5",
     "nanoid": "3.3.18",
-    "miniflare": "4.20260708.1"
+    "miniflare": "4.20260708.1",
+    "node-inspect-extracted": "https://registry.npmjs.org/node-inspect-extracted/-/node-inspect-extracted-2.0.2.tgz"
   },
   "poeCode": {
     "packageLint": {

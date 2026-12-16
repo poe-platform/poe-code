@@ -34,6 +34,8 @@ The runtime uses QuickJS-NG with supported Node-style modules, not the host Node
 
 `fs` supports rename, copy, append and write flags, recursive directory reads, BigInt metadata, and promise file handles for reading, writing, metadata and closing. POSIX `path` includes normalization, parse/format and basename suffix removal. File handles remain owned by the current invocation; filesystem budgets and cancellation still apply. Copy-on-write cloning with `COPYFILE_FICLONE_FORCE` is unsupported.
 
+Console messages and `util.format` support Node-style placeholders and object inspection. `util.inspect` handles collections, circular references, and depth options. Deep assertions compare Maps and Sets; `assert.throws` and `assert.rejects` validate synchronous errors and rejected promises.
+
 Supply bundled libraries explicitly; scripts do not install dependencies. The separate [Node libraries](../safe-bash-node-libraries/README.md) package offers document, ZIP, and rendering libraries. Defaults allow 64 MiB guest memory, 16 MiB source, 1 MiB output, 4 MiB per-file bytes, and 1,000 accounted operations. Set `limits.timeoutMs` for a wall-clock deadline, including filesystem waits. Set `limits.cpuTimeMs` for cumulative active execution time: it pauses during trusted host calls and module loading, then resumes with the remaining budget. Both time limits are disabled by default. Active time measures elapsed guest work, not OS CPU usage; synchronous host operations can still delay cancellation. These are runtime budgets, not a claim of complete process isolation; not every npm package or Node API is supported.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -97,15 +97,6 @@ const os = {
   homedir:()=>process.env.HOME || '/home/user', tmpdir:()=>process.env.TMPDIR || '/tmp',
   cpus:()=>[{model:'Virtual CPU',speed:2400,times:{user:0,nice:0,sys:0,idle:0,irq:0}}],
 };
-const inspect = value => {
-  if (typeof value !== 'object' || value === null) return String(value);
-  const seen = new WeakSet();
-  return JSON.stringify(value, (_, entry) => {
-    if (typeof entry === 'bigint') return String(entry) + 'n';
-    if (entry && typeof entry === 'object') { if (seen.has(entry)) return '[Circular]'; seen.add(entry); }
-    return entry;
-  });
-};
 const debugPatterns = process.env.NODE_DEBUG ? process.env.NODE_DEBUG.toUpperCase().split(',') : [];
 const deprecationCodes = new Set();
 const debugMatches = (name, pattern) => {
@@ -121,7 +112,7 @@ const debugMatches = (name, pattern) => {
 };
 const customPromisify = Symbol.for('nodejs.util.promisify.custom');
 const util = {
-  TextEncoder, TextDecoder, inspect,
+  TextEncoder, TextDecoder,
   promisify(original) {
     'use strict';
     if (typeof original !== 'function') throw Object.assign(new TypeError('Expected a function to promisify'), {code:'ERR_INVALID_ARG_TYPE'});
@@ -195,21 +186,6 @@ const util = {
     Object.defineProperty(ctor, 'super_', {value:superCtor,writable:true,configurable:true});
     Object.setPrototypeOf(ctor.prototype, superCtor.prototype);
   },
-  format(format, ...args) {
-    if (typeof format !== 'string') return [format, ...args].map(inspect).join(' ');
-    let index=0;
-    const output=format.replace(/%[sdifjoO%]/g, token => {
-      if (token === '%%') return '%';
-      if (index >= args.length) return token;
-      const value=args[index++];
-      if (token === '%s') return String(value);
-      if (token === '%d') return String(Number(value));
-      if (token === '%i') return String(parseInt(value,10));
-      if (token === '%f') return String(parseFloat(value));
-      return inspect(value);
-    });
-    return output + args.slice(index).map(value => ' ' + inspect(value)).join('');
-  },
 };
 Object.defineProperty(util.promisify,'custom',{value:customPromisify,enumerable:false,writable:false,configurable:true});
 const url = {
@@ -226,18 +202,65 @@ const deepEqual = (left, right, strict, seen = new Map()) => {
   }
   if (left instanceof Date || right instanceof Date) return left instanceof Date && right instanceof Date && Object.is(+left,+right);
   if (left instanceof RegExp || right instanceof RegExp) return left instanceof RegExp && right instanceof RegExp && String(left) === String(right) && left.lastIndex === right.lastIndex;
-  for (const value of [left,right]) {
-    if (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) throw new TypeError('Deep assertions support plain objects, arrays, dates and regular expressions');
-  }
+  if (Object.prototype.toString.call(left) !== Object.prototype.toString.call(right)) return false;
   if (seen.has(left)) return seen.get(left) === right;
   seen.set(left,right);
-  const keys=Reflect.ownKeys(left).filter(key=>Object.prototype.propertyIsEnumerable.call(left,key));
-  const other=Reflect.ownKeys(right).filter(key=>Object.prototype.propertyIsEnumerable.call(right,key));
-  return keys.length === other.length && keys.every(key=>Object.hasOwn(right,key) && deepEqual(left[key],right[key],strict,seen));
+  try {
+    if (left instanceof Map || left instanceof Set) {
+      if (left.size !== right.size) return false;
+      const unmatched = new Set(right.keys());
+      for (const key of left.keys()) {
+        if (unmatched.has(key) && (!(left instanceof Map) || deepEqual(left.get(key),right.get(key),strict,seen))) {
+          unmatched.delete(key); continue;
+        }
+        let matched = false;
+        for (const candidate of unmatched) {
+          if (deepEqual(key,candidate,strict,seen) && (!(left instanceof Map) || deepEqual(left.get(key),right.get(candidate),strict,seen))) {
+            unmatched.delete(candidate); matched = true; break;
+          }
+        }
+        if (!matched) return false;
+      }
+    } else if (ArrayBuffer.isView(left) || left instanceof ArrayBuffer) {
+      if (left.byteLength !== right.byteLength) return false;
+      const a = new Uint8Array(left.buffer || left,left.byteOffset || 0,left.byteLength);
+      const b = new Uint8Array(right.buffer || right,right.byteOffset || 0,right.byteLength);
+      if (!a.every((value,index)=>value === b[index])) return false;
+    } else if (left instanceof Error) {
+      if (left.name !== right.name || left.message !== right.message || !deepEqual(left.cause,right.cause,strict,seen)) return false;
+    } else if (left instanceof WeakMap || left instanceof WeakSet || left instanceof Promise) return false;
+    const keys=Reflect.ownKeys(left).filter(key=>Object.prototype.propertyIsEnumerable.call(left,key));
+    const other=Reflect.ownKeys(right).filter(key=>Object.prototype.propertyIsEnumerable.call(right,key));
+    return keys.length === other.length && keys.every(key=>Object.hasOwn(right,key) && deepEqual(left[key],right[key],strict,seen));
+  } finally { seen.delete(left); }
 };
 const assertFailure = (message, actual, expected, operator) => {
   if (message instanceof Error) throw message;
   throw Object.assign(new Error(message === undefined ? 'Assertion failed' : String(message)), {name:'AssertionError',code:'ERR_ASSERTION',actual,expected,operator});
+};
+const checkException = (thrown, actual, expected, message, operator) => {
+  if (typeof expected === 'string') {
+    if (thrown && (actual === expected || actual && actual.message === expected)) throw Object.assign(new TypeError('The error matcher is identical to the message'), {code:'ERR_AMBIGUOUS_ARGUMENT'});
+    message = expected; expected = undefined;
+  }
+  if (expected != null && typeof expected !== 'function' && typeof expected !== 'object') {
+    throw Object.assign(new TypeError('Expected an error constructor, matcher or validation function'), {code:'ERR_INVALID_ARG_TYPE'});
+  }
+  if (!thrown) assertFailure(message,undefined,expected,operator);
+  if (expected == null) return;
+  if (expected instanceof RegExp) {
+    if (!expected.test(actual)) assertFailure(message,actual,expected,operator);
+  } else if (typeof expected === 'function') {
+    if (expected.prototype && actual instanceof expected) return;
+    if (Error.isPrototypeOf(expected) || expected === Error || expected.call({},actual) !== true) assertFailure(message,actual,expected,operator);
+  } else {
+    const keys = Object.keys(expected);
+    if (expected instanceof Error) keys.push('name','message');
+    if (!keys.length) throw Object.assign(new TypeError('Expected a nonempty error matcher'), {code:'ERR_INVALID_ARG_VALUE'});
+    if (actual === null || typeof actual !== 'object' && typeof actual !== 'function' || !keys.every(key =>
+      key in actual && (expected[key] instanceof RegExp && typeof actual[key] === 'string'
+        ? expected[key].test(actual[key]) : deepEqual(actual[key],expected[key],true)))) assertFailure(message,actual,expected,operator);
+  }
 };
 const assert = (value, message) => { if (!value) assertFailure(message,value,true,'=='); };
 Object.assign(assert, {
@@ -249,6 +272,21 @@ Object.assign(assert, {
   notStrictEqual:(left,right,message)=>{if(Object.is(left,right))assertFailure(message,left,right,'notStrictEqual');},
   deepEqual:(left,right,message)=>{if(!deepEqual(left,right,false))assertFailure(message,left,right,'deepEqual');},
   deepStrictEqual:(left,right,message)=>{if(!deepEqual(left,right,true))assertFailure(message,left,right,'deepStrictEqual');},
+  throws(fn, expected, message) {
+    if (typeof fn !== 'function') throw Object.assign(new TypeError('Expected a function'), {code:'ERR_INVALID_ARG_TYPE'});
+    let thrown = false, actual;
+    try { fn(); } catch (error) { thrown = true; actual = error; }
+    checkException(thrown,actual,expected,message,'throws');
+  },
+  async rejects(fn, expected, message) {
+    const promise = typeof fn === 'function' ? fn() : fn;
+    if (!promise || typeof promise.then !== 'function' || typeof promise.catch !== 'function') {
+      throw Object.assign(new TypeError('Expected a promise'), {code:typeof fn === 'function' ? 'ERR_INVALID_RETURN_VALUE' : 'ERR_INVALID_ARG_TYPE'});
+    }
+    let thrown = false, actual;
+    try { await promise; } catch (error) { thrown = true; actual = error; }
+    checkException(thrown,actual,expected,message,'rejects');
+  },
 });
 const strictAssert = Object.assign((value,message)=>assert(value,message),assert,{equal:assert.strictEqual,notEqual:assert.notStrictEqual,deepEqual:assert.deepStrictEqual});
 assert.strict = strictAssert;

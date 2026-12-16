@@ -330,8 +330,8 @@ function __setup(config, platformSource) {
   };
   Object.defineProperty(process, Symbol.toStringTag, {value:'process', writable:true});
   globalThis.console = {
-    log: (...values) => { process.stdout.write(values.map(String).join(' ') + '\n'); },
-    error: (...values) => { process.stderr.write(values.map(String).join(' ') + '\n'); },
+    log: (...values) => { process.stdout.write(util.format(...values) + '\n'); },
+    error: (...values) => { process.stderr.write(util.format(...values) + '\n'); },
   };
   console.warn = console.error;
   console.info = console.log;

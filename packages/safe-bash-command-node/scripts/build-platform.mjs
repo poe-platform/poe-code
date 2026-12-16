@@ -21,6 +21,8 @@ await writeFile(new URL('wasm.workerd.js', directory), `export { default } from 
 const result = await build({
   stdin: {
     contents: `require('core-js/actual/structured-clone'); require('core-js/actual/url'); require('core-js/actual/dom-exception'); require('core-js/actual/atob'); require('core-js/actual/btoa'); Object.assign(globalThis, require('web-streams-polyfill'));
+      const { inspect, format, formatWithOptions } = require('node-inspect-extracted');
+      Object.assign(require('util'), { inspect, format, formatWithOptions });
       const streamProcess = require('readable-stream/lib/internal/shims/process');
       streamProcess.nextTick = globalThis.process.nextTick;
       for (const name of ['stdout','stderr']) Object.defineProperty(streamProcess, name, {get: () => globalThis.process[name]});
@@ -29,7 +31,7 @@ const result = await build({
     resolveDir: fileURLToPath(new URL('..', import.meta.url)),
   },
   bundle: true, write: false, format: 'cjs', platform: 'browser', target: 'es2022',
-  external: ['buffer'],
+  external: ['buffer', 'util'],
   minify: true, legalComments: 'external', metafile: true, outfile: 'platform.js',
 });
 await writeFile(new URL('index.js', directory), `export default ${JSON.stringify(result.outputFiles.find(file => file.path.endsWith('/platform.js')).text)};\n`);

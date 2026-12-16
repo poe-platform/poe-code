@@ -3,8 +3,9 @@ import { builtInDirectContextExecutors, isDefaultCommandOptions, syncCommandEval
 import { integer } from "./options.js";
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { RegexExecutor, withRegexSession } from "safe-bash-regex-engine/execution/portable";
-import { ExprMatchError } from "safe-bash-regex-engine/execution/protocol";
-import { Budget, CsplitError, fsDetail, settings, type CsplitCommandsOptions } from "./internal.js";
+import { ExprMatchError, exprMatchCeilings } from "safe-bash-regex-engine/execution/protocol";
+import { searchBreSteps } from "safe-bash-regex-engine/bre-engine";
+import { Budget, CsplitError, bytes, fsDetail, settings, type CsplitCommandsOptions } from "./internal.js";
 import { Lifecycle, Lines, Outputs } from "./io.js";
 import { parseOptions, suffixFormatter } from "./options.js";
 import { Matcher, preparePatterns } from "./patterns.js";
@@ -105,29 +106,31 @@ export function evalSyncCsplit(
   if (!src) return undefined;
   if (src.includes(0)) return undefined;
   const lines: Uint8Array[] = [];
-  const lineStrings: string[] = [];
-  const lineDec = new TextDecoder("utf-8", { fatal: true });
   let lineStart = 0;
-  try {
-    for (let i = 0; i < src.length; i++) {
-      if (src[i] === 10) {
-        const sub = src.subarray(lineStart, i + 1);
-        lines.push(sub);
-        lineStrings.push(lineDec.decode(src.subarray(lineStart, i)));
-        lineStart = i + 1;
-      }
+  for (let i = 0; i < src.length; i++) {
+    if (src[i] === 10) {
+      lines.push(src.subarray(lineStart, i + 1));
+      lineStart = i + 1;
     }
-    if (lineStart < src.length) {
-      const sub = src.subarray(lineStart);
-      lines.push(sub);
-      lineStrings.push(lineDec.decode(sub));
-    }
-  } catch {
-    return undefined;
   }
+  if (lineStart < src.length) lines.push(src.subarray(lineStart));
+  const matches = (pattern: Uint8Array, subject: Uint8Array): boolean | undefined => {
+    try {
+      const execution = searchBreSteps({ kind: "bre-search", pattern, profile: "byte", limits: exprMatchCeilings }, subject);
+      // Match the bounded provider's synchronous allowance, then defer without writing files.
+      for (let yields = 0; yields <= 64; yields++) {
+        const result = execution.next();
+        if (result.done) return result.value.matched;
+      }
+      return undefined;
+    } catch (error) {
+      if (error instanceof ExprMatchError) return undefined;
+      throw error;
+    }
+  };
   type SyncCsplitPat =
     | { kind: "line"; line: number; repeat: number }
-    | { kind: "regex"; re: RegExp; offset: number; skip: boolean; repeat: number | "*" };
+    | { kind: "regex"; pattern: Uint8Array; offset: number; skip: boolean; repeat: number | "*" };
   const rawPatterns = operands.slice(1);
   const parsedPatterns: SyncCsplitPat[] = [];
   let lastLine = 0;
@@ -159,15 +162,9 @@ export function evalSyncCsplit(
         if (offVal === undefined) return undefined;
         offset = Number(offVal);
       }
-      const jsReStr = rawRe
-        .replace(/\\([()+?|])/g, "$1")
-        .replace(/\[:alnum:\]/g, "0-9A-Za-z")
-        .replace(/\[:alpha:\]/g, "A-Za-z")
-        .replace(/\[:digit:\]/g, "0-9")
-        .replace(/\[:space:\]/g, "\\s");
-      let re: RegExp;
-      try { re = new RegExp(jsReStr, "u"); } catch { return undefined; }
-      parsedPatterns.push({ kind: "regex", re, offset, skip: delim === "%", repeat: rep });
+      const pattern = bytes(rawRe);
+      if (matches(pattern, new Uint8Array()) === undefined) return undefined;
+      parsedPatterns.push({ kind: "regex", pattern, offset, skip: delim === "%", repeat: rep });
     } else {
       if (rep === "*") return undefined;
       const ln = integer(p);
@@ -218,7 +215,10 @@ export function evalSyncCsplit(
         for (;;) {
           current++;
           if (current > lines.length) break;
-          if (pat.re.test(lineStrings[current - 1]!)) {
+          const line = lines[current - 1]!;
+          const matched = matches(pat.pattern, line.at(-1) === 10 ? line.subarray(0, -1) : line);
+          if (matched === undefined) return undefined;
+          if (matched) {
             matchedLine = current;
             break;
           }

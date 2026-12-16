@@ -6,7 +6,7 @@ import { csvcut, csvcutCommand, parseCsvcutArguments } from './command.js';
 import { shellValueFromBytes } from 'safe-bash-contracts/value';
 import { CsvBudget } from 'safe-bash-csv-engine';
 const encoder = new TextEncoder(), decoder = new TextDecoder();
-function fixture(args: string[], input: string, chunks = 1) {
+function fixture(args: string[], input: string | Uint8Array, chunks = 1) {
   const carrier = createCommandArguments(args), output: number[] = [], errors: number[] = [];
   const cleanups: (() => Promise<void>)[] = [];
   let retired = 0, acquired = 0;
@@ -15,7 +15,7 @@ function fixture(args: string[], input: string, chunks = 1) {
     signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() {
       assert.ok(cleanups.length); acquired++;
-      const bytes = encoder.encode(input); let offset = 0;
+      const bytes = typeof input === 'string' ? encoder.encode(input) : input; let offset = 0;
       return { async next() { if (offset === bytes.length) return { done: true, value: undefined };
         const value = bytes.slice(offset, offset + chunks); offset += value.length; return { done: false, value }; },
       async return() { retired++; return { done: true, value: undefined }; } };
@@ -308,3 +308,47 @@ async function retainedFixture(load: (path: string, options: { signal: AbortSign
     yield await load(path, options);
   })());
 }
+
+
+test('exported PYTHONIOENCODING supplies the input default and explicit CLI/SDK codecs win', async () => {
+  for (const sdk of [false, true]) {
+    for (const explicit of [false, true]) {
+      const run = fixture(!sdk && explicit ? ['-e', 'latin1'] : [], Uint8Array.of(97, 10, 233, 10));
+      const context = { ...run.context, env: { PYTHONIOENCODING: explicit ? 'ascii' : 'latin1' } };
+      assert.equal((await csvcut(context, sdk ? (explicit ? { encoding: 'latin1' } : {}) : undefined)).exitCode, 0, run.errors());
+      assert.equal(run.output(), 'a\né\n');
+      assert.equal(run.errors(), '');
+      assert.equal(run.retired(), 1);
+    }
+  }
+  const run = fixture([], Uint8Array.of(97, 10, 233, 10));
+  assert.equal((await csvcut({ ...run.context, env: { PYTHONIOENCODING: 'ascii' } }, { dialect: { encoding: 'latin1' } })).exitCode, 0);
+  assert.equal(run.output(), 'a\né\n');
+  for (const encoding of ['', 'utf-8:ignore', 'utf-8:replace']) {
+    const invalid = fixture([], 'unused');
+    assert.equal((await csvcut({ ...invalid.context, env: { PYTHONIOENCODING: encoding } })).exitCode, 1);
+    assert.equal(invalid.acquired(), 0);
+    assert.equal(invalid.output(), '');
+    assert.equal(invalid.errors(), 'csvcut: Unsupported CSV encoding\n');
+  }
+});
+
+test('CLI and SDK read UTF-16 and Windows CSV exports with UTF-8 output', async () => {
+  for (const [encoding, hex, expected] of [
+    ['utf-16', 'fffe61000a00e9000a00', 'a\né\n'],
+    ['windows-1252', '610ae9800a', 'a\né€\n'],
+    ['utf-8-sig', 'efbbbf610ac3a90a', 'a\né\n'],
+  ] as const) for (const sdk of [false, true]) {
+    const bytes = Buffer.from(hex, 'hex');
+    for (const named of [false, true]) {
+      const run = fixture(sdk ? [] : ['-e', encoding, ...(named ? ['file'] : [])], bytes);
+      const context = named ? { ...run.context, fs: await nativeSource(['/data/file'], () => (async function* () {
+        for (const byte of bytes) yield Uint8Array.of(byte);
+      })()) } : run.context;
+      assert.equal((await csvcut(context, sdk ? { encoding, ...(named ? { filePath: 'file' } : {}) } : undefined)).exitCode, 0, run.errors());
+      assert.equal(run.output(), expected);
+      assert.equal(run.errors(), '');
+      assert.equal(Buffer.from(hex, 'hex').equals(bytes), true);
+    }
+  }
+});

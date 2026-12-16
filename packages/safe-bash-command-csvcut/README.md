@@ -32,7 +32,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Selectors accept names, positions, and closed ranges. `--zero` uses zero-based positions; `-C` excludes columns, `-H` supplies generated headers, and `-x` drops empty projected rows. The default input encoding is UTF-8 with BOM handling; ASCII and Latin-1 are also supported. Dialect options control delimiters, quotes, escapes, and field size.
+Selectors accept names, positions, and closed ranges. `--zero` uses zero-based positions; `-C` excludes columns, `-H` supplies generated headers, and `-x` drops empty projected rows. Input defaults to UTF-8 with BOM handling, or the exported `PYTHONIOENCODING` value when present. `-e`/`--encoding` overrides that default; UTF-16, UTF-32, Windows code pages, and the shared Python text codec aliases are supported. Output remains UTF-8. For example, `csvcut -e windows-1252 -c name /export.csv` reads a Windows CSV export. Dialect options control delimiters, quotes, escapes, and field size.
 
 The typed `csvcut(context, invocation, options)` SDK shares the command implementation. Output is streamed with caller-defined limits. This is a defined csvkit-compatible profile; unsupported encodings and selector forms fail rather than silently changing the input.
 

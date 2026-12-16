@@ -32,7 +32,7 @@ async function invoke(args: string[], input: string, split: number, options?: Cs
   let retired = 0, acquired = 0;
   const context = {
     command: 'csvcut', args: carrier.args, argumentValues: carrier, cwd: '/',
-    env: { PYTHONIOENCODING: 'ascii' }, signal: new AbortController().signal,
+    env: {}, signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() {
       assert.ok(cleanups.length); acquired++;
       const chunks = [bytes.subarray(0, split), new Uint8Array(), bytes.subarray(split)];

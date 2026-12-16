@@ -73,6 +73,17 @@ export async function* directoryMatches(left: string | BytePath | undefined, rig
   const cache = new PagedStorageCache(), matches = new Rows<StoredMatch>(budget, cache);
   let entries = new Rows<Entry>(budget, cache);
   const context = budget.context, key = (name: string) => ignoreCase ? name.replace(/[A-Z]/gu, letter => letter.toLowerCase()) : name;
+  const locale = context.env.LC_ALL || context.env.LC_COLLATE || context.env.LANG || "C";
+  let collator: Intl.Collator | undefined;
+  if (!["C", "POSIX", "C.UTF-8", "C.utf8"].includes(locale)) {
+    const language = locale.split(".")[0]!.split("@")[0]!.split("_").join("-");
+    try {
+      if (Intl.Collator.supportedLocalesOf(language).length) collator = new Intl.Collator(language);
+    } catch { /* An unavailable locale leaves GNU's initial C ordering intact. */ }
+  }
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  const compareNames = (a: string, b: string) => collator?.compare(
+    decoder.decode(encodeBytes(a, "latin1")), decoder.decode(encodeBytes(b, "latin1"))) || compareText(a, b);
   try {
     const restart = Symbol("prepare directory backing storage");
     for (let prepared = false;; prepared = true) {
@@ -90,6 +101,10 @@ export async function* directoryMatches(left: string | BytePath | undefined, rig
             const item = await host(context, async () => iterator.next());
             if (item.done) break;
             const entry = { ...item.value, name: decodeBytes(item.value.name, "latin1") };
+            if (collator) {
+              try { decoder.decode(item.value.name); }
+              catch { collator = undefined; } // GNU retries the directory in byte order.
+            }
             if (++count > maxEntries) throw new FsError("EFBIG", { syscall: "readdir", ...(typeof absolute === "string" ? { path: absolute } : {}), message: "directory entry limit exceeded" });
             budget.step(); const pause = budget.checkpoint(); if (pause) await pause;
             if (!entry.name || entry.name === "." || entry.name === ".." || entry.name.includes("/") || entry.name.includes("\0")) throw new ToolError("unsafe directory entry name");
@@ -110,7 +125,7 @@ export async function* directoryMatches(left: string | BytePath | undefined, rig
         await entries.data.prepare(); await entries.index.prepare();
       }
     }
-    await entries.sort((a, b) => compareText(key(a.name), key(b.name)) || compareText(a.name, b.name) || compareText(a.side, b.side));
+    await entries.sort((a, b) => compareNames(key(a.name), key(b.name)) || compareText(a.name, b.name) || compareText(a.side, b.side));
     let count = 0;
     for (let begin = 0; begin < entries.length;) {
       const group = key((await entries.read(begin)).name);
@@ -123,7 +138,7 @@ export async function* directoryMatches(left: string | BytePath | undefined, rig
       }
       count += Math.max(leftCount, rightCount);
       if (count > maxEntries) throw new ToolError("file/entry limit exceeded");
-      if (startingFile === undefined || group >= key(decodeBytes(encodeBytes(startingFile), "latin1"))) {
+      if (startingFile === undefined || compareNames(group, key(decodeBytes(encodeBytes(startingFile), "latin1"))) >= 0) {
         const next = async (position: number, side: Entry["side"], unmatched = false): Promise<{ position: number; name: string } | undefined> => {
           while (position < end) {
             const entry = await entries.read(position);
@@ -154,7 +169,7 @@ export async function* directoryMatches(left: string | BytePath | undefined, rig
     }
     await matches.sort((a, b) => {
       const first = a.left ?? a.right!, second = b.left ?? b.right!;
-      return compareText(key(first), key(second))
+      return compareNames(key(first), key(second))
         || Number(a.left === undefined || a.right === undefined) - Number(b.left === undefined || b.right === undefined)
         || compareText(first, second);
     });

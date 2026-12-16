@@ -32,6 +32,7 @@ export async function filesystem(files: Files = {}): Promise<FuseFileSystem> {
 }
 
 interface RunOptions {
+  readonly env?: Readonly<Record<string, string>>;
   readonly buffered?: boolean;
   readonly fs?: FuseFileSystem;
   readonly files?: Files;
@@ -48,7 +49,7 @@ export async function run(tool: "diff", args: readonly string[], options: RunOpt
   const command = (options.buffered ? createBufferedDiffCommand : createDiffCommand)(options.options);
   const input = options.input ?? "";
   const result = await command.execute({
-    command: tool, args, fs, cwd: "/work", env: {},
+    command: tool, args, fs, cwd: "/work", env: options.env ?? {},
     signal: options.signal ?? new AbortController().signal,
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: options.stdout ?? { async write(chunk) { stdout.push(chunk.slice()); } },

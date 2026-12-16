@@ -130,7 +130,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
 }
 
 async function runStored(context: CommandContext, budget: Budget, storage: PagedStorage, stdinDocument: StdinDocument, exclusions: StoredExclusions): Promise<number> {
-  const options = flags(context.args);
+  const options = flags(context.args, false, context.env);
   await exclusions.load(options);
   let outputSize = 0;
   let encoding: "utf8" | "latin1" = "utf8";

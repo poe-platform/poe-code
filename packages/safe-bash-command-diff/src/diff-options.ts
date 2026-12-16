@@ -42,7 +42,9 @@ function contextLength(value: string): number {
   return Math.min(Number(value), Number.MAX_SAFE_INTEGER);
 }
 
-export function flags(args: readonly string[], allowSingleFile = false): DiffFlags {
+export function flags(args: readonly string[], allowSingleFile = false, env: Readonly<Record<string, string | undefined>> = {}): DiffFlags {
+  const ctype = env.LC_ALL || env.LC_CTYPE || env.LANG || "C";
+  const collate = env.LC_ALL || env.LC_COLLATE || env.LANG || "C";
   const result: DiffFlags = { format: "normal", lineFormats: {}, groupFormats: {}, whitespace: "exact", context: 0, brief: false, recursive: false, newFile: false, unidirectionalNewFile: false, stripTrailingCr: false, ignoreFileNameCase: false, labels: [], files: [], optionArgs: [], ignoreCase: false, ignoreBlank: false, ignoreTrailing: false, ignoreTabs: false, ignorePatterns: [], functions: [], reportSame: false, text: false, paginate: false, excludes: [], excludeFiles: [], width: 130, expand: false, initialTab: false, leftColumn: false, suppressCommon: false, symbol: "" };
   let selectedFormat: DiffFlags["format"] | undefined;
   const selectFormat = (format: DiffFlags["format"]) => {
@@ -117,15 +119,15 @@ export function flags(args: readonly string[], allowSingleFile = false): DiffFla
       // Command sinks are byte streams, with no terminal capability.
       result.color = mode === "always";
     }
-    else if (arg === "--show-c-function") result.functions.push(new Pattern("^[A-Za-z_$]", false));
+    else if (arg === "--show-c-function") result.functions.push(new Pattern("^[A-Za-z_$]", false, false, "sed", "", {}, ctype !== "C" && ctype !== "POSIX", collate));
     else if (["--width", "--ifdef", "--ignore-matching-lines", "--show-function-line", "--exclude", "--exclude-from", "--starting-file", "--from-file", "--to-file"].some(name => arg === name || arg.startsWith(`${name}=`))) {
       const equal = arg.indexOf("=");
       const name = equal < 0 ? arg : arg.slice(0, equal);
       const parameter = value(equal < 0 ? undefined : arg.slice(equal + 1), name);
       if (name === "--width") result.width = outputWidth(parameter);
       else if (name === "--ifdef") { selectFormat("ifdef"); result.symbol = parameter; }
-      else if (name === "--ignore-matching-lines") result.ignorePatterns.push(new Pattern(parameter, false));
-      else if (name === "--show-function-line") result.functions.push(new Pattern(parameter, false));
+      else if (name === "--ignore-matching-lines") result.ignorePatterns.push(new Pattern(parameter, false, false, "sed", "", {}, ctype !== "C" && ctype !== "POSIX", collate));
+      else if (name === "--show-function-line") result.functions.push(new Pattern(parameter, false, false, "sed", "", {}, ctype !== "C" && ctype !== "POSIX", collate));
       else if (name === "--exclude") result.excludes.push({ pattern: parameter, ignoreCase: result.ignoreFileNameCase });
       else if (name === "--exclude-from") result.excludeFiles.push({ path: parameter, ignoreCase: result.ignoreFileNameCase });
       else if (name === "--from-file") result.fromFile = parameter;
@@ -170,7 +172,7 @@ export function flags(args: readonly string[], allowSingleFile = false): DiffFla
         else if (flag === "t") result.expand = true;
         else if (flag === "T") result.initialTab = true;
         else if (flag === "l") result.paginate = true;
-        else if (flag === "p") result.functions.push(new Pattern("^[A-Za-z_$]", false));
+        else if (flag === "p") result.functions.push(new Pattern("^[A-Za-z_$]", false, false, "sed", "", {}, ctype !== "C" && ctype !== "POSIX", collate));
         else if (flag === "w") result.whitespace = "all";
         else if (flag === "b") { if (result.whitespace !== "all") result.whitespace = "change"; }
         else if ("UCLWDIFxXS".includes(flag)) {
@@ -180,8 +182,8 @@ export function flags(args: readonly string[], allowSingleFile = false): DiffFla
           else if (flag === "L") result.labels.push(parameter);
           else if (flag === "W") result.width = outputWidth(parameter);
           else if (flag === "D") { selectFormat("ifdef"); result.symbol = parameter; }
-          else if (flag === "I") result.ignorePatterns.push(new Pattern(parameter, false));
-          else if (flag === "F") result.functions.push(new Pattern(parameter, false));
+          else if (flag === "I") result.ignorePatterns.push(new Pattern(parameter, false, false, "sed", "", {}, ctype !== "C" && ctype !== "POSIX", collate));
+          else if (flag === "F") result.functions.push(new Pattern(parameter, false, false, "sed", "", {}, ctype !== "C" && ctype !== "POSIX", collate));
           else if (flag === "x") result.excludes.push({ pattern: parameter, ignoreCase: result.ignoreFileNameCase });
           else if (flag === "X") result.excludeFiles.push({ path: parameter, ignoreCase: result.ignoreFileNameCase });
           else result.startingFile = parameter;

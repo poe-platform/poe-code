@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 `-b` measures apparent bytes; allocation reports require provider `allocatedBytes` metadata. Unknown allocation produces a diagnostic and suppresses incomplete totals. `-L` follows symlinks. Known filesystem identities deduplicate repeated entries, including mount aliases; `-l` counts each traversal.
 
+Byte totals remain exact beyond JavaScript's safe integer range. `--threshold` filters every output row, including the `--total` row, using the unrounded byte or inode count.
+
 `--files0-from=-` reads paths from stdin and cannot be combined with command-line paths. Empty input reports nothing. `--time=access` and `--time=status` select access and change timestamps; directory timestamps reflect the newest included entry. `--time-style` accepts `full-iso`, `long-iso`, `iso`, or `+` followed by a date format. `TZ` and `TIME_STYLE` configure timezone and default formatting. Unambiguous long-option abbreviations are accepted.
 
 Optional limits cover arguments (including operand lists), entries, depth, paths, metadata, output, and work steps. Omitted limits are unbounded.

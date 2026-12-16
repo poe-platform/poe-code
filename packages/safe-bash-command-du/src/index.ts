@@ -198,23 +198,29 @@ export function evalSyncDu(
 
   const seenInodes = new Set<number>();
   const outLines: string[] = [];
-  let grandTotal = 0;
+  let grandTotal = 0n;
   let failed = false;
 
-  const walk = (absPath: string, display: string, depth: number): { bytes: number; directory: boolean } => {
+  const report = (bytes: bigint, display: string): void => {
+    if (threshold !== undefined && (threshold >= 0n ? bytes < threshold : bytes > -threshold)) return;
+    const formatted = inodes ? String(bytes) : formatSize(bytes, activeFmt);
+    outLines.push(`${formatted}\t${display}`);
+  };
+
+  const walk = (absPath: string, display: string, depth: number): { bytes: bigint; directory: boolean } => {
     if (excludeRegexes.length > 0 && excludeRegexes.some(re => re.test(display))) {
-      return { bytes: 0, directory: false };
+      return { bytes: 0n, directory: false };
     }
     const node = inspectNode(absPath, false);
     if (!node) {
       failed = true;
-      return { bytes: 0, directory: false };
+      return { bytes: 0n, directory: false };
     }
     if (!countLinks && node.ino !== undefined) {
-      if (seenInodes.has(node.ino)) return { bytes: 0, directory: false };
+      if (seenInodes.has(node.ino)) return { bytes: 0n, directory: false };
       seenInodes.add(node.ino);
     }
-    const baseBytes = inodes ? 1 : (node.type === "directory" ? 0 : node.size);
+    const baseBytes = inodes ? 1n : (node.type === "directory" ? 0n : BigInt(node.size));
     let sumBytes = baseBytes;
     let ownBytes = baseBytes;
     if (node.type === "directory" && node.children) {
@@ -229,13 +235,7 @@ export function evalSyncDu(
       }
     }
     if (depth === 0 || (depth <= maxDepth && (node.type === "directory" || all))) {
-      const val = separate ? ownBytes : sumBytes;
-      const bigVal = BigInt(val);
-      const passThreshold = threshold === undefined || (threshold >= 0n ? bigVal >= threshold : bigVal <= -threshold);
-      if (passThreshold) {
-        const formatted = inodes ? String(val) : formatSize(BigInt(val), activeFmt);
-        outLines.push(`${formatted}\t${display}`);
-      }
+      report(separate ? ownBytes : sumBytes, display);
     }
     return { bytes: sumBytes, directory: node.type === "directory" };
   };
@@ -247,10 +247,7 @@ export function evalSyncDu(
     if (failed) return undefined;
     if (total) grandTotal += res.bytes;
   }
-  if (total) {
-    const formatted = inodes ? String(grandTotal) : formatSize(BigInt(grandTotal), activeFmt);
-    outLines.push(`${formatted}\ttotal`);
-  }
+  if (total) report(grandTotal, "total");
   const sep = nullTerminated ? "\0" : "\n";
   return outLines.length === 0 ? "" : `${outLines.join(sep)}${sep}`;
 }

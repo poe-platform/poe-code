@@ -56,11 +56,13 @@ export function readCleartext(bytes: Uint8Array): {payload: Uint8Array; signatur
     start = at + 1;
     if (headers) {
       if (line.length === 0) headers = false;
-      else if (lineStart !== 0 && !decoder.decode(line).startsWith("Hash: ")) throw new PublicDiagnostic("invalid cleartext signature header");
+      else if (lineStart === 0 ? decoder.decode(line) !== "-----BEGIN PGP SIGNED MESSAGE-----" : !decoder.decode(line).startsWith("Hash: ")) throw new PublicDiagnostic("invalid cleartext signature header");
       continue;
     }
     if (decoder.decode(line) === "-----BEGIN PGP SIGNATURE-----") {
-      return {payload: canonicalText(payload.subarray(0, used), true), signature: bytes.subarray(lineStart)};
+      const signature = bytes.subarray(lineStart);
+      if (!decoder.decode(signature).trimEnd().endsWith("-----END PGP SIGNATURE-----")) throw new PublicDiagnostic("incomplete cleartext signature");
+      return {payload: canonicalText(payload.subarray(0, used), true), signature};
     }
     if (line[0] === 45) {
       if (line[1] !== 32) throw new PublicDiagnostic("invalid cleartext dash escaping");

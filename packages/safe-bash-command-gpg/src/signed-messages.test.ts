@@ -101,3 +101,61 @@ for (const row of reference.cases) test(`verifies recorded GnuPG ${row.name} mes
   assert.match(result.stderr, /GOODSIG/);
   assert.equal(result.stdout.length, 0);
 });
+
+test("attached text packets store canonical CRLF bytes for native verifiers", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await run(fs, ["--quick-generate-key", "Alice"]);
+  const signed = await run(fs, ["--sign", "-t"], encode("one\ntwo\r\n"));
+  assert.equal(signed.exitCode, 0, signed.stderr);
+  assert.ok(signed.stdout.includes(Buffer.from("one\r\ntwo\r\n")));
+});
+
+test("attached messages reject tampering, truncation, extra packets and separate payloads", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await run(fs, ["--quick-generate-key", "Alice"]);
+  const signed = await run(fs, ["--sign"], encode("original payload"));
+  assert.equal(signed.exitCode, 0, signed.stderr);
+  const tampered = Buffer.from(signed.stdout);
+  const offset = tampered.indexOf("original payload");
+  assert.notEqual(offset, -1);
+  tampered[offset] = 120;
+  assert.equal((await run(fs, ["--verify"], tampered)).exitCode, 1);
+  for (const bytes of [signed.stdout.subarray(0, 12), signed.stdout.subarray(0, -1), Buffer.concat([signed.stdout, Buffer.from([0])])]) {
+    const result = await run(fs, ["--verify", "--status-fd=2"], bytes);
+    assert.equal(result.exitCode, 2, result.stderr);
+    assert.doesNotMatch(result.stderr, /GOODSIG/);
+    assert.equal(result.stdout.length, 0);
+  }
+  await writeFuseFile(fs, "/signed", signed.stdout);
+  assert.equal((await run(fs, ["--verify", "/signed", "-"], encode("replacement"))).exitCode, 2);
+});
+
+test("cleartext verification requires a text signature and complete framing", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await run(fs, ["--quick-generate-key", "Alice"]);
+  const detached = await run(fs, ["--armor", "--detach-sign"], encode("message"));
+  const forged = encode(`-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\nmessage\n${detached.stdout}`);
+  assert.equal((await run(fs, ["--verify"], forged)).exitCode, 1);
+  const incomplete = await run(fs, ["--verify"], encode("-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\nmessage\n"));
+  assert.equal(incomplete.exitCode, 2);
+  for (const payload of ["", "\n\n", "-\r\nraw\rline\n", "last line"]) {
+    const signed = await run(fs, ["--clear-sign"], encode(payload));
+    assert.equal(signed.exitCode, 0, signed.stderr);
+    const result = await run(fs, ["--verify"], signed.stdout);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const truncated = signed.stdout.subarray(0, signed.stdout.indexOf("-----END PGP SIGNATURE-----"));
+    assert.equal((await run(fs, ["--verify"], truncated)).exitCode, 2);
+  }
+});
+
+test("compressed attached messages stay within the buffer limit", async () => {
+  const {deflateRawSync} = await import("node:zlib");
+  const compressed = deflateRawSync(Buffer.alloc(65536));
+  const body = Buffer.concat([Buffer.from([1]), compressed]);
+  assert.ok(body.length < 192);
+  const message = Buffer.concat([Buffer.from([0xc8, body.length]), body]);
+  const result = await run(createMemoryFuseFileSystem(), ["--verify"], message, 512);
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.stdout.length, 0);
+  assert.doesNotMatch(result.stderr, /GOODSIG/);
+});

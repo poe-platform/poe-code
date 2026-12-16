@@ -1,7 +1,8 @@
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import { resolveFusePath, resolveFusePublicationTarget, type ResolvedFusePath, type FusePublicationTarget, type FuseCreatedEntry, type FuseEntry, type FuseTreeCleanup } from "@poe-code/safe-fs/runtime-core";
 import { FsError, dirname, resolvePath, type ByteSource } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
-import { Budget, CsplitError, fsDetail, missing, pathText } from "./internal.js";
+import { Budget, CsplitError, fsDetail, missing, bytes, raw } from "./internal.js";
 import type { Options } from "./options.js";
 
 const byteLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), "byteLength")!.get!;
@@ -76,8 +77,8 @@ export class Lines {
     if (name === "-") return;
     const { context, limits } = this.lifecycle.budget;
     this.lifecycle.budget.check(name.length, limits.maxPathBytes, "input path bytes");
-    this.path = resolvePath(context.cwd, pathText(name));
-    await this.lifecycle.operation(async () => { this.identity = await resolveFusePath(context.fs, this.path!, { signal: context.signal }); });
+    this.path = resolvePath(raw(new TextEncoder().encode(context.cwd)), name);
+    await this.lifecycle.operation(async () => { this.identity = await resolveFusePath(context.fs, new BytePath(bytes(this.path!)), { signal: context.signal }); });
     if (this.identity!.attr.type !== "file") throw new CsplitError("read error: Is a directory");
   }
   assertOutput(path: string, existing: FuseEntry | undefined): void {
@@ -210,7 +211,7 @@ export class Outputs {
     budget.check(this.index + 1, limits.maxFiles, "output file count");
     const name = this.options.prefix + this.format(this.index);
     budget.check(name.length, limits.maxPathBytes, "output filename bytes");
-    const path = resolvePath(context.cwd, pathText(name));
+    const path = resolvePath(raw(new TextEncoder().encode(context.cwd)), name);
     budget.check(dirname(path).split("/").filter(Boolean).length, limits.maxPathDepth, "path depth");
     if (!fs.create || !fs.write) throw new CsplitError("atomic output mutations are not supported");
     const metadataBytes = retainedOutputUnits + path.length * 2;
@@ -239,7 +240,7 @@ export class Outputs {
     });
     try {
       await this.lifecycle.operation(async () => {
-        output.target = await resolveFusePublicationTarget(fs, path, { signal, followFinal: false });
+        output.target = await resolveFusePublicationTarget(fs, new BytePath(bytes(path)), { signal, followFinal: false });
         const existing = output.target.entry;
         if (existing && existing.attr.type !== "file") throw new CsplitError(`unsafe output file ${budget.quote(name)}`);
         this.input.assertOutput(path, existing);

@@ -82,12 +82,6 @@ export function bytes(value: string): Uint8Array {
   return out;
 }
 
-export function pathText(value: string): string {
-  if (value.includes("\0")) throw new CsplitError("NUL is not supported in paths");
-  try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes(value)); }
-  catch { throw new CsplitError("filesystem paths must be valid UTF-8"); }
-}
-
 export function missing(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
 }

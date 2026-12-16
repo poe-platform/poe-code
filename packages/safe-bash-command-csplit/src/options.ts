@@ -1,4 +1,4 @@
-import { Budget, CsplitError, pathText } from "./internal.js";
+import { Budget, CsplitError } from "./internal.js";
 
 export interface Options {
   prefix: string;
@@ -89,7 +89,6 @@ export function parseOptions(args: readonly string[], budget: Budget): Options {
   }
   if (parsed.operands.length < 2) throw new CsplitError(parsed.operands.length ? `missing operand after ${budget.quote(args.at(-1)!)}` : "missing operand", true);
   budget.check(parsed.prefix.length, budget.limits.maxPathBytes, "prefix bytes");
-  pathText(parsed.prefix);
   return parsed;
 }
 

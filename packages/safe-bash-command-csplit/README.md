@@ -38,6 +38,8 @@ BRE matching follows `LC_ALL`, then `LC_CTYPE` / `LC_COLLATE`, then `LANG`. C/PO
 
 Patterns use basic regular expressions: unescaped `+` and `{}` are literal. The exported `evalSyncCsplit` handles help and version requests; splitting returns `undefined` before any file access so callers use the regular command with owned cleanup.
 
+File operands, prefixes, and formatted output names preserve non-NUL filename bytes when the filesystem supports them. Backends that only support UTF-8 names still reject other names.
+
 The filesystem must support guarded creation and owned cleanup. File, byte, line, pattern, path, work, and regex budgets are independent and unlimited when omitted.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

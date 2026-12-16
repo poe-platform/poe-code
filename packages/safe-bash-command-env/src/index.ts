@@ -14,8 +14,6 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
  const definition = define("env", async context => {
   if (max !== Infinity) { let bytes = 0; for (const value of getCommandArguments(context).values) { bytes += shellValueByteLength(value); if (bytes > max) throw new FsError("EFBIG", { message: "argument byte limit exceeded" }); } }
       const argumentValues = getCommandArguments(context);
-      const preserveLegacyStatus = argumentValues.args.some(arg => arg.startsWith("-S") || arg.startsWith("--split-string"))
-        || (argumentValues.args.length === 1 && (argumentValues.args[0] === "-a" || argumentValues.args[0] === "--argv0"));
       let parsed: Awaited<ReturnType<typeof parseEnvOptions>>;
       let debug = false;
       let env: Record<string, string>;
@@ -61,7 +59,7 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
         if (argv0?.includes("\0")) throw new UsageError("argv0 cannot contain NUL");
       } catch (error) {
         context.signal.throwIfAborted();
-        if (error instanceof EnvSplitError || (!preserveLegacyStatus && (error instanceof UsageError || error instanceof FsError))) {
+        if (error instanceof EnvSplitError || error instanceof UsageError || error instanceof FsError) {
           await writeDiagnostic(context.stderr, `${context.command}: ${(error as Error).message}\n`, context.signal);
           return { exitCode: 125 };
         }
@@ -76,13 +74,20 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
         }
         const childArguments = parsed.operandValues!.slice(offset + 1);
         const childEnv: Record<string, string> = Object.assign(Object.create(null) as Record<string, string>, Object.fromEntries(names.map(name => [name, env[name]!])));
-        if (context.invoke) return context.invoke(parsed.operands[offset]!, childArguments.args, {
-          argumentValues: childArguments, externalInvocation: true,
-          ...(argv0 === undefined ? {} : { argv0 }),
-          env: childEnv, replaceEnv: true, cwd, stdin: context.stdin, stdout: context.stdout, stderr: context.stderr,
-          ...(context.stdinIsDefault === undefined ? {} : { stdinIsDefault: context.stdinIsDefault }),
-        });
-        return execute({ ...context, argv0, command: parsed.operands[offset]!, args: childArguments.args, argumentValues: childArguments, env: childEnv, cwd });
+        try {
+          if (context.invoke) return await context.invoke(parsed.operands[offset]!, childArguments.args, {
+            argumentValues: childArguments, externalInvocation: true,
+            ...(argv0 === undefined ? {} : { argv0 }),
+            env: childEnv, replaceEnv: true, cwd, stdin: context.stdin, stdout: context.stdout, stderr: context.stderr,
+            ...(context.stdinIsDefault === undefined ? {} : { stdinIsDefault: context.stdinIsDefault }),
+          });
+          return await execute({ ...context, argv0, command: parsed.operands[offset]!, args: childArguments.args, argumentValues: childArguments, env: childEnv, cwd });
+        } catch (error) {
+          context.signal.throwIfAborted();
+          if (!(error instanceof FsError) || error.code === "EPIPE") throw error;
+          await writeDiagnostic(context.stderr, `${context.command}: ${error.message}\n`, context.signal);
+          return { exitCode: error.code === "ENOENT" ? 127 : 126 };
+        }
       }
       for (const name of names) await output(context, `${name}=${env[name]}${parsed.flags.has("0") ? "\0" : "\n"}`);
       return { exitCode: 0 };

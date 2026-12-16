@@ -30,6 +30,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Assignments replace existing values without changing their position; new names append in assignment order. `-i` starts from an empty environment and `-u` removes a name. Child execution uses the virtual invocation capability. Host process environment is not mutated. Argument and split-string limits are configurable.
+Assignments replace existing values without changing their position; new names append in assignment order. `-i` starts from an empty environment and `-u` removes a name. Child execution uses the virtual invocation capability. Host process environment is not mutated. Argument and split-string limits are configurable. Invalid options and setup failures return status 125. A missing child command returns 127; other execution failures return 126. Completed child commands keep their own exit status.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

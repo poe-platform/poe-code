@@ -36,4 +36,6 @@ FLAC, MP3, and WAV probes use retained reads or caller-backed staging for suppor
 
 `-codecs` distinguishes implemented decoding and encoding from container-only stream-copy support. `-decoders` and `-encoders` list the available implementations; `-filters` lists portable audio, video, source, and graph filters. Container support does not imply decoder or encoder support. Seek-dependent fields can be absent on stdin. Reading and traversal honor cancellation and configured byte/media limits; owned sources close on early return or failure.
 
+Headerless raw video requires `-f rawvideo -video_size WIDTHxHEIGHT`. Its pixel format defaults to `yuv420p`; use `-pixel_format rgb24` for packed RGB. Both formats support packet and frame inspection, including odd-sized YUV420P images.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

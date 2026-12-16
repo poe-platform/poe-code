@@ -1,13 +1,15 @@
 import type { MediaBudgetTracker, MediaProbeRecords, MediaProbePacket, MediaProbeFrame } from "@poe-code/mp4-ast";
 
-/** Headerless RGB packets do not require pixel decoding. A short tail is only a packet. */
+/** Headerless raw packets do not require pixel decoding. A short tail is only a packet. */
 export function probeRawVideo(bytes: Uint8Array, filename: string, size: string | undefined, pixelFormat: string | undefined, frameRate: string | undefined, budget: MediaBudgetTracker): MediaProbeRecords {
   const dimensions = size?.split("x").map(Number) ?? [];
   const [width = 0, height = 0] = dimensions;
   if (dimensions.length !== 2 || !Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0)
     throw new Error("rawvideo input requires a valid -video_size WIDTHxHEIGHT");
-  if (pixelFormat !== "rgb24") throw new Error(`Unsupported rawvideo input pixel format '${pixelFormat ?? "yuv420p"}'`);
-  const frameBytes = width * height * 3;
+  pixelFormat ??= "yuv420p";
+  if (pixelFormat !== "rgb24" && pixelFormat !== "yuv420p") throw new Error(`Unsupported rawvideo input pixel format '${pixelFormat}'`);
+  const frameBytes = pixelFormat === "rgb24" ? width * height * 3
+    : width * height + 2 * Math.ceil(width / 2) * Math.ceil(height / 2);
   if (!Number.isSafeInteger(frameBytes)) throw new Error("Invalid rawvideo frame size");
   const rate = (frameRate ?? "25").split("/").map(Number);
   const numerator = rate[0]!, denominator = rate[1] ?? 1;
@@ -38,7 +40,8 @@ export function probeRawVideo(bytes: Uint8Array, filename: string, size: string 
   }
   return {
     streams: [{ index: 0, codec_name: "rawvideo", codec_long_name: "raw video", codec_type: "video",
-      codec_tag_string: "RGB[24]", codec_tag: "0x18424752", width, height, pix_fmt: pixelFormat,
+      codec_tag_string: pixelFormat === "rgb24" ? "RGB[24]" : "I420",
+      codec_tag: pixelFormat === "rgb24" ? "0x18424752" : "0x30323449", width, height, pix_fmt: pixelFormat,
       r_frame_rate: `${numerator}/${denominator}`, avg_frame_rate: "0/0", time_base: `${denominator}/${numerator}`,
       start_pts: 0, start_time: "0.000000", duration_ts: durationTicks, duration, bit_rate: String(Math.round(frameBytes * fps * 8)),
       nb_read_packets: String(packets), nb_read_frames: String(frames), disposition: {} }],

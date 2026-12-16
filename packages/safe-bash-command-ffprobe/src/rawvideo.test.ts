@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
+import { MediaBudgetTracker } from "@poe-code/mp4-ast";
+import { probeRawVideo } from "./rawvideo.js";
 
 async function run(bytes: Uint8Array, options: string[] = [], pipe = false) {
   const fs = createMemoryFuseFileSystem();
@@ -57,4 +59,47 @@ it("exposes the short tail payload and supports packet interval selection", asyn
   expect(packets).toHaveLength(1);
   expect(packets[0]).toMatchObject({ pts: 4, size: "2" });
   expect(packets[0].data).toContain("5a5a");
+});
+
+// Recorded with native ffprobe 9.0.1: 2x2 YUV420P frames occupy 6 bytes;
+// 3x3 frames occupy 17 bytes because each chroma plane rounds up to 2x2.
+for (const explicit of [false, true]) for (const [size, frameBytes] of [[2, 6], [3, 17]] as const) {
+  it(`probes ${size}x${size} YUV420P with explicit pixel format=${explicit}`, async () => {
+    const bytes = new Uint8Array(frameBytes * 2);
+    const args = ["-v", "error", "-f", "rawvideo", "-video_size", `${size}x${size}`,
+      ...(explicit ? ["-pixel_format", "yuv420p"] : []), "-framerate", "5", "-of", "json",
+      "-show_entries", "stream=codec_tag_string,codec_tag,pix_fmt,bit_rate:packet=pts,size:frame=width,height,pix_fmt,pkt_size", "-"];
+    let stdout = "", stderr = "";
+    const result = await createFfprobeCommand().execute({
+      command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {},
+      fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
+      stdin: (async function* () { yield bytes; })(),
+      stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
+      stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
+    });
+    expect(result.exitCode, stderr).toBe(0);
+    expect(stderr).toBe("");
+    const expected = {
+      streams: [{ codec_tag_string: "I420", codec_tag: "0x30323449", pix_fmt: "yuv420p", bit_rate: String(frameBytes * 40) }],
+      packets_and_frames: [0, 1].flatMap(pts => [
+        { type: "packet", pts, size: String(frameBytes) },
+        { type: "frame", pkt_size: String(frameBytes), width: size, height: size, pix_fmt: "yuv420p" }
+      ])
+    };
+    expect(JSON.parse(stdout)).toMatchObject(expected);
+    expect(JSON.parse(evalSyncFfprobe(bytes, args)!)).toMatchObject(expected);
+  });
+}
+
+it("counts a short YUV420P tail as a packet and retains sample limits", async () => {
+  const bytes = new Uint8Array(36);
+  const result = await run(bytes, ["-pixel_format", "yuv420p", "-video_size", "3x3",
+    "-count_frames", "-count_packets", "-show_entries", "stream=nb_read_packets,nb_read_frames:packet=size"]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    streams: [{ nb_read_packets: "3", nb_read_frames: "2" }],
+    packets: [{ size: "17" }, { size: "17" }, { size: "2" }]
+  });
+  expect(() => probeRawVideo(bytes, "/input.raw", "3x3", undefined, undefined,
+    new MediaBudgetTracker({ maxSamplesPerTrack: 2 }))).toThrow(/limit/i);
 });

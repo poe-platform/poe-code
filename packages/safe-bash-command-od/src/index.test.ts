@@ -281,7 +281,7 @@ for (const count of ["1G", "1T", "1TB", "1TiB", "1P", "1PB", "1PiB", "1E", "1EB"
   });
 }
 
-for (const count of ["1K", "1KiB", "02000", "0x400"]) {
+for (const count of ["1K", "1KiB", "02000", "0x400", "+1024", " 1024", "K"]) {
   test(`od accepts string length ${count}`, async () => {
     const input = "a".repeat(1024) + "\0";
     assert.deepEqual(await run(["-An", `-S${count}`], createMemoryFuseFileSystem(), 2048, input), {
@@ -408,3 +408,12 @@ test("od traditional LABEL rejects an overflowing pseudo-address", async () => {
     exitCode: 2, stdout: "", stderr: "od: number out of range '18446744073709551616.'\n",
   });
 });
+
+for (const suffix of ["kB", "KB"]) {
+  test(`od preserves decimal kilo suffix ${suffix}`, async () => {
+    const input = "a".repeat(1000) + "\0";
+    assert.deepEqual(await run(["-An", `-S1${suffix}`], createMemoryFuseFileSystem(), 2048, input), {
+      exitCode: 0, stdout: "a".repeat(1000) + "\n", stderr: "",
+    });
+  });
+}

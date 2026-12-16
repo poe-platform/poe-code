@@ -397,7 +397,7 @@ function numeric(text: string, suffixes = false): bigint {
       const power = "KMGTPEZYRQ".indexOf(suffix[0]!.toUpperCase()) + 1;
       const tail = suffix.slice(1);
       if (!power || !["", "B", "iB"].includes(tail) ||
-          (suffix[0] !== suffix[0]!.toUpperCase() && suffix !== "k" && suffix !== "m")) {
+          (suffix[0] !== suffix[0]!.toUpperCase() && suffix[0] !== "k" && suffix !== "m")) {
         throw new UsageError(`invalid number '${text}'`);
       }
       multiplier = (tail === "B" ? 1000n : 1024n) ** BigInt(power);

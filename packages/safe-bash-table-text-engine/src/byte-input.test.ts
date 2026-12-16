@@ -34,5 +34,17 @@ for (const absolute of [false, true]) {
    const reader = await limited.open(name);
    await assert.rejects(async () => reader.next(), error => error instanceof FsError && error.code === "EFBIG");
   } finally { await limited.close(); }
+  const error = new FsError("EIO");
+  t.mock.method(fs, "read", async () => { throw error; });
+  const failures: unknown[][] = [];
+  const failing = new Inputs(context, new Budget(context, settings({})), 10,
+   (...args) => { failures.push(args); });
+  try {
+   const reader = await failing.open(name);
+   assert.equal(await reader.next(), undefined);
+   assert.deepEqual(failures, [[error, name]]);
+   assert.equal(await reader.next(), undefined);
+   assert.equal(failures.length, 1);
+  } finally { await failing.close(); }
  });
 }

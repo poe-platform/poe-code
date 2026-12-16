@@ -270,7 +270,7 @@ export class Inputs {
   private readers: RecordReader[] = [];
   private stdin: RecordReader | undefined;
   readonly signal: AbortSignal;
-  constructor(readonly context: CommandContext, readonly budget: Budget, readonly separator: number, private readonly onReadError?: (error: unknown) => void) {
+  constructor(readonly context: CommandContext, readonly budget: Budget, readonly separator: number, private readonly onReadError?: (error: unknown, file: ShellValue) => void) {
     this.signal = AbortSignal.any([context.signal, this.controller.signal]);
   }
   async open(file: ShellValue): Promise<RecordReader> {
@@ -291,7 +291,8 @@ export class Inputs {
       if (stat.type === "directory") throw new FsError("EISDIR", { path: typeof path === "string" ? path : name });
       source = readFuseFileStream(this.context.fs, path, { signal: this.signal, chunkSize: Math.min(65536, this.budget.limits.maxChunkBytes) });
     }
-    const reader = new RecordReader(source, this.separator, this.budget, this.signal, this.onReadError);
+    const reader = new RecordReader(source, this.separator, this.budget, this.signal,
+      this.onReadError && (error => this.onReadError!(error, file)));
     this.readers.push(reader);
     if (name === "-") this.stdin = reader;
     return reader;

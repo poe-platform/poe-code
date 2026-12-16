@@ -263,3 +263,29 @@ for (const readFails of [false, true]) {
     assert.ok(forgotten > 0);
   });
 }
+
+for (const [count, skip] of [["1T", 1024n ** 4n], ["9007199254740993", 9007199254740993n], ["18446744073709551614", 18446744073709551614n]] as const) {
+  test(`od retains exact sparse-file offset ${count} and bounded reads`, async () => {
+    const { fs, releases } = await measuredFile(1);
+    const getattr = fs.getattr.bind(fs);
+    fs.getattr = async (...args) => ({ ...await getattr(...args), size: skip + 1n });
+    const open = fs.open.bind(fs);
+    fs.openReadRange = async (ino, start, end, controls) => {
+      assert.equal(start, skip);
+      assert.equal(end, skip + 1n);
+      return open(ino, { access: "read", ...controls });
+    };
+    let reads = 0;
+    fs.read = async (_ino, _fh, offset, size) => {
+      reads++;
+      assert.equal(offset, skip);
+      assert.equal(size, 1);
+      return Uint8Array.of(65);
+    };
+    assert.deepEqual(await run(fs, ["-Ad", "-tx1", `-j${count}`, "-N1", "/input"], {}, 1), {
+      exitCode: 0, stdout: `${skip} 41\n${skip + 1n}\n`, stderr: "",
+    });
+    assert.equal(reads, 1);
+    assert.equal(releases(), 1);
+  });
+}

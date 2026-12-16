@@ -157,7 +157,7 @@ function parseOptions(
   return { flags, values, operands };
 }
 
-function traditionalOffset(operand: string): number | undefined {
+function traditionalOffset(operand: string): bigint | undefined {
   let digits = operand.startsWith("+") ? operand.slice(1) : operand;
   const hexadecimal = digits.startsWith("0x") || digits.startsWith("0X");
   const multiplier = !hexadecimal && digits.endsWith("b") ? 512 : 1;
@@ -172,8 +172,8 @@ function traditionalOffset(operand: string): number | undefined {
   }
   const alphabet = "0123456789abcdef".slice(0, base);
   if (!digits.length || ![...digits.toLowerCase()].every(character => alphabet.includes(character))) return undefined;
-  const value = Number.parseInt(digits, base) * multiplier;
-  if (!Number.isSafeInteger(value)) throw new UsageError(`number out of range '${operand}'`);
+  const value = BigInt((base === 16 ? "0x" : base === 8 ? "0o" : "") + digits) * BigInt(multiplier);
+  if (value > 0xffffffffffffffffn) throw new UsageError(`number out of range '${operand}'`);
   return value;
 }
 
@@ -221,8 +221,8 @@ class ByteInputBudget {
 }
 
 interface InputRange {
-  skip: number;
-  count: number;
+  skip: bigint;
+  count: bigint | undefined;
 }
 
 async function* fileSource(context: CommandContext, path: string, range: InputRange): ByteSource {
@@ -237,8 +237,8 @@ async function* fileSource(context: CommandContext, path: string, range: InputRa
       if (fs.openReadRange) {
         signal.throwIfAborted();
         try {
-          fh = await fs.openReadRange(resolved.ino, BigInt(range.skip),
-            range.count === Infinity ? undefined : BigInt(range.skip) + BigInt(range.count), controls);
+          fh = await fs.openReadRange(resolved.ino, range.skip,
+            range.count === undefined ? undefined : range.skip + range.count, controls);
           positioned = true;
         } catch (error) {
           signal.throwIfAborted();
@@ -272,13 +272,13 @@ async function* fileSource(context: CommandContext, path: string, range: InputRa
     let position = 0n;
     if (positioned) {
       // Use the acquired handle's size, including for entirely skipped operands.
-      position = BigInt(range.skip) < attr.size ? BigInt(range.skip) : attr.size;
-      range.skip -= Number(position);
-      if (position === attr.size || range.count === 0) return;
+      position = range.skip < attr.size ? range.skip : attr.size;
+      range.skip -= position;
+      if (position === attr.size || range.count === 0n) return;
     }
-    while (range.skip || range.count) {
+    while (range.skip || range.count !== 0n) {
       signal.throwIfAborted();
-      const maximum = positioned ? Math.min(blockSize, range.count) : blockSize;
+      const maximum = positioned && range.count !== undefined && range.count < BigInt(blockSize) ? Number(range.count) : blockSize;
       const chunk = await fs.read(resolved.ino, fh, position, maximum, controls);
       signal.throwIfAborted();
       if (!(chunk instanceof Uint8Array) || chunk.length > maximum) throw new FsError("EIO", { syscall: "read" });
@@ -301,7 +301,7 @@ async function* fileSource(context: CommandContext, path: string, range: InputRa
 }
 
 async function* sources(context: CommandContext, operands: readonly string[], maxInputBytes: number, onFileError: (error: FsError) => Promise<void>, range: InputRange): ByteSource {
-  if (!range.skip && !range.count) return;
+  if (!range.skip && range.count === 0n) return;
   const budget = new ByteInputBudget(maxInputBytes, context.inputBudget);
   let usedStdin = false;
   let emptyChunks = 0;
@@ -328,14 +328,14 @@ async function* sources(context: CommandContext, operands: readonly string[], ma
           }
           context.signal.throwIfAborted();
           const slice = chunk.subarray(offset, offset + blockSize);
-          const skipped = Math.min(range.skip, slice.length);
-          range.skip -= skipped;
-          const length = Math.min(range.count, slice.length - skipped);
+          const skipped = range.skip < BigInt(slice.length) ? Number(range.skip) : slice.length;
+          range.skip -= BigInt(skipped);
+          const length = range.count !== undefined && range.count < BigInt(slice.length - skipped) ? Number(range.count) : slice.length - skipped;
           if (length) {
-            range.count -= length;
+            if (range.count !== undefined) range.count -= BigInt(length);
             yield slice.subarray(skipped, skipped + length);
           }
-          if (!range.skip && !range.count) return;
+          if (!range.skip && range.count === 0n) return;
         }
       }
     } catch (error) {
@@ -343,7 +343,7 @@ async function* sources(context: CommandContext, operands: readonly string[], ma
       if (operand === "-" || !(error instanceof FsError) || !["ENOENT", "EACCES", "EISDIR", "ENOTDIR", "EIO"].includes(error.code)) throw error;
       await onFileError(error);
     }
-    if (!range.skip && !range.count) return;
+    if (!range.skip && range.count === 0n) return;
   }
   if (range.skip) throw new PublicDiagnostic("cannot skip past end of input");
 }
@@ -378,45 +378,36 @@ async function* rows(source: ByteSource, width: number): ByteSource {
   if (used) yield row.slice(0, used);
 }
 
-function numeric(text: string, suffixes = false): number {
-  let numberText = text;
-  let multiplier = 1;
-  if (suffixes && !/^0[xX][0-9a-fA-F]+$/u.test(text)) {
-    const match = /^(.*?)(KiB|MiB|GiB|KB|MB|GB|[bkmKMG])$/u.exec(text);
-    if (match) {
-      numberText = match[1] || "1";
-      multiplier = (
-        {
-          b: 512,
-          k: 1024,
-          K: 1024,
-          KiB: 1024,
-          m: 1048576,
-          M: 1048576,
-          MiB: 1048576,
-          G: 1073741824,
-          GiB: 1073741824,
-          KB: 1000,
-          MB: 1000000,
-          GB: 1000000000,
-        } as Record<string, number>
-      )[match[2]!]!;
+function numeric(text: string, suffixes = false): bigint {
+  let numberText = text.trimStart();
+  if (numberText.startsWith("+")) numberText = numberText.slice(1);
+  let base = 10;
+  if (numberText.startsWith("0x") || numberText.startsWith("0X")) {
+    base = 16;
+    numberText = numberText.slice(2);
+  } else if (numberText.startsWith("0")) base = 8;
+  const alphabet = "0123456789abcdef".slice(0, base);
+  let end = 0;
+  while (end < numberText.length && alphabet.includes(numberText[end]!.toLowerCase())) end++;
+  const suffix = numberText.slice(end);
+  let multiplier = 1n;
+  if (suffix && suffixes) {
+    if (suffix === "b") multiplier = 512n;
+    else {
+      const power = "KMGTPEZYRQ".indexOf(suffix[0]!.toUpperCase()) + 1;
+      const tail = suffix.slice(1);
+      if (!power || !["", "B", "iB"].includes(tail) ||
+          (suffix[0] !== suffix[0]!.toUpperCase() && suffix !== "k" && suffix !== "m")) {
+        throw new UsageError(`invalid number '${text}'`);
+      }
+      multiplier = (tail === "B" ? 1000n : 1024n) ** BigInt(power);
     }
-  }
-  let parsed: number;
-  if (/^0[xX][0-9a-fA-F]+$/u.test(numberText)) parsed = Number.parseInt(numberText.slice(2), 16);
-  else if (/^0[0-7]*$/u.test(numberText)) parsed = Number.parseInt(numberText, 8);
-  else if (/^[1-9][0-9]*$/u.test(numberText)) parsed = Number(numberText);
-  else throw new UsageError(`invalid number '${text}'`);
-  parsed *= multiplier;
-  if (!Number.isSafeInteger(parsed)) throw new UsageError(`number out of range '${text}'`);
+  } else if (suffix) throw new UsageError(`invalid number '${text}'`);
+  if (!end && (!suffix || base !== 10)) throw new UsageError(`invalid number '${text}'`);
+  const digits = numberText.slice(0, end);
+  const parsed = (end ? BigInt((base === 16 ? "0x" : base === 8 ? "0o" : "") + digits) : 1n) * multiplier;
+  if (parsed > 0xffffffffffffffffn) throw new UsageError(`number out of range '${text}'`);
   return parsed;
-}
-
-function addOffset(offset: number, length: number): number {
-  const result = offset + length;
-  if (!Number.isSafeInteger(result)) throw new PublicDiagnostic("input address exceeds safe integer range");
-  return result;
 }
 
 const OD_OPTIONS = [
@@ -785,8 +776,9 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
       "w",
       text => {
         const number = numeric(text);
+        if (number > BigInt(Number.MAX_SAFE_INTEGER)) throw new UsageError(`number out of range '${text}'`);
         if (number < 1) throw new UsageError("width must be positive");
-        return number;
+        return Number(number);
       },
       16,
     );
@@ -796,8 +788,8 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
     if (width !== requestedWidth) {
       await writeDiagnostic(context.stderr, `${context.command}: warning: invalid width ${requestedWidth}; using ${width} instead\n`, context.signal);
     }
-    let skip = validatedOption(parsed, "j", text => numeric(text, true), 0);
-    let label: number | undefined;
+    let skip = validatedOption(parsed, "j", text => numeric(text, true), 0n);
+    let label: bigint | undefined;
     const lastOperand = parsed.operands.at(-1);
     const forceTraditional = parsed.flags.has("traditional");
     if (
@@ -818,8 +810,8 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
         }
       }
     }
-    const count = validatedOption(parsed, "N", text => numeric(text, true), Infinity);
-    if (count === 0 && skip === 0 && parsed.operands[0] && parsed.operands[0] !== "-") {
+    const count = validatedOption(parsed, "N", text => numeric(text, true), undefined);
+    if (count === 0n && skip === 0n && parsed.operands[0] && parsed.operands[0] !== "-") {
       await statFusePath(context.fs, pathOf(context, parsed.operands[0]), { signal: context.signal });
     }
     const charsPerByte = selected.reduce((width, format) => Math.max(width, (fieldWidth(format) + 1) / format.size), 0);
@@ -827,11 +819,11 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
       parsed,
       "S",
       text => {
-        const number = numeric(text);
+        const number = numeric(text, true);
         if (number < 1) throw new UsageError("minimum string length must be positive");
         return number;
       },
-      3,
+      3n,
     );
     let offset = skip;
     let previous: Uint8Array | undefined;
@@ -841,7 +833,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
       const base = radix === "o" ? 8 : radix === "x" ? 16 : 10;
       const padding = radix === "x" ? 6 : 7;
       const actual = offset.toString(base).padStart(padding, "0");
-      return label === undefined ? actual : `${actual} (${addOffset(label, offset - skip).toString(base).padStart(padding, "0")})`;
+      return label === undefined ? actual : `${actual} (${(label + offset - skip).toString(base).padStart(padding, "0")})`;
     };
     if (parsed.values.has("S")) {
       let text = "";
@@ -858,7 +850,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
             text = "";
             length = 0;
           }
-          offset = addOffset(offset, 1);
+          offset += 1n;
         }
       }
       return { exitCode };
@@ -907,7 +899,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
             else previous.set(row);
             suppressed = false;
           }
-          offset = addOffset(offset, row.length);
+          offset += BigInt(row.length);
           if (!flushedFirst && outBuf || outBuf.length >= 16384) await flushOut();
         }
         // Publish completed rows before waiting for another input batch.

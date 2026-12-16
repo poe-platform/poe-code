@@ -268,8 +268,46 @@ for (const args of [["2"], ["f", "8"], ["f", "0xno"], ["f", "2", "4"], ["-tc", "
 }
 
 test("od rejects an overflowing trailing offset", async () => {
-  const result = await run(["f", "9007199254740992."], createMemoryFuseFileSystem());
-  assert.deepEqual(result, { exitCode: 2, stdout: "", stderr: "od: number out of range '9007199254740992.'\n" });
+  const result = await run(["f", "18446744073709551616."], createMemoryFuseFileSystem());
+  assert.deepEqual(result, { exitCode: 2, stdout: "", stderr: "od: number out of range '18446744073709551616.'\n" });
+});
+
+// GNU coreutils od documents the same base-0 byte-count grammar for -j, -N and -S.
+for (const count of ["1G", "1T", "1TB", "1TiB", "1P", "1PB", "1PiB", "1E", "1EB", "1EiB", "0Z", "0ZiB", "0YB", "0R", "0Q", "18446744073709551615", "0xffffffffffffffff"]) {
+  test(`od accepts the unsigned 64-bit byte count ${count}`, async () => {
+    assert.deepEqual(await run(["-An", "-tx1", `-N${count}`], createMemoryFuseFileSystem(), 4, "abc"), {
+      exitCode: 0, stdout: count.startsWith("0") && !count.startsWith("0x") ? "" : " 61 62 63\n", stderr: "",
+    });
+  });
+}
+
+for (const count of ["1K", "1KiB", "02000", "0x400"]) {
+  test(`od accepts string length ${count}`, async () => {
+    const input = "a".repeat(1024) + "\0";
+    assert.deepEqual(await run(["-An", `-S${count}`], createMemoryFuseFileSystem(), 2048, input), {
+      exitCode: 0, stdout: "a".repeat(1024) + "\n", stderr: "",
+    });
+  });
+}
+
+for (const option of ["j", "N", "S"]) {
+  test(`od rejects overflowing or malformed -${option} counts`, async () => {
+    for (const count of ["18446744073709551616", "16EiB", "1Z", "1Y", "1R", "1Q", "1XB", "08"]) {
+      const result = await run([`-${option}${count}`], createMemoryFuseFileSystem());
+      assert.equal(result.exitCode, 2, count);
+      assert.equal(result.stdout, "");
+      assert.ok(result.stderr.includes(count));
+    }
+  });
+}
+
+test("od preserves EOF and budget errors for large counts", async () => {
+  assert.deepEqual(await run(["-j1T"], createMemoryFuseFileSystem(), 4, "abc"), {
+    exitCode: 1, stdout: "", stderr: "od: cannot skip past end of input\n",
+  });
+  const limited = await run(["-N1T"], createMemoryFuseFileSystem(), 2, "abc");
+  assert.equal(limited.exitCode, 1);
+  assert.ok(limited.stderr.includes("input limit"));
 });
 
 for (const format of ["fL", "f16"]) {
@@ -366,7 +404,7 @@ test("od traditional LABEL keeps stdin input limits", async () => {
 });
 
 test("od traditional LABEL rejects an overflowing pseudo-address", async () => {
-  assert.deepEqual(await run(["--traditional", "0", "9007199254740992."], createMemoryFuseFileSystem()), {
-    exitCode: 2, stdout: "", stderr: "od: number out of range '9007199254740992.'\n",
+  assert.deepEqual(await run(["--traditional", "0", "18446744073709551616."], createMemoryFuseFileSystem()), {
+    exitCode: 2, stdout: "", stderr: "od: number out of range '18446744073709551616.'\n",
   });
 });

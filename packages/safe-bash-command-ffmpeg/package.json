@@ -29,11 +29,11 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.26",
+    "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.29",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.21",
     "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.13",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
-    "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.27",
+    "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.29",
     "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.17",
     "@noble/hashes": "2.4.0",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",

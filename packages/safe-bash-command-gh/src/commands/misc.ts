@@ -1680,17 +1680,13 @@ export async function handleExtensionCommand(
     await writeOut(`✓ Removed extension ${name}\n`);
     return 0;
   }
-  if (subcommand === "upgrade") {
-    await writeOut("✓ Successfully upgraded extensions\n");
-    return 0;
-  }
   if (subcommand === "search") {
     await writeOut("Showing extensions matching query\ngh-dash\tdlhdr/gh-dash\tA dashboard for gh\n");
     return 0;
   }
-  if (subcommand === "create" || subcommand === "exec" || subcommand === "browse") {
-    await writeOut(`✓ Executed extension ${subcommand}\n`);
-    return 0;
+  if (["create", "exec", "browse", "upgrade"].includes(subcommand)) {
+    await writeErr(`gh: extension ${subcommand} is not supported in this sandbox\n`);
+    return 1;
   }
   await writeErr(`unknown command "${subcommand}" for "gh extension"\n`);
   return 1;
@@ -1772,6 +1768,6 @@ export async function handleCodespaceCommand(
     await writeOut(`Name: ${cs.name}\nRepository: ${cs.repository}\nBranch: ${cs.branch}\nState: ${cs.state}\n`);
     return 0;
   }
-  await writeOut(`✓ Codespace ${subcommand} executed\n`);
-  return 0;
+  await writeErr(`gh: codespace ${subcommand} is not supported in this sandbox\n`);
+  return 1;
 }

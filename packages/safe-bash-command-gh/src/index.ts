@@ -286,10 +286,11 @@ export function createGhCommand(options: GhCommandOptions = {}): CommandDefiniti
             }
             visitedAliases.add(command);
             if (visitedAliases.size % 128 === 0) await yieldTurn(context.signal);
-            const cleanExpansion = aliasExpansion.startsWith("!")
-              ? aliasExpansion.slice(1).replace(/^gh\s+/u, "")
-              : aliasExpansion;
-            let expandedText = cleanExpansion;
+            if (aliasExpansion.startsWith("!")) {
+              await writeErr("gh: shell aliases are not supported in this sandbox\n");
+              return 1;
+            }
+            let expandedText = aliasExpansion;
             let usedPositionalPlaceholder = false;
             for (let i = 0; i < subArgs.length; i++) {
               const placeholder = `$${i + 1}`;

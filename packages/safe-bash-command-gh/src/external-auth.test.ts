@@ -36,12 +36,12 @@ test("injected HTTP denies credential retrieval and mutation, including aliases,
     ["setup-git"], ["git-credential", "get"],
   ];
   for (const args of commands) {
-    for (const alias of [false, true]) {
-      backend.config.aliases.credentials = `!gh auth ${args.join(" ")}`;
+    for (const alias of ["", "plain", "shell"]) {
+      backend.config.aliases.credentials = `${alias === "shell" ? "!gh " : ""}auth ${args.join(" ")}`;
       const result = await run(alias ? ["credentials"] : ["auth", ...args], { GH_TOKEN: "env-only-token" });
       assert.equal(result.exitCode, 1, args.join(" "));
       assert.equal(result.stdout, "");
-      assert.ok(result.stderr.includes("externally"), result.stderr);
+      assert.ok(result.stderr.includes(alias === "shell" ? "shell aliases are not supported" : "externally"), result.stderr);
       assert.equal(result.reads, 0);
       for (const token of ["offline-only-token", "env-only-token", "gho_default"]) {
         assert.ok(!result.stderr.includes(token));

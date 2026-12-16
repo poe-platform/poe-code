@@ -36,6 +36,10 @@ The plugin provides the supported `magick`, `convert`, `identify`, and related c
 
 Use `magick a.png b.png -metric RMSE -compare -format "%[distortion]" info:` for numeric comparison. A successful pipeline comparison returns 0 even when images differ. SVG output represents rendered pixels, not preserved source vector paths. Unsupported delegate-dependent operations are not implied by familiar flag names; `-fft` warns and leaves images unchanged.
 
+FITS primary images support integer and floating samples, `BSCALE`/`BZERO`, and
+multiple grayscale planes. Use `magick cube.fits[1] plane.png` to select a plane;
+`identify cube.fits` lists every plane.
+
 PDF inputs render on white by default. Place `-background none` or a color such as
 `-background blue` before the PDF filename to select its raster background. Later
 alpha removal and output formats apply to the resulting pixels.

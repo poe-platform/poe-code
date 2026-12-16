@@ -331,7 +331,7 @@
           }
         },
         "safe-bash-command-csplit": {
-          "version": "0.0.25",
+          "version": "0.0.27",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
@@ -5163,7 +5163,7 @@
     "safe-bash-command-base64": "npm:@poe-platform/safe-bash-command-base64@0.0.17",
     "safe-bash-command-xan": "npm:@poe-platform/safe-bash-command-xan@0.0.15",
     "safe-bash-command-fmt": "npm:@poe-platform/safe-bash-command-fmt@0.0.16",
-    "safe-bash-command-csplit": "npm:@poe-platform/safe-bash-command-csplit@0.0.25",
+    "safe-bash-command-csplit": "npm:@poe-platform/safe-bash-command-csplit@0.0.27",
     "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.19",
     "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.111",
     "@poe-code/spreadsheet-format-xlsx": "npm:@poe-platform/spreadsheet-format-xlsx@0.0.39",

@@ -85,3 +85,8 @@ test.each(["spline", "polyline", "ortho", "line"])(
     expect(edge.path).not.toBe("");
   }
 );
+
+test("ratio fill uses the requested canvas even when it is larger", () => {
+  const graph = layoutGraph(parseDot('digraph { ratio=fill; size="2,4"; a -> b }'));
+  expect(renderSvg(graph)).toContain('width="144pt" height="288pt"');
+});

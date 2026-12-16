@@ -565,6 +565,13 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
       : numeric(attributes.ratio, 0);
   let sx = ratio > 0 ? Math.max(1, height / width / ratio) : 1;
   let sy = ratio > 0 ? Math.max(1, (width * ratio) / height) : 1;
+  if (attributes.ratio === "fill" && sizeX > 0 && sizeY > 0) {
+    sx = (sizeX * 72) / width;
+    sy = (sizeY * 72) / height;
+    const minimum = Math.min(1, sx, sy);
+    sx /= minimum;
+    sy /= minimum;
+  }
   if (attributes.ratio === "expand" && sizeX * 72 > width && sizeY * 72 > height)
     sx = sy = Math.min((sizeX * 72) / width, (sizeY * 72) / height);
   width *= sx;

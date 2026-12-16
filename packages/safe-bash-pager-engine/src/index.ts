@@ -207,7 +207,8 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
 
       try {
         const passThrough = !lineNumbers && !squeezeBlank && startLine === 1 && !startSearch;
-        const decoder = startSearch ? searchDecoder(name === "less" ? context.env : {}) : undefined;
+        const decoder = startSearch ? searchDecoder(name === "less" ? context.env
+          : { ...context.env, LESSCHARSET: "", LESSCHARDEF: "" }) : undefined;
         let exitCode = 0;
         const fileChunks = async function* (file: string): AsyncGenerator<Uint8Array> {
           try {

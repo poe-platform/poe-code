@@ -118,3 +118,44 @@ test("environment formatting preserves the input limit", async t => {
   const result = await run(t, [], { LESS: "-N" }, Buffer.from("12345"), false, "less", 4);
   assert.deepEqual(result, { exitCode: 1, stdout: Buffer.alloc(0), stderr: "less: input exceeds maximum size of 4 bytes\n", reads: 1 });
 });
+
+// more(1), ENVIRONMENT: LC_ALL, LC_CTYPE and LANG select the character encoding.
+// Unlike less, more does not consult LESSCHARSET or LESSCHARDEF.
+for (const file of [false, true]) {
+  for (const env of [
+    { LC_ALL: "fr_FR.ISO-8859-1", LC_CTYPE: "C.UTF-8", LANG: "C.UTF-8" },
+    { LC_ALL: "", LC_CTYPE: "fr_FR.ISO-8859-1", LANG: "C.UTF-8" },
+    { LANG: "fr_FR.ISO-8859-1", LESSCHARSET: "utf-8" },
+    { LANG: "fr_FR.ISO-8859-1", LESSCHARDEF: "8bcccbcc18b95.33b." },
+  ] satisfies Record<string, string>[]) {
+    test(`more searches ${JSON.stringify(env)} from ${file ? "file" : "stdin"}`, async t => {
+      const input = Buffer.from("skip\nCafé\n\n\nÿ\0", "latin1");
+      const result = await run(t, ["-s", "+/Café"], env, input, file, "more");
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.deepEqual(result.stdout, Buffer.from("Café\n\nÿ\0", "latin1"));
+    });
+  }
+  for (const args of [["+2"], ["-s"], ["+/ÿ"]]) {
+    test(`more ${args.join(" ")} preserves invalid UTF-8 from ${file ? "file" : "stdin"}`, async t => {
+      const input = Buffer.from("skip\nÿ\n\n\né\0", "latin1");
+      const result = await run(t, args, { LC_ALL: "C" }, input, file, "more");
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.deepEqual(result.stdout, args[0] === "-s"
+        ? Buffer.from("skip\nÿ\n\né\0", "latin1") : input.subarray(5));
+    });
+  }
+}
+
+test("more uses UTF-8 locale despite less character settings", async t => {
+  const result = await run(t, ["+/Café"], { LC_ALL: "C.UTF-8", LESSCHARSET: "latin1", LESSCHARDEF: "8bcccbcc18b95.33b." }, undefined, false, "more");
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout.toString(), "Café noir\ntail\n");
+});
+
+test("more locale search preserves the input limit", async t => {
+  const result = await run(t, ["+/é"], { LANG: "fr_FR.ISO-8859-1" }, Buffer.from("skip\né", "latin1"), false, "more", 4);
+  assert.deepEqual(result, { exitCode: 1, stdout: Buffer.alloc(0), stderr: "more: input exceeds maximum size of 4 bytes\n", reads: 1 });
+});

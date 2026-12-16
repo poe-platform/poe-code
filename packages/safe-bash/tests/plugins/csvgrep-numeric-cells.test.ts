@@ -7,10 +7,10 @@ import { csvgrepCommands, evalSyncCsvgrep } from "../../src/commands/csvgrep/ind
 
 const encoder = new TextEncoder();
 
-test("sync csvgrep formats numeric headers and retains numeric values for file matching", () => {
+test("sync csvgrep formats numeric headers and defers file matching", () => {
   assert.equal(evalSyncCsvgrep(encoder.encode('123\n"123"\n'), ["-u2", "-c1", "-m123"]), "123.0\n123\n");
   assert.equal(evalSyncCsvgrep(encoder.encode('"n"\n123\n"123.0"\n'), ["-u2", "-c1", "-fF"],
-    () => encoder.encode("123.0\n")), "n\n123.0\n");
+    () => encoder.encode("123.0\n")), undefined);
   assert.equal(evalSyncCsvgrep(encoder.encode('"n"\n123\n'), ["-u2", "-c1", "-m123"]), undefined);
 });
 

@@ -27,7 +27,7 @@ test("independent csvgrep pipeline status and negative authority controls", asyn
   }
   const fetch = t.mock.method(globalThis, "fetch", () => { throw new Error("network forbidden"); });
   const missing = await shell.exec("csvgrep -cx -f /etc/csvgrep-control /input");
-  assert.equal(missing.exitCode, 1);
+  assert.equal(missing.exitCode, 2);
   assert.equal(missing.stdout, "");
   assert.equal(fetch.mock.callCount(), 0);
   assert.deepEqual(await readFuseFile(fs, "/input"), bytes);

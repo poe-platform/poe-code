@@ -8,7 +8,6 @@ import {
   generatedHeaders,
   matchesRow,
   parseCsvgrepArguments,
-  pythonRstrip,
   selectColumns,
   serializeRow,
   createCsvgrepCommand as createRawCsvgrepCommand,
@@ -61,34 +60,15 @@ export function evalSyncCsvgrep(
   const budget = new CsvBudget({}, syncAbortSignal());
   try {
     const options = parseCsvgrepArguments(opArgs, budget);
-    if (options.help || options.version || options.addBom) return undefined;
+    // Match files must be opened in argument order, even when their contents lose.
+    if (options.file !== undefined || options.help || options.version || options.addBom) return undefined;
     if ([".gz", ".bz2", ".xz", ".zst"].some(suffix => options.filePath?.endsWith(suffix))) return undefined;
     if (!options.names) {
       if (!options.columns) return undefined;
-      const modes = [options.match !== undefined, options.regex !== undefined, options.file !== undefined].filter(Boolean).length;
+      const modes = [options.match !== undefined, options.regex !== undefined].filter(Boolean).length;
       if (modes !== 1) return undefined;
     }
     if (options.names && options.headerless) return undefined;
-    const fileMatchSet = new Set<string>();
-    if (!options.names && !options.regex && options.file !== undefined) {
-      if (options.file === "-" || !readFileSync) return undefined;
-      const patBytes = readFileSync(options.file);
-      if (!patBytes || patBytes.byteLength > 16384 || patBytes.includes(0)) return undefined;
-      const patText = new TextDecoder("utf-8", { fatal: true }).decode(patBytes);
-      let line = "";
-      let cr = false;
-      for (const char of patText) {
-        if (char === "\r" || char === "\n") {
-          if (!(char === "\n" && cr)) fileMatchSet.add(pythonRstrip(line));
-          line = "";
-          cr = char === "\r";
-        } else {
-          cr = false;
-          line += char;
-        }
-      }
-      if (line) fileMatchSet.add(pythonRstrip(line));
-    }
     let sourceBytes = inBytes;
     if (options.filePath !== undefined && options.filePath !== "-") {
       if (!readFileSync) return undefined;
@@ -101,7 +81,7 @@ export function evalSyncCsvgrep(
     const parser = new CsvParser(options.dialect ?? {}, budget);
     const pushed = parser.push(sourceBytes);
     const rows = options.names && pushed.length > 0 ? pushed : [...pushed, ...parser.end()];
-    const matcher = options.names ? undefined : createMatcher(options, fileMatchSet, budget);
+    const matcher = options.names ? undefined : createMatcher(options, new Set(), budget);
     let headers: readonly string[] | undefined;
     let columns: readonly number[] = [];
     let out = "";

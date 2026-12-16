@@ -29,13 +29,13 @@ Applications normally use the [dot](../safe-bash-command-dot/README.md) and [nea
 
 ## Behavior and limits
 
-The supported layout and output profile is defined by the command implementation; this is not a promise of full native Graphviz compatibility. `-Tjson` exposes Graphviz-style `objects`, `_gvid` references and xdot drawing operations. `-Tdot` includes node positions, edge splines, cluster bounds and label geometry. Coordinates come from this engine’s deterministic layout. `GraphvizLimits` controls graph and rendering work. Each input file or stdin may contain consecutive DOT graphs; their rendered outputs are concatenated in order. Input and output byte limits cover the whole command, while graph limits apply to each graph.
+The portable profile supports only the `dot` and `neato` layouts, with SVG, PDF, PNG, JPEG, WebP, JSON, DOT, xdot, canonical DOT, plain and plain-ext output. Native output plugins (including PostScript/EPS and image maps) and other layouts (`circo`, `fdp`, `sfdp`, `twopi`, `osage`, `patchwork`) are intentionally outside this profile; unsupported selectors fail before output is written. Use SVG for links or PDF for printing. This is not a promise of full native Graphviz compatibility. `-Tjson` exposes Graphviz-style `objects`, `_gvid` references and xdot drawing operations. `-Txdot` serializes the same drawing operations as length-prefixed UTF-8 strings. `-Tplain-ext` retains edge port and compass names. `-Tdot` includes node positions, edge splines, cluster bounds and label geometry. Coordinates come from this engine’s deterministic layout. `GraphvizLimits` controls graph and rendering work. Each input file or stdin may contain consecutive DOT graphs; their rendered outputs are concatenated in order. Input and output byte limits cover the whole command, while graph limits apply to each graph.
 
 See [Graphviz AST](../graphviz-ast/README.md) for structured graph editing.
 
-Without `-T`, commands emit attributed DOT. Repeat `-T` and `-o` to pair formats and files in order; unmatched formats go to stdout. `-O` derives output names from each input and format. `-y` inverts coordinates in DOT, JSON, and plain output. `-q` suppresses warnings (`-q2` also suppresses error text); `-v` reports the layout and output device on stderr.
+Without `-T`, commands emit attributed DOT. Repeat `-T` and `-o` to pair formats and files in order; unmatched formats go to stdout. `-O` derives output names from each input and format. `-y` inverts coordinates in DOT, xdot, JSON, and plain output. `-q` suppresses warnings (`-q2` also suppresses error text); `-v` reports the layout and output device on stderr.
 
-Use `-Tformat:renderer:core` to select the portable renderer: `dot` for DOT/canonical/plain, `json` for JSON, and `svg` for SVG/PDF/raster formats. `-Tformat:` lists the available device. Native Cairo/GD backends are not available.
+Use `-Tformat:renderer:core` to select the portable renderer: `dot` for DOT/xdot/canonical/plain/plain-ext, `json` for JSON, and `svg` for SVG/PDF/raster formats. `-Tformat:` lists the available device. Native Cairo/GD backends are not available.
 
 `size` and `dpi` control rendered dimensions; raster output defaults to 96 DPI.
 Pixel limits apply to the scaled raster before allocation. Plain output keeps

@@ -61,7 +61,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
               if (!end && (arg === "--help" || arg === "-?")) {
                 await writeText(
                   context.stdout,
-                  `Usage: ${name} [-Tformat[:renderer[:formatter]]] [-o FILE] [-O]\n       [-Gname=value] [-Nname=value] [-Ename=value] [-Kdot|neato]\n       [-q[1|2]] [-v] [-y] [FILE ...]\nFormats: svg, pdf, png, jpg, jpeg, webp, json, dot, canon, plain.\nDefault output is attributed DOT. Repeat -T and -o to select multiple outputs.\n-Tformat:renderer:formatter selects a portable renderer; -Tformat: lists choices.\nReads stdin when FILE is omitted or -. -V prints version.\n`
+                  `Usage: ${name} [-Tformat[:renderer[:formatter]]] [-o FILE] [-O]\n       [-Gname=value] [-Nname=value] [-Ename=value] [-Kdot|neato]\n       [-q[1|2]] [-v] [-y] [FILE ...]\nFormats: svg, pdf, png, jpg, jpeg, webp, json, dot, xdot, canon, plain, plain-ext.\nOnly the listed formats and dot/neato layouts are supported.\nDefault output is attributed DOT. Repeat -T and -o to select multiple outputs.\n-Tformat:renderer:formatter selects a portable renderer; -Tformat: lists choices.\nReads stdin when FILE is omitted or -. -V prints version.\n`
                 );
                 return { exitCode: 0 };
               }
@@ -109,11 +109,15 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                     "json",
                     "dot",
                     "canon",
-                    "plain"
+                    "plain",
+                    "plain-ext",
+                    "xdot"
                   ].includes(format!)
                 )
                   throw new UsageError(`unknown format: ${format}`);
-                const availableRenderer = ["dot", "canon", "plain"].includes(format!)
+                const availableRenderer = ["dot", "xdot", "canon", "plain", "plain-ext"].includes(
+                  format!
+                )
                   ? "dot"
                   : format === "json"
                     ? "json"

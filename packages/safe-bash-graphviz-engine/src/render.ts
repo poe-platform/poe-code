@@ -211,7 +211,7 @@ function spring(graph: GraphLayout): void {
         : edge.points.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join("");
   }
 }
-function plain(g: GraphLayout, invertY: boolean): string {
+function plain(g: GraphLayout, invertY: boolean, ports: boolean): string {
   const y = (value: number) => (invertY ? value : g.height - value);
   const quote = (s: string) => JSON.stringify(s),
     inch = (n: number) => String(Number((n / 72).toFixed(5)));
@@ -223,7 +223,7 @@ function plain(g: GraphLayout, invertY: boolean): string {
     ),
     ...g.edges.map(
       (e) =>
-        `edge ${quote(e.tail.id)} ${quote(e.head.id)} ${e.points.length} ${e.points.map((p) => `${inch(p.x)} ${inch(y(p.y))}`).join(" ")}${e.attributes.label ? ` ${quote(e.attributes.label)} ${inch(e.label.x)} ${inch(y(e.label.y))}` : ""} ${quote(e.attributes.style ?? "solid")} ${quote(e.attributes.color ?? "black")}`
+        `edge ${quote(ports ? [e.tail.id, e.tail.port, e.tail.compass].filter(Boolean).join(":") : e.tail.id)} ${quote(ports ? [e.head.id, e.head.port, e.head.compass].filter(Boolean).join(":") : e.head.id)} ${e.points.length} ${e.points.map((p) => `${inch(p.x)} ${inch(y(p.y))}`).join(" ")}${e.attributes.label ? ` ${quote(e.attributes.label)} ${inch(e.label.x)} ${inch(y(e.label.y))}` : ""} ${quote(e.attributes.style ?? "solid")} ${quote(e.attributes.color ?? "black")}`
     ),
     "stop",
     ""
@@ -253,9 +253,10 @@ export async function renderGraph(
       throw new UsageError("graph layout cost limit exceeded");
     spring(graph);
   }
-  if (format === "json" || format === "dot")
+  if (format === "json" || format === "dot" || format === "xdot")
     return new TextEncoder().encode(structuredOutput(ast, graph, format, invertY));
-  if (format === "plain") return new TextEncoder().encode(plain(graph, invertY));
+  if (format === "plain" || format === "plain-ext")
+    return new TextEncoder().encode(plain(graph, invertY, format === "plain-ext"));
   // PDF page dimensions are physical points; dpi only affects SVG and bitmap devices.
   if (format === "pdf") graph.attributes.dpi = "96";
   const svg = new TextEncoder().encode(renderSvg(graph));

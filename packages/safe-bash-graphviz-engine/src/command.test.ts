@@ -202,3 +202,53 @@ test("inverts DOT and JSON node, edge, label and drawing coordinates", async () 
   expect(dot.stdout).toContain(`"pos"="${inverted.objects[1].pos}"`);
   expect(dot.stdout).toContain(`"pos"="${inverted.edges[0].pos}"`);
 });
+
+// https://graphviz.org/docs/outputs/plain/: plain-ext preserves edge port names.
+test("plain-ext retains ports while plain keeps bare node names", async () => {
+  const source =
+    'digraph { a [shape=record,label="<out> Out"]; b [shape=record,label="<in> In"]; a:out:e -> b:in:w }';
+  const result = await run(["-Tplain-ext:dot:core", "-o", "ports.txt"], {}, source);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toBe("");
+  expect(await read(result, "ports.txt")).toContain('edge "a:out:e" "b:in:w" ');
+  const plain = await run(["-Tplain"], {}, source);
+  expect(plain.exitCode, plain.stderr).toBe(0);
+  expect(plain.stdout).toContain('edge "a" "b" ');
+});
+
+// https://graphviz.org/docs/outputs/xdot/: drawing strings are length-prefixed UTF-8.
+test("xdot emits geometry and drawing instructions, including Unicode labels", async () => {
+  const result = await run(["-Txdot"], {}, 'digraph G { a [label="café"]; a -> b }');
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(result.stdout).toContain('"xdotversion"="1.7"');
+  expect(result.stdout).toContain('"_draw_"=');
+  expect(result.stdout).toContain('"_ldraw_"=');
+  expect(result.stdout).toContain("5 -café");
+  expect(result.stdout).toContain('"pos"=');
+});
+
+test.each(["plain-ext", "xdot"])(
+  "%s respects graph and output budgets before writing",
+  async (format) => {
+    for (const limits of [{ maxNodes: 0 }, { maxOutputBytes: 1 }]) {
+      const result = await run([`-T${format}`, "-o", "out"], { limits });
+      expect(result.exitCode).toBe(1);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain("limit exceeded");
+      await expect(read(result, "out")).rejects.toThrow();
+    }
+  }
+);
+
+test.each(["-Tps", "-Teps", "-Tcmapx", "-Kcirco"])(
+  "rejects selectors outside the portable profile without side effects: %s",
+  async (selector) => {
+    const result = await run([selector, "-o", "out"]);
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).not.toBe("");
+    await expect(read(result, "out")).rejects.toThrow();
+  }
+);

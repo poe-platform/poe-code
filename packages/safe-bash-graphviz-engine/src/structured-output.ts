@@ -265,10 +265,35 @@ function scopes(
   return { root, subgraphs, owners };
 }
 
+// https://graphviz.org/docs/outputs/xdot/ uses byte counts, not JavaScript string lengths.
+function xdotOperation(operation: Operation): string {
+  const string = (value: string) => `${new TextEncoder().encode(value).length} -${value}`;
+  switch (operation.op) {
+    case "c":
+    case "C":
+      return `${operation.op} ${string(operation.color as string)}`;
+    case "S":
+      return `S ${string(operation.style as string)}`;
+    case "F":
+      return `F ${operation.size} ${string(operation.face as string)}`;
+    case "t":
+      return `t ${operation.fontchar}`;
+    case "T":
+      return `T ${(operation.pt as number[]).join(" ")} ${operation.align === "l" ? -1 : operation.align === "r" ? 1 : 0} ${operation.width} ${string(operation.text as string)}`;
+    case "e":
+    case "E":
+      return `${operation.op} ${(operation.rect as number[]).join(" ")}`;
+    default: {
+      const points = operation.points as Point[];
+      return `${operation.op} ${points.length} ${points.flat().join(" ")}`;
+    }
+  }
+}
+
 export function structuredOutput(
   ast: DotGraph,
   graph: GraphLayout,
-  formatName: "json" | "dot",
+  formatName: "json" | "dot" | "xdot",
   invertY = false
 ): string {
   const height = graph.height;
@@ -373,17 +398,78 @@ export function structuredOutput(
       ...(a.label ? { lp: point(edge.label) } : {})
     };
   });
-  if (formatName === "dot") {
+  let visibleEdge = 0;
+  const edges =
+    formatName === "dot"
+      ? []
+      : graph.edges.map((edge, index) => {
+          const children = edge.attributes.style?.includes("invis")
+            ? []
+            : edgeGroups[visibleEdge++]!.children;
+          const arrows = (kind: string) =>
+            children
+              .filter((element) => attribute(element, "class") === kind)
+              .flatMap((element) => ungroup(element.children))
+              .flatMap((element) => drawing(element, height, invertY));
+          const head = arrows("arrowhead"),
+            tail = arrows("arrowtail");
+          return {
+            ...edgeAttributes[index],
+            ...fields(
+              children.filter(
+                (element) => !["arrowhead", "arrowtail"].includes(attribute(element, "class"))
+              )
+            ),
+            ...(head.length ? { _hdraw_: head } : {}),
+            ...(tail.length ? { _tdraw_: tail } : {}),
+            _gvid: index,
+            tail: indices.get(edge.tail.id)!,
+            head: indices.get(edge.head.id)!
+          };
+        });
+  if (formatName === "dot" || formatName === "xdot") {
+    const drawingAttributes = (value: {
+      _draw_?: Operation[];
+      _ldraw_?: Operation[];
+      _hdraw_?: Operation[];
+      _tdraw_?: Operation[];
+    }): Attributes =>
+      Object.fromEntries(
+        (["_draw_", "_ldraw_", "_hdraw_", "_tdraw_"] as const).flatMap((key) =>
+          value[key] ? [[key, value[key].map(xdotOperation).join(" ")]] : []
+        )
+      );
+    if (formatName === "xdot")
+      Object.assign(graphAttributes, {
+        xdotversion: "1.7",
+        ...drawingAttributes(fields(elements))
+      });
     const body = (scope: Scope): Statement[] => [
       {
         kind: "attributes",
         target: "graph",
-        attributes: scope === root ? graphAttributes : subgraphAttributes[subgraphs.indexOf(scope)]!
+        attributes:
+          scope === root
+            ? graphAttributes
+            : {
+                ...subgraphAttributes[subgraphs.indexOf(scope)]!,
+                ...(formatName === "xdot"
+                  ? drawingAttributes(fields(clusterGroups.get(scope.name) ?? []))
+                  : {})
+              }
       },
       ...[...scope.nodes].map((id) => ({
         kind: "node" as const,
         node: { id },
-        attributes: scope === root ? nodeAttributes[indices.get(id)! - subgraphs.length]! : {}
+        attributes:
+          scope === root
+            ? {
+                ...nodeAttributes[indices.get(id)! - subgraphs.length]!,
+                ...(formatName === "xdot"
+                  ? drawingAttributes(fields(nodeGroups.get(id) ?? []))
+                  : {})
+              }
+            : {}
       })),
       ...scope.children.map((child) => ({
         kind: "subgraph" as const,
@@ -395,37 +481,14 @@ export function structuredOutput(
         .map((index) => ({
           kind: "edge" as const,
           endpoints: [graph.edges[index]!.tail, graph.edges[index]!.head],
-          attributes: edgeAttributes[index]!
+          attributes: {
+            ...edgeAttributes[index]!,
+            ...(formatName === "xdot" ? drawingAttributes(edges[index]!) : {})
+          }
         }))
     ];
     return serializeDot({ ...ast, statements: body(root) });
   }
-  let visibleEdge = 0;
-  const edges = graph.edges.map((edge, index) => {
-    const children = edge.attributes.style?.includes("invis")
-      ? []
-      : edgeGroups[visibleEdge++]!.children;
-    const arrows = (kind: string) =>
-      children
-        .filter((element) => attribute(element, "class") === kind)
-        .flatMap((element) => ungroup(element.children))
-        .flatMap((element) => drawing(element, height, invertY));
-    const head = arrows("arrowhead"),
-      tail = arrows("arrowtail");
-    return {
-      ...edgeAttributes[index],
-      ...fields(
-        children.filter(
-          (element) => !["arrowhead", "arrowtail"].includes(attribute(element, "class"))
-        )
-      ),
-      ...(head.length ? { _hdraw_: head } : {}),
-      ...(tail.length ? { _tdraw_: tail } : {}),
-      _gvid: index,
-      tail: indices.get(edge.tail.id)!,
-      head: indices.get(edge.head.id)!
-    };
-  });
   const objects = [
     ...subgraphs.map((scope, index) => ({
       ...subgraphAttributes[index],

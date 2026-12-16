@@ -45,8 +45,9 @@ test("numeric ratio and fill expand layout while preserving node dimensions", ()
   for (const attributes of ["ratio=2", 'ratio=fill; size="2,4"']) {
     const graph = layoutGraph(parseDot(`digraph { ${attributes}; a -> b }`));
     expect(graph.height / graph.width).toBeCloseTo(2);
-    expect(graph.nodes[0]!.width).toBe(54);
-    expect(graph.nodes[0]!.height).toBe(36);
+    const normal = layoutGraph(parseDot("digraph { a -> b }"));
+    expect(graph.nodes[0]!.width).toBe(normal.nodes[0]!.width);
+    expect(graph.nodes[0]!.height).toBe(normal.nodes[0]!.height);
   }
 });
 

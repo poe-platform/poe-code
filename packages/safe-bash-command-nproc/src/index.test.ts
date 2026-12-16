@@ -74,10 +74,10 @@ test("nproc processes options after operands before reporting extra operands", a
     assert.deepEqual(await runNproc(["operand", option]), await runNproc([option]));
   }
   assert.deepEqual(await runNproc(["first", "--all", "second"]), {
-    exitCode: 1, stdout: "", stderr: "nproc: extra operand 'first'\n",
+    exitCode: 1, stdout: "", stderr: "nproc: extra operand 'first'\nTry 'nproc --help' for more information.\n",
   });
   assert.deepEqual(await runNproc(["operand", "--unknown"]), {
-    exitCode: 1, stdout: "", stderr: "nproc: unrecognized option '--unknown'\n",
+    exitCode: 1, stdout: "", stderr: "nproc: unrecognized option '--unknown'\nTry 'nproc --help' for more information.\n",
   });
 });
 
@@ -89,7 +89,7 @@ test("nproc preserves option terminators and POSIX operand ordering", async () =
     [["-"], {}, "-"],
   ] as const) {
     assert.deepEqual(await runNproc([...args], env), {
-      exitCode: 1, stdout: "", stderr: `nproc: extra operand '${operand}'\n`,
+      exitCode: 1, stdout: "", stderr: `nproc: extra operand '${operand}'\nTry 'nproc --help' for more information.\n`,
     });
   }
   assert.deepEqual(await runNproc(["-", "--help"]), await runNproc(["--help"]));
@@ -97,13 +97,13 @@ test("nproc preserves option terminators and POSIX operand ordering", async () =
 
 test("nproc validates abbreviated option arguments", async () => {
   for (const [args, stderr] of [
-    [["--i"], "nproc: option '--i' requires an argument\n"],
+    [["--i"], "nproc: option '--i' requires an argument\nTry 'nproc --help' for more information.\n"],
     [["--ign=bad"], "nproc: invalid number: 'bad'\n"],
     [["--i", "--help"], "nproc: invalid number: '--help'\n"],
-    [["--a=1"], "nproc: option '--a' doesn't allow an argument\n"],
-    [["--help=yes"], "nproc: option '--help' doesn't allow an argument\n"],
-    [["--=1"], "nproc: unrecognized option '--=1'\n"],
-    [["--alll"], "nproc: unrecognized option '--alll'\n"],
+    [["--a=1"], "nproc: option '--a' doesn't allow an argument\nTry 'nproc --help' for more information.\n"],
+    [["--help=yes"], "nproc: option '--help' doesn't allow an argument\nTry 'nproc --help' for more information.\n"],
+    [["--=1"], "nproc: unrecognized option '--=1'\nTry 'nproc --help' for more information.\n"],
+    [["--alll"], "nproc: unrecognized option '--alll'\nTry 'nproc --help' for more information.\n"],
   ] as const) {
     assert.deepEqual(await runNproc([...args]), { exitCode: 1, stdout: "", stderr });
   }
@@ -150,5 +150,28 @@ test("nproc requires OpenMP counts to start with a digit after whitespace", asyn
   }
   assert.deepEqual(await runNproc([], { OMP_NUM_THREADS: "8", OMP_THREAD_LIMIT: "+2" }), {
     exitCode: 0, stdout: "8\n", stderr: "",
+  });
+});
+
+// GNU coreutils v9.7 src/nproc.c usage() and src/system.h
+// emit_ancillary_info(), C locale; retain the sandbox profile description.
+test("nproc help includes GNU ancillary documentation", async () => {
+  assert.deepEqual(await runNproc(["--help"]), {
+    exitCode: 0,
+    stdout: `Usage: nproc [OPTION]...
+Print the number of processing units available to the current process,
+which may be less than the number of online processors (Sandbox VFS-ish/GNU).
+
+      --all      print the number of installed processors
+      --ignore=N  if possible, exclude N processing units
+      --help     display this help and exit
+      --version  output version information and exit
+
+GNU coreutils online help: <https://www.gnu.org/software/coreutils/>
+Report any translation bugs to <https://translationproject.org/team/>
+Full documentation <https://www.gnu.org/software/coreutils/nproc>
+or available locally via: info '(coreutils) nproc invocation'
+`,
+    stderr: "",
   });
 });

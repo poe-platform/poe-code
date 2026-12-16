@@ -39,6 +39,11 @@ which may be less than the number of online processors (Sandbox VFS-ish/GNU).
       --ignore=N  if possible, exclude N processing units
       --help     display this help and exit
       --version  output version information and exit
+
+GNU coreutils online help: <https://www.gnu.org/software/coreutils/>
+Report any translation bugs to <https://translationproject.org/team/>
+Full documentation <https://www.gnu.org/software/coreutils/nproc>
+or available locally via: info '(coreutils) nproc invocation'
 `;
 
 const VERSION_TEXT = `nproc (Sandbox VFS-ish/GNU coreutils) 9.7
@@ -99,7 +104,7 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
           ? ["--all", "--ignore", "--help", "--version"].find(candidate => candidate.startsWith(name))
           : undefined;
         if (option !== undefined && option !== "--ignore" && equals !== -1) {
-          await writeText(context.stderr, `nproc: option '${name}' doesn't allow an argument\n`);
+          await writeText(context.stderr, `nproc: option '${name}' doesn't allow an argument\nTry 'nproc --help' for more information.\n`);
           return { exitCode: 1 };
         }
         if (option === "--help") {
@@ -117,7 +122,7 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
         if (option === "--ignore") {
           const valStr = equals === -1 ? context.args[++i] : arg.slice(equals + 1);
           if (valStr === undefined) {
-            await writeText(context.stderr, `nproc: option '${name}' requires an argument\n`);
+            await writeText(context.stderr, `nproc: option '${name}' requires an argument\nTry 'nproc --help' for more information.\n`);
             return { exitCode: 1 };
           }
           if (!/^[+]?\d+$/.test(valStr.trim())) {
@@ -132,11 +137,11 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
           ignore = parsed;
           continue;
         }
-        await writeText(context.stderr, `nproc: unrecognized option '${arg}'\n`);
+        await writeText(context.stderr, `nproc: unrecognized option '${arg}'\nTry 'nproc --help' for more information.\n`);
         return { exitCode: 1 };
       }
       if (operand !== undefined) {
-        await writeText(context.stderr, `nproc: extra operand '${operand}'\n`);
+        await writeText(context.stderr, `nproc: extra operand '${operand}'\nTry 'nproc --help' for more information.\n`);
         return { exitCode: 1 };
       }
 

@@ -49,6 +49,7 @@ export function evalSyncMmdc(
     if (parsed.action === "help") return MMDC_HELP_TEXT;
     if (parsed.action === "version") return `${MMDC_VERSION}\n`;
     if (parsed.outputFormat !== "svg") return undefined;
+    if (parsed.input.endsWith(".md") || parsed.input.endsWith(".markdown")) return undefined;
     let cfgTheme: string | undefined;
     let cfgWidth: number | undefined;
     let cfgHeight: number | undefined;

@@ -67,3 +67,33 @@ test("Shell with mmdcCommands renders SVG and binary PNG across VFS files and pi
     await shell.dispose();
   }
 });
+
+test("mmdc rewrites Markdown fences through the installed command plugin", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(mmdcCommands());
+  const input = "# Notes\n\n```mermaid\nflowchart LR; A-->B\n```\n\n```mermaid\nsequenceDiagram\nA->>B: Hello\n```\n";
+  try {
+    await writeFuseFile(fs, "/notes.md", encoder.encode(input));
+    const result = await shell.exec("mmdc -i /notes.md -o /rendered.md -q");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(decoder.decode(await readFuseFile(fs, "/rendered.md")),
+      "# Notes\n\n![diagram](./rendered-1.svg)\n\n![diagram](./rendered-2.svg)\n");
+    for (const index of [1, 2]) {
+      assert.ok(decoder.decode(await readFuseFile(fs, `/rendered-${index}.svg`)).startsWith("<svg"));
+    }
+    assert.equal(decoder.decode(await readFuseFile(fs, "/notes.md")), input);
+  } finally {
+    await shell.dispose();
+  }
+});
+
+test("the synchronous shortcut defers Markdown files to document rendering", async () => {
+  const { evalSyncMmdc } = await import("../../src/commands/mmdc/registration.js");
+  for (const input of ["notes.md", "notes.markdown"]) {
+    let writes = 0;
+    assert.equal(evalSyncMmdc(undefined, ["-i", input, "-o", "out.svg"],
+      () => encoder.encode("flowchart LR; A-->B"), () => { writes++; return true; }), undefined);
+    assert.equal(writes, 0);
+  }
+});

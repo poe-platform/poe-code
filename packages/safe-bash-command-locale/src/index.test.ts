@@ -45,6 +45,27 @@ test("locale prints active categories, supported locales (-a), charmaps (-m), an
   assert.equal((await runLocale(["-k", "charmap"], { LC_ALL: "C.UTF-8" })).stdout, 'charmap="UTF-8"\n');
 });
 
+// GNU glibc 2.39 locale-spec.c rejects unknown names and exits immediately.
+for (const name of ["unknown", "toString", "constructor", "__proto__"]) {
+  test(`locale stops at unknown name ${name}, preserving earlier output`, async () => {
+    for (const prefix of [[], ["charmap"]]) {
+      assert.deepEqual(await runLocale(["-k", ...prefix, name, "decimal_point"], { LC_ALL: "C" }), {
+        exitCode: 1,
+        stdout: prefix.length ? 'charmap="ANSI_X3.4-1968"\n' : "",
+        stderr: `locale: unknown name "${name}"\n`,
+      });
+    }
+  });
+}
+
+test("locale continues through recognized names", async () => {
+  assert.deepEqual(await runLocale(["-k", "charmap", "decimal_point"], { LC_ALL: "C" }), {
+    exitCode: 0,
+    stdout: 'charmap="ANSI_X3.4-1968"\ndecimal_point="."\n',
+    stderr: "",
+  });
+});
+
 // Recorded with GNU glibc locale 2.39; native tools are not invoked by tests.
 for (const { args, env, ...expected } of [...categoryCases, ...profileCases]) {
   test(`locale category data ${args.join(" ")} ${JSON.stringify(env)}`, async () => {

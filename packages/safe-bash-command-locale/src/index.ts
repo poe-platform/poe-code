@@ -285,9 +285,9 @@ export function createLocaleCommand(options: LocaleCommandsOptions = {}): Comman
         const keyword = name === "codeset" ? "charmap" : name === "mb_cur_max" ? "ctype-mb-cur-max" : name;
         const kwInfo = keywords.get(keyword);
         if (!kwInfo) {
-          await writeText(context.stderr, `locale: Cannot set LC_ALL to default locale: Unknown keyword '${name}'\n`);
+          await writeText(context.stderr, `locale: unknown name "${name}"\n`);
           exitCode = 1;
-          continue;
+          break;
         }
         if (showCategoryName) outLines.push(kwInfo.category);
         const value = formatValue(kwInfo.value, showKeywordName);

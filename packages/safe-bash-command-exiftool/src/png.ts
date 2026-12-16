@@ -1,5 +1,5 @@
 import { createByteCodec } from "@poe-code/compression";
-import { inspectExif } from "./jpeg.js";
+import { inspectExif } from "./tiff.js";
 import { inspectXmp } from "./xmp.js";
 import { inspectIcc } from "./icc.js";
 import { crc32 as checksum } from "safe-bash-checksum-engine/crc32";

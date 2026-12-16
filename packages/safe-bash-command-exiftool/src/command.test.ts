@@ -388,10 +388,91 @@ test("non-matching scalar removal does not create a backup or replace identity",
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["image.png"]);
 });
 
-test("unadmitted known readers report unsupported instead of empty successful extraction", async () => {
+test("malformed standalone XMP reports an error instead of successful extraction", async () => {
   const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/doc.xmp", new TextEncoder().encode("<x:xmpmeta/>"));
   const result = await invoke(["-Title", "doc.xmp"], fs);
-  assert.equal(result.exitCode, 1); assert.match(result.stderr, /reader not yet supported/);
+  assert.equal(result.exitCode, 1); assert.match(result.stderr, /Invalid XML/);
+});
+
+test("unrecognized formats fail instead of reporting a successful filesystem-only catalog", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const bytes = new TextEncoder().encode("unrecognized metadata container");
+  await writeFuseFile(fs, "/unknown.bin", bytes);
+  const result = await invoke(["-j", "unknown.bin"], fs);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "[]\n");
+  assert.equal(result.stderr, "Error: Format reader not yet supported - unknown.bin\n");
+  assert.deepEqual(await readFuseFile(fs, "/unknown.bin"), bytes);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["unknown.bin"]);
+});
+
+test("TIFF reads and edits preserve image offsets, pixels and the original backup in either byte order", async () => {
+  for (const little of [true, false]) {
+    const fs = createMemoryFuseFileSystem();
+    // A one-pixel uncompressed grayscale TIFF with an inline Artist value.
+    const bytes = new Uint8Array(136), view = new DataView(bytes.buffer);
+    bytes.set(little ? [73, 73] : [77, 77]);
+    view.setUint16(2, 42, little); view.setUint32(4, 8, little);
+    const entries = [[256, 4, 1], [257, 4, 1], [258, 3, 8], [259, 3, 1], [262, 3, 1], [273, 4, 135], [277, 3, 1], [278, 4, 1], [279, 4, 1], [315, 2, 0]];
+    view.setUint16(8, entries.length, little);
+    for (const [index, [id, type, value]] of entries.entries()) {
+      const offset = 10 + index * 12;
+      view.setUint16(offset, id!, little); view.setUint16(offset + 2, type!, little);
+      view.setUint32(offset + 4, type === 2 ? 4 : 1, little);
+      if (type === 2) bytes.set([79, 108, 100, 0], offset + 8);
+      else if (type === 3) view.setUint16(offset + 8, value!, little);
+      else view.setUint32(offset + 8, value!, little);
+    }
+    bytes[135] = 127;
+    await writeFuseFile(fs, "/image.tif", bytes);
+    const read = await invoke(["-s3", "-FileType", "-ImageWidth", "-Artist", "image.tif"], fs);
+    assert.deepEqual(read, { exitCode: 0, stdout: "TIFF\n1\nOld\n", stderr: "" });
+    const write = await invoke(["-Artist=New photographer", "image.tif"], fs);
+    assert.equal(write.exitCode, 0, write.stderr);
+    assert.equal((await invoke(["-s3", "-Artist", "-ImageWidth", "image.tif"], fs)).stdout, "New photographer\n1\n");
+    assert.deepEqual(await readFuseFile(fs, "/image.tif_original"), bytes);
+    const edited = await readFuseFile(fs, "/image.tif");
+    assert.deepEqual(edited.subarray(8, bytes.length), bytes.subarray(8));
+  }
+});
+
+test("standalone XMP reads namespace-aware properties and edits without losing unrelated metadata", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const bytes = new TextEncoder().encode('<?xpacket begin=""?><x:xmpmeta xmlns:x="adobe:ns:meta/"><r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><r:Description xmlns:d="http://purl.org/dc/elements/1.1/" xmlns:z="urn:private" z:keep="yes"><d:title><r:Alt><r:li xml:lang="x-default">Old &amp; title</r:li></r:Alt></d:title><z:opaque>retained</z:opaque></r:Description></r:RDF></x:xmpmeta><?xpacket end="w"?>');
+  await writeFuseFile(fs, "/sidecar.xmp", bytes);
+  assert.deepEqual(await invoke(["-s3", "-FileType", "-Title", "sidecar.xmp"], fs), { exitCode: 0, stdout: "XMP\nOld & title\n", stderr: "" });
+  const write = await invoke(["-Title=New <title>", "sidecar.xmp"], fs);
+  assert.equal(write.exitCode, 0, write.stderr);
+  assert.equal((await invoke(["-s3", "-Title", "sidecar.xmp"], fs)).stdout, "New <title>\n");
+  const edited = new TextDecoder().decode(await readFuseFile(fs, "/sidecar.xmp"));
+  assert.ok(edited.includes('z:keep="yes"'));
+  assert.ok(edited.includes('<z:opaque>retained</z:opaque>'));
+  assert.deepEqual(await readFuseFile(fs, "/sidecar.xmp_original"), bytes);
+  assert.equal((await invoke(["-Title=", "-overwrite_original", "sidecar.xmp"], fs)).exitCode, 0);
+  assert.equal((await invoke(["-s3", "-Title", "sidecar.xmp"], fs)).stdout, "");
+});
+
+test("TIFF and XMP errors and budgets fail before publication, and XMP tags copy to PNG", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const xmp = new TextEncoder().encode('<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><r:Description xmlns:d="http://purl.org/dc/elements/1.1/" d:title="Sidecar title"/></r:RDF>');
+  const tiff = new Uint8Array([73, 73, 42, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  await writeFuseFile(fs, "/sidecar.xmp", xmp);
+  await writeFuseFile(fs, "/image.tif", tiff);
+  await writeFuseFile(fs, "/image.png", fixture("old"));
+  const copy = await invoke(["-tagsFromFile", "sidecar.xmp", "-Title", "image.png"], fs);
+  assert.equal(copy.exitCode, 0, copy.stderr);
+  assert.equal((await invoke(["-s3", "-Title", "image.png"], fs)).stdout, "Sidecar title\n");
+  for (const [file, bytes, assignment] of [["sidecar.xmp", xmp, "-Title=new"], ["image.tif", tiff, "-Artist=new"]] as const) {
+    await assert.rejects(invoke([assignment, file], fs, new AbortController().signal, undefined, { limits: { maxOutputBytes: 1 } }), /output budget/);
+    assert.deepEqual(await readFuseFile(fs, "/" + file), bytes);
+    await assert.rejects(statFusePath(fs, "/" + file + "_original"), { code: "ENOENT" });
+    const unsupported = await invoke(["-all=", file], fs);
+    assert.equal(unsupported.exitCode, 1);
+    assert.deepEqual(await readFuseFile(fs, "/" + file), bytes);
+  }
+  const invalid = await invoke(["-Title=bad\u0001value", "sidecar.xmp"], fs);
+  assert.equal(invalid.exitCode, 1);
+  assert.deepEqual(await readFuseFile(fs, "/sidecar.xmp"), xmp);
 });
 
 test("publication failure preserves input, cleans owned staging, and is not suppressed", async () => {

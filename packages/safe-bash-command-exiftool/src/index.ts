@@ -9,3 +9,6 @@ export { inspectJpeg, editJpeg } from "./jpeg.js";
 export { createExiftoolCommands, evalSyncExiftool, type ExiftoolCommandsOptions } from "./command.js";
 
 export type { ResourceLimits as ExiftoolLimits } from "./resources.js";
+
+export { inspectTiff, editTiff } from "./tiff.js";
+export { inspectXmpFile, editXmp } from "./xmp.js";

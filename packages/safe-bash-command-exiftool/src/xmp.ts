@@ -1,6 +1,36 @@
-import { parseXmlSteps, type XmlElement } from "@poe-code/safe-fs/xml";
-import type { MetadataTag } from "./png.js";
-import type { Resources } from "./resources.js";
+import { parseXmlSteps, type XmlElement, type XmlContent } from "@poe-code/safe-fs/xml";
+import type { MetadataTag, TagAssignment } from "./png.js";
+import { Resources, type EngineOptions } from "./resources.js";
+
+const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+const dc = "http://purl.org/dc/elements/1.1/";
+const xmp = "http://ns.adobe.com/xap/1.0/";
+const pdf = "http://ns.adobe.com/pdf/1.3/";
+export const xmpWriteTags: Readonly<Record<string, readonly [string, string, string?]>> = {
+  Title: [dc, "title", "Alt"], Description: [dc, "description", "Alt"],
+  Creator: [dc, "creator", "Seq"], Subject: [dc, "subject", "Bag"],
+  Copyright: [dc, "rights", "Alt"], CreatorTool: [xmp, "CreatorTool"],
+  CreateDate: [xmp, "CreateDate"], ModifyDate: [xmp, "ModifyDate"],
+  Keywords: [pdf, "Keywords"], Producer: [pdf, "Producer"],
+};
+
+function parse(input: Uint8Array, resources: Resources) {
+  resources.admit("input", input.length);
+  resources.admit("decoded", input.length * 2);
+  resources.admit("retained", input.length * 16);
+  const parser = parseXmlSteps(new TextDecoder("utf-8", { fatal: true }).decode(input), {
+    onElement() { resources.admit("retained", 256); },
+  });
+  let step = parser.next();
+  while (!step.done) { resources.admit("work", step.value); step = parser.next(); }
+  const root = step.value;
+  const graphs = root.namespace === rdf && root.localName === "RDF" ? [root]
+    : root.namespace === "adobe:ns:meta/" && root.localName === "xmpmeta"
+      ? root.children.filter(child => child.namespace === rdf && child.localName === "RDF") : [];
+  if (!graphs.length) throw new Error("Invalid XMP RDF document");
+  const descriptions = graphs.flatMap(graph => graph.children.filter(child => child.namespace === rdf && child.localName === "Description"));
+  return { root, descriptions };
+}
 
 function normalizeXmpDate(raw: string): string {
   const value = raw.trim();
@@ -11,14 +41,12 @@ function normalizeXmpDate(raw: string): string {
   return date.join(":") + (value.length > 10 ? ` ${value.slice(11)}` : "");
 }
 
-export function inspectXmp(xmlStreams: readonly string[], resources: Resources): MetadataTag[] {
-  // Only top-level RDF properties belong to the document; history entries do not.
-  const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+function readXmp(root: XmlElement, resources: Resources): MetadataTag[] {
   const xmp: MetadataTag[] = [];
   const properties = new Map([
     ["http://ns.adobe.com/pdf/1.3/", new Map([["PDFVersion", "PDFVersion"], ["Keywords", "Keywords"], ["Producer", "Producer"]])],
     ["http://ns.adobe.com/xap/1.0/", new Map([["CreatorTool", "CreatorTool"], ["CreateDate", "CreateDate"], ["ModifyDate", "ModifyDate"]])],
-    ["http://purl.org/dc/elements/1.1/", new Map([["title", "Title"], ["creator", "Creator"], ["description", "Description"]])],
+    ["http://purl.org/dc/elements/1.1/", new Map([["title", "Title"], ["creator", "Creator"], ["description", "Description"], ["subject", "Subject"], ["rights", "Copyright"]])],
   ]);
   const admitProperty = (namespace: string, name: string, value: string, listValues?: readonly string[]): void => {
     const tag = properties.get(namespace)?.get(name);
@@ -31,22 +59,6 @@ export function inspectXmp(xmlStreams: readonly string[], resources: Resources):
       xmp.push({ name: tag, rawName: tag, value: display, raw: new TextEncoder().encode(display), chunkType: "iTXt", index: xmp.length, instance: 0, offset: 0, group, ...(listValues && listValues.length > 1 ? { listValues } : {}) });
     }
   };
-  for (const xml of xmlStreams) {
-    resources.admit("retained", xml.length * 8);
-    let root: XmlElement;
-    try {
-      const parser = parseXmlSteps(xml, { onElement() { resources.admit("retained", 256); } });
-      let step = parser.next();
-      while (!step.done) {
-        resources.admit("work", step.value);
-        step = parser.next();
-      }
-      root = step.value;
-    } catch (error) {
-      // Other PDF streams need not be XML, and malformed XMP is not metadata.
-      if (error instanceof SyntaxError) continue;
-      throw error;
-    }
     const graphs = root.namespace === rdf && root.localName === "RDF" ? [root]
       : root.namespace === "adobe:ns:meta/" && root.localName === "xmpmeta"
         ? root.children.filter(child => child.namespace === rdf && child.localName === "RDF") : [];
@@ -71,7 +83,106 @@ export function inspectXmp(xmlStreams: readonly string[], resources: Resources):
         }
       }
     }
+  return xmp;
+}
+export function inspectXmp(xmlStreams: readonly string[], resources: Resources): MetadataTag[] {
+  const xmp: MetadataTag[] = [];
+  for (const xml of xmlStreams) {
+    resources.admit("retained", xml.length * 8);
+    let root: XmlElement;
+    try {
+      const parser = parseXmlSteps(xml, { onElement() { resources.admit("retained", 256); } });
+      let step = parser.next();
+      while (!step.done) {
+        resources.admit("work", step.value);
+        step = parser.next();
+      }
+      root = step.value;
+    } catch (error) {
+      // Other PDF streams need not be XML, and malformed XMP is not metadata.
+      if (error instanceof SyntaxError) continue;
+      throw error;
+    }
+    for (const tag of readXmp(root, resources)) if (!xmp.some(existing => existing.name === tag.name)) xmp.push(tag);
   }
 
   return xmp;
+}
+
+export function inspectXmpFile(input: Uint8Array, options: EngineOptions | Resources): { readonly tags: readonly MetadataTag[] } {
+  const resources = options instanceof Resources ? options : new Resources(options);
+  const { root } = parse(input, resources);
+  const tags = readXmp(root, resources);
+  for (const [name, value] of [["FileType", "XMP"], ["MIMEType", "application/rdf+xml"]] as const) {
+    resources.admit("retained", value.length * 8 + 256);
+    tags.unshift({ name, rawName: name, value, group: "File", chunkType: "XMP", index: 0, instance: 0, offset: 0, raw: new TextEncoder().encode(value) });
+  }
+  return { tags };
+}
+
+export function editXmp(input: Uint8Array, assignments: readonly TagAssignment[], options: EngineOptions | Resources): Uint8Array {
+  const resources = options instanceof Resources ? options : new Resources(options);
+  const { root, descriptions } = parse(input, resources);
+  if (!descriptions.length) throw new Error("XMP has no writable RDF description");
+  const changes = new Map<string, string>();
+  const escape = (value: string): string => {
+    resources.admit("work", value.length * 8);
+    resources.admit("retained", value.length * 24);
+    return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("\r", "&#13;").replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
+  };
+  for (const assignment of assignments) {
+    resources.admit("work", assignment.name.length * 32 + assignment.value.length);
+    const name = Object.keys(xmpWriteTags).find(name => name.toLowerCase() === assignment.name.toLowerCase());
+    if (!name || assignment.operation !== "set") throw new Error("Tag write not yet supported: " + assignment.name);
+    changes.set(name, assignment.value);
+  }
+  const matches = (element: { namespace: string; localName: string }): boolean => {
+    resources.admit("work", changes.size * 64);
+    return [...changes.keys()].some(name => xmpWriteTags[name]![0] === element.namespace && xmpWriteTags[name]![1] === element.localName);
+  };
+  const chunks: string[] = [];
+  const append = (text: string): void => { resources.admit("retained", text.length * 2 + 32); chunks.push(text); };
+  const pending: (XmlContent | string)[] = [...(root.epilog ?? [])].reverse();
+  pending.push(root, ...[...(root.prolog ?? [])].reverse());
+  // All output is UTF-8, including sources with an explicit XML declaration.
+  if (root.declaration) append('<?xml version="1.0" encoding="UTF-8"?>');
+  while (pending.length) {
+    resources.admit("work", 64);
+    const item = pending.pop()!;
+    if (typeof item === "string") { append(item); continue; }
+    if (item.kind !== "element") {
+      if (item.kind === "comment") append("<!--" + item.text + "-->");
+      else if (item.kind === "processing-instruction") append("<?" + item.target + " " + item.text + "?>");
+      else append(escape(item.text));
+      continue;
+    }
+    resources.admit("work", descriptions.length);
+    const description = descriptions.includes(item);
+    append("<" + item.name);
+    for (const attribute of item.attributes) {
+      if (!description || !matches(attribute)) append(" " + attribute.name + '="' + escape(attribute.value) + '"');
+    }
+    append(">");
+    pending.push("</" + item.name + ">");
+    if (item === descriptions[0]) {
+      for (const [name, value] of changes) {
+        if (!value) continue;
+        const [namespace, localName, container] = xmpWriteTags[name]!;
+        const text = escape(value);
+        const content = container ? '<r:' + container + ' xmlns:r="' + rdf + '"><r:li' + (container === "Alt" ? ' xml:lang="x-default"' : "") + ">" + text + "</r:li></r:" + container + ">" : text;
+        pending.push('<p:' + localName + ' xmlns:p="' + namespace + '">' + content + '</p:' + localName + '>');
+      }
+    }
+    for (let i = item.content.length - 1; i >= 0; i--) {
+      const child = item.content[i]!;
+      if (!description || child.kind !== "element" || !matches(child)) pending.push(child);
+    }
+  }
+  const text = chunks.join("");
+  resources.admit("retained", text.length * 5);
+  // Validate generated values and XML characters before any filesystem publication.
+  const result = new TextEncoder().encode(text);
+  parse(result, resources);
+  resources.admit("output", result.length);
+  return result;
 }

@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 `/REGEXP/[OFFSET]` splits at a match; `%REGEXP%[OFFSET]` discards a section. `{N}` and `{*}` repeat boundaries. `-f`, `-n`, and `-b` choose output names; `-k` keeps created files after failure. Otherwise owned outputs are cleaned up.
 
+BRE matching follows `LC_ALL`, then `LC_CTYPE` / `LC_COLLATE`, then `LANG`. C/POSIX use byte character classes; UTF-8 language locales use Unicode classes and locale collation for ranges and single-character equivalence classes. Language collation uses the runtime’s `Intl.Collator`.
+
 Patterns use basic regular expressions: unescaped `+` and `{}` are literal. The exported `evalSyncCsplit` handles help and version requests; splitting returns `undefined` before any file access so callers use the regular command with owned cleanup.
 
 The filesystem must support guarded creation and owned cleanup. File, byte, line, pattern, path, work, and regex budgets are independent and unlimited when omitted.

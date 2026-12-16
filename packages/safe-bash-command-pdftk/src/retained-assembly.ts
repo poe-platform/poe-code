@@ -1,4 +1,3 @@
-import { assembleRetainedStructure } from "./retained-structure.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
 import { PdfMutableObjectStore, PdfNameIndex, PdfFileSource, createRetainedPageCopy, editRetainedDocument, cosArray, cosDict, cosNumber, cosString, decodePdfString, dictGet, type PdfRetainedDocument, type RetainedBookmark, type RetainedPageRotation } from "@poe-code/pdf-ast";
 import { iteratePdftkRangeToken, type ExpandedPageSelection } from "./index.js";
@@ -20,7 +19,6 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
   const groups: Occurrence[] = [];
   const ancestorLevels = new IntegerTable(backing);
   let current: PdfRetainedDocument | undefined, currentInput: Input | undefined, copy: Awaited<ReturnType<typeof createRetainedPageCopy>> | undefined, edited: Awaited<ReturnType<typeof editRetainedDocument>> | undefined;
-  let structure: Awaited<ReturnType<typeof assembleRetainedStructure>> | undefined;
   let work = 0, attachmentCount = 0, failed = false;
   async function checkpoint() { signal.throwIfAborted(); if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); signal.throwIfAborted(); }
   async function document(input: Input) {
@@ -109,13 +107,12 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
         finally { await payload.close().catch(error => { if (!failed) throw error; }); }
       }
     }
-    structure = await assembleRetainedStructure(await copy.openDocument(), storage, groups, document, signal);
-    edited = await editRetainedDocument(structure.document, storage, { signal, rotations: rotationEdits(), bookmarks: bookmarkEdits(), ...(attachmentCount ? { appendAttachments: attachmentEdits() } : {}) });
-    const result = edited, pages = copy, tags = structure;
-    return { document: result.document, async close() { const results = await Promise.allSettled([result.close(), tags.close(), pages.close()]); for (const outcome of results) if (outcome.status === "rejected") throw outcome.reason; } };
-  } catch (error) { failed = true; await Promise.allSettled([edited?.close(), structure?.close(), copy?.close()]); throw error; }
+    edited = await editRetainedDocument(await copy.openDocument(), storage, { signal, rotations: rotationEdits(), bookmarks: bookmarkEdits(), ...(attachmentCount ? { appendAttachments: attachmentEdits() } : {}) });
+    const result = edited, pages = copy;
+    return { document: result.document, async close() { const results = await Promise.allSettled([result.close(), pages.close()]); for (const outcome of results) if (outcome.status === "rejected") throw outcome.reason; } };
+  } catch (error) { failed = true; await Promise.allSettled([edited?.close(), copy?.close()]); throw error; }
   finally {
     const results = await Promise.allSettled([current?.close(), rotations.close(), attachments.close(), names.close(), backing.close()]);
-    if (!failed) for (const outcome of results) if (outcome.status === "rejected") { await Promise.allSettled([edited?.close(), structure?.close(), copy?.close()]); await Promise.reject(outcome.reason); }
+    if (!failed) for (const outcome of results) if (outcome.status === "rejected") { await Promise.allSettled([edited?.close(), copy?.close()]); await Promise.reject(outcome.reason); }
   }
 }

@@ -18,14 +18,14 @@ const cases = [
 ];
 
 for (const fixture of cases) {
-  test(`sync csplit preserves BRE ${fixture.name}`, () => {
+  test(`sync csplit defers BRE ${fixture.name}`, () => {
     const files = new Map<string, Uint8Array>();
     const result = evalSyncCsplit(Buffer.from(fixture.input), ["-", fixture.pattern], undefined, (path, bytes) => {
       files.set(path, bytes);
       return true;
     });
-    assert.equal(result, fixture.pieces.map(piece => `${Buffer.byteLength(piece)}\n`).join(""));
-    assert.deepEqual([...files], fixture.pieces.map((piece, index) => [`xx0${index}`, new Uint8Array(Buffer.from(piece))]));
+    assert.equal(result, undefined);
+    assert.equal(files.size, 0);
   });
 
   test(`command csplit preserves BRE ${fixture.name}`, async () => {
@@ -53,22 +53,22 @@ test("sync csplit declines malformed BRE before writing any outputs", () => {
   }), undefined);
 });
 
-test("sync csplit retains numeric splitting", () => {
+test("sync csplit defers numeric splitting", () => {
   const files: Uint8Array[] = [];
   assert.equal(evalSyncCsplit(Buffer.from("a\nb\n"), ["-", "2"], undefined, (_path, bytes) => {
     files.push(bytes);
     return true;
-  }), "2\n2\n");
-  assert.deepEqual(files, [Uint8Array.of(97, 10), Uint8Array.of(98, 10)]);
+  }), undefined);
+  assert.deepEqual(files, []);
 });
 
-test("sync csplit matches raw bytes and an unterminated final line", () => {
+test("sync csplit defers raw bytes and an unterminated final line", () => {
   const files: Uint8Array[] = [];
   assert.equal(evalSyncCsplit(Uint8Array.of(255, 10, 97), ["-", "/^.$/"], undefined, (_path, bytes) => {
     files.push(bytes);
     return true;
-  }), "0\n3\n");
-  assert.deepEqual(files, [new Uint8Array(), Uint8Array.of(255, 10, 97)]);
+  }), undefined);
+  assert.deepEqual(files, []);
 });
 
 test("sync csplit defers yielding BRE work without writing partial files", () => {

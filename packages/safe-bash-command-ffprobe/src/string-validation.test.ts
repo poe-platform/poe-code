@@ -7,10 +7,10 @@ import { createFfprobeCommand } from "./index.js";
 const bad = Uint8Array.from(Buffer.from("524946464c00000057415645666d74201000000001000100401f0000803e0000020010004c49535410000000494e464f494e414d0400000061ff6200646174611000000000000000000000000000000000000000", "hex"));
 const good = Uint8Array.from(Buffer.from("524946464e00000057415645666d74201000000001000100401f0000803e0000020010004c49535412000000494e464f494e414d060000005469746c6500646174611000000000000000000000000000000000000000", "hex"));
 
-async function run(bytes: Uint8Array, writer: string, stdin: boolean | "inline" = false, explicit = false, entries = "format_tags=title", quiet = false) {
+async function run(bytes: Uint8Array, writer: string, stdin: boolean | "inline" = false, explicit = false, entries = "format_tags=title", level = "error") {
   const fs = createMemoryFuseFileSystem();
   if (!stdin) await writeFuseFile(fs, "/input.wav", bytes);
-  const args = ["-v", quiet ? "quiet" : "error", ...(explicit ? ["-f", "wav"] : []), "-of", writer, "-show_entries", entries, stdin === "inline" ? `data:audio/wav;base64,${Buffer.from(bytes).toString("base64")}` : stdin ? "-" : "/input.wav"];
+  const args = ["-v", level, ...(explicit ? ["-f", "wav"] : []), "-of", writer, "-show_entries", entries, stdin === "inline" ? `data:audio/wav;base64,${Buffer.from(bytes).toString("base64")}` : stdin ? "-" : "/input.wav"];
   const output: Uint8Array[] = []; let stderr = "";
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(args), cwd: "/", env: {}, fs, signal: new AbortController().signal,
@@ -60,8 +60,8 @@ it("does not validate an unselected tag", async () => {
   const result = await run(bad, "json=sv=fail", false, false, "format=nb_streams");
   expect(result.exitCode).toBe(0); expect(result.stderr).toBe("");
 });
-it("keeps failure status and complete output with quiet logging", async () => {
-  const result = await run(bad, "json=sv=fail", false, false, "format_tags=title", true);
+it.each(["quiet", "fatal", "15", "repeat+fatal"])("keeps failure status and complete output with %s logging", async level => {
+  const result = await run(bad, "json=sv=fail", false, false, "format_tags=title", level);
   expect(result.exitCode).toBe(1); expect(result.stderr).toBe("");
   expect(JSON.parse(result.stdout.toString())).toEqual({ format: { tags: {} } });
 });

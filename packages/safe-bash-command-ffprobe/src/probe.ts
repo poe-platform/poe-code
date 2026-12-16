@@ -1,3 +1,4 @@
+import { parseProbeLogOptions } from "./loglevel.js";
 import { stringValidationOption } from "./string-validation.js";
 import { writerOptionAliases } from "./options.js";
 import { parseWriterBoolean } from "./writer-boolean.js";
@@ -27,10 +28,10 @@ export function isStdin(path: string): boolean {
 }
 
 export function parseArguments(args: readonly string[]) {
+  parseProbeLogOptions(args);
   let filename = "",
     writer = "default",
     selector: string | undefined,
-    quiet = false,
     sexagesimal = false,
     prefix = false,
     byteBinaryPrefix = false,
@@ -44,11 +45,8 @@ export function parseArguments(args: readonly string[]) {
       if (v === undefined) throw new Error(`Missing value for ${arg}`);
       return v;
     };
-    if (arg === "-v") {
-      const v = value();
-      if (!["quiet", "error", "warning", "info"].includes(v)) throw new Error("Invalid log level");
-      quiet = v === "quiet";
-    } else if (arg === "-of" || arg === "-print_format") writer = value();
+    if (arg === "-v" || arg === "-loglevel") value();
+    else if (arg === "-of" || arg === "-print_format") writer = value();
     else if (arg === "-show_optional_fields") showOptionalFields = parseOptionalFields(value());
     else if (arg === "-sexagesimal") sexagesimal = true;
     else if (arg === "-prefix") prefix = true;
@@ -110,7 +108,7 @@ export function parseArguments(args: readonly string[]) {
     if ((format === "compact" || format === "csv") && (key === "item_sep" || key === "s") && new TextEncoder().encode(value).length !== 1)
       throw new Error("Item separator must be a single byte");
   }
-  return { filename, writer, format: format!, sections, settings, selector, quiet, streamEntries, sexagesimal, prefix, byteBinaryPrefix, showOptionalFields };
+  return { filename, writer, format: format!, sections, settings, selector, streamEntries, sexagesimal, prefix, byteBinaryPrefix, showOptionalFields };
 }
 
 type Row = Record<string, string | number | Record<string, string>>;

@@ -38,6 +38,8 @@ MP4 frame reports describe container samples in presentation order without decod
 
 `-codecs` distinguishes implemented decoding and encoding from container-only stream-copy support. `-decoders` and `-encoders` list the available implementations; `-filters` lists portable audio, video, source, and graph filters. Container support does not imply decoder or encoder support. Seek-dependent fields can be absent on stdin. Reading and traversal honor cancellation and configured byte/media limits; owned sources close on early return or failure.
 
+`-v` and `-loglevel` accept FFmpeg severity names or integer thresholds. Errors appear at level `error` (16) and above; `quiet`, `panic`, and `fatal` suppress them without changing the exit status or `-show_error` report. The last specified threshold wins. The `level` flag adds severity labels; `repeat` is accepted (each diagnostic is emitted once).
+
 `-show_program_version`, `-show_library_versions`, and `-show_versions` provide structured build identity without an input file. The compatibility identity is `7.1-safe-bash`; the native-library list is empty because this runtime uses portable AST readers. `-show_pixel_formats` describes the raw-video layouts accepted by this command (`yuv420p` and `rgb24`). These reports support the same writers and `-show_entries` field selection as media reports.
 
 Headerless raw video requires `-f rawvideo -video_size WIDTHxHEIGHT`. Its pixel format defaults to `yuv420p`; use `-pixel_format rgb24` for packed RGB. Both formats support packet and frame inspection, including odd-sized YUV420P images.

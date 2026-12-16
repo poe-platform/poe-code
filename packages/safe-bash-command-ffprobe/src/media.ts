@@ -1,3 +1,4 @@
+import { parseProbeLogOptions } from "./loglevel.js";
 import { programVersion, pixelFormats } from "./reports.js";
 import { formatIntrospectionOutput } from "./introspection.js";
 export { audioGraphFilterNames } from "./filters.js";
@@ -1291,7 +1292,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
       const readInput = createInputReader(context, budget);
       const argsObj = getCommandArguments(context);
       const args = argsObj.args;
-      const quiet = args.some((arg, index) => (arg === "-v" || arg === "-loglevel") && args[index + 1] === "quiet");
+      let log = { level: 32, showLevel: false };
 
       if (args.length === 0) {
         await writeBytes(
@@ -1300,31 +1301,6 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           context.signal
         );
         return { exitCode: 1 };
-      }
-
-      for (const arg of args) {
-        if (
-          arg === "-version" ||
-          arg === "--version" ||
-          arg === "-h" ||
-          arg === "-help" ||
-          arg === "--help" ||
-          arg === "-formats" ||
-          arg === "-demuxers" ||
-          arg === "-muxers" ||
-          arg === "-codecs" ||
-          arg === "-decoders" ||
-          arg === "-encoders" ||
-          arg === "-protocols" ||
-          arg === "-filters"
-        ) {
-          await writeBytes(
-            context.stdout,
-            encodeUtf8(formatIntrospectionOutput(arg, astPlugins, "ffprobe")),
-            context.signal
-          );
-          return { exitCode: 0 };
-        }
       }
 
       const retained: (() => Promise<void>)[] = [];
@@ -1338,6 +1314,32 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
       let parsed: ReturnType<typeof parseProbeArguments> | undefined;
       let publishing = false;
       try {
+        log = parseProbeLogOptions(args);
+        for (const arg of args) {
+          if (
+            arg === "-version" ||
+            arg === "--version" ||
+            arg === "-h" ||
+            arg === "-help" ||
+            arg === "--help" ||
+            arg === "-formats" ||
+            arg === "-demuxers" ||
+            arg === "-muxers" ||
+            arg === "-codecs" ||
+            arg === "-decoders" ||
+            arg === "-encoders" ||
+            arg === "-protocols" ||
+            arg === "-filters"
+          ) {
+            await writeBytes(
+              context.stdout,
+              encodeUtf8(formatIntrospectionOutput(arg, astPlugins, "ffprobe")),
+              context.signal
+            );
+            return { exitCode: 0 };
+          }
+        }
+
         parsed = parseProbeArguments(args);
         const { printFormat, showFormat, showStreams, showPackets: requestedPackets, showData, showDataHash, showFrames: requestedFrames, showChapters, showPrograms,
           selectStreams, showEntries, countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget, readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata, segmentTimeMetadata, safe } = parsed;
@@ -1505,7 +1507,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           publishing = true;
         });
         options.onMetrics?.(budget.getStats());
-        if (validation.failed && !quiet) await writeBytes(context.stderr, encodeUtf8("ffprobe: Invalid UTF-8 sequence found in metadata string\n"), context.signal);
+        if (validation.failed && log.level >= 16) await writeBytes(context.stderr, encodeUtf8(`${log.showLevel ? "[error] " : ""}ffprobe: Invalid UTF-8 sequence found in metadata string\n`), context.signal);
         return { exitCode: validation.failed ? 1 : 0 };
       } catch (err) {
         try { await closeInputs(); } catch { /* Preserve the primary failure. */ }
@@ -1526,8 +1528,8 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           }
         }
         const msg = failure instanceof Error ? failure.message : String(failure);
-        if (!quiet)
-          await writeBytes(context.stderr, encodeUtf8(`ffprobe: ${msg}\n`), context.signal);
+        if (log.level >= 16)
+          await writeBytes(context.stderr, encodeUtf8(`${log.showLevel ? "[error] " : ""}ffprobe: ${msg}\n`), context.signal);
         return { exitCode: 1 };
       }
     }
@@ -1542,28 +1544,29 @@ export function evalSyncFfprobe(
 ): string | undefined {
   if (args.length === 0 || args.includes("-read_intervals")) return undefined;
   const { astPlugins, registry } = getDefaultMediaRegistry();
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    if (
-      arg === "-version" ||
-      arg === "--version" ||
-      arg === "-h" ||
-      arg === "-help" ||
-      arg === "--help" ||
-      arg === "-formats" ||
-      arg === "-demuxers" ||
-      arg === "-muxers" ||
-      arg === "-codecs" ||
-      arg === "-decoders" ||
-      arg === "-encoders" ||
-      arg === "-protocols" ||
-      arg === "-filters"
-    ) {
-      return formatIntrospectionOutput(arg, astPlugins, "ffprobe");
-    }
-  }
-
   try {
+    parseProbeLogOptions(args);
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i]!;
+      if (
+        arg === "-version" ||
+        arg === "--version" ||
+        arg === "-h" ||
+        arg === "-help" ||
+        arg === "--help" ||
+        arg === "-formats" ||
+        arg === "-demuxers" ||
+        arg === "-muxers" ||
+        arg === "-codecs" ||
+        arg === "-decoders" ||
+        arg === "-encoders" ||
+        arg === "-protocols" ||
+        arg === "-filters"
+      ) {
+        return formatIntrospectionOutput(arg, astPlugins, "ffprobe");
+      }
+    }
+
     const parsed = parseProbeArguments(args);
     const { printFormat, showPackets, showData, showDataHash, showFrames,
       countFrames, countPackets, webvttKind, ignoreLength, maxSize, explicitFormat, inputTarget, videoSize, pixelFormat, frameRate, tsFromFile, exportPathMetadata } = parsed;

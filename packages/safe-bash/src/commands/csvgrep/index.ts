@@ -61,6 +61,7 @@ export function evalSyncCsvgrep(
   const budget = new CsvBudget({}, syncAbortSignal());
   try {
     const options = parseCsvgrepArguments(opArgs, budget);
+    if (options.help || options.version || options.addBom) return undefined;
     if ([".gz", ".bz2", ".xz", ".zst"].some(suffix => options.filePath?.endsWith(suffix))) return undefined;
     if (!options.names) {
       if (!options.columns) return undefined;

@@ -12,9 +12,10 @@ export function inspectCommand(args: readonly string[], context: ConversionConte
     return "Usage: pandoc -f FORMAT -t FORMAT [OPTIONS] [FILE|- ...]\n" +
       "--from/--read/-f/-r --to/--write/-t/-w --output/-o PATH (use - for stdout) --yes --standalone[=true|false]/-s\n" +
       "--wrap=none|auto|preserve (auto/preserve: plain) --columns N (plain)\n" +
-      "--number-sections/-N --toc (HTML standalone) --ascii (HTML)\n" +
+      "--number-sections/-N --toc --toc-depth 1..6 (HTML standalone) --ascii (HTML)\n" +
       "--shift-heading-level-by -6..6 --strip-comments --eol=lf|crlf|native\n" +
-      "--metadata/-M KEY[=VALUE] (bare KEY is true) --metadata-file FILE.json --lossy --fail-if-warnings\n" +
+      "--metadata/-M KEY[=VALUE] (bare KEY is true) --metadata-file FILE.json|FILE.yaml --lossy --fail-if-warnings\n" +
+      "--css/-c URL --highlight-style STYLE (HTML) --reference-doc FILE.docx|FILE.odt\n" +
       "--defaults/-d FILE.yaml --template FILE --variable/-V KEY=VALUE --variable-json KEY:JSON\n" +
       "--include-in-header/-H FILE --include-before-body/-B FILE --include-after-body/-A FILE\n" +
       "--file-scope --sandbox (uses explicit VFS authority; no native sandbox guarantee)\n" +

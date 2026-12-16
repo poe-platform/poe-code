@@ -2,6 +2,36 @@ import type { MetaValue } from "./ast-types.js";
 import type { AdapterContext, MetadataObject, MetadataValue } from "./types.js";
 import { PandocError } from "./errors.js";
 import { visit } from "jsonc-parser";
+import {parseDocument} from "yaml";
+
+export async function parseMetadataFile(text: string, context: AdapterContext, source?: string): Promise<MetadataObject> {
+  if (!source || source.endsWith(".json")) return parseMetadataJson(text, context, source);
+  const document = parseDocument(text, {uniqueKeys: true});
+  if (document.errors.length) throw new PandocError("E_PARSE", context.operation ?? "convert", "Invalid YAML metadata", "yaml", source);
+  let value: unknown;
+  try {value = document.toJS({maxAliasCount: context.limits.yamlAliases === Infinity ? -1 : context.limits.yamlAliases});}
+  catch (error) {
+    if (error instanceof ReferenceError) throw new PandocError("E_LIMIT", context.operation ?? "convert", "YAML metadata alias expansion limit exceeded", "yaml", source);
+    throw new PandocError("E_PARSE", context.operation ?? "convert", "Invalid YAML metadata", "yaml", source);
+  }
+  const active = new Set<object>();
+  const pending: {value: unknown; depth: number; leave?: boolean}[] = [{value, depth: 0}];
+  while (pending.length) {
+    const item = pending.pop()!;
+    if (item.leave) {active.delete(item.value as object); continue;}
+    await context.cooperate(); context.bound("depth", item.depth); context.charge("nodes", 1);
+    if (!item.value || typeof item.value !== "object") continue;
+    if (active.has(item.value)) throw new PandocError("E_OPTION", context.operation ?? "convert", "Cyclic YAML metadata", "yaml", source);
+    active.add(item.value); pending.push({...item, leave: true});
+    for (const [key, child] of Object.entries(item.value)) {
+      if (["__proto__", "constructor", "prototype"].includes(key)) throw new PandocError("E_OPTION", context.operation ?? "convert", "Unsafe metadata key", "yaml", source);
+      context.charge("references", 1);
+      pending.push({value: child, depth: item.depth + 1});
+    }
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new PandocError("E_OPTION", context.operation ?? "convert", "YAML metadata must be a map", "yaml", source);
+  return value as MetadataObject;
+}
 
 /** Match the Rust/Pandoc title block selection before acquiring resources. */
 export async function renderedDocumentMetadata(metadata: Readonly<Record<string, MetaValue>>, context: AdapterContext): Promise<Record<string, MetaValue>> {

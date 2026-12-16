@@ -1,4 +1,5 @@
 import {PandocError} from "./errors.js";
+import {highlightStyles} from "./inspection-data.js";
 import hljs from "highlight.js";
 import {parseFragment, type DefaultTreeAdapterMap} from "parse5";
 import type {AdapterContext} from "./types.js";
@@ -17,6 +18,21 @@ const tokenClasses: Record<string, string> = {
   meta: "pp", symbol: "sy", variable: "va", title: "fu", attr: "at", attribute: "at",
   tag: "kw", name: "kw", selector: "ot", addition: "st", deletion: "st"
 };
+export function highlightStylesheet(style?: string): string {
+  if (!style || style === "pygments") return highlightCss;
+  const theme = JSON.parse(highlightStyles.get(style)!);
+  const classes: Record<string, string> = {Keyword: "kw", BuiltIn: "bu", DataType: "dt", Constant: "cn", DecVal: "dv", Operator: "op", String: "st", SpecialString: "ss", Char: "ch", Comment: "co", Annotation: "an", Preprocessor: "pp", Variable: "va", Function: "fu", Attribute: "at", Other: "ot"};
+  const rules = [highlightCss.slice(0, -9)];
+  const declarations = (entry: Record<string, unknown>) => [
+    entry["text-color"] ? `color: ${entry["text-color"]};` : "",
+    entry["background-color"] ? `background-color: ${entry["background-color"]};` : "",
+    `font-weight: ${entry.bold ? "bold" : "normal"};`, `font-style: ${entry.italic ? "italic" : "normal"};`,
+    `text-decoration: ${entry.underline ? "underline" : "none"};`
+  ].join(" ");
+  rules.push(`pre.sourceCode { ${declarations(theme)} }`);
+  for (const [name, token] of Object.entries(classes)) if (theme["text-styles"][name]) rules.push(`code span.${token} { ${declarations(theme["text-styles"][name])} }`);
+  return rules.join("\n") + "\n</style>\n";
+}
 export const highlightCss = '<style>\npre.sourceCode { overflow: auto; }\ncode.sourceCode > span { display: inline-block; }\ncode span.kw { color: #007020; font-weight: bold; }\ncode span.dt { color: #902000; }\ncode span.dv, code span.cn { color: #40a070; }\ncode span.st, code span.ch, code span.ss { color: #4070a0; }\ncode span.co { color: #60a0b0; font-style: italic; }\ncode span.op { color: #666666; }\ncode span.bu { color: #008000; }\ncode span.fu { color: #06287e; }\ncode span.at { color: #7d9029; }\ncode span.pp { color: #bc7a00; }\npre.numberSource code { counter-reset: source-line; }\npre.numberSource code > span > a:first-child::before { counter-increment: source-line; content: counter(source-line); display: inline-block; width: 3em; padding-right: 1em; text-align: right; color: #aaaaaa; }\n</style>\n';
 
 /** Only generated markup is trusted; token text goes through the writer's escaping. */

@@ -12,6 +12,6 @@ export default {
   extensions: {},
   options: {
     read: [],
-    write: ["standalone", "rawContent", "wrap", "columns"]
+    write: ["referenceDoc", "standalone", "rawContent", "wrap", "columns"]
   }
 } satisfies FormatDescriptor;

@@ -7,7 +7,7 @@ import type {ConversionContext, Limits} from "./types.js";
 /** Resolve explicitly named local defaults; synchronous argument parsing remains I/O-free. */
 export async function resolveConversionArgs(args: readonly string[], files: CommandInputs, signal: AbortSignal, context: ConversionContext = {}) {
   const execution: ExecutionContext = new ExecutionContext("convert", {...context, signal});
-  const valueFlags = new Set(["-f", "--from", "-r", "--read", "-t", "--to", "-w", "--write", "-o", "--output", "--template", "-V", "--variable", "--variable-json", "-M", "--metadata", "--metadata-file", "-H", "--include-in-header", "-B", "--include-before-body", "-A", "--include-after-body", "--wrap", "--columns", "--shift-heading-level-by", "--eol", "--resource-path", "--extract-media", "--raw-content", "--pdf-engine", "--pdf-font", "--pdf-page", "--pdf-page-size", "--pdf-orientation", "--pdf-margin", "--pdf-font-size", "--pdf-line-height", "--epub-title", "--epub-language", "--epub-identifier", "--epub-chapter-level"]);
+  const valueFlags = new Set(["--reference-doc", "--toc-depth", "--css", "-c", "--highlight-style", "--filter", "-F", "--lua-filter", "-L", "--bibliography", "--csl", "-f", "--from", "-r", "--read", "-t", "--to", "-w", "--write", "-o", "--output", "--template", "-V", "--variable", "--variable-json", "-M", "--metadata", "--metadata-file", "-H", "--include-in-header", "-B", "--include-before-body", "-A", "--include-after-body", "--wrap", "--columns", "--shift-heading-level-by", "--eol", "--resource-path", "--extract-media", "--raw-content", "--pdf-engine", "--pdf-font", "--pdf-page", "--pdf-page-size", "--pdf-orientation", "--pdf-margin", "--pdf-font-size", "--pdf-line-height", "--epub-title", "--epub-language", "--epub-identifier", "--epub-chapter-level"]);
   const paths: string[] = [], explicit: string[] = [], defaults: string[] = [], inputs: string[] = [];
   const aliases = new Map([["-f", "from"], ["-r", "from"], ["--read", "from"], ["-t", "to"], ["-w", "to"], ["--write", "to"], ["-o", "output"], ["-s", "standalone"], ["-N", "number-sections"], ["--table-of-contents", "toc"]]);
   const canonical = (flag: string) => {
@@ -30,8 +30,8 @@ export async function resolveConversionArgs(args: readonly string[], files: Comm
     const flags = new Set<string>();
     positional = false;
     for (let i = 0; i < explicit.length; i++) {const arg = explicit[i]!; if (arg === "--") positional = true; if (!positional && arg.startsWith("-")) {flags.add(canonical(arg.split("=")[0]!)); if (valueFlags.has(arg)) i++;}}
-    const scalars = new Set(["from", "to", "output", "template", "standalone", "wrap", "columns", "number-sections", "toc", "table-of-contents", "strip-comments", "ascii", "shift-heading-level-by", "eol", "file-scope", "sandbox", "fail-if-warnings"]);
-    const lists = new Set(["include-in-header", "include-before-body", "include-after-body", "metadata-file", "input-files"]);
+    const scalars = new Set(["reference-doc", "toc-depth", "highlight-style", "csl", "from", "to", "output", "template", "standalone", "wrap", "columns", "number-sections", "toc", "table-of-contents", "strip-comments", "ascii", "shift-heading-level-by", "eol", "file-scope", "sandbox", "fail-if-warnings"]);
+    const lists = new Set(["css", "filters", "bibliography", "resource-path", "include-in-header", "include-before-body", "include-after-body", "metadata-file", "input-files"]);
     const merged = new Map<string, unknown>();
     const mergeMaps = async (previous: Record<string, unknown>, next: Record<string, unknown>, depth = 0): Promise<Record<string, unknown>> => {
       execution.bound("depth", depth);
@@ -99,9 +99,21 @@ export async function resolveConversionArgs(args: readonly string[], files: Comm
       } else if (key === "metadata" || key === "variables") {
         for (const [name, value] of Object.entries(entry as object)) defaults.push(`--${key === "metadata" ? "metadata" : "variable-json"}=${name}:${JSON.stringify(value)}`);
       } else {
+        if (key === "resource-path") {
+          if ((entry as unknown[]).some(path => typeof path !== "string" || !path || path.includes(":"))) execution.fail("E_OPTION", "Invalid resource-path directory");
+          if (!flags.has(key)) defaults.push(`--resource-path=${(entry as string[]).join(":")}`);
+          continue;
+        }
         for (const path of entry as unknown[]) {
+          if (key === "filters" && path && typeof path === "object") {
+            const filter = path as {type?: unknown; path?: unknown};
+            if (Object.keys(filter).some(key => key !== "type" && key !== "path") || !["lua", "json"].includes(String(filter.type)) || typeof filter.path !== "string" || !filter.path || filter.path.startsWith("-")) execution.fail("E_OPTION", "Invalid defaults filter");
+            defaults.push(`--${filter.type === "lua" ? "lua-filter" : "filter"}=${filter.path}`);
+            continue;
+          }
           if (typeof path !== "string" || !path || key !== "input-files" && path.startsWith("-")) execution.fail("E_OPTION", `Invalid defaults path: ${key}`);
           if (key === "input-files") inputs.push(path);
+          else if (key === "filters") defaults.push(path === "citeproc" ? "--citeproc" : `--${path.endsWith(".lua") ? "lua-filter" : "filter"}=${path}`);
           else defaults.push(`--${key}=${path}`);
         }
       }

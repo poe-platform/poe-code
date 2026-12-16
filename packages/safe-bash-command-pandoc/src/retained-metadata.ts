@@ -1,3 +1,4 @@
+import {parseMetadataFile} from "./metadata.js";
 import {retainedUtf8} from "./retained-utf8.js";
 import {IntegerTable, PagedStorage} from "@poe-code/safe-fs/storage";
 import {BackedJson} from "./backed-json.js";
@@ -68,9 +69,17 @@ export async function mergeRetainedMetadata(document: RetainedDocument, input: {
         }
         if (cr) yield "\n";
       };
-      const parsedText = Number.isFinite(context.limits.text) || Number.isFinite(context.limits.retainedBytes) ? retainedUtf8((async function* () {
+      let parsedText: AsyncIterable<string> = Number.isFinite(context.limits.text) || Number.isFinite(context.limits.retainedBytes) ? retainedUtf8((async function* () {
         for (let offset = 0; offset < length; offset += 16384) yield await raw!.read(start + offset, Math.min(16384, length - offset));
       })(), context, scratch, [], undefined, Number.isFinite(context.limits.retainedBytes)) : decoded();
+      const path = file.source ?? file.base;
+      if (path && !path.endsWith(".json")) {
+        let yaml = "";
+        for await (const chunk of parsedText) {context.charge("retainedBytes", chunk.length * 2); yaml += chunk;}
+        const value = await parseMetadataFile(yaml, context, path);
+        const json = JSON.stringify(value); context.charge("retainedBytes", json.length * 2);
+        parsedText = (async function* () {yield json;})();
+      }
       let parseError: {offset: number} | undefined;
       try {await parseBackedJson(parsedText, overlay, scratch, cooperate, (offset, _message, tokenOffset) => {
         parseError = {offset: tokenOffset ?? offset}; throw new PandocError("E_PARSE", "convert", "Invalid JSON metadata", "json");

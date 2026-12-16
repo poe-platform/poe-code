@@ -17,6 +17,8 @@ flowchart LR
 | Create a PDF             | `pandoc /input.md -o /report.pdf`         |
 | Convert notes or notebooks | `pandoc -f org -t ipynb /notes.org -o /notes.ipynb` |
 | Export slide markup | `pandoc /talk.md -t revealjs -o /slides.html` |
+| Publish styled HTML     | `pandoc /input.md -s --toc --toc-depth=2 --css=book.css --highlight-style=tango` |
+| Reuse Word formatting   | `pandoc /input.md --reference-doc=brand.docx -o /report.docx` |
 
 ## Convert document bytes
 
@@ -41,6 +43,7 @@ Use `inspectFormats` and `formatCapabilities` to select supported reader/writer 
 Native AST, Jupyter notebooks (`ipynb`), Org, man, Typst, and JATS have readers and writers. Native handles document metadata and table tuples; notebooks preserve code and text outputs without executing cells. Org, man, Typst, and JATS cover prose, headings, emphasis, and code, with lists where supported. Unsupported constructs fail explicitly; Org includes, roff requests to load files, Typst evaluation, and XML DTDs are unavailable. Notebook attachments and nontext outputs require a separate resource conversion.
 
 `revealjs`, `slidy`, `slideous`, `s5`, and `dzslides` export HTML slide markup. Load that markup with the corresponding presentation framework. Heading levels and horizontal rules determine slide boundaries; conversion does not fetch presentation assets.
+`--metadata-file` accepts JSON and YAML maps, with later files and CLI metadata overriding earlier values. `--defaults` accepts publishing options, ordered JSON/Lua filters, bibliography files, and resource search directories. HTML supports repeated stylesheet links, table-of-contents depth, and the built-in highlight themes. DOCX reference files supply styles and page geometry; ODT reference files supply styles. Reference body text is never copied. These options are also available as `metadataFiles`, `tocDepth`, `css`, `highlightStyle`, and `referenceDoc` in the SDK.
 
 DOCX preserves supported rich text, tables, footnotes/endnotes, bookmarks, links, and embedded raster images. Import reads final revision text and cached field/content-control results without evaluating fields, refreshing bindings, or changing the source. Markdown footnotes and EPUB note references survive supported round trips. PDF input extracts semantic text, tables, pictures, and supported link annotations.
 

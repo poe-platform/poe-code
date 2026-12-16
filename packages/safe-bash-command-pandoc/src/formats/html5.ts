@@ -11,7 +11,7 @@ export default {
   extensions: {},
   options: {
     read: [],
-    write: ["wrap", "numberSections", "toc", "ascii", "standalone", "metadata", "rawContent"]
+    write: ["tocDepth", "css", "highlightStyle", "wrap", "numberSections", "toc", "ascii", "standalone", "metadata", "rawContent"]
   },
   aliases: {
     write: ["html"]

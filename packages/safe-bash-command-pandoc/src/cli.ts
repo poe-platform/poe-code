@@ -57,7 +57,7 @@ export function parseConversionArgs(args: readonly string[], files: CommandInput
     }
     if (positional || !arg.startsWith("-")) {operands.push(source(arg)); continue;}
     // Short options with an argument also accept it in the same token.
-    if (arg.length > 2 && ["-f", "-r", "-t", "-w", "-o", "-F", "-L", "-H", "-B", "-A"].includes(arg.slice(0, 2)) && arg[2] !== "=")
+    if (arg.length > 2 && ["-f", "-r", "-t", "-w", "-o", "-c", "-F", "-L", "-H", "-B", "-A"].includes(arg.slice(0, 2)) && arg[2] !== "=")
       arg = `${arg.slice(0, 2)}=${arg.slice(2)}`;
     if (arg === "--lossy" || arg === "--standalone" || arg === "-s" || arg === "--fail-if-warnings") {
       const key = arg === "--lossy" ? "lossy" : arg === "--fail-if-warnings" ? "failIfWarnings" : "standalone";
@@ -66,6 +66,15 @@ export function parseConversionArgs(args: readonly string[], files: CommandInput
     }
     const equals = arg.indexOf("=");
     const name = equals < 0 ? arg : arg.slice(0, equals);
+    if (["--toc-depth", "--css", "-c", "--highlight-style", "--reference-doc"].includes(name)) {
+      const value = equals < 0 ? args[++i] : arg.slice(equals + 1);
+      if (!value || value.startsWith("-")) fail(`Missing value: ${name}`);
+      if (name === "--toc-depth") options.tocDepth = Number(value);
+      else if (name === "--css" || name === "-c") options.css = [...options.css ?? [], value!];
+      else if (name === "--highlight-style") options.highlightStyle = value!;
+      else options.referenceDoc = source(value!);
+      continue;
+    }
     if (name === "--columns" || name === "--wrap") {
       const value = equals < 0 ? args[++i] : arg.slice(equals + 1);
       if (value === undefined) throw new PandocCliError(`option \`${name}' requires an argument ${name === "--columns" ? "NUMBER" : "auto|none|preserve"}\nTry pandoc --help for more information.`);
@@ -198,7 +207,12 @@ export function parseConversionArgs(args: readonly string[], files: CommandInput
       const path = equals < 0 ? args[++i] : arg.slice(equals + 1);
       if (!path || path.startsWith("-")) fail(`Missing value: ${name}`);
       if (name === "--bibliography") {
-        metadataJson.push({ bibliography: path! });
+        const index = metadataJson.findIndex(layer => Object.hasOwn(layer, "bibliography"));
+        if (index < 0) metadataJson.push({bibliography: path!});
+        else {
+          const previous = metadataJson[index]!.bibliography!;
+          metadataJson[index] = {bibliography: [...Array.isArray(previous) ? previous : [previous], path!]};
+        }
       } else {
         metadataJson.push({ csl: path! });
       }
@@ -206,7 +220,7 @@ export function parseConversionArgs(args: readonly string[], files: CommandInput
     }
     if (name === "--metadata-file") {
       const path = equals < 0 ? args[++i] : arg.slice(equals + 1);
-      if (!path || !path.endsWith(".json")) fail("Metadata files must use .json; YAML is unsupported");
+      if (!path || path.startsWith("-")) fail("Missing value: --metadata-file");
       metadataFiles.push(source(path!, true)); continue;
     }
     if (name === "-o" || name === "--output") {

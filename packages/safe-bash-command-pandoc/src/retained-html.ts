@@ -1,6 +1,6 @@
 import {htmlImageWidth} from "./html-image-width.js";
 import {htmlMath} from "./html-math.js";
-import {codeLanguage, highlightCode, highlightCss} from "./html-highlight.js";
+import {codeLanguage, highlightCode, highlightStylesheet} from "./html-highlight.js";
 import type {RetainedDocumentSidecars} from "./retained-json.js";
 import {emitRetainedOutput, reserveRetainedOutput} from "./retained-output-budgets.js";
 import type {RetainedOptions} from "./retained-options.js";
@@ -608,12 +608,12 @@ class HtmlTape {
   }
   private async contents(): Promise<void> {
     await this.add('<nav id="TOC" role="doc-toc">\n<ul>\n');
-    // Only levels one through three enter the contents, so this stack is fixed.
+    // Heading levels bound this stack to at most six entries.
     const levels: number[] = [];
     for (let i = 0; i < this.sectionCount; i++) {
       const section = await this.read<Section>(Number(await this.sections.get(BigInt(i))));
       const content = (await this.tree.property(section.node, "c"))!, attrs = await this.at(content, 1), level = await this.number(content + 32);
-      if (level > 3 || await this.includes(await this.at(attrs, 1), "unlisted")) continue;
+      if (level > (this.options.tocDepth ?? 3) || await this.includes(await this.at(attrs, 1), "unlisted")) continue;
       if (levels.length && level > levels[levels.length - 1]!) await this.add("<ul>\n");
       else if (levels.length) {
         await this.add("</li>\n");
@@ -670,7 +670,9 @@ class HtmlTape {
     }
     if (this.options.standalone) {
       await this.add('<!DOCTYPE html>\n<html'); if (lang) await this.attribute("lang", lang); if (dir) await this.attribute("dir", dir);
-      await this.add('>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>'); await this.escape(title); await this.add("</title>\n"); if (this.highlighted) await this.add(highlightCss); await this.add("</head>\n<body>\n");
+      await this.add('>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>'); await this.escape(title); await this.add("</title>\n"); if (this.highlighted) await this.add(highlightStylesheet(this.options.highlightStyle));
+      for (const path of this.options.css ?? []) {await this.add('<link rel="stylesheet"'); await this.attribute("href", await this.url(await this.text.from([path]))); await this.add(">\n");}
+       await this.add("</head>\n<body>\n");
     }
     if (this.options.toc && this.options.standalone) await this.contents();
     await this.push(this.list(blocks, await this.path(0, "$.blocks"), "block")); await this.run();

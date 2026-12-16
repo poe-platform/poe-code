@@ -1,3 +1,5 @@
+import {applyReferenceDocument} from "./reference-document.js";
+import {highlightStyles} from "./inspection-data.js";
 import {pandocMarkdownExtensions} from "./commonmark.js";
 import {readRetainedCommonMark} from "./retained-commonmark.js";
 import {readRetainedEpubDocument} from "./retained-epub-document.js";
@@ -10,7 +12,7 @@ import { createFormatRegistry } from "./formats.js";
 import { ExecutionContext } from "./execution.js";
 import { ResourceSession } from "./resources.js";
 import { PandocError } from "./errors.js";
-import { mergeMetadata, mergeJsonMetadata, parseMetadataJson, renderedDocumentMetadata } from "./metadata.js";
+import { mergeMetadata, mergeJsonMetadata, parseMetadataFile, renderedDocumentMetadata } from "./metadata.js";
 import {prepareRustDocument} from "./rust-document-writer.js";
 import type { FormatSelection } from "./formats.js";
 export { PandocError } from "./errors.js";
@@ -85,6 +87,12 @@ class Session extends ExecutionContext {
   columns: number | undefined;
   numberSections = false;
   toc = false;
+  tocDepth: number | undefined;
+  css: readonly string[] | undefined;
+  highlightStyle: string | undefined;
+  referenceDoc: InputSource | undefined;
+  referenceBytes: Uint8Array | undefined;
+  referenceFormat: string | undefined;
   ascii = false;
   stripComments = false;
   shiftHeadingLevelBy = 0;
@@ -93,7 +101,7 @@ class Session extends ExecutionContext {
     const allowed =
       this.operation === "read" ? ["from"] : this.operation === "write" ? ["to", "wrap", "lossy", "standalone", "metadata", "rawContent"] : ["from", "to", "wrap", "lossy", "standalone", "metadata", "rawContent"];
     if (this.operation === "convert") allowed.push("filters");
-    if (this.operation !== "read") allowed.push("columns", "numberSections", "toc", "ascii", "stripComments", "shiftHeadingLevelBy", "eol", "yes", "failIfWarnings", "metadataJson", "metadataFiles", "resourcePath", "extractMedia", "pdfPage", "pdfFonts", "pdf", "epub", "template", "variables", "includeInHeader", "includeBeforeBody", "includeAfterBody", "fileScope", "sandbox", "embedResources");
+    if (this.operation !== "read") allowed.push("tocDepth", "css", "highlightStyle", "referenceDoc", "columns", "numberSections", "toc", "ascii", "stripComments", "shiftHeadingLevelBy", "eol", "yes", "failIfWarnings", "metadataJson", "metadataFiles", "resourcePath", "extractMedia", "pdfPage", "pdfFonts", "pdf", "epub", "template", "variables", "includeInHeader", "includeBeforeBody", "includeAfterBody", "fileScope", "sandbox", "embedResources");
     if (Object.keys(options).some((key) => !allowed.includes(key)))
       this.fail("E_OPTION", "Unknown or inapplicable option");
     if ("wrap" in options && !["none", "auto", "preserve"].includes(options.wrap!)) this.fail("E_OPTION", "Invalid wrap policy");
@@ -129,10 +137,15 @@ class Session extends ExecutionContext {
       this.failIfWarnings = options.failIfWarnings === true;
       if (options.metadataJson !== undefined && !Array.isArray(options.metadataJson)) this.fail("E_OPTION", "metadataJson must be an array");
       if (options.metadataFiles !== undefined && !Array.isArray(options.metadataFiles)) this.fail("E_OPTION", "metadataFiles must be an array");
-      for (const file of options.metadataFiles ?? []) {
-        const path = file.source ?? file.base;
-        if (path && !path.endsWith(".json")) this.fail("E_OPTION", "Metadata files must be JSON; YAML is unsupported");
-      }
+
+      if (options.tocDepth !== undefined && (!Number.isInteger(options.tocDepth) || options.tocDepth < 1 || options.tocDepth > 6)) this.fail("E_OPTION", "tocDepth must be 1 through 6");
+      if (options.css !== undefined && (!Array.isArray(options.css) || options.css.some(path => typeof path !== "string" || !path))) this.fail("E_OPTION", "css must be a list of stylesheet paths");
+      if (options.highlightStyle !== undefined && !highlightStyles.has(options.highlightStyle)) this.fail("E_OPTION", "Unknown highlight style");
+      this.tocDepth = options.tocDepth;
+      this.css = options.css;
+      this.highlightStyle = options.highlightStyle;
+      this.referenceDoc = options.referenceDoc;
+      this.referenceFormat = this.registry.resolve(options.to, "write").descriptor.name;
       this.metadataJson = options.metadataJson;
       this.metadataFiles = options.metadataFiles;
       if (options.standalone !== undefined && typeof options.standalone !== "boolean") this.fail("E_OPTION", "standalone must be boolean");
@@ -204,6 +217,10 @@ class Session extends ExecutionContext {
   async preflightOptions(): Promise<void> {
     if (this.variables) await mergeJsonMetadata({}, this.variables, this);
     await this.localTemplate?.acquire();
+    if (this.referenceDoc) {
+      this.referenceBytes = (await this.input(this.referenceDoc, this.referenceFormat!) as Input).bytes;
+      this.charge("resourceBytes", this.referenceBytes.length);
+    }
     if (this.metadata) this.metadata = (await this.document({blocks: [], metadata: this.metadata, resources: []})).metadata;
     for (const layer of this.metadataJson ?? []) await mergeJsonMetadata({}, layer, this);
     if (this.pdfFontInputs) {
@@ -351,7 +368,7 @@ class Session extends ExecutionContext {
     let metadata = document.metadata;
     for (const file of this.metadataFiles ?? []) {
       const input = await this.input(file, "json");
-      const parsed = await parseMetadataJson((input as Input).text!, this, file.source ?? file.base);
+      const parsed = await parseMetadataFile((input as Input).text!, this, file.source ?? file.base);
       metadata = await mergeJsonMetadata(metadata, parsed, this);
     }
     for (const layer of this.metadataJson ?? []) metadata = await mergeJsonMetadata(metadata, layer, this);
@@ -423,6 +440,7 @@ class Session extends ExecutionContext {
   async finish(serialized: SerializedDocument): Promise<ConversionResult> {
     this.checkpoint(0);
     if (this.localTemplate) serialized = await this.localTemplate.render(serialized);
+    if (this.referenceBytes && serialized.kind === "binary") serialized = {kind: "binary", bytes: await applyReferenceDocument(serialized.bytes, this.referenceBytes, this.referenceFormat!, this)};
     const diagnostics = this.snapshotDiagnostics();
     if (this.failIfWarnings && diagnostics.length) {
       const first = diagnostics[0]!;
@@ -653,7 +671,7 @@ export async function convertToOutput(inputs: readonly InputSource[], options: C
   ].includes(key) || value === Infinity || (key === "references" || key === "retainedBytes") && (inputs.length === 0 || ["json", "rtf", "csv", "tsv", "mediawiki", "epub", "commonmark", "gfm"].includes(reader.descriptor.name)) && ["json", "plain", "html5", "rst", "commonmark", "gfm", "latex", "rtf", "odt"].includes(writer.descriptor.name));
   const backedDocument = context.workingFiles && !context.reader && !context.writer && (inputs.length === 1 || inputs.length > 1 && (reader.descriptor.name === "mediawiki" || ["commonmark", "gfm"].includes(reader.descriptor.name)))
     && ["json", "rtf", "mediawiki", "epub", "commonmark", "gfm"].includes(reader.descriptor.name) && ["json", "plain", "html5", "commonmark", "gfm", "rst", "latex", "rtf", "odt"].includes(writer.descriptor.name) && streamedFilters
-    && Object.keys(options).every(key => (key === "resourcePath" || key === "embedResources" && writer.descriptor.name === "html5") || ["from", "to", "filters", "metadata", "metadataFiles", "metadataJson", "template", "variables", "includeInHeader", "includeBeforeBody", "includeAfterBody", "ascii", "eol", "lossy", "yes", "rawContent", "wrap", "columns", "standalone", "numberSections", "toc", "stripComments", "shiftHeadingLevelBy", "fileScope", "sandbox", "failIfWarnings"].includes(key))
+    && Object.keys(options).every(key => (key === "resourcePath" || key === "embedResources" && writer.descriptor.name === "html5") || ["from", "to", "filters", "metadata", "metadataFiles", "metadataJson", "template", "variables", "includeInHeader", "includeBeforeBody", "includeAfterBody", "ascii", "eol", "lossy", "yes", "rawContent", "wrap", "columns", "standalone", "numberSections", "toc", "tocDepth", "css", "highlightStyle", "stripComments", "shiftHeadingLevelBy", "fileScope", "sandbox", "failIfWarnings"].includes(key))
     && retainedLimits;
   if (backedDocument) {
     const session = new Session("convert", context);
@@ -716,7 +734,7 @@ export async function convertToOutput(inputs: readonly InputSource[], options: C
   // With no operands no reader runs; reuse the empty retained document pipeline.
   const incremental = context.workingFiles && !context.reader && !context.writer
     && (inputs.length === 0 || reader.descriptor.name === "csv" || reader.descriptor.name === "tsv") && ["html5", "json", "plain", "commonmark", "gfm", "rst", "latex", "rtf", "odt"].includes(writer.descriptor.name) && streamedFilters
-    && Object.keys(options).every(key => (key === "resourcePath" || key === "embedResources" && writer.descriptor.name === "html5") || ["from", "to", "filters", "metadata", "metadataFiles", "metadataJson", "template", "variables", "includeInHeader", "includeBeforeBody", "includeAfterBody", "ascii", "eol", "lossy", "yes", "rawContent", "wrap", "columns", "standalone", "numberSections", "toc", "stripComments", "shiftHeadingLevelBy", "fileScope", "sandbox", "failIfWarnings"].includes(key))
+    && Object.keys(options).every(key => (key === "resourcePath" || key === "embedResources" && writer.descriptor.name === "html5") || ["from", "to", "filters", "metadata", "metadataFiles", "metadataJson", "template", "variables", "includeInHeader", "includeBeforeBody", "includeAfterBody", "ascii", "eol", "lossy", "yes", "rawContent", "wrap", "columns", "standalone", "numberSections", "toc", "tocDepth", "css", "highlightStyle", "stripComments", "shiftHeadingLevelBy", "fileScope", "sandbox", "failIfWarnings"].includes(key))
     && retainedLimits;
   if (!incremental) {
     const result = await convert(inputs, options, context);

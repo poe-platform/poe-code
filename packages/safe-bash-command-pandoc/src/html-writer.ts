@@ -1,6 +1,6 @@
 import {htmlImageWidth} from "./html-image-width.js";
 import {htmlMath} from "./html-math.js";
-import {codeLanguage, highlightCode, highlightCss} from "./html-highlight.js";
+import {codeLanguage, highlightCode, highlightStylesheet} from "./html-highlight.js";
 import { taskListItemState, taskListState } from "./task-list.js";
 import type { Alignment, Attr, Block, Caption, ColSpec, Inline, MetaValue, Row } from "./ast-types.js";
 import type { AdapterContext, Document, SerializedDocument } from "./types.js";
@@ -355,7 +355,7 @@ class HtmlWriter {
     this.add('<nav id="TOC" role="doc-toc">\n<ul>\n');
     const levels: number[] = [];
     for (const {node, id, number} of this.sections) {
-      if (node.c[0] > 3 || node.c[1][1].includes("unlisted")) continue;
+      if (node.c[0] > (this.context.tocDepth ?? 3) || node.c[1][1].includes("unlisted")) continue;
       if (this.context.sinceYield !== undefined && this.context.sinceYield < 255) this.context.checkpoint(); else await this.context.cooperate();
       const level = node.c[0];
       if (levels.length && level > levels[levels.length - 1]!) this.add("<ul>\n");
@@ -402,7 +402,9 @@ class HtmlWriter {
     if(dir !== undefined && !["ltr", "rtl", "auto"].includes(dir)) this.fail("Invalid dir metadata", undefined, "E_OPTION");
     if(this.context.standalone) {
       this.add('<!DOCTYPE html>\n<html'); if(lang !== undefined) this.attribute("lang", lang); if(dir !== undefined) this.attribute("dir", dir);
-      this.add('>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>'); this.escape(title); this.add("</title>\n"); if (this.highlighted) this.add(highlightCss); this.add("</head>\n<body>\n");
+      this.add('>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>'); this.escape(title); this.add("</title>\n"); if (this.highlighted) this.add(highlightStylesheet(this.context.highlightStyle));
+      for (const path of this.context.css ?? []) {this.add('<link rel="stylesheet"'); this.attribute("href", this.url(path)); this.add(">\n");}
+       this.add("</head>\n<body>\n");
     }
     if (this.context.toc && this.context.standalone) await this.contents();
     await this.blocks(document.blocks, "$.blocks");

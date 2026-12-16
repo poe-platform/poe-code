@@ -4,5 +4,5 @@ import {odtWriter} from "../odt-writer.js";
 export default {
   name: "odt", reader: odtReader, writer: odtWriter, read: true, write: true,
   media: "binary", inputEncoding: "bytes", suffixes: ["odt"], extensions: {},
-  options: {read: [], write: ["standalone"]}, inputBudget: "compressedBytes"
+  options: {read: [], write: ["referenceDoc", "standalone"]}, inputBudget: "compressedBytes"
 } satisfies FormatDescriptor;

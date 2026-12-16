@@ -145,12 +145,16 @@ export interface WriteOptions {
   readonly failIfWarnings?: boolean;
   /** Ordered parsed JSON maps. Later values win; null deletes a key. */
   readonly metadataJson?: readonly MetadataObject[];
-  /** Explicit JSON inputs only. No ambient files are loaded. */
+  /** Explicit JSON or YAML metadata inputs. No ambient files are loaded. */
   readonly metadataFiles?: readonly InputSource[];
   readonly wrap?: "none" | "auto" | "preserve";
   readonly columns?: number;
   readonly numberSections?: boolean;
   readonly toc?: boolean;
+  readonly tocDepth?: number;
+  readonly css?: readonly string[];
+  readonly highlightStyle?: string;
+  readonly referenceDoc?: InputSource;
   readonly stripComments?: boolean;
   readonly shiftHeadingLevelBy?: number;
   readonly eol?: "lf" | "crlf" | "native";
@@ -193,6 +197,9 @@ export interface AdapterContext {
   readonly columns?: number | undefined;
   readonly numberSections?: boolean | undefined;
   readonly toc?: boolean | undefined;
+  readonly tocDepth?: number | undefined;
+  readonly css?: readonly string[] | undefined;
+  readonly highlightStyle?: string | undefined;
   readonly ascii?: boolean | undefined;
   readonly yes?: boolean | undefined;
   readonly pdf?: PdfOptions | undefined;

@@ -29,6 +29,6 @@ it("qualifies explicit static SVG insertion with supplied fallbacks and honest r
   const data = getDocxDiscovery({ operation: "capabilities", inputs: [], options: {} })!.data;
   expect(data).toMatchObject({ features: expect.arrayContaining([expect.objectContaining({ id: "F35", level: "edit", subsets: expect.arrayContaining([expect.objectContaining({ name: "static-svg-fallback-insertion", level: "edit" })]) })]) });
   const help = getDocxDiscovery({ operation: "help", inputs: [], options: { operation: "images.add" } })!.human;
-  for (const text of ["SVG", "supplied", "fallback", "GIF", "BMP", "TIFF", "stream", "unsupported", "rasterize"]) expect(help).toContain(text);
+  for (const text of ["SVG", "supplied", "fallback", "GIF", "BMP", "TIFF", "stream", "floating", "rasterize"]) expect(help).toContain(text);
   expect(help).not.toContain("supplied fallback and other raster insertion are unsupported");
 });

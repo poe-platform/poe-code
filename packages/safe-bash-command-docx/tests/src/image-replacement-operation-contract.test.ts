@@ -11,7 +11,7 @@ it("does not advertise image replacement selectors that admission never accepts"
   }
   expect(() => parseDocxArguments(["images", "replace", "input.docx", "--file", "Map.PNG", "--all", "--dry-run"].map(value => new TextEncoder().encode(value)))).toThrow();
 });
-it("declares occurrence and explicitly shared replacement receipts without floating layout support", () => {
+it("declares occurrence and explicitly shared replacement receipts", () => {
   expect(getDocxDiscovery({ operation: "schema", inputs: [], options: { operation: "images.replace" } })!.data).toMatchObject({ operations: [{ support: "edit", featureIds: ["F32", "F35"], result: { oneOf: [{ properties: { data: { properties: { changes: { items: { properties: { kind: { const: "replace" } } } } } } } }, {}] } }] });
   const help = getDocxDiscovery({ operation: "help", inputs: [], options: { operation: "images.replace" } })!.human;
   for (const value of ["occurrence", "shared", "stream", "fallback", "preserve"]) expect(help).toContain(value);
@@ -24,5 +24,6 @@ it("distinguishes direct replacement from declared live inline picture routes", 
   ]) });
   const help = getDocxDiscovery({ operation: "help", inputs: [], options: { operation: "images.replace" } })!.human;
   expect(help).toContain("Live inline picture sizing and collection lookup are available");
-  expect(help).toContain("Supplying fallback is unsupported");
+  expect(help).toContain("SVG replacement requires a supplied PNG, JPEG, GIF, BMP or TIFF fallback");
+  expect(capabilities).toMatchObject({ features: expect.arrayContaining([expect.objectContaining({ id: "F35", subsets: expect.arrayContaining([expect.objectContaining({ name: "static-svg-fallback-replacement", level: "edit" })]) })]) });
 });

@@ -38,13 +38,13 @@ it("treats an explicit SDK command VFS dash as a literal path rather than stdin"
   expect(paths).toEqual(["/work/-"]); expect(stdinReads).toBe(0);
 });
 
-it("runs the existing SDK byte inputs with an explicit SVG and GIF fallback", async () => {
+it("runs floating SVG insertion through SDK byte inputs with a GIF fallback", async () => {
   const volume = Volume.fromJSON({ "/out": "" }); let reads = 0;
   const request = { cwd: "/work", signal: textContext.signal, stdin: { async *[Symbol.asyncIterator]() { reads++; yield new Uint8Array(); } }, filesystem: streamingFixture(function () { reads++; throw new Error("Unexpected acquisition"); }), stdout: { async write(bytes: Uint8Array) { volume.appendFileSync("/out", bytes); } } } as unknown as DocxInspectionCommandRequest;
-  const invocation = validateDocxInvocation({ operation: "images.add", inputs: ["input.docx"], options: { paragraph: 1, file: svgBinary(), fallback: { kind: "bytes", base64: Buffer.from(rasterGif()).toString("base64") }, output: "-" } });
+  const invocation = validateDocxInvocation({ operation: "images.add", inputs: ["input.docx"], options: { paragraph: 1, placement: "floating", file: svgBinary(), fallback: { kind: "bytes", base64: Buffer.from(rasterGif()).toString("base64") }, output: "-" } });
   await executeImageInsertionCommand(invocation, await textFixture(paragraph("Garden")), undefined, request, textContext);
   expect(reads).toBe(0); const item = (await inspectDocumentImages(new Uint8Array(volume.readFileSync("/out") as Buffer), { operation: "images.get", image: 1 }, textContext)).item;
-  expect(item?.details.mime).toBe("image/gif"); expect(item?.details.alternateParts).toHaveLength(1);
+  expect(item?.details).toMatchObject({ mime: "image/gif", placement: "floating", wrap: "square" }); expect(item?.details.alternateParts).toHaveLength(1);
 });
 
 it("reserves only the CLI file dash for SVG stdin and streams its explicit fallback", async () => {

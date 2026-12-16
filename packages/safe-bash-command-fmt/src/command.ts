@@ -1,6 +1,6 @@
 import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { commandRuntimeIdentity, CommandArgumentIdentityError, FsError, getCommandArguments, isFsError, readBytes, writeBytes, shellValueByteLength, type ByteSource, type CommandContext, type CommandDefinition } from 'safe-bash-contracts';
-import { isAbsolutePath, validatePath } from '@poe-code/safe-fs/core';
+import { BytePath, isAbsolutePath, validatePath } from '@poe-code/safe-fs/core';
 import { assertCommandRequirements } from 'safe-bash-contracts/command-requirements';
 import { createOutputOperation, type OutputOperation } from 'safe-bash-contracts/output';
 import { inheritYieldCheckpoint, yieldTurn as contractYieldTurn } from 'safe-bash-contracts/yield';
@@ -37,11 +37,16 @@ async function diagnostic(context: CommandContext, error: unknown): Promise<void
   }
   await writeBytes(context.stderr, new TextEncoder().encode(`fmt: ${escaped}\n`), context.signal);
 }
-function pathOf(context: Pick<CommandContext, 'cwd'>, path: string): string {
+function pathOf(context: Pick<CommandContext, 'cwd'>, path: string, bytes: Uint8Array): BytePath {
   if (!path) throw new FsError('ENOENT', { path });
   validatePath(path); validatePath(context.cwd);
   if (!isAbsolutePath(context.cwd)) throw new FsError('EINVAL', { path: context.cwd, message: 'cwd must be absolute' });
-  return isAbsolutePath(path) ? path : `${context.cwd.endsWith('/') ? context.cwd.slice(0, -1) : context.cwd}/${path}`;
+  if (bytes[0] === 47) return new BytePath(bytes);
+  const prefix = new TextEncoder().encode(context.cwd.endsWith('/') ? context.cwd : `${context.cwd}/`);
+  const absolute = new Uint8Array(prefix.length + bytes.length);
+  absolute.set(prefix);
+  absolute.set(bytes, prefix.length);
+  return new BytePath(absolute);
 }
 class InputBudget {
   private used = 0;
@@ -79,11 +84,9 @@ class InputScope {
     // resource admission before any iterator can be acquired.
     this.acquisition = Promise.resolve().then(async () => {
       context.signal.throwIfAborted();
-      let path: string | undefined;
+      let path: BytePath | undefined;
       if (name !== "-") {
-        const encoded = new TextEncoder().encode(name);
-        if (encoded.length !== bytes.length || encoded.some((byte, index) => byte !== bytes[index])) throw new FsError("ENOENT", { path: name });
-        path = pathOf(context, name);
+        path = pathOf(context, name, bytes);
       }
       context.signal.throwIfAborted();
       let source: ByteSource = context.stdin;

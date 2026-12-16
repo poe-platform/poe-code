@@ -1,16 +1,18 @@
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { BytePath } from '@poe-code/safe-fs/core';
 import assert from 'node:assert/strict';
 import type { FuseFileHandle, FuseInode } from '@poe-code/safe-fs/runtime-core';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/fs/memory';
 import test from 'node:test';
 import { commandRuntimeIdentity, createCommandArguments, type CommandContext } from 'safe-bash-contracts/command';
+import { shellValueFromBytes } from 'safe-bash-contracts/value';
 import { fmt, fmtCommand } from './index.js';
 import { FmtError } from './contracts.js';
 import { FsError } from 'safe-bash-contracts/errors';
 
 const encoder = new TextEncoder();
-function fixture(args: string[], input: string) {
-  const carrier = createCommandArguments(args);
+function fixture(args: (string | Uint8Array)[], input: string) {
+  const carrier = createCommandArguments(args.map(value => typeof value === 'string' ? value : shellValueFromBytes(value)));
   const stdout: number[] = [], stderr: number[] = [];
   const cleanups: (() => Promise<void>)[] = [];
   let returned = 0;
@@ -38,6 +40,53 @@ test('CLI and SDK share the parser, exact 9.10 bytes and awaited writes', async 
   assert.deepEqual(cli.stdout, [...encoder.encode('aa bb cc\ndd ee\n')]);
   assert.deepEqual(cli.stdout, sdk.stdout); assert.deepEqual(cli.stderr, []);
   await Promise.all(cli.cleanups.map(cleanup => cleanup()));
+});
+test('CLI and SDK read byte filenames without selecting their decoded replacement', async () => {
+  // The byte-path contract preserves Unix names; formatting matches the recorded
+  // -w8 case above, independently of the filename's encoding.
+  const names = [Uint8Array.of(102, 255), encoder.encode('é'), encoder.encode('\ufefffile')];
+  for (const [index, name] of names.entries()) {
+    const run = fixture(['-w8', name], 'unused');
+    await mkdirFusePath(run.context.fs, '/work');
+    const path = new BytePath(Uint8Array.from([...encoder.encode('/work/'), ...name]));
+    const input = encoder.encode('aa bb cc dd ee');
+    await writeFuseFile(run.context.fs, index === 0 ? '/work/raw' : path, input);
+    // The memory backend stores UTF-8 names. Expose a byte-named inode through
+    // the native lookup contract while retaining its real open/read/release.
+    const lookup = run.context.fs.lookup.bind(run.context.fs);
+    run.context.fs.lookup = (parent, name, options) => lookup(parent,
+      name.length === 2 && name[0] === 102 && name[1] === 255 ? encoder.encode('raw') : name, options);
+    assert.deepEqual(await readFuseFile(run.context.fs, path), input);
+    if (index === 0) await writeFuseFile(run.context.fs, '/work/f�', encoder.encode('wrong file'));
+    const release = run.context.fs.release.bind(run.context.fs);
+    let releases = 0;
+    run.context.fs.release = async (...args) => { releases++; await release(...args); };
+    const context = { ...run.context, cwd: '/work' };
+    assert.equal((await fmtCommand().execute(context)).exitCode, 0);
+    assert.deepEqual(run.stdout, [...encoder.encode('aa bb cc\ndd ee\n')]);
+    assert.deepEqual(run.stderr, []);
+    assert.equal(releases, 1);
+    await run.cleanups[0]!();
+    assert.equal(releases, 1);
+    assert.deepEqual(await readFuseFile(context.fs, path), input);
+    if (index === 0) {
+      run.stdout.length = 0;
+      assert.equal((await fmt(context, { arguments: [encoder.encode('-w8'), path.bytes()] })).exitCode, 0);
+      assert.deepEqual(run.stdout, [...encoder.encode('aa bb cc\ndd ee\n')]);
+      assert.deepEqual(run.stderr, []);
+    }
+  }
+});
+test('missing byte filenames keep their byte-quoted diagnostic and continue to the next file', async () => {
+  const run = fixture([Uint8Array.of(102, 255), 'present'], 'unused');
+  await writeFuseFile(run.context.fs, '/f�', encoder.encode('wrong file'));
+  await writeFuseFile(run.context.fs, '/present', encoder.encode('neighbor'));
+  const lookup = run.context.fs.lookup.bind(run.context.fs);
+  run.context.fs.lookup = (parent, name, options) => lookup(parent,
+    name.length === 2 && name[0] === 102 && name[1] === 255 ? encoder.encode('absent') : name, options);
+  assert.equal((await fmtCommand().execute(run.context)).exitCode, 1);
+  assert.deepEqual(run.stdout, [...encoder.encode('neighbor\n')]);
+  assert.deepEqual(run.stderr, [...encoder.encode("fmt: cannot open 'f'$'\\377' for reading: No such file or directory\n")]);
 });
 test('released goal range errors match CLI and SDK without acquiring input', async () => {
   for (const args of [['-g76'], ['-g20', '-w10'], ['-w10', '-g20']]) {

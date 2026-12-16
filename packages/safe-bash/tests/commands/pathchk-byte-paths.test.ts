@@ -23,7 +23,7 @@ test("bundled pathchk preserves raw-byte ancestors in direct execution and subst
     const result = await shell.exec(command);
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
-    assert.equal(result.stderr, "pathchk: '\ufffd/child': Not a directory\n");
+    assert.equal(result.stderr, "pathchk: ''$'\\357\\277\\275''/child': Not a directory\n");
   }
   const neighbor = await shell.exec("pathchk '\ufffd/child'");
   assert.equal(neighbor.exitCode, 0);

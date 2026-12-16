@@ -24,3 +24,19 @@ for (const script of ["pathchk output", "result=$(pathchk output)"]) {
     } finally { await shell.dispose(); }
   });
 }
+
+for (const script of ["pathchk -p ''", "result=$(pathchk -p '')"]) {
+  test(`pathchk plugin preserves portability diagnostics in ${script}`, async () => {
+    const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(pathchkCommands());
+    try {
+      const failed = await shell.exec(script);
+      assert.equal(failed.exitCode, 1);
+      assert.equal(failed.stdout, "");
+      assert.equal(failed.stderr, "pathchk: empty file name\n");
+      const valid = await shell.exec("pathchk -p valid_name");
+      assert.equal(valid.exitCode, 0);
+      assert.equal(valid.stdout, "");
+      assert.equal(valid.stderr, "");
+    } finally { await shell.dispose(); }
+  });
+}

@@ -3,6 +3,8 @@ import type { ValidationIssue, ValidationResult } from "../validate.js";
 export type JsonSchemaRegistry = Record<string, unknown>;
 
 export interface CompileJsonSchemaOptions {
+  /** Fill missing defaults on a copy before validation; ambiguous alternatives stay unchanged. */
+  applyDefaults?: boolean;
   registry?: JsonSchemaRegistry;
   formats?: Readonly<Record<string, (value: string) => boolean>>;
 }

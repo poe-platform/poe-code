@@ -1,5 +1,6 @@
 import type { ValidationResult } from "../validate.js";
 import { compileGraph, type CompiledGraph } from "./compiler.js";
+import { applySchemaDefaults } from "./defaults.js";
 import { evaluateSchema } from "./evaluate.js";
 import type { CompileJsonSchemaOptions, SchemaNode } from "./types.js";
 import { isObject } from "./utils.js";
@@ -76,6 +77,7 @@ export function projectJsonSchemaProperties(
   const graph = compileGraph(structuredClone(schema), {
     ...options, ...(options.registry === undefined ? {} : { registry: structuredClone(options.registry) })
   });
+  const defaults = options.applyDefaults === true;
   const declarations = new Map<string, Set<SchemaNode>>();
   const seen = new Set<SchemaNode>();
   const visit = (node: SchemaNode): void => {
@@ -120,8 +122,13 @@ export function projectJsonSchemaProperties(
       required: requiredFor(graph, graph.root, name),
       schemas: sources.flatMap(node => annotationSchemas(graph, node)),
       validate(value) {
-        const results = sources.map(node => evaluateSchema({ ...graph, root: node }, value));
-        if (results.some(result => result.valid)) return { ok: true, value };
+        const results = sources.map(node => {
+          const selected = { ...graph, root: node };
+          const candidate = defaults ? applySchemaDefaults(selected, value) : value;
+          return { ...evaluateSchema(selected, candidate), value: candidate };
+        });
+        const successful = results.find(result => result.valid);
+        if (successful) return { ok: true, value: successful.value };
         return { ok: false, issues: results.flatMap(result => result.issues) };
       }
     };

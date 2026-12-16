@@ -91,7 +91,11 @@ embedded resource IDs and conditional declarations using the same compiler.
 Property candidate validators accept values matching at least one declaration;
 validate the complete object to enforce branch-dependent and combined constraints.
 Both functions accept a `registry` for external schema documents without network
-fetching.
+fetching. Pass `applyDefaults: true` to fill missing defaults on an independent
+copy before validation, including nested objects and array items. Alternatives
+are tried separately: only a uniquely successful alternative (or identical
+`anyOf` results) supplies defaults. Ambiguous alternatives remain unchanged;
+complete validation still rejects invalid or ambiguous `oneOf` input.
 
 `isJsonValue(value, options)` checks JSON data without invoking getters or
 serialization hooks. It rejects cycles, sparse arrays, non-finite numbers and

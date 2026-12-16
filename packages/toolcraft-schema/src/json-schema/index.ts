@@ -1,5 +1,6 @@
 import type { ValidationIssue } from "../validate.js";
 import { compileGraph } from "./compiler.js";
+import { applySchemaDefaults } from "./defaults.js";
 import { evaluateSchema } from "./evaluate.js";
 import type { CompileJsonSchemaOptions, CompiledJsonSchema } from "./types.js";
 
@@ -10,8 +11,10 @@ export function compileJsonSchema(
   options: CompileJsonSchemaOptions = {}
 ): CompiledJsonSchema {
   const graph = compileGraph(schema, options);
+  const defaults = options.applyDefaults === true;
   return {
     validate(value: unknown) {
+      if (defaults) value = applySchemaDefaults(graph, value);
       const result = evaluateSchema(graph, value);
       return result.valid ? { ok: true, value } : { ok: false, issues: result.issues };
     }

@@ -94,9 +94,20 @@ function evaluateReferences(
   value: unknown,
   context: EvaluationContext
 ): EvaluationResult | undefined {
-  const results: EvaluationResult[] = [];
+  const results = referenceTargets(graph, node, schema, context.dynamicScope)
+    .map(target => evaluateNode(graph, target, value, context));
+  return results.length === 0 ? undefined : mergeResults(results);
+}
+
+export function referenceTargets(
+  graph: CompiledGraph,
+  node: SchemaNode,
+  schema: SchemaObject,
+  dynamicScope: readonly SchemaNode[]
+): SchemaNode[] {
+  const targets: SchemaNode[] = [];
   if (typeof schema.$ref === "string") {
-    results.push(evaluateNode(graph, graph.resolve(node, schema.$ref), value, context));
+    targets.push(graph.resolve(node, schema.$ref));
   }
   if (typeof schema.$dynamicRef === "string") {
     const staticTarget = graph.resolve(node, schema.$dynamicRef);
@@ -108,7 +119,7 @@ function evaluateReferences(
       isObject(staticTarget.schema) &&
       staticTarget.schema.$dynamicAnchor === fragment
     ) {
-      for (const scope of context.dynamicScope) {
+      for (const scope of dynamicScope) {
         const candidate = graph.dynamicAnchor(scope, fragment);
         if (candidate !== undefined) {
           target = candidate;
@@ -116,21 +127,21 @@ function evaluateReferences(
         }
       }
     }
-    results.push(evaluateNode(graph, target, value, context));
+    targets.push(target);
   }
   if (typeof schema.$recursiveRef === "string") {
     let target = graph.resolve(node, schema.$recursiveRef);
     if (schema.$recursiveRef === "#") {
-      for (const scope of context.dynamicScope) {
+      for (const scope of dynamicScope) {
         if (isObject(scope.schema) && scope.schema.$recursiveAnchor === true) {
           target = scope;
           break;
         }
       }
     }
-    results.push(evaluateNode(graph, target, value, context));
+    targets.push(target);
   }
-  return results.length === 0 ? undefined : mergeResults(results);
+  return targets;
 }
 
 function evaluateApplicators(

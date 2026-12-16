@@ -62,7 +62,7 @@ export async function executeRetainedUnite(context: CommandContext, argv: readon
   let output: PdfFileSource | undefined, failed = false;
   try {
     await mkdirFusePath(context.fs, storage.directory, { recursive: true, signal });
-    const producer = copyRetainedPagesChunks(sources(), storage, { metadata: null, includeAttachments: true, includePageLabels: true, includeOutlines: true, omitXfa: true, includeOutputIntents: true,
+    const producer = copyRetainedPagesChunks(sources(), storage, { metadata: null, includeNames: true, includeAttachments: true, includePageLabels: true, includeOutlines: true, omitXfa: true, includeOutputIntents: true,
       outputIntentWarning: warning => writeBytes(context.stderr, new TextEncoder().encode(outputIntentWarning(warning, currentPath)), signal),
       signal, ...(limits.maxPages === undefined ? {} : { maxPages: limits.maxPages }),
       ...(limits.maxOutputBytes === undefined ? {} : { maxOutputBytes: limits.maxOutputBytes }) });

@@ -6,7 +6,7 @@ import { drainCooperativeSteps as drainSteps } from "safe-bash-contracts/yield";
 import { commandRuntimeIdentity, getCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts/command";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { PdfDocument, PdfError, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, decodePdfString, type PdfCosNode, type PdfCosDict } from "@poe-code/pdf-ast";
+import { PdfDocument, PdfError, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictDelete, dictGet, dictSet, decodePdfString, type PdfCosNode, type PdfCosDict } from "@poe-code/pdf-ast";
 
 export interface PdfuniteLimits {
   readonly maxInputBytes: number;
@@ -172,6 +172,9 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
             }
         }
         const srcCat = srcDoc.cos.resolveDict(srcDoc.cos.rootRef);
+        // Attachments were detached above; the general copier owns the other trees.
+        const sourceNames = srcCat && srcDoc.cos.resolveDict(dictGet(srcCat, "Names"));
+        if (sourceNames) dictDelete(sourceNames, "EmbeddedFiles");
         const collectSrcPageLabels = (plNode: PdfCosDict | undefined, visited = new Set<number>()) => {
             if (!plNode)
                 return;
@@ -237,7 +240,7 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
         if (srcOutlines)
             collectOutlinesFromSrc(dictGet(srcOutlines, "First"));
         const indices = Array.from({ length: srcDoc.pageCount }, (_, idx) => idx);
-        yield* merged.copyPagesFromSteps(srcDoc, indices, { omitXfa: true, includeOutputIntents: true,
+        yield* merged.copyPagesFromSteps(srcDoc, indices, { includeNames: true, omitXfa: true, includeOutputIntents: true,
             outputIntentWarning: warning => { warnings += outputIntentWarning(warning, srcPath); } });
         pageOffset += srcDoc.pageCount;
     }
@@ -293,10 +296,9 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 namesPairs.push(cosString(att.name), fsRef);
             }
             const efTreeRef = merged.cos.allocateObject(cosDict({ Names: cosArray(namesPairs) }));
-            finalDstCat.entries.push({
-                key: cosName("Names"),
-                value: merged.cos.allocateObject(cosDict({ EmbeddedFiles: efTreeRef })),
-            });
+            const names = merged.cos.resolveDict(dictGet(finalDstCat, "Names")) ?? cosDict({});
+            dictSet(names, "EmbeddedFiles", efTreeRef);
+            dictSet(finalDstCat, "Names", merged.cos.allocateObject(names));
         }
         if (mergedPageLabelNums.length > 0) {
             finalDstCat.entries.push({

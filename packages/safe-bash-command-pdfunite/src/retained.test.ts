@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
-import { PdfDocument, PdfRetainedDocument, cosArray, cosNumber, dictSet, dictGet, type PdfCosNode } from "@poe-code/pdf-ast";
+import { PdfDocument, PdfRetainedDocument, cosArray, cosDict, cosName, cosNumber, cosString, dictSet, dictGet, type PdfCosNode } from "@poe-code/pdf-ast";
 import { createPdfuniteCommand, runPdfuniteCli } from "./index.js";
 function pdf() { const doc = PdfDocument.create(); doc.setTitle("Merged pages"); for (let i = 0; i < 3; i++) doc.addPage([100, 200]).drawText(`Page ${i}`, { x: 10, y: 20 }); return doc.save(); }
 async function fixture(input: Uint8Array, args: string[]) {
@@ -323,4 +323,27 @@ it("matches the output-open diagnostic and preserves the destination", async () 
   assert.deepEqual(await readFuseFile(f.fs, "/out.pdf"), original);
   assert.equal(f.counts().published, 0);
   await f.clean();
+});
+
+it("preserves catalog name trees through the pinned PDF runtime", async () => {
+  const document = PdfDocument.create(), page = document.addPage([100, 200]);
+  const script = cosDict({ S: cosName("JavaScript"), JS: cosString("void 0") });
+  dictSet(document.cos.resolveDict(document.cos.rootRef)!, "Names", cosDict({
+    JavaScript: cosDict({ Names: cosArray([cosString("script"), document.cos.allocateObject(script)]) }),
+    Dests: cosDict({ Names: cosArray([cosString("page"), document.cos.allocateObject(cosArray([page.ref, cosName("Fit")]))]) }),
+  }));
+  const input = document.save(), args = ["in.pdf", "out.pdf"], files = new Map([["in.pdf", input]]), f = await fixture(input, args);
+  assert.deepEqual(await runPdfuniteCli(args, files), { exitCode: 0, stdout: "", stderr: "" });
+  assert.equal((await createPdfuniteCommand().execute(f.context)).exitCode, 0);
+  for (const bytes of [files.get("out.pdf")!, await readFuseFile(f.fs, "/out.pdf")]) {
+    const output = PdfDocument.load(bytes), names = output.cos.resolveDict(dictGet(output.cos.resolveDict(output.cos.rootRef)!, "Names"))!;
+    assert.deepEqual(names.entries.map(entry => entry.key.decoded).sort(), ["Dests", "JavaScript"]);
+    const tree = output.cos.resolveDict(dictGet(names, "Dests"))!;
+    const pairs = output.cos.resolveArray(dictGet(tree, "Names"))!;
+    const destination = output.cos.resolveArray(pairs.items[1])!.items[0]!;
+    assert.equal(destination.kind, "ref");
+    if (destination.kind === "ref") assert.equal(destination.objectNumber, output.getPage(0).ref.objectNumber);
+  }
+  assert.deepEqual(await readFuseFile(f.fs, "/in.pdf"), input);
+  assert.deepEqual(f.stderr, []); assert.deepEqual(f.counts(), { published: 1 }); await f.clean();
 });

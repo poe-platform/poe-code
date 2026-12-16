@@ -1,6 +1,6 @@
 import { serializeCosNodeBytes } from "../packages/pdf-ast/src/cos/writer.js";
 import { expect, it, vi } from "vitest";
-import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, dictGet, dictSet, renderPdfPageToBitmap } from "../packages/pdf-ast/src/index.js";
+import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, renderPdfPageToBitmap } from "../packages/pdf-ast/src/index.js";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { findPackageJSON } from "node:module";
@@ -137,4 +137,64 @@ for (const mode of ["retained", "async"]) for (const inputs of [1, 2]) it(`${mod
     for (let page = 0; page < 4; page++) expect(renderPdfPageToBitmap(output.cos, copy * 4 + page, { dpi: 36 })).toEqual(renderPdfPageToBitmap(source.cos, page, { dpi: 36 }));
   }
   expect(next).toBeUndefined();
+});
+
+// Poppler 24.08.0 utils/pdfunite.cc doMergeNameDict/doMergeNameTree:
+// merge every category, compare unsigned key bytes, and keep first-source duplicates.
+for (const mode of ["retained", "async"]) it(`${mode} merges general catalog name trees without losing attachments`, async () => {
+  const files = new Map<string, Uint8Array>();
+  for (const label of ["B", "A"]) {
+    const source = PdfDocument.create(), page = source.addPage([80, 60]);
+    const action = source.cos.allocateObject(cosDict({ S: cosName("JavaScript"), JS: cosString(`script ${label}`) }));
+    const tree = (pairs: import("../packages/pdf-ast/src/ast.js").PdfCosNode[]) => source.cos.allocateObject(cosDict({
+      Kids: cosArray([source.cos.allocateObject(cosDict({ Names: cosArray(pairs) }))]),
+    }));
+    dictSet(source.cos.resolveDict(source.cos.rootRef)!, "Names", cosDict({
+      JavaScript: tree([cosString(label), action, cosString("shared"), action]),
+      Dests: tree([cosString(label), source.cos.allocateObject(cosDict({ D: cosArray([page.ref, cosName("Fit")]) }))]),
+      CustomResources: tree([cosString(label), source.cos.allocateObject(cosDict({ Marker: cosString(label) }))]),
+    }));
+    const names = source.cos.resolveDict(dictGet(source.cos.resolveDict(source.cos.rootRef)!, "Names"))!;
+    const embedded = source.cos.allocateObject(cosStream(new TextEncoder().encode(`attachment ${label}`)));
+    dictSet(names, "EmbeddedFiles", tree([cosString(`${label}.txt`), cosDict({ F: cosString(`${label}.txt`), EF: cosDict({ F: embedded }) })]));
+    files.set(`${label}.pdf`, source.save());
+  }
+  const originals = new Map(files), args = ["B.pdf", "A.pdf", "out.pdf"];
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
+  let stdout = "", stderr = "";
+  const result = mode === "async" ? await runPdfuniteCli(args, files) : await createPdfuniteCommand().execute({
+    command: "pdfunite", args, fs, cwd: "/", env: { TMPDIR: "/scratch" }, signal: new AbortController().signal,
+    stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } },
+    stderr: { async write(data) { stderr += new TextDecoder().decode(data); } },
+  });
+  if ("stdout" in result) { stdout = result.stdout; stderr = result.stderr; }
+  expect({ exitCode: result.exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  const output = PdfDocument.load(mode === "async" ? files.get("out.pdf")! : await readFuseFile(fs, "/out.pdf"));
+  const names = output.cos.resolveDict(dictGet(output.cos.resolveDict(output.cos.rootRef)!, "Names"))!;
+  expect(names.entries.map(entry => entry.key.decoded).sort()).toEqual(["CustomResources", "Dests", "EmbeddedFiles", "JavaScript"]);
+  const pairs = (category: string) => {
+    const tree = output.cos.resolveDict(dictGet(names, category))!;
+    return output.cos.resolveArray(dictGet(tree, "Names"))!.items;
+  };
+  const text = (node: import("../packages/pdf-ast/src/ast.js").PdfCosNode | undefined) => {
+    const value = output.cos.resolve(node); expect(value?.kind).toBe("string");
+    return new TextDecoder().decode((value as import("../packages/pdf-ast/src/ast.js").PdfCosString).bytes);
+  };
+  expect(pairs("JavaScript").filter((_, index) => index % 2 === 0).map(text)).toEqual(["A", "B", "shared"]);
+  expect(pairs("JavaScript").filter((_, index) => index % 2 === 1).map(node => text(dictGet(output.cos.resolveDict(node)!, "JS")))).toEqual(["script A", "script B", "script B"]);
+  const destinations = pairs("Dests");
+  for (const [offset, page] of [[0, 1], [2, 0]] as const) {
+    const destination = output.cos.resolveDict(destinations[offset + 1])!;
+    expect(output.cos.resolveArray(dictGet(destination, "D"))!.items[0]).toMatchObject({ kind: "ref", objectNumber: output.getPage(page).ref.objectNumber, generationNumber: 0 });
+  }
+  const attachments = pairs("EmbeddedFiles");
+  expect([0, 2].map(index => {
+    const spec = output.cos.resolveDict(attachments[index + 1])!;
+    const embedded = output.cos.resolve(dictGet(output.cos.resolveDict(dictGet(spec, "EF"))!, "F"))!;
+    expect(embedded.kind).toBe("stream");
+    return { name: text(attachments[index]), text: embedded.kind === "stream" ? new TextDecoder().decode(output.cos.decodeStream(embedded)) : "" };
+  }).sort((a, b) => a.name.localeCompare(b.name))).toEqual([{ name: "A.txt", text: "attachment A" }, { name: "B.txt", text: "attachment B" }]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  for (const [name, bytes] of originals) { expect(files.get(name)).toEqual(bytes); expect(await readFuseFile(fs, `/${name}`)).toEqual(bytes); }
 });

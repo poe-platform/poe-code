@@ -89,6 +89,9 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
       let everyFile = false;
       let startSearch: string | undefined;
       const files: string[] = [];
+      const usage = name === "more"
+        ? "Usage: more [-s|--squeeze] [-n|--lines NUMBER] [-h|--help] [+LINE|+/PATTERN] [FILE...]\n"
+        : "Usage: less [-Ns] [+LINE|+G|+/PATTERN] [++COMMAND] [FILE...]\n";
       for (const args of [name === "less" ? lessOptions(context.env.LESS ?? "") : [], getCommandArguments(context).args]) {
         let endOfOptions = false;
         for (let i = 0; i < args.length; i++) {
@@ -98,7 +101,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             continue;
           }
           if (!endOfOptions && (arg === "--help" || arg === "-?")) {
-            await writeText(context.stdout, `Usage: ${name} [-Ns] [+LINE|+G|+/PATTERN] [++COMMAND] [FILE...]\n`);
+            await writeText(context.stdout, usage);
             return { exitCode: 0 };
           }
           if (!endOfOptions && (arg === "--version" || arg === "-V")) {
@@ -125,14 +128,14 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
           if (!endOfOptions && arg.startsWith("--")) {
             if (name === "more" && (arg === "--lines" || arg.startsWith("--lines="))) {
               const value = arg === "--lines" ? args[++i] : arg.slice(8);
-              if (value === undefined || !/^\d+$/u.test(value)) {
+              if (value === undefined || !/^\d+$/u.test(value) || Number(value) > 65535) {
                 await writeText(context.stderr, `${name}: numeric value required after --lines\n`);
                 return { exitCode: 1 };
               }
             }
             else if (arg === "--LINE-NUMBERS") lineNumbers = true;
             else if (arg === "--line-numbers") lineNumbers = false;
-            else if (arg === "--squeeze-blank-lines") squeezeBlank = true;
+            else if (arg === "--squeeze-blank-lines" || (name === "more" && arg === "--squeeze")) squeezeBlank = true;
             else if (arg === "--ignore-case") ignoreCase = "smart";
             else if (arg === "--IGNORE-CASE") ignoreCase = "always";
             else if (arg === "--pattern" || arg.startsWith("--pattern=")) {
@@ -164,6 +167,10 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             if (name === "more" && [...arg.slice(1)].every(character => "0123456789".includes(character))) continue;
             for (let j = 1; j < arg.length; j++) {
               const ch = arg[j]!;
+              if (name === "more" && ch === "h") {
+                await writeText(context.stdout, usage);
+                return { exitCode: 0 };
+              }
               if (ch === "N") lineNumbers = true;
               else if (ch === "n" && name === "less") lineNumbers = false;
               else if (ch === "s") squeezeBlank = true;
@@ -179,7 +186,8 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
                 break;
               } else if ("Pxz".includes(ch) || (ch === "n" && name === "more")) {
                 const value = j < arg.length - 1 ? arg.slice(j + 1) : args[++i];
-                if (value === undefined || (ch !== "P" && !(ch === "x" ? /^\d+(,\d+)*$/u : /^[+-]?\d+$/u).test(value))) {
+                if (value === undefined || (ch === "n" ? !/^\d+$/u.test(value) || Number(value) > 65535
+                  : ch !== "P" && !(ch === "x" ? /^\d+(,\d+)*$/u : /^[+-]?\d+$/u).test(value))) {
                   await writeText(context.stderr, `${name}: numeric value required after -${ch}\n`);
                   return { exitCode: 1 };
                 }

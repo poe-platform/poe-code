@@ -27,7 +27,7 @@ import { createMagickCommand, runMagickCliSync } from "./index.js";
     ["-limit"], ["-limit", "thread"], ["-limit", "thread", ""],
     ["-limit", "thread", "0"], ["-limit", "thread", "-1"],
     ["-limit", "thread", "1.5"], ["-limit", "thread", "invalid"],
-    ["-limit", "thread", "Infinity"], ["-limit", "memory", "1"]
+    ["-limit", "thread", "Infinity"], ["-limit", "unknown", "1"]
   ])(`rejects invalid or unsupported limits without replacing output (sync): %j`, async (...limit) => {
 
     const original = new TextEncoder().encode("KEEP");
@@ -39,11 +39,11 @@ import { createMagickCommand, runMagickCliSync } from "./index.js";
     expect(files.get("/out.png")).toEqual(original);
   });
 
-it("does not relax host input limits when a higher thread cap is requested", async () => {
+it.each([["thread", "8"], ["memory", "unlimited"]])("does not relax host input limits with -limit %s %s", async (resource, value) => {
   const fs = createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());
   await writeFuseFile(fs, "/in", new Uint8Array(4));
-  const argumentValues = createCommandArguments(["-limit", "thread", "8", "/in", "/out.png"]);
+  const argumentValues = createCommandArguments(["-limit", resource, value, "/in", "/out.png"]);
   await expect(createMagickCommand({ limits: { maxInputBytes: 3 } }).execute({
     command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
     signal: new AbortController().signal, stdin: (async function* () {})(),

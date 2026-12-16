@@ -1,8 +1,11 @@
+import type { MagickResourceLimits } from "./resource-limits.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { PagedStorage, type PagedStorageCache, type PagedStorageContext } from "@poe-code/safe-fs/storage";
 
 /** Read-only pixel planes keep their source samples instead of copying whole rasters. */
 export class PixelStorage extends PagedStorage {
+    resources?: MagickResourceLimits;
+    private allocatedBytes = 0;
     private readonly planes: { start: number; end: number; read: (offset: number, length: number) => Promise<Uint8Array> }[] = [];
     private readonly lifetime = new AbortController();
     private readonly readSignal: AbortSignal;
@@ -12,6 +15,13 @@ export class PixelStorage extends PagedStorage {
         super(context, maxPages, cache);
         this.callerSignal = context.signal;
         this.readSignal = AbortSignal.any([context.signal, this.lifetime.signal]);
+    }
+
+    override allocate(length: number): number {
+        this.resources?.checkStorage(this.allocatedBytes + length);
+        const position = super.allocate(length);
+        this.allocatedBytes += length;
+        return position;
     }
 
     derive(length: number, read: (offset: number, length: number) => Promise<Uint8Array>): number {
@@ -32,6 +42,7 @@ export class PixelStorage extends PagedStorage {
 
     override async read(position: number, length: number): Promise<Uint8Array> {
         this.readSignal.throwIfAborted();
+        this.resources?.checkTime();
         const plane = this.planeAt(position);
         if (!plane || position + length <= plane.start) return super.read(position, length);
         if (!Number.isSafeInteger(position) || !Number.isSafeInteger(length) || length < 0 || length > 16384 || position < plane.start || position + length > plane.end)
@@ -44,6 +55,7 @@ export class PixelStorage extends PagedStorage {
     }
 
     override async write(position: number, bytes: Uint8Array): Promise<void> {
+        this.resources?.checkTime();
         const plane = this.planeAt(position);
         if (plane && position + bytes.length > plane.start) throw new Error("Derived pixel planes are read-only");
         await super.write(position, bytes);

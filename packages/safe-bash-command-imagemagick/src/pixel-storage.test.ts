@@ -54,3 +54,19 @@ it("releases caller-owned scratch when a derived plane is cancelled during a sou
         await fs.destroy();
     }
 });
+
+it("enforces caller scratch limits before allocating and checks time during IO", async () => {
+    const { MagickResourceLimits } = await import("./resource-limits.js");
+    const fs = createMemoryFuseFileSystem();
+    const storage = new PixelStorage({ fs, cwd: "/", env: {}, signal: new AbortController().signal });
+    const resources = new MagickResourceLimits();
+    try {
+        resources.set("memory", "0");
+        resources.set("disk", "32");
+        storage.resources = resources;
+        const position = storage.allocate(16);
+        expect(() => storage.allocate(17)).toThrow("disk resource limit");
+        resources.set("time", "0");
+        await expect(storage.write(position, new Uint8Array(16))).rejects.toThrow("time resource limit");
+    } finally { await storage.close(); await fs.destroy(); }
+});

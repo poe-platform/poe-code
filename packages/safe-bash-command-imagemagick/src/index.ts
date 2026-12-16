@@ -1,3 +1,4 @@
+import { MagickResourceLimits } from "./resource-limits.js";
 import { compositeStoredView, prepareStored16BitOutput, prepareStoredInactiveAlphaOutput } from "./pixel-views.js";
 import type { FuseDirectoryCreation, FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import {statFusePath,readFuseFile,writeFuseFile,resolveFusePublicationTarget,scopeFuseFileSystem} from "@poe-code/safe-fs/runtime-core";
@@ -685,6 +686,7 @@ function parseDelayOption(value: string, current: number): ReturnType<typeof par
 }
 
 interface MagickState {
+  resources: MagickResourceLimits;
   monitor?: boolean;
   blackPointCompensation?: boolean;
   respectParentheses?: boolean;
@@ -853,6 +855,7 @@ interface MagickState {
 
 function createDefaultState(): MagickState {
   return {
+    resources: new MagickResourceLimits(),
     sizeWidth: 1,
     sizeHeight: 1,
     hasSize: false,
@@ -9229,6 +9232,20 @@ function* selectedInputPages(pageSpec: string | undefined, totalPages: number, o
 }
 
 function* parseInputOperandsSteps(token: string, files: Map<string, Uint8Array>, state: MagickState, stdinBytes?: Uint8Array, extract?: string, registers?: ReadonlyMap<string, RgbaImage[]>, analysis?: { warnings: string }, onInvalidIndex?: (index: number) => void): Generator<void, RgbaImage[] | undefined, void> {
+    const steps = readInputOperandsSteps(token, files, state, stdinBytes, extract, registers, analysis, onInvalidIndex);
+    try {
+        let next = steps.next();
+        while (!next.done) {
+            state.resources.checkTime();
+            yield;
+            next = steps.next();
+        }
+        if (next.value) state.resources.check(next.value);
+        return next.value;
+    } finally { steps.return(undefined); }
+}
+
+function* readInputOperandsSteps(token: string, files: Map<string, Uint8Array>, state: MagickState, stdinBytes?: Uint8Array, extract?: string, registers?: ReadonlyMap<string, RgbaImage[]>, analysis?: { warnings: string }, onInvalidIndex?: (index: number) => void): Generator<void, RgbaImage[] | undefined, void> {
     if (token.slice(0, 4).toLowerCase() === "mpr:") {
         const { baseToken, pageSpec, inlineGeom = extract } = parseInputToken(token);
         const saved = registers?.get(baseToken.slice(4).toLowerCase());
@@ -9269,6 +9286,8 @@ function* parseInputOperandsSteps(token: string, files: Map<string, Uint8Array>,
         state = { ...state, sizeWidth: generatedGeometry.width, sizeHeight: generatedGeometry.height };
         inlineGeom = undefined;
     }
+    if (["xc:", "canvas:", "gradient:", "radial-gradient:"].some(prefix => baseToken.toLowerCase().startsWith(prefix)))
+        state.resources.check([{ width: state.sizeWidth, height: state.sizeHeight }]);
     function* applyMod(imgs: RgbaImage[]): Generator<void, RgbaImage[], void> {
         return yield* mapSteps(imgs, function* (im) {
             // ImageMagick activates the decoder's opaque alpha for RGB EXR input.
@@ -9836,7 +9855,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
         else if (a === "+channel") {
             channelSelection = undefined;
         }
-        else if (["-size", "+size", "-depth", "+depth", "-endian", "+endian", "-background", "+background"].includes(a)) {
+        else if (["-limit", "-size", "+size", "-depth", "+depth", "-endian", "+endian", "-background", "+background"].includes(a)) {
             if (a.startsWith("-") && argv[i + 1] === undefined) {
                 optionError = `identify: missing an argument for option '${a}'\n`;
                 break;
@@ -10097,6 +10116,8 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             }
             if (meta.format === "gif" && pageIdx !== undefined && pageIdx >= (meta.pages ?? 1)) throw new Error(`invalid image index ${pageIdx}`);
             if (density !== undefined) meta = applyMagickDensity(meta, density);
+            readState.resources.checkCount(targets.length);
+            readState.resources.check([meta], !!reader);
             validateCoder(meta);
             if (pageIdx === undefined && ["tiff", "gif", "webp", "apng", "mng", "ico", "cur", "miff", "psd", "pnm", "ppm", "pgm", "pbm", "pam", "pfm", "phm", "txt", "fits"].includes(meta.containerFormat ?? meta.format) && (meta.pages ?? 1) > 1) {
                 for (let page = 1; page < meta.pages!; page++) {
@@ -14176,11 +14197,7 @@ function applyMagickReadSetting(tokens: readonly string[], state: MagickState, s
         return i;
     }
     if (t === "-limit") {
-        const resource = tokens[++i], value = tokens[++i], threads = Number(value);
-        if (resource?.toLowerCase() !== "thread") throw new Error(`unsupported resource type '-limit' '${resource ?? ""}'`);
-        if (!Number.isSafeInteger(threads) || threads < 1) throw new Error(`invalid argument for option '-limit' '${value ?? ""}'`);
-        // Rendering is serial, so every positive thread cap is already satisfied.
-        // Leave host resource limits unchanged.
+        state.resources.set(tokens[++i], tokens[++i]);
         return i;
     }
 if (t === "-intent" || t === "+intent") {
@@ -14939,6 +14956,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
     let operandsOnly = false;
     let i = 0;
     while (i < tokens.length) {
+        state.resources.check(parentStack ? [...parentStack, ...stack] : stack);
         yield;
         const t = tokens[i]!;
         if (!operandsOnly) validateConvertOptionArguments(tokens, i, argumentOffset);
@@ -17683,6 +17701,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
         }
         i++;
     }
+    state.resources.check(parentStack ? [...parentStack, ...stack] : stack);
     return stack;
 }
 
@@ -19083,6 +19102,11 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
         const previousInterlace = state.interlace;
         // Resolve property-dependent settings sequentially before capturing later settings.
         if (!operandsOnly && (token === "-gravity" || token === "-interlace" || token === "-attenuate" || token === "-tile-offset" || token === "-precision") && tokens[i + 1]?.includes("%")) return;
+        if (!operandsOnly && token === "-limit") {
+            const resource = tokens[++i], value = tokens[++i], resources = state.resources;
+            stackStep(async stack => { resources.set(resource, value); return stack; });
+            continue;
+        }
         const setting = operandsOnly ? undefined : applyMagickReadSetting(tokens, state, i);
         if (setting !== undefined) {
             i = setting;
@@ -21964,6 +21988,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
     if (scopes.length) state = scopes[0]!.state;
     if (missingOutput) stackStep(async () => { throw new Error(`missing output filename '${outSpec}'`); });
     return withCompareFiles(input, stdinBytes, signal, async backend => {
+        backend.storage.resources = state.resources;
         let image: StoredRgbaImage | undefined, stack = new StoredImageStack(backend.storage, signal);
         try {
             const parents: StoredImageStack[] = [];
@@ -21982,6 +22007,14 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                             : regionPixelSteps(result, original.region, !!(result.storedData16 || original.storedData16), maskChannels, step.maskAlpha === "opaque" || step.maskAlpha === "transparent"), signal, result, [result, original]);
                     }
                     if (result) await stack.set(n, step.maskAlpha === "extract" ? { ...result, alphaBlend: false } : result);
+                }
+                if (state.resources.active) {
+                    const images: { width: number; height: number }[] = [];
+                    for (const list of [...parents, stack]) for (let n = 0; n < list.length; n++) {
+                        const image = (await list.get(n))!;
+                        images.push({ width: image.width, height: image.height });
+                    }
+                    state.resources.check(images, true);
                 }
             }
             while (parents.length) { const parent = parents.pop()!; for (let n = 0; n < stack.length; n++) await parent.push((await stack.get(n))!); stack = parent; }
@@ -22359,7 +22392,7 @@ const flagsWithOneArg = new Set([
     "-clone", "-insert", "-swap", "-delete", "-smush", "+smush", "-layers", "-recolor",
     "-contrast-stretch", "-linear-stretch", "-intensity", "-connected-components", "+connected-components"
 ]);
-const flagsWithTwoArgs = new Set(["-sparse-color", "-copy", "-annotate", "-evaluate", "-function", "-morphology", "-statistic", "-set", "-distort", "+distort", "-floodfill", "+floodfill"]);
+const flagsWithTwoArgs = new Set(["-limit", "-sparse-color", "-copy", "-annotate", "-evaluate", "-function", "-morphology", "-statistic", "-set", "-distort", "+distort", "-floodfill", "+floodfill"]);
 const flagsWithoutArgs = new Set([
     "-matte", "+matte",
     "-despeckle", "+fill", "+undercolor", "+box", "+caption", "+format", "+weight", "+style", "+family",
@@ -22837,6 +22870,17 @@ async function applyStoredInlineReadModifier(image: StoredRgbaImage, inlineGeom:
 }
 
 async function parseStoredCompareInput(token:string,state:MagickState,backend:CompareFileSession,signal:AbortSignal,readOptions:{inputFormat?:string;onInvalidIndex?:((index:number)=>void)|undefined;analysis?:{warnings:string}|undefined;registers?:ReadonlyMap<string, StoredImageStack>|undefined;source?:ImageByteSource|null|undefined;lastPage?:boolean;extract?:string;visit?:(image:StoredRgbaImage)=>Promise<void>}={}):Promise<StoredRgbaImage|undefined>{
+ backend.storage.resources = state.resources;
+ state.resources.checkTime();
+ const image = await readStoredCompareInput(token, state, backend, signal, readOptions.visit ? {
+  ...readOptions,
+  async visit(image) { state.resources.check([image], true); await readOptions.visit!(image); }
+ } : readOptions);
+ if (image) state.resources.check([image], true);
+ return image;
+}
+
+async function readStoredCompareInput(token:string,state:MagickState,backend:CompareFileSession,signal:AbortSignal,readOptions:{inputFormat?:string;onInvalidIndex?:((index:number)=>void)|undefined;analysis?:{warnings:string}|undefined;registers?:ReadonlyMap<string, StoredImageStack>|undefined;source?:ImageByteSource|null|undefined;lastPage?:boolean;extract?:string;visit?:(image:StoredRgbaImage)=>Promise<void>}={}):Promise<StoredRgbaImage|undefined>{
  const {baseToken,pageSpec,inlineGeom:inputGeometry}=parseInputToken(token),lower=baseToken.toLowerCase();let image:StoredRgbaImage|undefined;
  let inlineGeom=inputGeometry ?? readOptions.extract;
  const generatedGeometry = inlineGeom && ["xc:", "canvas:", "gradient:", "radial-gradient:"].some(prefix => lower.startsWith(prefix)) ? parseMagickGeometry(inlineGeom) : undefined;
@@ -22844,6 +22888,8 @@ async function parseStoredCompareInput(token:string,state:MagickState,backend:Co
   state = { ...state, sizeWidth: generatedGeometry.width, sizeHeight: generatedGeometry.height };
   inlineGeom = undefined;
  }
+ if (["xc:", "canvas:", "gradient:", "radial-gradient:"].some(prefix => lower.startsWith(prefix)))
+  state.resources.check([{ width: state.sizeWidth, height: state.sizeHeight }], true);
  if (token.slice(0, 4).toLowerCase() === "mpr:") {
      const saved = readOptions.registers?.get(baseToken.slice(4).toLowerCase());
      if (!saved) throw new Error(`unable to open image '${token}'`);
@@ -23229,6 +23275,10 @@ function* runCompareCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
                 stdout: "Usage: compare [-metric AE|MAE|MEPP|MSE|RMSE|Fuzz|PSNR|SSIM|PAE|NCC|DPC|PHASH] [-fuzz value%] [-highlight-color color] [-lowlight-color color] reference.png candidate.png diff.png\n",
                 stderr: ""
             };
+        }
+        else if (t === "-limit") {
+            try { i = applyMagickReadSetting(argv, state, i)!; }
+            catch (error) { return { exitCode: 1, stdout: "", stderr: `compare: ${(error as Error).message}\n` }; }
         }
         else if (t === "-read-mask" || t === "+read-mask") {
             readMask = undefined;
@@ -23698,9 +23748,11 @@ function* runCompareCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
     let inputErrors = "";
     let imageDetails = "";
     function* acceptImage(image: RgbaImage | StoredRgbaImage, operations: readonly CompareOperation[], index = 0): Generator<IdentifyStep, void, void> {
+        state.resources.check([image], !!backend);
         const operation = operations[index];
         if (!operation) {
-            if ("data" in image) images.push(image);
+            state.resources.checkCount((storedImages?.length ?? images.length) + 1);
+            if ("data" in image) { state.resources.check([...images, image]); images.push(image); }
             else yield { async run() { await storedImages!.push(image); } };
             return;
         }
@@ -24741,8 +24793,8 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
                 queuedTransforms.push({ kind: "profile", name, bytes });
             } catch (error) { return { exitCode: 1, stdout: "", stderr: `montage: ${(error as Error).message}\n` }; }
         }
-        else if (t === "-precision") {
-            if (argv[i + 1] === undefined) return { exitCode: 1, stdout: "", stderr: "montage: missing argument for -precision\n" };
+        else if (t === "-precision" || t === "-limit") {
+            if (argv[i + 1] === undefined) return { exitCode: 1, stdout: "", stderr: `montage: missing argument for ${t}\n` };
             try { i = applyMagickReadSetting(argv, state, i)!; }
             catch (error) { return { exitCode: 1, stdout: "", stderr: `montage: ${(error as Error).message}\n` }; }
         }
@@ -25198,6 +25250,7 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
     const stdoutChunks: Uint8Array[] = [];
     let stdout = "";
     function* writePage(canvas: RgbaImage, page: number, sceneCount: number, slotW: number, slotH: number, directory: string[]): Generator<void, void, void> {
+        state.resources.check([canvas]);
         let titleHeight = 0;
         if (state.units !== undefined) canvas = applyMagickUnits(canvas, state.units);
         if (state.densityGeometry !== undefined) canvas = applyMagickDensity(canvas, state.densityGeometry);
@@ -25590,6 +25643,7 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
                     (thumb as MagickImage)[magickInput] = { filePath: "null:" };
                 }
                 images.push(thumb);
+                state.resources.check(images);
                 directory.push((loaded as MagickImage)[magickInput]?.filePath ?? parseInputToken(p).baseToken);
             }
         }
@@ -26086,7 +26140,8 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                             image = await compositeStoredMagick(image, caption, backend, signal, 0, image.height - height, "over", undefined, false, true);
                         }
                         if (source) (image as StoredMagickImage)[magickInput] = source;
-                        maxThumbW = Math.max(maxThumbW, image.width); maxThumbH = Math.max(maxThumbH, image.height); await images.push(image);
+                        maxThumbW = Math.max(maxThumbW, image.width); maxThumbH = Math.max(maxThumbH, image.height);
+                        state.resources.checkCount(images.length + 1); await images.push(image);
                     });
                     if (!loaded && inputErrors === errorsBefore) inputErrors += `montage: unable to open image '${path}': No such file or directory\n`;
                 } catch (error) {
@@ -26297,6 +26352,7 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                 : output.format === "ico" ? await prepareStoredIcoPages(adjoinedPages, (await adjoinedPages.get(0))!, backend, signal)
                 : output.format === "psd" ? await prepareStoredPhotoshopPages(adjoinedPages, backend, signal, output.format)
                 : await prepareStoredGifFrames(adjoinedPages, backend, signal, false, 1, output.format);
+            state.resources.check([image], true);
             const bytes = await backend.publish(image, output.path.replaceAll("%%", "%"), { ...(state.psdCompression === undefined ? {} : { psdCompression: state.psdCompression }), format: output.format, ...(state.tiffCompression === undefined ? {} : { tiffCompression: state.tiffCompression }), gifVersion: output.gifVersion, tiffBig: output.tiffBig, tiffEndian: state.inputEndian === "msb" ? "msb" : "lsb", ...(state.inputDepth === undefined ? {} : { tiffIntegerDepth: state.inputDepth === 1 || state.inputDepth === 2 || state.inputDepth === 4 ? state.inputDepth : state.inputDepth <= 8 ? 8 : state.inputDepth <= 16 ? 16 : 32 }), ...(image.pageHeight === undefined ? {} : { pageHeight: image.pageHeight }), gifInterlace: state.gifInterlace, transparentColor: state.transparentColor, ...(output.format === "webp" ? { quality: state.quality, webpExact: state.webpExact ?? false, smartSubsample: state.webpSmartSubsample ?? false, alphaCompression: state.webpAlphaCompression ?? 1, alphaQuality: state.webpAlphaQuality ?? 100, effort: state.webpMethod ?? 4, lossless: state.webpLossless ?? state.quality >= 100 } : {}) });
             if (bytes) stdoutChunks.push(bytes);
         }

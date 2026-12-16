@@ -85,3 +85,32 @@ test('secondary models stay in the explicitly selected virtual directory', async
   assert.equal(result.exitCode, 0, stderr);
   await fs.destroy();
 });
+
+test('PNG input with image DPI writes a searchable PDF and sidecar', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const input = await readFile(new URL('../../tesseract-rust/tests/fixtures/english.png', import.meta.url));
+  await writeFuseFile(fs, '/scan.png', input);
+  let stderr = '';
+  const result = await createOcrmypdfCommand().execute({ command: 'ocrmypdf', args: ['--image-dpi', '300', 'scan.png', 'result.pdf', '--sidecar', 'result.txt'], fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''), stdout: { async write() { assert.fail('unexpected stdout'); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+  assert.equal(result.exitCode, 0, stderr);
+  assert.match(new TextDecoder().decode(await readFuseFile(fs, '/result.txt')), /HELLO WORLD/);
+  assert.equal(new TextDecoder().decode((await readFuseFile(fs, '/result.pdf')).subarray(0, 5)), '%PDF-');
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, '/scan.png')), input);
+  await fs.destroy();
+});
+
+test('image input failures leave PDF and sidecar files untouched', async () => {
+  const input = await readFile(new URL('../../tesseract-rust/tests/fixtures/english.png', import.meta.url));
+  for (const limited of [false, true]) {
+    const fs = createMemoryFuseFileSystem();
+    const command = createOcrmypdfCommand(limited ? { limits: { maxPixels: 1 } } : {});
+    const args = [...(limited ? ['--image-dpi', '300'] : []), '-', 'result.pdf', '--sidecar', 'result.txt'];
+    let stderr = '';
+    const result = await command.execute({ command: 'ocrmypdf', args, fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(input), stdout: { async write() { assert.fail('unexpected stdout'); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    assert.equal(result.exitCode, limited ? 15 : 2, stderr);
+    assert.ok(stderr.includes(limited ? 'pixel limit' : '--image-dpi'), stderr);
+    await assert.rejects(statFusePath(fs, '/result.pdf'));
+    await assert.rejects(statFusePath(fs, '/result.txt'));
+    await fs.destroy();
+  }
+});

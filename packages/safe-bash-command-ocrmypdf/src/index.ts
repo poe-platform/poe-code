@@ -19,7 +19,7 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
   }
   return {
     name: 'ocrmypdf',
-    description: 'Add searchable text to scanned PDFs using the optional Rust Tesseract engine',
+    description: 'Add searchable text to scanned PDFs and PNG/JPEG images using the optional Rust Tesseract engine',
     async execute(context) {
       const controller = new AbortController();
       const signal = AbortSignal.any([context.signal, controller.signal]);
@@ -105,7 +105,7 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
         const maxOutputBytes = options.limits?.maxOutputBytes ?? 16 * 1024 * 1024;
         retain(4 * maxOutputBytes);
         const result = await recognizePdf(image, {
-          language: request.language, skipText: request.skipText, maxPages: options.limits?.maxPages ?? 100, oversample: request.oversample, forceOcr: request.forceOcr, deskew: request.deskew, optimize: request.optimize, outputType: request.outputType,
+          language: request.language, skipText: request.skipText, maxPages: options.limits?.maxPages ?? 100, oversample: request.oversample, ...(request.imageDpi === undefined ? {} : { imageDpi: request.imageDpi }), forceOcr: request.forceOcr, deskew: request.deskew, optimize: request.optimize, outputType: request.outputType,
           ...(model === undefined ? {} : { model, sublanguages }),
           limits: { ...options.limits, maxOutputBytes }, signal,
         });

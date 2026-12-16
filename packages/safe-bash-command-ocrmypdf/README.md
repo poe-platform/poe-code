@@ -1,6 +1,6 @@
 # ocrmypdf
 
-Make the words in a scanned PDF available to search and text-processing tools. `ocrmypdf` adds an OCR text layer, allowing a document workflow to work with pages that previously contained only pictures of text.
+Make the words in a PNG/JPEG scan or scanned PDF available to search and text-processing tools. `ocrmypdf` adds an OCR text layer, allowing a document workflow to work with pages that previously contained only pictures of text.
 
 Keep existing text when appropriate, or write a text sidecar to feed a search index or agent alongside the searchable PDF.
 
@@ -13,6 +13,7 @@ flowchart LR
 | Task                    | Use                                                      |
 | ----------------------- | -------------------------------------------------------- |
 | Create a searchable PDF | `ocrmypdf /scan.pdf /searchable.pdf`                     |
+| Convert an image scan   | `ocrmypdf --image-dpi 300 /scan.png /searchable.pdf`     |
 | Write extracted text    | `ocrmypdf /scan.pdf /searchable.pdf --sidecar /text.txt` |
 | Preserve existing text  | `ocrmypdf --skip-text /scan.pdf /searchable.pdf`         |
 
@@ -31,6 +32,10 @@ console.log(result.exitCode, result.stdout);
 ## Behavior and limits
 
 The packaged native OCR engine and English model target glibc Linux x64 and require Node.js. Supply `models: { kor: modelBytes }` for an additional language and select it with `-l kor`.
+
+`--image-dpi` sets an input image’s resolution and PDF page size. PNG/JPEG images
+can also use embedded density; images without usable density need this option.
+Remove alpha channels before conversion.
 
 `--skip-text` retains pages with existing text; `--force-ocr` rasterizes and replaces their OCR. `--deskew`, `--oversample`, and `--optimize 0` control processing. Limits cover bytes, pixels, pages, and time. See [the OCR engine](../tesseract-rust/README.md) for platform and option support.
 

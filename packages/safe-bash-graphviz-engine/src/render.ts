@@ -56,12 +56,10 @@ function admit(graph: DotGraph, limits: GraphvizLimits): void {
     throw new UsageError("graph layout cost limit exceeded");
 }
 /** Deterministic bounded spring layout. All geometry remains in points. */
-function spring(graph: GraphLayout, limits: GraphvizLimits): void {
+function spring(graph: GraphLayout, limits: GraphvizLimits) {
   const nodes = graph.nodes,
     n = nodes.length;
   const { positions, preserve } = neatoPositions(graph, limits);
-  if (!n) return;
-  const indices = new Map(nodes.map((v, i) => [v.id, i]));
   // Uniformly expand the spring positions enough to separate every node box.
   // This preserves the force layout and has a bounded quadratic cost.
   let expansion = 1;
@@ -81,99 +79,7 @@ function spring(graph: GraphLayout, limits: GraphvizLimits): void {
     position.x *= preserve ? 1 : expansion;
     position.y *= preserve ? 1 : expansion;
   }
-  for (let i = 0; i < n; i++) {
-    const node = nodes[i]!,
-      x = positions[i]!.x,
-      y = positions[i]!.y;
-    for (const port of Object.values(node.ports)) {
-      port.x += x - node.x;
-      port.y += y - node.y;
-    }
-    node.x = x;
-    node.y = y;
-  }
-  for (const edge of graph.edges) {
-    const a = nodes[indices.get(edge.tail.id)!]!,
-      b = nodes[indices.get(edge.head.id)!]!;
-    if (a === b) {
-      edge.points = [
-        { x: a.x, y: a.y - a.height / 2 },
-        { x: a.x + a.width, y: a.y - a.height },
-        { x: a.x + a.width, y: a.y },
-        { x: a.x + a.width / 2, y: a.y }
-      ];
-    } else {
-      const dx = b.x - a.x,
-        dy = b.y - a.y;
-      const attachment = (v: typeof a, sign: number) => {
-        const scale = 1 / Math.max(Math.abs(dx) / (v.width / 2), Math.abs(dy) / (v.height / 2), 1);
-        return { x: v.x + sign * dx * scale, y: v.y + sign * dy * scale };
-      };
-      edge.points = [attachment(a, 1), attachment(b, -1)];
-    }
-    edge.label = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  }
-  for (const cluster of graph.clusters) {
-    const members = nodes.filter((v) => cluster.nodes.includes(v.id));
-    if (!members.length) continue;
-    cluster.x = Math.min(...members.map((v) => v.x - v.width / 2)) - 10;
-    cluster.y = Math.min(...members.map((v) => v.y - v.height / 2)) - 20;
-    cluster.width = Math.max(...members.map((v) => v.x + v.width / 2)) + 10 - cluster.x;
-    cluster.height = Math.max(...members.map((v) => v.y + v.height / 2)) + 10 - cluster.y;
-  }
-  // Clusters are postordered; propagate child frames before computing the canvas.
-  for (const child of graph.clusters) {
-    const parent = graph.clusters.find((c) => c.id === child.parent);
-    if (!parent) continue;
-    const right = Math.max(parent.x + parent.width, child.x + child.width + 8);
-    const bottom = Math.max(parent.y + parent.height, child.y + child.height + 8);
-    parent.x = Math.min(parent.x, child.x - 8);
-    parent.y = Math.min(parent.y, child.y - 8);
-    parent.width = right - parent.x;
-    parent.height = bottom - parent.y;
-  }
-  const extents = [
-    ...nodes.flatMap((v) => [
-      { x: v.x - v.width / 2, y: v.y - v.height / 2 },
-      { x: v.x + v.width / 2, y: v.y + v.height / 2 }
-    ]),
-    ...graph.clusters.flatMap((c) => [
-      { x: c.x, y: c.y },
-      { x: c.x + c.width, y: c.y + c.height }
-    ]),
-    ...graph.edges.flatMap((e) => e.points)
-  ];
-  const left = Math.min(...extents.map((p) => p.x)) - 18;
-  const top = Math.min(...extents.map((p) => p.y)) - 18;
-  graph.width = Math.max(...extents.map((p) => p.x)) - left + 18;
-  graph.height = Math.max(...extents.map((p) => p.y)) - top + 18;
-  for (const node of nodes) {
-    node.x -= left;
-    node.y -= top;
-    for (const port of Object.values(node.ports)) {
-      port.x -= left;
-      port.y -= top;
-    }
-  }
-  for (const cluster of graph.clusters) {
-    cluster.x -= left;
-    cluster.y -= top;
-  }
-  for (const edge of graph.edges) {
-    for (const point of edge.points) {
-      point.x -= left;
-      point.y -= top;
-    }
-    edge.label.x -= left;
-    edge.label.y -= top;
-    edge.path =
-      edge.points.length === 4
-        ? `M${edge.points[0]!.x},${edge.points[0]!.y}C${edge.points
-            .slice(1)
-            .map((p) => `${p.x},${p.y}`)
-            .join(" ")}`
-        : edge.points.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join("");
-  }
+  return positions;
 }
 function plain(g: GraphLayout, invertY: boolean, ports: boolean): string {
   const y = (value: number) => (invertY ? value : g.height - value);
@@ -219,9 +125,9 @@ export async function renderGraph(
       ast.statements.unshift({ kind: "attributes", target, attributes: options[target]! });
   admit(ast, limits);
   if (format === "canon") return new TextEncoder().encode(serializeDot(ast));
-  const graph = layoutGraph(ast);
+  let graph = layoutGraph(ast);
   if (layout === "neato") {
-    spring(graph, limits);
+    graph = layoutGraph(ast, { positions: spring(graph, limits) });
   }
   if (format === "json" || format === "dot" || format === "xdot")
     return new TextEncoder().encode(structuredOutput(ast, graph, format, invertY));

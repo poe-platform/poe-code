@@ -40,4 +40,6 @@ const svg = optimizeSvg(renderSvg(geometry), { precision: 2 });
 
 Parse DOT graphs, calculate layered layouts, and render deterministic SVG without
 a Graphviz executable, DOM, network access, or runtime dependencies. This private
-package supplies the graph engine for safe-bash Graphviz commands.
+package supplies the graph engine for safe-bash Graphviz commands. Nodes default
+to unfilled ellipses with black outlines and 14-point Times text. Set DOT
+attributes or `layoutGraph` options to customize their appearance.

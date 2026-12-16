@@ -106,14 +106,10 @@ export function resolveGraph(graph: DotGraph, options: LayoutOptions = {}): Grap
     }
     return { ids: [...ids], attributes: scope.graph };
   }
-  const typography: Attributes = {
-    fontname: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
-    fontsize: "9.75", fontcolor: "#0f172a", color: "#cbd5e1", fillcolor: "#ffffff", penwidth: "0.9375"
-  };
   const root = walk(graph.statements, {
-    graph: { ...typography, fillcolor: "#f1f5f980", style: "rounded,filled", bgcolor: "#ffffff", ...options.graph },
-    node: { ...typography, shape: "box", style: "rounded,filled", ...options.node },
-    edge: { ...typography, color: "#64748b", arrowsize: "0.6", ...options.edge }
+    graph: { bgcolor: "#ffffff", ...options.graph },
+    node: { ...options.node },
+    edge: { ...options.edge }
   });
   return { attributes: root.attributes, nodes: [...nodes.values()], edges, clusters, ranks };
 }

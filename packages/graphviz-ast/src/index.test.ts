@@ -226,15 +226,22 @@ it("uses caller attributes only as fallbacks for ordered DOT styles", () => {
   expect(graph).toEqual(parseDot(source));
 });
 
-it("uses the native renderer's diagram defaults and honors authored typography", () => {
-  const layout = layoutGraph(parseDot('digraph {a->b; b[fontname="Helvetica",fontsize=18,fontcolor=red]}'));
-  const a = layout.nodes.find(n => n.id === "a")!.attributes;
-  expect(a.fontname).toContain("Inter");
-  expect(a.fontsize).toBe("9.75");
-  expect(a.style).toBe("rounded,filled");
-  expect(layout.edges[0]!.attributes.color).toBe("#64748b");
-  const svg = renderSvg(layout);
-  expect(svg).toContain('lengthAdjust="spacingAndGlyphs"');
-  expect(svg).toContain('font-family="Helvetica"');
-  expect(svg).toContain('font-size="18"');
+it("uses Graphviz appearance defaults and honors authored typography", () => {
+  // Graphviz attribute defaults: ellipse, unfilled, black, Times-Roman, 14pt.
+  // https://graphviz.org/doc/info/attrs.html
+  const svg = renderSvg(layoutGraph(parseDot(
+    'digraph {a->b; b[shape=box,style="rounded,filled",fillcolor=yellow,color=blue,fontname="Helvetica",fontsize=18,fontcolor=red]}'
+  )));
+  const a = svg.split('<g class="node"><title>a</title>')[1]!.split("</g>")[0]!;
+  expect(a).toContain('<ellipse fill="none" stroke="black"');
+  expect(a).toContain('font-family="Times,serif"');
+  expect(a).toContain('font-size="14" fill="black"');
+  expect(a).not.toContain("stroke-width=");
+  expect(svg).toContain('<path fill="none" stroke="black"');
+  expect(svg).toContain('<polygon fill="black" stroke="black"');
+  const b = svg.split('<g class="node"><title>b</title>')[1]!.split("</g>")[0]!;
+  expect(b).toContain('<rect fill="yellow" stroke="blue"');
+  expect(b).toContain('rx="8"');
+  expect(b).toContain('font-family="Helvetica"');
+  expect(b).toContain('font-size="18" fill="red"');
 });

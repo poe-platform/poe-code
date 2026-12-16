@@ -2410,15 +2410,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await emitBookmarks(offset);
             await emitComments(offset);
             const end = Math.min(limit, portion && !portion.done ? portion.value.offset : limit, bookmark && !bookmark.done ? bookmark.value.offset : limit, comment && !comment.done ? comment.value.offset : limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
+            // Set color outside the saved rotation state so Q agrees with the paint cache.
+            const color = active?.color;
+            const nextPaint = color ? [0, 2, 4].map(start => Number.parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
+            if (paint !== nextPaint) { await pdf.append(`${nextPaint} rg\n`); paint = nextPaint; }
             const rotation = active?.rotation ? docxRotationMetrics(Number(await rotations.get(BigInt(active.start))) / 1_000_000, active) : undefined;
             const rotationOrigin = rotation ? x : undefined;
             if (rotation) {
               textOriginOffset = 0;
               await pdf.append(`ET\nq\n0 1 -1 0 ${x + rotation.fontAscent + y} ${y - rotation.descent - x} cm\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             }
-            const color = active?.color;
-            const nextPaint = color ? [0, 2, 4].map(start => Number.parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
-            if (paint !== nextPaint) { await pdf.append(`${nextPaint} rg\n`); paint = nextPaint; }
             if (active?.outline && !active.emboss && !active.imprint) await pdf.append(`2 Tr\n0.25 w\n${paint} RG\n1 1 1 rg\n`);
             if (link?.uri.position !== active?.uri?.position) await finishLink();
             // Clickable bounds follow glyph paint, not the authored layout origin.

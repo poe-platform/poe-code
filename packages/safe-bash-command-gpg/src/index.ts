@@ -293,17 +293,15 @@ interface StoredGpgKey {
   pubHex: string;
 }
 
-const KEYRING_PATH = "/home/user/.gnupg/keyring.json";
-
-async function loadKeyring(context: CommandContext): Promise<StoredGpgKey[]> {
+async function loadKeyring(context: CommandContext, keyringPath: string): Promise<StoredGpgKey[]> {
   const { fs, signal } = context;
   try {
-    if ((await statFusePath(fs, KEYRING_PATH, {...({signal}), followFinal: false})).type !== "file") throw new PublicDiagnostic("keyring is not a regular file");
+    if ((await statFusePath(fs, keyringPath, {...({signal}), followFinal: false})).type !== "file") throw new PublicDiagnostic("keyring is not a regular file");
   } catch (error) {
     if (error instanceof FsError && error.code === "ENOENT") return [];
     throw error;
   }
-  const raw = await readFuseFile(fs, KEYRING_PATH, {signal});
+  const raw = await readFuseFile(fs, keyringPath, {signal});
   try {
     const keys = JSON.parse(textDecoder.decode(raw)) as StoredGpgKey[];
     if (Array.isArray(keys) && keys.every(key => typeof key?.uid === "string" && typeof key.keyIdHex === "string" && typeof key.pubHex === "string")) return keys;
@@ -311,11 +309,11 @@ async function loadKeyring(context: CommandContext): Promise<StoredGpgKey[]> {
   throw new PublicDiagnostic("invalid keyring");
 }
 
-async function saveKeyring(context: CommandContext, keys: StoredGpgKey[], previous: readonly StoredGpgKey[]): Promise<void> {
+async function saveKeyring(context: CommandContext, keyringPath: string, keys: StoredGpgKey[], previous: readonly StoredGpgKey[]): Promise<void> {
   const { fs, signal } = context;
-  const dir = "/home/user/.gnupg";
+  const dir = pathPosix.resolve(keyringPath, "..");
   await mkdirFusePath(fs, dir, { recursive: true, mode: 0o700, signal });
-  const target = await resolveFuseParent(fs, KEYRING_PATH, {signal});
+  const target = await resolveFuseParent(fs, keyringPath, {signal});
   try {
     if (target.attr.permissions !== true || !fs.publish) throw new PublicDiagnostic("private keyring publication is unsupported");
     let expected: FuseRevision | null = null;
@@ -329,7 +327,7 @@ async function saveKeyring(context: CommandContext, keys: StoredGpgKey[], previo
       signal.throwIfAborted();
       if (!(error instanceof FsError && error.code === "ENOENT")) throw error;
     }
-    if (JSON.stringify(await loadKeyring(context)) !== JSON.stringify(previous)) throw new PublicDiagnostic("keyring changed during update");
+    if (JSON.stringify(await loadKeyring(context, keyringPath)) !== JSON.stringify(previous)) throw new PublicDiagnostic("keyring changed during update");
     const bytes = textEncoder.encode(JSON.stringify(keys, null, 2));
     await writeFileOutput(context, bytes, async data => {
       const entry = await fs.publish!(target.ino, target.name, toByteSource(data), {
@@ -358,8 +356,8 @@ async function matchesSelectors(key: StoredGpgKey, queries: readonly string[], f
   return !queries.length;
 }
 
-async function generateKey(context: CommandContext, uid: string, encryption: boolean): Promise<StoredGpgKey> {
-  const keys = await loadKeyring(context);
+async function generateKey(context: CommandContext, keyringPath: string, uid: string, encryption: boolean): Promise<StoredGpgKey> {
+  const keys = await loadKeyring(context, keyringPath);
   const found = keys.find(k => k.uid === uid);
   if (found) {
     if (!found.seedHex || !/^[0-9a-f]{64}$/iu.test(found.seedHex)) throw new PublicDiagnostic("No secret key");
@@ -376,7 +374,7 @@ async function generateKey(context: CommandContext, uid: string, encryption: boo
     }
     const key = { uid, keyIdHex: bytesToHex(cert.fp.subarray(12)).toUpperCase(), seedHex: bytesToHex(seed),
       pubHex: bytesToHex(pub), certHex: bytesToHex(cert.bytes), ...(secret ? {encryptionSecretHex: bytesToHex(secret)} : {}) };
-    await saveKeyring(context, [...keys, key], keys);
+    await saveKeyring(context, keyringPath, [...keys, key], keys);
     return key;
   } finally { seed.fill(0); secret?.fill(0); }
 }
@@ -465,6 +463,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
       let signerUid: string | undefined;
       let statusFd: string | undefined;
       let outFile: string | undefined;
+      let homeDir: string | undefined;
       const positionals: string[] = [];
       const recipients: string[] = [];
 
@@ -491,6 +490,8 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
         else if (a === "--export") exportKeys = true;
         else if (a === "-q" || a === "--quiet") quiet = true;
         else if (a === "--import") importKeys = true;
+        else if (a === "--homedir" && i + 1 < args.length) homeDir = args[++i];
+        else if (a.startsWith("--homedir=")) homeDir = a.slice("--homedir=".length);
         else if (a === "--with-colons") withColons = true;
         else if ((a === "-u" || a === "--local-user" || a === "-bsau") && i + 1 < args.length) {
           if (a === "-bsau") { armor = true; detachSign = true; }
@@ -536,6 +537,8 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
         return { exitCode: 0 };
       }
 
+      const keyringPath = pathPosix.resolve(pathPosix.resolve(context.cwd,
+        homeDir ?? (context.env.GNUPGHOME || `${context.env.HOME || "/home/user"}/.gnupg`)), "keyring.json");
       try {
         if ((clearSign && (detachSign || inlineSign)) || ((detachSign || inlineSign || clearSign) && (symmetric || decrypt || verify))) throw new PublicDiagnostic("conflicting commands");
         let usedStdin = false;
@@ -585,7 +588,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           if (symmetric || encrypt || decrypt || detachSign || inlineSign || clearSign || verify || listKeys || exportKeys || importKeys) {
             throw new PublicDiagnostic("conflicting key generation operation");
           }
-          const key = await generateKey(context, uid, algorithm === undefined && usage === undefined);
+          const key = await generateKey(context, keyringPath, uid, algorithm === undefined && usage === undefined);
           await writeText(context.stdout, `pub   ed25519/${key.keyIdHex} 2026-09-28 [SC]\nuid                 [ultimate] ${key.uid}\n`);
           return { exitCode: 0 };
         }
@@ -594,7 +597,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           if (symmetric || decrypt || detachSign || inlineSign || clearSign || verify) throw new PublicDiagnostic("conflicting commands");
           if (!recipients.length || recipients.some(value => !value)) throw new PublicDiagnostic("encryption failed: No recipient");
           if (positionals.length > 1) throw new PublicDiagnostic("encryption accepts one input file");
-          const keys = await loadKeyring(context);
+          const keys = await loadKeyring(context, keyringPath);
           const certs = [];
           for (const recipient of recipients) {
             const matching = [];
@@ -649,7 +652,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           const legacy = SYM_MAGIC.every((byte, index) => bytes[index] === byte);
           if (legacy) decrypted = await decryptSymmetric(bytes, secret, context.signal);
           else {
-            for (const key of await loadKeyring(context)) {
+            for (const key of await loadKeyring(context, keyringPath)) {
               if (!key.encryptionSecretHex) continue;
               const secret = fromHex(key.encryptionSecretHex);
               try {
@@ -675,7 +678,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
 
 
         if (listKeys) {
-          const keys = await loadKeyring(context);
+          const keys = await loadKeyring(context, keyringPath);
           const lines: string[] = [];
           for (const k of keys) {
             if (listSecret && !k.seedHex) continue;
@@ -710,7 +713,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
 
         if (exportKeys) {
           const keys = [];
-          for (const k of await loadKeyring(context)) {
+          for (const k of await loadKeyring(context, keyringPath)) {
             if (await matchesSelectors(k, positionals)) keys.push(k);
           }
           if (!keys.length) {
@@ -731,53 +734,60 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
         }
 
         if (importKeys) {
-          const input = positionals[0]
-            ? await readLimitedFile(context, pathPosix.resolve(context.cwd, positionals[0]), maxBytes)
-            : await collectSourceBytes(context.stdin, maxBytes, context.signal);
-          const bytes = input[0] === 45
-            ? base64ToBytes(textDecoder.decode(input).split("\n").map(l => l.trim()).filter(l => !l.startsWith("-----") && !l.startsWith("=") && !l.includes(":")).join(""))
-            : input;
-          const existing = await loadKeyring(context);
-          const previous = [...existing];
-          if (bytes[0] === 0xc2 || (bytes[0]! & 0xfc) === 0x88) {
-            let updated = false;
-            for (const key of existing) {
-              if (!key.certHex) continue;
-              const merged = mergeCertificates(fromHex(key.certHex), bytes);
-              if (!merged) continue;
-              existing[existing.indexOf(key)] = {...key, certHex: bytesToHex(merged)};
-              updated = true;
+          let processed = 0, added = 0, unchanged = 0;
+          for (const path of positionals.length ? positionals : ["-"]) {
+            const input = path !== "-"
+              ? await readLimitedFile(context, pathPosix.resolve(context.cwd, path), maxBytes)
+              : await collectSourceBytes(context.stdin, maxBytes, context.signal);
+            const bytes = input[0] === 45
+              ? base64ToBytes(textDecoder.decode(input).split("\n").map(l => l.trim()).filter(l => !l.startsWith("-----") && !l.startsWith("=") && !l.includes(":")).join(""))
+              : input;
+            const existing = await loadKeyring(context, keyringPath);
+            const previous = [...existing];
+            if (bytes[0] === 0xc2 || (bytes[0]! & 0xfc) === 0x88) {
+              let updated = false;
+              for (const key of existing) {
+                if (!key.certHex) continue;
+                const merged = mergeCertificates(fromHex(key.certHex), bytes);
+                if (!merged) continue;
+                existing[existing.indexOf(key)] = {...key, certHex: bytesToHex(merged)};
+                updated = true;
+              }
+              if (!updated) throw new PublicDiagnostic("no matching key for revocation certificate");
+              await saveKeyring(context, keyringPath, existing, previous);
+              await writeText(context.stderr, "gpg: revocation certificate imported\n");
+              continue;
             }
-            if (!updated) throw new PublicDiagnostic("no matching key for revocation certificate");
-            await saveKeyring(context, existing, previous);
-            await writeText(context.stderr, "gpg: revocation certificate imported\n");
-            return {exitCode: 0};
-          }
-          const secretKey = bytes[0] === 0xc5 || (bytes[0]! & 0xfc) === 0x94 ? importSecretKey(bytes) : undefined;
-          let imported: StoredGpgKey[];
-          try {
-            imported = bytes[0] === 91
-            ? (JSON.parse(textDecoder.decode(bytes)) as StoredGpgKey[]).map(({uid, pubHex, keyIdHex}) => ({uid, pubHex, keyIdHex}))
-            : (await readCertificates(secretKey?.certificate ?? bytes)).map(c => ({uid: c.uid, keyIdHex: bytesToHex(c.fp.subarray(12)).toUpperCase(),
-              pubHex: bytesToHex(c.publicKey), certHex: bytesToHex(c.bytes),
-              ...(secretKey ? {seedHex: bytesToHex(secretKey.seed), encryptionSecretHex: bytesToHex(secretKey.secret), signingSecrets: Object.fromEntries(secretKey.signers.map(s => [bytesToHex(s.fp), bytesToHex(s.secret)]))} : {})}));
-          } finally { secretKey?.seed.fill(0); secretKey?.secret.fill(0); for (const signer of secretKey?.signers ?? []) signer.secret.fill(0); }
-          for (const key of imported) {
-            if (typeof key.uid !== "string" || typeof key.keyIdHex !== "string" || typeof key.pubHex !== "string") throw new PublicDiagnostic("invalid public key");
-            const index = existing.findIndex(e => e.keyIdHex === key.keyIdHex);
-            if (index < 0) existing.push(key);
-            else {
-              const old = existing[index]!;
-              const merged = old.certHex && key.certHex ? mergeCertificates(fromHex(old.certHex), fromHex(key.certHex)) : undefined;
-              if (old.certHex && key.certHex && !merged) throw new PublicDiagnostic("invalid certificate update");
-              const combined = {...old, ...key, ...(merged ? {certHex: bytesToHex(merged)} : {})};
-              if (old.signingSecrets || key.signingSecrets) combined.signingSecrets = {...old.signingSecrets, ...key.signingSecrets};
-              if (merged) combined.uid = (await readCertificates(merged))[0]!.uid;
-              existing[index] = combined;
+            const secretKey = bytes[0] === 0xc5 || (bytes[0]! & 0xfc) === 0x94 ? importSecretKey(bytes) : undefined;
+            let imported: StoredGpgKey[];
+            try {
+              imported = bytes[0] === 91
+              ? (JSON.parse(textDecoder.decode(bytes)) as StoredGpgKey[]).map(({uid, pubHex, keyIdHex}) => ({uid, pubHex, keyIdHex}))
+              : (await readCertificates(secretKey?.certificate ?? bytes)).map(c => ({uid: c.uid, keyIdHex: bytesToHex(c.fp.subarray(12)).toUpperCase(),
+                pubHex: bytesToHex(c.publicKey), certHex: bytesToHex(c.bytes),
+                ...(secretKey ? {seedHex: bytesToHex(secretKey.seed), encryptionSecretHex: bytesToHex(secretKey.secret), signingSecrets: Object.fromEntries(secretKey.signers.map(s => [bytesToHex(s.fp), bytesToHex(s.secret)]))} : {})}));
+            } finally { secretKey?.seed.fill(0); secretKey?.secret.fill(0); for (const signer of secretKey?.signers ?? []) signer.secret.fill(0); }
+            for (const key of imported) {
+              if (typeof key.uid !== "string" || typeof key.keyIdHex !== "string" || typeof key.pubHex !== "string") throw new PublicDiagnostic("invalid public key");
+              const index = existing.findIndex(e => e.keyIdHex === key.keyIdHex);
+              processed++;
+              if (index < 0) { existing.push(key); added++; }
+              else {
+                const old = existing[index]!;
+                const merged = old.certHex && key.certHex ? mergeCertificates(fromHex(old.certHex), fromHex(key.certHex)) : undefined;
+                if (old.certHex && key.certHex && !merged) throw new PublicDiagnostic("invalid certificate update");
+                const combined = {...old, ...key, ...(merged ? {certHex: bytesToHex(merged)} : {})};
+                if (old.signingSecrets || key.signingSecrets) combined.signingSecrets = {...old.signingSecrets, ...key.signingSecrets};
+                if (merged) combined.uid = (await readCertificates(merged))[0]!.uid;
+                if (JSON.stringify(combined) === JSON.stringify(old)) unchanged++;
+                existing[index] = combined;
+              }
             }
+            await saveKeyring(context, keyringPath, existing, previous);
           }
-          await saveKeyring(context, existing, previous);
-          await writeText(context.stderr, `gpg: Total number processed: ${imported.length}\ngpg:               imported: ${imported.length}\n`);
+          if (!quiet) await writeText(context.stderr, `gpg: Total number processed: ${processed}\n`
+            + (added ? `gpg:               imported: ${added}\n` : "")
+            + (unchanged ? `gpg:              unchanged: ${unchanged}\n` : ""));
           return { exitCode: 0 };
         }
 
@@ -785,7 +795,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           if (!detachSign && positionals.length > 1) throw new PublicDiagnostic("signing accepts one input file");
           const payload = await signedData(positionals);
           let key: StoredGpgKey | undefined;
-          for (const k of await loadKeyring(context)) {
+          for (const k of await loadKeyring(context, keyringPath)) {
             if (k.seedHex && (signerUid === undefined || await matchesSelectors(k, [signerUid]))) { key = k; break; }
           }
           if (!key) {
@@ -872,7 +882,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
               return { exitCode: 2 };
             }
           }
-          const keys = await loadKeyring(context);
+          const keys = await loadKeyring(context, keyringPath);
           let exitCode = 0;
           for (const packet of packets) {
             const res = await verifyOpenPgpDetachedSignature(packet, dataBytes, keys, Boolean(cleartext));

@@ -156,3 +156,19 @@ test("missing-key errors retain exit status 2 alongside bad signatures in either
     assert.ok(!result.stdout.includes("[GNUPG:] GOODSIG "));
   }
 });
+
+test("public reimports preserve secret material and certificate updates do not count as new keys", async () => {
+  const row = fixture.cases.find(row => row.name === "ed25519")!;
+  const {fs, run} = command();
+  assert.equal((await run(["--import"], bytes(row.public))).exitCode, 0);
+  const upgraded = await run(["--import"], bytes(row.secret));
+  assert.equal(upgraded.exitCode, 0, upgraded.stderr);
+  assert.ok(!upgraded.stderr.includes("imported:"), upgraded.stderr);
+  const before = JSON.parse(Buffer.from(await readFuseFile(fs, "/home/user/.gnupg/keyring.json")).toString());
+  const duplicate = await run(["--import"], bytes(row.public));
+  assert.equal(duplicate.exitCode, 0, duplicate.stderr);
+  assert.ok(duplicate.stderr.includes("unchanged: 1"), duplicate.stderr);
+  assert.deepEqual(JSON.parse(Buffer.from(await readFuseFile(fs, "/home/user/.gnupg/keyring.json")).toString()), before);
+  const signed = await run(["--armor", "--detach-sign"], bytes(row.payload));
+  assert.equal(signed.exitCode, 0, signed.stderr);
+});

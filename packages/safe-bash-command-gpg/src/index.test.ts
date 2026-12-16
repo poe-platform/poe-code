@@ -11,6 +11,7 @@ async function runGpg(
   args: string[],
   stdinText = "",
   maxBufferedBytes = Infinity,
+  env: Record<string, string> = {},
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
   const cmd = createGpgCommand({ maxBufferedBytes });
   const stdoutChunks: Uint8Array[] = [];
@@ -19,7 +20,7 @@ async function runGpg(
   const ctx = {
     args,
     cwd: "/",
-    env: {},
+    env,
     fs,
     signal: new AbortController().signal,
     stdin: (async function* () {
@@ -523,4 +524,52 @@ test("gpg verifies SEIPD integrity and bounds native compressed output", async (
   const expanded = await runGpg(fs, ["-d", "/message"], "", 32768);
   assert.equal(expanded.exitCode, 0, expanded.stderr);
   assert.equal(expanded.stdout, "expanded message\n".repeat(1024));
+});
+
+// GnuPG's documented home precedence: --homedir, GNUPGHOME, then HOME/.gnupg.
+for (const [env, options, directory] of [
+  [{HOME: "/alice"}, [], "/alice/.gnupg"],
+  [{HOME: "/alice", GNUPGHOME: "/keys"}, [], "/keys"],
+  [{HOME: "/alice", GNUPGHOME: "/keys"}, ["--homedir", "/override"], "/override"],
+  [{GNUPGHOME: "/keys"}, ["--homedir=relative"], "/relative"],
+] as const) test(`gpg selects and isolates keyring ${directory}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const generated = await runGpg(fs, [...options, "--quick-gen-key", "Alice"], "", Infinity, env);
+  assert.equal(generated.exitCode, 0, generated.stderr);
+  assert.ok((await readFuseFile(fs, directory + "/keyring.json")).length);
+  assert.ok((await runGpg(fs, [...options, "--list-keys"], "", Infinity, env)).stdout.includes("Alice"));
+  assert.equal((await runGpg(fs, ["--list-keys"])).stdout, "");
+  const signed = await runGpg(fs, [...options, "--armor", "--detach-sign"], "message", Infinity, env);
+  assert.equal(signed.exitCode, 0, signed.stderr);
+  assert.ok(signed.stdout.includes("BEGIN PGP SIGNATURE"));
+});
+
+test("gpg imports every file and explicit stdin and counts only new keys", async () => {
+  const source = createMemoryFuseFileSystem(), fs = createMemoryFuseFileSystem();
+  for (const uid of ["Alice", "Bob"]) {
+    assert.equal((await runGpg(source, ["--quick-gen-key", uid])).exitCode, 0);
+    const exported = await runGpg(source, ["--armor", "--export", uid]);
+    await writeFuseFile(fs, "/" + uid, new TextEncoder().encode(exported.stdout));
+  }
+  const alice = new TextDecoder().decode(await readFuseFile(fs, "/Alice"));
+  const result = await runGpg(fs, ["--import", "/Alice", "/Bob", "-"], alice);
+  assert.deepEqual(result, {exitCode: 0, stdout: "",
+    stderr: "gpg: Total number processed: 3\ngpg:               imported: 2\ngpg:              unchanged: 1\n"});
+  const listed = await runGpg(fs, ["--list-keys"]);
+  assert.ok(listed.stdout.includes("Alice"));
+  assert.ok(listed.stdout.includes("Bob"));
+  const duplicate = await runGpg(fs, ["--import"], alice);
+  assert.equal(duplicate.exitCode, 0, duplicate.stderr);
+  assert.equal(duplicate.stderr, "gpg: Total number processed: 1\ngpg:              unchanged: 1\n");
+});
+
+test("gpg bounds every import input, including explicit stdin", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/empty", new TextEncoder().encode("[]"));
+  await writeFuseFile(fs, "/large", new Uint8Array(65));
+  for (const args of [["--import", "/empty", "/large"], ["--import", "-"]]) {
+    const result = await runGpg(fs, args, "x".repeat(65), 64);
+    assert.equal(result.exitCode, 2);
+    assert.ok(result.stderr.includes("maximum buffered size of 64 bytes"), result.stderr);
+  }
 });

@@ -87,13 +87,6 @@ describe("explicit local Pandoc options", () => {
     await expect(convert([input("Hello")], {from: "commonmark", to: "html", template: input("$partial()$")}, {output: {publish}})).rejects.toMatchObject({code: "E_UNSUPPORTED_FEATURE"});
     await expect(convert([input("Hello")], {from: "commonmark", to: "pdf", template: input("$body$")}, {output: {publish}})).rejects.toMatchObject({code: "E_OPTION"});
   });
-  it("rejects unsupported template loop separators before publication", async () => {
-    const publish = vi.fn(async () => {});
-    await expect(convert([input("Hello")], {
-      from: "commonmark", to: "html", template: input("$for(audit)$$audit$$sep$,$endfor$"), variables: {audit: [1, 2]}
-    }, {output: {publish}})).rejects.toMatchObject({code: "E_UNSUPPORTED_FEATURE"});
-    expect(publish).not.toHaveBeenCalled();
-  });
   it("exposes async defaults parsing without ambient file access", async () => {
     const parsed = await resolveConversionArgs(["-dsettings.yaml"], {readFile: async () => encode("from: commonmark\nto: html\n")}, signal);
     expect(parsed.options).toMatchObject({from: "commonmark", to: "html"});

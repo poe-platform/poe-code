@@ -84,6 +84,18 @@ const VERSION_TEXT = `id (Sandbox VFS-ish/GNU coreutils) 9.7
 Packaged by Safe-Bash (Sandbox VFS-ish/GNU runtime)
 `;
 
+const LONG_OPTIONS: Record<string, string> = {
+  "--context": "Z",
+  "--group": "g",
+  "--groups": "G",
+  "--name": "n",
+  "--real": "r",
+  "--user": "u",
+  "--zero": "z",
+  "--help": "help",
+  "--version": "version",
+};
+
 function parseNonNegInt(raw: string | undefined): number | undefined {
   if (raw === undefined || !/^\d+$/.test(raw)) return undefined;
   const parsed = Number(raw);
@@ -297,46 +309,32 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
           endOfOptions = true;
           continue;
         }
-        if (arg === "--help") {
-          await writeText(context.stdout, HELP_TEXT);
-          return { exitCode: 0 };
-        }
-        if (arg === "--version") {
-          await writeText(context.stdout, VERSION_TEXT);
-          return { exitCode: 0 };
-        }
-        if (arg.startsWith("--") && arg.length > 2) {
-          switch (arg) {
-            case "--user":
-              optUser = true;
-              break;
-            case "--group":
-              optGroup = true;
-              break;
-            case "--groups":
-              optGroups = true;
-              break;
-            case "--context":
-              optContext = true;
-              break;
-            case "--name":
-              optName = true;
-              break;
-            case "--real":
-              optReal = true;
-              break;
-            case "--zero":
-              optZero = true;
-              break;
-            default:
-              await writeText(context.stderr, `id: unrecognized option '${arg}'\n`);
-              return { exitCode: 1 };
+        let flags = arg.slice(1);
+        const hint = "\nTry 'id --help' for more information.\n";
+        if (arg.startsWith("--")) {
+          const prefix = arg.split("=", 1)[0]!;
+          const matches = Object.keys(LONG_OPTIONS).filter(name => name.startsWith(prefix));
+          const option = Object.hasOwn(LONG_OPTIONS, prefix) ? prefix
+            : matches.length === 1 ? matches[0] : undefined;
+          if (option === undefined) {
+            const error = matches.length > 1
+              ? `option '${arg}' is ambiguous; possibilities: ${matches.map(name => `'${name}'`).join(" ")}`
+              : `unrecognized option '${arg}'`;
+            await writeText(context.stderr, `id: ${error}${hint}`);
+            return { exitCode: 1 };
           }
-          continue;
+          if (arg !== prefix) {
+            await writeText(context.stderr, `id: option '${option}' doesn't allow an argument${hint}`);
+            return { exitCode: 1 };
+          }
+          if (option === "--help" || option === "--version") {
+            await writeText(context.stdout, option === "--help" ? HELP_TEXT : VERSION_TEXT);
+            return { exitCode: 0 };
+          }
+          flags = LONG_OPTIONS[option]!;
         }
         if (arg.startsWith("-") && arg.length > 1) {
-          for (let j = 1; j < arg.length; j++) {
-            const flag = arg[j]!;
+          for (const flag of flags) {
             switch (flag) {
               case "a":
                 break;
@@ -362,13 +360,14 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
                 optZero = true;
                 break;
               default:
-                await writeText(context.stderr, `id: invalid option -- '${flag}'\n`);
+                await writeText(context.stderr, `id: invalid option -- '${flag}'${hint}`);
                 return { exitCode: 1 };
             }
           }
           continue;
         }
         operands.push(arg);
+        endOfOptions = context.env.POSIXLY_CORRECT !== undefined;
       }
 
       const modeCount = Number(optUser) + Number(optGroup) + Number(optGroups) + Number(optContext);

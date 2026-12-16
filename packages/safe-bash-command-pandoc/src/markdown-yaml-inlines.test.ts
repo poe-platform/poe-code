@@ -26,6 +26,22 @@ for (const retained of [false, true]) it(`parses YAML strings as Markdown inline
   }
   expect(JSON.parse(output).meta).toEqual(expected);
 });
+for (const retained of [false, true]) it(`reads metadata-only Markdown (retained=${retained})`, async () => {
+  for (const ending of ["", "\n", "\n \n"]) {
+    const inputs = [{bytes: new TextEncoder().encode("---\ntitle: Bibliography\nnocite: '@*'\n---" + ending)}];
+    let output = "";
+    if (retained) await convertToOutput(inputs, {from: "markdown", to: "json"}, {
+      workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384},
+      output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
+    });
+    else {
+      const result = await convert(inputs, {from: "markdown", to: "json"}, {});
+      if (result.kind !== "text") throw new Error("Expected text");
+      output = result.text;
+    }
+    expect(JSON.parse(output)).toMatchObject({meta: {title: inlines(str("Bibliography")), nocite: inlines(str("@*"))}, blocks: []});
+  }
+});
 it("parses YAML formatting through the public command", async () => {
   let output = "", stderr = "";
   const result = await createPandocCommand().execute({

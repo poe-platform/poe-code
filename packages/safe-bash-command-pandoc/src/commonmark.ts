@@ -92,7 +92,7 @@ export async function parseCommonMarkSource(rawText: string, base: string | unde
     if (authors.length) metadata.author = {t: "MetaList", c: authors};
     text = rawText.slice(end);
   }
-  const fmMatch = /^---[ \t]*\r?\n((?:[A-Za-z_][A-Za-z0-9_-]*[ \t]*:[^\r\n]*\r?\n|[ \t]+[^\r\n]*\r?\n)+)(?:---|\.\.\.)[ \t]*\r?\n(?=\s*\S)/.exec(text);
+  const fmMatch = /^---[ \t]*\r?\n((?:[A-Za-z_][A-Za-z0-9_-]*[ \t]*:[^\r\n]*\r?\n|[ \t]+[^\r\n]*\r?\n)+)(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(text);
   if (fmMatch) {
     const strings: {text: string; value: {t: "MetaInlines"; c: readonly Inline[]}}[] = [];
     if (parseCommonMarkMetadata(fmMatch[1]!, metadata, text => {

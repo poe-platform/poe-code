@@ -29,6 +29,16 @@ it.each([
   expect(result.text).not.toContain('class="citation"');
 });
 
+it("renders a bibliography from a Markdown file containing only nocite metadata", async () => {
+  const result = await convert([{bytes: encoder.encode("---\nnocite: '@*'\n---\n")}], options, {
+    filters: createCiteprocFilterCapability({references})
+  });
+  if (result.kind !== "text") throw new Error("Expected HTML");
+  expect(result.text).toContain("First book");
+  expect(result.text).toContain("Second book");
+  expect(result.text.startsWith('<div id="refs"')).toBe(true);
+});
+
 it("combines body citations and repeated nocite IDs without duplicate bibliography entries", async () => {
   const result = await convert([{bytes: encoder.encode("[@doe]\n")}], {
     ...options, metadataJson: [{nocite: ["@roe", "@doe", "@roe"]}], filters: [{kind: "citeproc"}, {kind: "citeproc"}]

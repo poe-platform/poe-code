@@ -40,11 +40,10 @@ async function frontmatter(source: RetainedSourceText, range: SourceRange, conte
   if (!first || !await marker(first)) return;
   const begin = first.end + 1; let start = begin, count = 0;
   while (start < range.end) {
-    const current = await line(start); if (!current) return;
+    const current = await line(start) ?? {start, end: range.end};
     if (await marker(current, true)) {
       if (!count) return;
-      const tail = await source.trim({start: current.end + 1, end: range.end});
-      return tail.start < tail.end ? {yaml: {start: begin, end: start}, end: current.end + 1} : undefined;
+      return {yaml: {start: begin, end: start}, end: Math.min(current.end + 1, range.end)};
     }
     const initial = await source.unit(start);
     if (initial !== " " && initial !== "\t") {

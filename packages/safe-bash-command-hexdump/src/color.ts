@@ -1,3 +1,4 @@
+import { LITTLE_ENDIAN } from "./format.js";
 import { Budget, HexdumpError } from "./internal.js";
 
 export interface ColorUnit {
@@ -89,11 +90,14 @@ export function colorSequence(units: readonly ColorUnit[], block: Uint8Array, po
           if (byte !== unit.value.charCodeAt(index)) { match = false; break; }
         }
       } else {
-        // Numeric color values are unsigned little-endian, like the dump.
+        // Numeric color values follow the same native byte order as the dump.
         let value = 0n;
         if (count > 8) { match = false; }
         else {
-          for (let index = count - 1; index >= 0; index--) value = value * 256n + BigInt(offset + index < used ? block[offset + index]! : 0);
+          for (let remaining = count; remaining > 0; remaining--) {
+            const index = LITTLE_ENDIAN ? remaining - 1 : count - remaining;
+            value = value * 256n + BigInt(offset + index < used ? block[offset + index]! : 0);
+          }
           match = value === unit.value;
         }
       }

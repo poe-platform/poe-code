@@ -4,7 +4,7 @@ import { prepareErgonomicRegex } from "./ergonomic-regex.js";
 
 const config = { kind: "grep", fixed: false, extended: true, perl: true, caseMode: "sensitive", whole: false, word: false, nullData: false } as const;
 
-for (const pattern of ['(?<=a+)b', '(?<=a|bc)d']) {
+for (const pattern of ['(?<=a+)b', '(?<=(?:a|bc))d']) {
   test(`rejects unsupported variable-length lookbehind ${pattern}`, () => {
     assert.throws(() => prepareErgonomicRegex([pattern], config), /PCRE variable-length lookbehind/u);
   });

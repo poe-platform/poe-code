@@ -43,6 +43,9 @@ type ClassItem =
   | { readonly kind: "posix"; readonly name: string; readonly unicode: boolean };
 
 type AstNode =
+  | { readonly type: "atomic"; readonly child: AstNode }
+  | { readonly type: "call"; readonly reference: number | string }
+  | { readonly type: "condition"; readonly condition: number | string | AstNode; readonly yes: AstNode; readonly no: AstNode }
   | { readonly type: "empty" }
   | { readonly type: "reset" }
   | { readonly type: "backref"; readonly index: number; readonly insensitive: boolean }
@@ -218,6 +221,7 @@ function parsePattern(
   let captureCount = captureOffset;
   const closedCaptures = new Set<number>();
   const captureNames = new Map<string, number>();
+  const references: (number | string)[] = [];
 
   if (!multiline && pattern.includes("\n")) {
     throw new SearchError("unsupported ERE literal newline without --multiline (-U)");
@@ -418,6 +422,138 @@ function parsePattern(
     return { node: { type: "alt", branches }, ere: ereBranches.join("|") };
   }
 
+  function readReference(reference: string): number | string {
+    let target: number | string = reference;
+    const signed = reference[0] === "+" || reference[0] === "-";
+    const digits = signed ? reference.slice(1) : reference;
+    if (digits.length && [...digits].every(ch => ch >= "0" && ch <= "9")) {
+      target = Number(reference);
+      if (signed) target += captureCount + (reference[0] === "-" ? 1 : 0);
+      if (!Number.isSafeInteger(target) || target <= captureOffset) throw new SearchError("invalid PCRE group reference");
+    }
+    references.push(target);
+    return target;
+  }
+
+  function makeLook(child: AstNode, negative: boolean, behind: boolean): AstNode {
+    if (!behind) return { type: "look", child, negative, behind: undefined };
+    const branches = child.type === "alt" ? child.branches : [child];
+    const looks: AstNode[] = branches.map(branch => {
+      const length = fixedScalarLength(branch);
+      if (length === undefined) throw new SearchError("unsupported PCRE variable-length lookbehind");
+      return { type: "look", child: branch, negative, behind: length };
+    });
+    return looks.length === 1 ? looks[0]! : negative ? { type: "seq", children: looks } : { type: "alt", branches: looks };
+  }
+
+  function parseGroup(): { node: AstNode; ere: string } | undefined {
+    pos++;
+    const enclosing = { insensitive, anchorMultiline, dotall };
+    let capturing = true;
+    let atomic = false;
+    let look: { negative: boolean; behind: boolean } | undefined;
+    let name: string | undefined;
+    if (pattern[pos] === "?") {
+      pos++;
+      if (perl && pattern[pos] === ">") {
+        pos++;
+        atomic = true;
+        capturing = false;
+        needsVm = true;
+      } else if (perl && pattern[pos] === "(") {
+        pos++;
+        needsVm = true;
+        let condition: number | string | AstNode;
+        if (pattern[pos] === "?") {
+          pos--;
+          const assertion = parseGroup();
+          if (!assertion || !(assertion.node.type === "look" || assertion.node.type === "alt" || assertion.node.type === "seq")) {
+            throw new SearchError("invalid PCRE assertion condition");
+          }
+          condition = assertion.node;
+        } else {
+          const end = pattern.indexOf(")", pos);
+          if (end < 0) throw new SearchError("unclosed PCRE condition");
+          let reference = pattern.slice(pos, end);
+          if ((reference.startsWith("<") && reference.endsWith(">")) || (reference.startsWith("'") && reference.endsWith("'"))) reference = reference.slice(1, -1);
+          condition = reference === "DEFINE" || reference === "R" ? reference : readReference(reference);
+          pos = end + 1;
+        }
+        const yes = parseSequence(true);
+        let no: AstNode = { type: "empty" };
+        if (pattern[pos] === "|") { pos++; no = parseSequence(true).node; }
+        if (pattern[pos++] !== ")") throw new SearchError("invalid PCRE conditional branches");
+        ({ insensitive, anchorMultiline, dotall } = enclosing);
+        return { node: { type: "condition", condition, yes: yes.node, no }, ere: "" };
+      } else if (perl && (pattern[pos] === "R" || pattern[pos] === "&" || pattern.startsWith("P>", pos)
+        || "0123456789".includes(pattern[pos] ?? " ")
+        || ((pattern[pos] === "+" || pattern[pos] === "-") && "0123456789".includes(pattern[pos + 1] ?? " ")))) {
+        const end = pattern.indexOf(")", pos);
+        if (end < 0) throw new SearchError("unclosed PCRE subroutine call");
+        let reference = pattern.slice(pos, end);
+        if (reference.startsWith("&")) reference = reference.slice(1);
+        else if (reference.startsWith("P>")) reference = reference.slice(2);
+        const target = reference === "R" || reference === "0" ? 0 : readReference(reference);
+        pos = end + 1;
+        needsVm = true;
+        return { node: { type: "call", reference: target }, ere: "" };
+      } else if ("ims-".includes(pattern[pos] ?? " ")) {
+        needsVm = true;
+        capturing = false;
+        let enabled = true;
+        let count = 0;
+        while (pos < pattern.length && pattern[pos] !== ":" && pattern[pos] !== ")") {
+          const flag = pattern[pos++]!;
+          if (flag === "-" && enabled) { enabled = false; count = 0; continue; }
+          if (flag === "i") insensitive = enabled;
+          else if (flag === "m") anchorMultiline = enabled;
+          else if (flag === "s") dotall = enabled;
+          else throw new SearchError("unsupported inline regular expression flag");
+          count++;
+        }
+        if (!count) throw new SearchError("empty inline regular expression flags");
+        if (pattern[pos] === ")") { pos++; return undefined; }
+        if (pattern[pos++] !== ":") throw new SearchError("unterminated inline regular expression flags");
+      } else if (pattern[pos] === ":") {
+        pos++;
+        capturing = false;
+      } else if (pattern[pos] === "=" || pattern[pos] === "!" || (pattern[pos] === "<" && (pattern[pos + 1] === "=" || pattern[pos + 1] === "!"))) {
+        if (!perl) throw new SearchError("unsupported ERE lookaround");
+        needsVm = true;
+        capturing = false;
+        const behind = pattern[pos] === "<";
+        if (behind) pos++;
+        look = { behind, negative: pattern[pos++] === "!" };
+      } else if (pattern[pos] === "<" || pattern.startsWith("P<", pos)) {
+        pos += pattern[pos] === "<" ? 1 : 2;
+        const end = pattern.indexOf(">", pos);
+        name = pattern.slice(pos, end);
+        if (end < 0 || !/^[\p{L}_][\p{L}\p{N}_.[\]]*$/u.test(name) || captureNames.has(name)) {
+          throw new SearchError("invalid ERE capture name");
+        }
+        pos = end + 1;
+      } else {
+        throw new SearchError("unsupported ERE group syntax");
+      }
+    }
+    const index = capturing ? ++captureCount : 0;
+    if (name !== undefined) captureNames.set(name, index);
+    const inner = parseAlternation(true);
+    ({ insensitive, anchorMultiline, dotall } = enclosing);
+    if (pos >= pattern.length || pattern[pos] !== ")") {
+      throw new SearchError("invalid ERE: unclosed '('");
+    }
+    pos++;
+    if (inner.node.type === "empty") needsVm = true;
+    if (capturing) closedCaptures.add(index);
+    let atomNode: AstNode = (captures || perl || grepEre) && capturing ? { type: "capture", child: inner.node, index } : inner.node;
+    // Preserve nested alternatives: only top-level lookbehind branches may differ in length.
+    if (perl && !capturing && inner.node.type === "alt") atomNode = { type: "seq", children: [inner.node] };
+    if (look) atomNode = makeLook(inner.node, look.negative, look.behind);
+    if (atomic) atomNode = { type: "atomic", child: atomNode };
+    return { node: atomNode, ere: `(${inner.ere})` };
+  }
+
   function parseSequence(inGroup: boolean): { node: AstNode; ere: string } {
     const nodes: AstNode[] = [];
     const eres: string[] = [];
@@ -463,70 +599,11 @@ function parsePattern(
         atomNode = br.node;
         atomEre = br.ere;
       } else if (!bre && ch === "(") {
-        pos++;
-        const enclosing = { insensitive, anchorMultiline, dotall };
-        let capturing = true;
-        let look: { negative: boolean; behind: boolean } | undefined;
-        let name: string | undefined;
-        if (pattern[pos] === "?") {
-          pos++;
-          if ("ims-".includes(pattern[pos] ?? " ")) {
-            needsVm = true;
-            capturing = false;
-            let enabled = true;
-            let count = 0;
-            while (pos < pattern.length && pattern[pos] !== ":" && pattern[pos] !== ")") {
-              const flag = pattern[pos++]!;
-              if (flag === "-" && enabled) { enabled = false; count = 0; continue; }
-              if (flag === "i") insensitive = enabled;
-              else if (flag === "m") anchorMultiline = enabled;
-              else if (flag === "s") dotall = enabled;
-              else throw new SearchError("unsupported inline regular expression flag");
-              count++;
-            }
-            if (!count) throw new SearchError("empty inline regular expression flags");
-            if (pattern[pos] === ")") { pos++; continue; }
-            if (pattern[pos++] !== ":") throw new SearchError("unterminated inline regular expression flags");
-          } else if (pattern[pos] === ":") {
-            pos++;
-            capturing = false;
-          } else if (pattern[pos] === "=" || pattern[pos] === "!" || (pattern[pos] === "<" && (pattern[pos + 1] === "=" || pattern[pos + 1] === "!"))) {
-            if (!perl) throw new SearchError("unsupported ERE lookaround");
-            needsVm = true;
-            capturing = false;
-            const behind = pattern[pos] === "<";
-            if (behind) pos++;
-            look = { behind, negative: pattern[pos++] === "!" };
-          } else if (pattern[pos] === "<" || pattern.startsWith("P<", pos)) {
-            pos += pattern[pos] === "<" ? 1 : 2;
-            const end = pattern.indexOf(">", pos);
-            name = pattern.slice(pos, end);
-            if (end < 0 || !/^[\p{L}_][\p{L}\p{N}_.[\]]*$/u.test(name) || captureNames.has(name)) {
-              throw new SearchError("invalid ERE capture name");
-            }
-            pos = end + 1;
-          } else {
-            throw new SearchError("unsupported ERE group syntax");
-          }
-        }
-        const index = capturing ? ++captureCount : 0;
-        if (name !== undefined) captureNames.set(name, index);
-        const inner = parseAlternation(true);
-        ({ insensitive, anchorMultiline, dotall } = enclosing);
-        if (pos >= pattern.length || pattern[pos] !== ")") {
-          throw new SearchError("invalid ERE: unclosed '('");
-        }
-        pos++;
-        if (inner.node.type === "empty") needsVm = true;
-        if (capturing) closedCaptures.add(index);
-        atomNode = (captures || perl || grepEre) && capturing ? { type: "capture", child: inner.node, index } : inner.node;
-        if (look) {
-          const behind = look.behind ? fixedScalarLength(inner.node) : undefined;
-          if (look.behind && behind === undefined) throw new SearchError("unsupported PCRE variable-length lookbehind");
-          atomNode = { type: "look", child: inner.node, negative: look.negative, behind };
-          quantifiable = false;
-        }
-        atomEre = `(${inner.ere})`;
+        const group = parseGroup();
+        if (!group) continue;
+        atomNode = group.node;
+        atomEre = group.ere;
+        quantifiable = atomNode.type !== "look";
       } else if (!bre && (ch === "*" || ch === "+" || ch === "?" || (ch === "{" && !grepEre))) {
         throw new SearchError(`invalid ERE: unexpected quantifier '${ch}'`);
       } else if (bre && ch === "*") {
@@ -712,6 +789,11 @@ function parsePattern(
         }
         atomEre = `${atomNode.type === "rep" ? `(${atomEre})` : atomEre}${qEre}`;
         atomNode = { type: "rep", child: atomNode, min, max, lazy };
+        if (perl && pattern[pos] === "+") {
+          pos++;
+          needsVm = true;
+          atomNode = { type: "atomic", child: atomNode };
+        }
       }
 
       nodes.push(atomNode);
@@ -726,6 +808,11 @@ function parsePattern(
   const parsed = parseAlternation(false);
   if (pos < pattern.length) {
     throw new SearchError("invalid ERE: unexpected trailing tokens");
+  }
+  for (const reference of references) {
+    if (typeof reference === "number" ? reference > captureCount : !captureNames.has(reference)) {
+      throw new SearchError("invalid PCRE group reference");
+    }
   }
   if (multiline && hasCrossLinePotential) {
     needsVm = true;
@@ -745,9 +832,9 @@ function parsePattern(
 function fixedScalarLength(node: AstNode): number | undefined {
   switch (node.type) {
     case "empty": case "assert": case "look": return 0;
-    case "reset": case "backref": return undefined;
+    case "reset": case "backref": case "call": case "condition": return undefined;
     case "literal": case "dot": case "class": return 1;
-    case "capture": return fixedScalarLength(node.child);
+    case "atomic": case "capture": return fixedScalarLength(node.child);
     case "seq": {
       let total = 0;
       for (const child of node.children) {
@@ -769,6 +856,10 @@ function fixedScalarLength(node: AstNode): number | undefined {
 }
 
 type NfaInst =
+  | { readonly op: "atomic-start" | "atomic-end"; readonly out: number }
+  | { readonly op: "call"; readonly target: number; readonly out: number }
+  | { readonly op: "return" }
+  | { readonly op: "condition"; readonly condition: number | "DEFINE" | "R" | AstNode; readonly out1: number; readonly out2: number }
   | { readonly op: "backref"; readonly index: number; readonly insensitive: boolean; readonly out: number }
   | { readonly op: "look"; readonly node: Extract<AstNode, { type: "look" }>; readonly out: number }
   | { readonly op: "reset"; readonly out: number }
@@ -781,17 +872,37 @@ type NfaInst =
   | { readonly op: "dot"; readonly dotall: boolean; readonly nullData: boolean; readonly out: number }
   | { readonly op: "class"; readonly node: Extract<AstNode, { type: "class" }>; readonly out: number };
 
-function compileAstToNfa(root: AstNode): NfaInst[] {
-  const insts: NfaInst[] = [];
+function compileAstToNfa(root: AstNode, groups: ReadonlyMap<number, AstNode>, names: ReadonlyMap<string, number>): NfaInst[] {
+  const insts: NfaInst[] = [{ op: "jump", out: 0 }];
+  const routines = new Map<number, number>();
 
   function emit(inst: NfaInst): number {
     const id = insts.length;
+    if (id >= 100_000) throw new SearchError("PCRE compilation limit exceeded");
     insts.push(inst);
     return id;
   }
 
   function build(node: AstNode, next: number): number {
     switch (node.type) {
+      case "atomic": {
+        const end = emit({ op: "atomic-end", out: next });
+        return emit({ op: "atomic-start", out: build(node.child, end) });
+      }
+      case "call": {
+        const index = typeof node.reference === "number" ? node.reference : names.get(node.reference)!;
+        let target = routines.get(index);
+        if (target === undefined) {
+          target = emit({ op: "jump", out: 0 });
+          routines.set(index, target);
+        }
+        return emit({ op: "call", target, out: next });
+      }
+      case "condition": {
+        const condition = typeof node.condition === "string" && node.condition !== "DEFINE" && node.condition !== "R"
+          ? names.get(node.condition)! : node.condition;
+        return emit({ op: "condition", condition, out1: build(node.yes, next), out2: build(node.no, next) });
+      }
       case "backref":
         return emit({ op: "backref", index: node.index, insensitive: node.insensitive, out: next });
       case "empty":
@@ -856,45 +967,12 @@ function compileAstToNfa(root: AstNode): NfaInst[] {
   }
 
   const acceptId = emit({ op: "accept" });
-  const startId = build(root, acceptId);
-  if (startId !== 0) {
-    const reordered: NfaInst[] = [{ op: "jump", out: startId + 1 }];
-    for (const inst of insts) {
-      switch (inst.op) {
-        case "accept":
-          reordered.push(inst);
-          break;
-        case "backref":
-        case "look":
-          reordered.push({ ...inst, out: inst.out + 1 });
-          break;
-        case "reset":
-          reordered.push({ op: "reset", out: inst.out + 1 });
-          break;
-        case "jump":
-          reordered.push({ op: "jump", out: inst.out + 1 });
-          break;
-        case "split":
-          reordered.push({ op: "split", out1: inst.out1 + 1, out2: inst.out2 + 1 });
-          break;
-        case "save":
-          reordered.push({ op: "save", slot: inst.slot, out: inst.out + 1 });
-          break;
-        case "assert":
-          reordered.push({ op: "assert", kind: inst.kind, multiline: inst.multiline, out: inst.out + 1 });
-          break;
-        case "literal":
-          reordered.push({ op: "literal", cp: inst.cp, insensitive: inst.insensitive, out: inst.out + 1 });
-          break;
-        case "dot":
-          reordered.push({ op: "dot", dotall: inst.dotall, nullData: inst.nullData, out: inst.out + 1 });
-          break;
-        case "class":
-          reordered.push({ op: "class", node: inst.node, out: inst.out + 1 });
-          break;
-      }
-    }
-    return reordered;
+  insts[0] = { op: "jump", out: build(root, acceptId) };
+  // Calls share one compiled body, including recursive and forward references.
+  for (const [index, target] of routines) {
+    const body = groups.get(index);
+    if (!body) throw new SearchError("invalid PCRE group reference");
+    insts[target] = { op: "jump", out: build(body, emit({ op: "return" })) };
   }
   return insts;
 }
@@ -965,16 +1043,31 @@ export class ErgonomicVmMatcher {
   private readonly nlistPositions: Int32Array;
   private readonly leadingLiteral: { cp: number; foldedCp: number; insensitive: boolean } | undefined;
   private stepStamp = 1;
-  private readonly hasBackreferences: boolean;
+  private readonly needsBacktracking: boolean;
   private readonly lookMatchers = new Map<number, ErgonomicVmMatcher>();
+  private readonly groups: ReadonlyMap<number, AstNode>;
 
-  constructor(rootAst: AstNode, multiline: boolean, private readonly captureCount = 0, private readonly captureNames: ReadonlyMap<string, number> = new Map(), private readonly binaryText = false, private readonly unicodeWord = false, private readonly longest = false) {
-    this.insts = compileAstToNfa(rootAst);
-    this.hasBackreferences = this.insts.some(inst => inst.op === "backref");
+  constructor(rootAst: AstNode, multiline: boolean, private readonly captureCount = 0, private readonly captureNames: ReadonlyMap<string, number> = new Map(), private readonly binaryText = false, private readonly unicodeWord = false, private readonly longest = false, groups?: ReadonlyMap<number, AstNode>) {
+    if (!groups) {
+      const captures = new Map<number, AstNode>([[0, rootAst]]);
+      const pending = [rootAst];
+      while (pending.length) {
+        const node = pending.pop()!;
+        if (node.type === "capture") captures.set(node.index, node);
+        if ("child" in node) pending.push(node.child);
+        else if (node.type === "seq") pending.push(...node.children);
+        else if (node.type === "alt") pending.push(...node.branches);
+        else if (node.type === "condition") {
+          pending.push(node.yes, node.no);
+          if (typeof node.condition === "object") pending.push(node.condition);
+        }
+      }
+      groups = captures;
+    }
+    this.groups = groups;
+    this.insts = compileAstToNfa(rootAst, groups, captureNames);
+    this.needsBacktracking = this.insts.some(inst => inst.op === "backref" || inst.op === "atomic-start" || inst.op === "call" || inst.op === "condition" || inst.op === "look");
     this.multiline = multiline;
-    this.insts.forEach((inst, index) => {
-      if (inst.op === "look") this.lookMatchers.set(index, new ErgonomicVmMatcher(inst.node.child, multiline, captureCount, captureNames, binaryText, unicodeWord));
-    });
     const n = this.insts.length;
     this.visited = new Int32Array(n);
     this.clistStates = new Int32Array(n);
@@ -987,6 +1080,18 @@ export class ErgonomicVmMatcher {
     this.leadingLiteral = lead
       ? { cp: lead.cp, foldedCp: foldCp(lead.cp), insensitive: lead.insensitive }
       : undefined;
+  }
+
+  private lookMatcher(state: number): ErgonomicVmMatcher {
+    let matcher = this.lookMatchers.get(state);
+    if (!matcher) {
+      const inst = this.insts[state]!;
+      const child = inst.op === "look" ? inst.node.child : inst.op === "condition" && typeof inst.condition === "object" ? inst.condition : undefined;
+      if (!child) throw new SearchError("invalid PCRE assertion");
+      matcher = new ErgonomicVmMatcher(child, this.multiline, this.captureCount, this.captureNames, this.binaryText, this.unicodeWord, false, this.groups);
+      this.lookMatchers.set(state, matcher);
+    }
+    return matcher;
   }
 
   private evalAssertion(
@@ -1020,23 +1125,39 @@ export class ErgonomicVmMatcher {
     }
   }
 
-  private findNextBackreference(
-    subject: DecodedSubject, from: number, anchored: boolean, requiredEnd?: number,
+  private findNextBacktracking(
+    subject: DecodedSubject, from: number, anchored: boolean, requiredEnd: number | undefined,
+    budget: { remaining: number; depth: number }, initialSlots: readonly number[] | undefined,
   ): { start: number; end: number; slots: readonly number[] | undefined } | undefined {
     const { cps, widths, length } = subject;
     // Capture-dependent states cannot use the NFA's state-only deduplication.
     // Bound all backtracking and scalar comparisons across the entire search.
-    let remaining = 100_000;
+    interface CallFrame {
+      readonly target: number;
+      readonly pos: number;
+      readonly out: number;
+      readonly slots: readonly number[];
+    }
+    interface Thread {
+      state: number;
+      pos: number;
+      start: number;
+      slots: readonly number[];
+      calls: readonly CallFrame[];
+      atomic: readonly number[];
+    }
     for (let start = from; start <= length; start++) {
-      const stack = [{ state: 0, pos: start, start, slots: [] as number[] }];
+      const stack: Thread[] = [{ state: 0, pos: start, start, slots: initialSlots ?? [], calls: [], atomic: [] }];
       const visited = new Set<string>();
       let best: { start: number; end: number; slots: readonly number[] } | undefined;
       while (stack.length) {
-        if (--remaining < 0) throw new SearchError("PCRE backreference execution limit exceeded");
+        if (--budget.remaining < 0) throw new SearchError("PCRE execution limit exceeded");
         const thread = stack.pop()!;
         let { pos } = thread;
         const { state, slots } = thread;
-        const key = `${state}:${pos}:${thread.start}:${slots.join(",")}`;
+        budget.remaining -= slots.length + thread.atomic.length + thread.calls.reduce((work, call) => work + call.slots.length + 4, 0);
+        if (budget.remaining < 0) throw new SearchError("PCRE execution limit exceeded");
+        const key = `${state}:${pos}:${thread.start}:${slots.join(",")}:${thread.calls.map(call => `${call.target},${call.pos},${call.out},${call.slots.join(",")}`).join(";")}:${thread.atomic.join(",")}`;
         if (visited.has(key)) continue;
         visited.add(key);
         const inst = this.insts[state]!;
@@ -1051,11 +1172,42 @@ export class ErgonomicVmMatcher {
           stack.push({ ...thread, state: inst.out2 }, { ...thread, state: inst.out1 });
           continue;
         }
+        if (inst.op === "atomic-start") {
+          stack.push({ ...thread, state: inst.out, atomic: [...thread.atomic, stack.length] });
+          continue;
+        }
+        if (inst.op === "atomic-end") {
+          stack.length = thread.atomic[thread.atomic.length - 1]!;
+          stack.push({ ...thread, state: inst.out, atomic: thread.atomic.slice(0, -1) });
+          continue;
+        }
+        if (inst.op === "call") {
+          if (thread.calls.length >= 256 || thread.calls.some(call => call.target === inst.target && call.pos === pos)) {
+            throw new SearchError("PCRE recursion limit exceeded");
+          }
+          stack.push({ ...thread, state: inst.target, calls: [...thread.calls, { target: inst.target, pos, out: inst.out, slots }] });
+          continue;
+        }
+        if (inst.op === "return") {
+          const call = thread.calls[thread.calls.length - 1]!;
+          stack.push({ ...thread, state: call.out, slots: call.slots, calls: thread.calls.slice(0, -1) });
+          continue;
+        }
+        if (inst.op === "condition") {
+          const condition = inst.condition;
+          let found: { slots: readonly number[] | undefined } | undefined;
+          const matched = typeof condition === "number" ? slots[condition * 2 + 1] !== undefined
+            : condition === "DEFINE" ? false : condition === "R" ? thread.calls.length > 0
+            : Boolean(found = this.lookMatcher(state).findNext(subject, pos, true, undefined, budget, slots));
+          stack.push({ ...thread, state: matched ? inst.out1 : inst.out2, slots: found?.slots ?? slots });
+          continue;
+        }
         let saved = slots;
         let matchStart = thread.start;
         if (inst.op === "save") {
-          saved = [...slots];
-          saved[inst.slot] = pos;
+          const updated = [...slots];
+          updated[inst.slot] = pos;
+          saved = updated;
         } else if (inst.op === "reset") {
           matchStart = pos;
         } else if (inst.op === "assert") {
@@ -1069,21 +1221,18 @@ export class ErgonomicVmMatcher {
             }
           }
           const found = lookStart >= 0
-            ? this.lookMatchers.get(state)!.findNext(subject, lookStart, true, inst.node.behind === undefined ? undefined : pos)
+            ? this.lookMatcher(state).findNext(subject, lookStart, true, inst.node.behind === undefined ? undefined : pos, budget, slots)
             : undefined;
           if (Boolean(found) === inst.node.negative) continue;
-          if (found?.slots) {
-            saved = [...slots];
-            found.slots.forEach((value, index) => { if (value !== undefined) saved[index] = value; });
-          }
+          if (found?.slots && !inst.node.negative) saved = found.slots;
         } else if (inst.op === "backref") {
           const begin = slots[inst.index * 2], end = slots[inst.index * 2 + 1];
           if (begin === undefined || end === undefined) continue;
           let cursor = begin;
           while (cursor < end && pos < length) {
-            if (--remaining < 0) throw new SearchError("PCRE backreference execution limit exceeded");
+            if (--budget.remaining < 0) throw new SearchError("PCRE execution limit exceeded");
             const a = cps[cursor]!, b = cps[pos]!;
-            if (a < 0 || b < 0 || (inst.insensitive ? foldAsciiCp(a) !== foldAsciiCp(b) : a !== b)) break;
+            if (a < 0 || b < 0 || (inst.insensitive ? foldCp(a) !== foldCp(b) : a !== b)) break;
             cursor += widths[cursor]!;
             pos += widths[pos]!;
           }
@@ -1091,12 +1240,12 @@ export class ErgonomicVmMatcher {
         } else if (inst.op !== "jump") {
           const cp = cps[pos];
           if (cp === undefined || cp < 0) continue;
-          if (inst.op === "literal" && (inst.insensitive ? foldAsciiCp(cp) !== foldAsciiCp(inst.cp) : cp !== inst.cp)) continue;
+          if (inst.op === "literal" && (inst.insensitive ? foldCp(cp) !== foldCp(inst.cp) : cp !== inst.cp)) continue;
           if (inst.op === "dot" && ((!inst.dotall && cp === 10) || (!inst.nullData && !this.binaryText && cp === 0))) continue;
           if (inst.op === "class" && !evalClassNode(inst.node, cp, this.unicodeWord)) continue;
           pos += widths[pos]!;
         }
-        stack.push({ state: inst.out, pos, start: matchStart, slots: saved });
+        stack.push({ ...thread, state: inst.out, pos, start: matchStart, slots: saved });
       }
       if (best) return best;
       if (anchored) break;
@@ -1109,8 +1258,14 @@ export class ErgonomicVmMatcher {
     from: number,
     anchored = false,
     requiredEnd?: number,
+    budget = { remaining: 100_000, depth: 0 },
+    initialSlots?: readonly number[],
   ): { start: number; end: number; slots: readonly number[] | undefined } | undefined {
-    if (this.hasBackreferences) return this.findNextBackreference(subject, from, anchored, requiredEnd);
+    if (this.needsBacktracking || initialSlots) {
+      if (++budget.depth > 256) throw new SearchError("PCRE recursion limit exceeded");
+      try { return this.findNextBacktracking(subject, from, anchored, requiredEnd, budget, initialSlots); }
+      finally { budget.depth--; }
+    }
     const { cps, widths, length } = subject;
     const insts = this.insts;
     const visited = this.visited;
@@ -1141,26 +1296,6 @@ export class ErgonomicVmMatcher {
       if (visited[stateId] === stamp) return false;
       visited[stateId] = stamp;
       const inst = insts[stateId]!;
-      if (inst.op === "look") {
-        let start = pos;
-        if (inst.node.behind !== undefined) {
-          for (let remaining = inst.node.behind; remaining > 0 && start >= 0; remaining--) {
-            start--;
-            while (start >= 0 && cps[start]! < 0) start--;
-          }
-        }
-        const found = start >= 0
-          ? this.lookMatchers.get(stateId)!.findNext(subject, start, true, inst.node.behind === undefined ? undefined : pos)
-          : undefined;
-        if (Boolean(found) === inst.node.negative) return false;
-        let saved = slots;
-        if (found?.slots) {
-          const merged = [...(slots ?? [])];
-          found.slots.forEach((value, index) => { if (value !== undefined) merged[index] = value; });
-          saved = merged;
-        }
-        return addThread(inst.out, startPos, pos, stamp, saved);
-      }
       if (inst.op === "reset") {
         return addThread(inst.out, pos, pos, stamp, slots);
       }

@@ -49,7 +49,7 @@ for (const [sample, control] of generatedControls.entries()) {
         const result: CommandResult = sdk
           ? await diff3(context, { files: paths, ...options, ...(expected.args.length === 3 ? { labels: [expected.args[2]!] } : {}) })
           : await createDiff3Command().execute(context);
-        assert.equal(result.exitCode, (options.merge ? expected.status : 0));
+        assert.equal(result.exitCode, expected.status);
         assert.equal(hex(stdout), expected.stdout);
         assert.equal(hex(stderr), expected.stderr);
         assert.equal(opened, 3); assert.equal(closed, opened);

@@ -6,7 +6,7 @@ import { compareDiff3, parseDiff3Arguments } from './behavior.js';
 const bytes = (s: string): Uint8Array => Uint8Array.from(s, c => c.charCodeAt(0));
 const limits = { inputBytes: 1000000, retainedBytes: 4000000, tokens: 10000, graphCells: 1000000, work: 20000000, outputBytes: 1000000, argumentBytes: 65536, decodedBytes: 200000, labelBytes: 65536 };
 for (const control of controls.filter(c => ['core', 'corners', 'alignment', 'options', 'inventory'].includes(c.group))) {
-  test(`GNU 3.12 bytes with supported status contract ${control.id}`, () => {
+  test(`GNU 3.12 bytes and status ${control.id}`, () => {
     // GNU 3.12 -X captured unflagged output; retain those byte checks as -x.
     const selected = control.args.map(arg => arg === '-X' && !control.args.includes('-x') ? '-x' : arg);
     const args = selected.includes('--') ? selected : [...selected, ...control.operands];
@@ -22,7 +22,7 @@ for (const control of controls.filter(c => ['core', 'corners', 'alignment', 'opt
     const result = compareDiff3(inputs.map(bytes), parseDiff3Arguments(args, limits), limits);
     assert.deepEqual(result.stdout, bytes(control.stdout));
     assert.deepEqual(result.stderr, bytes(control.stderr.replaceAll('<DIFF3>', 'diff3')));
-    assert.equal(result.exitCode, parseDiff3Arguments(args, limits).merge ? control.status : 0);
+    assert.equal(result.exitCode, control.status);
   });
 }
 
@@ -82,10 +82,10 @@ test('SDK metadata does not invoke borrowed array methods or unrelated property 
 });
 
 for (const selector of ['X', 'E', 'A'] as const) {
-  test(`flagged ${selector} scripts succeed while merges report conflicts`, () => {
+  test(`flagged ${selector} scripts and merges report conflicts`, () => {
     const inputs = ['a\nb_mine\nc\nd\ne_mine\n', 'a\nb\nc\nd\ne\n', 'a\nb\nc\nd_yours\ne_yours\n'].map(bytes);
     const script = compareDiff3(inputs, parseDiff3Arguments([`-${selector}`, '/mine', '/older', '/yours'], limits), limits);
-    assert.equal(script.exitCode, 0);
+    assert.equal(script.exitCode, 1);
     if (selector !== 'A') assert.deepEqual(script.stdout, bytes('5a\n=======\nd_yours\ne_yours\n>>>>>>> /yours\n.\n3a\n<<<<<<< /mine\n.\n'));
     const merge = compareDiff3(inputs, parseDiff3Arguments([`-m${selector}`, '/mine', '/older', '/yours'], limits), limits);
     assert.equal(merge.exitCode, 1);

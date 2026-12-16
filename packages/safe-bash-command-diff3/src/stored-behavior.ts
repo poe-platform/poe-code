@@ -131,5 +131,5 @@ export async function compareStoredDiff3(inputs: readonly IndexedDocument[], opt
   }
   if (options.merge) await range(0, { start: cursor, end: files[0]!.length }, 'source');
   else if (!report && options.writeQuit) await literal('w\nq\n');
-  return { stdout: out, stderr: err, exitCode: options.merge && conflict ? 1 : 0, outputBytes };
+  return { stdout: out, stderr: err, exitCode: conflict ? 1 : 0, outputBytes };
 }

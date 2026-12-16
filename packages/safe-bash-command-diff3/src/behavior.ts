@@ -289,7 +289,7 @@ export function compareDiff3(inputs: readonly Uint8Array[], invocation: Diff3Inv
       return bytes;
     };
     const stdout = flatten(out), stderr = flatten(err);
-    return { stdout, stderr, exitCode: options.merge && conflict ? 1 : 0, accounting: accounting() };
+    return { stdout, stderr, exitCode: conflict ? 1 : 0, accounting: accounting() };
   }
   const size = out.reduce((sum, chunk) => sum + chunk.length, 0); hold(size); charge(size);
   const bytes = new Uint8Array(size); let offset = 0;

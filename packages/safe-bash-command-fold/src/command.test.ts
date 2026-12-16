@@ -188,7 +188,7 @@ test('literal files, stdin, file errors and cross-file prior width are preserved
 test('unknown options fail explicitly without consuming stdin', async () => {
   const f = await fixture(['--unknown'], 'abc');
   assert.equal((await createFoldCommand().execute(f.context)).exitCode, 1);
-  assert.equal(f.text(), ''); assert.match(new TextDecoder().decode(Uint8Array.from(f.stderr)), /Unavailable option/);
+  assert.equal(f.text(), ''); assert.match(new TextDecoder().decode(Uint8Array.from(f.stderr)), /unrecognized option/);
 });
 test('CLI and SDK admit cross-realm byte storage on every memory input route', async () => {
   for (const route of ['stdin', 'file'] as const) {
@@ -238,7 +238,7 @@ test('borrowed cross-realm text encoding preserves deterministic diagnostics', a
   };
   try {
     assert.equal((await createFoldCommand().execute(f.context)).exitCode, 1);
-    assert.deepEqual(Uint8Array.from(f.stderr), encoder.encode('fold: Unavailable option: --unknown\n'));
+    assert.deepEqual(Uint8Array.from(f.stderr), encoder.encode("fold: unrecognized option '--unknown'\nTry 'fold --help' for more information.\n"));
     assert.equal(f.stdout.length, 0);
   } finally { globalThis.TextEncoder = original; }
   await Promise.all(f.cleanups.map(cleanup => cleanup()));

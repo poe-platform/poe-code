@@ -7,7 +7,7 @@ import { command, RecordBuffer, type StreamInspectionLimits } from "safe-bash-te
 
 export function createFoldCommand(limits: StreamInspectionLimits): CommandDefinition {
   return command("fold", limits, async session => {
-    const parsed = parseFoldArguments(session.context.args, { argumentBytes: limits.maxArgumentBytes }, session.context.env.POSIXLY_CORRECT !== undefined);
+    const parsed = parseFoldArguments(session.context.args, { argumentBytes: limits.maxArgumentBytes }, session.context.env.POSIXLY_CORRECT !== undefined, session.context.env);
     if (parsed.information !== undefined) {
       await session.output(new TextEncoder().encode(parsed.information));
       return;

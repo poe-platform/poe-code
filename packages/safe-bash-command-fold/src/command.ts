@@ -155,7 +155,7 @@ async function executeFold(context: CommandContext, configuration: FoldCommandOp
         }
         retain(extent * 3);
         argumentRetention = extent * 3;
-        const parsed = parseFoldArguments(context.args, limits, context.env.POSIXLY_CORRECT !== undefined);
+        const parsed = parseFoldArguments(context.args, limits, context.env.POSIXLY_CORRECT !== undefined, context.env);
         if (parsed.information !== undefined) {
           await diagnostic(parsed.information, stdout);
           return { exitCode: 0, filesRead, filesFailed, accounting: accounting() };

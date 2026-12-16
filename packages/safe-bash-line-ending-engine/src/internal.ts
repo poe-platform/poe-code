@@ -29,6 +29,7 @@ export interface ConversionOptions {
   quiet: boolean;
   newline: boolean;
   sevenBit: boolean;
+  codePage?: import("./iso.js").CodePage;
   mac: boolean;
   keepDate: boolean;
   newFile: boolean;

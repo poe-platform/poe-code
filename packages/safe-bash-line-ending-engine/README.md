@@ -13,6 +13,7 @@ flowchart LR
 ```
 
 - DOS/Unix conversion in both directions.
+- Latin-1 conversion with `-iso` (CP437), `-c iso`, or explicit `-1252`, `-437`, `-850`, `-860`, `-863`, and `-865` code pages. Unmappable characters become dots.
 - Classic Mac conversion with `-c mac`.
 - BOM and UTF-16 detection; UTF-8 output for locales such as `en_US.UTF-8` and `C.UTF-8`.
 - Shared file-information and binary-file handling.

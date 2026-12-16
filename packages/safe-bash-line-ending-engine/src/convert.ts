@@ -3,6 +3,8 @@ import { LineEndingError } from "./internal.js";
 import { Lifecycle, Reader, Writer } from "./io.js";
 import { encodingLabels, readEncoding } from "./encoding.js";
 
+import { dos2unixIso, unix2dosIso } from "./iso.js";
+
 export interface ConversionResult { readonly kind: "ok" | "binary" | "unicode" | "bom-error"; readonly encoding: string }
 
 export async function convert(direction: Direction, reader: Reader, writer: Writer, life: Lifecycle, options: ConversionOptions, name: string, stdio: boolean): Promise<ConversionResult> {
@@ -31,6 +33,9 @@ export async function convert(direction: Direction, reader: Reader, writer: Writ
     for (const byte of bytes) await writer.put(byte);
     if (options.verbose) await diagnostic(`Writing ${options.keepUtf16 && wide ? encodingLabels[bom] : bom === "gb" ? "GB18030" : "UTF-8"} BOM.`);
   }
+  const table = options.codePage === undefined || bom !== "bytes" ? undefined
+    : (direction === "dos2unix" ? dos2unixIso : unix2dosIso)[options.codePage];
+  if (options.verbose && options.codePage !== undefined && !wide) await diagnostic(`using code page ${options.codePage}.`);
   const byte = input.byte;
   let pushed = -1;
   const unit = (): number | Promise<number> => {
@@ -52,7 +57,7 @@ export async function convert(direction: Direction, reader: Reader, writer: Writ
   const result: { kind: ConversionResult["kind"] } = { kind: "ok" };
   const put = (value: number): boolean | Promise<boolean> => {
     if (!wide) {
-      const p = writer.put(options.sevenBit && bom === "bytes" && value >= 128 ? 32 : value);
+      const p = writer.put(value >= 128 && table ? table[value - 128]! : options.sevenBit && bom === "bytes" && value >= 128 ? 32 : value);
       return p ? p.then(() => true) : true;
     }
     return putWide(value);

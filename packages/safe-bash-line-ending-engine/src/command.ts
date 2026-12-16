@@ -168,10 +168,15 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
             case "-l": case "--newline": flags.newline = true; break;
             case "-k": case "--keepdate": flags.keepDate = true; break;
             case "-u": case "--keep-utf16": flags.keepUtf16 = true; break;
-            case "-ul": case "--assume-utf16le": flags.assume = "le"; break;
-            case "-ub": case "--assume-utf16be": flags.assume = "be"; break;
-            case "-7": flags.sevenBit = true; flags.assume = "bytes"; break;
-            case "-ascii": flags.assume = "bytes"; flags.sevenBit = false; flags.keepUtf16 = false; break;
+            case "-ul": case "--assume-utf16le": delete flags.codePage; flags.assume = "le"; break;
+            case "-ub": case "--assume-utf16be": delete flags.codePage; flags.assume = "be"; break;
+            case "-7": delete flags.codePage; flags.sevenBit = true; flags.assume = "bytes"; break;
+            case "-ascii": delete flags.codePage; flags.assume = "bytes"; flags.sevenBit = false; flags.keepUtf16 = false; break;
+            case "-iso": case "-437": case "-850": case "-860": case "-863": case "-865": case "-1252":
+              if (argument === "-iso" && flags.verbose) await diagnostic("active code page: 0");
+              flags.codePage = argument === "-850" ? 850 : argument === "-860" ? 860 : argument === "-863" ? 863 : argument === "-865" ? 865 : argument === "-1252" ? 1252 : 437;
+              flags.sevenBit = false; flags.assume = "bytes";
+              break;
             case "-S": case "--skip-symlink": symlinks = "skip"; break;
             case "-F": case "--follow-symlink": symlinks = "follow"; break;
             case "-R": case "--replace-symlink": symlinks = "replace"; break;
@@ -184,14 +189,15 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
             case "-c": case "--convmode": {
               const mode = args[++index];
               if (mode === undefined) { await diagnostic(`option '${argument}' requires an argument`); status = 1; sawFile = true; stop = true; }
-              else if (mode.toLowerCase() === "ascii") { flags.sevenBit = false; flags.assume = "bytes"; flags.keepUtf16 = false; }
+              else if (mode.toLowerCase() === "ascii") { delete flags.codePage; flags.sevenBit = false; flags.assume = "bytes"; flags.keepUtf16 = false; }
+              else if (mode.toLowerCase() === "iso") { if (flags.verbose) await diagnostic("active code page: 0"); flags.codePage = 437; flags.sevenBit = false; flags.assume = "bytes"; }
               else if (mode.toLowerCase() === "mac") flags.mac = true;
-              else if (mode.toLowerCase() === "7bit") { flags.sevenBit = true; flags.assume = "bytes"; }
+              else if (mode.toLowerCase() === "7bit") { delete flags.codePage; flags.sevenBit = true; flags.assume = "bytes"; }
               else { await diagnostic(`invalid ${mode} conversion mode specified`); status = 1; sawFile = true; stop = true; }
               break;
             }
             case "-h": case "--help": {
-              const bytes = new TextEncoder().encode(`Usage: ${direction} [options] [file ...] [-n infile outfile ...]\nVirtual byte/UTF-16 profile:\n  -o -n -O -i[FLAGS] -e -v -b -r -m -f -s -q -k -l -u -ul -ub -7 -ascii --\n  -c, --convmode ascii|7bit|mac\n  --no-add-eol --allow-chown --no-allow-chown\n`);
+              const bytes = new TextEncoder().encode(`Usage: ${direction} [options] [file ...] [-n infile outfile ...]\nVirtual byte/UTF-16 profile:\n  -o -n -O -i[FLAGS] -e -v -b -r -m -f -s -q -k -l -u -ul -ub -7 -ascii --\n  -c, --convmode ascii|7bit|iso|mac\n  -iso -437 -850 -860 -863 -865 -1252\n  --no-add-eol --allow-chown --no-allow-chown\n`);
               budget.emitted(bytes.length); await active.stdout(bytes); stop = true; sawFile = true; break;
             }
             default:

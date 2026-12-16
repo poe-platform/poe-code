@@ -301,17 +301,17 @@
           "portable": true
         },
         "safe-bash-command-less": {
-          "version": "0.0.16",
+          "version": "0.0.17",
           "dependencies": {
             "safe-bash-command-more": "npm:@poe-platform/safe-bash-command-more@0.0.15",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-pager-engine": "npm:@poe-platform/safe-bash-pager-engine@0.0.26"
+            "safe-bash-pager-engine": "npm:@poe-platform/safe-bash-pager-engine@0.0.27"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
             "safe-bash-command-more": "npm:@poe-platform/safe-bash-command-more@0.0.15",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-pager-engine": "npm:@poe-platform/safe-bash-pager-engine@0.0.26"
+            "safe-bash-pager-engine": "npm:@poe-platform/safe-bash-pager-engine@0.0.27"
           },
           "portable": true
         },
@@ -5071,7 +5071,7 @@
     "safe-bash-command-comm": "npm:@poe-platform/safe-bash-command-comm@0.0.17",
     "@poe-code/package-lint": "npm:@poe-platform/package-lint@0.0.19",
     "safe-bash-command-yes": "npm:@poe-platform/safe-bash-command-yes@0.0.22",
-    "safe-bash-command-less": "npm:@poe-platform/safe-bash-command-less@0.0.16",
+    "safe-bash-command-less": "npm:@poe-platform/safe-bash-command-less@0.0.17",
     "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.40",
     "safe-bash-command-uname": "npm:@poe-platform/safe-bash-command-uname@0.0.19",
     "safe-bash-command-ssconvert": "npm:@poe-platform/safe-bash-command-ssconvert@0.0.43",

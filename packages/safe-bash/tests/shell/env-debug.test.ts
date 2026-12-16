@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { executionCommands } from "../../src/commands/execution.js";
 import { createStandardCommands } from "../../src/commands/index.js";
+import { createEnvCommand } from "../../src/commands/env/index.js";
 import { setup } from "./helpers.js";
 
 for (const option of ["-v", "--debug", "-iv"]) {
@@ -41,4 +42,32 @@ test("env debug listing needs no command and verbose remains invalid", async () 
   assert.equal(invalid.stdout, "");
   assert.equal(invalid.stderr, "env: unrecognized option '--verbose'\n");
   assert.equal((await shell.exec("env -i printf SYNTHETIC")).stderr, "");
+});
+
+test("published env adapter traces splits and the changed argv0", async t => {
+ const { shell, commands } = setup();
+ t.after(() => shell.dispose());
+ commands.register(createEnvCommand());
+ const result = await shell.exec(`env -v -S '-a label args "two words"'`);
+ assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
+  exitCode: 0, stdout: '["two words"]',
+  stderr: "split -S:  '-a label args \"two words\"'\n into:    '-a'\n     &    'label'\n     &    'args'\n     &    'two words'\nargv0:     'label'\nexecuting: args\n   arg[0]= 'label'\n   arg[1]= 'two words'\n",
+ });
+});
+
+test("published env adapter handles expanded information and preserves child help", async t => {
+ const { shell, commands } = setup();
+ t.after(() => shell.dispose());
+ commands.register(createEnvCommand());
+ for (const script of ["env -v -a label --help", "env -S '--help'"]) {
+  const result = await shell.exec(script);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.ok(result.stdout.includes("-a, --argv0=ARG"));
+  assert.ok(result.stdout.includes("-v, --debug"));
+ }
+ const child = await shell.exec("env args --help");
+ assert.equal(child.exitCode, 0);
+ assert.equal(child.stdout, '["--help"]');
+ assert.equal(child.stderr, "");
 });

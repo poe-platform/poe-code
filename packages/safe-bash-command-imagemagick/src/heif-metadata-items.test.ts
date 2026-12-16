@@ -1,3 +1,4 @@
+import { decodeImage } from "@poe-code/image-ast/portable";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { onTestFinished, expect, it } from "vitest";
@@ -20,15 +21,15 @@ const avif = readFileSync(new URL("./fixtures/image-ast/avif/cicp-car-small.avif
     });
   }
 
-  it(`rejects pixel conversion of the metadata-rich AVIF without replacing output (sync)`, async () => {
+  it(`converts metadata-rich AVIF pixels (sync)`, async () => {
     const previous = Uint8Array.of(42), files = new Map<string, Uint8Array>([["/input.avif", avif], ["/out.png", previous]]);
     const filesystem = createMemoryFuseFileSystem();
     onTestFinished(() => filesystem.destroy());
     for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
     const args = ["/input.avif", "/out.png"];
     const result = runMagickCliSync(args, files);
-    expect(result.exitCode).not.toBe(0);
-    expect(result.stderr).toContain("no HEVC/AV1 decode delegate");
-    expect(files.get("/out.png")).toEqual(previous);
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(decodeImage(files.get("/out.png")!)).toMatchObject({ format: "png", width: 640, height: 360 });
     expect(await readFuseFile(filesystem, "/out.png")).toEqual(previous);
   });

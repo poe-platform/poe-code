@@ -46,7 +46,7 @@ it("normalizes HEIF loaded channels without changing encoded metadata or alpha",
   expect(metadata).toMatchObject({ space: "b-w", channels: 1 });
 });
 
-  it(`rejects monochrome AVIF pixel reads without replacing output (sync)`, async () => {
+  it(`reads monochrome AVIF pixels (sync)`, async () => {
     const bytes = readFileSync(new URL("./fixtures/monochrome.avif", import.meta.url));
     const previous = Uint8Array.of(42);
     const files = new Map<string, Uint8Array>([["/input.avif", bytes], ["/out.png", previous]]);
@@ -55,10 +55,11 @@ it("normalizes HEIF loaded channels without changing encoded metadata or alpha",
     for (const [name, value] of files) await writeFuseFile(filesystem, name, value);
     for (const args of [["identify", "-ping", "-format", "%[mean]", "/input.avif"], ["/input.avif", "/out.png"]]) {
       const result = runMagickCliSync(args, files);
-      expect(result.exitCode).toBe(1);
-      expect(result.stdout).toBe("");
-      expect(result.stderr).toContain("no HEVC/AV1 decode delegate");
-      expect(files.get("/out.png")).toEqual(previous);
+      expect(result.exitCode).toBe(0);
+      if (args[0] === "identify") expect(Number(result.stdout)).toBeGreaterThanOrEqual(0);
+      else expect(result.stdout).toBe("");
+      expect(result.stderr).toBe("");
+      if (args[0] !== "identify") expect(readImageMetadata(files.get("/out.png")!).format).toBe("png");
       expect(await readFuseFile(filesystem, "/out.png")).toEqual(previous);
     }
   });

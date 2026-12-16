@@ -7,19 +7,14 @@ import { runIdentifyCliSync, runMagickCliSync } from "./index.js";
 const avif = readFileSync(new URL("./fixtures/image-ast/avif/icc_profile.avif", import.meta.url));
 
   for (const command of ["identify", "magick"] as const) for (const ping of [false, true]) {
-    it(`requires ping for embedded AVIF ICC without decoding (${command}, sync, ping=${ping})`, async () => {
+    it(`reads embedded AVIF ICC (${command}, sync, ping=${ping})`, async () => {
       const files = new Map([["/input.avif", avif]]);
 
       const args = [...(command === "magick" ? ["identify"] : []), ...(ping ? ["-ping"] : []), "-format", "%m %wx%h %[profiles]|%[icc:description]", "/input.avif"];
       const runSync = command === "magick" ? runMagickCliSync : runIdentifyCliSync;
 
       const result = runSync(args, files);
-      if (ping) expect(result).toEqual({ exitCode: 0, stdout: "AVIF 57x57 icc|sRGB IEC61966-2.1", stderr: "" });
-      else {
-        expect(result.exitCode).toBe(1);
-        expect(result.stdout).toBe("");
-        expect(result.stderr).toContain("no HEVC/AV1 decode delegate");
-      }
+      expect(result).toEqual({ exitCode: 0, stdout: "AVIF 57x57 icc|sRGB IEC61966-2.1", stderr: "" });
     });
   }
 

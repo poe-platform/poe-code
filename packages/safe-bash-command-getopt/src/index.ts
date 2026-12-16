@@ -161,6 +161,8 @@ export function evalSyncGetopt(
   for (let i = 0; i < spec.length; i++) {
     const ch = spec[i]!;
     if (ch === ":" || shortMap.has(ch)) continue;
+    // GNU W; forwarding uses the full parser's long-option handling.
+    if (ch === "W" && spec[i + 1] === ";") return undefined;
     if (spec[i + 1] === ":" && spec[i + 2] === ":") { shortMap.set(ch, 2); i += 2; }
     else if (spec[i + 1] === ":") { shortMap.set(ch, 1); i += 1; }
     else shortMap.set(ch, 0);

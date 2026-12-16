@@ -7,8 +7,7 @@ const bytes = (s: string): Uint8Array => Uint8Array.from(s, c => c.charCodeAt(0)
 const limits = { inputBytes: 1000000, retainedBytes: 4000000, tokens: 10000, graphCells: 1000000, work: 20000000, outputBytes: 1000000, argumentBytes: 65536, decodedBytes: 200000, labelBytes: 65536 };
 for (const control of controls.filter(c => ['core', 'corners', 'alignment', 'options', 'inventory'].includes(c.group))) {
   test(`GNU 3.12 bytes and status ${control.id}`, () => {
-    // GNU 3.12 -X captured unflagged output; retain those byte checks as -x.
-    const selected = control.args.map(arg => arg === '-X' && !control.args.includes('-x') ? '-x' : arg);
+    const selected = control.args;
     const args = selected.includes('--') ? selected : [...selected, ...control.operands];
     if (control.status === 2) {
       assert.throws(() => compareDiff3((fixtures[control.id.split('/')[0]!] ?? fixtures.conflict)!.map(bytes), parseDiff3Arguments(args, limits), limits));
@@ -81,8 +80,8 @@ test('SDK metadata does not invoke borrowed array methods or unrelated property 
   assert.equal(compareDiff3([], invocation, limits).exitCode, 0);
 });
 
-for (const selector of ['X', 'E', 'A'] as const) {
-  test(`flagged ${selector} scripts and merges report conflicts`, () => {
+for (const selector of ['E', 'A'] as const) {
+  test(`flagged ${selector} script and merge status`, () => {
     const inputs = ['a\nb_mine\nc\nd\ne_mine\n', 'a\nb\nc\nd\ne\n', 'a\nb\nc\nd_yours\ne_yours\n'].map(bytes);
     const script = compareDiff3(inputs, parseDiff3Arguments([`-${selector}`, '/mine', '/older', '/yours'], limits), limits);
     assert.equal(script.exitCode, 1);
@@ -93,11 +92,13 @@ for (const selector of ['X', 'E', 'A'] as const) {
   });
 }
 
-test('overlap-only markers admit labels and reject unsafe ed labels', () => {
-  const options = parseDiff3Arguments(['-X', '-L', 'mine', 'ours', 'base', 'theirs'], limits);
-  assert.ok(new TextDecoder().decode(compareDiff3(fixtures.conflict!.map(bytes), options, limits).stdout).includes('<<<<<<< mine'));
-  assert.throws(() => parseDiff3Arguments(['-X', '-L', 'bad\nlabel', 'ours', 'base', 'theirs'], limits));
-  assert.throws(() => parseDiff3Arguments(['-X', 'bad\npath', 'base', 'theirs'], limits));
+test('GNU 3.12 X rejects labels but accepts newline paths without flagging', () => {
+  for (const merge of [false, true]) {
+    assert.throws(() => parseDiff3Arguments([merge ? '-mX' : '-X', '-L', 'mine', 'ours', 'base', 'theirs'], limits));
+    assert.throws(() => compareDiff3(fixtures.conflict!.map(bytes), { files: ['ours', 'base', 'theirs'], selector: 'X', merge, labels: ['mine'] }, limits));
+  }
+  const options = parseDiff3Arguments(['-X', 'bad\npath', 'base', 'theirs'], limits);
+  assert.deepEqual(compareDiff3(fixtures.conflict!.map(bytes), options, limits).stdout, bytes('2c\ntheirs\n.\n'));
 });
 
 test('X excludes non-overlapping changes while preserving merge source', () => {

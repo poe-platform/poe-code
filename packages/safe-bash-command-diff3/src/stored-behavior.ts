@@ -96,8 +96,8 @@ export async function compareStoredDiff3(inputs: readonly IndexedDocument[], opt
       continue;
     }
     const selector = options.selector!;
-    const flagged = different === 0 && (selector === 'A' || selector === 'E' || selector === 'X') || different === 2 && selector === 'A';
-    const replace = different === 3 && ['A', 'E', 'e', '3'].includes(selector) || different === 0 && ['e', 'x'].includes(selector);
+    const flagged = different === 0 && (selector === 'A' || selector === 'E') || different === 2 && selector === 'A';
+    const replace = different === 3 && ['A', 'E', 'e', '3'].includes(selector) || different === 0 && ['e', 'x', 'X'].includes(selector);
     if (options.merge) {
       await range(0, { start: cursor, end: region.left.start }, 'source');
       if (flagged) {

@@ -20,8 +20,7 @@ const hex = (bytes: readonly number[]) => bytes.map(byte => byte.toString(16).pa
 for (const [sample, control] of generatedControls.entries()) {
   test(`independent GNU 3.12 triple ${sample}: CLI/SDK bytes, status and effects`, async () => {
     for (const expected of control.results) {
-      // GNU 3.12 -X is unflagged; these captures continue to verify -x.
-      const args = expected.args.map(arg => arg === '-X' ? '-x' : arg);
+      const args = expected.args;
       const options = modes[args[0] ?? ''];
       assert.ok(options);
       assert.ok(expected.args.length === 0 || expected.args.length === 1 || (expected.args.length === 3 && expected.args[1] === '-L'));

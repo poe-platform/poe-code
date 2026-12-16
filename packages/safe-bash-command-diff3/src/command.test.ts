@@ -1,4 +1,4 @@
-import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {createMemoryFuseFileSystem} from '@poe-code/safe-fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -7,6 +7,7 @@ import { createCommandArguments, type CommandContext } from 'safe-bash-contracts
 import { FsError } from 'safe-bash-contracts/errors';
 import { createDiff3Command, diff3 } from './command.js';
 import { Diff3Error } from './contracts.js';
+import { controls } from './fixtures.js';
 
 const encode = (s: string): Uint8Array => new TextEncoder().encode(s);
 async function fixture(args = ['-m', 'ours', 'base', 'theirs']) {
@@ -31,6 +32,30 @@ async function fixture(args = ['-m', 'ours', 'base', 'theirs']) {
   } as unknown as CommandContext;
   return { memory, context, controller, stdout, stderr, files, cleanups, reads: () => reads, returns: () => returns };
 }
+test('GNU 3.12 overlap scripts and merges preserve literal X in CLI and SDK', async () => {
+  for (const id of ['conflict/7', 'conflict/8', 'conflict/14', 'conflict/15', 'option/23']) {
+    const control = controls.find(control => control.id === id)!;
+    for (const sdk of [false, true]) {
+      const f = await fixture([...control.args, ...control.operands]);
+      const result = sdk
+        ? await diff3(f.context, { files: control.operands, selector: control.args.includes('-x') ? 'x' : 'X', merge: control.args.includes('-m'), ...(id === 'option/23' ? { labels: ['O'] } : {}) })
+        : await createDiff3Command().execute(f.context);
+      assert.equal(result.exitCode, control.status, `${id}: status`);
+      assert.deepEqual(f.stdout, Array.from(encode(control.stdout)), `${id}: stdout`);
+      if (control.status === 2) {
+        assert.equal(f.reads(), 0);
+        assert.ok(new TextDecoder().decode(Uint8Array.from(f.stderr)).includes('Labels require a flagging mode'));
+      } else {
+        assert.deepEqual(f.stderr, Array.from(encode(control.stderr)), `${id}: stderr`);
+        assert.equal(f.returns(), f.reads());
+      }
+      for (const [path, expected] of Object.entries(f.files)) {
+        assert.deepEqual(await readFuseFile(f.memory, path), expected);
+      }
+      await Promise.all(f.cleanups.map(cleanup => cleanup()));
+    }
+  }
+});
 test('CLI and SDK use the same modes and VFS aliases without modifying inputs', async () => {
   const cli = await fixture(['-mE', 'alias', 'base', 'theirs']), sdk = await fixture();
   const before = sdk.files['/vfs/ours']!.slice();

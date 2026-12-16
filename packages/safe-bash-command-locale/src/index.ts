@@ -72,24 +72,14 @@ Get locale-specific information for the Sandbox VFS-ish/GNU environment.
 const VERSION_TEXT = `locale (Sandbox VFS-ish/GNU libc) 2.39
 `;
 
-function effectiveLocaleForCategory(
-  env: Readonly<Record<string, string | undefined>>,
-  category: string,
-  fallback: string
-): { value: string; implied: boolean } {
-  const lcAll = env.LC_ALL;
-  if (lcAll !== undefined && lcAll !== "") {
-    return { value: lcAll, implied: true };
+function formatAssignment(name: string, value: string, quoted: boolean): string {
+  const special = quoted ? "$`\"\\" : "~|&;<>()$`\\\"' \t\n";
+  let escaped = "";
+  for (const char of value) {
+    if (special.includes(char)) escaped += "\\";
+    escaped += char;
   }
-  const explicit = env[category];
-  if (explicit !== undefined && explicit !== "") {
-    return { value: explicit, implied: false };
-  }
-  const lang = env.LANG;
-  if (lang !== undefined && lang !== "") {
-    return { value: lang, implied: true };
-  }
-  return { value: fallback, implied: true };
+  return `${name}=${quoted ? `"${escaped}"` : escaped}`;
 }
 
 function isUtf8Locale(locale: string): boolean {
@@ -144,7 +134,7 @@ export function createLocaleCommand(options: LocaleCommandsOptions = {}): Comman
 
       const locales: Record<string, string | undefined> = {};
       for (const category of LC_CATEGORIES) {
-        const locale = effectiveLocaleForCategory(context.env, category, defaultLocale).value;
+        const locale = context.env.LC_ALL || context.env[category] || context.env.LANG || defaultLocale;
         locales[category] = supportedLocales.includes(locale) ? locale : undefined;
       }
       for (const category of ["LC_CTYPE", "LC_MESSAGES"]) {
@@ -256,14 +246,16 @@ export function createLocaleCommand(options: LocaleCommandsOptions = {}): Comman
         }
       }
 
-      if (operands.length === 0) {
-        const lang = context.env.LANG ?? defaultLocale;
-        const lines: string[] = [`LANG=${lang}`];
-        for (const cat of LC_CATEGORIES) {
-          const eff = effectiveLocaleForCategory(context.env, cat, defaultLocale);
-          lines.push(eff.implied ? `${cat}="${eff.value}"` : `${cat}=${eff.value}`);
+      if (operands.length === 0 && !showCategoryName && !showKeywordName) {
+        const lang = context.env.LANG ?? "";
+        const lcAll = context.env.LC_ALL ?? "";
+        const lines = [formatAssignment("LANG", lang, false)];
+        for (const category of LC_CATEGORIES) {
+          const explicit = context.env[category];
+          const implied = lcAll !== "" || explicit === undefined;
+          lines.push(formatAssignment(category, implied ? lcAll || lang || "POSIX" : explicit, implied));
         }
-        lines.push(`LC_ALL=${context.env.LC_ALL ?? ""}`);
+        lines.push(formatAssignment("LC_ALL", lcAll, false));
         await writeText(context.stdout, `${lines.join("\n")}\n`);
         return { exitCode: 0 };
       }

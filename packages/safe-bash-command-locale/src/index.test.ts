@@ -5,6 +5,7 @@ import { createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createLocaleCommand, type LocaleCommandsOptions } from "./index.js";
 import categoryCases from "./category-cases.json" with { type: "json" };
 import profileCases from "./profile-cases.json" with { type: "json" };
+import environmentCases from "./environment-cases.json" with { type: "json" };
 
 async function runLocale(args: string[], env: Record<string, string> = {}, options: LocaleCommandsOptions = {}) {
   const stdout = createBytePipe();
@@ -96,4 +97,19 @@ test("locale reports unsupported profiles for reports and information options", 
   assert.equal(result.exitCode, 0);
   assert.ok(result.stdout.includes('LC_NUMERIC="missing"\n'));
   assert.equal(result.stderr, initialErrors + "locale: Cannot set LC_ALL to default locale: No such file or directory\n");
+});
+
+// Recorded with glibc 2.39; omit Ubuntu's additional LANGUAGE line to match upstream.
+for (const { args, env, ...expected } of environmentCases) {
+  test(`locale environment report ${JSON.stringify(env)}`, async () => {
+    assert.deepEqual(await runLocale(args, env as Record<string, string>), expected);
+  });
+}
+
+test("locale format switches without operands produce no output", async () => {
+  for (const option of ["-k", "-c", "-ck", "--keyword-name", "--category-name"]) {
+    assert.deepEqual(await runLocale([option], { LANG: "C" }), {
+      exitCode: 0, stdout: "", stderr: "",
+    });
+  }
 });

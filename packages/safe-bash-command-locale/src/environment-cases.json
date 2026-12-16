@@ -1,0 +1,62 @@
+[
+  {
+    "args": [],
+    "env": {},
+    "exitCode": 0,
+    "stdout": "LANG=\nLC_CTYPE=\"POSIX\"\nLC_NUMERIC=\"POSIX\"\nLC_TIME=\"POSIX\"\nLC_COLLATE=\"POSIX\"\nLC_MONETARY=\"POSIX\"\nLC_MESSAGES=\"POSIX\"\nLC_PAPER=\"POSIX\"\nLC_NAME=\"POSIX\"\nLC_ADDRESS=\"POSIX\"\nLC_TELEPHONE=\"POSIX\"\nLC_MEASUREMENT=\"POSIX\"\nLC_IDENTIFICATION=\"POSIX\"\nLC_ALL=\n",
+    "stderr": ""
+  },
+  {
+    "args": [],
+    "env": {
+      "LANG": "",
+      "LC_CTYPE": ""
+    },
+    "exitCode": 0,
+    "stdout": "LANG=\nLC_CTYPE=\nLC_NUMERIC=\"POSIX\"\nLC_TIME=\"POSIX\"\nLC_COLLATE=\"POSIX\"\nLC_MONETARY=\"POSIX\"\nLC_MESSAGES=\"POSIX\"\nLC_PAPER=\"POSIX\"\nLC_NAME=\"POSIX\"\nLC_ADDRESS=\"POSIX\"\nLC_TELEPHONE=\"POSIX\"\nLC_MEASUREMENT=\"POSIX\"\nLC_IDENTIFICATION=\"POSIX\"\nLC_ALL=\n",
+    "stderr": ""
+  },
+  {
+    "args": [],
+    "env": {
+      "LANG": "C.UTF-8",
+      "LC_CTYPE": "C",
+      "LC_NUMERIC": "",
+      "LC_ALL": ""
+    },
+    "exitCode": 0,
+    "stdout": "LANG=C.UTF-8\nLC_CTYPE=C\nLC_NUMERIC=\nLC_TIME=\"C.UTF-8\"\nLC_COLLATE=\"C.UTF-8\"\nLC_MONETARY=\"C.UTF-8\"\nLC_MESSAGES=\"C.UTF-8\"\nLC_PAPER=\"C.UTF-8\"\nLC_NAME=\"C.UTF-8\"\nLC_ADDRESS=\"C.UTF-8\"\nLC_TELEPHONE=\"C.UTF-8\"\nLC_MEASUREMENT=\"C.UTF-8\"\nLC_IDENTIFICATION=\"C.UTF-8\"\nLC_ALL=\n",
+    "stderr": ""
+  },
+  {
+    "args": [],
+    "env": {
+      "LANG": "C.UTF-8",
+      "LC_CTYPE": "",
+      "LC_ALL": "C"
+    },
+    "exitCode": 0,
+    "stdout": "LANG=C.UTF-8\nLC_CTYPE=\"C\"\nLC_NUMERIC=\"C\"\nLC_TIME=\"C\"\nLC_COLLATE=\"C\"\nLC_MONETARY=\"C\"\nLC_MESSAGES=\"C\"\nLC_PAPER=\"C\"\nLC_NAME=\"C\"\nLC_ADDRESS=\"C\"\nLC_TELEPHONE=\"C\"\nLC_MEASUREMENT=\"C\"\nLC_IDENTIFICATION=\"C\"\nLC_ALL=C\n",
+    "stderr": ""
+  },
+  {
+    "args": [],
+    "env": {
+      "LANG": "~|&;<>()$`\\\"' \t\n[é]*?",
+      "LC_CTYPE": "~|&;<>()$`\\\"' \t\n[é]*?"
+    },
+    "exitCode": 0,
+    "stdout": "LANG=\\~\\|\\&\\;\\<\\>\\(\\)\\$\\`\\\\\\\"\\'\\ \\\t\\\n[é]*?\nLC_CTYPE=\\~\\|\\&\\;\\<\\>\\(\\)\\$\\`\\\\\\\"\\'\\ \\\t\\\n[é]*?\nLC_NUMERIC=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_TIME=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_COLLATE=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_MONETARY=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_MESSAGES=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_PAPER=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_NAME=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_ADDRESS=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_TELEPHONE=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_MEASUREMENT=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_IDENTIFICATION=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_ALL=\n",
+    "stderr": "locale: Cannot set LC_CTYPE to default locale: No such file or directory\nlocale: Cannot set LC_MESSAGES to default locale: No such file or directory\nlocale: Cannot set LC_ALL to default locale: No such file or directory\n"
+  },
+  {
+    "args": [],
+    "env": {
+      "LANG": "C",
+      "LC_ALL": "~|&;<>()$`\\\"' \t\n[é]*?"
+    },
+    "exitCode": 0,
+    "stdout": "LANG=C\nLC_CTYPE=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_NUMERIC=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_TIME=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_COLLATE=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_MONETARY=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_MESSAGES=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_PAPER=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_NAME=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_ADDRESS=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_TELEPHONE=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_MEASUREMENT=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_IDENTIFICATION=\"~|&;<>()\\$\\`\\\\\\\"' \t\n[é]*?\"\nLC_ALL=\\~\\|\\&\\;\\<\\>\\(\\)\\$\\`\\\\\\\"\\'\\ \\\t\\\n[é]*?\n",
+    "stderr": "locale: Cannot set LC_CTYPE to default locale: No such file or directory\nlocale: Cannot set LC_MESSAGES to default locale: No such file or directory\nlocale: Cannot set LC_ALL to default locale: No such file or directory\n"
+  }
+]

@@ -1868,18 +1868,6 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
     }
   };
 
-  const extractFromAfNode = (afNode: PdfCosNode | undefined, prefix: string) => {
-    if (!afNode) return;
-    const afArr = cos.resolveArray(afNode);
-    if (afArr) {
-      for (let idx = 0; idx < afArr.items.length; idx++) {
-        extractFromFilespec(cos.resolveDict(afArr.items[idx]), `${prefix}_af_${idx + 1}`);
-      }
-    } else {
-      extractFromFilespec(cos.resolveDict(afNode), `${prefix}_af`);
-    }
-  };
-
   const walkNameTree = (node: PdfCosDict | undefined, visited = new Set<number>()) => {
     if (!node) return;
     const namesArr = cos.resolveArray(dictGet(node, "Names"));
@@ -1905,13 +1893,9 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
   const root = cos.resolveDict(cos.rootRef);
   const namesDict = root ? cos.resolveDict(dictGet(root, "Names")) : undefined;
   walkNameTree(namesDict ? cos.resolveDict(dictGet(namesDict, "EmbeddedFiles")) : undefined);
-  if (root) {
-    extractFromAfNode(dictGet(root, "AF"), "catalog");
-  }
 
   for (let p = 0; p < doc.pageCount; p++) {
     const page = doc.getPage(p);
-    extractFromAfNode(dictGet(page.pageDict, "AF"), `page${p + 1}`);
     const annots = cos.resolveArray(dictGet(page.pageDict, "Annots"));
     if (!annots) continue;
     for (const item of annots.items) {
@@ -1924,7 +1908,7 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
     }
   }
   // Valid name trees order Names and Kids by key, independently of /F and /UF.
-  // Keep that traversal order, followed by associated files and page annotations.
+  // Keep that traversal order, followed by page annotations; Poppler ignores AF.
   return results;
 }
 
@@ -2216,10 +2200,10 @@ export async function executePdfdetach(context: CommandContext, options: Pdfinfo
     const memory = new PdfMemoryArena(storage.memoryBudget);
     try {
       const attachments: PdfRetainedAttachment[] = [];
-      for await (const attachment of doc.attachments()) {
+      for await (const attachment of doc.attachments({ includeAssociatedFiles: false })) {
         memory.retain(128 + attachment.name.length * 2); attachments.push(attachment);
       }
-      // The retained walker follows name-tree keys, then catalog/page attachments.
+      // The retained walker follows name-tree keys, then page annotations.
       // Preferred filenames are labels; sorting them changes numeric selection.
       if (plan.listOnly) {
         await emit(`${attachments.length} embedded files\n`);

@@ -91,15 +91,11 @@
   },
   {
     "file": "detach-key-order-associated.pdf",
-    "stdout": "10 embedded files\n1: z.txt\n2: a.txt\n3: m.txt\n4: z-catalog.txt\n5: a-catalog.txt\n6: z-page-af.txt\n7: a-page-af.txt\n8: z-page1.txt\n9: a-page1.txt\n10: m-page2.txt\n",
+    "stdout": "6 embedded files\n1: z.txt\n2: a.txt\n3: m.txt\n4: z-page1.txt\n5: a-page1.txt\n6: m-page2.txt\n",
     "names": [
       "z.txt",
       "a.txt",
       "m.txt",
-      "z-catalog.txt",
-      "a-catalog.txt",
-      "z-page-af.txt",
-      "a-page-af.txt",
       "z-page1.txt",
       "a-page1.txt",
       "m-page2.txt"
@@ -108,14 +104,9 @@
       "KEY 001\n",
       "KEY 002\n",
       "KEY 003\n",
-      "CATALOG Z\n",
-      "CATALOG A\n",
-      "PAGE AF Z\n",
-      "PAGE AF A\n",
       "z-page1.txt\n",
       "a-page1.txt\n",
       "m-page2.txt\n"
-    ],
-    "nativeStdout": "6 embedded files\n1: z.txt\n2: a.txt\n3: m.txt\n4: z-page1.txt\n5: a-page1.txt\n6: m-page2.txt\n"
+    ]
   }
 ]

@@ -738,7 +738,7 @@ describe("safe-bash-command-pdfinfo", () => {
     assert.match(res.stdout, /"Paragraph MCR Content"/);
   });
 
-  it("discovers and extracts PDF 2.0 / PDF/A-3 /AF Associated Files and /EF /Unix streams in pdfdetach", async () => {
+  it("ignores associated files until listed in the name tree or page annotations", async () => {
     const doc = PdfDocument.create();
     const p1 = doc.addPage({ width: 200, height: 200 });
 
@@ -767,6 +767,15 @@ describe("safe-bash-command-pdfinfo", () => {
     dictSet(p1.dict, "AF", cosArray([pageFsRef]));
 
     const files = new Map<string, Uint8Array>([["invoice.pdf", doc.save()]]);
+    assert.deepEqual(await runPdfdetachCli(["-list", "invoice.pdf"], files),
+      { exitCode: 0, stdout: "0 embedded files\n", stderr: "" });
+    assert.deepEqual(await runPdfdetachCli(["-saveall", "-o", "/out", "invoice.pdf"], files),
+      { exitCode: 0, stdout: "", stderr: "" });
+    assert.deepEqual([...files.keys()], ["invoice.pdf"]);
+
+    dictSet(catalog, "Names", cosDict({ EmbeddedFiles: cosDict({ Names: cosArray([cosString("invoice"), fsRef]) }) }));
+    dictSet(p1.dict, "Annots", cosArray([cosDict({ Subtype: cosName("FileAttachment"), FS: pageFsRef })]));
+    files.set("invoice.pdf", doc.save());
     const listRes = await runPdfdetachCli(["-list", "invoice.pdf"], files);
     assert.equal(listRes.exitCode, 0);
     assert.match(listRes.stdout, /2 embedded files/);
@@ -826,7 +835,7 @@ describe("safe-bash-command-pdfinfo", () => {
         EF: cosDict({ UF: efRef }),
       })
     );
-    dictSet(p1.dict, "AF", cosArray([fsRef]));
+    dictSet(p1.dict, "Annots", cosArray([cosDict({ Subtype: cosName("FileAttachment"), FS: fsRef })]));
 
     const files = new Map<string, Uint8Array>([["fonts.pdf", doc.save()]]);
     const substRes = await runPdffontsCli(["-subst", "fonts.pdf"], files);

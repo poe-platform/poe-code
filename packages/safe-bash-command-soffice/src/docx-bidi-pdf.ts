@@ -118,7 +118,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
       }
       const doubleStrike = style.strike === "double" ? docxDoubleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
       const underline = (style.underline === 1 || style.underline === 3) && style.underlineOffset === undefined ? docxSingleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
-      const strike = style.fontStrike ? docxFontStrike(glyph.size, false, false, style.fontFamily, glyph.font) : style.strike === true ? docxSingleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
+      const strike = style.fontStrike ? docxFontStrike(glyph.size, false, false, style.fontFamily, glyph.font, style.strike === "bold") : style.strike === true ? docxSingleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
       const doubleUnderline = style.underline === 2 ? docxDoubleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
       const deviceDotted = style.underline === 5 && style.autoKerning && !!textOriginOffset
         && !style.characterSpacing && !style.spaceExpansion && !style.verticalAlign

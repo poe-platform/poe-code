@@ -205,16 +205,16 @@ export function docxScript(size: number, alignment: "superscript" | "subscript" 
 }
 
 /** Single strike position and thickness from the selected face's OS/2 metrics. */
-export function docxFontStrike(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont) {
+export function docxFontStrike(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont, heavy = false) {
   const font = metrics(bold, italic, family, resolved);
-  return {width: size * font.strikeSize, offset: size * font.strikePosition};
+  return {width: heavy ? docxSingleStrike(size, bold, italic, family, resolved, true).width : size * font.strikeSize, offset: size * font.strikePosition};
 }
 
 /** Writer's PDF1 device rounds font metrics to 720dpi (tenths of a point).
  * Common.xcs excludes Liberation faces from OS/2 decoration metrics; their
  * strike uses ascent/descent instead (fontmetric.cxx:ImplInitTextLineSize).
  * PDF strokes are centered, so remove half the integer-pixel line height. */
-export function docxSingleStrike(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont) {
+export function docxSingleStrike(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont, heavy = false) {
   const face = metrics(bold, italic, family, resolved), height = Math.round(size * 10);
   const scale = height / face.font.unitsPerEm;
   let width: number, offset: number;
@@ -223,10 +223,14 @@ export function docxSingleStrike(size: number, bold = false, italic = false, fam
     let depth = descent > 0 ? descent : Math.max(1, Math.floor(ascent / 10));
     if (3 * depth > ascent) depth = Math.floor(ascent / 3);
     width = Math.max(1, Math.round(depth / 4));
+    if (heavy) {
+      const heavyWidth = Math.round(depth / 2);
+      width = heavyWidth === width ? heavyWidth + 1 : heavyWidth;
+    }
     // ascent - internalLeading = height - descent; the half-width terms cancel.
     offset = Math.floor((height - descent) / 3);
   } else {
-    width = Math.ceil(height * face.strikeSize);
+    width = Math.ceil(height * face.strikeSize * (heavy ? 2 : 1));
     offset = Math.floor(height * face.strikePosition) - Math.floor(width / 2);
   }
   return {width: width / 10, offset: offset / 10};

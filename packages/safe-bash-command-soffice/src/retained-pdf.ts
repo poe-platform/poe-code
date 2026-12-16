@@ -253,7 +253,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
         }
         if (style.strike) {
-          const single = style.strike === "double" ? undefined : (typeof line !== "string" && line.fontStrike === false ? docxSingleStrike : docxFontStrike)(size, !!style.bold, !!style.italic, style.fontFamily);
+          const single = style.strike === "double" ? undefined : (typeof line !== "string" && line.fontStrike === false ? docxSingleStrike : docxFontStrike)(size, !!style.bold, !!style.italic, style.fontFamily, undefined, style.strike === "bold");
           const metrics = single ? {width: Math.round(single.width * 20) / 20, offsets: [Math.round(single.offset * 20) / 20]} : docxDoubleStrike(size, !!style.bold, !!style.italic, style.fontFamily);
           for (const offset of metrics.offsets) {
             const y = baseline + offset;
@@ -879,7 +879,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
             runBox = undefined;
           };
-          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number, turkishCase = false, position?: number, image?: RetainedImage) => {
+          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" | "bold" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number, turkishCase = false, position?: number, image?: RetainedImage) => {
             const scale = horizontalScale / 100, originalSize = size;
             await pdf.append(`${horizontalScale} Tz\n`);
             let chunk = "";
@@ -987,7 +987,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               }
               if (strike) {
-                const single = strike === "double" ? undefined : docxSingleStrike(size, bold, italic, family);
+                const single = strike === "double" ? undefined : docxSingleStrike(size, bold, italic, family, undefined, strike === "bold");
                 const metrics = single ? {width: single.width, offsets: [single.offset]} : docxDoubleStrike(size, bold, italic, family);
                 await pdf.append(`ET\nq\n${matrix} cm\n${textPaint} RG\n${metrics.width} w\n`);
                 for (const offset of metrics.offsets) await pdf.append(`${startX} ${runY + rise + offset} m\n${runX} ${runY + rise + offset} l S\n`);
@@ -2191,7 +2191,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         const doubleStrike = active.strike === "double" ? docxDoubleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const underline = (active.underline === 1 || active.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
-        const strike = active.fontStrike ? docxFontStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : active.strike === true ? docxSingleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
+        const strike = active.fontStrike ? docxFontStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, undefined, active.strike === "bold") : active.strike === true ? docxSingleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const doubleUnderline = active.underline === 2 ? docxDoubleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const joinStrike = active.strike && bodyPaint && !frame && !!textOriginOffset && !active.revision
           && !active.characterSpacing && !active.rotation && !active.verticalAlign

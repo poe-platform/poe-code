@@ -2401,7 +2401,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (!joinedStrike) return;
             const {style, left, right, width, size, rise, paint, local, device} = joinedStrike;
             const double = style.strike === "double" ? docxDoubleStrike(size, style.bold, !!style.italic, style.fontFamily) : undefined;
-            const single = style.fontStrike ? docxFontStrike(size, style.bold, !!style.italic, style.fontFamily) : style.strike === true ? docxSingleStrike(size, style.bold, !!style.italic, style.fontFamily) : undefined;
+            const single = style.fontStrike ? docxFontStrike(size, style.bold, !!style.italic, style.fontFamily, undefined, style.strike === "bold") : style.strike === true ? docxSingleStrike(size, style.bold, !!style.italic, style.fontFamily) : undefined;
             for (const offset of double?.offsets ?? [size * 0.3]) {
               const lineY = (local ? 0 : y + rise) + (single ? Math.round(single.offset * 20) / 20 : offset);
               page.drawLine({x1: local ? 0 : left, x2: local ? device ? Math.trunc(Math.round(width * 120) / 12) / 10 : right - left : right,
@@ -3499,7 +3499,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
             }
             if (active?.strike) {
-              const single = active.strike === "double" ? undefined : (active.fontStrike ? docxFontStrike : docxSingleStrike)(size, active.bold, active.italic, active.fontFamily);
+              const single = active.strike === "double" ? undefined : (active.fontStrike ? docxFontStrike : docxSingleStrike)(size, active.bold, active.italic, active.fontFamily, undefined, active.strike === "bold");
               const metrics = single ? {width: Math.round(single.width * 20) / 20, offsets: [Math.round(single.offset * 20) / 20]} : docxDoubleStrike(size, active.bold, active.italic, active.fontFamily);
               for (const offset of metrics.offsets) {
                 const strikeY = y + offset;

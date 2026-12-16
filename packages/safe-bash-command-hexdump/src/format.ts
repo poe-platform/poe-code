@@ -19,7 +19,7 @@ export function formatBlock(block: Uint8Array, used: number, address: number, fo
       if (index !== 15) result += " ";
     }
     result += "  |";
-    for (let index = 0; index < used; index++) {
+    for (let index = 0; index < Math.min(used, 16); index++) {
       result += ASCII_CHAR[block[index]!]!;
     }
     return result + "|\n";

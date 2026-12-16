@@ -24,11 +24,13 @@ export function elfDescription(bytes: Uint8Array): string {
     && phoff >= (wide ? 64 : 52) && phoff <= bytes.length - phsize * phnum) {
     let dynamic = false;
     let interpreter = "";
+    let interpreterSeen = false;
     for (let index = 0; index < phnum; index++) {
       const offset = phoff + index * phsize;
       const kind = view.getUint32(offset, little);
       if (kind === 2) dynamic = true;
-      if (kind === 3) {
+      if (kind === 3 && !interpreterSeen) {
+        interpreterSeen = true;
         const start = word(offset + (wide ? 8 : 4)), length = word(offset + (wide ? 32 : 16));
         if (length > 0 && start >= 0 && start <= bytes.length - length) {
           const end = bytes.indexOf(0, start);

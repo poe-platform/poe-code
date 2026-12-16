@@ -62,3 +62,29 @@ test("ELF descriptions read architecture and linking from bounded endian-aware h
     assert.equal(classify(bytes, true).description, prefix);
   }
 });
+
+test("repeated ELF interpreter headers cannot multiply metadata work or output", () => {
+  const bytes = Buffer.alloc(200);
+  bytes.set([127, 69, 76, 70, 2, 1, 1]);
+  bytes.writeUInt16LE(2, 16); bytes.writeUInt16LE(183, 18); bytes.writeUInt32LE(1, 20);
+  bytes.writeBigUInt64LE(64n, 32); bytes.writeUInt16LE(64, 52);
+  bytes.writeUInt16LE(56, 54); bytes.writeUInt16LE(2, 56);
+  for (const offset of [64, 120]) {
+    bytes.writeUInt32LE(3, offset); bytes.writeBigUInt64LE(176n, offset + 8); bytes.writeBigUInt64LE(11n, offset + 32);
+  }
+  bytes.write("/lib/ld.so\0", 176);
+  assert.equal(classify(bytes, true).description,
+    "ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, interpreter /lib/ld.so, no section header");
+});
+
+test("ELF symbol metadata requires the complete section table", () => {
+  const bytes = Buffer.alloc(128);
+  bytes.set([127, 69, 76, 70, 2, 2, 1]);
+  bytes.writeUInt16BE(1, 16); bytes.writeUInt16BE(183, 18); bytes.writeUInt32BE(1, 20);
+  bytes.writeBigUInt64BE(64n, 40); bytes.writeUInt16BE(64, 58); bytes.writeUInt16BE(1, 60);
+  const description = "ELF 64-bit MSB relocatable, ARM aarch64, version 1 (SYSV)";
+  assert.equal(classify(bytes, true).description, description + ", stripped");
+  bytes.writeUInt32BE(2, 68);
+  assert.equal(classify(bytes, true).description, description + ", not stripped");
+  assert.equal(classify(bytes.subarray(0, 127), false).description, description);
+});

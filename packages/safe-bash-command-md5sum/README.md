@@ -32,6 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-`-c` reads checksum manifests and reports whether files match. Data uses virtual files or stdin. Configure input limits through the command's byte-input options. MD5 is useful for legacy compatibility and accidental-change detection; use a stronger digest when collision resistance is required.
+`-c` reads checksum manifests and reports whether files match. Data uses virtual files or stdin. Manifest filenames retain their original bytes, including non-UTF-8 names on supporting filesystem backends; path limits are enforced by the filesystem. Configure input limits through the command's byte-input options. MD5 is useful for legacy compatibility and accidental-change detection; use a stronger digest when collision resistance is required.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

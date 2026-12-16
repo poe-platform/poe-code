@@ -178,3 +178,12 @@ mixing it into PDF or sidecar stdout. Quiet and positive verbosity conflict.
 The upstream hOCR renderer and Python `--plugin` extensions are unavailable;
 requests fail explicitly before reading input or writing output. Python code
 is never loaded from the host or virtual filesystem.
+
+The `ocrmypdf` CLI targets OCRmyPDF 16.10.4 error conventions; `--version`
+reports `16.10.4+poe` to identify this compatibility implementation. Syntax
+errors return 2, incompatible options 1, missing language models 3, filesystem
+access failures 5, invalid Tesseract configuration 9, and unexpected errors or
+sandbox limits 15. Missing/invalid input returns 2; existing OCR, recognition,
+encryption and PDF/A failures retain statuses 6, 7, 8 and 10. Interruption returns
+130. `parseOcrmypdf` and native `recognizePdf` failures expose `error.exitCode`;
+the SDK preserves caller cancellation reasons.

@@ -17,7 +17,12 @@ export function parseTesseract(args) {
 
 export function parseOcrmypdf(args) {
   native ??= loadNative();
-  return native.parseOcrmypdf(args);
+  try {
+    return native.parseOcrmypdf(args);
+  } catch (error) {
+    error.exitCode = error.code === 'InvalidArg' ? 1 : 2;
+    throw error;
+  }
 }
 
 export async function recognize(image, { signal, ...options } = {}) {
@@ -59,7 +64,9 @@ export async function recognizePdf(pdf, { signal, skipText = false, forceOcr = f
     signal?.throwIfAborted();
     if (error && typeof error === 'object') {
       const message = String(error.message);
-      error.exitCode = message.includes('already contains text') ? 6
+      error.exitCode = message === 'Additional languages require model bytes' || message.startsWith('Missing OCR language') || message.startsWith('Missing OCR sublanguage') || message.startsWith('Could not initialize OCR model') ? 3
+        : message.startsWith('Invalid OCR configuration') || message.startsWith('Unsupported OCR configuration') || message.endsWith('Tesseract model configuration') ? 9
+        : message.includes('already contains text') ? 6
         : message.startsWith('Encrypted PDF') ? 8
         : message.startsWith('PDF/A') ? 10
         : message.startsWith('Invalid input image') || message.startsWith('Invalid PDF') || message.startsWith('Cannot inspect PDF') ? 2

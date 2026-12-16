@@ -98,7 +98,7 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
     Ok(Action::Recognize(request))
 }
 
-pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT OUTPUT.pdf\n\nAdd searchable text to scanned PDFs or PNG/JPEG images.\n\n  -l, --language LANG  OCR languages, joined by + or repeated (default: eng)\n  --tessdata-dir DIR    Read language models from DIR\n  --tesseract-pagesegmode N  Page segmentation (3–11 or 13)\n  --tesseract-oem N     OCR engine mode (0–3, default: 3)\n  --tesseract-config FILE  Read supported recognition settings; repeatable\n  -s, --skip-text       Skip pages that already contain text\n  -f, --force-ocr       Rasterize all content and replace existing OCR\n  --redo-ocr           Replace invisible OCR, retaining visible text\n  --pages LIST         Select one-based pages and ranges (1,3-5)\n  -r, --rotate-pages   Correct sideways and upside-down pages\n  --rotate-pages-threshold N  Minimum orientation confidence (15)\n  -c, --clean          Remove isolated scan noise before OCR\n  --clean-final        Also clean the output page image\n  --remove-background  Normalize scanned page backgrounds\n  -d, --deskew          Straighten scanned page images\n  --sidecar [FILE]      Write recognized text (default: OUTPUT.pdf.txt)\n  --image-dpi DPI       Resolution of an input image (1 through 5000)\n  --oversample DPI      Minimum image resolution for OCR\n  --output-type TYPE   pdfa (default, PDF/A-2b), auto, pdfa-1, pdfa-2, pdfa-3, pdf, none\n  -O, --optimize N      Optimization level, 0 through 3 (default: 1)\n  --title TEXT         Set document title (also --author, --subject, --keywords)\n  -j, --jobs N          Worker ceiling, 0 through 256 (engine runs serially)\n  -q, --quiet           Suppress informational logging\n  -v, --verbose [0-2]   Report processing summary on stderr\n  --pdf-renderer TYPE  auto or sandwich; hocr is unavailable\n  --[no-]progress-bar  Accepted; this engine has no interactive progress display\n  --use-threads        Accepted; this engine runs serially\n  --plugin MODULE      Unavailable: Python plugins cannot run in this sandbox\n  --version            Show engine version\n  --help               Show this help\n";
+pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT OUTPUT.pdf\n\nAdd searchable text to scanned PDFs or PNG/JPEG images.\n\n  -l, --language LANG  OCR languages, joined by + or repeated (default: eng)\n  --tessdata-dir DIR    Read language models from DIR\n  --tesseract-pagesegmode N  Page segmentation (3–11 or 13)\n  --tesseract-oem N     OCR engine mode (0–3, default: 3)\n  --tesseract-config FILE  Read supported recognition settings; repeatable\n  -s, --skip-text       Skip pages that already contain text\n  -f, --force-ocr       Rasterize all content and replace existing OCR\n  --redo-ocr           Replace invisible OCR, retaining visible text\n  --pages LIST         Select one-based pages and ranges (1,3-5)\n  -r, --rotate-pages   Correct sideways and upside-down pages\n  --rotate-pages-threshold N  Minimum orientation confidence (15)\n  -c, --clean          Remove isolated scan noise before OCR\n  --clean-final        Also clean the output page image\n  --remove-background  Normalize scanned page backgrounds\n  -d, --deskew          Straighten scanned page images\n  --sidecar [FILE]      Write recognized text (default: OUTPUT.pdf.txt)\n  --image-dpi DPI       Resolution of an input image (1 through 5000)\n  --oversample DPI      Minimum image resolution for OCR\n  --output-type TYPE   pdfa (default, PDF/A-2b), auto, pdfa-1, pdfa-2, pdfa-3, pdf, none\n  -O, --optimize N      Optimization level, 0 through 3 (default: 1)\n  --title TEXT         Set document title (also --author, --subject, --keywords)\n  -j, --jobs N          Worker ceiling, 0 through 256 (engine runs serially)\n  -q, --quiet           Suppress informational logging\n  -v, --verbose [0-2]   Report processing summary on stderr\n  --pdf-renderer TYPE  auto or sandwich; hocr is unavailable\n  --[no-]progress-bar  Accepted; this engine has no interactive progress display\n  --use-threads        Accepted; this engine runs serially\n  --plugin MODULE      Unavailable: Python plugins cannot run in this sandbox\n  --version            Show OCRmyPDF compatibility version\n  --help               Show this help\n";
 
 #[derive(Debug)]
 pub enum PdfAction {
@@ -139,7 +139,32 @@ pub struct PdfRequest {
     pub verbose: u8,
 }
 
-pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
+/// argparse syntax errors use 2; valid but incompatible options use bad_args (1).
+#[derive(Debug)]
+pub struct PdfCliError {
+    pub exit_code: u8,
+    pub message: String,
+}
+
+impl From<String> for PdfCliError {
+    fn from(message: String) -> Self {
+        Self {
+            exit_code: 2,
+            message,
+        }
+    }
+}
+
+impl From<&str> for PdfCliError {
+    fn from(message: &str) -> Self {
+        Self {
+            exit_code: 2,
+            message: message.into(),
+        }
+    }
+}
+
+pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
     if args
         .iter()
         .take_while(|arg| arg.as_str() != "--")
@@ -221,7 +246,7 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
             )
         {
             if inline.is_some() {
-                return Err(format!("{arg} does not take a value"));
+                return Err(format!("{arg} does not take a value").into());
             }
             match arg {
                 "--skip-text" | "-s" => request.skip_text = true,
@@ -356,26 +381,32 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
                 "--pdf-renderer" => match value {
                     "auto" | "sandwich" => {}
                     "hocr" => {
-                        return Err(
-                            "The hocr PDF renderer is unavailable; use auto or sandwich".into()
-                        );
+                        return Err(PdfCliError {
+                            exit_code: 1,
+                            message: "The hocr PDF renderer is unavailable; use auto or sandwich"
+                                .into(),
+                        });
                     }
-                    _ => return Err(format!("Invalid PDF renderer: {value}")),
+                    _ => return Err(format!("Invalid PDF renderer: {value}").into()),
                 },
                 "--plugin" => {
-                    return Err("Python plugins are unavailable in the sandboxed OCR engine".into());
+                    return Err(PdfCliError {
+                        exit_code: 1,
+                        message: "Python plugins are unavailable in the sandboxed OCR engine"
+                            .into(),
+                    });
                 }
                 "--mode" => match value {
                     "default" => {}
                     "skip" => request.skip_text = true,
                     "force" => request.force_ocr = true,
                     "redo" => request.redo_ocr = true,
-                    _ => return Err(format!("Invalid OCR mode: {value}")),
+                    _ => return Err(format!("Invalid OCR mode: {value}").into()),
                 },
                 _ => unreachable!(),
             }
         } else if options && arg.starts_with('-') && arg != "-" {
-            return Err(format!("Unsupported ocrmypdf option: {arg}"));
+            return Err(format!("Unsupported ocrmypdf option: {arg}").into());
         } else {
             positional.push(arg);
         }
@@ -402,10 +433,13 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
         request.output_type.as_str(),
         "auto" | "pdf" | "pdfa" | "pdfa-1" | "pdfa-2" | "pdfa-3" | "none"
     ) {
-        return Err(format!("Invalid output type: {}", request.output_type));
+        return Err(format!("Invalid output type: {}", request.output_type).into());
     }
     if request.quiet && request.verbose > 0 {
-        return Err("Choose only one of --quiet and --verbose".into());
+        return Err(PdfCliError {
+            exit_code: 1,
+            message: "Choose only one of --quiet and --verbose".into(),
+        });
     }
     if [request.skip_text, request.force_ocr, request.redo_ocr]
         .into_iter()
@@ -413,13 +447,18 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
         .count()
         > 1
     {
-        return Err("Choose only one of --skip-text, --force-ocr and --redo-ocr".into());
+        return Err(PdfCliError {
+            exit_code: 1,
+            message: "Choose only one of --skip-text, --force-ocr and --redo-ocr".into(),
+        });
     }
     if request.redo_ocr && (request.deskew || request.clean_final || request.remove_background) {
-        return Err(
-            "--redo-ocr cannot be combined with --deskew, --clean-final or --remove-background"
-                .into(),
-        );
+        return Err(PdfCliError {
+            exit_code: 1,
+            message:
+                "--redo-ocr cannot be combined with --deskew, --clean-final or --remove-background"
+                    .into(),
+        });
     }
     if !request.rotate_pages_threshold.is_finite() || request.rotate_pages_threshold < 0. {
         return Err("Orientation confidence threshold must be finite and nonnegative".into());
@@ -437,7 +476,10 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
     if request.sidecar.as_ref().is_some_and(|path| {
         path == &request.output || request.input != "-" && path == &request.input
     }) {
-        return Err("Sidecar must differ from input and PDF output".into());
+        return Err(PdfCliError {
+            exit_code: 1,
+            message: "Sidecar must differ from input and PDF output".into(),
+        });
     }
     Ok(PdfAction::Recognize(Box::new(request)))
 }

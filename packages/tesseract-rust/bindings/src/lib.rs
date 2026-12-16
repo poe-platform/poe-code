@@ -354,12 +354,18 @@ pub struct OcrMyPdfRequest {
 #[napi]
 pub fn parse_ocrmypdf(args: Vec<String>) -> Result<Either<String, OcrMyPdfRequest>> {
     use poe_tesseract::cli::PdfAction;
-    match poe_tesseract::cli::parse_ocrmypdf(&args).map_err(Error::from_reason)? {
+    match poe_tesseract::cli::parse_ocrmypdf(&args).map_err(|error| {
+        Error::new(
+            if error.exit_code == 1 {
+                Status::InvalidArg
+            } else {
+                Status::GenericFailure
+            },
+            error.message,
+        )
+    })? {
         PdfAction::Help => Ok(Either::A(poe_tesseract::cli::PDF_HELP.into())),
-        PdfAction::Version => Ok(Either::A(format!(
-            "poe ocrmypdf (Tesseract {})\n",
-            poe_tesseract::version()
-        ))),
+        PdfAction::Version => Ok(Either::A("16.10.4+poe\n".into())),
         PdfAction::Recognize(request) => Ok(Either::B(OcrMyPdfRequest {
             model_path: request.tessdata_dir.map(|dir| {
                 format!(

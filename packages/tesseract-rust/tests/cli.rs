@@ -195,6 +195,7 @@ fn pdf_cli_retains_metadata_and_rejects_unsafe_or_invalid_controls() {
         assert!(
             parse_ocrmypdf(&args(&[flag, "in.pdf", "out.pdf"]))
                 .unwrap_err()
+                .message
                 .contains(message)
         );
     }
@@ -207,4 +208,19 @@ fn pdf_help_describes_the_archival_default_and_output_choices() {
     for mode in ["auto", "pdfa-1", "pdfa-2", "pdfa-3", "pdf", "none"] {
         assert!(help.contains(mode), "missing output type {mode}");
     }
+}
+
+#[test]
+fn pdf_cli_separates_syntax_errors_from_incompatible_options() {
+    for argv in [
+        vec![],
+        vec!["--unknown"],
+        vec!["--jobs=257", "in.pdf", "out.pdf"],
+    ] {
+        assert_eq!(parse_ocrmypdf(&args(&argv)).unwrap_err().exit_code, 2);
+    }
+    let error =
+        parse_ocrmypdf(&args(&["--force-ocr", "--skip-text", "in.pdf", "out.pdf"])).unwrap_err();
+    assert_eq!(error.exit_code, 1);
+    assert!(error.message.contains("Choose only one"));
 }

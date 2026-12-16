@@ -83,10 +83,10 @@ export class Budget {
 
   get remainingEntries(): number { return this.limits.maxEntries - this.entries; }
 
-  text(value: string): void {
+  text(value: string | Uint8Array): void {
     this.check(value.length, this.limits.maxPathBytes, "path/name");
     this.step(value.length + 1);
-    const bytes = utf8ByteLength(value);
+    const bytes = typeof value === "string" ? utf8ByteLength(value) : value.length;
     this.check(bytes, this.limits.maxPathBytes, "path/name");
     this.check(bytes, this.limits.maxMetadataBytes - this.metadata, "metadata");
     this.metadata += bytes;
@@ -123,12 +123,12 @@ export class Budget {
     return this.wait(operation);
   }
 
-  async emit(sink: ByteSink, text: string, signal = this.context.signal): Promise<void> {
+  async emit(sink: ByteSink, text: string | Uint8Array, signal = this.context.signal): Promise<void> {
     this.check(text.length, this.limits.maxOutputBytes - this.output, "output", signal);
-    const size = utf8ByteLength(text);
+    const size = typeof text === "string" ? utf8ByteLength(text) : text.length;
     this.check(size, this.limits.maxOutputBytes - this.output, "output", signal);
     this.output += size;
-    const bytes = utf8Encoder.encode(text);
+    const bytes = typeof text === "string" ? utf8Encoder.encode(text) : text;
     const ioSignal = signal === this.caller.signal ? this.ioSignal : (this.outputSignal ??= AbortSignal.any([signal, this.cancellation.signal]));
     for (let offset = 0; offset < bytes.length; offset += 16384) {
       this.active(signal);
@@ -136,13 +136,13 @@ export class Budget {
     }
   }
 
-  async diagnostic(error: unknown, path?: string): Promise<void> {
+  async diagnostic(error: unknown, path?: string | Uint8Array): Promise<void> {
     this.active(this.caller.signal);
     const raw = error instanceof UsageError ? error.message : publicDiagnosticMessage(error, this.context.onInternalError);
     const maximum = 4096;
     const short = raw.length > maximum ? raw.slice(0, maximum) + " [diagnostic truncated]" : raw;
     const message = short.replace(/^[A-Z][A-Z0-9]+: /u, "");
-    const location = path === undefined ? "" : `${JSON.stringify(path)}: `;
+    const location = path === undefined ? "" : `${JSON.stringify(typeof path === "string" ? path : new TextDecoder("utf-8", { ignoreBOM: true }).decode(path))}: `;
     await this.emit(this.caller.stderr, escapeText(`du: ${location}${message.replace(/[\x00-\x1f\x7f]/gu, character => `\\x${character.charCodeAt(0).toString(16).padStart(2, "0")}`)}\n`, "diagnostic"), this.caller.signal);
   }
 }

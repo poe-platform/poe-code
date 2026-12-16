@@ -102,6 +102,22 @@ function createMockContext(
   };
 }
 
+it("renders sequence controls through the command and preserves output on syntax errors", async () => {
+  const source = "sequenceDiagram\nautonumber\npar tasks\ncreate participant B\nA->>B: hello\nand cleanup\ndestroy B\nB->>A: bye\nend";
+  const vfs = await createTestVfs({ "/vfs/result.svg": "retained" });
+  const success = createMockContext(["-i", "-", "-o", "/vfs/result.svg"], vfs, source);
+  assert.equal((await runMmdc(success.context)).exitCode, 0, success.stderrText());
+  const expected = renderMermaidSvg(source).svg;
+  assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/result.svg")), expected);
+  assert.ok(expected.includes("1: hello") && expected.includes("2: bye"));
+  assert.ok(expected.includes("B__destroy"));
+  const invalid = createMockContext(["-i", "-", "-o", "/vfs/result.svg"], vfs,
+    "sequenceDiagram\ncreate participant B\nB->>A: wrong");
+  assert.notEqual((await runMmdc(invalid.context)).exitCode, 0);
+  assert.ok(invalid.stderrText().includes("created participant"));
+  assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/result.svg")), expected);
+});
+
 describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
   it("reports missing raster glyphs without creating, replacing, or streaming output", async () => {
     for (const format of ["png", "pdf"]) {

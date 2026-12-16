@@ -28,7 +28,8 @@ const encoder = new TextEncoder();
 
 interface OpenSequenceBlock {
   readonly id: string;
-  readonly keyword: "loop" | "alt" | "opt";
+  readonly keyword: NonNullable<DocumentGroup["blockKeyword"]>;
+  readonly fill?: string | undefined;
   readonly label: string;
   readonly parentId?: string | undefined;
   readonly branches: { label: string; messageIndices: number[] }[];
@@ -159,6 +160,10 @@ export function* parseSequenceDiagramSteps(
   const blockStack: OpenSequenceBlock[] = [];
 
   let sequenceIndex = 0;
+  let messageNumber: number | undefined;
+  let numberIncrement = 1;
+  let pendingCreate: string | undefined;
+  let pendingDestroy: string | undefined;
   let openBox: DocumentGroup | undefined;
 
   const ensureParticipant = (
@@ -172,6 +177,9 @@ export function* parseSequenceDiagramSteps(
       throw new MermaidError("E_SYNTAX", "Missing participant identifier in sequenceDiagram", {
         span
       });
+    }
+    if (nodes.get(id)?.sequenceDestroyedAt !== undefined) {
+      throw new MermaidError("E_SYNTAX", `Participant '${id}' has already been destroyed`, { span });
     }
     const label = explicitLabel !== undefined ? stripQuotes(trimWhitespace(explicitLabel)) : id;
     budget.checkLabelBytes(encoder.encode(label).byteLength, span);
@@ -215,8 +223,9 @@ export function* parseSequenceDiagramSteps(
       column: stmt.column,
       length: text.length
     };
-    const { word: kw, next: afterKw } = readWord(text, 0);
-    const lowerKw = kw.toLowerCase();
+    const keyword = readWord(text, 0);
+    let afterKw = keyword.next;
+    let lowerKw = keyword.word.toLowerCase();
 
     if (lowerKw === "link" || lowerKw === "links" || lowerKw === "click") {
       checkSafeLabelText(text, budget, span);
@@ -271,6 +280,37 @@ export function* parseSequenceDiagramSteps(
       continue;
     }
     if (lowerKw === "autonumber") {
+      const start = readWord(text, skipSpaces(text, afterKw));
+      const increment = readWord(text, skipSpaces(text, start.next));
+      const validNumber = (value: string): boolean => value.length > 0
+        && [...value].every(char => char >= "0" && char <= "9")
+        && Number.isSafeInteger(Number(value));
+      if (start.word && !validNumber(start.word)
+        || increment.word && (!validNumber(increment.word) || Number(increment.word) === 0)
+        || trimWhitespace(text.slice(increment.next))) {
+        throw new MermaidError("E_SYNTAX", "Expected autonumber [start [positive increment]]", { span });
+      }
+      messageNumber = start.word ? Number(start.word) : 1;
+      numberIncrement = increment.word ? Number(increment.word) : 1;
+      continue;
+    }
+
+    const creating = lowerKw === "create";
+    if (creating) {
+      if (pendingCreate) throw new MermaidError("E_SYNTAX", "Creation requires a message to the new participant", { span });
+      const declaration = readWord(text, skipSpaces(text, afterKw));
+      lowerKw = declaration.word.toLowerCase();
+      afterKw = declaration.next;
+      if (lowerKw !== "participant" && lowerKw !== "actor") {
+        throw new MermaidError("E_SYNTAX", "Expected create participant or create actor", { span });
+      }
+    }
+    if (lowerKw === "destroy") {
+      const id = stripQuotes(trimWhitespace(text.slice(afterKw)));
+      if (pendingDestroy || !nodes.has(id) || nodes.get(id)?.sequenceDestroyedAt !== undefined) {
+        throw new MermaidError("E_SYNTAX", "Destruction requires a live participant and its next message", { span });
+      }
+      pendingDestroy = id;
       continue;
     }
 
@@ -301,13 +341,13 @@ export function* parseSequenceDiagramSteps(
         }
       }
 
-      if (asIndex >= 0) {
-        const idPart = trimWhitespace(rest.slice(0, asIndex));
-        const labelPart = trimWhitespace(rest.slice(asIndex + 4));
-        ensureParticipant(idPart, labelPart, lowerKw === "actor", span);
-      } else {
-        ensureParticipant(rest, undefined, lowerKw === "actor", span);
+      const idPart = asIndex >= 0 ? trimWhitespace(rest.slice(0, asIndex)) : rest;
+      const labelPart = asIndex >= 0 ? trimWhitespace(rest.slice(asIndex + 4)) : undefined;
+      if (creating && nodes.has(stripQuotes(idPart))) {
+        throw new MermaidError("E_SYNTAX", `Participant '${idPart}' already exists`, { span });
       }
+      const id = ensureParticipant(idPart, labelPart, lowerKw === "actor", span);
+      if (creating) pendingCreate = id;
       continue;
     }
 
@@ -371,14 +411,22 @@ export function* parseSequenceDiagramSteps(
       continue;
     }
 
-    if (lowerKw === "loop" || lowerKw === "alt" || lowerKw === "opt") {
-      const label = stripQuotes(trimWhitespace(text.slice(afterKw)));
+    if (lowerKw === "loop" || lowerKw === "alt" || lowerKw === "opt"
+      || lowerKw === "par" || lowerKw === "critical" || lowerKw === "break" || lowerKw === "rect") {
+      const value = stripQuotes(trimWhitespace(text.slice(afterKw)));
+      let fill: string | undefined;
+      if (lowerKw === "rect") {
+        try { parseCssColor(value); fill = value; }
+        catch { throw new MermaidError("E_SYNTAX", "Expected a CSS color after rect", { span }); }
+      }
+      const label = fill === undefined ? value : "";
       budget.checkLabelBytes(encoder.encode(label).byteLength, span);
       const parentId = blockStack.length > 0 ? blockStack[blockStack.length - 1]!.id : undefined;
       const blockId = `seq_block_${groups.length + blockStack.length + 1}`;
       blockStack.push({
         id: blockId,
-        keyword: lowerKw as "loop" | "alt" | "opt",
+        keyword: lowerKw,
+        fill,
         label,
         parentId,
         branches: [{ label, messageIndices: [] }],
@@ -388,20 +436,21 @@ export function* parseSequenceDiagramSteps(
       continue;
     }
 
-    if (lowerKw === "else") {
+    if (lowerKw === "else" || lowerKw === "and" || lowerKw === "option") {
       const current = blockStack[blockStack.length - 1];
-      if (!current || current.keyword !== "alt") {
-        throw new MermaidError("E_SYNTAX", "'else' is only valid inside an 'alt' sequence block", {
-          span
-        });
+      const expected = lowerKw === "else" ? "alt" : lowerKw === "and" ? "par" : "critical";
+      if (!current || current.keyword !== expected) {
+        throw new MermaidError("E_SYNTAX", `'${lowerKw}' is only valid inside a '${expected}' sequence block`, { span });
       }
-      const branchLabel = stripQuotes(trimWhitespace(text.slice(afterKw))) || "else";
+      if (current.branches.at(-1)!.messageIndices.length === 0) recordStepInBlocks(sequenceIndex++);
+      const branchLabel = stripQuotes(trimWhitespace(text.slice(afterKw))) || lowerKw;
       budget.checkLabelBytes(encoder.encode(branchLabel).byteLength, span);
       current.branches.push({ label: branchLabel, messageIndices: [] });
       continue;
     }
 
     if (lowerKw === "end") {
+      if (blockStack.at(-1)?.branches.at(-1)?.messageIndices.length === 0) recordStepInBlocks(sequenceIndex++);
       const closed = blockStack.pop();
       if (!closed && openBox) { groups.push(openBox); openBox = undefined; continue; }
       if (!closed) {
@@ -415,6 +464,7 @@ export function* parseSequenceDiagramSteps(
         parentId: closed.parentId,
         kind: "sequenceBlock",
         blockKeyword: closed.keyword,
+        fill: closed.fill,
         branches: closed.branches,
         span: closed.span
       });
@@ -437,6 +487,23 @@ export function* parseSequenceDiagramSteps(
 
     const stepIdx = sequenceIndex++;
     recordStepInBlocks(stepIdx);
+    if (pendingCreate) {
+      if (toId !== pendingCreate || fromId === toId) {
+        throw new MermaidError("E_SYNTAX", "The next message must target the created participant", { span });
+      }
+      nodes.set(toId, { ...nodes.get(toId)!, sequenceCreatedAt: stepIdx });
+      pendingCreate = undefined;
+    }
+    if (pendingDestroy) {
+      if (fromId !== pendingDestroy && toId !== pendingDestroy) {
+        throw new MermaidError("E_SYNTAX", "The next message must involve the destroyed participant", { span });
+      }
+      nodes.set(pendingDestroy, { ...nodes.get(pendingDestroy)!, sequenceDestroyedAt: stepIdx });
+      pendingDestroy = undefined;
+    }
+    if (messageNumber !== undefined && !Number.isSafeInteger(messageNumber)) {
+      throw new MermaidError("E_SYNTAX", "Sequence message number exceeds the safe integer range", { span });
+    }
 
     if (msg.arrow.activateTarget) {
       activations.push({
@@ -460,6 +527,7 @@ export function* parseSequenceDiagramSteps(
       from: fromId,
       to: toId,
       label: label || undefined,
+      messageNumber,
       lineStyle: msg.arrow.lineStyle,
       startMarker: "none",
       endMarker: msg.arrow.endMarker,
@@ -468,8 +536,12 @@ export function* parseSequenceDiagramSteps(
       sequenceIndex: stepIdx,
       span
     });
+    if (messageNumber !== undefined) messageNumber += numberIncrement;
   }
 
+  if (pendingCreate || pendingDestroy) {
+    throw new MermaidError("E_SYNTAX", "Participant creation or destruction requires a message");
+  }
   if (blockStack.length > 0) {
     const unclosed = blockStack[blockStack.length - 1]!;
     throw new MermaidError(

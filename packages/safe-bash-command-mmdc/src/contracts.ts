@@ -327,6 +327,8 @@ export interface DocumentNode {
   readonly shape: NodeShape;
   readonly groupId?: string | undefined;
   readonly stereotype?: string | undefined;
+  readonly sequenceCreatedAt?: number | undefined;
+  readonly sequenceDestroyedAt?: number | undefined;
   readonly attributes?: readonly CompartmentMember[] | undefined;
   readonly methods?: readonly CompartmentMember[] | undefined;
   readonly accent?: boolean | undefined;
@@ -341,7 +343,7 @@ export interface DocumentGroup {
   readonly parentId?: string | undefined;
   readonly kind: "subgraph" | "compositeState" | "namespace" | "sequenceBlock" | "participantBox";
   readonly fill?: string | undefined;
-  readonly blockKeyword?: "loop" | "alt" | "opt" | undefined;
+  readonly blockKeyword?: "loop" | "alt" | "opt" | "par" | "critical" | "break" | "rect" | undefined;
   readonly branches?: readonly { readonly label: string; readonly messageIndices: readonly number[] }[] | undefined;
   readonly span?: MermaidSourceSpan | undefined;
 }
@@ -356,6 +358,7 @@ export interface DocumentEdge {
   readonly lineStyle: EdgeLineStyle;
   readonly startMarker: EdgeMarkerKind;
   readonly endMarker: EdgeMarkerKind;
+  readonly messageNumber?: number | undefined;
   readonly activateTarget?: boolean | undefined;
   readonly deactivateSource?: boolean | undefined;
   readonly sequenceIndex?: number | undefined;

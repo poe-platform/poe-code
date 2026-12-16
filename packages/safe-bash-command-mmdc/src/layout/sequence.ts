@@ -65,9 +65,11 @@ export function* layoutSequenceDocumentSteps(
 
   // Pre-measure messages and notes
   const edgeMetrics = document.edges.map((edge) => {
-    if (!edge.label) return null;
+    const label = edge.messageNumber === undefined ? edge.label
+      : `${edge.messageNumber}${edge.label ? `: ${edge.label}` : ""}`;
+    if (!label) return null;
     const lineHeight = Math.round(12 * 1.3);
-    const m = { ...measureTextBlock(edge.label, { fontSize: 12, fontWeight: 500, fontFamily: "ui", lineHeight }), lineHeight };
+    const m = { ...measureTextBlock(label, { fontSize: 12, fontWeight: 500, fontFamily: "ui", lineHeight }), lineHeight };
     return {
       width: snap4(m.width + 16),
       height: snap4(m.height + 8),
@@ -145,7 +147,15 @@ export function* layoutSequenceDocumentSteps(
   }
 
   // Compute group depth & step boundaries
-  const totalSteps = document.edges.length + document.notes.length;
+  let totalSteps = 0;
+  for (const item of [...document.edges, ...document.notes]) {
+    totalSteps = Math.max(totalSteps, (item.sequenceIndex ?? 0) + 1);
+  }
+  for (const group of document.groups) {
+    for (const branch of group.branches ?? []) {
+      for (const step of branch.messageIndices) totalSteps = Math.max(totalSteps, step + 1);
+    }
+  }
   const groupDepth = new Map<string, number>();
   const computeDepth = (gid: string): number => {
     if (groupDepth.has(gid)) return groupDepth.get(gid)!;
@@ -216,7 +226,7 @@ export function* layoutSequenceDocumentSteps(
     for (let k = 0; k < openingGroups.length; k++) {
       if (++work % 256 === 0) yield;
 
-      cursorY += 42;
+      cursorY += openingGroups[k]!.blockKeyword === "rect" ? 16 : 42;
     }
 
     // Else dividers before step s
@@ -248,8 +258,10 @@ export function* layoutSequenceDocumentSteps(
         cursorY += loopH + 22;
       } else {
         const pillH = pill ? pill.height : 0;
-        stepArrowY[s] = cursorY + pillH + 10;
-        cursorY = stepArrowY[s]! + 18;
+        const targetIndex = pIndexById.get(edge.to)!;
+        const createdHeight = participants[targetIndex]!.sequenceCreatedAt === s ? cardSizes[targetIndex]!.height : 0;
+        stepArrowY[s] = cursorY + Math.max(pillH + 10, createdHeight / 2);
+        cursorY = stepArrowY[s]! + Math.max(18, createdHeight / 2 + 18);
       }
     } else if (noteRef) {
       const nm = noteMetrics[noteRef.noteIdx]!;
@@ -278,10 +290,6 @@ export function* layoutSequenceDocumentSteps(
   // Compute activations along steps
   const openActivations = new Map<string, { startY: number; depth: number }[]>();
   const rawActivations: { participantId: string; x: number; y: number; width: number; height: number }[] = [];
-
-  const getActiveDepth = (pid: string): number => {
-    return (openActivations.get(pid) ?? []).length;
-  };
 
   if (document.activations) {
     // Group activation events by sequenceIndex
@@ -345,6 +353,14 @@ export function* layoutSequenceDocumentSteps(
           height: endY - popped.startY
         });
       }
+    }
+  }
+
+  for (const activation of rawActivations) {
+    const participant = participants[pIndexById.get(activation.participantId)!]!;
+    if (participant.sequenceDestroyedAt !== undefined) {
+      activation.height = Math.max(0, Math.min(activation.height,
+        stepArrowY[participant.sequenceDestroyedAt]! - activation.y));
     }
   }
 
@@ -460,9 +476,9 @@ export function* layoutSequenceDocumentSteps(
       const startX = srcAct.active
         ? cxFrom + (goingRight ? 5 + srcAct.depth * 4 : -5)
         : cxFrom;
-      const endX = dstAct.active
-        ? cxTo + (goingRight ? -5 : 5 + dstAct.depth * 4)
-        : cxTo;
+      const endX = participants[iTo]!.sequenceCreatedAt === s
+        ? cxTo + (goingRight ? -1 : 1) * cardSizes[iTo]!.width / 2
+        : dstAct.active ? cxTo + (goingRight ? -5 : 5 + dstAct.depth * 4) : cxTo;
 
       const startPt: Point = { x: startX, y };
       const endPt: Point = { x: endX, y };
@@ -499,6 +515,10 @@ export function* layoutSequenceDocumentSteps(
 
       stepMinX[s] = Math.min(stepMinX[s]!, Math.min(cxFrom, cxTo) - 12);
       stepMaxX[s] = Math.max(stepMaxX[s]!, Math.max(cxFrom, cxTo) + 12);
+      if (participants[iTo]!.sequenceCreatedAt === s) {
+        stepMinX[s] = Math.min(stepMinX[s]!, cxTo - cardSizes[iTo]!.width / 2);
+        stepMaxX[s] = Math.max(stepMaxX[s]!, cxTo + cardSizes[iTo]!.width / 2);
+      }
 
       const endMarker: SceneMarker | undefined =
         edge.endMarker === "none"
@@ -606,11 +626,12 @@ export function* layoutSequenceDocumentSteps(
       gxMax = Math.max(gxMax, stepMaxX[s]!);
     }
     if (!Number.isFinite(gxMin)) {
-      gxMin = xCenters[0]! - 40;
-      gxMax = xCenters[pCount - 1]! + 40;
+      gxMin = (xCenters[0] ?? 0) - 40;
+      gxMax = (xCenters[pCount - 1] ?? 0) + 40;
     }
 
-    let gyMin = stepTopY[range.minStep]! - 38;
+    const background = g.blockKeyword === "rect";
+    let gyMin = stepTopY[range.minStep]! - (background ? 12 : 38);
     let gyMax = stepBottomY[range.maxStep]! + 12;
 
     // Expand to enclose any child sequence blocks with >= 18px margin
@@ -628,7 +649,7 @@ export function* layoutSequenceDocumentSteps(
       }
     }
 
-    const headerTitle = `${(g.blockKeyword ?? "loop").toUpperCase()}  [${g.label}]`;
+    const headerTitle = background ? "" : `${(g.blockKeyword ?? "loop").toUpperCase()}  [${g.label}]`;
     const titleMetric = { width: measureLineWidth(headerTitle, 12, "ui", 600) };
     const gx = Math.floor(gxMin - 24);
     const firstLifelineX = xCenters.find((cx) => cx >= gx) ?? gx;
@@ -668,13 +689,13 @@ export function* layoutSequenceDocumentSteps(
       y: gy,
       width: gw,
       height: gh,
-      rx: 8,
-      fill: theme.groupSurface,
-      headerFill: theme.surfaceElevated,
-      headerHeight: 28,
-      stroke: theme.groupBorder,
-      strokeWidth: 1.25,
-      dashed: true,
+      rx: background ? 0 : 8,
+      fill: g.fill ?? theme.groupSurface,
+      headerFill: background ? "transparent" : theme.surfaceElevated,
+      headerHeight: background ? 0 : 28,
+      stroke: background ? "transparent" : theme.groupBorder,
+      strokeWidth: background ? 0 : 1.25,
+      dashed: !background,
       label: {
         text: headerTitle,
         width: titleMetric.width,
@@ -732,13 +753,25 @@ export function* layoutSequenceDocumentSteps(
       };
     };
 
-    rawNodes.push(buildCard(p.id, topCardY));
-    rawNodes.push(buildCard(`${p.id}__footer`, bottomCardY));
+    const createdY = p.sequenceCreatedAt === undefined ? topCardY : stepArrowY[p.sequenceCreatedAt]! - cs.height / 2;
+    const destroyedY = p.sequenceDestroyedAt === undefined ? undefined : stepArrowY[p.sequenceDestroyedAt]!;
+    rawNodes.push(buildCard(p.id, createdY));
+    if (destroyedY === undefined) {
+      rawNodes.push(buildCard(`${p.id}__footer`, bottomCardY));
+    } else {
+      rawNodes.push({
+        id: `${p.id}__destroy`, shape: "rect", x: cx - 10, y: destroyedY - 10,
+        width: 20, height: 20, rx: 0, fill: "transparent", stroke: "transparent",
+        strokeWidth: 0, shadow: false, dividers: [], badges: [],
+        lines: [{ text: "×", width: measureLineWidth("×", 24, "ui", 600), x: cx,
+          y: destroyedY + 8, fontSize: 24, fontWeight: 600, fontFamily: "ui", color: theme.edge, align: "center" }]
+      });
+    }
     rawLifelines.push({
       participantId: p.id,
       x: cx,
-      y1: topCardY + cs.height,
-      y2: bottomCardY,
+      y1: createdY + cs.height,
+      y2: destroyedY ?? bottomCardY,
       stroke: theme.borderStrong
     });
   });

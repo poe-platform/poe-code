@@ -31,7 +31,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Supported families include flowchart, sequence, state, class, entity-relationship, pie, mindmap, Gantt, timeline, journey, and Git graphs. SVG is vector output; PNG is rasterized and PDF embeds the rendered raster. `-s` controls raster resolution.
+Supported families include flowchart, sequence, state, class, entity-relationship, pie, mindmap, Gantt, timeline, journey, and Git graphs. Sequence diagrams support message autonumbering (including a start and increment), `loop`/`alt`/`opt`, `par`/`and`, `critical`/`option`, `break`, colored `rect` regions, and participant or actor creation/destruction. SVG is vector output; PNG is rasterized and PDF embeds the rendered raster. `-s` controls raster resolution.
 
 PNG and PDF use embedded font subsets covering Latin, Greek, and selected symbols. A missing glyph (including CJK and emoji) fails with `E_UNSUPPORTED`, identifies its Unicode code point, and leaves the output untouched. Use SVG for those labels: it preserves the original text for the viewer's fonts, with an estimated one-em width for unavailable glyphs. The SDK's `getGlyphOutline` returns `undefined` when a glyph is unavailable.
 

@@ -239,7 +239,7 @@ export function* serializeSceneToSvgSteps(
     );
   }
 
-  // Participant backgrounds sit behind lifelines; other groups retain their overlay order.
+  // Sequence backgrounds sit behind lifelines; headers are painted above activations.
   for (const participantBoxes of [true, false]) {
     if (!participantBoxes) {
       // Lifelines
@@ -252,7 +252,7 @@ export function* serializeSceneToSvgSteps(
     }
     // Groups
     scene.groups.forEach((group, idx) => {
-      if ((group.kind === "participantBox") !== participantBoxes) return;
+      if ((group.kind === "participantBox" || group.kind === "sequenceBlock") !== participantBoxes) return;
       const clipId = `${idPrefix}mmdc-group-clip-${idx}`;
       const dashAttr = group.dashed ? ` stroke-dasharray="6 4"` : "";
       parts.push(
@@ -291,7 +291,7 @@ export function* serializeSceneToSvgSteps(
 
   // Keep sequence headers above activations, matching the raster and native layers.
   for (const group of scene.groups) {
-    if (group.kind !== "sequenceBlock") continue;
+    if (group.kind !== "sequenceBlock" || group.headerHeight === 0) continue;
     parts.push(
       `<rect x="${group.x + 1}" y="${group.y + 1}" width="${group.width - 2}" height="${group.headerHeight}" rx="${Math.max(0, group.rx - 1)}" fill="${escapeXml(group.headerFill)}" stroke="${escapeXml(group.stroke)}" stroke-width="1"/>` +
       renderTextLine(group.label, theme.fontFamily, theme.monospaceFontFamily)

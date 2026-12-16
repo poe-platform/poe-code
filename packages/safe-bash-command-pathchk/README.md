@@ -29,6 +29,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+Options must precede filenames; the first filename or `--` ends option parsing. Unique long-option abbreviations such as `--port` are accepted.
+
 `-p` checks the portable filename character set and 14-byte component / 256-byte path limits; `-P` checks empty names and leading hyphens. Unless `-p` is selected, filesystem lookup failures such as permission errors or symlink loops produce a diagnostic and exit status 1. Missing paths are valid, and a final symlink is checked without following it. Existing components must be directories before trailing-slash or parent traversal.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

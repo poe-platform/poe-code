@@ -81,20 +81,20 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
           endOfOptions = true;
           continue;
         }
-        if (!endOfOptions && arg === "--help") {
-          await writeText(context.stdout, HELP_TEXT);
-          return { exitCode: 0 };
-        }
-        if (!endOfOptions && arg === "--version") {
-          await writeText(context.stdout, VERSION_TEXT);
-          return { exitCode: 0 };
-        }
-        if (!endOfOptions && arg === "--portability") {
-          checkBasicPosix = true;
-          checkExtraPosix = true;
-          continue;
-        }
         if (!endOfOptions && arg.startsWith("--") && arg.length > 2) {
+          if ("--help".startsWith(arg)) {
+            await writeText(context.stdout, HELP_TEXT);
+            return { exitCode: 0 };
+          }
+          if ("--version".startsWith(arg)) {
+            await writeText(context.stdout, VERSION_TEXT);
+            return { exitCode: 0 };
+          }
+          if ("--portability".startsWith(arg)) {
+            checkBasicPosix = true;
+            checkExtraPosix = true;
+            continue;
+          }
           await writeText(context.stderr, `pathchk: unrecognized option '${arg}'\n`);
           return { exitCode: 1 };
         }
@@ -110,6 +110,7 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
           }
           continue;
         }
+        endOfOptions = true;
         operands.push(i);
       }
 

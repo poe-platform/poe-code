@@ -14,6 +14,7 @@ for (const route of ["factory", "plugin"] as const) {
     if (route === "plugin") shell.use(agentCommands());
     try {
       for (const [script, stdout] of [
+        ["numfmt --version", "numfmt (safe-bash; GNU coreutils 9.7 target)\n"],
         ["numfmt --to=si 1000 2500000", "1.0k\n2.5M\n"],
         ["cat /numbers | numfmt --to=iec", "1.0K\n1.0M\n"],
         ["env numfmt --from=iec-i 1Ki 2Mi", "1024\n2097152\n"],

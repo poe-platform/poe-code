@@ -16,6 +16,7 @@ export async function packedSort(
   let count = 0, size = 0, start = 0;
   const work = resources.work;
   const compare = (left: number, right: number): number | Promise<number> => {
+    resources.context.signal.throwIfAborted();
     const a = left ? ends[left - 1]! : 0, b = right ? ends[right - 1]! : 0;
     const al = ends[left]! - a, bl = ends[right]! - b;
     const length = Math.min(al, bl);
@@ -29,6 +30,7 @@ export async function packedSort(
     return checkpoint ? checkpoint.then(() => order) : order;
   };
   const order = async () => {
+    resources.context.signal.throwIfAborted();
     const ids = new Uint32Array(count);
     for (let i = 0; i < count; i++) {
       const checkpoint = work.charge();
@@ -40,6 +42,7 @@ export async function packedSort(
   const records = async function* (): AsyncGenerator<SortRecord> {
     const ids = await order();
     for (const id of ids) {
+      resources.context.signal.throwIfAborted();
       const offset = id ? ends[id - 1]! : 0;
       const length = ends[id]! - offset;
       try { yield new SortRecord(length, bytes.subarray(offset, offset + length), undefined, 0); }
@@ -115,6 +118,7 @@ export async function packedSort(
     const separator = Uint8Array.of(delimiter);
     let used = 0, previous: number | undefined;
     for (const id of ids) {
+      resources.context.signal.throwIfAborted();
       const offset = id ? ends[id - 1]! : 0;
       const length = ends[id]! - offset;
       resources.admission.release(length);

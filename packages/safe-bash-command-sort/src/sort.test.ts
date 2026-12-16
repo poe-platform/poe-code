@@ -988,3 +988,24 @@ test("packed byte sort resumes a split oversized record without rereading inputs
   assert.equal(Buffer.concat(ctx.output).toString(), [...new Set(rows)].sort().join("\n") + "\n");
   assert.equal(closed, 1);
 });
+
+test("registered cleanup cancels packed sorting after its input reader closes", async t => {
+  const ctx = await context();
+  let cleanup: (() => void | Promise<void>) | undefined;
+  let inputClosed = false, cancelled = false;
+  const charge = SortWork.prototype.charge;
+  t.mock.method(SortWork.prototype, "charge", function(this: SortWork, units?: number) {
+    if (inputClosed && !cancelled) {
+      cancelled = true;
+      return Promise.resolve(cleanup!());
+    }
+    return charge.call(this, units);
+  });
+  const result = await createSortCommand().execute({ ...ctx,
+    registerCleanup(callback) { cleanup = callback; },
+    stdin: (async function* () { try { yield Buffer.from("c\nb\na\n"); } finally { inputClosed = true; } })(),
+  });
+  assert.equal(result.exitCode, 2);
+  assert.equal(Buffer.concat(ctx.output).length, 0);
+  assert.match(Buffer.concat(ctx.errors).toString(), /ECANCELED/);
+});

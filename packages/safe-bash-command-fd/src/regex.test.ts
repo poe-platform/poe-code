@@ -39,7 +39,7 @@ for (const [pattern, name, matches] of [
 
 for (const pattern of ["^a.b$", "(?=foo)foo", "(?P<stem>foo)", "[a-z&&[^aeiou]]"]) {
   test(`fd sync delegates Rust regex: ${pattern}`, () => {
-    assert.equal(evalSyncFd([pattern], "/work", () => ({
+    assert.equal(evalSyncFd(["-I", pattern], "/work", () => ({
       type: "directory", size: 0, children: [{ name: "a\nb", type: "file", size: 0 }],
     })), undefined);
   });

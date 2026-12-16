@@ -66,3 +66,16 @@ test("the aggregate forwards getopt limits without consulting nested replacement
     });
   } finally { await shell.dispose(); }
 });
+
+test("bundled getopt honors POSIX ordering in direct execution and substitution", async () => {
+  const shell = new entry.Shell({ fs: entry.createMemoryFuseFileSystem(), env: { POSIXLY_CORRECT: "1" } })
+    .use(entry.getoptCommands()).use(entry.printfCommands());
+  try {
+    for (const script of ["getopt -o -a -- first -a", "parsed=$(getopt -o -a -- first -a); printf '%s\\n' \"$parsed\""]) {
+      const result = await shell.exec(script);
+      assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
+        status: 0, stdout: " -- 'first' '-a'\n", stderr: "",
+      });
+    }
+  } finally { await shell.dispose(); }
+});

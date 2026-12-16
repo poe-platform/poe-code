@@ -34,4 +34,6 @@ console.log(result.exitCode, result.stdout);
 
 For both directions together, register `lineEndingCommands` from `@poe-platform/safe-bash/commands/line-endings`. File publication is staged. Optional limits cover bytes, buffers, files, paths, work, and diagnostics; omitted limits are unbounded.
 
+Symbolic links are skipped by default (`-S`). Use `-F`/`--follow-symlink` to convert the target, or `-R`/`--replace-symlink` to replace the link with a converted file while preserving its target. Paths through symlinked directories are supported.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { writeFuseFile } from "safe-bash-contracts/filesystem";
+import { readFuseFile, symlinkFusePath, writeFuseFile } from "safe-bash-contracts/filesystem";
 import { createGhCommand, type GhCommandOptions, type GhHttpRequest, type GhHttpResponse, type GhOpenSslProvider } from "./index.js";
 import { createHash } from "node:crypto";
 import { sealGitHubSecret } from "./remote-crypto.js";
@@ -350,4 +350,96 @@ test("release policy validation also applies to native compressed bundle respons
   const h = harness({ verifyAttestationSignature: async input => { assert.deepEqual(input, bundle); return { ...verified, subjectDigest: ref }; } }, request => request.url.includes("/git/ref/") ? json({ object: { sha: ref } }) : request.url.startsWith("https://bundles.example/") ? { status: 200, headers: {}, body: compressed } : json({ attestations: [{ bundle_url: "https://bundles.example/release" }] }));
   const result = await h.run(["release", "verify", "v1"]);
   assert.equal(result.exitCode, 0, result.stderr);
+});
+
+// GitHub CLI v2.67.0 download contract: digest-named JSONL in cwd,
+// overwrite existing content, and no signature verification during download.
+test("HTTP attestation download writes bundles without a verification provider", async () => {
+  const h = harness();
+  await writeFuseFile(h.fs, "/artifact", artifact);
+  await writeFuseFile(h.fs, `/sha256:${digest}.jsonl`, encoder.encode("old"));
+  const result = await h.run(["attestation", "download", "artifact", "-R", "o/r"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, `Wrote attestations to file sha256:${digest}.jsonl.\nAny previous content has been overwritten\n\nThe trusted metadata is now available at sha256:${digest}.jsonl\n`);
+  assert.equal(new TextDecoder().decode(await readFuseFile(h.fs, `/sha256:${digest}.jsonl`)), `${JSON.stringify(bundle)}\n`);
+  assert.equal(new URL(h.requests[0]!.url).pathname, `/repos/o/r/attestations/sha256:${digest}`);
+});
+
+test("HTTP attestation download reports an empty result without creating a file", async () => {
+  const h = harness(undefined, () => json({ attestations: [] }));
+  await writeFuseFile(h.fs, "/artifact", artifact);
+  const result = await h.run(["attestation", "download", "artifact", "--owner", "o"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "No attestations found for artifact\n");
+  await assert.rejects(readFuseFile(h.fs, `/sha256:${digest}.jsonl`));
+});
+
+test("HTTP trusted-root fails explicitly without claiming to establish trust", async () => {
+  const h = harness();
+  const result = await h.run(["attestation", "trusted-root"]);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("TUF"), result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(h.requests.length, 0);
+});
+
+
+test("download uses SHA-512, organization scope, pagination and predicate filtering", async () => {
+  const sha = createHash("sha512").update(artifact).digest("hex");
+  const h = harness(undefined, request => request.url.includes("page=2")
+    ? json({ attestations: [{ bundle }] })
+    : json({ attestations: [] }, 200, { link: `<https://api.github.com/orgs/o/attestations/sha512:${sha}?page=2>; rel="next"` }));
+  await writeFuseFile(h.fs, "/artifact", artifact);
+  const result = await h.run(["attestation", "download", "artifact", "-o", "o", "-d", "sha512", "--predicate-type", "https://in-toto.io/attestation/release/v0.1"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(h.requests.length, 2);
+  assert.equal(new URL(h.requests[0]!.url).pathname, `/orgs/o/attestations/sha512:${sha}`);
+  assert.equal(new TextDecoder().decode(await readFuseFile(h.fs, `/sha512:${sha}.jsonl`)), `${JSON.stringify(bundle)}\n`);
+});
+
+test("download limit stops fetching and downloaded JSONL can be verified offline by the trusted provider", async () => {
+  let calls = 0;
+  const h = harness({ verifyAttestationSignature: async input => { calls++; assert.deepEqual(input, bundle); return verified; } }, request =>
+    json({ attestations: [{ bundle }, { bundle }] }, 200, { link: `<${request.url}&page=2>; rel="next"` }));
+  await writeFuseFile(h.fs, "/artifact", artifact);
+  assert.equal((await h.run(["attestation", "download", "artifact", "-R", "o/r", "-L", "1"])).exitCode, 0);
+  assert.equal(calls, 0);
+  assert.equal(h.requests.length, 1);
+  const result = await h.run(["attestation", "verify", "artifact", "-b", `sha256:${digest}.jsonl`]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(calls, 1);
+  assert.equal(h.requests.length, 1);
+});
+
+test("download failures preserve destination contents and never report success", async () => {
+  for (const limits of [{ maxOutputBytes: 100 }, { maxItems: 1 }, { maxHttpRequests: 1 }]) {
+    const h = harness(undefined, request => request.url.includes("page=2") ? json({ attestations: [{ bundle }] }) :
+      json({ attestations: [{ bundle }] }, 200, { link: `<${request.url}&page=2>; rel="next"` }), limits);
+    await writeFuseFile(h.fs, "/artifact", artifact);
+    await writeFuseFile(h.fs, `/sha256:${digest}.jsonl`, encoder.encode("old"));
+    const result = await h.run(["attestation", "download", "artifact", "-R", "o/r"]);
+    assert.equal(result.exitCode, 1, JSON.stringify(limits));
+    assert.equal(result.stdout, "");
+    assert.equal(new TextDecoder().decode(await readFuseFile(h.fs, `/sha256:${digest}.jsonl`)), "old");
+  }
+  const h = harness();
+  await writeFuseFile(h.fs, "/artifact", artifact);
+  await symlinkFusePath(h.fs, "/artifact", `/sha256:${digest}.jsonl`);
+  assert.equal((await h.run(["attestation", "download", "artifact", "-R", "o/r"])).exitCode, 1);
+  assert.deepEqual(await readFuseFile(h.fs, "/artifact"), artifact);
+});
+
+test("download rejects invalid flags and unsupported OCI retrieval before HTTP", async () => {
+  for (const args of [[], ["-o", "o", "-R", "o/r"], ["-R", "o/r", "-L", "0"], ["-R", "o/r", "-d", "md5"]]) {
+    const h = harness();
+    const result = await h.run(["attestation", "download", "artifact", ...args]);
+    assert.equal(result.exitCode, 1);
+    assert.equal(h.requests.length, 0);
+  }
+  const h = harness();
+  const result = await h.run(["attestation", "download", "oci://example.com/image", "-R", "o/r"]);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("OCI registry client"), result.stderr);
+  assert.equal(h.requests.length, 0);
 });

@@ -1,11 +1,13 @@
 import { resolvePath } from "@poe-code/safe-fs/core";
-import { readFuseFile } from "safe-bash-contracts/filesystem";
+import { readFuseFile, writeFuseFile } from "safe-bash-contracts/filesystem";
+import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
+import { sha512 } from "@noble/hashes/sha2.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { hsalsa, secretbox } from "@noble/ciphers/salsa.js";
 import { u32 } from "@noble/ciphers/utils.js";
 import { blake2b } from "@noble/hashes/blake2.js";
-import { getBoolFlag, getStringFlag, parseCommandArgs, type FlagSchema } from "./args.js";
+import { getBoolFlag, getIntFlag, getStringFlag, parseCommandArgs, type FlagSchema } from "./args.js";
 import { base64ToBytes, bytesToBase64, bytesToHex, decodeUtf8, encodeUtf8 } from "./crypto-ssh.js";
 import { parseRepoSpec, resolveRepoFromContext } from "./git-vfs.js";
 import { nextHttpPage } from "./http.js";
@@ -107,15 +109,23 @@ export async function handleRemoteCryptoCommand(
   rawArgs: readonly string[],
 ): Promise<number | undefined> {
   const sub = rawArgs[0];
+  if (command === "attestation" && sub === "trusted-root") throw new Error("attestation trusted-root requires a trusted TUF client; injected HTTP alone cannot establish trust");
+  const download = command === "attestation" && sub === "download";
   const secret = command === "secret" && sub === "set";
   const release = command === "release" && (sub === "verify" || sub === "verify-asset");
-  if (!secret && !release && !(command === "attestation" && sub === "verify")) return undefined;
+  if (!secret && !release && !download && !(command === "attestation" && sub === "verify")) return undefined;
   const { context, backend, http, openssl, limits, writeOut } = env;
   const schemas: FlagSchema[] = secret ? [
     { short: "b", long: "body", type: "string" }, { short: "f", long: "env-file", type: "string" },
     { short: "e", long: "env", type: "string" }, { short: "o", long: "org", type: "string" },
     { short: "u", long: "user", type: "boolean" }, { short: "a", long: "app", type: "string" },
     { short: "v", long: "visibility", type: "string" },
+  ] : download ? [
+    { short: "o", long: "owner", type: "string" },
+    { short: "d", long: "digest-alg", type: "string" },
+    { short: "L", long: "limit", type: "string" },
+    { long: "hostname", type: "string" },
+    { long: "predicate-type", type: "string" },
   ] : [
     { short: "o", long: "owner", type: "string" }, { short: "b", long: "bundle", type: "string" },
     { long: "format", type: "string" }, { long: "json", type: "boolean" },
@@ -128,12 +138,17 @@ export async function handleRemoteCryptoCommand(
   const allowed = new Set(["repo", ...schemas.map(schema => schema.long)]);
   for (const flag of parsed.flags.keys()) if (!allowed.has(flag)) throw new Error(`unsupported crypto flag: --${flag}`);
   if (parsed.passthrough.length || parsed.positionals.length > (sub === "verify-asset" ? 2 : 1)) throw new Error("unexpected crypto command arguments");
-  if (!secret && typeof openssl?.verifyAttestationSignature !== "function") {
+  if (!secret && !download && typeof openssl?.verifyAttestationSignature !== "function") {
     throw new Error("not supported with injected HTTP: requires explicit openssl.verifyAttestationSignature provider");
   }
   const flag = (name: string) => getStringFlag(parsed, name);
   const org = flag("org");
   const owner = flag("owner");
+  const downloadLimit = download ? getIntFlag(parsed, "limit", 30) : limits.maxItems;
+  if (download && downloadLimit < 1) throw new Error("attestation limit must be positive");
+  if (download && Boolean(owner) === Boolean(parsed.repoFlag)) throw new Error("specify exactly one of --owner or --repo");
+  const digestAlgorithm = flag("digest-alg") ?? "sha256";
+  if (download && !["sha256", "sha512"].includes(digestAlgorithm)) throw new Error("unsupported artifact digest algorithm");
   const user = getBoolFlag(parsed, "user");
   const environment = flag("env");
   if (secret && [Boolean(org), user, Boolean(environment)].filter(Boolean).length > 1) throw new Error("choose one secret scope: org, user or env");
@@ -141,7 +156,7 @@ export async function handleRemoteCryptoCommand(
   const format = flag("format");
   if (format && format !== "json") throw new Error("unsupported verification format");
   const repoFlag = parsed.repoFlag ?? context.env.GH_REPO;
-  let host = context.env.GH_HOST ?? backend.defaultHost;
+  let host = flag("hostname") ?? context.env.GH_HOST ?? backend.defaultHost;
   let repoName: string | undefined;
   let repoPath: string | undefined;
   if (repoFlag) host = parseRepoSpec(repoFlag, host, backend.getActiveUser()).host;
@@ -236,13 +251,15 @@ export async function handleRemoteCryptoCommand(
     refAlgorithm = refDigest.length === 40 ? "sha1" : "sha256";
   }
   if (file) {
+    if (download && file.startsWith("oci://")) throw new Error("attestation download of OCI images requires a trusted OCI registry client");
     bytes = await readFile(file);
-    expectedDigest = bytesToHex(sha256(bytes));
+    algorithm = download ? digestAlgorithm : "sha256";
+    expectedDigest = bytesToHex(algorithm === "sha512" ? sha512(bytes) : sha256(bytes));
   } else if (release) {
     bytes = encodeUtf8(refDigest!);
     expectedDigest = refDigest!;
     algorithm = refAlgorithm!;
-  } else throw new Error("artifact path required for attestation verify");
+  } else throw new Error(`artifact path required for attestation ${sub}`);
 
   const bundles: unknown[] = [];
   let bundleBytes = bytes.length;
@@ -267,8 +284,8 @@ export async function handleRemoteCryptoCommand(
     catch { for (const line of text.split("\n")) if (line.trim()) bundles.push(parseJson(line)); }
   } else {
     const scope = repoPath ?? `orgs/${encodeURIComponent(requiredString(owner))}`;
-    const url = new URL(`${scope}/attestations/${release ? `${refAlgorithm}:${refDigest}` : `sha256:${expectedDigest}`}`, baseUrl);
-    url.searchParams.set("per_page", String(Math.min(limits.maxItems, 100)));
+    const url = new URL(`${scope}/attestations/${release ? `${refAlgorithm}:${refDigest}` : `${algorithm}:${expectedDigest}`}`, baseUrl);
+    url.searchParams.set("per_page", String(Math.min(limits.maxItems, downloadLimit, 100)));
     if (release) url.searchParams.set("predicate_type", "release");
     let next: string | undefined = url.href;
     const seen = new Set<string>();
@@ -279,13 +296,40 @@ export async function handleRemoteCryptoCommand(
       const attestations = object(parseJson(decodeUtf8(response.body))).attestations;
       if (!Array.isArray(attestations)) throw new Error("invalid attestation API response");
       for (const entry of attestations) {
+        if (download && bundles.length >= downloadLimit) break;
         if (bundles.length >= limits.maxItems) throw new Error("gh item limit exceeded");
         const item = object(entry);
         // The API's inline bundle is complete; no blob request is needed when present.
         bundles.push(item.bundle ?? await getBundle(requiredString(item.bundle_url)));
       }
-      next = nextHttpPage(response.headers, next);
+      next = download && bundles.length >= downloadLimit ? undefined : nextHttpPage(response.headers, next);
     }
+  }
+  if (download) {
+    if (!bundles.length) {
+      await writeOut(`No attestations found for ${file}\n`);
+      return 0;
+    }
+    const predicateType = flag("predicate-type");
+    const selected = predicateType ? bundles.filter(bundle => {
+      const envelope = object(object(bundle).dsseEnvelope);
+      return object(parseJson(decodeUtf8(base64ToBytes(requiredString(envelope.payload))))).predicateType === predicateType;
+    }) : bundles;
+    if (!selected.length) throw new Error(`no attestations found with predicate type: ${predicateType}`);
+    const name = `${algorithm}:${expectedDigest}.jsonl`;
+    const message = `Wrote attestations to file ${name}.\nAny previous content has been overwritten\n\nThe trusted metadata is now available at ${name}\n`;
+    const lines: string[] = [];
+    let outputBytes = encodeUtf8(message).length;
+    for (const bundle of selected) {
+      const line = `${JSON.stringify(object(bundle))}\n`;
+      outputBytes += encodeUtf8(line).length;
+      if (outputBytes > limits.maxOutputBytes) throw new Error("gh output byte limit exceeded");
+      lines.push(line);
+    }
+    const data = encodeUtf8(lines.join(""));
+    await writeFileOutput(context, data, bytes => writeFuseFile(context.fs, resolvePath(context.cwd, name), bytes, { signal: context.signal, noFollow: true }));
+    await writeOut(message);
+    return 0;
   }
   if (!bundles.length) throw new Error("no attestations found");
   if (bundles.length > limits.maxItems) throw new Error("gh item limit exceeded");

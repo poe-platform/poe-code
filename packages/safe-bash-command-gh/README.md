@@ -46,6 +46,8 @@ The HTTP callback owns authentication. Keep its credential in a trusted closure,
 
 The transport must restrict HTTPS hosts and permitted operations, validate pagination URLs and every redirect before attaching credentials, and sanitize returned headers, bodies, errors, and logs. All returned response data is agent-readable. Authentication isolation does not restrict which GitHub changes the transport permits.
 
+`gh attestation download FILE -R OWNER/REPO` (or `--owner ORG`) fetches bundles and overwrites `<algorithm>:<digest>.jsonl` in the virtual working directory. It supports SHA-256/SHA-512, `--limit`, `--predicate-type`, and `--hostname`, with shared HTTP, file, and byte limits. Downloading does not verify signatures. OCI artifact retrieval requires an unavailable registry client; `attestation trusted-root` fails explicitly because injected HTTP alone cannot establish TUF trust.
+
 HTTP secret encryption uses GitHub-compatible sealed boxes by default and requires WebCrypto X25519. Attestation and release verification require an explicit trusted `openssl.verifyAttestationSignature` provider that verifies the complete bundle and trust policy; offline verification simulations are never used. Release verification passes the resolved Git object SHA as the release subject, while file verification passes actual virtual file bytes. Set request, input, and output limits for the intended workload.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

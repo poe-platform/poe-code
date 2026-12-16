@@ -49,7 +49,7 @@ async function execute(context: CommandContext, limits: OpensslLimits): Promise<
     await io.write(Object.entries(values).filter(([flag]) => !args.length && flag === "-v" || a.has("-a") || a.has(flag)).map(([, value]) => value).join("\n") + "\n");
   } else if (sub === "dgst" || Object.hasOwn(hashes, sub)) return digest(sub, args, io);
   else if (sub === "enc" || cipherFlags.includes(`-${sub}`)) await encrypt(sub === "enc" ? args : [`-${sub}`, ...args], io, limits.maxIterations, limits.maxPasswordBytes);
-  else if (["genpkey", "genrsa", "rsa", "ecparam", "ec", "pkey"].includes(sub)) await keys(sub, args, io, limits.maxKeyBits, limits.maxIterations);
+  else if (["genpkey", "genrsa", "rsa", "ecparam", "ec", "pkey"].includes(sub)) await keys(sub, args, io, limits.maxKeyBits);
   else if (sub === "req" || sub === "x509") return certificates(sub, args, io, limits.maxKeyBits);
   else if (sub === "rand") {
     const a = new Arguments(args, "-hex -base64", "-out");

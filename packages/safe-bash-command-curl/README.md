@@ -14,6 +14,8 @@ flowchart LR
 | -------------------------- | ----------------------------------------- |
 | Fetch a response           | `curl https://example.com/`               |
 | Save to a virtual file     | `curl -o /page.html https://example.com/` |
+| Save response cookies      | `curl -c /cookies https://example.com/login` |
+| Reuse saved cookies        | `curl -b /cookies https://example.com/` |
 | Follow permitted redirects | `curl -L https://example.com/`            |
 
 ## Use it in Safe Bash
@@ -34,6 +36,8 @@ console.log(result.stdout);
 ```
 
 ## Behavior and limits
+
+`-b` and `-c` enable response-cookie learning across redirects and URLs in one invocation. Cookies respect domain, path, expiry and HTTPS restrictions; jars use the Netscape format in the virtual filesystem (`-c -` writes to stdout). Cookie state counts toward the host buffer limit.
 
 Curl is bundled in Safe Bash and also published independently as `@poe-platform/safe-bash-command-curl` on GitHub Packages.
 

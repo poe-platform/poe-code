@@ -228,3 +228,51 @@ test("changed replay storage reports curl failure without replacing it with clea
  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
  await assert.rejects(fs.getattr(retained!.ino, retained!.fh), { code: "EBADF" });
 });
+
+test("cookie engine learns redirects, replaces cookies across URLs and saves a reusable jar", async () => {
+ const fs = createMemoryFuseFileSystem();
+ const seen: string[] = [];
+ const command = createCurlCommand({ authorize: () => true, transport: async request => {
+  seen.push(request.headers.find(([name]) => name === "Cookie")?.[1] ?? "");
+  const login = request.url.endsWith("/login");
+  return { status: login ? 302 : 200, statusText: "OK",
+   headers: login ? [["Location", "/home"], ["Set-Cookie", "session=first; Path=/; HttpOnly"]] : [["Set-Cookie", "session=second; Path=/"]],
+   body: toByteSource(login ? "" : "ok"), dispose: async () => {} };
+ } });
+ const result = await run(command, ["-L", "-b", "", "https://example.test/login", "https://example.test/home"], "", fs);
+ assert.equal(result.exitCode, 0, result.stderr);
+ assert.equal(result.stdout, "okok");
+ assert.deepEqual(seen, ["", "session=first", "session=second"]);
+ seen.length = 0;
+ const saved = await run(command, ["--cookie-jar", "/jar", "https://example.test/home"], "", fs);
+ assert.equal(saved.exitCode, 0, saved.stderr);
+ assert.ok(new TextDecoder().decode(await readFuseFile(fs, "/jar")).includes("example.test\tFALSE\t/\tFALSE\t0\tsession\tsecond"));
+ const loaded = await run(command, ["-b", "/jar", "https://example.test/home"], "", fs);
+ assert.equal(loaded.exitCode, 0, loaded.stderr);
+ assert.deepEqual(seen, ["", "session=second"]);
+});
+
+test("learned cookies respect path, host and secure scope and do not survive executions", async () => {
+ const seen: string[] = [];
+ const command = createCurlCommand({ authorize: () => true, transport: async request => {
+  seen.push(request.headers.find(([name]) => name === "Cookie")?.[1] ?? "");
+  return { status: 200, statusText: "OK", headers: request.url.endsWith("/login") ? [
+   ["Set-Cookie", "host=only; Path=/"], ["Set-Cookie", "secure=yes; Secure; Path=/"],
+   ["Set-Cookie", "private=yes; Path=/private"], ["Set-Cookie", "shared=yes; Domain=example.test; Path=/"],
+  ] : [], body: toByteSource("ok"), dispose: async () => {} };
+ } });
+ const result = await run(command, ["-b", "", "https://example.test/login", "http://example.test/", "https://sub.example.test/", "https://other.test/"]);
+ assert.equal(result.exitCode, 0, result.stderr);
+ assert.deepEqual(seen, ["", "host=only; shared=yes", "shared=yes", ""]);
+ seen.length = 0;
+ assert.equal((await run(command, ["https://example.test/"])).exitCode, 0);
+ assert.deepEqual(seen, [""]);
+});
+
+test("cookie jar can use stdout and records cookies from a failed HTTP response", async () => {
+ const command = createCurlCommand({ authorize: () => true, transport: async () => ({ status: 401, statusText: "Unauthorized",
+  headers: [["Set-Cookie", "session=failed; HttpOnly; Path=/"]], body: toByteSource("no"), dispose: async () => {} }) });
+ const result = await run(command, ["-f", "-c", "-", "https://example.test/"]);
+ assert.equal(result.exitCode, 22);
+ assert.equal(result.stdout, "# Netscape HTTP Cookie File\n#HttpOnly_example.test\tFALSE\t/\tFALSE\t0\tsession\tfailed\n");
+});

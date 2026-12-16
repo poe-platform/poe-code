@@ -4,7 +4,7 @@ import { validateRequestHeader, type CurlArguments } from "safe-bash-network-eng
 export { validateRequestHeader, type CurlArguments, type DataArgument } from "safe-bash-network-engine/args";
 
 export const values: Readonly<Record<string, string>> = {
-  b: "cookie", C: "continue-at", X: "request", d: "data", H: "header", u: "user", A: "user-agent", e: "referer",
+  c: "cookie-jar", b: "cookie", C: "continue-at", X: "request", d: "data", H: "header", u: "user", A: "user-agent", e: "referer",
   o: "output", D: "dump-header", w: "write-out", T: "upload-file", m: "max-time", F: "form", r: "range",
 };
 export const flags: Readonly<Record<string, string>> = {
@@ -115,6 +115,7 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
       }
       case "etag-save": result.etagSave = value!; break;
       case "etag-compare": result.etagCompare = value!; break;
+      case "cookie-jar": result.cookieJar = value!; break;
       case "cookie": (result.cookies ??= []).push(value!); break;
       case "retry-max-time": result.retryMaxTimeMs = number(value!, true) * 1000 || Infinity; break;
       case "cacert": result.caFile = value!; break;

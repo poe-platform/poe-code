@@ -56,7 +56,7 @@ for (const delimiter of [10, 0]) test(`packed records match paged stdin for deli
   assert.deepEqual(Buffer.from(sameFile.file), expected.stdout);
 });
 
-for (const statSize of [0n, 5n, 1000n]) test(`input size changes preserve consumed records (reported ${statSize})`, async () => {
+for (const statSize of [0n, 5n, 1000n, 8388599n]) test(`input size changes preserve consumed records (reported ${statSize})`, async () => {
   const input = Buffer.from("first\nsecond\nthird\nlast");
   assert.deepEqual(await shuffle(input, [], { statSize }), await shuffle(input, [], { stdin: true }));
 });
@@ -71,7 +71,7 @@ test("packed input still enforces actual byte and record quotas", async () => {
   }
 });
 
-test("packed data and both dense tables reserve and release their working bytes", async () => {
+test("packed data and shared dense table reserve and release their working bytes", async () => {
   let live = 0, peak = 0, reservations = 0;
   const input = Buffer.from("first\nsecond\nthird\nlast\n");
   const result = await shuffle(input, [], { memoryBudget: { reserve(bytes) {
@@ -80,7 +80,7 @@ test("packed data and both dense tables reserve and release their working bytes"
   } } });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok(reservations >= 2);
-  assert.ok(peak >= input.length + 4 * 12);
+  assert.equal(peak, input.length + 1 + (input.length + 1) * 4 + 4 * 4);
   assert.equal(live, 0);
 });
 
@@ -130,4 +130,41 @@ test("dense table admission failure releases the already reserved packed input",
   assert.equal(result.stdout.length, 0);
   assert.equal(calls, 2);
   assert.equal(live, 0);
+});
+
+for (const length of [5 * 1024 * 1024, 8 * 1024 * 1024 - 9]) {
+  test(`packed capacity admits ${length} bytes without paging`, async t => {
+    const input = Buffer.alloc(length, 120);
+    input[length - 1] = 10;
+    const append = t.mock.method(ShufStorage.prototype, "append");
+    let live = 0, peak = 0;
+    const result = await shuffle(input, [], { memoryBudget: { reserve(bytes) {
+      live += bytes; peak = Math.max(peak, live);
+      return () => { live -= bytes; };
+    } } });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(result.stdout, input);
+    assert.equal(append.mock.callCount(), 0);
+    assert.ok(peak <= 8 * 1024 * 1024);
+    assert.equal(live, 0);
+  });
+}
+
+test("packed capacity falls back when a single row exceeds the budget", async t => {
+  const input = Buffer.alloc(8 * 1024 * 1024 - 8, 120);
+  input[input.length - 1] = 10;
+  const append = t.mock.method(ShufStorage.prototype, "append");
+  const result = await shuffle(input);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(result.stdout, input);
+  assert.ok(append.mock.callCount() > 0);
+});
+
+test("dense finalized slots preserve identity picks and displaced picks", async () => {
+  const input = Buffer.from("a\nb\nc\nd\ne\nf\n");
+  for (const entropy of [new Uint8Array(64), new Uint8Array(64).fill(37)]) {
+    const expected = await shuffle(input, [], { stdin: true, entropy });
+    assert.deepEqual(await shuffle(input, [], { entropy }), expected);
+    assert.equal(new Set(expected.stdout.toString().trim().split("\n")).size, 6);
+  }
 });

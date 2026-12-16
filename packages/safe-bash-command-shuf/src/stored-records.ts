@@ -23,8 +23,8 @@ export class RecordTable {
     let source: ByteSource = input;
     let release: (() => void) | undefined;
     try {
-      if (inputSize <= Math.min(4 * 1024 * 1024, limits.maxInputBytes)) {
-        const capacity = Math.min(inputSize + 1, 256 * 1024, limits.maxSampleSize);
+      if (inputSize <= Math.min(packedStorageBytes - 9, limits.maxInputBytes)) {
+        const capacity = Math.min(inputSize + 1, Math.floor((packedStorageBytes - inputSize - 1) / 8), limits.maxSampleSize);
         const memoryBytes = inputSize + 1 + capacity * 4;
         release = memoryBudget?.reserve(memoryBytes);
         const bytes = new Uint8Array(inputSize + 1);

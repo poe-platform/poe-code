@@ -165,11 +165,11 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
         const sparse = ahead > 0n && (size > 0xffffffffn || size >= 128n * 1024n && size / ahead >= 32n);
         let denseSwaps: Uint32Array | undefined;
         let densePermutation: Uint32Array | undefined;
-        const denseBytes = (size + (streamDirect ? 0n : ahead)) * 4n;
+        const denseBytes = size * 4n;
         if (!parsed.repeat && !sparse && denseBytes <= BigInt(packedStorageBytes - lines.memoryBytes)) {
           releaseDense = context.memoryBudget?.reserve(Number(denseBytes));
           denseSwaps = new Uint32Array(Number(size));
-          if (!streamDirect) densePermutation = new Uint32Array(Number(ahead));
+          if (!streamDirect) densePermutation = denseSwaps;
         }
         diagnostic = parsed.random === undefined ? "getrandom" : `${quote(parsed.random, unicode)}: read error`;
         const useSyncRandom = parsed.random === undefined;
@@ -177,8 +177,10 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
           for (let index = 0n; index < ahead; index++) {
             const chosen = index + (useSyncRandom ? random.chooseSync(size - index) : await random.choose(size - index));
             if (denseSwaps && densePermutation) {
-              densePermutation[Number(index)] = (denseSwaps[Number(chosen)] || Number(chosen) + 1) - 1;
+              const picked = (denseSwaps[Number(chosen)] || Number(chosen) + 1) - 1;
               if (chosen !== index) denseSwaps[Number(chosen)] = denseSwaps[Number(index)] || Number(index) + 1;
+              // Future draws only address the suffix; finalized slots hold decoded ids.
+              densePermutation[Number(index)] = picked;
             } else {
               await permutation.set(index, sparse && chosen === index ? index : await swaps.get(chosen) ?? chosen);
               if (chosen !== index) await swaps.set(chosen, await swaps.get(index) ?? index);

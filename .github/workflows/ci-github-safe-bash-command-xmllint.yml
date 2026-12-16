@@ -25,6 +25,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
+    # Bun installation and shared-runtime normalization are selected for xmllint.
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash-command-xmllint

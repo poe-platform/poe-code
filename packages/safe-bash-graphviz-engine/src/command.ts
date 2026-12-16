@@ -1,3 +1,4 @@
+import { parseDotGraphs } from "@poe-code/graphviz-ast";
 import {
   commandRuntimeIdentity,
   getCommandArguments,
@@ -102,19 +103,21 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
             let size = 0;
             for (const file of files.length ? files : ["-"]) {
               const source = await read(file);
-              await yieldTurn(context.signal);
-              const bytes = await renderGraph(
-                source,
-                format,
-                layout,
-                attributes,
-                limits,
-                context.signal
-              );
-              await yieldTurn(context.signal);
-              size += bytes.length;
-              if (size > limits.maxOutputBytes) throw new UsageError("output byte limit exceeded");
-              chunks.push(bytes);
+              for (const graph of parseDotGraphs(source)) {
+                await yieldTurn(context.signal);
+                const bytes = await renderGraph(
+                  graph,
+                  format,
+                  layout,
+                  attributes,
+                  limits,
+                  context.signal
+                );
+                await yieldTurn(context.signal);
+                size += bytes.length;
+                if (size > limits.maxOutputBytes) throw new UsageError("output byte limit exceeded");
+                chunks.push(bytes);
+              }
             }
             const bytes = new Uint8Array(size);
             let offset = 0;

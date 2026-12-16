@@ -228,14 +228,15 @@ function plain(g: GraphLayout): string {
   ].join("\n");
 }
 export async function renderGraph(
-  source: string,
+  source: string | DotGraph,
   format: string,
   layout: string,
   options: LayoutOptions,
   limits: GraphvizLimits,
   signal?: AbortSignal
 ): Promise<Uint8Array> {
-  const ast = parseDot(source);
+  const ast =
+    typeof source === "string" ? parseDot(source) : { ...source, statements: [...source.statements] };
   for (const target of ["edge", "node", "graph"] as const)
     if (options[target])
       ast.statements.unshift({ kind: "attributes", target, attributes: options[target]! });

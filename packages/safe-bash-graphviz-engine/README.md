@@ -29,6 +29,6 @@ Applications normally use the [dot](../safe-bash-command-dot/README.md) and [nea
 
 ## Behavior and limits
 
-The supported layout and output profile is defined by the command implementation; this is not a promise of full native Graphviz compatibility. `-Tjson` exposes Graphviz-style `objects`, `_gvid` references and xdot drawing operations. `-Tdot` includes node positions, edge splines, cluster bounds and label geometry. Coordinates come from this engine’s deterministic layout. `GraphvizLimits` controls graph and rendering work.
+The supported layout and output profile is defined by the command implementation; this is not a promise of full native Graphviz compatibility. `-Tjson` exposes Graphviz-style `objects`, `_gvid` references and xdot drawing operations. `-Tdot` includes node positions, edge splines, cluster bounds and label geometry. Coordinates come from this engine’s deterministic layout. `GraphvizLimits` controls graph and rendering work. Each input file or stdin may contain consecutive DOT graphs; their rendered outputs are concatenated in order. Input and output byte limits cover the whole command, while graph limits apply to each graph.
 
 See [Graphviz AST](../graphviz-ast/README.md) for structured graph editing.

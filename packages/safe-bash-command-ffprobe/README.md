@@ -34,6 +34,6 @@ Reports include format, streams, chapters, programs, packets, and frames for sup
 
 FLAC, MP3, and WAV probes use retained reads or caller-backed staging for supported metadata and packet/frame requests. Replay Gain tags appear as stream side data for supported FLAC and MP3 inputs; Broadcast WAV exposes its recording metadata. Independent storage caches inherit SafeFS defaults and add their resident pages. Use external backing for large inputs; other formats and readFile-only backends still have buffering paths.
 
-Container support does not imply decoder or encoder support. Seek-dependent fields can be absent on stdin. Reading and traversal honor cancellation and configured byte/media limits; owned sources close on early return or failure.
+`-codecs` distinguishes implemented decoding and encoding from container-only stream-copy support. `-decoders` and `-encoders` list the available implementations; `-filters` lists portable audio, video, source, and graph filters. Container support does not imply decoder or encoder support. Seek-dependent fields can be absent on stdin. Reading and traversal honor cancellation and configured byte/media limits; owned sources close on early return or failure.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -1,3 +1,6 @@
+import { formatIntrospectionOutput } from "./introspection.js";
+export { audioGraphFilterNames } from "./filters.js";
+export { formatIntrospectionOutput } from "./introspection.js";
 import { isFsError } from "@poe-code/safe-fs/contracts";
 import { readFuseFileStream, openFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { StringValidation, stringValidationOption } from "./string-validation.js";
@@ -217,100 +220,6 @@ async function readStdinAll(context: CommandContext, account: (bytes: Uint8Array
   return out;
 }
 
-export function formatIntrospectionOutput(
-  flag: string,
-  plugins: readonly MediaAstPlugin[],
-  command: "ffmpeg" | "ffprobe" = "ffmpeg"
-): string {
-  if (flag === "-version" || flag === "--version") {
-    const astIds = plugins.map((p) => p.id).join(", ");
-    return [
-      `${command} version 7.1-safe-bash Copyright (c) 2000-2025 the FFmpeg developers`,
-      `  built with @poe-code/mp4-ast (registered ASTs: ${astIds || "none"})`,
-      "  libavutil      59. 39.100 / 59. 39.100",
-      "  libavcodec     61. 19.100 / 61. 19.100",
-      "  libavformat    61.  7.100 / 61.  7.100",
-      "  libavfilter    10.  4.100 / 10.  4.100",
-      ""
-    ].join("\n");
-  }
-
-  if (flag === "-formats" || flag === "-demuxers" || flag === "-muxers") {
-    const lines = [
-      "File formats:",
-      " D. = Demuxing supported",
-      " .E = Muxing supported",
-      " --"
-    ];
-    for (const p of plugins) {
-      if (flag === "-demuxers" && !p.canDemux) continue;
-      if (flag === "-muxers" && !p.canMux) continue;
-      const d = p.canDemux ? "D" : " ";
-      const e = p.canMux ? "E" : " ";
-      lines.push(` ${d}${e} ${p.formatName.padEnd(20, " ")} ${p.formatLongName}`);
-    }
-    lines.push("");
-    return lines.join("\n");
-  }
-
-  if (flag === "-codecs" || flag === "-decoders" || flag === "-encoders") {
-    const videoCodecs = new Set<string>();
-    const audioCodecs = new Set<string>();
-    for (const p of plugins) {
-      for (const c of p.supportedVideoCodecs) videoCodecs.add(c);
-      for (const c of p.supportedAudioCodecs) audioCodecs.add(c);
-    }
-    const lines = [
-      "Codecs:",
-      " D..... = Decoding supported",
-      " .E.... = Encoding supported",
-      " ..V... = Video codec",
-      " ..A... = Audio codec",
-      " ------"
-    ];
-    for (const vc of videoCodecs) {
-      lines.push(` DEV.LS ${vc.padEnd(18, " ")} ${vc} video`);
-    }
-    for (const ac of audioCodecs) {
-      lines.push(` DEA.L. ${ac.padEnd(18, " ")} ${ac} audio`);
-    }
-    lines.push("");
-    return lines.join("\n");
-  }
-
-  if (flag === "-protocols") {
-    return ["Supported file protocols:", "Input:", "  file", "  pipe", "  concat", "  data", "  subfile", "Output:", "  file", "  pipe", ""].join("\n");
-  }
-
-  if (flag === "-filters") {
-    return [
-      "Filters:",
-      "  scale            V->V       Scale the input video size.",
-      "  crop             V->V       Crop the input video.",
-      "  pad              V->V       Pad the input video.",
-      "  fps              V->V       Force constant framerate.",
-      "  hflip            V->V       Horizontally flip the input video.",
-      "  vflip            V->V       Vertically flip the input video.",
-      "  transpose        V->V       Transpose rows with columns.",
-      "  negate           V->V       Negate input video.",
-      "  drawbox          V->V       Draw a colored box on the input video.",
-      "  drawtext         V->V       Draw text on the input video.",
-      "  subtitles        V->V       Render subtitles on the input video.",
-      "  overlay          VV->V      Overlay a video source on top of the input.",
-      "  hstack           N->V       Stack video inputs horizontally.",
-      "  vstack           N->V       Stack video inputs vertically.",
-      "  concat           N->N       Concatenate audio and video streams.",
-      "  volume           A->A       Change input volume.",
-      ""
-    ].join("\n");
-  }
-
-  return [
-    command === "ffprobe" ? "Multimedia stream analyzer (safe-bash pure-AST engine)" : "Hyper fast Audio and Video encoder (safe-bash pure-AST engine)",
-    command === "ffprobe" ? "usage: ffprobe [options] input_file" : "usage: ffmpeg [options] [[infile options] -i infile]... {[outfile options] outfile}...",
-    ""
-  ].join("\n");
-}
 
 type AudioProbeReady = (audio: Awaited<ReturnType<typeof probeWavSource>> & { nodes?: AudioAst["nodes"] }, size: number, tags: StoredAudioTags) => void;
 

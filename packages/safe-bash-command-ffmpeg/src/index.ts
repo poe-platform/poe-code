@@ -1,3 +1,4 @@
+import { validateAudioTag } from "./audio-tags.js";
 import { createXfadeTransition } from "./xfade.js";
 import { FsError } from "@poe-code/safe-fs/contracts";
 import { writeFuseFile, mkdirFusePath, statFusePath, removeFusePath, renameFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
@@ -9025,6 +9026,7 @@ export function evalSyncFfmpeg(
     let outputTo: number | undefined;
     let outputDuration: number | undefined;
     let videoTag: string | undefined;
+    let audioTag: string | undefined;
     let videoBitstreamFilter: string | undefined;
     let audioBitstreamFilter: string | undefined;
     let subtitleBitstreamFilter: string | undefined;
@@ -9153,6 +9155,10 @@ export function evalSyncFfmpeg(
         subtitleBitstreamFilter = args[++i];
         filterBitstream([], subtitleBitstreamFilter ?? "", budget, "subtitle");
       }
+      else if (arg === "-tag:a") {
+        audioTag = args[++i];
+        if (audioTag === undefined) return undefined;
+      }
       else if (arg === "-tag:v") {
         videoTag = args[++i];
         if (videoTag === undefined) return undefined;
@@ -9166,7 +9172,7 @@ export function evalSyncFfmpeg(
       }
       else if (arg === "-vsync" || arg === "-fps_mode" || arg.startsWith("-fps_mode:")) return undefined;
       else if (arg === "-crf" || arg === "-pix_fmt" || arg === "-pixel_format") return undefined;
-      else if (arg === "-v" || arg === "-loglevel" || arg === "-safe" || arg === "-threads" || arg === "-filter_threads" || arg === "-filter_complex_threads" || arg === "-tag:a") i++;
+      else if (arg === "-v" || arg === "-loglevel" || arg === "-safe" || arg === "-threads" || arg === "-filter_threads" || arg === "-filter_complex_threads") i++;
       else if (arg === "-bf") {
         const value = args[++i];
         maxBFrames = value?.trim() ? Number(value) : NaN;
@@ -9994,6 +10000,7 @@ export function evalSyncFfmpeg(
     if (autobsf && videoCodec === "copy" && (outPlugin?.id === "mkv" || outPlugin?.id === "webm" || outPlugin?.id === "mp4")) {
       workingDoc = { ...workingDoc, tracks: mergeVp9Superframes(workingDoc.tracks, budget) };
     }
+    validateAudioTag(workingDoc, outPlugin.id, audioCodec, audioTag);
     workingDoc = applyVideoTag(workingDoc, outPlugin.id, videoCodec, videoTag);
     validateRawAudioOutput(workingDoc, outPlugin, audioCodec);
     validateStreamCopy(workingDoc, outPlugin.id, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec });
@@ -10354,6 +10361,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let outputTo: number | undefined;
         let outputDuration: number | undefined;
         let videoTag: string | undefined;
+        let audioTag: string | undefined;
         let videoBitstreamFilter: string | undefined;
         let audioBitstreamFilter: string | undefined;
         let subtitleBitstreamFilter: string | undefined;
@@ -10657,6 +10665,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             const value = args[++i];
             if (args.slice(i + 1).includes("-i")) pendingPixelFormat = value;
             else rawPixelFormat = value;
+          } else if (arg === "-tag:a") {
+            audioTag = args[++i];
+            if (audioTag === undefined) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: Missing value for -tag:a\n"), context.signal);
+              return { exitCode: 1 };
+            }
           } else if (arg === "-tag:v") {
             videoTag = args[++i];
             if (videoTag === undefined) throw new Error("Missing value for -tag:v");
@@ -10691,7 +10705,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid CRF: expected a number from 0 to 51\n"), context.signal);
               return { exitCode: 1 };
             }
-          } else if (arg === "-threads" || arg === "-filter_threads" || arg === "-filter_complex_threads" || arg === "-tag:a") {
+          } else if (arg === "-threads" || arg === "-filter_threads" || arg === "-filter_complex_threads") {
             i++;
           } else if (arg === "-bf") {
             const value = args[++i];
@@ -21991,6 +22005,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             { const gc = (globalThis as { gc?: () => void }).gc; if (typeof gc === "function") { gc(); gc(); } }
             const outExt = outputTarget.split(".").pop()?.toLowerCase();
             try {
+              validateAudioTag(workingDoc, outPlugin?.id ?? outputFormat!, audioCodec, audioTag);
               workingDoc = applyVideoTag(workingDoc, outPlugin?.id ?? outputFormat!, videoCodec, videoTag);
             } catch (error) {
               if (!isStdout(outputTarget) && outputTarget !== "/dev/null" && !outputTarget.startsWith("md5:")) {

@@ -35,6 +35,8 @@ The portable implementation supports defined container, codec, stream-copy, imag
 
 Video transitions support the 58 built-in `xfade` effects and `transition=custom:expr=...`, including progress (`P`), coordinates (`X`, `Y`, `W`, `H`), plane samples (`A`, `B`, `PLANE`), and `a0`–`a3`/`b0`–`b3` pixel lookup functions. Inputs must have matching dimensions and timebases.
 
+Audio codec tags (`-tag:a`) accept FourCC names and decimal, hexadecimal or octal values. Tagged containers validate the tag against the output codec; incompatible tags fail before writing media. For example, PCM16 WAV accepts `-tag:a 1`, while MOV accepts `-tag:a sowt`.
+
 Files and streams stay in the supplied virtual filesystem. Configure resource limits for input/output bytes, pixels, frames, samples, and processing work. Use [ffprobe](../safe-bash-command-ffprobe/README.md) to inspect input streams before choosing a conversion. For an explicit external media engine, see [media](../safe-bash-command-media/README.md).
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -29,6 +29,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+`-v` prints the Poppler-compatible version and copyright header. `-h`, `-help`, `--help`, and `-?` also list the options. Options are recognized anywhere before `--`; `-v` takes precedence over help. Other arguments, including `--version`, are filenames. Diagnostics use stderr; help and version exit successfully, while missing file operands exit with status 99.
+
 All operands use the virtual filesystem. Copying uses retained input ranges and caller-backed scratch storage before atomic publication; large jobs need an external backend.
 
 Output intents retain the first document’s ICC profiles and compare condition identifiers across later inputs, with Poppler-compatible warnings for mismatches.

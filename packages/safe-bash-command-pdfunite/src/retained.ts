@@ -1,3 +1,5 @@
+import { parsePdfuniteArguments } from "./arguments.js";
+import { drainCooperativeSteps } from "safe-bash-contracts/yield";
 import { outputIntentWarning } from "./output-intent-warning.js";
 import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-output";
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
@@ -6,21 +8,13 @@ import type { CommandContext } from "safe-bash-contracts/command";
 import { writeBytes } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
 import type { PdfuniteLimits } from "./index.js";
-export const pdfuniteUsage = "Usage: pdfunite [options] <PDF-sourcefile-1>..<PDF-sourcefile-n> <PDF-destfile>\n";
 class MergeInputError extends Error {}
 
 export async function executeRetainedUnite(context: CommandContext, argv: readonly string[], limits: Partial<PdfuniteLimits>, signal: AbortSignal): Promise<{ exitCode: number }> {
   const diagnostic = async (message: string, exitCode = 255) => { await writeBytes(context.stderr, new TextEncoder().encode(message), signal); return { exitCode }; };
-  const paths: string[] = [];
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!;
-    if (arg === "-v" || arg === "--version") return diagnostic("pdfunite version 24.08.0\n", 0);
-    if (["-h", "-help", "--help", "-?"].includes(arg)) return diagnostic(pdfuniteUsage, 0);
-    if (arg === "--") { paths.push(...argv.slice(i + 1)); break; }
-    if (arg.startsWith("-")) return diagnostic(pdfuniteUsage, 99);
-    paths.push(arg);
-  }
-  if (paths.length < 2) return diagnostic(pdfuniteUsage, 99);
+  const parsed = await drainCooperativeSteps(parsePdfuniteArguments(argv), signal);
+  if (!("paths" in parsed)) return diagnostic(parsed.stderr, parsed.exitCode);
+  const paths = parsed.paths;
   const memoryBudget = context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined;
   const destination = paths.pop()!, storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp"), ...(memoryBudget ? { memoryBudget } : {}) };
   const charged = new Set<string>(); let inputBytes = 0, totalPages = 0, currentPath = "";

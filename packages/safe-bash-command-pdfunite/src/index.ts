@@ -1,6 +1,7 @@
 import { outputIntentWarning } from "./output-intent-warning.js";
 import { outlineDestination } from "./outline-destination.js";
-import { executeRetainedUnite, pdfuniteUsage as usage } from "./retained.js";
+import { executeRetainedUnite } from "./retained.js";
+import { parsePdfuniteArguments } from "./arguments.js";
 import { drainCooperativeSteps as drainSteps } from "safe-bash-contracts/yield";
 import { commandRuntimeIdentity, getCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts/command";
 import { createOutputOperation } from "safe-bash-contracts/output";
@@ -125,24 +126,9 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
     let outputBytes = 0;
     let warnings = "";
     let cooperativeWork = 63;
-    const positionals: string[] = [];
-    for (let i = 0; i < argv.length; i++) {
-        if (++cooperativeWork % 64 === 0)
-            yield;
-        const arg = argv[i]!;
-        if (arg === "-v" || arg === "--version") return { exitCode: 0, stdout: "", stderr: "pdfunite version 24.08.0\n" };
-        if (["-h", "-help", "--help", "-?"].includes(arg)) return { exitCode: 0, stdout: "", stderr: usage };
-        if (arg === "--") { positionals.push(...argv.slice(i + 1)); break; }
-        if (arg.startsWith("-")) return { exitCode: 99, stdout: "", stderr: usage };
-        positionals.push(arg);
-    }
-    if (positionals.length < 2) {
-        return {
-            exitCode: 99,
-            stdout: "",
-            stderr: usage
-        };
-    }
+    const parsed = yield* parsePdfuniteArguments(argv);
+    if (!("paths" in parsed)) return parsed;
+    const positionals = parsed.paths;
     const destPath = positionals[positionals.length - 1]!;
     const sourcePaths = positionals.slice(0, -1);
     const merged = PdfDocument.create();

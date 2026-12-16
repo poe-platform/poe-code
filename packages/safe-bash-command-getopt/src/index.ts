@@ -58,9 +58,13 @@ export function evalSyncGetopt(
   } else {
     let idx = 0;
     const parseLongSpecList = (raw: string): boolean => {
-      for (const token of raw.split(",")) {
-        if (!token) continue;
-        let name = token;
+      let start = 0;
+      for (let offset = 0; offset <= raw.length; offset++) {
+        const code = raw.charCodeAt(offset);
+        if (offset !== raw.length && code !== 44 && code !== 32 && code !== 9 && code !== 10) continue;
+        let name = raw.slice(start, offset);
+        start = offset + 1;
+        if (!name) continue;
         let argMode: 0 | 1 | 2 = 0;
         if (name.endsWith("::")) { argMode = 2; name = name.slice(0, -2); }
         else if (name.endsWith(":")) { argMode = 1; name = name.slice(0, -1); }

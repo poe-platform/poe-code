@@ -30,6 +30,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-The engine separates node boxes and includes nested cluster frames and self-loops in its canvas. It shares dot's output formats and attributes. JSON uses Graphviz objects, integer edge endpoints, and drawing operations; DOT includes node and edge geometry. Portable spring layout is deterministic but does not promise native Graphviz coordinates or identical images. Configure byte, graph-size, pixel, and layout-work limits.
+The engine separates node boxes and includes nested cluster frames and self-loops in its canvas. It shares dot's output formats and attributes. Without `-T`, it writes attributed DOT. Use `-n` to route edges between supplied node positions in points, or `-n2` to retain supplied edge splines too. `-s` treats ordinary input positions as points; `-sN` sets the input units per inch. Flags such as `-Npin` set an attribute to `true`. JSON uses Graphviz objects, integer edge endpoints, and drawing operations; DOT includes node and edge geometry. Portable spring layout is deterministic but does not promise native Graphviz coordinates or identical images. Configure byte, graph-size, pixel, and layout-work limits.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

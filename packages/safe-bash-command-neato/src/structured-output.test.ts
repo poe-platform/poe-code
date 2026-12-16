@@ -7,7 +7,7 @@ import { createNeatoCommand } from "./index.js";
 
 const source = 'digraph G { a [shape=ellipse,style=solid]; a -> b [label="link"]; }';
 
-async function run(format: string, maxOutputBytes?: number) {
+async function run(args: string[], maxOutputBytes?: number, input = source) {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/output", new TextEncoder().encode("keep"));
   let stdout = "",
@@ -16,12 +16,12 @@ async function run(format: string, maxOutputBytes?: number) {
     maxOutputBytes === undefined ? {} : { limits: { maxOutputBytes } }
   ).execute({
     command: "neato",
-    args: createCommandArguments([`-T${format}`, "-o", "/output"]).args,
+    args: createCommandArguments([...args, "-o", "/output"]).args,
     cwd: "/",
     env: {},
     fs,
     signal: new AbortController().signal,
-    stdin: toByteSource(source),
+    stdin: toByteSource(input),
     stdout: {
       async write(bytes) {
         stdout += new TextDecoder().decode(bytes);
@@ -44,7 +44,7 @@ async function run(format: string, maxOutputBytes?: number) {
 // Graphviz's documented JSON contract uses object IDs and drawing operations.
 // Portable layout coordinates need not match native Graphviz coordinates.
 test("neato's pinned engine writes Graphviz JSON objects and integer edge endpoints", async () => {
-  const result = await run("json");
+  const result = await run(["-Tjson"]);
   expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
   const graph = JSON.parse(result.output);
   expect(graph).toMatchObject({ name: "G", directed: true, xdotversion: "1.7" });
@@ -72,22 +72,36 @@ test("neato's pinned engine writes Graphviz JSON objects and integer edge endpoi
 });
 
 test("neato's pinned engine includes DOT edge geometry and retains canonical output", async () => {
-  const result = await run("dot");
+  const result = await run(["-Tdot"]);
   expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
   const edges = parseDot(result.output).statements.filter((statement) => statement.kind === "edge");
   expect(edges).toHaveLength(1);
   expect(edges[0]!.attributes).toMatchObject({ pos: expect.any(String), lp: expect.any(String) });
   expect(edges[0]!.attributes.pos!.startsWith("e,")).toBe(true);
-  const canonical = await run("canon");
+  const canonical = await run(["-Tcanon"]);
   expect(canonical).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
   expect(parseDot(canonical.output)).toEqual(parseDot(source));
 });
 
 test("neato preserves the destination when structured output exceeds its byte limit", async () => {
-  expect(await run("json", 20)).toMatchObject({
+  expect(await run(["-Tjson"], 20)).toMatchObject({
     exitCode: 1,
     stdout: "",
     stderr: expect.stringContaining("output byte limit"),
     output: "keep"
   });
+});
+
+test("neato's pinned engine accepts positioned input and value-less defaults", async () => {
+  const result = await run(
+    ["-n2", "-Gcustom", "-Tjson"],
+    undefined,
+    'graph { a [pos="0,0"]; b [pos="144,72"]; a -- b }'
+  );
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  const graph = JSON.parse(result.output);
+  expect(graph.custom).toBe("true");
+  const [a, b] = graph.objects.map((node: { pos: string }) => node.pos.split(",").map(Number));
+  expect(b[0] - a[0]).toBeCloseTo(144, 2);
+  expect(b[1] - a[1]).toBeCloseTo(72, 2);
 });

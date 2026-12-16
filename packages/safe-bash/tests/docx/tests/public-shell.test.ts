@@ -5,6 +5,7 @@ import { Volume } from "memfs";
 import * as sdk from "safe-bash-command-docx/sdk";
 import { Shell, agentCommands } from "@poe-platform/safe-bash";
 import { docxCommands, type DocxCommandEngine } from "@poe-platform/safe-bash/commands/docx";
+import { rasterPng, rasterGif } from "../engine-fixtures/fixtures/raster.js";
 
 const limits: sdk.ArchiveLimits = {
   maxArchiveBytes: 131072, maxEntryBytes: 65536, maxTotalBytes: 131072,
@@ -28,6 +29,34 @@ async function fixture() {
 test("built workspace SDK and plugin use their declared subpaths", () => {
   assert.ok(import.meta.resolve("safe-bash-command-docx/sdk").endsWith("/dist/sdk.js"));
   assert.ok(import.meta.resolve("@poe-platform/safe-bash/commands/docx").endsWith("/dist/commands/docx/index.js"));
+});
+
+test("built shell inserts floating SVG pictures and replaces both resources through stdin", async () => {
+  const { fs, shell } = await fixture();
+  const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>');
+  const replacement = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><circle r="2"/></svg>');
+  try {
+    for (const [name, bytes] of [["logo.svg", svg], ["revised.svg", replacement], ["preview.png", rasterPng()], ["preview.gif", rasterGif()]] as const)
+      await writeFuseFile(fs, "/work/" + name, bytes);
+    const created = await shell.exec("docx create --content-file content.json -o seed.docx");
+    assert.equal(created.exitCode, 0, created.stderr);
+    const inserted = await shell.exec("docx images add seed.docx --paragraph 1 --placement floating --file logo.svg --fallback preview.png -o floating.docx --json");
+    assert.equal(inserted.exitCode, 0, inserted.stdout + inserted.stderr);
+    assert.equal(JSON.parse(inserted.stdout).affected, 1);
+    const original = await readFuseFile(fs, "/work/floating.docx");
+    const replaced = await shell.exec("cat revised.svg | docx images replace floating.docx --image 1 --file - --fallback preview.gif -o revised.docx --json");
+    assert.equal(replaced.exitCode, 0, replaced.stdout + replaced.stderr);
+    assert.equal(JSON.parse(replaced.stdout).affected, 1);
+    const inspected = await shell.exec("docx images get revised.docx --image 1 --json");
+    assert.equal(inspected.exitCode, 0, inspected.stderr);
+    const details = JSON.parse(inspected.stdout).data.item.details;
+    assert.equal(details.placement, "floating"); assert.equal(details.wrap, "square");
+    assert.equal(details.mime, "image/gif"); assert.equal(details.alternateParts.length, 1);
+    const archive = await sdk.readDocumentArchive(new Uint8Array(await readFuseFile(fs, "/work/revised.docx") as Uint8Array), context());
+    assert.deepEqual(archive.members.find(member => member.name.endsWith(".svg"))?.bytes, replacement);
+    assert.deepEqual(archive.members.find(member => member.name.endsWith(".gif"))?.bytes, rasterGif());
+    assert.deepEqual(await readFuseFile(fs, "/work/floating.docx"), original);
+  } finally { try { await shell.dispose(); } finally { await fs.destroy(); } }
 });
 
 test("built public output types save and reopen staged bytes and scoped VFS paths", async () => {

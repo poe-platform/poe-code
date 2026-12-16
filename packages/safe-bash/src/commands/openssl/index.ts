@@ -73,15 +73,8 @@ export function evalSyncOpenssl(
   writeFileSync?: (filePath: string, bytes: Uint8Array) => boolean,
 ): string | undefined {
   try {
-    if (opArgs.length === 0 || opArgs[0] === "--help" || opArgs[0] === "-h" || opArgs[0] === "help") {
-      return "Usage: openssl <subcommand> [options]\nSubcommands: version, dgst, sha256, sha512, sha1, rand, base64, enc, genpkey, pkey, req, x509, passwd\n";
-    }
     const sub = opArgs[0]!;
     const rest = opArgs.slice(1);
-
-    if (sub === "version" || sub === "--version" || sub === "-v") {
-      return "OpenSSL 3.3.2 3 Sep 2024 (safe-bash)\n";
-    }
 
     if (sub === "rand") {
       let hex = false;

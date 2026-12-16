@@ -1,4 +1,5 @@
 import { ProgramError } from "./budget.js";
+import { properties, categories, scripts, ages, ageRanges } from "./unicode-data.js";
 import type { RegexNode as Node } from "./regex-syntax.js";
 
 export class RustPatternError extends ProgramError {
@@ -17,24 +18,59 @@ export function simpleCaseFold(text: string): string {
 const word = (char: string): boolean => /^[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}]$/u.test(char);
 const asciiWord = (char: string): boolean => /^[A-Za-z0-9_]$/u.test(char);
 
+function normalizeProperty(name: string): string {
+  const prefix = name.slice(0, 2).toLowerCase() === "is";
+  const normalized = (prefix ? name.slice(2) : name).toLowerCase().split(" ").join("").split("-").join("").split("_").join("");
+  return prefix && normalized === "c" ? "isc" : normalized;
+}
+
 export function unicodeProperty(name: string, insensitive: boolean): (char: string) => boolean {
   // The host only classifies one scalar using a validated Unicode property.
   // No user expression or repetition reaches its regular-expression matcher.
-  if (!name || [...name].some(c => !" _-=0123456789".includes(c) && !(c >= "A" && c <= "Z") && !(c >= "a" && c <= "z"))) throw new ProgramError("invalid Unicode character class");
-  const clean = name.split(" ").join("").split("-").join("_");
-  const equals = clean.indexOf("="), key = equals < 0 ? "" : clean.slice(0, equals), value = equals < 0 ? clean : clean.slice(equals + 1);
-  const title = value.split("_").map(part => part[0]?.toUpperCase() + part.slice(1).toLowerCase()).join("_");
-  const keys: Record<string, string> = { sc: "Script", script: "Script", scx: "Script_Extensions", scriptextensions: "Script_Extensions", script_extensions: "Script_Extensions", gc: "General_Category", generalcategory: "General_Category", general_category: "General_Category" };
-  const prefix = key ? (keys[key.toLowerCase()] ?? key) + "=" : "";
-  const candidates = [prefix + value, prefix + title];
-  if (!key) candidates.push("Script=" + value, "Script=" + title);
-  if (clean.toLowerCase() === "any") return () => true;
-  if (clean.toLowerCase() === "ascii") return char => char.codePointAt(0)! <= 127;
-  for (const candidate of candidates) {
+  if (!name || [...name].some(c => !" _-=:.0123456789".includes(c) && !(c >= "A" && c <= "Z") && !(c >= "a" && c <= "z"))) throw new ProgramError("invalid Unicode character class");
+  const separator = name.indexOf("=") >= 0 ? name.indexOf("=") : name.indexOf(":");
+  const key = separator < 0 ? "" : normalizeProperty(name.slice(0, separator));
+  const value = normalizeProperty(separator < 0 ? name : name.slice(separator + 1));
+  const property = properties[key];
+  if (property === "Age") {
+    const maximum = ages[value];
+    if (typeof maximum !== "number") throw new ProgramError(`Unicode property not found: ${name}`);
+    // Rust Age is cumulative. Search the fixed, sorted assignment ranges rather
+    // than expanding a user pattern into an unbounded host regular expression.
+    const accepts = (char: string): boolean => {
+      const point = char.codePointAt(0)!;
+      let low = 0, high = ageRanges.length;
+      while (low < high) {
+        const middle = (low + high) >>> 1, [start, end, age] = ageRanges[middle]!;
+        if (point < start) high = middle;
+        else if (point > end) low = middle + 1;
+        else return age <= maximum;
+      }
+      return false;
+    };
+    return insensitive ? char => {
+      const upper = char.toUpperCase();
+      return accepts(char) || accepts(simpleCaseFold(char)) || char !== "ı" && [...upper].length === 1 && accepts(upper);
+    } : accepts;
+  }
+  let candidate: string | undefined;
+  if (separator >= 0) {
+    const canonical = property === "General_Category" ? categories[value]
+      : property === "Script" || property === "Script_Extensions" ? scripts[value] : undefined;
+    if (canonical) candidate = property + "=" + canonical;
+  } else {
+    // These category abbreviations also name unrelated Unicode properties.
+    candidate = ["cf", "sc", "lc"].includes(value) ? categories[value]
+      : properties[value] ?? categories[value] ?? (scripts[value] ? "Script=" + scripts[value] : undefined);
+    if (value === "any") return () => true;
+    if (value === "ascii") return char => char.codePointAt(0)! <= 127;
+    if (value === "assigned") candidate = "Assigned";
+  }
+  if (candidate) {
     try {
       const pattern = new RegExp(`^\\p{${candidate}}$`, insensitive ? "iu" : "u");
       return char => pattern.test(char);
-    } catch { /* Try a canonical property or script alias. */ }
+    } catch { /* Unknown or unsupported Unicode property. */ }
   }
   throw new ProgramError(`Unicode property not found: ${name}`);
 }

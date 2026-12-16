@@ -32,6 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 `-D` creates parents, `-m` sets permissions, and `-p` preserves timestamps. Backup and comparison options control replacement behavior. `-C` skips matching files only when ownership can be verified using explicit owner/group options or the plugin's `identity: { uid, gid }`. Without caller or destination ownership metadata, it copies the file. The destination remains inside the supplied virtual filesystem.
 
-Ownership changes, stripping, security contexts, and exclusive rename need supported filesystem or explicit host hooks. No native install/strip process is started automatically. `limits.maxFileBytes` and legacy `maxFileBytes` both apply; the smaller value wins and defaults to `Infinity`.
+Ownership changes, stripping, security contexts, and exclusive rename need supported filesystem or explicit host hooks. With an enabled security-context hook, `-Z` and `--context` apply to the destination and every newly created parent directory; existing parents keep their contexts. `--preserve-context` copies the source file context only. No native install/strip process is started automatically. `limits.maxFileBytes` and legacy `maxFileBytes` both apply; the smaller value wins and defaults to `Infinity`.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

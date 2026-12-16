@@ -98,7 +98,7 @@ async function setPermissions(operation: Operation, path: string, display: strin
 }
 
 async function attributes(operation: Operation, path: string, display: string, mode: number, source?: string, directoryStat?: FuseStat, createdDirectory = false, descriptor?: CommandFileDescriptor): Promise<void> {
-  const { context, args, settings, uid, gid } = operation;
+  const { context, settings, uid, gid } = operation;
   if (directoryStat && directoryStat.mode === undefined) throw new FsError("ENOTSUP");
   const ownershipChanges = uid !== undefined && uid !== directoryStat?.uid || gid !== undefined && gid !== directoryStat?.gid;
   if (ownershipChanges) {
@@ -107,6 +107,11 @@ async function attributes(operation: Operation, path: string, display: string, m
   }
   const change = !directoryStat || (directoryStat.mode! & 0o7777) !== mode || ownershipChanges && (directoryStat.mode! & 0o6111) !== 0;
   await setPermissions(operation, path, display, mode, directoryStat ? createdDirectory ? "new-directory" : "existing-directory" : "file", change, descriptor);
+  await applyContext(operation, path, display, source);
+}
+
+async function applyContext(operation: Operation, path: string, display: string, source?: string): Promise<void> {
+  const { context, args, settings } = operation;
   if (settings.securityContext?.enabled && (args.contextMode !== "preserve" || source !== undefined)) {
     if (!settings.securityContext.apply) throw new InstallError(`cannot set context of ${quote(display)}: Operation not supported`);
     await settings.securityContext.apply({ path, mode: args.contextMode ?? "default", ...(source === undefined ? {} : { source }), ...(args.contextLabel === undefined ? {} : { label: args.contextLabel }) }, context);
@@ -139,6 +144,7 @@ async function directories(operation: Operation, display: string, final: boolean
           const created = await statFusePath(context.fs, path, { signal: context.signal });
           if (created.mode === undefined) throw new FsError("ENOTSUP");
           await setPermissions(operation, path, current, 0o755, "new-directory", (created.mode & 0o7777) !== 0o755);
+          await applyContext(operation, path, current);
         }
       }
       if (final && last) {

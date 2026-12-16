@@ -120,7 +120,7 @@ it.each(["DCTDecode","JPXDecode","JBIG2Decode","CCITTFaxDecode"])("preserves ret
   if(filter==="JBIG2Decode")dictSet(dict,"DecodeParms",cosDict({JBIG2Globals:doc.cos.allocateObject(cosStream(fixture("jbig2-symbols.sym")))}));
   if(filter==="CCITTFaxDecode")dictSet(dict,"DecodeParms",cosDict({K:cosNumber(-1),Columns:cosNumber(8),Rows:cosNumber(2)}));
   dictSet(page.pageDict,"Resources",cosDict({XObject:cosDict({I:doc.cos.allocateObject(cosStream(dict,bytes))})}));dictSet(page.pageDict,"Contents",doc.cos.allocateObject(cosStream(new TextEncoder().encode("/I Do"))));
-  const input=doc.save({encrypt:{revision:3,userPassword:"secret"}});
+  const input=doc.save({encrypt:{revision:3,userPassword:"secret",permissions:{copy:true}}});
   const extension = filter === "DCTDecode" ? "jpg" : filter === "JPXDecode" ? "jp2" : filter === "JBIG2Decode" ? "jb2e" : "ccitt";
   const nativeFlag = filter === "DCTDecode" ? "-j" : filter === "JPXDecode" ? "-jp2" : filter === "JBIG2Decode" ? "-jbig2" : "-ccitt";
   for (const flag of ["-all", nativeFlag]) {

@@ -245,7 +245,7 @@ describe("safe-bash-command-pdfimages", () => {
     page.drawImage(doc.embedJpg(jpgBytes), { x: 10, y: 10, width: 40, height: 40 });
     page.drawImage(doc.embedPng(pngBytes), { x: 60, y: 10, width: 40, height: 40 });
     const encBytes = doc.save({
-      encrypt: { userPassword: "u1", ownerPassword: "o1", revision: 6 },
+      encrypt: { userPassword: "u1", ownerPassword: "o1", revision: 6, permissions: { copy: true } },
     });
 
     const files = new Map<string, Uint8Array>([["-", encBytes]]);

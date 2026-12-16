@@ -36,4 +36,6 @@ Inputs use retained range reads and outputs use atomic staging on the supplied f
 
 `-f` and `-l` select a page range; `-p` includes page numbers in output names. Native JPEG and JPX exports can retain encoded payloads. PNG/TIFF/PNM export decodes images one at a time. Invalid page content fails before staged outputs are published.
 
+`-opw` supplies the owner password and `-upw` supplies the user password; either can authenticate independently of argument order. Owner authentication permits image copying. User authentication respects the PDF copy permission: denied listing or extraction returns status 3 without publishing files. Incorrect passwords return status 1; `-q` suppresses diagnostics.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

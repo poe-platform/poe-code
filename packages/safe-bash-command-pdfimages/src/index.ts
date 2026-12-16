@@ -11,7 +11,7 @@ import {
 import { readBytes, writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { PdfMemoryBudget } from "@poe-code/pdf-ast";
+import { PdfMemoryBudget, PdfPasswordError, getPdfEncryptionInfo } from "@poe-code/pdf-ast";
 import { PdfFileSource, PdfRetainedDocument, PdfRetainedDecodedImage, PdfStagedOutputs, PdfNameIndex, PdfError, dictGet, pdfImageCodec, encodeRetainedPng, encodeRetainedTiff, encodePortableBitmapChunks, type PdfOutputEntry, PdfDocument, encodePbmSteps, encodePngSteps, encodePpmSteps, encodeTiffSteps, extractDocumentImagesSteps } from "@poe-code/pdf-ast";
 
 export interface PdfimagesLimits {
@@ -90,7 +90,8 @@ interface PdfimagesPlan {
   uniqueOnly: boolean;
   printFilenames: boolean;
   quiet: boolean;
-  password: string;
+  ownerPassword: string | undefined;
+  userPassword: string;
   positionals: string[];
   inputPath: string;
 }
@@ -139,7 +140,8 @@ function* parsePdfimagesArgs(argv: readonly string[]): Generator<void, Pdfimages
     let uniqueOnly = false;
     let printFilenames = false;
     let quiet = false;
-    let password = "";
+    let ownerPassword: string | undefined;
+    let userPassword = "";
     const positionals: string[] = [];
     for (let i = 0; i < argv.length; i++) {
         if (++cooperativeWork % 64 === 0)
@@ -209,8 +211,11 @@ function* parsePdfimagesArgs(argv: readonly string[]): Generator<void, Pdfimages
         else if (arg === "-min-height") {
             minHeight = Number(argv[++i]);
         }
-        else if (arg === "-upw" || arg === "-opw") {
-            password = argv[++i] ?? "";
+        else if (arg === "-opw") {
+            ownerPassword = argv[++i] ?? "";
+        }
+        else if (arg === "-upw") {
+            userPassword = argv[++i] ?? "";
         }
         else if (!arg.startsWith("-") || arg === "-") {
             positionals.push(arg);
@@ -225,7 +230,7 @@ function* parsePdfimagesArgs(argv: readonly string[]): Generator<void, Pdfimages
             ? "Usage: pdfimages -list [options] <PDF-file>\n"
             : "Usage: pdfimages [options] <PDF-file> <image-root>\n" };
     }
-    return { listOnly, usePng, useJpeg, useTiff, useJp2, useJbig2, useCcitt, firstPage, lastPage, minWidth, minHeight, includePage, uniqueOnly, printFilenames, quiet, password, positionals, inputPath };
+    return { listOnly, usePng, useJpeg, useTiff, useJp2, useJbig2, useCcitt, firstPage, lastPage, minWidth, minHeight, includePage, uniqueOnly, printFilenames, quiet, ownerPassword, userPassword, positionals, inputPath };
 }
 
 function formatPopplerPpi(ppi: number): string {
@@ -257,7 +262,7 @@ function* runPdfimagesCliSteps(argv: readonly string[], files: Map<string, Uint8
     let cooperativeWork = 63;
     const plan = yield* parsePdfimagesArgs(argv);
     if ("exitCode" in plan) return plan;
-    const { listOnly, usePng, useJpeg, useTiff, useJp2, useJbig2, useCcitt, firstPage, lastPage, minWidth, minHeight, includePage, uniqueOnly, printFilenames, quiet, password, positionals, inputPath } = plan;
+    const { listOnly, usePng, useJpeg, useTiff, useJp2, useJbig2, useCcitt, firstPage, lastPage, minWidth, minHeight, includePage, uniqueOnly, printFilenames, quiet, ownerPassword, userPassword, positionals, inputPath } = plan;
     const pdfBytes = files.get(inputPath);
     if (!pdfBytes) {
         return { exitCode: 1, stdout: "", stderr: quiet ? "" : `I/O Error: Couldn't open file '${inputPath}'\n` };
@@ -265,13 +270,27 @@ function* runPdfimagesCliSteps(argv: readonly string[], files: Map<string, Uint8
     if (pdfBytes.byteLength === 0) {
         return { exitCode: 1, stdout: "", stderr: quiet ? "" : "Syntax Error: Document stream is empty\n" };
     }
-    let doc: PdfDocument;
+    let doc: PdfDocument | undefined, authenticatedOwner = false;
     try {
-        // Preserve the declared root instead of recovering an older usable catalog.
-        doc = PdfDocument.load(pdfBytes, { password, xrefMode: "qpdf" });
+        for (const [owner, password] of [[true, ownerPassword], [false, userPassword]] as const) {
+            if (password === undefined) continue;
+            // Preserve the declared root instead of recovering an older usable catalog.
+            try { doc = PdfDocument.load(pdfBytes, { password, xrefMode: "qpdf" }); }
+            catch (error) { if (error instanceof PdfPasswordError) continue; throw error; }
+            const info = doc.cos.encryption ? getPdfEncryptionInfo(doc.cos.encryption) : undefined;
+            if (!info || (owner ? info.ownerPasswordMatched : info.userPasswordMatched)) {
+                authenticatedOwner = owner;
+                break;
+            }
+            doc = undefined;
+        }
     }
     catch (err) {
         return { exitCode: 1, stdout: "", stderr: quiet ? "" : pdfOpenError(err) };
+    }
+    if (!doc) return { exitCode: 1, stdout: "", stderr: quiet ? "" : "Command Line Error: Incorrect password\n" };
+    if (doc.cos.encryption && !doc.cos.encryption.permissions.copy && !authenticatedOwner) {
+        return { exitCode: 3, stdout: "", stderr: quiet ? "" : "Permission Error: Copying of images from this document is not allowed.\n" };
     }
     const totalPages = doc.pageCount;
     const endPage = lastPage > 0 ? Math.min(totalPages, lastPage) : totalPages;
@@ -436,12 +455,30 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
       throw failure;
     }
     if (!source.size) return await error("Syntax Error: Document stream is empty\n", 1);
-    // Preserve the declared root, matching the buffered path.
-    try { document = await PdfRetainedDocument.open(source, storage, { password: plan.password, recovery: "repair", xref: { xrefMode: "qpdf" }, signal }); }
+    let authenticatedOwner = false;
+    try {
+      for (const [owner, password] of [[true, plan.ownerPassword], [false, plan.userPassword]] as const) {
+        if (password === undefined) continue;
+        // Preserve the declared root, matching the buffered path.
+        try { document = await PdfRetainedDocument.open(source, storage, { password, recovery: "repair", xref: { xrefMode: "qpdf" }, signal }); }
+        catch (failure) { signal.throwIfAborted(); if (failure instanceof PdfPasswordError) continue; throw failure; }
+        const info = document.encryption ? getPdfEncryptionInfo(document.encryption) : undefined;
+        if (!info || (owner ? info.ownerPasswordMatched : info.userPasswordMatched)) {
+          authenticatedOwner = owner;
+          break;
+        }
+        await document.close();
+        document = undefined;
+      }
+    }
     catch (failure) {
       signal.throwIfAborted();
       if (failure instanceof PdfError && (failure.code === "E_LIMIT" || failure.code === "E_CAPABILITY" && failure.message !== "Invalid PDF password")) throw failure;
       return await error(pdfOpenError(failure), 1);
+    }
+    if (!document) return await error("Command Line Error: Incorrect password\n", 1);
+    if (document.encryption && !document.encryption.permissions.copy && !authenticatedOwner) {
+      return await error("Permission Error: Copying of images from this document is not allowed.\n", 3);
     }
     let count = 0; for await (const ignored of document.pages()) count++;
     const endPage = plan.lastPage > 0 ? Math.min(count, plan.lastPage) : count;

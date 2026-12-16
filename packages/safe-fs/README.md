@@ -147,7 +147,10 @@ not durable storage.
 - **S3:** rename copies then deletes and can leave partial progress. Set
   `allowNonAtomicRename: false` to reject it. Advertise `orderedList` only when the
   transport guarantees combined key/prefix pagination in UTF-8 byte order.
-- **WebDAV:** strict empty-directory removal needs a qualified binding. Range
+- **WebDAV:** each mount caches directory listings and child attributes for one second.
+  Writes and renames clear the cache. External changes may take a second to appear.
+  Parent access checks and file contents stay uncached. A stale content validator
+  returns `EAGAIN` and clears the cache for a retry. Strict empty-directory removal needs a qualified binding. Range
   reads validate returned offsets and revisions; servers ignoring ranges require
   streaming and discarding the prefix within the full response limit.
 - **Publication:** supported atomic publication stages input before checking and

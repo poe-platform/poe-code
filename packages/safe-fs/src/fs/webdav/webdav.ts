@@ -245,6 +245,14 @@ class WebDavTransport {
   private readonly overwritePolicy: "lock" | "etag";
   private readonly atomicEmptyDirectory: WebDavAtomicEmptyDirectoryBinding | undefined;
   private readonly etags = new WeakMap<DavStat, string>();
+  // These belong to one mount with its copied credentials, never to a URL globally.
+  private readonly attributes = new Map<string, { stat: DavStat; expires: number }>();
+  private readonly listings = new Map<string, { entries: Map<string, DavStat>; expires: number }>();
+  private readonly metadataRequests = new Map<string, {
+    promise: Promise<Map<string, DavStat>>; controller: AbortController; users: number; settled: boolean;
+    path: string; depth: "0" | "1"; order: number;
+  }>();
+  private metadataOrder = 0;
 
   /** DAV resource URLs and HTTP validators belong to this transport. Acquired
    * read handles retain one response body; reads never reopen a pathname. */
@@ -284,7 +292,8 @@ class WebDavTransport {
       if (parent.stat && parent.stat.type !== "directory") return error("ENOTDIR");
       return `${parent.path === "/" ? "" : parent.path}/${name}`;
     };
-    const inspect = async (path: string, options: FsOptions): Promise<DavStat> => (await host.entries(path, "0", options, path === "/")).get(path)!;
+    const inspect = async (path: string, options: FsOptions, cached = false): Promise<DavStat> =>
+      (await (cached ? host.cachedEntries(path, "0", options) : host.entries(path, "0", options, path === "/"))).get(path)!;
     const maybe = async (path: string, options: FsOptions): Promise<DavStat | undefined> => {
       try { return await inspect(path, options); } catch (cause) { if (isFsError(cause, "ENOENT")) return undefined; throw cause; }
     };
@@ -456,13 +465,13 @@ class WebDavTransport {
     });
     const core: FuseFileSystem = {
       root: root.ino,
-      async destroy() {},
+      async destroy() { host.invalidateMetadata(); },
       async lookup(parent, input, options = {}) {
         const directory = inode(parent), name = component(input);
         update(directory, await inspect(directory.path, options));
         options.signal?.throwIfAborted();
         const path = child(directory, name); validatePath(path, options.pathLimits);
-        const node = retain(path, await inspect(path, options)); return { ino: node.ino, attr: describe(node) };
+        const node = retain(path, await inspect(path, options, true)); return { ino: node.ino, attr: describe(node) };
       },
       async forget(ino, count) {
         const node = inode(ino); if (!Number.isSafeInteger(count) || count < 0 || count > node.references) error("EINVAL");
@@ -470,7 +479,9 @@ class WebDavTransport {
       },
       async getattr(ino, fh, options = {}) {
         const held = fh === undefined ? undefined : handle(ino, fh), node = held?.node ?? inode(ino);
-        if (!held && !node.stat) update(node, await inspect(node.path, options));
+        if (!held && (!node.stat || options.expected !== undefined)) {
+          update(node, await inspect(node.path, options, options.expected === undefined));
+        }
         const attr = held?.stat ?? describe(node);
         options.signal?.throwIfAborted();
         if (options.expected !== undefined) {
@@ -600,7 +611,7 @@ class WebDavTransport {
       async readlink(ino) { inode(ino); return error("ENOTSUP"); },
       async opendir(ino, options = {}) {
         const node = inode(ino); if (!node.linked) return error("ENOENT");
-        const listing = await host.entries(node.path, "1", options, true, host.maxEntries);
+        const listing = await host.cachedEntries(node.path, "1", options);
         if (listing.get(node.path)!.type !== "directory") return error("ENOTDIR");
         const entries = [...listing].filter(([path]) => path !== node.path).map(([path, stat]) => ({ name: encoder.encode(path.slice(path.lastIndexOf("/") + 1)), type: stat.type, nextOffset: 0n }));
         entries.sort((left, right) => decoder.decode(left.name) < decoder.decode(right.name) ? -1 : 1);
@@ -879,6 +890,8 @@ class WebDavTransport {
     consume: (response: Response, signal: AbortSignal) => AsyncIterable<T>, collection = false,
     received?: (response: Response, late: boolean) => void): AsyncGenerator<T> {
     if (options.signal?.aborted) fail("ECANCELED", method, path);
+    const mutating = method !== "GET" && method !== "PROPFIND";
+    if (mutating) this.invalidateMetadata();
     const traversal = (options as TraversalOptions)[traversalScopeKey];
     const deadline = traversal?.get(this) ?? createRequestTimeout(this.timeoutMs);
     traversal?.set(this, deadline);
@@ -944,6 +957,7 @@ class WebDavTransport {
           return;
         }
       } catch (cause) {
+        if (method === "GET") this.invalidateMetadata();
         if (options.signal?.aborted) throw new FsError("ECANCELED", { syscall: method, path, cause });
         if (timeout.aborted) throw new FsError("ETIMEDOUT", { syscall: method, path, cause });
         if (isFsError(cause)) throw cause;
@@ -953,6 +967,7 @@ class WebDavTransport {
         if (response?.body && !response.body.locked) void response.body.cancel().catch(() => {});
       }
     } finally {
+      if (mutating) this.invalidateMetadata();
       if (!traversal) deadline.dispose();
     }
   }
@@ -1175,6 +1190,112 @@ class WebDavTransport {
     return stat;
   }
 
+  private invalidateMetadata(): void {
+    this.attributes.clear();
+    this.listings.clear();
+    // Existing callers can finish their snapshot, but new callers must not join it.
+    this.metadataRequests.clear();
+  }
+
+  private async cachedEntries(path: string, depth: "0" | "1", options: FsOptions): Promise<Map<string, DavStat>> {
+    const traversal = (options as TraversalOptions)[traversalScopeKey];
+    const deadline = traversal?.get(this) ?? createRequestTimeout(this.timeoutMs);
+    traversal?.set(this, deadline);
+    let scope: AbortSignalScope | undefined;
+    const key = `${depth}:${path}`;
+    let pending: ReturnType<typeof this.metadataRequests.get>;
+    let subscribed = false;
+    const release = () => {
+      if (!pending || !subscribed) return;
+      subscribed = false;
+      if (--pending.users === 0) {
+        if (!pending.settled) pending.controller.abort(scope?.signal.reason);
+        if (this.metadataRequests.get(key) === pending) this.metadataRequests.delete(key);
+      }
+    };
+    try {
+      scope = composeAbortSignals([deadline.signal, ...(options.signal ? [options.signal] : [])]);
+      scope.signal.throwIfAborted();
+      const now = Date.now();
+      if (depth === "0") {
+        const cached = this.attributes.get(path);
+        if (cached && cached.expires > now) return new Map([[path, cached.stat]]);
+        this.attributes.delete(path);
+      } else {
+        const cached = this.listings.get(path);
+        if (cached && cached.expires > now) return cached.entries;
+        this.listings.delete(path);
+      }
+      pending = this.metadataRequests.get(key);
+      if (!pending) {
+        const controller = new AbortController(), order = ++this.metadataOrder;
+        // Each subscriber owns its deadline. The shared request lasts until all
+        // subscribers leave, so one caller's timeout cannot cancel another caller.
+        const requestOptions: TraversalOptions = { signal: controller.signal,
+          [traversalScopeKey]: new Map([[this, { signal: controller.signal, dispose() {} }]]) };
+        const promise: Promise<Map<string, DavStat>> = this.entries(path, depth, requestOptions, depth === "1" || path === "/",
+          depth === "1" ? this.maxEntries : undefined).then(entries => {
+          if (this.metadataRequests.get(key)?.promise === promise && !controller.signal.aborted) {
+            const covers = (directory: string, requestedDepth: "0" | "1", member: string) => {
+              if (directory === member) return true;
+              const prefix = directory === "/" ? "/" : `${directory}/`;
+              return requestedDepth === "1" && member.startsWith(prefix) && !member.slice(prefix.length).includes("/");
+            };
+            // Older overlapping responses may finish for their existing callers,
+            // but must not replace this snapshot or accept new subscribers.
+            for (const [pendingKey, older] of this.metadataRequests) {
+              if (older.order < order && (covers(path, depth, older.path) || covers(older.path, older.depth, path))) {
+                this.metadataRequests.delete(pendingKey);
+              }
+            }
+            const now = Date.now();
+            for (const [member, cached] of this.attributes) {
+              if (cached.expires <= now || covers(path, depth, member)) this.attributes.delete(member);
+            }
+            let retained = this.attributes.size;
+            for (const [directory, cached] of this.listings) {
+              if (cached.expires <= now || directory === path || (depth === "1" && covers(path, depth, directory) && entries.get(directory)?.type !== "directory")) {
+                this.listings.delete(directory);
+              } else retained += cached.entries.size;
+            }
+            // Count listing entries too, including references shared with attributes.
+            const added = entries.size * (depth === "1" ? 2 : 1);
+            if (retained + added > 4096) {
+              this.attributes.clear(); this.listings.clear();
+            }
+            if (added <= 4096) {
+              const expires = now + 1000;
+              for (const [member, stat] of entries) this.attributes.set(member, { stat, expires });
+              if (depth === "1") this.listings.set(path, { entries, expires });
+            }
+          }
+          return entries;
+        });
+        pending = { promise, controller, users: 0, settled: false, path, depth, order };
+        const request = pending;
+        void promise.then(() => { request.settled = true; }, () => { request.settled = true; });
+        this.metadataRequests.set(key, pending);
+      }
+      pending.users++;
+      subscribed = true;
+      const request = pending, signal = scope.signal;
+      return await new Promise<Map<string, DavStat>>((resolve, reject) => {
+        const abort = () => { release(); reject(signal.reason); };
+        signal.addEventListener("abort", abort, { once: true });
+        request.promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+        if (signal.aborted) abort();
+      });
+    } catch (cause) {
+      if (options.signal?.aborted) throw new FsError("ECANCELED", { syscall: "PROPFIND", path, cause });
+      if (deadline.signal.aborted) throw new FsError("ETIMEDOUT", { syscall: "PROPFIND", path, cause });
+      throw cause;
+    } finally {
+      scope?.dispose();
+      if (!traversal) deadline.dispose();
+      release();
+    }
+  }
+
   private async entries(path: string, depth: "0" | "1", options: FsOptions, collection = depth === "1", limit?: number): Promise<Map<string, DavStat>> {
     return this.request("PROPFIND", path, options, {
       headers: { Depth: depth, "Content-Type": "application/xml; charset=utf-8" }, body: propfindBody,
@@ -1289,6 +1410,7 @@ class WebDavTransport {
   }
 
   private async atomicRmdir(normalized: string, path: string, options: FsOptions): Promise<void> {
+    this.invalidateMetadata();
     const deadline = createRequestTimeout(this.timeoutMs);
     const timeout = deadline.signal;
     try {
@@ -1332,6 +1454,7 @@ class WebDavTransport {
         signalScope?.dispose();
       }
     } finally {
+      this.invalidateMetadata();
       deadline.dispose();
     }
   }

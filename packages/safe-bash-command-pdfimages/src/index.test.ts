@@ -445,7 +445,7 @@ describe("safe-bash-command-pdfimages", () => {
     expect(res.stdout).toBe("raw-000.jp2\nraw-001.jb2e\nraw-002.ccitt\n");
   });
 
-  it("extracts images embedded inside annotation /AP /N appearance streams, /PatternType 1 tiling patterns, and Type 3 /CharProcs", async () => {
+  it("extracts placed annotation images while skipping tiling patterns and Type 3 glyphs", async () => {
     const doc = PdfDocument.create();
     const page = doc.addPage({ width: 100, height: 100 });
 
@@ -534,9 +534,15 @@ describe("safe-bash-command-pdfimages", () => {
     const files = new Map<string, Uint8Array>([["nested.pdf", doc.save()]]);
     const listRes = await runPdfimagesCli(["-list", "nested.pdf"], files);
     expect(listRes.exitCode).toBe(0);
-    // All 3 embedded images (pattern, Type 3 glyph, annotation appearance) should be listed
+    // Poppler ImageOutputDev skips pattern cells and Type 3 glyph programs.
+    expect(listRes.stderr).toBe("");
     const dataLines = listRes.stdout.trim().split("\n").slice(2);
-    expect(dataLines.length).toBe(3);
+    expect(dataLines).toHaveLength(1);
+    expect(dataLines[0]!.trim().split(/\s+/).slice(10, 14)).toEqual([String(annotImgRef.objectNumber), "0", "4", "4"]);
+    const extracted = await runPdfimagesCli(["-png", "-print-filenames", "nested.pdf", "image"], files);
+    expect(extracted).toEqual({ exitCode: 0, stdout: "image-000.png\n", stderr: "" });
+    expect([...files.keys()]).toEqual(["nested.pdf", "image-000.png"]);
+    expect(Array.from(decodePng(files.get("image-000.png")!).data)).toEqual([0, 0, 255, 255]);
   });
 
   it("rejects invalid page ranges with exitCode 99 and suppresses stderr with -q", async () => {

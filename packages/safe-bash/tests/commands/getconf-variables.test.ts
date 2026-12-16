@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem, Shell } from "../../src/index.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { Shell } from "../../src/shell-entry.js";
 import { getconfCommands } from "../../src/commands/getconf/index.js";
 
 test("bundled getconf rejects inherited names and retains system variables", async t => {
@@ -8,9 +9,9 @@ test("bundled getconf rejects inherited names and retains system variables", asy
   t.after(() => shell.dispose());
 
   const invalid = await shell.exec("getconf toString");
-  assert.equal(invalid.exitCode, 1);
+  assert.equal(invalid.exitCode, 2);
   assert.equal(invalid.stdout, "");
-  assert.equal(invalid.stderr, "getconf: Unrecognized variable 'toString'\n");
+  assert.equal(invalid.stderr, "getconf: Unrecognized variable `toString'\n");
 
   const valid = await shell.exec("getconf PAGE_SIZE");
   assert.equal(valid.exitCode, 0);

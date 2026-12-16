@@ -40,6 +40,10 @@ Output is plain by default because Safe Bash uses byte streams. `--color=always`
 
 Name and ordinary type searches use directory entries without fetching metadata for each file. Color output and size, age, executable and empty-file filters fetch the attributes they need; `-L` resolves symlink targets before filtering.
 
+`--owner` / `-o` filters numeric user/group IDs or names, including `!` exclusions (for example, `-o !1000:100`). Names resolve through virtual `/etc/passwd` and `/etc/group`, each limited to 1 MiB. `-t` also accepts character devices, sockets and pipes; block-device filters are accepted but SafeFS does not expose block devices. `--one-file-system` (also `--mount` / `--xdev`) lists mount points without descending into a different filesystem; each explicit search root starts its own traversal. Missing required ownership or filesystem identity metadata reports an error.
+
+`--regex`, `--no-follow`, `--relative-path` and `--ignore-vcs` override their opposite options. Modification-time filters also accept `--newer`, `--changed-after`, `--change-newer-than`, `--older` and `--change-older-than`.
+
 Ignore files come from the virtual filesystem, not host Git configuration. `--max-results 0` leaves the result count unlimited; explicit traversal and resource limits still apply. Extension filters match suffixes, so `-H -e bashrc` includes `.bashrc`. Limits cover traversal, patterns, input/output, and work. Use explicit roots and depth limits for large trees.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -6,13 +6,15 @@ export interface FdArguments {
   color: 'always' | 'auto' | 'never'; hyperlink: 'always' | 'auto' | 'never';
   fullPath: boolean; absolute: boolean; print0: boolean; quiet: boolean; details: boolean;
   minDepth: number; maxDepth: number; maxResults: number; extensions: string[]; types: string[]; excludes: string[];
+  owner: string | undefined; oneFileSystem: boolean;
   sizes: string[]; within: string | undefined; before: string | undefined; format: string | undefined;
   baseDirectory: string | undefined; pathSeparator: string | undefined; stripCwdPrefix: boolean; exec: string[][]; batch: boolean; batchSize: number; threads: number; help: boolean; version: boolean;
 }
-const aliases: Record<string, string> = { c:'color', C:'base-directory', H:'hidden', I:'no-ignore', u:'unrestricted', L:'follow', g:'glob', F:'fixed-strings', s:'case-sensitive', i:'ignore-case', p:'full-path', a:'absolute-path', '0':'print0', q:'quiet', l:'list-details', d:'max-depth', e:'extension', t:'type', E:'exclude', S:'size', '1':'one', h:'help', V:'version', x:'exec', X:'exec-batch', j:'threads' };
-const values = new Set(['threads','batch-size','search-path','ignore-file','path-separator','and','extension','type','exclude','max-depth','min-depth','exact-depth','max-results','size','changed-within','changed-before','format','color','base-directory']);
+const aliases: Record<string, string> = { o:'owner', c:'color', C:'base-directory', H:'hidden', I:'no-ignore', u:'unrestricted', L:'follow', g:'glob', F:'fixed-strings', s:'case-sensitive', i:'ignore-case', p:'full-path', a:'absolute-path', '0':'print0', q:'quiet', l:'list-details', d:'max-depth', e:'extension', t:'type', E:'exclude', S:'size', '1':'one', h:'help', V:'version', x:'exec', X:'exec-batch', j:'threads' };
+const longAliases: Record<string, string> = { 'change-newer-than':'changed-within', newer:'changed-within', 'changed-after':'changed-within', 'change-older-than':'changed-before', older:'changed-before', mount:'one-file-system', xdev:'one-file-system' };
+const values = new Set(['owner','threads','batch-size','search-path','ignore-file','path-separator','and','extension','type','exclude','max-depth','min-depth','exact-depth','max-results','size','changed-within','changed-before','format','color','base-directory']);
 export function parseFdArguments(argv: readonly string[]): FdArguments {
-  const a: FdArguments = { patterns:[], roots:[], prune:false, ignoreFiles:[], mode:'regex', caseMode:'smart', hidden:false, ignore:true, ignoreVcs:true, ignoreGlobal:true, requireGit:true, ignoreParent:true, follow:false, fullPath:false, absolute:false, print0:false, quiet:false, details:false, minDepth:1, maxDepth:Infinity, maxResults:Infinity, extensions:[], types:[], excludes:[], sizes:[], within:undefined, before:undefined, format:undefined, baseDirectory:undefined, pathSeparator:undefined, stripCwdPrefix:false, color:'auto', hyperlink:'never', exec:[], batch:false, batchSize:0, threads:globalThis.navigator?.hardwareConcurrency ?? 2, help:false, version:false };
+  const a: FdArguments = { owner:undefined, oneFileSystem:false, patterns:[], roots:[], prune:false, ignoreFiles:[], mode:'regex', caseMode:'smart', hidden:false, ignore:true, ignoreVcs:true, ignoreGlobal:true, requireGit:true, ignoreParent:true, follow:false, fullPath:false, absolute:false, print0:false, quiet:false, details:false, minDepth:1, maxDepth:Infinity, maxResults:Infinity, extensions:[], types:[], excludes:[], sizes:[], within:undefined, before:undefined, format:undefined, baseDirectory:undefined, pathSeparator:undefined, stripCwdPrefix:false, color:'auto', hyperlink:'never', exec:[], batch:false, batchSize:0, threads:globalThis.navigator?.hardwareConcurrency ?? 2, help:false, version:false };
   let stripCwd: 'always' | 'auto' | 'never' = 'auto';
   const operands: string[] = []; let ended = false; let unrestricted = 0; let batchSizeSet = false;
   const number = (value: string): number => { if (!value || [...value].some(c => c < '0' || c > '9') || !Number.isSafeInteger(Number(value))) throw new FdUsageError(`invalid count '${value}'`); return Number(value); };
@@ -23,7 +25,7 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
     const long=arg.startsWith('--'); const eq=arg.indexOf('=');
     const flags=long ? [eq < 0 ? arg.slice(2) : arg.slice(2,eq)] : [...arg.slice(1)];
     for (let j=0;j<flags.length;j++) {
-      const flag=long ? flags[j]! : aliases[flags[j]!] ?? flags[j]!;
+      const flag=long ? longAliases[flags[j]!] ?? flags[j]! : aliases[flags[j]!] ?? flags[j]!;
       if (flag==='exec' || flag==='exec-batch') {
         if (a.exec.length && a.batch !== (flag==='exec-batch')) throw new FdUsageError('execution modes cannot be combined');
         a.batch=flag==='exec-batch';
@@ -58,10 +60,14 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
         case 'no-ignore': a.ignore=false; break;
         case 'require-git': a.requireGit=true; break;
         case 'no-require-git': a.requireGit=false; break;
+        case 'ignore-vcs': a.ignoreVcs=true; break;
         case 'no-ignore-vcs': a.ignoreVcs=false; break;
         case 'no-global-ignore-file': a.ignoreGlobal=false; break;
         case 'no-ignore-parent': a.ignoreParent=false; break;
         case 'unrestricted': unrestricted++; break;
+        case 'no-follow': a.follow=false; break;
+        case 'one-file-system': a.oneFileSystem=true; break;
+        case 'regex': a.mode='regex'; break;
         case 'follow': a.follow=true; break;
         case 'glob': a.mode='glob'; break;
         case 'fixed-strings': a.mode='fixed'; break;
@@ -73,6 +79,7 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
         case 'strip-cwd-prefix':
           if (value!=='always' && value!=='auto' && value!=='never') throw new FdUsageError('invalid strip-cwd-prefix mode');
           stripCwd=value; break;
+        case 'relative-path': a.absolute=false; break;
         case 'absolute-path': a.absolute=true; break;
         case 'print0': a.print0=true; break;
         case 'quiet': case 'has-results': a.quiet=true; break;
@@ -87,10 +94,11 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
         case 'and': a.patterns.push(value); break;
         case 'extension': a.extensions.push(value.startsWith('.') ? value.slice(1) : value); break;
         case 'type': {
-          const type=({f:'file',file:'file',d:'directory',dir:'directory',directory:'directory',l:'symlink',symlink:'symlink',x:'executable',executable:'executable',e:'empty',empty:'empty'} as Record<string,string>)[value];
+          const type=({b:'block', 'block-device':'block', c:'character', 'char-device':'character', s:'socket', socket:'socket', p:'fifo', pipe:'fifo', f:'file',file:'file',d:'directory',dir:'directory',directory:'directory',l:'symlink',symlink:'symlink',x:'executable',executable:'executable',e:'empty',empty:'empty'} as Record<string,string>)[value];
           if (!type) throw new FdUsageError(`invalid file type '${value}'`); a.types.push(type); break;
         }
         case 'exclude': a.excludes.push(value); break;
+        case 'owner': a.owner=value; break;
         case 'size': a.sizes.push(value); break;
         case 'changed-within': a.within=value; break;
         case 'changed-before': a.before=value; break;

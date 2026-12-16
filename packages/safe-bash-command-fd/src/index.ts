@@ -79,7 +79,7 @@ export function evalSyncFd(
     return undefined;
   }
   if (
-    (a.ignore && a.ignoreGlobal) || a.color === "always" || a.hyperlink === "always" || a.help || a.version || a.exec.length > 0 || a.batch || a.details || (a.print0 && !allowNullBytes) ||
+    a.owner !== undefined || a.oneFileSystem || (a.ignore && a.ignoreGlobal) || a.color === "always" || a.hyperlink === "always" || a.help || a.version || a.exec.length > 0 || a.batch || a.details || (a.print0 && !allowNullBytes) ||
     (a.fullPath && a.mode === "glob") || a.within !== undefined || a.before !== undefined || a.ignoreFiles.length > 0
   ) {
     return undefined;

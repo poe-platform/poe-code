@@ -1,3 +1,5 @@
+import { gzipSync } from "node:zlib";
+import { createCompressionCodec } from "@poe-code/compression";
 import { expect, it } from "vitest";
 import { defaultLimits, execute, run, type InvocationContext } from "./engine.js";
 import { OwnedArguments } from "./argv.js";
@@ -94,19 +96,13 @@ it("admits explicit Infinity through SDK invocation and bigint settings", async 
   expect(() => admission.admit(123n)).toThrow("argument byte budget");
 });
 it("admits unlimited gzip members while preserving finite limits", async () => {
-  const codec = { memberAdmission: true as const, CodecReader: class {
-    async chunk() { return new Uint8Array([1]); }
-    restore() {}
-    async close() {}
-  }, async *codec(_reader: unknown, options: { onMember(): void }) {
-    options.onMember(); options.onMember(); yield new Uint8Array([2]);
-  } };
-  const provider = createGzipCompressionProvider(codec);
+  const provider = createGzipCompressionProvider(createCompressionCodec());
+  const bytes = new Uint8Array([...gzipSync("a"), ...gzipSync("b")]);
   const read = async (maxArchiveMembers: number) => {
     const chunks = [];
-    for await (const chunk of provider.decode((async function* () {})(), new AbortController().signal, { maxArchiveMembers })) chunks.push(chunk);
+    for await (const chunk of provider.decode((async function* () { yield bytes; })(), new AbortController().signal, { maxArchiveMembers })) chunks.push(chunk);
     return chunks;
   };
-  await expect(read(Infinity)).resolves.toEqual([new Uint8Array([2])]);
+  await expect(read(Infinity)).resolves.toEqual([new Uint8Array([97]), new Uint8Array([98])]);
   await expect(read(1)).rejects.toThrow("member budget");
 });

@@ -6,7 +6,7 @@ import { utf8Codec } from "./codecs/utf8.js";
 import { pythonCodecs } from "./codecs/python.js";
 import { databases as databaseDialects } from "./databases.js";
 import { defaultSniffStreamProfile } from "./csv/sniffer-profile.js";
-import { createGzipCompressionProvider } from "./io/compression.js";
+import { createGzipCompressionProvider, createStreamCompressionProvider } from "./io/compression.js";
 import { createCompressionCodec } from "@poe-code/compression";
 import { createDefaultSqliteDatabaseProvider } from "./default-sqlite.js";
 import { portableLocale } from "./portable-locale.js";
@@ -41,7 +41,8 @@ export function createCsvkitCommands(options: CsvkitCommandsOptions = {}): reado
   if (options.replace !== undefined && typeof options.replace !== "boolean") throw new TypeError("csvkit replace must be boolean");
   const limits = resolveCsvkitLimits(options.limits);
   const codecs = Object.freeze([...(options.codecs ?? [utf8Codec, ...pythonCodecs])]);
-  const compression = Object.freeze([...(options.compression ?? [createGzipCompressionProvider(createCompressionCodec())])]);
+  const compressionCodec = createCompressionCodec();
+  const compression = Object.freeze([...(options.compression ?? [createGzipCompressionProvider(compressionCodec), createStreamCompressionProvider(compressionCodec, "bzip2"), createStreamCompressionProvider(compressionCodec, "xz")])]);
   const clock = options.clock ?? { now: Date.now };
   const sqliteLimits = Object.freeze({maxWork: limits.maxWork, maxSqlBytes: limits.maxRetainedBytes, maxValueBytes: limits.maxRetainedBytes, maxResultRows: limits.maxDatabaseResultRows});
   const databases = Object.freeze([...(options.databases ?? [createDefaultSqliteDatabaseProvider(clock, sqliteLimits)])]);

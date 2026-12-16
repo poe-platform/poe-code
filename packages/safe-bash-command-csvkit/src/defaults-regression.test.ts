@@ -139,6 +139,32 @@ test("portable csvcut decompresses gzip with its default provider", async () => 
     .toEqual({ exitCode: 0, stdout: "name\nAlice\n", stderr: "" });
 });
 
+// Recorded compressed CSV bytes; tests never invoke host compression commands.
+const compressedCsv = {
+  bz2: "QlpoOTFBWSZTWUuwrDEAAAldgAAQAAUCICAAKieYACAAIpo2oGMoUwAE047WZwBPkpJo9Cj4u5IpwoSCXYVhiA==",
+  xz: "/Td6WFoAAATm1rRGAgAhARYAAAB0L+WjAQAVbmFtZSxzY29yZQpBbGljZSw5NS41CgAAAPk7AzPlL1FxAAEuFlYJVd8ftvN9AQAAAAAEWVo="
+};
+
+test.each(["bz2", "xz"] as const)("portable csvcut decompresses %s by default and preserves its input", async extension => {
+  const path = `/scores.csv.${extension}`;
+  const bytes = Buffer.from(compressedCsv[extension], "base64");
+  const files = { [path]: bytes };
+  expect(await invoke("csvcut", "", ["-c", "name", path], files))
+    .toEqual({ exitCode: 0, stdout: "name\nAlice\n", stderr: "" });
+  expect(Object.keys(files)).toEqual([path]);
+  expect(files[path]).toEqual(new Uint8Array(bytes));
+  expect(await invoke("csvcut", "", ["-c", "name", path], files, { limits: { maxInflatedBytes: 4 } }))
+    .toEqual({ exitCode: 78, stdout: "", stderr: "csvkit: unsupported or unqualified: inflated byte budget exceeded\n" });
+});
+
+test("portable gzip errors retain Python exception identities", async () => {
+  expect(await invoke("csvcut", "", ["-c", "1", "/bad.gz"], { "/bad.gz": Uint8Array.of(1, 2) }))
+    .toEqual({ exitCode: 1, stdout: "", stderr: "BadGzipFile: Not a gzipped file (b'\\x01\\x02')\n" });
+  const bytes = gzipSync("name,score\nAlice,95.5\n");
+  expect(await invoke("csvcut", "", ["-c", "1", "/bad.gz"], { "/bad.gz": bytes.subarray(0, -1) }))
+    .toEqual({ exitCode: 1, stdout: "name\nAlice\n", stderr: "EOFError: Compressed file ended before the end-of-stream marker was reached\n" });
+});
+
 test("portable csvsql and sql2csv persist and query SQLite database files in the VFS", async () => {
   const files: Record<string, string | Uint8Array> = {
     "/scores.csv": "id,name,score\n1,Alice,95.5\n2,Bob,82.0\n"

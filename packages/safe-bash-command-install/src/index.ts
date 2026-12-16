@@ -187,7 +187,7 @@ async function sameContent(operation: Operation, source: string, sourceStat: Fus
   if (sourceStat.type !== "file" || destinationStat.type !== "file" || sourceStat.mode === undefined || destinationStat.mode === undefined || ((sourceStat.mode | destinationStat.mode | modes.file) & 0o7000)
     || sourceStat.size !== destinationStat.size || (destinationStat.mode & 0o7777) !== modes.file) return false;
   const owner = uid ?? settings.identity?.uid, group = gid ?? settings.identity?.gid;
-  if (owner === undefined || group === undefined || destinationStat.uid === undefined || destinationStat.gid === undefined) throw new InstallError("cannot compare ownership: Operation not supported (caller or file identity unavailable)");
+  if (owner === undefined || group === undefined || destinationStat.uid === undefined || destinationStat.gid === undefined) return false;
   if (owner !== destinationStat.uid || group !== destinationStat.gid) return false;
   if (settings.securityContext?.enabled && args.contextMode === "preserve") {
     if (!settings.securityContext.matches) throw new InstallError("cannot compare security contexts: Operation not supported");

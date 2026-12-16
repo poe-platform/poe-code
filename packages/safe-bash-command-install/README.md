@@ -30,7 +30,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-`-D` creates parents, `-m` sets permissions, and `-p` preserves timestamps. Backup and comparison options control replacement behavior. The destination remains inside the supplied virtual filesystem.
+`-D` creates parents, `-m` sets permissions, and `-p` preserves timestamps. Backup and comparison options control replacement behavior. `-C` skips matching files only when ownership can be verified using explicit owner/group options or the plugin's `identity: { uid, gid }`. Without caller or destination ownership metadata, it copies the file. The destination remains inside the supplied virtual filesystem.
 
 Ownership changes, stripping, security contexts, and exclusive rename need supported filesystem or explicit host hooks. No native install/strip process is started automatically. `limits.maxFileBytes` and legacy `maxFileBytes` both apply; the smaller value wins and defaults to `Infinity`.
 

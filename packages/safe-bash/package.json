@@ -2880,13 +2880,13 @@
           "portable": true
         },
         "safe-bash-command-dot": {
-          "version": "0.0.20",
+          "version": "0.0.21",
           "dependencies": {
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
             "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
             "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.16",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.28"
+            "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.29"
           },
           "devDependencies": {
             "@poe-code/graphviz-ast": "npm:@poe-platform/graphviz-ast@0.0.23",
@@ -2897,7 +2897,7 @@
             "safe-bash-command-neato": "npm:@poe-platform/safe-bash-command-neato@0.0.15",
             "safe-bash-command-svgo": "npm:@poe-platform/safe-bash-command-svgo@0.0.15",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.28"
+            "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.29"
           },
           "portable": true
         },
@@ -5226,7 +5226,7 @@
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.54",
     "safe-bash-command-wdiff": "npm:@poe-platform/safe-bash-command-wdiff@0.0.19",
     "safe-bash-command-diffpdf": "npm:@poe-platform/safe-bash-command-diffpdf@0.0.27",
-    "safe-bash-command-dot": "npm:@poe-platform/safe-bash-command-dot@0.0.20",
+    "safe-bash-command-dot": "npm:@poe-platform/safe-bash-command-dot@0.0.21",
     "safe-bash-command-rsvg-convert": "npm:@poe-platform/safe-bash-command-rsvg-convert@0.0.15",
     "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.21",
     "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.29",

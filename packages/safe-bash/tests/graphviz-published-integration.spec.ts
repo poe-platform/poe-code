@@ -17,6 +17,12 @@ test("Graphviz family registers all commands and works in shell pipelines", asyn
       { exitCode: 0, stdout: "", stderr: "" }
     );
     expect(new TextDecoder().decode(await readFuseFile(fs, "/graph.svg"))).toContain("<svg");
+    expect(await shell.exec('dot -Tpng -Gsize="1,1!" -Gdpi=192 graph.dot -o scaled.png')).toMatchObject({
+      exitCode: 0, stdout: "", stderr: ""
+    });
+    const scaled = await readFuseFile(fs, "/scaled.png");
+    expect(new DataView(scaled.buffer, scaled.byteOffset, scaled.byteLength).getUint32(20)).toBe(192);
+
     expect(await shell.exec("neato -Twebp graph.dot -o graph.webp")).toMatchObject({
       exitCode: 0,
       stdout: "",

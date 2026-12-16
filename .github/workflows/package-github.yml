@@ -64,7 +64,7 @@ jobs:
         run: node scripts/isolated-package.mjs prepare "$PACKAGE"
       - name: Install published dependencies and build tools
         run: |-
-          if [ "$PACKAGE" = safe-bash-command-rg ] || [ "$PACKAGE" = safe-bash-command-nl ] || [ "$PACKAGE" = safe-bash-command-sed ] || [ "$PACKAGE" = safe-bash-command-awk ] || [ "$PACKAGE" = safe-bash-command-grep ]; then
+          if [ "$PACKAGE" = safe-bash-command-pdfinfo ] || [ "$PACKAGE" = safe-bash-command-rg ] || [ "$PACKAGE" = safe-bash-command-nl ] || [ "$PACKAGE" = safe-bash-command-sed ] || [ "$PACKAGE" = safe-bash-command-awk ] || [ "$PACKAGE" = safe-bash-command-grep ]; then
             # shellcheck disable=SC2016 # npm expands the literal auth placeholder.
             echo '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' >> .npmrc
             bun install --ignore-scripts --backend=copyfile

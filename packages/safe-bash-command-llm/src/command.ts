@@ -133,7 +133,7 @@ async function parse(length: number, text: (index: number) => string, step: () =
         continue;
       }
       const option = promptValueOptions[flag];
-      if (!option) throw new Error(`Unknown option: ${flag}`);
+      if (!option) throw new LlmPromptUsageError(`${usage}\n\nError: No such option: ${flag}${await chatOptionSuggestion(flag, step, ['--help', ...Object.keys(promptSwitches), ...Object.keys(promptValueOptions)])}`);
       const attached = long ? equals < 0 ? undefined : argument.slice(equals + 1) : argument.slice(cursor + 1) || undefined;
       const arity = ["options", "params", "attachmentType"].includes(option) ? 2 : 1;
       if (length - index - 1 < arity - (attached === undefined ? 0 : 1)) throw new LlmPromptUsageError(`Error: Option '${flag}' requires ${arity === 2 ? "2 arguments" : "an argument"}.`);

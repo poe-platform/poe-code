@@ -18,3 +18,23 @@ for(const fixture of clusters)test(`pinned prompt cluster request ${fixture.args
  const result=await command.execute({command:'llm',args:fixture.args,fs:createMemoryFuseFileSystem(),cwd:'/',env:{},signal:new AbortController().signal,stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(bytes){out+=new TextDecoder().decode(bytes);}},stderr:{async write(bytes){err+=new TextDecoder().decode(bytes);}}});
  assert.equal(result.exitCode,fixture.code,err);assert.equal(out,fixture.out);assert.equal(err,fixture.err);assert.deepEqual(JSON.parse(JSON.stringify(calls)),fixture.calls);
 });
+
+for (const [args, diagnostic] of [
+ [['--zzzz'], '--zzzz'],
+ [['prompt', '--zzzz=value'], '--zzzz'],
+ [['prompt', '-z'], '-z'],
+ [['-uz'], '-z'],
+ [['prompt', '--no-strea'], '--no-strea Did you mean --no-stream?'],
+] as const) {
+ test(`unknown prompt option is a usage error: ${args.join(' ')}`, async () => {
+  let out = '', err = '', calls = 0;
+  const command = createLlmCommand({defaultModel: 'fixture', providers: [{name: 'fixture', models: [{id: 'fixture'}], async *complete() {calls++; yield 'unexpected';}}]});
+  const result = await command.execute({command: 'llm', args, fs: createMemoryFuseFileSystem(), cwd: '/', env: {}, signal: new AbortController().signal,
+   stdin: {[Symbol.asyncIterator]() {throw new Error('must not acquire stdin for invalid arguments');}},
+   stdout: {async write(bytes) {out += new TextDecoder().decode(bytes);}}, stderr: {async write(bytes) {err += new TextDecoder().decode(bytes);}}});
+  assert.equal(result.exitCode, 2, err);
+  assert.equal(err, `Usage: llm prompt [OPTIONS] [PROMPT]\nTry 'llm prompt --help' for help.\n\nError: No such option: ${diagnostic}\n`);
+  assert.equal(out, '');
+  assert.equal(calls, 0);
+ });
+}

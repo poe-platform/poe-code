@@ -108,7 +108,8 @@ export function createMcpfsCommand(options: McpfsCommandsOptions = {}): CommandD
           if (!source && explicitStdin) throw new Error("Expected a JSON object on stdin");
           parameters.splice(0, parameters.length, "--raw", source || "{}");
         } else if (parameters.length === 1 && !parameters[0].startsWith("--")) parameters.unshift("--raw");
-        const params = parser.parse(parameters, { maxInputBytes: maxInput });
+        // Original argv and stdin bytes were admitted before adding synthetic flags.
+        const params = parser.parse(parameters);
         const result = JSON.parse(decoder.decode(await control("mcpfs/call", params))) as CallToolResult;
         const text = Object.hasOwn(result, "structuredContent") ? JSON.stringify(result.structuredContent, null, pretty ? 2 : undefined) + "\n"
           : result.content.length === 1 && result.content[0].type === "text" && result.content[0].annotations === undefined && result.content[0]._meta === undefined ? result.content[0].text

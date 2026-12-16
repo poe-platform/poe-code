@@ -403,7 +403,8 @@ export function createMcpFileSystem(options: McpFileSystemOptions): FuseFileSyst
         if (operation === "mcpfs/call" && node.data?.tool) {
           const data = node.data;
           const parser = compileToolArguments(data.tool!);
-          try { parser.parse(["--raw", source], { maxInputBytes: limits.maxInputBytes }); }
+          // Input bytes were checked above; the synthetic flag is not tool input.
+          try { parser.parse(["--raw", source]); }
           catch { fail("EINVAL"); }
           try { return json(await remote(() => callRemoteMcpTool(data.server, { name: data.tool!.name, arguments: params }, { ...network(signal), maxInputBytes: limits.maxInputBytes }))); }
           catch (cause) { signal.throwIfAborted(); if (cause instanceof FsError) throw cause; throw new FsError("EIO", { message: "MCP tool call failed", cause }); }

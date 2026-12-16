@@ -30,6 +30,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Capacity and inode values come from configured virtual mount data. File counts and usage do not describe the host machine's disks. `--output` selects columns, `--total` adds totals, and `-t` / `-x` filter filesystem types. `limits.maxVisitedEntries` bounds counted entries; a failure suppresses incomplete usage output. Omitted resource limits are unlimited.
+Capacity and inode values come from configured virtual mount data. File counts and usage do not describe the host machine's disks. Operands select the deepest containing mount regardless of mount order; paths outside every configured mount report an error. `--output` selects columns, `--total` adds totals, and `-t` / `-x` filter filesystem types. `limits.maxVisitedEntries` bounds counted entries; a failure suppresses incomplete usage output. Omitted resource limits are unlimited.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

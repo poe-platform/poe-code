@@ -152,3 +152,47 @@ for (const [operand, bytes] of [["/a", 2], ["/é😀", 7], ["/\ud800", 4], ["/\u
     }
   });
 }
+
+const rootMount = { source: "root", target: "/", fstype: "vfs", totalBytes: 8192, totalInodes: 10 };
+const nestedMount = { ...rootMount, source: "nested", target: "/nested" };
+
+// Configured VFS contract: report the deepest containing mount, regardless of table order.
+for (const mounts of [[nestedMount, rootMount], [rootMount, nestedMount]]) {
+  for (const [operand, source] of [
+    ["/", "root"],
+    ["/file", "root"],
+    ["/nested", "nested"],
+    ["/nested/file", "nested"],
+    ["/nested-other/file", "root"],
+  ] as const) {
+    const args = ["--output=source", operand];
+    const expected = `Filesystem\n${source}\n`;
+    test(`df selects ${source} for ${operand} with ${mounts[0]!.target} first`, async () => {
+      assert.deepEqual(await runDf(args, { "/file": "x", "/nested/file": "y", "/nested-other/file": "z" }, { mounts }), {
+        exitCode: 0, stdout: expected, stderr: "",
+      });
+    });
+    test(`sync df selects ${source} for ${operand} with ${mounts[0]!.target} first`, () => {
+      const command = createDfCommand({ mounts });
+      assert.equal(evalSyncDf(args, "/", {}, () => ({ type: "file", size: 1 }), command.execute), expected);
+    });
+  }
+}
+
+for (const mounts of [[], [nestedMount]]) {
+  test(`df reports an uncovered operand with ${mounts.length} mounts`, async () => {
+    assert.deepEqual(await runDf(["/"], {}, { mounts }), {
+      exitCode: 1, stdout: "", stderr: "df: /: cannot find mount point\n",
+    });
+  });
+  test(`sync df declines an uncovered operand with ${mounts.length} mounts`, () => {
+    const command = createDfCommand({ mounts });
+    assert.equal(evalSyncDf(["/"], "/", {}, () => ({ type: "directory", size: 0 }), command.execute), undefined);
+  });
+}
+
+test("df preserves valid rows when another operand has no containing mount", async () => {
+  assert.deepEqual(await runDf(["--output=source", "/", "/nested"], {}, { mounts: [nestedMount] }), {
+    exitCode: 1, stdout: "Filesystem\nnested\n", stderr: "df: /: cannot find mount point\n",
+  });
+});

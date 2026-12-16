@@ -402,12 +402,13 @@ export function evalSyncDf(
         if (!node) return undefined;
         resolved = node.path ?? resolved;
       }
-      let best = mountTable[0]!;
+      let best: DfMountEntry | undefined;
       for (const m of mountTable) {
-        if (resolved === m.target || (m.target !== "/" && resolved.startsWith(m.target + "/"))) {
-          if (m.target.length >= best.target.length) best = m;
+        if (m.target === "/" || resolved === m.target || resolved.startsWith(m.target + "/")) {
+          if (!best || m.target.length >= best.target.length) best = m;
         }
       }
+      if (!best) return undefined;
       selected.push({ mount: best, fileOperand: op });
     }
   } else {
@@ -798,21 +799,18 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
               else throw error;
             }
           }
-          if (reason) {
+          let best: DfMountEntry | undefined;
+          for (const m of mountTable) {
+            if (m.target === "/" || resolved === m.target || resolved.startsWith(m.target + "/")) {
+              if (!best || m.target.length >= best.target.length) best = m;
+            }
+          }
+          if (reason || !best) {
             const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG;
             const name = quote(getCommandArguments(context).bytes(index)!, "filename", locale === "C.UTF-8" || locale === "C.utf8");
-            await writeText(context.stderr, `df: ${name}: ${reason}\n`);
+            await writeText(context.stderr, `df: ${name}: ${reason ?? "cannot find mount point"}\n`);
             exitCode = 1;
             continue;
-          }
-          // Find deepest matching mount
-          let best = mountTable[0]!;
-          for (const m of mountTable) {
-            if (resolved === m.target || (m.target !== "/" && resolved.startsWith(m.target + "/"))) {
-              if (m.target.length >= best.target.length) {
-                best = m;
-              }
-            }
           }
           selected.push({ mount: best, fileOperand: op });
         }

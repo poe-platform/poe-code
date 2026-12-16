@@ -94,7 +94,10 @@ import { formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { millisecondsInstant, TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { decodeMatroskaAss } from "./matroska-ass.js";
 import { decodeMicrodvd } from "./microdvd.js";
+import { visualizationOptions } from "./visualization-options.js";
 import { ciescopeFrame } from "./ciescope.js";
+import { createWaveform } from "./waveform.js";
+import { createVectorscope } from "./vectorscope.js";
 import { pixscopeFrame } from "./pixscope.js";
 import { oscilloscope } from "./oscilloscope.js";
 import { vibratoAudio } from "./audio-vibrato.js";
@@ -3697,17 +3700,10 @@ async function applyVideoFilterChain(
         return { ...rest, data };
       }, signal);
     } else if (name === "pixscope") {
-      if (argStr) throw new Error("pixscope: options are not supported");
-      current = await mapWork(current, f => pixscopeFrame(f, budget, signal), signal);
+      current = await mapWork(current, f => pixscopeFrame(f, budget, signal, argStr), signal);
     } else if (name === "ciescope") {
-      if (positional.some(part => part && !part.includes("=")) || Object.keys(named).some(key => key !== "size" && key !== "s")) {
-        throw new Error("ciescope: options other than size (s) are not supported");
-      }
-      const size = Number(named.size ?? named.s ?? 512);
-      if (!Number.isSafeInteger(size) || size < 256 || size > 8192) {
-        throw new Error("ciescope: size must be an integer between 256 and 8192");
-      }
-      current = await mapWork(current, f => ciescopeFrame(f, size, budget, signal), signal);
+      const size = visualizationOptions("ciescope", argStr).size!;
+      current = await mapWork(current, f => ciescopeFrame(f, size, budget, signal, argStr), signal);
     } else if (name === "datascope") {
       if (positional.length > 1 || Object.keys(named).some(key => key !== "size" && key !== "s")) {
         throw new Error("datascope: only size (s) is supported");
@@ -3719,27 +3715,7 @@ async function applyVideoFilterChain(
           width! <= 0 || height! <= 0) throw new Error("datascope: invalid output size");
       current = await mapWork(current, f => datascopeFrame(f, width!, height!, budget, signal), signal);
     } else if (name === "vectorscope") {
-      if (argStr) throw new Error("vectorscope: options are not supported");
-      current = await mapWork(current, async (f) => {
-        const width = 256;
-        const height = 256;
-        budget.recordFrame(width, height);
-        budget.allocateMemory(width * height * 4);
-        const data = new Uint8Array(width * height * 4);
-        for (let pixel = 0; pixel < width * height; pixel++) {
-          if (pixel % 4096 === 0) { await yieldTurn(signal); budget.checkCpu(); }
-          data[pixel * 4 + 3] = 255;
-        }
-        // Default RGB vectorscope: blue on x, inverted red on y, intensity 1/255.
-        for (let pixel = 0; pixel < f.width * f.height; pixel++) {
-          if (pixel % 4096 === 0) { await yieldTurn(signal); budget.checkCpu(); }
-          const offset = ((255 - f.data[pixel * 4]!) * width + f.data[pixel * 4 + 2]!) * 4;
-          const intensity = Math.min(255, data[offset]! + 1);
-          data[offset] = data[offset + 1] = data[offset + 2] = intensity;
-        }
-        const { native: ignoredNative, ...frame } = f;
-        return { ...frame, width, height, data };
-      }, signal);
+      current = await mapWork(current, createVectorscope(argStr, budget, signal), signal);
     } else if (name === "deband") {
       const thresholds = Array<number>(4).fill(Math.fround(0.02));
       let range = 16, direction = Math.fround(2 * Math.PI), blur = true, coupling = false;
@@ -3877,30 +3853,17 @@ async function applyVideoFilterChain(
         return { ...outputFrame, data };
       }, signal);
     } else if (name === "oscilloscope") {
-      if (argStr) throw new Error("oscilloscope: options are not supported");
       let frameIndex = 0;
-      current = await mapWork(current, f => oscilloscope(f, frameIndex++, budget, signal), signal);
+      current = await mapWork(current, f => oscilloscope(f, frameIndex++, budget, signal, argStr), signal);
     } else if (name === "waveform") {
-      if (argStr) throw new Error("waveform: options are not supported");
-      current = await mapWork(current, async (f) => {
-        const height = 256;
-        budget.recordFrame(f.width, height);
-        budget.allocateMemory(f.width * height * 4);
-        const data = new Uint8Array(f.width * height * 4);
-        for (let pixel = 0; pixel < f.width * height; pixel++) {
-          if (pixel % 4096 === 0) { await yieldTurn(signal); budget.checkCpu(); }
-          data[pixel * 4 + 3] = 255;
-        }
-        // Default RGB waveform: mirrored red component, column mode, intensity 0.04.
-        for (let pixel = 0; pixel < f.width * f.height; pixel++) {
-          if (pixel % 4096 === 0) { await yieldTurn(signal); budget.checkCpu(); }
-          const row = 255 - f.data[pixel * 4]!;
-          const offset = (row * f.width + pixel % f.width) * 4;
-          data[offset] = Math.min(255, data[offset]! + 10);
-        }
-        const { native: ignoredNative, ...frame } = f;
-        return { ...frame, height, data };
-      }, signal);
+      const options = visualizationOptions("waveform", argStr);
+      const first = current[0];
+      const components = [0, 1, 2].filter(c => options.components! & (1 << c)).length;
+      const ratio = options.fitmode && first
+        ? options.mode ? 256 * components / first.height : first.width / (256 * components) : 1;
+      [diagnostics.sarWidth, diagnostics.sarHeight] = timingRatio(ratio);
+      diagnostics.sar = ratio;
+      current = await mapWork(current, createWaveform(options, budget, signal), signal);
     } else if (name === "xbr") {
       if (positional.length > 1 || Object.keys(named).some(key => key !== "n")) {
         throw new Error("xbr: unsupported option");

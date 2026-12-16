@@ -31,7 +31,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-The portable implementation supports defined container, codec, stream-copy, image, raw-video, subtitle, and PCM-processing profiles. Capability depends on the selected input, codec, filter, and output combination; it is not a replacement for every native FFmpeg build. Unsupported operations fail explicitly rather than starting a host executable.
+The portable implementation supports defined container, codec, stream-copy, image, raw-video, subtitle, and PCM-processing profiles. Capability depends on the selected input, codec, filter, and output combination; it is not a replacement for every native FFmpeg build. RGB visualization filters accept native option names, aliases, and positional arguments: `pixscope` window controls, `oscilloscope` traces, `vectorscope` color modes and envelopes, `waveform` layouts, graticules and RGB filters (`lowpass`, `color`, `acolor`), and `ciescope` color systems, diagrams and gamuts. Waveform filters that require YUV remain outside this RGB profile. Unsupported operations fail explicitly rather than starting a host executable.
 
 Video transitions support the 58 built-in `xfade` effects and `transition=custom:expr=...`, including progress (`P`), coordinates (`X`, `Y`, `W`, `H`), plane samples (`A`, `B`, `PLANE`), and `a0`–`a3`/`b0`–`b3` pixel lookup functions. Inputs must have matching dimensions and timebases.
 

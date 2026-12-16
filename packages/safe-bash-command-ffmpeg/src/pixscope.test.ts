@@ -49,7 +49,7 @@ it("pixscope matches native RGB analysis on both scaled frames", async () => {
 
 for (const [filter, limits, error] of [
   ["pixscope", undefined, "640x480"],
-  ["scale=640:480,pixscope=x=0", undefined, "options"],
+  ["scale=640:480,pixscope=unknown=0", undefined, "options"],
   ["scale=640:480,pixscope", { maxMemoryBytes: 100000 }, "maxMemoryBytes"]
 ] as const) {
   it(`pixscope preserves output on rejection: ${filter} ${error}`, async () => {

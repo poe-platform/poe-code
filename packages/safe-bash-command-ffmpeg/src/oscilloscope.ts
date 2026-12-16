@@ -1,4 +1,5 @@
 import type { MediaBudgetTracker, MediaVideoFrame } from "@poe-code/mp4-ast";
+import { visualizationOptions } from "./visualization-options.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 /*
  * oscilloscope-font.json contains a CGA ROM glyph subset from FFmpeg's
@@ -16,39 +17,50 @@ import { yieldTurn } from "safe-bash-contracts/yield";
  */
 import glyphs from "./oscilloscope-font.json" with { type: "json" };
 
-// Default RGB oscilloscope: centered horizontal sampling, 80% width,
-// 30% height, and an 80%-opaque background near the bottom of each frame.
 export async function oscilloscope(
-  frame: MediaVideoFrame, frameIndex: number, budget: MediaBudgetTracker, signal?: AbortSignal
+  frame: MediaVideoFrame, frameIndex: number, budget: MediaBudgetTracker, signal?: AbortSignal, arguments_ = ""
 ): Promise<MediaVideoFrame> {
+  const options = visualizationOptions("oscilloscope", arguments_);
   const { width, height } = frame;
-  const traceWidth = Math.trunc(Math.fround(Math.fround(0.8) * width));
-  const traceHeight = Math.trunc(Math.fround(Math.fround(0.3) * height));
-  const ox = Math.trunc((width - traceWidth) * 0.5);
-  const oy = Math.trunc(Math.fround((height - traceHeight) * Math.fround(0.9)));
-  const size = Math.trunc(Math.fround(Math.trunc(Math.hypot(width, height)) * Math.fround(0.8)));
-  const cx = Math.trunc((width - 1) * 0.5), cy = Math.trunc((height - 1) * 0.5);
-  const start = Math.max(0, Math.trunc(cx - size / 2));
-  const end = Math.min(width - 1, Math.trunc(cx + size / 2));
-  const count = end - start + 1;
-  budget.allocateMemory(frame.data.byteLength + count * 3);
+  const traceWidth = Math.trunc(Math.fround(options.tw! * width));
+  const traceHeight = Math.trunc(Math.fround(options.th! * height));
+  const ox = Math.trunc(Math.fround((width - traceWidth) * options.tx!));
+  const oy = Math.trunc(Math.fround((height - traceHeight) * options.ty!));
+  const size = Math.trunc(Math.fround(Math.trunc(Math.hypot(width, height)) * options.s!));
+  const cx = Math.trunc(Math.fround((width - 1) * options.x!)), cy = Math.trunc(Math.fround((height - 1) * options.y!));
+  const tilt = (options.t! - 0.5) * Math.PI;
+  let x0 = Math.trunc(cx - size / 2 * Math.cos(tilt)), y0 = Math.trunc(cy - size / 2 * Math.sin(tilt));
+  const x1 = Math.trunc(cx + size / 2 * Math.cos(tilt)), y1 = Math.trunc(cy + size / 2 * Math.sin(tilt));
+  const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  let error = Math.trunc((dx > dy ? dx : -dy) / 2);
+  const capacity = Math.max(dx, dy) + 1;
+  budget.allocateMemory(frame.data.byteLength + capacity * 3);
   const data = new Uint8Array(frame.data);
-  const samples = new Uint8Array(count * 3);
+  const samples = new Uint8Array(capacity * 3);
   const checkpoint = async () => { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); };
-  for (let i = 0; i < count; i++) {
-    if (i % 4096 === 0) await checkpoint();
-    const offset = (cy * width + start + i) * 4;
-    for (let c = 0; c < 3; c++) {
-      samples[i * 3 + c] = data[offset + c]!;
-      data[offset + c] = 255 * ((i + 2 + frameIndex) & 1);
+  let count = 0, steps = 0;
+  for (;;) {
+    if (steps++ % 4096 === 0) await checkpoint();
+    if (x0 >= 0 && y0 >= 0 && x0 < width && y0 < height) {
+      const offset = (y0 * width + x0) * 4;
+      for (let c = 0; c < 3; c++) {
+        samples[count * 3 + c] = data[offset + c]!;
+        if (options.sc) data[offset + c] = 255 * ((count + 2 + frameIndex) & 1);
+      }
+      count++;
     }
+    if (x0 === x1 && y0 === y1) break;
+    const previous = error;
+    if (previous > -dx) { error -= dy; x0 += sx; }
+    if (previous < dy) { error += dx; y0 += sy; }
   }
-  for (let y = oy; y < Math.min(height, oy + traceHeight + 20); y++) {
+  const opacity = Math.trunc(Math.fround(options.o! * 255));
+  for (let y = oy; y < Math.min(height, oy + traceHeight + 20 * options.st!); y++) {
     await checkpoint();
     for (let x = ox; x < ox + traceWidth; x++) for (let c = 0; c < 3; c++) {
       const offset = (y * width + x) * 4 + c;
       // FFmpeg drawutils uses 24-bit fixed-point alpha, truncating the result.
-      data[offset] = Math.floor(data[offset]! * (0x1010101 - (0x10203 * 204 + 2)) / 0x1000000);
+      data[offset] = Math.floor(data[offset]! * (0x1010101 - (0x10203 * opacity + 2)) / 0x1000000);
     }
   }
   const pixel = (x: number, y: number, color: readonly number[]) => {
@@ -56,7 +68,7 @@ export async function oscilloscope(
     data.set(color, (y * width + x) * 4);
   };
   const gray = [128, 128, 128];
-  if (height >= 10) {
+  if (options.g && height >= 10) {
     for (let x = 0; x < traceWidth; x++) {
       if (x % 4096 === 0) await checkpoint();
       if (x < traceWidth - 1) pixel(ox + x, oy, gray);
@@ -71,6 +83,7 @@ export async function oscilloscope(
   const colors = [[255, 0, 0], [0, 255, 0], [0, 0, 255]];
   let work = 0;
   for (let i = 1; i < count; i++) for (let c = 0; c < 3; c++) {
+    if (!(options.c! & (1 << c))) continue;
     let x = ox + Math.trunc(i * traceWidth / count);
     let y = oy + traceHeight - Math.trunc(samples[i * 3 + c]! * traceHeight / 256);
     const px = ox + Math.trunc((i - 1) * traceWidth / count);
@@ -87,8 +100,11 @@ export async function oscilloscope(
       if (previous < dy) { error += dx; y += sy; }
     }
   }
-  if (traceHeight > 10 && traceWidth > 840) {
+  const componentCount = [0, 1, 2, 3].filter(c => options.c! & (1 << c)).length;
+  if (options.st && traceHeight > 10 && traceWidth > 280 * componentCount && count) {
+    let column = 0;
     for (let c = 0; c < 3; c++) {
+      if (!(options.c! & (1 << c))) continue;
       let sum = 0, min = 255, max = 0;
       for (let i = 0; i < count; i++) {
         if (i % 4096 === 0) await checkpoint();
@@ -104,9 +120,10 @@ export async function oscilloscope(
       for (const [i, char] of [...text].entries()) {
         const glyph = glyphs[char as keyof typeof glyphs];
         for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-          if (glyph[y]! & (128 >> x)) pixel(ox + 2 + c * 280 + i * 8 + x, oy + traceHeight + 4 + y, [255, 255, 255]);
+          if (glyph[y]! & (128 >> x)) pixel(ox + 2 + column * 280 + i * 8 + x, oy + traceHeight + 4 + y, [255, 255, 255]);
         }
       }
+      column++;
     }
   }
   const { native: ignoredNative, ...rest } = frame;

@@ -1,0 +1,621 @@
+{
+  "reference": "FFmpeg 7.0.2 static; rgb24 input/output; CIE output uses the high bytes of native rgba64le (no scaler dithering); two frames at 5 fps",
+  "cases": [
+    {
+      "filter": "pixscope",
+      "width": 640,
+      "height": 480,
+      "outputWidth": 640,
+      "outputHeight": 480,
+      "hashes": [
+        "fc2c3746a3d0f5bd3b6782a9df09ac26",
+        "f5d25b0f70df2a05aa5186a186f3839d"
+      ]
+    },
+    {
+      "filter": "pixscope=x=0.25:0.75:9:8",
+      "width": 640,
+      "height": 480,
+      "outputWidth": 640,
+      "outputHeight": 480,
+      "hashes": [
+        "16a0ee7c72e2614e4c6d5249e11f299c",
+        "f5f5ef7d996b419f13dc5531236190f0"
+      ]
+    },
+    {
+      "filter": "pixscope=0.25:0.75:9:8:0.1:-0.75:-0.5",
+      "width": 640,
+      "height": 480,
+      "outputWidth": 640,
+      "outputHeight": 480,
+      "hashes": [
+        "ad4f2753273fdd88952a30e9983a3cdd",
+        "9243ee5be22f0ff49d3864f16a5aafba"
+      ]
+    },
+    {
+      "filter": "pixscope=x=0:y=0:w=4:h=3:o=0.25:wx=0.25:wy=0",
+      "width": 640,
+      "height": 480,
+      "outputWidth": 640,
+      "outputHeight": 480,
+      "hashes": [
+        "11e638c00e4b0e80ba8daf785fb5554a",
+        "10813777a6a58cc3fb5b06e3c2dbfd7e"
+      ]
+    },
+    {
+      "filter": "pixscope=x=1:y=1:w=80:h=80:o=1:wx=1:wy=1",
+      "width": 640,
+      "height": 480,
+      "outputWidth": 640,
+      "outputHeight": 480,
+      "hashes": [
+        "a38a0f2a0fcbfe793d41728f67323711",
+        "e7166a08efe0bffd7319da8120dc236f"
+      ]
+    },
+    {
+      "filter": "oscilloscope",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 32,
+      "outputHeight": 24,
+      "hashes": [
+        "c036994fb6db2db815f2b2ba0ffe4c73",
+        "67717ee1f51ea17d4e4baa299cbe5c62"
+      ]
+    },
+    {
+      "filter": "oscilloscope=0.5:0.5:1:0.8:0.5:1:1:1:0.5:2:false:false:true",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 32,
+      "outputHeight": 24,
+      "hashes": [
+        "bbf14e3d949194bf9e37fa94d2d8c8e0",
+        "1393c7ee61274f62f535d92954104ad9"
+      ]
+    },
+    {
+      "filter": "oscilloscope=c=1:tw=1:th=0.8:st=1:g=false",
+      "width": 400,
+      "height": 64,
+      "outputWidth": 400,
+      "outputHeight": 64,
+      "hashes": [
+        "3a16eee329f69fe02451f39be46a94f9",
+        "a5596d8b4c870bd5c3ef90d557787cff"
+      ]
+    },
+    {
+      "filter": "oscilloscope=x=0.25:y=0.25:s=0.5:t=0.75:o=0.2:tx=0:ty=0:tw=0.5:th=0.5:c=1:g=0:st=0:sc=0",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 32,
+      "outputHeight": 24,
+      "hashes": [
+        "4731fe3ee0d48f47a074a10ead4f2e24",
+        "6abf456dac5fd92a5b195422333aecae"
+      ]
+    },
+    {
+      "filter": "oscilloscope=t=0:c=6:g=1:st=0",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 32,
+      "outputHeight": 24,
+      "hashes": [
+        "e04923ee7c518372db7f51e21755c76e",
+        "0711d71ae2e80f78ad3c76926f2e9c78"
+      ]
+    },
+    {
+      "filter": "oscilloscope=c=0:g=0:st=0:sc=0:o=0",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 32,
+      "outputHeight": 24,
+      "hashes": [
+        "0663a1f4f489e87dfd6dd43c2e01022b",
+        "30a1bd35e68733e1f93999ead17516dc"
+      ]
+    },
+    {
+      "filter": "vectorscope",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "3875098ffd42e8ea10052bba8c475b6c",
+        "53198e29b5a6cf40768016bdb6354718"
+      ]
+    },
+    {
+      "filter": "vectorscope=x=1:y=1",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "45cd3587fcfa7435142c0b3101e3b2d3",
+        "d35757fcd10fe0330f4863bad5aa4c22"
+      ]
+    },
+    {
+      "filter": "vectorscope=x=0:y=0:t0=-0.5:t1=0.5",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "9a9ad4fdcc77c96628542fcb3a6689ee",
+        "bde996d702b76e0684f43e7cb50a898b"
+      ]
+    },
+    {
+      "filter": "vectorscope=color3:2:0:0.25:instant",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "2e43e66bf40a4f1df7fd2093e4d6ae82",
+        "4238625f298cbd4d6fd86e47c06028ef"
+      ]
+    },
+    {
+      "filter": "vectorscope=g=color:f=white+name:c=601:b=0.1",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "3875098ffd42e8ea10052bba8c475b6c",
+        "53198e29b5a6cf40768016bdb6354718"
+      ]
+    },
+    {
+      "filter": "vectorscope=mode=gray:x=0:y=1:intensity=0.5:lthreshold=0.2:hthreshold=0.8",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "e4ec4f3a87fc427d8bb9680df4ec3bdb",
+        "72bdde0c88366291f5263787e7a963d2"
+      ]
+    },
+    {
+      "filter": "vectorscope=mode=color:x=0:y=1:intensity=0.5:lthreshold=0.2:hthreshold=0.8",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "86825c68e2d4ad7f36d3ad85e61d4d79",
+        "9db3054abcccceb90d8f465b8236d95d"
+      ]
+    },
+    {
+      "filter": "vectorscope=mode=color2:x=0:y=1:intensity=0.5:lthreshold=0.2:hthreshold=0.8",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "7df1d29d31ade382b13433acda4769e8",
+        "1058a2bc5800eb519aeba43c6b0e134e"
+      ]
+    },
+    {
+      "filter": "vectorscope=mode=color3:x=0:y=1:intensity=0.5:lthreshold=0.2:hthreshold=0.8",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "d0f750b825167c5c92822bf4e5cfaebd",
+        "18f6a2a279fe7429fe419d80cc988690"
+      ]
+    },
+    {
+      "filter": "vectorscope=mode=color4:x=0:y=1:intensity=0.5:lthreshold=0.2:hthreshold=0.8",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "be94be82243488522df2b2ec4407b059",
+        "d9ce8335ab79ce37edf1f6128e470272"
+      ]
+    },
+    {
+      "filter": "vectorscope=mode=color5:x=0:y=1:intensity=0.5:lthreshold=0.2:hthreshold=0.8",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "1d19995e3537aff3c86b7ecf96f8f17c",
+        "77ad52f955eb5edfd44746792a87c153"
+      ]
+    },
+    {
+      "filter": "vectorscope=m=tint:t0=-0.5:t1=0.5:i=0.2",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "bf1f113a482293237161828086464853",
+        "8c5114a72e5885336c675542cf150d3c"
+      ]
+    },
+    {
+      "filter": "vectorscope=e=instant",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "1253d58b23612c3de2f1ef10a44d2575",
+        "9b66c4bf978dcfc761a9301516d8479c"
+      ]
+    },
+    {
+      "filter": "vectorscope=e=peak",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "1253d58b23612c3de2f1ef10a44d2575",
+        "450259f62816316e32a11511c3e9966b"
+      ]
+    },
+    {
+      "filter": "vectorscope=e=peak+instant",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "1253d58b23612c3de2f1ef10a44d2575",
+        "450259f62816316e32a11511c3e9966b"
+      ]
+    },
+    {
+      "filter": "waveform",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 32,
+      "outputHeight": 256,
+      "hashes": [
+        "0518a77c01716614881287b2d9035be2",
+        "661afaebd874f681e7c969cc1999ce96"
+      ]
+    },
+    {
+      "filter": "waveform=c=7:d=parade:g=green:fl=numbers+numbers",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 96,
+      "outputHeight": 256,
+      "hashes": [
+        "4cdd82dced580ca37de000d5bc5e1aff",
+        "30272f5198e771ff6c47ecfa857683ab"
+      ]
+    },
+    {
+      "filter": "waveform=row:1:false:parade:7:instant:lowpass",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 72,
+      "hashes": [
+        "d6587775d670224718138e4200e8ac6b",
+        "70af784581298e40866881eeec0180ed"
+      ]
+    },
+    {
+      "filter": "waveform=c=7:d=stack:m=row:g=green:s=ire:fl=numbers",
+      "width": 32,
+      "height": 64,
+      "outputWidth": 768,
+      "outputHeight": 64,
+      "hashes": [
+        "4548cf1b5072b08f35e5d34982f1e48d",
+        "a9a152e526e97f5753df290b8643f743"
+      ]
+    },
+    {
+      "filter": "waveform=f=color:c=7:d=parade",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 96,
+      "outputHeight": 256,
+      "hashes": [
+        "8b0321cfd025b75916793ef1ba32ade9",
+        "3cf26794da0f258cf1006f5be02c0036"
+      ]
+    },
+    {
+      "filter": "waveform=f=acolor:c=7:d=stack:m=row:r=0",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 768,
+      "outputHeight": 24,
+      "hashes": [
+        "c597991462bbfe597f49fcc40a4c5d57",
+        "e3c237e28ec945397abf8df040344476"
+      ]
+    },
+    {
+      "filter": "waveform=c=7:d=parade:g=green:o=0.5:fl=numbers+dots",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 96,
+      "outputHeight": 256,
+      "hashes": [
+        "62e00f184f279a38090db8b4c3125a3f",
+        "eac5500b5d7074d5fc309f1a41a4a583"
+      ]
+    },
+    {
+      "filter": "waveform=m=row:c=7:d=stack:g=orange:s=ire:fl=dots",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 768,
+      "outputHeight": 24,
+      "hashes": [
+        "93fa0f93bd1661e2c8eacf7452dc19f6",
+        "182a8ee3390307c84548035201360d8c"
+      ]
+    },
+    {
+      "filter": "waveform=c=7:d=overlay:g=invert:s=millivolts",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 32,
+      "outputHeight": 256,
+      "hashes": [
+        "1e306dbb7ad1f2b86fe1b166e264ff5d",
+        "f0b3a70d5766e68c09c0f779635e00bc"
+      ]
+    },
+    {
+      "filter": "waveform=mode=row:mirror=0:intensity=0.5:components=7:display=parade",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 72,
+      "hashes": [
+        "6b79d89dda94b51fca89d723f4171708",
+        "67e770df1a91e7b829a8fd36dac1556e"
+      ]
+    },
+    {
+      "filter": "waveform=m=column:r=1:i=0.25:c=7:d=stack",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 32,
+      "outputHeight": 768,
+      "hashes": [
+        "150a1b24ae56e1ddd863b65029050359",
+        "bdebb6023505c184ba631bf7bb77adcc"
+      ]
+    },
+    {
+      "filter": "waveform=m=column:r=0:i=1:c=7:d=overlay",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 32,
+      "outputHeight": 256,
+      "hashes": [
+        "0fb9033fd75f3b5f7ce1bebf407d2981",
+        "f0855df37a68314a226c2898be2a61d6"
+      ]
+    },
+    {
+      "filter": "waveform=c=7:d=parade:e=instant",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 96,
+      "outputHeight": 256,
+      "hashes": [
+        "21d0b652557cebfb7fc3d43636bcf97f",
+        "fefa1698e076e88746da0e951a33f4eb"
+      ]
+    },
+    {
+      "filter": "waveform=c=7:d=parade:e=peak",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 96,
+      "outputHeight": 256,
+      "hashes": [
+        "21d0b652557cebfb7fc3d43636bcf97f",
+        "86243ec74551191d58bb39d709146e2a"
+      ]
+    },
+    {
+      "filter": "waveform=c=7:d=parade:e=peak+instant",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 96,
+      "outputHeight": 256,
+      "hashes": [
+        "21d0b652557cebfb7fc3d43636bcf97f",
+        "2c7e91f7a2b3d260466f8d444cbffd03"
+      ]
+    },
+    {
+      "filter": "ciescope=s=256",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "d34e7018e0a7e932fde263ada21cc3a0",
+        "b7f811b7bb9f71ddebe85ff86ecb45d2"
+      ]
+    },
+    {
+      "filter": "ciescope=s=256:gamuts=rec709+rec709:fill=0",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "3faffbee137d3f04659afa73f58a0d22",
+        "11b1f41e95eaf44322c4f31c8ca24bef"
+      ]
+    },
+    {
+      "filter": "ciescope=rec709:xyy:0:256:0.1",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "927e583674ba30b388d7125a2dd7ac61",
+        "83d92f0f00b383cdcac7041f45805cce"
+      ]
+    },
+    {
+      "filter": "ciescope=s=256:system=ebu:showwhite=1",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "b00c145000f130c6bdc9b3a671ea46d2",
+        "2347dbff8ae69d53c907a1bad7aa9b15"
+      ]
+    },
+    {
+      "filter": "ciescope=s=256:system=smpte:showwhite=1",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "6350e7f7bc6cde6b7d7cdaf3654ef95b",
+        "3d045ebe1742f2b5b10af14d4248e716"
+      ]
+    },
+    {
+      "filter": "ciescope=s=256:system=240m:showwhite=1",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "5f531bbe7126cc22c3c6be5d797555da",
+        "112e8e292aba85b9cb0a2776f7a3d29d"
+      ]
+    },
+    {
+      "filter": "ciescope=s=256:system=apple:showwhite=1",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "b69d9141451ea1d698d1ba8902c81087",
+        "e9c6d18c9a84cd576ac88525c0762ab3"
+      ]
+    },
+    {
+      "filter": "ciescope=s=256:system=widergb:showwhite=1",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "54553d9487c2e9061a0bc63c4332bec6",
+        "894e5b60f64875661b7613d148613eac"
+      ]
+    },
+    {
+      "filter": "ciescope=s=256:system=cie1931:showwhite=1",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "b27fc0a8fd79a42a87bdcf54dedee8d8",
+        "2f9f95a2016d0079d600b1e8f963c52b"
+      ]
+    },
+    {
+      "filter": "ciescope=s=256:system=dcip3:showwhite=1",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "67d62f3f269cd66044abaedb385db814",
+        "3d18164dd2ab0e3d9c001ad35cc78efe"
+      ]
+    },
+    {
+      "filter": "ciescope=s=256:i=0.5:contrast=0.3:corrgamma=0:fill=1",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "cc6849cfaee08e3b0d9977e09e2ac87e",
+        "725aa7a0639ab3e5df4f2ea3f2d23320"
+      ]
+    },
+    {
+      "filter": "ciescope=s=256:fill=0:showwhite=1:gamuts=rec709+rec2020",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "b895d724f9de3e4aebe39f6acc011351",
+        "782b4c10a5081d872e0ab07134af880f"
+      ]
+    },
+    {
+      "filter": "ciescope=s=256:cie=ucs:system=rec2020",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "c8b4edbe3438bd303b74fa79c8c1f3f3",
+        "744e33e9cad1a50a417be9050c2e7ff7"
+      ]
+    },
+    {
+      "filter": "ciescope=s=256:cie=luv:system=ntsc",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "7eadf37972ca67a3cf92efcf5b2937df",
+        "1ade4685d4f2d64f72a0ee6dd0c37f85"
+      ]
+    },
+    {
+      "filter": "ciescope=s=256:i=0:gamma=1.2",
+      "width": 32,
+      "height": 24,
+      "outputWidth": 256,
+      "outputHeight": 256,
+      "hashes": [
+        "64b04d320663368bf6198c631b18bffc",
+        "5baa00fa86511847445331804918a08f"
+      ]
+    }
+  ]
+}

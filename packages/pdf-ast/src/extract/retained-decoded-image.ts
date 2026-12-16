@@ -51,6 +51,7 @@ function maximum(value: number | undefined, name: string) {
 interface Budget { working: number; staged: number }
 /** One owned image: admitted metadata and caller-backed sample/mask storage.
  * JPEG coefficients without masks wait for rows after bounded header validation.
+ * JBIG2 without masks retains encoded image/globals until rows request decoding.
  * External Flate samples without masks can wait for rows unless a finite staging
  * limit requires eager validation. Consume rows once and close; no whole RGBA
  * plane is collected. */
@@ -343,6 +344,19 @@ export class PdfRetainedDecodedImage {
             return new PdfRetainedDecodedImage(width, height, 8, color, encoding, rows, cleanup, nativeSource, globals);
           }
         }
+        if (encoding === "jbig2") {
+          const globalsValue = parameter?.kind === "dict" ? await document.lookup(dictGet(parameter, "JBIG2Globals"), undefined, undefined, true) : undefined;
+          if (globalsValue?.stream && globalsValue.reference) globals = await stage(document.objects.decodeStream(globalsValue.reference.objectNumber, globalsValue.reference.generationNumber));
+          if (options.applyMasks === false) {
+            // PDF dimensions describe listing/native export. Unsupported pixel
+            // features must not prevent copying the encoded image and globals.
+            async function* rows(): AsyncGenerator<Uint8Array> {
+              const decoded = await decodePixels();
+              yield* decoded.produce();
+            }
+            return new PdfRetainedDecodedImage(width, height, bitsPerComponent, color, encoding, rows, cleanup, nativeSource, globals, bitsPerComponent === 1 && color.components === 1);
+          }
+        }
         return decodePixels();
         async function decodePixels(): Promise<PdfRetainedDecodedImage> {
           if (encoding === "jpeg" || encoding === "jpx" || encoding === "jbig2") {
@@ -352,8 +366,6 @@ export class PdfRetainedDecodedImage {
             const storedOptions={...codecOptions,maxWorkingBytes:workingLimit-budget.working,
               coefficientStorage:{allocate(length:number){if(length>stagingLimit-budget.staged)throw new PdfError("E_LIMIT","PDF image staging byte limit exceeded");const position=backing.allocate(length);budget.staged+=length;codecStaged+=length;return position;},read:backing.read.bind(backing),write:backing.write.bind(backing)}};
             if (encoding === "jbig2") {
-              const globalsValue = parameter?.kind === "dict" ? await document.lookup(dictGet(parameter, "JBIG2Globals"), undefined, undefined, true) : undefined;
-              if (globalsValue?.stream && globalsValue.reference) globals = await stage(document.objects.decodeStream(globalsValue.reference.objectNumber, globalsValue.reference.generationNumber));
               codec = await PdfRetainedJbig2.open(samples, width, height, { ...codecOptions, bitmapStorage: storedOptions.coefficientStorage, maxWorkingBytes: workingLimit - budget.working, ...(globals ? { globals } : {}) });
             } else codec=encoding==="jpeg"
               ?await PdfRetainedJpeg.open(samples,{...storedOptions,...(color.isSeparation||color.isDeviceN?{color}:{}),isSourcePdf:true,decode,colorTransform:colorTransform?.kind==="number"?colorTransform.value:undefined})

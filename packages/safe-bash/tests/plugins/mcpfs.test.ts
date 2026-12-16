@@ -35,3 +35,18 @@ test("mcpfs executes mounted tools by shebang, PATH and relative path while pres
     assert.equal(f.calls.filter(call => call.method === "tools/call").length, before);
   } finally { await shell.dispose(); await fs.destroy(); await mcp.destroy(); await memory.destroy(); }
 });
+
+test("mcpfs admits JSON arguments at the command input byte limit", async () => {
+  const f = fixture();
+  const mcp = createMcpFileSystem({ servers: [{ name: "a", url: "https://a/mcp" }], fetch: f.fetch });
+  const json = '{"value":"é"}';
+  const maxInputBytes = new TextEncoder().encode("echo" + json).length;
+  const shell = new Shell({ fs: mcp, cwd: "/a/tools" }).use(mcpfsCommands({ limits: { maxInputBytes } }));
+  try {
+    const result = await shell.exec(`mcpfs echo '${json}'`);
+    assert.equal(result.stderr, "");
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, "é");
+    assert.equal(f.calls.filter(call => call.method === "tools/call").length, 1);
+  } finally { await shell.dispose(); await mcp.destroy(); }
+});

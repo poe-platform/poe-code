@@ -47,13 +47,17 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
         }
         if (offset < parsed.operands.length && parsed.flags.has("0")) throw new UsageError("cannot specify --null with a command");
         const directory = value(parsed, "C");
+        argv0 = value(parsed, "a");
+        if (offset === parsed.operands.length && (directory !== undefined || argv0 !== undefined)) {
+          await writeDiagnostic(context.stderr, `${context.command}: must specify command with ${directory !== undefined ? "--chdir (-C)" : "--argv0 (-a)"}\n`, context.signal);
+          return { exitCode: 125 };
+        }
         if (directory !== undefined) {
           if (debug) await writeDiagnostic(context.stderr, `chdir:    '${directory}'\n`, context.signal);
           cwd = pathOf(context, directory);
           if ((await statFusePath(context.fs, cwd, { signal: context.signal })).type !== "directory") throw new FsError("ENOTDIR", { path: cwd });
           cwd = await realpathFusePath(context.fs, cwd, { signal: context.signal });
         }
-        argv0 = value(parsed, "a");
         if (argv0?.includes("\0")) throw new UsageError("argv0 cannot contain NUL");
       } catch (error) {
         context.signal.throwIfAborted();

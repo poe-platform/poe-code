@@ -30,3 +30,19 @@ test("default root loads without Node globals and executes shell variables", asy
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "10\n");
 });
+
+test("bundled curl keeps per-operation methods and supports parallel transfers", async context => {
+  const { api } = await portableRuntime(`
+    globalThis.fetch = async request => new Response(request.method);
+    export { Shell } from "./src/shell/index.ts";
+    export { createMemoryFuseFileSystem } from "./src/fs/memory/index.ts";
+    export { networkCommands } from "./src/commands/network/index.ts";
+  `);
+  const shell = new api.Shell({ fs: api.createMemoryFuseFileSystem() }).use(api.networkCommands({ authorize: () => true }));
+  context.after(() => shell.dispose());
+  for (const mode of ["", "--parallel --parallel-max 2"]) {
+    const result = await shell.exec(`curl ${mode} -d payload https://example.test/one --next https://example.test/two`);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.ok(["POSTGET", "GETPOST"].includes(result.stdout), result.stdout);
+  }
+});

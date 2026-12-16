@@ -59,3 +59,24 @@ fn cjk_paragraphs_and_table_cells_export_in_html_and_pandoc() {
         }));
     }
 }
+
+#[test]
+fn explicit_ltr_pdf_blocks_keep_the_default_paragraph_direction() {
+    let plain = convert(
+        &request(r#"{"mode":"html","html":"<p>שלום 123</p>"}"#),
+        Format::Pdf,
+    )
+    .unwrap();
+    let ltr = convert(
+        &request(r#"{"mode":"html","html":"<p dir='ltr'>שלום 123</p>"}"#),
+        Format::Pdf,
+    )
+    .unwrap();
+    let rtl = convert(
+        &request(r#"{"mode":"html","html":"<p dir='rtl'>שלום 123</p>"}"#),
+        Format::Pdf,
+    )
+    .unwrap();
+    assert_eq!(plain.bytes, ltr.bytes);
+    assert_ne!(ltr.bytes, rtl.bytes);
+}

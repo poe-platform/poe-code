@@ -226,8 +226,8 @@ impl Layout<'_> {
         }
         let bidi = BidiInfo::new(
             &text,
-            self.direction.map(|d| {
-                if d == Direction::Rtl {
+            Some({
+                if self.direction == Direction::Rtl {
                     Level::rtl()
                 } else {
                     Level::ltr()
@@ -323,16 +323,13 @@ impl Layout<'_> {
 }
 
 // Transparent direction scopes must not break heading/table keep groups.
-pub(super) async fn blocks(blocks: &[Block], inherited: Option<Direction>) -> Vec<&Block> {
+pub(super) async fn blocks(blocks: &[Block], inherited: Direction) -> Vec<&Block> {
     let mut pending = vec![blocks.iter()];
     let mut out = Vec::new();
     while let Some(iter) = pending.last_mut() {
         yield_now().await;
         match iter.next() {
-            Some(Block::Direction { direction, blocks })
-                if Some(*direction) == inherited
-                    || inherited.is_none() && *direction == Direction::Ltr =>
-            {
+            Some(Block::Direction { direction, blocks }) if *direction == inherited => {
                 pending.push(blocks.iter())
             }
             Some(block) => out.push(block),
@@ -501,5 +498,41 @@ mod layout_tests {
                     .starts_with("E_LIMIT:")
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod paragraph_direction_tests {
+    use super::*;
+    use document_ast_rust::Paragraph;
+
+    #[test]
+    fn explicit_ltr_paragraphs_do_not_adopt_the_first_rtl_characters_direction() {
+        let options = PdfOptions::default();
+        let document = Document {
+            title: String::new(),
+            blocks: vec![Block::Direction {
+                direction: Direction::Ltr,
+                blocks: vec![Block::Paragraph(Paragraph {
+                    inlines: vec![Inline::Text {
+                        text: "שלום 123".into(),
+                        style: TextStyle::default(),
+                    }],
+                    ..Default::default()
+                })],
+            }],
+        };
+        let layout = layout_document(&document, &options).unwrap();
+        let left = vector::paints(&layout.pages[0].paints)
+            .filter_map(|p| {
+                if let Paint::Text { x, .. } = p {
+                    Some(*x)
+                } else {
+                    None
+                }
+            })
+            .reduce(f64::min)
+            .unwrap();
+        assert_eq!(left, options.page.margin);
     }
 }

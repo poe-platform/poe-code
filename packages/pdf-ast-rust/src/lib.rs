@@ -245,7 +245,7 @@ struct FontUse {
     mappings: BTreeMap<(u16, String), u16>,
 }
 struct Layout<'a> {
-    direction: Option<Direction>,
+    direction: Direction,
     options: &'a PdfOptions,
     sources: Vec<&'a [u8]>,
     fonts: Vec<Font<'a>>,
@@ -357,7 +357,7 @@ impl<'a> Layout<'a> {
             parsed_fonts.push(Font::new(source).map_err(str::to_owned)?);
         }
         Ok(Self {
-            direction: None,
+            direction: Direction::Ltr,
             options,
             sources: sources.clone(),
             fonts: parsed_fonts,
@@ -456,14 +456,10 @@ impl<'a> Layout<'a> {
                         .into_iter()
                         .cloned()
                         .collect();
-                    self.notes.push(if let Some(direction) = self.direction {
-                        vec![Block::Direction {
-                            direction,
-                            blocks: notes,
-                        }]
-                    } else {
-                        notes
-                    });
+                    self.notes.push(vec![Block::Direction {
+                        direction: self.direction,
+                        blocks: notes,
+                    }]);
                     let marker = [Inline::Text {
                         text: format!("[{number}]"),
                         style: TextStyle::default(),
@@ -592,7 +588,7 @@ impl<'a> Layout<'a> {
                 }
             }
         }
-        if self.direction == Some(Direction::Rtl) || atoms.iter().any(|atom| matches!(atom.content, Content::Char(c) if admit_text_scalar(c).is_err() || text::control(c) || self.fonts[atom.font].glyph_index(c as u32) == 0)) {
+        if self.direction == Direction::Rtl || atoms.iter().any(|atom| matches!(atom.content, Content::Char(c) if admit_text_scalar(c).is_err() || text::control(c) || self.fonts[atom.font].glyph_index(c as u32) == 0)) {
             self.shape_atoms(atoms).await
         } else {
             Ok(atoms)
@@ -1054,7 +1050,7 @@ impl<'a> Layout<'a> {
             }
             yield_now().await;
             if let Block::Direction { direction, blocks } = block {
-                let previous = self.direction.replace(*direction);
+                let previous = std::mem::replace(&mut self.direction, *direction);
                 Box::pin(self.measure_keep(
                     &text::blocks(blocks, self.direction).await,
                     x,
@@ -1298,7 +1294,7 @@ impl<'a> Layout<'a> {
             }
             match block {
                 Block::Direction { direction, blocks } => {
-                    let previous = self.direction.replace(*direction);
+                    let previous = std::mem::replace(&mut self.direction, *direction);
                     Box::pin(self.blocks(blocks, x, width, depth + 1, list_item)).await?;
                     self.direction = previous;
                 }
@@ -1612,7 +1608,7 @@ impl<'a> Layout<'a> {
             yield_now().await;
             let (inlines, size, strong, literal) = match block {
                 Block::Direction { direction, blocks } => {
-                    let previous = self.direction.replace(*direction);
+                    let previous = std::mem::replace(&mut self.direction, *direction);
                     lines
                         .extend(Box::pin(self.cell_lines(blocks, width, header, depth + 1)).await?);
                     self.direction = previous;

@@ -40,3 +40,13 @@ test("numfmt public registration preserves rounding, raw field bytes and partial
     assert.deepEqual([invalid.exitCode, invalid.stdout, invalid.stderr], [2, "1024\n", "numfmt: invalid number: 'invalid'\n"]);
   } finally { await shell.dispose(); }
 });
+
+test("numfmt registration forwards numeric locale settings to the published command", async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: { LC_MESSAGES: "C" } }).use(agentCommands());
+  try {
+    const converted = await shell.exec("LC_NUMERIC=de_DE.UTF-8 numfmt --from=si 1,5K");
+    assert.deepEqual([converted.exitCode, converted.stdout, converted.stderr], [0, "1500\n", ""]);
+    const invalid = await shell.exec("LC_ALL=C numfmt 1,234");
+    assert.deepEqual([invalid.exitCode, invalid.stdout, invalid.stderr], [2, "", "numfmt: invalid suffix in input: '1,234'\n"]);
+  } finally { await shell.dispose(); }
+});

@@ -8,27 +8,41 @@ function parseArguments(args: readonly string[], posixlyCorrect: boolean) {
   const stops: bigint[] = [];
   let absoluteRepeat = 0n, relativeRepeat = 0n;
   const addTabs = (specification: string): void => {
-    const entries = specification.split(/[, \t]+/u);
-    let marker = "";
-    for (const entry of entries) {
-      if (!entry) continue;
-      const prefix = entry.match(/^[+/]+/u)?.[0] ?? "";
-      if (prefix) marker = prefix.at(-1)!;
-      const number = entry.slice(prefix.length);
-      if (!number) continue;
-      if ([...number].some(digit => digit < "0" || digit > "9")) throw new UsageError(`invalid number '${number}'`);
-      const stop = BigInt(number);
-      if (stop > 18446744073709551615n) throw new UsageError(`invalid number '${number}'`);
-      if (marker === "+") {
-        if (relativeRepeat) throw new UsageError("repeating tab stop must be last");
-        relativeRepeat = stop;
-      } else if (marker === "/") {
-        if (absoluteRepeat) throw new UsageError("repeating tab stop must be last");
-        absoluteRepeat = stop;
+    let marker = "", numberStart = 0;
+    let stop: bigint | undefined;
+    const errors: string[] = [];
+    for (let index = 0; index <= specification.length; index++) {
+      const char = specification[index];
+      if (char === undefined || char === "," || char === " " || char === "\t") {
+        if (char === undefined && errors.length) break;
+        if (stop !== undefined) {
+          if (marker === "+" || marker === "/") {
+            if (marker === "+" ? relativeRepeat : absoluteRepeat) {
+              errors.push(`'${marker}' specifier only allowed with the last value`);
+              break;
+            }
+            if (marker === "+") relativeRepeat = stop; else absoluteRepeat = stop;
+          } else {
+            stops.push(stop);
+          }
+          stop = undefined;
+        }
+      } else if (char === "+" || char === "/") {
+        if (stop !== undefined) errors.push(`'${char}' specifier not at start of number: '${specification.slice(index)}'`);
+        marker = char;
+      } else if (char >= "0" && char <= "9") {
+        if (stop === undefined) { stop = 0n; numberStart = index; }
+        stop = stop * 10n + BigInt(char);
+        if (stop > 18446744073709551615n) {
+          while (specification[index + 1] !== undefined && specification[index + 1]! >= "0" && specification[index + 1]! <= "9") index++;
+          errors.push(`tab stop is too large '${specification.slice(numberStart, index + 1)}'`);
+        }
       } else {
-        stops.push(stop);
+        errors.push(`tab size contains invalid character(s): '${specification.slice(index)}'`);
+        break;
       }
     }
+    if (errors.length) throw new UsageError(errors.join("\nexpand: "));
   };
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!;
@@ -52,7 +66,21 @@ function parseArguments(args: readonly string[], posixlyCorrect: boolean) {
         if (equal >= 0) throw new UsageError(`option '--${option}' does not take an argument`);
         if (option === "initial") initialOnly = true;
         else return { information: option === "version" ? "expand (safe-bash virtual implementation)\n"
-          : "Usage: expand [OPTION]... [FILE]...\nConvert tabs to spaces.\n\n  -i, --initial    convert only leading tabs\n  -t, --tabs=LIST  use the specified tab stops\n      --help      display this help and exit\n      --version   display implementation information and exit\n" };
+          : `Usage: expand [OPTION]... [FILE]...
+Convert tabs in each FILE to spaces, writing to standard output.
+With no FILE, or when FILE is -, read standard input.
+
+  -i, --initial    do not convert tabs after non blanks
+  -t, --tabs=N     have tabs N characters apart, not 8
+  -t, --tabs=LIST  use comma or blank separated tab positions
+                    A final /N repeats every N columns from the first column.
+                    A final +N repeats every N columns from the
+                    last specified tab stop.
+                    Without /N or +N, tabs beyond a list of two or more
+                    positions become one space each.
+      --help      display this help and exit
+      --version   display implementation information and exit
+` };
       }
       continue;
     }
@@ -73,7 +101,7 @@ function parseArguments(args: readonly string[], posixlyCorrect: boolean) {
   // GNU finalizes tab ordering only after all options, including information.
   for (let index = 0; index < stops.length; index++) {
     if (stops[index] === 0n) throw new UsageError("tab size cannot be 0");
-    if (stops[index]! <= (stops[index - 1] ?? 0n)) throw new UsageError("tab stops must be ascending");
+    if (stops[index]! <= (stops[index - 1] ?? 0n)) throw new UsageError("tab sizes must be ascending");
   }
   if (absoluteRepeat && relativeRepeat) throw new UsageError("'/' specifier is mutually exclusive with '+'");
   let repeat = absoluteRepeat || relativeRepeat;

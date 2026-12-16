@@ -32,6 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Use `-t` for a regular tab width or an explicit tab-stop list. `-i` expands only leading tabs. Legacy widths such as `-4` and unambiguous long-option prefixes such as `--he` and `--ver` are supported. Help and version exit at their position in the options; an earlier malformed tab specification still fails. The command handles virtual file operands and stdin; stream-inspection options provide configurable byte and work limits.
+Use `-t` for a regular tab width or a comma- or blank-separated tab-stop list. A final `/N` repeats stops every N columns from the first column; `+N` repeats from the last explicit stop. Without either suffix, tabs beyond a list of two or more stops become one space each. `-i` expands only leading tabs. Legacy widths such as `-4` and unambiguous long-option prefixes such as `--he` and `--ver` are supported. Help and version exit at their position in the options; an earlier malformed tab specification still fails. The command handles virtual file operands and stdin; stream-inspection options provide configurable byte and work limits.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

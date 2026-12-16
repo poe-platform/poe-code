@@ -45,12 +45,12 @@ for (const option of ["--help", "--version"]) {
 
 test("expand reports malformed tab specifications before later information", async () => {
   for (const [args, diagnostic] of [
-    [["-t", "bad", "--help"], "invalid number 'bad'"],
-    [["--tab=bad", "--ver"], "invalid number 'bad'"],
-    [["-4bad", "--help"], "invalid number '4bad'"],
-    [["-t", "--help"], "invalid number '--help'"],
-    [["--tabs", "--ver"], "invalid number '--ver'"],
-    [["-t", "+4", "-t", "+2", "--help"], "repeating tab stop must be last"],
+    [["-t", "bad", "--help"], "tab size contains invalid character(s): 'bad'"],
+    [["--tab=bad", "--ver"], "tab size contains invalid character(s): 'bad'"],
+    [["-4bad", "--help"], "tab size contains invalid character(s): 'bad'"],
+    [["-t", "--help"], "tab size contains invalid character(s): '--help'"],
+    [["--tabs", "--ver"], "tab size contains invalid character(s): '--ver'"],
+    [["-t", "+4", "-t", "+2", "--help"], "'+' specifier only allowed with the last value"],
   ] as const) {
     const result = await run(args);
     assert.equal(result.exitCode, 1, args.join(" "));
@@ -131,5 +131,52 @@ test("expand huge tabs still obey the output budget", async () => {
     assert.equal(result.stdout, "");
     assert.equal(result.reads, 1);
     assert.ok(result.stderr.includes("output limit exceeded"), result.stderr);
+  }
+});
+
+// Recorded GNU expand diagnostics in the C locale, matching coreutils 9.5
+// expand-common.c. No host reference commands run in this suite.
+for (const [tabs, diagnostic] of [
+  ["4bad,8", "tab size contains invalid character(s): 'bad,8'"],
+  ["4,2", "tab sizes must be ascending"],
+  ["4,4", "tab sizes must be ascending"],
+  ["4,0", "tab size cannot be 0"],
+  ["4+2", "'+' specifier not at start of number: '+2'"],
+  ["4/2", "'/' specifier not at start of number: '/2'"],
+  ["4+2x", "'+' specifier not at start of number: '+2x'\nexpand: tab size contains invalid character(s): 'x'"],
+  ["4,+2,8", "'+' specifier only allowed with the last value"],
+  ["4,/2,8", "'/' specifier only allowed with the last value"],
+  ["4,+2,/8", "'/' specifier is mutually exclusive with '+'"],
+  ["18446744073709551616", "tab stop is too large '18446744073709551616'"],
+  ["4,18446744073709551616,8", "tab stop is too large '18446744073709551616'"],
+] as const) {
+  test(`expand diagnoses tab list ${tabs} without reading input`, async () => {
+    assert.deepEqual(await run(["-t", tabs, "/missing"]), {
+      exitCode: 1, stdout: "", stderr: `expand: ${diagnostic}\n`, reads: 0,
+    });
+  });
+}
+
+test("expand help explains tab widths, repeat origins and finite-list fallback", async () => {
+  const result = await run(["--help"]);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "");
+  assert.equal(result.reads, 0);
+  for (const text of ["--tabs=N", "not 8", "comma or blank separated", "/N", "+N",
+    "first column", "last specified tab stop", "one space"]) {
+    assert.ok(result.stdout.includes(text), text);
+  }
+});
+
+test("expand preserves finite, absolute and relative tab expansion", async () => {
+  for (const [tabs, output] of [
+    ["3,5", "a  b c d e\n"],
+    ["3,5,/4", "a  b c  d   e\n"],
+    ["3,5,+4", "a  b c   d   e\n"],
+    ["3,, \t5", "a  b c d e\n"],
+  ]) {
+    assert.deepEqual(await run(["-t", tabs!], undefined, "a\tb\tc\td\te\n"), {
+      exitCode: 0, stdout: output, stderr: "", reads: 1,
+    });
   }
 });

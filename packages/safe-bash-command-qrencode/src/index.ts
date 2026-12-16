@@ -374,7 +374,7 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
         let i = 0;
         for await (const code of symbols(data, parsed.encode, parsed.structured, context.signal)) {
           await yieldTurn(context.signal);
-          const output = renderQr(
+          const output = await renderQr(
             code,
             parsed.render,
             limits.maxMemoryBytes - data.length * 64 - code.modules.length ** 2 * 16

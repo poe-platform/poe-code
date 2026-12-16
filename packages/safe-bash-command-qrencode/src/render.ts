@@ -1,4 +1,3 @@
-import { encodeBitmapPng, encodeImage } from "@poe-code/image-ast/portable";
 import type { QrSymbol } from "./encoder.js";
 
 export const outputTypes = [
@@ -24,11 +23,11 @@ export interface RenderOptions {
   readonly foreground: readonly number[];
   readonly background: readonly number[];
 }
-export function renderQr(
+export async function renderQr(
   symbol: QrSymbol,
   options: RenderOptions,
   maxMemoryBytes: number
-): Uint8Array {
+): Promise<Uint8Array> {
   const { type, size, margin, dpi, foreground: fg, background: bg } = options;
   const n = symbol.modules.length,
     width = n + 2 * margin,
@@ -48,6 +47,7 @@ export function renderQr(
     throw new Error("QR output exceeds memory budget");
   const dark = (x: number, y: number): boolean => symbol.modules[y - margin]?.[x - margin] ?? false;
   if (raster) {
+    const { encodeBitmapPng, encodeImage } = await import("@poe-code/image-ast/portable");
     const ppm = Math.floor(dpi * 5000 / 127);
     if (type === "PNG") {
       const stride = Math.ceil(pixels / 8);

@@ -1,4 +1,4 @@
-# csvpy: scoped JavaScript Python console
+# csvpy: packaged and injected Python consoles
 
 ## Source contract
 
@@ -8,7 +8,9 @@ The original descriptor exposes `FILE`, the reader/type-inference shared argumen
 
 ## Maintained engine and injection
 
-The executable implementation is in `packages/csvkit/src/commands/csvpy.ts`; both SDK and registered safe-bash commands dispatch through it. Existing explicitly injected interpreter providers remain supported. The additional `loadConverted` path delegates CSV parsing/inference to JavaScript and constructs real session-owned Python values through `createCsvpyInterpreter`. The host explicitly supplies a legitimate PythonSession constructor, interpreter limits/hash seed and a cooperative terminal `readLine(signal)` service. Outputs use the actual engine's stdout/stderr sinks with awaited writes and engine output budgets. Synchronous guest output is bounded and buffered until an interactive input finishes; the interpreter cannot await sink backpressure during guest execution itself. No product native subprocess, installed Python csvkit, host filesystem, ambient terminal or IPython fallback is used.
+The executable implementation is in `packages/safe-bash-command-csvkit/src/commands/csvpy.ts`; both SDK and registered safe-bash commands dispatch through it. The default interpreter is packaged CPython 3.12.0/WASI with Agate 1.14.2, exposed as `cpython-3.12-wasi-agate-1.14.2`. It supports reader, dictionary, and Agate table consoles in a dedicated worker with metered execution, cancellation, a read-only guest filesystem, and a 256 MiB guest-memory ceiling. The frozen CPython 3.14.2 reference environment records CSV behavior; it is not the packaged guest runtime. Python 3.14.2 language and standard-library parity is not qualified. IPython is absent from both the packaged guest and the frozen primary reference profile.
+
+Existing explicitly injected interpreter providers remain supported. The additional `loadConverted` path delegates CSV parsing/inference to JavaScript and constructs real session-owned Python values through `createCsvpyInterpreter`. For the scoped PythonSession adapter, the host explicitly supplies a legitimate PythonSession constructor, interpreter limits/hash seed and a cooperative terminal `readLine(signal)` service. Outputs use the actual engine's stdout/stderr sinks with awaited writes and engine output budgets. Synchronous guest output is bounded and buffered until an interactive input finishes; the interpreter cannot await sink backpressure during guest execution itself. No product native subprocess, installed Python csvkit, host filesystem, ambient terminal or IPython fallback is used.
 
 PythonSession container, callable and session-local module registration APIs are documented separately in `csvpy-python-bridge.md`. A scoped guest library supplies reader iteration and DictReader fieldnames/restkey/restval; a scoped `agate.config` module reflects number-ellipsis configuration without changing other sessions. CSV parsing happens on guest iteration, including iteration inside guest loops. Reader headers remain unconsumed until iteration; DictReader lazily consumes the first record as fieldnames. Field limit failures are translated into guest reader exceptions. Buffered guest output is admitted against the engine retained-byte budget before it is stored, then drained before subsequent exception diagnostics. Resource acquisition is enrolled before loading and guest close is idempotent; signal reasons, including false, survive cleanup. Retirement closes read admission, aborts the session-local signal and drains admitted cooperative terminal reads before closing the guest. Terminal input is borrowed and never closed.
 
@@ -16,7 +18,7 @@ PythonSession container, callable and session-local module registration APIs are
 
 `safe-python-scoped-console-v1` is an implemented scoped profile. It is **not** a qualified exact `code.interact` or IPython profile. Expression display, semicolons, bracket/suite collection, output, EOF, SystemExit and simple exception formatting have canonical in-memory regression coverage. There is no differential native interactive capture in this change.
 
-Remaining blockers, never counted as passes:
+Remaining scoped PythonSession adapter blockers, never counted as passes (the default WASI worker has its own profile above):
 
 - Transport/decoding is buffered by `runtime.text` before opening a reader console. CSV parsing is lazy, but file/encoding error timing and streaming memory behavior do not match a live CPython file iterator. Without an injected filename-open probe, opening is established by loading rather than a separate filename-access operation.
 - Scoped Reader/DictReader classes do not provide the entire Agate/CPython CSV object, dialect, mutation or stdlib surface. Import aliases and module identity have selected tests, not a complete compatibility audit.

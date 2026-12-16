@@ -36,6 +36,6 @@ Text input supports Python codec names and aliases, including Japanese, Chinese,
 
 Verbose errors retain their application exit status and detailed exception text; supplied Python frames are included when available. The portable runtime does not synthesize Python frames. Sniffing and column warnings are emitted by default with Agate module paths; hosts can supply deployment paths or explicitly suppress warnings.
 
-SQLite uses a lazily loaded WASM runtime; `databases: []` disables it. `csvpy` uses packaged CPython/WASI in a dedicated worker and requires Node 22+ or browser workers with shared memory. It has a read-only guest filesystem and a 256 MiB guest-memory ceiling. Other database and interpreter integrations require explicit host providers.
+SQLite uses a lazily loaded WASM runtime; `databases: []` disables it. `csvpy` uses packaged CPython 3.12.0/WASI with Agate 1.14.2 in a dedicated worker and requires Node 22+ or browser workers with shared memory. Its reader, dictionary, and Agate table consoles use the standard Python interactive console; IPython is not included. This runtime does not promise Python 3.14.2 language or standard-library compatibility with the reference environment used to record CSV behavior. It has a read-only guest filesystem and a 256 MiB guest-memory ceiling. Other database and interpreter integrations require explicit host providers.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

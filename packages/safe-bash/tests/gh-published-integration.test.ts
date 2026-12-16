@@ -130,3 +130,35 @@ test("agent command composition includes gh with default and custom families", a
     }
   }
 });
+
+
+test("bundled gh preserves API input bodies, typed placeholders, and empty arrays", async () => {
+  const { Shell, ghCommands } = await import("../src/index.js");
+  const fs = createMemoryFuseFileSystem();
+  const encoder = new TextEncoder();
+  const requests: import("safe-bash-command-gh").GhHttpRequest[] = [];
+  const shell = new Shell({ fs }).use(ghCommands({ http: async request => {
+    requests.push(request);
+    return { status: 200, headers: {}, body: encoder.encode('{"ok":true}') };
+  } }));
+  const body = ' {"title":"unchanged"}\n';
+  await writeFuseFile(fs, "/payload.json", encoder.encode(body));
+  try {
+    const fields = await shell.exec("gh api items -R acme/project -F 'name={owner}/{repo}' -F 'labels[]'");
+    assert.equal(fields.exitCode, 0, fields.stderr);
+    assert.equal(fields.stdout, '{"ok":true}');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0]!.method, "POST");
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(requests[0]!.body)), { name: "acme/project", labels: [] });
+    const input = await shell.exec("gh api 'items?existing=keep' --input /payload.json -F count=2");
+    assert.equal(input.exitCode, 0, input.stderr);
+    assert.equal(input.stdout, '{"ok":true}');
+    assert.equal(requests.length, 2);
+    assert.equal(requests[1]!.method, "POST");
+    assert.deepEqual([...new URL(requests[1]!.url).searchParams], [["existing", "keep"], ["count", "2"]]);
+    assert.deepEqual(requests[1]!.body, encoder.encode(body));
+  } finally {
+    await shell.dispose();
+    await fs.destroy();
+  }
+});

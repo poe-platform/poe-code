@@ -1191,24 +1191,41 @@ export function* extractDocumentImagesSteps(doc: ParsedCosDocument, options: {
         };
     }
     function* imageSteps(stream: PdfCosStream, resources: PdfCosDict | undefined, decode: () => Generator<void, DecodedDisplayImage, void>): Generator<void, DecodedDisplayImage, void> {
-        if (!options.deferJpxPixels || !options.separateMasks) return yield* decode();
+        if (!options.separateMasks) return yield* decode();
         const filters = yield* extractStreamFilterListSteps(doc, stream.dict);
-        if ((yield* resolveEncodingKindSteps(filters)) !== "jpx") return yield* decode();
-        if (filters.indexOf("JPXDecode") !== filters.length - 1) throw new PdfError("E_CAPABILITY", "Filters after JPEG 2000 are unsupported");
-        const bytes = yield* extractRawJpegFromStreamSteps(doc, stream, filters);
-        const header = readJpxHeader(bytes.length, doc.maxDecompressedBytes);
-        let step = header.next();
-        while (!step.done) {
-            options.signal?.throwIfAborted(); yield;
-            const { offset, length } = step.value;
-            step = header.next(bytes.subarray(offset, offset + length));
-        }
-        const metadata = step.value;
+        const encoding = yield* resolveEncodingKindSteps(filters);
+        if (encoding !== "jbig2" && !(encoding === "jpx" && options.deferJpxPixels)) return yield* decode();
         const csNode = dictGet(stream.dict, "ColorSpace") ?? dictGet(stream.dict, "CS");
-        if (!csNode && ![1, 3, 4].includes(metadata.components)) throw new PdfError("E_CAPABILITY", "Unsupported JPEG 2000 component count");
-        const color: ResolvedColorSpace = csNode ? yield* resolveColorSpaceInfoSteps(doc, csNode, resources)
-            : { colorSpace: metadata.components === 1 ? "gray" : metadata.components === 4 ? "cmyk" : "rgb", components: metadata.components };
-        if (color.components !== metadata.components) throw new PdfError("E_PARSE", "JPEG 2000 color component mismatch");
+        let metadata: { width: number; height: number; bitsPerComponent: number };
+        let color: ResolvedColorSpace;
+        if (encoding === "jbig2") {
+            const width = doc.resolve(dictGet(stream.dict, "Width") ?? dictGet(stream.dict, "W"));
+            const height = doc.resolve(dictGet(stream.dict, "Height") ?? dictGet(stream.dict, "H"));
+            const bits = doc.resolve(dictGet(stream.dict, "BitsPerComponent") ?? dictGet(stream.dict, "BPC"));
+            const mask = doc.resolve(dictGet(stream.dict, "ImageMask") ?? dictGet(stream.dict, "IM"));
+            const stencil = mask?.kind === "boolean" && mask.value;
+            metadata = { width: width?.kind === "number" ? Math.max(1, Math.round(width.value)) : 1,
+                height: height?.kind === "number" ? Math.max(1, Math.round(height.value)) : 1,
+                bitsPerComponent: bits?.kind === "number" ? bits.value : stencil ? 1 : 8 };
+            assertDecodedByteBudget(metadata.width * metadata.height * 4, doc.maxDecompressedBytes);
+            color = stencil ? { colorSpace: "gray", components: 1 } : yield* resolveColorSpaceInfoSteps(doc, csNode, resources);
+        } else {
+            if (filters.indexOf("JPXDecode") !== filters.length - 1) throw new PdfError("E_CAPABILITY", "Filters after JPEG 2000 are unsupported");
+            const bytes = yield* extractRawJpegFromStreamSteps(doc, stream, filters);
+            const header = readJpxHeader(bytes.length, doc.maxDecompressedBytes);
+            let step = header.next();
+            while (!step.done) {
+                options.signal?.throwIfAborted(); yield;
+                const { offset, length } = step.value;
+                step = header.next(bytes.subarray(offset, offset + length));
+            }
+            metadata = step.value;
+            const { components } = step.value;
+            if (!csNode && ![1, 3, 4].includes(components)) throw new PdfError("E_CAPABILITY", "Unsupported JPEG 2000 component count");
+            color = csNode ? yield* resolveColorSpaceInfoSteps(doc, csNode, resources)
+                : { colorSpace: components === 1 ? "gray" : components === 4 ? "cmyk" : "rgb", components };
+            if (color.components !== components) throw new PdfError("E_PARSE", "JPEG 2000 color component mismatch");
+        }
         let pixels: Uint8Array | undefined;
         return { ...metadata, colorSpace: color.colorSpace, get rgba() {
             if (!pixels) {

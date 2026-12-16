@@ -7,7 +7,7 @@ import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDecodedImage } from "./retained-decoded-image.js";
-import { decodeJbig2ToRgba } from "./images.js";
+import { decodeJbig2ToRgba, extractDocumentImagesSteps } from "./images.js";
 
 const encoded = new Uint8Array(readFileSync(new URL("../fixtures/jbig2-generic-stream.bin", import.meta.url)));
 // ISO/IEC 14492 symbol dictionary: Huffman + refinement, template 1, zero
@@ -25,6 +25,13 @@ it.each([false, true])("retains JBIG2 native bytes and unsupported refinement gl
   }));
   dictSet(page.getResourcesDict(), "XObject", cosDict({ Im: image }));
   page.setRawContentStream("q 64 0 0 32 0 0 cm /Im Do Q");
+  const extraction = extractDocumentImagesSteps(doc.cos, { separateMasks: true });
+  let next = extraction.next(); while (!next.done) next = extraction.next();
+  expect(next.value).toHaveLength(1);
+  expect(next.value[0]!.rawEncodedBytes).toEqual(encoded);
+  expect(next.value[0]!.jbig2GlobalsBytes).toEqual(globals);
+  const buffered = next.value[0]!;
+  expect(() => buffered.bitmap.data).toThrow("refinement with Huffman is not supported");
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", doc.save());
   const source = await PdfFileSource.open(fs, "/in.pdf");
   const storage = { fs, directory: "/scratch" };

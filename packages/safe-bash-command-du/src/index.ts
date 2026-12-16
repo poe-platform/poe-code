@@ -210,7 +210,7 @@ export function evalSyncDu(
       failed = true;
       return { bytes: 0, directory: false };
     }
-    if (!countLinks && node.type !== "directory" && node.ino !== undefined) {
+    if (!countLinks && node.ino !== undefined) {
       if (seenInodes.has(node.ino)) return { bytes: 0, directory: false };
       seenInodes.add(node.ino);
     }

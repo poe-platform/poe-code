@@ -167,15 +167,15 @@
           "portable": true
         },
         "safe-bash-command-join": {
-          "version": "0.0.15",
+          "version": "0.0.16",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.14"
+            "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.15"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.14"
+            "safe-bash-table-text-engine": "npm:@poe-platform/safe-bash-table-text-engine@0.0.15"
           },
           "portable": true
         },
@@ -5131,7 +5131,7 @@
     "safe-bash-command-xz": "npm:@poe-platform/safe-bash-command-xz@0.0.16",
     "typescript": "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
     "safe-bash-command-git": "npm:@poe-platform/safe-bash-command-git@0.0.30",
-    "safe-bash-command-join": "npm:@poe-platform/safe-bash-command-join@0.0.15",
+    "safe-bash-command-join": "npm:@poe-platform/safe-bash-command-join@0.0.16",
     "safe-bash-command-csvcut": "npm:@poe-platform/safe-bash-command-csvcut@0.0.28",
     "safe-bash-command-sleep": "npm:@poe-platform/safe-bash-command-sleep@0.0.15",
     "safe-bash-command-seq": "npm:@poe-platform/safe-bash-command-seq@0.0.15",

@@ -45,6 +45,7 @@ interface Settings {
 interface InputState { stdinUsed: boolean; budget: ByteInputBudget }
 interface ReadProgress { hasData: boolean }
 interface Digest { hex: string; length: bigint }
+interface ManifestFormat { reversed?: boolean }
 interface Entry { digest: string; filename: string; algorithm: Algorithm; bits?: number }
 
 function parseCksum(args: readonly string[]): { algorithm: Algorithm; settings: Settings } {
@@ -229,7 +230,7 @@ async function* manifestLines(input: ByteSource, signal: AbortSignal): AsyncGene
   if (size) yield buffer.subarray(0, size);
 }
 
-function parseEntry(bytes: Uint8Array, algorithm: Algorithm, allowBase64: boolean): Entry | "skip" | undefined {
+function parseEntry(bytes: Uint8Array, algorithm: Algorithm, allowBase64: boolean, format: ManifestFormat): Entry | "skip" | undefined {
   let line: string;
   try { line = utf8.decode(bytes); } catch { return undefined; }
   if (line.endsWith("\r")) line = line.slice(0, -1);
@@ -276,8 +277,7 @@ function parseEntry(bytes: Uint8Array, algorithm: Algorithm, allowBase64: boolea
     const separator = [...line].findIndex(c => c === " " || c === "\t");
     if (separator < 0) return undefined;
     encoded = line.slice(0, separator);
-    const modeMarker = line[separator + 1] === " " || line[separator + 1] === "*";
-    filename = line.slice(separator + (modeMarker ? 2 : 1));
+    filename = line.slice(separator + 1);
     if (algorithm !== "blake2b" && algorithm !== "sha3") bits = hashBits[algorithm as keyof typeof hashBits];
   }
   // Require canonical encodings and the size declared by the tag. Never let
@@ -297,6 +297,16 @@ function parseEntry(bytes: Uint8Array, algorithm: Algorithm, allowBase64: boolea
   if (bits !== undefined && digestBits !== bits) return undefined;
   if (algorithm === "blake2b" && (digestBits < 8 || digestBits > 512)) return undefined;
   if (algorithm === "sha3" && ![224, 256, 384, 512].includes(digestBits)) return undefined;
+  if (!taggedAlgorithm) {
+    // GNU selects one untagged format per manifest, after validating the digest.
+    if (filename.length === 1 || (filename[0] !== " " && filename[0] !== "*")) {
+      if (format.reversed === false) return undefined;
+      format.reversed = true;
+    } else if (format.reversed !== true) {
+      format.reversed = false;
+      filename = filename.slice(1);
+    }
+  }
   if (escapedName) {
     let decoded = "";
     for (let index = 0; index < filename.length; index++) {
@@ -326,9 +336,10 @@ async function verify(context: CommandContext, manifest: string, algorithm: Algo
   let valid = false;
   let matched = false;
   let lineNumber = 0;
+  const format: ManifestFormat = {};
   for await (const line of manifestLines(source(context, manifest, state), context.signal)) {
     if (++lineNumber > Number.MAX_SAFE_INTEGER) throw new FsError("EFBIG", { message: "too many manifest lines" });
-    const entry = parseEntry(line, algorithm, context.command === "cksum");
+    const entry = parseEntry(line, algorithm, context.command === "cksum", format);
     if (entry === "skip") continue;
     if (!entry || (manifest === "-" && entry.filename === "-")) {
       malformed++;
@@ -482,8 +493,9 @@ export function evalSyncChecksum(
       const rawLines = text.endsWith("\n") ? text.slice(0, -1).split("\n") : (text.length ? text.split("\n") : []);
       let valid = 0;
       let matched = 0;
+      const format: ManifestFormat = {};
       for (const rawLine of rawLines) {
-        const parsedEntry = parseEntry(encoder.encode(rawLine), selectedAlgorithm, name === "cksum");
+        const parsedEntry = parseEntry(encoder.encode(rawLine), selectedAlgorithm, name === "cksum", format);
         if (parsedEntry === "skip") continue;
         if (!parsedEntry || (filename === "-" && parsedEntry.filename === "-")) return undefined;
         valid++;

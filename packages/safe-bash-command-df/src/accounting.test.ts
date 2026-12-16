@@ -37,7 +37,7 @@ const cases = [
 for (const { name, values, expected } of cases) {
   test(`df accounting: ${name}`, async () => {
     const options = { mounts: [{ ...mount, ...values }] };
-    const args = ["-B1", "--output=size,used,avail,pcent,itotal,iused,iavail,ipcent"];
+    const args = ["-B1", "--output=size,used,avail,pcent,itotal,iused,iavail,ipcent", "/"];
     const result = await run(args, options);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");

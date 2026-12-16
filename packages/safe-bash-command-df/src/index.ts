@@ -12,6 +12,7 @@ import {
 } from "safe-bash-contracts";
 
 export interface DfMountEntry {
+  readonly filesystemId?: string | undefined;
   readonly source: string;
   readonly fstype: string;
   readonly target: string;
@@ -22,6 +23,30 @@ export interface DfMountEntry {
   readonly usedInodes?: number | null | undefined;
   readonly availableInodes?: number | null | undefined;
   readonly pseudo?: boolean | undefined;
+}
+
+function listedMounts(
+  mounts: readonly DfMountEntry[],
+  showAll: boolean,
+  includeTypes: ReadonlySet<string>,
+  excludeTypes: ReadonlySet<string>,
+): readonly DfMountEntry[] {
+  if (showAll) return mounts;
+  const filesystems = new Map<string, DfMountEntry>();
+  for (const mount of mounts) {
+    if (mount.pseudo || mount.totalBytes === 0) continue;
+    if (includeTypes.size > 0 && !includeTypes.has(mount.fstype)) continue;
+    if (excludeTypes.has(mount.fstype)) continue;
+    const identity = mount.filesystemId ?? mount.source;
+    const previous = filesystems.get(identity);
+    if (!previous
+      || (mount.source.includes("/") && !previous.source.includes("/"))
+      || mount.target.length < previous.target.length
+      || (mount.source !== previous.source && mount.target === previous.target)) {
+      filesystems.set(identity, mount);
+    }
+  }
+  return [...filesystems.values()];
 }
 
 export interface DfLimits {
@@ -388,8 +413,7 @@ export function evalSyncDf(
       selected.push({ mount: best, fileOperand: op });
     }
   } else {
-    for (const m of mountTable) {
-      if (!showAll && m.pseudo) continue;
+    for (const m of listedMounts(mountTable, showAll, includeTypes, excludeTypes)) {
       selected.push({ mount: m, fileOperand: m.target });
     }
   }
@@ -787,8 +811,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
           selected.push({ mount: best, fileOperand: op });
         }
       } else {
-        for (const m of mountTable) {
-          if (!showAll && m.pseudo) continue;
+        for (const m of listedMounts(mountTable, showAll, includeTypes, excludeTypes)) {
           selected.push({ mount: m, fileOperand: m.target });
         }
       }

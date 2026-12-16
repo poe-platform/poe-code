@@ -2493,15 +2493,15 @@
           "portable": true
         },
         "safe-bash-command-media": {
-          "version": "0.0.18",
+          "version": "0.0.21",
           "dependencies": {
-            "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.16",
+            "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.26",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "safe-bash-media-engine": "npm:@poe-platform/safe-bash-media-engine@0.0.17"
           },
           "devDependencies": {
-            "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.16",
+            "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.26",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "safe-bash-media-engine": "npm:@poe-platform/safe-bash-media-engine@0.0.17"
@@ -5046,7 +5046,7 @@
     "safe-bash-command-imagemagick": "npm:@poe-platform/safe-bash-command-imagemagick@0.0.61",
     "safe-bash-command-printenv": "npm:@poe-platform/safe-bash-command-printenv@0.0.15",
     "safe-bash-media-engine": "npm:@poe-platform/safe-bash-media-engine@0.0.23",
-    "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.22",
+    "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.26",
     "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.23",
     "safe-bash-command-jq": "npm:@poe-platform/safe-bash-command-jq@0.0.20",
     "safe-bash-command-pdftk": "npm:@poe-platform/safe-bash-command-pdftk@0.0.53",
@@ -5211,7 +5211,7 @@
     "safe-bash-command-gzip": "npm:@poe-platform/safe-bash-command-gzip@0.0.21",
     "safe-bash-command-alias": "npm:@poe-platform/safe-bash-command-alias@0.0.23",
     "safe-bash-command-unalias": "npm:@poe-platform/safe-bash-command-unalias@0.0.20",
-    "safe-bash-command-media": "npm:@poe-platform/safe-bash-command-media@0.0.18",
+    "safe-bash-command-media": "npm:@poe-platform/safe-bash-command-media@0.0.21",
     "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.21",
     "safe-bash-command-caller": "npm:@poe-platform/safe-bash-command-caller@0.0.24",
     "safe-bash-sqlite-engine": "npm:@poe-platform/safe-bash-sqlite-engine@0.0.20",

@@ -25,8 +25,9 @@ test("spring layout keeps a three-node path compact", async () => {
       await renderGraph("digraph { a -> b -> c }", "json", "neato", {}, settings({}))
     )
   );
-  expect(graph.width).toBeLessThan(500);
-  expect(graph.height).toBeLessThan(500);
+  const [, , width, height] = graph.bb.split(",").map(Number);
+  expect(width).toBeLessThan(500);
+  expect(height).toBeLessThan(500);
 });
 
 test("reads and publishes graph files through native filesystem handles", async () => {

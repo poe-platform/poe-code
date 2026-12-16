@@ -37,7 +37,8 @@
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.20",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-    "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.15"
+    "safe-bash-svg-engine": "npm:@poe-platform/safe-bash-svg-engine@0.0.15",
+    "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.12"
   },
   "sideEffects": false
 }

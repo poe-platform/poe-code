@@ -1,0 +1,423 @@
+import {
+  renderSvg,
+  serializeDot,
+  type Attributes,
+  type DotGraph,
+  type GraphLayout,
+  type Statement
+} from "@poe-code/graphviz-ast";
+import { parseXml, type XmlElement } from "@poe-code/xml-ast";
+
+type Point = [number, number];
+type Operation = { op: string; [key: string]: string | number | number[] | Point[] };
+const rounded = (value: number) => Math.round(value * 1000) / 1000;
+const format = (value: number) => String(rounded(value));
+const attribute = (element: XmlElement, name: string) =>
+  element.attributes.find((value) => value.name === name)?.value ?? "";
+
+/** The SVG renderer emits only absolute M/L/C/Z paths. Keep its exact curves. */
+function pathOperations(path: string, height: number, filled = false): Operation[] {
+  const tokens: (string | number)[] = [];
+  let offset = 0;
+  while (offset < path.length) {
+    const character = path[offset]!;
+    if ("MLCZ".includes(character)) {
+      tokens.push(character);
+      offset++;
+    } else if (" ,\t\n\r".includes(character)) offset++;
+    else {
+      const start = offset++;
+      while (offset < path.length && "0123456789.eE+-".includes(path[offset]!)) offset++;
+      tokens.push(Number(path.slice(start, offset)));
+    }
+  }
+  const operations: Operation[] = [];
+  const curved = path.includes("C");
+  let points: Point[] = [];
+  const line = (point: Point) => {
+    const previous = points.at(-1)!;
+    if (curved)
+      points.push(
+        [rounded((2 * previous[0] + point[0]) / 3), rounded((2 * previous[1] + point[1]) / 3)],
+        [rounded((previous[0] + 2 * point[0]) / 3), rounded((previous[1] + 2 * point[1]) / 3)]
+      );
+    points.push(point);
+  };
+  for (let index = 0; index < tokens.length; ) {
+    const command = tokens[index++];
+    if (command === "Z") {
+      line(points[0]!);
+      continue;
+    }
+    const next: Point[] = [];
+    for (let count = command === "C" ? 3 : 1; count; count--)
+      next.push([Number(tokens[index++]), rounded(height - Number(tokens[index++]))]);
+    if (command === "M") {
+      points = next;
+      operations.push({ op: curved ? (filled ? "B" : "b") : filled ? "P" : "L", points });
+    } else if (command === "C") points.push(...next);
+    else line(next[0]!);
+  }
+  return operations;
+}
+
+function drawing(element: XmlElement, height: number): Operation[] {
+  const a = (name: string) => attribute(element, name);
+  const n = (name: string) => Number(a(name));
+  const pt = (x: number, y: number): Point => [rounded(x), rounded(height - y)];
+  const result: Operation[] = [];
+  const fill = a("fill") || "black";
+  const filled = fill !== "none";
+  if (element.name === "text")
+    return [
+      { op: "F", size: n("font-size"), face: a("font-family") },
+      { op: "c", grad: "none", color: fill },
+      { op: "T", pt: pt(n("x"), n("y")), align: "c", width: n("textLength"), text: element.text }
+    ];
+  if (!["ellipse", "rect", "polygon", "path"].includes(element.name)) return result;
+  result.push({ op: "c", grad: "none", color: a("stroke") || "transparent" });
+  if (filled) result.push({ op: "C", grad: "none", color: fill });
+  if (a("stroke-width")) result.push({ op: "S", style: `setlinewidth(${a("stroke-width")})` });
+  if (a("stroke-dasharray"))
+    result.push({ op: "S", style: a("stroke-dasharray") === "1,3" ? "dotted" : "dashed" });
+  if (element.name === "ellipse")
+    result.push({ op: filled ? "E" : "e", rect: [...pt(n("cx"), n("cy")), n("rx"), n("ry")] });
+  else if (element.name === "polygon")
+    result.push({
+      op: filled ? "P" : "p",
+      points: a("points")
+        .split(" ")
+        .filter(Boolean)
+        .map((pair) => {
+          const [x, y] = pair.split(",").map(Number);
+          return pt(x!, y!);
+        })
+    });
+  else if (element.name === "rect") {
+    const x = n("x"),
+      y = n("y"),
+      w = n("width"),
+      h = n("height"),
+      r = Math.min(n("rx"), w / 2, h / 2);
+    if (!r)
+      result.push({
+        op: filled ? "P" : "p",
+        points: [pt(x, y), pt(x + w, y), pt(x + w, y + h), pt(x, y + h)]
+      });
+    else {
+      // Cubic approximation of the renderer's rounded rectangle, including its straight sides.
+      const k = r * (1 - 0.5522847498);
+      result.push({
+        op: filled ? "B" : "b",
+        points: [
+          pt(x + r, y),
+          pt(x + r, y),
+          pt(x + w - r, y),
+          pt(x + w - r, y),
+          pt(x + w - k, y),
+          pt(x + w, y + k),
+          pt(x + w, y + r),
+          pt(x + w, y + r),
+          pt(x + w, y + h - r),
+          pt(x + w, y + h - r),
+          pt(x + w, y + h - k),
+          pt(x + w - k, y + h),
+          pt(x + w - r, y + h),
+          pt(x + w - r, y + h),
+          pt(x + r, y + h),
+          pt(x + r, y + h),
+          pt(x + k, y + h),
+          pt(x, y + h - k),
+          pt(x, y + h - r),
+          pt(x, y + h - r),
+          pt(x, y + r),
+          pt(x, y + r),
+          pt(x, y + k),
+          pt(x + k, y),
+          pt(x + r, y)
+        ]
+      });
+    }
+  } else result.push(...pathOperations(a("d"), height, filled));
+  return result;
+}
+
+function labelGeometry(elements: XmlElement[], height: number): Attributes {
+  const text = elements.filter((element) => element.name === "text");
+  if (!text.length) return {};
+  let left = Infinity,
+    right = -Infinity,
+    top = Infinity,
+    bottom = -Infinity;
+  for (const element of text) {
+    const x = Number(attribute(element, "x")),
+      size = Number(attribute(element, "font-size"));
+    const y = Number(attribute(element, "y")) - size * 0.35;
+    const width = Number(attribute(element, "textLength"));
+    left = Math.min(left, x - width / 2);
+    right = Math.max(right, x + width / 2);
+    top = Math.min(top, y - size * 0.6);
+    bottom = Math.max(bottom, y + size * 0.6);
+  }
+  return {
+    lp: `${format((left + right) / 2)},${format(height - (top + bottom) / 2)}`,
+    lwidth: format((right - left) / 72),
+    lheight: format((bottom - top) / 72)
+  };
+}
+
+interface Scope {
+  name: string;
+  attributes: Attributes;
+  nodes: Set<string>;
+  edges: Set<number>;
+  children: Scope[];
+}
+
+/** Retain subgraph membership while expanding edge chains/products once, as the layout does. */
+function scopes(
+  ast: DotGraph,
+  graph: GraphLayout
+): { root: Scope; subgraphs: Scope[]; owners: Map<number, Scope> } {
+  const subgraphs: Scope[] = [],
+    owners = new Map<number, Scope>(),
+    strict = new Map<string, number>();
+  let edgeIndex = 0;
+  const root: Scope = {
+    name: ast.id ?? "%3",
+    attributes: graph.attributes,
+    nodes: new Set(),
+    edges: new Set(),
+    children: []
+  };
+  const walk = (statements: Statement[], scope: Scope) => {
+    for (const statement of statements) {
+      if (statement.kind === "attributes") {
+        if (statement.target === "graph") Object.assign(scope.attributes, statement.attributes);
+      } else if (statement.kind === "node") scope.nodes.add(statement.node.id);
+      else {
+        const ends = (statement.kind === "subgraph" ? [statement] : statement.endpoints).map(
+          (endpoint) => {
+            if (!("kind" in endpoint)) {
+              scope.nodes.add(endpoint.id);
+              return [endpoint.id];
+            }
+            const child: Scope = {
+              name: endpoint.id ?? `%${subgraphs.length + 5}`,
+              attributes: { ...scope.attributes },
+              nodes: new Set(),
+              edges: new Set(),
+              children: []
+            };
+            scope.children.push(child);
+            subgraphs.push(child);
+            walk(endpoint.statements, child);
+            for (const id of child.nodes) scope.nodes.add(id);
+            for (const id of child.edges) scope.edges.add(id);
+            return [...child.nodes];
+          }
+        );
+        if (statement.kind === "subgraph") continue;
+        for (let i = 1; i < ends.length; i++)
+          for (const tail of ends[i - 1]!)
+            for (const head of ends[i]!) {
+              const key = JSON.stringify(
+                ast.directed || tail <= head ? [tail, head] : [head, tail]
+              );
+              const existing = ast.strict ? strict.get(key) : undefined;
+              const index = existing ?? edgeIndex++;
+              strict.set(key, index);
+              scope.edges.add(index);
+              if (existing === undefined) owners.set(index, scope);
+            }
+      }
+    }
+  };
+  // Do not mutate the layout's attribute object while resolving lexical scopes.
+  root.attributes = { ...graph.attributes };
+  walk(ast.statements, root);
+  return { root, subgraphs, owners };
+}
+
+export function structuredOutput(
+  ast: DotGraph,
+  graph: GraphLayout,
+  formatName: "json" | "dot"
+): string {
+  const height = graph.height;
+  const point = (p: { x: number; y: number }) => `${format(p.x)},${format(height - p.y)}`;
+  const svg = parseXml(renderSvg(graph));
+  const elements = svg.children.find(
+    (element) => attribute(element, "class") === "graph"
+  )!.children;
+  const groups = (kind: string) =>
+    elements.filter((element) => attribute(element, "class") === kind);
+  const nodeGroups = new Map(
+    groups("node").map((element) => [
+      element.children.find((child) => child.name === "title")!.text,
+      element.children
+    ])
+  );
+  const clusterGroups = new Map(
+    groups("cluster").map((element) => [
+      element.children.find((child) => child.name === "title")!.text,
+      element.children
+    ])
+  );
+  const edgeGroups = groups("edge");
+  const fields = (children: XmlElement[]) => {
+    const draw = children
+      .filter((element) => element.name !== "text")
+      .flatMap((element) => drawing(element, height));
+    const label = children
+      .filter((element) => element.name === "text")
+      .flatMap((element) => drawing(element, height));
+    return {
+      ...(draw.length ? { _draw_: draw } : {}),
+      ...(label.length ? { _ldraw_: label } : {})
+    };
+  };
+  const { root, subgraphs, owners } = scopes(ast, graph);
+  const indices = new Map(graph.nodes.map((node, index) => [node.id, index + subgraphs.length]));
+  const clusters = new Map(graph.clusters.map((cluster) => [cluster.id, cluster]));
+  const graphAttributes: Attributes = {
+    ...graph.attributes,
+    bb: `0,0,${format(graph.width)},${format(height)}`,
+    ...labelGeometry(elements, height)
+  };
+  const subgraphAttributes = subgraphs.map((scope) => {
+    const cluster = clusters.get(scope.name);
+    return {
+      ...scope.attributes,
+      ...(cluster
+        ? {
+            ...cluster.attributes,
+            bb: `${format(cluster.x)},${format(height - cluster.y - cluster.height)},${format(cluster.x + cluster.width)},${format(height - cluster.y)}`,
+            ...labelGeometry(clusterGroups.get(scope.name) ?? [], height)
+          }
+        : {})
+    };
+  });
+  const nodeAttributes = graph.nodes.map((node) => ({
+    ...node.attributes,
+    label: node.attributes.label ?? "\\N",
+    pos: point(node),
+    width: format(node.width / 72),
+    height: format(node.height / 72)
+  }));
+  const edgeAttributes = graph.edges.map((edge) => {
+    const parts = pathOperations(edge.path, height);
+    const curve = parts.flatMap((part) => {
+      const points = part.points as Point[];
+      if (part.op !== "L") return points;
+      return points.flatMap((p, index) => {
+        if (!index) return [p];
+        const previous = points[index - 1]!;
+        return [
+          [(2 * previous[0] + p[0]) / 3, (2 * previous[1] + p[1]) / 3],
+          [(previous[0] + 2 * p[0]) / 3, (previous[1] + 2 * p[1]) / 3],
+          p
+        ] as Point[];
+      });
+    });
+    const a = edge.attributes;
+    const head =
+      ((graph.directed && a.dir !== "none" && a.dir !== "back") ||
+        a.dir === "both" ||
+        a.dir === "forward") &&
+      a.arrowhead !== "none";
+    const tail = (a.dir === "back" || a.dir === "both") && a.arrowtail !== "none";
+    const pos = [
+      ...(head ? ["e," + point(edge.points.at(-1)!)] : []),
+      ...(tail ? ["s," + point(edge.points[0]!)] : []),
+      ...curve.map((p) => p.map(format).join(","))
+    ].join(" ");
+    return {
+      ...a,
+      ...(edge.tail.port || edge.tail.compass
+        ? { tailport: [edge.tail.port, edge.tail.compass].filter(Boolean).join(":") }
+        : {}),
+      ...(edge.head.port || edge.head.compass
+        ? { headport: [edge.head.port, edge.head.compass].filter(Boolean).join(":") }
+        : {}),
+      ...(curve.length ? { pos } : {}),
+      ...(a.label ? { lp: point(edge.label) } : {})
+    };
+  });
+  if (formatName === "dot") {
+    const body = (scope: Scope): Statement[] => [
+      {
+        kind: "attributes",
+        target: "graph",
+        attributes: scope === root ? graphAttributes : subgraphAttributes[subgraphs.indexOf(scope)]!
+      },
+      ...[...scope.nodes].map((id) => ({
+        kind: "node" as const,
+        node: { id },
+        attributes: scope === root ? nodeAttributes[indices.get(id)! - subgraphs.length]! : {}
+      })),
+      ...scope.children.map((child) => ({
+        kind: "subgraph" as const,
+        id: child.name,
+        statements: body(child)
+      })),
+      ...[...scope.edges]
+        .filter((index) => owners.get(index) === scope)
+        .map((index) => ({
+          kind: "edge" as const,
+          endpoints: [graph.edges[index]!.tail, graph.edges[index]!.head],
+          attributes: edgeAttributes[index]!
+        }))
+    ];
+    return serializeDot({ ...ast, statements: body(root) });
+  }
+  let visibleEdge = 0;
+  const edges = graph.edges.map((edge, index) => {
+    const children = edge.attributes.style?.includes("invis")
+      ? []
+      : edgeGroups[visibleEdge++]!.children;
+    const arrows = children.filter((element) => element.name === "polygon");
+    const head = edgeAttributes[index]!.pos?.startsWith("e,");
+    return {
+      ...edgeAttributes[index],
+      ...fields(children.filter((element) => element.name !== "polygon")),
+      ...(head && arrows[0] ? { _hdraw_: drawing(arrows[0], height) } : {}),
+      ...(arrows[head ? 1 : 0] ? { _tdraw_: drawing(arrows[head ? 1 : 0]!, height) } : {}),
+      _gvid: index,
+      tail: indices.get(edge.tail.id)!,
+      head: indices.get(edge.head.id)!
+    };
+  });
+  const objects = [
+    ...subgraphs.map((scope, index) => ({
+      ...subgraphAttributes[index],
+      ...fields(clusterGroups.get(scope.name) ?? []),
+      name: scope.name,
+      _gvid: index,
+      ...(scope.children.length
+        ? { subgraphs: scope.children.map((child) => subgraphs.indexOf(child)) }
+        : {}),
+      ...(scope.nodes.size ? { nodes: [...scope.nodes].map((id) => indices.get(id)!) } : {}),
+      ...(scope.edges.size ? { edges: [...scope.edges] } : {})
+    })),
+    ...graph.nodes.map((node, index) => ({
+      ...nodeAttributes[index],
+      ...fields(nodeGroups.get(node.id) ?? []),
+      name: node.id,
+      _gvid: indices.get(node.id)!
+    }))
+  ];
+  return (
+    JSON.stringify({
+      ...graphAttributes,
+      ...fields(elements),
+      name: root.name,
+      directed: graph.directed,
+      strict: graph.strict,
+      xdotversion: "1.7",
+      _subgraph_cnt: subgraphs.length,
+      ...(objects.length ? { objects } : {}),
+      ...(edges.length ? { edges } : {})
+    }) + "\n"
+  );
+}

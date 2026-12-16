@@ -9,6 +9,7 @@ import {
   type GraphLayout
 } from "@poe-code/graphviz-ast";
 import { UsageError, type GraphvizLimits } from "./index.js";
+import { structuredOutput } from "./structured-output.js";
 function admit(graph: DotGraph, limits: GraphvizLimits): void {
   const nodes = new Set<string>();
   let edges = 0,
@@ -246,26 +247,9 @@ export async function renderGraph(
       throw new UsageError("graph layout cost limit exceeded");
     spring(graph);
   }
-  if (format === "json") return new TextEncoder().encode(JSON.stringify(graph) + "\n");
+  if (format === "json" || format === "dot")
+    return new TextEncoder().encode(structuredOutput(ast, graph, format));
   if (format === "plain") return new TextEncoder().encode(plain(graph));
-  if (format === "dot") {
-    ast.statements.push({
-      kind: "attributes",
-      target: "graph",
-      attributes: { bb: `0,0,${graph.width},${graph.height}` }
-    });
-    for (const node of graph.nodes)
-      ast.statements.push({
-        kind: "node",
-        node: { id: node.id },
-        attributes: {
-          pos: `${node.x},${graph.height - node.y}`,
-          width: String(node.width / 72),
-          height: String(node.height / 72)
-        }
-      });
-    return new TextEncoder().encode(serializeDot(ast));
-  }
   const svg = new TextEncoder().encode(renderSvg(graph));
   if (format === "svg") return svg;
   if (format === "pdf")

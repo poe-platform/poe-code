@@ -14,11 +14,6 @@ export async function executeBatchCommand(invocation: DocxInvocation, bytes: Uin
     if (item.operation !== "model.image.image.Image.from_file.call" || !descriptor || typeof descriptor !== "object" || !("path" in descriptor) || !("capability" in descriptor) || descriptor.capability !== "command") return item;
     return { ...item, arguments: { ...item.arguments, imageDescriptor: { ...descriptor, path: resolvePath(request.cwd, descriptor.path as string) } } };
   });
-  const operations = (options.operations as readonly { operation: string; arguments: Record<string, unknown> }[]).map(item => {
-    const descriptor = item.arguments.imageDescriptor;
-    if (item.operation !== "model.image.image.Image.from_file.call" || !descriptor || typeof descriptor !== "object" || !("path" in descriptor) || !("capability" in descriptor) || descriptor.capability !== "command") return item;
-    return { ...item, arguments: { ...item.arguments, imageDescriptor: { ...descriptor, path: resolvePath(request.cwd, descriptor.path as string) } } };
-  });
   const output = options.output === undefined ? undefined : options.output === "-" ? "-" : resolvePath(request.cwd, options.output as string);
   if ((options.inPlace || output !== undefined && output !== "-") && invocation.inputs[0] !== "-" && !input)
     throw new PublicationError("unsupported-publication", "File publication requires admitted input identity.");

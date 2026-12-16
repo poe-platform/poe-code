@@ -17,3 +17,15 @@ test("egrep help works through the standalone portable factory", async () => {
  assert.equal(result.exitCode, 0, output);
  assert.ok(output.length > 0);
 });
+
+test("egrep's public factory uses C.UTF-8 folding and bracket members", async () => {
+  let stdout = "", stderr = "";
+  const result = await createEgrepCommand().execute({
+    command: "egrep", args: ["-iob", "[é]"], cwd: "/", env: { LC_ALL: "C.UTF-8" },
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource("ÉéÀ\n"),
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    signal: new AbortController().signal,
+  });
+  assert.deepEqual({ ...result, stdout, stderr }, { exitCode: 0, stdout: "0:É\n2:é\n", stderr: "" });
+});

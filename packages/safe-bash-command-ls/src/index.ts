@@ -7,6 +7,7 @@ import { codeOf, define, diagnostic, eachOperand, options, output, pathOf, Usage
 import { maybeStat, childOperand } from "safe-bash-io-engine/commands/filesystem-operands";
 import { admitFilesystemModes, filesystemCommandRequirements } from "safe-bash-io-engine/commands/filesystem-requirements";
 import { createDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
+import { compilePattern } from "safe-bash-io-engine/shell/pattern";
 import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { settings, type TimeEnvLimits } from "safe-bash-calendar-engine/time-env/shared";
@@ -50,6 +51,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
   const definition = define("ls", async context => {
     const now = Date.now();
     let hidden: "none" | "all" | "almost-all" = "none";
+    let dereference: "default" | "all" | "operands" | "operand-directories" = "default";
     let sort: "name" | "time" | "size" | "none" | "extension" | "version" = "name";
     let timeKey: "mtimeNs" | "atimeNs" | "ctimeNs" = "mtimeNs";
     let timeStyle = "locale";
@@ -71,6 +73,12 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     const args: string[] = [];
     for (let index = 0; index < context.args.length; index++) {
       const argument = context.args[index]!;
+      if (!ended && (argument === "--ignore" || argument === "--hide")) {
+        const pattern = context.args[++index];
+        if (pattern === undefined) throw new UsageError(`option '${argument}' requires an argument`);
+        args.push(`${argument}=${pattern}`);
+        continue;
+      }
       if (!ended && (argument === "--time-style" || argument.startsWith("--time-style="))) {
         const selection = argument === "--time-style" ? context.args[++index] : argument.slice(13);
         if (selection === undefined) throw new UsageError("option '--time-style' requires an argument");
@@ -151,6 +159,12 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         for (let offset = 1; offset < argument.length; offset++) {
           const flag = argument[offset]!;
           if (flag === "w") { selectWidth(argument.slice(offset + 1) || context.args[++index]); break; }
+          if (flag === "I") {
+            const pattern = argument.slice(offset + 1) || context.args[++index];
+            if (pattern === undefined) throw new UsageError("option requires an argument -- 'I'");
+            args.push(`--ignore=${pattern}`);
+            break;
+          }
           if (flag === "l" || flag === "n") layout = "long";
           else if (flag === "g") { layout = "long"; showOwner = false; }
           else if (flag === "o") { layout = "long"; showGroup = false; }
@@ -173,7 +187,10 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         }
       } else args.push(argument);
     }
-    const parsed = options(args, "aAl1dFprRLhtSQcuiUfXvBbN", { inode: "i", "quote-name": "Q", escape: "b", literal: "N", "quoting-style": "quoting-style:", all: "a", "almost-all": "A", directory: "d", classify: "F", reverse: "r", recursive: "R", dereference: "L", "human-readable": "h", "ignore-backups": "B" }, false, undefined, undefined, (key, selection) => {
+    const parsed = options(args, "aAl1dFprRLHhtSQcuiUfXvBbN", { inode: "i", "quote-name": "Q", escape: "b", literal: "N", "quoting-style": "quoting-style:", all: "a", "almost-all": "A", directory: "d", classify: "F", reverse: "r", recursive: "R", dereference: "L", "dereference-command-line": "H", "dereference-command-line-symlink-to-dir": false, ignore: "ignore:", hide: "hide:", "human-readable": "h", "ignore-backups": "B" }, false, undefined, undefined, (key, selection) => {
+      if (key === "L") dereference = "all";
+      else if (key === "H") dereference = "operands";
+      else if (key === "dereference-command-line-symlink-to-dir") dereference = "operand-directories";
       if (key === "Q") quotingStyle = "c";
       else if (key === "b") quotingStyle = "escape";
       else if (key === "N") quotingStyle = "literal";
@@ -187,6 +204,11 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       if (key === "a") hidden = "all";
       else if (key === "A") hidden = "almost-all";
     });
+    const ignored: { match: Awaited<ReturnType<typeof compilePattern>>; dot: boolean }[] = [];
+    const patternWork = { signal: context.signal, remaining: Infinity, exhausted(): never { throw new UsageError("pattern work limit exceeded"); } };
+    for (const pattern of [...parsed.values.get("ignore") ?? [], ...(hidden === "none" ? parsed.values.get("hide") ?? [] : [])]) {
+      ignored.push({ match: await compilePattern(pattern, patternWork), dot: pattern.startsWith(".") || pattern.startsWith("\\.") });
+    }
     if (layout === "long") parsed.flags.add("l");
     let timeFormats = ["%b %e %_5Y", "%b %e %H:%M"];
     if (parsed.flags.has("l")) {
@@ -245,7 +267,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       // Parent-relative inspection never follows links: absolute targets and ..
       // must retain the original filesystem view, including mount boundaries.
       let stat = await statFusePath(context.fs, parent === undefined ? path : display, {
-        signal: context.signal, followFinal: parent === undefined && parsed.flags.has("L"),
+        signal: context.signal, followFinal: parent === undefined && (dereference === "all" || operand && dereference === "operands"),
         ...(parent === undefined ? {} : { root: parent }),
       }).catch(error => {
         if (parent !== undefined && error instanceof FsError && error.path === display
@@ -256,11 +278,11 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         }
         throw error;
       });
-      if (parent !== undefined && stat.type === "symlink" && parsed.flags.has("L")) {
+      if (parent !== undefined && stat.type === "symlink" && dereference === "all") {
         stat = await statFusePath(context.fs, path, { signal: context.signal });
       }
       context.signal.throwIfAborted();
-      if (operand && stat.type === "symlink" && !parsed.flags.has("L") && !parsed.flags.has("d") && !parsed.flags.has("l") && indicator !== "classify") {
+      if (operand && stat.type === "symlink" && (dereference === "operand-directories" || dereference === "default" && !parsed.flags.has("d") && !parsed.flags.has("l") && indicator !== "classify")) {
         try {
           const target = await statFusePath(context.fs, path, { signal: context.signal });
           if (target.type === "directory") stat = target;
@@ -420,10 +442,19 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         if (header) { await output(context, `${outputWritten ? "\n" : ""}${formatName(display)}:\n`); outputWritten = true; }
         const entries = await readDirectory(context, path, sort !== "none");
         const byName = new Map(entries.map(entry => [entry.name, entry.type] as const));
-        const names = entries.map(entry => entry.name).filter(name => (hidden !== "none" || !name.startsWith(".")) && (!parsed.flags.has("B") || !name.endsWith("~")));
+        let names = entries.map(entry => entry.name).filter(name => (hidden !== "none" || !name.startsWith(".")) && (!parsed.flags.has("B") || !name.endsWith("~")));
         if (hidden === "all") for (const name of [".", ".."]) {
           const index = names.findIndex(entry => entry > name);
           names.splice(index < 0 ? names.length : index, 0, name);
+        }
+        if (ignored.length) {
+          const selected: string[] = [];
+          selection: for (const [index, name] of names.entries()) {
+            if (index % 128 === 0) await yieldTurn(context.signal);
+            for (const { match, dot } of ignored) if ((!name.startsWith(".") || dot) && await match(name)) continue selection;
+            selected.push(name);
+          }
+          names = selected;
         }
         const needsStat = parsed.flags.has("l") || parsed.flags.has("i") || sort === "time" || sort === "size";
         const children: ListingEntry[] = [];
@@ -443,10 +474,10 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
             const entryType = byName.get(name) ?? "directory";
             try {
               const known = batched?.get(name);
-              if (known && !(parsed.flags.has("L") && known.type === "symlink")) {
+              if (known && !(dereference === "all" && known.type === "symlink")) {
                 validatePath(childPath, context.fs.pathLimits);
                 children.push({ path: childPath, display: name, stat: known });
-              } else if (needsStat || (parsed.flags.has("L") && entryType === "symlink") || (indicator === "classify" && entryType === "file")) {
+              } else if (needsStat || (dereference === "all" && entryType === "symlink") || (indicator === "classify" && entryType === "file")) {
                 // Symlinked directory paths still need full follow confirmation
                 // and expanded path budgets on each inspection.
                 if (path === physical && name !== "." && name !== "..") parent ??= await resolveFusePath(context.fs, path, { signal: context.signal });

@@ -15,6 +15,8 @@ flowchart LR
 | List a directory     | `ls /work`    |
 | Include hidden files | `ls -a /work` |
 | Show metadata        | `ls -l /work` |
+| Omit matching names  | `ls --ignore='*.tmp' /work` |
+| Follow operand links | `ls -H /work-link` |
 
 ## Use it in Safe Bash
 
@@ -31,5 +33,7 @@ console.log(result.exitCode, result.stdout);
 ## Behavior and limits
 
 Paths resolve within the supplied filesystem. Sorting, long listings, colors, and layout follow the supported virtual ls options; available metadata depends on the filesystem adapter. If a child’s metadata cannot be read, its name remains in the listing with `?` for unavailable fields. Readable entries and recursive sibling directories are still listed, with diagnostics and a nonzero exit status. Use output and traversal limits when listing large directories. The plugin can be installed individually when a larger command preset is unnecessary.
+
+`-I`/`--ignore` and `--hide` omit directory entries matching shell patterns, including during recursive listings. Repeat them to exclude multiple patterns. Explicit path operands are always listed. `-a` and `-A` disable `--hide`, but keep `--ignore`; matching a leading dot requires a literal dot in the pattern. `-H`/`--dereference-command-line` follows operand symlinks, while `--dereference-command-line-symlink-to-dir` follows only operand links to directories. `-L` also follows links within listings. The last dereference option wins.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

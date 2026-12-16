@@ -1,4 +1,5 @@
 import { FsError } from "safe-bash-contracts";
+import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import { resolvePath, resolveFusePath, resolveFusePublicationTarget, isFsError, type ResolvedFusePath, type FusePublicationTarget, type FuseCreatedEntry, type FuseStat } from "@poe-code/safe-fs/runtime-core";
 import { LineEndingError, missing, type ConversionOptions } from "./internal.js";
@@ -99,7 +100,9 @@ export class Stage {
     const { life } = this.files;
     const { context: { fs }, signal } = life.budget;
     if (input.mode === undefined || options.keepDate && (input.atimeNs === undefined || input.mtimeNs === undefined)) throw new LineEndingError("input metadata is unavailable");
-    const mode = input.mode;
+    const mask: unknown = options.newFile ? Reflect.get(fs, creationUmask) : 0;
+    life.assertOpen();
+    const mode = (input.mode & 0o777) & ~(typeof mask === "number" ? mask : 0o022);
     const staging = this.file!;
     const target = this.target!;
     if (!options.newFile && !options.allowChown && (input.uid !== staging.attr.uid || input.gid !== staging.attr.gid)) throw new LineEndingError("filesystem cannot preserve input user/group ownership");
@@ -123,7 +126,7 @@ export class Stage {
       life.assertOpen();
       const published = await publish.call(fs, target.parent, target.name, source, {
         signal, ancestors: target.ancestors, expected: this.expected?.attr.revision ?? null,
-        mode: (mode & 0o777) & (options.newFile ? ~0o022 : 0o777),
+        mode,
         ...(options.keepDate ? { atimeNs: input.atimeNs! / 1_000_000_000n * 1_000_000_000n, mtimeNs: input.mtimeNs! / 1_000_000_000n * 1_000_000_000n } : {}),
       });
       await fs.forget(published.ino, 1);

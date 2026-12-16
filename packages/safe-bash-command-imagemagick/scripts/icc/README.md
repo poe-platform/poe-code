@@ -14,6 +14,9 @@ flowchart LR
 
 `src/icc/runtime.js` contains LittleCMS 2.17 under its MIT license, compiled with
 Emscripten 4.0.13 using the same portable build approach as the font runtime.
+Transforms accept RGB, CMYK, gray, Lab and XYZ profiles, matching ImageMagick.
+XYZ working samples retain their color-space identity and alpha through subsequent
+operations and profile conversions.
 Each conversion owns a heap capped at 64 MiB, processes at most 512 pixels at a
 time, and closes profiles, transforms, and buffers on completion, errors, or
 cancellation. See the [ImageMagick command guide](../../README.md) for the image

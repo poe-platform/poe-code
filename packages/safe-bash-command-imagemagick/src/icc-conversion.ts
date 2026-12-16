@@ -43,8 +43,8 @@ export function createIccConversion(source: Uint8Array | undefined, destination:
         sourceProfile = open(source);
         destinationProfile = open(destination);
         const sourceSpace = runtime._cmsGetColorSpace(sourceProfile), destinationSpace = runtime._cmsGetColorSpace(destinationProfile);
-        // ICC signatures: RGB, CMYK, GRAY, Lab. Alpha is kept outside the transform.
-        const channels = new Map([[0x52474220, 3], [0x434d594b, 4], [0x47524159, 1], [0x4c616220, 3]]);
+        // ImageMagick accepts RGB, CMYK, GRAY, Lab and XYZ profiles. Alpha stays separate.
+        const channels = new Map([[0x52474220, 3], [0x434d594b, 4], [0x47524159, 1], [0x4c616220, 3], [0x58595a20, 3]]);
         const sourceChannels = channels.get(sourceSpace), destinationChannels = channels.get(destinationSpace);
         if (!sourceChannels || !destinationChannels) throw new Error("unsupported ICC colorspace");
         const renderingIntent = ["perceptual", "relative", "saturation", "absolute"].indexOf(intent?.toLowerCase() ?? "perceptual");
@@ -62,7 +62,7 @@ export function createIccConversion(source: Uint8Array | undefined, destination:
                     dataFloat: ignoredFloat, ...metadata } = image;
                 const data = new Uint8Array(image.data.length), data16 = new Uint16Array(data.length);
                 const evaluateSamples = new Float64Array(data.length);
-                const hueSamples = destinationChannels === 4 ? new Float64Array(data.length) : undefined;
+                const hueSamples = destinationChannels === 4 || destinationSpace === 0x58595a20 ? new Float64Array(data.length) : undefined;
                 const colors = image.hueSamples ?? image.evaluateSamples ?? image.data16 ?? image.data;
                 const range = image.hueSamples ? 1 : image.evaluateSamples ? 255 : image.data16 ? 65535 : 255;
                 const alpha = image.evaluateSamples ?? image.data16 ?? image.data;
@@ -82,13 +82,14 @@ export function createIccConversion(source: Uint8Array | undefined, destination:
                     runtime._cmsDoTransform(transform, input, output, count);
                     for (let pixel = 0; pixel < count; pixel++) {
                         const offset = (start + pixel) * 4, result = output / 8 + pixel * destinationChannels;
-                        if (hueSamples) for (let channel = 0; channel < 4; channel++) {
+                        if (hueSamples && destinationChannels === 4) for (let channel = 0; channel < 4; channel++) {
                             hueSamples[offset + channel] = Math.fround(runtime.HEAPF64[result + channel]! / 100 * 65535) / 65535;
                         }
                         for (let channel = 0; channel < 4; channel++) {
                             const sample = channel === 3 ? alpha[offset + 3]! / alphaRange
-                                : hueSamples ? (1 - hueSamples[offset + channel]!) * (1 - hueSamples[offset + 3]!)
+                                : hueSamples && destinationChannels === 4 ? (1 - hueSamples[offset + channel]!) * (1 - hueSamples[offset + 3]!)
                                 : Math.fround(runtime.HEAPF64[result + (destinationChannels === 1 ? 0 : channel)]! / (destinationSpace === 0x4c616220 ? channel === 0 ? 100 : 255 : 1) * 65535) / 65535;
+                            if (hueSamples && destinationSpace === 0x58595a20) hueSamples[offset + channel] = sample;
                             evaluateSamples[offset + channel] = sample * 255;
                             data[offset + channel] = Math.round(Math.max(0, Math.min(1, sample)) * 255);
                             data16[offset + channel] = Math.round(Math.max(0, Math.min(1, sample)) * 65535);
@@ -96,6 +97,7 @@ export function createIccConversion(source: Uint8Array | undefined, destination:
                     }
                 }
                 return { ...metadata, data, data16, evaluateSamples, ...(hueSamples ? { hueSamples } : {}),
+                    ...(destinationSpace === 0x58595a20 ? { magickColorspace: "XYZ" as const } : {}),
                     icc: destination, isPalette: false, space: destinationChannels === 4 ? "cmyk" : destinationChannels === 1 ? "b-w" : "srgb",
                     channels: destinationChannels === 4 ? 4 : destinationChannels === 1 ? image.hasAlpha ? 2 : 1 : image.hasAlpha ? 4 : 3 };
             }

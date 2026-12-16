@@ -310,3 +310,63 @@ test("od retains float, double, and long integer formats", async () => {
     });
   }
 });
+
+// GNU coreutils 9.4 traditional contract: OFFSET skips input; LABEL names the
+// first displayed byte and advances independently of the actual file address.
+for (const operands of [["-", "0", "16"], ["0", "16"], ["input", "0", "16"]]) {
+  test(`od traditional LABEL accepts ${operands.join(" ")}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", new TextEncoder().encode("abcd"));
+    assert.deepEqual(await run(["--traditional", ...operands], fs, 4, "abcd"), {
+      exitCode: 0, stdout: "0000000 (0000016) 061141 062143\n0000004 (0000022)\n", stderr: "",
+    });
+  });
+}
+
+for (const label of ["+20", "16.", "0x10", "0X10"]) {
+  test(`od traditional LABEL parses ${label} independently of OFFSET`, async () => {
+    assert.deepEqual(await run(["--traditional", "-tx1", "-w2", "2", label], createMemoryFuseFileSystem(), 6, "abcdef"), {
+      exitCode: 0, stdout: "0000002 (0000020) 63 64\n0000004 (0000022) 65 66\n0000006 (0000024)\n", stderr: "",
+    });
+  });
+}
+
+for (const [options, stdout] of [
+  [["-Ad"], "0000002 (0000512) 63 64\n0000004 (0000514)\n"],
+  [["-Ax"], "000002 (000200) 63 64\n000004 (000202)\n"],
+  // GNU -An with LABEL retains parenthesized actual addresses in octal.
+  [["-An"], "(0000002) 63 64\n(0000004)\n"],
+  [["-N0"], "0000002 (0001000)\n"],
+  [["-t", "o1"], "0000002 (0001000)  63  64\n                  143 144\n0000004 (0001002)\n"],
+] as const) {
+  test(`od traditional LABEL respects ${options.join(" ")}`, async () => {
+    assert.deepEqual(await run(["--traditional", "-tx1", ...options, "-", "2", "1b"], createMemoryFuseFileSystem(), 4, "abcd"), {
+      exitCode: 0, stdout, stderr: "",
+    });
+  });
+}
+
+test("od traditional LABEL advances across suppressed rows", async () => {
+  assert.deepEqual(await run(["--traditional", "-tx1", "-w2", "0", "0"], createMemoryFuseFileSystem(), 6, "aaaaaa"), {
+    exitCode: 0, stdout: "0000000 (0000000) 61 61\n*\n0000006 (0000006)\n", stderr: "",
+  });
+});
+
+test("od traditional LABEL uses the start of each string", async () => {
+  assert.deepEqual(await run(["--traditional", "-S3", "2", "20"], createMemoryFuseFileSystem(), 10, "xxabc\0def\0"), {
+    exitCode: 0, stdout: "0000002 (0000020) abc\n0000006 (0000024) def\n", stderr: "",
+  });
+});
+
+test("od traditional LABEL keeps stdin input limits", async () => {
+  const result = await run(["--traditional", "0", "16"], createMemoryFuseFileSystem(), 3, "abcd");
+  assert.notEqual(result.exitCode, 0);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /input limit/u);
+});
+
+test("od traditional LABEL rejects an overflowing pseudo-address", async () => {
+  assert.deepEqual(await run(["--traditional", "0", "9007199254740992."], createMemoryFuseFileSystem()), {
+    exitCode: 2, stdout: "", stderr: "od: number out of range '9007199254740992.'\n",
+  });
+});

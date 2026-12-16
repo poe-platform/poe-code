@@ -157,6 +157,26 @@ function parseOptions(
   return { flags, values, operands };
 }
 
+function traditionalOffset(operand: string): number | undefined {
+  let digits = operand.startsWith("+") ? operand.slice(1) : operand;
+  const hexadecimal = digits.startsWith("0x") || digits.startsWith("0X");
+  const multiplier = !hexadecimal && digits.endsWith("b") ? 512 : 1;
+  if (multiplier === 512) digits = digits.slice(0, -1);
+  let base = 8;
+  if (hexadecimal) {
+    base = 16;
+    digits = digits.slice(2);
+  } else if (digits.endsWith(".")) {
+    base = 10;
+    digits = digits.slice(0, -1);
+  }
+  const alphabet = "0123456789abcdef".slice(0, base);
+  if (!digits.length || ![...digits.toLowerCase()].every(character => alphabet.includes(character))) return undefined;
+  const value = Number.parseInt(digits, base) * multiplier;
+  if (!Number.isSafeInteger(value)) throw new UsageError(`number out of range '${operand}'`);
+  return value;
+}
+
 function validatedOption<Value>(parsed: ParsedOptions, key: string, parse: (text: string) => Value, fallback: Value): Value {
   let result = fallback;
   for (const text of parsed.values.get(key) ?? []) result = parse(text);
@@ -777,29 +797,25 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
       await writeDiagnostic(context.stderr, `${context.command}: warning: invalid width ${requestedWidth}; using ${width} instead\n`, context.signal);
     }
     let skip = validatedOption(parsed, "j", text => numeric(text, true), 0);
+    let label: number | undefined;
     const lastOperand = parsed.operands.at(-1);
     const forceTraditional = parsed.flags.has("traditional");
     if (
-      (traditional || forceTraditional) && parsed.operands.length <= 2 && lastOperand &&
+      (traditional || forceTraditional) && parsed.operands.length <= (forceTraditional ? 3 : 2) && lastOperand &&
       (lastOperand.startsWith("+") || parsed.operands.length === 2 || forceTraditional)
     ) {
-      let digits = lastOperand.startsWith("+") ? lastOperand.slice(1) : lastOperand;
-      const hexadecimal = digits.startsWith("0x") || digits.startsWith("0X");
-      const multiplier = !hexadecimal && digits.endsWith("b") ? 512 : 1;
-      if (multiplier === 512) digits = digits.slice(0, -1);
-      let base = 8;
-      if (hexadecimal) {
-        base = 16;
-        digits = digits.slice(2);
-      } else if (digits.endsWith(".")) {
-        base = 10;
-        digits = digits.slice(0, -1);
-      }
-      const alphabet = "0123456789abcdef".slice(0, base);
-      if (digits.length && [...digits.toLowerCase()].every(character => alphabet.includes(character))) {
-        skip = Number.parseInt(digits, base) * multiplier;
-        if (!Number.isSafeInteger(skip)) throw new UsageError(`number out of range '${lastOperand}'`);
-        parsed.operands.pop();
+      const trailingOffset = traditionalOffset(lastOperand);
+      if (trailingOffset !== undefined) {
+        const precedingOffset = forceTraditional && parsed.operands.length >= 2
+          ? traditionalOffset(parsed.operands.at(-2)!) : undefined;
+        if (precedingOffset !== undefined) {
+          skip = precedingOffset;
+          label = trailingOffset;
+          parsed.operands.splice(-2);
+        } else if (parsed.operands.length <= 2) {
+          skip = trailingOffset;
+          parsed.operands.pop();
+        }
       }
     }
     const count = validatedOption(parsed, "N", text => numeric(text, true), Infinity);
@@ -820,8 +836,13 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
     let offset = skip;
     let previous: Uint8Array | undefined;
     let suppressed = false;
-    const address = (): string =>
-      radix === "n" ? "" : offset.toString(radix === "o" ? 8 : radix === "x" ? 16 : 10).padStart(radix === "x" ? 6 : 7, "0");
+    const address = (): string => {
+      if (radix === "n") return label === undefined ? "" : `(${offset.toString(8).padStart(7, "0")})`;
+      const base = radix === "o" ? 8 : radix === "x" ? 16 : 10;
+      const padding = radix === "x" ? 6 : 7;
+      const actual = offset.toString(base).padStart(padding, "0");
+      return label === undefined ? actual : `${actual} (${addOffset(label, offset - skip).toString(base).padStart(padding, "0")})`;
+    };
     if (parsed.values.has("S")) {
       let text = "";
       let length = 0;
@@ -895,7 +916,7 @@ export function createOdCommand(optionsOrMaxBytes?: number | OdCommandOptions): 
     } finally {
       await flushOut();
     }
-    if (radix !== "n") await writeOut(`${address()}\n`);
+    if (radix !== "n" || label !== undefined) await writeOut(`${address()}\n`);
     if (outBuf) await output(context, outBuf);
     return { exitCode };
   });

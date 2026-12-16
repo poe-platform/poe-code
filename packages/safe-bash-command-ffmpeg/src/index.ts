@@ -1,3 +1,4 @@
+import { createXfadeTransition } from "./xfade.js";
 import { FsError } from "@poe-code/safe-fs/contracts";
 import { writeFuseFile, mkdirFusePath, statFusePath, removeFusePath, renameFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { decodeExr } from "@poe-code/mp4-ast";
@@ -13600,23 +13601,29 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     throw new Error(`xfade input timebase ${timebase0} does not match ${timebase1}`);
                   }
                 }
-                const xfadeSpec = filterComplex.slice(filterComplex.indexOf("xfade") + "xfade".length)
-                  .split("[")[0]!.split(",")[0]!.split(";")[0]!.trim();
+                let expression = filterComplex.slice(filterComplex.indexOf("xfade"));
+                let quoted = false;
+                for (let i = 0; i < expression.length; i++) {
+                  const char = expression[i];
+                  if (char === "'") quoted = !quoted;
+                  else if (!quoted && char === "\\") i++;
+                  else if (!quoted && (char === "[" || char === ";")) { expression = expression.slice(0, i); break; }
+                }
+                const filters = parseFilterChain(expression);
+                const xfadeSpec = filters.shift()!.slice("xfade".length).trim();
+                vfFilters.push(...filters);
                 const positional = (xfadeSpec.startsWith("=") ? xfadeSpec.slice(1) : "").split(":");
                 const named: Record<string, string> = {};
                 for (const [index, part] of positional.entries()) {
                   const eqIdx = part.indexOf("=");
                   if (!part && positional.length === 1) continue;
-                  const key = eqIdx >= 0 ? part.slice(0, eqIdx).trim() : ["transition", "duration", "offset"][index];
-                  if (key !== "transition" && key !== "duration" && key !== "offset") {
+                  const key = eqIdx >= 0 ? part.slice(0, eqIdx).trim() : ["transition", "duration", "offset", "expr"][index];
+                  if (key !== "transition" && key !== "duration" && key !== "offset" && key !== "expr") {
                     throw new Error(`xfade: unsupported option ${key ?? part}`);
                   }
                   named[key] = (eqIdx >= 0 ? part.slice(eqIdx + 1) : part).trim();
                 }
-                const transition = named.transition ?? "fade";
-                if (transition !== "fade" && transition !== "wipeleft") {
-                  throw new Error(`Unsupported xfade transition: ${transition}`);
-                }
+                const renderTransition = createXfadeTransition(named.transition ?? "fade", named.expr);
                 const fadeDur = parseHlsDuration(named.duration ?? "1");
                 if (!Number.isFinite(fadeDur) || fadeDur < 0 || fadeDur > 60) {
                   throw new Error("xfade: duration must be in the range [0, 60]");
@@ -13637,16 +13644,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   const a = f0[Math.min(f0.length - 1, preCount + k)]!;
                   const b = f1[Math.min(f1.length - 1, k)]!;
                   const progress = Math.min(1, (elapsedFrames + k) / (fadeDur * fps));
-                  const blended = new Uint8Array(a.data.byteLength);
-                  for (let pIdx = 0; pIdx < blended.byteLength; pIdx += 4) {
-                    const alpha = transition === "wipeleft"
-                      ? ((pIdx / 4) % a.width > Math.floor(a.width * (1 - progress)) ? 1 : 0)
-                      : progress;
-                    blended[pIdx] = Math.round(a.data[pIdx]! * (1 - alpha) + b.data[pIdx]! * alpha);
-                    blended[pIdx + 1] = Math.round(a.data[pIdx + 1]! * (1 - alpha) + b.data[pIdx + 1]! * alpha);
-                    blended[pIdx + 2] = Math.round(a.data[pIdx + 2]! * (1 - alpha) + b.data[pIdx + 2]! * alpha);
-                    blended[pIdx + 3] = 255;
-                  }
+                  const blended = await renderTransition(a, b, 1 - progress, budget, context.signal);
                   outFrames.push({
                     width: a.width,
                     height: a.height,

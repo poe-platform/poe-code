@@ -1,4 +1,4 @@
-export function parseFilterExpression(expression: string, filter: string, variables: Record<string, number>, sampleValue?: (channel: number) => number, registers?: Float64Array, randomStates?: BigUint64Array[], print?: (value: number, level: number) => void, spectrumValue?: (component: "real" | "imag", bin: number, channel: number) => number): number {
+export function parseFilterExpression(expression: string, filter: string, variables: Record<string, number>, sampleValue?: (channel: number) => number, registers?: Float64Array, randomStates?: BigUint64Array[], print?: (value: number, level: number) => void, spectrumValue?: (component: "real" | "imag", bin: number, channel: number) => number, pixelValue?: (input: number, plane: number, x: number, y: number) => number): number {
   let offset = 0;
   let rootEvaluations = 0;
   // FFmpeg removes ASCII whitespace before tokenizing, including inside tokens.
@@ -53,6 +53,9 @@ export function parseFilterExpression(expression: string, filter: string, variab
         if (name === "val" && args.length === 1 && sampleValue) value = evaluate ? sampleValue(args[0]!) : 0;
         else if ((name === "real" || name === "imag") && args.length === 2 && spectrumValue) {
           value = evaluate ? spectrumValue(name, args[0]!, args[1]!) : 0;
+        }
+        else if (pixelValue && name.length === 2 && (name[0] === "a" || name[0] === "b") && name[1]! >= "0" && name[1]! <= "3" && args.length === 2) {
+          value = evaluate ? pixelValue(name[0] === "a" ? 0 : 1, Number(name[1]), args[0]!, args[1]!) : 0;
         }
         else if (registers && ((name === "st" && args.length === 2) || (name === "ld" && args.length === 1))) {
           const index = Math.max(0, Math.min(9, Math.trunc(args[0]!) || 0));

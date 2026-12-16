@@ -14,6 +14,7 @@ flowchart LR
 | ------------------------- | ------------------------------------------------------- |
 | Select an input           | `ffmpeg -i /input.wav /output.wav`                      |
 | Generate a tone           | `ffmpeg -f lavfi -i sine=r=8000:d=0.25:f=400 /tone.wav` |
+| Transition between clips | `ffmpeg -i /a.mp4 -i /b.mp4 -filter_complex "[0:v][1:v]xfade=transition=slideright:duration=1:offset=2" /joined.mp4` |
 | Choose overwrite behavior | `ffmpeg -y -i /input.wav /output.wav`                   |
 
 ## Use it in Safe Bash
@@ -31,6 +32,8 @@ console.log(result.exitCode, result.stdout);
 ## Behavior and limits
 
 The portable implementation supports defined container, codec, stream-copy, image, raw-video, subtitle, and PCM-processing profiles. Capability depends on the selected input, codec, filter, and output combination; it is not a replacement for every native FFmpeg build. Unsupported operations fail explicitly rather than starting a host executable.
+
+Video transitions support the 58 built-in `xfade` effects and `transition=custom:expr=...`, including progress (`P`), coordinates (`X`, `Y`, `W`, `H`), plane samples (`A`, `B`, `PLANE`), and `a0`–`a3`/`b0`–`b3` pixel lookup functions. Inputs must have matching dimensions and timebases.
 
 Files and streams stay in the supplied virtual filesystem. Configure resource limits for input/output bytes, pixels, frames, samples, and processing work. Use [ffprobe](../safe-bash-command-ffprobe/README.md) to inspect input streams before choosing a conversion. For an explicit external media engine, see [media](../safe-bash-command-media/README.md).
 

@@ -287,8 +287,15 @@ function parsePattern(
         const kindChar = pattern[pos + 1]!;
         const closeIdx = pattern.indexOf(`${kindChar}]`, pos + 2);
         if (closeIdx < 0) throw new SearchError("invalid ERE: unclosed character class");
-        if (kindChar !== ":") throw new SearchError("unsupported ERE collating or equivalence class");
         const name = pattern.slice(pos + 2, closeIdx);
+        if (kindChar !== ":") {
+          if (kind !== "grep" || perl) throw new SearchError("unsupported ERE collating or equivalence class");
+          if (Array.from(name).length !== 1) throw new SearchError("invalid ERE collating element");
+          const cp = name.codePointAt(0)!;
+          pos = closeIdx + 2;
+          needsVm = true;
+          return { item: { kind: "char", cp }, ereText: "", isSingleChar: true, cp };
+        }
         if (!VALID_POSIX_CLASSES.has(name)) {
           throw new SearchError(`invalid ERE character class [:${name}:]`);
         }
@@ -510,7 +517,7 @@ function parsePattern(
         }
         pos++;
         if (inner.node.type === "empty") needsVm = true;
-        atomNode = (captures || perl) && capturing ? { type: "capture", child: inner.node, index } : inner.node;
+        atomNode = (captures || perl || grepEre) && capturing ? { type: "capture", child: inner.node, index } : inner.node;
         if (look) {
           const behind = look.behind ? fixedScalarLength(inner.node) : undefined;
           if (look.behind && behind === undefined) throw new SearchError("unsupported PCRE variable-length lookbehind");
@@ -533,7 +540,7 @@ function parsePattern(
         if (pos >= pattern.length) throw new SearchError("invalid ERE: trailing backslash");
         const esc = pattern[pos++]!;
         if (esc >= "1" && esc <= "9") {
-          if (!perl) throw new SearchError("unsupported ERE backreference");
+          if (!perl && !grepEre) throw new SearchError("unsupported ERE backreference");
           const index = Number(esc);
           if (index > captureCount) throw new SearchError("invalid PCRE backreference");
           needsVm = true;
@@ -1019,6 +1026,7 @@ export class ErgonomicVmMatcher {
     for (let start = from; start <= length; start++) {
       const stack = [{ state: 0, pos: start, start, slots: [] as number[] }];
       const visited = new Set<string>();
+      let best: { start: number; end: number; slots: readonly number[] } | undefined;
       while (stack.length) {
         if (--remaining < 0) throw new SearchError("PCRE backreference execution limit exceeded");
         const thread = stack.pop()!;
@@ -1029,7 +1037,10 @@ export class ErgonomicVmMatcher {
         visited.add(key);
         const inst = this.insts[state]!;
         if (inst.op === "accept") {
-          if (requiredEnd === undefined || pos === requiredEnd) return { start: thread.start, end: pos, slots };
+          if (requiredEnd === undefined || pos === requiredEnd) {
+            if (!this.longest) return { start: thread.start, end: pos, slots };
+            if (!best || pos > best.end) best = { start: thread.start, end: pos, slots };
+          }
           continue;
         }
         if (inst.op === "split") {
@@ -1083,6 +1094,7 @@ export class ErgonomicVmMatcher {
         }
         stack.push({ state: inst.out, pos, start: matchStart, slots: saved });
       }
+      if (best) return best;
       if (anchored) break;
     }
     return undefined;
@@ -1402,7 +1414,7 @@ export function prepareErgonomicRegex(
     }
     result = {
       mode: "vm",
-      vm: new ErgonomicVmMatcher(root, multiline, config.captures || config.perl ? captureCount : 0, captureNames, Boolean(config.binaryText), config.kind === "rg", config.kind === "grep" && !config.perl),
+      vm: new ErgonomicVmMatcher(root, multiline, config.captures || config.perl || grepEre ? captureCount : 0, captureNames, Boolean(config.binaryText), config.kind === "rg", config.kind === "grep" && !config.perl),
       crossLine: multiline && anyCrossLine,
     };
   }

@@ -35,7 +35,8 @@
     "@lezer/css": "^1.3.0",
     "web-tree-sitter": "https://registry.npmjs.org/web-tree-sitter/-/web-tree-sitter-0.27.3.tgz",
     "tree-sitter-wasm": "https://registry.npmjs.org/tree-sitter-wasm/-/tree-sitter-wasm-2.0.5.tgz",
-    "fflate": "https://registry.npmjs.org/fflate/-/fflate-0.8.2.tgz"
+    "fflate": "https://registry.npmjs.org/fflate/-/fflate-0.8.2.tgz",
+    "miniflare": "https://registry.npmjs.org/miniflare/-/miniflare-4.20260708.1.tgz"
   },
   "imports": {
     "#parsers": {

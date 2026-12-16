@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { cosArray, cosDict, cosName, cosString, dictGet, dictSet, type PdfCosString } from "../ast.js";
+import { cosArray, cosDict, cosName, cosString, cosStream, dictGet, dictSet, type PdfCosString } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -70,4 +70,23 @@ it("enforces retained name-tree depth limits and releases scratch storage", asyn
   } finally { await retained.close(); await source.close(); }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   expect(memoryBudget.liveBytes).toBe(0);
+});
+
+it("copies attachment payloads once when names and attachments are both merged", async () => {
+  const document = input("A"), names = document.cos.resolveDict(dictGet(document.cos.resolveDict(document.cos.rootRef)!, "Names"))!;
+  const embedded = document.cos.allocateObject(cosStream(new TextEncoder().encode("payload".repeat(10000))));
+  dictSet(names, "EmbeddedFiles", cosDict({ Names: cosArray([cosString("file.txt"), cosDict({ F: cosString("file.txt"), EF: cosDict({ F: embedded }) })]) }));
+  const fs = createMemoryFuseFileSystem(), storage = { fs, directory: "/scratch" };
+  await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", document.save());
+  const source = await PdfFileSource.open(fs, "/input"), retained = await PdfRetainedDocument.open(source, storage);
+  try {
+    const chunks = [];
+    for await (const chunk of copyRetainedPagesChunks(retained, [0], storage, { includeNames: true, includeAttachments: true })) chunks.push(chunk);
+    const bytes = new Uint8Array(Buffer.concat(chunks));
+    expect(bytes.length).toBeLessThan(3000);
+    const output = PdfDocument.load(bytes), catalog = output.cos.resolveDict(output.cos.rootRef)!;
+    const copiedNames = output.cos.resolveDict(dictGet(catalog, "Names"))!;
+    expect(copiedNames.entries.map(entry => entry.key.decoded).sort()).toEqual(["Custom", "Dests", "EmbeddedFiles"]);
+  } finally { await retained.close(); await source.close(); }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

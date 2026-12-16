@@ -831,7 +831,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       if (options.includeNames) {
         const memory = new PdfMemoryArena(storage.memoryBudget);
         try {
-          const merge = mergeNamesSteps(catalog, sourceCatalog?.kind === "dict" ? dictGet(sourceCatalog, "Names") : undefined);
+          const merge = mergeNamesSteps(catalog, sourceCatalog?.kind === "dict" ? dictGet(sourceCatalog, "Names") : undefined, !options.includeAttachments);
           let step = merge.next();
           while (!step.done) {
             const request = step.value;

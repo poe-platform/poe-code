@@ -12,12 +12,13 @@ function compare(left: PdfCosString, right: PdfCosString): number {
 /** Merge every name-tree category, retaining the first value for equal byte keys.
  * Values are copied through the page copier so destinations retain page identity.
  * Drivers admit all yielded structural values before resuming this traversal. */
-export function* mergeNamesSteps(catalog: PdfCosDict, incoming: PdfCosNode | undefined): Generator<Request, void, PdfCosNode | undefined> {
+export function* mergeNamesSteps(catalog: PdfCosDict, incoming: PdfCosNode | undefined, includeEmbeddedFiles = true): Generator<Request, void, PdfCosNode | undefined> {
   const sourceNames = yield { read: incoming, source: true, depth: 0 };
   if (sourceNames?.kind !== "dict") return;
   const previous = yield { read: dictGet(catalog, "Names"), source: false, depth: 0 };
   const names = previous?.kind === "dict" ? previous : cosDict({});
   for (const entry of sourceNames.entries) {
+    if (!includeEmbeddedFiles && entry.key.decoded === "EmbeddedFiles") continue;
     const pairs: { key: PdfCosString; value: PdfCosNode; source: boolean }[] = [];
     function* collect(node: PdfCosNode | undefined, source: boolean, depth: number, seen: Set<number>): Generator<Request, void, PdfCosNode | undefined> {
       if (node?.kind === "ref") {
@@ -48,6 +49,7 @@ export function* mergeNamesSteps(catalog: PdfCosDict, incoming: PdfCosNode | und
     const tree = yield { write: cosDict({ Names: cosArray(values) }) };
     if (tree) dictSet(names, entry.key.decoded, tree);
   }
+  if (!names.entries.length) return;
   const reference = yield { write: names };
   if (reference) dictSet(catalog, "Names", reference);
 }

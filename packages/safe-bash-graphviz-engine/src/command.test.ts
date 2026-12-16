@@ -1,0 +1,204 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { expect, test } from "vitest";
+import { layoutCommand, type GraphvizCommandsOptions } from "./index.js";
+
+async function run(
+  args: string[],
+  options: GraphvizCommandsOptions = {},
+  source = "digraph { a -> b }"
+) {
+  const fs = createMemoryFuseFileSystem();
+  for (const name of ["a.gv", "b.gv"])
+    await writeFuseFile(fs, `/${name}`, new TextEncoder().encode(source));
+  let stdout = "",
+    stderr = "";
+  const result = await layoutCommand("dot", options).execute({
+    command: "dot",
+    args: createCommandArguments(args).args,
+    cwd: "/",
+    env: {},
+    fs,
+    stdin: toByteSource(source),
+    stdout: {
+      async write(bytes) {
+        stdout += new TextDecoder().decode(bytes);
+      }
+    },
+    stderr: {
+      async write(bytes) {
+        stderr += new TextDecoder().decode(bytes);
+      }
+    },
+    signal: new AbortController().signal
+  });
+  return { ...result, stdout, stderr, fs };
+}
+const read = async (result: Awaited<ReturnType<typeof run>>, name: string) =>
+  new TextDecoder().decode(await readFuseFile(result.fs, `/${name}`));
+
+// https://graphviz.org/doc/info/command.html: default attributed DOT, nth -T/-o pairing.
+test("defaults to attributed DOT and preserves explicit SVG output", async () => {
+  const result = await run([]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(result.stdout).toBe((await run(["-Tdot"])).stdout);
+  expect(result.stdout).toContain("digraph");
+  expect(result.stdout).toContain('"pos"=');
+  expect(result.stdout).toContain('"bb"=');
+  expect((await run(["-Tsvg"])).stdout).toContain("<svg");
+});
+
+test.each([
+  ["-Tsvg", "-Tplain", "-o", "a.svg", "-o", "a.txt"],
+  ["-o", "a.svg", "-Tsvg", "-o", "a.txt", "-Tplain"]
+])("pairs output files and formats by their own occurrence order: %j", async (...args) => {
+  const result = await run(args);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stdout).toBe("");
+  expect(await read(result, "a.svg")).toContain("<svg");
+  expect(await read(result, "a.txt")).toContain("graph 1 ");
+});
+
+test("writes unmatched formats to stdout and repeats the last format for extra files", async () => {
+  const result = await run(["-Tsvg", "-Tplain", "-o", "a.svg"]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(await read(result, "a.svg")).toContain("<svg");
+  expect(result.stdout).toBe((await run(["-Tplain"])).stdout);
+  const copies = await run(["-Tplain", "-o", "one", "-o", "two"]);
+  expect(copies.exitCode, copies.stderr).toBe(0);
+  expect(await read(copies, "one")).toBe(await read(copies, "two"));
+});
+
+test("concatenates multiple inputs for each explicit output", async () => {
+  const result = await run(["-Tplain", "-o", "out", "a.gv", "b.gv"]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(await read(result, "out")).toBe((await run(["-Tplain"])).stdout.repeat(2));
+});
+
+test("automatically names every input and format, including stdin", async () => {
+  const result = await run(["-O", "-Tsvg", "-Tplain", "a.gv", "b.gv"]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stdout).toBe("");
+  for (const name of ["a.gv", "b.gv"]) {
+    expect(await read(result, `${name}.svg`)).toContain("<svg");
+    expect(await read(result, `${name}.plain`)).toContain("graph 1 ");
+  }
+  const stdin = await run(["-O"]);
+  expect(stdin.exitCode, stdin.stderr).toBe(0);
+  expect(await read(stdin, "noname.gv.dot")).toContain("digraph");
+});
+
+test("accepts available renderer/formatter selectors and reports unavailable ones", async () => {
+  const result = await run(["-Tsvg:svg:core", "-v"]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stdout).toBe((await run(["-Tsvg"])).stdout);
+  expect(result.stderr).toContain("svg:svg:core");
+  for (const selector of ["svg:", "svg:cairo", "svg:svg:missing"]) {
+    const invalid = await run([`-T${selector}`, "-o", "out"]);
+    expect(invalid.exitCode).toBe(1);
+    expect(invalid.stdout).toBe("");
+    expect(invalid.stderr).toContain("svg:svg:core");
+    await expect(read(invalid, "out")).rejects.toThrow();
+  }
+});
+
+test("quiet flags keep errors and exit status except at level two", async () => {
+  expect((await run(["-q"])).stdout).toBe((await run([])).stdout);
+  const error = await run(["-q"], {}, "invalid");
+  expect(error.exitCode).toBe(1);
+  expect(error.stderr).not.toBe("");
+  const silent = await run(["-q2"], {}, "invalid");
+  expect(silent.exitCode).toBe(1);
+  expect(silent.stderr).toBe("");
+});
+
+test("inverts plain coordinates without changing SVG", async () => {
+  const normal = await run(["-Tplain"]),
+    inverted = await run(["-y", "-Tplain"]);
+  expect(inverted.exitCode, inverted.stderr).toBe(0);
+  const lines = normal.stdout
+    .trim()
+    .split("\n")
+    .map((line) => line.split(" "));
+  const flipped = inverted.stdout
+    .trim()
+    .split("\n")
+    .map((line) => line.split(" "));
+  const height = Number(lines[0]![3]);
+  for (let i = 1; i < 3; i++) {
+    expect(flipped[i]![2]).toBe(lines[i]![2]);
+    expect(Number(flipped[i]![3])).toBeCloseTo(height - Number(lines[i]![3]), 4);
+  }
+  expect((await run(["-y", "-Tsvg"])).stdout).toBe((await run(["-Tsvg"])).stdout);
+});
+
+test("bounds aggregate output before publishing any output file", async () => {
+  const single = await run(["-Tplain"]);
+  const result = await run(["-Tplain", "-Tplain", "-o", "one", "-o", "two"], {
+    limits: { maxOutputBytes: new TextEncoder().encode(single.stdout).length }
+  });
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("output byte limit");
+  expect(result.stdout).toBe("");
+  await expect(read(result, "one")).rejects.toThrow();
+  await expect(read(result, "two")).rejects.toThrow();
+});
+
+test("keeps stdout in graph order across multiple formats", async () => {
+  const input = "digraph A { a -> b } digraph B { c -> d }";
+  const combined = await run(["-Tplain", "-Tcanon"], {}, input);
+  const firstPlain = await run(["-Tplain"], {}, "digraph A { a -> b }");
+  const firstCanon = await run(["-Tcanon"], {}, "digraph A { a -> b }");
+  const secondPlain = await run(["-Tplain"], {}, "digraph B { c -> d }");
+  const secondCanon = await run(["-Tcanon"], {}, "digraph B { c -> d }");
+  expect(combined.exitCode, combined.stderr).toBe(0);
+  expect(combined.stdout).toBe(
+    firstPlain.stdout + firstCanon.stdout + secondPlain.stdout + secondCanon.stdout
+  );
+});
+
+test("automatic names retain graphs and reverse renderer suffixes", async () => {
+  const result = await run(["-O", "-Tsvg:svg:core", "a.gv"], {}, "digraph A { a } digraph B { b }");
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(await read(result, "a.gv.core.svg.svg")).toContain("<title>A</title>");
+  expect(await read(result, "a.gv.2.core.svg.svg")).toContain("<title>B</title>");
+});
+
+test("inverts DOT and JSON node, edge, label and drawing coordinates", async () => {
+  const input = 'digraph { subgraph cluster_a { a; b; a -> b [label="edge"]; } }';
+  const normal = JSON.parse((await run(["-Tjson"], {}, input)).stdout);
+  const invertedResult = await run(["-y", "-Tjson"], {}, input);
+  expect(invertedResult.exitCode, invertedResult.stderr).toBe(0);
+  const inverted = JSON.parse(invertedResult.stdout);
+  const height = Number(normal.bb.split(",")[3]);
+  for (let i = 1; i < normal.objects.length; i++) {
+    const before = normal.objects[i],
+      after = inverted.objects[i];
+    expect(after.width).toBe(before.width);
+    expect(after.pos.split(",")[0]).toBe(before.pos.split(",")[0]);
+    expect(Number(after.pos.split(",")[1])).toBeCloseTo(
+      height - Number(before.pos.split(",")[1]),
+      3
+    );
+  }
+  expect(Number(inverted.edges[0].lp.split(",")[1])).toBeCloseTo(
+    height - Number(normal.edges[0].lp.split(",")[1]),
+    3
+  );
+  const beforeCurve = normal.edges[0]._draw_.find(
+    (operation: { op: string }) => operation.op === "b"
+  ).points;
+  const afterCurve = inverted.edges[0]._draw_.find(
+    (operation: { op: string }) => operation.op === "b"
+  ).points;
+  for (let i = 0; i < beforeCurve.length; i++) {
+    expect(afterCurve[i][0]).toBe(beforeCurve[i][0]);
+    expect(afterCurve[i][1]).toBeCloseTo(height - beforeCurve[i][1], 3);
+  }
+  const dot = await run(["-y"], {}, input);
+  expect(dot.exitCode, dot.stderr).toBe(0);
+  expect(dot.stdout).toContain(`"pos"="${inverted.objects[1].pos}"`);
+  expect(dot.stdout).toContain(`"pos"="${inverted.edges[0].pos}"`);
+});

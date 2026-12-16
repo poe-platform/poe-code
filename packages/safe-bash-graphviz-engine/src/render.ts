@@ -210,18 +210,19 @@ function spring(graph: GraphLayout): void {
         : edge.points.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join("");
   }
 }
-function plain(g: GraphLayout): string {
+function plain(g: GraphLayout, invertY: boolean): string {
+  const y = (value: number) => (invertY ? value : g.height - value);
   const quote = (s: string) => JSON.stringify(s),
     inch = (n: number) => String(Number((n / 72).toFixed(5)));
   return [
     `graph 1 ${inch(g.width)} ${inch(g.height)}`,
     ...g.nodes.map(
       (n) =>
-        `node ${quote(n.id)} ${inch(n.x)} ${inch(g.height - n.y)} ${inch(n.width)} ${inch(n.height)} ${quote(n.attributes.label ?? n.id)} ${quote(n.attributes.style ?? "solid")} ${quote(n.attributes.shape ?? "ellipse")} ${quote(n.attributes.color ?? "black")} ${quote(n.attributes.fillcolor ?? "lightgrey")}`
+        `node ${quote(n.id)} ${inch(n.x)} ${inch(y(n.y))} ${inch(n.width)} ${inch(n.height)} ${quote(n.attributes.label ?? n.id)} ${quote(n.attributes.style ?? "solid")} ${quote(n.attributes.shape ?? "ellipse")} ${quote(n.attributes.color ?? "black")} ${quote(n.attributes.fillcolor ?? "lightgrey")}`
     ),
     ...g.edges.map(
       (e) =>
-        `edge ${quote(e.tail.id)} ${quote(e.head.id)} ${e.points.length} ${e.points.map((p) => `${inch(p.x)} ${inch(g.height - p.y)}`).join(" ")}${e.attributes.label ? ` ${quote(e.attributes.label)} ${inch(e.label.x)} ${inch(g.height - e.label.y)}` : ""} ${quote(e.attributes.style ?? "solid")} ${quote(e.attributes.color ?? "black")}`
+        `edge ${quote(e.tail.id)} ${quote(e.head.id)} ${e.points.length} ${e.points.map((p) => `${inch(p.x)} ${inch(y(p.y))}`).join(" ")}${e.attributes.label ? ` ${quote(e.attributes.label)} ${inch(e.label.x)} ${inch(y(e.label.y))}` : ""} ${quote(e.attributes.style ?? "solid")} ${quote(e.attributes.color ?? "black")}`
     ),
     "stop",
     ""
@@ -233,10 +234,13 @@ export async function renderGraph(
   layout: string,
   options: LayoutOptions,
   limits: GraphvizLimits,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  invertY = false
 ): Promise<Uint8Array> {
   const ast =
-    typeof source === "string" ? parseDot(source) : { ...source, statements: [...source.statements] };
+    typeof source === "string"
+      ? parseDot(source)
+      : { ...source, statements: [...source.statements] };
   for (const target of ["edge", "node", "graph"] as const)
     if (options[target])
       ast.statements.unshift({ kind: "attributes", target, attributes: options[target]! });
@@ -249,8 +253,8 @@ export async function renderGraph(
     spring(graph);
   }
   if (format === "json" || format === "dot")
-    return new TextEncoder().encode(structuredOutput(ast, graph, format));
-  if (format === "plain") return new TextEncoder().encode(plain(graph));
+    return new TextEncoder().encode(structuredOutput(ast, graph, format, invertY));
+  if (format === "plain") return new TextEncoder().encode(plain(graph, invertY));
   const svg = new TextEncoder().encode(renderSvg(graph));
   if (format === "svg") return svg;
   if (format === "pdf")

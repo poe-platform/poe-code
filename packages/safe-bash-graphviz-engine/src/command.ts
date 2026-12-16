@@ -35,13 +35,17 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
             signal: operation.signal,
             stdout: operation.child(context.stdout).output
           };
+          let quiet = 0;
           try {
             context.signal.throwIfAborted();
             const args = getCommandArguments(context).args;
-            let format = "svg",
-              layout = name,
-              outfile = "-",
-              end = false;
+            let layout = name,
+              end = false,
+              automatic = false,
+              verbose = false,
+              invertY = false;
+            const formats: string[] = [],
+              outfiles: string[] = [];
             const files: string[] = [];
             const attributes = {
               graph: Object.create(null) as Record<string, string>,
@@ -57,7 +61,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
               if (!end && (arg === "--help" || arg === "-?")) {
                 await writeText(
                   context.stdout,
-                  `Usage: ${name} [-Tsvg|pdf|png|jpg|jpeg|webp|json|dot|canon|plain] [-o FILE]\n       [-Gname=value] [-Nname=value] [-Ename=value] [-Kdot|neato] [FILE ...]\nReads stdin when FILE is omitted or -. -V prints version.\n`
+                  `Usage: ${name} [-Tformat[:renderer[:formatter]]] [-o FILE] [-O]\n       [-Gname=value] [-Nname=value] [-Ename=value] [-Kdot|neato]\n       [-q[1|2]] [-v] [-y] [FILE ...]\nFormats: svg, pdf, png, jpg, jpeg, webp, json, dot, canon, plain.\nDefault output is attributed DOT. Repeat -T and -o to select multiple outputs.\n-Tformat:renderer:formatter selects a portable renderer; -Tformat: lists choices.\nReads stdin when FILE is omitted or -. -V prints version.\n`
                 );
                 return { exitCode: 0 };
               }
@@ -65,13 +69,20 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                 await writeText(context.stderr, `${name} (Safe Bash Graphviz) 0.0.1\n`);
                 return { exitCode: 0 };
               }
+              if (!end && ["-O", "-y", "-v", "-q", "-q0", "-q1", "-q2"].includes(arg)) {
+                if (arg === "-O") automatic = true;
+                else if (arg === "-y") invertY = true;
+                else if (arg === "-v") verbose = true;
+                else quiet = arg === "-q" ? 1 : Number(arg.slice(2));
+                continue;
+              }
               if (!end && arg.startsWith("-") && arg !== "-") {
                 const flag = arg[1]!,
                   value = arg.slice(2) || args[++i];
                 if (!value) throw new UsageError(`missing value for -${flag}`);
-                if (flag === "T") format = value;
+                if (flag === "T") formats.push(value);
                 else if (flag === "K") layout = value;
-                else if (flag === "o") outfile = value;
+                else if (flag === "o") outfiles.push(value);
                 else if (flag === "G" || flag === "N" || flag === "E") {
                   const eq = value.indexOf("=");
                   if (eq < 1) throw new UsageError(`expected -${flag}name=value`);
@@ -81,54 +92,108 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                 } else throw new UsageError(`unknown option: ${arg}`);
               } else files.push(arg);
             }
-            if (
-              ![
-                "svg",
-                "pdf",
-                "png",
-                "jpg",
-                "jpeg",
-                "webp",
-                "json",
-                "dot",
-                "canon",
-                "plain"
-              ].includes(format)
-            )
-              throw new UsageError(`unknown format: ${format}`);
+            if (!formats.length) formats.push("dot");
+            const jobs = Array.from(
+              { length: Math.max(formats.length, outfiles.length) },
+              (_, index) => {
+                const selector = formats[index] ?? formats.at(-1)!;
+                const [format, renderer, formatter, extra] = selector.split(":");
+                if (
+                  ![
+                    "svg",
+                    "pdf",
+                    "png",
+                    "jpg",
+                    "jpeg",
+                    "webp",
+                    "json",
+                    "dot",
+                    "canon",
+                    "plain"
+                  ].includes(format!)
+                )
+                  throw new UsageError(`unknown format: ${format}`);
+                const availableRenderer = ["dot", "canon", "plain"].includes(format!)
+                  ? "dot"
+                  : format === "json"
+                    ? "json"
+                    : "svg";
+                const device = `${format}:${availableRenderer}:core`;
+                if (
+                  (renderer !== undefined && renderer !== availableRenderer) ||
+                  (formatter !== undefined && formatter !== "core") ||
+                  extra !== undefined
+                )
+                  throw new UsageError(`unavailable output selector: ${selector}; use ${device}`);
+                return {
+                  format: format!,
+                  selector,
+                  device,
+                  outfile: outfiles[index] ?? "-",
+                  chunks: [] as Uint8Array[]
+                };
+              }
+            );
             if (layout !== "dot" && layout !== "neato")
               throw new UsageError(`unsupported layout: ${layout} (choose dot or neato)`);
-            const read = inputReader(context, limits),
-              chunks: Uint8Array[] = [];
+            const read = inputReader(context, limits);
+            const outputs: { path: string; chunks: Uint8Array[] }[] = [];
             let size = 0;
             for (const file of files.length ? files : ["-"]) {
               const source = await read(file);
+              let graphIndex = 0;
               for (const graph of parseDotGraphs(source)) {
-                await yieldTurn(context.signal);
-                const bytes = await renderGraph(
-                  graph,
-                  format,
-                  layout,
-                  attributes,
-                  limits,
-                  context.signal
-                );
-                await yieldTurn(context.signal);
-                size += bytes.length;
-                if (size > limits.maxOutputBytes) throw new UsageError("output byte limit exceeded");
-                chunks.push(bytes);
+                for (const job of jobs) {
+                  await yieldTurn(context.signal);
+                  if (verbose)
+                    await writeText(
+                      context.stderr,
+                      `${name}: layout ${layout}; output ${job.device}; input ${file}\n`
+                    );
+                  const bytes = await renderGraph(
+                    graph,
+                    job.format,
+                    layout,
+                    attributes,
+                    limits,
+                    context.signal,
+                    invertY
+                  );
+                  await yieldTurn(context.signal);
+                  size += bytes.length;
+                  if (size > limits.maxOutputBytes)
+                    throw new UsageError("output byte limit exceeded");
+                  if (automatic)
+                    outputs.push({
+                      path: `${file === "-" ? "noname.gv" : file}${graphIndex ? `.${graphIndex + 1}` : ""}.${job.selector.split(":").reverse().join(".")}`,
+                      chunks: [bytes]
+                    });
+                  else if (job.outfile === "-") outputs.push({ path: "-", chunks: [bytes] });
+                  else {
+                    if (!job.chunks.length) outputs.push({ path: job.outfile, chunks: job.chunks });
+                    job.chunks.push(bytes);
+                  }
+                }
+                graphIndex++;
               }
             }
-            const bytes = new Uint8Array(size);
-            let offset = 0;
-            for (const chunk of chunks) {
-              bytes.set(chunk, offset);
-              offset += chunk.length;
+            for (const { path, chunks } of outputs) {
+              const bytes = new Uint8Array(
+                chunks.reduce((total, chunk) => total + chunk.length, 0)
+              );
+              let offset = 0;
+              for (const chunk of chunks) {
+                bytes.set(chunk, offset);
+                offset += chunk.length;
+              }
+              await output(context, bytes, path, limits);
             }
-            await output(context, bytes, outfile, limits);
             return { exitCode: 0 };
           } catch (error) {
-            return diagnostic(context, error);
+            return diagnostic(
+              quiet >= 2 ? { ...context, stderr: { async write() {} } } : context,
+              error
+            );
           } finally {
             await operation.close();
           }

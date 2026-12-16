@@ -16,7 +16,12 @@ const attribute = (element: XmlElement, name: string) =>
   element.attributes.find((value) => value.name === name)?.value ?? "";
 
 /** The SVG renderer emits only absolute M/L/C/Z paths. Keep its exact curves. */
-function pathOperations(path: string, height: number, filled = false): Operation[] {
+function pathOperations(
+  path: string,
+  height: number,
+  filled = false,
+  invertY = false
+): Operation[] {
   const tokens: (string | number)[] = [];
   let offset = 0;
   while (offset < path.length) {
@@ -50,8 +55,11 @@ function pathOperations(path: string, height: number, filled = false): Operation
       continue;
     }
     const next: Point[] = [];
-    for (let count = command === "C" ? 3 : 1; count; count--)
-      next.push([Number(tokens[index++]), rounded(height - Number(tokens[index++]))]);
+    for (let count = command === "C" ? 3 : 1; count; count--) {
+      const x = Number(tokens[index++]),
+        y = Number(tokens[index++]);
+      next.push([x, rounded(invertY ? y : height - y)]);
+    }
     if (command === "M") {
       points = next;
       operations.push({ op: curved ? (filled ? "B" : "b") : filled ? "P" : "L", points });
@@ -61,10 +69,10 @@ function pathOperations(path: string, height: number, filled = false): Operation
   return operations;
 }
 
-function drawing(element: XmlElement, height: number): Operation[] {
+function drawing(element: XmlElement, height: number, invertY: boolean): Operation[] {
   const a = (name: string) => attribute(element, name);
   const n = (name: string) => Number(a(name));
-  const pt = (x: number, y: number): Point => [rounded(x), rounded(height - y)];
+  const pt = (x: number, y: number): Point => [rounded(x), rounded(invertY ? y : height - y)];
   const result: Operation[] = [];
   const fill = a("fill") || "black";
   const filled = fill !== "none";
@@ -138,11 +146,11 @@ function drawing(element: XmlElement, height: number): Operation[] {
         ]
       });
     }
-  } else result.push(...pathOperations(a("d"), height, filled));
+  } else result.push(...pathOperations(a("d"), height, filled, invertY));
   return result;
 }
 
-function labelGeometry(elements: XmlElement[], height: number): Attributes {
+function labelGeometry(elements: XmlElement[], height: number, invertY: boolean): Attributes {
   const text = elements.filter((element) => element.name === "text");
   if (!text.length) return {};
   let left = Infinity,
@@ -160,7 +168,7 @@ function labelGeometry(elements: XmlElement[], height: number): Attributes {
     bottom = Math.max(bottom, y + size * 0.6);
   }
   return {
-    lp: `${format((left + right) / 2)},${format(height - (top + bottom) / 2)}`,
+    lp: `${format((left + right) / 2)},${format(invertY ? (top + bottom) / 2 : height - (top + bottom) / 2)}`,
     lwidth: format((right - left) / 72),
     lheight: format((bottom - top) / 72)
   };
@@ -242,10 +250,12 @@ function scopes(
 export function structuredOutput(
   ast: DotGraph,
   graph: GraphLayout,
-  formatName: "json" | "dot"
+  formatName: "json" | "dot",
+  invertY = false
 ): string {
   const height = graph.height;
-  const point = (p: { x: number; y: number }) => `${format(p.x)},${format(height - p.y)}`;
+  const y = (value: number) => (invertY ? value : height - value);
+  const point = (p: { x: number; y: number }) => `${format(p.x)},${format(y(p.y))}`;
   const svg = parseXml(renderSvg(graph));
   const elements = svg.children.find(
     (element) => attribute(element, "class") === "graph"
@@ -268,10 +278,10 @@ export function structuredOutput(
   const fields = (children: XmlElement[]) => {
     const draw = children
       .filter((element) => element.name !== "text")
-      .flatMap((element) => drawing(element, height));
+      .flatMap((element) => drawing(element, height, invertY));
     const label = children
       .filter((element) => element.name === "text")
-      .flatMap((element) => drawing(element, height));
+      .flatMap((element) => drawing(element, height, invertY));
     return {
       ...(draw.length ? { _draw_: draw } : {}),
       ...(label.length ? { _ldraw_: label } : {})
@@ -283,7 +293,7 @@ export function structuredOutput(
   const graphAttributes: Attributes = {
     ...graph.attributes,
     bb: `0,0,${format(graph.width)},${format(height)}`,
-    ...labelGeometry(elements, height)
+    ...labelGeometry(elements, height, invertY)
   };
   const subgraphAttributes = subgraphs.map((scope) => {
     const cluster = clusters.get(scope.name);
@@ -292,8 +302,8 @@ export function structuredOutput(
       ...(cluster
         ? {
             ...cluster.attributes,
-            bb: `${format(cluster.x)},${format(height - cluster.y - cluster.height)},${format(cluster.x + cluster.width)},${format(height - cluster.y)}`,
-            ...labelGeometry(clusterGroups.get(scope.name) ?? [], height)
+            bb: `${format(cluster.x)},${format(y(cluster.y + cluster.height))},${format(cluster.x + cluster.width)},${format(y(cluster.y))}`,
+            ...labelGeometry(clusterGroups.get(scope.name) ?? [], height, invertY)
           }
         : {})
     };
@@ -306,7 +316,7 @@ export function structuredOutput(
     height: format(node.height / 72)
   }));
   const edgeAttributes = graph.edges.map((edge) => {
-    const parts = pathOperations(edge.path, height);
+    const parts = pathOperations(edge.path, height, false, invertY);
     const curve = parts.flatMap((part) => {
       const points = part.points as Point[];
       if (part.op !== "L") return points;
@@ -381,8 +391,8 @@ export function structuredOutput(
     return {
       ...edgeAttributes[index],
       ...fields(children.filter((element) => element.name !== "polygon")),
-      ...(head && arrows[0] ? { _hdraw_: drawing(arrows[0], height) } : {}),
-      ...(arrows[head ? 1 : 0] ? { _tdraw_: drawing(arrows[head ? 1 : 0]!, height) } : {}),
+      ...(head && arrows[0] ? { _hdraw_: drawing(arrows[0], height, invertY) } : {}),
+      ...(arrows[head ? 1 : 0] ? { _tdraw_: drawing(arrows[head ? 1 : 0]!, height, invertY) } : {}),
       _gvid: index,
       tail: indices.get(edge.tail.id)!,
       head: indices.get(edge.head.id)!

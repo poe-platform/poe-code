@@ -2,7 +2,7 @@ import {
   Presentation, createPresentation, readPresentationText, readTextParagraphs,
   readSelectionIndex, readAnimations, readCharts, readObjects, readNotes,
   mutateNotes, mutateTextParagraphs, Picture, GraphicFrame, Image, Emu, Pt,
-  readLayouts, removeSlides, addSlide, readImages, Shape, PP_PLACEHOLDER_TYPE,
+  readLayouts, removeSlides, addSlide, readImages, Shape, PP_PLACEHOLDER_TYPE, PP_ALIGN,
   type PresentationContext, type SelectionContext, type ParagraphBullet, type LayoutRecord, type Paragraph,
   OfficeError
 } from "safe-bash-presentation-engine";
@@ -10,6 +10,8 @@ import type { Attr, Block, Inline, Row } from "./ast-types.js";
 import type { AdapterContext, Document, ReaderCapability, WriterCapability } from "./types.js";
 import { PandocError } from "./errors.js";
 import {imageLength} from "./image-dimensions.js";
+
+import {placeRows} from "./tables.js";
 
 const attr: Attr = ["", [], []];
 function engineContext(context: AdapterContext): PresentationContext & SelectionContext {
@@ -173,7 +175,6 @@ export const pptxWriter: WriterCapability = {
           const name = setting(document, `pptx-layout-${kind}`, {"title-body": "Title and Content", "title-only": "Title Only", blank: "Blank"}[kind], context);
           const matches = layoutRecords.filter(l => l.name === name);
           if (matches.length !== 1) fail(context, `Missing or ambiguous reference layout: ${name}`);
-          if (!["blank", "titleOnly", "title", "tx", "obj"].includes(matches[0]!.type)) fail(context, `Unsupported reference layout type: ${matches[0]!.type}; only single-column layouts are supported`);
           selectedLayouts.push(matches[0]!);
           bytes = await addSlide(bytes, {layout: matches[0]!.part}, ec);
         }
@@ -187,11 +188,18 @@ export const pptxWriter: WriterCapability = {
         let slide = reference ? model.slides.get(index) : model.slides.add_slide(model.slide_layouts.get(0));
         let slideNumber = reference ? index + 1 : model.slides.length;
         const layout = selectedLayouts[index];
-        const body = referenceBox(layout, ["body", "obj"], {x: margin, y: 1400000, width: bodyWidth, height: height - 1900000}, width, height, context).box;
+        const placeholders = layout?.placeholders.filter(p => ["body", "obj"].includes(p.type)).sort((a, b) => (a.x ?? 0) - (b.x ?? 0) || (a.y ?? 0) - (b.y ?? 0)) ?? [];
+        const bodies = (placeholders.length ? placeholders.map(p => ({...layout!, placeholders: [p]})) : [layout])
+          .map(l => referenceBox(l, ["body", "obj"], {x: margin, y: 1400000, width: bodyWidth, height: height - 1900000}, width, height, context).box);
+        let column = 0, body = bodies[0]!;
         if (reference) for (const shape of slide.shapes) if (shape instanceof Shape && shape.is_placeholder && shape.has_text_frame) shape.text_frame.clear();
         let y = body.y;
         const canPaginate = !reference && item.blocks.some(b => b.t === "Header" || b.t === "Table" || b.t === "Figure" || ((b.t === "Para" || b.t === "Plain") && b.c.some(n => n.t === "Image")));
         const ensureSpace = (needed: number) => {
+          if (y + needed > body.y + body.height && column + 1 < bodies.length) {
+            body = bodies[++column]!;
+            y = body.y;
+          }
           if (canPaginate && y > body.y && y + needed > body.y + body.height) {
             context.bound("pages", model.slides.length + 1);
             slide = model.slides.add_slide(model.slide_layouts.get(0));
@@ -300,36 +308,55 @@ export const pptxWriter: WriterCapability = {
                 for (const [i, item] of block.c[1].entries()) await blocks(item, bullet ? level + 1 : level, {kind: "numbered", scheme: "arabicPeriod", startAt: block.c[0][0] + i});
                 break;
               case "Table": {
-                if (bullet || block.c[1][0]?.length || block.c[1][1].length) fail(context, "Table captions and tables in lists are unsupported");
-                if (!context.lossy && block.c[2].some(([alignment, width]) => alignment !== "AlignDefault" || width.t !== "ColWidthDefault"))
-                  fail(context, "Explicit table column alignment and widths are unsupported");
-                if (block.c[3][1].length > 1 || block.c[5][1].length)
-                  fail(context, "Multiple table header rows and table footers are unsupported");
+                const caption = block.c[1];
+                if (caption[1].length) await blocks(caption[1], level, firstParagraph ? bullet : undefined);
+                else if (caption[0]?.length) paragraph(caption[0], level, firstParagraph ? bullet : undefined);
+                else if (bullet && firstParagraph) paragraph([], level, bullet);
+                firstParagraph = false;
                 const count = block.c[2].length;
                 const rows = [...block.c[3][1].map(row => ({row, headerColumns: count})), ...block.c[4].flatMap(body => [
                   ...body[2].map(row => ({row, headerColumns: count})),
                   ...body[3].map(row => ({row, headerColumns: body[1]}))
-                ])];
+                ]), ...block.c[5][1].map(row => ({row, headerColumns: 0}))];
                 const h = rows.length * 450000;
                 ensureSpace(h);
                 if (!rows.length || !count || y + h > body.y + body.height) fail(context, "Table geometry overflows the slide");
-                const table = slide.shapes.add_table(rows.length, count, new Emu(body.x), new Emu(y), new Emu(body.width), new Emu(h)).table;
+                const tableWidth = body.width - level * 300000;
+                if (tableWidth <= 0) fail(context, "Table geometry overflows the slide");
+                context.charge("objects", 1);
+                const table = slide.shapes.add_table(rows.length, count, new Emu(body.x + level * 300000), new Emu(y), new Emu(tableWidth), new Emu(h)).table;
+                const explicit = block.c[2].reduce((sum, [, w]) => sum + (w.t === "ColWidth" ? w.c : 0), 0);
+                const defaults = block.c[2].filter(([, w]) => w.t === "ColWidthDefault").length;
+                const weights = block.c[2].map(([, w]) => w.t === "ColWidth" ? w.c : Math.max(0, 1 - explicit) / defaults);
+                if (weights.some(w => !Number.isFinite(w) || w <= 0)) fail(context, "Table column widths must be positive");
+                const total = weights.reduce((a, b) => a + b, 0);
+                let edge = 0;
+                for (const [c, weight] of weights.entries()) {
+                  const next = c === count - 1 ? tableWidth : edge + Math.round(tableWidth * weight / total);
+                  if (next <= edge) fail(context, "Table column width is below one EMU");
+                  table.columns.get(c).width = new Emu(next - edge);
+                  edge = next;
+                }
                 table.first_row = block.c[3][1].length > 0;
-                for (const [r, {row, headerColumns}] of rows.entries()) {
-                  if (row[1].length !== count) fail(context, "PPTX tables require rectangular unmerged rows");
-                  for (const [c, cell] of row[1].entries()) {
-                    if (cell[2] !== 1 || cell[3] !== 1 || (!context.lossy && cell[1] !== "AlignDefault")) fail(context, "Table spans and explicit alignment are unsupported");
-                    const frame = table.cell(r, c).text_frame;
-                    frame.clear();
-                    const header = c < headerColumns || cell[0][2].some(([name, value]) =>
-                      name === "role" && ["rowheader", "columnheader"].includes(value.trim()) ||
-                      name === "scope" && ["row", "col", "rowgroup", "colgroup"].includes(value.trim().toLowerCase()));
-                    for (const [i, block] of cell[4].entries()) {
-                      if (block.t !== "Plain" && block.t !== "Para") fail(context, "Table cells require paragraphs");
-                      const paragraph = i ? frame.add_paragraph() : frame.paragraphs[0]!;
-                      writeInline(paragraph, block.c, context);
-                      if (header) for (const run of paragraph.runs) run.font.bold = true;
-                    }
+                for (const placed of placeRows(rows.map(({row}) => row), count, "pptx.table")) {
+                  await context.cooperate();
+                  if (!placed) continue;
+                  const {row: r, column: c, cell} = placed;
+                  const headerColumns = rows[r]!.headerColumns;
+                  if (cell[2] > 1 || cell[3] > 1) table.cell(r, c).merge(table.cell(r + cell[2] - 1, c + cell[3] - 1));
+                  const blockAlignment = block.c[2][c]![0];
+                  const frame = table.cell(r, c).text_frame;
+                  frame.clear();
+                  const header = c < headerColumns || cell[0][2].some(([name, value]) =>
+                    name === "role" && ["rowheader", "columnheader"].includes(value.trim()) ||
+                    name === "scope" && ["row", "col", "rowgroup", "colgroup"].includes(value.trim().toLowerCase()));
+                  for (const [i, block] of cell[4].entries()) {
+                    if (block.t !== "Plain" && block.t !== "Para") fail(context, "Table cells require paragraphs");
+                    const paragraph = i ? frame.add_paragraph() : frame.paragraphs[0]!;
+                    writeInline(paragraph, block.c, context);
+                    const alignment = cell[1] === "AlignDefault" ? blockAlignment : cell[1];
+                    paragraph.alignment = alignment === "AlignCenter" ? PP_ALIGN.CENTER : alignment === "AlignRight" ? PP_ALIGN.RIGHT : PP_ALIGN.LEFT;
+                    if (header) for (const run of paragraph.runs) run.font.bold = true;
                   }
                 }
                 y += h + 500000;

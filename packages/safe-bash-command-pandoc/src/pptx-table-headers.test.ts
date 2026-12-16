@@ -69,3 +69,28 @@ it("does not treat unrelated cell attributes as header hints", async () => {
   if (result.kind !== "binary") throw new Error("Expected PPTX");
   expect(cells(result.bytes)).toEqual([[{text: "Regular", bold: false}]]);
 });
+
+it("exports captions, list tables, column proportions and merged cells", async () => {
+  const table: Block = {t: "Table", c: [attr, [null, [{t: "Para", c: [{t: "Str", c: "Harvest"}]}]],
+    [["AlignRight", {t: "ColWidth", c: 0.25}], ["AlignCenter", {t: "ColWidth", c: 0.75}]],
+    [attr, [row([attr, "AlignCenter", 1, 2, cell("Heading")[4]])]],
+    [[attr, 0, [], [row([attr, "AlignLeft", 2, 1, cell("Apple")[4]], cell("Red")), row(cell("Green"))]]],
+    [attr, [row(cell("Total"), cell("2"))]]]};
+  const result = await writeDocument({blocks: [{t: "BulletList", c: [[table, {t: "Para", c: [{t: "Str", c: "After"}]}]]}], metadata: {}, resources: []}, {to: "pptx"}, context);
+  if (result.kind !== "binary") throw new Error("Expected PPTX");
+  const xml = new TextDecoder().decode(readZipArchiveEntries(result.bytes).get("ppt/slides/slide1.xml"));
+  expect(cells(result.bytes).flat().map(run => run.text)).toEqual(["Heading", "Apple", "Red", "Green", "Total", "2"]);
+  expect(xml).toContain("Harvest");
+  expect(xml).toContain("After");
+  expect(xml).toContain('gridSpan="2"');
+  expect(xml).toContain('rowSpan="2"');
+  expect(xml).toContain('algn="ctr"');
+  expect(xml).toContain('algn="r"');
+  expect(xml).toContain('algn="l"');
+  expect(xml).toContain("buChar");
+  const widths: number[] = [];
+  const parser = new SaxesParser({xmlns: true});
+  parser.on("opentag", tag => {if (tag.local === "gridCol") widths.push(Number(Object.values(tag.attributes).find(a => a.local === "w")!.value));});
+  parser.write(xml).close();
+  expect(widths[1]).toBe(widths[0]! * 3);
+});

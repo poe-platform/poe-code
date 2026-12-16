@@ -66,7 +66,7 @@ async function write(blocks: Block[], extra: Partial<Document> = {}) {
 }
 
 const encode = (text: string) => new TextEncoder().encode(text);
-it("rejects table formatting and section semantics that cannot be preserved", async () => {
+it("preserves table alignment, widths, multiple headers and footers", async () => {
   const cell = (text: string) => [a, "AlignDefault", 1, 1, [para(text)]] as const;
   const row = [a, [cell("Sample")]] as const;
   const table: Extract<Block, {t: "Table"}> = {t: "Table", c: [a, [null, []], [["AlignDefault", {t: "ColWidthDefault"}]], [a, []], [[a, 0, [], [row]]], [a, []]]};
@@ -77,7 +77,10 @@ it("rejects table formatting and section semantics that cannot be preserved", as
     {t: "Table", c: [a, [null, []], table.c[2], table.c[3], table.c[4], [a, [row]]]}
   ];
   for (const variant of variants) {
-    await expect(write([heading, variant])).rejects.toMatchObject({code: "E_CAPABILITY"});
+    const bytes = await write([heading, variant]);
+    const xml = inspectZip(bytes).find(p => p.name === "ppt/slides/slide1.xml")!.payload;
+    expect(elements(xml, "tr")).toHaveLength(variant.c[3][1].length + 1 + variant.c[5][1].length);
+    if (variant.c[2][0]![0] === "AlignCenter") expect(elements(xml, "pPr")).toContainEqual(expect.objectContaining({algn: "ctr"}));
   }
 });
 const context = { reader: pptxReader, writer: pptxWriter, yield: async () => {} };
@@ -216,10 +219,17 @@ it("resolves presentation relationship order independently for more than nine sl
   const doc = await readDocument({bytes}, {from: "pptx"}, context);
   expect(doc.blocks.map(block => labels.find(label => JSON.stringify(block).includes(JSON.stringify(label))))).toEqual(labels);
 });
-it("rejects an unsupported two-column reference layout instead of silently projecting it", async () => {
-  const reference = (await addLayout(await createPresentation({}, ec), {scope: "layouts", master: "/ppt/slideMasters/slideMaster1.xml", name: "Orchard columns", type: "twoColTx"}, ec)).bytes;
+it("uses both columns of a reference layout", async () => {
+  const reference = (await addLayout(await createPresentation({}, ec), {scope: "layouts", master: "/ppt/slideMasters/slideMaster1.xml", name: "Orchard columns", type: "twoColTx", placeholders: [
+    {type: "body", index: 1, x: 500000, y: 1400000, width: 4000000, height: 900000},
+    {type: "body", index: 2, x: 5000000, y: 1400000, width: 4000000, height: 900000}
+  ]}, ec)).bytes;
   const metadata = {"pptx-reference": {t: "MetaString", c: "ref"}, "pptx-layout-title-body": {t: "MetaString", c: "Orchard columns"}} as const;
-  await expect(writeDocument({blocks: [heading, para("Orchard report")], resources: [], metadata}, {to: "pptx"}, {...context, resources: {resolve: async () => reference}})).rejects.toMatchObject({code: "E_CAPABILITY"});
+  const result = await writeDocument({blocks: [heading, para("Left"), para("Right")], resources: [], metadata}, {to: "pptx"}, {...context, resources: {resolve: async () => reference}});
+  if (result.kind !== "binary") throw new Error("Expected bytes");
+  const xml = inspectZip(result.bytes).find(p => p.name === "ppt/slides/slide1.xml")!.payload;
+  expect(textShapes(xml).find(s => s.text === "Left")).toMatchObject({x: "500000", y: "1400000"});
+  expect(textShapes(xml).find(s => s.text === "Right")).toMatchObject({x: "5000000", y: "1400000"});
 });
 it("maps original reference placeholders to their declared title and body geometry", async () => {
   const reference = (await addLayout(await createPresentation({}, ec), {scope: "layouts", master: "/ppt/slideMasters/slideMaster1.xml", name: "Orchard content", type: "tx", placeholders: [

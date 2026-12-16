@@ -1,3 +1,4 @@
+import { completeGh, completionScript, helpForCommand, requestedHelpPath, splitAliasExpansion } from "./completion.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { getFuseRuntimeIdentity } from "@poe-code/safe-fs/runtime-core";
 import { createGhInput } from "./input.js";
@@ -144,30 +145,6 @@ const GH_ROOT_HELP = [
   "",
 ].join("\n");
 
-function splitAliasExpansion(expansion: string): string[] {
-  const tokens: string[] = [];
-  let current = "";
-  let quote: string | null = null;
-  for (let i = 0; i < expansion.length; i++) {
-    const ch = expansion[i]!;
-    if (quote) {
-      if (ch === quote) quote = null;
-      else current += ch;
-    } else if (ch === '"' || ch === "'") {
-      quote = ch;
-    } else if (/\s/u.test(ch)) {
-      if (current) {
-        tokens.push(current);
-        current = "";
-      }
-    } else {
-      current += ch;
-    }
-  }
-  if (current) tokens.push(current);
-  return tokens;
-}
-
 function normalizeTopLevelArgs(rawArgs: readonly string[]): {
   readonly command: string | undefined;
   readonly subArgs: string[];
@@ -211,7 +188,7 @@ function normalizeTopLevelArgs(rawArgs: readonly string[]): {
     subArgs: command === "config" && remaining[0] === "clear-cache"
       ? [remaining[0], ...rawArgs.slice(0, idx), ...remaining.slice(1)] : [...remaining, ...preFlags],
     version,
-    help: help && !command,
+    help,
   };
 }
 
@@ -279,8 +256,16 @@ export function createGhCommand(options: GhCommandOptions = {}): CommandDefiniti
             await writeOut(GH_VERSION_OUTPUT);
             return 0;
           }
-          if (help || !command || command === "help") {
+          if (!command || (command === "help" && !subArgs.length)) {
             await writeOut(GH_ROOT_HELP);
+            return 0;
+          }
+          if (command === "help") {
+            await writeOut(helpForCommand(subArgs, Boolean(options.http)));
+            return 0;
+          }
+          if (command === "__complete" || command === "__completeNoDesc") {
+            await writeOut(completeGh(subArgs, backend.config.aliases, Boolean(options.http), limits.maxAliasDepth, command === "__complete"));
             return 0;
           }
 
@@ -318,6 +303,12 @@ export function createGhCommand(options: GhCommandOptions = {}): CommandDefiniti
               ? expandedTokens
               : [...expandedTokens, ...subArgs];
             return dispatch(nextArgs, depth + 1);
+          }
+
+          const helpPath = requestedHelpPath(command, subArgs, help);
+          if (helpPath) {
+            await writeOut(helpForCommand(helpPath, Boolean(options.http)));
+            return 0;
           }
 
           if (options.http && !["api", "auth", "config", "alias", "completion"].includes(command)) {
@@ -457,9 +448,7 @@ export function createGhCommand(options: GhCommandOptions = {}): CommandDefiniti
             case "cs":
               return handleCodespaceCommand(miscEnv, subArgs);
             case "completion": {
-              const shellIdx = subArgs.findIndex((a) => a === "-s" || a === "--shell");
-              const shellName = shellIdx !== -1 ? (subArgs[shellIdx + 1] ?? "bash") : "bash";
-              await writeOut(`# ${shellName} completion for gh\ncomplete -W "pr repo issue api auth release run workflow gist search label secret variable cache ssh-key gpg-key attestation config alias status browse version" gh\n`);
+              await writeOut(completionScript(subArgs));
               return 0;
             }
             default:
@@ -704,7 +693,7 @@ export function evalSyncGh(
   for (let depth = 0; depth <= 8; depth++) {
     const { command, subArgs, version, help } = normalizeTopLevelArgs(argsToRun);
     if (version || command === "version") return GH_VERSION_OUTPUT;
-    if (help || !command || command === "help") return GH_ROOT_HELP;
+    if (!command || (command === "help" && !subArgs.length)) return GH_ROOT_HELP;
     const aliasExpansion = backend.config.aliases[command];
     if (aliasExpansion !== undefined) {
       if (aliasExpansion.startsWith("!")) return undefined;
@@ -712,10 +701,14 @@ export function evalSyncGh(
       continue;
     }
 
-    if (command === "completion") {
-      const shellIdx = subArgs.findIndex((a) => a === "-s" || a === "--shell");
-      const shellName = shellIdx !== -1 ? (subArgs[shellIdx + 1] ?? "bash") : "bash";
-      return `# ${shellName} completion for gh\ncomplete -W "pr repo issue api auth release run workflow gist search label secret variable cache ssh-key gpg-key attestation config alias status browse version" gh\n`;
+    const helpPath = requestedHelpPath(command, subArgs, help);
+    if (helpPath || command === "completion" || command === "__complete" || command === "__completeNoDesc") {
+      try {
+        const output = helpPath ? helpForCommand(helpPath, false)
+          : command === "completion" ? completionScript(subArgs)
+          : completeGh(subArgs, backend.config.aliases, false, limits.maxAliasDepth, command === "__complete");
+        return encodeUtf8(output).length <= limits.maxOutputBytes ? output : undefined;
+      } catch { return undefined; }
     }
 
     if (command === "alias") {

@@ -81,7 +81,12 @@ for (const args of [[], ["-u"], ["-n"], ["-k1,1"], ["-c"], ["-cu"], ["-z"]]) {
       refuse = false;
       const control = await execute(args, source());
       assert.equal(control.exitCode, 0, control.stderr);
-      assert(allocations > 0, "the observer must see admitted completed-record allocation");
+      if (args.includes("-n") || args.includes("-k1,1") || args.includes("-c") || args.includes("-cu")) {
+        assert(allocations > 0, "the observer must see admitted completed-record allocation");
+      } else {
+        assert.equal(allocations, 0, "packed records need no individual payload allocation");
+        assert(control.stdout.length > 0);
+      }
       assert.equal(closed, 2);
     });
   }

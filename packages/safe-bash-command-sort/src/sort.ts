@@ -9,6 +9,7 @@ import { openFileOutput } from "safe-bash-contracts/filesystem-output";
 import { SortWork } from "./work.js";
 import { SortRecord, SortStorage, readRecords } from "./records.js";
 import { SortRuns } from "./runs.js";
+import { packedSort } from "./packed.js";
 import { mergeRecords } from "./merge.js";
 import { resolveSortLimits, type SortCommandsOptions } from "./options.js";
 import { randomSortHash } from "./random.js";
@@ -617,6 +618,13 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
       }
       // Read every source before opening an output path, including unknown aliases.
       if (destination !== undefined) ordered = runs.read(await runs.save(ordered));
+    } else if (simple && !collator) {
+      const packed = await packedSort(names.map(name => name === "-" ? active.stdin : input(active, name)), delimiter, resources, runs, direction, parsed.flags.has("u"), destination !== undefined, compare);
+      if ("output" in packed) {
+        await emitRecords(context, packed.output, destination);
+        return { exitCode: 0 };
+      }
+      ordered = packed.records;
     } else {
       const all = (async function* () { for (const name of names) yield* source(name); })();
       ordered = await runs.sort(all, work);

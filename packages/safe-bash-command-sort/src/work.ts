@@ -23,10 +23,12 @@ export class SortWork {
   }
 }
 
-export async function sortRecords<Record>(records: Record[], compare: (left: Record, right: Record) => number | Promise<number>, work: SortWork): Promise<Record[]> {
+export function sortRecords(records: Uint32Array, compare: (left: number, right: number) => number | Promise<number>, work: SortWork): Promise<Uint32Array>;
+export function sortRecords<Record>(records: Record[], compare: (left: Record, right: Record) => number | Promise<number>, work: SortWork): Promise<Record[]>;
+export async function sortRecords<Record>(records: Record[] | Uint32Array, compare: (left: Record, right: Record) => number | Promise<number>, work: SortWork): Promise<Record[] | Uint32Array> {
   if (records.length < 2) return records;
   let source = records;
-  let target = new Array<Record>(records.length);
+  let target: Record[] | Uint32Array = records instanceof Uint32Array ? new Uint32Array(records.length) : new Array<Record>(records.length);
   for (let width = 1; width < records.length; width *= 2) {
     for (let begin = 0; begin < records.length; begin += width * 2) {
       const middle = Math.min(begin + width, records.length);
@@ -41,7 +43,7 @@ export async function sortRecords<Record>(records: Record[], compare: (left: Rec
             target[index] = source[left++]!;
             continue;
           }
-          const compared = compare(source[left]!, source[right]!);
+          const compared = compare(source[left]! as Record, source[right]! as Record);
           const order = typeof compared === "number" ? compared : await compared;
           if (order <= 0) {
             target[index] = source[left++]!;

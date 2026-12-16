@@ -132,7 +132,7 @@ export class SortRecord {
   }
 }
 
-export async function* readRecords(source: ByteSource, delimiter: number, resources: SortStorage): AsyncGenerator<SortRecord> {
+export async function* readRecords(source: ByteSource, delimiter: number, resources: SortStorage, inputAdmitted = false): AsyncGenerator<SortRecord> {
   const { iterator, close } = resources.reader(source);
   let buffer: Uint8Array | undefined;
   let length = 0;
@@ -175,8 +175,10 @@ export async function* readRecords(source: ByteSource, delimiter: number, resour
       const next = await iterator.next();
       if (next.done) break;
       const chunk = next.value;
-      resources.admitInput(chunk.length);
-      await resources.work.charge(chunk.length);
+      if (!inputAdmitted) {
+        resources.admitInput(chunk.length);
+        await resources.work.charge(chunk.length);
+      }
       let start = 0;
       while (start < chunk.length) {
         const end = chunk.indexOf(delimiter, start);

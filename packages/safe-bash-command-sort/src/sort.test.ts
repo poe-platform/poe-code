@@ -873,7 +873,7 @@ for (const operation of ["write", "flush", "release"] as const) test(`sort -o re
 });
 
 test("sort -o preserves buffered output preceding a record-read failure", async t => {
-  const ctx = await context(["-o", "output"]);
+  const ctx = await context(["-k1", "-o", "output"]);
   const chunks = SortRecord.prototype.chunks;
   let emitted = 0;
   t.mock.method(SortRecord.prototype, "chunks", async function* (this: SortRecord) {
@@ -936,4 +936,55 @@ for (const destination of ["input", "alias"]) test(`ordinary sort -o ${destinati
     assert.equal(Buffer.from(await readFuseFile(ctx.fs, path)).toString(), "a\nb\n");
     assert.equal((await statFusePath(ctx.fs, path)).ino, initial.ino);
   }
+});
+
+for (const args of [[], ["-u"], ["-z", "-r"]]) test(`short byte records avoid per-record owners: ${args.join(" ")}`, async t => {
+  const ctx = await context(args);
+  const delimiter = args.includes("-z") ? "\0" : "\n";
+  const rows = Array.from({ length: 4096 }, (_, i) => String((i * 65537) % 997).padStart(7, "0"));
+  const expected = (args.includes("-u") ? [...new Set(rows)] : [...rows]).sort();
+  if (args.includes("-r")) expected.reverse();
+  let reads = 0, closes = 0;
+  const read = SortRecord.prototype.read, close = SortRecord.prototype.close;
+  t.mock.method(SortRecord.prototype, "read", function(this: SortRecord, ...args: Parameters<typeof read>) { reads++; return read.apply(this, args); });
+  t.mock.method(SortRecord.prototype, "close", function(this: SortRecord) { closes++; return close.call(this); });
+  const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(rows.join(delimiter)) });
+  assert.equal(result.exitCode, 0);
+  assert.equal(Buffer.concat(ctx.output).toString(), expected.join(delimiter) + delimiter);
+  assert.equal(reads, 0);
+  assert.equal(closes, 0);
+});
+
+for (const flags of [[], ["-u"], ["-z", "-r"]]) test(`packed byte sort spills once either table or payload fills: ${flags.join(" ")}`, async () => {
+  for (const width of [0, 24]) {
+    const ctx = await context(["-S", "1M", ...flags]);
+    const separator = flags.includes("-z") ? "\0" : "\n";
+    const rows = Array.from({ length: width ? 11000 : 21000 }, (_, i) => width ? String((i * 65537) % 997).padStart(width, "0") : "");
+    const sorted = (flags.includes("-u") ? [...new Set(rows)] : [...rows]).sort();
+    if (flags.includes("-r")) sorted.reverse();
+    const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(rows.join(separator) + separator) });
+    assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
+    assert.equal(Buffer.concat(ctx.output).toString(), sorted.join(separator) + separator);
+  }
+});
+
+test("packed byte sort resumes a split oversized record without rereading inputs", async () => {
+  const ctx = await context(["-S", "1M", "-u"]);
+  const rows = ["b", "a".repeat(19000), "a", "b", "z"];
+  const bytes = Buffer.from(rows.join("\n"));
+  const scratch = new Uint8Array(97);
+  let closed = 0;
+  const stdin = (async function* () {
+    try {
+      for (let offset = 0; offset < bytes.length; offset += scratch.length) {
+        const part = bytes.subarray(offset, offset + scratch.length);
+        scratch.set(part);
+        yield scratch.subarray(0, part.length);
+      }
+    } finally { scratch.fill(255); closed++; }
+  })();
+  const result = await createSortCommand().execute({ ...ctx, stdin });
+  assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
+  assert.equal(Buffer.concat(ctx.output).toString(), [...new Set(rows)].sort().join("\n") + "\n");
+  assert.equal(closed, 1);
 });

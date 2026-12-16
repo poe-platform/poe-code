@@ -77,6 +77,7 @@ export function parseQuery(query: string, budget: MdqBudget): Selector[] {
       m.text = query.slice(begin, at).trimEnd(); m.exactCase = false; delete m.omitted;
     }
     if (delimiter !== " ") skip();
+    if (m.start && m.omitted && query[at] !== "$") queryError(query, at, 'expected unquoted string, quoted string, or "$"');
     if (query[at] === "$") { if (!m.start && m.omitted) queryError(query, at, 'expected end of input, "*", unquoted string, regex, quoted string, or "^"'); m.end = true; at++; }
     if (m.omitted && query[at] !== undefined && query[at] !== delimiter && !" \t\n\r".includes(query[at]!)) queryError(query, at, 'expected end of input, "*", unquoted string, regex, quoted string, or "^"');
     return m;

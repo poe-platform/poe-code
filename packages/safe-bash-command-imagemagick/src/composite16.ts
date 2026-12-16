@@ -21,6 +21,9 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
     left = Math.round(left);
     top = Math.round(top);
     const { name } = magickCompositeMode(mode);
+    // Skip displacement sampling and clearing when the map misses the canvas.
+    const outsideCanvas = !tile
+        && (left + overlay.width <= 0 || top + overlay.height <= 0 || left >= base.width || top >= base.height);
     if (name === "seamlessblend") {
         yield* seamlessCompositeSteps(base, overlay, left, top, args, tile, channels);
         return;
@@ -33,7 +36,7 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
         yield* blurCompositeSteps(base, overlay, left, top, args, tile, channels);
         return;
     }
-    if (name === "distort") {
+    if (name === "distort" && !outsideCanvas) {
         yield* distortCompositeSteps(base, overlay, left, top, args, tile);
         return;
     }
@@ -41,7 +44,7 @@ export function* composite16PixelSteps(base: Raster, overlay: Raster, left: numb
         ? args.toLowerCase().replaceAll(",", "x").split("x").map(value => Number.parseFloat(value)) : [];
     const scaleX = scales[0] ?? (overlay.width - 1) / 2;
     const scaleY = scales[1] ?? scales[0] ?? (overlay.height - 1) / 2;
-    const displacementCache = name === "displace" ? new Map<number, Float64Array>() : undefined;
+    const displacementCache = name === "displace" && !outsideCanvas ? new Map<number, Float64Array>() : undefined;
     const clippedCopy = !tile && name === "copy"
         && (left < 0 || top < 0 || left + overlay.width > base.width || top + overlay.height > base.height);
     const maskDestination = ["dstin", "destin", "srcin", "in", "srcout", "out", "dstatop", "destatop"].includes(name);

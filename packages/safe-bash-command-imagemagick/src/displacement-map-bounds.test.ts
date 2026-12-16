@@ -1,4 +1,4 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it, onTestFinished } from "vitest";
 
 import { runMagickCli, runMagickCliSync } from "./index.js";
@@ -37,6 +37,11 @@ it.each([
     { offset: "+1+0", pixels: "rrr.rrr.r..." },
     { offset: "+0+1", pixels: "rrrrrr..rr.." },
     { offset: "+5+4", pixels: "rrrrrrrrrrrr" },
+    { offset: "-7-5", pixels: "rrrrrrrrrrrr" },
+    { offset: "-2+0", pixels: "rrrrrrrrrrrr" },
+    { offset: "+0-2", pixels: "rrrrrrrrrrrr" },
+    { offset: "+4+0", pixels: "rrrrrrrrrrrr" },
+    { offset: "+0+3", pixels: "rrrrrrrrrrrr" },
 ])(`sync: ${operation} ${compose} offset=$offset depth=${depth}`, ({ offset, pixels }) => {
     const argv = operation === "flatten"
         ? ["-respect-parentheses", "-size", "4x3", "xc:red", "(", "-size", "2x2", "xc:#808080",
@@ -58,4 +63,27 @@ it.each(["Displace", "Distort"])("retained: %s preserves pixels before the offse
     { filesystem, cwd: "/" });
     expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });
     expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe("ff0000ff".repeat(7) + "00000000" + "ff0000ff".repeat(3) + "00000000");
+});
+
+// Both ImageMagick 7.1.2-35 and 7.1.2-38 preserve this coordinate image
+// byte for byte when the map is wholly outside the destination.
+for (const compose of ["Displace", "Distort"])
+for (const scale of ["0x0", "2x1"])
+for (const size of ["2x2", "6x4"])
+it.each([false, true])(`${compose} ${size} off-canvas map scale=${scale}, retained=%s`, async retained => {
+    const pixels = Buffer.from("141e0aff471e1bff7a1e2cffad1e3dff146121ff476132ff7a6143ffad6154ff14a438ff47a449ff7aa45affada46bff", "hex");
+    const files = new Map([["/base.pam", Buffer.concat([
+        Buffer.from("P7\nWIDTH 4\nHEIGHT 3\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"), pixels,
+    ])], ["/map.pam", Buffer.from("50370a574944544820320a48454947485420320a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520a00ff800055aa80aa55558055aa0080ff", "hex")]]);
+    const filesystem = retained ? createMemoryFuseFileSystem() : undefined;
+    if (filesystem) {
+        onTestFinished(() => filesystem.destroy());
+        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
+    }
+    const result = await runMagickCli(["/base.pam", "(", "/map.pam", "-resize", `${size}!`, ")",
+        "-interpolate", "Bilinear", "-virtual-pixel", "edge", "-define", `compose:args=${scale}`,
+        "-compose", compose, "-geometry", "-7-5", "-composite", "-depth", "8", "rgba:-"],
+    filesystem ? { filesystem, cwd: "/" } : files);
+    expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });
+    expect(Buffer.from(result.stdoutBytes!)).toEqual(pixels);
 });

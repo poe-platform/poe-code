@@ -33,3 +33,17 @@ test("fmt public registration retains binary input and explicit formatting optio
     assert.deepEqual([missing.exitCode, missing.stdout, missing.stderr], [1, "", "fmt: cannot open ''\\''?' for reading: No such file or directory\n"]);
   } finally { await shell.dispose(); }
 });
+
+test("fmt bundled command formats and reports information in a French UTF-8 locale", async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: { LC_ALL: "fr_FR.UTF-8" } }).use(agentCommands());
+  try {
+    const result = await shell.exec("fmt -w8", { stdin: "aa bb cc dd ee" });
+    assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "aa bb cc\ndd ee\n", ""]);
+    const help = await shell.exec("fmt --help");
+    assert.equal(help.exitCode, 0);
+    assert.ok(help.stdout.startsWith("Usage: fmt "));
+    assert.equal(help.stderr, "");
+    const version = await shell.exec("fmt --version");
+    assert.deepEqual([version.exitCode, version.stdout, version.stderr], [0, "fmt (virtual-bash)\n", ""]);
+  } finally { await shell.dispose(); }
+});

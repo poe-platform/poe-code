@@ -56,7 +56,8 @@ test('primitive rejection reasons still produce a failing status', async () => {
   for (const reason of ['7', 'null', 'undefined', 'false', '42n']) {
     const result = await run(`Promise.reject(${reason}); void 0;`);
     assert.equal(result.exitCode, 1, reason);
-    assert.match(result.stderr, /^node:/);
+    assert.match(result.stderr, /UnhandledPromiseRejection/);
+    assert.match(result.stderr, /ERR_UNHANDLED_REJECTION/);
   }
 });
 

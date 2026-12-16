@@ -294,13 +294,21 @@ const https = {
   request() { throw new Error('Network access is unavailable in embedded Node'); },
 };
 function __setup(config, platformSource) {
-  globalThis.process = {argv: config.argv, argv0: 'node', execPath: '/virtual/bin/node', execArgv: [], version: 'v22.0.0', versions: {node: '22.0.0'}, platform: 'linux', arch: 'x64', pid: 1, ppid: 0, env: config.env, cwd: () => config.cwd, exitCode: 0,
+  let exitCode;
+  globalThis.process = {argv: config.argv, argv0: 'node', execPath: '/virtual/bin/node', execArgv: [], version: 'v22.0.0', versions: {node: '22.0.0'}, platform: 'linux', arch: 'x64', pid: 1, ppid: 0, env: config.env, cwd: () => config.cwd,
+    get exitCode() { return exitCode; },
+    set exitCode(code) {
+      if (code === undefined || code === null) { exitCode = undefined; return; }
+      if (typeof code === 'string' && code.trim() !== '' && !Number.isNaN(Number(code))) code = Number(code);
+      if (typeof code !== 'number') throw Object.assign(new TypeError('The "code" argument must be of type number.'), {code:'ERR_INVALID_ARG_TYPE'});
+      if (!Number.isInteger(code)) throw Object.assign(new RangeError('The value of "code" is out of range. It must be an integer.'), {code:'ERR_OUT_OF_RANGE'});
+      exitCode = code | 0;
+    },
     exit(code) {
       if (code !== undefined) process.exitCode = code;
-      const value = Number(process.exitCode);
-      if (!Number.isInteger(value)) throw new TypeError('Invalid exit code');
+      const value = process.exitCode ?? 0;
       if (!process._exiting) { process._exiting = true; process.emit('exit', value); }
-      exitProcess(Number(process.exitCode));
+      exitProcess(process.exitCode ?? 0);
       while (true) {}
     },
     chdir(directory) { config.cwd = call('chdir', directory); },

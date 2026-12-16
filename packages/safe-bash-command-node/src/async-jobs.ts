@@ -1,5 +1,15 @@
 import type { QuickJSAsyncContext, QuickJSHandle } from 'quickjs-emscripten-core';
 
+/** Keep thrown guest values inside QuickJS until diagnostics are rendered. */
+export class GuestError extends Error {
+  constructor(readonly value: QuickJSHandle, readonly rejection = false) { super('Uncaught guest exception'); }
+}
+
+export function unwrapGuestResult(result: Awaited<ReturnType<QuickJSAsyncContext['evalCodeAsync']>>): QuickJSHandle {
+  if (result.error) throw new GuestError(result.error);
+  return result.value;
+}
+
 export function trackPromiseRejections(context: QuickJSAsyncContext): () => void {
   const { memory } = context as unknown as { memory: ReturnType<QuickJSAsyncContext['getMemory']> };
   const enable = memory.module.cwrap('QTS_EnablePromiseRejectionTracker', null, ['number']);
@@ -10,7 +20,7 @@ export function trackPromiseRejections(context: QuickJSAsyncContext): () => void
     const pointer = take(memory.ctx.value);
     if (!pointer) return;
     const value = memory.heapValueHandle(pointer);
-    try { throw context.dump(value); }
+    try { throw new GuestError(value.dup(), true); }
     finally { value.dispose(); }
   };
 }
@@ -30,7 +40,7 @@ export async function executePendingJob(context: QuickJSAsyncContext): Promise<v
     const result = await execute(memory.rt.value, 1, pointer.value.ptr);
     const value = memory.heapValueHandle(result);
     try {
-      if (context.typeof(value) !== 'number') throw context.dump(value);
+      if (context.typeof(value) !== 'number') throw new GuestError(value.dup());
     } finally { value.dispose(); }
   } finally { pointer.dispose(); }
 }
@@ -50,7 +60,7 @@ export async function callGuestFunction(context: QuickJSAsyncContext, callback: 
     try {
       if (error) {
         ffi.QTS_FreeValuePointer(memory.ctx.value, result);
-        throw context.dump(value);
+        throw new GuestError(value.dup());
       }
     } finally { value.dispose(); }
   } finally { args.dispose(); }

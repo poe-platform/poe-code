@@ -6,7 +6,7 @@ import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
 import { createSubtleBridge } from './subtle.js';
 import { bootstrap } from './runtime.js';
 import { createModuleResolver } from './module-resolution.js';
-import { callGuestFunction, executePendingJob, trackPromiseRejections } from './async-jobs.js';
+import { callGuestFunction, executePendingJob, trackPromiseRejections, GuestError, unwrapGuestResult } from './async-jobs.js';
 import { byteLength, decodeBytes, encodeBytes, isByteEncoding } from 'safe-bash-io-engine/byte-encoding';
 import { UsageError } from 'safe-bash-io-engine/internal';
 import { nodeInvocation } from './commands/node/options.js';
@@ -68,6 +68,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     context.registerCleanup?.(async () => { closeRequested = true; controller.abort(); await completion; });
     let vm: QuickJSAsyncContext | undefined;
     let callbackError: QuickJSHandle | undefined;
+    let formatError: QuickJSHandle | undefined;
     const timers = new Map<number, { callback: QuickJSHandle; at: number; immediate: boolean; referenced: boolean }>();
     let requestedExit: number | undefined;
     let childEventsCallback: QuickJSHandle | undefined;
@@ -176,6 +177,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         for (const entry of codecs.values()) { try { await entry.iterator?.return(undefined); } finally { entry.codec.close(); } }
         codecs.clear();
         callbackError?.dispose();
+        formatError?.dispose();
         if (vm?.alive) vm.dispose();
       } catch (error) { if (!failed) { failed = true; throw error; } }
       finally { try { await closeResources(); } finally { if (timeout !== undefined) clearTimeout(timeout); completed(); } }
@@ -227,7 +229,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       check();
       if (!vm || !setupComplete || exitEmitted) return;
       exitEmitted = true;
-      vm.unwrapResult(await vm.evalCodeAsync(`${failure ? 'process.exitCode = 1;' : ''}process._exiting = true; process.emit('exit', process.exitCode);`, '[exit]')).dispose();
+      unwrapGuestResult(await vm.evalCodeAsync(`${failure ? 'process.exitCode = 1;' : ''}process._exiting = true; process.emit('exit', process.exitCode ?? 0);`, '[exit]')).dispose();
       check();
     };
     try {
@@ -273,7 +275,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         // read or execute dependencies; export linkage is checked only on run.
         vm.runtime.setModuleLoader(() => '');
         if (limits.cpuTimeMs !== undefined) cpuStarted = performance.now();
-        vm.unwrapResult(await vm.evalCodeAsync(source, filename, { compileOnly: true,
+        unwrapGuestResult(await vm.evalCodeAsync(source, filename, { compileOnly: true,
           ...(moduleMode ? { type: 'module' } : {}) })).dispose();
         check();
         return { exitCode: 0 };
@@ -862,11 +864,32 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       const { default: platformSource } = await import('#node-platform');
       if (limits.cpuTimeMs !== undefined) cpuStarted = performance.now();
       const setup = await vm.evalCodeAsync(`${bootstrap}(${configuration}, ${JSON.stringify(platformSource)});`, 'safe-bash-node');
-      const setupValue = vm.unwrapResult(setup);
+      const setupValue = unwrapGuestResult(setup);
       const builtinExports = vm.dump(setupValue) as Record<string, string[]>;
       setupValue.dispose();
       for (const name of Object.keys(builtinExports)) builtinNames.add(name);
       setupComplete = true;
+      formatError = unwrapGuestResult(vm.evalCode(`(() => {
+        const inspect = require('util').inspect;
+        return (value, rejection) => {
+          if (rejection && !(value instanceof Error)) {
+            value = Object.assign(new Error('This error originated either by throwing inside of an async function without a catch block, or by rejecting a promise which was not handled with .catch(). The promise rejected with the reason "' + String(value) + '".'), {name:'UnhandledPromiseRejection',code:'ERR_UNHANDLED_REJECTION'});
+          }
+          if (value instanceof Error) {
+            // QuickJS stacks contain frames only; Node's inspector expects the
+            // error heading in the stack. QuickJS exposes stack on the prototype.
+            const stack = value.stack;
+            if (typeof stack === 'string' && stack.startsWith('    at ')) {
+              const descriptors = Object.getOwnPropertyDescriptors(value);
+              descriptors.name = {value:value.name, configurable:true};
+              descriptors.stack = {value:Error.prototype.toString.call(value) + '\\n' + stack, configurable:true};
+              value = Object.defineProperties(Object.setPrototypeOf(new Error(), Object.getPrototypeOf(value)), descriptors);
+            }
+          }
+          return inspect(value, {customInspect:false, colors:false});
+        };
+      })()`, '[diagnostic]'));
+
       vm.runtime.setModuleLoader(async name => {
         check(); bound(++operations, limits.operations, 'operations');
         if (cpuStarted !== undefined) { cpuTime += performance.now() - cpuStarted; cpuStarted = undefined; }
@@ -934,21 +957,21 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             if (!contextVm.runtime.hasPendingJob()) break;
             await executePendingJob(contextVm);
           }
-          if (callbackError) throw contextVm.dump(callbackError);
+          if (callbackError) throw new GuestError(callbackError.dup());
           // Keep host cancellation responsive to self-replenishing queues.
           if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
         }
       };
       for (const name of selected.preloads ?? []) {
         const filename = name.startsWith('.') || name.startsWith('/') ? path(name) : name;
-        vm.unwrapResult(await vm.evalCodeAsync(`require(${JSON.stringify(filename)})`, '[preload]')).dispose();
+        unwrapGuestResult(await vm.evalCodeAsync(`require(${JSON.stringify(filename)})`, '[preload]')).dispose();
       }
       if (moduleMode) await drainTurn(false);
       const result = await vm.evalCodeAsync(print ? `console.log((${source}\n))` : source, filename,
         moduleMode ? { type: 'module' } : inputType === 'commonjs' ? { type: 'global' } : {});
-      const entry = vm.unwrapResult(result);
+      const entry = unwrapGuestResult(result);
       try {
-        if (!moduleMode) vm.unwrapResult(await vm.evalCodeAsync('module.loaded = true;', '[module]')).dispose();
+        if (!moduleMode) unwrapGuestResult(await vm.evalCodeAsync('module.loaded = true;', '[module]')).dispose();
         let drainJobs = moduleMode;
         let beforeExit = false;
         while (true) {
@@ -959,7 +982,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
           checkRejections();
           if (childEvents.length) {
             await callGuestFunction(vm, childEventsCallback!);
-            if (callbackError) throw vm.dump(callbackError);
+            if (callbackError) throw new GuestError(callbackError.dup());
             beforeExit = false;
             continue;
           }
@@ -967,7 +990,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             if (beforeExit) break;
             beforeExit = true;
             bound(++operations, limits.operations, 'operations');
-            vm.unwrapResult(await vm.evalCodeAsync("process.emit('beforeExit', process.exitCode)", '[beforeExit]')).dispose();
+            unwrapGuestResult(await vm.evalCodeAsync("process.emit('beforeExit', process.exitCode ?? 0)", '[beforeExit]')).dispose();
             continue;
           }
           beforeExit = false;
@@ -994,7 +1017,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             timers.delete(id);
             try { await callGuestFunction(vm, timer.callback); }
             finally { timer.callback.dispose(); }
-            if (callbackError) throw vm.dump(callbackError);
+            if (callbackError) throw new GuestError(callbackError.dup());
             await drainTurn(false);
             while (nextTicks.length > 0) await drainTurn(false);
             checkRejections();
@@ -1002,34 +1025,56 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
           }
         }
         check();
-        if (callbackError) throw vm.dump(callbackError);
+        if (callbackError) throw new GuestError(callbackError.dup());
         checkRejections();
         const state = vm.getPromiseState(entry);
-        if (moduleMode && state.type === 'pending') throw new Error('Unsettled top-level await');
+        if (moduleMode && state.type === 'pending') {
+          unwrapGuestResult(await vm.evalCodeAsync('process.exitCode ??= 13;', '[await]')).dispose();
+          await emit(`Warning: Detected unsettled top-level await at ${filename}\n`, true);
+        }
         if (state.type === 'rejected') {
-          try { throw vm.dump(state.error); } finally { state.error.dispose(); }
+          try { throw new GuestError(state.error.dup()); } finally { state.error.dispose(); }
         }
         if (state.type === 'fulfilled' && !state.notAPromise) state.value.dispose();
       } finally { entry.dispose(); }
       await emitExit();
-      const exit = vm.unwrapResult(await vm.evalCodeAsync('process.exitCode', 'exitCode'));
+      const exit = unwrapGuestResult(await vm.evalCodeAsync('process.exitCode ?? 0', 'exitCode'));
       const exitCode = vm.getNumber(exit); exit.dispose();
-      if (!Number.isInteger(exitCode) || exitCode < 0 || exitCode > 255) throw new Error('Invalid process.exitCode');
-      return { exitCode };
+      return { exitCode: exitCode & 255 };
     } catch (cause) {
       let error = cause;
       failed = true;
-      checkBudget();
-      context.signal.throwIfAborted();
-      if (requestedExit !== undefined) { check(); failed = false; return { exitCode: requestedExit }; }
-      if (!signal.aborted && !closeRequested && !limitFailure && (deadline === undefined || Date.now() <= deadline)) {
-        try { await emitExit(true); } catch (exitError) { error = exitError; }
+      try {
+        checkBudget();
+        context.signal.throwIfAborted();
+        if (requestedExit !== undefined) { check(); failed = false; return { exitCode: requestedExit }; }
+        if (!signal.aborted && !closeRequested && !limitFailure && (deadline === undefined || Date.now() <= deadline)) {
+          try { await emitExit(true); } catch (exitError) { error = exitError; }
+        }
+        let diagnostic = error;
+        try { check(); } catch (failure) { diagnostic = failure; }
+        if (budgetFailure) throw budgetFailure.reason;
+        let message: string;
+        if (diagnostic instanceof GuestError && vm) {
+          if (formatError) {
+            const rendered = vm.callFunction(formatError, vm.undefined, diagnostic.value, diagnostic.rejection ? vm.true : vm.false);
+            try { message = rendered.error ? 'Uncaught exception (diagnostic unavailable)' : vm.getString(rendered.value); }
+            finally { rendered.dispose(); }
+          } else {
+            const value = vm.dump(diagnostic.value);
+            message = value && typeof value === 'object' && 'message' in value
+              ? `${value.name ?? 'Error'}: ${value.message}\n${value.stack ?? ''}` : String(value);
+          }
+          message += `\n\nNode.js ${DEFAULT_NODE_VERSION}\n`;
+        } else {
+          message = `node: ${diagnostic instanceof Error ? diagnostic.message : String(diagnostic)}\n`;
+        }
+        await context.stderr.write(encoder.encode(message).slice(0, limits.outputBytes));
+        return { exitCode: error instanceof UsageError ? 9 : 1 };
+      } finally {
+        if (cause instanceof GuestError) cause.value.dispose();
+        if (error !== cause && error instanceof GuestError) error.value.dispose();
       }
-      try { check(); } catch (failure) { error = failure; }
-      if (budgetFailure) throw budgetFailure.reason;
-      const message = error instanceof Error ? error.message : typeof error === 'bigint' ? String(error) : JSON.stringify(error);
-      await context.stderr.write(encoder.encode(`node: ${message}\n`).slice(0, limits.outputBytes));
-      return { exitCode: error instanceof UsageError ? 2 : 1 };
     } finally { await dispose(); }
   } };
 }

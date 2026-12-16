@@ -33,7 +33,8 @@ for (const [entrypoint, factory] of Object.entries({ embedded: createNodeCommand
         });
         assert.equal(result.exitCode, failure ? 1 : 0, stderr);
         assert.equal(stdout, failure ? 'started\nexit\n' : 'started\n4999950000\nexit\n');
-        assert.equal(stderr, failure ? 'node: guest failure\n' : '');
+        if (failure) assert.match(stderr, /^Error: guest failure\n/);
+        else assert.equal(stderr, '');
         assert.equal(schedule.mock.callCount(), 0, 'no invocation timer by default');
         assert.equal(release.mock.callCount(), 1);
         assert.equal(dispose.mock.callCount(), 1);

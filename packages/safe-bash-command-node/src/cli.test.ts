@@ -48,7 +48,7 @@ test('unsupported CLI modes fail before reading stdin or changing virtual files'
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
-    assert.equal(result.exitCode, 2, flag);
+    assert.equal(result.exitCode, 9, flag);
     assert.equal(stdout, '');
     assert.ok(stderr.includes(flag));
     await assert.rejects(statFusePath(fs, '/unexpected'));
@@ -75,10 +75,10 @@ test('syntax checking parses CJS and ESM without executing effects or resolving 
   await assert.rejects(statFusePath(fs, '/unexpected'));
 });
 
-test('CLI usage errors have status two and environment files consume the source budget', async () => {
+test('CLI usage errors have status nine and environment files consume the source budget', async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, '/large.env', new TextEncoder().encode('VALUE=' + 'x'.repeat(1024)));
-  for (const [args, exitCode] of [[['--eval'], 2], [['--input-type=bad', '-e', '1'], 2], [['--env-file=/large.env', '-e', '1'], 1]] as const) {
+  for (const [args, exitCode] of [[['--eval'], 9], [['--input-type=bad', '-e', '1'], 9], [['--env-file=/large.env', '-e', '1'], 1]] as const) {
     const result = await createNodeCommand({ limits: { sourceBytes: 128 } }).execute({
       command: 'node', args, fs, cwd: '/', env: {}, signal: new AbortController().signal,
       stdin: toByteSource(''), stdout: { async write() {} }, stderr: { async write() {} },

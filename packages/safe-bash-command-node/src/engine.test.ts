@@ -6,7 +6,7 @@ import loader from '#node-engine';
 import wasmModule from '#node-wasm';
 import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core';
 import { createNodeCommand } from './commands/node/index.js';
-import { trackPromiseRejections } from './async-jobs.js';
+import { GuestError, trackPromiseRejections } from './async-jobs.js';
 
 test('exhausting rejection tracking memory remains fatal after heap space is restored', async () => {
   const engine = await newQuickJSAsyncWASMModuleFromVariant(newVariant({
@@ -22,7 +22,12 @@ test('exhausting rejection tracking memory remains fatal after heap space is res
     vm.runtime.setMemoryLimit(8 * 1024 * 1024);
     reject.dispose();
     vm.unwrapResult(result).dispose();
-    assert.throws(check, error => /out of memory/i.test(JSON.stringify(error)));
+    assert.throws(check, error => {
+      assert.ok(error instanceof GuestError);
+      try { assert.match(JSON.stringify(vm.dump(error.value)), /out of memory/i); }
+      finally { error.value.dispose(); }
+      return true;
+    });
   } finally { vm.dispose(); }
 });
 
@@ -44,7 +49,12 @@ test('rejection records are released with their context without affecting anothe
     assert.equal(second.getNumber(allocation), 6 * 1024 * 1024);
     allocation.dispose();
     second.unwrapResult(await second.evalCodeAsync(`Promise.reject('remaining'); void 0;`)).dispose();
-    assert.throws(checkSecond, error => error === 'remaining');
+    assert.throws(checkSecond, error => {
+      assert.ok(error instanceof GuestError);
+      try { assert.equal(second.dump(error.value), 'remaining'); }
+      finally { error.value.dispose(); }
+      return true;
+    });
     checkSecond();
   } finally {
     if (first.alive) first.dispose();

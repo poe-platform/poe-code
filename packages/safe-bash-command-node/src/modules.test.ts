@@ -62,6 +62,6 @@ test('unsettled top-level await fails without waiting for the execution deadline
     stdin: toByteSource(''), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
-  assert.equal(result.exitCode, 1);
-  assert.match(stderr, /Unsettled top-level await/);
+  assert.equal(result.exitCode, 13);
+  assert.match(stderr, /Warning: Detected unsettled top-level await/);
 });

@@ -32,10 +32,10 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-`hd` defaults to canonical hex/ASCII display. Multiple files form one byte stream; `-s` skips bytes, `-n` limits input, and `-v` disables repeated-row squeezing. `-e` accepts custom layouts; format files (`-f`) are unsupported.
+`hd` defaults to canonical hex/ASCII display. Multiple files form one byte stream; `-s` skips bytes, `-n` limits input, and `-v` disables repeated-row squeezing. `-e` accepts custom layouts; `-f` / `--format-file` reads one layout per line from a virtual file, ignoring blank lines and lines whose first nonblank character is `#`. Repeat or combine `-e` and `-f` to display layouts in option order.
 
 For named files whose provider supports positioned or range reads, `-s` skips the prefix without reading it and `-n` bounds the bytes fetched. Stdin and unseekable inputs are consumed sequentially.
 
-The `dialect` option selects BSD or util-linux behavior. With `dialect: "util-linux"`, `hd` accepts `-C` and uses canonical output only when no explicit format is selected. BSD and the default dialect retain the canonical prefix when adding other formats and reject `hd -C`. Configure limits for input/output, retained buffers, format counts, and work when accepting custom formats.
+The `dialect` option selects BSD or util-linux behavior. With `dialect: "util-linux"`, `hd` accepts `-C` and uses canonical output only when no explicit format is selected. BSD and the default dialect retain the canonical prefix when adding other formats and reject `hd -C`. Configure limits for input/output, retained buffers, format counts, and work when accepting custom formats. Format-file reads share these limits with the data being displayed.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

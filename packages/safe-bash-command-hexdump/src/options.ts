@@ -1,5 +1,7 @@
 import { parseCustom, type CustomFormat } from "./custom.js";
-import { Budget, HexdumpError, type HexdumpCommandsOptions } from "./internal.js";
+import { FsError } from "safe-bash-contracts";
+import { HexdumpError, type HexdumpCommandsOptions } from "./internal.js";
+import { Lifecycle, Reader, fsDetail } from "./io.js";
 
 const usage = "usage: hexdump [-bcCdovx] [-e fmt] [-f fmt_file] [-n length]\n               [-s skip] [file ...]\n       hd      [-bcdovx]  [-e fmt] [-f fmt_file] [-n length]\n               [-s skip] [file ...]";
 
@@ -58,7 +60,8 @@ function number(text: string, skip: boolean, dialect: HexdumpCommandsOptions["di
   return value;
 }
 
-export function parse(budget: Budget, name: string, dialect: HexdumpCommandsOptions["dialect"]): Parsed {
+export async function parse(lifecycle: Lifecycle, name: string, dialect: HexdumpCommandsOptions["dialect"]): Promise<Parsed> {
+  const { budget } = lifecycle;
   const args = budget.arguments();
   const files: string[] = [];
   const custom: CustomFormat[] = [];
@@ -109,7 +112,43 @@ export function parse(budget: Budget, name: string, dialect: HexdumpCommandsOpti
         custom.push(format);
         ordered.push(format);
         break;
-      } else if (flag === "f") throw new HexdumpError("-f: format files are not supported");
+      } else if (flag === "f") {
+        const parameter = longParameter ?? (argument.slice(offset + 1) || args[++index]);
+        if (parameter === undefined) throw new HexdumpError("-f requires a format file");
+        const reader = new Reader(parameter, lifecycle);
+        let line = "", comment = false;
+        try {
+          await reader.open(0, Infinity);
+          for (;;) {
+            const next = reader.get();
+            const byte = typeof next === "number" ? next : await next;
+            if (byte < 0 || byte === 10) {
+              if (line) {
+                budget.check(custom.length + formats.length + 1, budget.limits.maxFormats, "format count");
+                const format = parseCustom(line, budget);
+                custom.push(format);
+                ordered.push(format);
+                budget.retain(-line.length * 2);
+                line = "";
+              }
+              comment = false;
+              if (byte < 0) break;
+            } else if (!comment) {
+              const character = String.fromCharCode(byte);
+              if (!line && " \t\r\v\f".includes(character)) continue;
+              if (!line && character === "#") { comment = true; continue; }
+              budget.retain(2);
+              line += character;
+            }
+          }
+          await lifecycle.operation(() => reader.close());
+        } catch (error) {
+          budget.signal.throwIfAborted();
+          if (error instanceof FsError) throw new HexdumpError(`${parameter}: ${fsDetail(error)}`);
+          throw error;
+        } finally { budget.retain(-line.length * 2); }
+        break;
+      }
       else throw new HexdumpError(`unsupported option -- '${flag}'`);
     }
   }

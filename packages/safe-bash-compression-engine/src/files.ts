@@ -75,10 +75,10 @@ function outputPath(source: string, options: CompressionOptions): string {
   return source + suffix;
 }
 
-export async function planOperands(context: CommandContext, options: CompressionOptions): Promise<Operand[]> {
+export async function planOperands(context: CommandContext, options: CompressionOptions, onError?: (error: unknown) => Promise<void>): Promise<Operand[]> {
   const operation = new FileOperation(context);
   try {
-    const plans = await operation.run(() => collectOperands({ ...context, fs: operation.fs, signal: operation.signal }, options));
+    const plans = await operation.run(() => collectOperands({ ...context, fs: operation.fs, signal: operation.signal }, options, onError));
     let remaining = plans.length;
     if (!remaining) await operation.close();
     return plans.map(plan => {
@@ -112,85 +112,91 @@ export async function verifyOperandDestinations(_context: CommandContext, plans:
   }
 }
 
-async function collectOperands(context: CommandContext, options: CompressionOptions): Promise<Operand[]> {
+async function collectOperands(context: CommandContext, options: CompressionOptions, onError?: (error: unknown) => Promise<void>): Promise<Operand[]> {
   const plans: Operand[] = [];
   const pending = [...options.operands].reverse();
   const directories = new Set<unknown>();
   while (pending.length) {
     const name = pending.pop()!;
     context.signal.throwIfAborted();
-    const base = { fs: context.fs, async release() {} };
-    if (name === "-" && (options.output === undefined || options.stdout || options.test)) { plans.push({ ...base, source: "-" }); continue; }
-    let source = name === "-" ? "-" : pathOf(context, name);
-    let sourceEntry: ResolvedFusePath | undefined;
-    let sourceStat: FuseStat | undefined;
-    let realSource: string | undefined;
-    let gzipHeader: GzipHeader | undefined;
-    if (name !== "-") {
-      if (!name) throw new FsError("ENOENT", { path: name });
-      if (options.format === "bzip2" && !options.decompress && !options.test
-        && [".bz2", ".bz", ".tbz2", ".tbz"].some(suffix => name.endsWith(suffix))) {
-        throw new FsError("EINVAL", { path: name, message: "already has a bzip2 suffix" });
+    try {
+      const base = { fs: context.fs, async release() {} };
+      if (name === "-" && (options.output === undefined || options.stdout || options.test)) { plans.push({ ...base, source: "-" }); continue; }
+      let source = name === "-" ? "-" : pathOf(context, name);
+      let sourceEntry: ResolvedFusePath | undefined;
+      let sourceStat: FuseStat | undefined;
+      let realSource: string | undefined;
+      let gzipHeader: GzipHeader | undefined;
+      if (name !== "-") {
+        if (!name) throw new FsError("ENOENT", { path: name });
+        if (options.format === "bzip2" && !options.decompress && !options.test
+          && [".bz2", ".bz", ".tbz2", ".tbz"].some(suffix => name.endsWith(suffix))) {
+          throw new FsError("EINVAL", { path: name, message: "already has a bzip2 suffix" });
+        }
+        if (options.excludeCompressed && !options.decompress && [".zst", ".tzst", ".gz", ".tgz", ".xz", ".txz", ".lzma", ".tlz", ".bz2", ".tbz2", ".lz4", ".zip", ".7z", ".rar", ".lz", ".br", ".cab"].some(suffix => source.endsWith(suffix))) continue;
+        sourceEntry = await existing(context, source);
+        if (!sourceEntry && options.decompress && options.format === "gzip") {
+          const suffix = options.suffix ?? ".gz";
+          if (!source.toLowerCase().endsWith(suffix.toLowerCase())) {
+            sourceEntry = await existing(context, source + suffix);
+            if (sourceEntry) source += suffix;
+          }
+        }
+        if (!sourceEntry) throw new FsError("ENOENT", { path: source });
+        sourceStat = sourceEntry.attr;
+        if (options.recursive && sourceStat.type === "directory") {
+          if (directories.has(sourceEntry.ino)) continue;
+          directories.add(sourceEntry.ino);
+          const entries = await readFuseDirectory(context.fs, source, { signal: context.signal });
+          for (const entry of entries.reverse()) pending.push(joinPath(source, new TextDecoder("utf-8", { fatal: true }).decode(entry.name)));
+          continue;
+        }
+        if (options.recursive && sourceStat.type === "symlink") continue;
+        if (sourceStat.type !== "file") throw new FsError("EINVAL", { path: source, message: "input must be a regular, non-symlink file" });
+        realSource = spelling(sourceEntry);
+        if (options.format === "gzip" && !options.decompress && options.gzipName !== false) {
+          const seconds = (sourceStat.mtimeNs ?? 0n) / 1000000000n;
+          gzipHeader = { name: realSource.slice(realSource.lastIndexOf("/") + 1), mtime: seconds > 0n && seconds <= 0xffffffffn ? Number(seconds) : 0 };
+        } else if (options.format === "gzip" && options.decompress && options.gzipName && !options.stdout && !options.test) {
+          gzipHeader = await readGzipHeader(sourceBytes(context, { ...base, source, sourceEntry }, context.signal), context.signal);
+        }
+        if (options.stdout || options.test) { plans.push({ ...base, source, sourceStat, sourceEntry, realSource, ...(gzipHeader ? { gzipHeader } : {}), name: source === pathOf(context, name) ? name : name + (options.suffix ?? ".gz") }); continue; }
       }
-      if (options.excludeCompressed && !options.decompress && [".zst", ".tzst", ".gz", ".tgz", ".xz", ".txz", ".lzma", ".tlz", ".bz2", ".tbz2", ".lz4", ".zip", ".7z", ".rar", ".lz", ".br", ".cab"].some(suffix => source.endsWith(suffix))) continue;
-      sourceEntry = await existing(context, source);
-      if (!sourceEntry && options.decompress && options.format === "gzip") {
-        const suffix = options.suffix ?? ".gz";
-        if (!source.toLowerCase().endsWith(suffix.toLowerCase())) {
-          sourceEntry = await existing(context, source + suffix);
-          if (sourceEntry) source += suffix;
+      if (options.format === "gzip" && !options.decompress && !options.force && options.output === undefined) {
+        const suffix = [(options.suffix ?? ".gz").toLowerCase(), ...gzipSuffixes, ".tgz", ".taz"].find(value => realSource!.toLowerCase().endsWith(value));
+        if (suffix) { if (!options.quiet) await diagnostic(context, new PublicDiagnostic(`${name} already has ${realSource!.slice(-suffix.length)} suffix -- unchanged`)); continue; }
+      }
+      const destination = options.output !== undefined ? pathOf(context, options.output)
+        : options.decompress && gzipHeader?.name ? joinPath(dirname(realSource!), gzipHeader.name) : outputPath(realSource!, options);
+      if (options.format === "bzip2" && options.decompress && destination === realSource + ".out" && !options.quiet) await diagnostic(context, new PublicDiagnostic(`Can't guess original name for ${name} -- using ${name}.out`));
+      if (!options.keep && !options.force && (sourceStat?.nlink ?? 1n) > 1n) throw new FsError("EINVAL", { path: source, message: "input has multiple links (use -k or -f)" });
+      const sourceParent = !options.keep && realSource ? await resolveFuseParent(context.fs, realSource, { signal: context.signal }) : undefined;
+      if (sourceParent && (sourceParent.attr.permissions !== false || sourceParent.attr.conditionalRemoval !== true)) {
+        try { await context.fs.access(sourceParent.ino, 3, { signal: context.signal }); }
+        catch (error) {
+          context.signal.throwIfAborted();
+          if (codeOf(error) !== "ENOTSUP" || sourceParent.attr.permissions !== false) throw error;
         }
       }
-      if (!sourceEntry) throw new FsError("ENOENT", { path: source });
-      sourceStat = sourceEntry.attr;
-      if (options.recursive && sourceStat.type === "directory") {
-        if (directories.has(sourceEntry.ino)) continue;
-        directories.add(sourceEntry.ino);
-        const entries = await readFuseDirectory(context.fs, source, { signal: context.signal });
-        for (const entry of entries.reverse()) pending.push(joinPath(source, new TextDecoder("utf-8", { fatal: true }).decode(entry.name)));
-        continue;
+      if (sourceParent && (!context.fs.unlink || sourceStat?.revision === undefined || sourceParent.attr.conditionalRemoval !== true)) throw new FsError("ENOTSUP", { path: source, message: "conditional source removal unavailable (use -k or -c)" });
+      if (!context.fs.publish) throw new FsError("ENOTSUP", { path: destination, message: "atomic publication unavailable (use -c)" });
+      const destinationParent = await resolveFuseParent(context.fs, destination, { signal: context.signal });
+      if (destinationParent.attr.permissions !== false || destinationParent.attr.atomicPublication !== true) {
+        await context.fs.access(destinationParent.ino, 3, { signal: context.signal });
       }
-      if (options.recursive && sourceStat.type === "symlink") continue;
-      if (sourceStat.type !== "file") throw new FsError("EINVAL", { path: source, message: "input must be a regular, non-symlink file" });
-      realSource = spelling(sourceEntry);
-      if (options.format === "gzip" && !options.decompress && options.gzipName !== false) {
-        const seconds = (sourceStat.mtimeNs ?? 0n) / 1000000000n;
-        gzipHeader = { name: realSource.slice(realSource.lastIndexOf("/") + 1), mtime: seconds > 0n && seconds <= 0xffffffffn ? Number(seconds) : 0 };
-      } else if (options.format === "gzip" && options.decompress && options.gzipName && !options.stdout && !options.test) {
-        gzipHeader = await readGzipHeader(sourceBytes(context, { ...base, source, sourceEntry }, context.signal), context.signal);
+      if (destinationParent.attr.atomicPublication !== true) throw new FsError("ENOTSUP", { path: destination, message: "atomic publication unavailable (use -c)" });
+      const destinationEntry = await existing(context, destination);
+      if (destinationEntry) {
+        if (destinationEntry.attr.type !== "file" || destinationEntry.ino === sourceEntry?.ino) throw new FsError("EINVAL", { path: destination, message: "destination is not a distinct regular file" });
+        if (!options.force) throw new FsError("EEXIST", { path: destination });
+        if (destinationEntry.attr.revision === undefined) throw new FsError("ENOTSUP", { path: destination, message: "conditional publication unavailable" });
       }
-      if (options.stdout || options.test) { plans.push({ ...base, source, sourceStat, sourceEntry, realSource, ...(gzipHeader ? { gzipHeader } : {}), name: source === pathOf(context, name) ? name : name + (options.suffix ?? ".gz") }); continue; }
+      plans.push({ ...base, source, destination, destinationParent, ...(gzipHeader ? { gzipHeader } : {}), ...(sourceEntry ? { sourceEntry, sourceStat: sourceEntry.attr } : {}), ...(sourceParent ? { sourceParent } : {}), ...(realSource ? { realSource } : {}), ...(destinationEntry ? { destinationEntry } : {}) });
+    } catch (error) {
+      context.signal.throwIfAborted();
+      if (!onError || codeOf(error) === "EROFS") throw error;
+      await onError(error);
     }
-    if (options.format === "gzip" && !options.decompress && !options.force && options.output === undefined) {
-      const suffix = [(options.suffix ?? ".gz").toLowerCase(), ...gzipSuffixes, ".tgz", ".taz"].find(value => realSource!.toLowerCase().endsWith(value));
-      if (suffix) { if (!options.quiet) await diagnostic(context, new PublicDiagnostic(`${name} already has ${realSource!.slice(-suffix.length)} suffix -- unchanged`)); continue; }
-    }
-    const destination = options.output !== undefined ? pathOf(context, options.output)
-      : options.decompress && gzipHeader?.name ? joinPath(dirname(realSource!), gzipHeader.name) : outputPath(realSource!, options);
-    if (options.format === "bzip2" && options.decompress && destination === realSource + ".out" && !options.quiet) await diagnostic(context, new PublicDiagnostic(`Can't guess original name for ${name} -- using ${name}.out`));
-    if (!options.keep && !options.force && (sourceStat?.nlink ?? 1n) > 1n) throw new FsError("EINVAL", { path: source, message: "input has multiple links (use -k or -f)" });
-    const sourceParent = !options.keep && realSource ? await resolveFuseParent(context.fs, realSource, { signal: context.signal }) : undefined;
-    if (sourceParent && (sourceParent.attr.permissions !== false || sourceParent.attr.conditionalRemoval !== true)) {
-      try { await context.fs.access(sourceParent.ino, 3, { signal: context.signal }); }
-      catch (error) {
-        context.signal.throwIfAborted();
-        if (codeOf(error) !== "ENOTSUP" || sourceParent.attr.permissions !== false) throw error;
-      }
-    }
-    if (sourceParent && (!context.fs.unlink || sourceStat?.revision === undefined || sourceParent.attr.conditionalRemoval !== true)) throw new FsError("ENOTSUP", { path: source, message: "conditional source removal unavailable (use -k or -c)" });
-    if (!context.fs.publish) throw new FsError("ENOTSUP", { path: destination, message: "atomic publication unavailable (use -c)" });
-    const destinationParent = await resolveFuseParent(context.fs, destination, { signal: context.signal });
-    if (destinationParent.attr.permissions !== false || destinationParent.attr.atomicPublication !== true) {
-      await context.fs.access(destinationParent.ino, 3, { signal: context.signal });
-    }
-    if (destinationParent.attr.atomicPublication !== true) throw new FsError("ENOTSUP", { path: destination, message: "atomic publication unavailable (use -c)" });
-    const destinationEntry = await existing(context, destination);
-    if (destinationEntry) {
-      if (destinationEntry.attr.type !== "file" || destinationEntry.ino === sourceEntry?.ino) throw new FsError("EINVAL", { path: destination, message: "destination is not a distinct regular file" });
-      if (!options.force) throw new FsError("EEXIST", { path: destination });
-      if (destinationEntry.attr.revision === undefined) throw new FsError("ENOTSUP", { path: destination, message: "conditional publication unavailable" });
-    }
-    plans.push({ ...base, source, destination, destinationParent, ...(gzipHeader ? { gzipHeader } : {}), ...(sourceEntry ? { sourceEntry, sourceStat: sourceEntry.attr } : {}), ...(sourceParent ? { sourceParent } : {}), ...(realSource ? { realSource } : {}), ...(destinationEntry ? { destinationEntry } : {}) });
   }
   await verifyOperandDestinations(context, plans);
   return plans;

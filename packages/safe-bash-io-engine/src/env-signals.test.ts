@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createProcessSignalChannel, type ProcessSignalEvent } from 'safe-bash-contracts/process';
-import { EnvProcessSignals, parseEnvOptions } from './commands/env-split.js';
+import { EnvProcessSignals, EnvSignalError, parseEnvOptions } from './commands/env-split.js';
 
 // GNU coreutils env 9.7: optional signal lists use '=', and option order matters.
 test('env accepts signal options around split strings without consuming the command', async () => {
@@ -39,7 +39,7 @@ test('env reports the final ordered signal dispositions in numeric order', async
 
 test('env validates signal lists and rejects explicit unchangeable dispositions at execution', async () => {
   for (const name of ['0', 'EXIT', '32', '33', '65', 'BOGUS', 'TERM INT', 'RTMIN+31', 'RTMAX-31']) {
-    await assert.rejects(parseEnvOptions([`--ignore-signal=${name}`], {}, new AbortController().signal), /invalid signal/);
+    await assert.rejects(parseEnvOptions([`--ignore-signal=${name}`], {}, new AbortController().signal), EnvSignalError);
   }
   for (const option of ['--ignore-signal=KILL', '--default-signal=STOP']) {
     const parsed = await parseEnvOptions([option], {}, new AbortController().signal);

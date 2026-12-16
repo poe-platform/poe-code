@@ -5,7 +5,7 @@ import { type ShellValue } from "safe-bash-contracts/value";
 import { decoder, encoder, UsageError, type ParsedOptions } from "../internal.js";
 
 import { setEnvSignalOption, type EnvSignalOptions } from "./env-signals.js";
-export { EnvProcessSignals } from "./env-signals.js";
+export { EnvProcessSignals, EnvSignalError } from "./env-signals.js";
 
 export class EnvSplitError extends Error {}
 

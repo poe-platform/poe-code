@@ -1,5 +1,5 @@
 import type { ProcessSignals } from 'safe-bash-contracts/process';
-import { UsageError } from '../internal.js';
+export class EnvSignalError extends Error {}
 
 // Stable Linux/GNU signal namespace, independent of the JavaScript host OS.
 const names = ['HUP', 'INT', 'QUIT', 'ILL', 'TRAP', 'ABRT', 'BUS', 'FPE', 'KILL', 'USR1', 'SEGV', 'USR2', 'PIPE', 'ALRM', 'TERM', 'STKFLT', 'CHLD', 'CONT', 'STOP', 'TSTP', 'TTIN', 'TTOU', 'URG', 'XCPU', 'XFSZ', 'VTALRM', 'PROF', 'WINCH', 'IO', 'PWR', 'SYS'];
@@ -27,7 +27,7 @@ function signalNumber(token: string): number {
     number = 64 - Number(name.slice(6));
     if (number < 34) number = 0;
   }
-  if (!signals.has(number)) throw new UsageError(`'${token}': invalid signal`);
+  if (!signals.has(number)) throw new EnvSignalError(`'${token}': invalid signal`);
   return number;
 }
 
@@ -58,7 +58,7 @@ export class EnvProcessSignals implements ProcessSignals {
       const action = options?.actions.get(number);
       if (action === undefined) continue;
       const unchangeable = number === 9 || number === 19;
-      if (unchangeable && action.explicit) throw new UsageError(`failed to set signal action for signal ${number}: Invalid argument`);
+      if (unchangeable && action.explicit) throw new EnvSignalError(`failed to set signal action for signal ${number}: Invalid argument`);
       if (!unchangeable) {
         if (action.ignored) this.ignored.add(number);
         else this.ignored.delete(number);

@@ -1,5 +1,10 @@
 import { writeText, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 
+const specialBuiltins = new Set([
+  ".", ":", "break", "continue", "eval", "exec", "exit", "export",
+  "readonly", "return", "set", "shift", "source", "times", "trap", "unset",
+]);
+
 export interface EnableLimits {
   readonly maxArgumentBytes: number;
   readonly maxOutputBytes: number;
@@ -39,6 +44,7 @@ export function createEnableCommand(options: EnableCommandsOptions = {}): Comman
     let disable = false;
     let all = false;
     let print = false;
+    let special = false;
     let index = 0;
     for (; index < context.args.length; index++) {
       const arg = context.args[index]!;
@@ -48,12 +54,14 @@ export function createEnableCommand(options: EnableCommandsOptions = {}): Comman
         if (flag === "n") disable = true;
         else if (flag === "a") all = true;
         else if (flag === "p") print = true;
+        else if (flag === "s") special = true;
         else { await emit(`enable: -${flag}: invalid option\n`, true); return { exitCode: 2 }; }
       }
     }
     if (print || index === context.args.length) {
       for (const name of [...builtins].sort()) {
         context.signal.throwIfAborted();
+        if (special && !specialBuiltins.has(name)) continue;
         const off = disabled.has(name);
         if (all || off === disable) await emit(`enable ${off ? "-n " : ""}${name}\n`);
       }

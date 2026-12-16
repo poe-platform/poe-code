@@ -4,18 +4,19 @@ import { validateRequestHeader, type CurlArguments } from "safe-bash-network-eng
 export { validateRequestHeader, type CurlArguments, type DataArgument } from "safe-bash-network-engine/args";
 
 export const values: Readonly<Record<string, string>> = {
-  c: "cookie-jar", b: "cookie", C: "continue-at", X: "request", d: "data", H: "header", u: "user", A: "user-agent", e: "referer",
+  Y: "speed-limit", y: "speed-time", c: "cookie-jar", b: "cookie", C: "continue-at", X: "request", d: "data", H: "header", u: "user", A: "user-agent", e: "referer",
   o: "output", D: "dump-header", w: "write-out", T: "upload-file", m: "max-time", F: "form", r: "range",
 };
 export const flags: Readonly<Record<string, string>> = {
-  L: "location", I: "head", i: "include", f: "fail", s: "silent", S: "show-error",
+  Z: "parallel", ":": "next", L: "location", I: "head", i: "include", f: "fail", s: "silent", S: "show-error",
   G: "get", O: "remote-name", v: "verbose", q: "disable", N: "no-buffer", g: "globoff",
   k: "insecure", h: "help", V: "version",
 };
 export const longValues = new Set([...Object.values(values), "data-ascii", "data-raw", "data-binary", "data-urlencode", "url-query",
-  "json", "form-string", "url", "oauth2-bearer", "max-redirs", "max-filesize", "retry", "retry-delay", "retry-max-time", "connect-timeout", "output-dir", "cacert", "etag-save", "etag-compare"]);
+  "json", "form-string", "url", "oauth2-bearer", "max-redirs", "max-filesize", "retry", "retry-delay", "retry-max-time", "connect-timeout", "output-dir", "cacert", "etag-save", "etag-compare", "parallel-max", "rate", "limit-rate", "speed-limit", "speed-time"]);
 
 const booleans: Readonly<Record<string, keyof CurlArguments>> = {
+  parallel: "parallel", "fail-early": "failEarly", post301: "post301", post302: "post302", post303: "post303",
   insecure: "insecure", "create-dirs": "createDirs", "retry-all-errors": "retryAllErrors", "retry-connrefused": "retryConnrefused",
   location: "location", head: "head", include: "include", "show-headers": "include", get: "get",
   "remote-name": "remoteName", fail: "fail", "fail-with-body": "failWithBody", silent: "silent",
@@ -85,17 +86,21 @@ function addHeader(result: CurlArguments, raw: string): void {
 }
 
 export function parseArguments(args: readonly string[], limits: NetworkLimits): CurlArguments {
-  const result: CurlArguments = {
+  const defaults = (): CurlArguments => ({
     urls: [], data: [], headers: [], include: false, head: false, get: false, location: false,
     remoteName: false, fail: false, failWithBody: false, silent: false, showError: false,
     verbose: false, globoff: false, help: false, version: false, retries: 0, retryDelayMs: 0,
     maxTimeMs: limits.maxTimeMs, maxRedirects: limits.maxRedirects, maxFileSize: limits.maxDownloadBytes,
-  };
+  });
+  let result = defaults();
+  const operations: CurlArguments[] = [];
+  const globals: Partial<CurlArguments> = {};
   const apply = (option: string, value?: string): void => {
     const positive = option.startsWith("no-") ? option.slice(3) : option;
     const property = Object.hasOwn(booleans, positive) ? booleans[positive] : undefined;
     if (property) {
       Object.assign(result, { [property]: !option.startsWith("no-") });
+      if (["parallel", "failEarly", "silent", "showError", "verbose"].includes(property)) Object.assign(globals, { [property]: result[property] });
       if (property === "remoteName") {
         (result.outputs ??= []).push({ remoteName: result.remoteName });
         if (result.remoteName) delete result.output;
@@ -103,6 +108,33 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
       return;
     }
     switch (option) {
+      case "next":
+        if (!result.urls.length) throw new CurlError(2, "No URL specified before --next");
+        operations.push(result); result = defaults(); break;
+      case "parallel-max": {
+        const count = number(value!, true);
+        if (count < 1) throw new CurlError(2, "Parallel maximum must be positive");
+        globals.parallelMax = Math.min(count, 300); break;
+      }
+      case "rate": {
+        const [count, period = "h", extra] = value!.split("/");
+        const unit = period.at(-1)!;
+        const units: Record<string, number> = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+        const duration = period.length > 1 ? number(period.slice(0, -1), true) : 1;
+        const amount = number(count!, true);
+        if (extra !== undefined || !units[unit] || !duration || !amount) throw new CurlError(2, "Invalid transfer rate");
+        globals.rateIntervalMs = units[unit]! * duration / amount; break;
+      }
+      case "limit-rate": case "speed-limit": {
+        const suffix = value!.at(-1)!.toLowerCase();
+        const power = "kmgt".indexOf(suffix);
+        const amount = number(power < 0 ? value! : value!.slice(0, -1), true) * (power < 0 ? 1 : 1024 ** (power + 1));
+        if (!Number.isSafeInteger(amount)) throw new CurlError(2, "Invalid transfer speed");
+        if (option === "limit-rate") result.limitRate = amount;
+        else { result.speedLimit = amount; result.speedTimeMs ??= 30_000; }
+        break;
+      }
+      case "speed-time": result.speedTimeMs = number(value!, true) * 1000; result.speedLimit ??= 1; break;
       case "continue-at": {
         if (value === "-") result.continueAt = "auto";
         else {
@@ -205,16 +237,23 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
       }
     }
   }
-  if (!result.help && !result.version && !result.urls.length) throw new CurlError(2, "No URL specified");
-  if (result.urls.length > limits.maxUrls) throw new CurlError(2, "URL count exceeds host limit");
-  if (result.fail && result.failWithBody) throw new CurlError(2, "--fail and --fail-with-body are mutually exclusive");
-  const form = result.data.some(part => part.kind === "form" || part.kind === "form-string");
-  if ((result.upload !== undefined && result.data.length) || (form && result.data.some(part => !part.kind.startsWith("form"))) ||
-      (result.get && (form || result.upload !== undefined)) || (result.head && (result.upload !== undefined || result.data.length > 0) && !result.get)) {
-    throw new CurlError(2, "Incompatible request body options");
+  if (result.urls.length || result.help || result.version || !operations.length) operations.push(result);
+  for (const result of operations) {
+    Object.assign(result, globals);
+    if (!result.help && !result.version && !result.urls.length) throw new CurlError(2, "No URL specified");
+    if (result.urls.length > limits.maxUrls) throw new CurlError(2, "URL count exceeds host limit");
+    if (result.fail && result.failWithBody) throw new CurlError(2, "--fail and --fail-with-body are mutually exclusive");
+    const form = result.data.some(part => part.kind === "form" || part.kind === "form-string");
+    if ((result.upload !== undefined && result.data.length) || (form && result.data.some(part => !part.kind.startsWith("form"))) ||
+        (result.get && (form || result.upload !== undefined)) || (result.head && (result.upload !== undefined || result.data.length > 0) && !result.get)) {
+      throw new CurlError(2, "Incompatible request body options");
+    }
+    if (result.data.some(part => part.kind === "json") && result.data.some(part => part.kind !== "json")) {
+      throw new CurlError(2, "Mixing JSON and other data modes is unsupported");
+    }
   }
-  if (result.data.some(part => part.kind === "json") && result.data.some(part => part.kind !== "json")) {
-    throw new CurlError(2, "Mixing JSON and other data modes is unsupported");
-  }
-  return result;
+  if (operations.reduce((count, item) => count + item.urls.length, 0) > limits.maxUrls) throw new CurlError(2, "URL count exceeds host limit");
+  const first = operations[0]!;
+  if (operations.length > 1) first.operations = operations.slice(1);
+  return first;
 }

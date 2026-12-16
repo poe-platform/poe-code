@@ -1,4 +1,4 @@
-import { readFuseFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream, statFusePath } from "safe-bash-contracts/filesystem";
 import { type CommandContext } from "safe-bash-contracts";
 import { byteLength,decodeBytes,encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { pathOf } from "safe-bash-io-engine/internal";
@@ -203,6 +203,22 @@ export async function parseCurlInput(context: CommandContext, limits: NetworkLim
       }
     }
   };
+  const first = context.args[0];
+  if (first !== "--disable" && !(first?.startsWith("-") && !first.startsWith("--") && first.includes("q"))) {
+    const candidates = [context.env.CURL_HOME && `${context.env.CURL_HOME}/.curlrc`,
+      context.env.XDG_CONFIG_HOME && `${context.env.XDG_CONFIG_HOME}/curlrc`, context.env.HOME && `${context.env.HOME}/.curlrc`];
+    for (const file of candidates) {
+      if (!file) continue;
+      try { await statFusePath(context.fs, pathOf(context, file), { signal: context.signal }); }
+      catch (error) {
+        context.signal.throwIfAborted();
+        if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") continue;
+        throw error;
+      }
+      await visit(configArguments(decodeBytes(await read(file), "utf8")), 1);
+      break;
+    }
+  }
   await visit(context.args, 0);
   return parseArguments(output, limits);
 }

@@ -37,6 +37,12 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+`--next` (or `-:`) starts a new operation with fresh request and output options. `--parallel` (`-Z`) runs up to `--parallel-max` transfers at once (default 50, maximum 300); stdout may interleave. `--fail-early` stops on the first transfer failure and cancels active parallel transfers. These options, verbosity, and `--rate` apply across operations.
+
+`--rate 10/m` spaces sequential transfer starts; parallel transfers ignore it. `--limit-rate 100K` caps upload and download bytes per second for each transfer. `--speed-limit` and `--speed-time` abort transfers that remain below the requested speed. Host deadlines and byte limits still apply during waits. `--post301`, `--post302`, and `--post303` retain POST bodies when following the corresponding redirects.
+
+Default config discovery checks `$CURL_HOME/.curlrc`, `$XDG_CONFIG_HOME/curlrc`, then `$HOME/.curlrc`, using the first existing file in the virtual filesystem. Put `-q` or `--disable` first to disable discovery. Explicit `--config` files still work.
+
 `-b` and `-c` enable response-cookie learning across redirects and URLs in one invocation. Cookies respect domain, path, expiry and HTTPS restrictions; jars use the Netscape format in the virtual filesystem (`-c -` writes to stdout). Cookie state counts toward the host buffer limit.
 
 Curl is bundled in Safe Bash and also published independently as `@poe-platform/safe-bash-command-curl` on GitHub Packages.

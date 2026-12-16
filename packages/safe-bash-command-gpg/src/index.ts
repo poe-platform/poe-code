@@ -123,7 +123,7 @@ async function verifyOpenPgpDetachedSignature(
   payload: Uint8Array,
   keys: readonly StoredGpgKey[],
   textOnly = false,
-): Promise<{ valid: boolean; signerUid: string; keyIdHex: string; validSig?: string; expired?: number; imported?: boolean; revoked?: boolean; algorithm?: number; missingKey?: boolean; errorSig?: string | undefined }> {
+): Promise<{ valid: boolean; signerUid: string; keyIdHex: string; validSig?: string; expired?: number; revoked?: boolean; algorithm?: number; missingKey?: boolean; errorSig?: string | undefined }> {
   const pkt = signature[0]! & 128 ? signature : base64ToBytes(textDecoder.decode(signature)
     .split("\n").map(l => l.trim()).filter(l => !l.startsWith("-----") && !l.startsWith("=") && !l.includes(":")).join(""));
   const info = signatureInfo(pkt);
@@ -150,7 +150,7 @@ async function verifyOpenPgpDetachedSignature(
         const date = new Date(time * 1000).toISOString().slice(0, 10);
         const expires = Math.min(cert.expires ?? Infinity, signer.expires ?? Infinity);
         const algorithm = signer.publicKey.length === 32 ? 22 : signer.publicKey[5]!;
-        return { valid: true, signerUid: k.uid, keyIdHex: fp.slice(-16), imported: !k.seedHex,
+        return { valid: true, signerUid: k.uid, keyIdHex: fp.slice(-16),
           revoked: cert.revoked || signer.revoked, algorithm,
           ...(expires <= Date.now() / 1000 ? { expired: expires } : {}),
           validSig: `${fp} ${date} ${time} 0 4 0 ${algorithm} ${signed.hashAlgorithm} ${signed.kind.toString(16).padStart(2, "0")} ${primary}` };
@@ -439,6 +439,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
       );
 
       let version = false;
+      let help = false;
       let detachSign = false;
       let inlineSign = false;
       let clearSign = false;
@@ -471,6 +472,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
         const a = args[i]!;
         if (a === "--") { positionals.push(...args.slice(i + 1)); break; }
         else if (a === "--version") version = true;
+        else if (a === "--help" || a === "-h") help = true;
         else if (a === "--detach-sign" || a === "-b" || a === "-bsa") { detachSign = true; if (a === "-bsa") armor = true; }
         else if (a === "-s" || a === "--sign") inlineSign = true;
         else if (a === "--clearsign" || a === "--clear-sign") clearSign = true;
@@ -509,27 +511,59 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
         else if (a.startsWith("--passphrase-file=")) passphraseFile = a.slice("--passphrase-file=".length);
         else if (a === "--passphrase-fd" && i + 1 < args.length) passphraseFd = args[++i];
         else if (a.startsWith("--passphrase-fd=")) passphraseFd = a.slice("--passphrase-fd=".length);
-        else if ((a === "--pinentry-mode" || a === "--cipher-algo" || a === "--s2k-digest-algo" || a === "--s2k-cipher-algo" || a === "--s2k-mode" || a === "--s2k-count") && i + 1 < args.length) {
-          i++;
-        } else if (
-          a.startsWith("--pinentry-mode=") ||
-          a.startsWith("--cipher-algo=") ||
-          a.startsWith("--s2k-digest-algo=") ||
-          a.startsWith("--s2k-cipher-algo=") ||
-          a.startsWith("--s2k-mode=") ||
-          a.startsWith("--s2k-count=")
-        ) {
-          continue;
+        else if (a === "--pinentry-mode" || a.startsWith("--pinentry-mode=")) {
+          const mode = a === "--pinentry-mode" ? args[++i] : a.slice("--pinentry-mode=".length);
+          if (mode !== "loopback") {
+            await writeText(context.stderr, "gpg: unsupported --pinentry-mode: only loopback is supported\n");
+            return { exitCode: 2 };
+          }
         }
         else if ((a === "-o" || a === "--output") && i + 1 < args.length) outFile = args[++i];
+        else if (a.startsWith("--output=")) outFile = a.slice("--output=".length);
         else if (a === "--yes") overwrite = true;
         else if (a === "--batch" || a === "--no-batch") batch = a === "--batch";
-        else if (a === "--no-tty" || a === "--help" || a === "-h") continue;
+        else if (a === "--no-tty") continue;
         else if (a !== "-" && a.startsWith("-")) {
           await writeText(context.stderr, `gpg: unknown option: ${a}\n`);
           return { exitCode: 2 };
         }
         else positionals.push(a);
+      }
+
+      if (help) {
+        await writeText(context.stdout, `Usage: gpg [options] [file]
+Safe Bash OpenPGP profile; all files and keys use the virtual filesystem.
+
+Commands:
+  --quick-generate-key USER-ID [ed25519 [sign [never|0]]]
+  --list-keys, --list-secret-keys List available keys
+  --import, --export              Import or export public certificates
+  --sign, --clearsign             Sign a message
+  --detach-sign                   Create a detached signature
+  --verify                        Verify a signed message or signature
+  --encrypt --recipient USER-ID   Encrypt for one or more recipients
+  --symmetric                     Encrypt using the PGPSYM1 envelope
+  --decrypt                       Decrypt a supported message
+
+Options:
+  --armor                         Write text armor
+  --output FILE, --output=FILE    Write to FILE (use - for stdout)
+  --yes                           Allow replacing an existing output file
+  --local-user USER-ID            Select the signing key
+  --passphrase TEXT               Supply a symmetric passphrase
+  --passphrase-file FILE          Read the passphrase from a virtual file
+  --passphrase-fd 0               Read the passphrase from stdin with a file
+  --pinentry-mode loopback        Use supplied passphrases without a prompt
+  --status-fd 1|2                 Write machine status to stdout or stderr
+  --with-colons                   Write machine-readable key listings
+  --help, -h                      Show this help
+  --version                       Show version information
+
+PGPSYM1 uses fixed PBKDF2-SHA256 and AES-256-GCM parameters.
+Cipher/S2K overrides and interactive pinentry are unsupported.
+Identity trust is not computed; a good signature does not establish trust.
+`);
+        return { exitCode: 0 };
       }
 
       if (version) {
@@ -589,7 +623,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
             throw new PublicDiagnostic("conflicting key generation operation");
           }
           const key = await generateKey(context, keyringPath, uid, algorithm === undefined && usage === undefined);
-          await writeText(context.stdout, `pub   ed25519/${key.keyIdHex} 2026-09-28 [SC]\nuid                 [ultimate] ${key.uid}\n`);
+          await writeText(context.stdout, `pub   ed25519/${key.keyIdHex} 2026-09-28 [SC]\nuid                 [unknown] ${key.uid}\n`);
           return { exitCode: 0 };
         }
 
@@ -632,7 +666,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           const targetOut = outFile ?? (positionals[0] && positionals[0] !== "-" ? `${positionals[0]}${armor ? ".asc" : ".gpg"}` : undefined);
           if (targetOut && targetOut !== "-") {
             await writeFileOutput(context, encrypted, data =>
-              writeFuseFile(context.fs, pathPosix.resolve(context.cwd, targetOut), data, { signal: context.signal }),
+              writeFuseFile(context.fs, pathPosix.resolve(context.cwd, targetOut), data, { signal: context.signal, flag: overwrite ? "w" : "wx" }),
             );
           } else {
             await context.stdout.write(encrypted);
@@ -666,7 +700,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           await yieldTurn(context.signal);
           if (outFile && outFile !== "-") {
             await writeFileOutput(context, decrypted, data =>
-              writeFuseFile(context.fs, pathPosix.resolve(context.cwd, outFile!), data, { signal: context.signal, flag: legacy || overwrite ? "w" : "wx" }),
+              writeFuseFile(context.fs, pathPosix.resolve(context.cwd, outFile!), data, { signal: context.signal, flag: overwrite ? "w" : "wx" }),
             );
           } else {
             await context.stdout.write(decrypted);
@@ -687,11 +721,11 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
             if (!await matchesSelectors(k, positionals, fp)) continue;
             const expired = cert?.expires !== undefined && cert.expires <= Date.now() / 1000;
             const kind = listSecret ? "sec" : "pub";
-            const validity = cert?.revoked ? "r" : expired ? "e" : k.seedHex ? "u" : "-";
+            const validity = cert?.revoked ? "r" : expired ? "e" : "-";
             const algorithm = cert?.algorithm ?? 22, bits = cert?.bits ?? 255;
             const name = algorithm === 22 ? "ed25519" : algorithm === 19 ? `nistp${bits}` : `rsa${bits}`;
             if (withColons) {
-              lines.push(`${kind}:${validity}:${bits}:${algorithm}:${k.keyIdHex}:${cert?.created ?? ""}:${cert?.expires ?? ""}::${k.seedHex ? "u" : "-"}:::${expired ? "sc" : "scSC"}:::::${algorithm === 19 || algorithm === 22 ? name : ""}:::0:`);
+              lines.push(`${kind}:${validity}:${bits}:${algorithm}:${k.keyIdHex}:${cert?.created ?? ""}:${cert?.expires ?? ""}::-:::${expired ? "sc" : "scSC"}:::::${algorithm === 19 || algorithm === 22 ? name : ""}:::0:`);
               if (fp) lines.push(`fpr:::::::::${fp}:`);
               for (const uid of cert?.uids ?? [k.uid]) {
                 const escaped = Array.from(uid, c => c === ":" || c === "\\" || c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127 ? "\\x" + c.charCodeAt(0).toString(16).padStart(2, "0") : c).join("");
@@ -700,7 +734,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
             } else {
               const date = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
               const end = cert?.expires ? ` [${expired ? "expired" : "expires"}: ${date(cert.expires)}]` : "";
-              const label = cert?.revoked ? "revoked" : expired ? "expired" : k.seedHex ? "ultimate" : "unknown";
+              const label = cert?.revoked ? "revoked" : expired ? "expired" : "unknown";
               lines.push(`${kind}   ${name} ${cert ? date(cert.created) : ""} [SC]${cert?.revoked ? " [revoked]" : end}`,
                 "      " + (fp || k.keyIdHex));
               for (const uid of cert?.uids ?? [k.uid]) lines.push(`uid           [${label.padStart(8)}] ${uid}`);
@@ -726,7 +760,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           const bytes = armor ? textEncoder.encode(armorPacket("PUBLIC KEY BLOCK", raw)) : raw;
           if (outFile && outFile !== "-") {
             await writeFileOutput(context, bytes, data =>
-              writeFuseFile(context.fs, pathPosix.resolve(context.cwd, outFile!), data, { signal: context.signal }));
+              writeFuseFile(context.fs, pathPosix.resolve(context.cwd, outFile!), data, { signal: context.signal, flag: overwrite ? "w" : "wx" }));
           } else {
             await context.stdout.write(bytes);
           }
@@ -904,7 +938,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
             }
             const algorithm = res.algorithm === 19 ? "ECDSA" : res.algorithm && res.algorithm !== 22 ? "RSA" : "EDDSA";
             await writeText(context.stderr,
-              `gpg: Signature made using ${algorithm} key ${res.keyIdHex}\ngpg: Good signature from "${res.signerUid}" [${res.revoked ? "revoked" : res.expired ? "expired" : res.imported ? "unknown" : "ultimate"}]\n`);
+              `gpg: Signature made using ${algorithm} key ${res.keyIdHex}\ngpg: Good signature from "${res.signerUid}" [${res.revoked ? "revoked" : res.expired ? "expired" : "unknown"}]\n`);
           }
           return { exitCode };
         }

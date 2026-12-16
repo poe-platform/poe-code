@@ -46,6 +46,10 @@ Default `--quick-generate-key Alice` keys include a Curve25519 encryption subkey
 
 Recipient messages use v4 ECDH Curve25519 keys, AES key wrapping and AES-256 SEIPD encryption. Decryption also accepts GnuPG's v1 OCB messages and ZIP/ZLIB compression. Import unprotected Ed25519/Curve25519 secret-key exports to decrypt native messages. Authentication completes before plaintext is written, and decompressed data obeys the buffer limit. Other encryption algorithms, protected secret-key imports and signed-and-encrypted messages are unsupported; existing `PGPSYM1` symmetric messages remain readable.
 
-Symmetric `-c` / `-d` uses the Safe Bash-specific `PGPSYM1` envelope with PBKDF2 and AES-GCM. That envelope is not native GnuPG symmetric-message compatibility. Unsupported key formats and options fail explicitly. Keys, input, output, and work remain subject to command limits.
+Symmetric `-c` / `-d` uses the Safe Bash-specific `PGPSYM1` envelope with fixed PBKDF2-SHA256 and AES-256-GCM parameters. That envelope is not native GnuPG symmetric-message compatibility. Cipher and S2K overrides are rejected. `--pinentry-mode` accepts only `loopback`, using supplied passphrases without an interactive prompt. Unsupported key formats and options fail explicitly. Keys, input, output, and work remain subject to command limits.
+
+Use `--help` / `-h` to see the supported commands and options. `--output FILE` and `--output=FILE` select a destination; `-` writes to stdout. All file outputs require `--yes` to replace an existing file, including symmetric encryption, decryption, and public-key export.
+
+Identity trust and ownertrust are not computed. Listings and good-signature diagnostics report unknown trust even when the private key is present; revocation and expiration are still reported. A good signature proves the message matches the key, not the identity of its owner.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -56,6 +56,9 @@ for (const row of fixture.cases) {
     const listed = await run(["--with-colons", "--list-secret-keys"]);
     assert.ok(listed.stdout.includes("sec:"));
     assert.ok(listed.stdout.includes(row.fingerprint));
+    const fields = listed.stdout.split("\n")[0]!.split(":");
+    assert.equal(fields[1], "-");
+    assert.equal(fields[8], "-");
     const signed = await run(["--armor", "--detach-sign", "--status-fd=2", "-o", "-"], bytes(row.payload));
     assert.equal(signed.exitCode, 0, signed.stderr);
     const hash = row.name === "ecdsa384" ? 9 : row.name === "ecdsa521" ? 10 : 8;
@@ -64,6 +67,7 @@ for (const row of fixture.cases) {
     await writeFuseFile(fs, "/created.sig", Buffer.from(signed.stdout));
     const verified = await run(["--status-fd=1", "--verify", "/created.sig", "-"], bytes(row.payload));
     assert.equal(verified.exitCode, 0, verified.stderr);
+    assert.ok(verified.stderr.includes("[unknown]"));
     if (row.name === "ed25519") {
       const [cert] = await readCertificates(bytes(row.public));
       assert.ok(verified.stdout.includes(Buffer.from(cert!.signers[1]!.fp).toString("hex").toUpperCase()));

@@ -62,6 +62,84 @@ test("gpg command exports standard contract and settings", () => {
   assert.equal(settings().maxBufferedBytes, Infinity);
 });
 
+for (const help of ["--help", "-h"]) test(`gpg ${help} describes the supported profile without executing commands`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const before = await readFuseDirectory(fs, "/");
+  const result = await runGpg(fs, [help, "--quick-generate-key", "Alice"]);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "");
+  assert.match(result.stdout, /Usage: gpg/);
+  assert.match(result.stdout, /--output/);
+  assert.match(result.stdout, /PGPSYM1/);
+  assert.match(result.stdout, /trust/i);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), before);
+});
+
+for (const [option, value] of [["--cipher-algo", "AES128"], ["--s2k-digest-algo", "SHA512"], ["--s2k-cipher-algo", "AES128"], ["--s2k-mode", "3"], ["--s2k-count", "65536"], ["--pinentry-mode", "ask"]] as const) {
+  for (const args of [[option, value], [`${option}=${value}`]]) {
+    test(`gpg rejects unsupported cryptographic controls before effects: ${args.join(" ")}`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/output", new TextEncoder().encode("keep"));
+      const result = await runGpg(fs, ["--symmetric", "--output", "/output", ...args], "message");
+      assert.equal(result.exitCode, 2);
+      assert.equal(result.stdout, "");
+      assert.ok(result.stderr.includes(option));
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "keep");
+    });
+  }
+}
+
+test("gpg accepts equals output paths, stdout, and explicit loopback passphrases", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const encrypted = await runGpg(fs, ["--pinentry-mode", "loopback", "--passphrase=secret", "-c", "--output=/encrypted"], "message");
+  assert.equal(encrypted.exitCode, 0, encrypted.stderr);
+  assert.equal(encrypted.stdout, "");
+  const decrypted = await runGpg(fs, ["--pinentry-mode=loopback", "--passphrase=secret", "-d", "--output=-", "/encrypted"]);
+  assert.deepEqual(decrypted, {exitCode: 0, stdout: "message", stderr: ""});
+});
+
+for (const operation of ["symmetric", "decrypt", "export", "detach-sign"]) {
+  test(`gpg ${operation} creates files exclusively unless --yes is supplied`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await runGpg(fs, ["--quick-generate-key", "Alice"]);
+    await writeFuseFile(fs, "/message", new TextEncoder().encode("message"));
+    assert.equal((await runGpg(fs, ["--symmetric", "--passphrase=secret", "/message"])).exitCode, 0);
+    const args = operation === "decrypt" ? ["--decrypt", "--passphrase=secret", "/message.gpg"]
+      : operation === "symmetric" ? ["--symmetric", "--passphrase=secret", "/message"]
+      : operation === "export" ? ["--export", "--armor"] : ["--detach-sign", "/message"];
+    await writeFuseFile(fs, "/output", new TextEncoder().encode("keep"));
+    const refused = await runGpg(fs, [...args, "--output", "/output"]);
+    assert.equal(refused.exitCode, 2, refused.stderr);
+    assert.equal(refused.stdout, "");
+    assert.match(refused.stderr, /exist/i);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "keep");
+    const replaced = await runGpg(fs, [...args, "--output", "/output", "--yes"]);
+    assert.equal(replaced.exitCode, 0, replaced.stderr);
+    assert.notEqual(new TextDecoder().decode(await readFuseFile(fs, "/output")), "keep");
+    assert.equal((await runGpg(fs, [...args, "--output", "/fresh"])).exitCode, 0);
+  });
+}
+
+test("gpg does not infer identity trust from locally generated secret material", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const generated = await runGpg(fs, ["--quick-generate-key", "Alice"]);
+  assert.equal(generated.exitCode, 0);
+  assert.match(generated.stdout, /\[unknown\]/);
+  const listing = await runGpg(fs, ["--list-secret-keys"]);
+  assert.match(listing.stdout, /\[ unknown\]/);
+  const colons = await runGpg(fs, ["--with-colons", "--list-secret-keys"]);
+  const fields = colons.stdout.split("\n")[0]!.split(":");
+  assert.equal(fields[1], "-");
+  assert.equal(fields[8], "-");
+  await writeFuseFile(fs, "/message", new TextEncoder().encode("message"));
+  assert.equal((await runGpg(fs, ["--detach-sign", "/message"])).exitCode, 0);
+  const verified = await runGpg(fs, ["--status-fd=1", "--verify", "/message.sig", "/message"]);
+  assert.equal(verified.exitCode, 0);
+  assert.match(verified.stdout, /GOODSIG/);
+  assert.match(verified.stdout, /VALIDSIG/);
+  assert.match(verified.stderr, /\[unknown\]/);
+});
+
 test("gpg rejects unknown options instead of reporting success", async () => {
   const result = await runGpg(createMemoryFuseFileSystem(), ["--unknown-nonexistent-flag"]);
   assert.equal(result.exitCode, 2);
@@ -241,7 +319,7 @@ for (const length of [0, 17, 65521]) test(`gpg symmetric encryption interoperate
   const plaintext = Uint8Array.from({length}, (_, i) => i * 197 + 11);
   await writeFuseFile(fs, "/plain", plaintext);
   for (const armor of [false, true]) {
-    const result = await runGpg(fs, ["--passphrase", passphrase, "-c", ...(armor ? ["--armor"] : []), "-o", "/cipher", "/plain"]);
+    const result = await runGpg(fs, ["--yes", "--passphrase", passphrase, "-c", ...(armor ? ["--armor"] : []), "-o", "/cipher", "/plain"]);
     assert.equal(result.exitCode, 0, result.stderr);
     const bytes = await readFuseFile(fs, "/cipher");
     const envelope = armor ? Buffer.from(new TextDecoder().decode(bytes).split("\n").filter(line => line && !line.startsWith("-----")).join(""), "base64") : bytes;
@@ -250,7 +328,7 @@ for (const length of [0, 17, 65521]) test(`gpg symmetric encryption interoperate
     const decipher = createDecipheriv("aes-256-gcm", key, envelope.subarray(24, 36));
     decipher.setAuthTag(envelope.subarray(-16));
     assert.deepEqual(new Uint8Array(Buffer.concat([decipher.update(envelope.subarray(36, -16)), decipher.final()])), plaintext);
-    const decrypted = await runGpg(fs, ["--passphrase", passphrase, "-d", "-o", "/result", "/cipher"]);
+    const decrypted = await runGpg(fs, ["--yes", "--passphrase", passphrase, "-d", "-o", "/result", "/cipher"]);
     assert.equal(decrypted.exitCode, 0, decrypted.stderr);
     assert.deepEqual(await readFuseFile(fs, "/result"), plaintext);
   }
@@ -258,7 +336,7 @@ for (const length of [0, 17, 65521]) test(`gpg symmetric encryption interoperate
   const cipher = createCipheriv("aes-256-gcm", pbkdf2Sync(passphrase, salt, 10000, 32, "sha256"), nonce);
   const envelope = Buffer.concat([Buffer.from("PGPSYM1\0"), salt, nonce, cipher.update(plaintext), cipher.final(), cipher.getAuthTag()]);
   await writeFuseFile(fs, "/node", envelope);
-  const decrypted = await runGpg(fs, ["--passphrase", passphrase, "-d", "-o", "/result", "/node"]);
+  const decrypted = await runGpg(fs, ["--yes", "--passphrase", passphrase, "-d", "-o", "/result", "/node"]);
   assert.equal(decrypted.exitCode, 0, decrypted.stderr);
   assert.deepEqual(await readFuseFile(fs, "/result"), plaintext);
   envelope[envelope.length - 1]! ^= 1;
@@ -411,7 +489,7 @@ test("gpg accepts explicit unprotected Ed25519 signing keys with no expiry", asy
   assert.equal(result.exitCode, 0, result.stderr);
   const listed = await runGpg(fs, ["--with-colons", "--list-secret-keys"]);
   assert.equal(listed.exitCode, 0, listed.stderr);
-  assert.ok(listed.stdout.includes("sec:u:255:22:"));
+  assert.ok(listed.stdout.includes("sec:-:255:22:"));
   assert.equal(listed.stdout.split(":")[6], "");
 });
 

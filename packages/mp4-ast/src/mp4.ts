@@ -2725,7 +2725,7 @@ export function buildProbeResultFromDoc(
             width: w,
             height: h,
             ...(stream.sample_aspect_ratio ? { sample_aspect_ratio: stream.sample_aspect_ratio } : {}),
-            pix_fmt: track.type === "video" ? (desc?.pixFmt ?? "yuv420p") : undefined,
+            pix_fmt: track.type === "video" ? desc?.pixFmt : undefined,
             pict_type: undefined,
             sample_fmt: sampleFormat,
             nb_samples: track.type === "audio"

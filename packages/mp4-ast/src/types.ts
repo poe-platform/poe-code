@@ -301,6 +301,7 @@ export interface Mp4AudioSpecificConfig {
   readonly audioObjectType: number;
   readonly sampleRate: number;
   readonly channelCount: number;
+  readonly channelLayout?: string | undefined;
   readonly maxBitrate: number;
   readonly avgBitrate: number;
   readonly decoderSpecificInfo: Uint8Array;

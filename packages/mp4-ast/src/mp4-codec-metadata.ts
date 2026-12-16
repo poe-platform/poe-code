@@ -90,6 +90,7 @@ export function applyCodecMetadata(state: CodecEntryState, child: CodecMetadataC
         metadata.mimeCodecString = `mp4a.40.${child.config.audioObjectType}`;
       if (child.config.sampleRate > 0) metadata.sampleRate = child.config.sampleRate;
       if (child.config.channelCount > 0) metadata.channels = child.config.channelCount;
+      if (child.config.channelLayout) metadata.channelLayout = child.config.channelLayout;
       if (child.type === 'esds') {
         if (child.config.objectTypeIndication === 0x6b || child.config.objectTypeIndication === 0x69) metadata.codecName = 'mp3';
         else { metadata.codecName = 'aac'; metadata.profile = child.config.audioObjectType === 5 ? 'HE-AAC' : 'LC'; }
@@ -104,7 +105,7 @@ export function finishCodecMetadata(state: CodecEntryState): Mp4CodecMetadata {
   const metadata = state.metadata, format = metadata.formatFourCC;
   if (state.kind === 'video') {
     const aliases: Record<string,string> = { avc1:'h264',avc3:'h264',hvc1:'hevc',hev1:'hevc',av01:'av1',vp08:'vp8',vp09:'vp9',jpeg:'mjpeg',mjpa:'mjpeg',mp4v:'mpeg4','png ':'png','raw ':'rawvideo' };
-    metadata.codecName = aliases[format] ?? metadata.codecName; metadata.pixFmt ??= 'yuv420p';
+    metadata.codecName = aliases[format] ?? metadata.codecName;
     // Apply container color after codec children, regardless of box order.
     if (state.nclx) {
       const reader = new BinaryReader(state.nclx);
@@ -118,7 +119,7 @@ export function finishCodecMetadata(state: CodecEntryState): Mp4CodecMetadata {
         16: 'smpte2084', 17: 'smpte428', 18: 'arib-std-b67' } as Record<number, string>)[reader.readU16BE()];
       metadata.colorSpace = H264_COLOR_SPACES[reader.readU16BE()];
       metadata.colorRange = reader.readU8() & 0x80 ? 'pc' : 'tv';
-      if (metadata.codecName === 'h264' && metadata.colorRange === 'pc')
+      if (metadata.codecName === 'h264' && metadata.colorRange === 'pc' && metadata.pixFmt)
         metadata.pixFmt = ({ yuv420p: 'yuvj420p', yuv422p: 'yuvj422p', yuv444p: 'yuvj444p' } as Record<string, string>)[metadata.pixFmt] ?? metadata.pixFmt;
     }
   } else if (state.kind === 'audio') {
@@ -147,4 +148,9 @@ export function probeSampleFormat(type: MediaTrackType, codecName: string): stri
     pcm_s16le: 's16', pcm_s16be: 's16', pcm_s24le: 's32', pcm_s24be: 's32',
     pcm_s64le: 's64', pcm_s64be: 's64',
     pcm_u16le: 's16', pcm_u16be: 's16', pcm_u24le: 's32', pcm_u24be: 's32', pcm_u32le: 's32', pcm_u32be: 's32', pcm_s32le: 's32', pcm_s32be: 's32', pcm_f32le: 'flt', pcm_f32be: 'flt', pcm_f64le: 'dbl', pcm_f64be: 'dbl' } as Record<string, string>)[codecName] ?? 'fltp';
+}
+
+/** Mono/stereo counts have conventional layouts; other counts need codec metadata. */
+export function probeChannelLayout(codec: Mp4CodecMetadata | undefined): string | undefined {
+  return codec?.channelLayout ?? ({ 1: 'mono', 2: 'stereo' } as Record<number, string>)[codec?.channels ?? 0];
 }

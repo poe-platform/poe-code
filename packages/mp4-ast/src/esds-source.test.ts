@@ -3,15 +3,16 @@ import { test } from 'node:test';
 import * as api from './index.js';
 import { parseEsds } from './codecs.js';
 
-const expected={objectTypeIndication:0x40,audioObjectType:2,sampleRate:44100,channelCount:2,maxBitrate:128000,avgBitrate:128000,decoderSpecificInfoSize:2};
+const expected={objectTypeIndication:0x40,audioObjectType:2,sampleRate:44100,channelCount:2,channelLayout:'stereo',maxBitrate:128000,avgBitrate:128000,decoderSpecificInfoSize:2};
 function metadata(bytes:Uint8Array){const {decoderSpecificInfo: ignoredInfo,rawEsdsBytes: ignoredRaw,...result}=parseEsds(bytes);return result;}
 async function probe(bytes:Uint8Array){const {extraDataRange: ignoredRange, ...result} = await api.probeEsdsSource({size:bytes.length,async read(offset,length){assert.ok(length<=16384);return bytes.slice(offset,offset+length);}},{payloadOffset:0,payloadSize:bytes.length});return result;}
 test('source ESDS metadata matches independent AAC and MP3 descriptor values',async()=>{
   assert.equal(typeof api.probeEsdsSource,'function');
   assert.deepEqual(await probe(new Uint8Array([0,0,0,0,5,2,0x12,0x10])),expected);
-  assert.deepEqual(await probe(new Uint8Array([0,0,0,0,5,6,249,94,1,119,0,192])),{...expected,audioObjectType:42,sampleRate:48000,channelCount:6,decoderSpecificInfoSize:6});
+  assert.deepEqual(await probe(new Uint8Array([0,0,0,0,5,6,249,94,1,119,0,192])),{...expected,audioObjectType:42,sampleRate:48000,channelCount:6,channelLayout:'5.1',decoderSpecificInfoSize:6});
   const mp3=new Uint8Array([0,0,0,0,4,13,0x6b,0x15,0,0,0,0,1,0xf4,0,0,0,0xfa,0,5,2,0x12,0x10]);
-  assert.deepEqual(await probe(mp3),{...expected,objectTypeIndication:0x6b,maxBitrate:128000,avgBitrate:64000});
+  const {channelLayout: ignoredLayout, ...mp3Expected} = expected;
+  assert.deepEqual(await probe(mp3),{...mp3Expected,objectTypeIndication:0x6b,maxBitrate:128000,avgBitrate:64000});
 });
 test('source and resident ESDS share truncated descriptor and flag semantics',async()=>{
   const bytes=new Uint8Array([0,0,0,0,3,25,0,1,0xe0,0,2,3,65,66,67,0,3,4,13,0x40,0x15,0,0,0,0,1,0xf4,0,0,0,0xfa,0,5,6,0xf9,0xf8,0,0xac,0x44,0x20]);

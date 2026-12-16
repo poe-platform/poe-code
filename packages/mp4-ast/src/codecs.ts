@@ -541,7 +541,7 @@ export function* esdsSteps(table: Mp4TableRange, retainDecoderBytes = false): Mp
   }
   const asc = parseAudioSpecificConfig(decoderSpecificInfo);
   return { objectTypeIndication, audioObjectType: asc.audioObjectType, sampleRate: asc.sampleRate,
-    channelCount: asc.channelCount, maxBitrate, avgBitrate, decoderSpecificInfo, decoderSpecificInfoSize, ...(extraDataRange ? { extraDataRange } : {}) };
+    channelCount: asc.channelCount, ...(objectTypeIndication === 0x40 && asc.channelLayout ? { channelLayout: asc.channelLayout } : {}), maxBitrate, avgBitrate, decoderSpecificInfo, decoderSpecificInfoSize, ...(extraDataRange ? { extraDataRange } : {}) };
 }
 
 export function parseEsds(payload: Uint8Array): Mp4AudioSpecificConfig {
@@ -560,6 +560,7 @@ export function parseAudioSpecificConfig(asc: Uint8Array): {
   audioObjectType: number;
   sampleRate: number;
   channelCount: number;
+  channelLayout?: string;
 } {
   if (asc.byteLength < 2) {
     return { audioObjectType: 2, sampleRate: 44100, channelCount: 2 };
@@ -576,8 +577,12 @@ export function parseAudioSpecificConfig(asc: Uint8Array): {
   } else if (freqIdx < AAC_SAMPLE_RATES.length) {
     sampleRate = AAC_SAMPLE_RATES[freqIdx]!;
   }
-  const channelCount = bits.readBits(4) || 2;
-  return { audioObjectType, sampleRate, channelCount };
+  const configuration = bits.readBits(4);
+  // ISO/IEC 14496-3 channel_configuration: zero requires an in-band PCE;
+  // seven describes eight channels. A count alone does not establish a layout.
+  const channelCount = [0, 1, 2, 3, 4, 5, 6, 8][configuration] ?? 0;
+  const channelLayout = [undefined, 'mono', 'stereo', '3.0', '4.0', '5.0', '5.1', '7.1'][configuration];
+  return { audioObjectType, sampleRate, channelCount, ...(channelLayout ? { channelLayout } : {}) };
 }
 
 export function buildAudioSpecificConfig(

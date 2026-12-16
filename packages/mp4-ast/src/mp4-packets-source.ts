@@ -5,7 +5,7 @@ import { h264FieldOrderSteps } from './h264-field-order.js';
 import { buildProbeStream, type ProbeSampleStats } from './probe-stream.js';
 import { mp4SourceText, probeMp4MetadataSource } from './mp4-metadata-source.js';
 import { scanMp4CodecDescriptions } from './mp4-codec-source.js';
-import { probeSampleFormat, type Mp4CodecMetadata } from './mp4-codec-metadata.js';
+import { probeChannelLayout, probeSampleFormat, type Mp4CodecMetadata } from './mp4-codec-metadata.js';
 import { BinaryReader, IDENTITY_MATRIX, rotationFromMatrix, unpackIsoLanguage } from './binary.js';
 import { scanMp4Boxes, type Mp4BoxSpan } from './mp4-source.js';
 import { scanMp4Fragment, type Mp4FragmentDefaults } from './mp4-fragment-source.js';
@@ -53,7 +53,7 @@ export async function* scanMp4Frames(source: MediaProbeSource, options: Mp4Packe
       width: track.width, height: track.height,
       ...(track.type === 'video' && track.codec?.sarWidth && track.codec?.sarHeight
         ? { sample_aspect_ratio: `${track.codec.sarWidth}:${track.codec.sarHeight}` } : {}),
-      pix_fmt: track.type === 'video' ? (track.codec?.pixFmt ?? 'yuv420p') : undefined,
+      pix_fmt: track.type === 'video' ? track.codec?.pixFmt : undefined,
       pict_type: undefined,
       sample_fmt: probeSampleFormat(track.type, track.codec?.codecName ?? (track.type === 'video' ? 'h264' : 'aac')),
       nb_samples: track.type === 'audio'
@@ -61,7 +61,7 @@ export async function* scanMp4Frames(source: MediaProbeSource, options: Mp4Packe
           ? (track.codec.codecName === 'amr_nb' ? 160 : 320) - (record.skipSamples ?? 0)
           : sample.duration
         : undefined, channels: track.type === 'audio' ? (track.codec?.channels ?? 2) : undefined,
-      channel_layout: track.type === 'audio' ? ((track.codec?.channels ?? 2) === 1 ? 'mono' : 'stereo') : undefined };
+      channel_layout: track.type === 'audio' ? probeChannelLayout(track.codec) : undefined };
   }
 }
 

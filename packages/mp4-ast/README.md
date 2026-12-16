@@ -23,7 +23,7 @@ const metadata = probeMp4(bytes);
 console.log(document, metadata);
 ```
 
-Use retained-source probes when you need metadata without loading the full media payload.
+Use retained-source probes when you need metadata without loading the full media payload. MP4 frame reports describe container samples in presentation order; they do not decode or validate compressed payloads. Decoder-only fields such as `pict_type` are absent. Pixel formats and multichannel layouts are reported only when the codec configuration establishes them.
 
 ## What you can do
 

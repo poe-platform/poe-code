@@ -1,5 +1,5 @@
 import { gcd, IDENTITY_MATRIX } from './binary.js';
-import { probeSampleFormat, type Mp4CodecMetadata } from './mp4-codec-metadata.js';
+import { probeChannelLayout, probeSampleFormat, type Mp4CodecMetadata } from './mp4-codec-metadata.js';
 import type { MediaTrack, MediaProbeStream, MediaProbeText } from './types.js';
 
 export type ProbeStreamTrack<T> = Pick<MediaTrack, 'id' | 'type' | 'timescale' | 'duration' | 'width' | 'height' | 'language' | 'rotation' | 'matrix' | 'enabled' | 'declaredSampleCount' | 'metadata' | 'disposition'> & { handlerName?: T | undefined };
@@ -126,7 +126,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
         : undefined,
     display_aspect_ratio:
       track.type === "video" && desc?.sarWidth && desc?.sarHeight && w && h ? `${darWidth / darGcd}:${darHeight / darGcd}` : undefined,
-    pix_fmt: track.type === "video" ? (desc?.pixFmt ?? "yuv420p") : undefined,
+    pix_fmt: track.type === "video" ? desc?.pixFmt : undefined,
     level: desc?.level,
     field_order: track.type === "video" ? desc?.fieldOrder : undefined,
     color_range: track.type === "video" ? desc?.colorRange : undefined,
@@ -145,7 +145,8 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
     channels: track.type === "audio" ? (desc?.channels ?? 2) : undefined,
     channel_layout:
       containerFormat === "au" ? undefined :
-      containerFormat === "caf" || containerFormat === "aiff" ? desc?.channelLayout : track.type === "audio"
+      containerFormat === "caf" || containerFormat === "aiff" ? desc?.channelLayout :
+      containerFormat === "mp4" || containerFormat === "mov" ? track.type === "audio" ? probeChannelLayout(desc) : undefined : track.type === "audio"
         ? (desc?.channels ?? 2) === 1
           ? "mono"
           : "stereo"

@@ -21,7 +21,8 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
     } catch (error) {
       signal.throwIfAborted();
       if (error instanceof Error && "code" in error && ["ENOENT", "ENOTDIR", "EACCES", "EISDIR"].includes(String(error.code))) {
-        return await diagnostic(`I/O Error: Couldn't open file '${plan.srcPath}': No such file or directory.\n${damaged}`);
+        const message = { ENOENT: "No such file or directory", ENOTDIR: "Not a directory", EACCES: "Permission denied", EISDIR: "Is a directory" };
+        return await diagnostic(`I/O Error: Couldn't open file '${plan.srcPath}': ${message[error.code as keyof typeof message]}.\n${damaged}`);
       }
       throw error;
     }
@@ -38,17 +39,17 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
       if (!(error instanceof PdfError)) throw error;
       return await diagnostic(`${error.code === "E_PASSWORD" || error.message === "Invalid PDF password" ? "Command Line Error: Incorrect password\n" : ""}${damaged}`);
     }
-    const end = plan.lastPage !== 0 ? Math.min(count, plan.lastPage) : count;
-    if (plan.firstPage > count || (plan.lastPage !== 0 && plan.firstPage > plan.lastPage)) {
+    const end = plan.lastPage !== 0 ? plan.lastPage : count;
+    if (plan.firstPage > end) {
       return await diagnostic(`Command Line Error: Wrong page range given: the first page (${plan.firstPage}) can not be after the last page (${end}).\n`);
     }
-    if (plan.firstPage < 0) return await diagnostic(`Internal Error: Illegal pageNo: ${plan.firstPage}(${count})\n`);
     const spec = parsePdfseparateSpec(plan.pattern, end > plan.firstPage);
     if ("error" in spec) return await diagnostic(spec.error);
+    if (plan.firstPage < 0 || plan.firstPage > count) return await diagnostic(`Internal Error: Illegal pageNo: ${plan.firstPage}(${count})\n`);
     const { format } = spec;
     const doc = document; let outputBytes = 0;
     async function* entries(): AsyncGenerator<PdfOutputEntry> {
-      for (let page = plan.firstPage; page <= end; page++) {
+      for (let page = plan.firstPage; page <= Math.min(count, end); page++) {
         const producer = copyRetainedPageChunks(doc, page - 1, storage, { preserveInfo: true, preserveCatalog: true, selectPageLabels: true, signal, maxOutputBytes: (limits.maxOutputBytes ?? Infinity) - outputBytes });
         async function* chunks() {
           let plaintext: PdfFileSource | undefined, failed = false;

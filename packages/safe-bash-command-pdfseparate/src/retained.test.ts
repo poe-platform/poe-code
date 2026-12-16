@@ -30,7 +30,7 @@ for (const args of [["in.pdf", "page-%d.pdf"], ["-f", "2", "-l", "3", "in.pdf", 
   });
 }
 
-for (const args of [["--help"], ["--version"], [], ["-f", "bad", "in.pdf", "out"], ["-f", "5", "-l", "3", "in.pdf", "out-%d.pdf"], ["-f", "20", "-l", "30", "in.pdf", "out-%d.pdf"], ["-f", "4", "in.pdf", "out-%d.pdf"], ["in.pdf", "out.pdf"], ["missing.pdf", "out-%d.pdf"]]) {
+for (const args of [["--help"], ["--version"], [], ["-f", "bad", "in.pdf", "out"], ["-f", "5", "-l", "3", "in.pdf", "out-%d.pdf"], ["-f", "20", "-l", "30", "in.pdf", "out-%d.pdf"], ["-f", "30", "-l", "20", "in.pdf", "out-%d.pdf"], ["-f", "3", "-l", "30", "in.pdf", "out.pdf"], ["-f", "20", "-l", "30", "in.pdf", "out.pdf"], ["-f", "4", "in.pdf", "out-%d.pdf"], ["in.pdf", "out.pdf"], ["missing.pdf", "out-%d.pdf"]]) {
   it(`preserves diagnostics and publishes nothing: ${args.join(" ")}`, async () => {
     const input = pdf(), expected = await runPdfseparateCli(args, new Map([["in.pdf", input]])), f = await fixture(input, args);
     assert.equal((await createPdfseparateCommand().execute(f.context)).exitCode, expected.exitCode);
@@ -53,6 +53,24 @@ for (const limits of [{ maxInputBytes: 1 }, { maxOutputBytes: 1 }, { maxPages: 1
     const f = await fixture(pdf(), ["in.pdf", "out-%d.pdf"]);
     await assert.rejects(async () => createPdfseparateCommand({ limits }).execute(f.context), /limit/i);
     assert.deepEqual(f.counts(), { published: 0 }); await f.clean();
+  });
+}
+
+for (const [code, message] of [["ENOENT", "No such file or directory"], ["EACCES", "Permission denied"], ["EISDIR", "Is a directory"], ["ENOTDIR", "Not a directory"]]) {
+  it(`preserves the input filesystem error ${code}`, async () => {
+    const f = await fixture(pdf(), ["in.pdf", "out-%d.pdf"]), base = f.context.fs;
+    const { ino } = await resolveFusePath(base, "/in.pdf");
+    const fs = new Proxy(base, { get(target, key) {
+      if (key === "open") return async (...args: Parameters<typeof base.open>) => {
+        if (args[0] === ino) throw Object.assign(new Error("input failure"), { code });
+        return base.open(...args);
+      };
+      const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
+    } });
+    assert.equal((await createPdfseparateCommand().execute({ ...f.context, fs })).exitCode, 99);
+    assert.equal(new TextDecoder().decode(Buffer.concat(f.stderr)), `I/O Error: Couldn't open file 'in.pdf': ${message}.\nSyntax Error: Could not extract page(s) from damaged file ('in.pdf')\n`);
+    assert.equal(f.counts().published, 0);
+    await f.clean();
   });
 }
 it("accepts an exact input budget without charging scratch reads", async () => {

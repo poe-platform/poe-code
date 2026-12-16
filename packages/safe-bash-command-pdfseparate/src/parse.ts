@@ -1,4 +1,13 @@
-const usage = "Usage: pdfseparate [options] <PDF-sourcefile> <PDF-pattern-destfile>\n  -f <int> / -l <int>\n";
+const version = "pdfseparate version 24.08.0\nCopyright 2005-2024 The Poppler Developers - http://poppler.freedesktop.org\nCopyright 1996-2011, 2022 Glyph & Cog, LLC\n";
+const usage = `${version}Usage: pdfseparate [options] <PDF-sourcefile> <PDF-pattern-destfile>
+  -f <int>       : first page to extract
+  -l <int>       : last page to extract
+  -v             : print copyright and version info
+  -h             : print usage information
+  -help          : print usage information
+  --help         : print usage information
+  -?             : print usage information
+`;
 
 export function parsePdfseparateSpec(pattern: string, multiplePages: boolean): {
   format(pageNumber: number): string;
@@ -39,7 +48,7 @@ export function parsePdfseparateArgs(argv: readonly string[]): PdfseparatePlan |
     const positionals: string[] = [];
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i]!;
-        if (arg === "-v" || arg === "--version") return { exitCode: 0, stdout: "", stderr: "pdfseparate version 24.08.0\n" };
+        if (arg === "-v" || arg === "--version") return { exitCode: 0, stdout: "", stderr: version };
         if (["-h", "-help", "--help", "-?"].includes(arg)) return { exitCode: 0, stdout: "", stderr: usage };
         if (arg === "--") { positionals.push(...argv.slice(i + 1)); break; }
         if (arg === "-f" || arg === "-l") {
@@ -57,7 +66,7 @@ export function parsePdfseparateArgs(argv: readonly string[]): PdfseparatePlan |
         return {
             exitCode: 99,
             stdout: "",
-            stderr: "Usage: pdfseparate [options] <PDF-sourcefile> <PDF-pattern-destfile>\n"
+            stderr: usage
         };
     }
     const srcPath = positionals[0]!;

@@ -21,7 +21,9 @@ it("extracts a selected range with zero padding and escaped percent signs", asyn
 it("requires a valid integer pattern for multiple pages, permits a literal single-page destination", async () => {
   for (const pattern of ["out.pdf", "out-%s.pdf", "out-%%d.pdf"]) {
     const files = new Map([["in.pdf", fixture()]]);
-    assert.equal((await runPdfseparateCli(["in.pdf", pattern], files)).exitCode, 99);
+    assert.deepEqual(await runPdfseparateCli(["in.pdf", pattern], files), {
+      exitCode: 99, stdout: "", stderr: `Syntax Error: '${pattern}' must contain '%d' (or any variant respecting printf format) if more than one page should be extracted, in order to print the page number\n`,
+    });
     assert.equal(files.size, 1);
   }
   const files = new Map([["in.pdf", fixture()]]);
@@ -61,6 +63,16 @@ it("validates templates before extracting multiple pages and keeps escaped suffi
   assert.ok(PdfDocument.load(files.get("out-000000002-%.pdf")!).extractText().includes("Page 2"));
 });
 
+it("requires a page pattern for the requested range even beyond the last input page", async () => {
+  for (const first of [3, 20]) {
+    const files = new Map([["in.pdf", fixture()]]);
+    assert.deepEqual(await runPdfseparateCli(["-f", String(first), "-l", "30", "in.pdf", "out.pdf"], files), {
+      exitCode: 99, stdout: "", stderr: "Syntax Error: 'out.pdf' must contain '%d' (or any variant respecting printf format) if more than one page should be extracted, in order to print the page number\n",
+    });
+    assert.equal(files.size, 1);
+  }
+});
+
 for (const [flag, stderr] of [
   ["-f", "Internal Error: Illegal pageNo: -1(3)\n"],
   ["-l", "Command Line Error: Wrong page range given: the first page (1) can not be after the last page (-1).\n"],
@@ -88,11 +100,16 @@ for (const first of [1, 2, 3]) {
     }
   });
 }
-for (const args of [["-f", "5", "-l", "3"], ["-f", "20"], ["-f", "20", "-l", "30"]]) {
+for (const [args, stderr] of [
+  [["-f", "5", "-l", "3"], "Command Line Error: Wrong page range given: the first page (5) can not be after the last page (3).\n"],
+  [["-f", "20"], "Command Line Error: Wrong page range given: the first page (20) can not be after the last page (3).\n"],
+  [["-f", "20", "-l", "30"], "Internal Error: Illegal pageNo: 20(3)\n"],
+  [["-f", "30", "-l", "20"], "Command Line Error: Wrong page range given: the first page (30) can not be after the last page (20).\n"],
+] as const) {
   it(`rejects an invalid first page without outputs: ${args.join(" ")}`, async () => {
     const files = new Map([["in.pdf", fixture()]]);
     assert.deepEqual(await runPdfseparateCli([...args, "in.pdf", "page-%d.pdf"], files), {
-      exitCode: 99, stdout: "", stderr: `Command Line Error: Wrong page range given: the first page (${args[1]}) can not be after the last page (3).\n`,
+      exitCode: 99, stdout: "", stderr,
     });
     assert.equal(files.size, 1);
   });

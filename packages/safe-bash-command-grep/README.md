@@ -36,6 +36,6 @@ Default searches report matching binary input on stderr and return success; `-I`
 
 Use `--color=always` for GNU-style match highlighting; `auto` and `never` keep non-terminal output plain. `-T` aligns numeric prefixes and inserts a tab before the text. `-U` (or `--binary`) preserves raw bytes without text-mode translation.
 
-Use `-F` for literal matching, `-E` for extended patterns, and `-r` for recursion. Regex and stream limits are configurable. Aliases are available as separate [egrep](../safe-bash-command-egrep/README.md) and [fgrep](../safe-bash-command-fgrep/README.md) plugins.
+Use `-F` for literal matching, `-E` for extended patterns, and `-r` for recursion. Basic and extended patterns support numbered backreferences, collating symbols such as `[[.a.]]`, and equivalence classes such as `[[=a=]]`. Regex and stream limits are configurable. Aliases are available as separate [egrep](../safe-bash-command-egrep/README.md) and [fgrep](../safe-bash-command-fgrep/README.md) plugins.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

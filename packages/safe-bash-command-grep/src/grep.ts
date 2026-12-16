@@ -496,8 +496,8 @@ Print lines matching PATTERN. With no FILE, or FILE -, read standard input.
 
 Exit status: 0 when a line is selected, 1 when none is selected, 2 on error.
 Regular expression support depends on the configured regex executor.
-The default bounded matcher supports BRE groups, intervals and escaped operators.
-BRE backreferences and character-class escape extensions remain unsupported.
+The bounded matcher supports BRE/ERE groups, backreferences and bracket elements.
+BRE character-class escape extensions remain unsupported.
 Use extended alternation: grep -E 'Remove upvote|Upvoted'
 For literal alternatives: grep -F -e 'Remove upvote' -e 'Upvoted'
 If an action succeeded but filtering failed, retry only the read-only verification;

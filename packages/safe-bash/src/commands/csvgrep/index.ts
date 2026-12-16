@@ -1,3 +1,4 @@
+import { formatCsvCell } from "safe-bash-csv-engine";
 import { builtInDirectContextExecutors } from "../internal.js";
 import type { CommandDefinition, VirtualShellPlugin } from "../../contracts/index.js";
 import {
@@ -106,7 +107,7 @@ export function evalSyncCsvgrep(
       if (headers === undefined) {
         headers = options.headerless
           ? generatedHeaders(row.cells.length + (options.lineNumbers ? 1 : 0), budget)
-          : row.cells;
+          : row.cells.map(cell => formatCsvCell(cell, budget));
         if (options.lineNumbers && !options.headerless) {
           headers = ["line_numbers", ...headers];
         }

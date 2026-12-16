@@ -54,7 +54,8 @@ try {
   }
   const pdf = await shell.exec("ocrmypdf --version");
   assert.equal(pdf.exitCode, 0, pdf.stderr);
-  assert.ok(pdf.stdout.startsWith("poe ocrmypdf (Tesseract "), pdf.stdout);
+  assert.match(pdf.stdout, /^\d+\.\d+\.\d+\+poe\n$/);
+  assert.equal(pdf.stderr, "");
 } finally {
   await shell.dispose();
   await fs.destroy();

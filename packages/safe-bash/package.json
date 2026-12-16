@@ -2108,7 +2108,7 @@
           }
         },
         "safe-bash-query-engine": {
-          "version": "0.0.23",
+          "version": "0.0.27",
           "dependencies": {
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
             "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.16",
@@ -5142,7 +5142,7 @@
     "safe-bash-command-expand": "npm:@poe-platform/safe-bash-command-expand@0.0.18",
     "safe-bash-command-numfmt": "npm:@poe-platform/safe-bash-command-numfmt@0.0.15",
     "safe-bash-command-hostname": "npm:@poe-platform/safe-bash-command-hostname@0.0.27",
-    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.23",
+    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.27",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.43",
     "safe-bash-command-dd": "npm:@poe-platform/safe-bash-command-dd@0.0.21",
     "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.22",

@@ -30,7 +30,9 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-The Rust/WASM engine operates on the supplied filesystem and supports Node and portable Worker profiles without starting a host Git process. Remote operations require the configured HTTP transport and credentials. Set repository identity before creating commits.
+The Rust/WASM engine operates on the supplied filesystem and supports Node and portable Worker profiles without starting a host Git process. External remote operations require the configured HTTP transport and credentials. Set repository identity before creating commits.
+
+SSH-shaped URLs (`git@host:path` and `ssh://host/path`) can resolve to repositories already present in the supplied virtual filesystem, including under `/remotes`, `/ssh`, and `/srv/git`. This is virtual repository exchange, not an external SSH connection. Virtual host-key and identity checks do not establish authentication with a real SSH server. When no virtual repository matches, supported SSH URLs can fall back to HTTPS through the host's configured HTTP transport. Native SSH transport belongs to the standalone `git-rust` CLI, not this WASM command.
 
 Merge, stash, patch, archive, and other operations follow their supported virtual profiles. Unrelated histories require `--allow-unrelated-histories`; rejected multi-file `git apply` leaves the worktree unchanged. Limits cover entries, bytes, depth, and HTTP requests/bytes.
 

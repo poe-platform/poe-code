@@ -32,6 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-This is noninteractive text output, not a full terminal UI. Unformatted reads preserve arbitrary bytes and concatenate files without inserting newlines. `-N` numbers lines, `-s` squeezes blanks, and `-p` or `+/PATTERN` searches with the configured regex behavior. Unknown flags, unsupported `+` commands, tag lookup (`-t`), and logfile output (`-o`/`-O`) fail with a diagnostic before reading input. `-p` and `--pattern` require an argument. Display flags such as `-FRX` remain accepted. `maxInputBytes` defaults to `Infinity`; set a finite value to bound buffered input.
+This is noninteractive text output, not a full terminal UI. Unformatted reads preserve arbitrary bytes and concatenate files without inserting newlines. `-N` or `--LINE-NUMBERS` numbers lines; `-n` or `--line-numbers` disables numbering. `-s` squeezes blanks, and `-p` or `+/PATTERN` searches with the configured regex behavior. Unknown flags, unsupported `+` commands, tag lookup (`-t`), and logfile output (`-o`/`-O`) fail with a diagnostic before reading input. `-p` and `--pattern` require an argument. Display flags such as `-FRX` remain accepted. `maxInputBytes` defaults to `Infinity`; set a finite value to bound buffered input.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

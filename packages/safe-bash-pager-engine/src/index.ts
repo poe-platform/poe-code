@@ -84,7 +84,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
       const args = getCommandArguments(context).args;
       let lineNumbers = false;
       let squeezeBlank = false;
-      let ignoreCase = false;
+      let ignoreCase: false | "smart" | "always" = false;
       let startLine = 1;
       let startSearch: string | undefined;
       const files: string[] = [];
@@ -126,7 +126,8 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
           }
           else if (arg === "--LINE-NUMBERS" || arg === "--line-numbers") lineNumbers = true;
           else if (arg === "--squeeze-blank-lines") squeezeBlank = true;
-          else if (arg === "--ignore-case" || arg === "--IGNORE-CASE") ignoreCase = true;
+          else if (arg === "--ignore-case") ignoreCase = "smart";
+          else if (arg === "--IGNORE-CASE") ignoreCase = "always";
           else if (arg === "--pattern" || arg.startsWith("--pattern=")) {
             startSearch = arg === "--pattern" ? args[++i] : arg.slice(10);
             if (startSearch === undefined) {
@@ -145,7 +146,8 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             if (ch === "N") lineNumbers = true;
             else if (ch === "n" && name === "less") lineNumbers = false;
             else if (ch === "s") squeezeBlank = true;
-            else if (ch === "i" || ch === "I") ignoreCase = true;
+            else if (ch === "i") ignoreCase = "smart";
+            else if (ch === "I") ignoreCase = "always";
             else if (ch === "p") {
               startSearch = j < arg.length - 1 ? arg.slice(j + 1) : args[++i];
               if (startSearch === undefined) {
@@ -231,7 +233,8 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
 
         let startIdx = Math.max(0, startLine - 1);
         if (startSearch) {
-          const pattern = new Pattern(startSearch, true, ignoreCase);
+          const pattern = new Pattern(startSearch, true,
+            ignoreCase === "always" || (ignoreCase === "smart" && startSearch === startSearch.toLowerCase()));
           const budget = new Budget(context, { maxSteps: Infinity, maxBufferBytes: Infinity });
           let found = -1;
           for (let index = 0; index < rawLines.length; index++) {

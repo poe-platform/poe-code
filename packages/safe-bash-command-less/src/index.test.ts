@@ -43,7 +43,7 @@ test("less preserves leading UTF-8 BOM in pattern search and line-number modes a
     return { exitCode: res.exitCode, stdout, stderr };
   };
 
-  const resSearch = await run(["-Ns", "-i", "+/ALPHA", "/missing.txt", "/doc.txt"]);
+  const resSearch = await run(["-Ns", "-I", "+/ALPHA", "/missing.txt", "/doc.txt"]);
   assert.equal(resSearch.exitCode, 1);
   assert.match(resSearch.stderr, /^less: \/missing\.txt:/);
   assert.equal(resSearch.stdout, "     1  \uFEFFalpha\n     2  \n     4  beta\n");

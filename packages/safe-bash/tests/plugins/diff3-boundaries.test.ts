@@ -31,6 +31,22 @@ test('diff3 executes VFS scripts, pipes and redirects with literal SDK parity', 
   assert.deepEqual(await readFuseFile(fs, '/ours'), bytes('a\nours\nz\n'));
 });
 
+test('flagged ed scripts preserve conflict status through shell redirection', async t => {
+  const { fs, shell } = await fixture();
+  t.after(() => shell.dispose());
+  const expected = '2a\n||||||| /base\nbase\n=======\ntheirs\n>>>>>>> /theirs\n.\n1a\n<<<<<<< /ours\n.\n';
+  const conflict = await shell.exec('diff3 -A /ours /base /theirs > /script; status=$?; cat /script; exit "$status"');
+  assert.equal(conflict.exitCode, 1);
+  assert.equal(conflict.stdout, expected);
+  assert.equal(conflict.stderr, '');
+  assert.deepEqual(await readFuseFile(fs, '/script'), bytes(expected));
+  assert.deepEqual(await readFuseFile(fs, '/ours'), bytes('a\nours\nz\n'));
+  const unflagged = await shell.exec('diff3 -e /ours /base /theirs');
+  assert.equal(unflagged.exitCode, 0);
+  assert.equal(unflagged.stdout, '2c\ntheirs\n.\n');
+  assert.equal(unflagged.stderr, '');
+});
+
 test('bundled diff3 preserves GNU 3.12 X output and status through shell execution', async t => {
   const { fs, shell } = await fixture();
   t.after(() => shell.dispose());

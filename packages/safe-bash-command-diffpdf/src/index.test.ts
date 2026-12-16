@@ -159,7 +159,7 @@ test("the final mode wins and the pdfdiff alias accepts upstream options", async
 
 test.each(["--help", "-h"])("%s shows supported modes without reading PDFs", async option => {
   expect(await compare(new Uint8Array(), new Uint8Array(), [option]))
-    .toEqual({ exitCode: 0, stdout: "Usage: diffpdf [--text|--layout|--words|-w|--characters|-c] OLD.pdf NEW.pdf\n  --help, -h  Show help.\nExit 0: equal, 1: different, 2: invalid invocation.\n", stderr: "" });
+    .toEqual({ exitCode: 0, stdout: "Usage: diffpdf [--text|--layout|--words|-w|--characters|-c] [OPTIONS] OLD.pdf NEW.pdf\n  --pages1 LIST  Old PDF pages, e.g. 1-3,5 (default: all)\n  --pages2 LIST  New PDF pages, paired in list order (default: all)\n  --margins TOP,RIGHT,BOTTOM,LEFT  Exclude margins in points\n  --help, -h  Show help.\nExit 0: equal, 1: different, 2: invalid invocation.\n", stderr: "" });
 });
 
 test("bounds combined input and page count", async () => {
@@ -234,7 +234,7 @@ test("page selections cannot multiply work past the page limit or bypass documen
 });
 
 // The documented command contract exposes upstream's four margin exclusions in points.
-test.each(["text", "layout"])("margins exclude headers, footers and side words in %s mode", async mode => {
+test.each(["text", "layout", "words", "characters"])("margins exclude headers, footers and side words in %s mode", async mode => {
   const make = (margin: string, body = "BODY", x = 60) => {
     const doc = PdfDocument.create(); const page = doc.addPage([200, 200]);
     for (const [px, py] of [[60, 185], [60, 10], [5, 90], [180, 90]]) {

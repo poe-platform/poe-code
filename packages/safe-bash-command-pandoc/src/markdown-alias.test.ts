@@ -8,7 +8,7 @@ it("accepts markdown for both directions with tables and strikeout enabled", asy
     expect(registry.resolve("markdown", direction).descriptor.name).toBe("gfm");
     expect(registry.list(direction)).toContain("markdown");
   }
-  expect(registry.infer("report.markdown", "write")).toBe("gfm");
+  expect(registry.infer("report.markdown", "write")).toBe("markdown");
   expect(inspectFormats(["--list-extensions=markdown"])).toContain("+pipe_tables");
   const result = await convert([{ bytes: new TextEncoder().encode(source) }], {
     from: "markdown", to: "markdown"
@@ -33,10 +33,10 @@ it.each(['md', 'markdown_strict', 'markdown_github', 'markdown_mmd', 'markdown_p
 });
 
 
-it("infers GFM tables from .md input and output while preserving explicit CommonMark", async () => {
+it("infers Markdown tables from .md input and output while preserving explicit CommonMark", async () => {
   const registry = createFormatRegistry();
   for (const direction of ["read", "write"] as const) {
-    expect(registry.infer("report.MD", direction)).toBe("gfm");
+    expect(registry.infer("report.MD", direction)).toBe("markdown");
     expect(registry.infer("report.commonmark", direction)).toBe("commonmark");
   }
   const source = "| a | b |\n|---|---|\n| 1 | 2 |\n";

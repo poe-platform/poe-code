@@ -28,6 +28,10 @@ interface Handle {
   readonly access: "read" | "write" | "readwrite";
   readonly pending: Set<Promise<void>>;
   appendQueue: Promise<void>;
+  noCache?: boolean;
+  adviceStart?: bigint;
+  adviceEnd?: bigint;
+  adviceFailure?: { reason: unknown };
   closing?: Promise<void>;
 }
 
@@ -194,10 +198,23 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
     identities.delete(node.identity);
     return node.closing = closeFd(node.fd);
   };
+  const advise = async (held: Handle, offset: bigint, length: number): Promise<void> => {
+    if (!length) return;
+    const end = offset + BigInt(length);
+    if (held.adviceStart === undefined || offset < held.adviceStart) held.adviceStart = offset;
+    if (held.adviceEnd === undefined || end > held.adviceEnd) held.adviceEnd = end;
+    try { success(await binding.realAdvise(held.fd, offset, BigInt(length))); }
+    catch (reason) { held.adviceFailure ??= { reason }; }
+  };
   const release = (held: Handle, internal = false): Promise<void> => held.closing ??= (async () => {
     await Promise.allSettled([...held.pending]);
     let failed = false;
-    try { await closeFd(held.fd); }
+    try {
+      try {
+        if (held.noCache) success(await binding.realAdvise(held.fd, held.adviceStart ?? 0n, (held.adviceEnd ?? 0n) - (held.adviceStart ?? 0n)));
+        if (held.adviceFailure) throw held.adviceFailure.reason;
+      } finally { await closeFd(held.fd); }
+    }
     catch (error) { failed = true; if (internal) rememberCleanup(error); throw error; }
     finally {
       liveHandles.delete(held);
@@ -550,6 +567,31 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
         return seeking;
       }, undefined, held);
     },
+    async setIoFlags(ino, fh, flags, controls = {}) {
+      check();
+      const held = handle(ino, fh), selected = new Set(flags);
+      let mask = 0;
+      for (const flag of selected) {
+        if (flag === "direct") mask |= 1;
+        else if (flag === "cio") mask |= 2;
+        else if (flag === "noatime") mask |= 4;
+        else if (flag === "nocache") mask |= 8;
+        else if (flag === "nonblock") mask |= 16;
+        else if (flag !== "directory" && flag !== "nolinks") throw new FsError("EINVAL");
+      }
+      return run(held.node, controls, async () => {
+        if (selected.has("directory") || selected.has("nolinks")) {
+          const stat = snapshot(success(await binding.realGetattr(held.fd)).stat);
+          if (selected.has("directory") && stat.type !== "directory") throw new FsError("ENOTDIR");
+          if (selected.has("nolinks") && stat.nlink! > 1n) throw new FsError("EMLINK");
+        }
+        if (mask) {
+          if (!binding.realSetIoFlags || selected.has("nocache") && !binding.realAdvise) throw new FsError("ENOTSUP");
+          success(await binding.realSetIoFlags(held.fd, mask));
+        }
+        if (selected.has("nocache")) held.noCache = true;
+      }, undefined, held);
+    },
     async probeRead(ino, fh, controls = {}) {
       check();
       const held = handle(ino, fh);
@@ -564,6 +606,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
       return run(held.node, controls, async () => {
         const result = success(await binding.realRead(held.fd, offset, Math.min(size, 65536)));
         if (!(result.bytes instanceof Uint8Array) || result.bytes.length > Math.min(size, 65536)) throw new FsError("EIO");
+        if (held.noCache) await advise(held, offset, result.bytes.length);
         // Native completion already copied into owned JS storage; preserve plain Uint8Array semantics without recopying.
         return new Uint8Array(result.bytes.buffer, result.bytes.byteOffset, result.bytes.byteLength);
       }, undefined, held);
@@ -580,6 +623,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
         const result = success(await binding.realWrite(held.fd, offset, owned));
         if (!Number.isSafeInteger(result.count) || result.count! < 0 || result.count! > owned.length) throw new FsError("EIO");
         if (result.count! > 0) held.node.revision = {} as FuseRevision;
+        if (held.noCache) await advise(held, offset, result.count!);
         return result.count!;
       }, undefined, held, true);
     },
@@ -599,6 +643,7 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
           if (!Number.isSafeInteger(result.count) || result.count! < 0 || result.count! > owned.length
             || result.position !== undefined && (typeof result.position !== "bigint" || result.position < 0n || result.position > 0x7fffffffffffffffn)) throw new FsError("EIO");
           if (result.count! > 0) held.node.revision = {} as FuseRevision;
+          if (held.noCache && result.position !== undefined) await advise(held, result.position - BigInt(result.count!), result.count!);
           return { count: result.count!, ...(result.position === undefined ? {} : { position: result.position }) };
         });
         held.appendQueue = appending.then(() => {}, () => {});

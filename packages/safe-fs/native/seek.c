@@ -63,7 +63,7 @@ static napi_value native_failure(napi_env env, const char* message, napi_status 
 typedef enum { REAL_ROOT, REAL_LOOKUP, REAL_STAT, REAL_ACCESS, REAL_OPEN,
                REAL_READ, REAL_READLINK, REAL_CLOSE, REAL_OPENDIR, REAL_READDIR, REAL_RELEASEDIR,
                REAL_WRITE, REAL_APPEND, REAL_SETATTR, REAL_FSYNC, REAL_CREATE, REAL_MKDIR, REAL_UNLINK,
-               REAL_RENAME, REAL_LINK, REAL_SYMLINK, REAL_RETAIN, REAL_CREATE_ANONYMOUS, REAL_GETPATH, REAL_FSYNCDIR, REAL_SEEK } RealOperation;
+               REAL_RENAME, REAL_LINK, REAL_SYMLINK, REAL_RETAIN, REAL_CREATE_ANONYMOUS, REAL_GETPATH, REAL_FSYNCDIR, REAL_SEEK, REAL_IO_FLAGS, REAL_ADVISE } RealOperation;
 
 typedef struct RealDescriptor {
   int descriptor;
@@ -77,6 +77,7 @@ typedef struct RealDescriptor {
   pthread_mutex_t directory_lock;
   bool directory_lock_ready;
   bool retired;
+  bool direct_io;
   size_t users;
   struct RealDescriptor* next;
 } RealDescriptor;
@@ -382,7 +383,7 @@ static void execute_real(RealRequest* request) {
     case REAL_OPEN: {
       struct stat pinned;
       if (retained_stat(request->descriptor, &pinned) < 0) { result = -1; break; }
-      if (!S_ISREG(pinned.st_mode)) {
+      if (!S_ISREG(pinned.st_mode) && !(S_ISDIR(pinned.st_mode) && request->mask == O_RDONLY)) {
         result = -1;
         errno = S_ISDIR(pinned.st_mode) ? EISDIR : S_ISLNK(pinned.st_mode) ? ELOOP : ENOTSUP;
         break;
@@ -417,9 +418,44 @@ static void execute_real(RealRequest* request) {
 #endif
       if (retained_stat(request->opened, &request->metadata) < 0) { result = -1; break; }
       if (pinned.st_dev != request->metadata.st_dev || pinned.st_ino != request->metadata.st_ino
-          || !S_ISREG(request->metadata.st_mode)) { result = -1; errno = EIO; }
+          || (pinned.st_mode & S_IFMT) != (request->metadata.st_mode & S_IFMT)) { result = -1; errno = EIO; }
       break;
     }
+    case REAL_IO_FLAGS: {
+      int flags = fcntl(request->descriptor, F_GETFL);
+      if (flags < 0) { result = -1; break; }
+#ifndef O_DIRECT
+      if (request->mask & 1) { result = -1; errno = ENOTSUP; break; }
+#else
+      if (request->mask & 1) flags |= O_DIRECT;
+#endif
+#ifndef O_CIO
+      if (request->mask & 2) { result = -1; errno = ENOTSUP; break; }
+#else
+      if (request->mask & 2) flags |= O_CIO;
+#endif
+#ifndef O_NOATIME
+      if (request->mask & 4) { result = -1; errno = ENOTSUP; break; }
+#else
+      if (request->mask & 4) flags |= O_NOATIME;
+#endif
+      if (request->mask & 16) flags |= O_NONBLOCK;
+#if defined(__APPLE__)
+      if ((request->mask & 8) && fcntl(request->descriptor, F_NOCACHE, 1) < 0) { result = -1; break; }
+#endif
+      result = fcntl(request->descriptor, F_SETFL, flags);
+      break;
+    }
+    case REAL_ADVISE:
+#if defined(__linux__)
+      {
+        const int error = posix_fadvise(request->descriptor, (off_t)request->offset, (off_t)request->length, POSIX_FADV_DONTNEED);
+        if (error) { result = -1; errno = error; }
+      }
+#else
+      result = fcntl(request->descriptor, F_NOCACHE, 1);
+#endif
+      break;
     case REAL_READ: {
       const ssize_t count = pread(request->descriptor, request->bytes, request->length, (off_t)request->offset);
       if (count < 0) result = -1;
@@ -956,6 +992,10 @@ static void complete_real(napi_env env, RealRequest* request) {
   // Reserve before exposing the fd. Failure leaves it request-owned for cleanup.
   if (status == napi_ok && request->opened >= 0 && !request->state->closing
       && !reserve_real_descriptor(request->state)) status = napi_generic_failure;
+  if (status == napi_ok && !request->captured_errno && request->operation == REAL_IO_FLAGS && (request->mask & 1)) {
+    RealDescriptor* held = find_real_descriptor(request->state, request->descriptor);
+    if (held) held->direct_io = true;
+  }
   napi_value result = NULL;
   if (status == napi_ok) status = napi_create_object(env, &result);
   if (status == napi_ok) status = real_number(env, result, "errno", request->captured_errno);
@@ -1082,7 +1122,7 @@ static napi_value real_operation(napi_env env, napi_callback_info info) {
   CHECK(napi_get_cb_info(env, info, &count, args, NULL, &operation));
   const RealOperation kind = (RealOperation)(uintptr_t)operation;
   const size_t expected = kind == REAL_RENAME ? 5 : kind == REAL_CREATE ? 4
-    : kind == REAL_MKDIR || kind == REAL_UNLINK || kind == REAL_LINK || kind == REAL_SYMLINK ? 3 : kind == REAL_LOOKUP || kind == REAL_ACCESS || kind == REAL_OPEN || kind == REAL_APPEND || kind == REAL_SETATTR || kind == REAL_FSYNC || kind == REAL_FSYNCDIR || kind == REAL_CREATE_ANONYMOUS ? 2 : kind == REAL_READ || kind == REAL_READDIR || kind == REAL_WRITE ? 3 : 1;
+    : kind == REAL_MKDIR || kind == REAL_UNLINK || kind == REAL_LINK || kind == REAL_SYMLINK ? 3 : kind == REAL_LOOKUP || kind == REAL_ACCESS || kind == REAL_IO_FLAGS || kind == REAL_OPEN || kind == REAL_APPEND || kind == REAL_SETATTR || kind == REAL_FSYNC || kind == REAL_FSYNCDIR || kind == REAL_CREATE_ANONYMOUS ? 2 : kind == REAL_READ || kind == REAL_READDIR || kind == REAL_WRITE || kind == REAL_ADVISE ? 3 : 1;
   if (count != expected + 1) { napi_throw_type_error(env, NULL, "invalid native operation arguments"); return NULL; }
   napi_valuetype callback_type;
   CHECK(napi_typeof(env, args[expected], &callback_type));
@@ -1168,6 +1208,21 @@ static napi_value real_operation(napi_env env, napi_callback_info info) {
             || (length == 2 && !memcmp(request->bytes, "..", 2)))) {
       napi_throw_range_error(env, NULL, "invalid native pathname component"); goto invalid;
     }
+  } else if (kind == REAL_ADVISE) {
+    bool lossless;
+    int64_t length;
+    napi_valuetype type;
+    if (!checked(env, napi_typeof(env, args[1], &type))) goto invalid;
+    if (type != napi_bigint) { napi_throw_type_error(env, NULL, "offset must be bigint"); goto invalid; }
+    if (!checked(env, napi_get_value_bigint_int64(env, args[1], &request->offset, &lossless))) goto invalid;
+    if (!lossless || request->offset < 0) { napi_throw_range_error(env, NULL, "offset is outside off_t"); goto invalid; }
+    if (!checked(env, napi_typeof(env, args[2], &type))) goto invalid;
+    if (type != napi_bigint) { napi_throw_type_error(env, NULL, "length must be bigint"); goto invalid; }
+    if (!checked(env, napi_get_value_bigint_int64(env, args[2], &length, &lossless))) goto invalid;
+    if (!lossless || length < 0) { napi_throw_range_error(env, NULL, "length is outside off_t"); goto invalid; }
+    request->length = (size_t)length;
+  } else if (kind == REAL_IO_FLAGS) {
+    if (!real_integer(env, args[1], 31, &request->mask)) goto invalid;
   } else if (kind == REAL_ACCESS) {
     if (!real_integer(env, args[1], 7, &request->mask)) goto invalid;
   } else if (kind == REAL_OPEN || kind == REAL_FSYNC || kind == REAL_FSYNCDIR) {
@@ -1219,7 +1274,9 @@ static napi_value real_operation(napi_env env, napi_callback_info info) {
     if (!checked(env, napi_get_typedarray_info(env, value, &type, &length, &input, &buffer, &offset))) goto invalid;
     if (type != napi_uint8_array || length > 65536) { napi_throw_range_error(env, NULL, "invalid native write buffer"); goto invalid; }
     request->length = length;
-    request->bytes = malloc(length ? length : 1);
+    if (authority && authority->direct_io) {
+      if (posix_memalign((void**)&request->bytes, (size_t)sysconf(_SC_PAGESIZE), length ? length : 1)) request->bytes = NULL;
+    } else request->bytes = malloc(length ? length : 1);
     if (!request->bytes) { napi_throw_error(env, NULL, "Unable to allocate native write"); goto invalid; }
     memcpy(request->bytes, input, length);
   } else if (kind == REAL_READDIR) {
@@ -1250,7 +1307,9 @@ static napi_value real_operation(napi_env env, napi_callback_info info) {
       if (!real_integer(env, args[2], 65536, &length)) goto invalid;
       request->length = (size_t)length;
     }
-    request->bytes = malloc(request->length ? request->length : 1);
+    if (kind == REAL_READ && authority && authority->direct_io) {
+      if (posix_memalign((void**)&request->bytes, (size_t)sysconf(_SC_PAGESIZE), request->length ? request->length : 1)) request->bytes = NULL;
+    } else request->bytes = malloc(request->length ? request->length : 1);
     if (!request->bytes) { napi_throw_error(env, NULL, "Unable to allocate native read"); goto invalid; }
   }
   napi_status status = napi_create_reference(env, args[expected], 1, &request->callback);
@@ -2042,7 +2101,7 @@ static napi_value initialize(napi_env env, napi_value exports) {
     napi_remove_env_cleanup_hook(env, cleanup_real_state, state);
     cleanup_real_state(state); checked(env, status); return NULL;
   }
-  const char* names[] = { "realRoot", "realLookup", "realGetattr", "realAccess", "realOpen", "realRead", "realReadlink", "realClose", "realOpendir", "realReaddir", "realReleasedir", "realWrite", "realAppend", "realSetattr", "realFsync", "realCreate", "realMkdir", "realUnlink", "realRename", "realLink", "realSymlink", "realRetain", "realCreateAnonymous", "realGetpath", "realFsyncdir", "seekEnd" };
+  const char* names[] = { "realRoot", "realLookup", "realGetattr", "realAccess", "realOpen", "realRead", "realReadlink", "realClose", "realOpendir", "realReaddir", "realReleasedir", "realWrite", "realAppend", "realSetattr", "realFsync", "realCreate", "realMkdir", "realUnlink", "realRename", "realLink", "realSymlink", "realRetain", "realCreateAnonymous", "realGetpath", "realFsyncdir", "seekEnd", "realSetIoFlags", "realAdvise" };
   for (size_t index = 0; index < sizeof(names) / sizeof(names[0]); index++) {
     napi_value method;
     CHECK(napi_create_function(env, names[index], NAPI_AUTO_LENGTH, real_operation, (void*)(uintptr_t)index, &method));

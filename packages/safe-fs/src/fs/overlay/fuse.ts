@@ -871,6 +871,13 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       if (!side.core.listxattr) return fail("ENOTSUP");
       return side.core.listxattr(side.ino, options);
     },
+    async setIoFlags(ino, fh, flags, options) {
+      const held = file(ino, fh);
+      if (!held.side.core.setIoFlags) return fail("ENOTSUP");
+      // Overlay-visible links can exceed the selected backing inode's link count.
+      if (flags.has("nolinks") && (await core.getattr(ino, fh, options)).nlink! > 1n) return fail("EMLINK");
+      return held.side.core.setIoFlags(held.side.ino, held.fh, flags, options);
+    },
     async ioctl(ino, fh, operation, input, options) {
       const held = file(ino, fh);
       if (!held.side.core.ioctl) return fail("ENOTSUP");

@@ -694,6 +694,11 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       if (node.backing === undefined || !backing?.listxattr) fail("ENOTSUP");
       return dispatch(backing.listxattr, options, node.backing, options);
     },
+    async setIoFlags(ino, fh, flags, options = {}) {
+      const held = handle(ino, fh);
+      if (held.backing === undefined || !backing?.setIoFlags) fail("ENOTSUP");
+      return dispatch(backing.setIoFlags, options, held.node.backing!, held.backing, flags, options);
+    },
     async ioctl(ino, fh, operation, input, options = {}) {
       const held = handle(ino, fh);
       if (held.backing === undefined || !backing?.ioctl) fail("ENOTSUP");
@@ -1131,6 +1136,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     getpath: (ino, options) => invoke(() => operations.getpath!(ino, options), ino),
     getxattr: (ino, name, options) => invoke(() => operations.getxattr!(ino, name, options), ino),
     listxattr: (ino, options) => invoke(() => operations.listxattr!(ino, options), ino),
+    setIoFlags: (ino, fh, flags, options) => invoke(() => operations.setIoFlags!(ino, fh, flags, options), ino, fh),
     ioctl: (ino, fh, operation, input, options) => invoke(() => operations.ioctl!(ino, fh, operation, input, options), ino, fh),
     access: (ino, mask, options) => invoke(() => operations.access(ino, mask, options), ino),
     openReadRange: (ino, start, endExclusive, options) => invoke(() => operations.openReadRange!(ino, start, endExclusive, options), ino),
@@ -1245,7 +1251,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       return destruction;
     },
   };
-  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "statChild", "statChildren", "readdirChild", "readAll", "readChild", "writeChild", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
+  for (const method of ["getxattr", "listxattr", "ioctl", "setIoFlags", "getpath", "statChild", "statChildren", "readdirChild", "readAll", "readChild", "writeChild", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
     if (!backing?.[method] && (backing || method !== "getpath")) delete core[method];
   }
   registerFuseIdentity(core, (ino, options) => invoke(async () => {

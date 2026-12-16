@@ -8,6 +8,8 @@ export interface FuseGetattrOptions extends FsOptions {
   readonly expected?: FuseRevision;
 }
 
+export type FuseIoFlag = "directory" | "nolinks" | "direct" | "cio" | "noatime" | "nocache" | "nonblock";
+
 export interface FuseOpenOptions extends FuseMutationOptions {
   /** Require this payload operation before acquisition. Does not change positioned
    * write semantics; omitted for metadata-only or truncate-only handles. */
@@ -344,6 +346,11 @@ export interface FuseFileSystem {
    * A read-only mount does not prohibit external effects (for example MCP tools).
    * This is a virtual ABI, not a host kernel ioctl or a filesystem write fallback. */
   ioctl?(ino: FuseInode, fh: FuseFileHandle, operation: string, input: Uint8Array, options?: FsOptions): Promise<Uint8Array>;
+  /** Apply I/O controls to this retained handle before reading or mutating it.
+   * Directory/link guards inspect the held inode, never re-resolve a pathname.
+   * Flags accumulate. Unsupported guarantees reject ENOTSUP; cache eviction is
+   * advisory and does not promise persistence. Volatile stores have no page cache. */
+  setIoFlags?(ino: FuseInode, fh: FuseFileHandle, flags: ReadonlySet<FuseIoFlag>, options?: FsOptions): Promise<void>;
   /** Observe a retained directory's current absolute spelling in this view.
    * Rename may immediately stale it; it conveys no authority. Unlinked or
    * outside-view directories reject ENOENT; other inode types reject ENOTDIR. */

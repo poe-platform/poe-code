@@ -132,7 +132,13 @@ Limits are explicit: memory backends accept byte and metadata quotas; quota view
 accept `maxBytes`, `maxFileBytes`, `maxOpenFiles`, `maxScanEntries`, and
 `maxScanDepth`. Optional operations and guarantees can fail with `ENOTSUP`; inspect
 the selected resource's capabilities instead of assuming every backend supports
-every operation.
+every operation. `openFuseFile` accepts `ioFlags` such as
+`new Set(["noatime", "nonblock"])`; flags apply to the retained handle before
+truncation or transfer. `directory` and `nolinks` guard the selected inode.
+Memory storage supports the flags without a disk cache; native `direct`, `cio`,
+and `noatime` depend on operating-system support. Native direct I/O requires
+aligned offsets and transfer sizes. `nocache` requests advisory cache eviction,
+not durable storage.
 
 - **Host storage:** retained native descriptors keep file identity, but metadata
   observations cannot prove the absence of external writes. Atomic conditional

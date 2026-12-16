@@ -1399,3 +1399,29 @@ test('native Node bridge confines converted paths and preserves POSIX backslash 
   assert.equal(await bridge.readFile('..\\outside', 'utf8'), 'literal');
   assert.deepEqual(await readFuseFile(core, '/outside/file'), bytes('outside'));
 });
+
+test("native retained I/O flags preserve data, atime and guarded output", async context => {
+  const f = await fixture(context), core = await f.open();
+  const { openFuseFile, writeFuseFile } = await import("../../src/fs/fuse-runtime.ts");
+  const data = new Uint8Array(4096).fill(97);
+  await writeFuseFile(core, "/file", data);
+  const flags = process.platform === "linux" ? ["direct", "noatime", "nonblock"] : ["nonblock"];
+  const file = await openFuseFile(core, "/file", { flag: "r", access: "readwrite", ioFlags: new Set(flags) });
+  try {
+    const before = await core.getattr(file.ino, file.fh);
+    assert.deepEqual(await core.read(file.ino, file.fh, 0n, data.length), data);
+    if (process.platform === "linux") assert.equal((await core.getattr(file.ino, file.fh)).atimeNs, before.atimeNs);
+    assert.equal(await core.write(file.ino, file.fh, 0n, data), data.length);
+    await core.link(file.ino, core.root, bytes("alias"));
+    await assert.rejects(openFuseFile(core, "/file", { flag: "w", ioFlags: new Set(["nolinks"]) }), { code: "EMLINK" });
+    assert.equal((await core.getattr(file.ino, file.fh)).size, BigInt(data.length));
+  } finally { await file.release(); }
+  const cached = await openFuseFile(core, "/file", { flag: "r", ioFlags: new Set(["nocache"]) });
+  try { assert.deepEqual(await core.read(cached.ino, cached.fh, 0n, data.length), data); }
+  finally { await cached.release(); }
+  const directory = await openFuseFile(core, "/", { flag: "r", ioFlags: new Set(["directory"]) });
+  try { await assert.rejects(core.read(directory.ino, directory.fh, 0n, 1), { code: "EISDIR" }); }
+  finally { await directory.release(); }
+  await assert.rejects(openFuseFile(core, "/file", { flag: "r", ioFlags: new Set(["cio"]) }), { code: "ENOTSUP" });
+  assert.deepEqual(await readFuseFile(core, "/file"), data);
+});

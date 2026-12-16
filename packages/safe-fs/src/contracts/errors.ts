@@ -17,6 +17,7 @@ const descriptions = {
   EISDIR: "illegal operation on a directory",
   ELOOP: "too many symbolic links encountered",
   EMFILE: "too many open files",
+  EMLINK: "too many links",
   ENAMETOOLONG: "name too long",
   ENFILE: "file table overflow",
   ENOENT: "no such file or directory",

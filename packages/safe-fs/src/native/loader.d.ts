@@ -41,6 +41,8 @@ export interface NativeRealBinding {
   realGetattr(fd: number): Promise<NativeRealResult>;
   realAccess(fd: number, mask: number): Promise<NativeRealResult>;
   realOpen(fd: number, access: number): Promise<NativeRealResult>;
+  realSetIoFlags(fd: number, flags: number): Promise<NativeRealResult>;
+  realAdvise(fd: number, offset: bigint, length: bigint): Promise<NativeRealResult>;
   realRead(fd: number, offset: bigint, size: number): Promise<NativeRealResult>;
   realReadlink(fd: number): Promise<NativeRealResult>;
   realGetpath(fd: number): Promise<NativeRealResult>;

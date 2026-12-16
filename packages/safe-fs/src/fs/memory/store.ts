@@ -449,7 +449,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
     const identities = new WeakMap<MemoryNode, FuseInode>([[this.root, root]]);
     const anonymous = new WeakSet<MemoryNode>();
     type OutputOwnership = { target: Location; revision: number };
-    const handles = new Map<FuseFileHandle, { ino: FuseInode; inode: Inode; access: "read" | "write" | "readwrite"; ownership?: OutputOwnership; snapshot?: { allocation: MemoryAllocation; data: Uint8Array; attr: FuseStat } }>();
+    const handles = new Map<FuseFileHandle, { ino: FuseInode; inode: Inode; access: "read" | "write" | "readwrite"; noAtime?: boolean; ownership?: OutputOwnership; snapshot?: { allocation: MemoryAllocation; data: Uint8Array; attr: FuseStat } }>();
     const directories = new Map<FuseDirectoryHandle, { ino: FuseInode; inode: Inode; generation: number }>();
     const pending = new Set<Promise<void>>();
     const treeCleanups = new Map<FuseTreeCleanup, MemoryNode>();
@@ -1342,6 +1342,17 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         retained.node.references++;
         return fh;
       },
+      setIoFlags: async (ino, fh, flags, options = {}) => {
+        const node = handle(ino, fh, "setIoFlags").node;
+        options.signal?.throwIfAborted();
+        for (const flag of flags) {
+          if (!["directory", "nolinks", "direct", "cio", "noatime", "nocache", "nonblock"].includes(flag)) return fail("EINVAL", "setIoFlags");
+        }
+        if (flags.has("directory") && node.type !== "directory") return fail("ENOTDIR", "setIoFlags");
+        if (flags.has("nolinks") && stat(node).nlink! > 1n) return fail("EMLINK", "setIoFlags");
+        // Reads/writes address volatile storage directly, with no cache or blocking device.
+        if (flags.has("noatime")) handles.get(fh)!.noAtime = true;
+      },
       openSnapshot: async (ino, options = {}) => {
         const retained = inode(ino, "openSnapshot"), node = retained.node;
         options.signal?.throwIfAborted();
@@ -1365,7 +1376,7 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         fileOffset(offset);
         if (!Number.isSafeInteger(size) || size < 0) return fail("EINVAL", "read");
         if (size === 0) return new Uint8Array();
-        node.atimeNs = BigInt(Date.now()) * 1000000n;
+        if (!handles.get(fh)!.noAtime) node.atimeNs = BigInt(Date.now()) * 1000000n;
         const data = handles.get(fh)!.snapshot?.data ?? node.data;
         if (offset >= BigInt(data.byteLength)) return new Uint8Array();
         const start = Number(offset);

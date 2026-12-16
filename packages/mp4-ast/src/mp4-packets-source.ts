@@ -340,10 +340,10 @@ export async function probeMp4Source(source: MediaProbeSource, options: Mp4Sourc
   async function* streams(): AsyncGenerator<MediaProbeSourceStream> {
     for await (const row of scanProbeRecords(source, work, 'streams')) if (!('sample' in row)) yield row;
     if (metadata.coverArt) {
-      const { width, height, codecName, size } = metadata.coverArt;
+      const { width, height, pixFmt, codecName, size } = metadata.coverArt;
       yield buildProbeStream({ id: tracks + 1, type: 'video', timescale: 90000,
         duration: Math.round(duration * 90000), width, height, language: 'und', enabled: true,
-        disposition: { attached_pic: 1 } }, { codecName, formatFourCC: '\0\0\0\0', width, height },
+        disposition: { attached_pic: 1 } }, { codecName, formatFourCC: '\0\0\0\0', width, height, pixFmt },
         { totalBytes: size, count: 1, ticks: 0, firstPts: 0, hasReorderedSamples: false }, tracks, 'mp4');
     }
   }

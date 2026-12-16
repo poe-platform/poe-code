@@ -12,7 +12,7 @@ import { readImageMetadata } from "@poe-code/image-ast/portable";
 import { h264FieldOrderSteps } from './h264-field-order.js';
 import { buildProbeStream } from './probe-stream.js';
 import { mp4TextMetadataKeys, mp4ProbeMetadataKeys } from './mp4-metadata.js';
-import { sampleEntryHeader, applyCodecMetadata, finishCodecMetadata } from './mp4-codec-metadata.js';
+import { sampleEntryHeader, applyCodecMetadata, finishCodecMetadata, probePictureFormat } from './mp4-codec-metadata.js';
 import { mp4FragmentHeader, mp4FragmentTime, mp4FragmentRunSteps } from "./mp4-fragment-source.js";
 import { mp4SampleTableSteps, type Mp4SampleTables } from "./mp4-sample-source.js";
 import { mp4BoxLayout, mp4BoxChildrenOffset } from "./mp4-box-layout.js";
@@ -715,14 +715,15 @@ export function parseMp4(bytes: Uint8Array, options: ParseMediaOptions = {}): Mp
   if (metadata.coverArt) {
     budget.checkStreams(tracks.length + 1);
     const { data, mimeType } = metadata.coverArt;
-    const { width, height } = readImageMetadata(data);
+    const image = readImageMetadata(data);
+    const { width, height } = image;
     const codecName = mimeType === "image/png" ? "png" : "mjpeg";
     tracks.push({
       id: Math.max(0, ...tracks.map(track => track.id)) + 1,
       type: "video", handlerType: "vide", timescale: 90000,
       duration: Math.round(maxTrackSeconds * 90000), language: "und", enabled: true,
       width, height, disposition: { attached_pic: 1 },
-      codecDescriptions: [{ formatFourCC: "\0\0\0\0", codecName, width, height }],
+      codecDescriptions: [{ formatFourCC: "\0\0\0\0", codecName, width, height, pixFmt: probePictureFormat(image) }],
       samples: [{ data, size: data.length, offset: data.byteOffset - bytes.byteOffset, dts: 0, pts: 0, cts: 0, duration: 0,
         isKeyframe: true, sampleDescriptionIndex: 1 }]
     });

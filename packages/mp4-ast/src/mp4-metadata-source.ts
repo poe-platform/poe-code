@@ -1,3 +1,4 @@
+import { probePictureFormat } from "./mp4-codec-metadata.js";
 import { readImageMetadataFromSource } from "@poe-code/image-ast/portable";
 import { BinaryReader, decodeLatin1, decodeUtf8 } from './binary.js';
 import { scanMp4Boxes, type Mp4BoxSpan, type Mp4BoxScanOptions } from './mp4-source.js';
@@ -10,7 +11,7 @@ type MetadataOptions = Pick<Mp4BoxScanOptions, 'budget' | 'signal' | 'checkpoint
 
 /** Probe-only tags and chapters. Caller retains the source until all field/row reads finish. */
 export async function probeMp4MetadataSource(source: MediaProbeSource, durationSeconds: number, options: MetadataOptions = {}): Promise<{
-  coverArt?: { width: number; height: number; codecName: string; size: number; offset: number };
+  coverArt?: { width: number; height: number; pixFmt: string | undefined; codecName: string; size: number; offset: number };
   tags: MediaProbeSourceTags;
   chapters: AsyncIterable<MediaProbeSourceChapter>;
 }> {
@@ -52,7 +53,7 @@ export async function probeMp4MetadataSource(source: MediaProbeSource, durationS
     }
   }
   const values: Partial<Record<keyof typeof mp4ProbeMetadataKeys, MediaProbeText | string>> = {};
-  let coverArt: { width: number; height: number; codecName: string; size: number; offset: number } | undefined;
+  let coverArt: { width: number; height: number; pixFmt: string | undefined; codecName: string; size: number; offset: number } | undefined;
   if (ilst?.children) for await (const item of scanMp4Boxes(source, { ...ilst.children, ...work })) {
     const name = names.get([...item.type].reduce((index, char) => index * 256 + char.charCodeAt(0), 0));
     if (keys && name === undefined) continue;
@@ -83,7 +84,7 @@ export async function probeMp4MetadataSource(source: MediaProbeSource, durationS
       const image = await readImageMetadataFromSource({ size: length,
         async read(at, count) { return read(offset + at, Math.min(count, length - at)); }
       }, work.signal ?? new AbortController().signal);
-      coverArt = { width: image.width, height: image.height, codecName: type === 14 ? "png" : "mjpeg", size: length, offset };
+      coverArt = { width: image.width, height: image.height, pixFmt: probePictureFormat(image), codecName: type === 14 ? "png" : "mjpeg", size: length, offset };
       continue;
     }
     // UTF-8 NUL is a single zero byte, so suffix trimming needs no resident decoded value.

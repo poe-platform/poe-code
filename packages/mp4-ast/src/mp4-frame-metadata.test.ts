@@ -48,3 +48,26 @@ for (const configured of [false, true]) test(`MP4 pixel format requires codec me
     assert.equal(row.pix_fmt, configured ? 'yuv420p' : undefined);
   }
 });
+
+for (const [codecName, pixFmt] of [['png', 'rgb24'], ['mjpeg', 'yuvj420p']] as const)
+test(`MP4 artwork keeps its actual pixel format for stream usability: ${codecName}`, async () => {
+  const doc = parseMp4(createSyntheticMp4({ frameCount: 1, includeAudio: true }));
+  const data = codecName === 'mjpeg'
+    // A JPEG SOF header establishes dimensions and 4:2:0 sampling without decoding.
+    ? new Uint8Array([255,216,255,192,0,17,8,0,2,0,3,3,1,34,0,2,17,1,3,17,1,255,217])
+    : Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVQI12NkYPjPwMDAwMDAxAADABErAQPyz1XMAAAAAElFTkSuQmCC', 'base64');
+  const video = doc.tracks[0]!, sample = video.samples[0]!;
+  const bytes = serializeMp4({ ...doc, tracks: [doc.tracks[1]!, { ...video,
+    disposition: { attached_pic: 1 }, width: 3, height: 2,
+    codecDescriptions: [{ formatFourCC: '\0\0\0\0', codecName, width: 3, height: 2 }],
+    samples: [{ ...sample, data, size: data.length }]
+  }] });
+  const retained = await probeMp4Source({ size: bytes.length, async read(offset, length) { return bytes.subarray(offset, offset + length); } });
+  const streams: MediaProbeSourceStream[] = [];
+  for await (const stream of retained.streams) streams.push(stream);
+  for (const result of [streams, probeMp4(bytes).streams]) {
+    const picture = result.find(stream => stream.disposition?.attached_pic === 1)!;
+    assert.equal(picture.codec_name, codecName);
+    assert.equal(picture.pix_fmt, pixFmt);
+  }
+});

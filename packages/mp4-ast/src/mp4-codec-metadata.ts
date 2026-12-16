@@ -1,3 +1,4 @@
+import type { ImageMetadata } from "@poe-code/image-ast/portable";
 import { BinaryReader } from './binary.js';
 import { H264_COLOR_SPACES, parseH264Sps } from './codecs.js';
 import type { MediaCodecDescription, MediaTrackType } from './types.js';
@@ -153,4 +154,21 @@ export function probeSampleFormat(type: MediaTrackType, codecName: string): stri
 /** Mono/stereo counts have conventional layouts; other counts need codec metadata. */
 export function probeChannelLayout(codec: Mp4CodecMetadata | undefined): string | undefined {
   return codec?.channelLayout ?? ({ 1: 'mono', 2: 'stereo' } as Record<number, string>)[codec?.channels ?? 0];
+}
+
+/** Cover artwork has an image header rather than a video sample entry. */
+export function probePictureFormat(image: ImageMetadata): string | undefined {
+  if (image.format === 'png') {
+    if (image.isPalette) return 'pal8';
+    if (image.channels === 1) return image.bitsPerSample === 1 ? 'monob' : image.depth === 'ushort' ? 'gray16be' : 'gray';
+    if (image.channels === 2) return image.depth === 'ushort' ? 'ya16be' : 'ya8';
+    if (image.channels === 3) return image.depth === 'ushort' ? 'rgb48be' : 'rgb24';
+    if (image.channels === 4) return image.depth === 'ushort' ? 'rgba64be' : 'rgba';
+  } else if (image.format === 'jpeg') {
+    if (image.channels === 1) return 'gray';
+    return ({ '2x2,1x1,1x1': 'yuvj420p', '2x1,1x1,1x1': 'yuvj422p',
+      '1x1,1x1,1x1': 'yuvj444p', '1x2,1x1,1x1': 'yuvj440p',
+      '4x1,1x1,1x1': 'yuvj411p' } as Record<string, string>)[image.jpegSamplingFactor ?? ''];
+  }
+  return undefined;
 }

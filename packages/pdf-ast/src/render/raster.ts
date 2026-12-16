@@ -1,3 +1,4 @@
+import { compositeInks, createInkSurface, inkSurfaces } from "./overprint.js";
 import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import {pngPasses, writePngPixels} from "safe-bash-byte-codec-engine";
 import {PagedStorage,IntegerTable} from "@poe-code/safe-fs/storage";
@@ -18,7 +19,7 @@ import { readStoredPathBlockSteps } from "../content/stored-path.js";
 import { prepareRetainedImageSampler } from "./retained-image-sampling.js";
 import { createTiffHeader, encodePackBitsRowSteps } from "./tiff-stream.js";
 import { jpegEncodingProgram } from "./jpeg-stream.js";
-import { pngResolutionChunk } from "./png-stream.js";
+import { pngResolutionChunk, pngIccChunk } from "./png-stream.js";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
 import { encodePortableBitmapSteps } from "./portable-bitmap-stream.js";
 import { getStandardFontOutlines } from "../fonts/standard-outlines.js";
@@ -39,8 +40,8 @@ export interface RgbaBitmap {
 }
 
 /** Gray and mono modes encode already-converted opaque pixels; alpha is preserved as RGBA. */
-export function *encodePngSteps(bitmap: RgbaBitmap, dpi?: number, dpiY = dpi, colorMode: "rgb" | "gray" | "mono" = "rgb"): Generator<void, Uint8Array, void> {
-  return (yield* encodeRgbaToPngSteps(bitmap.width, bitmap.height, bitmap.data, true, dpi, dpiY, colorMode));
+export function *encodePngSteps(bitmap: RgbaBitmap, dpi?: number, dpiY = dpi, colorMode: "rgb" | "gray" | "mono" = "rgb", iccProfile?: Uint8Array): Generator<void, Uint8Array, void> {
+  return (yield* encodeRgbaToPngSteps(bitmap.width, bitmap.height, bitmap.data, true, dpi, dpiY, colorMode, iccProfile));
 }
 
 export function *decodePngSteps(pngBytes: Uint8Array): Generator<void, RgbaBitmap, void> {
@@ -134,6 +135,8 @@ export interface PdfCropRect {
 }
 
 export interface RenderToPngOptions {
+  readonly colorProfiles?: import("../content/icc-color.js").PdfColorProfiles | undefined;
+  readonly overprint?: boolean | undefined;
   /** Maximum content nesting at a Form invocation (default 100); independent of COS parser depth. */
   readonly maxFormDepth?: number | undefined;
   /** Suppress glyph painting while retaining text clipping for nontext backgrounds. */
@@ -339,7 +342,7 @@ function *makePngChunkSteps(type: string, data: Uint8Array): Generator<void, Uin
   return out;
 }
 
-export function *encodeRgbaToPngSteps(width: number, height: number, rgba: Uint8Array, consumeInput = false, dpi?: number, dpiY = dpi, colorMode: "rgb" | "gray" | "mono" = "rgb"): Generator<void, Uint8Array, void> {
+export function *encodeRgbaToPngSteps(width: number, height: number, rgba: Uint8Array, consumeInput = false, dpi?: number, dpiY = dpi, colorMode: "rgb" | "gray" | "mono" = "rgb", iccProfile?: Uint8Array): Generator<void, Uint8Array, void> {
   let work = 0;
   let opaque = consumeInput && width >= 1 && height >= 1 && rgba.length >= height * (width * 3 + 1);
   if (opaque) {
@@ -421,10 +424,11 @@ export function *encodeRgbaToPngSteps(width: number, height: number, rgba: Uint8
   const iendChunk = (yield* makePngChunkSteps("IEND", new Uint8Array(0)));
 
   const resolution = dpi === undefined ? new Uint8Array(0) : pngResolutionChunk(dpi, dpiY);
-  const total = signature.length + ihdrChunk.length + resolution.length + idatChunk.length + iendChunk.length;
+  const profileChunk = iccProfile ? pngIccChunk(iccProfile) : new Uint8Array();
+  const total = signature.length + ihdrChunk.length + profileChunk.length + resolution.length + idatChunk.length + iendChunk.length;
   const out = new Uint8Array(total);
   let offset = 0;
-  for (const part of [signature, ihdrChunk, resolution, idatChunk, iendChunk]) {
+  for (const part of [signature, ihdrChunk, profileChunk, resolution, idatChunk, iendChunk]) {
     if (++work % 16384 === 0) yield;
     out.set(part, offset);
     offset += part.length;
@@ -567,6 +571,7 @@ function blendPixel(
     const pixel = py * width + px;
     groupAlpha[pixel] = a + groupAlpha[pixel]! * (1 - a);
   }
+  if (compositeInks(rgba, idx, color, a, blendMode)) return;
   const csR = Math.min(1, Math.max(0, color.r));
   const csG = Math.min(1, Math.max(0, color.g));
   const csB = Math.min(1, Math.max(0, color.b));
@@ -1266,12 +1271,12 @@ function *fillEdgesScanlineSteps(
   // Full coverage over an opaque destination replaces its RGB directly.
   // Convert the fixed paint once; partial coverage and compositing retain the
   // exact blend arithmetic below.
-  const solid = alpha >= 1 && !groupAlpha &&
+  const solid = !inkSurfaces.has(rgba) && alpha >= 1 && !groupAlpha &&
     (!blendMode || blendMode === "Normal" || blendMode === "Compatible")
     ? [Math.round(color.r * 255), Math.round(color.g * 255), Math.round(color.b * 255)]
     : undefined;
   // Opacity and blend mode are constant across every scanline of this paint.
-  const normal = !groupAlpha && Number.isFinite(alpha) &&
+  const normal = !inkSurfaces.has(rgba) && !groupAlpha && Number.isFinite(alpha) &&
     (!blendMode || blendMode === "Normal" || blendMode === "Compatible");
   if (!scratch.rowCounts || scratch.rowCounts.length < columns) scratch.rowCounts = new Uint8Array(columns);
   const rowCounts = scratch.rowCounts;
@@ -1760,6 +1765,7 @@ function *renderDisplayListLayerSteps(
     try { const gc = (globalThis as { gc?: () => void }).gc!; gc(); gc(); } catch { /* Optional host GC hints must not interrupt rendering. */ }
   }
   const rgba = backdrop && !knockout ? backdrop.slice() : new Uint8Array(new ArrayBuffer(width * height * 4 + height), 0, width * height * 4);
+  if (options.overprint) createInkSurface(rgba, options.colorProfiles);
   // PDFBox GroupGraphics keeps the group's alpha separate from its backdrop.
   const groupAlpha = backdrop && !knockout ? new Float32Array(width * height) : undefined;
 
@@ -2052,7 +2058,7 @@ function *renderDisplayListLayerSteps(
   return { width, height, data: rgba };
 }
 
-export type PdfRasterWindowOptions = Pick<RenderToPngOptions, "hideText" | "cairoAntialias" | "splashImageSampling" | "scale" | "dpi" | "dpiX" | "dpiY" | "background" | "transparent" | "antialiasText" | "antialiasVector" | "thinLineMode">;
+export type PdfRasterWindowOptions = Pick<RenderToPngOptions, "overprint" | "colorProfiles" | "hideText" | "cairoAntialias" | "splashImageSampling" | "scale" | "dpi" | "dpiX" | "dpiY" | "background" | "transparent" | "antialiasText" | "antialiasVector" | "thinLineMode">;
 
 /** Rasterize a window in the unrotated, scaled media-box pixel grid. Surface and
  * mask dimensions follow the window; evaluated operations/resources remain owned

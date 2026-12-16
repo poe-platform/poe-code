@@ -1,5 +1,5 @@
 import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
-import { createIccColorTransform } from "../content/icc-color.js";
+import { createIccColorTransform, createDeviceColorTransform } from "../content/icc-color.js";
 import { readStoredItems } from "../content/stored-record.js";
 import { readPdfDictionaryValue, type PdfResourceRequest } from "../content/stored-dictionary.js";
 import { compileStoredPostScript } from "../content/stored-postscript.js";
@@ -18,6 +18,7 @@ import { PdfFileSource } from "../source.js";
 import { decodeSamplesToRgbaAsync, imageColorSpaceProgram, type ResolvedColorSpace } from "./images.js";
 
 export interface PdfRetainedColorOptions {
+  readonly colorProfiles?: import("../content/icc-color.js").PdfColorProfiles | undefined;
   readonly onWarning?: ((message: string) => void) | undefined;
   /** Admission for retained color metadata, palette/function bytes and palette
    * conversion scratch. Object-reader/parser and I/O caches are additional. */
@@ -271,6 +272,7 @@ function createRetainedColorAccess(document: PdfRetainedReader, storage: PdfInde
     rootRef: { kind: "ref", objectNumber: 0, generationNumber: 0 }, maxDecompressedBytes: maximum, maxRecursionDepth: maxDepth });
   options.signal?.throwIfAborted();
   context.onWarning = options.onWarning;
+  context.colorProfiles = options.colorProfiles;
   return { resolve, resource, decode, contents, snapshot, snapshotColor, snapshotFunction, charge, context, maxDepth, functionSources, storedFunctions, async close(){await functionBacking?.close();} };
 }
 
@@ -309,8 +311,9 @@ async function resolveImageColor(access:ReturnType<typeof createRetainedColorAcc
           }
           break;
         }
+        case "device": result = createDeviceColorTransform(request.name, options.colorProfiles); break;
         case "icc":
-          try { result = createIccColorTransform(await decode(request.profile)); }
+          try { result = createIccColorTransform(await decode(request.profile), options.colorProfiles?.display); }
           catch (error) {
             if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
           }
@@ -361,7 +364,8 @@ export async function runRetainedColorProgram<T>(document: PdfRetainedReader, st
       options.signal?.throwIfAborted();
       const request = step.value;
       let result: unknown;
-      if (request.kind === "output-intents") {
+      if (request.kind === "profiles") result = options.colorProfiles;
+      else if (request.kind === "output-intents") {
         const catalog = await resolve(document.crossReference.rootRef, undefined, true);
         if (catalog?.kind === "dict") result = await readPdfDictionaryValue(catalog, "OutputIntents", options.signal);
       }

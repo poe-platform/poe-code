@@ -1,5 +1,5 @@
 import { readJpxHeader } from "./jpx-header.js";
-import { createIccColorTransform } from "../content/icc-color.js";
+import { createIccColorTransform, createDeviceColorTransform } from "../content/icc-color.js";
 import type { PdfResourceRequest } from "../content/stored-dictionary.js";
 import { applyImageMaskPixel } from "./mask-pixel.js";
 import { pdfImageCodec } from "../cos/filter-stream.js";
@@ -172,6 +172,7 @@ export type PdfImageColorRequest = PdfResourceRequest
   | { kind: "resolve"; node: PdfCosNode | undefined }
   | { kind: "palette"; node: PdfCosStream | Extract<PdfCosNode, { kind: "string" }>; maxBytes: number }
   | { kind: "icc"; profile: PdfCosStream }
+  | { kind: "device"; name: string }
   | { kind: "calibrated"; family: "CalGray" | "CalRGB" | "Lab"; parameters: PdfCosNode | undefined }
   | { kind: "tint"; node: PdfCosNode | undefined }
   | { kind: "admit"; bytes: number }
@@ -190,8 +191,9 @@ function *resolveColorSpaceInfoSteps(doc: ParsedCosDocument, node: PdfCosNode | 
         case "resolve": result = doc.resolve(request.node); break;
         case "resource": { const map=doc.resolveDict(dictGet(request.resources,request.category)); result=map?dictGet(map,request.name):undefined; break; }
         case "palette": result = request.node.kind === "stream" ? doc.decodeStream(request.node) : request.node.bytes; break;
+        case "device": result = createDeviceColorTransform(request.name, doc.colorProfiles); break;
         case "icc":
-          try { result = createIccColorTransform(doc.decodeStream(request.profile)); }
+          try { result = createIccColorTransform(doc.decodeStream(request.profile), doc.colorProfiles?.display); }
           catch (error) {
             if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
           }
@@ -220,16 +222,16 @@ export function *imageColorSpaceProgram(
   if (resolved.kind === "name") {
     const name = resolved.decoded;
     if (name === "DeviceGray" || name === "G" || name === "CalGray") {
-      return { colorSpace: "gray", colorSpaceLabel: name === "CalGray" ? "cal-gray" : "gray", components: 1 };
+      return { colorSpace: "gray", colorSpaceLabel: name === "CalGray" ? "cal-gray" : "gray", components: 1, icc: (yield { kind: "device", name }) as ResolvedColorSpace["icc"] };
     }
     if (name === "DeviceCMYK" || name === "CMYK") {
-      return { colorSpace: "cmyk", colorSpaceLabel: "cmyk", components: 4 };
+      return { colorSpace: "cmyk", colorSpaceLabel: "cmyk", components: 4, icc: (yield { kind: "device", name }) as ResolvedColorSpace["icc"] };
     }
     if (name === "Indexed" || name === "I") {
       return { colorSpace: "index", colorSpaceLabel: "index", components: 1 };
     }
     if (name === "DeviceRGB" || name === "RGB" || name === "CalRGB") {
-      return { colorSpace: "rgb", colorSpaceLabel: name === "CalRGB" ? "cal-rgb" : "rgb", components: 3 };
+      return { colorSpace: "rgb", colorSpaceLabel: name === "CalRGB" ? "cal-rgb" : "rgb", components: 3, icc: (yield { kind: "device", name }) as ResolvedColorSpace["icc"] };
     }
     const mapped = resourcesDict ? (yield {kind:"resource",resources:resourcesDict,category:"ColorSpace",name}) as PdfCosNode | undefined : undefined;
     if (mapped) {

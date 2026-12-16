@@ -229,6 +229,9 @@ export type PdfContentNode =
   | { readonly kind: "state-op"; readonly operator: string; readonly operands: PdfCosNode[] };
 
 export interface PdfRgbColor {
+  /** Retained process inks for overprint simulation; absent for ordinary RGB painting. */
+  readonly cmyk?: readonly number[];
+  readonly overprintMask?: number;
   readonly r: number;
   readonly g: number;
   readonly b: number;

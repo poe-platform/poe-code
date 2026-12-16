@@ -3,9 +3,10 @@ import { readBytes } from "@poe-code/safe-fs/contracts";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfError } from "../errors.js";
 import { PdfFileSource } from "../source.js";
-import { deflatePngPixels, framePngChunks } from "./png-stream.js";
+import { deflatePngPixels, framePngChunks, pngIccChunk } from "./png-stream.js";
 
 export interface PdfRetainedPngOptions {
+  readonly iccProfile?: Uint8Array;
   /** Encode already-converted opaque pixels; transparent input retains RGBA. */
   readonly colorMode?: "rgb" | "gray" | "mono";
   readonly dpi?: number | undefined;
@@ -42,7 +43,10 @@ export async function* encodeRetainedPng(width: number, height: number, input: A
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1) throw new RangeError("Invalid PNG chunk size");
   const stagingLimit = maximum(options.maxStagingBytes); const outputLimit = maximum(options.maxOutputBytes);
   const dpi = options.dpi ?? options.pixelDensityDpi?.[0], dpiY = options.dpiY ?? options.pixelDensityDpi?.[1];
-  const framingBytes = dpi === undefined ? 57 : 78;
+  const profileReservation = options.iccProfile ? storage.memoryBudget?.reserve(options.iccProfile.length * 3 + 65536) : undefined;
+  try {
+  const profileChunk = options.iccProfile ? pngIccChunk(options.iccProfile) : undefined;
+  const framingBytes = (dpi === undefined ? 57 : 78) + (profileChunk?.length ?? 0);
   if (outputLimit < framingBytes) throw new PdfError("E_LIMIT", "PNG output byte limit exceeded");
   let opaque = options.alpha !== "rgba"; let inputBytes = 0, inspected = 0;
   const expected = width * height * 4;
@@ -90,7 +94,7 @@ export async function* encodeRetainedPng(width: number, height: number, input: A
             yield await cache.read(start + at, Math.min(chunkBytes, 16384, length - at));
           }
         }
-        yield* framePngChunks(width, height, true, length, contents(), chunkBytes, signal, dpi, dpiY, options.colorMode);
+        yield* framePngChunks(width, height, true, length, contents(), chunkBytes, signal, dpi, dpiY, options.colorMode, profileChunk);
       } catch (error) { failed = true; throw error; }
       finally { await cache.close().catch(error => { if (!failed) throw error; }); }
       return;
@@ -102,10 +106,11 @@ export async function* encodeRetainedPng(width: number, height: number, input: A
         { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), chunkBytes, maxInputBytes: Math.min(stagingLimit - pixels.size, outputLimit - framingBytes, 0xffffffff), ...(signal ? { signal } : {}) });
       await pixels.close(); pixels = undefined;
     }
-    yield* framePngChunks(width, height, opaque, compressed.size, compressed.stream(0, compressed.size, signal), chunkBytes, signal, dpi, dpiY, options.colorMode);
+    yield* framePngChunks(width, height, opaque, compressed.size, compressed.stream(0, compressed.size, signal), chunkBytes, signal, dpi, dpiY, options.colorMode, profileChunk);
   } catch (error) { failed = true; throw error; }
   finally {
     const results = await Promise.allSettled([compressed?.close(), pixels?.close()]);
     if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
   }
+  } finally { profileReservation?.(); }
 }

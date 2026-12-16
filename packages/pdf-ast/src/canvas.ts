@@ -820,7 +820,10 @@ export class PdfPage {
     this.cosDoc.requiresFullRewrite = true;
   }
 
-  evaluateDisplayList(options?: { readonly useFreeType?: boolean | undefined; readonly hideAnnotations?: boolean | undefined; readonly skipImages?: boolean | undefined; readonly maxFormDepth?: number | undefined }): PdfDisplayList {
+  evaluateDisplayList(options?: { readonly colorProfiles?: import("./content/icc-color.js").PdfColorProfiles | undefined; readonly useFreeType?: boolean | undefined; readonly overprint?: boolean | undefined; readonly hideAnnotations?: boolean | undefined; readonly skipImages?: boolean | undefined; readonly maxFormDepth?: number | undefined }): PdfDisplayList {
+    const previousProfiles = this.cosDoc.colorProfiles;
+    this.cosDoc.colorProfiles = options?.colorProfiles ?? previousProfiles;
+    try {
     const { width, height } = this.getSize();
     const baseNodes: PdfContentNode[] = [{ kind: "graphics-group", ops: [...this.getContentAst()] }];
     const pageRes = this.getResourcesDict();
@@ -853,12 +856,15 @@ export class PdfPage {
       rotation,
       nodes: baseNodes,
       cosDoc: this.cosDoc,
+      colorProfiles: this.cosDoc.colorProfiles,
+      overprint: options?.overprint,
       resourcesDict: evalResourcesDict,
       annotations: extractPageAnnotations(this.cosDoc, this.pageDict),
       skipImages: options?.skipImages,
       useFreeType: options?.useFreeType,
       maxFormDepth: options?.maxFormDepth,
     }), userUnit: unit?.kind === "number" && Number.isFinite(unit.value) && unit.value > 0 ? unit.value : 1, cropBox: [cropBox[0] - originX, cropBox[1] - originY, cropBox[2] - originX, cropBox[3] - originY] };
+    } finally { this.cosDoc.colorProfiles = previousProfiles; }
   }
 
   extractPage(options?: ExtractTextOptions): PdfExtractedPage {

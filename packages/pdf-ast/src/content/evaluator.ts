@@ -13,6 +13,7 @@ import { PSStackBasedInterpreter, PostScriptTypeError, buildPostScriptJsFunction
 import { decodeInlineImageNodeToRgba, decodeXObjectImageToRgba } from "../extract/images.js";
 import {
   decodePdfString,
+  cosNumber,
   dictGet,
   type PdfClipPath,
   type PdfStoredClipPaths,
@@ -40,7 +41,7 @@ import { PdfError } from "../errors.js";
 import { bytesToString } from "../bytes.js";
 import { decodeFontCharacters } from "../fonts/decode.js";
 import { parseContentEvents, type PdfContentEvent, type PdfContentRange } from "./parser.js";
-import { createIccColorTransform } from "./icc-color.js";
+import { createIccColorTransform, createDeviceColorTransform, createIccOutputTransform, type PdfColorProfiles } from "./icc-color.js";
 import { createCalibratedColorSpace } from "./calibrated-color.js";
 import {
   decodeWinAnsiByte,
@@ -67,6 +68,9 @@ interface GraphicsState {
   initialCtm: Matrix6;
   strokeColor: PdfRgbColor;
   fillColor: PdfRgbColor;
+  strokeOverprint: boolean;
+  fillOverprint: boolean;
+  overprintMode: number;
   strokeNonmarking: boolean;
   fillNonmarking: boolean;
   strokeAlpha: number;
@@ -292,7 +296,7 @@ function kClamp(v: number): number {
   return Math.max(0, Math.min(1, v));
 }
 
-export type PdfColorRequest = { readonly kind: "output-intents" } | PdfResourceRequest | { readonly kind: "resolve"; readonly node: PdfCosNode | undefined; readonly storeRootDictionary?: boolean }
+export type PdfColorRequest = { readonly kind: "profiles" } | { readonly kind: "output-intents" } | PdfResourceRequest | { readonly kind: "resolve"; readonly node: PdfCosNode | undefined; readonly storeRootDictionary?: boolean }
   | { readonly kind: "decode"; readonly stream: PdfCosStream; readonly start: number; readonly length: number }
   | { readonly kind: "calibrated"; readonly family: "CalGray" | "CalRGB" | "Lab"; readonly parameters: PdfCosNode | undefined }
   | { readonly kind: "function"; readonly node: PdfCosNode | undefined; readonly components: readonly number[] };
@@ -319,7 +323,8 @@ function* runColorProgramSteps<T>(doc: ParsedCosDocument | undefined, work: Gene
     let step = work.next();
     while (!step.done) {
       const request = step.value;
-      if (request.kind === "output-intents") {
+      if (request.kind === "profiles") step = work.next(doc?.colorProfiles);
+      else if (request.kind === "output-intents") {
         const catalog = doc?.resolveDict(doc.rootRef);
         step = work.next(catalog ? dictGet(catalog, "OutputIntents") : undefined);
       }
@@ -390,7 +395,7 @@ export function* colorComponentCountSteps(
   return 3;
 }
 
-const iccTransforms = new WeakMap<PdfCosStream, { output: PdfCosStream | undefined; transform: ReturnType<typeof createIccColorTransform> }>();
+const iccTransforms = new WeakMap<PdfCosStream, { output: PdfCosStream | undefined; display?: Uint8Array | undefined; transform: ReturnType<typeof createIccColorTransform> }>();
 
 function* outputIntentProfileSteps(): ColorWork<PdfCosStream | undefined> {
   const intents = yield* resolveColorNode((yield { kind: "output-intents" }) as PdfCosNode | undefined, "array");
@@ -412,6 +417,7 @@ export function* convertContentColorSteps(
   depth = 0
 ): ColorWork<[number, number, number]> {
   if (depth > 5) return shadingComponentsToRgb(csNameFallback, comps);
+  const profiles = (yield { kind: "profiles" }) as PdfColorProfiles | undefined;
   let resolved = csNode && hasDocument ? (yield* resolveColorNode(csNode)) : csNode;
   if ((!resolved || resolved.kind === "name") && hasDocument && activeResources) {
     const lookupName = resolved?.kind === "name" ? resolved.decoded : csNameFallback;
@@ -432,7 +438,10 @@ export function* convertContentColorSteps(
   }
   if (!resolved || resolved.kind === "name") {
     const name = resolved?.kind === "name" ? resolved.decoded : csNameFallback;
-    return shadingComponentsToRgb(name, comps);
+    const transform = createDeviceColorTransform(name, profiles);
+    if (transform) return transform(comps);
+    const rgb = shadingComponentsToRgb(name, comps);
+    return profiles?.display ? createIccOutputTransform(profiles.display)?.(rgb) ?? rgb : rgb;
   }
   if (resolved.kind === "array" && resolved.items.length > 0 && hasDocument) {
     const familyNode = (yield* resolveColorNode(resolved.items[0]));
@@ -446,9 +455,9 @@ export function* convertContentColorSteps(
       const iccNode = (yield* resolveColorNode(resolved.items[1]));
       const iccDict = iccNode?.kind === "stream" ? iccNode.dict : iccNode?.kind === "dict" ? iccNode : undefined;
       if (iccNode?.kind === "stream") {
-        const output = yield* outputIntentProfileSteps();
+        const output = profiles?.display ? undefined : yield* outputIntentProfileSteps();
         const cached = iccTransforms.get(iccNode);
-        if (!cached || cached.output !== output) {
+        if (!cached || cached.output !== output || cached.display !== profiles?.display) {
           let transform: ReturnType<typeof createIccColorTransform>;
           try {
             const bytes = (yield { kind: "decode", stream: iccNode, start: 0, length: Infinity }) as Uint8Array;
@@ -459,11 +468,11 @@ export function* convertContentColorSteps(
                 if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
               }
             }
-            transform = createIccColorTransform(bytes, outputBytes);
+            transform = createIccColorTransform(bytes, profiles?.display ?? outputBytes);
           } catch (error) {
             if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
           }
-          iccTransforms.set(iccNode, { output, transform });
+          iccTransforms.set(iccNode, { output, display: profiles?.display, transform });
         }
         const transform = iccTransforms.get(iccNode)?.transform;
         if (transform) return transform(comps);
@@ -1092,6 +1101,8 @@ export function* resolveMaskParameterSteps(mask: PdfCosDict, form: PdfCosStream,
 }
 
 export interface PdfContentEvaluationOptions {
+  readonly colorProfiles?: PdfColorProfiles | undefined;
+  readonly overprint?: boolean | undefined;
   /** Maximum content nesting at a Form invocation (default 100). A non-negative
    * safe integer, independent of COS parser depth; also bounds circular Forms. */
   readonly maxFormDepth?: number | undefined;
@@ -1232,6 +1243,14 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     // publication. Images may come from the caller, so copy those before adding
     // graphics state. Never copy an entire glyph merely to attach its clips.
     if (type3Depth > 0) Object.assign(operation, { textSource: true });
+    if (params.overprint && (operation.kind === "path" || operation.kind === "glyph")) {
+      const state = curState();
+      const paint = (color: PdfRgbColor | undefined, enabled: boolean) => color?.cmyk && enabled && state.overprintMode === 1
+        ? { ...color, overprintMask: color.cmyk.reduce((mask, value, channel) => value === 0 ? mask : mask | (1 << channel), 0) } : color;
+      const path = operation.kind === "path" ? operation.value : operation.value.outline;
+      if (path) Object.assign(path, { fillColor: paint(path.fillColor, state.fillOverprint), strokeColor: paint(path.strokeColor, state.strokeOverprint) });
+      if (operation.kind === "glyph") Object.assign(operation.value, { color: paint(operation.value.color, state.fillOverprint) });
+    }
     const { clipPaths, storedClipPaths, clipImages, softMask, transferMaps } = curState();
     if (operation.kind === "image" && (clipPaths || storedClipPaths || clipImages || softMask || transferMaps))
       Object.assign(operation, { value: { ...operation.value } });
@@ -1250,6 +1269,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     initialCtm: [1, 0, 0, 1, 0, 0],
     strokeColor: { r: 0, g: 0, b: 0 },
     fillColor: { r: 0, g: 0, b: 0 },
+    strokeOverprint: false, fillOverprint: false, overprintMode: 0,
     strokeNonmarking: false,
     fillNonmarking: false,
       strokeAlpha: 1,
@@ -1354,14 +1374,14 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
       if (yield* lookupEvaluationDictionary(spaces, "DefaultRGB")) csName = "DefaultRGB";
     }
     let rgb: readonly [number, number, number];
-    if (["DeviceRGB", "RGB", "DeviceGray", "G", "DeviceCMYK", "CMYK"].includes(csName)) rgb = shadingComponentsToRgb(csName, comps);
+    if (!params.colorProfiles && ["DeviceRGB", "RGB", "DeviceGray", "G", "DeviceCMYK", "CMYK"].includes(csName)) rgb = shadingComponentsToRgb(csName, comps);
     else {
       const color = yield { kind: "color", name: csName, components: comps, resources: activeResources };
       if (!color || !("kind" in color) || color.kind !== "color") throw new TypeError("Expected a resolved PDF color");
       rgb = color.value;
     }
     const [r, g, b] = rgb;
-    return { r: kClamp(r), g: kClamp(g), b: kClamp(b) };
+    return { r: kClamp(r), g: kClamp(g), b: kClamp(b), ...(params.overprint && (csName === "DeviceCMYK" || csName === "CMYK") ? { cmyk: comps.map(kClamp) } : {}) };
   };
 
   // ISO 32000-1 8.6.6.4/5: None suppresses painting, not path/text state.
@@ -1463,13 +1483,13 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
       st.fillColorSpaceName = "DeviceGray";
       st.fillNonmarking = false;
       const v = num(0, 0);
-      st.fillColor = { r: v, g: v, b: v };
+      st.fillColor = yield* resolveScColorOperands("DeviceGray", [cosNumber(v)], activeResources);
       st.fillPatternName = undefined;
     } else if (operator === "G") {
       st.strokeColorSpaceName = "DeviceGray";
       st.strokeNonmarking = false;
       const v = num(0, 0);
-      st.strokeColor = { r: v, g: v, b: v };
+      st.strokeColor = yield* resolveScColorOperands("DeviceGray", [cosNumber(v)], activeResources);
     } else if (operator === "cs") {
       if (ops[0]?.kind === "name") {
         st.fillColorSpaceName = ops[0].decoded;
@@ -1512,6 +1532,12 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
       const extDict = ops[0].kind === "name" ? yield* resolveEvaluationDict(dictGet(activeResources, "ExtGState"), ["Resources", "ExtGState"]) : undefined;
       const gsDict = ops[0].kind === "dict" ? ops[0] : extDict ? yield* resolveEvaluationDict(yield* lookupEvaluationDictionary(extDict, ops[0].decoded, true), ["Resources", "ExtGState", ops[0].decoded], true) : undefined;
       if (gsDict) {
+        const strokeOP = yield* resolveEvaluationNode(yield* lookupEvaluationDictionary(gsDict, "OP"));
+        const fillOP = yield* resolveEvaluationNode(yield* lookupEvaluationDictionary(gsDict, "op"));
+        const mode = yield* resolveEvaluationNode(yield* lookupEvaluationDictionary(gsDict, "OPM"));
+        if (strokeOP?.kind === "boolean") { st.strokeOverprint = strokeOP.value; if (!fillOP) st.fillOverprint = strokeOP.value; }
+        if (fillOP?.kind === "boolean") st.fillOverprint = fillOP.value;
+        if (mode?.kind === "number") st.overprintMode = mode.value;
         const transferValue = (yield* lookupEvaluationDictionary(gsDict, "TR2", true)) ?? (yield* lookupEvaluationDictionary(gsDict, "TR", true));
         if (transferValue) {
           const transfer = yield* resolveEvaluationNode(transferValue, true);
@@ -2136,9 +2162,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 const imageResult = yield { kind: "image", matrix: st.ctm, stream: xobjNode, resources: activeResources,
                   fillColor: patternMask ? { r: 1, g: 1, b: 1, alpha: 1 } : { ...st.fillColor, alpha: st.fillAlpha } };
                 if (!imageResult || !("kind" in imageResult) || imageResult.kind !== "decoded-image") throw new TypeError("Expected a decoded PDF image");
-                const disabledFont = params.useFreeType === false && font?.subtype !== "Type3";
-            if (disabledFont) (params.onWarning ?? params.cosDoc?.onWarning)?.(`Couldn't create a font for '${font?.baseFont ?? st.fontName}'`);
-            const decoded = imageResult.image;
+                const decoded = imageResult.image;
                 yield* paintImage({
                   name: node.name,
                   matrix: [...st.ctm],
@@ -2198,6 +2222,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
 
           function* emitTokenBytes(token: PdfCosString): EvaluationWork {
             const font = yield* selectedFont(st.fontOverride ? [st.fontOverride] : activeFonts, st.fontName);
+            const disabledFont = params.useFreeType === false && font?.subtype !== "Type3";
+            if (disabledFont) (params.onWarning ?? params.cosDoc?.onWarning)?.(`Couldn't create a font for '${font?.baseFont ?? st.fontName}'`);
             const decoded = token.storedBytes
               ? decodeStoredTextToken(token.storedBytes, font)
               : decodeFontCharacters(token.bytes, font);

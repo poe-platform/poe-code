@@ -1,7 +1,20 @@
+import { encodeFlate } from "../cos/filters.js";
 import { createByteCodec } from "@poe-code/compression";
 import { readBytes } from "@poe-code/safe-fs/contracts";
 import { PdfError } from "../errors.js";
 import { crc32 } from "safe-bash-checksum-engine/crc32";
+
+/** Named, zlib-compressed ICC payload, before IDAT as required by PNG. */
+export function pngIccChunk(profile: Uint8Array): Uint8Array {
+  const compressed = encodeFlate(profile);
+  const chunk = new Uint8Array(compressed.length + 17);
+  const view = new DataView(chunk.buffer);
+  view.setUint32(0, compressed.length + 5);
+  chunk.set([105, 67, 67, 80, 73, 67, 67, 0, 0], 4);
+  chunk.set(compressed, 13);
+  view.setUint32(chunk.length - 4, crc32(chunk.subarray(4, chunk.length - 4)));
+  return chunk;
+}
 
 /** PNG stores physical resolution as integer pixels per metre. */
 export function pngResolutionChunk(dpi: number, dpiY = dpi): Uint8Array {
@@ -84,14 +97,14 @@ export async function* deflatePngPixels(width: number, height: number, input: As
 
 /** Frame one known-length IDAT stream, preserving the buffered PNG layout. */
 export async function* framePngChunks(width: number, height: number, opaque: boolean, length: number,
-  compressed: AsyncIterable<Uint8Array>, chunkBytes: number, signal?: AbortSignal, dpi?: number, dpiY = dpi, colorMode: "rgb" | "gray" | "mono" = "rgb"): AsyncGenerator<Uint8Array, void, void> {
+  compressed: AsyncIterable<Uint8Array>, chunkBytes: number, signal?: AbortSignal, dpi?: number, dpiY = dpi, colorMode: "rgb" | "gray" | "mono" = "rgb", profileChunk?: Uint8Array): AsyncGenerator<Uint8Array, void, void> {
   if (!Number.isSafeInteger(length) || length < 0 || length > 0xffffffff) throw new PdfError("E_LIMIT", "PNG IDAT length limit exceeded");
   const header = new Uint8Array(33); header.set([137, 80, 78, 71, 13, 10, 26, 10]);
   const view = new DataView(header.buffer); view.setUint32(8, 13); header.set([73, 72, 68, 82], 12);
   view.setUint32(16, width); view.setUint32(20, height); header[24] = opaque && colorMode === "mono" ? 1 : 8; header[25] = opaque ? (colorMode === "rgb" ? 2 : 0) : 6;
   view.setUint32(29, crc32(header.subarray(12, 29)));
   const idat = new Uint8Array(8); new DataView(idat.buffer).setUint32(0, length); idat.set([73, 68, 65, 84], 4);
-  for (const part of [header, ...(dpi === undefined ? [] : [pngResolutionChunk(dpi, dpiY)]), idat]) for (let at = 0; at < part.length; at += chunkBytes) { signal?.throwIfAborted(); yield part.slice(at, at + chunkBytes); }
+  for (const part of [header, ...(profileChunk ? [profileChunk] : []), ...(dpi === undefined ? [] : [pngResolutionChunk(dpi, dpiY)]), idat]) for (let at = 0; at < part.length; at += chunkBytes) { signal?.throwIfAborted(); yield part.slice(at, at + chunkBytes); }
   let crc = crc32(idat.subarray(4)); let read = 0;
   for await (const bytes of readBytes(compressed, signal)) {
     if (bytes.length > length - read) throw new PdfError("E_PARSE", "PNG compressed length mismatch");

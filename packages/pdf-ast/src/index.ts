@@ -1,6 +1,7 @@
 export { PdfTextStore } from "./cos/text-store.js";
 export { escapeHtmlXml, htmlLinkUri, streamHtmlPageText, type PdfHtmlPageTextOptions } from "./extract/html-text-stream.js";
 export type { PdfRetainedPageLabel } from "./extract/retained-page-labels.js";
+export { createIccColorTransform, createIccOutputTransform, type PdfColorProfiles } from "./content/icc-color.js";
 export { renderRetainedPagePixels, type PdfRetainedPixelOptions, type PdfRetainedPixels } from "./render/retained-page-pixels.js";
 export * from "./ast.js";
 export * from "./errors.js";

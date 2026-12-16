@@ -29,7 +29,7 @@ it.each(["indexed", "icc", "lab", "tint", "stream-resources"])("suspends %s vect
   while (!step.done) {
     await Promise.resolve(); reads++;
     const request = step.value;
-    if (request.kind === "output-intents") step = work.next(undefined);
+    if (request.kind === "output-intents" || request.kind === "profiles") step = work.next(undefined);
     else if (request.kind === "resolve") step = work.next(doc.cos.resolve(request.node));
     else if (request.kind === "resource") { const map = doc.cos.resolveDict(dictGet(request.resources, request.category)); step = work.next(map ? dictGet(map, request.name) : undefined); }
     else if (request.kind === "decode") step = work.next(doc.cos.decodeStream(request.stream).subarray(request.start, request.start + request.length));

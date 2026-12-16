@@ -31,7 +31,7 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
   const maximum = options.maxPixelWorkingBytes ?? Infinity;
   if (!Number.isSafeInteger(tileSize) || tileSize < 1 || !Number.isSafeInteger(chunkBytes) || chunkBytes < 4
     || (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0))) throw new RangeError("Invalid retained pixel limits");
-  const scratch = tileSize * tileSize * 4 + chunkBytes * 6;
+  const scratch = tileSize * tileSize * (options.overprint ? 9 : 4) + chunkBytes * 6;
   if (!Number.isSafeInteger(scratch) || scratch > maximum) throw new PdfError("E_LIMIT", "PDF pixel driver working byte limit exceeded");
   const attributes = await page.attributes(); signal?.throwIfAborted();
   const [x0, y0, x1, y1] = attributes.mediaBox;

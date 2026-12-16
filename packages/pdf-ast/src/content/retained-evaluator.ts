@@ -29,6 +29,8 @@ export interface PdfRetainedEvaluationOptions extends ParseContentRangeOptions, 
    * when each cursor closes. Path/composite captures and object-reader caches
    * have separate ownership. */
   readonly maxResourceBytes?: number;
+  readonly overprint?: boolean | undefined;
+  readonly colorProfiles?: import("./icc-color.js").PdfColorProfiles | undefined;
   /** Optional caller-owned image and path backing; remains live while operations are used. */
   readonly imageStorage?: import("../ast.js").PdfPixelStorage;
   /** A returned release callback retires transient cursor reservations. Other
@@ -93,7 +95,7 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
     fillColor: { r: number; g: number; b: number; alpha: number } | undefined, matrix: import("../ast.js").PdfEvaluatedImage["matrix"]): Promise<DecodedDisplayImage | (Omit<DecodedDisplayImage, "rgba"> & {readonly storedRgba: import("../ast.js").PdfStoredPixels})> {
     const owner = await PdfRetainedDecodedImage.open(document, image, shared, {
       chunkBytes, maxOutputBytes: options.maxImageBytes ?? Infinity, maxStagingBytes: options.maxStagingBytes ?? Infinity,
-      onAllocation: charge, fillColor, ...(signal ? { signal } : {}),
+      onAllocation: charge, fillColor, colorProfiles: options.colorProfiles, ...(signal ? { signal } : {}),
     });
     let failed = false;
     try {
@@ -160,12 +162,12 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
     finally { await owner.close().catch(error => { if (!failed) throw error; }); }
   }
   const input = "events" in content ? (async function* () { yield* content.events; })() : cursor(content);
-  const work = evaluateContentSteps({...params,maxFormDepth:options.maxFormDepth ?? params.maxFormDepth,geometryStorage:options.imageStorage ?? options.pathStorage,geometrySignal:options.signal,skipImages:options.skipImages,skipGlyphOutlines:options.skipGlyphOutlines,useFreeType:options.useFreeType,onWarning:options.onWarning,glyphsAsPaths:options.glyphsAsPaths});
+  const work = evaluateContentSteps({...params,colorProfiles:options.colorProfiles,overprint:options.overprint,maxFormDepth:options.maxFormDepth ?? params.maxFormDepth,geometryStorage:options.imageStorage ?? options.pathStorage,geometrySignal:options.signal,skipImages:options.skipImages,skipGlyphOutlines:options.skipGlyphOutlines,useFreeType:options.useFreeType,onWarning:options.onWarning,glyphsAsPaths:options.glyphsAsPaths});
   const nested = new Map<PdfEvaluationContentSource, AsyncGenerator<PdfContentEvent, void, void>>();
   const fonts: { resources: PdfCosDict | undefined; name: string; font: ResolvedPageFont | undefined }[] = [];
   // Fonts use their own admitted 64 KiB window, independent of content tokens.
   const fontOptions = { maxStagingBytes: options.maxStagingBytes ?? Infinity, onAllocation: charge, ...(signal ? { signal } : {}) };
-  const resourceOptions = { ...fontOptions, onWarning: options.onWarning, chunkBytes };
+  const resourceOptions = { ...fontOptions, colorProfiles: options.colorProfiles, onWarning: options.onWarning, chunkBytes };
   const memberships = new StoredReferenceMembership(shared, signal, charge);
   // Share the same 128 descriptors across font runs. Weak font identities avoid
   // keeping evicted font programs alive; outlines remain in caller backing.

@@ -23,6 +23,7 @@ import { decodeRetainedSampleRows } from "./retained-samples.js";
 
 type Input = Pick<PdfRetainedImage, "dict" | "resources" | "contents"> & Partial<Pick<PdfRetainedImage, "inline">>;
 export interface PdfRetainedImageDecodeOptions {
+  readonly colorProfiles?: import("../content/icc-color.js").PdfColorProfiles | undefined;
   /** Avoid retaining external Flate/direct JPEG bytes for metadata; pixels and native exports reopen the source. */
   readonly metadataOnly?: boolean;
   /** Read JPX headers now and decode pixels only if rows are requested (without masks). */
@@ -187,7 +188,7 @@ export class PdfRetainedDecodedImage {
       }
       const colorNode = (await readPdfDictionaryValue(dict, "ColorSpace", signal)) ?? (await readPdfDictionaryValue(dict, "CS", signal));
       if(!stencil)colorOwner = await openRetainedImageColor(document, colorNode, image.resources, storage,
-        { maxWorkingBytes: workingLimit - budget.working, maxStagingBytes: stagingLimit - budget.staged, chunkBytes, onAllocation: charge, onStaging(bytes){if(bytes>stagingLimit-budget.staged)throw new PdfError("E_LIMIT","PDF image staging byte limit exceeded");budget.staged+=bytes;colorStaged+=bytes;}, ...(signal ? { signal } : {}) });
+        { colorProfiles: options.colorProfiles, maxWorkingBytes: workingLimit - budget.working, maxStagingBytes: stagingLimit - budget.staged, chunkBytes, onAllocation: charge, onStaging(bytes){if(bytes>stagingLimit-budget.staged)throw new PdfError("E_LIMIT","PDF image staging byte limit exceeded");budget.staged+=bytes;colorStaged+=bytes;}, ...(signal ? { signal } : {}) });
       let color:ResolvedColorSpace=colorOwner?.color??{colorSpace:"gray",components:1};
       let nativeSource: PdfFileSource | undefined, globals: PdfFileSource | undefined;
       let first = 0; if (document.encryption) for (let i = 0; i < filters.length; i++) if (filters[i] === "Crypt") first = i + 1;

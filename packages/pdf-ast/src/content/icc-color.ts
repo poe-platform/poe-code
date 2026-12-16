@@ -1,3 +1,14 @@
+import { DeviceCmykCS } from "../vendor/pdfjs-fonts.mjs";
+
+const deviceCmyk = new DeviceCmykCS();
+
+export interface PdfColorProfiles {
+  readonly gray?: Uint8Array;
+  readonly rgb?: Uint8Array;
+  readonly cmyk?: Uint8Array;
+  readonly display?: Uint8Array;
+}
+
 type ColorTransform = (components: readonly number[]) => [number, number, number];
 type XyzTransform = (x: number, y: number, z: number) => [number, number, number];
 
@@ -5,6 +16,35 @@ type XyzTransform = (x: number, y: number, z: number) => [number, number, number
 export function createIccColorTransform(bytes: Uint8Array, outputProfile?: Uint8Array): ColorTransform | undefined {
   const output = outputProfile && createProfileTransform(outputProfile, xyzToRgb, true);
   return createProfileTransform(bytes, output ? (x, y, z) => output([x, y, z]) : xyzToRgb);
+}
+
+/** Transform an sRGB result into the requested display space. */
+export function createIccOutputTransform(profile: Uint8Array): ColorTransform | undefined {
+  const output = createProfileTransform(profile, xyzToRgb, true);
+  if (!output) return;
+  return components => {
+    const [r = 0, g = 0, b = 0] = components.map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
+    return output([.4360747 * r + .3850649 * g + .1430804 * b,
+      .2225045 * r + .7168786 * g + .0606169 * b, .0139322 * r + .0971045 * g + .7141733 * b]);
+  };
+}
+
+const deviceTransforms = new WeakMap<PdfColorProfiles, Map<string, ColorTransform | undefined>>();
+export function createDeviceColorTransform(name: string, profiles?: PdfColorProfiles): ColorTransform | undefined {
+  if (!profiles) return;
+  let cached = deviceTransforms.get(profiles);
+  if (!cached) { cached = new Map(); deviceTransforms.set(profiles, cached); }
+  if (cached.has(name)) return cached.get(name);
+  const source = name === "DeviceGray" || name === "G" ? profiles.gray
+    : name === "DeviceCMYK" || name === "CMYK" ? profiles.cmyk : profiles.rgb;
+  let transform = source ? createIccColorTransform(source, profiles.display) : undefined;
+  if (!transform && profiles.display) {
+    const output = createIccOutputTransform(profiles.display);
+    if (output) transform = components => output(name === "DeviceGray" || name === "G" ? [components[0] ?? 0, components[0] ?? 0, components[0] ?? 0]
+      : name === "DeviceCMYK" || name === "CMYK" ? Array.from(deviceCmyk.getRgb(components, 0), value => value / 255) : components);
+  }
+  cached.set(name, transform);
+  return transform;
 }
 
 function createProfileTransform(bytes: Uint8Array, fromXyz: XyzTransform, inverse = false): ColorTransform | undefined {

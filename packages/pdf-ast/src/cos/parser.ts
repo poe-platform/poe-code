@@ -39,6 +39,7 @@ export interface ParseCosOptions {
 }
 
 export class ParsedCosDocument {
+  colorProfiles?: import("../content/icc-color.js").PdfColorProfiles | undefined;
   readonly memory: PdfMemoryArena | undefined;
   /** Report recoverable calculator errors while evaluating content. */
   onWarning?: ((message: string) => void) | undefined;

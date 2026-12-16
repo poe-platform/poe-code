@@ -106,15 +106,14 @@ it.each([1, 2, 4])("resolves and retains all aliases of an explicit horizontal s
   expect(result.xml).toContain(`m:w="${span * 1000}"`);
 });
 
-it.each(["before", "after"].flatMap(side => [0, 1, 2, 3, 4].map(count => ({ side, count }))))("reports $count omitted slots $side and rejects nonrectangular merge edits", async ({ side, count }) => {
+it.each(["before", "after"].flatMap(side => [0, 1, 2, 3, 4].map(count => ({ side, count }))))("preserves $count omitted slots $side while merging occupied cells", async ({ side, count }) => {
   const props = `<w:trPr><w:${side === "before" ? "gridBefore" : "gridAfter"} w:val="${count}"/></w:trPr>`;
   const source = table(Array.from({ length: count + 2 }, () => 1000), `<w:tr>${props}${cell("Left")}${cell("Right")}</w:tr>`);
   const details = (await inspectDocumentTable(await textFixture(source), { table: 1 }, textContext)).item.details;
   expect(details.omitted).toEqual([{ row: 1, before: side === "before" ? count : 0, after: side === "after" ? count : 0 }]);
   const first = side === "before" ? count : 0;
   const operation = merge(source, `${String.fromCharCode(65 + first)}1`, `${String.fromCharCode(66 + first)}1`);
-  if (count) await expect(operation).rejects.toMatchObject({ code: "unsupported-edit" });
-  else expect((await operation).details.cells).toMatchObject([{ columnSpan: 2, text: "Left\nRight" }]);
+  expect((await operation).details.cells).toMatchObject([{ columnSpan: 2, text: "Left\nRight" }]);
 });
 
 it.each(["absent", "empty", "one", "four"])("reads the %s cell span property before mutation", async state => {

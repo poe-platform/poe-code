@@ -5,10 +5,9 @@ import { InvalidValueError, type ArchiveLimits, type DocumentArchive } from "./a
 import { DocumentPackage } from "./package.js";
 import { InvalidPackageError, isXmlContentType, parseDocumentXml, type XmlElement } from "./package-xml.js";
 import { SelectionError, type LocationKind, type LocationPositions, type LocationPayload } from "./location-token.js";
-import { tableRows } from "./table-rows.js";
+import { mergedTableGrid } from "./table-merge.js";
 import type { ShapeCarrier } from "./shape-carriers.js";
 import { indexLocationPart, materializedPath, type PhysicalPath } from "./location-part-index.js";
-import { tableGridCount } from "./table-grid-count.js";
 
 export type DocumentScope = "body" | "headers" | "footers" | "footnotes" | "endnotes" | "comments" | "text-boxes" | "all-stories";
 export const documentScopes: readonly DocumentScope[] = Object.freeze([
@@ -350,48 +349,10 @@ export class LocationIndex {
     let grid = this.#grids.get(node);
     if (!grid) {
       grid = new Map();
-      const columns = this.named(this.named(node, "tblGrid")[0]!, "gridCol").length;
-      const rows = tableRows(node, node => node, node => this.children.get(node) ?? [], this.#budget);
-      this.#budget.table(rows.length, columns);
-      let above = new Map<number, { node: XmlElement; start: number; span: number }>();
-      rows.forEach((tr, i) => {
-        for (const owner of [tr, ...this.named(tr, "trPr"), ...this.named(tr, "tc").flatMap(tc => [tc, ...this.named(tc, "tcPr")])]) {
-          for (const name of ["trPr", "tcPr", "gridBefore", "gridAfter", "gridSpan", "vMerge", "hMerge"])
-            if (this.named(owner, name).length > 1) throw new InvalidPackageError("Duplicate logical table property.");
-        }
-        const props = this.named(tr, "trPr")[0];
-        const before = props && this.named(props, "gridBefore")[0];
-        const after = props && this.named(props, "gridAfter")[0];
-        let cursor = tableGridCount(before, 0);
-        const next = new Map<number, { node: XmlElement; start: number; span: number }>();
-        for (const tc of this.named(tr, "tc")) {
-          const props = this.named(tc, "tcPr")[0];
-          const spanNode = props && this.named(props, "gridSpan")[0];
-          const span = tableGridCount(spanNode, 1);
-          if (cursor + span > columns) throw new InvalidPackageError("Table cell exceeds its logical grid.");
-          const merge = props && this.named(props, "vMerge")[0];
-          const legacy = props && this.named(props, "hMerge")[0];
-          if (legacy) throw new SelectionError("ambiguous-selection");
-          const mergeValue = merge && this.attr(merge, "val");
-          let anchor = { node: tc, start: cursor, span };
-          if (merge && mergeValue !== "restart") {
-            if (mergeValue !== undefined && mergeValue !== "continue") throw new InvalidPackageError("Invalid vertical table merge.");
-            const previous = above.get(cursor);
-            if (!previous || previous.start !== cursor || previous.span !== span) throw new SelectionError("ambiguous-selection");
-            anchor = previous;
-          }
-          for (let c = cursor; c < cursor + span; c++) {
-            this.#budget.charge("work", 1);
-            this.#budget.charge("retainedBytes", 64);
-            grid!.set(cellLabel(i + 1, c + 1), anchor.node);
-            if (merge) next.set(c, anchor);
-          }
-          cursor += span;
-        }
-        if (cursor + tableGridCount(after, 0) !== columns)
-          throw new InvalidPackageError("Table row disagrees with its logical grid.");
-        above = next;
-      });
+      const logical = mergedTableGrid(node, this.#budget, node => this.children.get(node) ?? []);
+      for (const [r, row] of logical.slots.entries()) for (const [c, owner] of row.entries()) {
+        if (owner) grid.set(cellLabel(r + 1, c + 1), owner.node);
+      }
       this.#grids.set(node, grid);
     }
     const target = grid.get(cellLabel(row, column));

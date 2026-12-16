@@ -5,6 +5,7 @@ import { SelectionError } from "./location-token.js";
 import { InvalidPackageError, type XmlElement } from "./package-xml.js";
 import { runElementOpen } from "./run-properties.js";
 import { UnsupportedEditError, type DocumentXmlEditor } from "./xml-write.js";
+import { tableRows } from "./table-rows.js";
 import { tableGridCount } from "./table-grid-count.js";
 
 function children(node: XmlElement, name: string): XmlElement[] { return node.children.filter(c => c.namespace === node.namespace && c.localName === name); }
@@ -14,7 +15,7 @@ function one(node: XmlElement, name: string, projected: (node: XmlElement) => re
   return found[0];
 }
 function attribute(node: XmlElement, name: string): string | undefined { return node.attributes.find(a => a.namespace === node.namespace && a.localName === name)?.value; }
-interface PhysicalCell { node: XmlElement; row: number; column: number; span: number; owner: LogicalCell }
+interface PhysicalCell { node: XmlElement; parent: XmlElement; row: number; column: number; span: number; owner: LogicalCell }
 interface LogicalCell { node: XmlElement; row: number; column: number; rowSpan: number; columnSpan: number; physical: PhysicalCell[] }
 
 /** Parse physical continuations separately from their owning rectangular cells. */
@@ -25,41 +26,67 @@ export function mergedTableGrid(table: XmlElement, budget: DocumentBudget, proje
     if (found.length > 1) throw new InvalidPackageError("Duplicate table grid property.");
     return found[0];
   };
-  const grid = oneNative(table, "tblGrid"), rows = nativeChildren(table, "tr");
+  const grid = oneNative(table, "tblGrid"), rows = tableRows(table, node => node, projected, budget);
   const columns = grid ? nativeChildren(grid, "gridCol") : [];
   if (!columns.length || !rows.length) throw new InvalidPackageError("Expected a nonempty table grid.");
   budget.table(rows.length, columns.length);
   const owners: LogicalCell[] = [], physical: PhysicalCell[][] = [], slots: (LogicalCell | undefined)[][] = [];
   let above = new Map<number, LogicalCell>();
   for (const [r, row] of rows.entries()) {
-    const content = projected(row);
-    budget.charge("work", content.length);
-    if (content.some(node => node.namespace === table.namespace && ["sdt", "customXml"].includes(node.localName)))
-      throw new UnsupportedEditError("Wrapped table cells are preserved but unsupported by the editable table grid.");
     const props = oneNative(row, "trPr");
     let cursor = tableGridCount(props && oneNative(props, "gridBefore"), 0);
     const after = tableGridCount(props && oneNative(props, "gridAfter"), 0), next = new Map<number, LogicalCell>();
     physical.push([]); slots.push([]);
-    for (const node of nativeChildren(row, "tc")) {
+    const cells: { node: XmlElement; parent: XmlElement }[] = [];
+    const pending = [{ parent: row, children: projected(row), index: 0 }];
+    while (pending.length) {
+      const frame = pending.at(-1)!;
+      if (frame.index === frame.children.length) { pending.pop(); continue; }
+      const node = frame.children[frame.index++]!;
+      budget.charge("work", 1);
+      if (node.namespace !== table.namespace) continue;
+      if (node.localName === "tc") cells.push({ node, parent: frame.parent });
+      else if (node.localName === "sdt" || node.localName === "customXml") {
+        const parent = node.localName === "sdt" ? oneNative(node, "sdtContent") : node;
+        if (!parent) throw new UnsupportedEditError("A cell wrapper requires content.");
+        pending.push({ parent, children: projected(parent), index: 0 });
+      }
+    }
+    const groups: { cells: { node: XmlElement; parent: XmlElement; span: number }[]; column: number; span: number; merge: string | undefined }[] = [];
+    let horizontal: typeof groups[number] | undefined;
+    for (const { node, parent } of cells) {
       const props = oneNative(node, "tcPr"), span = tableGridCount(props && oneNative(props, "gridSpan"), 1);
       if (!span || cursor + span > columns.length) throw new InvalidPackageError("Cell exceeds the table grid.");
-      if (props && oneNative(props, "hMerge")) throw new UnsupportedEditError("Legacy horizontal merge markers are ambiguous.");
+      const legacy = props && oneNative(props, "hMerge"), h = legacy ? attribute(legacy, "val") ?? "continue" : undefined;
       const merge = props && oneNative(props, "vMerge"), value = merge ? attribute(merge, "val") ?? "continue" : undefined;
-      if (value !== undefined && !["continue", "restart"].includes(value)) throw new InvalidPackageError("Invalid vertical merge marker.");
-      let owner: LogicalCell;
-      if (value === "continue") {
-        const prior = above.get(cursor);
-        if (!prior || prior.column !== cursor || prior.columnSpan !== span) throw new InvalidPackageError("Vertical continuation does not match its owner.");
-        owner = prior; owner.rowSpan++;
-      } else { owner = { node, row: r, column: cursor, rowSpan: 1, columnSpan: span, physical: [] }; owners.push(owner); }
-      const entry = { node, row: r, column: cursor, span, owner };
-      owner.physical.push(entry); physical[r]!.push(entry);
-      for (let c = cursor; c < cursor + span; c++) {
-        budget.charge("work", 1); budget.charge("retainedBytes", 64);
-        slots[r]![c] = owner;
+      if ([h, value].some(value => value !== undefined && !["continue", "restart"].includes(value))) throw new InvalidPackageError("Invalid table merge marker.");
+      if (h === "continue") {
+        if (!horizontal || horizontal.merge !== value) throw new InvalidPackageError("Horizontal continuation does not match its owner.");
+        horizontal.cells.push({ node, parent, span }); horizontal.span += span;
+      } else {
+        const group = { cells: [{ node, parent, span }], column: cursor, span, merge: value };
+        groups.push(group); horizontal = h === "restart" ? group : undefined;
       }
-      if (merge) next.set(cursor, owner);
       cursor += span;
+    }
+    for (const group of groups) {
+      let owner: LogicalCell;
+      if (group.merge === "continue") {
+        const prior = above.get(group.column);
+        if (!prior || prior.column !== group.column || prior.columnSpan !== group.span) throw new InvalidPackageError("Vertical continuation does not match its owner.");
+        owner = prior; owner.rowSpan++;
+      } else { owner = { node: group.cells[0]!.node, row: r, column: group.column, rowSpan: 1, columnSpan: group.span, physical: [] }; owners.push(owner); }
+      let column = group.column;
+      for (const cell of group.cells) {
+        const entry = { ...cell, row: r, column, owner };
+        owner.physical.push(entry); physical[r]!.push(entry);
+        for (let c = column; c < column + cell.span; c++) {
+          budget.charge("work", 1); budget.charge("retainedBytes", 64);
+          slots[r]![c] = owner;
+        }
+        column += cell.span;
+      }
+      if (group.merge) next.set(group.column, owner);
     }
     if (cursor + after !== columns.length) throw new InvalidPackageError("Row disagrees with its logical table grid.");
     above = next;
@@ -68,12 +95,6 @@ export function mergedTableGrid(table: XmlElement, budget: DocumentBudget, proje
 }
 
 type Grid = ReturnType<typeof mergedTableGrid>;
-function closedStructure(table: XmlElement, grid: Grid, projected: (node: XmlElement) => readonly XmlElement[]): void {
-  if (projected(table).some(n => n.namespace !== table.namespace || !["tblPr", "tblGrid", "tr"].includes(n.localName)) ||
-      grid.rows.some(row => projected(row).some(n => n.namespace !== table.namespace || !["trPr", "tc"].includes(n.localName))) ||
-      grid.slots.some(row => Array.from({ length: grid.columns.length }, (_, i) => row[i]).some(cell => !cell)))
-    throw new UnsupportedEditError("Merge edits require rectangular tables without omitted or wrapped cells.");
-}
 function tag(w: string, name: string, value?: string): string { return `<m:${name} xmlns:m="${w}"${value === undefined ? "" : ` m:val="${value}"`}/>`; }
 function fragment(xml: DocumentXmlEditor, node: XmlElement): string { return runElementOpen(node) + xml.sourceXml(node, new Map(), true) + `</${node.name}>`; }
 function blocks(xml: DocumentXmlEditor, node: XmlElement): string {
@@ -89,7 +110,7 @@ function empty(node: XmlElement): boolean {
 function cellMarkup(xml: DocumentXmlEditor, node: XmlElement, span: number, merge: "restart" | "continue" | undefined, body: string, width: number | undefined, projected: (node: XmlElement) => readonly XmlElement[], preserveCarriers = true): string {
   const props = one(node, "tcPr", projected);
   const changes = new Map<XmlElement, string>();
-  for (const name of ["gridSpan", "vMerge", ...(width === undefined ? [] : ["tcW"])]) {
+  for (const name of ["gridSpan", "hMerge", "vMerge", ...(width === undefined ? [] : ["tcW"])]) {
     const old = props && one(props, name, projected); if (old) changes.set(old, "");
   }
   const additions = (width === undefined ? "" : `<m:tcW xmlns:m="${node.namespace}" m:w="${width}" m:type="dxa"/>`) + (span > 1 ? tag(node.namespace, "gridSpan", String(span)) : "") + (merge ? tag(node.namespace, "vMerge", merge) : "");
@@ -138,7 +159,7 @@ function width(grid: Grid, start: number, span: number, row: number, projected: 
 }
 
 export function editMergedTable(xml: DocumentXmlEditor, table: XmlElement, selected: XmlElement, operation: "tables.merge" | "tables.split" | "tables.rows.remove", options: { from?: string | undefined; to?: string | undefined; rows?: number | undefined; cols?: number | undefined; join?: string | undefined; distribute?: string | undefined; index?: number | undefined }, budget: DocumentBudget, projected: (node: XmlElement) => readonly XmlElement[] = node => node.children): string {
-  const grid = mergedTableGrid(table, budget, projected); closedStructure(table, grid, projected);
+  const grid = mergedTableGrid(table, budget, projected);
   const patches = new Map<XmlElement, string>();
   if (operation === "tables.rows.remove") {
     const r = options.index! - 1;
@@ -160,11 +181,16 @@ export function editMergedTable(xml: DocumentXmlEditor, table: XmlElement, selec
     for (const owner of crossing) {
       const retained = owner.physical.filter(p => p.row !== r), first = retained[0]!;
       const content = owner.physical.filter(p => p.node === owner.node || !empty(p.node)).map(p => blocks(xml, p.node)).join("");
-      for (const p of retained) patches.set(p.node, cellMarkup(xml, p.node, owner.columnSpan, retained.length > 1 ? p === first ? "restart" : "continue" : undefined, p === first ? content : tag(table.namespace, "p"), width(grid, p.column, p.span, p.row, projected), projected));
+      const retainedRows = new Set<number>();
+      for (const p of retained) {
+        if (retainedRows.has(p.row)) { patches.set(p.node, ""); continue; }
+        retainedRows.add(p.row);
+        patches.set(p.node, cellMarkup(xml, p.node, owner.columnSpan, owner.rowSpan > 2 ? p === first ? "restart" : "continue" : undefined, p === first ? content : tag(table.namespace, "p"), width(grid, owner.column, owner.columnSpan, p.row, projected), projected));
+      }
     }
     const rowPatches = new Map<XmlElement, string>();
     for (const row of grid.rows) {
-      const local = new Map([...patches].filter(([n]) => projected(row).includes(n)));
+      const local = new Map([...patches].filter(([n]) => grid.physical[grid.rows.indexOf(row)]!.some(p => p.node === n)));
       if (local.size) rowPatches.set(row, xml.sourceXml(row, local));
     }
     rowPatches.set(grid.rows[r]!, "");
@@ -184,10 +210,38 @@ export function editMergedTable(xml: DocumentXmlEditor, table: XmlElement, selec
       throw new InvalidValueError("Split dimensions must divide the existing merged grid slots.");
   }
   if (!grid.slots[top]?.[left] || !grid.slots[bottom]?.[right]) throw new SelectionError("missing-selection");
+  for (let r = top; r <= bottom; r++) for (let c = left; c <= right; c++) {
+    budget.charge("work", 1);
+    if (!grid.slots[r]?.[c]) throw new SelectionError("missing-selection");
+  }
   const owners = grid.owners.filter(o => o.row <= bottom && o.row + o.rowSpan > top && o.column <= right && o.column + o.columnSpan > left);
   if (owners.some(o => o.row < top || o.column < left || o.row + o.rowSpan - 1 > bottom || o.column + o.columnSpan - 1 > right))
     throw new SelectionError("ambiguous-selection");
   const physical = grid.physical.flat().filter(p => owners.includes(p.owner));
+  // A contiguous run retains document order, including cross-cell ranges and
+  // fields. A partial multirow rectangle can move content past retained cells.
+  const allPhysical = grid.physical.flat(), selectedNodes = new Set(physical.map(p => p.node));
+  let hasMarkers = false, outsideCellMarkers = false;
+  const pendingMarkers = [{ node: table, inCell: false }];
+  while (pendingMarkers.length) {
+    const { node, inCell } = pendingMarkers.pop()!;
+    budget.charge("work", 1);
+    const inside = inCell || node.namespace === table.namespace && node.localName === "tc";
+    if (node.namespace === table.namespace && ["fldChar", "bookmarkStart", "bookmarkEnd", "commentRangeStart", "commentRangeEnd", "permStart", "permEnd"].includes(node.localName)) {
+      hasMarkers = true; outsideCellMarkers ||= !inside;
+    }
+    for (const child of projected(node)) pendingMarkers.push({ node: child, inCell: inside });
+  }
+  const first = allPhysical.findIndex(p => selectedNodes.has(p.node));
+  if (outsideCellMarkers || hasMarkers && allPhysical.slice(first, first + physical.length).some(p => !selectedNodes.has(p.node)))
+    throw new UnsupportedEditError("Merge edits cannot reorder content across retained range boundaries.");
+  // Moving cells across control/binding owners would silently change their scope.
+  if (bottom > top && physical.some(p => p.parent !== grid.rows[p.row]))
+    throw new UnsupportedEditError("Merge edits cannot cross cell wrapper owners.");
+  for (let r = top; r <= bottom; r++) {
+    const local = physical.filter(p => p.row === r);
+    if (local.some(p => p.parent !== local[0]!.parent)) throw new UnsupportedEditError("Merge edits cannot cross cell wrapper owners.");
+  }
   if (operation === "tables.merge") {
     if (options.join === "reject" && physical.some(p => !empty(p.node))) throw new InvalidValueError("Merge content requires paragraphs join.");
     const body = physical.filter(p => !empty(p.node)).map(p => blocks(xml, p.node)).join("") || tag(table.namespace, "p");
@@ -205,6 +259,7 @@ export function editMergedTable(xml: DocumentXmlEditor, table: XmlElement, selec
       if (distribution.length !== options.rows! * options.cols!) throw new InvalidValueError("Paragraph distribution requires one paragraph per resulting cell.");
     }
     for (const p of physical) {
+      if (p !== physical.find(cell => cell.row === p.row)) { patches.set(p.node, ""); continue; }
       let markup = "";
       const rowStep = (bottom - top + 1) / options.rows!, columnStep = (right - left + 1) / options.cols!;
       const first = (p.row - top) % rowStep === 0;
@@ -218,7 +273,7 @@ export function editMergedTable(xml: DocumentXmlEditor, table: XmlElement, selec
   }
   const rowPatches = new Map<XmlElement, string>();
   for (const row of grid.rows) {
-    const local = new Map([...patches].filter(([n]) => projected(row).includes(n)));
+    const local = new Map([...patches].filter(([n]) => grid.physical[grid.rows.indexOf(row)]!.some(p => p.node === n)));
     if (local.size) rowPatches.set(row, xml.sourceXml(row, local));
   }
   return xml.sourceXml(table, rowPatches);

@@ -5,6 +5,34 @@ import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { toByteSource } from "safe-bash-contracts";
 import { metadata, run, seed, trace } from "./test-helpers.js";
 
+test("exclusion files accept stdin while explicit dash paths remain files", async () => {
+  const fs = createMemoryFuseFileSystem(); await seed(fs);
+  await writeFuseFile(fs, "/-", new TextEncoder().encode("tree/a\n"));
+  for (const args of [["-X", "-"], ["--exclude-from=-"]]) {
+    const checked = trace(fs);
+    assert.deepEqual(await run(["-bc", ...args, "tree/a", "tree/sub/b"], {},
+      { fs: checked.fs, stdin: toByteSource("tree/sub/b\n") }),
+    { exitCode: 0, stdout: "3\ttree/a\n3\ttotal\n", stderr: "" });
+    assert.ok(!checked.calls.some(call => call.path === "/-"));
+  }
+  assert.deepEqual(await run(["-bc", "-X", "./-", "tree/a", "tree/sub/b"], {}, { fs }),
+    { exitCode: 0, stdout: "5\ttree/sub/b\n5\ttotal\n", stderr: "" });
+  assert.deepEqual(await run(["-b", "-X", "-", "tree/a"], {}, { fs, stdin: toByteSource("") }),
+    { exitCode: 0, stdout: "3\ttree/a\n", stderr: "" });
+});
+
+test("stdin exclusions preserve byte limits and cancellation", async () => {
+  const checked = trace(createMemoryFuseFileSystem());
+  const result = await run(["-b", "-X", "-", "tree"], { limits: { maxArgumentBytes: 32 } },
+    { fs: checked.fs, stdin: toByteSource("a".repeat(33)) });
+  assert.equal(result.exitCode, 1); assert.equal(result.stdout, "");
+  assert.ok(result.stderr.includes("limit") || result.stderr.includes("maxBytes"), result.stderr);
+  assert.equal(checked.calls.length, 0);
+  const controller = new AbortController(), reason = new Error("stop exclusions");
+  const stdin = { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode("tree\n"); controller.abort(reason); } };
+  await assert.rejects(run(["-b", "-X", "-", "tree"], {}, { stdin, signal: controller.signal }), error => error === reason);
+});
+
 test("NUL-delimited operands preserve whitespace, support stdin, and do not default empty input to cwd", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/a\nb", new Uint8Array(3));

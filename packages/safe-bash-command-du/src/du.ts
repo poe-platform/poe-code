@@ -178,9 +178,14 @@ class Walker {
     let total: Amount = { bytes: 0n, complete: true };
     const { context } = this.budget;
     for (const file of this.args.excludeFiles) {
-      const path = pathOf(context, file);
-      this.budget.text(path);
-      const bytes = await this.budget.fs(() => readFuseFile(context.fs, path, { signal: context.signal, ...(Number.isFinite(this.budget.limits.maxArgumentBytes) ? { maxBytes: this.budget.limits.maxArgumentBytes } : {}) }));
+      const maxBytes = this.budget.limits.maxArgumentBytes;
+      let bytes: Uint8Array;
+      if (file === "-") bytes = await this.budget.wait(() => collectBytes(context.stdin, { signal: context.signal, maxBytes }));
+      else {
+        const path = pathOf(context, file);
+        this.budget.text(path);
+        bytes = await this.budget.fs(() => readFuseFile(context.fs, path, { signal: context.signal, ...(Number.isFinite(maxBytes) ? { maxBytes } : {}) }));
+      }
       this.budget.check(bytes.length, this.budget.limits.maxArgumentBytes, "exclusion file bytes");
       const text = new TextDecoder().decode(bytes);
       this.budget.step(text.length + 1);

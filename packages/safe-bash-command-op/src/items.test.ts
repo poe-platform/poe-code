@@ -217,3 +217,25 @@ test("stdin item templates have no implicit byte ceiling", async () => {
   assert.equal((await createOp({ backend: run.backend }).execute(run.context)).exitCode, 0, run.errors());
   assert.ok(run.backend.snapshot().items?.some(item => item.title === "Large"));
 });
+
+for (const [category, field, type] of [
+  ["Login", "password", "CONCEALED"],
+  ["Password", "password", "CONCEALED"],
+  ["Server", "password", "CONCEALED"],
+  ["SSH Key", "private_key", "SSHKEY"],
+  ["Credit Card", "cvv", "CONCEALED"]
+] as const) {
+  test(`public createOp creates ${category} without a supplied schema`, async () => {
+    const run = fixture(["item", "create", "--category", category, "--title", "Created", "--vault", "Private", `${field}=synthetic-secret`]);
+    assert.deepEqual(await createOp({ backend: run.backend }).execute(run.context), { exitCode: 0 }, run.errors());
+    assert.equal(run.errors(), "");
+    assert.equal(run.output().includes("synthetic-secret"), false);
+    assert.ok(run.output().includes("Created"));
+    const item = run.backend.snapshot().items?.find(item => item.title === "Created");
+    assert.equal(item?.category, category.toUpperCase().split(" ").join("_"));
+    assert.equal(item?.fields?.find(entry => entry.id === field)?.value, "synthetic-secret");
+    assert.equal(item?.fields?.find(entry => entry.id === field)?.type, type);
+    assert.equal(run.backend.snapshot().items?.length, 2);
+    assert.deepEqual(run.reads, []);
+  });
+}

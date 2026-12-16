@@ -38,6 +38,6 @@ console.log(result.stdout); // alice
 
 The default backend is a fresh empty object store. It contains plaintext values, not an encrypted vault or a connection to a native 1Password account. Supply the backend and authorization policy appropriate for real data; no host credentials are discovered automatically.
 
-`op run` invokes virtual commands with scoped environment and masked output sinks. Reads and writes use filesystem capabilities; file publication is not a cross-operation transaction. Input limits default to `Infinity`. The supported command profile targets 1Password CLI 2.39.0 without claiming full native parity.
+`op run` invokes virtual commands with scoped environment and masked output sinks. Reads and writes use filesystem capabilities; file publication is not a cross-operation transaction. Login, Password, Server, SSH Key, and Credit Card items include built-in templates for `op item template get` and `op item create --category`. Host-supplied templates can override these or add categories. SSH key generation still requires a host hook. Input limits default to `Infinity`. The supported command profile targets 1Password CLI 2.39.0 without claiming full native parity.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

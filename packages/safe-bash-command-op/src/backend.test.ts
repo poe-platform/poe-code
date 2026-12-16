@@ -331,7 +331,7 @@ test("pending SSH generation does not overwrite concurrent item creation", async
 
 test("template dispatch and creation merge verified defaults before inputs and assignments", async () => {
   const backend = createObjectBackend({ vaults: [{ id: "private", name: "Private" }], resources: { "item template": [{ id: "server", name: "Server", category: "SERVER", title: "", fields: [{ id: "host", type: "STRING", value: "localhost" }] }] } });
-  assert.deepEqual(await backend.execute(request("item template", "list"), context), ["Login", "Server"]);
+  assert.deepEqual(await backend.execute(request("item template", "list"), context), ["Login", "Password", "Server", "SSH Key", "Credit Card"]);
   const template = await backend.execute(request("item template", "get", ["login"]), context) as { fields: OpField[] };
   assert.equal(template.fields.length, 3);
   const item = await backend.execute(request("item", "create", ["username=assigned"], { fields: [{ id: "username", value: "input" }] }, { category: "Login", title: "Login" }), context) as OpItem;
@@ -341,8 +341,8 @@ test("template dispatch and creation merge verified defaults before inputs and a
   assert.equal(item.fields?.find(field => field.id === "notesPlain")?.value, "");
   const server = await backend.execute(request("item", "create", [], undefined, { category: "Server", title: "Server" }), context) as OpItem;
   assert.equal(server.fields?.[0]?.value, "localhost");
-  await assert.rejects(backend.execute(request("item template", "get", ["Credit Card"]), context), { message: "Item template schema is unavailable" });
-  await assert.rejects(backend.execute(request("item", "create", [], undefined, { category: "Credit Card" }), context), { message: "Item template schema is unavailable" });
+  await assert.rejects(backend.execute(request("item template", "get", ["Unknown"]), context), { message: "Item template schema is unavailable" });
+  await assert.rejects(backend.execute(request("item", "create", [], undefined, { category: "Unknown" }), context), { message: "Item template schema is unavailable" });
 });
 
 test("explicit input templates supply unverified categories without inventing defaults", async () => {

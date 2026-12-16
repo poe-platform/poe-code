@@ -1,6 +1,7 @@
 import {expect, it, vi} from 'vitest';
 import {createClient} from './client.js';
 import {validateCallbackResult} from './callback-result.js';
+import {validateWire} from './wire-validation.js';
 import type {CanonicalCallbackResult, Operation} from './wire.generated.js';
 
 const result: CanonicalCallbackResult = {type:'CanonicalCallbackResult',callbackId:'callback',operationId:'operation',state:'applied'};
@@ -52,4 +53,8 @@ it.each(['CallbackResult','CanonicalCallbackResult'] as const)('sends and receiv
 it('rejects a legacy acknowledgement for a canonical response', async () => {
  const client = createClient({baseUrl:'https://media.test',token:async () => 'secret',fetch:async () => Response.json({...result,type:'CallbackResult'},{headers:{'Execution-Epoch':'epoch'}})});
  await expect(client.answerCallback({sessionId:'session',epoch:'epoch'},'job',result,'key')).rejects.toThrow();
+});
+
+it('accepts explicit canonical creation grants', () => {
+ expect(() => validateWire('Grant',{grantId:'create',operations:['create'],maxBytes:'4',maxOperations:1,expiresAt:'2999-01-01T00:00:00Z'})).not.toThrow();
 });

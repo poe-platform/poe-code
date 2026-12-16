@@ -17,7 +17,7 @@ export type Manifest = { "version": 1; "capture": "observed-traversal" | "immuta
 export type ManifestRecord = { "manifestId": string; "digest": string; "manifest": Manifest };
 export type MaterializeRequest = { "manifestId": string; "namespaceId": string; "root": string; "expectedRevision": (string | null); "conflictPolicy": "refuse" | "overwrite"; "grantId": string };
 export type Materialization = ({ "operationId": string; "namespaceId": string; "root": string; "state": "accepted" | "applying" | "complete" | "partial" | "failed" | "unknown"; "revision": (string | null); "effects": (Effect)[]; "error"?: Failure } & { "effects"?: (Effect)[] });
-export type Grant = { "grantId": string; "namespaceId"?: string; "root"?: string; "handleId"?: string; "operations": ("open" | "read" | "write" | "seek" | "stat" | "lstat" | "readdir" | "mkdir" | "truncate" | "rename" | "unlink" | "rmdir" | "readlink" | "symlink" | "link" | "chmod" | "utimes" | "close" | "metadata" | "append")[]; "maxBytes": string; "maxOperations": number; "expiresAt": string; "ranges"?: ({ "start": FileOffset; "endExclusive": FileOffset })[] };
+export type Grant = { "grantId": string; "namespaceId"?: string; "root"?: string; "handleId"?: string; "operations": ("open" | "read" | "write" | "seek" | "stat" | "lstat" | "readdir" | "mkdir" | "truncate" | "rename" | "unlink" | "rmdir" | "readlink" | "symlink" | "link" | "chmod" | "utimes" | "close" | "metadata" | "append" | "create")[]; "maxBytes": string; "maxOperations": number; "expiresAt": string; "ranges"?: ({ "start": FileOffset; "endExclusive": FileOffset })[] };
 export type Descriptor = { "fd": number; "handleId": string; "openDescriptionId": string; "grantId": string; "rights": ("read" | "write" | "seek" | "stat")[]; "seekable": boolean };
 export type Input = ({ "kind": "stream"; "seekable": false } | { "kind": "handle"; "handleId": string; "grantId": string; "position": string; "seekable": boolean } | { "kind": "blob"; "blobId": string; "seekable": true });
 export type JobRequest = GenericJobRequest;
@@ -1041,7 +1041,8 @@ export const wireDefinitions: Record<string, unknown> = {
             "utimes",
             "close",
             "metadata",
-            "append"
+            "append",
+            "create"
           ]
         }
       },

@@ -946,7 +946,8 @@
               "utimes",
               "close",
               "metadata",
-              "append"
+              "append",
+              "create"
             ]
           }
         },

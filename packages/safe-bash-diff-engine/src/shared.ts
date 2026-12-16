@@ -1,3 +1,4 @@
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import { scopeFuseFileSystem, resolveFusePath, readFuseFileStream, openFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { ResolvedFusePath } from "@poe-code/safe-fs";
 import {
@@ -9,6 +10,21 @@ import { writeDiagnostic } from "safe-bash-contracts/escaping";
 import { monotonicNow, yieldTurn } from "safe-bash-contracts/yield";
 import { byteLength,decodeBytes,encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { pathOf } from "safe-bash-io-engine/internal";
+
+/** Lossless map key for text and byte operands referring to the same path. */
+export function diffPathKey(path: string | BytePath): string {
+  return decodeBytes(typeof path === "string" ? encodeBytes(path) : path.bytes(), "latin1");
+}
+
+export function absoluteDiffPath(context: Pick<CommandContext, "cwd">, path: string | BytePath): string | BytePath {
+  if (typeof path === "string") return pathOf(context, path);
+  const bytes = path.bytes();
+  if (bytes[0] === 47) return path;
+  const prefix = encodeBytes(context.cwd.endsWith("/") ? context.cwd : context.cwd + "/");
+  const absolute = new Uint8Array(prefix.length + bytes.length);
+  absolute.set(prefix); absolute.set(bytes, prefix.length);
+  return new BytePath(absolute);
+}
 
 export interface DiffPatchOptions {
   readonly replace?: boolean;
@@ -131,7 +147,7 @@ export class Budget {
     return result;
   }
 
-  async read(path: string, encoding: "utf8" | "latin1" = "utf8"): Promise<string> {
+  async read(path: string | BytePath, encoding: "utf8" | "latin1" = "utf8"): Promise<string> {
     this.context.signal.throwIfAborted();
     const remaining = Math.min(this.limits.maxInputBytes, this.context.inputBudget?.maxBytes ?? Infinity) - this.inputBytes;
     const source = path === "-" ? this.context.stdin : readFuseFileStream(this.context.fs, path, { signal: this.context.signal });
@@ -139,23 +155,24 @@ export class Budget {
     return encoding === "latin1" ? decodeBytes(encodeBytes(bytes), "latin1") : this.text(bytes);
   }
 
-  async readDiff(path: string, encoding: "utf8" | "latin1" = "utf8"): Promise<string> {
+  async readDiff(path: string | BytePath, encoding: "utf8" | "latin1" = "utf8"): Promise<string> {
     const bytes = await collectBytes(this.diffSource(path), { signal: this.context.signal });
     return encoding === "latin1" ? decodeBytes(bytes, "latin1") : this.text(bytes);
   }
 
   /** Owned blocks from an identity-checked retained file; consumers must close the iterator. */
-  async *diffSource(path: string): AsyncGenerator<Uint8Array> {
+  async *diffSource(path: string | BytePath): AsyncGenerator<Uint8Array> {
     const { fs, signal } = this.context;
-    const expected = this.inspected.get(path);
+    const key = diffPathKey(path);
+    const expected = this.inspected.get(key);
     const verifyAncestors = async () => {
-      const parts = path.split("/").filter(Boolean);
+      const parts = key.split("/").filter(Boolean);
       let current = "";
       for (let index = -1; index < parts.length - 1; index++) {
         if (index >= 0) current += `/${parts[index]!}`;
         const ancestor = current || "/";
         const wanted = this.inspected.get(ancestor);
-        const actual = await resolveFusePath(fs, ancestor, { signal });
+        const actual = await resolveFusePath(fs, new BytePath(encodeBytes(ancestor, "latin1")), { signal });
         try { if (!wanted || actual.ino !== wanted.ino) throw new ToolError("diff input ancestry changed"); }
         finally { await actual.forget(); }
       }
@@ -209,7 +226,7 @@ export class Budget {
   }
 
   /** Sequential special-file admission without using its stat size as an EOF. */
-  async *streamSource(path: string): ByteSource {
+  async *streamSource(path: string | BytePath): ByteSource {
     const { fs, signal } = this.context;
     const remaining = Math.min(this.limits.maxInputBytes, this.context.inputBudget?.maxBytes ?? Infinity) - this.inputBytes;
     let admitted = 0;
@@ -276,9 +293,9 @@ export async function host<Result>(context: CommandContext, operation: () => Pro
   });
 }
 
-export async function inspect(budget: Budget, path: string, symlinks: "reject" | "follow" | "compare" = "reject"): Promise<FuseStat | undefined> {
+export async function inspect(budget: Budget, path: string | BytePath, symlinks: "reject" | "follow" | "compare" = "reject"): Promise<FuseStat | undefined> {
   const context = budget.context;
-  const absolute = pathOf(context, path);
+  const absolute = diffPathKey(absoluteDiffPath(context, path));
   const parts = absolute.split("/").filter(Boolean);
   let current = "";
   for (let index = -1; index < parts.length; index++) {
@@ -286,13 +303,13 @@ export async function inspect(budget: Budget, path: string, symlinks: "reject" |
     { const c = budget.checkpoint(); if (c) await c; }
     if (index >= 0) current += `/${parts[index]!}`;
     let entry: ResolvedFusePath;
-    try { entry = await resolveFusePath(context.fs, current || "/", { signal: context.signal, followFinal: false }); }
+    try { entry = await resolveFusePath(context.fs, new BytePath(encodeBytes(current || "/", "latin1")), { signal: context.signal, followFinal: false }); }
     catch (error) { if (isFsError(error, "ENOENT")) return undefined; throw error; }
     if (entry.attr.type === "symlink") {
       if (symlinks === "reject") { await entry.forget(); throw new ToolError(`symlink paths are unsupported: ${current}`); }
       if (symlinks === "follow" || index < parts.length - 1) {
         await entry.forget();
-        entry = await resolveFusePath(context.fs, current || "/", { signal: context.signal });
+        entry = await resolveFusePath(context.fs, new BytePath(encodeBytes(current || "/", "latin1")), { signal: context.signal });
       }
     }
     await budget.inspected.get(current || "/")?.forget();

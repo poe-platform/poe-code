@@ -447,14 +447,13 @@ function formats(text: string): Format[] {
         throw new UsageError(`unsupported type '${text}': use a, c, f4/f8 or d/o/u/x with size 1, 2, 4, or 8`);
       }
       const next = text[offset];
-      if (next !== undefined && ((next >= "0" && next <= "9") || Object.hasOwn(sizeMap, next))) {
+      if (next !== undefined && ((next >= "0" && next <= "9") || (kind === "f" ? "FD" : "CSIL").includes(next))) {
         size = sizeMap[next] ?? Number(next);
         offset++;
       } else {
         size = kind === "f" ? 8 : 4;
       }
-      // Integer L is eight bytes; long double is not a portable double alias.
-      if ((kind === "f" && next === "L") || !(kind === "f" ? [4, 8] : [1, 2, 4, 8]).includes(size)) {
+      if (!(kind === "f" ? [4, 8] : [1, 2, 4, 8]).includes(size)) {
         throw new UsageError(`unsupported type '${text}': use a, c, f4/f8 or d/o/u/x with size 1, 2, 4, or 8`);
       }
     }

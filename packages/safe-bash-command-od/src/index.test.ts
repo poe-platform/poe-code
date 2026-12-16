@@ -310,8 +310,10 @@ test("od preserves EOF and budget errors for large counts", async () => {
   assert.ok(limited.stderr.includes("input limit"));
 });
 
-for (const format of ["fL", "f16"]) {
-  test(`od rejects unsupported long-double ${format} before reading input`, async () => {
+// GNU coreutils 9.4 documents C/S/I/L for integers and F/D/L for floats.
+// This package deliberately rejects long doubles instead of treating them as f8.
+for (const format of ["dF", "dD", "oF", "oD", "uF", "uD", "xF", "xD", "fC", "fS", "fI", "x1fI", "fL", "f16"]) {
+  test(`od rejects unsupported type ${format} before reading input`, async () => {
     let reads = 0;
     let stdout = "";
     let stderr = "";
@@ -338,10 +340,14 @@ test("od retains float, double, and long integer formats", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/float", Uint8Array.of(0, 0, 128, 63));
   await writeFuseFile(fs, "/double", Uint8Array.of(0, 0, 0, 0, 0, 0, 240, 63));
+  await writeFuseFile(fs, "/char", Uint8Array.of(1));
+  await writeFuseFile(fs, "/short", Uint8Array.of(1, 0));
+  await writeFuseFile(fs, "/int", Uint8Array.of(1, 0, 0, 0));
   await writeFuseFile(fs, "/long", Uint8Array.of(1, 0, 0, 0, 0, 0, 0, 0));
   for (const [format, file, width] of [
     ["f4", "float", 15], ["fF", "float", 15],
-    ["f8", "double", 24], ["fD", "double", 24], ["dL", "long", 20],
+    ["f8", "double", 24], ["fD", "double", 24],
+    ["dC", "char", 4], ["dS", "short", 6], ["dI", "int", 11], ["dL", "long", 20],
   ] as const) {
     assert.deepEqual(await run(["-An", "-t", format, file], fs), {
       exitCode: 0, stdout: " ".repeat(width) + "1\n", stderr: "",

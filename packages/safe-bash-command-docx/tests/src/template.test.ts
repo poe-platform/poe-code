@@ -251,3 +251,42 @@ it('admits repeat cardinality beyond one thousand before validating record bindi
   await expect(apply(body, data)).rejects.toMatchObject({ code: 'usage' });
   await expect(apply(body, data, { templateRepeatItems: 1000 })).rejects.toMatchObject({ code: 'limit-exceeded' });
 });
+
+it('fills shared body and header tags and nested footer repeats through the CLI', async () => {
+  const w = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const input = await textFixture(`<w:p>${field('name')}</w:p><w:sectPr><w:headerReference w:type="default" r:id="header1"/><w:footerReference w:type="default" r:id="footer1"/></w:sectPr>`, {
+    header1: { kind: 'header', xml: `<w:hdr xmlns:w="${w}"><w:p>${field('name')}</w:p></w:hdr>` },
+    footer1: { kind: 'footer', xml: `<w:ftr xmlns:w="${w}">${region('groups', region('rows', `<w:p>${field('label')}</w:p>`))}</w:ftr>` }
+  });
+  const data = { values: [{ binding: 'name', value: 'Shared' }, { binding: 'groups', value: [record('rows', [record('label', 'One'), record('label', 'Two')])] }] };
+  const fs = Volume.fromJSON({ '/out': '', '/err': '' });
+  const result = await createDocxInspectionCommandEngine(textContext).execute({
+    args: ['template', 'apply', '-', '--data-json', JSON.stringify(data), '--output', '-'].map(s => new TextEncoder().encode(s)), cwd: '/',
+    filesystem: streamingFixture(path => streamVolume(fs, path)), stdin: { async *[Symbol.asyncIterator]() { yield input; } },
+    stdout: { async write(bytes) { fs.appendFileSync('/out', bytes); } }, stderr: { async write(bytes) { fs.appendFileSync('/err', bytes); } }, signal: textContext.signal
+  });
+  expect(result.exitCode, String(fs.readFileSync('/err', 'utf8'))).toBe(0);
+  const bytes = new Uint8Array(fs.readFileSync('/out') as Uint8Array);
+  const controls = (await inspectDocumentControls(bytes, { scope: 'all-stories' }, textContext)).items;
+  expect(controls.filter(item => item.tag === 'name').map(item => item.value)).toEqual(['Shared', 'Shared']);
+  expect(controls.filter(item => item.tag === 'label').map(item => item.value)).toEqual(['One', 'Two']);
+  expect(validateDocumentArchive(await readArchive(bytes, textContext)).valid).toBe(true);
+  const refilled = await apply(bytes, data);
+  expect((await inspectDocumentControls(refilled.bytes, { scope: 'all-stories' }, textContext)).items.filter(item => item.tag === 'label').map(item => item.value)).toEqual(['One', 'Two']);
+});
+
+it.each(['footnote', 'endnote', 'comment'])('fills %s templates and refuses locked bindings before publication', async kind => {
+  const w = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const make = (lock: string) => textFixture(paragraph('Keep {{name}}'), {
+    [kind + 's']: { kind: kind + 's', xml: `<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="1"><w:p>${field('name', '<w:text/>' + lock)}</w:p></w:${kind}></w:${kind}s>` }
+  });
+  const { bytes } = await apply(await make(''), record('name', 'Filled'));
+  expect((await inspectDocumentControls(bytes, { scope: 'all-stories' }, textContext)).items.map(item => item.value)).toEqual(['Filled']);
+  expect((await extractDocumentText(bytes, textContext)).text).toBe('Keep {{name}}');
+  const { applyDocumentTemplate } = await import('../../src/sdk.js');
+  let writes = 0;
+  await expect(applyDocumentTemplate(await make('<w:lock w:val="sdtContentLocked"/>'), { data: record('name', 'Filled') as never, output: '-' }, {
+    ...textContext, encoding: { order: 'input', compression: 'store' }, stdout: { async write() { writes++; } }
+  })).rejects.toMatchObject({ code: 'unsupported-edit' });
+  expect(writes).toBe(0);
+});

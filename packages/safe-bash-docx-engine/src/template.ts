@@ -68,7 +68,7 @@ function validateRecord(record: DocxTemplateRecord, fields: readonly Declaration
   }
 }
 
-/** Fill explicitly tagged body templates with typed records and one final publication. */
+/** Fill explicitly tagged story templates with typed records and one final publication. */
 export async function applyDocumentTemplate(input: Uint8Array, options: DocxOperationArguments<"template.apply"> & { readonly input?: PublicationInput }, context: PublicationContext): Promise<ControlTemplateData> {
   const settings = archiveSettings(context), { input: identity, ...args } = options;
   const opts = validateDocxInvocation({ operation: "template.apply", inputs: [identity?.path ?? "document"], options: args }, settings.budget).options as DocxOperationArguments<"template.apply">;
@@ -78,7 +78,7 @@ export async function applyDocumentTemplate(input: Uint8Array, options: DocxOper
   const staged = { ...bounded, [documentSession]: session };
   const baseline = await session.read(input);
   assertDocumentEditable(baseline, staged, baseline);
-  const initial = (await inspectDocumentControls(input, {}, staged)).items;
+  const initial = (await inspectDocumentControls(input, { scope: "all-stories" }, staged)).items;
   const fields = declarations(initial, budget);
   const array = Array.isArray(opts.data);
   let values: DocxTemplateRecord;
@@ -112,7 +112,7 @@ export async function applyDocumentTemplate(input: Uint8Array, options: DocxOper
   let inventory = initial, inventoryGeneration = session.generation;
   const current = async (location: Location): Promise<ControlSnapshot> => {
     if (inventoryGeneration !== session.generation) {
-      inventory = (await inspectDocumentControls(input, {}, staged)).items;
+      inventory = (await inspectDocumentControls(input, { scope: "all-stories" }, staged)).items;
       inventoryGeneration = session.generation;
     }
     const item = inventory.find(item => item.location.value.part === location.value.part && item.location.value.path.length === location.value.path.length && pathContains(location.value.path, item.location.value.path));
@@ -142,7 +142,7 @@ export async function applyDocumentTemplate(input: Uint8Array, options: DocxOper
       const region = await current(before);
       const repeated = await editDocumentControlRepeats(input, { select: region.location.token, data: scalarRecords, dryRun: true }, { ...staged, [templateRepeatAdmission]: true });
       if (field.fields.some(field => field.control.kind === "repeating-section")) {
-        const inventory = (await inspectDocumentControls(input, {}, staged)).items;
+        const inventory = (await inspectDocumentControls(input, { scope: "all-stories" }, staged)).items;
         const items = inventory.filter(item => item.kind === "repeating-item" && inside(region.location, item.location) && !inventory.some(parent => parent.kind === "repeating-section" && parent.location.value.path.length > region.location.value.path.length && inside(region.location, parent.location) && inside(parent.location, item.location)));
         for (let index = items.length - 1; index >= 0; index--) {
           const item = items[index]!;

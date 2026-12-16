@@ -15,7 +15,7 @@ typedef struct {
     Packet packet;
     x264_t *encoder;
     x264_picture_t input;
-    int width, height;
+    int width, height, chroma, bytes_per_sample;
 } Encoder;
 
 void preset_encoder_free(Encoder *state) {
@@ -24,13 +24,15 @@ void preset_encoder_free(Encoder *state) {
     free(state);
 }
 
-Encoder *preset_encoder_create(int width, int height, int timescale, int frame_duration, const char *preset, int bframes, int qp, int bitrate, int zero_latency, double crf) {
+Encoder *preset_encoder_create(int width, int height, int timescale, int frame_duration, const char *preset, int bframes, int qp, int bitrate, const char *tune, double crf, int chroma, int bit_depth) {
     if (width <= 0 || height <= 0 || width > 4096 || height > 4096 || ((width | height) & 1) || timescale <= 0 || frame_duration <= 0) return NULL;
+    if (chroma < 0 || chroma > 2 || (bit_depth != 8 && bit_depth != 10)) return NULL;
     x264_param_t options;
-    if (x264_param_default_preset(&options, preset, zero_latency ? "zerolatency" : NULL)) return NULL;
+    if (x264_param_default_preset(&options, preset, *tune ? tune : NULL)) return NULL;
     options.i_width = width;
     options.i_height = height;
-    options.i_csp = X264_CSP_I420;
+    options.i_csp = chroma == 0 ? X264_CSP_I420 : chroma == 1 ? X264_CSP_I422 : X264_CSP_I444;
+    options.i_bitdepth = bit_depth;
     options.i_threads = 1;
     options.i_lookahead_threads = 1;
     options.i_log_level = X264_LOG_NONE;
@@ -60,8 +62,10 @@ Encoder *preset_encoder_create(int width, int height, int timescale, int frame_d
     if (!state->encoder) { preset_encoder_free(state); return NULL; }
     state->width = width;
     state->height = height;
+    state->chroma = chroma;
+    state->bytes_per_sample = bit_depth > 8 ? 2 : 1;
     x264_picture_init(&state->input);
-    state->input.img.i_csp = X264_CSP_I420;
+    state->input.img.i_csp = options.i_csp | (bit_depth > 8 ? X264_CSP_HIGH_DEPTH : 0);
     state->input.img.i_plane = 3;
     return state;
 }
@@ -73,12 +77,13 @@ intptr_t preset_encoder_frame(Encoder *state, uint8_t *pixels, double pts, int k
         input = &state->input;
         input->i_pts = (int64_t)pts;
         input->i_type = keyframe ? X264_TYPE_IDR : X264_TYPE_AUTO;
-        int size = state->width * state->height;
+        int size = state->width * state->height * state->bytes_per_sample;
+        int chroma_size = size / (state->chroma == 0 ? 4 : state->chroma == 1 ? 2 : 1);
         input->img.plane[0] = pixels;
         input->img.plane[1] = pixels + size;
-        input->img.plane[2] = pixels + size + size / 4;
-        input->img.i_stride[0] = state->width;
-        input->img.i_stride[1] = input->img.i_stride[2] = state->width / 2;
+        input->img.plane[2] = pixels + size + chroma_size;
+        input->img.i_stride[0] = state->width * state->bytes_per_sample;
+        input->img.i_stride[1] = input->img.i_stride[2] = input->img.i_stride[0] / (state->chroma == 2 ? 1 : 2);
     }
     x264_nal_t *nals;
     int count;

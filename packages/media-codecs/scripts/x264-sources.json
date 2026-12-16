@@ -14,23 +14,23 @@
     },
     {
       "path": "scripts/x264-encoder.c",
-      "bytes": 3289,
-      "sha256": "0f565cc4697e888111a9ef5ac8f2f540918ccc819b248f71d42cc3c70a142bd7"
+      "bytes": 3813,
+      "sha256": "340a26591d11d772a37407f949342df61a8a4ba55557dee6b09cbbc5af12532c"
     },
     {
       "path": "scripts/build-x264.mjs",
-      "bytes": 4257,
-      "sha256": "b7646f8f366092923e4c5e43f9d80d8086fa3535a43b2ce4173501e0c12cf4a6"
+      "bytes": 4259,
+      "sha256": "bd267d4be62020a7d064294a486ad8aa919f222fec43ce7942b9366c3d9d0b37"
     },
     {
       "path": "vendor/x264-encoder.d.ts",
-      "bytes": 620,
-      "sha256": "879b274dd54cb2b563edccb87153010d53718342a45c611b9e0b56b786943ab8"
+      "bytes": 647,
+      "sha256": "096f1b64c0a79c1a66196059b07535158e9b60151ffd9d040512ccfc690e52b5"
     }
   ],
   "artifact": {
     "path": "vendor/x264-encoder.js",
-    "bytes": 1180835,
-    "sha256": "6910774d31cb9accbd72a56a1ee8ab1b10e4afdd04d9ba70f13ba9a8e80c23bf"
+    "bytes": 2472217,
+    "sha256": "8a96d471fe024c432fe38c79a1549a1f41f57f67937a27633e0cb9fd92fd6d7b"
   }
 }

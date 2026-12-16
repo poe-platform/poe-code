@@ -31,7 +31,7 @@ assert.equal(run(compiler, ["--version"]).trim().split("\n")[0], manifest.toolch
 run("tar", ["-xf", join(root, "vendor/sources/x264-c24e06c.tar.gz")]);
 const directory = join(output, "x264-c24e06c2e184345ceb33eb20a15d1024d9fd3497");
 Object.assign(env, { CC: compiler, AR: join(dirname(compiler), "emar"), RANLIB: join(dirname(compiler), "emranlib") });
-run("./configure", ["--host=wasm32-unknown-linux", "--enable-static", "--disable-cli", "--disable-asm", "--disable-thread", "--disable-opencl", "--bit-depth=8", "--chroma-format=420", "--extra-cflags=-O2"], directory);
+run("./configure", ["--host=wasm32-unknown-linux", "--enable-static", "--disable-cli", "--disable-asm", "--disable-thread", "--disable-opencl", "--bit-depth=all", "--chroma-format=all", "--extra-cflags=-O2"], directory);
 run("make", ["-j4"], directory);
 const artifact = join(output, "x264-encoder.js");
 run(compiler, ["-O2", join(root, "scripts/x264-encoder.c"), "-I" + directory, join(directory, "libx264.a"), "-lm",

@@ -62,14 +62,16 @@ export function evalSyncPathchk(
       endOfOptions = true;
       continue;
     }
-    if (!endOfOptions && arg === "--help") return PATHCHK_HELP_TEXT;
-    if (!endOfOptions && arg === "--version") return PATHCHK_VERSION_TEXT;
-    if (!endOfOptions && arg === "--portability") {
-      checkBasicPosix = true;
-      checkExtraPosix = true;
-      continue;
+    if (!endOfOptions && arg.startsWith("--") && arg.length > 2) {
+      if ("--help".startsWith(arg)) return PATHCHK_HELP_TEXT;
+      if ("--version".startsWith(arg)) return PATHCHK_VERSION_TEXT;
+      if ("--portability".startsWith(arg)) {
+        checkBasicPosix = true;
+        checkExtraPosix = true;
+        continue;
+      }
+      return undefined;
     }
-    if (!endOfOptions && arg.startsWith("--") && arg.length > 2) return undefined;
     if (!endOfOptions && arg.startsWith("-") && arg.length > 1) {
       for (let j = 1; j < arg.length; j++) {
         const ch = arg[j]!;
@@ -79,6 +81,7 @@ export function evalSyncPathchk(
       }
       continue;
     }
+    endOfOptions = true;
     operands.push(arg);
   }
 

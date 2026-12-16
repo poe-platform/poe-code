@@ -1,12 +1,12 @@
 import type { CommandDefinition } from "safe-bash-contracts";
-import { integer, UsageError } from "safe-bash-io-engine/internal";
+import { UsageError } from "safe-bash-io-engine/internal";
 import { ByteOutput, command, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
 
 function parseArguments(args: readonly string[], posixlyCorrect: boolean) {
   const operands: string[] = [];
   let initialOnly = false, ended = false;
-  const stops: number[] = [];
-  let absoluteRepeat = 0, relativeRepeat = 0;
+  const stops: bigint[] = [];
+  let absoluteRepeat = 0n, relativeRepeat = 0n;
   const addTabs = (specification: string): void => {
     const entries = specification.split(/[, \t]+/u);
     let marker = "";
@@ -16,7 +16,9 @@ function parseArguments(args: readonly string[], posixlyCorrect: boolean) {
       if (prefix) marker = prefix.at(-1)!;
       const number = entry.slice(prefix.length);
       if (!number) continue;
-      const stop = integer(number);
+      if ([...number].some(digit => digit < "0" || digit > "9")) throw new UsageError(`invalid number '${number}'`);
+      const stop = BigInt(number);
+      if (stop > 18446744073709551615n) throw new UsageError(`invalid number '${number}'`);
       if (marker === "+") {
         if (relativeRepeat) throw new UsageError("repeating tab stop must be last");
         relativeRepeat = stop;
@@ -70,23 +72,23 @@ function parseArguments(args: readonly string[], posixlyCorrect: boolean) {
   }
   // GNU finalizes tab ordering only after all options, including information.
   for (let index = 0; index < stops.length; index++) {
-    if (stops[index] === 0) throw new UsageError("tab size cannot be 0");
-    if (stops[index]! <= (stops[index - 1] ?? 0)) throw new UsageError("tab stops must be ascending");
+    if (stops[index] === 0n) throw new UsageError("tab size cannot be 0");
+    if (stops[index]! <= (stops[index - 1] ?? 0n)) throw new UsageError("tab stops must be ascending");
   }
   if (absoluteRepeat && relativeRepeat) throw new UsageError("'/' specifier is mutually exclusive with '+'");
   let repeat = absoluteRepeat || relativeRepeat;
-  const relative = relativeRepeat !== 0;
-  if (!stops.length && !repeat) repeat = 8;
+  const relative = relativeRepeat !== 0n;
+  if (!stops.length && !repeat) repeat = 8n;
   if (stops.length === 1 && !repeat) repeat = stops.pop()!;
-  const nextTab = (column: number): number => {
+  const nextTab = (column: bigint): bigint => {
     let lower = 0, upper = stops.length;
     while (lower < upper) {
       const middle = Math.floor((lower + upper) / 2);
       if (stops[middle]! <= column) lower = middle + 1; else upper = middle;
     }
     if (lower < stops.length) return stops[lower]!;
-    if (!repeat) return column + 1;
-    const origin = relative ? stops.at(-1) ?? 0 : 0;
+    if (!repeat) return column + 1n;
+    const origin = relative ? stops.at(-1) ?? 0n : 0n;
     return column + repeat - (column - origin) % repeat;
   };
   return { nextTab, initialOnly, operands };
@@ -109,7 +111,9 @@ export function createExpandWithSettings(limits: StreamInspectionLimits): Comman
           const s = session.step();
           if (s) await s;
           if (byte === 9 && (initial || !initialOnly)) {
-            const stop = nextTab(column);
+            const stop = Number(nextTab(BigInt(column)));
+            // Keep emitted column counts exact even when the configured budget is unlimited.
+            session.check(stop, Number.MAX_SAFE_INTEGER, "output");
             session.check(stop - column, limits.maxOutputBytes, "output");
             while (column < stop) {
               const s2 = session.step();

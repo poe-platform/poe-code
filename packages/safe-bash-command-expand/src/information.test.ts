@@ -97,3 +97,39 @@ test("expand information respects argument and output budgets", async () => {
     assert.ok(result.stderr.includes("limit exceeded"), result.stderr);
   }
 });
+
+// GNU 9.5 stores tab stops in uintmax_t (64 bits), independently of input size.
+test("expand accepts uint64 tab stops without allocating their width", async () => {
+  for (const tabs of ["9007199254740991", "9007199254740992", "9007199254740993",
+    "18446744073709551615", "9007199254740992,9007199254740993",
+    "4,+9007199254740993", "4,/18446744073709551615"]) {
+    for (const input of ["", "abc\n"]) {
+      assert.deepEqual(await run(["-t", tabs], undefined, input), {
+        exitCode: 0, stdout: input, stderr: "", reads: 1,
+      }, tabs);
+    }
+  }
+  assert.deepEqual(await run(["-t", "4,9007199254740993"], undefined, "a\tb\n"), {
+    exitCode: 0, stdout: "a   b\n", stderr: "", reads: 1,
+  });
+});
+
+test("expand rejects overflowing and descending uint64 stops before reading", async () => {
+  for (const tabs of ["18446744073709551616", "9007199254740993,9007199254740992"]) {
+    const result = await run(["-t", tabs]);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.equal(result.reads, 0);
+    assert.ok(result.stderr.length > 0);
+  }
+});
+
+test("expand huge tabs still obey the output budget", async () => {
+  for (const tabs of ["9007199254740993", "18446744073709551615", "4,+9007199254740993", "4,/9007199254740993"]) {
+    const result = await run(["-t", tabs], createExpandCommand({ limits: { maxOutputBytes: 16 } }), "\t\t");
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.equal(result.reads, 1);
+    assert.ok(result.stderr.includes("output limit exceeded"), result.stderr);
+  }
+});

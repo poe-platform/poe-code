@@ -47,7 +47,7 @@ test('limits reject input before producing a virtual output', async () => {
   await writeFuseFile(fs, '/scan.pdf', new Uint8Array(10));
   let stderr = '';
   const result = await createOcrmypdfCommand({ limits: { maxInputBytes: 1 } }).execute({ command: 'ocrmypdf', args: ['scan.pdf', 'result.pdf'], fs:fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-  assert.equal(result.exitCode, 1);
+  assert.equal(result.exitCode, 15);
   await assert.rejects(statFusePath(fs, '/result.pdf'));
   assert.ok(stderr.length > 0);
 });
@@ -162,7 +162,7 @@ test('metadata and automation controls reach the engine without corrupting stdou
   assert.deepEqual(quiet, { exitCode: 0, stdout: '', stderr: '' });
   for (const flag of ['--plugin=untrusted.py', '--pdf-renderer=hocr', '--jobs=257']) {
     const failure = await execute([flag, '/missing.pdf', '/rejected.pdf']);
-    assert.equal(failure.exitCode, 1);
+    assert.equal(failure.exitCode, flag === '--jobs=257' ? 2 : 1);
     assert.equal(failure.stdout, '');
     assert.doesNotMatch(failure.stderr, /ENOENT/);
     await assert.rejects(statFusePath(fs, '/rejected.pdf'));

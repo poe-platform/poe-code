@@ -62,6 +62,7 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
           return buffer.subarray(0, size);
         } finally { releaseRead?.(); }
       }
+      let missingFileExitCode = 2;
       try {
         signal.throwIfAborted();
         const { parseOcrmypdf, recognizePdf, modelSublanguages } = await import('@poe-platform/tesseract');
@@ -71,10 +72,11 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
           await writeBytes(context.stdout, new TextEncoder().encode(request), signal);
           return { exitCode: 0 };
         }
-        if (request.sidecar && [request.input, request.output].some(path => path && path !== "-" && resolvePath(context.cwd, path) === resolvePath(context.cwd, request.sidecar!))) throw new Error('Sidecar must differ from input and PDF output');
+        if (request.sidecar && [request.input, request.output].some(path => path && path !== "-" && resolvePath(context.cwd, path) === resolvePath(context.cwd, request.sidecar!))) throw Object.assign(new Error('Sidecar must differ from input and PDF output'), { exitCode: 1 });
         const maxInputBytes = options.limits?.maxInputBytes ?? 64 * 1024 * 1024;
         const maxModelBytes = options.limits?.maxModelBytes ?? 64 * 1024 * 1024;
         const image = await readInput(request.input, maxInputBytes, request.input === 'stdin' || request.input === '-');
+        missingFileExitCode = 3;
         const [primary, ...pending] = request.language.split('+');
         const model = request.modelPath
           ? await readInput(request.modelPath, maxModelBytes)
@@ -90,7 +92,7 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
           if (modelBytes === maxModelBytes) throw new Error('OCR model byte limit exceeded');
           const path = request.modelPath && resolvePath(dirname(resolvePath(context.cwd, request.modelPath)), `${language}.traineddata`);
           const data = path ? await readInput(path, maxModelBytes - modelBytes) : options.models?.[language];
-          if (!data) throw new Error(`Missing OCR sublanguage '${language}'`);
+          if (!data) throw Object.assign(new Error(`Missing OCR sublanguage '${language}'`), { exitCode: 3 });
           modelBytes += data.length;
           if (modelBytes > maxModelBytes) throw new Error('OCR model byte limit exceeded');
           if (!path) retain(data.buffer.byteLength);
@@ -107,12 +109,14 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
         retain(4 * maxOutputBytes);
         const config: string[] = [];
         let configBytes = 65536;
+        missingFileExitCode = 9;
         for (const path of request.configFiles) {
           const bytes = await readInput(path, configBytes);
           configBytes -= bytes.length;
           // Retain the UTF-16 string and its native UTF-8 copy.
           retain(3 * bytes.length);
-          config.push(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+          try { config.push(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+          catch (error) { throw Object.assign(error as Error, { exitCode: 9 }); }
         }
         const result = await recognizePdf(image, {
           ...request, config, maxPages: options.limits?.maxPages ?? 100,
@@ -128,6 +132,7 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
           retain(Buffer.byteLength(result.text));
           text = new TextEncoder().encode(result.text);
         }
+        missingFileExitCode = 5;
         // Finish admission and sidecar encoding before publishing either file.
         if (request.output && request.outputType !== "none") {
           await writeFileOutput(context, output, bytes => writeFuseFile(context.fs, resolvePath(context.cwd, request.output!), bytes, { signal }));
@@ -141,7 +146,15 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
         signal.throwIfAborted();
         const message = error instanceof Error ? error.message : String(error);
         await writeBytes(context.stderr, new TextEncoder().encode(`ocrmypdf: ${message}\n`), signal);
-        return { exitCode: typeof error === "object" && error !== null && "exitCode" in error && typeof error.exitCode === "number" ? error.exitCode : 1 };
+        let exitCode = 15;
+        if (typeof error === 'object' && error !== null) {
+          if ('exitCode' in error && typeof error.exitCode === 'number') exitCode = error.exitCode;
+          else if ('code' in error) {
+            if (error.code === 'ENOENT') exitCode = missingFileExitCode;
+            else if (typeof error.code === 'string' && ['EACCES', 'EPERM', 'EISDIR', 'ENOTDIR', 'EROFS', 'ENOSPC', 'EIO', 'ELOOP', 'EMFILE', 'ENFILE'].includes(error.code)) exitCode = 5;
+          }
+        }
+        return { exitCode };
       } finally {
         try { for (const release of reservations) release(); }
         finally { reservations.clear(); complete(); }

@@ -35,6 +35,18 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`--version` reports `16.10.4+poe`: the OCRmyPDF compatibility baseline and
+this implementation's suffix. It does not report the Tesseract engine version
+or imply support for upstream Python plugins.
+
+Failures write a diagnostic to stderr and return OCRmyPDF statuses: 1 for
+incompatible options, 2 for command syntax or invalid/missing input, 3 for
+missing language models, 5 for filesystem access failures, 6 for existing OCR,
+7 for recognition failure, 8 for encrypted PDFs, 9 for invalid OCR configuration,
+and 10 for PDF/A conversion failure. Unexpected errors and sandbox resource
+limits return 15. The standalone Node CLI returns 130 on interruption; Safe Bash
+preserves the caller's cancellation reason.
+
 The packaged native OCR engine and English model target glibc Linux x64 and require Node.js. Supply `models: { kor: modelBytes }` for an additional language and select it with `-l kor`.
 
 `--image-dpi` sets an input image’s resolution and PDF page size. PNG/JPEG images

@@ -4,6 +4,7 @@ import { Budget } from "safe-bash-regex-engine/text/budget";
 import { FsError } from "safe-bash-contracts";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { lessOptions, searchDecoder } from "./environment.js";
 
 import { posixPath as pathPosix } from "safe-bash-contracts/path";
 
@@ -43,7 +44,7 @@ export function settings(options: LessCommandsOptions = {}): LessLimits {
   return Object.freeze(limits);
 }
 
-async function readSourceText(source: ByteSource, signal: AbortSignal, admit: (bytes: number) => void): Promise<string> {
+async function readSourceBytes(source: ByteSource, signal: AbortSignal, admit: (bytes: number) => void): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   let total = 0;
   let quantum = 0;
@@ -62,7 +63,7 @@ async function readSourceText(source: ByteSource, signal: AbortSignal, admit: (b
     merged.set(c, offset);
     offset += c.byteLength;
   }
-  return new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(merged);
+  return merged;
 }
 
 export function createPagerCommand(name: "less" | "more", options: LessCommandsOptions = {}): CommandDefinition {
@@ -81,7 +82,6 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
       };
       const maxBytes = Math.min(limits.maxInputBytes, (context as { limits?: { maxInputBytes?: number } }).limits?.maxInputBytes ?? limits.maxInputBytes);
       context.signal.throwIfAborted();
-      const args = getCommandArguments(context).args;
       let lineNumbers = false;
       let squeezeBlank = false;
       let ignoreCase: false | "smart" | "always" = false;
@@ -89,100 +89,115 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
       let everyFile = false;
       let startSearch: string | undefined;
       const files: string[] = [];
-      let endOfOptions = false;
-
-      for (let i = 0; i < args.length; i++) {
-        const arg = args[i]!;
-        if (!endOfOptions && arg === "--") {
-          endOfOptions = true;
-          continue;
-        }
-        if (!endOfOptions && (arg === "--help" || arg === "-?")) {
-          await writeText(context.stdout, `Usage: ${name} [-Ns] [+LINE|+G|+/PATTERN] [++COMMAND] [FILE...]\n`);
-          return { exitCode: 0 };
-        }
-        if (!endOfOptions && (arg === "--version" || arg === "-V")) {
-          await writeText(context.stdout, `${name} (virtual-bash)\n`);
-          return { exitCode: 0 };
-        }
-        if (!endOfOptions && arg.startsWith("+")) {
-          everyFile = arg.startsWith("++");
-          const rest = arg.slice(everyFile ? 2 : 1);
-          startLine = 1;
-          startSearch = undefined;
-          if (rest.startsWith("/")) {
-            startSearch = rest.slice(1);
-          } else if (rest === "G") {
-            startLine = Infinity;
-          } else if (/^\d+$/.test(rest)) {
-            startLine = Math.max(1, Number.parseInt(rest, 10));
-          } else {
-            await writeText(context.stderr, `${name}: unsupported command: ${arg}\n`);
-            return { exitCode: 1 };
+      for (const args of [name === "less" ? lessOptions(context.env.LESS ?? "") : [], getCommandArguments(context).args]) {
+        let endOfOptions = false;
+        for (let i = 0; i < args.length; i++) {
+          const arg = args[i]!;
+          if (!endOfOptions && arg === "--") {
+            endOfOptions = true;
+            continue;
           }
-          continue;
-        }
-        if (!endOfOptions && arg.startsWith("--")) {
-          if (name === "more" && (arg === "--lines" || arg.startsWith("--lines="))) {
-            const value = arg === "--lines" ? args[++i] : arg.slice(8);
-            if (value === undefined || !/^\d+$/u.test(value)) {
-              await writeText(context.stderr, `${name}: numeric value required after --lines\n`);
+          if (!endOfOptions && (arg === "--help" || arg === "-?")) {
+            await writeText(context.stdout, `Usage: ${name} [-Ns] [+LINE|+G|+/PATTERN] [++COMMAND] [FILE...]\n`);
+            return { exitCode: 0 };
+          }
+          if (!endOfOptions && (arg === "--version" || arg === "-V")) {
+            await writeText(context.stdout, `${name} (virtual-bash)\n`);
+            return { exitCode: 0 };
+          }
+          if (!endOfOptions && arg.startsWith("+")) {
+            everyFile = arg.startsWith("++");
+            const rest = arg.slice(everyFile ? 2 : 1);
+            startLine = 1;
+            startSearch = undefined;
+            if (rest.startsWith("/")) {
+              startSearch = rest.slice(1);
+            } else if (rest === "G") {
+              startLine = Infinity;
+            } else if (/^\d+$/.test(rest)) {
+              startLine = Math.max(1, Number.parseInt(rest, 10));
+            } else {
+              await writeText(context.stderr, `${name}: unsupported command: ${arg}\n`);
               return { exitCode: 1 };
             }
+            continue;
           }
-          else if (arg === "--LINE-NUMBERS") lineNumbers = true;
-          else if (arg === "--line-numbers") lineNumbers = false;
-          else if (arg === "--squeeze-blank-lines") squeezeBlank = true;
-          else if (arg === "--ignore-case") ignoreCase = "smart";
-          else if (arg === "--IGNORE-CASE") ignoreCase = "always";
-          else if (arg === "--pattern" || arg.startsWith("--pattern=")) {
-            startSearch = arg === "--pattern" ? args[++i] : arg.slice(10);
-            if (startSearch === undefined) {
-              await writeText(context.stderr, `${name}: pattern required after --pattern\n`);
-              return { exitCode: 1 };
+          if (!endOfOptions && arg.startsWith("--")) {
+            if (name === "more" && (arg === "--lines" || arg.startsWith("--lines="))) {
+              const value = arg === "--lines" ? args[++i] : arg.slice(8);
+              if (value === undefined || !/^\d+$/u.test(value)) {
+                await writeText(context.stderr, `${name}: numeric value required after --lines\n`);
+                return { exitCode: 1 };
+              }
             }
-          } else if (!LESS_DISPLAY_OPTIONS.has(arg)) {
-            await writeText(context.stderr, `${name}: unsupported option: ${arg}\n`);
-            return { exitCode: 1 };
-          }
-          continue;
-        }
-        if (!endOfOptions && arg.startsWith("-") && arg.length > 1) {
-          for (let j = 1; j < arg.length; j++) {
-            const ch = arg[j]!;
-            if (ch === "N") lineNumbers = true;
-            else if (ch === "n" && name === "less") lineNumbers = false;
-            else if (ch === "s") squeezeBlank = true;
-            else if (ch === "i") ignoreCase = "smart";
-            else if (ch === "I") ignoreCase = "always";
-            else if (ch === "p") {
-              startSearch = j < arg.length - 1 ? arg.slice(j + 1) : args[++i];
+            else if (arg === "--LINE-NUMBERS") lineNumbers = true;
+            else if (arg === "--line-numbers") lineNumbers = false;
+            else if (arg === "--squeeze-blank-lines") squeezeBlank = true;
+            else if (arg === "--ignore-case") ignoreCase = "smart";
+            else if (arg === "--IGNORE-CASE") ignoreCase = "always";
+            else if (arg === "--pattern" || arg.startsWith("--pattern=")) {
+              startSearch = arg === "--pattern" ? args[++i] : arg.slice(10);
               if (startSearch === undefined) {
-                await writeText(context.stderr, `${name}: pattern required after -p\n`);
+                await writeText(context.stderr, `${name}: pattern required after --pattern\n`);
                 return { exitCode: 1 };
               }
-              break;
-            } else if ("Pxz".includes(ch) || (ch === "n" && name === "more")) {
-              const value = j < arg.length - 1 ? arg.slice(j + 1) : args[++i];
-              if (value === undefined || (ch !== "P" && !(ch === "x" ? /^\d+(,\d+)*$/u : /^[+-]?\d+$/u).test(value))) {
-                await writeText(context.stderr, `${name}: numeric value required after -${ch}\n`);
-                return { exitCode: 1 };
-              }
-              break;
-            } else if (!LESS_SIMPLE_FLAGS.has(ch) && !(name === "more" && ch === "l")) {
-              await writeText(context.stderr, `${name}: unsupported option: -${ch}\n`);
+            } else if (!LESS_DISPLAY_OPTIONS.has(arg)) {
+              await writeText(context.stderr, `${name}: unsupported option: ${arg}\n`);
               return { exitCode: 1 };
             }
+            continue;
           }
-          continue;
+          if (!endOfOptions && name === "less" && arg.startsWith("-+")) {
+            for (const option of arg.slice(2)) {
+              if (option === "N" || option === "n") lineNumbers = false;
+              else if (option === "s") squeezeBlank = false;
+              else if (option === "i" || option === "I") ignoreCase = false;
+              else if (option === "p") startSearch = undefined;
+              else if (!LESS_SIMPLE_FLAGS.has(option)) {
+                await writeText(context.stderr, `${name}: unsupported option: ${arg}\n`);
+                return { exitCode: 1 };
+              }
+            }
+            continue;
+          }
+          if (!endOfOptions && arg.startsWith("-") && arg.length > 1) {
+            for (let j = 1; j < arg.length; j++) {
+              const ch = arg[j]!;
+              if (ch === "N") lineNumbers = true;
+              else if (ch === "n" && name === "less") lineNumbers = false;
+              else if (ch === "s") squeezeBlank = true;
+              else if (ch === "i") ignoreCase = "smart";
+              else if (ch === "I") ignoreCase = "always";
+              else if (ch === "p") {
+                startSearch = j < arg.length - 1 ? arg.slice(j + 1) : args[++i];
+                if (startSearch === undefined) {
+                  await writeText(context.stderr, `${name}: pattern required after -p\n`);
+                  return { exitCode: 1 };
+                }
+                break;
+              } else if ("Pxz".includes(ch) || (ch === "n" && name === "more")) {
+                const value = j < arg.length - 1 ? arg.slice(j + 1) : args[++i];
+                if (value === undefined || (ch !== "P" && !(ch === "x" ? /^\d+(,\d+)*$/u : /^[+-]?\d+$/u).test(value))) {
+                  await writeText(context.stderr, `${name}: numeric value required after -${ch}\n`);
+                  return { exitCode: 1 };
+                }
+                break;
+              } else if (!LESS_SIMPLE_FLAGS.has(ch) && !(name === "more" && ch === "l")) {
+                await writeText(context.stderr, `${name}: unsupported option: -${ch}\n`);
+                return { exitCode: 1 };
+              }
+            }
+            continue;
+          }
+          files.push(arg);
         }
-        files.push(arg);
       }
 
       if (files.length === 0) files.push("-");
 
       try {
         const passThrough = !lineNumbers && !squeezeBlank && startLine === 1 && !startSearch;
+        const decoder = startSearch ? searchDecoder(name === "less" ? context.env : {}) : undefined;
         let exitCode = 0;
         const fileChunks = async function* (file: string): AsyncGenerator<Uint8Array> {
           try {
@@ -198,7 +213,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
         };
         for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
           const file = files[fileIndex]!;
-          let text = "";
+          let bytes: Uint8Array;
           if (passThrough) {
             let quantum = 0;
             let chunksRead = 0;
@@ -209,19 +224,19 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
               quantum += Math.max(1, chunk.byteLength);
               if (quantum >= 16384 || ++chunksRead >= 128) { quantum = 0; chunksRead = 0; await yieldTurn(context.signal); }
             }
+            continue;
           } else if (file === "-") {
-            text = await readSourceText(context.stdin, context.signal, admit);
+            bytes = await readSourceBytes(context.stdin, context.signal, admit);
           } else {
             try {
               const targetPath = pathPosix.resolve(context.cwd, file);
               const remaining = maxBytes - inputBytes;
-              const raw = await readFuseFile(context.fs, targetPath, {
+              bytes = await readFuseFile(context.fs, targetPath, {
                 signal: context.signal,
                 ...(Number.isFinite(remaining) ? { maxBytes: remaining } : {}),
               });
               context.signal.throwIfAborted();
-              admit(raw.byteLength);
-              text = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(raw);
+              admit(bytes.byteLength);
             } catch (err) {
               context.signal.throwIfAborted();
               if (!(err instanceof FsError)) throw err;
@@ -231,22 +246,31 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
               continue;
             }
           }
-          if (passThrough) continue;
           const select = everyFile || fileIndex === 0;
-          const hasTrailingNewline = text.endsWith("\n");
-          const rawLines = text ? text.split("\n") : [];
-          if (hasTrailingNewline) rawLines.pop();
+          const lineStarts = bytes.length ? [0] : [];
+          for (let index = 0; index < bytes.length - 1; index++) {
+            if ((index & 16383) === 0) await yieldTurn(context.signal);
+            if (bytes[index] === 10) lineStarts.push(index + 1);
+          }
 
-          let startIdx = select ? startLine === Infinity ? Math.max(0, rawLines.length - 1) : Math.max(0, startLine - 1) : 0;
+          let startIdx = select ? startLine === Infinity ? Math.max(0, lineStarts.length - 1) : Math.max(0, startLine - 1) : 0;
           if (select && startSearch) {
             const pattern = new Pattern(startSearch, true,
               ignoreCase === "always" || (ignoreCase === "smart" && startSearch === startSearch.toLowerCase()));
             const budget = new Budget(context, { maxSteps: Infinity, maxBufferBytes: Infinity });
             let found = -1;
-            for (let index = 0; index < rawLines.length; index++) {
+            for (let index = 0; index < lineStarts.length; index++) {
               context.signal.throwIfAborted();
               if ((index & 127) === 0) await yieldTurn(context.signal);
-              if (await pattern.find(rawLines[index]!, budget) !== undefined) { found = index; break; }
+              const end = lineStarts[index + 1] ?? bytes.length;
+              const line = bytes.subarray(lineStarts[index]!, bytes[end - 1] === 10 ? end - 1 : end);
+              let text = "";
+              if (decoder) text = decoder.decode(line);
+              else for (let i = 0; i < line.length; i++) {
+                if ((i & 16383) === 0) await yieldTurn(context.signal);
+                text += String.fromCharCode(line[i]!);
+              }
+              if (await pattern.find(text, budget) !== undefined) { found = index; break; }
             }
             if (found >= 0) startIdx = found;
             else {
@@ -255,22 +279,16 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             }
           }
 
-          let out = "";
           let prevBlank = false;
-          for (let idx = startIdx; idx < rawLines.length; idx++) {
+          for (let idx = startIdx; idx < lineStarts.length; idx++) {
             context.signal.throwIfAborted();
             if ((idx & 127) === 0) await yieldTurn(context.signal);
-            const line = rawLines[idx]!;
-            const isBlank = line.length === 0;
+            const line = bytes.subarray(lineStarts[idx]!, lineStarts[idx + 1] ?? bytes.length);
+            const isBlank = line.length === 1 && line[0] === 10;
             if (squeezeBlank && isBlank && prevBlank) continue;
             prevBlank = isBlank;
-            const prefix = lineNumbers ? `${String(idx + 1).padStart(6, " ")}  ` : "";
-            const isLast = idx === rawLines.length - 1;
-            out += prefix + line + (!isLast || hasTrailingNewline ? "\n" : "");
-          }
-
-          if (out.length > 0) {
-            await writeText(context.stdout, out);
+            if (lineNumbers) await writeText(context.stdout, `${String(idx + 1).padStart(6, " ")}  `);
+            await writeBytes(context.stdout, line, context.signal);
           }
         }
         return { exitCode };

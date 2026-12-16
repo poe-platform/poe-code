@@ -97,3 +97,20 @@ test("the synchronous shortcut defers Markdown files to document rendering", asy
     assert.equal(writes, 0);
   }
 });
+
+test("the bundled mmdc plugin renders requirement relationships", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(mmdcCommands());
+  try {
+    await writeFuseFile(fs, "/requirements.mmd", encoder.encode(
+      'requirementDiagram\nrequirement target {\ntext: Ship reliably\n}\nelement test {\ntype: simulation\n}\ntest - satisfies -> target'
+    ));
+    const result = await shell.exec("mmdc -i /requirements.mmd -o /requirements.svg");
+    assert.equal(result.exitCode, 0, result.stderr);
+    const svg = decoder.decode(await readFuseFile(fs, "/requirements.svg"));
+    assert.ok(svg.includes("Ship reliably"));
+    assert.ok(svg.includes("satisfies"));
+  } finally {
+    await shell.dispose();
+  }
+});

@@ -14,7 +14,7 @@ for (const [name, args, posix, stdout, error] of [
   ["tag then text", ["--tag", "--text"], undefined, "", "--tag does not support --text mode"],
   ["ambiguous prefix", ["--t"], undefined, "", "option '--t' is ambiguous"],
   ["unknown option", ["--unknown"], undefined, "", "unrecognized option '--unknown'"],
-  ["no option argument", ["--text=yes"], undefined, "", "unrecognized option '--text=yes'"],
+  ["no option argument", ["--text=yes"], undefined, "", "option '--text' doesn't allow an argument"],
   ["permute operands", ["f", "--binary"], undefined, `${hash} *f\n`, ""],
   ["POSIX operands", ["f", "--binary"], "1", `${hash}  f\n${hash}  --binary\n`, ""],
   ["empty POSIX value", ["-", "--binary"], "", `${hash}  -\n${hash}  --binary\n`, ""],
@@ -33,7 +33,7 @@ for (const [name, args, posix, stdout, error] of [
       signal: new AbortController().signal,
     });
     assert.equal(actual, stdout);
-    assert.equal(result.exitCode, error ? 2 : 0);
+    assert.equal(result.exitCode, error ? 1 : 0);
     if (error) assert.ok(stderr.includes(error), stderr);
     else assert.equal(stderr, "");
     if (posix === undefined) assert.equal(

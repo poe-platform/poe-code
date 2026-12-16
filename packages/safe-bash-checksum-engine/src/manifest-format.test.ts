@@ -37,7 +37,7 @@ for (const [name, records, names, malformed] of [
       assert.deepEqual({ exitCode: result.exitCode, stdout, stderr }, {
         exitCode: strict && malformed ? 1 : 0,
         stdout: expected,
-        stderr: malformed ? "md5sum: WARNING: 1 improperly formatted checksum line(s)\n" : "",
+        stderr: malformed ? "md5sum: WARNING: 1 line is improperly formatted\n" : "",
       });
       const reads: string[] = [];
       assert.equal(evalSyncChecksum("md5sum", new TextEncoder().encode(manifest), args, filename => {

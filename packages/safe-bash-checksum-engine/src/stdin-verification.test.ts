@@ -21,7 +21,7 @@ for (const options of [[], ["-"], ["--status"], ["--strict"]]) {
     });
     assert.equal(result.exitCode, 1);
     assert.equal(stdout, "");
-    assert.equal(stderr, "sha256sum: -: no properly formatted checksum lines found\n");
+    assert.equal(stderr, "sha256sum: 'standard input': no properly formatted checksum lines found\n");
     assert.equal(evalSyncChecksum("sha256sum", new TextEncoder().encode(manifest), args), undefined);
   });
 }

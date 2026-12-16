@@ -4,6 +4,7 @@ import { shellValueByteLength } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { RustHash, type HashAlgorithm, type ChecksumAlgorithm as Algorithm } from "./hash.js";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
+import { quoteShellOperand } from "safe-bash-contracts/escaping";
 import { bytesToHex, encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { FsError, getCommandArguments, readBytes, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { codeOf, define, diagnostic, encoder, options, output, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
@@ -99,7 +100,7 @@ function parse(args: readonly string[], algorithm: Algorithm, posixlyCorrect = f
   };
   let ended = false;
   let explicitMode = false;
-  let checkOnly = false;
+  const checkOnly = new Set<string>();
   for (const argument of args) {
     if (ended || argument === "-" || !argument.startsWith("-")) {
       settings.operands.push(argument);
@@ -109,10 +110,12 @@ function parse(args: readonly string[], algorithm: Algorithm, posixlyCorrect = f
     if (argument === "--") { ended = true; continue; }
     let keys: string[];
     if (argument.startsWith("--")) {
-      const name = argument.slice(2);
+      const name = argument.slice(2).split("=", 1)[0]!;
       const matches = Object.keys(aliases).filter(option => option.startsWith(name));
       if (!Object.hasOwn(aliases, name) && matches.length > 1) throw new UsageError(`option '${argument}' is ambiguous`);
-      keys = [Object.hasOwn(aliases, name) ? aliases[name]! : matches.length === 1 ? aliases[matches[0]!]! : ""];
+      const option = Object.hasOwn(aliases, name) ? name : matches.length === 1 ? matches[0]! : undefined;
+      if (option !== undefined && argument.includes("=")) throw new UsageError(`option '--${name}' doesn't allow an argument`);
+      keys = [option === undefined ? "" : aliases[option]!];
     } else keys = [...argument.slice(1)];
     for (const key of keys) {
       switch (key) {
@@ -121,18 +124,21 @@ function parse(args: readonly string[], algorithm: Algorithm, posixlyCorrect = f
         case "c": settings.check = true; break;
         case "z": settings.zero = true; break;
         case "tag": settings.tag = true; settings.binary = true; break;
-        case "w": settings.report = "warn"; checkOnly = true; break;
-        case "quiet": case "status": settings.report = key; checkOnly = true; break;
-        case "strict": settings.strict = true; checkOnly = true; break;
-        case "ignore-missing": settings.ignoreMissing = true; checkOnly = true; break;
-        default: throw new UsageError(`unrecognized option '${argument}'`);
+        case "w": settings.report = "warn"; checkOnly.add("warn"); break;
+        case "quiet": case "status": settings.report = key; checkOnly.add(key); break;
+        case "strict": settings.strict = true; checkOnly.add(key); break;
+        case "ignore-missing": settings.ignoreMissing = true; checkOnly.add(key); break;
+        default: throw new UsageError(argument.startsWith("--") ? `unrecognized option '${argument}'` : `invalid option -- '${key}'`);
       }
     }
   }
-  if (!settings.check && checkOnly) throw new PublicDiagnostic("verification options require --check");
-  if (settings.tag && settings.check) throw new UsageError("the --tag option is meaningless when verifying checksums");
   if (settings.tag && !settings.binary) throw new UsageError("--tag does not support --text mode");
-  if (settings.check && (settings.zero || explicitMode)) throw new UsageError("--zero, --binary and --text are not supported with --check");
+  if (settings.check && settings.zero) throw new UsageError("the --zero option is not supported when verifying checksums");
+  if (settings.tag && settings.check) throw new UsageError("the --tag option is meaningless when verifying checksums");
+  if (settings.check && explicitMode) throw new UsageError("the --binary and --text options are meaningless when verifying checksums");
+  if (!settings.check) for (const option of ["ignore-missing", "status", "warn", "quiet", "strict"]) {
+    if (checkOnly.has(option)) throw new UsageError(`the --${option} option is meaningful only when verifying checksums`);
+  }
   return settings;
 }
 
@@ -153,13 +159,7 @@ async function* source(context: CommandContext, filename: string, state: InputSt
     return;
   }
   const path = pathOf(context, filename);
-  try {
-    yield* state.budget.read(readFuseFileStream(context.fs, path, { signal: context.signal, chunkSize: blockBytes }), context.signal);
-  } catch (error) {
-    context.signal.throwIfAborted();
-    if (error instanceof FsError && error.code === "EISDIR") throw new PublicDiagnostic(`${escaped(filename).name}: Is a directory`);
-    throw error;
-  }
+  yield* state.budget.read(readFuseFileStream(context.fs, path, { signal: context.signal, chunkSize: blockBytes }), context.signal);
 }
 
 async function* blocks(input: ByteSource, signal: AbortSignal): AsyncGenerator<Uint8Array> {
@@ -333,6 +333,18 @@ function parseEntry(bytes: Uint8Array, algorithm: Algorithm, allowBase64: boolea
   return { digest: hex, filename, algorithm, bits: digestBits };
 }
 
+function quoteFilename(filename: string): string {
+  // GNU quotef uses shell escaping and also quotes colons in diagnostic operands.
+  return !filename || filename === "{" || filename === "}" || filename.startsWith("#") || filename.startsWith("~")
+    || [...filename].some(character => character < " " || character >= "\x7f" || " !\"$&'()*:;<=>?[\\^`|".includes(character))
+    ? quoteShellOperand(filename) : filename;
+}
+
+async function readDiagnostic(context: CommandContext, error: unknown, filename: string): Promise<void> {
+  const reason = codeOf(error) === "ENOENT" ? "No such file or directory" : codeOf(error) === "EISDIR" ? "Is a directory" : undefined;
+  await diagnostic(context, reason === undefined ? error : new PublicDiagnostic(`${quoteFilename(filename)}: ${reason}`));
+}
+
 async function report(context: CommandContext, filename: string, status: string): Promise<void> {
   const display = escaped(filename);
   await output(context, `${display.prefix}${display.name}: ${status}\n`);
@@ -346,13 +358,14 @@ async function verify(context: CommandContext, manifest: string, algorithm: Algo
   let matched = false;
   let lineNumber = 0;
   const format: ManifestFormat = {};
+  const display = quoteFilename(manifest === "-" ? "standard input" : manifest);
   for await (const line of manifestLines(source(context, manifest, state), context.signal)) {
     if (++lineNumber > Number.MAX_SAFE_INTEGER) throw new FsError("EFBIG", { message: "too many manifest lines" });
     const entry = parseEntry(line, algorithm, context.command === "cksum", format);
     if (entry === "skip") continue;
     if (!entry || (manifest === "-" && entry.filename === "-")) {
       malformed++;
-      if (settings.report === "warn") await diagnostic(context, new PublicDiagnostic(`${escaped(manifest).name}: ${lineNumber}: improperly formatted ${algorithm} checksum line`));
+      if (settings.report === "warn") await diagnostic(context, new PublicDiagnostic(`${display}: ${lineNumber}: improperly formatted ${settings.label ?? algorithm.toUpperCase()} checksum line`));
       continue;
     }
     valid = true;
@@ -363,7 +376,7 @@ async function verify(context: CommandContext, manifest: string, algorithm: Algo
       state.budget.assertOpen(context.signal);
       if (settings.ignoreMissing && entry.filename !== "-" && !progress.hasData && codeOf(error) === "ENOENT") continue;
       failures++;
-      await diagnostic(context, error);
+      await readDiagnostic(context, error, entry.filename);
       if (settings.report !== "status") await report(context, entry.filename, "FAILED open or read");
       continue;
     }
@@ -372,12 +385,12 @@ async function verify(context: CommandContext, manifest: string, algorithm: Algo
     else mismatched++;
     if (settings.report !== "status" && (!match || settings.report !== "quiet")) await report(context, entry.filename, match ? "OK" : "FAILED");
   }
-  if (!valid) await diagnostic(context, new PublicDiagnostic(`${escaped(manifest).name}: no properly formatted checksum lines found`));
+  if (!valid) await diagnostic(context, new PublicDiagnostic(`${display}: no properly formatted checksum lines found`));
   else if (settings.report !== "status") {
-    if (malformed) await diagnostic(context, new PublicDiagnostic(`WARNING: ${malformed} improperly formatted checksum line(s)`));
-    if (failures) await diagnostic(context, new PublicDiagnostic(`WARNING: ${failures} listed file(s) could not be read`));
-    if (mismatched) await diagnostic(context, new PublicDiagnostic(`WARNING: ${mismatched} computed checksum(s) did NOT match`));
-    if (settings.ignoreMissing && !matched) await diagnostic(context, new PublicDiagnostic(`${escaped(manifest).name}: no file was verified`));
+    if (malformed) await diagnostic(context, new PublicDiagnostic(`WARNING: ${malformed} ${malformed === 1 ? "line is" : "lines are"} improperly formatted`));
+    if (failures) await diagnostic(context, new PublicDiagnostic(`WARNING: ${failures} listed file${failures === 1 ? "" : "s"} could not be read`));
+    if (mismatched) await diagnostic(context, new PublicDiagnostic(`WARNING: ${mismatched} computed checksum${mismatched === 1 ? "" : "s"} did NOT match`));
+    if (settings.ignoreMissing && !matched) await diagnostic(context, new PublicDiagnostic(`${display}: no file was verified`));
   }
   return valid && matched && !failures && !mismatched && (!settings.strict || !malformed);
 }
@@ -397,7 +410,12 @@ export function command(name: string, algorithm: Algorithm, maxInputBytes: numbe
         argumentBytes += bytes;
       }
     }
-    const selected = name === "cksum" ? parseCksum(context.args) : { algorithm, settings: parse(context.args, algorithm, context.env.POSIXLY_CORRECT !== undefined) };
+    let selected;
+    try { selected = name === "cksum" ? parseCksum(context.args) : { algorithm, settings: parse(context.args, algorithm, context.env.POSIXLY_CORRECT !== undefined) }; }
+    catch (error) {
+      if (error instanceof UsageError) throw new UsageError(`${error.message}\nTry '${name} --help' for more information.`);
+      throw error;
+    }
     const selectedAlgorithm = selected.algorithm;
     const settings = selected.settings;
     const state: InputState = { stdinUsed: false, budget: new ByteInputBudget(maxInputBytes, context.inputBudget) };
@@ -407,12 +425,12 @@ export function command(name: string, algorithm: Algorithm, maxInputBytes: numbe
       context.signal.throwIfAborted();
       if (settings.check) {
         try { if (!await verify(context, filename, selectedAlgorithm, settings, state)) failed = true; }
-        catch (error) { state.budget.assertOpen(context.signal); await diagnostic(context, error); failed = true; }
+        catch (error) { state.budget.assertOpen(context.signal); await readDiagnostic(context, error, filename); failed = true; }
         continue;
       }
       let result: Digest;
       try { result = await digest(source(context, filename, state), selectedAlgorithm, context.signal, undefined, settings.length); }
-      catch (error) { state.budget.assertOpen(context.signal); await diagnostic(context, error); failed = true; continue; }
+      catch (error) { state.budget.assertOpen(context.signal); await readDiagnostic(context, error, filename); failed = true; continue; }
       const delimiter = settings.zero ? "\0" : "\n";
       if (numericAlgorithms.has(selectedAlgorithm)) {
         const size = selectedAlgorithm === "bsd" ? (result.length + 1023n) / 1024n : selectedAlgorithm === "sysv" ? (result.length + 511n) / 512n : result.length;
@@ -434,7 +452,7 @@ export function command(name: string, algorithm: Algorithm, maxInputBytes: numbe
     }
     return { exitCode: failed ? 1 : 0 };
     } finally { await fs.destroy(); }
-  });
+  }, 1, 1);
 }
 function digestSync(bytes: Uint8Array, algorithm: Algorithm, bits = 512): Digest {
   const hash = new RustHash(algorithm, bits);

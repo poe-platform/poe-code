@@ -24,7 +24,7 @@ pub extern "C" fn crypt_allocate(length: usize) -> *mut u8 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn crypt_create(input: *mut u8, length: usize, password_length: usize, mode: u32) -> *mut crate::CryptPassword {
     let mut input = unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(input, length)) };
-    let mode = match mode { 1 => "1", 2 => "apr1", 5 => "5", 6 => "6", _ => unreachable!() };
+    let mode = match mode { 1 => "1", 2 => "apr1", 3 => "aixmd5", 5 => "5", 6 => "6", _ => unreachable!() };
     let state = crate::CryptPassword::new(mode, &input[..password_length], &input[password_length..]).unwrap();
     for byte in &mut *input { unsafe { std::ptr::write_volatile(byte, 0) }; }
     Box::into_raw(Box::new(state))
@@ -39,7 +39,7 @@ pub unsafe extern "C" fn crypt_release(input: *mut u8, length: usize) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn crypt_create_formatted(input: *mut u8, length: usize, password_length: usize, mode: u32, max_iterations: u32) -> *mut crate::CryptPassword {
     let mut input = unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(input, length)) };
-    let mode = match mode { 1 => "1", 2 => "apr1", 5 => "5", 6 => "6", _ => "" };
+    let mode = match mode { 1 => "1", 2 => "apr1", 3 => "aixmd5", 5 => "5", 6 => "6", _ => "" };
     let state = crate::CryptPassword::from_salt(mode, &input[..password_length], &input[password_length..], max_iterations);
     for byte in &mut *input { unsafe { std::ptr::write_volatile(byte, 0) }; }
     match state {

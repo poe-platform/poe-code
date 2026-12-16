@@ -35,6 +35,7 @@ test("formatted Rust password hashing closes admission during cleanup and cancel
 
 test("formatted Rust password hashing rejects malformed input and excessive rounds", async () => {
   const context = {signal: new AbortController().signal};
+  await assert.rejects(formatCryptPassword("aixmd5", new Uint8Array(), new Uint8Array(), 999, context), /iterations/);
   for (const salt of ["rounds=1000001$salt", "rounds=-1$salt", "rounds=bad$salt", "rounds=1000"]) {
     await assert.rejects(formatCryptPassword("6", new Uint8Array(), new TextEncoder().encode(salt), 1000000, context), /rounds|iterations/);
   }

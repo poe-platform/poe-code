@@ -14,7 +14,7 @@ pub struct CryptPassword {
 impl CryptPassword {
     pub fn new(mode: &str, password: &[u8], salt: &[u8]) -> Result<Self, String> {
         let algorithm = match mode {
-            "1" | "apr1" => "md5",
+            "1" | "apr1" | "aixmd5" => "md5",
             "5" => "sha256",
             "6" => "sha512",
             _ => return Err("unsupported password hash format".into()),
@@ -32,7 +32,7 @@ impl CryptPassword {
         let alternate = finish(alternate);
         let mut initial = hash.clone();
         initial.update(password);
-        if algorithm == "md5" {
+        if algorithm == "md5" && mode != "aixmd5" {
             initial.update(format!("${mode}$").as_bytes());
         }
         initial.update(salt);
@@ -93,11 +93,11 @@ impl CryptPassword {
         max_iterations: u32,
     ) -> Result<Self, String> {
         let (salt_limit, mut rounds) = match mode {
-            "1" | "apr1" => (8, 1000),
+            "1" | "apr1" | "aixmd5" => (8, 1000),
             "5" | "6" => (16, 5000),
             _ => return Err("unsupported password hash format".into()),
         };
-        let mut prefix = format!("${mode}$").into_bytes();
+        let mut prefix = if mode == "aixmd5" { Vec::new() } else { format!("${mode}$").into_bytes() };
         if salt_limit == 16
             && let Some(rest) = salt.strip_prefix(b"rounds=")
         {

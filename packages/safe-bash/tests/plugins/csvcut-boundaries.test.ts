@@ -58,3 +58,15 @@ test('csvcut treats host paths and URLs as absent VFS operands and never dispatc
   }
   assert.equal(denied.mock.callCount(), 0);
 });
+
+test('bundled csvcut keeps completed redirected rows when a later field fails', async (t) => {
+  const fs = createMemoryFuseFileSystem(), shell = new Shell({ fs }).use(csvcutCommands());
+  t.after(() => shell.dispose());
+  await writeFuseFile(fs, '/input', enc.encode('a,b\nx,y\ntoolong,z\n'));
+  const result = await shell.exec('csvcut -c2,1 -z4 /input > /partial');
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, 'csvcut: Field character limit exceeded\n');
+  assert.deepEqual(await readFuseFile(fs, '/partial'), enc.encode('b,a\ny,x\n'));
+  assert.deepEqual(await readFuseFile(fs, '/input'), enc.encode('a,b\nx,y\ntoolong,z\n'));
+});

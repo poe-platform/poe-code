@@ -1676,7 +1676,8 @@ dual_fixture_test!(cli_show_ref_verify_checkout_index_verify_commit_prune_and_re
     assert_eq!(execute_git_cli(&f.fs, &f.dir, &["verify-tag", "v4.0.0"]).exit_code, 1);
 
     // 4. prune -n and repack -a -d
-    let r_hash = execute_git_cli(&f.fs, &f.dir, &["hash-object", "-w", "--stdin", "dangling-blob-content"]);
+    let r_hash = git_rust::execute_git_cli_with_input(&f.fs, &f.dir, &["hash-object", "-w", "--stdin"], &MockHttpServer::new(), b"dangling-blob-content");
+    assert_eq!(r_hash.exit_code, 0, "{}", r_hash.stderr);
     let dangling_oid = r_hash.stdout.trim();
     let r_prune = execute_git_cli(&f.fs, &f.dir, &["prune", "-n"]);
     assert_eq!(r_prune.exit_code, 0);

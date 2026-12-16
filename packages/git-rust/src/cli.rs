@@ -5344,17 +5344,12 @@ pub fn execute_git_cli_with_input(
         "prune" => {
             let dry_run = sub_args.contains(&"-n") || sub_args.contains(&"--dry-run");
             let verbose = sub_args.contains(&"-v") || sub_args.contains(&"--verbose") || dry_run;
-            let mut reachable = std::collections::HashSet::new();
+            let mut reachable = std::collections::BTreeSet::new();
+            let mut objects = Vec::new();
             for prefix in ["refs/heads", "refs/tags", "refs/remotes"] {
                 for r in crate::list_refs(fs, &gitdir, prefix) {
                     if let Ok(oid) = resolve_ref(fs, &gitdir, &format!("{prefix}/{r}"), None) {
-                        reachable.insert(oid.clone());
-                        if let Ok(commits) = crate::commands::plumbing::log(fs, &gitdir, Some(&oid), None, None, None, false, false) {
-                            for c in commits {
-                                reachable.insert(c.commit.tree.clone());
-                                reachable.insert(c.oid);
-                            }
-                        }
+                        crate::http::collect_reachable_objects(fs, &gitdir, &oid, &mut reachable, &mut objects);
                     }
                 }
             }

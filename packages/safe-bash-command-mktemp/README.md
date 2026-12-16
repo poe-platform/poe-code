@@ -29,6 +29,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Long options accept unique prefixes such as `--dir` for `--directory`; ambiguous `--d` is rejected. `-V` and `--version` print implementation information.
+
 Templates need an `XXX` run; `-t PREFIX` also accepts BSD-style prefixes. Explicit parent directories must already exist. Default temporary creation can create virtual `/tmp` when writable; this is inside the supplied filesystem. Exclusive creation uses private modes and requires filesystem permission support. Optional metadata and output quotas apply.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

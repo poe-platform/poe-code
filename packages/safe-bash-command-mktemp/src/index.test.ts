@@ -77,3 +77,63 @@ test(`mktemp refuses private creation without enforced permissions (${permission
   assert.deepEqual((await readFuseDirectory(owner, "/")).map(entry => new TextDecoder().decode(entry.name)), existing ? ["parent"] : []);
   if (existing) assert.deepEqual(await readFuseDirectory(owner, "/parent"), []);
 });
+
+// GNU coreutils 9.5: unique long prefixes preserve the corresponding option's effects.
+test("mktemp accepts unique long prefixes and preserves creation modes", async () => {
+  for (const option of ["--directory", "--dir", "--di"]) {
+    const fs = createMemoryFuseFileSystem();
+    const result = await run([option, "--tmp=/", "--su=.txt", "item.XXX"], fs);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.match(result.stdout, /^\/item\.[A-Za-z0-9]{3}\.txt\n$/);
+    const stat = await statFusePath(fs, result.stdout.trim());
+    assert.equal(stat.type, "directory");
+    assert.equal(stat.mode! & 0o777, 0o700);
+  }
+});
+
+test("mktemp abbreviated dry-run and quiet retain their filesystem effects", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const result = await run(["--dr", "--tmp", "item.XXX"], fs);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.match(result.stdout, /^\/tmp\/item\.[A-Za-z0-9]{3}\n$/);
+  assert.equal(result.stderr, "");
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
+  assert.deepEqual(await run(["--q", "--tmp=/missing"], fs), { exitCode: 1, stdout: "", stderr: "" });
+});
+
+test("mktemp version aliases and help prefixes exit without creating files", async () => {
+  const fs = createMemoryFuseFileSystem();
+  for (const args of [["--version"], ["-V"], ["-dV"], ["--v"], ["--dir", "--ver"], ["-t", "-V"]]) {
+    assert.deepEqual(await run(args, fs), { exitCode: 0, stdout: "mktemp (safe-bash virtual implementation)\n", stderr: "" });
+  }
+  const help = await run(["--h"], fs);
+  assert.equal(help.exitCode, 0, help.stderr);
+  assert.match(help.stdout, /^Usage: mktemp /);
+  assert.equal(help.stderr, "");
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
+});
+
+test("mktemp rejects ambiguous prefixes and respects option values and terminators", async () => {
+  for (const args of [["--d"], ["--di=yes"], ["--su"], ["--unknown"], ["--d", "-V"], ["--", "-V"], ["-p", "-V"]]) {
+    const fs = createMemoryFuseFileSystem();
+    const result = await run(args, fs);
+    assert.equal(result.exitCode, 1, args.join(" "));
+    assert.equal(result.stdout, "");
+    assert.notEqual(result.stderr, "");
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
+  }
+});
+
+
+test("mktemp consumes information-looking suffixes as values", async () => {
+  for (const suffix of ["-V", "--version"]) {
+    const fs = createMemoryFuseFileSystem();
+    const result = await run(["--su", suffix, "item.XXX"], fs);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.ok(result.stdout.startsWith("item."));
+    assert.ok(result.stdout.endsWith(`${suffix}\n`));
+    assert.equal(result.stderr, "");
+    assert.equal((await statFusePath(fs, `/${result.stdout.trim()}`)).type, "file");
+  }
+});

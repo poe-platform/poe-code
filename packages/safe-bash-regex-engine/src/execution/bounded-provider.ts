@@ -327,7 +327,7 @@ async function executeExpr(input: OwnedExprRequest, signal: AbortSignal): Promis
       await yieldTurn(signal);
     }
   }
-  const execution = matchExprSteps(input.descriptor, input.subject, { asciiOnly: input.descriptor.profile === "byte", ownedUnits: input.ownedUnits });
+  const execution = matchExprSteps(input.descriptor, input.subject, { ownedUnits: input.ownedUnits });
   while (true) {
     signal.throwIfAborted();
     const step = execution.next();
@@ -1342,7 +1342,7 @@ class CooperativeWorker implements RegexWorker {
         const exprOwned = owned as OwnedExprRequest;
         const execution = exprOwned.descriptor.kind === "bre-search"
           ? searchBreSteps(exprOwned.descriptor, exprOwned.subject, { ownedUnits: exprOwned.ownedUnits })
-          : matchExprSteps(exprOwned.descriptor, exprOwned.subject, { asciiOnly: exprOwned.descriptor.profile === "byte", ownedUnits: exprOwned.ownedUnits });
+          : matchExprSteps(exprOwned.descriptor, exprOwned.subject, { ownedUnits: exprOwned.ownedUnits });
         let yields = 0;
         let syncReply: ExprMatchReply | BreSearchReply | undefined;
         while (true) {
@@ -1477,7 +1477,7 @@ class CooperativeWorker implements RegexWorker {
   }
 }
 
-/** Cooperative ASCII selection/globs, ASCII expr, and UTF-8 literals; not a native-worker/RSS sandbox. */
+/** Cooperative ASCII selection/globs, byte/scalar expr, and UTF-8 literals; not a native-worker/RSS sandbox. */
 export function createBoundedRegexProvider(input: BoundedRegexProviderOptions = {}): BoundedRegexProvider {
   const limits = options(input);
   let active = 0;

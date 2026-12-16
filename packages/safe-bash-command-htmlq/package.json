@@ -28,7 +28,7 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
     "safe-bash-markdown-engine": "npm:@poe-platform/safe-bash-markdown-engine@0.0.12",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
     "safe-bash-command-html-to-markdown": "npm:@poe-platform/safe-bash-command-html-to-markdown@0.0.12"

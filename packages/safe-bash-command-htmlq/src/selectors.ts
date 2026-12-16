@@ -17,7 +17,7 @@ function asciiLower(s: string): string {
 }
 export type Test =
   | { kind: "type" | "id" | "class"; value: string; namespace?: "any" | "none" }
-  | { kind: "attribute"; value: string; operator: string; expected: string; insensitive: boolean }
+  | { kind: "attribute"; namespace: "any" | "none"; value: string; operator: string; expected: string; insensitive: boolean }
   | { kind: "pseudo"; value: string; a: number; b: number; negated?: Program };
 export type Part = { tests: Test[]; relation: "" | " " | ">" | "+" | "~" };
 export type Program = Part[][];
@@ -156,6 +156,12 @@ export class SelectorParser {
             tests.push({ kind: c === "." ? "class" : "id", value: this.identifier() });
           else if (c === "[") {
             this.spaces();
+            let namespace: "any" | "none" = "none";
+            if (this.peek() === "*") {
+              this.take();
+              if (this.take() !== "|") this.fail();
+              namespace = "any";
+            } else if (this.peek() === "|") this.take();
             const value = this.identifier();
             this.spaces();
             let operator = "",
@@ -179,7 +185,7 @@ export class SelectorParser {
               }
             }
             if (this.take() !== "]") this.fail();
-            tests.push({ kind: "attribute", value, operator, expected, insensitive });
+            tests.push({ kind: "attribute", namespace, value, operator, expected, insensitive });
           } else {
             const value = asciiLower(this.identifier());
             if (value === "not") {
@@ -326,6 +332,33 @@ function hasWord(value: string, word: string, budget: HtmlBudget): boolean {
   }
   return false;
 }
+function matchesAttribute(value: string, test: Extract<Test, { kind: "attribute" }>, budget: HtmlBudget): boolean {
+  let expected = test.expected;
+  budget.charge("work", value.length + expected.length);
+  if (test.insensitive) {
+    budget.charge("retainedBytes", (value.length + expected.length) * 4);
+    value = asciiLower(value);
+    expected = asciiLower(expected);
+  }
+  switch (test.operator) {
+    case "":
+      return true;
+    case "=":
+      return value === expected;
+    case "^=":
+      return !!expected && value.startsWith(expected);
+    case "$=":
+      return !!expected && value.endsWith(expected);
+    case "*=":
+      return !!expected && value.includes(expected);
+    case "|=":
+      return value === expected || value.startsWith(expected + "-");
+    case "~=":
+      return hasWord(value, expected, budget);
+    default:
+      return false;
+  }
+}
 function matchesTest(node: HtmlNode, test: Test, budget: HtmlBudget): boolean {
   budget.charge("work", 1);
   if (test.kind === "type") {
@@ -346,33 +379,17 @@ function matchesTest(node: HtmlNode, test: Test, budget: HtmlBudget): boolean {
   if (test.kind === "class")
     return hasWord(attribute(node, "class", budget) ?? "", test.value, budget);
   if (test.kind === "attribute") {
-    let value = attribute(node, test.value, budget),
-      expected = test.expected;
-    if (value === undefined) return false;
-    budget.charge("work", value.length + expected.length);
-    if (test.insensitive) {
-      budget.charge("retainedBytes", (value.length + expected.length) * 4);
-      value = asciiLower(value);
-      expected = asciiLower(expected);
+    budget.charge("work", test.value.length);
+    budget.charge("retainedBytes", test.value.length * 2);
+    const name = node.namespace === "html" ? asciiLower(test.value) : test.value;
+    for (const a of node.attributes) {
+      budget.charge("work", a.name.length + name.length + 1);
+      if (test.namespace === "none" && a.namespace !== "none") continue;
+      const localName = a.namespace === "none" ? a.name : a.name.slice(a.name.indexOf(":") + 1);
+      if (a.namespace !== "none") budget.charge("retainedBytes", localName.length * 2);
+      if (localName === name && matchesAttribute(a.value, test, budget)) return true;
     }
-    switch (test.operator) {
-      case "":
-        return true;
-      case "=":
-        return value === expected;
-      case "^=":
-        return !!expected && value.startsWith(expected);
-      case "$=":
-        return !!expected && value.endsWith(expected);
-      case "*=":
-        return !!expected && value.includes(expected);
-      case "|=":
-        return value === expected || value.startsWith(expected + "-");
-      case "~=":
-        return hasWord(value, expected, budget);
-      default:
-        return false;
-    }
+    return false;
   }
   if (test.kind !== "pseudo") return false;
   const p = test.value;

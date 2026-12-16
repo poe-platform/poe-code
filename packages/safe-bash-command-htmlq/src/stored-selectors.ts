@@ -169,6 +169,23 @@ export class StoredQueries {
     return 0;
   }
 
+  private async matchesAttribute(value: number, test: Extract<Test, { kind: "attribute" }>): Promise<boolean> {
+    const expected = test.expected;
+    switch (test.operator) {
+      case "": return true;
+      case "=": return this.literal(value, expected, test.insensitive);
+      case "^=": return !!expected && this.literal(value, expected, test.insensitive, true);
+      case "$=": {
+        const length = (await this.text.info(value)).length;
+        return !!expected && length >= expected.length && this.literal(await this.text.slice(value, length - expected.length), expected, test.insensitive);
+      }
+      case "*=": return this.contains(value, expected, test.insensitive);
+      case "|=": return await this.literal(value, expected, test.insensitive) || this.literal(value, expected + "-", test.insensitive, true);
+      case "~=": return this.word(value, expected, test.insensitive);
+      default: return false;
+    }
+  }
+
   private async test(node: StoredHtmlNode, test: Test): Promise<boolean> {
     const budget = this.budget;
     budget.charge("work", 1);
@@ -179,21 +196,19 @@ export class StoredQueries {
     if (test.kind === "id") { const value = await this.attribute(node, "id"); return value !== undefined && this.literal(value, test.value); }
     if (test.kind === "class") return this.word(await this.attribute(node, "class") ?? 0, test.value);
     if (test.kind === "attribute") {
-      const value = await this.attribute(node, test.value), expected = test.expected;
-      if (value === undefined) return false;
-      switch (test.operator) {
-        case "": return true;
-        case "=": return this.literal(value, expected, test.insensitive);
-        case "^=": return !!expected && this.literal(value, expected, test.insensitive, true);
-        case "$=": {
-          const length = (await this.text.info(value)).length;
-          return !!expected && length >= expected.length && this.literal(await this.text.slice(value, length - expected.length), expected, test.insensitive);
-        }
-        case "*=": return this.contains(value, expected, test.insensitive);
-        case "|=": return await this.literal(value, expected, test.insensitive) || this.literal(value, expected + "-", test.insensitive, true);
-        case "~=": return this.word(value, expected, test.insensitive);
-        default: return false;
+      budget.charge("work", test.value.length);
+      budget.charge("retainedBytes", test.value.length * 2);
+      const name = node.namespace === "html" ? lower(test.value) : test.value;
+      for await (const a of this.tree.attributes(node.id)) {
+        budget.charge("work", 1);
+        if (test.namespace === "none" && a.namespace !== "none") continue;
+        const qualified = a.namespace === "none" ? name : a.namespace + ":" + name;
+        budget.charge("retainedBytes", qualified.length * 2);
+        const matches = await this.literal(a.name, qualified) ||
+          a.namespace === "xmlns" && name === "xmlns" && await this.literal(a.name, name);
+        if (matches && await this.matchesAttribute(a.value, test)) return true;
       }
+      return false;
     }
     if (test.kind !== "pseudo") return false;
     const p = test.value;

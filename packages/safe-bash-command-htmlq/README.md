@@ -32,7 +32,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-`-t` extracts descendant text and `-a NAME` extracts an attribute. Default output is selected HTML. SVG/MathML namespaces and attribute order are preserved. HTML is inert: the command does not execute scripts or load remote resources.
+`-t` extracts descendant text and `-a NAME` extracts an attribute. Default output is selected HTML. SVG/MathML namespaces and attribute order are preserved. `[*|href]` matches `href` in any attribute namespace, including SVG `xlink:href`; `[|href]` and `[href]` match only attributes without a namespace. HTML is inert: the command does not execute scripts or load remote resources.
 
 The SDK exposes `htmlq`, `htmlqBytes`, and engine operations with `signal` and optional `limits`. Limits default to `Infinity`. Retained-byte admission reserves SafeFS `defaultStorageCacheBytes` before parsing, then adds logical allocation charges; smaller explicit quotas fail with `E_LIMIT`. This admission is not a measurement of JavaScript heap usage. File output publishes only after successful projection; streamed stdout can expose a prefix before failure. Exit codes are 0 for success, 2 for argument errors, and 1 for engine/filesystem errors.
 

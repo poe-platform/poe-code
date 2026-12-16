@@ -220,7 +220,7 @@ export function evalSyncDu(
       if (seenInodes.has(node.ino)) return { bytes: 0n, directory: false };
       seenInodes.add(node.ino);
     }
-    const baseBytes = inodes ? 1n : (node.type === "directory" ? 0n : BigInt(node.size));
+    const baseBytes = inodes ? 1n : BigInt(node.size);
     let sumBytes = baseBytes;
     let ownBytes = baseBytes;
     if (node.type === "directory" && node.children) {

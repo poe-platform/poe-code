@@ -183,7 +183,7 @@ Report provider allocation; unknown allocation is an error, never logical size.
   -k / -m                  report 1024 / 1048576 byte units
   -B, --block-size=SIZE     positive integer with optional K/M/G/T/P suffix
   -b, --bytes               apparent size in bytes
-      --apparent-size      file/link lengths, zero directory contribution
+      --apparent-size      provider sizes, including directories
   -d, --max-depth=N         reporting depth only; traversal still bounded
   -l, --count-links         count every file and directory alias
   -0, --null                terminate records with NUL instead of newline

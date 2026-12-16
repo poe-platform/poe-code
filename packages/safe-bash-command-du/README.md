@@ -2,7 +2,7 @@
 
 Find which parts of a virtual workspace account for its size before deciding what to keep or remove. `du` summarizes files and directory trees, giving an agent or report a way to compare storage costs without opening file contents.
 
-Choose apparent bytes for content size, or allocated space when the filesystem provides that metadata.
+Choose apparent bytes for provider-reported entry sizes, or allocated space when the filesystem provides that metadata.
 
 ```mermaid
 flowchart LR
@@ -32,7 +32,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-`-b` measures apparent bytes; allocation reports require provider `allocatedBytes` metadata. Unknown allocation produces a diagnostic and suppresses incomplete totals. `-L` follows symlinks. Known filesystem identities deduplicate repeated entries, including mount aliases; `-l` counts each traversal.
+`-b` and `--apparent-size` sum provider `size` metadata for files, links, and directories, including each directory’s own size. Providers reporting zero directory bytes retain content-only totals. Allocation reports require provider `allocatedBytes` metadata. Unknown allocation produces a diagnostic and suppresses incomplete totals. `-L` follows symlinks. Known filesystem identities deduplicate repeated entries, including mount aliases; `-l` counts each traversal.
 
 Byte totals remain exact beyond JavaScript's safe integer range. `--threshold` filters every output row, including the `--total` row, using the unrounded byte or inode count.
 

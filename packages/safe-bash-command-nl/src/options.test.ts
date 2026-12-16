@@ -18,6 +18,15 @@ async function run(args: ShellValue[], input = "A\n") {
   return { ...result, stdout: Buffer.concat(stdout), stderr };
 }
 
+for (const pattern of ["[[.a.]]", "[[=a=]]", "[a]"]) {
+  test(`nl selects lines with POSIX bracket expression ${pattern}`, async () => {
+    const result = await run(["-b", `p${pattern}`, "-w1", "-s|"], "a\nb\nA\ncat\n");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout.toString(), "1|a\n  b\n  A\n2|cat\n");
+  });
+}
+
 for (const [name, minimum, value, input, expected] of [
   ["body-numbering", 1, "a", "\nA\n", "     1\t\n     2\tA\n"],
   ["header-numbering", 3, "a", "\\:\\:\\:\nA\n", "\n     1\tA\n"],

@@ -1,7 +1,9 @@
 import { readFuseDirectory, readFuseFile, statFuseChildren, statFusePath, scopeFuseFileSystem, type FuseStat } from "@poe-code/safe-fs/core";
-import { FsError, createOutputOperation, type CommandContext, type CommandDefinition, type DirectoryEntry, type OutputOperation } from "safe-bash-contracts";
+import { FsError, collectBytes, createOutputOperation, type CommandContext, type CommandDefinition, type DirectoryEntry, type OutputOperation } from "safe-bash-contracts";
 import { pathOf } from "safe-bash-io-engine/internal";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
+import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
+import { formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { parse, helpText, type Arguments } from "./arguments.js";
 import { Budget, DuLimitError } from "./budget.js";
 import { formatSize } from "./format.js";
@@ -9,17 +11,24 @@ import { settings, type DuCommandsOptions } from "./options.js";
 import { excluded } from "./exclude.js";
 import { gnuInformation } from "safe-bash-io-engine/gnu-information";
 
-interface Amount { readonly bytes: bigint; readonly complete: boolean; readonly directory?: boolean }
+interface Amount { readonly bytes: bigint; readonly complete: boolean; readonly directory?: boolean; readonly time?: bigint | undefined }
 
 class Walker {
   private readonly seen = new Map<object, Map<bigint, Set<bigint>>>();
   private readonly ancestors: FuseStat[] = [];
   private readonly exclusions: string[];
+  private readonly timeZone: TimeZone | undefined;
   private root: FuseStat | undefined;
   failed = false;
 
   constructor(private readonly budget: Budget, private readonly args: Arguments) {
     this.exclusions = [...args.exclusions];
+    if (args.time) {
+      const zone = budget.context.env.TZ ?? "UTC";
+      budget.check(zone.length, budget.limits.maxArgumentBytes, "timezone bytes");
+      budget.step(zone.length + 1);
+      this.timeZone = new TimeZone(zone);
+    }
   }
 
   private duplicate(stat: FuseStat): boolean {
@@ -45,14 +54,17 @@ class Walker {
 
   private async add(left: Amount, right: Amount): Promise<Amount> {
     this.budget.step();
-    return { bytes: left.bytes + right.bytes, complete: left.complete && right.complete };
+    return { bytes: left.bytes + right.bytes, complete: left.complete && right.complete,
+      time: left.time === undefined ? right.time : right.time === undefined || left.time > right.time ? left.time : right.time };
   }
 
   private async report(amount: Amount, display: string): Promise<void> {
     if (!amount.complete) return;
     if (this.args.threshold >= 0 ? amount.bytes < this.args.threshold : amount.bytes > -this.args.threshold) return;
     this.budget.step(display.length + 1);
-    await this.budget.emit(this.budget.context.stdout, `${this.args.inodes ? amount.bytes : formatSize(amount.bytes, this.args.format)}\t${display}${this.args.nullOutput ? "\0" : "\n"}`);
+    const timestamp = this.timeZone ? formatDate(this.args.timeFormat, amount.time ?? 0n, this.timeZone,
+      { ...this.budget.limits, maxEnvironmentEntries: Infinity, maxFormatWidth: this.budget.limits.maxOutputBytes }).slice(0, -1) + "\t" : "";
+    await this.budget.emit(this.budget.context.stdout, `${this.args.inodes ? amount.bytes : formatSize(amount.bytes, this.args.format)}\t${timestamp}${display}${this.args.nullOutput ? "\0" : "\n"}`);
   }
 
   private async children(path: string, display: string): Promise<DirectoryEntry[] | undefined> {
@@ -126,6 +138,13 @@ class Walker {
       amount = { bytes: 0n, complete: false };
     } else amount = { bytes, complete: true };
     if (this.duplicate(stat)) return { bytes: 0n, complete: amount.complete };
+    if (this.args.time) {
+      const time = stat[this.args.time];
+      if (time === undefined) {
+        await this.failure(new PublicDiagnostic("timestamp unavailable; total suppressed"), display);
+        amount = { ...amount, complete: false };
+      } else amount = { ...amount, time };
+    }
     let own = amount;
     if (stat.type === "directory") {
       this.ancestors.push(stat);
@@ -170,13 +189,39 @@ class Walker {
       for (const pattern of patterns) { this.budget.text(pattern); this.exclusions.push(pattern); }
     }
     this.budget.text(context.cwd);
-    const paths = this.args.operands.map(operand => {
+    let operands = this.args.operands;
+    if (this.args.files0From !== undefined) {
+      const source = this.args.files0From;
+      const maxBytes = this.budget.limits.maxArgumentBytes;
+      let bytes: Uint8Array;
+      if (source === "-") bytes = await this.budget.wait(() => collectBytes(context.stdin, { signal: context.signal, maxBytes }));
+      else {
+        const path = pathOf(context, source);
+        this.budget.text(path);
+        bytes = await this.budget.fs(() => readFuseFile(context.fs, path, { signal: context.signal, ...(Number.isFinite(maxBytes) ? { maxBytes } : {}) }));
+      }
+      this.budget.check(bytes.length, maxBytes, "operand file bytes");
+      this.budget.step(bytes.length + 1);
+      const names = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes).split("\0");
+      if (names.at(-1) === "") names.pop();
+      this.budget.check(names.length, this.budget.limits.maxArguments, "operand count");
+      const valid: string[] = [];
+      for (const name of names) {
+        this.budget.text(name);
+        if (!name || source === "-" && name === "-") {
+          await this.failure(new PublicDiagnostic(!name ? "invalid zero-length file name" : "'-' cannot name a file when reading names from standard input"));
+          total = { ...total, complete: false };
+        } else valid.push(name);
+      }
+      operands = valid;
+    }
+    const paths = operands.map(operand => {
       const path = pathOf(context, operand === "" ? "." : operand);
       this.budget.text(path);
       return path;
     });
     for (let index = 0; index < paths.length; index++) {
-      const amount = await this.walk(paths[index]!, this.args.operands[index]!, 0);
+      const amount = await this.walk(paths[index]!, operands[index]!, 0);
       if (this.args.total) total = await this.add(total, amount);
     }
     if (this.args.total) await this.report(total, "total");

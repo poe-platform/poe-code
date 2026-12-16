@@ -15,6 +15,8 @@ flowchart LR
 | Count apparent bytes  | `du -b /payload` |
 | Summarize a directory | `du -s /work`    |
 | Show readable totals  | `du -h /work`    |
+| Read a NUL-separated path list | `du -b --files0-from=paths` |
+| Report newest modification time | `du -b --time --time-style=full-iso /work` |
 
 ## Use it in Safe Bash
 
@@ -32,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 `-b` measures apparent bytes; allocation reports require provider `allocatedBytes` metadata. Unknown allocation produces a diagnostic and suppresses incomplete totals. `-L` follows symlinks. Known filesystem identities deduplicate repeated entries, including mount aliases; `-l` counts each traversal.
 
-Optional limits cover arguments, entries, depth, paths, metadata, output, and work steps. Omitted limits are unbounded.
+`--files0-from=-` reads paths from stdin and cannot be combined with command-line paths. Empty input reports nothing. `--time=access` and `--time=status` select access and change timestamps; directory timestamps reflect the newest included entry. `--time-style` accepts `full-iso`, `long-iso`, `iso`, or `+` followed by a date format. `TZ` and `TIME_STYLE` configure timezone and default formatting. Unambiguous long-option abbreviations are accepted.
+
+Optional limits cover arguments (including operand lists), entries, depth, paths, metadata, output, and work steps. Omitted limits are unbounded.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -20,6 +20,9 @@ export interface Arguments {
   readonly separate: boolean;
   readonly oneFileSystem: boolean;
   readonly threshold: number;
+  readonly files0From: string | undefined;
+  readonly time: "mtimeNs" | "atimeNs" | "ctimeNs" | undefined;
+  readonly timeFormat: string;
 }
 
 export function parse(budget: Budget): Arguments {
@@ -41,7 +44,23 @@ export function parse(budget: Budget): Arguments {
   let depth: number | undefined;
   let format: Format | undefined;
   let options = true;
+  let files0From: string | undefined;
+  let time: Arguments["time"];
+  let timeStyle: string | undefined;
+  const valueOptions = ["block-size", "max-depth", "exclude", "exclude-from", "threshold", "files0-from", "time-style"];
+  const longOptions = [...valueOptions, "all", "summarize", "total", "human-readable", "si", "bytes", "apparent-size", "count-links", "null", "help", "inodes", "dereference-args", "dereference", "no-dereference", "separate-dirs", "one-file-system", "time"];
   const valueOption = (flag: string, value: string): void => {
+    if (flag === "files0-from") { files0From = value; return; }
+    if (flag === "time-style") { timeStyle = value; return; }
+    if (flag === "time") {
+      const clocks = { atime: "atimeNs", access: "atimeNs", use: "atimeNs", ctime: "ctimeNs", status: "ctimeNs", mtime: "mtimeNs", modification: "mtimeNs" } as const;
+      const matches = Object.keys(clocks).filter(name => name === value);
+      const candidates = matches.length ? matches : Object.keys(clocks).filter(name => name.startsWith(value));
+      const fields = new Set(candidates.map(name => clocks[name as keyof typeof clocks]));
+      if (fields.size !== 1) throw new UsageError(`invalid argument '${value}' for '--time'`);
+      time = fields.values().next().value;
+      return;
+    }
     if (flag === "exclude") { exclusions.push(value); return; }
     if (flag === "X" || flag === "exclude-from") { excludeFiles.push(value); return; }
     if (flag === "t" || flag === "threshold") {
@@ -87,8 +106,15 @@ export function parse(budget: Budget): Arguments {
     if (!options || argument === "-" || !argument.startsWith("-")) { operands.push(argument); continue; }
     if (argument.startsWith("--")) {
       const equals = argument.indexOf("=");
-      const flag = argument.slice(2, equals < 0 ? undefined : equals);
-      if (["block-size", "max-depth", "exclude", "exclude-from", "threshold"].includes(flag)) {
+      let flag = argument.slice(2, equals < 0 ? undefined : equals);
+      if (!longOptions.includes(flag)) {
+        const matches = longOptions.filter(name => name.startsWith(flag));
+        if (matches.length !== 1) throw new UsageError(`${matches.length ? "ambiguous" : "unrecognized"} option '--${flag}'`);
+        flag = matches[0]!;
+      }
+      if (flag === "time") {
+        valueOption(flag, equals >= 0 ? argument.slice(equals + 1) : "mtime");
+      } else if (valueOptions.includes(flag)) {
         const value = equals >= 0 ? argument.slice(equals + 1) : args[++index];
         if (value === undefined) throw new UsageError(`option '--${flag}' requires an argument`);
         valueOption(flag, value);
@@ -127,9 +153,24 @@ export function parse(budget: Budget): Arguments {
       }
     } else format = blockSize(Object.hasOwn(env, "POSIXLY_CORRECT") ? "512" : "1024");
   }
-  if (operands.length === 0) operands.push(".");
+  if (files0From !== undefined && operands.length) throw new UsageError("file operands cannot be combined with --files0-from");
+  let timeFormat = "%Y-%m-%d %H:%M";
+  if (time) {
+    const style = timeStyle ?? env.TIME_STYLE ?? "long-iso";
+    budget.check(style.length, budget.limits.maxArgumentBytes, "time style bytes");
+    budget.check(utf8ByteLength(style), budget.limits.maxArgumentBytes, "time style bytes");
+    budget.step(style.length + 1);
+    if (style.startsWith("+")) timeFormat = style.slice(1);
+    else {
+      const styles = { "full-iso": "%Y-%m-%d %H:%M:%S.%N %z", "long-iso": "%Y-%m-%d %H:%M", iso: "%Y-%m-%d" };
+      const matches = Object.keys(styles).filter(name => name.startsWith(style));
+      if (matches.length !== 1) throw new UsageError(`invalid argument '${style}' for '--time-style'`);
+      timeFormat = styles[matches[0] as keyof typeof styles];
+    }
+  }
+  if (operands.length === 0 && files0From === undefined) operands.push(".");
   for (const operand of operands) budget.text(operand);
-  return { operands, all, summarize, total, apparent, countLinks, nullOutput, depth: summarize ? 0 : depth ?? Number.MAX_SAFE_INTEGER, format, help, inodes, exclusions, excludeFiles, dereference, separate, oneFileSystem, threshold };
+  return { operands, all, summarize, total, apparent, countLinks, nullOutput, depth: summarize ? 0 : depth ?? Number.MAX_SAFE_INTEGER, format, help, inodes, exclusions, excludeFiles, dereference, separate, oneFileSystem, threshold, files0From, time, timeFormat };
 }
 
 export const helpText = `Usage: du [OPTION]... [--] [FILE]...
@@ -155,7 +196,10 @@ Report provider allocation; unknown allocation is an error, never logical size.
   -S, --separate-dirs       omit subdirectory usage from directory rows
   -t, --threshold=SIZE      report sizes >= SIZE, or <= abs(negative SIZE)
   -x, --one-file-system     skip directories on other devices
-No mutation calls by this command; content reads only for exclusion files.
+      --files0-from=FILE   read NUL-separated operands (use - for stdin)
+      --time[=WORD]        newest modification, access or status-change time
+      --time-style=STYLE   full-iso, long-iso, iso or +strftime format
+No mutation calls by this command; content reads only for input lists.
 Incomplete totals are suppressed. Unknown identities count independently.
 Traversal and output limits apply; adapters may have their own side effects.
 `;

@@ -50,7 +50,7 @@ function requestHeaders(args: CurlArguments, contentType: string | undefined, us
   if (cookie) defaults.push(["Cookie", cookie]);
   if (args.agent !== "") defaults.push(["User-Agent", args.agent ?? "virtual-bash-curl/0.0"]);
   if (contentType !== undefined) defaults.push(["Content-Type", contentType]);
-  if (args.compressed) defaults.push(["Accept-Encoding", "gzip, deflate"]);
+  defaults.push(["Accept-Encoding", args.compressed ? "gzip, deflate" : "identity"]);
   const referer = args.autoReferer && previous !== undefined ? previous : args.referer;
   if (referer) {
     validateRequestHeader("Referer", referer);
@@ -314,6 +314,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
   let formatReady = false;
   let dumped = false;
   let downloaded = 0;
+  let downloadSizeKnown = true;
   let uploaded = 0;
   let included: Uint8Array[] = [];
   let closedOutput = false;
@@ -432,6 +433,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
       if (attempt && args.download?.resume && output && output !== "-") resumeOffset = await existingSize(context, output, signal) ?? 0;
       values.num_retries = String(attempt);
       downloaded = 0;
+      downloadSizeKnown = true;
       uploaded = 0;
       failure = undefined;
       let current = new URL(initial);
@@ -498,7 +500,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         if (args.cookies !== undefined || args.cookieJar !== undefined) learnCookies(cookies, response.headers, current, limits.maxBufferBytes);
         values.http_code = values.response_code = String(response.status).padStart(3, "0");
         values.content_type = header(response.headers, "content-type") ?? "";
-        values.http_version = response.httpVersion ?? "1.1";
+        values.http_version = response.httpVersion ?? "";
         if (args.verbose) await writeBytes(context.stderr, encode(`< HTTP ${response.status}\n`), signal);
         if (args.dumpHeader !== undefined) {
           if (args.dumpHeader === "-") await publish(block);
@@ -578,6 +580,11 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
       if (response.status >= 400 && (args.fail || args.failWithBody)) failure = new CurlError(22, `HTTP response status ${response.status}`);
       const suppressBody = response.status === 304 || args.fail && failure !== undefined;
       const readBody = !(args.download && method === "HEAD") && !args.head && !suppressBody;
+      if (readBody && !args.download?.spider) {
+        downloadSizeKnown = !response.contentDecoded;
+        if (response.contentDecoded && (!args.compressed || args.raw)) throw new CurlError(61, "Transport cannot preserve encoded response bytes; use an encoded-body transport or --compressed without --raw");
+        if (args.raw && header(response.headers, "transfer-encoding")) throw new CurlError(61, "Raw transfer encoding is unsupported by this transport");
+      }
       let published = 0;
       if (!args.download?.spider && (!suppressBody || included.length)) {
         if ((args.download || args.createDirs) && output && output !== "-") await mkdirFusePath(context.fs, posix.dirname(pathOf(context, output)), { recursive: true, signal });
@@ -590,8 +597,6 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         const source: ByteSource = (async function* () {
           for (const bytes of included) { published += bytes.length; yield bytes; }
           if (readBody) {
-            if (args.raw && final.contentDecoded && encoding) throw new CurlError(61, "Transport cannot preserve encoded response bytes");
-            if (args.raw && header(final.headers, "transfer-encoding")) throw new CurlError(61, "Raw transfer encoding is unsupported by this transport");
             let chunks = 0;
             const encoded: ByteSource = (async function* () {
               const began = performance.now();
@@ -602,7 +607,15 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
                 progress += chunk.length;
                 yield chunk;
               }
-              if (!final.contentDecoded && length && /^\d+$/.test(length) && downloaded !== Number(length)) throw new CurlError(18, "Partial HTTP response body");
+              if (length && /^\d+$/.test(length)) {
+                if (!final.contentDecoded && downloaded !== Number(length)) throw new CurlError(18, "Partial HTTP response body");
+                // Fetch exposes decoded chunks; only a completed response's encoded
+                // Content-Length can supply its wire size. Partial size stays unknown.
+                if (final.contentDecoded && Number.isSafeInteger(Number(length))) {
+                  downloaded = Number(length);
+                  downloadSizeKnown = true;
+                }
+              }
             })();
             const decoded = args.compressed && !args.raw && !final.contentDecoded && encoding
               ? decodeContent(encoded, encoding, bodySignal, args.maxFileSize, limits.maxEncodingLayers) : encoded;
@@ -671,7 +684,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
       finally { context.signal.throwIfAborted(); }
     }
   }
-  values.size_download = String(downloaded);
+  values.size_download = downloadSizeKnown ? String(downloaded) : "";
   values.size_upload = String(uploaded);
   values.time_total = ((performance.now() - start) / 1000).toFixed(6);
   values.exitcode = String(failure?.exitCode ?? 0);

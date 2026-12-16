@@ -102,7 +102,8 @@ export function createFetchTransport(options: FetchTransportOptions = {}): HttpT
       statusText: response.statusText,
       headers: [...response.headers.entries()],
       body: responseBody,
-      contentDecoded: options.contentDecoded ?? true,
+      contentDecoded: (options.contentDecoded ?? true) && (response.headers.get("content-encoding") ?? "")
+        .split(",").some(encoding => encoding.trim() !== "" && encoding.trim().toLowerCase() !== "identity"),
       dispose,
     };
   };

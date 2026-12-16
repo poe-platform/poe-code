@@ -248,9 +248,6 @@ export function parseArguments(args: readonly string[], limits: NetworkLimits): 
         (result.get && (form || result.upload !== undefined)) || (result.head && (result.upload !== undefined || result.data.length > 0) && !result.get)) {
       throw new CurlError(2, "Incompatible request body options");
     }
-    if (result.data.some(part => part.kind === "json") && result.data.some(part => part.kind !== "json")) {
-      throw new CurlError(2, "Mixing JSON and other data modes is unsupported");
-    }
   }
   if (operations.reduce((count, item) => count + item.urls.length, 0) > limits.maxUrls) throw new CurlError(2, "URL count exceeds host limit");
   const first = operations[0]!;

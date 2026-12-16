@@ -13,6 +13,33 @@ test('Ocrmypdf recognizes virtual PDFs and writes searchable bytes and sidecar t
   assert.equal(result.exitCode, 0, stderr);
   assert.match(new TextDecoder().decode(await readFuseFile(fs, '/result.txt')), /HELLO/);
   assert.equal(new TextDecoder().decode((await readFuseFile(fs, '/result.pdf')).subarray(0, 5)), '%PDF-');
+  assert.ok(new TextDecoder().decode(await readFuseFile(fs, '/result.pdf')).includes('<pdfaid:part>2</pdfaid:part>'));
+});
+
+test('PDF/A selection reaches the engine and conversion failure preserves both destinations', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const input = await readFile(new URL('../../tesseract-rust/tests/fixtures/scanned.pdf', import.meta.url));
+  await writeFuseFile(fs, '/scan.pdf', input);
+  const command = createOcrmypdfCommand();
+  const execute = async (args: string[]) => {
+    let stderr = '';
+    const result = await command.execute({ command: 'ocrmypdf', args, fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''), stdout: { async write() { assert.fail('unexpected stdout'); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    return { ...result, stderr };
+  };
+  assert.deepEqual(await execute(['--output-type', 'pdfa-1', '/scan.pdf', '/result.pdf', '--sidecar', '/result.txt']), { exitCode: 0, stderr: '' });
+  const pdf = await readFuseFile(fs, '/result.pdf'), sidecar = await readFuseFile(fs, '/result.txt');
+  assert.ok(new TextDecoder().decode(pdf).includes('<pdfaid:part>1</pdfaid:part>'));
+  // Remove the embedded-font reference without changing offsets in the PDF.
+  const invalid = Buffer.from(pdf);
+  const offset = invalid.indexOf('/FontFile2');
+  assert.ok(offset >= 0);
+  invalid.write('/OtherFile', offset);
+  await writeFuseFile(fs, '/unembedded.pdf', invalid);
+  const rejected = await execute(['--skip-text', '/unembedded.pdf', '/result.pdf', '--sidecar', '/result.txt']);
+  assert.equal(rejected.exitCode, 10, rejected.stderr);
+  assert.deepEqual(await readFuseFile(fs, '/result.pdf'), pdf);
+  assert.deepEqual(await readFuseFile(fs, '/result.txt'), sidecar);
+  assert.deepEqual(await readFuseFile(fs, '/scan.pdf'), new Uint8Array(input));
 });
 
 test('limits reject input before producing a virtual output', async () => {

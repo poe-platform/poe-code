@@ -52,6 +52,12 @@ the visible scan. `--clean-final` also cleans the output image, while
 
 `--skip-text` retains pages with existing text; `--force-ocr` rasterizes and replaces their OCR. `--deskew`, `--oversample`, and `--optimize 0` control processing. Limits cover bytes, pixels, pages, and time. See [the OCR engine](../tesseract-rust/README.md) for platform and option support.
 
+Output defaults to PDF/A-2b. Select `--output-type pdfa-1`, `pdfa-2`, or `pdfa-3`
+for archival conformance level B; `pdfa` and `auto` select PDF/A-2b.
+`--output-type pdf` preserves ordinary PDF output. Incompatible retained source
+features fail with status 10 before publishing the PDF or sidecar; use
+`--force-ocr` to replace page content with its rendered image and new OCR.
+
 Combine languages with `-l eng+deu` or repeated `-l eng -l deu`. Supply each
 additional model in `models` or read all models from the virtual `--tessdata-dir`.
 Use `--tesseract-pagesegmode 6` for a single text block, and `--tesseract-oem 3`

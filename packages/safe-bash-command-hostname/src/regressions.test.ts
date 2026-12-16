@@ -202,3 +202,57 @@ for (const readonly of [false, true]) {
     });
   }
 }
+// hostname(1): resolver canonical name supplies -f/-d; -a lists aliases.
+test("virtual host records supply canonical names, domains, aliases and local FQDNs", async () => {
+  const ctx = { ...context(), env: { HOSTNAME: "node" } };
+  const command = createHostnameCommand({ ipAddress: "192.0.2.10" });
+  await mkdirFusePath(ctx.fs, "/etc");
+  const hosts = "# virtual resolver\r\n127.0.0.1 localhost\n192.0.2.10 canonical.example.test node alias\tother # comment\n192.0.2.10 second.example.test second\n192.0.2.20 unrelated.example.test unrelated\n";
+  await writeFuseFile(ctx.fs, "/etc/hosts", new TextEncoder().encode(hosts));
+  for (const [args, stdout] of [
+    [["-f"], "canonical.example.test\n"],
+    [["-d"], "example.test\n"],
+    [["-a"], "node alias other \n"],
+    [["-A"], "canonical.example.test second.example.test \n"],
+    [[], "node\n"],
+    [["-s"], "node\n"],
+    [["-i"], "192.0.2.10\n"],
+  ] as const) {
+    assert.deepEqual(await run(command, { ...ctx, args }), { exitCode: 0, stdout, stderr: "" });
+  }
+  assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/etc/hosts")), hosts);
+  await writeFuseFile(ctx.fs, "/etc/hosts", new TextEncoder().encode("192.0.2.10 bare node\n"));
+  assert.deepEqual(await run(command, { ...ctx, args: ["-d"] }), { exitCode: 0, stdout: "\n", stderr: "" });
+  assert.deepEqual(await run(command, { ...ctx, args: ["-f"] }), { exitCode: 0, stdout: "bare\n", stderr: "" });
+  assert.deepEqual(await run(command, { ...context(["-f"]) }), { exitCode: 0, stdout: "sandbox.vfs.local\n", stderr: "" });
+});
+
+test("virtual resolution failures and hosts file limits are observable", async () => {
+  const ctx = { ...context(), env: { HOSTNAME: "missing" } };
+  await mkdirFusePath(ctx.fs, "/etc");
+  await writeFuseFile(ctx.fs, "/etc/hosts", new TextEncoder().encode("127.0.0.1 localhost\n"));
+  for (const flag of ["-f", "-d", "-a"]) {
+    assert.deepEqual(await run(createHostnameCommand(), { ...ctx, args: [flag] }), {
+      exitCode: 1, stdout: "", stderr: "hostname: Name or service not known\n",
+    });
+  }
+  assert.deepEqual(await run(createHostnameCommand({ limits: { maxFileBytes: 2 } }), { ...ctx, args: ["-f"] }), {
+    exitCode: 1, stdout: "", stderr: "hostname: hosts file exceeds size limit\n",
+  });
+  assert.deepEqual(await run(createHostnameCommand({ limits: { maxFileBytes: 2 } }), ctx), {
+    exitCode: 0, stdout: "missing\n", stderr: "",
+  });
+});
+
+test("hosts resolution preserves read errors and cancellation", async () => {
+  const ctx = context(["-f"]);
+  await mkdirFusePath(ctx.fs, "/etc");
+  await writeFuseFile(ctx.fs, "/etc/hosts", new TextEncoder().encode("127.0.0.1 sandbox\n"));
+  for (const error of [new DOMException("cancelled", "AbortError"), Object.assign(new Error("budget"), { name: "BudgetExceededError" })]) {
+    const fs = { ...ctx.fs, async read() { throw error; } };
+    await assert.rejects(run(createHostnameCommand(), { ...ctx, fs }), value => value === error);
+  }
+  const controller = new AbortController();
+  const fs = { ...ctx.fs, async read() { controller.abort(); return new Uint8Array(); } };
+  await assert.rejects(run(createHostnameCommand(), { ...ctx, fs, signal: controller.signal }), { name: "AbortError" });
+});

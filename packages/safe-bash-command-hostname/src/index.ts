@@ -276,9 +276,45 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
       const rawHost = sessionHostnames.get(filesystem) ?? vfsHost ?? (context.env.HOSTNAME || options.hostname || "sandbox");
       const dotIdx = rawHost.indexOf(".");
       const shortName = dotIdx >= 0 ? rawHost.slice(0, dotIdx) : rawHost;
-      const domainName = dotIdx >= 0 ? rawHost.slice(dotIdx + 1) : (options.domain ?? "vfs.local");
-      const fqdn = dotIdx >= 0 ? rawHost : `${shortName}.${domainName}`;
+      let domainName = dotIdx >= 0 ? rawHost.slice(dotIdx + 1) : (options.domain ?? "vfs.local");
+      let fqdn = dotIdx >= 0 ? rawHost : `${shortName}.${domainName}`;
       const ip = options.ipAddress ?? "127.0.0.1";
+      let aliases = shortName;
+      let allFqdns = `${fqdn} `;
+
+      if (mode === "fqdn" || mode === "domain" || mode === "alias" || mode === "all-fqdns") {
+        let hosts: Uint8Array | undefined;
+        try {
+          hosts = await readFuseFile(context.fs, "/etc/hosts", { signal: context.signal });
+          context.signal.throwIfAborted();
+        } catch (error) {
+          context.signal.throwIfAborted();
+          if (!isFsError(error, "ENOENT")) throw error;
+        }
+        if (hosts !== undefined) {
+          if (hosts.byteLength > limits.maxFileBytes) {
+            await writeText(context.stderr, "hostname: hosts file exceeds size limit\n");
+            return { exitCode: 1 };
+          }
+          const records = new TextDecoder().decode(hosts).split("\n")
+            .map(line => line.split("#", 1)[0]!.trim().split(/\s+/))
+            .filter(fields => fields.length >= 2);
+          if (mode === "all-fqdns") {
+            const names = new Set(records.filter(fields => fields[0] === ip).map(fields => fields[1]!));
+            allFqdns = [...names].map(name => `${name} `).join("");
+          } else {
+            const record = records.find(fields => fields.slice(1).some(name => name.toLowerCase() === rawHost.toLowerCase()));
+            if (!record) {
+              await writeText(context.stderr, "hostname: Name or service not known\n");
+              return { exitCode: 1 };
+            }
+            fqdn = record[1]!;
+            const dot = fqdn.indexOf(".");
+            domainName = dot < 0 ? "" : fqdn.slice(dot + 1);
+            aliases = record.slice(2).map(name => `${name} `).join("");
+          }
+        }
+      }
 
       switch (mode) {
         case "short":
@@ -288,7 +324,7 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
           await writeText(context.stdout, `${fqdn}\n`);
           break;
         case "all-fqdns":
-          await writeText(context.stdout, `${fqdn} \n`);
+          await writeText(context.stdout, `${allFqdns}\n`);
           break;
         case "domain":
           await writeText(context.stdout, `${domainName}\n`);
@@ -300,7 +336,7 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
           await writeText(context.stdout, `${ip} \n`);
           break;
         case "alias":
-          await writeText(context.stdout, `${shortName}\n`);
+          await writeText(context.stdout, `${aliases}\n`);
           break;
         default:
           await writeText(context.stdout, `${rawHost}\n`);

@@ -347,3 +347,39 @@ fn rerere_forget_after_replay_allows_a_new_resolution() {
     );
     assert_eq!(fs.read_str("/repo/base").as_deref(), Some("second\n"));
 }
+
+#[test]
+fn merge_replay_conflict_exposes_original_patch_and_preserves_parents_on_continue() {
+    let fs = repo();
+    ok(&fs, &["branch", "side"]);
+    save(&fs, "base", "topic\n", "topic");
+    ok(&fs, &["switch", "side"]);
+    save(&fs, "base", "side\n", "side");
+    ok(&fs, &["switch", "topic"]);
+    assert_ne!(
+        execute_git_cli(&fs, "/repo", &["merge", "side"]).exit_code,
+        0
+    );
+    fs.write_str("/repo/base", "resolved\n");
+    ok(&fs, &["add", "base"]);
+    ok(&fs, &["commit", "-m", "joined"]);
+    ok(&fs, &["switch", "main"]);
+    save(&fs, "upstream", "upstream\n", "upstream");
+    ok(&fs, &["switch", "topic"]);
+    assert_ne!(
+        execute_git_cli(&fs, "/repo", &["rebase", "--rebase-merges", "main"]).exit_code,
+        0
+    );
+    assert!(ok(&fs, &["rebase", "--show-current-patch"]).contains("joined"));
+    fs.write_str("/repo/base", "resolved again\n");
+    ok(&fs, &["add", "base"]);
+    ok(&fs, &["rebase", "--continue"]);
+    let head = ok(&fs, &["rev-parse", "HEAD"]);
+    let commit = git_rust::read_commit(&fs, "/repo/.git", head.trim())
+        .unwrap()
+        .commit;
+    assert_eq!(commit.parent.len(), 2);
+    assert_eq!(commit.message.trim(), "joined");
+    assert_eq!(ok(&fs, &["show", "HEAD:upstream"]), "upstream\n");
+    assert_eq!(ok(&fs, &["show", "HEAD:base"]), "resolved again\n");
+}

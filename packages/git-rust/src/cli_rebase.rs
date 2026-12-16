@@ -39,8 +39,11 @@ pub(crate) fn run(
         let current = fs
             .read_str(&key("current"))
             .ok_or_else(|| GitError::internal("no pending rebase commit"))?;
-        let (_, rest) = todo::parse(&current)?;
-        let oid = rest.split_whitespace().next().unwrap_or("");
+        let (action, rest) = todo::parse(&current)?;
+        let oid = rest
+            .split_whitespace()
+            .nth(usize::from(action == "merge"))
+            .unwrap_or("");
         let output = crate::execute_git_cli(fs, root, &["show", oid]);
         return if output.exit_code == 0 {
             Ok(output.stdout)

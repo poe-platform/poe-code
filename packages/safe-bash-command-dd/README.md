@@ -34,7 +34,7 @@ console.log(result.exitCode, result.stdout);
 
 `if=` and `of=` select virtual files; otherwise data uses stdin/stdout. `bs`, `ibs`, `obs`, `count`, `skip`, and `seek` control block operations. Conversion flags include case conversion, byte swapping, padding, and truncation policy.
 
-Limits cover block and buffer sizes, transferred bytes, reads, and arguments. They default to `Infinity`; `maxTransferBytes` also accepts zero. `status=none` suppresses transfer diagnostics.
+Limits cover block and buffer sizes, transferred bytes, reads, and arguments. They default to `Infinity`; `maxTransferBytes` also accepts zero. `status=none` suppresses transfer diagnostics. Named-file I/O flags include `directory`, `nolinks`, `noatime`, `direct`, `cio`, `nocache`, and `nonblock` when the selected filesystem supports them. Guards run before truncation. Native direct I/O requires aligned offsets and sizes; cache eviction is advisory. Unsupported provider or operating-system guarantees fail explicitly. Input `dsync` and `sync` are accepted without synchronizing reads.
 
 When the caller supplies Safe Bash's `processSignals` channel, `SIGINFO` and `SIGUSR1` print current statistics and copying continues. `SIGINT` stops copying, closes the command's handles, prints final statistics, and returns status 130. These reports respect `status=none` and `status=noxfer`; invocation cancellation remains separate and preserves its original reason. No host signal handlers are installed.
 

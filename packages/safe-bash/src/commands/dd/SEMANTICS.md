@@ -140,8 +140,20 @@ Default support for flags:
 | nofollow with implicit stdin/stdout | No pathname is opened |
 | named nofollow | Canonical `noFollow` acquisition atomically refuses the final symlink; stream-only providers refuse |
 | output dsync, sync | Require descriptor synchronization at open; await data/full sync after every write, including partial writes. Full sync wins when both are selected |
-| directory, nolinks, direct, cio, input dsync/sync, noatime, nocache, nonblock | Refused: no corresponding provider guarantee |
+| input dsync, sync | Accepted: these write-synchronization flags do not synchronize reads |
+| named directory, nolinks | Check the retained inode before truncation or transfer; reject non-directories or multiple links |
+| named direct, cio, noatime, nocache, nonblock | Apply SafeFS retained-handle I/O controls; providers without the required guarantee refuse |
+| directory, nolinks, direct, cio, noatime, nocache, nonblock on borrowed standard streams | Refused because an opaque stream supplies no retained I/O-control capability |
 | output append with truncation | Canonical open only; refused by the stream fallback |
+
+Memory files honor the inode guards and per-handle `noatime`; their volatile
+storage has no disk cache or blocking device I/O. Native files apply supported
+`direct`, `noatime`, and `nonblock` flags to the retained descriptor. Direct I/O
+requires platform-aligned offsets and transfer sizes. `nocache` requests cache
+advice for transferred ranges and again at close; count=0 advises the whole file.
+Advice failures remain observable at close without discarding successful transfer
+counts. Native flags unavailable on the operating system, including `cio` on
+Linux and Darwin, return ENOTSUP. No native special-file admission is added.
 
 Stream-only named `notrunc` without append, `nocreat`, output seek, and durability
 conversions are refused. This includes cases where a particular device could

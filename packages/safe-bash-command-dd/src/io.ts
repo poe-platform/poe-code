@@ -40,6 +40,7 @@ export interface DdFileHandle {
 export type DdFileOpener = (context: CommandContext, request: DdFileRequest) => Promise<DdFileHandle>;
 
 const countedHandles = new WeakSet<DdFileHandle>();
+const filesystemFlags = ["directory", "nolinks", "direct", "cio", "noatime", "nocache", "nonblock"] as const;
 
 export async function writeDdOutput(context: CommandContext, handle: DdFileHandle, chunk: Uint8Array, options: FsOptions, named: boolean): Promise<number> {
   if (!handle.write) throw new FsError("EBADF");
@@ -65,8 +66,10 @@ async function openDescriptor(context: CommandContext, target: string | BytePath
   const input = request.direction === "input";
   const writeSync = !input && request.flags.has("sync") ? "all" : !input && request.flags.has("dsync") ? "data" : undefined;
   const append = !input && request.flags.has("append");
+  const ioFlags = new Set(filesystemFlags.filter(flag => request.flags.has(flag)));
   const descriptor = await openCommandFile({ ...context, descriptorCleanup: "caller" }, target, {
     access: input ? "read" : "write",
+    ...(ioFlags.size ? { ioFlags } : {}),
     ...(!input ? { writeOperation: append ? "append" as const : "write" as const } : {}),
     flag: input || request.creation === "never" ? "r" : request.creation === "exclusive" ? "wx" : request.truncate ? "w" : "a",
     ...(request.flags.has("nofollow") ? { noFollow: true } : {}),
@@ -141,7 +144,7 @@ export function errorMessage(error: unknown): string {
     EEXIST: "File exists", EISDIR: "Is a directory", ENOTDIR: "Not a directory", ELOOP: "Too many levels of symbolic links",
     EIO: "Input/output error", ENOTSUP: "Operation not supported", EROFS: "Read-only file system",
     EFBIG: "File too large", ENOSPC: "No space left on device", EPIPE: "Broken pipe", EINVAL: "Invalid argument",
-    EAGAIN: "Resource temporarily unavailable", ESPIPE: "Illegal seek", EBADF: "Bad file descriptor",
+    EMLINK: "Too many links", EAGAIN: "Resource temporarily unavailable", ESPIPE: "Illegal seek", EBADF: "Bad file descriptor",
   };
   if (error instanceof DdError) return error.message;
   if (typeof error === "object" && error !== null && "code" in error) {
@@ -158,7 +161,8 @@ export async function openDdFile(context: CommandContext, request: DdFileRequest
     if (["binary", "text", "noctty", "count_bytes", "skip_bytes", "seek_bytes", "fullblock"].includes(flag)) continue;
     if (flag === "append") continue;
     if (flag === "nofollow") continue;
-    if (request.path !== undefined && request.direction === "output" && (flag === "dsync" || flag === "sync")) continue;
+    if (request.path !== undefined && filesystemFlags.some(candidate => candidate === flag)) continue;
+    if ((request.direction === "input" || request.path !== undefined) && (flag === "dsync" || flag === "sync")) continue;
     throw new DdError(`${flag}: Operation not supported by the filesystem stream adapter`);
   }
   let path = request.path;

@@ -277,11 +277,13 @@ jobs:
           import { setTimeout } from 'node:timers/promises';
           const manifest = JSON.parse(readFileSync(`packages/${process.env.PACKAGE}/package.json`, 'utf8'));
           for (let attempt = 0; ; attempt++) {
-            const result = spawnSync('npm', ['view', `${manifest.name}@${manifest.version}`, 'version', '--json', '--registry=https://npm.pkg.github.com'], { encoding: 'utf8' });
+            const result = spawnSync('npm', ['view', `${manifest.name}@${manifest.version}`, 'name', 'version', 'dist', 'dependencies', 'devDependencies', '--json', '--registry=https://npm.pkg.github.com'], { encoding: 'utf8' });
             if (result.error) throw result.error;
             const response = JSON.parse(result.stdout);
             if (result.status === 0) {
-              assert.equal(response, manifest.version);
+              assert.equal(response.version, manifest.version);
+              assert.ok(response.dist?.tarball && response.dist?.integrity, 'Published package must have a tarball receipt');
+              console.log(JSON.stringify(response));
               break;
             }
             assert.ok(response.error?.code === 'E404' && attempt < 5, result.stderr);

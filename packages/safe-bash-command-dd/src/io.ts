@@ -172,8 +172,15 @@ export async function openDdFile(context: CommandContext, request: DdFileRequest
       async read(size, options) {
         signal.throwIfAborted();
         if (closed) throw new FsError("EBADF");
-        const result = await input.read(size, options.signal ?? signal);
-        return result.done ? new Uint8Array() : result.value;
+        try {
+          const result = await input.read(size, options.signal ?? signal);
+          return result.done ? new Uint8Array() : result.value;
+        } catch (error) {
+          if (!input.seek && input.stat?.type !== "fifo" && typeof error === "object" && error !== null && "code" in error && error.code === "EINTR") {
+            throw new DdError("interrupted input stream cannot resume");
+          }
+          throw error;
+        }
       },
       ...(input.seek ? { async seek(offset: bigint, options: FsOptions) {
         signal.throwIfAborted();

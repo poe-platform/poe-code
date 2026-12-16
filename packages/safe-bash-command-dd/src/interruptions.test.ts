@@ -216,3 +216,21 @@ test("SIGINT during final synchronization reports once and returns 130", async (
   assert.equal(result.stderr, "0+1 records in\n0+1 records out\n");
   assert.equal(closed, 1);
 });
+
+test("an opaque retained stdin cursor cannot turn EINTR into successful EOF", async () => {
+  let reads = 0;
+  const result = await run(["bs=2", "status=none", "conv=noerror"], undefined, {
+    stdinInput: {
+      position: 0,
+      async read() {
+        if (++reads === 1) return { done: false, value: bytes("ab") };
+        if (reads === 2) throw new FsError("EINTR");
+        return { done: true, value: undefined };
+      },
+    },
+  });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stderr, "dd: interrupted input stream cannot resume\n");
+  assert.deepEqual(result.stdout, bytes("ab"));
+  assert.equal(reads, 2);
+});

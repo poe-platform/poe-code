@@ -1,14 +1,14 @@
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import { Arguments, der, hex, Io, pem, unbase64, unhex } from "./io.js";
-import { normalizeKey } from "./signatures.js";
+import { Arguments, der, Io } from "./io.js";
+import { manageKey, normalizeKey } from "./signatures.js";
 
-const curves: Record<string, { name: string; oid: string }> = {
-  prime256v1: { name: "P-256", oid: "06082a8648ce3d030107" },
-  "P-256": { name: "P-256", oid: "06082a8648ce3d030107" },
-  secp384r1: { name: "P-384", oid: "06052b81040022" },
-  "P-384": { name: "P-384", oid: "06052b81040022" },
-  secp521r1: { name: "P-521", oid: "06052b81040023" },
-  "P-521": { name: "P-521", oid: "06052b81040023" },
+const curves: Record<string, string> = {
+  prime256v1: "P-256",
+  "P-256": "P-256",
+  secp384r1: "P-384",
+  "P-384": "P-384",
+  secp521r1: "P-521",
+  "P-521": "P-521",
 };
 export async function importKey(input: Uint8Array, format = "PEM", publicKey = false, hash = "SHA-256"): Promise<CryptoKey> {
   const normalized = normalizeKey(der(input, format), publicKey);
@@ -33,7 +33,7 @@ export async function generate(algorithm: string, bits: number, curve: string, m
   if (algorithm === "EC") {
     const selected = curves[curve];
     if (!selected) throw new PublicDiagnostic(`unsupported curve: ${curve}`);
-    return crypto.subtle.generateKey({ name: "ECDSA", namedCurve: selected.name }, true, ["sign", "verify"]);
+    return crypto.subtle.generateKey({ name: "ECDSA", namedCurve: selected }, true, ["sign", "verify"]);
   }
   if (algorithm === "ED25519") return crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]) as Promise<CryptoKeyPair>;
   throw new PublicDiagnostic(`unsupported key algorithm: ${algorithm}`);
@@ -43,57 +43,47 @@ export function signingAlgorithm(key: CryptoKey, hash = "SHA-256"): Algorithm | 
   return key.algorithm.name === "ECDSA" ? { name: "ECDSA", hash } : key.algorithm;
 }
 
-export async function keys(sub: string, args: readonly string[], io: Io, maxBits: number): Promise<void> {
-  const a = new Arguments(args, "-pubout -pubin -noout -text -modulus -check -genkey -noenc -nodes", "-in -out -inform -outform -algorithm -pkeyopt -name");
+export async function keys(sub: string, args: readonly string[], io: Io, maxBits: number, maxIterations: number): Promise<void> {
+  const a = new Arguments(args, "-pubout -pubin -noout -text -modulus -check -genkey -genparam -noenc -nodes -traditional -3 -F4 -RSAPublicKey_in -RSAPublicKey_out", "-in -out -inform -outform -algorithm -pkeyopt -name -paramfile");
   const generating = ["genrsa", "genpkey", "ecparam"].includes(sub);
-  let key: CryptoKey;
+  if (a.positional.length > (sub === "genrsa" ? 1 : 0)) throw new PublicDiagnostic("unexpected key argument");
+  const format = a.get("-outform", "PEM");
+  if (format !== "PEM" && format !== "DER") throw new PublicDiagnostic("format must be PEM or DER");
+  const parameters = a.has("-genparam") || sub === "ecparam" && !a.has("-genkey");
+  const flags = [sub, format];
+  for (const name of ["-pubout", "-pubin", "-noout", "-text", "-modulus", "-check", "-traditional", "-RSAPublicKey_out"]) {
+    if (a.has(name)) flags.push(name.slice(1));
+  }
+  if (a.has("-RSAPublicKey_in")) flags.push("pubin");
+  if (parameters) flags.push("parameters");
+  if (sub === "ec" || sub === "ecparam" && a.has("-genkey") || sub === "rsa" && format === "DER") flags.push("traditional");
+  // ecparam's -noout suppresses parameters, not the generated key.
+  if (sub === "ecparam" && a.has("-genkey") && a.has("-noout")) flags.splice(flags.indexOf("noout"), 1);
+  let input: Uint8Array;
   if (generating) {
-    let bits = Number(a.positional[0] ?? 2048);
-    let curve = a.get("-name", "prime256v1");
-    for (const option of a.values.get("-pkeyopt") ?? []) {
-      if (option.startsWith("rsa_keygen_bits:")) bits = Number(option.slice(16));
-      else if (option.startsWith("ec_paramgen_curve:")) curve = option.slice(18);
-      else throw new PublicDiagnostic(`unsupported key option: ${option}`);
-    }
-    if (sub === "ecparam" && !a.has("-genkey")) {
-      const selected = curves[curve];
-      if (!selected) throw new PublicDiagnostic(`unsupported curve: ${curve}`);
-      if (a.has("-text")) await io.write(`ASN1 OID: ${curve}\n`);
-      if (!a.has("-noout")) await io.write(a.get("-outform", "PEM") === "DER" ? unhex(selected.oid) : pem("EC PARAMETERS", unhex(selected.oid)), a.get("-out"));
-      return;
-    }
-    const pair = await generate(a.get("-algorithm", sub === "ecparam" ? "EC" : "RSA").toUpperCase(), bits, curve, maxBits);
-    key = pair.privateKey;
+    if (a.has("-genparam") && a.has("-paramfile")) throw new PublicDiagnostic("-genparam cannot be combined with -paramfile");
+    const algorithm = a.get("-algorithm", a.has("-paramfile") ? "" : sub === "ecparam" ? "EC" : "RSA").toUpperCase();
+    const options = [...a.values.get("-pkeyopt") ?? []];
+    if (sub === "genrsa") options.push(`rsa_keygen_bits:${a.positional[0] ?? 2048}`);
+    if (a.has("-3") || a.has("-F4")) options.push(`rsa_keygen_pubexp:${a.has("-3") ? 3 : 65537}`);
+    if (a.has("-name")) options.push(`ec_paramgen_curve:${a.get("-name")}`);
+    if (options.some(option => option.includes("\n") || option.includes("\r"))) throw new PublicDiagnostic("invalid key option");
+    const params = a.has("-paramfile") ? der(await io.read(a.get("-paramfile")), "PEM") : new Uint8Array();
+    io.context.signal.throwIfAborted();
+    input = manageKey(params, [algorithm, parameters ? "parameters" : "key", ...options], true, Math.min(maxBits, 0xffffffff), Math.min(maxIterations, 0xffffffff));
   } else {
-    if (a.positional.length) throw new PublicDiagnostic("unexpected key argument");
-    key = await importKey(await io.read(a.get("-in")), a.get("-inform", "PEM"), a.has("-pubin"));
+    if (a.has("-genparam") || a.has("-paramfile") || a.has("-pkeyopt")) throw new PublicDiagnostic("key generation option requires genpkey");
+    input = der(await io.read(a.get("-in")), a.get("-inform", "PEM"));
   }
-  if (sub === "rsa" && key.algorithm.name !== "RSASSA-PKCS1-v1_5") throw new PublicDiagnostic("not an RSA key");
-  if (sub === "ec" && key.algorithm.name !== "ECDSA") throw new PublicDiagnostic("not an EC key");
-  if (a.has("-pubout") && key.type === "private") key = await publicPart(key);
-  const jwk = await crypto.subtle.exportKey("jwk", key);
-  const lines: string[] = [];
-  if (a.has("-check")) lines.push("Key is valid");
-  if (a.has("-text")) {
-    const bits = (key.algorithm as RsaKeyAlgorithm).modulusLength ?? (key.algorithm as EcKeyAlgorithm).namedCurve ?? "Ed25519";
-    lines.push(`${key.type === "private" ? "Private" : "Public"}-Key: (${bits}${typeof bits === "number" ? " bit" : ""})`);
-    for (const [label, field] of [["modulus", "n"], ["publicExponent", "e"], ["privateExponent", "d"], ["prime1", "p"], ["prime2", "q"], ["exponent1", "dp"], ["exponent2", "dq"], ["coefficient", "qi"], ["x", "x"], ["y", "y"]] as const) {
-      if (jwk[field]) lines.push(`${label}: ${hex(unbase64(jwk[field]!))}`);
+  if (!parameters) {
+    let normalized: ReturnType<typeof normalizeKey> | undefined;
+    try { normalized = normalizeKey(input, flags.includes("pubin")); } catch { /* DH, DSA and Ed448 are admitted by Rust. */ }
+    if (normalized) {
+      const key = await importKey(input, "DER", flags.includes("pubin"));
+      input = new Uint8Array(await crypto.subtle.exportKey(key.type === "public" ? "spki" : "pkcs8", key));
     }
   }
-  if (a.has("-modulus")) {
-    if (!jwk.n) throw new PublicDiagnostic("modulus is only available for RSA keys");
-    lines.push(`Modulus=${hex(unbase64(jwk.n)).toUpperCase()}`);
-  }
-  let output: Uint8Array | string = lines.length ? `${lines.join("\n")}\n` : "";
-  if (!a.has("-noout") || sub === "ecparam" && a.has("-genkey")) {
-    const encoded = new Uint8Array(await crypto.subtle.exportKey(key.type === "public" ? "spki" : "pkcs8", key));
-    const format = a.get("-outform", "PEM");
-    if (format !== "PEM" && format !== "DER") throw new PublicDiagnostic("format must be PEM or DER");
-    if (format === "DER") {
-      if (output) await io.write(output);
-      output = encoded;
-    } else output += pem(key.type === "public" ? "PUBLIC KEY" : "PRIVATE KEY", encoded);
-  }
+  io.context.signal.throwIfAborted();
+  const output = manageKey(input, flags);
   if (output.length) await io.write(output, a.get("-out"));
 }

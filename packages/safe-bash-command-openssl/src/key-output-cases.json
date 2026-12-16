@@ -1,0 +1,167 @@
+{
+  "reference": "OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)",
+  "dsaParameters": "-----BEGIN DSA PARAMETERS-----\nMIIBHgKBgQDyvQ/AAeCsRqP82KX4Eiq+qwBNSKKEXmZWzwwoYbOvJhKa0jfOkjO4\nwuGv5OZew5HkxeMUUCPtZHSvDMNvu80sO1krwLVpEbjOs6+KL+d993tbSgY7Ca4l\nT4wZK8uJaUqBWzU1QXjqmKJ8z1Mfl2/5F7cz4D4qa279FyCeTIGXGQIVAKWrN93g\nQ+w7txz4/YR4KgLBexAfAoGAR5USwgN6gRmdpPyhGlhNV9eBHIgQtW0wfm8hom4h\nLqNcGcWlqENwZx565N8C1RF5oMxXyVujWwCwBqhq1ljHEE9kCbtBbXzkJmXiJKSr\niHCp3LGoTv1tgKkSjE76BHnQoGaTeSWsDlwTlwU9InGQdhMZY+fvV5SbSvpi+k7D\n7JM=\n-----END DSA PARAMETERS-----\n",
+  "cases": [
+    {
+      "algorithm": "RSA",
+      "args": [
+        "pkey",
+        "-text",
+        "-noout"
+      ],
+      "key": "-----BEGIN PRIVATE KEY-----\nMIIBVQIBADANBgkqhkiG9w0BAQEFAASCAT8wggE7AgEAAkEAyTPBrdWvQgN1XIN9\nkXVIPWcbygPLCOhua/IcpKIyNS72hHmdpdPR19LxtLFCHEnswCTI6BET6aWaJaU4\nbSyhwwIDAQABAkEAjwZOqH7c7aU9uTzzdwITDysLkwgtPTDUxcE+4T03SZvNC5YD\nZX5nAXsuAawyWpQjE4g8XGfP5o2jlU58qB7KCQIhAOWtWk7VnqC11gAzM6lR2ZD5\nQum9zjxDeBcsu6uvGAeFAiEA4EL1LVQzeYaaK/8V3Du6hEcNvsMxs5UzUbWGi3sU\n8qcCIB2/Hfsn36ug4V6VQxOi7jLAldIAKz3S3zLhME1EGDChAiBWuK3U5I2vPeTa\nhJ7wdkxvIIbpMNREbLrWqwqnX2Y/WwIhAKB+VyEkXLeFtJpkDc3yl6zrOdmZSBS+\ncMPsWxG68h3W\n-----END PRIVATE KEY-----\n",
+      "text": "Private-Key: (512 bit, 2 primes)\nmodulus:\n    00:c9:33:c1:ad:d5:af:42:03:75:5c:83:7d:91:75:\n    48:3d:67:1b:ca:03:cb:08:e8:6e:6b:f2:1c:a4:a2:\n    32:35:2e:f6:84:79:9d:a5:d3:d1:d7:d2:f1:b4:b1:\n    42:1c:49:ec:c0:24:c8:e8:11:13:e9:a5:9a:25:a5:\n    38:6d:2c:a1:c3\npublicExponent: 65537 (0x10001)\nprivateExponent:\n    00:8f:06:4e:a8:7e:dc:ed:a5:3d:b9:3c:f3:77:02:\n    13:0f:2b:0b:93:08:2d:3d:30:d4:c5:c1:3e:e1:3d:\n    37:49:9b:cd:0b:96:03:65:7e:67:01:7b:2e:01:ac:\n    32:5a:94:23:13:88:3c:5c:67:cf:e6:8d:a3:95:4e:\n    7c:a8:1e:ca:09\nprime1:\n    00:e5:ad:5a:4e:d5:9e:a0:b5:d6:00:33:33:a9:51:\n    d9:90:f9:42:e9:bd:ce:3c:43:78:17:2c:bb:ab:af:\n    18:07:85\nprime2:\n    00:e0:42:f5:2d:54:33:79:86:9a:2b:ff:15:dc:3b:\n    ba:84:47:0d:be:c3:31:b3:95:33:51:b5:86:8b:7b:\n    14:f2:a7\nexponent1:\n    1d:bf:1d:fb:27:df:ab:a0:e1:5e:95:43:13:a2:ee:\n    32:c0:95:d2:00:2b:3d:d2:df:32:e1:30:4d:44:18:\n    30:a1\nexponent2:\n    56:b8:ad:d4:e4:8d:af:3d:e4:da:84:9e:f0:76:4c:\n    6f:20:86:e9:30:d4:44:6c:ba:d6:ab:0a:a7:5f:66:\n    3f:5b\ncoefficient:\n    00:a0:7e:57:21:24:5c:b7:85:b4:9a:64:0d:cd:f2:\n    97:ac:eb:39:d9:99:48:14:be:70:c3:ec:5b:11:ba:\n    f2:1d:d6\n"
+    },
+    {
+      "algorithm": "RSA",
+      "args": [
+        "pkey",
+        "-pubin",
+        "-text",
+        "-noout"
+      ],
+      "key": "-----BEGIN PUBLIC KEY-----\nMFwwDQYJKoZIhvcNAQEBBQADSwAwSAJBAMkzwa3Vr0IDdVyDfZF1SD1nG8oDywjo\nbmvyHKSiMjUu9oR5naXT0dfS8bSxQhxJ7MAkyOgRE+mlmiWlOG0socMCAwEAAQ==\n-----END PUBLIC KEY-----\n",
+      "text": "Public-Key: (512 bit)\nModulus:\n    00:c9:33:c1:ad:d5:af:42:03:75:5c:83:7d:91:75:\n    48:3d:67:1b:ca:03:cb:08:e8:6e:6b:f2:1c:a4:a2:\n    32:35:2e:f6:84:79:9d:a5:d3:d1:d7:d2:f1:b4:b1:\n    42:1c:49:ec:c0:24:c8:e8:11:13:e9:a5:9a:25:a5:\n    38:6d:2c:a1:c3\nExponent: 65537 (0x10001)\n"
+    },
+    {
+      "algorithm": "EC",
+      "args": [
+        "pkey",
+        "-text",
+        "-noout"
+      ],
+      "key": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQggR4A1gYZ5aSSlWpk\n+TATtRUbeI7KZXDJTck6khA46ZehRANCAAQ0kqD0h6grONCn0tm5OPCKRbwCuuYw\nVKhw1oYw921D34UTRDQR+ffeolarwRwkNiC5Khm8a4U2j/yAYOxmMefF\n-----END PRIVATE KEY-----\n",
+      "text": "Private-Key: (256 bit)\npriv:\n    81:1e:00:d6:06:19:e5:a4:92:95:6a:64:f9:30:13:\n    b5:15:1b:78:8e:ca:65:70:c9:4d:c9:3a:92:10:38:\n    e9:97\npub:\n    04:34:92:a0:f4:87:a8:2b:38:d0:a7:d2:d9:b9:38:\n    f0:8a:45:bc:02:ba:e6:30:54:a8:70:d6:86:30:f7:\n    6d:43:df:85:13:44:34:11:f9:f7:de:a2:56:ab:c1:\n    1c:24:36:20:b9:2a:19:bc:6b:85:36:8f:fc:80:60:\n    ec:66:31:e7:c5\nASN1 OID: prime256v1\nNIST CURVE: P-256\n"
+    },
+    {
+      "algorithm": "EC",
+      "args": [
+        "pkey",
+        "-pubin",
+        "-text",
+        "-noout"
+      ],
+      "key": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENJKg9IeoKzjQp9LZuTjwikW8Arrm\nMFSocNaGMPdtQ9+FE0Q0Efn33qJWq8EcJDYguSoZvGuFNo/8gGDsZjHnxQ==\n-----END PUBLIC KEY-----\n",
+      "text": "Public-Key: (256 bit)\npub:\n    04:34:92:a0:f4:87:a8:2b:38:d0:a7:d2:d9:b9:38:\n    f0:8a:45:bc:02:ba:e6:30:54:a8:70:d6:86:30:f7:\n    6d:43:df:85:13:44:34:11:f9:f7:de:a2:56:ab:c1:\n    1c:24:36:20:b9:2a:19:bc:6b:85:36:8f:fc:80:60:\n    ec:66:31:e7:c5\nASN1 OID: prime256v1\nNIST CURVE: P-256\n"
+    },
+    {
+      "algorithm": "ED25519",
+      "args": [
+        "pkey",
+        "-text",
+        "-noout"
+      ],
+      "key": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIABrlwCkozAcwxrc1qHGpLgCmNbUeS7p6hYJTPE+Ryt/\n-----END PRIVATE KEY-----\n",
+      "text": "ED25519 Private-Key:\npriv:\n    00:6b:97:00:a4:a3:30:1c:c3:1a:dc:d6:a1:c6:a4:\n    b8:02:98:d6:d4:79:2e:e9:ea:16:09:4c:f1:3e:47:\n    2b:7f\npub:\n    e1:04:d9:5c:2b:a4:b9:74:bc:02:9e:08:6a:9d:ee:\n    6c:9d:e7:d6:85:6f:1f:d5:7b:35:e3:f4:a6:e1:41:\n    57:ea\n"
+    },
+    {
+      "algorithm": "ED25519",
+      "args": [
+        "pkey",
+        "-pubin",
+        "-text",
+        "-noout"
+      ],
+      "key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA4QTZXCukuXS8Ap4Iap3ubJ3n1oVvH9V7NeP0puFBV+o=\n-----END PUBLIC KEY-----\n",
+      "text": "ED25519 Public-Key:\npub:\n    e1:04:d9:5c:2b:a4:b9:74:bc:02:9e:08:6a:9d:ee:\n    6c:9d:e7:d6:85:6f:1f:d5:7b:35:e3:f4:a6:e1:41:\n    57:ea\n"
+    },
+    {
+      "algorithm": "ED448",
+      "args": [
+        "pkey",
+        "-text",
+        "-noout"
+      ],
+      "key": "-----BEGIN PRIVATE KEY-----\nMEcCAQAwBQYDK2VxBDsEOc07iVeczLnXMBU8H+XeKpjv1fjY9WPzwalJnVDaej0X\noNWmRLkt9pPoE97SbOyimDqw0M3oaIBuoA==\n-----END PRIVATE KEY-----\n",
+      "text": "ED448 Private-Key:\npriv:\n    cd:3b:89:57:9c:cc:b9:d7:30:15:3c:1f:e5:de:2a:\n    98:ef:d5:f8:d8:f5:63:f3:c1:a9:49:9d:50:da:7a:\n    3d:17:a0:d5:a6:44:b9:2d:f6:93:e8:13:de:d2:6c:\n    ec:a2:98:3a:b0:d0:cd:e8:68:80:6e:a0\npub:\n    4b:d4:7f:2d:81:01:58:8b:6d:ac:9c:52:14:00:a5:\n    aa:ac:8c:9f:d6:e7:62:0f:14:5d:e8:03:87:fc:9d:\n    7a:18:d1:b4:cf:85:a6:2a:6c:96:c2:4b:c0:36:f6:\n    0c:4b:3c:8b:b4:79:cd:9c:b1:ea:7b:80\n"
+    },
+    {
+      "algorithm": "ED448",
+      "args": [
+        "pkey",
+        "-pubin",
+        "-text",
+        "-noout"
+      ],
+      "key": "-----BEGIN PUBLIC KEY-----\nMEMwBQYDK2VxAzoAS9R/LYEBWIttrJxSFAClqqyMn9bnYg8UXegDh/ydehjRtM+F\npipslsJLwDb2DEs8i7R5zZyx6nuA\n-----END PUBLIC KEY-----\n",
+      "text": "ED448 Public-Key:\npub:\n    4b:d4:7f:2d:81:01:58:8b:6d:ac:9c:52:14:00:a5:\n    aa:ac:8c:9f:d6:e7:62:0f:14:5d:e8:03:87:fc:9d:\n    7a:18:d1:b4:cf:85:a6:2a:6c:96:c2:4b:c0:36:f6:\n    0c:4b:3c:8b:b4:79:cd:9c:b1:ea:7b:80\n"
+    },
+    {
+      "algorithm": "DH",
+      "args": [
+        "pkey",
+        "-text",
+        "-noout"
+      ],
+      "key": "-----BEGIN PRIVATE KEY-----\nMIIBPwIBADCCARcGCSqGSIb3DQEDATCCAQgCggEBAP//////////rfhUWKK7Spqv\n3FYgJz088di5xYPOLTaVqeE2QRRkM/vMk53OJJs++X0v42NjDHXY9oGyAq7EYXrT\n3x7V1f1lYSQz9R9fBm7QhWNlVT3tGvO1VxNef1fJNZhPDHDg5ot34qaJ2vPv6HId\n8VihNq3nNTCsyk9IOnl6vAqxgrMk+2HRCKlLssjj+7lq2rdg1/RoHU9Co945TfSu\nVu3nY3K7GQsHp8juCm1wngL84c334uzANATNKDQvYZFy/pzphYP/jk8SMu7ygYPD\n/jsbTG+tczu1/LwuwiAFxY7xg30Wg7LG80omwbLv+ohrQjhhKFyX//////////8C\nAQIEHwIdAW0P/lgpfsawB0OFiGJEvNQNwyNibw1BN4r6F5k=\n-----END PRIVATE KEY-----\n",
+      "text": "DH Private-Key: (2048 bit)\nprivate-key:\n    01:6d:0f:fe:58:29:7e:c6:b0:07:43:85:88:62:44:\n    bc:d4:0d:c3:23:62:6f:0d:41:37:8a:fa:17:99\npublic-key:\n    00:c0:cc:2f:ec:d3:96:e1:7e:18:56:08:03:81:74:\n    b6:18:87:79:86:67:34:a3:3b:08:34:7c:c2:48:b4:\n    e9:92:8c:1e:f7:ad:e6:e8:f2:59:f8:e2:de:fa:c4:\n    64:3b:da:12:e4:1d:61:fc:f2:23:1c:10:4e:91:39:\n    6d:f5:7e:3e:de:13:97:09:7b:73:8d:eb:6e:6a:25:\n    e6:9c:ec:4a:de:14:fe:ba:58:ad:20:f8:35:69:b4:\n    c3:5e:db:c7:cd:b1:f5:5a:af:63:5a:e2:01:af:d5:\n    a6:f0:e9:40:59:0e:5e:05:4b:d5:b8:48:90:d4:70:\n    d7:0a:a9:de:28:0e:41:ae:86:0b:ca:79:bc:f6:86:\n    76:e8:39:be:99:e9:7f:6c:f5:3e:76:48:ce:93:d9:\n    ba:87:b2:da:eb:ad:95:5c:91:0a:76:d3:97:d1:b1:\n    ce:59:8f:21:0b:7c:3b:79:fe:ae:3a:1c:31:eb:5e:\n    83:ae:16:85:4e:66:dd:61:4a:5c:00:cb:33:97:2f:\n    29:9b:20:c5:58:2a:57:b1:b7:75:c1:9d:45:7e:8b:\n    2b:f5:8b:43:c6:02:1a:d1:17:87:c5:be:34:11:51:\n    96:58:fc:6a:1b:35:3b:4d:91:78:39:3b:57:c3:bf:\n    ba:b0:e8:81:19:dd:e8:2a:6c:2f:54:7a:d0:2d:f8:\n    d0:b7\nGROUP: ffdhe2048\n"
+    },
+    {
+      "algorithm": "DH",
+      "args": [
+        "pkey",
+        "-pubin",
+        "-text",
+        "-noout"
+      ],
+      "key": "-----BEGIN PUBLIC KEY-----\nMIICJTCCARcGCSqGSIb3DQEDATCCAQgCggEBAP//////////rfhUWKK7Spqv3FYg\nJz088di5xYPOLTaVqeE2QRRkM/vMk53OJJs++X0v42NjDHXY9oGyAq7EYXrT3x7V\n1f1lYSQz9R9fBm7QhWNlVT3tGvO1VxNef1fJNZhPDHDg5ot34qaJ2vPv6HId8Vih\nNq3nNTCsyk9IOnl6vAqxgrMk+2HRCKlLssjj+7lq2rdg1/RoHU9Co945TfSuVu3n\nY3K7GQsHp8juCm1wngL84c334uzANATNKDQvYZFy/pzphYP/jk8SMu7ygYPD/jsb\nTG+tczu1/LwuwiAFxY7xg30Wg7LG80omwbLv+ohrQjhhKFyX//////////8CAQID\nggEGAAKCAQEAwMwv7NOW4X4YVggDgXS2GId5hmc0ozsINHzCSLTpkowe963m6PJZ\n+OLe+sRkO9oS5B1h/PIjHBBOkTlt9X4+3hOXCXtzjetuaiXmnOxK3hT+ulitIPg1\nabTDXtvHzbH1Wq9jWuIBr9Wm8OlAWQ5eBUvVuEiQ1HDXCqneKA5BroYLynm89oZ2\n6Dm+mel/bPU+dkjOk9m6h7La662VXJEKdtOX0bHOWY8hC3w7ef6uOhwx616DrhaF\nTmbdYUpcAMszly8pmyDFWCpXsbd1wZ1Ffosr9YtDxgIa0ReHxb40EVGWWPxqGzU7\nTZF4OTtXw7+6sOiBGd3oKmwvVHrQLfjQtw==\n-----END PUBLIC KEY-----\n",
+      "text": "DH Public-Key: (2048 bit)\npublic-key:\n    00:c0:cc:2f:ec:d3:96:e1:7e:18:56:08:03:81:74:\n    b6:18:87:79:86:67:34:a3:3b:08:34:7c:c2:48:b4:\n    e9:92:8c:1e:f7:ad:e6:e8:f2:59:f8:e2:de:fa:c4:\n    64:3b:da:12:e4:1d:61:fc:f2:23:1c:10:4e:91:39:\n    6d:f5:7e:3e:de:13:97:09:7b:73:8d:eb:6e:6a:25:\n    e6:9c:ec:4a:de:14:fe:ba:58:ad:20:f8:35:69:b4:\n    c3:5e:db:c7:cd:b1:f5:5a:af:63:5a:e2:01:af:d5:\n    a6:f0:e9:40:59:0e:5e:05:4b:d5:b8:48:90:d4:70:\n    d7:0a:a9:de:28:0e:41:ae:86:0b:ca:79:bc:f6:86:\n    76:e8:39:be:99:e9:7f:6c:f5:3e:76:48:ce:93:d9:\n    ba:87:b2:da:eb:ad:95:5c:91:0a:76:d3:97:d1:b1:\n    ce:59:8f:21:0b:7c:3b:79:fe:ae:3a:1c:31:eb:5e:\n    83:ae:16:85:4e:66:dd:61:4a:5c:00:cb:33:97:2f:\n    29:9b:20:c5:58:2a:57:b1:b7:75:c1:9d:45:7e:8b:\n    2b:f5:8b:43:c6:02:1a:d1:17:87:c5:be:34:11:51:\n    96:58:fc:6a:1b:35:3b:4d:91:78:39:3b:57:c3:bf:\n    ba:b0:e8:81:19:dd:e8:2a:6c:2f:54:7a:d0:2d:f8:\n    d0:b7\nGROUP: ffdhe2048\n"
+    },
+    {
+      "algorithm": "DSA",
+      "args": [
+        "pkey",
+        "-text",
+        "-noout"
+      ],
+      "key": "-----BEGIN PRIVATE KEY-----\nMIIBSgIBADCCASsGByqGSM44BAEwggEeAoGBAPK9D8AB4KxGo/zYpfgSKr6rAE1I\nooReZlbPDChhs68mEprSN86SM7jC4a/k5l7DkeTF4xRQI+1kdK8Mw2+7zSw7WSvA\ntWkRuM6zr4ov5333e1tKBjsJriVPjBkry4lpSoFbNTVBeOqYonzPUx+Xb/kXtzPg\nPiprbv0XIJ5MgZcZAhUApas33eBD7Du3HPj9hHgqAsF7EB8CgYBHlRLCA3qBGZ2k\n/KEaWE1X14EciBC1bTB+byGibiEuo1wZxaWoQ3BnHnrk3wLVEXmgzFfJW6NbALAG\nqGrWWMcQT2QJu0FtfOQmZeIkpKuIcKncsahO/W2AqRKMTvoEedCgZpN5JawOXBOX\nBT0icZB2Exlj5+9XlJtK+mL6TsPskwQWAhRJyz6RiwKhTQsL8PLghpUU57y3ig==\n-----END PRIVATE KEY-----\n",
+      "text": "Private-Key: (1024 bit)\npriv:\n    49:cb:3e:91:8b:02:a1:4d:0b:0b:f0:f2:e0:86:95:\n    14:e7:bc:b7:8a\npub: \n    03:dc:c3:59:32:f9:a3:bf:36:c2:01:af:47:cd:ee:\n    7f:78:68:1e:37:64:e2:1a:83:02:d9:5c:b4:31:97:\n    95:60:11:c1:99:3e:72:23:df:f2:bb:3a:c7:55:3b:\n    e1:1d:12:e2:e7:98:d4:bd:36:b5:1e:35:df:85:b0:\n    d8:c7:66:f3:bf:ac:16:85:12:23:5e:d7:71:cc:08:\n    b8:74:62:00:84:d9:f3:9d:68:a8:36:04:b1:62:21:\n    ca:19:7b:97:d1:4b:8a:77:af:8a:f7:d9:3b:b9:4a:\n    28:40:f1:95:9b:e3:ea:a8:47:6e:6f:ba:d8:e2:3f:\n    56:dc:ed:50:e1:40:73:6c\nP:   \n    00:f2:bd:0f:c0:01:e0:ac:46:a3:fc:d8:a5:f8:12:\n    2a:be:ab:00:4d:48:a2:84:5e:66:56:cf:0c:28:61:\n    b3:af:26:12:9a:d2:37:ce:92:33:b8:c2:e1:af:e4:\n    e6:5e:c3:91:e4:c5:e3:14:50:23:ed:64:74:af:0c:\n    c3:6f:bb:cd:2c:3b:59:2b:c0:b5:69:11:b8:ce:b3:\n    af:8a:2f:e7:7d:f7:7b:5b:4a:06:3b:09:ae:25:4f:\n    8c:19:2b:cb:89:69:4a:81:5b:35:35:41:78:ea:98:\n    a2:7c:cf:53:1f:97:6f:f9:17:b7:33:e0:3e:2a:6b:\n    6e:fd:17:20:9e:4c:81:97:19\nQ:   \n    00:a5:ab:37:dd:e0:43:ec:3b:b7:1c:f8:fd:84:78:\n    2a:02:c1:7b:10:1f\nG:   \n    47:95:12:c2:03:7a:81:19:9d:a4:fc:a1:1a:58:4d:\n    57:d7:81:1c:88:10:b5:6d:30:7e:6f:21:a2:6e:21:\n    2e:a3:5c:19:c5:a5:a8:43:70:67:1e:7a:e4:df:02:\n    d5:11:79:a0:cc:57:c9:5b:a3:5b:00:b0:06:a8:6a:\n    d6:58:c7:10:4f:64:09:bb:41:6d:7c:e4:26:65:e2:\n    24:a4:ab:88:70:a9:dc:b1:a8:4e:fd:6d:80:a9:12:\n    8c:4e:fa:04:79:d0:a0:66:93:79:25:ac:0e:5c:13:\n    97:05:3d:22:71:90:76:13:19:63:e7:ef:57:94:9b:\n    4a:fa:62:fa:4e:c3:ec:93\n"
+    },
+    {
+      "algorithm": "DSA",
+      "args": [
+        "pkey",
+        "-pubin",
+        "-text",
+        "-noout"
+      ],
+      "key": "-----BEGIN PUBLIC KEY-----\nMIIBtjCCASsGByqGSM44BAEwggEeAoGBAPK9D8AB4KxGo/zYpfgSKr6rAE1IooRe\nZlbPDChhs68mEprSN86SM7jC4a/k5l7DkeTF4xRQI+1kdK8Mw2+7zSw7WSvAtWkR\nuM6zr4ov5333e1tKBjsJriVPjBkry4lpSoFbNTVBeOqYonzPUx+Xb/kXtzPgPipr\nbv0XIJ5MgZcZAhUApas33eBD7Du3HPj9hHgqAsF7EB8CgYBHlRLCA3qBGZ2k/KEa\nWE1X14EciBC1bTB+byGibiEuo1wZxaWoQ3BnHnrk3wLVEXmgzFfJW6NbALAGqGrW\nWMcQT2QJu0FtfOQmZeIkpKuIcKncsahO/W2AqRKMTvoEedCgZpN5JawOXBOXBT0i\ncZB2Exlj5+9XlJtK+mL6TsPskwOBhAACgYAD3MNZMvmjvzbCAa9Hze5/eGgeN2Ti\nGoMC2Vy0MZeVYBHBmT5yI9/yuzrHVTvhHRLi55jUvTa1HjXfhbDYx2bzv6wWhRIj\nXtdxzAi4dGIAhNnznWioNgSxYiHKGXuX0UuKd6+K99k7uUooQPGVm+PqqEdub7rY\n4j9W3O1Q4UBzbA==\n-----END PUBLIC KEY-----\n",
+      "text": "Public-Key: (1024 bit)\npub: \n    03:dc:c3:59:32:f9:a3:bf:36:c2:01:af:47:cd:ee:\n    7f:78:68:1e:37:64:e2:1a:83:02:d9:5c:b4:31:97:\n    95:60:11:c1:99:3e:72:23:df:f2:bb:3a:c7:55:3b:\n    e1:1d:12:e2:e7:98:d4:bd:36:b5:1e:35:df:85:b0:\n    d8:c7:66:f3:bf:ac:16:85:12:23:5e:d7:71:cc:08:\n    b8:74:62:00:84:d9:f3:9d:68:a8:36:04:b1:62:21:\n    ca:19:7b:97:d1:4b:8a:77:af:8a:f7:d9:3b:b9:4a:\n    28:40:f1:95:9b:e3:ea:a8:47:6e:6f:ba:d8:e2:3f:\n    56:dc:ed:50:e1:40:73:6c\nP:   \n    00:f2:bd:0f:c0:01:e0:ac:46:a3:fc:d8:a5:f8:12:\n    2a:be:ab:00:4d:48:a2:84:5e:66:56:cf:0c:28:61:\n    b3:af:26:12:9a:d2:37:ce:92:33:b8:c2:e1:af:e4:\n    e6:5e:c3:91:e4:c5:e3:14:50:23:ed:64:74:af:0c:\n    c3:6f:bb:cd:2c:3b:59:2b:c0:b5:69:11:b8:ce:b3:\n    af:8a:2f:e7:7d:f7:7b:5b:4a:06:3b:09:ae:25:4f:\n    8c:19:2b:cb:89:69:4a:81:5b:35:35:41:78:ea:98:\n    a2:7c:cf:53:1f:97:6f:f9:17:b7:33:e0:3e:2a:6b:\n    6e:fd:17:20:9e:4c:81:97:19\nQ:   \n    00:a5:ab:37:dd:e0:43:ec:3b:b7:1c:f8:fd:84:78:\n    2a:02:c1:7b:10:1f\nG:   \n    47:95:12:c2:03:7a:81:19:9d:a4:fc:a1:1a:58:4d:\n    57:d7:81:1c:88:10:b5:6d:30:7e:6f:21:a2:6e:21:\n    2e:a3:5c:19:c5:a5:a8:43:70:67:1e:7a:e4:df:02:\n    d5:11:79:a0:cc:57:c9:5b:a3:5b:00:b0:06:a8:6a:\n    d6:58:c7:10:4f:64:09:bb:41:6d:7c:e4:26:65:e2:\n    24:a4:ab:88:70:a9:dc:b1:a8:4e:fd:6d:80:a9:12:\n    8c:4e:fa:04:79:d0:a0:66:93:79:25:ac:0e:5c:13:\n    97:05:3d:22:71:90:76:13:19:63:e7:ef:57:94:9b:\n    4a:fa:62:fa:4e:c3:ec:93\n"
+    }
+  ],
+  "parameters": [
+    {
+      "args": [
+        "ecparam",
+        "-name",
+        "prime256v1",
+        "-text"
+      ],
+      "text": "EC-Parameters: (256 bit)\nASN1 OID: prime256v1\nNIST CURVE: P-256\n-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n-----END EC PARAMETERS-----\n"
+    },
+    {
+      "args": [
+        "genpkey",
+        "-genparam",
+        "-algorithm",
+        "EC",
+        "-pkeyopt",
+        "ec_paramgen_curve:prime256v1",
+        "-text"
+      ],
+      "text": "-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n-----END EC PARAMETERS-----\nEC-Parameters: (256 bit)\nASN1 OID: prime256v1\nNIST CURVE: P-256\n"
+    },
+    {
+      "args": [
+        "genpkey",
+        "-genparam",
+        "-algorithm",
+        "DH",
+        "-pkeyopt",
+        "group:ffdhe2048",
+        "-text"
+      ],
+      "text": "-----BEGIN DH PARAMETERS-----\nMIIBCAKCAQEA//////////+t+FRYortKmq/cViAnPTzx2LnFg84tNpWp4TZBFGQz\n+8yTnc4kmz75fS/jY2MMddj2gbICrsRhetPfHtXV/WVhJDP1H18GbtCFY2VVPe0a\n87VXE15/V8k1mE8McODmi3fipona8+/och3xWKE2rec1MKzKT0g6eXq8CrGCsyT7\nYdEIqUuyyOP7uWrat2DX9GgdT0Kj3jlN9K5W7edjcrsZCwenyO4KbXCeAvzhzffi\n7MA0BM0oNC9hkXL+nOmFg/+OTxIy7vKBg8P+OxtMb61zO7X8vC7CIAXFjvGDfRaD\nssbzSibBsu/6iGtCOGEoXJf//////////wIBAg==\n-----END DH PARAMETERS-----\nDH Parameters: (2048 bit)\nGROUP: ffdhe2048\n"
+    }
+  ]
+}

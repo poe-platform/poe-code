@@ -554,7 +554,7 @@ test("openssl supports RSA-2048 genpkey/genrsa, pkey -pubout/-check, and dgst -s
   assert.equal(modulus.stdout, `Modulus=${Buffer.from(createPrivateKey(privPem).export({ format: "jwk" }).n!, "base64url").toString("hex").toUpperCase()}\n`);
   const description = await runOpenssl(fs, ["rsa", "-in", "/rsa-priv.pem", "-noout", "-text"]);
   assert.equal(description.exitCode, 0, description.stderr);
-  assert.ok(description.stdout.includes("Private-Key: (2048 bit)"));
+  assert.ok(description.stdout.includes("Private-Key: (2048 bit, 2 primes)"));
   assert.ok(description.stdout.includes("modulus:"));
 
   const verifyOk = await runOpenssl(fs, [

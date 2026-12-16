@@ -7,6 +7,9 @@ import {readFileSync, existsSync} from "node:fs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const commands = [
+  ["genpkey", "-algorithm", "ED448"],
+  ["genpkey", "-algorithm", "DH", "-pkeyopt", "group:ffdhe2048"],
+  ["genpkey", "-genparam", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:prime256v1"],
   ["dgst", "-shake128", "-xoflen", "7", "-c"],
   ["dgst", "-sha3-256", "-mac", "HMAC", "-macopt", "key:secret"],
   ["passwd", "-aixmd5", "-salt", "salt", "password"],
@@ -20,6 +23,9 @@ const commands = [
 ];
 // Native OpenSSL 3, with stdin "abc".
 const expected = [
+  expect.stringContaining("-----BEGIN PRIVATE KEY-----"),
+  expect.stringContaining("-----BEGIN PRIVATE KEY-----"),
+  "-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n-----END EC PARAMETERS-----\n",
   "SHAKE-128(stdin)= 58:81:09:2d:d8:18:bf\n",
   "SHA3-256(stdin)= 7d3e435793ec9a27591d8f71cd29fae97161bebfccb46b83153a953cc406e5ee\n",
   "salt$uAXZ0qUl5JrljFjP4vJfi1\n",

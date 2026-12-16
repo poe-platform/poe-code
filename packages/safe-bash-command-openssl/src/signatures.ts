@@ -3,6 +3,7 @@ import {loadWasm} from "#openssl-wasm";
 interface Exports {
   memory: WebAssembly.Memory;
   signature_create(key: number): number;
+  key_manage(request: number, generate: boolean, maxBits: number, maxIterations: number): number;
   key_normalize(request: number, publicKey: boolean): number;
   key_derive_legacy(request: number, length: number): number;
   cipher_init(request: number, decrypt: boolean): number;
@@ -206,4 +207,19 @@ export class RustCipher {
   destroy(): void {
     if (this.pointer) { this.runtime.signature_destroy(this.pointer); this.pointer = 0; }
   }
+}
+
+export function manageKey(input: Uint8Array, options: string[], generate = false, maxBits = 0, maxIterations = 0): Uint8Array<ArrayBuffer> {
+  const runtime = loadRuntime();
+  const pointer = runtime.signature_create(input.length);
+  try {
+    new Uint8Array(runtime.memory.buffer, runtime.signature_data(pointer, 0), input.length).set(input);
+    const args = new TextEncoder().encode(options.join("\n"));
+    runtime.signature_resize(pointer, args.length, 0);
+    new Uint8Array(runtime.memory.buffer, runtime.signature_data(pointer, 1), args.length).set(args);
+    const status = runtime.key_manage(pointer, generate, maxBits, maxIterations);
+    const output = new Uint8Array(runtime.memory.buffer, runtime.signature_data(pointer, 4), runtime.signature_length(pointer));
+    if (status < 0) throw new Error(new TextDecoder().decode(output));
+    return output.slice();
+  } finally { runtime.signature_destroy(pointer); }
 }

@@ -362,3 +362,22 @@ pub unsafe extern "C" fn pkey_run(request: *mut Request, operation: u32) -> i32 
         Err(error) => { request.buffers[4] = error.into_bytes(); -1 }
     }
 }
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn key_manage(request: *mut Request, generate: bool, max_bits: usize, max_iterations: usize) -> i32 {
+    let request = unsafe { &mut *request };
+    let result: Result<Vec<u8>, String> = (|| {
+        let options = std::str::from_utf8(&request.buffers[1]).map_err(|e| e.to_string())?;
+        if generate {
+            let mut seed = [0; 32];
+            if unsafe { random_bytes(seed.as_mut_ptr(), seed.len()) } == 0 { return Err("secure randomness unavailable".into()); }
+            crate::key_management::generate(&request.buffers[0], options, max_bits, max_iterations, seed)
+        } else {
+            crate::key_management::render(&request.buffers[0], options)
+        }
+    })();
+    match result {
+        Ok(bytes) => { request.buffers[4] = bytes; 1 }
+        Err(error) => { request.buffers[4] = error.into_bytes(); -1 }
+    }
+}

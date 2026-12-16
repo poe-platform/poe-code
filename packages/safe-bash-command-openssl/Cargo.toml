@@ -33,3 +33,7 @@ camellia = { version = "=0.1.0", default-features = false, features = ["zeroize"
 des = { version = "=0.8.1", default-features = false, features = ["zeroize"] }
 sm4 = { version = "=0.5.1", default-features = false, features = ["zeroize"] }
 chacha20 = { version = "=0.9.1", default-features = false, features = ["zeroize"] }
+
+num-bigint-dig = { version = "=0.8.6", default-features = false, features = ["prime", "rand", "u64_digit"] }
+ed448-goldilocks-plus = { version = "=0.16.0", default-features = false, features = ["signing", "pkcs8"] }
+base64ct = { version = "=1.8.3", features = ["alloc"] }

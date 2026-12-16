@@ -10,6 +10,7 @@ use safe_bash_checksum_engine::Digest;
 mod ec;
 pub mod encryption;
 mod pkcs8;
+pub mod key_management;
 pub mod public_key;
 pub use ec::EcKey;
 pub mod certificates;

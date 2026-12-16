@@ -1,8 +1,9 @@
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import { readFuseFileStream, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { utf8ByteLength, concatBytes } from "safe-bash-byte-engine";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { FsError, readBytes, writeBytes, type ByteSource, type CommandContext, type CommandDefinition, type CommandHandler } from "safe-bash-contracts";
+import { FsError, readBytes, writeBytes, shellValueBytes, shellValueText, type ShellValue, type ByteSource, type CommandContext, type CommandDefinition, type CommandHandler } from "safe-bash-contracts";
 import { diagnostic, pathOf } from "safe-bash-io-engine/internal";
 import { gnuInformation } from "safe-bash-io-engine/gnu-information";
 
@@ -272,16 +273,22 @@ export class Inputs {
   constructor(readonly context: CommandContext, readonly budget: Budget, readonly separator: number, private readonly onReadError?: (error: unknown) => void) {
     this.signal = AbortSignal.any([context.signal, this.controller.signal]);
   }
-  async open(name: string): Promise<RecordReader> {
+  async open(file: ShellValue): Promise<RecordReader> {
     this.signal.throwIfAborted();
+    const name = shellValueText(file);
     if (name === "-" && this.stdin) return this.stdin;
     this.budget.check(this.readers.length + 1, this.budget.limits.maxFiles, "file");
     let source: ByteSource;
     if (name === "-") source = this.context.stdin;
     else {
-      const path = pathOf(this.context, name);
+      let path: string | BytePath = pathOf(this.context, name);
+      if (typeof file !== "string") {
+        const bytes = shellValueBytes(file);
+        const prefix = bytes[0] === 47 ? empty : encode(this.context.cwd.endsWith("/") ? this.context.cwd : `${this.context.cwd}/`);
+        path = new BytePath(concatBytes([prefix, bytes], prefix.length + bytes.length));
+      }
       const stat = await statFusePath(this.context.fs, path, { signal: this.signal });
-      if (stat.type === "directory") throw new FsError("EISDIR", { path });
+      if (stat.type === "directory") throw new FsError("EISDIR", { path: typeof path === "string" ? path : name });
       source = readFuseFileStream(this.context.fs, path, { signal: this.signal, chunkSize: Math.min(65536, this.budget.limits.maxChunkBytes) });
     }
     const reader = new RecordReader(source, this.separator, this.budget, this.signal, this.onReadError);

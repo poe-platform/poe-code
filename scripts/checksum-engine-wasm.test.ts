@@ -153,16 +153,23 @@ it.each(["md5", "sha1", "sha256"])("removes unused %s imports without initializi
   expect(result.outputFiles![0]!.text.length).toBeLessThan(150);
 });
 
-it("hashes in a browser without Node builtins or network loading", async () => {
+it("defers bundled hash initialization until use without Node builtins or network loading", async () => {
   const result = await build({stdin: {contents: variantsSource, resolveDir: path.resolve("packages/safe-bash-checksum-engine")}, bundle: true,
     platform: "browser", conditions: ["browser"], format: "iife", globalName: "hashes", write: false});
-  const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, WebAssembly, atob, AbortController, AbortSignal,
+  let modules = 0, instances = 0;
+  const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, atob, AbortController, AbortSignal,
+    WebAssembly: {
+      Module: new Proxy(WebAssembly.Module, {construct(target, args) { modules++; return Reflect.construct(target, args); }}),
+      Instance: new Proxy(WebAssembly.Instance, {construct(target, args) { instances++; return Reflect.construct(target, args); }}),
+    },
     hashes: undefined as Record<string, (bytes: Uint8Array) => Uint8Array> | undefined};
   runInNewContext(result.outputFiles![0]!.text, context);
+  expect({modules, instances}).toEqual({modules: 0, instances: 0});
   for (const name of ["md5", "sha1", "sha256", "sha512_224", "sha512_256", "ripemd160"]) {
     const input = new Uint8Array(131073).fill(7);
     expect(Buffer.from(context.hashes![name]!(input))).toEqual(createHash(name.replace("_", "-")).update(input).digest());
   }
+  expect({modules, instances}).toEqual({modules: 1, instances: 1});
 });
 
 it("hashes with precompiled WASM in Workerd", async () => {

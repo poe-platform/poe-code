@@ -166,9 +166,14 @@ export function hmac(algorithm: HmacAlgorithm, key: Uint8Array, input: Uint8Arra
 }
 
 export function createHasher(algorithm: HashAlgorithm) {
-  const initial = new RustHash(algorithm);
-  const {outputLen, blockLen} = initial;
-  initial.destroy();
+  // Standard digest/block sizes let callers inspect metadata without starting WASM.
+  const [outputLen, blockLen] = ({
+    md5: [16, 64], sha1: [20, 64], sha224: [28, 64], sha256: [32, 64],
+    sha384: [48, 128], sha512: [64, 128], "sha512/224": [28, 128], "sha512/256": [32, 128],
+    sm3: [32, 64], blake2b: [64, 128], sha3: [64, 72],
+    ripemd128: [16, 64], ripemd160: [20, 64], ripemd256: [32, 64], ripemd320: [40, 64],
+    murmur3: [16, 16],
+  } satisfies Record<HashAlgorithm, [number, number]>)[algorithm];
   return Object.assign((bytes: Uint8Array, _options?: undefined) => {
     const hash = new RustHash(algorithm);
     try { return hash.update(bytes).digest(); }

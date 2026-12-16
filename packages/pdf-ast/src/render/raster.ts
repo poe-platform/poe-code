@@ -1467,7 +1467,7 @@ function *fillMaskScanline4x4Steps(
   }
 }
 
-function glyphPaint(glyph: PdfPlacedGlyph): PdfEvaluatedPath {
+export function glyphPaint(glyph: PdfPlacedGlyph): PdfEvaluatedPath {
   if (glyph.outline) return { ...glyph.outline, transferMaps: glyph.transferMaps, ...(glyph.clipPaths ? { clipPaths: glyph.clipPaths } : {}) };
   const cp = glyph.unicode.codePointAt(0);
   const outline = cp === undefined ? [] : getStandardFontOutlines(glyph.fontName).getGlyphOutline(cp);

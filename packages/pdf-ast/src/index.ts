@@ -132,3 +132,5 @@ export { htmlTextAnchor, htmlTextBBox, htmlTextFontSize, htmlTextTransform } fro
 export { decodeFontCharacters } from "./fonts/decode.js";
 export { resolvePageFonts, type ResolvedPageFont } from "./fonts/resolve.js";
 export { PdfMemoryBudget, PdfMemoryArena } from "./memory-budget.js";
+
+export {canEncodePostscriptPaintSteps, encodePostscriptPaintSteps} from "./render/postscript-paint.js";

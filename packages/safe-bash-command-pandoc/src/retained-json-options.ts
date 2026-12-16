@@ -221,14 +221,15 @@ export class RetainedJsonOptions {
     const value = await this.tree.smallText(node, 5);
     return value !== "null" && value !== "false" && value !== "0";
   }
-  async *stringify(node: number): AsyncGenerator<string> {
+  async *stringify(node: number, transform?: (source: AsyncIterable<string>) => AsyncIterable<string>): AsyncGenerator<string> {
     const finish = (await this.tree.describe(node)).end;
     while (node < finish) {
       await this.context.cooperate();
       const header = await this.tree.describe(node);
-      if (header.kind === "object") this.context.fail("E_UNSUPPORTED_FEATURE", "Template map interpolation is unsupported");
+      if (header.kind === "object") {yield "true"; node = header.end; continue;}
       if (header.kind === "array") {node += 32; continue;}
-      if (header.kind !== "literal" || await this.tree.smallText(node, 4) !== "null") yield* this.tree.scalarChunks(node);
+      if (header.kind === "string" && transform) yield* transform(this.tree.scalarChunks(node));
+      else if (header.kind !== "literal" || await this.tree.smallText(node, 4) !== "null") yield* this.tree.scalarChunks(node);
       node = header.end;
     }
   }

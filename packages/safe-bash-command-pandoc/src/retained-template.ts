@@ -1,9 +1,10 @@
 import {retainInput} from "./retained-input.js";
 import type {RetainedJsonOptions} from "./retained-json-options.js";
 import type {PagedStorage} from "@poe-code/safe-fs/storage";
-import {BackedText, emptyText, type TextRange} from "./backed-text.js";
+import {BackedText, type TextRange} from "./backed-text.js";
 import type {ExecutionContext} from "./execution.js";
 import type {InputSource} from "./types.js";
+import {templateCase} from "./templates.js";
 
 /** Template source and evaluation continuations reside in caller storage.
  * Names are compared in pieces, including arbitrarily long unknown names. */
@@ -66,6 +67,57 @@ export class RetainedTemplate {
     }
     return (await expected.next()).done === true;
   }
+  private async expression(start: number, end: number): Promise<number> {
+    let keyEnd = end, segment = start;
+    for (let i = start; i < end; i++) {
+      const ch = await this.char(i);
+      if (ch === "/") {keyEnd = i; break;}
+      if (ch === "." && i > segment) {segment = i + 1; continue;}
+      if (!(ch >= "a" && ch <= "z") && !(ch >= "A" && ch <= "Z") && !(ch >= "0" && ch <= "9") && ch !== "_" && ch !== "-") return this.invalidExpression(start, end);
+    }
+    if (segment === keyEnd) return this.invalidExpression(start, end);
+    for (const keyword of ["else", "endif", "endfor", "sep"]) if (await this.equal(start, keyEnd, keyword)) return this.invalidExpression(start, end);
+    for (let cursor = keyEnd; cursor < end;) {
+      const from = ++cursor;
+      while (cursor < end && await this.char(cursor) !== "/") cursor++;
+      if (!await this.equal(from, cursor, "uppercase") && !await this.equal(from, cursor, "lowercase")) {
+        let pipe = ""; for await (const chunk of this.slice(from, cursor)) pipe += chunk;
+        this.context.fail("E_UNSUPPORTED_FEATURE", `Unsupported template pipe: ${pipe}`);
+      }
+    }
+    return keyEnd;
+  }
+  private async invalidExpression(start: number, end: number): Promise<never> {
+    let expression = ""; for await (const chunk of this.slice(start, end)) expression += chunk;
+    return this.context.fail("E_UNSUPPORTED_FEATURE", `Unsupported template expression: ${expression}`);
+  }
+  private async field(variables: RetainedJsonOptions, node: number, start: number, end: number): Promise<number> {
+    const tree = variables.tree, object = await tree.describe(node);
+    if (object.kind !== "object") return 0;
+    for (let key = node + 32; key < object.end;) {
+      await this.context.cooperate();
+      const header = await tree.describe(key);
+      if (header.end - key - 32 === (end - start) * 2 && await this.equalChunks(start, end, tree.scalarChunks(key))) return header.end;
+      key = (await tree.describe(header.end)).end;
+    }
+    return 0;
+  }
+  private async pipes(text: BackedText, value: TextRange, start: number, end: number): Promise<TextRange> {
+    for (let cursor = start; cursor < end;) {
+      const from = ++cursor;
+      while (cursor < end && await this.char(cursor) !== "/") cursor++;
+      const uppercase = await this.equal(from, cursor, "uppercase"), source = value;
+      value = await text.from((async function* () {for await (const chunk of text.unicodeChunks(source)) yield templateCase(chunk, uppercase);})());
+      this.context.charge("retainedBytes", value.units * 2);
+    }
+    return value;
+  }
+  private async scopedPipes(text: BackedText, value: TextRange, scope: number): Promise<TextRange> {
+    if (!scope) return value;
+    const bytes = await this.storage.read(scope, 136), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    value = await this.scopedPipes(text, value, view.getFloat64(128, true));
+    return this.pipes(text, value, view.getFloat64(112, true), view.getFloat64(120, true));
+  }
   async render(text: BackedText, values: Readonly<Record<string, TextRange>>, variables?: RetainedJsonOptions): Promise<TextRange> {
     const context = this.context;
     return text.from((async function* (this: RetainedTemplate) {
@@ -75,16 +127,25 @@ export class RetainedTemplate {
         if (cursor >= end) {
           context.charge("retainedBytes", length * 2);
           if (!stack) break;
-          const bytes = await this.storage.read(stack, 88), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const bytes = await this.storage.read(stack, 136), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
           const item = view.getFloat64(64, true), arrayEnd = view.getFloat64(72, true);
           const childLength = length;
           length += view.getFloat64(80, true); context.bound("outputBytes", length);
           context.charge("retainedBytes", childLength * 2);
+          if (view.getFloat64(104, true)) {
+            view.setFloat64(104, 0, true); view.setFloat64(80, length, true); await this.storage.write(stack, bytes); length = 0;
+            cursor = view.getFloat64(32, true); end = view.getFloat64(40, true); continue;
+          }
           if (item && arrayEnd) {
             const next = (await variables!.tree.describe(item)).end;
             if (next < arrayEnd) {
               view.setFloat64(64, next, true); view.setFloat64(80, length, true); await this.storage.write(stack, bytes); length = 0;
-              cursor = view.getFloat64(32, true); end = view.getFloat64(40, true); continue;
+              const separator = view.getFloat64(88, true);
+              if (separator >= 0) {
+                view.setFloat64(104, 1, true); await this.storage.write(stack, bytes);
+                cursor = separator; end = view.getFloat64(96, true);
+              } else {cursor = view.getFloat64(32, true); end = view.getFloat64(40, true);}
+              continue;
             }
           }
           stack = view.getFloat64(0, true); cursor = view.getFloat64(8, true); end = view.getFloat64(16, true); depth = view.getFloat64(24, true);
@@ -101,36 +162,39 @@ export class RetainedTemplate {
         if (token === close) {append(1); yield "$"; continue;}
         const loop = await this.prefix(token, close, "for(") && await this.char(close - 1) === ")";
         const condition = await this.prefix(token, close, "if(") && await this.char(close - 1) === ")";
-        let value: TextRange | undefined, map = false, variable = 0;
+        let value: TextRange | undefined, variable = 0, pipeScope = 0;
         const keyStart = loop ? token + 4 : condition ? token + 3 : token;
-        const keyEnd = loop || condition ? close - 1 : close;
+        const expressionEnd = loop || condition ? close - 1 : close;
+        const keyEnd = await this.expression(keyStart, expressionEnd);
+        let fieldStart = keyStart;
         for (let scope = stack; scope;) {
           await context.cooperate();
-          const bytes = await this.storage.read(scope, 88), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const bytes = await this.storage.read(scope, 136), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
           const item = view.getFloat64(64, true);
-          if (item && await this.equalChunks(keyStart, keyEnd, this.slice(view.getFloat64(48, true), view.getFloat64(56, true)))) {variable = item; break;}
+          const from = view.getFloat64(48, true), to = view.getFloat64(56, true), prefixEnd = keyStart + to - from;
+          if (item && !view.getFloat64(104, true)) {
+            if (prefixEnd <= keyEnd && (prefixEnd === keyEnd || await this.char(prefixEnd) === ".") && await this.equalChunks(keyStart, prefixEnd, this.slice(from, to))) {
+              variable = item; fieldStart = prefixEnd; pipeScope = scope; break;
+            }
+            if (await this.prefix(keyStart, keyEnd, "it") && (keyEnd === keyStart + 2 || await this.char(keyStart + 2) === ".")) {
+              variable = item; fieldStart = keyStart + 2; pipeScope = scope; break;
+            }
+          }
           scope = view.getFloat64(0, true);
         }
         if (!variable) for (const key of Object.keys(values)) if (await this.equal(keyStart, keyEnd, key)) {value = values[key]; break;}
         if (!variable && !value && variables) {
-          const tree = variables.tree, finish = (await tree.describe(tree.rootPosition)).end;
-          for (let key = tree.rootPosition + 32; key < finish;) {
-            await context.cooperate();
-            const header = await tree.describe(key);
-            if (header.end - key - 32 === (keyEnd - keyStart) * 2 && await this.equalChunks(keyStart, keyEnd, tree.scalarChunks(key))) {variable = header.end; break;}
-            key = (await tree.describe(header.end)).end;
-          }
+          fieldStart = keyStart;
+          while (fieldStart < keyEnd && await this.char(fieldStart) !== ".") fieldStart++;
+          variable = await this.field(variables, variables.tree.rootPosition, keyStart, fieldStart);
         }
-        if (!variable && !value) for (const key of Object.getOwnPropertyNames(Object.prototype)) {
-          if (await this.equal(keyStart, keyEnd, key)) {
-            const inherited: unknown = values[key];
-            map = typeof inherited === "object" && inherited !== null;
-            value = map ? emptyText() : await text.from([String(inherited)]);
-            break;
-          }
+        while (variable && fieldStart < keyEnd) {
+          const from = ++fieldStart;
+          while (fieldStart < keyEnd && await this.char(fieldStart) !== ".") fieldStart++;
+          variable = await this.field(variables!, variable, from, fieldStart);
         }
         if (loop || condition) {
-          let nesting = 1, scan = cursor, alternate = -1, finish = -1, finishEnd = -1;
+          let nesting = 1, scan = cursor, alternate = -1, separator = -1, finish = -1, finishEnd = -1;
           while (scan < end) {
             await context.cooperate();
             const a = await this.find(scan, end);
@@ -144,39 +208,34 @@ export class RetainedTemplate {
               finish = a; finishEnd = b + 1; break;
             }
             if (nesting === 1 && await this.equal(a + 1, b, "else")) alternate = a;
+            if (nesting === 1 && await this.equal(a + 1, b, "sep")) separator = a;
             scan = b + 1;
           }
           if (finish < 0) context.fail("E_PARSE", "Unclosed template block");
-          if (loop && alternate >= 0) context.fail("E_UNSUPPORTED_FEATURE", "Template loop separators are unsupported");
-          const truthy = variable ? await variables!.truthy(variable) : Boolean(value?.units || map);
+          if (loop && alternate >= 0) context.fail("E_PARSE", "Unexpected else in template loop");
+          const truthy = variable ? await variables!.truthy(variable) : Boolean(value?.units);
           let item = variable, arrayEnd = 0;
           if (loop && item) {
             const header = await variables!.tree.describe(item);
             if (header.kind === "array") {arrayEnd = header.end; item = header.children ? item + 32 : 0;}
           }
           const selectedStart = loop ? item || value ? cursor : -1 : truthy ? cursor : alternate < 0 ? -1 : alternate + 6;
-          const selectedEnd = !loop && truthy && alternate >= 0 ? alternate : finish;
+          const selectedEnd = loop && separator >= 0 ? separator : !loop && truthy && alternate >= 0 ? alternate : finish;
           if (selectedStart >= 0) {
             context.bound("depth", depth + 1);
-            const bytes = new Uint8Array(88), view = new DataView(bytes.buffer);
-            [stack, finishEnd, end, depth, selectedStart, selectedEnd, keyStart, keyEnd, loop ? item : 0, arrayEnd, length].forEach((n, i) => view.setFloat64(i * 8, n, true));
+            // Parent continuation, loop body/binding, separator continuation and inherited pipes.
+            const bytes = new Uint8Array(136), view = new DataView(bytes.buffer);
+            [stack, finishEnd, end, depth, selectedStart, selectedEnd, keyStart, keyEnd, loop ? item : 0, arrayEnd, length, separator < 0 ? -1 : separator + 5, finish, 0, keyEnd, expressionEnd, pipeScope].forEach((n, i) => view.setFloat64(i * 8, n, true));
             stack = await this.storage.append(bytes); length = 0; depth++; cursor = selectedStart; end = selectedEnd;
           } else cursor = finishEnd;
         } else {
-          let invalid = false;
-          for (const key of ["else", "endif", "endfor", "sep"]) if (await this.equal(token, close, key)) invalid = true;
-          for await (const chunk of this.slice(token, close)) for (const ch of chunk) {
-            if (!(ch >= "a" && ch <= "z") && !(ch >= "A" && ch <= "Z") && !(ch >= "0" && ch <= "9") && ch !== "_" && ch !== "-") invalid = true;
-          }
-          if (invalid) {
-            // The public error contract includes the offending expression.
-            let expression = ""; for await (const chunk of this.slice(token, close)) expression += chunk;
-            context.fail("E_UNSUPPORTED_FEATURE", `Unsupported template expression: ${expression}`);
-          }
-          if (map) context.fail("E_UNSUPPORTED_FEATURE", "Template map interpolation is unsupported");
           if (value || variable) {
             const trim = await this.equal(token, close, "body") && await this.char(cursor) === "\n";
-            const projected = variable ? await text.from(variables!.stringify(variable)) : value!;
+            const transform = async function* (this: RetainedTemplate, source: AsyncIterable<string>) {
+              const value = await this.scopedPipes(text, await text.from(source), pipeScope);
+              yield* text.chunks(await this.pipes(text, value, keyEnd, expressionEnd));
+            }.bind(this);
+            const projected = variable ? await text.from(variables!.stringify(variable, pipeScope || keyEnd < expressionEnd ? transform : undefined)) : await this.pipes(text, value!, keyEnd, expressionEnd);
             let last = "";
             for await (const chunk of text.chunks(projected)) last = chunk;
             append(projected.units - (trim && last.endsWith("\n") ? 1 : 0));

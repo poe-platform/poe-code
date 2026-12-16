@@ -1,5 +1,13 @@
 import type {ExecutionContext} from "./execution.js";
-import type {InputSource, MetadataValue, SerializedDocument, WriteOptions} from "./types.js";
+import type {InputSource, MetadataObject, MetadataValue, SerializedDocument, WriteOptions} from "./types.js";
+
+/** Pandoc uses context-free Unicode casing (Greek sigma never becomes final sigma). */
+export function templateCase(value: string, uppercase: boolean): string {
+  if (uppercase) return value.toUpperCase();
+  let result = "";
+  for (const char of value) result += char.toLowerCase();
+  return result;
+}
 
 /** Local templates use the same byte/work/output ceilings as document conversion. */
 export class LocalTemplate {
@@ -32,7 +40,29 @@ export class LocalTemplate {
       return {kind: "text", text: body};
     }
     const values: Record<string, MetadataValue> = {...this.options.variables, ...this.includes, body: before + body + after};
-    const stringify = (value: MetadataValue | undefined): string => value === undefined || value === null ? "" : Array.isArray(value) ? value.map(stringify).join("") : typeof value === "object" ? c.fail("E_UNSUPPORTED_FEATURE", "Template map interpolation is unsupported") : String(value);
+    const stringify = (value: MetadataValue | undefined): string => value === undefined || value === null ? "" : Array.isArray(value) ? value.map(stringify).join("") : typeof value === "object" ? "true" : String(value);
+    const expression = (source: string, bindings: Record<string, MetadataValue>) => {
+      const [key = "", ...pipes] = source.split("/");
+      if (!key || ["else", "endif", "endfor", "sep"].includes(key) || key.split(".").some(part => !part || [...part].some(ch => !(ch >= "a" && ch <= "z") && !(ch >= "A" && ch <= "Z") && !(ch >= "0" && ch <= "9") && !"_-".includes(ch)))) c.fail("E_UNSUPPORTED_FEATURE", `Unsupported template expression: ${source}`);
+      let prefix = key, value: MetadataValue | undefined;
+      while (!Object.hasOwn(bindings, prefix) && prefix.includes(".")) prefix = prefix.slice(0, prefix.lastIndexOf("."));
+      if (Object.hasOwn(bindings, prefix)) value = bindings[prefix];
+      for (const field of key.slice(prefix.length).split(".").slice(1)) value = value && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value, field) ? (value as MetadataObject)[field] : undefined;
+      for (const pipe of pipes) {
+        if (pipe !== "uppercase" && pipe !== "lowercase") c.fail("E_UNSUPPORTED_FEATURE", `Unsupported template pipe: ${pipe}`);
+        const transform = (item: MetadataValue): MetadataValue => {
+          c.checkpoint();
+          if (Array.isArray(item)) return item.map(transform);
+          if (item && typeof item === "object") return Object.fromEntries(Object.entries(item).map(([key, value]) => [key, transform(value)]));
+          if (typeof item !== "string") return item;
+          const result = templateCase(item, pipe === "uppercase");
+          c.charge("retainedBytes", result.length * 2);
+          return result;
+        };
+        if (value !== undefined) value = transform(value);
+      }
+      return {key, value};
+    };
     const render = async (start: number, end: number, bindings: Record<string, MetadataValue>, depth: number): Promise<string> => {
       c.bound("depth", depth);
       const parts: string[] = []; let length = 0;
@@ -49,8 +79,8 @@ export class LocalTemplate {
         if (!token) {append("$"); continue;}
         const loop = token.startsWith("for(") && token.endsWith(")"), condition = token.startsWith("if(") && token.endsWith(")");
         if (loop || condition) {
-          const key = token.slice(loop ? 4 : 3, -1);
-          let nesting = 1, cursor = i, alternate = -1, finish = -1, finishEnd = -1;
+          const {key, value} = expression(token.slice(loop ? 4 : 3, -1), bindings);
+          let nesting = 1, cursor = i, alternate = -1, separator = -1, finish = -1, finishEnd = -1;
           while (cursor < end) {
             await c.cooperate();
             const a = this.template!.indexOf("$", cursor), b = this.template!.indexOf("$", a + 1);
@@ -59,19 +89,23 @@ export class LocalTemplate {
             if (t.startsWith("if(") || t.startsWith("for(")) nesting++;
             if (t === "endif" || t === "endfor") {if (--nesting === 0) {if (t !== (loop ? "endfor" : "endif")) c.fail("E_PARSE", "Mismatched template block"); finish = a; finishEnd = b + 1; break;}}
             if (t === "else" && nesting === 1) alternate = a;
+            if (t === "sep" && nesting === 1) separator = a;
             cursor = b + 1;
           }
           if (finish < 0) c.fail("E_PARSE", "Unclosed template block");
-          const value = bindings[key];
           if (loop) {
-            if (alternate >= 0) c.fail("E_UNSUPPORTED_FEATURE", "Template loop separators are unsupported");
-            for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) append(await render(i, finish, {...bindings, [key]: item}, depth + 1));
+            if (alternate >= 0) c.fail("E_PARSE", "Unexpected else in template loop");
+            let first = true;
+            for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) {
+              if (!first && separator >= 0) append(await render(separator + 5, finish, bindings, depth + 1));
+              append(await render(i, separator < 0 ? finish : separator, {...bindings, [key]: item, it: item}, depth + 1));
+              first = false;
+            }
           } else if (value && (!Array.isArray(value) || value.length)) append(await render(i, alternate < 0 ? finish : alternate, bindings, depth + 1));
           else if (alternate >= 0) append(await render(alternate + 6, finish, bindings, depth + 1));
           i = finishEnd;
         } else {
-          if (["else", "endif", "endfor", "sep"].includes(token) || [...token].some(ch => !(ch >= "a" && ch <= "z") && !(ch >= "A" && ch <= "Z") && !(ch >= "0" && ch <= "9") && !"_-".includes(ch))) c.fail("E_UNSUPPORTED_FEATURE", `Unsupported template expression: ${token}`);
-          const value = stringify(bindings[token]);
+          const value = stringify(expression(token, bindings).value);
           // A body followed by a template newline occupies one line ending.
           append(token === "body" && this.template![i] === "\n" && value.endsWith("\n") ? value.slice(0, -1) : value);
         }

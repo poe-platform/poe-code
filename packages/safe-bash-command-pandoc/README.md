@@ -40,6 +40,8 @@ For shell pipelines, register `pandocCommands()` from the same module and run th
 
 Use `inspectFormats` and `formatCapabilities` to select supported reader/writer combinations. The SDK also exposes `readDocument`, `writeDocument`, and structured `PandocError` diagnostics. Format support is specific to the implemented document model, not full native Pandoc parity.
 
+HTML templates support nested fields (`$author.name$`), conditionals, loops with `$sep$`, and chained `uppercase`/`lowercase` pipes. For example, `$for(author)$$author.name/uppercase$$sep$, $endfor$` joins author names. Inside a loop, `$it$` refers to the current item; interpolating a map prints `true`. Supply values with `--variable-json` or SDK `variables`, and the template with `--template` or SDK `template`.
+
 Native AST, Jupyter notebooks (`ipynb`), Org, man, Typst, and JATS have readers and writers. Native handles document metadata and table tuples; notebooks preserve code and text outputs without executing cells. Org, man, Typst, and JATS cover prose, headings, emphasis, and code, with lists where supported. Unsupported constructs fail explicitly; Org includes, roff requests to load files, Typst evaluation, and XML DTDs are unavailable. Notebook attachments and nontext outputs require a separate resource conversion.
 
 `revealjs`, `slidy`, `slideous`, `s5`, and `dzslides` export HTML slide markup. Load that markup with the corresponding presentation framework. Heading levels and horizontal rules determine slide boundaries; conversion does not fetch presentation assets.

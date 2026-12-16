@@ -1,4 +1,4 @@
-import { exiftoolRegistry } from "./registry.js";
+import { exiftoolRegistry, metadataTagName } from "./registry.js";
 import type { TagAssignment } from "./png.js";
 import type { ResourceLimits } from "./resources.js";
 export interface Invocation {
@@ -61,7 +61,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     if (operation !== "set") name = name.slice(0, -1);
     const numeric = name.endsWith("#");
     if (numeric) { if (equals < 0) { valueConvSelector = true; result.valueConvTags.push(name.slice(0, -1).toLowerCase()); } name = name.slice(0, -1); }
-    const known = exiftoolRegistry.tags.find(tag => tag.toLowerCase() === name.toLowerCase());
+    const known = metadataTagName(name);
     if (equals >= 0) result.assignments.push({ name: known ?? name, operation, value: arg.slice(equals + 1), ...(numeric ? { numeric: true } : {}) });
     else if (known || name === "MissingTag") result.tags.push(known ?? name);
     else throw new Error("ExifTool option/tag not yet supported: " + arg);

@@ -1,3 +1,6 @@
+import { deflateSync } from "node:zlib";
+import { fixture } from "../tests/fixtures.js";
+import { pngChunk } from "./png.js";
 import { build } from "esbuild";
 import { createContext, runInContext } from "node:vm";
 import { it } from "node:test";
@@ -18,4 +21,8 @@ it("imports exiftool without Node builtins or globals", async () => {
   runInContext(output.outputFiles[0]!.text, context);
   assert.equal(runInContext("typeof commands.exiftoolCommands", context), "function");
   assert.equal(runInContext('"Buffer" in globalThis || "process" in globalThis', context), false);
+  const base = fixture();
+  const compressed = pngChunk("zTXt", Buffer.concat([Buffer.from("Title\0\0"), deflateSync("Portable PNG")]));
+  context.pngBytes = Array.from(Buffer.concat([base.subarray(0, 33), compressed, base.subarray(33)]));
+  assert.equal(runInContext('commands.evalSyncExiftool(undefined, ["-s3", "-Title", "image.png"], () => Uint8Array.from(pngBytes))', context), "Portable PNG\n");
 });

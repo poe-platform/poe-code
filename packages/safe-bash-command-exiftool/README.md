@@ -30,7 +30,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Supported profiles include PNG/JPEG image metadata and admitted document/container tags. Readable tags are not necessarily writable in every format. `-n` requests numeric tag values; `-j` and `-csv` produce structured reports. `-tagsFromFile` copies selected tags and `-overwrite_original` controls backup behavior.
+Supported profiles include PNG/JPEG image metadata and admitted document/container tags. PNG reads plain, compressed and language-qualified text, embedded EXIF/XMP, and ICC profile names, descriptions, copyright and device descriptions. Use `-b -ICC_Profile` to extract the decoded profile. Trailing bytes and unrelated metadata survive selected text edits. Readable tags are not necessarily writable in every format. `-n` requests numeric tag values; `-j` and `-csv` produce structured reports. `-tagsFromFile` copies selected tags and `-overwrite_original` controls backup behavior.
 
 PDF Keywords edits preserve list order: repeated `-Keywords=value` assignments collect values, `-Keywords+=value` appends, and `-Keywords-=value` removes matching stored members. Combining additions or removals with assignments keeps the remaining stored members before the new values. Scalar tags such as Title still use the last assignment.
 

@@ -1,3 +1,7 @@
+import { createByteCodec } from "@poe-code/compression";
+import { inspectExif } from "./jpeg.js";
+import { inspectXmp } from "./xmp.js";
+import { inspectIcc } from "./icc.js";
 import { crc32 as checksum } from "safe-bash-checksum-engine/crc32";
 import { Resources, type EngineOptions } from "./resources.js";
 import { exiftoolRegistry } from "./registry.js";
@@ -76,6 +80,32 @@ export function pngChunk(type: string, data: Uint8Array, maxBytes = Infinity): U
   return bytes;
 }
 
+function inflateMetadata(input: Uint8Array, resources: Resources): Uint8Array {
+  // Bound decoder scratch space and each output allocation before decoding.
+  resources.admit("retained", 65536);
+  const codec = createByteCodec({ direction: "decode", format: "zlib", chunkSize: 4096 });
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    const iterator = codec.push(input, true);
+    while (true) {
+      resources.admit("retained", 4096 + 64);
+      resources.admit("work", 4096);
+      const step = iterator.next();
+      if (step.done) break;
+      resources.admit("decoded", step.value.length);
+      chunks.push(step.value);
+      size += step.value.length;
+    }
+    resources.admit("retained", size);
+    resources.admit("work", size);
+    const result = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
+    return result;
+  } finally { codec.close(); }
+}
+
 function parse(input: Uint8Array, resources: Resources, stripMetadata = false): { chunks: Chunk[]; tags: MetadataTag[] } {
   resources.admit("input", input.length);
   resources.admit("retained", input.length);
@@ -92,7 +122,10 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false): 
   while (offset < bytes.length) {
     resources.signal.throwIfAborted();
     resources.admit("retained", 128);
-    if (ended) throw new Error("PNG trailing data not yet supported");
+    if (ended) {
+      chunks.push({ type: "Trailer", bytes: bytes.subarray(offset) });
+      break;
+    }
     if (bytes.length - offset < 12) throw new Error("PNG truncated chunk");
     const size = view.getUint32(offset);
     if (size > bytes.length - offset - 12) throw new Error("PNG truncated chunk data");
@@ -133,32 +166,63 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false): 
     let rawName: string | undefined, name = "", value = "";
     let raw: Uint8Array | undefined;
     let start = 0;
-    if (type === "zTXt" || type === "eXIf") throw new Error("PNG " + type + " metadata not yet supported");
-    if (type === "tEXt" || type === "iTXt") {
+    const add = (name: string, value: string, group: string, position = offset + 8, raw: Uint8Array = new TextEncoder().encode(value)): void => {
+      resources.admit("decoded", value.length * 2);
+      resources.admit("retained", raw.length + value.length * 8 + 256);
+      const instance = instances.get(name) ?? 0;
+      instances.set(name, instance + 1);
+      tags.push(Object.freeze({ name, rawName: name, chunkType: type, index: chunks.length, value, raw: new Uint8Array(raw), instance, offset: position, group }));
+    };
+    if (type === "eXIf") inspectExif(data, resources, (name, value, group, position) => add(name, value, group, offset + 8 + position));
+    if (type === "iCCP") {
+      const separator = data.indexOf(0);
+      if (separator < 1 || separator > 79 || data[separator + 1] !== 0) throw new Error("Invalid PNG iCCP header");
+      add("ProfileName", new TextDecoder().decode(data.subarray(0, separator)), "PNG");
+      const profile = inflateMetadata(data.subarray(separator + 2), resources);
+      add("ICC_Profile", `(Binary data ${profile.length} bytes, use -b option to extract)`, "ICC_Profile", offset + 8 + separator + 2, profile);
+      inspectIcc(profile, resources, (name, value) => add(name, value, "ICC_Profile"));
+    }
+    if (type === "tEXt" || type === "zTXt" || type === "iTXt") {
       const separator = data.indexOf(0);
       if (separator < 1 || separator > 79) throw new Error("Invalid PNG text keyword");
       resources.admit("decoded", data.length * 2);
       resources.admit("work", data.length * 8);
       const keyword = Array.from(data.subarray(0, separator), byte => String.fromCharCode(byte)).join("");
       start = separator + 1;
+      let compressed = type === "zTXt";
+      let language = "";
+      if (type === "zTXt") {
+        if (data[start++] !== 0) throw new Error("Invalid PNG zTXt compression method");
+      }
       if (type === "iTXt") {
         if (start + 2 > data.length) throw new Error("PNG truncated iTXt header");
-        if (data[start] !== 0) throw new Error("PNG compressed iTXt not yet supported");
+        if (data[start]! > 1) throw new Error("Invalid PNG iTXt compression flag");
+        compressed = data[start] === 1;
         if (data[start + 1] !== 0) throw new Error("Invalid PNG iTXt compression method");
         const languageEnd = data.indexOf(0, start + 2);
         const translatedEnd = languageEnd < 0 ? -1 : data.indexOf(0, languageEnd + 1);
         if (translatedEnd < 0) throw new Error("PNG truncated iTXt language fields");
-        // Language-qualified and structured metadata require namespace-aware controls.
-        if (languageEnd !== start + 2 || translatedEnd !== languageEnd + 1 || keyword === "XML:com.adobe.xmp") throw new Error("PNG qualified/XMP iTXt not yet supported");
+        language = new TextDecoder().decode(data.subarray(start + 2, languageEnd));
         start = translatedEnd + 1;
       }
-      raw = data.subarray(start);
+      raw = compressed ? inflateMetadata(data.subarray(start), resources) : data.subarray(start);
+      resources.admit("decoded", raw.length * 2);
+      resources.admit("work", raw.length * 8);
       // Includes transient per-byte strings/array slots in the Latin-1 decoder,
       // owned raw bytes and interpreted UTF-16 strings, in addition to the input.
-      resources.admit("retained", raw.length + data.length * 40 + 128);
-      value = type === "tEXt" ? Array.from(raw, byte => String.fromCharCode(byte)).join("") : new TextDecoder("utf-8", { ignoreBOM: true }).decode(raw);
+      resources.admit("retained", raw.length * 41 + data.length * 2 + 128);
+      value = type !== "iTXt" ? Array.from(raw, byte => String.fromCharCode(byte)).join("") : new TextDecoder("utf-8", { ignoreBOM: true }).decode(raw);
       name = exiftoolRegistry.tags.find(name => name.toLowerCase() === keyword.toLowerCase()) ?? keyword;
+      if (language) name += "-" + language;
       rawName = keyword;
+      if (keyword === "XML:com.adobe.xmp") {
+        for (const xmp of inspectXmp([value], resources)) {
+          const instance = instances.get(xmp.name) ?? 0;
+          instances.set(xmp.name, instance + 1);
+          tags.push(Object.freeze({ ...xmp, chunkType: type, index: chunks.length, instance, offset: offset + 8 + start }));
+        }
+        rawName = undefined;
+      }
     }
     if (type === "tIME") {
       if (size !== 7) throw new Error("Invalid PNG tIME length");

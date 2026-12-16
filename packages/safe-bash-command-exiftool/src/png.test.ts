@@ -233,12 +233,12 @@ test("all= removes text metadata on admitted text-only PNG, preserving image chu
   assert.throws(() => editPng(unknown, [{ name: "all", operation: "set", value: "" }], { signal }), /all deletion.*not yet supported/);
 });
 
-test("reject truncated lengths, CRC damage, compressed metadata and resource exhaustion", () => {
+test("reject truncated lengths, CRC damage, truncated compressed metadata and resource exhaustion", () => {
   assert.throws(() => inspectPng(fixture("x").subarray(0,40), { signal }), /truncated/);
   const damaged = fixture("x"); damaged[42] = damaged[42]! ^ 1;
   assert.throws(() => inspectPng(damaged, { signal }), /CRC/);
   const compressed = new Uint8Array(Buffer.concat([fixture().subarray(0,33), pngChunk("zTXt", new Uint8Array([65,0,0])), fixture().subarray(33)]));
-  assert.throws(() => inspectPng(compressed, { signal }), /not yet supported/);
+  assert.throws(() => inspectPng(compressed, { signal }), /unexpected end|truncated/);
   assert.throws(() => inspectPng(fixture("x"), { signal, maxInputBytes: 10 }), /input/);
   assert.throws(() => inspectPng(fixture("x"), { signal, maxWork: 10 }), /work/);
   assert.throws(() => inspectPng(fixture("x"), { signal, maxDecodedBytes: 1 }), /decoded/);

@@ -16,9 +16,9 @@ export const xmlMetadataTags: Readonly<Record<string, readonly string[]>> = Obje
   SharedDoc: ["SharedDoc"], HyperlinkBase: ["HyperlinkBase"], HyperlinksChanged: ["HyperlinksChanged"],
 });
 /** Text metadata must retain its type even when its contents look like JSON scalars. */
-export const stringMetadataTags = new Set(["Artist", "Copyright", "Title", "Author", "Subject", "Description", "ImageDescription", "Comment", "UserComment", "Creator", "CreatorTool", "Producer", "Software", "Make", "Model", "LensModel", "Keywords", "ModifyDate", "DateTimeOriginal", "CreateDate", "FileName", "Directory", "Category", "LastModifiedBy", "ContentStatus", "ContentType", "Identifier", "Language", "LastPrinted", "Application", "Company", "Manager", "Template", "TitlesOfParts", "PresentationFormat", "HyperlinkBase"]);
+export const stringMetadataTags = new Set(["Artist", "Copyright", "Title", "Author", "Subject", "Description", "ImageDescription", "Comment", "UserComment", "Creator", "CreatorTool", "Producer", "Software", "Make", "Model", "LensModel", "Keywords", "ModifyDate", "DateTimeOriginal", "CreateDate", "FileName", "Directory", "Category", "LastModifiedBy", "ContentStatus", "ContentType", "Identifier", "Language", "LastPrinted", "Application", "Company", "Manager", "Template", "TitlesOfParts", "PresentationFormat", "HyperlinkBase", "ProfileName", "ProfileDescription", "ProfileCopyright", "DeviceMfgDesc", "DeviceModelDesc"]);
 /** Independently admitted format/tag subset; this is not the full upstream catalog. */
-const textChunks = Object.freeze(["tEXt", "iTXt"]);
+const textChunks = Object.freeze(["tEXt", "zTXt", "iTXt"]);
 const writeChunks: Readonly<Record<string, readonly string[]>> = Object.freeze({
   Artist: textChunks, Title: textChunks, Author: textChunks, Description: textChunks, ImageDescription: textChunks, Software: textChunks,
   Comment: textChunks, Copyright: textChunks, ModifyDate: Object.freeze(["tIME"]),
@@ -26,8 +26,20 @@ const writeChunks: Readonly<Record<string, readonly string[]>> = Object.freeze({
 export const exiftoolRegistry = Object.freeze({
   version: 7,
   source: Object.freeze({ version: "13.59", commit: "2200871d9cef988051d2a99d67df3bda6cbb30a8", archiveSha256: "e1e2ad6c6fbf568afee5993ef8b2b91ab013d21698c9304e079e633ad82776f5" }),
-  formats: Object.freeze({ PNG: Object.freeze({ reader: "header-uncompressed-text-time", writer: "selected-text-time" }), JPEG: Object.freeze({ reader: "frame-ifd0-text", writer: "ifd0-exififd-selected-tags" }) }),
-  tags: Object.freeze([...Object.keys(writeChunks), ...Object.values(xmlMetadataTags).flat(), "ImageWidth", "ImageHeight", "BitDepth", "BitsPerSample", "ColorType", "FileName", "Directory", "FileSize", "FileTypeExtension", "FileType", "MIMEType", "ImageSize", "Subject", "Keywords", "Creator", "CreatorTool", "Producer", "CreateDate", "PDFVersion", "PageCount", "Make", "Model", "Orientation", "DateTime", "XResolution", "YResolution", "ResolutionUnit", "ExposureTime", "FNumber", "ISO", "DateTimeOriginal", "FocalLength", "LensModel", "UserComment"]),
+  formats: Object.freeze({ PNG: Object.freeze({ reader: "header-text-time-exif-xmp-icc", writer: "selected-text-time" }), JPEG: Object.freeze({ reader: "frame-ifd0-text", writer: "ifd0-exififd-selected-tags" }) }),
+  tags: Object.freeze([...Object.keys(writeChunks), ...Object.values(xmlMetadataTags).flat(), "ImageWidth", "ImageHeight", "BitDepth", "BitsPerSample", "ColorType", "FileName", "Directory", "FileSize", "FileTypeExtension", "FileType", "MIMEType", "ImageSize", "Subject", "Keywords", "Creator", "CreatorTool", "Producer", "CreateDate", "PDFVersion", "PageCount", "Make", "Model", "Orientation", "DateTime", "XResolution", "YResolution", "ResolutionUnit", "ExposureTime", "FNumber", "ISO", "DateTimeOriginal", "FocalLength", "LensModel", "UserComment", "ProfileName", "ProfileDescription", "ProfileCopyright", "DeviceMfgDesc", "DeviceModelDesc", "ICC_Profile"]),
   writeChunks,
   scalarShiftErrorGroups: Object.freeze({ Title: "XMP-xmp" } as Readonly<Record<string, string>>),
 });
+
+/** Language-qualified PNG text retains the original keyword and language suffix. */
+export function metadataTagName(name: string): string | undefined {
+  const known = exiftoolRegistry.tags.find(tag => tag.toLowerCase() === name.toLowerCase());
+  if (known) return known;
+  const separator = name.indexOf("-");
+  if (separator < 1) return undefined;
+  const base = Object.keys(writeChunks).find(tag => tag.toLowerCase() === name.slice(0, separator).toLowerCase() && writeChunks[tag] === textChunks);
+  const language = name.slice(separator + 1);
+  if (!base || !language || language.split("-").some(part => !part || [...part].some(char => !(char >= "a" && char <= "z" || char >= "A" && char <= "Z" || char >= "0" && char <= "9")))) return undefined;
+  return base + "-" + language;
+}

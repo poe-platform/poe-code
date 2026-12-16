@@ -77,8 +77,7 @@ function isExif(segment: Segment): boolean {
   const p = segment.payload;
   return segment.marker === 225 && p[0] === 69 && p[1] === 120 && p[2] === 105 && p[3] === 102 && p[4] === 0 && p[5] === 0;
 }
-function tiff(payload: Uint8Array) {
-  const bytes = payload.subarray(6);
+function tiff(bytes: Uint8Array) {
   if (bytes.length < 8) throw new Error("Truncated EXIF header");
   const little = bytes[0] === 73 && bytes[1] === 73;
   if (!little && !(bytes[0] === 77 && bytes[1] === 77)) throw new Error("Invalid EXIF byte order");
@@ -150,6 +149,49 @@ function decodeTiffEntryValue(
   }
   return undefined;
 }
+/** Read the same TIFF metadata directory in JPEG APP1 and PNG eXIf. */
+export function inspectExif(input: Uint8Array, resources: Resources, add: (name: string, value: string, group: string, offset: number) => void): void {
+  const { bytes, view, little, offset, count } = tiff(input);
+  let exifIfdOffset = 0;
+  for (let i = 0; i < count; i++) {
+    const entry = offset + 2 + i * 12;
+    const tagId = view.getUint16(entry, little);
+    if (tagId === 0x8769 && view.getUint16(entry + 2, little) === 4) {
+      exifIfdOffset = view.getUint32(entry + 8, little);
+      continue;
+    }
+    const name = jpegReadIfd0Tags[tagId];
+    if (!name) continue;
+    resources.admit("work", bytes.length + 12);
+    resources.admit("retained", bytes.length * 2);
+    const decoded = decodeTiffEntryValue(bytes, view, little, entry);
+    if (decoded) {
+      add(name, decoded.value, "IFD0", decoded.valueOffset);
+    }
+  }
+  if (exifIfdOffset >= 8 && exifIfdOffset + 2 <= bytes.length) {
+    const subCount = view.getUint16(exifIfdOffset, little);
+    if (subCount * 12 + 2 <= bytes.length - exifIfdOffset) {
+      for (let i = 0; i < subCount; i++) {
+        const entry = exifIfdOffset + 2 + i * 12;
+        const tagId = view.getUint16(entry, little);
+        const name = jpegReadExifIfdTags[tagId];
+        if (!name) continue;
+        resources.admit("work", bytes.length + 12);
+        resources.admit("retained", bytes.length * 2);
+        let decoded: { value: string; valueOffset: number } | undefined;
+        try {
+          decoded = decodeTiffEntryValue(bytes, view, little, entry);
+        } catch {
+          continue;
+        }
+        if (decoded) {
+          add(name, decoded.value, "ExifIFD", decoded.valueOffset);
+        }
+      }
+    }
+  }
+}
 export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resources): { readonly tags: readonly MetadataTag[] } {
   const resources = options instanceof Resources ? options : new Resources(options);
   const parts = segments(input, resources);
@@ -179,42 +221,7 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
     }
     if (part.marker === 254) add("Comment", new TextDecoder().decode(part.payload), "JPEG", part.start);
     if (!isExif(part)) continue;
-    const { bytes, view, little, offset, count } = tiff(part.payload);
-    let exifIfdOffset = 0;
-    for (let i = 0; i < count; i++) {
-      const entry = offset + 2 + i * 12;
-      const tagId = view.getUint16(entry, little);
-      if (tagId === 0x8769 && view.getUint16(entry + 2, little) === 4) {
-        exifIfdOffset = view.getUint32(entry + 8, little);
-        continue;
-      }
-      const name = jpegReadIfd0Tags[tagId];
-      if (!name) continue;
-      const decoded = decodeTiffEntryValue(bytes, view, little, entry);
-      if (decoded) {
-        add(name, decoded.value, "IFD0", part.start + 10 + decoded.valueOffset);
-      }
-    }
-    if (exifIfdOffset >= 8 && exifIfdOffset + 2 <= bytes.length) {
-      const subCount = view.getUint16(exifIfdOffset, little);
-      if (subCount * 12 + 2 <= bytes.length - exifIfdOffset) {
-        for (let i = 0; i < subCount; i++) {
-          const entry = exifIfdOffset + 2 + i * 12;
-          const tagId = view.getUint16(entry, little);
-          const name = jpegReadExifIfdTags[tagId];
-          if (!name) continue;
-          let decoded: { value: string; valueOffset: number } | undefined;
-          try {
-            decoded = decodeTiffEntryValue(bytes, view, little, entry);
-          } catch {
-            continue;
-          }
-          if (decoded) {
-            add(name, decoded.value, "ExifIFD", part.start + 10 + decoded.valueOffset);
-          }
-        }
-      }
-    }
+    inspectExif(part.payload.subarray(6), resources, (name, value, group, offset) => add(name, value, group, part.start + 10 + offset));
   }
   return { tags };
 }
@@ -246,7 +253,7 @@ export function editJpeg(input: Uint8Array, assignments: readonly TagAssignment[
       } else changes.set(jpegWriteTags[name]!, assignment.value);
     }
     if (changes.size) {
-      const base = exif[0] ? tiff(exif[0].payload) : tiff(new Uint8Array([69,120,105,102,0,0,73,73,42,0,8,0,0,0,0,0,0,0,0,0]));
+      const base = exif[0] ? tiff(exif[0].payload.subarray(6)) : tiff(new Uint8Array([73,73,42,0,8,0,0,0,0,0,0,0,0,0]));
       // Keep opaque data at its existing offsets; reclaim the supported directories
       // and values before rebuilding a compact tail.
       let bytes: Uint8Array = base.bytes;

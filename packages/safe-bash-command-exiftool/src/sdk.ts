@@ -1,7 +1,7 @@
 import { createCommandArguments, type CommandArguments } from "safe-bash-contracts/command";
 import { parseArguments } from "./arguments.js";
 import type { TagAssignment } from "./png.js";
-import { exiftoolRegistry } from "./registry.js";
+import { metadataTagName } from "./registry.js";
 import { Resources, type EngineOptions } from "./resources.js";
 
 /** Typed options for the currently admitted CLI profile, not the full native catalog. */
@@ -58,7 +58,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     resources.admit("work", name.length * 4 + 32);
     resources.admit("retained", name.length * 4 + 64);
     const selector = !assignment && name.endsWith("#") ? name.slice(0, -1) : name;
-    if (!exiftoolRegistry.tags.some(tag => tag.toLowerCase() === selector.toLowerCase()) && selector !== "MissingTag" && !(assignment && selector === "all")) {
+    if (!metadataTagName(selector) && selector !== "MissingTag" && !(assignment && selector === "all")) {
       throw new Error("ExifTool option/tag not yet supported: " + name);
     }
   };

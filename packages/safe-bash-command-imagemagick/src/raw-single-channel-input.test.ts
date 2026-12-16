@@ -50,7 +50,7 @@ for (const mode of ["file", "sync"] as const) {
     it.each([
         { options: [], input: "40c0", error: "must specify image size" },
         { options: ["-size", "2x1"], input: "40", error: "unexpected end-of-file" },
-        { options: ["-size", "2x1", "-depth", "64"], input: "40c0", error: "unsupported G input depth" }
+        { options: ["-size", "2x1", "-depth", "64"], input: "40c0", error: "unexpected end-of-file" }
     ])(`preserves output on invalid named input (${mode}): $options`, async ({ options, input, error }) => {
         const files = new Map<string, Uint8Array>([["/in.bin", Buffer.from(input, "hex")], ["/out", Buffer.from("KEEP")]]);
         const argv = ["-depth", "8", ...options, "g:/in.bin", "rgba:/out"];

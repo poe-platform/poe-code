@@ -120,26 +120,33 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                 await snapshots.stage(image, path, { format: "raw" }, (async function* () { yield header; return { ...info, size: header.length }; })());
                 return;
             }
-            if (!isRawCoder(encoding.format) || encoding.rawInterlace !== "partition") return snapshots.stage(image, path, encoding);
-            let size = 0;
+            if ((!isRawCoder(encoding.format) && encoding.format !== "yuv") || encoding.rawInterlace !== "partition") return snapshots.stage(image, path, encoding);
+            let size = 0, chromaSize = 0;
             for (let index = 0; index < (image.rawFrames?.length ?? 1); index++) {
                 const frame = image.rawFrames ? await image.rawFrames.at(index) : image;
                 const requestedDepth = encoding.netpbmDepth ?? frame.bitsPerSample ?? (frame.depth === "ushort" ? 16 : 8);
                 const depth = encoding.tiffFloatDepth ?? ([1, 2, 4, 10, 12, 32, 64].includes(requestedDepth) ? requestedDepth : requestedDepth > 8 ? 16 : 8);
-                size += Math.ceil(frame.width * depth / 8) * frame.height;
+                if (encoding.format === "yuv") {
+                    const factors = (encoding.samplingFactor ?? "2x2").toLowerCase().split("x").map(Number);
+                    const horizontal = factors[0]!, vertical = factors[1] ?? horizontal;
+                    const lumaSize = (frame.width + frame.width % horizontal) * (frame.height + frame.height % vertical) * (requestedDepth <= 8 ? 1 : 2);
+                    size += lumaSize;
+                    chromaSize += lumaSize / horizontal / vertical;
+                } else size += Math.ceil(frame.width * depth / 8) * frame.height;
             }
             const encoder = encodeStoredImage(image, storage, signal, encoding);
             try {
-                for (const target of rawPartitionPaths(path, encoding.format, scene)) {
+                for (const [channel, target] of rawPartitionPaths(path, encoding.format, scene).entries()) {
+                    const partitionSize = encoding.format === "yuv" && channel > 0 ? chromaSize : size;
                     const source = (async function* () {
                         let written = 0;
-                        while (written < size) {
+                        while (written < partitionSize) {
                             const next = await encoder.next();
-                            if (next.done || written + next.value.length > size) throw new Error("Invalid raw partition size");
+                            if (next.done || written + next.value.length > partitionSize) throw new Error("Invalid raw partition size");
                             written += next.value.length;
                             yield next.value;
                         }
-                        return { format: "raw", width: image.width, height: image.height, channels: 1, premultiplied: false, size };
+                        return { format: "raw", width: image.width, height: image.height, channels: 1, premultiplied: false, size: partitionSize };
                     })();
                     await snapshots.stage(image, target, encoding, source);
                 }
@@ -258,7 +265,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
             async publish(image, path, encoding) {
                 const targetWebp = encoding.format === "webp" && encoding.lossless === false && (encoding.webpTargetSize ?? 0) > 0;
                 const targetJpeg = encoding.format === "jpeg" && encoding.jpegExtent !== undefined;
-                if (!snapshots.size && !targetWebp && !targetJpeg && encoding.format !== "mpc" && (!isRawCoder(encoding.format) || path === "-")) return publishImage(image, path, encoding);
+                if (!snapshots.size && !targetWebp && !targetJpeg && encoding.format !== "mpc" && ((!isRawCoder(encoding.format) && encoding.format !== "yuv") || path === "-")) return publishImage(image, path, encoding);
                 let bytes: Uint8Array | undefined;
                 if (path === "-") bytes = await publishImage(image, path, encoding);
                 else await stage(image, path, encoding);

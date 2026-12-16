@@ -63,7 +63,7 @@ for (const mode of ["file", "stream", "sync"] as const) {
 it.each([
     { options: [], input: "123456789abc", error: "must specify image size" },
     { options: ["-size", "2x1"], input: "123456", error: "unexpected end-of-file" },
-    { options: ["-size", "2x1", "-depth", "64"], input: "123456", error: "unsupported RGB input depth" }
+    { options: ["-size", "2x1", "-depth", "64"], input: "123456", error: "unexpected end-of-file" }
 ])("rejects invalid raw input without overwriting output: $options", ({ options, input, error }) => {
     const original = Uint8Array.of(42), files = new Map([["in.dat", Buffer.from(input, "hex") as Uint8Array], ["out.png", original]]);
     const result = runMagickCliSync([...options, "rgb:in.dat", "out.png"], files);

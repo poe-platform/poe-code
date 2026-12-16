@@ -14,7 +14,7 @@ export function rawRasterInput(width: number, height: number, depth: number, end
     const coder = typeof layout === "string" ? layout.toUpperCase() : channels === 1 ? "GRAY" : channels === 2 ? "GRAYA" : channels === 3 ? "RGB" : channels === 4 ? "CMYK" : "CMYKA";
     if (interlace === "line" && layout === 1) throw new Error("ImageDoesNotHaveAnAlphaChannel in GRAY input");
     const packed = layout === 1 && Number.isInteger(depth) && depth > 0 && depth < 8 || layout === 2 && interlace === "none" && Number.isInteger(depth) && depth > 0 && depth < 8 || (depth === 10 || depth === 12) && interlace === "none" && (layout === "bgr" || layout === "rgba" || layout === "bgra" || layout === "rgbo") || depth === 4 && interlace === "none" || (depth === 1 || depth === 2 || depth === 4 || depth === 10 || depth === 12) && (channels === 1 || layout === 3) || layout === 3 && Number.isInteger(depth) && depth > 8 && depth < 16;
-    if (floatingPoint ? depth !== 16 && depth !== 32 && depth !== 64 : !packed && depth !== 8 && depth !== 16 && (depth !== 32 || channels === 2 || typeof layout === "string" && channels > 1)) throw new Error(`unsupported ${coder} input depth '${depth}'`);
+    if (floatingPoint ? depth !== 16 && depth !== 32 && depth !== 64 : !packed && depth !== 8 && depth !== 16 && depth !== 32 && depth !== 64) throw new Error(`unsupported ${coder} input depth '${depth}'`);
     const rowChannels = packed && interlace !== "none" ? 1 : channels;
     const rowSamples = width * channels, rowLength = Math.ceil(width * rowChannels * depth / 8);
     // Native GRAYA Line reads gray, alpha and two unused channel spans per row.
@@ -88,7 +88,7 @@ export function rawRasterInput(width: number, height: number, depth: number, end
                             const sourceChannel = bgr && channel < 3 ? 2 - channel : channel;
                             let input = yield { channel: interlace === "partition" ? sourceChannel : 0, position: offset + page * frameLength / (interlace === "partition" ? channels : 1) + source * inputSampleBytes, length: length * inputSampleBytes / sampleBytes };
                             if (input.length !== length * inputSampleBytes / sampleBytes) throw new Error(`unexpected end-of-file in ${coder} input`);
-                            if (floatingPoint || depth === 32) input = rawSamplesTo16(input, depth, endian, floatingPoint, minimum, scale);
+                            if (floatingPoint || depth >= 32) input = rawSamplesTo16(input, depth, endian, floatingPoint, minimum, scale);
                             // Native imports .A into a color channel, leaving partition alpha zero.
                             const zero = interlace === "partition" && (bgr && channel === 0 || channel === channels - 1 && (layout === 2 || layout === 5 || typeof layout === "string" && channels === 4));
                             for (let i = 0; i < length; i++) {
@@ -104,7 +104,7 @@ export function rawRasterInput(width: number, height: number, depth: number, end
                     }
                     return bytes;
                 }
-                const alignment = bgr ? pixelBytes : swap || floatingPoint || depth === 32 ? 2 : 1;
+                const alignment = bgr ? pixelBytes : swap || floatingPoint || depth >= 32 ? 2 : 1;
                 const alignedStart = start - start % alignment;
                 const alignedEnd = Math.ceil(end / alignment) * alignment;
                 const ratio = Math.max(1, depth / 16);
@@ -113,7 +113,7 @@ export function rawRasterInput(width: number, height: number, depth: number, end
                     const length = Math.min(chunkBytes, alignedEnd - cursor);
                     let input = yield { channel: 0, position: offset + page * frameLength + cursor * ratio, length: length * ratio };
                     if (input.length !== length * ratio) throw new Error(`unexpected end-of-file in ${coder} input`);
-                    if (floatingPoint || depth === 32) input = rawSamplesTo16(input, depth, endian, floatingPoint, minimum, scale);
+                    if (floatingPoint || depth >= 32) input = rawSamplesTo16(input, depth, endian, floatingPoint, minimum, scale);
                     for (let i = Math.max(start, cursor); i < Math.min(end, cursor + length); i++) {
                         const channel = Math.floor(i % pixelBytes / sampleBytes);
                         // Native floating BGR samples use RGB order; integer samples use BGR order.
@@ -197,7 +197,10 @@ function rawSamplesTo16(input: Uint8Array, depth: number, endian: string, floati
     const bytes = new Uint8Array(input.length / sampleBytes * 2), output = new DataView(bytes.buffer);
     for (let index = 0; index < input.length / sampleBytes; index++) {
         let value: number;
-        if (!floatingPoint) value = source.getUint32(index * 4, endian !== "msb") / 4294967295;
+        // Native unsigned 64-bit import truncates to 32 bits before range scaling.
+        if (!floatingPoint) value = depth === 64
+            ? source.getUint32(index * 8 + 4) / (2 ** 64 - 1)
+            : source.getUint32(index * 4, endian !== "msb") / 4294967295;
         else if (depth === 16) {
             const half = source.getUint16(index * 2, endian !== "msb"), exponent = (half >>> 10) & 31, fraction = half & 1023;
             value = exponent === 0 ? fraction * 2 ** -24 : exponent === 31 ? fraction ? NaN : Infinity : (1 + fraction / 1024) * 2 ** (exponent - 15);

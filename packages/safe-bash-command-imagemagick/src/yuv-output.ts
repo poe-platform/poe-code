@@ -41,7 +41,6 @@ function* yuvChunks(image: Image, options: OutputEncodeOptions): Generator<Read 
     const factors = (options.samplingFactor ?? "2x2").toLowerCase().split("x").map(Number);
     const horizontal = factors[0]!, vertical = factors[1] ?? horizontal;
     if (factors.length > 2 || ![1, 2].includes(horizontal) || ![1, 2].includes(vertical)) throw new Error("Unexpected sampling factor for YUV output");
-    if (options.rawInterlace === "partition") throw new Error("Partition interlace is not supported for YUV output");
     const width = image.width + image.width % horizontal, height = image.height + image.height % vertical;
     const chromaWidth = width / horizontal, chromaHeight = height / vertical;
     const bytes = (options.netpbmDepth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8)) <= 8 ? 1 : 2;

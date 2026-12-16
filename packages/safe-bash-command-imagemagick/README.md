@@ -32,13 +32,19 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-The plugin provides the supported `magick`, `convert`, `identify`, and related command profiles. Operations include geometry changes, compositing, drawing, color/alpha operations, and comparisons; accepted formats and operations depend on the engine's implemented profiles. It does not launch native ImageMagick or arbitrary delegates.
+The plugin provides the supported `magick`, `convert`, `identify`, and related command profiles. Operations include geometry changes, compositing, drawing, color/alpha operations, and comparisons; accepted formats and operations depend on the engine's implemented profiles. Raw RGB/RGBA inputs accept 32-bit integer and floating-point samples; 64-bit integer inputs follow ImageMagick Q16 truncation. YUV supports 1x1, 1x2, 2x1, and 2x2 sampling, including separate `.Y`, `.U`, and `.V` partition files. It does not launch native ImageMagick or arbitrary delegates.
 
 Use `magick a.png b.png -metric RMSE -compare -format "%[distortion]" info:` for numeric comparison. A successful pipeline comparison returns 0 even when images differ. SVG output represents rendered pixels, not preserved source vector paths. Unsupported delegate-dependent operations are not implied by familiar flag names; `-fft` warns and leaves images unchanged.
 
 PDF inputs render on white by default. Place `-background none` or a color such as
 `-background blue` before the PDF filename to select its raster background. Later
 alpha removal and output formats apply to the resulting pixels.
+
+Text inputs and montage labels and titles use FreeType with a bundled fallback font.
+Supply a font file in the virtual filesystem with `-font /fonts/report.ttf` to select
+its glyphs and metrics. Font files are limited to 16 MiB. An explicit font file takes
+precedence over `-family`, `-weight`, and `-style`; these selectors do not discover
+host fonts or synthesize variants. Supply the desired bold or italic font file.
 
 Configure byte, pixel, frame, and work limits for the images you accept. Retained conversions share one scratch page cache using SafeFS `defaultStorageCacheBytes`; input caches and integer-table entries add separate memory costs. Set `TMPDIR` to a writable virtual directory for input and pixel scratch storage; file-based SDK calls accept the same setting through `env`. Without it, scratch uses the working directory. Output stays at the requested path. Use external backing for large workloads: a memory filesystem still retains spilled pixels in RAM. Buffered operations have additional allocation ceilings, not a total-process memory guarantee. Earlier explicit writes can survive a later failure. Bundled reference images are copyright ImageMagick Studio LLC and include the ImageMagick License.
 

@@ -233,24 +233,31 @@ function localeSettings(env: Readonly<Record<string, string>>): { utf8: boolean;
     "LC_PAPER", "LC_NAME", "LC_ADDRESS", "LC_TELEPHONE", "LC_MEASUREMENT", "LC_IDENTIFICATION"]
     .map(category => env.LC_ALL || env[category] || env.LANG || "C");
   const byteLocales = ["C", "POSIX", "C.UTF-8", "C.utf8", "C.UTF8", "C.utf-8"];
-  const ctype = locales[0]!.toUpperCase();
+  const ctype = locales[0]!.split("@")[0]!.toUpperCase();
   const utf8 = ctype.endsWith("UTF-8") || ctype.endsWith("UTF8");
   let collator: Intl.Collator;
+  let decoder: TextDecoder;
   try {
+    const parsed = new Map<string, { language: string; decoder: TextDecoder }>();
     for (const locale of new Set(locales)) {
       if (byteLocales.includes(locale)) continue;
-      const codesetOffset = locale.indexOf(".");
-      if (codesetOffset !== -1) new TextDecoder(locale.slice(codesetOffset + 1));
-      const language = locale.split(".")[0]!.split("_").join("-");
-      if (locale.includes("@") || !Intl.Collator.supportedLocalesOf([language]).length) throw new RangeError();
+      const [base, modifier, extra] = locale.split("@");
+      if (extra !== undefined || modifier !== undefined && !["euro", "latin", "cyrillic"].includes(modifier)) throw new RangeError();
+      const codesetOffset = base!.indexOf(".");
+      const codeset = codesetOffset === -1 ? modifier === "euro" ? "iso-8859-15" : "utf-8" : base!.slice(codesetOffset + 1);
+      const language = new Intl.Locale(base!.split(".")[0]!.split("_").join("-"),
+        modifier === "latin" ? { script: "Latn" } : modifier === "cyrillic" ? { script: "Cyrl" } : {}).toString();
+      if (!Intl.Collator.supportedLocalesOf([language]).length) throw new RangeError();
+      parsed.set(locale, { language, decoder: new TextDecoder(codeset, { fatal: true, ignoreBOM: true }) });
     }
     const locale = locales[1]!;
     if (byteLocales.includes(locale)) return { utf8, compareKeys: compare };
-    collator = new Intl.Collator(locale.split(".")[0]!.split("_").join("-"), { usage: "sort", sensitivity: "variant", caseFirst: "lower" });
+    const collation = parsed.get(locale)!;
+    decoder = collation.decoder;
+    collator = new Intl.Collator(collation.language, { usage: "sort", sensitivity: "variant", caseFirst: "lower" });
   } catch {
     return { utf8: false, compareKeys: compare };
   }
-  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   return { utf8, compareKeys(left, right, fold) {
     // GNU ignore-case uses folded byte comparison, bypassing collation.
     if (fold) return compare(left, right, true);

@@ -32,6 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 Both inputs must be sorted on their join fields with compatible collation. `-1`, `-2`, or `-j` select fields; `-t` selects an explicit delimiter. `-a` retains unmatched rows and `-v` emits only unmatched rows. One input may be `-` for stdin, but not both.
 
-Use `--check-order` or `--nocheck-order` to select order validation. Byte, record, and output limits are configurable; locale-dependent ordering is part of the supported virtual profile.
+Use `--check-order` or `--nocheck-order` to select order validation. Byte, record, and output limits are configurable; locale-dependent ordering uses the runtime’s ICU collation and decodes keys with the `LC_COLLATE` codeset (UTF-8 when omitted, ISO-8859-15 for `@euro`). The `@latin` and `@cyrillic` modifiers select the script. Output retains the original bytes. Unsupported locales fall back to C; ICU ordering can differ from host libc locales.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

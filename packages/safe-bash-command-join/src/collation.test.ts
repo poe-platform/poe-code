@@ -139,6 +139,9 @@ for (const env of [
  { LC_ALL: "en_US.NO_SUCH_CODESET" },
  { LC_ALL: "en_US.utf8.NO_SUCH_CODESET" },
  { LC_ALL: "en_US." },
+ { LC_ALL: "en_US.UTF-8@unknown" },
+ { LC_ALL: "en_US.UTF-8@" },
+ { LC_ALL: "en_US.UTF-8@euro@latin" },
  { LANG: "en_US.NO_SUCH_CODESET" },
  { LC_ALL: "", LC_COLLATE: "en_US.NO_SUCH_CODESET", LC_CTYPE: "C.UTF-8" },
  { LC_COLLATE: "en_US.UTF-8", LC_CTYPE: "en_US.NO_SUCH_CODESET" },
@@ -189,4 +192,44 @@ test("join ignores unavailable locales overridden by LC_ALL", async () => {
  assert.equal(result.exitCode, 0, result.stderr);
  assert.equal(result.stdout.toString(), "a L R\n");
  assert.equal(result.stderr, "");
+});
+
+// The virtual locale contract orders accented e before z, preserving input bytes.
+for (const [locale, encoding] of [
+ ["en_US.ISO-8859-1", "latin1"],
+ ["en_US.UTF-8", "utf8"],
+ ["de_DE.ISO-8859-15@euro", "latin1"],
+ ["de_DE@euro", "latin1"],
+ ["de_DE.UTF-8@euro", "utf8"],
+ ["sr_RS.UTF-8@latin", "utf8"],
+ ["sr_RS.UTF-8@cyrillic", "utf8"],
+] as const) {
+ test(`join decodes keys and retains bytes in ${locale}`, async () => {
+  for (const mode of [[], ["--check-order"], ["--nocheck-order"]]) {
+   const result = await run([...mode, "/a", "/b"], {
+    "/a": Buffer.from("é L1\nz L2\n", encoding), "/b": Buffer.from("z R\n", encoding),
+   }, { LC_ALL: locale });
+   assert.deepEqual(result, { exitCode: 0, stdout: Buffer.from("z L2 R\n"), stderr: "" });
+  }
+  const joined = await run(["--check-order", "/a", "/b"], {
+   "/a": Buffer.from("é L\nz L\n", encoding), "/b": Buffer.from("é R\nz R\n", encoding),
+  }, { LC_ALL: locale });
+  assert.deepEqual(joined, { exitCode: 0, stdout: Buffer.from("é L R\nz L R\n", encoding), stderr: "" });
+  const unsorted = await run(["--check-order", "/a", "/b"], {
+   "/a": Buffer.from("é L\na L\n", encoding), "/b": "",
+  }, { LC_ALL: locale });
+  assert.deepEqual(unsorted, { exitCode: 1, stdout: Buffer.alloc(0), stderr: "join: /a:2: is not sorted: a L\n" });
+ });
+}
+
+test("join takes the key encoding from LC_COLLATE independently of LC_CTYPE", async () => {
+ const result = await run(["--check-order", "/a", "/b"], {
+  "/a": Buffer.from("é L\nz L\n", "latin1"), "/b": "z R\n",
+ }, { LC_COLLATE: "en_US.ISO-8859-1", LC_CTYPE: "C.UTF-8" });
+ assert.deepEqual(result, { exitCode: 0, stdout: Buffer.from("z L R\n"), stderr: "" });
+});
+
+test("join retains UTF-8 field splitting with a locale modifier", async () => {
+ const result = await run(["/a", "/b"], { "/a": "é\u2003L\n", "/b": "é\u2003R\n" }, { LC_ALL: "de_DE.UTF-8@euro" });
+ assert.deepEqual(result, { exitCode: 0, stdout: Buffer.from("é L R\n"), stderr: "" });
 });

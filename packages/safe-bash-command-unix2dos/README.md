@@ -29,6 +29,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+Use `-iso` or `-c iso` to convert Latin-1 to CP437, or select `-1252`, `-437`, `-850`, `-860`, `-863`, or `-865`. Unmappable characters become dots.
+
 The command uses the shared line-ending engine and supplied filesystem. Review encoding and binary-input behavior before converting mixed-content files.
 
 `-n` keeps the input and writes a separate file; `-k` preserves its date. The default safe mode skips binary-looking input. BOM and UTF-16 behavior can be selected explicitly; unsupported native flags fail rather than being silently accepted.

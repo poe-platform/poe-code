@@ -2,7 +2,7 @@ import { snapshotRemoteMcpCredentialOptions } from "./credential-options.js";
 import { snapshotRemoteMcpSchemaOptions } from "./schema-options.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { commandRuntimeIdentity, collectBytes, readFuseFileStream, createOutputOperation, type CommandDefinition } from "safe-bash-contracts";
-import { argumentText, callerLimit, commandLimit, emit, errorDetails, positiveArgument, shellWord, textLine, validateCommandName } from "./commands.js";
+import { argumentText, callerLimit, commandLimit, emit, errorDetails, outputLimitFailure, positiveArgument, shellWord, textLine, validateCommandName } from "./commands.js";
 import { initRemoteMcpConfiguration, type ConfigurationOptions, type InitRemoteMcpServer } from "./configuration.js";
 import { generateRemoteMcpArtifact, type ArtifactGenerationOptions } from "./artifact.js";
 import { authenticateRemoteMcpServer, type RemoteMcpAuthenticationOptions, type RemoteMcpAuthenticationResult } from "./authentication.js";
@@ -445,6 +445,8 @@ export function createMcpCommand(configuration: McpCommandsOptions | readonly In
         }
         await emit(operation, output, maxOutputBytes);
         return { exitCode: 0 };
+      } catch (error) {
+        return await outputLimitFailure(error, errors, maxOutputBytes);
       } finally { await operation.close(); }
     }
   };

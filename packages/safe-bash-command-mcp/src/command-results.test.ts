@@ -145,3 +145,27 @@ it.each([["--help"], ["export", "--schema"], ["unknown"]].map(args => ({ args })
   await f.run(undefined, args).pending;
   expect(transformToolResult).not.toHaveBeenCalled(); expect(f.calls()).toBe(0);
 });
+
+const outputLimitDiagnostic = '{"error":{"name":"Error","message":"MCP command output byte limit exceeded"}}\n';
+
+it.each([1, Buffer.byteLength(outputLimitDiagnostic) - 1, Buffer.byteLength(outputLimitDiagnostic), 128])(
+  "returns failure within a %i-byte output ceiling without replaying the tool", async maxOutputBytes => {
+    const f = await fixture({ maxOutputBytes });
+    const run = f.run();
+    await expect(run.pending).resolves.toEqual({ exitCode: 1 });
+    expect(run.stdout()).toBe("");
+    expect(run.stderr()).toBe(maxOutputBytes < Buffer.byteLength(outputLimitDiagnostic) ? "" : outputLimitDiagnostic);
+    expect(f.calls()).toBe(1);
+  }
+);
+
+it.each([["--help"], ["export", "--schema"], ["unknown"]].map(args => ({ args })))(
+  "honors a tiny caller output ceiling for $args without remote calls", async ({ args }) => {
+    const f = await fixture();
+    const run = f.run(undefined, ["--max-output-bytes", "1", ...args]);
+    await expect(run.pending).resolves.toEqual({ exitCode: 1 });
+    expect(run.stdout()).toBe("");
+    expect(run.stderr()).toBe("");
+    expect(f.calls()).toBe(0);
+  }
+);

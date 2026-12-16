@@ -184,6 +184,15 @@ export async function emit(operation: OutputOperation, text: string, maxBytes: n
   }
 }
 
+export async function outputLimitFailure(error: unknown, operation: OutputOperation, maxBytes: number): Promise<{ exitCode: number }> {
+  operation.signal.throwIfAborted();
+  if (!(error instanceof CommandOutputLimitError)) throw error;
+  const diagnostic = `${JSON.stringify({ error: errorDetails(error) })}\n`;
+  // A diagnostic must fit in full; a smaller ceiling still returns command failure.
+  if (new TextEncoder().encode(diagnostic).byteLength <= maxBytes) await emit(operation, diagnostic, maxBytes);
+  return { exitCode: 1 };
+}
+
 export function argumentText(context: CommandContext, maxBytes: number): string[] {
   const carrier = getCommandArguments(context);
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -342,10 +351,7 @@ export async function createRemoteMcpCommands(
           }
           return { exitCode: failed ? 1 : 0 };
         } catch (error) {
-          operation.signal.throwIfAborted();
-          if (!(error instanceof CommandOutputLimitError)) throw error;
-          await emit(errors, `${JSON.stringify({ error: errorDetails(error) })}\n`, outputLimit);
-          return { exitCode: 1 };
+          return await outputLimitFailure(error, errors, outputLimit);
         } finally { await operation.close(); }
       }
     };

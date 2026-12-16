@@ -11,6 +11,7 @@ import {
   type GraphLayout
 } from "@poe-code/graphviz-ast";
 import { UsageError, type GraphvizLimits } from "./index.js";
+import { neatoPositions } from "./neato.js";
 import { structuredOutput } from "./structured-output.js";
 function admit(graph: DotGraph, limits: GraphvizLimits): void {
   const nodes = new Set<string>();
@@ -55,50 +56,12 @@ function admit(graph: DotGraph, limits: GraphvizLimits): void {
     throw new UsageError("graph layout cost limit exceeded");
 }
 /** Deterministic bounded spring layout. All geometry remains in points. */
-function spring(graph: GraphLayout): void {
+function spring(graph: GraphLayout, limits: GraphvizLimits): void {
   const nodes = graph.nodes,
     n = nodes.length;
+  const { positions, preserve } = neatoPositions(graph, limits);
   if (!n) return;
-  const radius = Math.max(72, n * 18),
-    positions = nodes.map((_, i) => ({
-      x: radius * Math.cos((2 * Math.PI * i) / n),
-      y: radius * Math.sin((2 * Math.PI * i) / n)
-    }));
   const indices = new Map(nodes.map((v, i) => [v.id, i]));
-  for (let iteration = 0; iteration < 120; iteration++) {
-    const force = nodes.map(() => ({ x: 0, y: 0 }));
-    for (let i = 0; i < n; i++)
-      for (let j = i + 1; j < n; j++) {
-        const dx = positions[i]!.x - positions[j]!.x,
-          dy = positions[i]!.y - positions[j]!.y,
-          d = Math.max(1, Math.hypot(dx, dy)),
-          f = 6400 / (d * d);
-        force[i]!.x += dx * f;
-        force[i]!.y += dy * f;
-        force[j]!.x -= dx * f;
-        force[j]!.y -= dy * f;
-      }
-    for (const edge of graph.edges) {
-      const a = indices.get(edge.tail.id)!,
-        b = indices.get(edge.head.id)!;
-      if (a === b) continue;
-      const dx = positions[b]!.x - positions[a]!.x,
-        dy = positions[b]!.y - positions[a]!.y,
-        d = Math.max(1, Math.hypot(dx, dy)),
-        f = d / 80;
-      force[a]!.x += dx * f;
-      force[a]!.y += dy * f;
-      force[b]!.x -= dx * f;
-      force[b]!.y -= dy * f;
-    }
-    const temperature = 12 * (1 - iteration / 120);
-    for (let i = 0; i < n; i++) {
-      const f = force[i]!,
-        length = Math.max(1, Math.hypot(f.x, f.y));
-      positions[i]!.x += (f.x / length) * Math.min(length, temperature);
-      positions[i]!.y += (f.y / length) * Math.min(length, temperature);
-    }
-  }
   // Uniformly expand the spring positions enough to separate every node box.
   // This preserves the force layout and has a bounded quadratic cost.
   let expansion = 1;
@@ -115,8 +78,8 @@ function spring(graph: GraphLayout): void {
       );
     }
   for (const position of positions) {
-    position.x *= expansion;
-    position.y *= expansion;
+    position.x *= preserve ? 1 : expansion;
+    position.y *= preserve ? 1 : expansion;
   }
   for (let i = 0; i < n; i++) {
     const node = nodes[i]!,
@@ -258,9 +221,7 @@ export async function renderGraph(
   if (format === "canon") return new TextEncoder().encode(serializeDot(ast));
   const graph = layoutGraph(ast);
   if (layout === "neato") {
-    if (120 * graph.nodes.length ** 2 > limits.maxLayoutCost)
-      throw new UsageError("graph layout cost limit exceeded");
-    spring(graph);
+    spring(graph, limits);
   }
   if (format === "json" || format === "dot" || format === "xdot")
     return new TextEncoder().encode(structuredOutput(ast, graph, format, invertY));

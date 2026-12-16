@@ -86,3 +86,12 @@ test("agentCommands forwards mdq limits while keeping the aggregate replacement 
   const result = await shell.exec("mdq", { stdin: "# Heading\n" });
   assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { exitCode: 1, stdout: "", stderr: "mdq: inputBytes limit exceeded\n" });
 });
+
+test("mdq's published dependency accepts cumulative Unicode age selectors", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(mdqCommands());
+  t.after(() => shell.dispose());
+  const result = await shell.exec("mdq 'P: /\\p{age=3.0}/'", { stdin: "😀\n\nalpha\n" });
+  assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
+    exitCode: 0, stdout: "alpha\n", stderr: ""
+  });
+});

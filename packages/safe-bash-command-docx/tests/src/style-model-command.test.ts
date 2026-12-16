@@ -36,14 +36,14 @@ it("reports model batch dry-run without publishing a package", async () => {
 it("binds only the command VFS capability for immutable image batches without publication", async () => {
   const volume = Volume.fromJSON({ "/input.docx": Buffer.from(await textFixture(paragraph("Harbor"))), "/Map.PNG": Buffer.from(rasterPng()), "/out": "" });
   const operations = [
-    { operation: "model.image.image.Image.from_file.call", arguments: { imageDescriptor: { path: "Map.PNG", capability: "command" }, context: { vfs: "command" } }, resultHandle: "image" },
+    { operation: "model.image.image.Image.from_file.call", arguments: { imageDescriptor: { path: "/Map.PNG", capability: "command" }, context: { vfs: "command" } }, resultHandle: "image" },
     { operation: "model.image.image.Image.filename.get", receiver: { resultHandle: "image" }, arguments: {} }
   ];
   const engine = createDocxInspectionCommandEngine({ limits: textContext.limits });
   const result = await engine.execute({ args: ["batch", "input.docx", "--ops-json", JSON.stringify({ version: 1, operations }), "--json"].map(s => new TextEncoder().encode(s)), cwd: "/", signal: textContext.signal,
     filesystem: streamingFixture((path) => { return { async *[Symbol.asyncIterator]() { yield new Uint8Array(volume.readFileSync(path) as Buffer); } }; }), stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } }, stderr: { async write() {} } });
-  expect(result.exitCode).toBe(0);
+  expect(result.exitCode, String(volume.readFileSync("/out", "utf8"))).toBe(0);
   expect(JSON.parse(volume.readFileSync("/out", "utf8") as string)).toMatchObject({ affected: 0, data: { publication: null, results: [{ data: { owner: "batch" } }, { data: "Map.PNG" }] } });
 });
 it("bounds streamed image bytes before image decoding", async () => {

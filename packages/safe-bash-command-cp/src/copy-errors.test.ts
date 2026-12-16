@@ -1,20 +1,76 @@
-import { mkdirFusePath, writeFuseFile, readFuseFile, statFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { linkFusePath, mkdirFusePath, writeFuseFile, readFuseFile, statFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { toByteSource } from "safe-bash-contracts";
+import { FsError, toByteSource } from "safe-bash-contracts";
 import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createCpCommand } from "./index.js";
 
 async function execute(fs: FuseFileSystem, args: string[], signal = new AbortController().signal) {
-  let stderr = "";
+  let stdout = "", stderr = "";
   const result = await createCpCommand().execute({
     command: "cp", args, fs: fs, cwd: "/", env: {}, signal,
-    stdin: toByteSource(""), stdout: { async write() {} },
+    stdin: toByteSource(""), stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
   });
-  return { ...result, stderr };
+  return { ...result, stdout, stderr };
 }
+
+for (const code of ["EACCES", "EPERM", "EROFS", "ENOTSUP"] as const) {
+  for (const recursive of [false, true]) {
+    test(`cp continues past ${code} in ${recursive ? "a directory" : "source operands"}`, async () => {
+      const backing = createMemoryFuseFileSystem();
+      await mkdirFusePath(backing, "/source");
+      await mkdirFusePath(backing, "/target");
+      for (const name of ["before", "denied", "later"]) {
+        await writeFuseFile(backing, `/source/${name}`, new TextEncoder().encode(name));
+      }
+      const fs: FuseFileSystem = { ...backing,
+        async lookup(parent, name, options) {
+          if (new TextDecoder().decode(name) === "denied") {
+            throw new FsError(code, { syscall: "lookup", path: "/source/denied" });
+          }
+          return backing.lookup(parent, name, options);
+        },
+      };
+      try {
+        const args = recursive ? ["-RvT", "/source", "/target"]
+          : ["-v", "/source/before", "/source/denied", "/source/later", "/target"];
+        const result = await execute(fs, args);
+        assert.equal(result.exitCode, 1);
+        assert.equal(result.stderr.trim().split("\n").length, 1, result.stderr);
+        assert.ok(result.stderr.includes(code), result.stderr);
+        assert.ok(result.stderr.includes("/source/denied"), result.stderr);
+        for (const name of ["before", "later"]) {
+          assert.deepEqual(await readFuseFile(backing, `/target/${name}`), new TextEncoder().encode(name));
+          assert.ok(result.stdout.includes(`'/source/${name}' -> '/target/${name}'\n`), result.stdout);
+        }
+        await assert.rejects(statFusePath(backing, "/target/denied"), { code: "ENOENT" });
+        assert.deepEqual(await readFuseFile(backing, "/source/denied"), new TextEncoder().encode("denied"));
+      } finally { await backing.destroy(); }
+    });
+  }
+}
+
+test("cp preserves a hard-link refusal while copying unrelated operands", async () => {
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/target");
+  await writeFuseFile(backing, "/first", Uint8Array.of(1));
+  await linkFusePath(backing, "/first", "/alias");
+  await writeFuseFile(backing, "/later", Uint8Array.of(2));
+  const fs = { ...backing };
+  delete fs.link;
+  try {
+    const result = await execute(fs, ["--preserve=links", "/first", "/alias", "/later", "/target"]);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr.trim().split("\n").length, 1, result.stderr);
+    assert.ok(result.stderr.includes("ENOTSUP"), result.stderr);
+    assert.deepEqual(await readFuseFile(backing, "/target/first"), Uint8Array.of(1));
+    assert.deepEqual(await readFuseFile(backing, "/target/later"), Uint8Array.of(2));
+    await assert.rejects(statFusePath(backing, "/target/alias"), { code: "ENOENT" });
+  } finally { await backing.destroy(); }
+});
 
 for (const nested of [false, true]) {
   test(`cp continues after multiple conflicting ${nested ? "nested " : ""}entries`, async () => {

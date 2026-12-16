@@ -121,7 +121,7 @@ for (const option of ["--update=invalid", "--update=", "--no-preserve=invalid", 
   });
 }
 
-test("cp rejects an unsupported planned hard link before copying the first operand", async () => {
+test("cp rechecks planned hard links after copying up the destination directory", async () => {
   const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
   const fs = createOverlayFuseFileSystem({ lower, upper });
   try {
@@ -130,11 +130,11 @@ test("cp rejects an unsupported planned hard link before copying the first opera
     await linkFusePath(lower, "/first", "/second");
     await mkdirFusePath(lower, "/dst");
     const result = await run(fs, ["--preserve=links", "/first", "/second", "/dst"]);
-    assert.equal(result.exitCode, 1, result.stderr);
-    assert.match(result.stderr, /not supported|ENOTSUP/i);
-    await assert.rejects(statFusePath(fs, "/dst/first"), { code: "ENOENT" });
-    await assert.rejects(statFusePath(fs, "/dst/second"), { code: "ENOENT" });
-    await assert.rejects(statFusePath(upper, "/dst"), { code: "ENOENT" });
+    assert.deepEqual(result, { exitCode: 0, stdout: "", stderr: "" });
+    await writeFuseFile(fs, "/dst/first", Uint8Array.of(8));
+    assert.deepEqual(await readFuseFile(fs, "/dst/second"), Uint8Array.of(8));
+    assert.deepEqual(await readFuseFile(lower, "/first"), Uint8Array.of(7));
+    await assert.rejects(statFusePath(lower, "/dst/first"), { code: "ENOENT" });
   } finally { await fs.destroy(); await upper.destroy(); await lower.destroy(); }
 });
 

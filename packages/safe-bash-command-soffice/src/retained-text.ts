@@ -1,10 +1,5 @@
 import { isWordPackage } from "./docx-parts.js";
 import { isBinaryWordInput } from "./binary-word.js";
-import { retainPptxText } from "./retained-pptx.js";
-import { retainDocxText } from "./retained-docx-text.js";
-import { retainXlsxText } from "./retained-xlsx.js";
-import { retainOdtText } from "./retained-odt.js";
-import { RetainedRtfText } from "./retained-rtf.js";
 import type { RetainedTextSnapshot } from "./retained-blocks.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { writeBytes, type ByteSink } from "safe-bash-contracts/io";
@@ -19,7 +14,8 @@ export async function catRetainedText(inputs: readonly string[], context: Retain
   let work = 0;
   const checkpoint = async () => { signal.throwIfAborted(); if (++work % 64 === 0) await yieldTurn(signal); };
   return withSofficeInputs(inputs, context, limits, async (storage, sources) => {
-    const rtf = new RetainedRtfText(storage, signal), richText = new Map<string, RetainedTextSnapshot>();
+    let rtf: import("./retained-rtf.js").RetainedRtfText | undefined;
+    const richText = new Map<string, RetainedTextSnapshot>();
     const documents = new Map<string, SofficeSnapshot>();
     for (const input of inputs) {
       const path = resolvePath(cwd, input), source = sources.get(path);
@@ -27,9 +23,10 @@ export async function catRetainedText(inputs: readonly string[], context: Retain
       if (isBinaryWordInput(await storage.read(source.position, Math.min(8, source.size))))
         return { exitCode: 1, stdout: "", stderr: "Error: Unsupported binary Word input; save as DOCX or RTF before converting\n" };
       if (input.toLowerCase().endsWith(".rtf") && !richText.has(path)) {
+        rtf ??= new (await import("./retained-rtf.js")).RetainedRtfText(storage, signal);
         richText.set(path, await rtf.retain(source.position, source.size));
       } else if ((isWordPackage(input) || [".odt", ".ods", ".odp", ".xlsx", ".pptx"].some(extension => input.toLowerCase().endsWith(extension))) && !documents.has(path)) {
-        try { documents.set(path, await (input.toLowerCase().endsWith(".pptx") ? retainPptxText : isWordPackage(input) ? retainDocxText : input.toLowerCase().endsWith(".xlsx") ? retainXlsxText : retainOdtText)(storage, source, context)); }
+        try { documents.set(path, await (input.toLowerCase().endsWith(".pptx") ? (await import("./retained-pptx.js")).retainPptxText : isWordPackage(input) ? (await import("./retained-docx-text.js")).retainDocxText : input.toLowerCase().endsWith(".xlsx") ? (await import("./retained-xlsx.js")).retainXlsxText : (await import("./retained-odt.js")).retainOdtText)(storage, source, context)); }
         catch (error) {
           signal.throwIfAborted();
           return { exitCode: 1, stdout: "", stderr: `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n` };
@@ -40,7 +37,7 @@ export async function catRetainedText(inputs: readonly string[], context: Retain
       const encoder = new TextEncoder();
       for (const input of inputs) {
         const retained = input.toLowerCase().endsWith(".rtf") ? richText.get(resolvePath(cwd, input)) : undefined;
-        if (retained) { yield* rtf.stream(retained); yield Uint8Array.of(10); continue; }
+        if (retained) { yield* rtf!.stream(retained); yield Uint8Array.of(10); continue; }
         const document = documents.get(resolvePath(cwd, input));
         if (document) {
           if (isWordPackage(input)) yield Uint8Array.of(0xef, 0xbb, 0xbf);

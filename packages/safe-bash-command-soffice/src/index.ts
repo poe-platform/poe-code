@@ -36,7 +36,6 @@ import { docxNumbering } from "./docx-numbering.js";
 import { docxOutline } from "./docx-outline.js";
 import { PdfOutline } from "./pdf-outline.js";
 import { PdfParagraphTags, useTaggedPdf } from "./pdf-tags.js";
-import { pdfaPart } from "./pdfa.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderMargins, docxPageBorderPaint, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTableBorder, docxTableBorderLines, resolveDocxTableBorder } from "./docx-table-borders.js";
@@ -88,8 +87,6 @@ import { docxFontFamilies } from "./docx-run-font.js";
 import { rtfPictureHex, rtfPictureSize } from "./rtf-picture.js";
 import { rtfTextSteps } from "./rtf-text.js";
 import { catRetainedText } from "./retained-text.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import type { ByteSink } from "safe-bash-contracts/io";
 import { renderHtmlSvg } from "./html-image.js";
 import { parseHtmlBlocks, escapeHtmlText, type DocBlock } from "./html.js";
 import { parseMarkdownTableRows } from "./text-table.js";
@@ -97,42 +94,12 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { createMemoryFuseFileSystem, resolvePath } from "@poe-code/safe-fs/core";
 import { convertCsvSheets } from "./csv-sheets.js";
 import { convertSpreadsheet, starCalcCsvOptions, starCalcCsvEncoder } from "./spreadsheet.js";
-import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
-import {
-  commandRuntimeIdentity,
-  getCommandArguments,
-  type CommandContext,
-  type CommandDefinition
-} from "safe-bash-contracts/command";
-import { writeBytes } from "safe-bash-contracts/io";
-import { createOutputOperation } from "safe-bash-contracts/output";
-import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import { PdfDocument, rgb, dictSet, cosArray, cosNumber, cosDict, cosString, cosHexString, encodeWinAnsiBytes, encodeWinAnsiChar, decodeFlate, type PdfPage, type PdfContentNode, type PdfFontHandle, type PdfRgbColor } from "@poe-code/pdf-ast";
 
-export interface SofficeLimits {
-  readonly maxInputBytes: number;
-  readonly maxOutputBytes: number;
-  readonly maxArgumentBytes: number;
-}
-
-function resolveLimits(options: SofficeCommandOptions): SofficeLimits {
-  const limits = { maxInputBytes: Infinity, maxOutputBytes: Infinity, maxArgumentBytes: Infinity, ...options.limits };
-  for (const [name, value] of Object.entries(limits)) {
-    if (value !== Infinity && (!Number.isSafeInteger(value) || value < 0)) throw new RangeError(`${name} limit must be a nonnegative safe integer or Infinity`);
-  }
-  return limits;
-}
-
-export interface SofficeCommandOptions {
-  readonly limits?: Partial<SofficeLimits>;
-  readonly replace?: boolean;
-}
-
-export interface SofficeCliResult {
-  readonly exitCode: number;
-  readonly stdout: string;
-  readonly stderr: string;
-}
+export * from "./command.js";
+import { resolveLimits } from "./command.js";
+import type { SofficeCliResult } from "./command.js";
+import { parseSofficeArguments } from "./arguments.js";
 
 export { createStoredZipArchive, readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
 import { createStoredZipArchive, readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
@@ -4328,136 +4295,6 @@ function parseDelimitedRows(text: string, separator = ",", numericCells?: Set<st
   return rows;
 }
 
-interface SofficeArguments {
-  readonly convertSpec: string | undefined;
-  readonly catMode: boolean;
-  readonly outdir: string;
-  readonly inputs: readonly string[];
-}
-
-function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArguments | SofficeCliResult {
-  let convertSpec: string | undefined;
-  let catMode = false;
-  let outdir = cwd;
-  const inputs: string[] = [];
-
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!;
-    if (arg === "--") {
-      inputs.push(...argv.slice(i + 1));
-      break;
-    }
-    if (arg === "--help" || arg === "-h") {
-      return {
-        exitCode: 0,
-        stdout: "LibreOffice 24.8 (@poe-code/pdf-ast)\nUsage: soffice --headless --convert-to <format> [--outdir <dir>] <files...>\n",
-        stderr: ""
-      };
-    }
-    if (arg === "--version") {
-      return {
-        exitCode: 0,
-        stdout: "LibreOffice 24.8.0.0 (@poe-code/pdf-ast)\n",
-        stderr: ""
-      };
-    }
-    if (arg === "--cat" || arg === "-cat") {
-      catMode = true;
-      continue;
-    }
-    if (arg.startsWith("-env:UserInstallation=")) {
-      const value = arg.slice("-env:UserInstallation=".length);
-      try {
-        const uri = new URL(value);
-        const decoded = decodeURIComponent(value);
-        if (value.startsWith("file:///") && !uri.hostname &&
-            !value.includes("?") && !value.includes("#") && !value.includes("\\") &&
-            !Array.from(decoded).some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
-          // Each invocation already has caller-owned state; no profile is opened or created.
-          continue;
-        }
-      } catch {
-        // Invalid URLs and percent escapes use the ordinary unsupported-option error.
-      }
-      return { exitCode: 1, stdout: "", stderr: `Error in option: ${arg}\n` };
-    }
-    const option = arg.startsWith("--") ? arg.slice(2) : arg.startsWith("-") ? arg.slice(1) : "";
-    const equals = option.indexOf("=");
-    const name = equals < 0 ? option : option.slice(0, equals);
-    if (["convert-to", "outdir", "infilter", "pidfile", "language"].includes(name)) {
-      const value = equals < 0 ? argv[++i] : option.slice(equals + 1);
-      if (!value || (equals < 0 && value.startsWith("-"))) {
-        return { exitCode: 1, stdout: "", stderr: `Error: ${arg} requires a value\n` };
-      }
-      if (name === "convert-to") convertSpec = value;
-      if (name === "outdir") outdir = value;
-    } else if (equals < 0 && ["headless", "invisible", "nologo", "nodefault", "nolockcheck", "norestore", "nofirststartwizard"].includes(name)) {
-      continue;
-    } else if (arg.startsWith("-")) {
-      return { exitCode: 1, stdout: "", stderr: `Error in option: ${arg}\n` };
-    } else {
-      inputs.push(arg);
-    }
-  }
-
-  if (convertSpec) {
-    const [extension, filter] = convertSpec.split(":");
-    const format = extension!.toLowerCase();
-    const optionsStart = convertSpec.indexOf(":", convertSpec.indexOf(":") + 1);
-    let singlePageSheets = false;
-    if (format === "pdf" && optionsStart >= 0) {
-      try {
-        const filterData = JSON.parse(convertSpec.slice(optionsStart + 1));
-        const unwrap = (key: string) => {
-          const value = filterData?.[key];
-          return value && typeof value === "object" && "value" in value ? value.value : value;
-        };
-        const encrypt = unwrap("EncryptFile"), password = unwrap("DocumentOpenPassword");
-        if (!pdfaPart(convertSpec.slice(optionsStart + 1)) && ((encrypt !== undefined && encrypt !== false && encrypt !== "false") ||
-            (password !== undefined && password !== ""))) {
-          return { exitCode: 1, stdout: "", stderr: "Error: PDF password encryption (EncryptFile/DocumentOpenPassword) is not supported; use a PDF encryption tool to protect the output.\n" };
-        }
-        const option = filterData?.SinglePageSheets;
-        singlePageSheets = option?.type === "boolean" && (option.value === "true" || option.value === true);
-      } catch {
-        // Invalid JSON FilterData keeps LibreOffice's default export behavior.
-      }
-    }
-    for (const input of inputs) {
-      const lower = input.toLowerCase();
-      const spreadsheet = [".xls", ".xlsx", ".csv", ".ods"].some(extension => lower.endsWith(extension));
-      if (spreadsheet && singlePageSheets) {
-        return { exitCode: 1, stdout: "", stderr: "Error: PDF SinglePageSheets export is not supported\n" };
-      }
-      const presentation = [".pptx", ".odp"].some(extension => lower.endsWith(extension));
-      const filters = format === "pdf"
-        ? spreadsheet ? ["calc_pdf_Export", "writer_pdf_Export"] : [presentation ? "impress_pdf_Export" : "writer_pdf_Export"]
-        : format === "csv" ? ["Text - txt - csv (StarCalc)"]
-        : format === "txt" ? ["txt_Export", "Text"]
-        : format === "xlsx" ? ["xlsx_Export", "Calc MS Excel 2007 XML", "Calc Office Open XML"]
-        : format === "ods" ? ["calc8"]
-        : format === "rtf" ? ["Rich Text Format"]
-        : format === "odt" ? ["writer8"]
-        : format === "docx" ? ["docx_Export", "Office Open XML Text", "MS Word 2007 XML"]
-        : format === "html" ? ["html_Export", spreadsheet ? "HTML (StarCalc)" : presentation ? "impress_html_Export" : "HTML (StarWriter)"]
-        : [`${format}_Export`];
-      if ((!filter || filters.includes(filter)) &&
-          (["pdf", "docx", "html", "txt", "md"].includes(format) ||
-          (["rtf", "odt"].includes(format) && isWordPackage(lower)) ||
-          (format === "rtf" && lower.endsWith(".odt")) ||
-          (format === "ods" && lower.endsWith(".xlsx")) ||
-          (["csv", "xlsx"].includes(format) && !isWordPackage(lower) && ![".odt", ".odp", ".rtf", ".pptx"].some(extension => lower.endsWith(extension))) ||
-          (format === "png" && lower.endsWith(".pdf")))) continue;
-      const basename = input.split("/").at(-1) ?? "document", dot = basename.lastIndexOf(".");
-      const stem = dot >= 0 && dot < basename.length - 1 ? basename.slice(0, dot) : basename;
-      const output = resolvePath(cwd, outdir, `${stem}.${format}`);
-      return { exitCode: 1, stdout: "", stderr: `Error: no export filter for ${output} found, aborting.\n` };
-    }
-  }
-
-  return { convertSpec, catMode, outdir, inputs };
-}
-
 function* runSofficeSteps(
   argv: readonly string[],
   files: Map<string, Uint8Array>,
@@ -4839,151 +4676,4 @@ export async function runSofficeCli(
     signal.throwIfAborted();
     return step.value;
   } finally { steps.return({ exitCode: 1, stdout: "", stderr: "" }); }
-}
-
-export interface SofficeFileOptions {
-  readonly filesystem: FuseFileSystem;
-  readonly cwd?: string;
-  readonly env?: Readonly<Record<string, string | undefined>>;
-  readonly signal?: AbortSignal;
-  readonly stdout: ByteSink;
-  readonly stderr: ByteSink;
-  readonly limits?: Partial<SofficeLimits>;
-  readonly inputBudget?: { check(bytes: number): void };
-  readonly registerCleanup?: NonNullable<CommandContext["registerCleanup"]>;
-}
-
-/** File SDK and shell entrypoint share the supplied filesystem and output lifetime. */
-export async function runSofficeFileCli(argv: readonly string[], options: SofficeFileOptions): Promise<{ exitCode: number }> {
-  const context = { ...options, fs: options.filesystem, cwd: options.cwd ?? "/", env: options.env ?? {}, signal: options.signal ?? new AbortController().signal };
-  const limits = resolveLimits(options);
-  let outputBytes = 0;
-  const chargeOutput = (bytes: number) => {
-    outputBytes += bytes;
-    if (outputBytes > limits.maxOutputBytes) throw new RangeError("Output byte limit exceeded");
-  };
-  const invocation = createOutputOperation(context, { write: async () => {} });
-  try {
-    const argumentBytes = argv.reduce((total, arg) => total + new TextEncoder().encode(arg).byteLength + 1, 0);
-    if (argumentBytes > limits.maxArgumentBytes) throw new RangeError("Argument byte limit exceeded");
-
-    const vfsFiles = new Map<string, Uint8Array>();
-    const parsed = parseSofficeArguments(argv, context.cwd);
-    const structured = [".pdf", ".html", ".htm", ".xls"];
-    if (!("exitCode" in parsed) && parsed.catMode && !parsed.convertSpec && parsed.inputs.length &&
-        parsed.inputs.every(path => !structured.some(extension => path.toLowerCase().endsWith(extension)))) {
-      const stdout = invocation.child(context.stdout);
-      const result = await catRetainedText(parsed.inputs, { ...context, signal: invocation.signal }, stdout.output, limits, chargeOutput);
-      if (result.stderr) await writeBytes(context.stderr, new TextEncoder().encode(result.stderr), invocation.signal);
-      return { exitCode: result.exitCode };
-    }
-    if (!("exitCode" in parsed)) {
-      const stdout = invocation.child(context.stdout);
-      const retained = await tryRetainedTextConversion(parsed, { ...context, signal: invocation.signal, stdout: stdout.output }, limits, chargeOutput);
-      if (retained) return retained;
-    }
-    let inputBytes = 0;
-    for (const token of "exitCode" in parsed ? [] : parsed.inputs) {
-      const abs = resolvePath(context.cwd, token);
-      if (vfsFiles.has(abs)) continue;
-      let bytes: Uint8Array;
-      try {
-        bytes = await readFuseFile(context.fs, abs, { signal: invocation.signal });
-      } catch {
-        invocation.signal.throwIfAborted();
-        // The runner reports unreadable source operands consistently for both APIs.
-        continue;
-      }
-      inputBytes += bytes.byteLength;
-      context.inputBudget?.check(inputBytes);
-      if (inputBytes > limits.maxInputBytes) throw new RangeError("Input byte limit exceeded");
-      vfsFiles.set(abs, bytes);
-    }
-
-    const existingSnap = new Map(vfsFiles);
-    const res = await runSofficeCli(argv, vfsFiles, context.cwd, { signal: invocation.signal });
-
-    if (res.stderr) {
-      await writeBytes(context.stderr, new TextEncoder().encode(res.stderr), invocation.signal);
-    }
-    if (res.stdout) {
-      chargeOutput(new TextEncoder().encode(res.stdout).byteLength);
-      const stdout = invocation.child(context.stdout);
-      await writeBytes(stdout.output, new TextEncoder().encode(res.stdout), invocation.signal);
-    }
-
-    for (const [fileKey, fileBytes] of vfsFiles.entries()) {
-      if (existingSnap.get(fileKey) !== fileBytes) {
-        chargeOutput(fileBytes.byteLength);
-        const abs = resolvePath(context.cwd, fileKey);
-        const parentDir = abs.slice(0, abs.lastIndexOf("/")) || "/";
-        try {
-          await mkdirFusePath(context.fs, parentDir, { recursive: true, signal: invocation.signal });
-        } catch {
-          // Directory may already exist
-        }
-        await writeFileOutput(context, fileBytes, data => writeFuseFile(context.fs, abs, data, { signal: invocation.signal }));
-      }
-    }
-
-    return { exitCode: res.exitCode };
-  } finally {
-    await invocation.close();
-    if (typeof (globalThis as { gc?: () => void }).gc === "function") {
-      try { const gc = (globalThis as { gc?: () => void }).gc!; gc(); gc(); } catch { /* Optional collection must not mask command results. */ }
-    }
-  }
-}
-
-export async function soffice(context: CommandContext, options: SofficeCommandOptions = {}): Promise<{ exitCode: number }> {
-  return runSofficeFileCli(getCommandArguments(context).args, {
-    filesystem: context.fs, cwd: context.cwd, env: context.env, signal: context.signal,
-    stdout: context.stdout, stderr: context.stderr,
-    ...(options.limits ? { limits: options.limits } : {}),
-    ...(context.inputBudget ? { inputBudget: context.inputBudget } : {}),
-    ...(context.registerCleanup ? { registerCleanup: context.registerCleanup } : {})
-  });
-}
-
-export function createSofficeCommand(options: SofficeCommandOptions = {}): CommandDefinition {
-  return Object.freeze({
-    name: "soffice",
-    runtimeIdentity: commandRuntimeIdentity,
-    description: "Headless document/spreadsheet/presentation to PDF and CSV converter via @poe-code/pdf-ast",
-    execute(context: CommandContext) {
-      return soffice(context, options);
-    }
-  });
-}
-
-export const sofficeCommand: CommandDefinition = createSofficeCommand();
-
-export function createLibreofficeCommand(options: SofficeCommandOptions = {}): CommandDefinition {
-  return Object.freeze({
-    name: "libreoffice",
-    runtimeIdentity: commandRuntimeIdentity,
-    description: "Headless LibreOffice document/spreadsheet/presentation to PDF converter via @poe-code/pdf-ast",
-    execute(context: CommandContext) {
-      return soffice(context, options);
-    }
-  });
-}
-
-export const libreofficeCommand: CommandDefinition = createLibreofficeCommand();
-
-export function sofficeCommands(options: SofficeCommandsOptions = {}): VirtualShellPlugin {
-  const commands = createSofficeCommands(options);
-  const replace = options.replace ?? false;
-  return {
-    name: "soffice",
-    setup(host) {
-      for (const command of commands) host.commands.register(command, { replace });
-    }
-  };
-}
-
-export type SofficeCommandsOptions = SofficeCommandOptions;
-
-export function createSofficeCommands(options: SofficeCommandsOptions = {}): readonly CommandDefinition[] {
-  return Object.freeze([createSofficeCommand(options), createLibreofficeCommand(options)]);
 }

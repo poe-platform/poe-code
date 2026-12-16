@@ -19,7 +19,7 @@ export interface Arguments {
   readonly dereference: "none" | "args" | "all";
   readonly separate: boolean;
   readonly oneFileSystem: boolean;
-  readonly threshold: number;
+  readonly threshold: bigint;
   readonly files0From: string | undefined;
   readonly time: "mtimeNs" | "atimeNs" | "ctimeNs" | undefined;
   readonly timeFormat: string;
@@ -36,9 +36,17 @@ export function parse(budget: Budget): Arguments {
     budget.step(argument.length + 1);
     if (argument.includes("\0")) throw new UsageError("NUL in argument");
   }
+  for (const selected of new Set([env.LC_ALL || env.LC_NUMERIC || env.LANG, env.LC_ALL || env.LC_CTYPE || env.LANG, env.LC_ALL || env.LC_COLLATE || env.LANG])) {
+    if (selected === undefined) continue;
+    budget.check(selected.length, budget.limits.maxArgumentBytes - bytes, "environment bytes");
+    bytes += utf8ByteLength(selected);
+    budget.check(bytes, budget.limits.maxArgumentBytes, "environment bytes");
+    budget.step(selected.length + 1);
+  }
   const operands: string[] = [];
   const exclusions: string[] = [], excludeFiles: string[] = [];
-  let inodes = false, separate = false, oneFileSystem = false, threshold = 0;
+  let inodes = false, separate = false, oneFileSystem = false;
+  let threshold = 0n;
   let dereference: Arguments["dereference"] = "none";
   let all = false, summarize = false, total = false, apparent = false, countLinks = false, nullOutput = false, help = false;
   let depth: number | undefined;
@@ -70,7 +78,7 @@ export function parse(budget: Budget): Arguments {
       if (size.startsWith("+") || size.startsWith("-")) throw new UsageError(`invalid --threshold argument '${value}'`);
       const parsed = blockSize(size, true);
       if (parsed.human || negative && parsed.unit === 0n) throw new UsageError(`invalid --threshold argument '${value}'`);
-      threshold = Number(parsed.unit) * (negative ? -1 : 1);
+      threshold = negative ? -parsed.unit : parsed.unit;
       return;
     }
     if (flag === "B" || flag === "block-size") { format = blockSize(value); return; }

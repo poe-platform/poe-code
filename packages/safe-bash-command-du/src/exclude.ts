@@ -1,3 +1,4 @@
+import { latin1Text } from "safe-bash-byte-engine";
 import type { Budget } from "./budget.js";
 
 // Character classes use the C/POSIX character repertoire.
@@ -9,8 +10,42 @@ const characterClasses: Readonly<Record<string, readonly (readonly [number, numb
   upper: [[65, 90]], xdigit: [[48, 57], [65, 70], [97, 102]],
 };
 
+// UTF-8 locales classify whole Unicode characters; digit/xdigit remain ASCII.
+const unicodeClasses: Readonly<Record<string, RegExp>> = {
+  alnum: /^[\p{Alphabetic}0-9]$/u, alpha: /^\p{Alphabetic}$/u,
+  blank: /^[\t\p{Zs}]$/u, cntrl: /^\p{Cc}$/u, digit: /^[0-9]$/u,
+  graph: /^[^\p{Z}\p{C}\s]$/u, lower: /^\p{Lowercase}$/u,
+  print: /^[^\p{C}\u2028\u2029]$/u,
+  punct: /^[^\p{Alphabetic}0-9\p{Z}\p{C}\s]$/u,
+  space: /^\s$/u, upper: /^\p{Uppercase}$/u, xdigit: /^[0-9A-Fa-f]$/u,
+};
+
 /** Iterative fnmatch-style matching, with every transition charged to the walk. */
-export function excluded(pattern: string, path: string, budget: Budget): boolean {
+export function excluded(patternText: string, pathBytes: Uint8Array, budget: Budget): boolean {
+  const { env } = budget.context;
+  const ctype = (env.LC_ALL || env.LC_CTYPE || env.LANG || "C").toLowerCase().split("-").join("");
+  let unicode = ctype.includes("utf8");
+  budget.step(patternText.length + pathBytes.length);
+  const patternBytes = new TextEncoder().encode(patternText);
+  let pattern: string[], path: string[];
+  try {
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    pattern = Array.from(unicode ? decoder.decode(patternBytes) : latin1Text(patternBytes));
+    path = Array.from(unicode ? decoder.decode(pathBytes) : latin1Text(pathBytes));
+  } catch {
+    // Invalid multibyte names retain their byte identity, as in fnmatch.
+    unicode = false;
+    pattern = Array.from(latin1Text(patternBytes));
+    path = Array.from(latin1Text(pathBytes));
+  }
+  let collator: Intl.Collator | undefined;
+  const collate = env.LC_ALL || env.LC_COLLATE || env.LANG || "C";
+  const language = collate.split(".")[0]!.split("@")[0]!.split("_").join("-");
+  if (unicode && language !== "C" && language !== "POSIX" && pattern.includes("-")) {
+    try {
+      if (Intl.Collator.supportedLocalesOf(language).length) collator = new Intl.Collator(language);
+    } catch { /* Unavailable locales retain C collation. */ }
+  }
   let states = new Set([0]);
   for (let index = 0; index < path.length; index++) {
     budget.step();
@@ -20,7 +55,7 @@ export function excluded(pattern: string, path: string, budget: Budget): boolean
     const token = pattern[offset]!;
     const escaped = token === "\\" && offset + 1 < pattern.length;
     let literal = token;
-    let members: { character: string; escaped: boolean; ranges?: readonly (readonly [number, number])[] }[] | undefined;
+    let members: { character: string; escaped: boolean; ranges?: readonly (readonly [number, number])[]; unicodeClass?: RegExp }[] | undefined;
     let negate = false;
     if (token === "\\" && offset + 1 < pattern.length) literal = pattern[++offset]!;
     else if (token === "[") {
@@ -34,10 +69,10 @@ export function excluded(pattern: string, path: string, budget: Budget): boolean
         if (pattern[end] === "[" && pattern[end + 1] === ":") {
           let close = end + 2;
           while (close < pattern.length && !(pattern[close] === ":" && pattern[close + 1] === "]")) { budget.step(); close++; }
-          const name = pattern.slice(end + 2, close);
+          const name = pattern.slice(end + 2, close).join("");
           const ranges = Object.hasOwn(characterClasses, name) ? characterClasses[name] : undefined;
           if (close < pattern.length && ranges) {
-            parsed.push({ character: "", escaped: false, ranges });
+            parsed.push({ character: "", escaped: false, ranges, ...(unicode ? { unicodeClass: unicodeClasses[name]! } : {}) });
             end = close + 2;
             continue;
           }
@@ -62,13 +97,17 @@ export function excluded(pattern: string, path: string, budget: Budget): boolean
         for (let member = 0; member < members.length; member++) {
           budget.step();
           const ranges = members[member]!.ranges;
-          if (ranges) {
+          const unicodeClass = members[member]!.unicodeClass;
+          if (unicodeClass) matches ||= unicodeClass.test(character);
+          else if (ranges) {
             for (const [low, high] of ranges) {
               budget.step();
               matches ||= character.charCodeAt(0) >= low && character.charCodeAt(0) <= high;
             }
           } else if (members[member + 1]?.character === "-" && !members[member + 1]!.escaped && member + 2 < members.length && !members[member + 2]!.ranges) {
-            matches ||= character >= members[member]!.character && character <= members[member + 2]!.character;
+            const low = members[member]!.character, high = members[member + 2]!.character;
+            matches ||= collator ? collator.compare(character, low) >= 0 && collator.compare(character, high) <= 0
+              : character.codePointAt(0)! >= low.codePointAt(0)! && character.codePointAt(0)! <= high.codePointAt(0)!;
             member += 2;
           } else matches ||= character === members[member]!.character;
         }

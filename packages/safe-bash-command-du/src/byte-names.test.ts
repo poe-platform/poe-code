@@ -82,7 +82,7 @@ for (const [name, pattern, expected] of [
     await mkdirFusePath(fs, "/tree");
     await writeFuseFile(fs, new BytePath(Buffer.concat([Buffer.from("/tree/"), name])), new Uint8Array(1));
     try {
-      assert.deepEqual(await run(["-bs", `--exclude=${pattern}`, "tree"], {}, { fs }), { exitCode: 0, stdout: expected, stderr: "" });
+      assert.deepEqual(await run(["-bs", `--exclude=${pattern}`, "tree"], {}, { fs, env: { LC_ALL: "C.UTF-8" } }), { exitCode: 0, stdout: expected, stderr: "" });
     } finally { await fs.destroy(); }
   });
 }

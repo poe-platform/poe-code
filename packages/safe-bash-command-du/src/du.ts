@@ -7,7 +7,7 @@ import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { parse, helpText, type Arguments } from "./arguments.js";
 import { Budget, DuLimitError } from "./budget.js";
-import { formatSize } from "./format.js";
+import { formatSize, numericFormat } from "./format.js";
 import { settings, type DuCommandsOptions } from "./options.js";
 import { excluded } from "./exclude.js";
 import { gnuInformation } from "safe-bash-io-engine/gnu-information";
@@ -18,12 +18,14 @@ class Walker {
   private readonly seen = new Map<object, Map<bigint, Set<bigint>>>();
   private readonly ancestors: FuseStat[] = [];
   private readonly exclusions: string[];
+  private readonly numeric: Intl.NumberFormat | undefined;
   private readonly timeZone: TimeZone | undefined;
   private root: FuseStat | undefined;
   failed = false;
 
   constructor(private readonly budget: Budget, private readonly args: Arguments) {
     this.exclusions = [...args.exclusions];
+    this.numeric = numericFormat(budget.context.env, args.format.grouping);
     if (args.time) {
       const zone = budget.context.env.TZ ?? "UTC";
       budget.check(zone.length, budget.limits.maxArgumentBytes, "timezone bytes");
@@ -65,7 +67,7 @@ class Walker {
     this.budget.step(display.length + 1);
     const timestamp = this.timeZone ? formatDate(this.args.timeFormat, amount.time ?? 0n, this.timeZone,
       { ...this.budget.limits, maxEnvironmentEntries: Infinity, maxFormatWidth: this.budget.limits.maxOutputBytes }).slice(0, -1) + "\t" : "";
-    const prefix = new TextEncoder().encode(`${this.args.inodes ? amount.bytes : formatSize(amount.bytes, this.args.format)}\t${timestamp}`);
+    const prefix = new TextEncoder().encode(`${this.args.inodes ? amount.bytes : formatSize(amount.bytes, this.args.format, this.numeric)}\t${timestamp}`);
     this.budget.check(prefix.length + display.length + 1, this.budget.limits.maxOutputBytes, "output");
     await this.budget.emit(this.budget.context.stdout, concatBytes([prefix, display, Uint8Array.of(this.args.nullOutput ? 0 : 10)]));
   }
@@ -112,17 +114,8 @@ class Walker {
       await this.failure(new PublicDiagnostic("invalid zero-length file name"));
       return { bytes: 0n, complete: false };
     }
-    if (this.exclusions.length) {
-      let name: string;
-      let patterns = this.exclusions;
-      try { name = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(display); }
-      catch {
-        name = latin1Text(display);
-        patterns = patterns.map(pattern => latin1Text(new TextEncoder().encode(pattern)));
-      }
-      for (const pattern of patterns) {
-        if (excluded(pattern, name, this.budget)) return { bytes: 0n, complete: true };
-      }
+    for (const pattern of this.exclusions) {
+      if (excluded(pattern, display, this.budget)) return { bytes: 0n, complete: true };
     }
     let stat: FuseStat;
     try {

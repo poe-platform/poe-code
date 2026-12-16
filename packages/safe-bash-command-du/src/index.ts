@@ -1,5 +1,5 @@
 import { registerDefaultExecutor } from "safe-bash-io-engine/internal";
-import { blockSize, formatSize, type Format } from "./format.js";
+import { blockSize, formatSize, numericFormat, type Format } from "./format.js";
 import type { CommandDefinition, VirtualShellPlugin } from "safe-bash-contracts";
 import { createDuCommand } from "./du.js";
 import type { DuCommandsOptions } from "./options.js";
@@ -57,20 +57,6 @@ export function evalSyncDu(
   let maxDepth = Infinity;
   let summarize = false;
   let threshold: bigint | undefined;
-  const excludeRegexes: RegExp[] = [];
-  const globToRe = (pat: string): RegExp | undefined => {
-    if (pat.includes("[") || pat.includes("\\")) return undefined;
-    let rx = "(?:^|/)";
-    for (let k = 0; k < pat.length; k++) {
-      const ch = pat[k]!;
-      if (ch === "*") rx += ".*";
-      else if (ch === "?") rx += ".";
-      else if (".^$+()[]{}|\\".includes(ch)) rx += "\\" + ch;
-      else rx += ch;
-    }
-    rx += "$";
-    try { return new RegExp(rx); } catch { return undefined; }
-  };
   let fmt: Format | undefined;
   const operands: string[] = [];
   let endOpts = false;
@@ -113,11 +99,8 @@ export function evalSyncDu(
         if (!val) return undefined;
         try { fmt = blockSize(val); } catch { return undefined; }
       } else if (a === "--exclude" || a.startsWith("--exclude=")) {
-        const val = a === "--exclude" ? args[++i] : a.slice("--exclude=".length);
-        if (!val) return undefined;
-        const re = globToRe(val);
-        if (!re) return undefined;
-        excludeRegexes.push(re);
+        // Exclusions use the main walker's byte/locale matcher.
+        return undefined;
       } else if (a === "--threshold" || a.startsWith("--threshold=")) {
         const val = a === "--threshold" ? args[++i] : a.slice("--threshold=".length);
         if (!val) return undefined;
@@ -184,6 +167,7 @@ export function evalSyncDu(
     }
   }
   const activeFmt = fmt;
+  const numeric = numericFormat(env, fmt.grouping);
   if (summarize && maxDepth !== Infinity && maxDepth !== 0) return undefined;
   if (nullTerminated && !allowNullBytes) return undefined;
   if (summarize && all) return undefined;
@@ -203,14 +187,11 @@ export function evalSyncDu(
 
   const report = (bytes: bigint, display: string): void => {
     if (threshold !== undefined && (threshold >= 0n ? bytes < threshold : bytes > -threshold)) return;
-    const formatted = inodes ? String(bytes) : formatSize(bytes, activeFmt);
+    const formatted = inodes ? String(bytes) : formatSize(bytes, activeFmt, numeric);
     outLines.push(`${formatted}\t${display}`);
   };
 
   const walk = (absPath: string, display: string, depth: number): { bytes: bigint; directory: boolean } => {
-    if (excludeRegexes.length > 0 && excludeRegexes.some(re => re.test(display))) {
-      return { bytes: 0n, directory: false };
-    }
     const node = inspectNode(absPath, false);
     if (!node) {
       failed = true;

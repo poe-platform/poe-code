@@ -20,7 +20,7 @@ test("command definition and plugin collision preflight preserve replacement pol
 
 test("invalid arguments fail before filesystem calls; selected invalid environment falls back", async () => {
   const checked = trace(createMemoryFuseFileSystem());
-  for (const args of [["tree", "--bad"], ["-B"], ["--block-size="], ["-B1.1K"], ["-B0"], ["-B9007199254740992"], ["-d-1"], ["-d1.5"], ["-s", "-d2"], ["-as"], ["--all=yes"], ["--exclude"], ["-X"], ["-t"], ["-tbad"], ["a\0b"]]) {
+  for (const args of [["tree", "--bad"], ["-B"], ["--block-size="], ["-B1.1K"], ["-B0"], ["-B18446744073709551616"], ["-d-1"], ["-d1.5"], ["-s", "-d2"], ["-as"], ["--all=yes"], ["--exclude"], ["-X"], ["-t"], ["-tbad"], ["a\0b"]]) {
     const result = await run(args, {}, { fs: checked.fs });
     assert.equal(result.exitCode, 1, args.join(" "));
     assert.equal(result.stdout, "");

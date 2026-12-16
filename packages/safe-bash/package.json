@@ -1076,7 +1076,7 @@
           "portable": true
         },
         "safe-bash-command-nl": {
-          "version": "0.0.16",
+          "version": "0.0.17",
           "dependencies": {
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.41",
@@ -5089,7 +5089,7 @@
     "safe-bash-command-ssconvert": "npm:@poe-platform/safe-bash-command-ssconvert@0.0.43",
     "safe-bash-command-html-to-markdown": "npm:@poe-platform/safe-bash-command-html-to-markdown@0.0.20",
     "safe-bash-command-shuf": "npm:@poe-platform/safe-bash-command-shuf@0.0.15",
-    "safe-bash-command-nl": "npm:@poe-platform/safe-bash-command-nl@0.0.16",
+    "safe-bash-command-nl": "npm:@poe-platform/safe-bash-command-nl@0.0.17",
     "safe-bash-command-unrtf": "npm:@poe-platform/safe-bash-command-unrtf@0.0.20",
     "safe-bash-command-bc": "npm:@poe-platform/safe-bash-command-bc@0.0.26",
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.21",

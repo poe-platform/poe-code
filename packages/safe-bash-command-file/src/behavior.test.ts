@@ -38,8 +38,31 @@ for (const specimen of fixtures) {
     const human = await run(["-b", "-"], {}, { stdin: toByteSource(specimen.bytes) });
     assert.equal(human.exitCode, 0); assert.equal(human.stderr, "");
     assert.match(human.stdout, new RegExp(specimen.semantic, "iu"));
+    assert.deepEqual(await readFuseFile(backing, "/misleading.exe"), new Uint8Array(specimen.bytes));
   });
 }
+
+test("binary content recognition preserves sniff caps and closes stdin", async () => {
+  for (const [hex, mime] of [
+    ["664c6143", "audio/flac"],
+    ["cafebabe000000", "application/octet-stream"],
+    ["cafebabe0000003d", "application/x-java-applet"],
+    ["4944330400007f7f7f7f", "application/octet-stream"],
+  ] as const) {
+    const bytes = Buffer.from(hex, "hex");
+    let closed = false;
+    const stdin = (async function* () {
+      try {
+        yield bytes;
+        assert.fail("file must not read past its sniff cap");
+      } finally { closed = true; }
+    })();
+    const result = await run(["-bi", "-"], { limits: { maxSniffBytes: bytes.length } }, { stdin });
+    assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
+    assert.equal(result.stdout, `${mime}; charset=binary\n`);
+    assert.equal(closed, true);
+  }
+});
 
 // MIME expectations checked with file 5.45, LC_ALL=C and TZ=UTC, using these text bytes.
 const textFormats = [

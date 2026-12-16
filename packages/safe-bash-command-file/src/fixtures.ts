@@ -52,6 +52,12 @@ export const fixtures: readonly Fixture[] = [
   fixture("wav-header", Buffer.from("524946462400000057415645666d7420100000000100010044ac000088580100020010006461746100000000", "hex"), "audio/x-wav", "binary", "WAVE"),
   fixture("webp-header", Buffer.from("52494646240000005745425056503820", "hex"), "image/webp", "binary", "Web/P|WebP"),
   fixture("bmp-header", Buffer.from("424d46000000000000003600000028000000", "hex"), "image/bmp", "binary", "bitmap"),
+  // MIME values recorded with file 5.45, LC_ALL=C and TZ=UTC.
+  fixture("flac-header", Buffer.from("664c614380000022100010000000000000000ac442f0000000000000000000000000000000000000000000", "hex"), "audio/flac", "binary", "FLAC audio"),
+  fixture("ogg-opus-header", Buffer.from("4f6767530002000000000000000000000000000000000000000001134f707573486561640102000000000000000000", "hex"), "audio/ogg", "binary", "Ogg.*Opus audio"),
+  fixture("mp3-frames", Buffer.concat([Buffer.from("fffb9000", "hex"), Buffer.alloc(413), Buffer.from("fffb9000", "hex"), Buffer.alloc(413)]), "audio/mpeg", "binary", "MPEG"),
+  fixture("java-class", Buffer.from("cafebabe0000003d0001", "hex"), "application/x-java-applet", "binary", "compiled Java class"),
+  fixture("mach-o-header", Buffer.from("cffaedfe07000001030000000200000000000000000000000000000000000000", "hex"), "application/x-mach-binary", "binary", "Mach-O"),
   fixture("mp4-header", Buffer.from("00000018667479706d703432000000006d70343269736f6d", "hex"), "video/mp4", "binary", "MP4"),
   fixture("elf-shared-header", Buffer.from("7f454c460201010000000000000000000300b70001000000", "hex"), "application/x-sharedlib", "binary", "ELF 64-bit.*shared object"),
   fixture("7z-header", Buffer.from("377abcaf271c0004", "hex"), "application/x-7z-compressed", "binary", "7-zip"),

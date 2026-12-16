@@ -5,7 +5,7 @@ import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts'
 import { writeBytes } from 'safe-bash-contracts/io';
 import { createOutputOperation } from 'safe-bash-contracts/output';
 import { writeFileOutputCounted } from 'safe-bash-contracts/filesystem-output-budget';
-import { interruptRubyLoops, limitRubyMemory } from './wasm.js';
+import { limitRubyMemory } from './wasm.js';
 
 export interface RubyLimits {
   memoryBytes: number;
@@ -114,7 +114,7 @@ export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDef
           files.set(path, new Uint8Array(bytes));
         }
       }
-      module ??= readFile(new URL('../dist/runtime/ruby.wasm', import.meta.url)).then(bytes => WebAssembly.compile(interruptRubyLoops(limitRubyMemory(bytes, limits.memoryBytes))));
+      module ??= readFile(new URL('../dist/runtime/ruby.wasm', import.meta.url)).then(bytes => WebAssembly.compile(limitRubyMemory(bytes, limits.memoryBytes)));
       const compiled = await wait(module);
       signal.throwIfAborted();
       const metadata = new PythonStatTranslator(limits.operations);

@@ -5,11 +5,13 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { x } from 'tar';
 import { stripWasmDebug } from '../../../scripts/strip-wasm-debug.mjs';
+import { interruptRubyLoops } from '../dist/wasm.js';
 
 const target = new URL('../dist/runtime/', import.meta.url);
 const digest = '6c24914c201019e8b39ee132d02dd96ff79e50a515621a6927b44cbcde5d9766';
 const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
-const revision = createHash('sha256').update(digest).update(manifest.devDependencies.binaryen).update('O2').digest('hex');
+const revision = createHash('sha256').update(digest).update(manifest.devDependencies.binaryen).update('O2')
+  .update(await readFile(new URL('../dist/wasm.js', import.meta.url))).digest('hex');
 let current;
 try { current = await readFile(new URL('sha256', target), 'utf8'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
 if (current !== revision) {
@@ -39,7 +41,8 @@ if (current !== revision) {
     binaryen.setShrinkLevel(0);
     module.optimize();
     if (!module.validate()) throw new Error('Invalid optimized Ruby runtime');
-    await writeFile(wasm, module.emitBinary());
+    // Loop checkpoints are independent of the per-command memory limit.
+    await writeFile(wasm, interruptRubyLoops(module.emitBinary()));
   } finally { module.dispose(); }
   await writeFile(new URL('sha256', target), revision);
 }

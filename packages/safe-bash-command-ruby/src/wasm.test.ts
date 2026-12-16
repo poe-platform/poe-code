@@ -62,3 +62,18 @@ for (const [name, body] of [
 test('unsupported instructions fail closed instead of losing loop checkpoints', () => {
   assert.throws(() => interruptRubyLoops(fixture([0xfd, 12, ...new Array<number>(16).fill(0), 26, 11])), /Unsupported Ruby WASI/);
 });
+
+for (const mib of [128, 256, 512]) test(`prepared loop checks preserve the ${mib} MiB memory cap`, async () => {
+  const bytes = fixture([3, 64, 12, 0, 11, 11]);
+  const maxBytes = mib * 1024 * 1024;
+  const prepared = limitRubyMemory(interruptRubyLoops(bytes), maxBytes);
+  assert.deepEqual(prepared, interruptRubyLoops(limitRubyMemory(bytes, maxBytes)));
+  const reason = new Error('cancelled');
+  const { instance } = await WebAssembly.instantiate(prepared, {
+    wasi_snapshot_preview1: { clock_res_get() { throw reason; } },
+  });
+  const memory = instance.exports.memory as WebAssembly.Memory;
+  assert.equal(memory.grow(maxBytes / 65536 - 1), 1);
+  assert.throws(() => memory.grow(1), RangeError);
+  assert.throws(() => (instance.exports.run as () => void)(), error => error === reason);
+});

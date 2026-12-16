@@ -23,7 +23,7 @@
     "THIRD_PARTY_LICENSES.txt"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-runtime.mjs && tsc",
+    "build": "node ../../scripts/guard-package-dist.mjs && tsc && node scripts/build-runtime.mjs",
     "lint": "eslint src scripts && npm run typecheck",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "test:unit": "node --import tsx --test src/*.test.ts",

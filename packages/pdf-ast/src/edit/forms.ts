@@ -1,7 +1,9 @@
+import { resolvePageFontsSteps } from "../fonts/resolve.js";
+import { formResolvedFont } from "./form-resolved-font.js";
 import { formDataDecoder, checkFormXmlDeclaration } from "./form-data-encoding.js";
 import { validateFormWidgetLinksSteps } from "./form-widget-links.js";
 import { radioExportValueSteps, radioSelectionSteps } from "./radio-selection.js";
-import { formAppearanceFontSteps } from "./form-appearance-font.js";
+import { formAppearanceFontSteps, type FormAppearanceFont } from "./form-appearance-font.js";
 import { serializeFormAppearanceChunks } from "./form-appearance-chunks.js";
 import { listAppearanceSteps } from "./list-appearance.js";
 import { formAppearanceFrameSteps } from "./form-appearance-frame.js";
@@ -349,21 +351,30 @@ function synthesizeTextAppearanceStream(
   let nextAppearance = appearance.next();
   while (!nextAppearance.done) nextAppearance = appearance.next(doc.resolve(nextAppearance.value));
   const da = nextAppearance.value;
+  let fontMetrics: FormAppearanceFont | undefined;
+  const encoding = formAppearanceFontSteps(da.font);
+  let nextEncoding = encoding.next();
+  while (!nextEncoding.done) nextEncoding = encoding.next(doc.resolve(nextEncoding.value));
+  fontMetrics = nextEncoding.value;
+  if (!fontMetrics) {
+    const admit = (bytes: number) => doc.memory?.retain(bytes);
+    const resolve = resolvePageFontsSteps(undefined, cosDict({ Font: cosDict({ F1: da.font }) }), "F1", { onAllocation: admit });
+    let next = resolve.next();
+    while (!next.done) {
+      if (next.value.kind !== "resolve" && next.value.kind !== "decode") throw new TypeError("Stored font requires asynchronous resolution");
+      try { next = resolve.next(next.value.kind === "resolve" ? doc.resolve(next.value.node) : doc.decodeStream(next.value.stream)); }
+      catch (error) { next = resolve.throw(error); }
+    }
+    fontMetrics = formResolvedFont(next.value.get("F1"), admit);
+  }
   let list: { font: PdfCosNode; chunks: Iterable<Uint8Array> } | undefined;
   if (listField && acroFormDict) {
-    const layout = listAppearanceSteps(targetDict, listField, acroFormDict, width, height, step.value.content, replacementFont);
+    const layout = listAppearanceSteps(targetDict, listField, acroFormDict, width, height, step.value.content, fontMetrics, replacementFont);
     let next = layout.next();
     while (!next.done) next = layout.next(doc.resolve(next.value));
     list = next.value;
   }
   const font = list?.font ?? (da.font.kind === "ref" ? da.font : doc.allocateObject(da.font));
-  let fontMetrics: { encodeCharacter: (character: string) => number; characterWidth: (character: string) => number; ascent: number; descent: number } | undefined;
-  if (!list) {
-    const encoding = formAppearanceFontSteps(da.font);
-    let nextEncoding = encoding.next();
-    while (!nextEncoding.done) nextEncoding = encoding.next(doc.resolve(nextEncoding.value));
-    fontMetrics = nextEncoding.value;
-  }
   const chunks = [...(list?.chunks ?? serializeFormAppearanceChunks(textValue, {
     width, height, frame: step.value.content, ...(step.value.combBorder ? { combBorder: step.value.combBorder } : {}), borderInset: step.value.borderInset, fontSize: da.automatic ? 0 : da.fontSize, ...fontMetrics,
     ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: qAlign,

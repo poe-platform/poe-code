@@ -46,6 +46,11 @@ const pdfBytes = doc.save({ normalizeContent: true });
 
 Metadata and form strings use PDFDocEncoding where possible and UTF-16BE
 otherwise, preserving Unicode characters through editing and saving.
+Text fields and list boxes preserve horizontal composite font CMaps, Type3
+encodings, and embedded simple-font encodings when generating appearances.
+The selected font must represent the requested text; missing characters are
+reported rather than silently omitted. Font parsing and inverse mappings share
+the caller's memory budget.
 Plain-text form updates replace `/V` and remove optional rich-text `/RV`,
 including same-value updates, while preserving field flags and generated appearances.
 Retained FDF imports preserve `/RV` alongside `/V`; retained form updates accept

@@ -1,7 +1,10 @@
+import { PdfMemoryArena } from "../memory-budget.js";
+import { resolveRetainedFont } from "../fonts/retained.js";
+import { formResolvedFont } from "./form-resolved-font.js";
 import { validateFormWidgetLinksSteps } from "./form-widget-links.js";
 import { radioSelectionSteps } from "./radio-selection.js";
 import { PdfNameIndex } from "../cos/name-index.js";
-import { formAppearanceFontSteps } from "./form-appearance-font.js";
+import { formAppearanceFontSteps, type FormAppearanceFont } from "./form-appearance-font.js";
 import { listAppearanceSteps } from "./list-appearance.js";
 import { formAppearanceFrameSteps } from "./form-appearance-frame.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
@@ -86,24 +89,29 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
     let nextAppearance = appearance.next();
     while (!nextAppearance.done) { await checkpoint(); nextAppearance = appearance.next(await resolve(nextAppearance.value)); }
     const da = nextAppearance.value;
-    let list: { font: PdfCosNode; chunks: Iterable<Uint8Array> } | undefined;
-    if (listField && form?.value.kind === "dict") {
-      const layout = listAppearanceSteps(target.value, listField, form.value, width, height, step.value.content, replacementFont);
-      let next = layout.next();
-      while (!next.done) { await checkpoint(); next = layout.next(await resolve(next.value)); }
-      list = next.value;
-    }
-    const font = list?.font ?? (da.font.kind === "ref" ? da.font : await store.allocate(da.font));
-    let fontMetrics: { encodeCharacter: (character: string) => number; characterWidth: (character: string) => number; ascent: number; descent: number } | undefined;
-    if (!list) {
+    const fontMemory = new PdfMemoryArena(storage.memoryBudget);
+    try {
+      let fontMetrics: FormAppearanceFont | undefined;
       const encoding = formAppearanceFontSteps(da.font);
       let nextEncoding = encoding.next();
       while (!nextEncoding.done) { await checkpoint(); nextEncoding = encoding.next(await resolve(nextEncoding.value)); }
       fontMetrics = nextEncoding.value;
-    }
-    const ap = await stream(cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"), FormType: cosNumber(1), BBox: cosArray(step.value.bbox.map(v => cosNumber(v))), Matrix: cosArray(step.value.matrix.map(v => cosNumber(v))), Resources: cosDict({ Font: cosDict({ F1: font }) }) }),
-      list?.chunks ?? serializeFormAppearanceChunks(text, { width, height, frame: step.value.content, ...(step.value.combBorder ? { combBorder: step.value.combBorder } : {}), borderInset: step.value.borderInset, fontSize: da.automatic ? 0 : da.fontSize, ...fontMetrics, ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: frame.q, ...(frame.maxLen === undefined ? {} : { maxLength: frame.maxLen }), comb: frame.ft === "Tx" && (frame.ff & ((1 << 24) | (1 << 20))) === (1 << 24), password: !!(frame.ff & (1 << 13)), multiline: !!(frame.ff & (1 << 12)), signal }));
-    dictSet(target.value, "AP", cosDict({ N: ap })); await store.set(target.owner);
+      if (!fontMetrics) {
+        const admit = (bytes: number) => { signal.throwIfAborted(); fontMemory.retain(bytes); };
+        fontMetrics = formResolvedFont(await resolveRetainedFont(document, storage, cosDict({ Font: cosDict({ F1: da.font }) }), "F1", { signal, onAllocation: admit }), admit);
+      }
+      let list: { font: PdfCosNode; chunks: Iterable<Uint8Array> } | undefined;
+      if (listField && form?.value.kind === "dict") {
+        const layout = listAppearanceSteps(target.value, listField, form.value, width, height, step.value.content, fontMetrics, replacementFont);
+        let next = layout.next();
+        while (!next.done) { await checkpoint(); next = layout.next(await resolve(next.value)); }
+        list = next.value;
+      }
+      const font = list?.font ?? (da.font.kind === "ref" ? da.font : await store.allocate(da.font));
+      const ap = await stream(cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"), FormType: cosNumber(1), BBox: cosArray(step.value.bbox.map(v => cosNumber(v))), Matrix: cosArray(step.value.matrix.map(v => cosNumber(v))), Resources: cosDict({ Font: cosDict({ F1: font }) }) }),
+        list?.chunks ?? serializeFormAppearanceChunks(text, { width, height, frame: step.value.content, ...(step.value.combBorder ? { combBorder: step.value.combBorder } : {}), borderInset: step.value.borderInset, fontSize: da.automatic ? 0 : da.fontSize, ...fontMetrics, ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: frame.q, ...(frame.maxLen === undefined ? {} : { maxLength: frame.maxLen }), comb: frame.ft === "Tx" && (frame.ff & ((1 << 24) | (1 << 20))) === (1 << 24), password: !!(frame.ff & (1 << 13)), multiline: !!(frame.ff & (1 << 12)), signal }));
+      dictSet(target.value, "AP", cosDict({ N: ap })); await store.set(target.owner);
+    } finally { fontMemory.close(); }
   }
   async function onValue(location: Location): Promise<string> {
     const direct = await locate(child(child(location, "AP"), "N"));

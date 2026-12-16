@@ -43,8 +43,8 @@ it("measures the selected font's encoding differences and explicit widths", () =
   const font = cosDict({ Subtype: cosName("Type1"), BaseFont: cosName("Helvetica"), Encoding: cosDict({ BaseEncoding: cosName("WinAnsiEncoding"), Differences: cosArray([cosNumber(65), cosName("W"), cosNumber(87), cosName(".notdef")]) }), FirstChar: cosNumber(65), Widths: cosArray([cosNumber(1500)]) });
   const steps = formAppearanceFontSteps(font);
   let next = steps.next(); while (!next.done) next = steps.next(next.value);
-  expect(next.value.encodeCharacter("W")).toBe(65);
-  expect(next.value.characterWidth("W")).toBe(1.5);
+  expect(next.value!.encodeCharacter("W")).toBe(65);
+  expect(next.value!.characterWidth("W")).toBe(1.5);
   const output = Buffer.concat([...serializeFormAppearanceChunks("WWWW", { width: 40, height: 70, fontSize: 0, ...next.value })]).toString();
   expect(output).toContain("/F1 6 Tf");
   expect(output).toContain("(AAAA) Tj");

@@ -1963,7 +1963,9 @@
         "$TURBO_ROOT$/packages/safe-bash-command-pdfinfo/src/**",
         "$TURBO_ROOT$/scripts/pdf-dangling-images.test.ts",
         "$TURBO_ROOT$/scripts/qpdf-shared-resources.test.ts",
-        "$TURBO_ROOT$/scripts/pdf-form-tabs.test.ts"
+        "$TURBO_ROOT$/scripts/pdf-form-tabs.test.ts",
+        "$TURBO_ROOT$/scripts/pdf-form-fonts.test.ts",
+        "$TURBO_ROOT$/packages/pdf-ast-rust/src/fonts/LiberationSans-Regular.ttf"
       ]
     },
     "@poe-code/safe-fs#test:unit": {

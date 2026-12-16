@@ -76,6 +76,8 @@ on:
       - scripts/pdf-form-tabs.test.ts
       - scripts/pdf-form-comb.test.ts
       - scripts/pdf-form-vertical.test.ts
+      - scripts/pdf-form-fonts.test.ts
+      - packages/pdf-ast-rust/src/fonts/LiberationSans-Regular.ttf
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -151,6 +153,8 @@ on:
       - scripts/pdf-form-tabs.test.ts
       - scripts/pdf-form-comb.test.ts
       - scripts/pdf-form-vertical.test.ts
+      - scripts/pdf-form-fonts.test.ts
+      - packages/pdf-ast-rust/src/fonts/LiberationSans-Regular.ttf
   workflow_dispatch: {}
 permissions:
   contents: read

@@ -12,11 +12,12 @@ it.each([
   let next = steps.next(); while (!next.done) next = steps.next(next.value);
   const bytes = Buffer.concat([...serializeFormAppearanceChunks(text, { width: 120, height: 20, ...next.value })]);
   expect(bytes.toString("ascii")).toContain(`(${expected}) Tj`);
-  const encode = next.value.encodeCharacter;
+  const encode = next.value!.encodeCharacter;
   expect(() => encode("漢")).toThrow("cannot encode");
 });
 
-it.each(["Type0", "Type3"])("rejects unsupported %s font encodings", subtype => {
+it.each(["Type0", "Type3"])("delegates %s font encodings to the shared resolver", subtype => {
   const steps = formAppearanceFontSteps(cosDict({ Subtype: cosName(subtype) }));
-  expect(() => { let next = steps.next(); while (!next.done) next = steps.next(next.value); }).toThrow("font subtype");
+  let next = steps.next(); while (!next.done) next = steps.next(next.value);
+  expect(next.value).toBeUndefined();
 });

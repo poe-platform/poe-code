@@ -4,7 +4,7 @@ import { formTextLines } from "./form-text-lines.js";
 import { encodeFormWinAnsi } from "./form-appearance-font.js";
 
 export interface FormAppearanceOptions {
-  readonly encodeCharacter?: (character: string) => number;
+  readonly encodeCharacter?: (character: string) => number | Uint8Array;
   readonly characterWidth?: (character: string) => number;
   readonly ascent?: number;
   readonly descent?: number;
@@ -47,7 +47,7 @@ export function* serializeFormAppearanceChunks(text: string, options: FormAppear
   if (used) { yield buffer.slice(0, used); options.signal?.throwIfAborted(); }
 }
 
-function* literal(text: string, start: number, end: number, password: boolean, encodeCharacter: (character: string) => number, signal?: AbortSignal): Generator<string> {
+function* literal(text: string, start: number, end: number, password: boolean, encodeCharacter: (character: string) => number | Uint8Array, signal?: AbortSignal): Generator<string> {
   let part = "";
   for (let i = start; i < end;) {
     signal?.throwIfAborted();
@@ -55,12 +55,15 @@ function* literal(text: string, start: number, end: number, password: boolean, e
     i += point > 0xffff ? 2 : 1;
     // Tabs carry field data but have no glyph or advance in the appearance.
     if (point === 9) continue;
-    const code = encodeCharacter(String.fromCodePoint(point));
-    if (code < 32 || code >= 127) part += "\\" + code.toString(8).padStart(3, "0");
-    else {
-      const ch = String.fromCharCode(code);
-      if (ch === "(" || ch === ")" || ch === "\\") part += "\\";
-      part += ch;
+    const encoded = encodeCharacter(String.fromCodePoint(point));
+    for (let byte = 0; byte < (typeof encoded === "number" ? 1 : encoded.length); byte++) {
+      const code = typeof encoded === "number" ? encoded : encoded[byte]!;
+      if (code < 32 || code >= 127) part += "\\" + code.toString(8).padStart(3, "0");
+      else {
+        const ch = String.fromCharCode(code);
+        if (ch === "(" || ch === ")" || ch === "\\") part += "\\";
+        part += ch;
+      }
     }
     if (part.length >= 4096) { yield part; part = ""; }
   }

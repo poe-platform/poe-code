@@ -1,14 +1,13 @@
 import { decodePdfString, type PdfCosDict, type PdfCosNode } from "../ast.js";
-import { encodeWinAnsiChar } from "../fonts/standard14.js";
+import type { FormAppearanceFont } from "./form-appearance-font.js";
 import { defaultAppearanceSteps, inherited } from "./default-appearance.js";
 
 type Resolve<T> = Generator<PdfCosNode | undefined, T, PdfCosNode | undefined>;
 
 /** List boxes paint option rows, not the text-field representation of /V.
  * Share resolution and layout between the buffered and retained writers. */
-export function* listAppearanceSteps(widget: PdfCosDict, field: PdfCosDict, form: PdfCosDict, width: number, height: number, frame: string, replacementFont?: string): Resolve<{ font: PdfCosNode; chunks: Iterable<Uint8Array> }> {
+export function* listAppearanceSteps(widget: PdfCosDict, field: PdfCosDict, form: PdfCosDict, width: number, height: number, frame: string, font: FormAppearanceFont, replacementFont?: string): Resolve<{ font: PdfCosNode; chunks: Iterable<Uint8Array> }> {
   const da = yield* defaultAppearanceSteps(widget, field, form, height, replacementFont);
-  const { font } = da;
   const options = yield* inherited(field, "Opt"), indices = yield* inherited(field, "I"), value = yield* inherited(field, "V");
   const values = new Set<string>();
   for (const item of value?.kind === "array" ? value.items : value ? [value] : []) {
@@ -48,12 +47,15 @@ export function* listAppearanceSteps(widget: PdfCosDict, field: PdfCosDict, form
       yield encoder.encode(`BT ${da.colorOp ?? "0 g"} /F1 ${da.fontSize} Tf 1 0 0 1 2 ${y + da.fontSize * 0.2} Tm <`);
       let hex = "";
       for (const character of entry.label) {
-        hex += encodeWinAnsiChar(character).toString(16).padStart(2, "0");
-        if (hex.length === 4096) { yield encoder.encode(hex); hex = ""; }
+        const encoded = font.encodeCharacter(character);
+        for (let i = 0; i < (typeof encoded === "number" ? 1 : encoded.length); i++) {
+          hex += (typeof encoded === "number" ? encoded : encoded[i]!).toString(16).padStart(2, "0");
+          if (hex.length === 4096) { yield encoder.encode(hex); hex = ""; }
+        }
       }
       yield encoder.encode(`${hex}> Tj ET\n`);
     }
     yield encoder.encode("Q EMC\n");
   }
-  return { font, chunks: chunks() };
+  return { font: da.font, chunks: chunks() };
 }

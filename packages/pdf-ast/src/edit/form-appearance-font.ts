@@ -11,16 +11,25 @@ export function encodeFormWinAnsi(character: string): number {
   return code;
 }
 
+export interface FormAppearanceFont {
+  encodeCharacter(character: string): number | Uint8Array;
+  characterWidth(character: string): number;
+  ascent: number;
+  descent: number;
+}
+
 /** Invert a simple font's encoding without changing its resources or metrics. */
-export function* formAppearanceFontSteps(font: PdfCosNode): Generator<PdfCosNode | undefined, { encodeCharacter: (character: string) => number; characterWidth: (character: string) => number; ascent: number; descent: number }, PdfCosNode | undefined> {
+export function* formAppearanceFontSteps(font: PdfCosNode): Generator<PdfCosNode | undefined, FormAppearanceFont | undefined, PdfCosNode | undefined> {
   const dict = yield font;
   if (dict?.kind !== "dict") throw new PdfError("E_CAPABILITY", "Form font resource is not a font dictionary");
   const subtype = yield dictGet(dict, "Subtype"), baseFont = yield dictGet(dict, "BaseFont");
+  // Composite and embedded encodings use the same resolver as page text.
+  if (subtype?.kind === "name" && ["Type0", "Type3"].includes(subtype.decoded)) return undefined;
   if (subtype?.kind !== "name" || !["Type1", "TrueType", "MMType1"].includes(subtype.decoded)) throw new PdfError("E_CAPABILITY", "Cannot encode form text with this font subtype");
   const encoding = yield dictGet(dict, "Encoding");
   const base = encoding?.kind === "dict" ? yield dictGet(encoding, "BaseEncoding") : encoding;
   if (base === undefined && (baseFont?.kind !== "name" || !Object.hasOwn(STANDARD_14_FONTS, baseFont.decoded))) {
-    throw new PdfError("E_CAPABILITY", "Cannot encode form text with an implicit embedded font encoding");
+    return undefined;
   }
   const encodingName = base?.kind === "name" ? base.decoded : baseFont?.kind === "name" && baseFont.decoded === "Symbol" ? "SymbolSetEncoding"
     : baseFont?.kind === "name" && baseFont.decoded === "ZapfDingbats" ? "ZapfDingbatsEncoding" : "StandardEncoding";

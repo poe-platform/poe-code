@@ -85,7 +85,7 @@ function parseCksum(args: readonly string[]): { algorithm: Algorithm; settings: 
   } };
 }
 
-function parse(args: readonly string[], algorithm: Algorithm): Settings {
+function parse(args: readonly string[], algorithm: Algorithm, posixlyCorrect = false): Settings {
   const settings: Settings = { operands: [], binary: false, check: false, zero: false, tag: false, strict: false, ignoreMissing: false, report: "normal" };
   if (algorithm === "crc") {
     const parsed = options(args, "z", { zero: "z" });
@@ -99,19 +99,28 @@ function parse(args: readonly string[], algorithm: Algorithm): Settings {
   };
   let ended = false;
   let explicitMode = false;
-  let explicitText = false;
   let checkOnly = false;
   for (const argument of args) {
-    if (ended || argument === "-" || !argument.startsWith("-")) { settings.operands.push(argument); continue; }
+    if (ended || argument === "-" || !argument.startsWith("-")) {
+      settings.operands.push(argument);
+      if (posixlyCorrect) ended = true;
+      continue;
+    }
     if (argument === "--") { ended = true; continue; }
-    const keys = argument.startsWith("--") ? [aliases[argument.slice(2)] ?? ""] : [...argument.slice(1)];
+    let keys: string[];
+    if (argument.startsWith("--")) {
+      const name = argument.slice(2);
+      const matches = Object.keys(aliases).filter(option => option.startsWith(name));
+      if (!Object.hasOwn(aliases, name) && matches.length > 1) throw new UsageError(`option '${argument}' is ambiguous`);
+      keys = [Object.hasOwn(aliases, name) ? aliases[name]! : matches.length === 1 ? aliases[matches[0]!]! : ""];
+    } else keys = [...argument.slice(1)];
     for (const key of keys) {
       switch (key) {
-        case "b": settings.binary = true; explicitMode = true; explicitText = false; break;
-        case "t": settings.binary = false; explicitMode = true; explicitText = true; break;
+        case "b": settings.binary = true; explicitMode = true; break;
+        case "t": settings.binary = false; explicitMode = true; break;
         case "c": settings.check = true; break;
         case "z": settings.zero = true; break;
-        case "tag": settings.tag = true; if (!explicitText) settings.binary = true; break;
+        case "tag": settings.tag = true; settings.binary = true; break;
         case "w": settings.report = "warn"; checkOnly = true; break;
         case "quiet": case "status": settings.report = key; checkOnly = true; break;
         case "strict": settings.strict = true; checkOnly = true; break;
@@ -388,7 +397,7 @@ export function command(name: string, algorithm: Algorithm, maxInputBytes: numbe
         argumentBytes += bytes;
       }
     }
-    const selected = name === "cksum" ? parseCksum(context.args) : { algorithm, settings: parse(context.args, algorithm) };
+    const selected = name === "cksum" ? parseCksum(context.args) : { algorithm, settings: parse(context.args, algorithm, context.env.POSIXLY_CORRECT !== undefined) };
     const selectedAlgorithm = selected.algorithm;
     const settings = selected.settings;
     const state: InputState = { stdinUsed: false, budget: new ByteInputBudget(maxInputBytes, context.inputBudget) };

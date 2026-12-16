@@ -26,8 +26,7 @@ for (const serial of [false, true]) {
      });
      assert.equal(result.exitCode, 1);
      assert.deepEqual(stdout, [112, serial ? 9 : separator, 113, ...(split ? [114] : []), separator]);
-     assert.ok(stderr.includes("EIO"), stderr);
-     assert.equal(stderr.split("EIO").length - 1, 1);
+     assert.equal(stderr, "paste: -: Input/output error\n");
     });
    }
   }

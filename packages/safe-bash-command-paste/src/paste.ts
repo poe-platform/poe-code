@@ -135,8 +135,8 @@ export function createPasteCommand(options: TableTextCommandsOptions = {}): Comm
     budget.check(files.length, limits.maxFiles, "file");
     let status = 0;
     const readErrors: unknown[] = [];
-    const inputs = new Inputs(context, budget, separator, error => {
-      readErrors.push(error);
+    const inputs = new Inputs(context, budget, separator, (error, file) => {
+      readErrors.push(fileError(error, file, locale));
       status = 1;
     }), terminator = Uint8Array.of(separator);
     try {

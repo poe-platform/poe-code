@@ -161,6 +161,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             continue;
           }
           if (!endOfOptions && arg.startsWith("-") && arg.length > 1) {
+            if (name === "more" && [...arg.slice(1)].every(character => "0123456789".includes(character))) continue;
             for (let j = 1; j < arg.length; j++) {
               const ch = arg[j]!;
               if (ch === "N") lineNumbers = true;

@@ -84,6 +84,12 @@ test("more retains line-count options and starting line selection", async t => {
   });
 });
 
+test("more accepts the numeric screen-length shorthand", async t => {
+  assert.deepEqual(await run(t, ["-1"], "more"), {
+    exitCode: 0, stdout: "skip\nmatch\ntail\n", stderr: "", reads: 1,
+  });
+});
+
 test("the option terminator preserves option-like file operands", async t => {
   const result = await run(t, ["--", "-Y", "+G"]);
   assert.equal(result.exitCode, 1);

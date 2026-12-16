@@ -34,7 +34,7 @@ for (const defaults of ["-N -s", "Ns", "  -Ns  ", "-Pcustom prompt$ -x 4 -z 20 -
   });
 }
 
-for (const defaults of ["-pCafé noir$ -N", "-p Café noir$ -N", "--pattern=Café noir$ -N", "--pattern Café noir$ -N", "-NpCafé noir$", "+/Café noir$ -N"]) {
+for (const defaults of ["-pCafé noir$ -N", "-p Café noir$ -N", "--pattern=Café noir$ -N", "--pattern Café noir$ -N", "-NpCafé noir$", "+/Café noir$ -N", "++/Café noir$ -N"]) {
   test(`LESS preserves spaces in search strings: ${defaults}`, async t => {
     const result = await run(t, ["-n"], { LESS: defaults });
     assert.equal(result.stdout.toString(), "Café noir\ntail\n");

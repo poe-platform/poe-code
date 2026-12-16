@@ -8,7 +8,7 @@ export function lessOptions(value: string): string[] {
     if (value[i] !== "-" && value[i] !== "+") option = "-";
     while (i < value.length && !" \t\r\n$".includes(value[i]!)) {
       option += value[i++]!;
-      const stringOption = option === "+/" || option === "--pattern="
+      const stringOption = option === "+/" || option === "++/" || option === "--pattern="
         || (!option.startsWith("--") && !option.startsWith("-+") && option.startsWith("-") && "pP".includes(option.at(-1)!));
       if (stringOption) {
         while (value[i] === " ") i++;

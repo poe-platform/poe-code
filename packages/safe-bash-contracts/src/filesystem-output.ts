@@ -1,5 +1,5 @@
 import { scopeFuseFileSystem, resolveFuseParent } from "@poe-code/safe-fs/runtime-core";
-import type { FsOptions, FuseEntry, FuseReleaseOptions } from "@poe-code/safe-fs";
+import type { BytePath, FsOptions, FuseEntry, FuseReleaseOptions } from "@poe-code/safe-fs";
 import { FsError } from "./errors.js";
 import { yieldTurn } from "./yield.js";
 import { outputFailure, type ByteSink } from "./io.js";
@@ -27,7 +27,8 @@ export interface FileOutputOpenOptions {
   readonly ownCleanup?: boolean;
 }
 
-export async function openFileOutput(context: FileOutputContext, path: string, options: FileOutputOpenOptions): Promise<FileOutput> {
+export async function openFileOutput(context: FileOutputContext, target: string | BytePath, options: FileOutputOpenOptions): Promise<FileOutput> {
+  const path = typeof target === "string" ? target : new TextDecoder("utf-8", { ignoreBOM: true }).decode(target.bytes());
   const { flag, mode, ownCleanup } = options;
   const { cleanupFailurePrioritySignal, registerCleanup } = context;
   if (flag !== "w" && flag !== "a" && flag !== "wx") throw new TypeError("Invalid descriptor output flag");
@@ -103,7 +104,7 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
     check();
     descriptor = await openCommandFile({ fs: context.fs, ...(registerCleanup === undefined ? {} : { registerCleanup }),
       ...(context.outputBudget === undefined ? {} : { outputBudget: context.outputBudget }), signal, descriptorCleanup: "caller", preserveWriteReceipt: true,
-      cleanupFailurePrioritySignal: cleanupFailurePrioritySignal ?? context.signal }, path,
+      cleanupFailurePrioritySignal: cleanupFailurePrioritySignal ?? context.signal }, target,
       { access: "write", flag, writeOperation: flag === "a" ? "append" : "write", ...(mode === undefined ? {} : { mode }), ...(ownCleanup ? { ownCleanup: true } : {}) });
     settleAcquisition();
     check();

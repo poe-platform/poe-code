@@ -1,7 +1,7 @@
 import { createDeviceFuseFileSystem, scopeFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, createReadOnlyFuseFileSystem } from "@poe-code/safe-fs";
 import { createBytePipe, createCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { FsError } from "safe-bash-contracts/errors";
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output-budget";
@@ -155,3 +155,26 @@ test("hostname and NIS state survive invocation filesystem views", async () => {
   assert.deepEqual(await run(command, { ...ctx, fs: view(), args: [] }), { exitCode: 0, stdout: "node.dns.test\n", stderr: "" });
   assert.equal((await run(command, context(["-y"]))).stdout, "(none)\n");
 });
+
+for (const readonly of [false, true]) {
+  for (const args of [[""], ["-F", "/empty"]]) {
+    test(`empty hostname survives ${readonly ? "read-only" : "writable"} updates from ${JSON.stringify(args)}`, async () => {
+      const command = createHostnameCommand({ allowSet: true, hostname: "configured" });
+      const ctx = context();
+      await mkdirFusePath(ctx.fs, "/etc");
+      await writeFuseFile(ctx.fs, "/etc/hostname", new TextEncoder().encode("old-file\n"));
+      await writeFuseFile(ctx.fs, "/empty", new Uint8Array());
+      const fs = readonly ? createReadOnlyFuseFileSystem(ctx.fs) : ctx.fs;
+      const tenant = { ...ctx, fs, env: { HOSTNAME: "old-env" } };
+      assert.deepEqual(await run(command, { ...tenant, args }), { exitCode: 0, stdout: "", stderr: "" });
+      assert.deepEqual(await run(command, tenant), { exitCode: 0, stdout: "\n", stderr: "" });
+      assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/etc/hostname")), readonly ? "old-file\n" : "\n");
+      if (!readonly) {
+        assert.deepEqual(await run(createHostnameCommand(), tenant), { exitCode: 0, stdout: "\n", stderr: "" });
+      }
+      assert.deepEqual(await run(command, context()), { exitCode: 0, stdout: "configured\n", stderr: "" });
+      assert.deepEqual(await run(command, { ...tenant, args: ["restored"] }), { exitCode: 0, stdout: "", stderr: "" });
+      assert.deepEqual(await run(command, tenant), { exitCode: 0, stdout: "restored\n", stderr: "" });
+    });
+  }
+}

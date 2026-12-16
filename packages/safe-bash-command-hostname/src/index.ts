@@ -260,7 +260,7 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
         return { exitCode: 0 };
       }
 
-      let vfsHost = "";
+      let vfsHost: string | undefined;
       try {
         vfsHost = await readHostnameFile(context, "/etc/hostname", limits.maxFileBytes);
       } catch (error) {
@@ -272,7 +272,7 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
         if (!isFsError(error, "ENOENT")) throw error;
       }
 
-      const rawHost = sessionHostnames.get(filesystem) || vfsHost || context.env.HOSTNAME || options.hostname || "sandbox";
+      const rawHost = sessionHostnames.get(filesystem) ?? vfsHost ?? (context.env.HOSTNAME || options.hostname || "sandbox");
       const dotIdx = rawHost.indexOf(".");
       const shortName = dotIdx >= 0 ? rawHost.slice(0, dotIdx) : rawHost;
       const domainName = dotIdx >= 0 ? rawHost.slice(dotIdx + 1) : (options.domain ?? "vfs.local");

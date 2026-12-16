@@ -33,6 +33,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Hostname state belongs to the supplied filesystem, including read-only filesystems, and takes precedence over inherited `HOSTNAME` or older hostname-file content. The NIS/YP domain is separate from the hostname and DNS domain: `-y`, `--yp`, and `--nis` read or set it for the same filesystem, without writing `/etc/hostname`. Setters require a virtual root identity or `allowSet: true`. Address options report the virtual profile's loopback metadata. Oversized hostname files fail explicitly. Argument, file, and output limits are optional and unbounded when omitted.
+Hostname state belongs to the supplied filesystem, including read-only filesystems, and takes precedence over inherited `HOSTNAME` or older hostname-file content. An empty name, set with `hostname ''` or an empty `-F` file, remains empty when read back. The NIS/YP domain is separate from the hostname and DNS domain: `-y`, `--yp`, and `--nis` read or set it for the same filesystem, without writing `/etc/hostname`. Setters require a virtual root identity or `allowSet: true`. Address options report the virtual profile's loopback metadata. Oversized hostname files fail explicitly. Argument, file, and output limits are optional and unbounded when omitted.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

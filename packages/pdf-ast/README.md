@@ -161,6 +161,8 @@ accept `applyMasks: false, deferJpxPixels: true` to defer decoding until `rows()
 Indexed images apply Decode in the index domain, clamp to the declared palette, and evaluate
 color-key masks against the original packed samples. Invalid palettes and malformed
 Decode values fail rendering; a null Decode value uses the default mapping.
+Raster options accept `cairoAntialias`: `none` disables smoothing, `fast` lowers vector sampling, and `subpixel` / `best` refine grayscale font coverage. `default`, `gray`, and `good` retain standard sampling. These portable quality profiles do not reproduce native Cairo hinting pixel for pixel. Set `useFreeType: false` when evaluating a page or rendering retained pixels to suppress ordinary fonts while preserving Type3 programs and nontext content.
+
 Page rendering honors `/UserUnit` for physical DPI and SVG point dimensions,
 including rotated pages and crop boxes; content coordinates remain in PDF user space.
 Page rendering applies graphics-state `TR`/`TR2` color transfer functions, including

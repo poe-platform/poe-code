@@ -1107,6 +1107,9 @@ export interface PdfContentEvaluationOptions {
   readonly skipImages?: boolean | undefined;
   /** Text extraction still evaluates outlines used by clips, patterns and Type3 painting. */
   readonly skipGlyphOutlines?: boolean | undefined;
+  /** Splash font-engine switch; Type3 content remains paintable. */
+  readonly useFreeType?: boolean | undefined;
+  readonly onWarning?: ((message: string) => void) | undefined;
   /** Raster consumers need completed outlines, without extraction-only glyph metrics. */
   readonly glyphsAsPaths?: boolean | undefined;
   /** Original encoded glyph span and its equivalent TJ displacement for content editing. */
@@ -2133,7 +2136,9 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 const imageResult = yield { kind: "image", matrix: st.ctm, stream: xobjNode, resources: activeResources,
                   fillColor: patternMask ? { r: 1, g: 1, b: 1, alpha: 1 } : { ...st.fillColor, alpha: st.fillAlpha } };
                 if (!imageResult || !("kind" in imageResult) || imageResult.kind !== "decoded-image") throw new TypeError("Expected a decoded PDF image");
-                const decoded = imageResult.image;
+                const disabledFont = params.useFreeType === false && font?.subtype !== "Type3";
+            if (disabledFont) (params.onWarning ?? params.cosDoc?.onWarning)?.(`Couldn't create a font for '${font?.baseFont ?? st.fontName}'`);
+            const decoded = imageResult.image;
                 yield* paintImage({
                   name: node.name,
                   matrix: [...st.ctm],
@@ -2207,7 +2212,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
               if(!("charCode" in decodedStep.value)){decodedStep=decoded.next(yield decodedStep.value);continue;}
               const item=decodedStep.value;decodedStep=decoded.next();
               // Type3 CharProcs ignore text rendering modes other than invisible (Tr3).
-              if (font?.subtype !== "Type3" && st.textRenderMode >= 4 && st.textRenderMode <= 7) hasTextClip = true;
+              if (!disabledFont && font?.subtype !== "Type3" && st.textRenderMode >= 4 && st.textRenderMode <= 7) hasTextClip = true;
               const totalMatrix = multiplyMatrices(tm, st.ctm);
               let advance1000 = font
                 ? (yield* fontWidth(font, item.cid ?? item.charCode)) ?? font.defaultWidth
@@ -2220,6 +2225,13 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 verticalAdvance = (metrics ? yield* fontWidth(font!, cid, metrics[0]) : undefined) ?? vertical.advance;
                 originX = -((metrics ? yield* fontWidth(font!, cid, metrics[1]) : undefined) ?? advance1000 / 2) * st.fontSize / 1000 * scaleH;
                 originY = -((metrics ? yield* fontWidth(font!, cid, metrics[2]) : undefined) ?? vertical.originY) * st.fontSize / 1000;
+              }
+              if (disabledFont) {
+                const spacing = st.charSpace + (item.isSpace ? st.wordSpace : 0);
+                const advance = vertical ? verticalAdvance * st.fontSize / 1000 + spacing
+                  : (advance1000 * st.fontSize / 1000 + spacing) * scaleH;
+                tm = multiplyMatrices([1, 0, 0, 1, vertical ? 0 : advance, vertical ? advance : 0], tm);
+                continue;
               }
               let evaluatedType3 = false;
               let glyphPaint: PdfEvaluatedPath | undefined;

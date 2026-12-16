@@ -150,6 +150,8 @@ export interface RenderToPngOptions {
   readonly background?: PdfRgbColor | undefined;
   readonly transparent?: boolean | undefined;
   readonly hideAnnotations?: boolean | undefined;
+  /** Cairo image-surface quality hints; font coverage remains grayscale. */
+  readonly cairoAntialias?: "default" | "none" | "gray" | "subpixel" | "fast" | "good" | "best" | undefined;
   readonly antialiasText?: boolean | undefined;
   readonly antialiasVector?: boolean | undefined;
   readonly thinLineMode?: "none" | "solid" | "shape" | undefined;
@@ -984,10 +986,10 @@ function* cacheScanlineBandSteps(edges: Iterable<Edge | undefined>, y: number): 
 
 /** Resident paths have at most 128 edges and never need to suspend. */
 function computeResidentScanlineCounts(edges: readonly Edge[], scanY: number,
-  fillRule: "nonzero" | "evenodd", rowCounts: Uint8Array, columns: number, intersections: Float64Array, sampleOffset = 0, rows = 1): void {
+  fillRule: "nonzero" | "evenodd", rowCounts: Uint8Array, columns: number, intersections: Float64Array, sampleOffset = 0, rows = 1, sampleColumns = 4): void {
   // Vertical bands share crossings at all four sample heights. Accumulate
   // their weight here instead of traversing the coverage buffer a second time.
-  const samples = columns * 4;
+  const samples = columns * sampleColumns;
   // Preserve the original small-path threshold and crossing order even when
   // larger outlines are cached. Stable sorting keeps coincident crossings
   // in path order, including inclusive interval ends.
@@ -1016,19 +1018,19 @@ function computeResidentScanlineCounts(edges: readonly Edge[], scanY: number,
     value = fillRule === "evenodd" ? 1 - value : value + intersections[at * 2 + 1]!;
     if (before === 0 && value !== 0) start = x;
     else if (before !== 0 && value === 0) {
-      const first = Math.max(0, Math.ceil((start - 0.125) * 4) - sampleOffset);
-      const end = Math.min(samples, Math.floor((x - 0.125) * 4) + 1 - sampleOffset);
+      const first = Math.max(0, Math.ceil((start - 0.5 / sampleColumns) * sampleColumns) - sampleOffset);
+      const end = Math.min(samples, Math.floor((x - 0.5 / sampleColumns) * sampleColumns) + 1 - sampleOffset);
       if (first < end) {
-        const firstPixel = first >>> 2, lastPixel = (end - 1) >>> 2;
+        const firstPixel = Math.floor(first / sampleColumns), lastPixel = Math.floor((end - 1) / sampleColumns);
         if (firstPixel === lastPixel) rowCounts[firstPixel] = rowCounts[firstPixel]! + (end - first) * rows;
         else {
-          rowCounts[firstPixel] = rowCounts[firstPixel]! + (4 - first % 4) * rows;
+          rowCounts[firstPixel] = rowCounts[firstPixel]! + (sampleColumns - first % sampleColumns) * rows;
           // Sorted intervals cannot overlap an interior pixel. Four identical
           // sample rows cover it completely; only their boundary pixels can
           // share coverage with another interval. Short spans cost less inline.
-          if (rows === 4 && lastPixel - firstPixel > 32) rowCounts.fill(16, firstPixel + 1, lastPixel);
-          else for (let pixel = firstPixel + 1; pixel < lastPixel; pixel++) rowCounts[pixel] = rowCounts[pixel]! + 4 * rows;
-          rowCounts[lastPixel] = rowCounts[lastPixel]! + (end - lastPixel * 4) * rows;
+          if (rows === 4 && lastPixel - firstPixel > 32) rowCounts.fill(sampleColumns * rows, firstPixel + 1, lastPixel);
+          else for (let pixel = firstPixel + 1; pixel < lastPixel; pixel++) rowCounts[pixel] = rowCounts[pixel]! + sampleColumns * rows;
+          rowCounts[lastPixel] = rowCounts[lastPixel]! + (end - lastPixel * sampleColumns) * rows;
         }
       }
     }
@@ -1039,7 +1041,7 @@ function computeResidentScanlineCounts(edges: readonly Edge[], scanY: number,
  * crossings left of each sample, then replay exact ties in original edge order.
  * Scratch is bounded independently of path complexity. */
 function* computeSubScanlineCountsSteps(edges: Iterable<Edge | undefined>, scanY: number,
-  fillRule: "nonzero" | "evenodd", deltas: Float64Array, winding: Float64Array, rowCounts: Uint8Array, sampleOffset = 0): Generator<void, void, void> {
+  fillRule: "nonzero" | "evenodd", deltas: Float64Array, winding: Float64Array, rowCounts: Uint8Array, sampleOffset = 0, sampleColumns = 4): Generator<void, void, void> {
   const samples = winding.length;
   deltas.fill(0);
   let work = 0;
@@ -1048,23 +1050,23 @@ function* computeSubScanlineCountsSteps(edges: Iterable<Edge | undefined>, scanY
     if (++work % 16384 === 0) yield;
     if (!((edge.y0 <= scanY && edge.y1 > scanY) || (edge.y1 <= scanY && edge.y0 > scanY))) continue;
     const x = edge.x0 + ((scanY - edge.y0) / (edge.y1 - edge.y0)) * (edge.x1 - edge.x0);
-    const index = Math.max(0, Math.floor((x - 0.125) * 4) + 1 - sampleOffset);
+    const index = Math.max(0, Math.floor((x - 0.5 / sampleColumns) * sampleColumns) + 1 - sampleOffset);
     if (index < samples) deltas[index] = deltas[index]! + (fillRule === "evenodd" || edge.y0 < edge.y1 ? 1 : -1);
   }
   let value = 0;
   for (let index = 0; index < samples; index++) {
     value += deltas[index]!; winding[index] = value;
-    if (fillRule === "evenodd" ? value % 2 !== 0 : value !== 0) rowCounts[index >>> 2] = rowCounts[index >>> 2]! + 1;
+    if (fillRule === "evenodd" ? value % 2 !== 0 : value !== 0) rowCounts[Math.floor(index / sampleColumns)] = rowCounts[Math.floor(index / sampleColumns)]! + 1;
   }
   for (const edge of edges) {
     if (!edge) { yield; continue; }
     if (++work % 16384 === 0) yield;
     if (!((edge.y0 <= scanY && edge.y1 > scanY) || (edge.y1 <= scanY && edge.y0 > scanY))) continue;
     const x = edge.x0 + ((scanY - edge.y0) / (edge.y1 - edge.y0)) * (edge.x1 - edge.x0);
-    const index = (x - 0.125) * 4 - sampleOffset;
+    const index = (x - 0.5 / sampleColumns) * sampleColumns - sampleOffset;
     if (!Number.isInteger(index) || index < 0 || index >= samples) continue;
     const before = winding[index]!;
-    if (fillRule === "evenodd" ? before % 2 === 0 : before === 0) rowCounts[index >>> 2] = rowCounts[index >>> 2]! + 1;
+    if (fillRule === "evenodd" ? before % 2 === 0 : before === 0) rowCounts[Math.floor(index / sampleColumns)] = rowCounts[Math.floor(index / sampleColumns)]! + 1;
     winding[index] = before + (fillRule === "evenodd" || edge.y0 < edge.y1 ? 1 : -1);
   }
 }
@@ -1073,7 +1075,7 @@ function* computeSubScanlineCountsSteps(edges: Iterable<Edge | undefined>, scanY
 function blendScanline(rgba: Uint8Array, width: number, height: number, py: number, startColumn: number, endColumn: number,
   rowCounts: Uint8Array, color: PdfRgbColor, alpha: number, antialias: boolean,
   blendMode: string | undefined, clipMask: Uint8Array | undefined, groupAlpha: Float32Array | undefined,
-  solid: number[] | undefined, whiteCoverage: number[], normal: boolean): void {
+  solid: number[] | undefined, whiteCoverage: number[], normal: boolean, samples: number): void {
   const red = color.r;
   const green = color.g;
   const blue = color.b;
@@ -1083,17 +1085,17 @@ function blendScanline(rgba: Uint8Array, width: number, height: number, py: numb
     const count = rowCounts[px - startColumn]!;
     if (count > 0) {
       const index = (py * width + px) * 4;
-      if (solid && (antialias ? count === 16 : count >= 8) && rgba[index + 3] === 255 &&
+      if (solid && (antialias ? count === samples : count >= samples / 2) && rgba[index + 3] === 255 &&
           (!clipMask || clipMask[clipMask.length === width * height ? index / 4 : index + 3] === 255)) {
         rgba[index] = solid[0]!; rgba[index + 1] = solid[1]!; rgba[index + 2] = solid[2]!;
-      } else if (white && count <= 16 && rgba[index] === 255 && rgba[index + 1] === 255 &&
+      } else if (white && count <= samples && rgba[index] === 255 && rgba[index + 1] === 255 &&
           rgba[index + 2] === 255 && rgba[index + 3] === 255 &&
           (!clipMask || clipMask[clipMask.length === width * height ? index / 4 : index + 3] === 255)) {
         // Reuse the paint's 17 gray-over-white coverage levels. Solid
         // replacement above does not need to inspect the RGB background.
         let channel = whiteCoverage[count];
         if (channel === undefined) {
-          const opacity = (antialias ? count / 16 : count >= 8 ? 1 : 0) * alpha;
+          const opacity = (antialias ? count / samples : count >= samples / 2 ? 1 : 0) * alpha;
           if (opacity <= 0) continue;
           const a = opacity >= 1 ? 1 : opacity;
           channel = Math.round((red * a + (1 - a)) * 255);
@@ -1101,7 +1103,7 @@ function blendScanline(rgba: Uint8Array, width: number, height: number, py: numb
         }
         rgba[index] = rgba[index + 1] = rgba[index + 2] = channel;
       } else {
-        const cov = antialias ? count / 16 : count >= 8 ? 1 : 0;
+        const cov = antialias ? count / samples : count >= samples / 2 ? 1 : 0;
         if (normal && rgba[index + 3] === 255) {
           const opacity = cov * alpha;
           if (opacity <= 0) continue;
@@ -1193,7 +1195,7 @@ interface ScanlineScratch {
   rowCounts?: Uint8Array;
 }
 
-function *fillEdgesScanline4x4Steps(
+function *fillEdgesScanlineSteps(
   rgba: Uint8Array,
   width: number,
   height: number,
@@ -1210,7 +1212,8 @@ function *fillEdgesScanline4x4Steps(
   thinStrokeWidths?: readonly [number, number],
   thinLineShape?: number,
   degenerateEdges?: Iterable<Edge | undefined>,
-  alignGlyphStems = false
+  alignGlyphStems = false,
+  sampleColumns = 4, sampleRows = 4
 ): Generator<void, void, void> {
   if (degenerateEdges && !Array.isArray(degenerateEdges)) degenerateEdges = yield* cacheEdgesSteps(degenerateEdges);
   if (alignGlyphStems || (thinStrokeWidths && !(thinStrokeWidths[0] >= 1 && thinStrokeWidths[1] >= 1)))
@@ -1258,7 +1261,7 @@ function *fillEdgesScanline4x4Steps(
   // allocate and scan only columns the outline can paint.
   const columns = endColumn - startColumn + 1;
   // Normalize once for the entire paint, including partially covered rows.
-  color = { r: Math.min(1, Math.max(0, color.r)),
+  color = { ...color, r: Math.min(1, Math.max(0, color.r)),
     g: Math.min(1, Math.max(0, color.g)), b: Math.min(1, Math.max(0, color.b)) };
   // Full coverage over an opaque destination replaces its RGB directly.
   // Convert the fixed paint once; partial coverage and compositing retain the
@@ -1280,8 +1283,8 @@ function *fillEdgesScanline4x4Steps(
     if (!scratch.intersections || scratch.intersections.length < length) scratch.intersections = new Float64Array(length);
     intersections = scratch.intersections;
   }
-  const deltas = intersections ? undefined : new Float64Array(columns * 4);
-  const winding = intersections ? undefined : new Float64Array(columns * 4);
+  const deltas = intersections ? undefined : new Float64Array(columns * sampleColumns);
+  const winding = intersections ? undefined : new Float64Array(columns * sampleColumns);
   const active: Edge[] | undefined = intersections ? [] : undefined;
   let band = edges;
   let verticalBand = false, bandEnd = startRow;
@@ -1295,21 +1298,21 @@ function *fillEdgesScanline4x4Steps(
       // Overwrite existing slots before trimming; clearing first discards the
       // backing store on every band even when its crossings stay the same.
       let activeCount = 0;
-      verticalBand = true;
+      verticalBand = sampleRows === 4;
       bandEnd = py + 4;
       let stableEnd = Infinity;
       for (let i = 0; i < resident!.length; i++) {
         const edge = resident![i]!;
         // Test membership before ordering endpoints: expired edges need no
         // reuse boundary, and sloped bands need only their active crossings.
-        if ((edge.y0 <= py + 3.875 && edge.y1 > py + 0.125) ||
-            (edge.y1 <= py + 3.875 && edge.y0 > py + 0.125)) {
+        if ((edge.y0 <= py + 4 - 0.5 / sampleRows && edge.y1 > py + 0.5 / sampleRows) ||
+            (edge.y1 <= py + 4 - 0.5 / sampleRows && edge.y0 > py + 0.5 / sampleRows)) {
           active[activeCount++] = edge;
           if (!verticalBand) continue;
-          if (edge.x0 !== edge.x1 || !((edge.y0 <= py + 0.125 && edge.y1 > py + 3.875) ||
-              (edge.y1 <= py + 0.125 && edge.y0 > py + 3.875))) verticalBand = false;
+          if (edge.x0 !== edge.x1 || !((edge.y0 <= py + 0.5 / sampleRows && edge.y1 > py + 4 - 0.5 / sampleRows) ||
+              (edge.y1 <= py + 0.5 / sampleRows && edge.y0 > py + 4 - 0.5 / sampleRows))) verticalBand = false;
           if (verticalBand) stableEnd = Math.min(stableEnd, Math.ceil(Math.max(edge.y0, edge.y1) - 0.875));
-        } else if (verticalBand && edge.y0 > py + 3.875 && edge.y1 > py + 3.875) {
+        } else if (verticalBand && edge.y0 > py + 4 - 0.5 / sampleRows && edge.y1 > py + 4 - 0.5 / sampleRows) {
           stableEnd = Math.min(stableEnd, Math.ceil(Math.min(edge.y0, edge.y1) - 0.875));
         }
       }
@@ -1323,9 +1326,9 @@ function *fillEdgesScanline4x4Steps(
     // Collapsed geometry changes coverage below, so it must start from a fresh row.
     if (!verticalBand || !reuseCoverage || updateBand) {
       rowCounts.fill(0, 0, columns);
-      for (let si = 0; si < (verticalBand ? 1 : 4); si++) {
-        if (intersections) computeResidentScanlineCounts(active!, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, columns, intersections, startColumn * 4, verticalBand ? 4 : 1);
-        else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas!, winding!, rowCounts, startColumn * 4);
+      for (let si = 0; si < (verticalBand ? 1 : sampleRows); si++) {
+        if (intersections) computeResidentScanlineCounts(active!, py + (si + 0.5) / sampleRows, fillRule, rowCounts, columns, intersections, startColumn * sampleColumns, verticalBand ? 4 : 1, sampleColumns);
+        else yield* computeSubScanlineCountsSteps(band, py + (si + 0.5) / sampleRows, fillRule, deltas!, winding!, rowCounts, startColumn * sampleColumns, sampleColumns);
       }
     }
     // Splash retains faint coverage for collapsed axis-aligned fill subpaths. Apply it to
@@ -1338,10 +1341,10 @@ function *fillEdgesScanline4x4Steps(
       if (py < Math.floor(lowY) || py > Math.floor(highY)) continue;
       const left = Math.min(edge.x0, edge.x1), right = Math.max(edge.x0, edge.x1);
       for (let px = Math.max(startColumn, Math.floor(left)); px <= Math.min(endColumn, Math.floor(right)); px++) {
-        rowCounts[px - startColumn] = Math.max(rowCounts[px - startColumn]!, antialias ? 2 : 16);
+        rowCounts[px - startColumn] = Math.max(rowCounts[px - startColumn]!, antialias ? sampleColumns * sampleRows / 8 : sampleColumns * sampleRows);
       }
     }
-    blendScanline(rgba, width, height, py, startColumn, endColumn, rowCounts, color, alpha, antialias, blendMode, clipMask, groupAlpha, solid, whiteCoverage, normal);
+    blendScanline(rgba, width, height, py, startColumn, endColumn, rowCounts, color, alpha, antialias, blendMode, clipMask, groupAlpha, solid, whiteCoverage, normal, sampleColumns * sampleRows);
   }
 }
 
@@ -1784,8 +1787,8 @@ function *renderDisplayListLayerSteps(
   // Clips and paints share at most 128 crossings and one window-width coverage
   // row sequentially. Grow as needed; each compositor layer owns its scratch.
   const scanline: ScanlineScratch = {};
-  const aaVec = options.antialiasVector !== false;
-  const aaTxt = options.antialiasText !== false;
+  const aaVec = options.cairoAntialias !== "none" && options.antialiasVector !== false;
+  const aaTxt = options.cairoAntialias !== "none" && options.antialiasText !== false;
   // Reuse adjacent paints without retaining a page-sized mask for every clip.
   let cachedClips: readonly PdfClipPath[] | undefined;
   let cachedStoredClips: PdfStoredClipPaths | undefined;
@@ -1853,6 +1856,10 @@ function *renderDisplayListLayerSteps(
     let fillEdges: Iterable<Edge | undefined> | undefined;
     const collapsed: Edge[] = [];
     let outlineEdges: Iterable<Edge | undefined> | undefined;
+    // LCD font hints refine horizontal coverage on image surfaces. Fast
+    // trades vector edge precision for one scanline; it leaves fonts alone.
+    const sampleColumns = glyphOutline && (options.cairoAntialias === "subpixel" || options.cairoAntialias === "best") ? 12 : 4;
+    const sampleRows = glyphOutline ? (options.cairoAntialias === "best" ? 8 : 4) : options.cairoAntialias === "fast" ? 1 : 4;
     const strokeMode = options.thinLineMode === "shape" ? "none" : options.thinLineMode;
     if (operation.kind === "path") {
       const path = operation.value;
@@ -1979,15 +1986,15 @@ function *renderDisplayListLayerSteps(
       if (path.fillColor) {
         const edges = fillEdges!;
         const clipScreen: [number, number, number, number] | undefined = path.clipRect ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scaleY - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scaleY - offsetY] : undefined;
-        (yield* fillEdgesScanline4x4Steps(rgba, width, height, scanline, edges, transferColor(options.cairoSolidColors ? cairoColor(path.fillColor) : path.fillColor, path.transferMaps), shapeOnly ? 1 : path.fillAlpha ?? 1, path.fillRule ?? "nonzero", clipScreen, (glyphOutline ? aaTxt : aaVec), path.blendMode, clipMask, groupAlpha, undefined, undefined,
-          Array.isArray(edges) && collapsed.length <= 128 ? collapsed : screenFillEdges(path.segments, scale, originX, pageTop, offsetX, offsetY, path.storedSegments, images, true, undefined, scaleY), glyphOutline && !aaTxt));
+        (yield* fillEdgesScanlineSteps(rgba, width, height, scanline, edges, transferColor(options.cairoSolidColors ? cairoColor(path.fillColor) : path.fillColor, path.transferMaps), shapeOnly ? 1 : path.fillAlpha ?? 1, path.fillRule ?? "nonzero", clipScreen, (glyphOutline ? aaTxt : aaVec), path.blendMode, clipMask, groupAlpha, undefined, undefined,
+          Array.isArray(edges) && collapsed.length <= 128 ? collapsed : screenFillEdges(path.segments, scale, originX, pageTop, offsetX, offsetY, path.storedSegments, images, true, undefined, scaleY), glyphOutline && !aaTxt, sampleColumns, sampleRows));
       }
       if (path.strokeColor) {
         const strokeAlpha = shapeOnly ? 1 : path.strokeAlpha ?? 1;
         const edges = outlineEdges!;
         const clipScreen: [number, number, number, number] | undefined = path.clipRect
           ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scaleY - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scaleY - offsetY] : undefined;
-        (yield* fillEdgesScanline4x4Steps(rgba, width, height, scanline, edges, transferColor(options.cairoSolidColors ? cairoColor(path.strokeColor) : path.strokeColor, path.transferMaps), strokeAlpha, "nonzero", clipScreen,
+        (yield* fillEdgesScanlineSteps(rgba, width, height, scanline, edges, transferColor(options.cairoSolidColors ? cairoColor(path.strokeColor) : path.strokeColor, path.transferMaps), strokeAlpha, "nonzero", clipScreen,
           glyphOutline ? aaTxt : aaVec, path.blendMode, clipMask, groupAlpha,
           !glyphOutline && path.strokeWidth > 0 && strokeMode === "none"
             ? [path.strokeWidth * scale * (path.strokeMatrix ? Math.hypot(path.strokeMatrix[0], path.strokeMatrix[2]) : 1),
@@ -1997,7 +2004,7 @@ function *renderDisplayListLayerSteps(
           // rotation/reflection, and truncates opacity to eight bits.
           options.thinLineMode === "shape" && path.strokeWidth > 0
             ? Math.max(0, Math.min(255, Math.trunc(path.strokeWidth * scale * (path.strokeMatrix?.[0] ?? 1) * 255))) / 255
-            : undefined));
+            : undefined, undefined, false, sampleColumns, sampleRows));
       }
     } else if (operation.kind === "image") {
       work = yield* paintImageSteps({ data: rgba, width, height }, operation.value, displayList, scale, window,
@@ -2045,7 +2052,7 @@ function *renderDisplayListLayerSteps(
   return { width, height, data: rgba };
 }
 
-export type PdfRasterWindowOptions = Pick<RenderToPngOptions, "hideText" | "splashImageSampling" | "scale" | "dpi" | "dpiX" | "dpiY" | "background" | "transparent" | "antialiasText" | "antialiasVector" | "thinLineMode">;
+export type PdfRasterWindowOptions = Pick<RenderToPngOptions, "hideText" | "cairoAntialias" | "splashImageSampling" | "scale" | "dpi" | "dpiX" | "dpiY" | "background" | "transparent" | "antialiasText" | "antialiasVector" | "thinLineMode">;
 
 /** Rasterize a window in the unrotated, scaled media-box pixel grid. Surface and
  * mask dimensions follow the window; evaluated operations/resources remain owned

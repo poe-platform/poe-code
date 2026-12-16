@@ -37,6 +37,7 @@ export interface PdfRetainedEvaluationOptions extends ParseContentRangeOptions, 
   /** Text extraction skips image painting except masks that can paint pattern text. */
   readonly skipImages?: boolean;
   readonly skipGlyphOutlines?: boolean;
+  readonly useFreeType?: boolean | undefined;
   /** Emit completed glyph outlines directly for raster replay. */
   readonly glyphsAsPaths?: boolean;
   readonly maxImageBytes?: number;
@@ -159,7 +160,7 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
     finally { await owner.close().catch(error => { if (!failed) throw error; }); }
   }
   const input = "events" in content ? (async function* () { yield* content.events; })() : cursor(content);
-  const work = evaluateContentSteps({...params,maxFormDepth:options.maxFormDepth ?? params.maxFormDepth,geometryStorage:options.imageStorage ?? options.pathStorage,geometrySignal:options.signal,skipImages:options.skipImages,skipGlyphOutlines:options.skipGlyphOutlines,glyphsAsPaths:options.glyphsAsPaths});
+  const work = evaluateContentSteps({...params,maxFormDepth:options.maxFormDepth ?? params.maxFormDepth,geometryStorage:options.imageStorage ?? options.pathStorage,geometrySignal:options.signal,skipImages:options.skipImages,skipGlyphOutlines:options.skipGlyphOutlines,useFreeType:options.useFreeType,onWarning:options.onWarning,glyphsAsPaths:options.glyphsAsPaths});
   const nested = new Map<PdfEvaluationContentSource, AsyncGenerator<PdfContentEvent, void, void>>();
   const fonts: { resources: PdfCosDict | undefined; name: string; font: ResolvedPageFont | undefined }[] = [];
   // Fonts use their own admitted 64 KiB window, independent of content tokens.

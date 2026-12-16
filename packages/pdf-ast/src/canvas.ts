@@ -820,7 +820,7 @@ export class PdfPage {
     this.cosDoc.requiresFullRewrite = true;
   }
 
-  evaluateDisplayList(options?: { readonly hideAnnotations?: boolean | undefined; readonly skipImages?: boolean | undefined; readonly maxFormDepth?: number | undefined }): PdfDisplayList {
+  evaluateDisplayList(options?: { readonly useFreeType?: boolean | undefined; readonly hideAnnotations?: boolean | undefined; readonly skipImages?: boolean | undefined; readonly maxFormDepth?: number | undefined }): PdfDisplayList {
     const { width, height } = this.getSize();
     const baseNodes: PdfContentNode[] = [{ kind: "graphics-group", ops: [...this.getContentAst()] }];
     const pageRes = this.getResourcesDict();
@@ -856,6 +856,7 @@ export class PdfPage {
       resourcesDict: evalResourcesDict,
       annotations: extractPageAnnotations(this.cosDoc, this.pageDict),
       skipImages: options?.skipImages,
+      useFreeType: options?.useFreeType,
       maxFormDepth: options?.maxFormDepth,
     }), userUnit: unit?.kind === "number" && Number.isFinite(unit.value) && unit.value > 0 ? unit.value : 1, cropBox: [cropBox[0] - originX, cropBox[1] - originY, cropBox[2] - originX, cropBox[3] - originY] };
   }

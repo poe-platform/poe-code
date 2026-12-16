@@ -1,5 +1,5 @@
 import type { SofficeSnapshot } from "./retained-input.js";
-import type { PagedStorage } from "@poe-code/safe-fs/storage";
+import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { OfficeElement } from "./retained-office-xml.js";
 import { OfficeXml, SpanMap } from "./retained-office-xml.js";
 import { odtLength } from "./odt-length.js";
@@ -16,6 +16,7 @@ interface OdtTextPosition {offset: number; scale: number}
 export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
   const paragraphs = new SpanMap(storage, signal), spans = new SpanMap(storage, signal);
   const contentFaces = new SpanMap(storage, signal), styleFaces = new SpanMap(storage, signal);
+  const namedStyles = new IntegerTable(storage);
   let count = 0;
   const defaults: {textTransform?: OdtTextTransform; smallCaps?: boolean; horizontalScale?: number; characterSpacing?: number; relief?: OdtFontRelief; shadow?: boolean; outline?: boolean; hidden?: boolean; textPosition?: OdtTextPosition; size?: number; bold?: boolean; italic?: boolean; strikeWords?: boolean; underlineWords?: boolean; underline?: boolean | number; strike?: boolean | "double" | "bold"; face?: SofficeSnapshot} = {};
   const key = async (owner: OfficeXml, element: OfficeElement, name: string) => {
@@ -65,7 +66,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
     }
   }
   const font = async (owner: OfficeXml, element: OfficeElement) => {
-    const result: {textTransform?: OdtTextTransform; smallCaps?: boolean; horizontalScale?: number; characterSpacing?: number; relief?: OdtFontRelief; shadow?: boolean; outline?: boolean; hidden?: boolean; textPosition?: OdtTextPosition; size?: number; bold?: boolean; italic?: boolean; strikeWords?: boolean; underlineWords?: boolean; underline?: boolean | number; strike?: boolean | "double" | "bold"; face?: SofficeSnapshot} = {};
+    const result: {sizePercent?: number; textTransform?: OdtTextTransform; smallCaps?: boolean; horizontalScale?: number; characterSpacing?: number; relief?: OdtFontRelief; shadow?: boolean; outline?: boolean; hidden?: boolean; textPosition?: OdtTextPosition; size?: number; bold?: boolean; italic?: boolean; strikeWords?: boolean; underlineWords?: boolean; underline?: boolean | number; strike?: boolean | "double" | "bold"; face?: SofficeSnapshot} = {};
     for await (const properties of owner.elements(element.open + 1, element.end, ["text-properties"], true)) {
       const name = await key(owner, properties, "font-name");
       const family = (name ? await (owner === content ? contentFaces : styleFaces).get(name) : undefined) ?? await face(owner, properties);
@@ -125,6 +126,12 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       }
       const raw = await value(owner, properties, "font-size");
       if (!raw) continue;
+      if (raw.endsWith("%")) {
+        const number = raw.slice(0, -1);
+        const percent = Number(number);
+        if (number && [...number].every(c => c === "." || c >= "0" && c <= "9") && Number.isFinite(percent) && percent > 0) result.sizePercent = percent;
+        continue;
+      }
       const units: Record<string, number> = {pt: 1, in: 72, cm: 72 / 2.54, mm: 72 / 25.4, pc: 12};
       const number = raw.slice(0, -2);
       if (!number || [...number].some(c => c !== "." && (c < "0" || c > "9"))) continue;
@@ -134,6 +141,10 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
     return result;
   };
   for (const owner of [styles, content]) if (owner) {
+    // styles.xml can also contain automatic styles; retain container identity.
+    for await (const section of owner.elements(0, owner.count, ["styles"]))
+      for await (const style of owner.elements(section.open + 1, section.end, ["style"], true))
+        await namedStyles.set(BigInt(style.first + (owner === styles ? content.count : 0)), 1n);
     for await (const element of owner.elements(0, owner.count, ["style", "default-style"], true)) {
       const family = await value(owner, element, "family");
       if (family !== "paragraph" && family !== "text") continue;
@@ -150,6 +161,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
   }
   return async (element: OfficeElement, family: "paragraph" | "text", inherited?: {textTransform?: OdtTextTransform | undefined; smallCaps?: boolean | undefined; horizontalScale?: number | undefined; characterSpacing?: number | undefined; relief?: OdtFontRelief | undefined; shadow?: boolean | undefined; outline?: boolean | undefined; hidden?: boolean | undefined; textPosition?: OdtTextPosition | undefined; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; strikeWords?: boolean | undefined; underlineWords?: boolean | undefined; underline?: boolean | number | undefined; strike?: boolean | "double" | "bold" | undefined; face?: SofficeSnapshot | undefined}, source = content) => {
     let textTransform: OdtTextTransform | undefined, smallCaps: boolean | undefined, horizontalScale: number | undefined, characterSpacing: number | undefined, relief: OdtFontRelief | undefined, shadow: boolean | undefined, outline: boolean | undefined, hidden: boolean | undefined, textPosition: OdtTextPosition | undefined, size: number | undefined, bold: boolean | undefined, italic: boolean | undefined, strikeWords: boolean | undefined, underlineWords: boolean | undefined, underline: boolean | number | undefined, strike: boolean | "double" | "bold" | undefined, face: SofficeSnapshot | undefined;
+    let sizeScale = 1;
     let name = await key(source, element, "style-name");
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();
@@ -161,17 +173,26 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       name = undefined;
       for await (const style of owner.elements(first, first + record.size, ["style"], true)) {
         const resolved = await font(owner, style);
-        textTransform ??= resolved.textTransform; smallCaps ??= resolved.smallCaps; horizontalScale ??= resolved.horizontalScale; characterSpacing ??= resolved.characterSpacing; relief ??= resolved.relief; shadow ??= resolved.shadow; outline ??= resolved.outline; hidden ??= resolved.hidden; textPosition ??= resolved.textPosition; size ??= resolved.size; bold ??= resolved.bold; italic ??= resolved.italic; face ??= resolved.face; strikeWords ??= resolved.strikeWords; underlineWords ??= resolved.underlineWords; underline ??= resolved.underline; strike ??= resolved.strike;
+        if (size === undefined) {
+          if (resolved.size !== undefined) size = resolved.size * sizeScale;
+          else if (family === "paragraph" && resolved.sizePercent !== undefined && await namedStyles.get(BigInt(record.position)) === 1n)
+            sizeScale *= resolved.sizePercent / 100;
+          if (!Number.isFinite(size ?? sizeScale) || (size ?? sizeScale) <= 0) throw new Error("Invalid ODT font size");
+        }
+        textTransform ??= resolved.textTransform; smallCaps ??= resolved.smallCaps; horizontalScale ??= resolved.horizontalScale; characterSpacing ??= resolved.characterSpacing; relief ??= resolved.relief; shadow ??= resolved.shadow; outline ??= resolved.outline; hidden ??= resolved.hidden; textPosition ??= resolved.textPosition; bold ??= resolved.bold; italic ??= resolved.italic; face ??= resolved.face; strikeWords ??= resolved.strikeWords; underlineWords ??= resolved.underlineWords; underline ??= resolved.underline; strike ??= resolved.strike;
         if (textTransform !== undefined && smallCaps !== undefined && horizontalScale !== undefined && characterSpacing !== undefined && relief !== undefined && shadow !== undefined && outline !== undefined && hidden !== undefined && textPosition !== undefined && size !== undefined && bold !== undefined && italic !== undefined && face !== undefined && strikeWords !== undefined && underlineWords !== undefined && underline !== undefined && strike !== undefined) return {textTransform, smallCaps, horizontalScale, characterSpacing, relief, shadow, outline, hidden, textPosition, size, bold, italic, face, strikeWords, underlineWords, underline, strike};
         name = await key(owner, style, "parent-style-name");
       }
     }
+    const baseSize = inherited?.size ?? (family === "paragraph" ? defaults.size : undefined);
+    size ??= baseSize === undefined ? undefined : baseSize * sizeScale;
+    if (size !== undefined && (!Number.isFinite(size) || size <= 0)) throw new Error("Invalid ODT font size");
     return {textTransform: textTransform ?? inherited?.textTransform ?? (family === "paragraph" ? defaults.textTransform : undefined), smallCaps: smallCaps ?? inherited?.smallCaps ?? (family === "paragraph" ? defaults.smallCaps : undefined), horizontalScale: horizontalScale ?? inherited?.horizontalScale ?? (family === "paragraph" ? defaults.horizontalScale : undefined), characterSpacing: characterSpacing ?? inherited?.characterSpacing ?? (family === "paragraph" ? defaults.characterSpacing : undefined), relief: relief ?? inherited?.relief ?? (family === "paragraph" ? defaults.relief : undefined), shadow: shadow ?? inherited?.shadow ?? (family === "paragraph" ? defaults.shadow : undefined), outline: outline ?? inherited?.outline ?? (family === "paragraph" ? defaults.outline : undefined), hidden: hidden ?? inherited?.hidden ?? (family === "paragraph" ? defaults.hidden : undefined), textPosition: textPosition ?? inherited?.textPosition ?? (family === "paragraph" ? defaults.textPosition : undefined), strike: strike ?? inherited?.strike ?? (family === "paragraph" ? defaults.strike : undefined),
       strikeWords: strikeWords ?? inherited?.strikeWords ?? (family === "paragraph" ? defaults.strikeWords : undefined),
       underlineWords: underlineWords ?? inherited?.underlineWords ?? (family === "paragraph" ? defaults.underlineWords : undefined),
       underline: underline ?? inherited?.underline ?? (family === "paragraph" ? defaults.underline : undefined),
       face: face ?? inherited?.face ?? (family === "paragraph" ? defaults.face : undefined),
-      size: size ?? inherited?.size ?? (family === "paragraph" ? defaults.size : undefined),
+      size,
       bold: bold ?? inherited?.bold ?? (family === "paragraph" ? defaults.bold : undefined),
       italic: italic ?? inherited?.italic ?? (family === "paragraph" ? defaults.italic : undefined)};
   };

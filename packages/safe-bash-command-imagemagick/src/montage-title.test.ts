@@ -3,11 +3,12 @@ import sharp, { decodeImage } from "@poe-code/image-ast";
 
 import { runMontageCli, runMontageCliSync } from "./index.js";
 
+// Bundled Z003 metrics: 13px at 12pt, 19px at 18pt (72dpi).
 it.each([
-  { title: "HELLO", geometry: "40x20+2+2", pointsize: 12, width: 44, height: 56 },
-  { title: "HELLO\nWORLD", geometry: "160x20+2+2", pointsize: 18, width: 164, height: 112 },
-  { title: "HELLO", geometry: "+0+0", pointsize: 12, width: 20, height: 38 },
-  { title: "", geometry: "40x20+2+2", pointsize: 12, width: 44, height: 56 },
+  { title: "HELLO", geometry: "40x20+2+2", pointsize: 12, width: 44, height: 54 },
+  { title: "HELLO\nWORLD", geometry: "160x20+2+2", pointsize: 18, width: 164, height: 104 },
+  { title: "HELLO", geometry: "+0+0", pointsize: 12, width: 20, height: 36 },
+  { title: "", geometry: "40x20+2+2", pointsize: 12, width: 44, height: 54 },
 ])(`renders montage title via sync: $title $geometry`, async ({ title, geometry, pointsize, width, height }) => {
   const bytes = await sharp({ create: { width: 20, height: 10, channels: 3, background: "red" } }).png().toBuffer();
   const files = new Map([["input.png", bytes]]);

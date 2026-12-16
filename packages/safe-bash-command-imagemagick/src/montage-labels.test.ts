@@ -65,7 +65,7 @@ it.each(["buffered", "retained"] as const)("sets labels on previously read image
   expect(await read("actual.png")).toEqual(await read("expected.png"));
 });
 
-it.each(["buffered", "retained", "sync", "magick"] as const)("rejects unsupported label fonts without replacing output via %s", async mode => {
+it.each(["buffered", "retained", "sync", "magick"] as const)("rejects unavailable label fonts without replacing output via %s", async mode => {
   const bytes = await sharp({ create: { width: 20, height: 10, channels: 3, background: "red" } }).png().toBuffer();
   const files = new Map([["input.png", bytes], ["out.png", bytes]]);
   const filesystem = createMemoryFuseFileSystem();
@@ -77,7 +77,7 @@ it.each(["buffered", "retained", "sync", "magick"] as const)("rejects unsupporte
       : mode === "magick" ? await runMagickCli(["montage", ...args], files)
       : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("unsupported font");
+    expect(result.stderr).toContain("unable to read font");
     expect(result.stderr).toContain(font);
     expect(result.stdout).toBe("");
     expect(result.stdoutBytes).toBeUndefined();

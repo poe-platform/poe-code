@@ -6552,24 +6552,35 @@ function createFontLabel(text: string, state: MagickState, font: Uint8Array, wra
         hasAlpha: state.background.a < 255 };
 }
 
-function createLabelSvg(text: string, state: MagickState): string {
-  const fontSize = Math.max(8, state.pointsize);
-  const w = state.hasSize ? state.sizeWidth : Math.max(16, Math.ceil(text.length * fontSize * 0.65) + 8);
-  const h = state.hasSize ? state.sizeHeight : Math.max(12, Math.ceil(fontSize * 1.4));
-  const bg = state.background.a > 0 ? `<rect width="${w}" height="${h}" fill="${rgbaToCss(state.background)}"/>` : "";
-  const isHorizCenter = state.gravity === "center" || state.gravity === "north" || state.gravity === "south";
-  const isHorizEast = state.gravity === "northeast" || state.gravity === "east" || state.gravity === "southeast";
-  const textX = isHorizCenter ? Math.round(w / 2) : isHorizEast ? Math.max(2, w - 4) : 2;
-  const anchor = isHorizCenter ? ' text-anchor="middle"' : isHorizEast ? ' text-anchor="end"' : "";
-  const textY = state.gravity === "center" || state.gravity === "west" || state.gravity === "east"
-    ? Math.round(h / 2 + fontSize * 0.35)
-    : state.gravity === "north" || state.gravity === "northwest" || state.gravity === "northeast"
-      ? Math.round(fontSize * 0.76)
-      : state.gravity === "south" || state.gravity === "southwest" || state.gravity === "southeast"
-        ? Math.round(h - fontSize * 0.25)
-        : Math.round(h * 0.75);
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${bg}<text x="${textX}" y="${textY}"${anchor} font-size="${fontSize}" fill="${rgbaToCss(state.fill)}" stroke="${rgbaToCss(state.stroke)}" stroke-width="${state.strokeWidth}">${escapeXml(text)}</text></svg>`;
-  return svg;
+async function createStoredFontLabel(text: string, state: MagickState, font: Uint8Array, wrap: boolean, backend: CompareFileSession, signal: AbortSignal): Promise<StoredRgbaImage> {
+   let image: StoredRgbaImage | undefined;
+   const geometry = state.sizeGeometry === undefined ? undefined : parseMagickGeometry(state.sizeGeometry);
+   const label = wrap ? undefined : measureFontLabel(font, text, geometry?.width ? state.sizeWidth : 0, geometry?.height ? state.sizeHeight : 0,
+    state.hasPointsize ? state.pointsize : undefined, state.density, state.strokeWidth, signal, state);
+   const spans = renderFontCaptionSpans(font, text, label?.width ?? (state.hasSize ? state.sizeWidth : 0), label?.pointsize ?? state.pointsize, state.density,
+    state.strokeWidth, signal,
+    { ...state, wrap, stroke: state.stroke, gravity: state.gravity, ...(label ? { height: label.height } : state.hasSize ? { height: state.captionHeight ?? state.sizeHeight } : {}) });
+   for (const span of spans) {
+    await yieldTurn(signal);
+    if ("width" in span) {
+     image = { ...await createStoredCanvas(span.width, span.height, state.background, backend, signal, true), depth: "ushort", density: state.density, hasAlpha: state.background.a < 255 };
+     image.storedEvaluateSamples = backend.storage.allocate(span.width * span.height * 32);
+     for (let offset = 0; offset < span.width * span.height * 4; offset += 2048) {
+      await yieldTurn(signal);
+      const pixels = new Float64Array(Math.min(2048, span.width * span.height * 4 - offset));
+      for (let i = 0; i < pixels.length; i += 4) pixels.set([state.background.r, state.background.g, state.background.b, state.background.a], i);
+      await backend.storage.write(image.storedEvaluateSamples + offset * 8, new Uint8Array(pixels.buffer));
+     }
+    } else {
+     const bytes = await backend.storage.read(image!.storedEvaluateSamples! + span.position * 8, span.coverage.length * 32);
+     const pixels = new Float64Array(bytes.slice().buffer);
+     blendFontCaptionSpan(pixels, span.coverage, span.stroke ? state.stroke : state.fill);
+     await backend.storage.write(image!.storedEvaluateSamples! + span.position * 8, new Uint8Array(pixels.buffer));
+     await backend.storage.write(image!.storedData16!.position + span.position * 2, new Uint8Array(Uint16Array.from(pixels, value => Math.round(value * 257)).buffer));
+     await backend.storage.write(image!.position + span.position, Uint8Array.from(pixels, Math.round));
+    }
+   }
+   return image!;
 }
 
 function magickResizeOptions(img:Pick<RgbaImage,"width"|"height"|"hasAlpha"|"isPalette">,geomStr:string,kernel:ResizeKernel | undefined): (Omit<Parameters<typeof resizeImageSteps>[1], "kernel"> & { kernel: ResizeKernel }) | undefined {
@@ -23042,34 +23053,7 @@ async function parseStoredCompareInput(token:string,state:MagickState,backend:Co
    return source.read(0, source.size, { signal });
   });
   if (!font) throw new Error(`unable to read font '${state.font}'`);
-  {
-   const geometry = state.sizeGeometry === undefined ? undefined : parseMagickGeometry(state.sizeGeometry);
-   const label = kind === "caption" ? undefined : measureFontLabel(font, text, geometry?.width ? state.sizeWidth : 0, geometry?.height ? state.sizeHeight : 0,
-    state.hasPointsize ? state.pointsize : undefined, state.density, state.strokeWidth, signal, state);
-   const spans = renderFontCaptionSpans(font, text, label?.width ?? (state.hasSize ? state.sizeWidth : 0), label?.pointsize ?? state.pointsize, state.density,
-    state.strokeWidth, signal,
-    { ...state, wrap: kind === "caption", stroke: state.stroke, gravity: state.gravity, ...(label ? { height: label.height } : state.hasSize ? { height: state.captionHeight ?? state.sizeHeight } : {}) });
-   for (const span of spans) {
-    await yieldTurn(signal);
-    if ("width" in span) {
-     image = { ...await createStoredCanvas(span.width, span.height, state.background, backend, signal, true), depth: "ushort", density: state.density, hasAlpha: state.background.a < 255 };
-     image.storedEvaluateSamples = backend.storage.allocate(span.width * span.height * 32);
-     for (let offset = 0; offset < span.width * span.height * 4; offset += 2048) {
-      await yieldTurn(signal);
-      const pixels = new Float64Array(Math.min(2048, span.width * span.height * 4 - offset));
-      for (let i = 0; i < pixels.length; i += 4) pixels.set([state.background.r, state.background.g, state.background.b, state.background.a], i);
-      await backend.storage.write(image.storedEvaluateSamples + offset * 8, new Uint8Array(pixels.buffer));
-     }
-    } else {
-     const bytes = await backend.storage.read(image!.storedEvaluateSamples! + span.position * 8, span.coverage.length * 32);
-     const pixels = new Float64Array(bytes.slice().buffer);
-     blendFontCaptionSpan(pixels, span.coverage, span.stroke ? state.stroke : state.fill);
-     await backend.storage.write(image!.storedEvaluateSamples! + span.position * 8, new Uint8Array(pixels.buffer));
-     await backend.storage.write(image!.storedData16!.position + span.position * 2, new Uint8Array(Uint16Array.from(pixels, value => Math.round(value * 257)).buffer));
-     await backend.storage.write(image!.position + span.position, Uint8Array.from(pixels, Math.round));
-    }
-   }
-  }
+  image = await createStoredFontLabel(text, state, font, kind === "caption", backend, signal);
   const properties = { ...image!.properties, [kind]: text };
   if (kind === "caption") properties["caption:lines"] = String(wrapFontCaption(font, text, image!.width, state.pointsize, state.density, state.strokeWidth, signal, !state.hasSize || state.captionHeight === 0, state).length);
   image = Object.assign(image!, { properties, [magickInput]: { filePath: source, inputFormat: kind.toUpperCase() } });
@@ -25062,7 +25046,7 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
             if (argv[++i] === undefined) return { exitCode: 1, stdout: "", stderr: `montage: missing argument for ${t}\n` };
         }
         else if (t === "+weight" || t === "+style" || t === "+family") {
-            // Montage uses bundled glyphs without font attribute resolution.
+            // Explicit font files take precedence; host font discovery is unavailable.
         }
         else if (t === "-font") {
             const font = argv[++i];
@@ -25119,24 +25103,20 @@ function* parseMontageArguments<Step>(argv: readonly string[], frameCount: (path
         return { exitCode: 1, stdout: "", stderr: `montage: ${(error as Error).message}\n` };
     }
     if (groups.length) return { exitCode: 1, stdout: "", stderr: "montage: unbalanced parenthesis\n" };
-    if (state.font !== undefined && (title || labels.some(Boolean))) return {
-        exitCode: 1, stdout: "", stderr: `montage: unsupported font '${state.font}' for labels or titles; only bundled bitmap glyphs are available\n`
-    };
     return { inputErrors, warnings, regardWarnings, shadow, transforms, concatenate, state, tileCols, tileRows, originX, originY, cellW, cellH, padX, padY, borderW, operands, labels, sizes, geometry, frame, matte, title, texture };
 }
 function montageProgress(phase: "mogrify" | "tile", path: string, index: number, count: number): string {
     const percent = Math.floor(100 * index / Math.max(1, count - 1)).toString().padStart(2, "0");
     return `${phase} image[${path}]: ${index} of ${count}, ${percent}% complete\r${index === count - 1 ? "\n" : ""}`;
 }
-function montageTitleSvg(title: string, width: number, state: MagickState, padY: number): { svg: string; height: number } {
-    // Montage doubles the title point size and reserves twice the normal line metrics.
-    // Arial-compatible layout metrics; glyphs still use the portable bitmap renderer.
-    const lineHeight = 2 * (Math.ceil(state.pointsize * 1854 / 2048) + Math.ceil(state.pointsize * 434 / 2048));
-    const lines = title.split("\n");
-    const height = lines.length * lineHeight + padY * 2;
-    const text = lines.map((line, index) => `<text x="${width / 2}" y="${padY + index * lineHeight + Math.ceil(state.pointsize * 2 * 1854 / 2048)}" text-anchor="middle" font-size="${state.pointsize * 2}" fill="${rgbaToCss(state.fill)}" stroke="${rgbaToCss(state.stroke)}" stroke-width="${state.strokeWidth}">${escapeXml(line)}</text>`).join("");
-    return { height, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${text}</svg>` };
+function montageTextState(text: string, width: number, state: MagickState, lineHeight: number, titlePadding?: number): MagickState {
+    const title = titlePadding !== undefined;
+    const lines = text.split("\n").length;
+    const height = title ? 2 * lineHeight * lines + 2 * titlePadding : (lineHeight + 4) * lines;
+    return { ...state, hasSize: true, sizeGeometry: `${width}x${height}`, sizeWidth: width, sizeHeight: height,
+        hasPointsize: true, pointsize: state.pointsize * (title ? 2 : 1), gravity: "center" };
 }
+
 function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Array>, stdinBytes?: Uint8Array, signal?: AbortSignal): Generator<void, ImageMagickCliResult, void> {
     let cooperativeWork = 63;
     const parsed = yield* parseMontageArguments(argv, function* (path): Generator<void, number, void> {
@@ -25154,6 +25134,12 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
     });
     if ("exitCode" in parsed) return parsed;
     const { shadow, transforms, concatenate, state, tileCols, tileRows, originX, originY, cellW, cellH, padX, padY, borderW, operands, labels, sizes, geometry, frame, matte, title, texture } = parsed;
+    try {
+    const font = state.font === undefined ? defaultCaptionFont : files.get(state.font);
+    if ((title !== undefined || labels.some(Boolean)) && !font)
+        return { exitCode: 1, stdout: "", stderr: `montage: unable to read font '${state.font}'\n` };
+    const lineHeight = title !== undefined || labels.some(Boolean)
+        ? measureFontLabel(font!, "", 0, 0, state.pointsize, state.density, 0, signal).height : 0;
     const highDepthBackground = [state.background.r, state.background.g, state.background.b, state.background.a].some(value => !Number.isInteger(value));
     const disposed = new Map<object, RgbaImage[]>();
     const analysis = { warnings: parsed.warnings };
@@ -25216,9 +25202,9 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
         if (state.units !== undefined) canvas = applyMagickUnits(canvas, state.units);
         if (state.densityGeometry !== undefined) canvas = applyMagickDensity(canvas, state.densityGeometry);
         if (title !== undefined) {
-            const { svg, height } = montageTitleSvg(title, canvas.width, state, padY);
+            const caption = createFontLabel(title, montageTextState(title, canvas.width, state, lineHeight, padY), font!, false, signal);
+            const height = caption.height;
             titleHeight = height;
-            const caption = decodeImage(new TextEncoder().encode(svg));
             const previous = canvas;
             const background = yield* createSolidRgbaImageSteps(previous.width, previous.height + height, state.background, !!previous.data16);
             canvas = { ...previous, ...background, evaluateSamples: background.evaluateSamples, density: previous.density };
@@ -25591,8 +25577,8 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
                 }
                 if (labels[inputIndex]) {
                     const text = yield* formatMagickPropertyStringSteps(labels[inputIndex]!, thumb, () => thumb, { filePath: parseInputToken(p).baseToken });
-                    const height = Math.ceil(Math.max(8, state.pointsize) * 1.4);
-                    const caption = decodeImage(new TextEncoder().encode(createLabelSvg(text, { ...state, hasSize: true, sizeWidth: thumb.width, sizeHeight: height, gravity: "center" })));
+                    const caption = createFontLabel(text, montageTextState(text, thumb.width, state, lineHeight), font!, false, signal);
+                    const height = caption.height;
                     const previous = thumb;
                     thumb = yield* createSolidRgbaImageSteps(previous.width, previous.height + height, state.background, !!previous.data16);
                     yield* blitOverRgbaInPlaceSteps(thumb, previous, 0, 0);
@@ -25729,6 +25715,10 @@ function* runMontageCliSteps(argv: readonly string[], files: Map<string, Uint8Ar
         combined.set(text); combined.set(stdoutBytes, text.length); stdoutBytes = combined;
     }
     return { exitCode: inputErrors || (parsed.regardWarnings && analysis.warnings) ? 1 : 0, stdout: identifyOutput + stdout, stderr: progress + inputDiagnostics + analysis.warnings.replaceAll("magick: ", "montage: ") + inputErrors, ...(stdoutChunks.length ? { stdoutBytes } : {}) };
+    } catch (error) {
+        signal?.throwIfAborted();
+        return { exitCode: 1, stdout: "", stderr: `montage: ${(error as Error).message}\n` };
+    }
 }
 async function runMontageFiles(argv: readonly string[], input: ConvertFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal): Promise<ImageMagickCliResult> {
     return withCompareFiles(input, stdinBytes, signal, async backend => {
@@ -25801,6 +25791,11 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
     }), signal);
     if ("exitCode" in parsed) return parsed;
     const { shadow, transforms, concatenate, state, tileCols, tileRows, originX, originY, cellW, cellH, padX, padY, borderW, operands, labels, sizes, geometry, frame, matte, title, texture } = parsed;
+    try {
+    const font = title !== undefined || labels.some(Boolean)
+        ? state.font === undefined ? defaultCaptionFont : await readStoredAnnotationFont(state.font, backend, signal)
+        : undefined;
+    const lineHeight = font ? measureFontLabel(font, "", 0, 0, state.pointsize, state.density, 0, signal).height : 0;
     const highDepthBackground = [state.background.r, state.background.g, state.background.b, state.background.a].some(value => !Number.isInteger(value));
     const disposed = new Map<object, StoredRgbaImage[]>();
     const analysis = { warnings: parsed.warnings };
@@ -26084,8 +26079,8 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                         if (labels[index]) {
                             const labeled = image;
                             const text = await formatRetainedIdentify(labels[index]!, image, { filePath: parseInputToken(path).baseToken }, async () => ({ image: labeled, storage: backend.storage }), signal);
-                            const height = Math.ceil(Math.max(8, state.pointsize) * 1.4);
-                            const caption = await decodeStoredMagickSvg(createLabelSvg(text, { ...state, hasSize: true, sizeWidth: image.width, sizeHeight: height, gravity: "center" }), 72, backend, signal);
+                            const caption = await createStoredFontLabel(text, montageTextState(text, image.width, state, lineHeight), font!, false, backend, signal);
+                            const height = caption.height;
                             const background = await createStoredCanvas(image.width, image.height + height, state.background, backend, signal, !!image.storedData16);
                             image = await compositeStoredMagick(background, image, backend, signal, 0, 0, "over", undefined, false, true);
                             image = await compositeStoredMagick(image, caption, backend, signal, 0, image.height - height, "over", undefined, false, true);
@@ -26228,9 +26223,9 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
                 canvas = await compositeStoredMagick(canvas, image, backend, signal, x + (fast ? borderW : 0), y + (fast ? borderW : 0), state.composeRaw, undefined, false, true, directPng && state.composeRaw.toLowerCase() === "over", false, 0, true);
             }
             if (title !== undefined) {
-                const { svg, height } = montageTitleSvg(title, canvas.width, state, padY);
+                const caption = await createStoredFontLabel(title, montageTextState(title, canvas.width, state, lineHeight, padY), font!, false, backend, signal);
+                const height = caption.height;
                 titleHeight = height;
-                const caption = await decodeStoredMagickSvg(svg, 72, backend, signal);
                 const titled = await createStoredCanvas(canvas.width, canvas.height + height, state.background, backend, signal, highDepthBackground);
                 canvas = await compositeStoredMagick(titled, canvas, backend, signal, 0, height, "over", undefined, false, true);
                 canvas = await compositeStoredMagick(canvas, caption, backend, signal, 0, 0, "over", undefined, false, true);
@@ -26314,6 +26309,11 @@ async function runMontageFiles(argv: readonly string[], input: ConvertFileInput,
             combined.set(text); combined.set(stdoutBytes, text.length); stdoutBytes = combined;
         }
         return { exitCode: inputErrors || (parsed.regardWarnings && analysis.warnings) ? 1 : 0, stdout: identifyOutput + stdout, stderr: progress + inputDiagnostics + analysis.warnings.replaceAll("magick: ", "montage: ") + inputErrors, ...(stdoutChunks.length ? { stdoutBytes } : {}) };
+    } catch (error) {
+        signal.throwIfAborted();
+        if (error instanceof CompareInputFailure) throw error.reason;
+        return { exitCode: 1, stdout: "", stderr: `montage: ${(error as Error).message}\n` };
+    }
     });
 }
 export async function runMontageCli(argv: readonly string[], files: Map<string, Uint8Array> | ConvertFileInput, stdinBytes?: Uint8Array, signal?: AbortSignal): Promise<ImageMagickCliResult> {

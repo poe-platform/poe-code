@@ -1,3 +1,4 @@
+export { escapeHtmlText } from "./html-escape.js";
 import type {drawDocxBidiLine} from "./docx-bidi-pdf.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
@@ -667,8 +668,4 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   }
   flush();
   return blocks;
-}
-
-export function escapeHtmlText(text: string): string {
-  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }

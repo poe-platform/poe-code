@@ -1,7 +1,41 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory, setattrFusePath, linkFusePath, renameFusePath, resolveFusePath, symlinkFusePath, statFusePath } from "@poe-code/safe-fs/core";
-import { runSofficeCli, runSofficeFileCli } from "./index.js";
+import { runSofficeCli, runSofficeCliSync, runSofficeFileCli, readZipArchiveEntries } from "./index.js";
+
+for (const [format, inputs] of [
+  ["docx", ["/input.txt", "/out/input.docx"]],
+  ["html", ["/input.md", "/input.rtf", "/input.txt"]]
+] as const) it(`preserves escaped text and chained or mixed operands (${format})`, async () => {
+  const sources = new Map(Object.entries({
+    "/input.txt": 'plain & <angle> "quote"\n',
+    "/input.md": '# Heading & <angle> "quote"\n\nbody\n',
+    "/input.rtf": String.raw`{\rtf1 rich & <angle> "quote"}`
+  }).map(([name, text]) => [name, new TextEncoder().encode(text)]));
+  const args = ["--convert-to", format, "--outdir", "/out", ...inputs];
+  const files = new Map(sources), expected = runSofficeCliSync(args, files);
+  assert.equal(expected.exitCode, 0);
+  const asyncFiles = new Map(sources);
+  assert.deepEqual(await runSofficeCli(args, asyncFiles), expected);
+  assert.deepEqual([...asyncFiles.keys()], [...files.keys()]);
+  for (const [path, bytes] of asyncFiles) {
+    if (path.endsWith(".docx")) assert.deepEqual(readZipArchiveEntries(bytes), readZipArchiveEntries(files.get(path)!));
+    else assert.deepEqual(bytes, files.get(path));
+  }
+  const fs = createMemoryFuseFileSystem();
+  for (const [path, bytes] of sources) await writeFuseFile(fs, path, bytes);
+  let stdout = "", stderr = "";
+  const actual = await runSofficeFileCli(args, { filesystem: fs,
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+  });
+  assert.deepEqual({ ...actual, stdout, stderr }, expected);
+  for (const [path, bytes] of asyncFiles) {
+    const output = await readFuseFile(fs, path);
+    if (path.endsWith(".docx")) assert.deepEqual(readZipArchiveEntries(output), readZipArchiveEntries(bytes));
+    else assert.deepEqual(output, bytes);
+  }
+});
 
 for (const [name, source, format] of [
   ["input.txt", "source text\n", "txt"],

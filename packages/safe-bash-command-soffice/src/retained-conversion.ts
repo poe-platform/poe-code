@@ -1,21 +1,6 @@
-import { retainDocxRtf } from "./retained-docx-rtf.js";
-import { retainOdtRtf } from "./retained-odt-rtf.js";
-import { OdtDocxParts } from "./retained-odt-docx-parts.js";
 import { isWordPackage } from "./docx-parts.js";
-import { retainWord97Text } from "./retained-word97.js";
 import { isBinaryWordInput } from "./binary-word.js";
 import {scopeFuseFileSystem,resolveFusePublicationTarget,resolveFusePath,mkdirFusePath} from "@poe-code/safe-fs/runtime-core";
-import { applyPdfFilter } from "./pdf-filter.js";
-import { retainPptxText } from "./retained-pptx.js";
-import { retainDocxText } from "./retained-docx-text.js";
-import { retainSpreadsheetConversion } from "./retained-spreadsheet-conversion.js";
-import { retainXlsxText } from "./retained-xlsx.js";
-import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
-import { retainOdtText } from "./retained-odt.js";
-import { retainTextOdt } from "./retained-odt-writer.js";
-import { convertCsvSheets } from "./csv-sheets.js";
-import { convertSpreadsheetStream, starCalcCsvOptions } from "./spreadsheet.js";
-import { retainTextPdf } from "./retained-pdf.js";
 import { RetainedPlainText, plainTextStories } from "./retained-plain.js";
 import { retainTextDocx, retainOfficeXml } from "./retained-docx.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
@@ -24,8 +9,8 @@ import { writeBytes, type ByteSink } from "safe-bash-contracts/io";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import type { CommandContext } from "safe-bash-contracts/command";
-import { escapeHtmlText } from "./html.js";
-import { RetainedRtfText } from "./retained-rtf.js";
+import { escapeHtmlText } from "./html-escape.js";
+import type { RetainedRtfText } from "./retained-rtf.js";
 import type { RetainedTextSnapshot } from "./retained-blocks.js";
 import { withSofficeInputs, type RetainedSofficeContext, type SofficeSnapshot } from "./retained-input.js";
 import type { SofficeLimits } from "./index.js";
@@ -51,7 +36,8 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
     !structured.some(extension => input.toLowerCase().endsWith(extension)) && !["xlsx", "csv"].includes(format))) return undefined;
   return withSofficeInputs(inputs, context, limits, async (storage, sources) => {
     const original = new Map(sources), pending = new Map<string, SofficeSnapshot>(), messages: string[] = [];
-    const rtf = new RetainedRtfText(storage, signal), plain = new RetainedPlainText(storage, signal);
+    let richText: RetainedRtfText | undefined;
+    const plain = new RetainedPlainText(storage, signal);
     const txt = new RetainedPlainText(storage, signal, plainTextStories);
     const parsedRtf = new WeakMap<SofficeSnapshot, RetainedTextSnapshot>(), parsedPlain = new WeakMap<SofficeSnapshot, RetainedTextSnapshot>();
     const encoder = new TextEncoder();
@@ -70,10 +56,10 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
       const path = resolvePath(cwd, outdir, `${stem}.${format}`);
       let output = source;
       const filterOptions = nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1);
-      if (format === "csv" && starCalcCsvOptions(filterOptions).sheet !== 0 && [".xlsx", ".ods"].some(extension => input.toLowerCase().endsWith(extension))) {
+      if (format === "csv" && (await import("./spreadsheet.js")).starCalcCsvOptions(filterOptions).sheet !== 0 && [".xlsx", ".ods"].some(extension => input.toLowerCase().endsWith(extension))) {
         const outputs: { name: string; snapshot: SofficeSnapshot }[] = [];
         try {
-          await convertCsvSheets({ kind: "range", filename: input, source: { size: source.size,
+          await (await import("./csv-sheets.js")).convertCsvSheets({ kind: "range", filename: input, source: { size: source.size,
             async read(offset, maximum) {
               signal.throwIfAborted();
               return new Uint8Array(await storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)));
@@ -103,10 +89,10 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
       }
       if (binaryWord) {
         try {
-          const document = format === "pdf" ? new RetainedOfficeBlocks(storage, signal) : undefined;
-          output = await retainWord97Text(storage, source, context, document);
+          const document = format === "pdf" ? new (await import("./retained-office-blocks.js")).RetainedOfficeBlocks(storage, signal) : undefined;
+          output = await (await import("./retained-word97.js")).retainWord97Text(storage, source, context, document);
           if (document) {
-            const pdf = await retainTextPdf(storage, document, document.snapshot(), stem, context, filterOptions);
+            const pdf = await (await import("./retained-pdf.js")).retainTextPdf(storage, document, document.snapshot(), stem, context, filterOptions);
             const position = storage.allocate(pdf.size);
             let size = 0;
             for await (const bytes of pdf.read()) {
@@ -119,13 +105,13 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           messages.length = 0; break;
         }
       } else if (plainTableConversion(input) || input.toLowerCase().endsWith(".csv") || (input.toLowerCase().endsWith(".xlsx") && !["xlsx", "ods", "pdf"].includes(format) && !spreadsheetTextConversion(input))) {
-        try { output = await retainSpreadsheetConversion(storage, source, context, format, stem, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1), plainTableConversion(input) ? input.toLowerCase().endsWith(".md") ? "markdown" : "text" : input.toLowerCase().endsWith(".csv") ? "csv" : "xlsx"); }
+        try { output = await (await import("./retained-spreadsheet-conversion.js")).retainSpreadsheetConversion(storage, source, context, format, stem, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1), plainTableConversion(input) ? input.toLowerCase().endsWith(".md") ? "markdown" : "text" : input.toLowerCase().endsWith(".csv") ? "csv" : "xlsx"); }
         catch (error) {
           signal.throwIfAborted(); stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
           messages.length = 0; break;
         }
       } else if (format === "rtf" && input.toLowerCase().endsWith(".odt")) {
-        try { output = await retainOdtRtf(storage, source, context); }
+        try { output = await (await import("./retained-odt-rtf.js")).retainOdtRtf(storage, source, context); }
         catch (error) {
           signal.throwIfAborted();
           stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
@@ -133,22 +119,22 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         }
       } else if (format === "rtf") {
         try {
-          output = await retainDocxRtf(storage, source, context, limits.maxOutputBytes);
+          output = await (await import("./retained-docx-rtf.js")).retainDocxRtf(storage, source, context, limits.maxOutputBytes);
         } catch (error) {
           signal.throwIfAborted();
           stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
           messages.length = 0; break;
         }
       } else if (pptxConversion(input) || isWordPackage(input) || openDocumentConversion(input) || spreadsheetTextConversion(input)) {
-        const document = (format === "pdf" || format === "odt") && !pptxConversion(input) ? new RetainedOfficeBlocks(storage, signal) : undefined;
+        const document = (format === "pdf" || format === "odt") && !pptxConversion(input) ? new (await import("./retained-office-blocks.js")).RetainedOfficeBlocks(storage, signal) : undefined;
         if (document) {
           document.preserveTextCase = format === "odt";
           document.preserveHiddenText = format === "odt";
           document.retainTableNotes = format === "odt";
         }
-        const docx = format === "docx" && openDocumentConversion(input) ? new OdtDocxParts(storage, signal) : undefined;
+        const docx = format === "docx" && openDocumentConversion(input) ? new (await import("./retained-odt-docx-parts.js")).OdtDocxParts(storage, signal) : undefined;
         let text: SofficeSnapshot;
-        try { text = pptxConversion(input) ? await retainPptxText(storage, source, context, { format, title: stem, filterOptions: nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1) }) : isWordPackage(input) ? await retainDocxText(storage, source, context, format === "txt" ? "\n" : "\n\n", format === "html" || format === "docx" ? { format, title: stem } : undefined, document, format === "odt" ? "all" : format === "pdf" ? "inline" : undefined, undefined, format === "odt" ? 12 : 0, format === "pdf") : spreadsheetTextConversion(input) ? await retainXlsxText(storage, source, context) : await retainOdtText(storage, source, context, document ? { blocks: document, filterOptions: format === "pdf" && nextColon >= 0 ? convertSpec.slice(nextColon + 1) : undefined } : docx ? { docx } : format === "html" ? { htmlTitle: stem } : { paragraphSeparator: format === "txt" ? "\n" : "\n\n", plainText: format === "txt" }); }
+        try { text = pptxConversion(input) ? await (await import("./retained-pptx.js")).retainPptxText(storage, source, context, { format, title: stem, filterOptions: nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1) }) : isWordPackage(input) ? await (await import("./retained-docx-text.js")).retainDocxText(storage, source, context, format === "txt" ? "\n" : "\n\n", format === "html" || format === "docx" ? { format, title: stem } : undefined, document, format === "odt" ? "all" : format === "pdf" ? "inline" : undefined, undefined, format === "odt" ? 12 : 0, format === "pdf") : spreadsheetTextConversion(input) ? await (await import("./retained-xlsx.js")).retainXlsxText(storage, source, context) : await (await import("./retained-odt.js")).retainOdtText(storage, source, context, document ? { blocks: document, filterOptions: format === "pdf" && nextColon >= 0 ? convertSpec.slice(nextColon + 1) : undefined } : docx ? { docx } : format === "html" ? { htmlTitle: stem } : { paragraphSeparator: format === "txt" ? "\n" : "\n\n", plainText: format === "txt" }); }
         catch (error) {
           signal.throwIfAborted();
           stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
@@ -159,7 +145,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         if (format === "docx" && input.toLowerCase().endsWith(".docx")) output = source;
         else if (format === "docx" || document) {
           let archive;
-          try { archive = document ? format === "odt" ? await retainTextOdt(storage, document, signal) : await retainTextPdf(storage, document, document.snapshot(), document.documentTitle, context, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1)) : await retainOfficeXml(storage, (async function* () {
+          try { archive = document ? format === "odt" ? await (await import("./retained-odt-writer.js")).retainTextOdt(storage, document, signal) : await (await import("./retained-pdf.js")).retainTextPdf(storage, document, document.snapshot(), document.documentTitle, context, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1)) : await retainOfficeXml(storage, (async function* () {
             for (let offset = 0; offset < text.size; offset += 16384) {
               signal.throwIfAborted();
               yield new Uint8Array(await storage.read(text.position + offset, Math.min(16384, text.size - offset)));
@@ -192,7 +178,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         const position = storage.allocate(0);
         let size = 0;
         try {
-          await convertSpreadsheetStream({ kind: "range", filename: input, source: {
+          await (await import("./spreadsheet.js")).convertSpreadsheetStream({ kind: "range", filename: input, source: {
             size: source.size,
             async read(offset, maximum) {
               signal.throwIfAborted();
@@ -213,7 +199,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
               pdf.set(await storage.read(position + offset, Math.min(16384, size - offset)), offset);
             }
             signal.throwIfAborted();
-            const bytes = applyPdfFilter(pdf, filterOptions);
+            const bytes = (await import("./pdf-filter.js")).applyPdfFilter(pdf, filterOptions);
             const filteredPosition = storage.allocate(bytes.length);
             for (let offset = 0; offset < bytes.length; offset += 16384) {
               signal.throwIfAborted();
@@ -230,7 +216,8 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         }
       } else if (input.toLowerCase().endsWith(".rtf") || input.toLowerCase().endsWith(".md") || format === "html" || format === "docx" || format === "pdf") {
         const rich = input.toLowerCase().endsWith(".rtf"), writerText = format === "pdf" && input.toLowerCase().endsWith(".txt");
-        const text = rich ? rtf : writerText ? txt : plain, parsed = rich ? parsedRtf : parsedPlain;
+        const rtf = rich ? richText ??= new (await import("./retained-rtf.js")).RetainedRtfText(storage, signal) : undefined;
+        const text = rtf ?? (writerText ? txt : plain), parsed = rich ? parsedRtf : parsedPlain;
         let retained = parsed.get(source);
         try {
           if (!retained) { retained = await text.retain(source.position, source.size, writerText || rich && format === "pdf", rich ? format === "html" : input.toLowerCase().endsWith(".md")); parsed.set(source, retained); }
@@ -279,7 +266,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
             if (uri) yield encoder.encode("</a>");
           }
           for (let block = 0; block < snapshot.count; block++) {
-            const table = rich ? await rtf.table(snapshot, block) : undefined;
+            const table = rtf ? await rtf.table(snapshot, block) : undefined;
             if (table) {
               yield encoder.encode("<table>\n");
               for (let row = 0; row < table.rows; row++) {
@@ -295,14 +282,14 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
               continue;
             }
             const tag = await text.isHeading(snapshot, block) ? "h1" : "p", decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-            const alignment = rich ? await rtf.alignment(snapshot, block) : undefined;
-            const indent = rich ? await rtf.indent(snapshot, block) : undefined;
-            const widows = rich ? await rtf.widowControl(snapshot, block) ? 2 : 1 : undefined;
-            const spacing = rich ? await rtf.paragraphSpacing(snapshot, block) : undefined;
-            const lineSpacing = rich ? await rtf.lineSpacing(snapshot, block) : undefined;
-            const css = [alignment ? `text-align:${alignment}` : "", indent?.left ? `margin-left:${indent.left}pt` : "", indent?.right ? `margin-right:${indent.right}pt` : "", indent?.firstLine ? `text-indent:${indent.firstLine}pt` : "", spacing ? `margin-top:${spacing.before}pt` : "", spacing ? `margin-bottom:${spacing.after}pt` : "", rich && (!lineSpacing || lineSpacing.rule === "auto") ? `line-height:${(lineSpacing?.line ?? 240) / 240 * 100}%` : rich && lineSpacing?.rule === "atLeast" ? `line-height:${lineSpacing.line / 20}pt` : "", rich ? `page-break-inside:${await rtf.keepLines(snapshot, block) ? "avoid" : "auto"}` : "", rich ? `page-break-after:${await rtf.keepNext(snapshot, block) ? "avoid" : "auto"}` : "", widows === undefined ? "" : `widows:${widows};orphans:${widows}`].filter(Boolean).join(";");
+            const alignment = rtf ? await rtf.alignment(snapshot, block) : undefined;
+            const indent = rtf ? await rtf.indent(snapshot, block) : undefined;
+            const widows = rtf ? await rtf.widowControl(snapshot, block) ? 2 : 1 : undefined;
+            const spacing = rtf ? await rtf.paragraphSpacing(snapshot, block) : undefined;
+            const lineSpacing = rtf ? await rtf.lineSpacing(snapshot, block) : undefined;
+            const css = [alignment ? `text-align:${alignment}` : "", indent?.left ? `margin-left:${indent.left}pt` : "", indent?.right ? `margin-right:${indent.right}pt` : "", indent?.firstLine ? `text-indent:${indent.firstLine}pt` : "", spacing ? `margin-top:${spacing.before}pt` : "", spacing ? `margin-bottom:${spacing.after}pt` : "", rich && (!lineSpacing || lineSpacing.rule === "auto") ? `line-height:${(lineSpacing?.line ?? 240) / 240 * 100}%` : rich && lineSpacing?.rule === "atLeast" ? `line-height:${lineSpacing.line / 20}pt` : "", rtf ? `page-break-inside:${await rtf.keepLines(snapshot, block) ? "avoid" : "auto"}` : "", rtf ? `page-break-after:${await rtf.keepNext(snapshot, block) ? "avoid" : "auto"}` : "", widows === undefined ? "" : `widows:${widows};orphans:${widows}`].filter(Boolean).join(";");
             yield encoder.encode(`<${tag}${css ? ` style="${css}"` : ""}>`);
-            if (rich) yield* styledText(rtf.styles(snapshot, block), range => rtf.streamBlock(snapshot, block, range));
+            if (rtf) yield* styledText(rtf.styles(snapshot, block), range => rtf.streamBlock(snapshot, block, range));
             else for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escapeHtmlText(decoder.decode(bytes, { stream: true })));
             yield encoder.encode(escapeHtmlText(decoder.decode()) + `</${tag}>\n`);
           }
@@ -312,7 +299,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         // complete encoded range first so publication and later inputs are contiguous.
         let archive;
         try {
-          archive = format === "docx" ? await retainTextDocx(storage, text, snapshot, signal) : format === "pdf" ? await retainTextPdf(storage, text, snapshot, stem, context, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1)) : undefined;
+          archive = format === "docx" ? await retainTextDocx(storage, text, snapshot, signal) : format === "pdf" ? await (await import("./retained-pdf.js")).retainTextPdf(storage, text, snapshot, stem, context, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1)) : undefined;
         } catch (error) {
           signal.throwIfAborted();
           stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;

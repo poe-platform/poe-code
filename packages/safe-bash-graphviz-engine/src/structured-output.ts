@@ -80,6 +80,14 @@ function drawing(element: XmlElement, height: number, invertY: boolean): Operati
     return [
       { op: "F", size: n("font-size"), face: a("font-family") },
       { op: "c", grad: "none", color: fill },
+      {
+        op: "t",
+        fontchar:
+          (a("font-weight") === "bold" ? 1 : 0) |
+          (a("font-style") === "italic" ? 2 : 0) |
+          (a("text-decoration").includes("underline") ? 4 : 0) |
+          (a("text-decoration").includes("line-through") ? 32 : 0)
+      },
       { op: "T", pt: pt(n("x"), n("y")), align: "c", width: n("textLength"), text: element.text }
     ];
   if (!["ellipse", "rect", "polygon", "path"].includes(element.name)) return result;
@@ -150,8 +158,18 @@ function drawing(element: XmlElement, height: number, invertY: boolean): Operati
   return result;
 }
 
+// Hyperlinks and arrow groups carry presentation; their children retain absolute coordinates.
+function ungroup(elements: XmlElement[]): XmlElement[] {
+  return elements.flatMap((element) =>
+    element.name === "a" ||
+    (element.name === "g" && !["node", "edge", "cluster"].includes(attribute(element, "class")))
+      ? ungroup(element.children)
+      : [element]
+  );
+}
+
 function labelGeometry(elements: XmlElement[], height: number, invertY: boolean): Attributes {
-  const text = elements.filter((element) => element.name === "text");
+  const text = ungroup(elements).filter((element) => element.name === "text");
   if (!text.length) return {};
   let left = Infinity,
     right = -Infinity,
@@ -276,6 +294,7 @@ export function structuredOutput(
   );
   const edgeGroups = groups("edge");
   const fields = (children: XmlElement[]) => {
+    children = ungroup(children);
     const draw = children
       .filter((element) => element.name !== "text")
       .flatMap((element) => drawing(element, height, invertY));
@@ -386,13 +405,22 @@ export function structuredOutput(
     const children = edge.attributes.style?.includes("invis")
       ? []
       : edgeGroups[visibleEdge++]!.children;
-    const arrows = children.filter((element) => element.name === "polygon");
-    const head = edgeAttributes[index]!.pos?.startsWith("e,");
+    const arrows = (kind: string) =>
+      children
+        .filter((element) => attribute(element, "class") === kind)
+        .flatMap((element) => ungroup(element.children))
+        .flatMap((element) => drawing(element, height, invertY));
+    const head = arrows("arrowhead"),
+      tail = arrows("arrowtail");
     return {
       ...edgeAttributes[index],
-      ...fields(children.filter((element) => element.name !== "polygon")),
-      ...(head && arrows[0] ? { _hdraw_: drawing(arrows[0], height, invertY) } : {}),
-      ...(arrows[head ? 1 : 0] ? { _tdraw_: drawing(arrows[head ? 1 : 0]!, height, invertY) } : {}),
+      ...fields(
+        children.filter(
+          (element) => !["arrowhead", "arrowtail"].includes(attribute(element, "class"))
+        )
+      ),
+      ...(head.length ? { _hdraw_: head } : {}),
+      ...(tail.length ? { _tdraw_: tail } : {}),
       _gvid: index,
       tail: indices.get(edge.tail.id)!,
       head: indices.get(edge.head.id)!

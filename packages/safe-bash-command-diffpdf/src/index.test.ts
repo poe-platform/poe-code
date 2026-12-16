@@ -132,8 +132,34 @@ test.each([["--invalid", "a.pdf", "b.pdf"], [], ["a.pdf"], ["a.pdf", "b.pdf", "c
   expect(await compare(new Uint8Array(), new Uint8Array(), args)).toMatchObject({ exitCode: 2, stdout: "" });
 });
 
-test("help does not read PDFs", async () => {
-  expect(await compare(new Uint8Array(), new Uint8Array(), ["--help"])).toMatchObject({ exitCode: 0, stderr: "" });
+// DiffPDF 2.1.3.1 main.cpp accepts these flags; textitem.cpp compares
+// word tokens or their characters, without inter-word spacing in character mode.
+test.each(["--words", "-w", "--characters", "-c"])("accepts upstream comparison option %s", async option => {
+  expect(await compare(pdf("same"), pdf("same", 20), [option, "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  const mode = option === "--words" || option === "-w" ? "words" : "characters";
+  expect(await compare(pdf("same"), pdf("changed"), [option, "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 1, stdout: `Page 1 differs (${mode})\n`, stderr: "" });
+});
+
+test("word mode retains word boundaries while character mode ignores them", async () => {
+  const a = pdf("A B"), b = pdf("AB");
+  expect(await compare(a, b, ["--words", "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 1, stdout: "Page 1 differs (words)\n", stderr: "" });
+  expect(await compare(a, b, ["--characters", "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+});
+
+test("the final mode wins and the pdfdiff alias accepts upstream options", async () => {
+  expect(await compare(pdf("A B"), pdf("AB"), ["-w", "-c", "a.pdf", "b.pdf"], {}, undefined, "pdfdiff"))
+    .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await compare(pdf("A B"), pdf("AB"), ["-c", "--text", "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 1, stdout: "Page 1 differs (text)\n", stderr: "" });
+});
+
+test.each(["--help", "-h"])("%s shows supported modes without reading PDFs", async option => {
+  expect(await compare(new Uint8Array(), new Uint8Array(), [option]))
+    .toEqual({ exitCode: 0, stdout: "Usage: diffpdf [--text|--layout|--words|-w|--characters|-c] OLD.pdf NEW.pdf\n  --help, -h  Show help.\nExit 0: equal, 1: different, 2: invalid invocation.\n", stderr: "" });
 });
 
 test("bounds combined input and page count", async () => {

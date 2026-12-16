@@ -19,13 +19,15 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
     name: "diffpdf", runtimeIdentity: commandRuntimeIdentity,
     async execute(context) {
       return new InputByteBudget(maxInputBytes, context.inputBudget).run(context, async context => {
-        let mode: "text" | "layout" = "text";
+        let mode: "text" | "layout" | "words" | "characters" = "text";
         const files: string[] = []; let positional = false;
         for (const arg of getCommandArguments(context).args) {
           if (!positional && arg === "--") { positional = true; continue; }
           if (!positional && (arg === "--text" || arg === "--layout")) { mode = arg === "--text" ? "text" : "layout"; continue; }
-          if (!positional && arg === "--help") {
-            await writeBytes(context.stdout, new TextEncoder().encode("Usage: diffpdf [--text|--layout] OLD.pdf NEW.pdf\nExit 0: equal, 1: different, 2: invalid invocation.\n"), context.signal);
+          if (!positional && (arg === "--words" || arg === "-w")) { mode = "words"; continue; }
+          if (!positional && (arg === "--characters" || arg === "-c")) { mode = "characters"; continue; }
+          if (!positional && (arg === "--help" || arg === "-h")) {
+            await writeBytes(context.stdout, new TextEncoder().encode("Usage: diffpdf [--text|--layout|--words|-w|--characters|-c] OLD.pdf NEW.pdf\n  --help, -h  Show help.\nExit 0: equal, 1: different, 2: invalid invocation.\n"), context.signal);
             return { exitCode: 0 };
           }
           if (!positional && arg.startsWith("-")) {
@@ -64,6 +66,10 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
             const page = doc.getPage(index);
             const lines = page.extractPage().blocks.flatMap(block => block.lines);
             if (mode === "text") return JSON.stringify(lines.map(line => line.text));
+            if (mode === "words" || mode === "characters") {
+              const words = lines.flatMap(line => line.words.map(word => word.text));
+              return mode === "words" ? JSON.stringify(words) : words.join("");
+            }
             const mediaBox = normalizeBox(page.getMediaBox());
             const cropBox = normalizeBox(page.getCropBox());
             const x0 = Math.max(mediaBox[0], cropBox[0]), y0 = Math.max(mediaBox[1], cropBox[1]);

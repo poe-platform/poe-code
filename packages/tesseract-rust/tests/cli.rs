@@ -132,3 +132,69 @@ fn pdf_cli_accepts_image_resolution_and_rejects_invalid_values() {
         assert!(parse_ocrmypdf(&args(&["--image-dpi", dpi, "scan.png", "out.pdf"])).is_err());
     }
 }
+
+#[test]
+fn pdf_cli_accepts_metadata_and_bounded_automation_controls() {
+    for flags in [
+        vec![
+            "--title",
+            "Résumé",
+            "--author=Writer",
+            "--subject",
+            "",
+            "--keywords=a,b",
+        ],
+        vec!["--jobs", "2", "--quiet", "--pdf-renderer", "auto"],
+        vec!["-j", "0", "--verbose=2", "--progress-bar", "--use-threads"],
+        vec!["-v", "--no-progress-bar", "--pdf-renderer=sandwich"],
+    ] {
+        let mut argv = flags;
+        argv.extend(["in.pdf", "out.pdf"]);
+        assert!(
+            matches!(parse_ocrmypdf(&args(&argv)), Ok(PdfAction::Recognize(_))),
+            "{argv:?}"
+        );
+    }
+}
+
+#[test]
+fn pdf_cli_retains_metadata_and_rejects_unsafe_or_invalid_controls() {
+    let PdfAction::Recognize(request) = parse_ocrmypdf(&args(&[
+        "--title=Résumé",
+        "--author",
+        "Writer",
+        "--subject=",
+        "--keywords=a,b",
+        "in.pdf",
+        "out.pdf",
+    ]))
+    .unwrap() else {
+        panic!("expected PDF request")
+    };
+    assert_eq!(request.title.as_deref(), Some("Résumé"));
+    assert_eq!(request.author.as_deref(), Some("Writer"));
+    assert_eq!(request.subject.as_deref(), Some(""));
+    assert_eq!(request.keywords.as_deref(), Some("a,b"));
+    for flags in [
+        vec!["--jobs=-1"],
+        vec!["--jobs=257"],
+        vec!["--verbose=3"],
+        vec!["--quiet", "--verbose"],
+        vec!["--quiet=true"],
+        vec!["--pdf-renderer=unknown"],
+    ] {
+        let mut argv = flags;
+        argv.extend(["in.pdf", "out.pdf"]);
+        assert!(parse_ocrmypdf(&args(&argv)).is_err(), "{argv:?}");
+    }
+    for (flag, message) in [
+        ("--plugin=untrusted.py", "Python plugins are unavailable"),
+        ("--pdf-renderer=hocr", "hocr PDF renderer is unavailable"),
+    ] {
+        assert!(
+            parse_ocrmypdf(&args(&[flag, "in.pdf", "out.pdf"]))
+                .unwrap_err()
+                .contains(message)
+        );
+    }
+}

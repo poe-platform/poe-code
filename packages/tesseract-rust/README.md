@@ -126,3 +126,20 @@ The English model and native engine ship with Safe Bash and load on first use.
 Unused OCR imports can be tree-shaken; native loading happens on the first OCR
 or parser call, using the local binary with English embedded. The published binary targets Node.js 22+ on glibc Linux x64; local workspace builds target the current supported host platform. Browser,
 Workers, Windows and musl are not supported by these native bindings.
+
+Document metadata accepts `--title`, `--author`, `--subject`, and `--keywords`
+(including Unicode and empty strings). The JavaScript `recognizePdf` API exposes
+matching `title`, `author`, `subject`, and `keywords` options. Unspecified PDF
+information fields are retained; when editing metadata, the old XMP packet is
+removed so readers do not display conflicting values.
+
+`--jobs` / `-j` accepts 0–256 as a worker ceiling; processing remains serial
+under the existing memory, page and time limits. `--use-threads` and
+`--progress-bar` / `--no-progress-bar` are accepted for scripts; this engine has
+no interactive progress display. `--quiet` / `-q` keeps successful processing
+silent; `--verbose` / `-v` (0–2) writes a processing summary to stderr without
+mixing it into PDF or sidecar stdout. Quiet and positive verbosity conflict.
+`--pdf-renderer auto` and `sandwich` use the built-in searchable text overlay.
+The upstream hOCR renderer and Python `--plugin` extensions are unavailable;
+requests fail explicitly before reading input or writing output. Python code
+is never loaded from the host or virtual filesystem.

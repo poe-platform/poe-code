@@ -221,6 +221,10 @@ pub struct PdfOptions {
     pub output_type: Option<String>,
     pub optimize: Option<u8>,
     pub max_pages: Option<u32>,
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Option<String>,
 }
 
 #[napi]
@@ -241,6 +245,10 @@ pub fn recognize_pdf(
             output_type: pdf.output_type.unwrap_or_else(|| "pdf".into()),
             optimize: pdf.optimize.unwrap_or(1),
             max_pages: pdf.max_pages.unwrap_or(100) as usize,
+            title: pdf.title,
+            author: pdf.author,
+            subject: pdf.subject,
+            keywords: pdf.keywords,
         },
     }))
 }
@@ -302,6 +310,11 @@ pub struct OcrMyPdfRequest {
     pub output_type: String,
     pub skip_text: bool,
     pub sidecar: Option<String>,
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Option<String>,
+    pub verbose: u8,
 }
 
 #[napi]
@@ -332,6 +345,11 @@ pub fn parse_ocrmypdf(args: Vec<String>) -> Result<Either<String, OcrMyPdfReques
             output_type: request.output_type,
             skip_text: request.skip_text,
             sidecar: request.sidecar,
+            title: request.title,
+            author: request.author,
+            subject: request.subject,
+            keywords: request.keywords,
+            verbose: request.verbose,
         })),
     }
 }

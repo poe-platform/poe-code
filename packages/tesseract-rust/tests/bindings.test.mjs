@@ -123,3 +123,14 @@ test('sublanguages are explicit, bounded and available to both image and PDF OCR
   await assert.rejects(recognize(image, { ...options, limits: { maxModelBytes: model.length } }), /model byte/);
   await assert.rejects(recognize(image, { ...options, sublanguages: { child: withModelConfig(english, 'debug_file /denied\n') } }), /configuration/);
 });
+
+test('PDF metadata crosses the JavaScript/native boundary', async () => {
+  const input = await readFile(new URL('./fixtures/scanned.pdf', import.meta.url));
+  const result = await recognizePdf(input, { title: 'Résumé 世界', author: 'Writer', subject: '', keywords: 'scan,doc' });
+  const pdf = Buffer.from(result.pdf).toString('latin1').toLowerCase();
+  assert.ok(pdf.includes('/title<feff005200e900730075006d00e900204e16754c>'));
+  assert.ok(pdf.includes('/author<feff005700720069007400650072>'));
+  assert.ok(pdf.includes('/subject<feff>'));
+  assert.ok(pdf.includes('/keywords<feff007300630061006e002c0064006f0063>'));
+  assert.match(result.text, /HELLO WORLD/);
+});

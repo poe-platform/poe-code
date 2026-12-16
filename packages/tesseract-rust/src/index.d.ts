@@ -38,6 +38,10 @@ export interface PdfOcrOptions extends OcrOptions {
   outputType?: "auto" | "pdf" | "pdfa" | "pdfa-1" | "pdfa-2" | "pdfa-3" | "none";
   optimize?: number;
   maxPages?: number;
+  title?: string;
+  author?: string;
+  subject?: string;
+  keywords?: string;
 }
 export interface PdfOcrResult { pdf: Uint8Array; text: string; pages: number; }
 export function recognizePdf(pdf: Uint8Array, options?: PdfOcrOptions): Promise<PdfOcrResult>;
@@ -65,5 +69,10 @@ export interface OcrMyPdfRequest {
   outputType: "auto" | "pdf" | "pdfa" | "pdfa-1" | "pdfa-2" | "pdfa-3" | "none";
   skipText: boolean;
   sidecar?: string;
+  title?: string;
+  author?: string;
+  subject?: string;
+  keywords?: string;
+  verbose: number;
 }
 export function parseOcrmypdf(args: string[]): string | OcrMyPdfRequest;

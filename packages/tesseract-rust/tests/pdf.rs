@@ -402,3 +402,83 @@ fn image_density_metadata_sets_page_size_and_explicit_dpi_overrides_it() {
         }
     }
 }
+
+#[test]
+fn metadata_overrides_are_unicode_and_preserve_unspecified_info() {
+    let mut input = Document::load_mem(&scanned_pdf()).unwrap();
+    let info = input.add_object(dictionary! {
+        "Title" => Object::string_literal("Old"),
+        "Author" => Object::string_literal("Original author"),
+        "Subject" => Object::string_literal("Old subject"),
+        "Custom" => Object::string_literal("Retained")
+    });
+    input.trailer.set("Info", info);
+    let xmp = input.add_object(Stream::new(
+        dictionary! { "Type" => "Metadata", "Subtype" => "XML" },
+        b"<old-metadata/>".to_vec(),
+    ));
+    input.catalog_mut().unwrap().set("Metadata", xmp);
+    let mut bytes = Vec::new();
+    input.save_to(&mut bytes).unwrap();
+    let result = recognize_pdf(
+        &bytes,
+        &Options::default(),
+        &PdfOptions {
+            title: Some("Résumé 世界".into()),
+            subject: Some(String::new()),
+            keywords: Some("scan, document".into()),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let doc = Document::load_mem(&result.pdf).unwrap();
+    let info = doc
+        .get_dictionary(doc.trailer.get(b"Info").unwrap().as_reference().unwrap())
+        .unwrap();
+    for (key, expected) in [
+        ("Title", "Résumé 世界"),
+        ("Subject", ""),
+        ("Keywords", "scan, document"),
+    ] {
+        let bytes = info.get(key.as_bytes()).unwrap().as_str().unwrap();
+        assert_eq!(&bytes[..2], &[0xfe, 0xff]);
+        let utf16: Vec<_> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| u16::from_be_bytes(*b))
+            .collect();
+        assert_eq!(String::from_utf16(&utf16).unwrap(), expected);
+    }
+    assert_eq!(
+        info.get(b"Author").unwrap().as_str().unwrap(),
+        b"Original author"
+    );
+    assert_eq!(info.get(b"Custom").unwrap().as_str().unwrap(), b"Retained");
+    assert!(!doc.catalog().unwrap().has(b"Metadata"));
+    assert!(doc.extract_text(&[1]).unwrap().contains("HELLO WORLD"));
+    let unchanged = recognize_pdf(&bytes, &Options::default(), &PdfOptions::default()).unwrap();
+    assert!(
+        Document::load_mem(&unchanged.pdf)
+            .unwrap()
+            .catalog()
+            .unwrap()
+            .has(b"Metadata")
+    );
+    let error = recognize_pdf(
+        &bytes,
+        &Options {
+            limits: poe_tesseract::Limits {
+                max_output_bytes: 20_000,
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+        &PdfOptions {
+            title: Some("x".repeat(20_000)),
+            ..Default::default()
+        },
+    )
+    .unwrap_err();
+    assert!(error.contains("metadata output byte limit"), "{error}");
+}

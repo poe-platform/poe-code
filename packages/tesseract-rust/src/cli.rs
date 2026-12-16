@@ -98,13 +98,13 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
     Ok(Action::Recognize(request))
 }
 
-pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT OUTPUT.pdf\n\nAdd searchable text to scanned PDFs or PNG/JPEG images.\n\n  -l, --language LANG  OCR language (default: eng)\n  --tessdata-dir DIR    Read language models from DIR\n  -s, --skip-text       Skip pages that already contain text\n  -f, --force-ocr       Rasterize all content and replace existing OCR\n  -d, --deskew          Straighten scanned page images\n  --sidecar [FILE]      Write recognized text (default: OUTPUT.pdf.txt)\n  --image-dpi DPI       Resolution of an input image (1 through 5000)\n  --oversample DPI      Minimum image resolution for OCR\n  --output-type TYPE   pdf (default) or none\n  -O, --optimize N      Optimization level, 0 through 3 (default: 1)\n  --version            Show engine version\n  --help               Show this help\n";
+pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT OUTPUT.pdf\n\nAdd searchable text to scanned PDFs or PNG/JPEG images.\n\n  -l, --language LANG  OCR language (default: eng)\n  --tessdata-dir DIR    Read language models from DIR\n  -s, --skip-text       Skip pages that already contain text\n  -f, --force-ocr       Rasterize all content and replace existing OCR\n  -d, --deskew          Straighten scanned page images\n  --sidecar [FILE]      Write recognized text (default: OUTPUT.pdf.txt)\n  --image-dpi DPI       Resolution of an input image (1 through 5000)\n  --oversample DPI      Minimum image resolution for OCR\n  --output-type TYPE   pdf (default) or none\n  -O, --optimize N      Optimization level, 0 through 3 (default: 1)\n  --title TEXT         Set document title (also --author, --subject, --keywords)\n  -j, --jobs N          Worker ceiling, 0 through 256 (engine runs serially)\n  -q, --quiet           Suppress informational logging\n  -v, --verbose [0-2]   Report processing summary on stderr\n  --pdf-renderer TYPE  auto or sandwich; hocr is unavailable\n  --[no-]progress-bar  Accepted; this engine has no interactive progress display\n  --use-threads        Accepted; this engine runs serially\n  --plugin MODULE      Unavailable: Python plugins cannot run in this sandbox\n  --version            Show engine version\n  --help               Show this help\n";
 
 #[derive(Debug)]
 pub enum PdfAction {
     Help,
     Version,
-    Recognize(PdfRequest),
+    Recognize(Box<PdfRequest>),
 }
 
 #[derive(Debug)]
@@ -121,6 +121,12 @@ pub struct PdfRequest {
     pub output_type: String,
     pub optimize: u8,
     pub sidecar: Option<String>,
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Option<String>,
+    pub quiet: bool,
+    pub verbose: u8,
 }
 
 pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
@@ -151,6 +157,12 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
         output_type: "pdf".into(),
         optimize: 1,
         sidecar: None,
+        title: None,
+        author: None,
+        subject: None,
+        keywords: None,
+        quiet: false,
+        verbose: 0,
     };
     let mut positional = Vec::new();
     let mut options = true;
@@ -168,7 +180,17 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
         } else if options
             && matches!(
                 arg,
-                "--skip-text" | "-s" | "--force-ocr" | "-f" | "--deskew" | "-d"
+                "--skip-text"
+                    | "-s"
+                    | "--force-ocr"
+                    | "-f"
+                    | "--deskew"
+                    | "-d"
+                    | "--quiet"
+                    | "-q"
+                    | "--progress-bar"
+                    | "--no-progress-bar"
+                    | "--use-threads"
             )
         {
             if inline.is_some() {
@@ -177,7 +199,25 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
             match arg {
                 "--skip-text" | "-s" => request.skip_text = true,
                 "--force-ocr" | "-f" => request.force_ocr = true,
-                _ => request.deskew = true,
+                "--deskew" | "-d" => request.deskew = true,
+                "--quiet" | "-q" => request.quiet = true,
+                _ => {}
+            }
+        } else if options && matches!(arg, "--verbose" | "-v") {
+            let value = if let Some(value) = inline {
+                value
+            } else if args
+                .get(i + 1)
+                .is_some_and(|v| matches!(v.as_str(), "0" | "1" | "2"))
+            {
+                i += 1;
+                args[i].as_str()
+            } else {
+                "1"
+            };
+            request.verbose = value.parse().map_err(|_| "Verbosity must be 0, 1 or 2")?;
+            if request.verbose > 2 {
+                return Err("Verbosity must be 0, 1 or 2".into());
             }
         } else if options && arg == "--sidecar" {
             request.sidecar = Some(if let Some(value) = inline {
@@ -202,6 +242,14 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
                     | "-O"
                     | "--optimize"
                     | "--mode"
+                    | "--title"
+                    | "--author"
+                    | "--subject"
+                    | "--keywords"
+                    | "--jobs"
+                    | "-j"
+                    | "--pdf-renderer"
+                    | "--plugin"
             )
         {
             let value = if let Some(value) = inline {
@@ -222,6 +270,30 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
                 "--output-type" => request.output_type = value.into(),
                 "-O" | "--optimize" => {
                     request.optimize = value.parse().map_err(|_| "Invalid optimization level")?
+                }
+                "--title" => request.title = Some(value.into()),
+                "--author" => request.author = Some(value.into()),
+                "--subject" => request.subject = Some(value.into()),
+                "--keywords" => request.keywords = Some(value.into()),
+                "--jobs" | "-j" => {
+                    let jobs: u16 = value
+                        .parse()
+                        .map_err(|_| "Jobs must be between 0 and 256")?;
+                    if jobs > 256 {
+                        return Err("Jobs must be between 0 and 256".into());
+                    }
+                }
+                "--pdf-renderer" => match value {
+                    "auto" | "sandwich" => {}
+                    "hocr" => {
+                        return Err(
+                            "The hocr PDF renderer is unavailable; use auto or sandwich".into()
+                        );
+                    }
+                    _ => return Err(format!("Invalid PDF renderer: {value}")),
+                },
+                "--plugin" => {
+                    return Err("Python plugins are unavailable in the sandboxed OCR engine".into());
                 }
                 "--mode" => match value {
                     "default" => {}
@@ -261,6 +333,9 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
     ) {
         return Err(format!("Invalid output type: {}", request.output_type));
     }
+    if request.quiet && request.verbose > 0 {
+        return Err("Choose only one of --quiet and --verbose".into());
+    }
     if request.skip_text && request.force_ocr {
         return Err("Choose only one of --skip-text and --force-ocr".into());
     }
@@ -278,5 +353,5 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
     }) {
         return Err("Sidecar must differ from input and PDF output".into());
     }
-    Ok(PdfAction::Recognize(request))
+    Ok(PdfAction::Recognize(Box::new(request)))
 }

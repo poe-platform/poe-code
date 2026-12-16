@@ -19,6 +19,10 @@ pub struct PdfOptions {
     pub image_dpi: Option<u32>,
     pub output_type: String,
     pub optimize: u8,
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Option<String>,
 }
 impl Default for PdfOptions {
     fn default() -> Self {
@@ -31,6 +35,10 @@ impl Default for PdfOptions {
             image_dpi: None,
             output_type: "pdf".into(),
             optimize: 1,
+            title: None,
+            author: None,
+            subject: None,
+            keywords: None,
         }
     }
 }
@@ -318,6 +326,43 @@ pub fn recognize_pdf(
         doc.get_dictionary_mut(catalog_id)
             .map_err(|e| e.to_string())?
             .remove(b"AcroForm");
+    }
+    let metadata = [
+        ("Title", &pdf_options.title),
+        ("Author", &pdf_options.author),
+        ("Subject", &pdf_options.subject),
+        ("Keywords", &pdf_options.keywords),
+    ];
+    if metadata.iter().any(|(_, value)| value.is_some()) {
+        let mut info = match doc.trailer.get(b"Info") {
+            Ok(Object::Reference(id)) => {
+                doc.get_dictionary(*id).map_err(|e| e.to_string())?.clone()
+            }
+            Ok(Object::Dictionary(info)) => info.clone(),
+            Err(_) => Dictionary::new(),
+            _ => return Err("Invalid PDF information dictionary".into()),
+        };
+        let mut metadata_budget = options.limits.max_output_bytes.saturating_sub(text.len());
+        for (key, value) in metadata {
+            if let Some(value) = value {
+                let size = 2 + 2 * value.encode_utf16().count();
+                metadata_budget = metadata_budget
+                    .checked_sub(size)
+                    .ok_or("PDF metadata output byte limit exceeded")?;
+                // PDF text strings use UTF-16BE with a byte-order mark.
+                let bytes: Vec<u8> = [0xfe, 0xff]
+                    .into_iter()
+                    .chain(value.encode_utf16().flat_map(u16::to_be_bytes))
+                    .collect();
+                info.set(key, Object::String(bytes, lopdf::StringFormat::Hexadecimal));
+            }
+        }
+        let info = doc.add_object(info);
+        doc.trailer.set("Info", info);
+        // Do not leave stale XMP values overriding the newly supplied document info.
+        doc.catalog_mut()
+            .map_err(|e| e.to_string())?
+            .remove(b"Metadata");
     }
     doc.prune_objects();
     let mut output = PdfOutput {

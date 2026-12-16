@@ -66,7 +66,13 @@ export function createFactorCommand(options: FactorCommandsOptions = {}): Comman
         else {
           const reader = new TokenReader(lifecycle);
           for (;;) {
-            const token = await reader.next();
+            let token: string | undefined;
+            try { token = await reader.next(); }
+            catch (error) {
+              try { await writer.finish(); }
+              catch (flush) { throw new AggregateError([error, flush], "factor input and output failed"); }
+              throw error;
+            }
             if (token === undefined) break;
             try { await process(token); } finally { budget.retain(-token.length * 4); }
           }

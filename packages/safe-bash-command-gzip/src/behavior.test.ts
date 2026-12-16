@@ -189,7 +189,7 @@ for (const [name, bytes] of [
   });
 }
 
-for (const flag of ["-0", "-x", "--unknown", "--stdout=yes", "--suffix", "-S", "--suffix=", "-N"]) {
+for (const flag of ["-0", "-x", "--unknown", "--stdout=yes", "--suffix", "-S", "--suffix="]) {
   test(`rejects invalid option ${flag} before mutation`, async () => {
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input", binary);

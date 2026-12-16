@@ -2,7 +2,7 @@ import { FsError, openFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { BytePath } from "@poe-code/safe-fs/contracts";
 import type { FuseInode, FuseAppendResult, FuseAttributes, FuseStat, FuseFileInfo, FuseReadiness, FuseTreeCleanup, FuseGetattrOptions, FsOptions, OpenFuseFileOptions, FuseReleaseOptions } from "@poe-code/safe-fs/runtime-core";
 import { assertCountedFileOutput, budgetedFileOutput, filesystemOutputBudgets, writeFileOutputCounted, type FileOutputContext } from "./filesystem-output-budget.js";
-import { addAbortSignalWaiter, isManagedAbortSignal, removeAbortSignalWaiter } from "./runtime-control.js";
+import { addAbortSignalWaiter, combineManagedSignals, isManagedAbortSignal, releaseCombinedSignal, removeAbortSignalWaiter } from "./runtime-control.js";
 
 export interface CommandFileDescriptor {
   readonly ino: FuseInode;
@@ -46,7 +46,7 @@ export async function openCommandFile(
   let acquired: Promise<void> | undefined;
   const settleAcquisition = (): void => { acquiring = false; acquisitionSettled?.(); };
   let scope: AbortSignal | undefined;
-  const callerSignals = new WeakMap<AbortSignal, AbortSignal>();
+  const callerSignals = new Map<AbortSignal, AbortSignal>();
   const release = (options?: FuseReleaseOptions): Promise<void> => {
     accepting = false;
     if (acquiring) acquisitionController.abort(new FsError("EBADF", { syscall: "open", path, message: "file descriptor is closed" }));
@@ -67,6 +67,9 @@ export async function openCommandFile(
       finally {
         if (scope && isManagedAbortSignal(scope)) removeAbortSignalWaiter(scope, aborted);
         else scope?.removeEventListener("abort", aborted);
+        for (const combined of callerSignals.values()) releaseCombinedSignal(combined);
+        callerSignals.clear();
+        if (scope && scope !== context.signal) releaseCombinedSignal(scope);
         if (closeFailure) closeFailure.drained = true;
       }
     })();
@@ -90,7 +93,15 @@ export async function openCommandFile(
       check(signal);
       let combined = scope!;
       if (signal && signal !== scope) {
-        combined = callerSignals.get(signal) ?? AbortSignal.any([scope!, signal]);
+        // Work is serialized. Keep alternating callers hot without retaining every past caller.
+        const cached = callerSignals.get(signal);
+        if (cached) callerSignals.delete(signal);
+        else if (callerSignals.size === 2) {
+          const [oldest, previous] = callerSignals.entries().next().value!;
+          callerSignals.delete(oldest);
+          releaseCombinedSignal(previous);
+        }
+        combined = cached ?? combineManagedSignals(scope!, signal);
         callerSignals.set(signal, combined);
       }
       const controls = { signal: combined };
@@ -129,14 +140,19 @@ export async function openCommandFile(
       check();
     });
     const request = { ...options };
-    scope = request.signal ? AbortSignal.any([context.signal, request.signal]) : context.signal;
+    scope = request.signal ? combineManagedSignals(context.signal, request.signal) : context.signal;
     if (isManagedAbortSignal(scope)) addAbortSignalWaiter(scope, aborted);
     else scope.addEventListener("abort", aborted, { once: true });
     check();
     if (!accepting) throw new FsError("EBADF", { syscall: "open", path });
     const access = request.access ?? (request.flag === "r" ? "read" : "write");
     if (access !== "read" && context.outputBudget !== "independent") assertCountedFileOutput(context);
-    file = await openFuseFile(fs, target, { ...request, signal: AbortSignal.any([scope, acquisitionController.signal]), cleanupFailures: acquisitionCleanupFailures });
+    const acquisition = combineManagedSignals(scope, acquisitionController.signal);
+    try {
+      file = await openFuseFile(fs, target, { ...request, signal: acquisition, cleanupFailures: acquisitionCleanupFailures });
+    } finally {
+      releaseCombinedSignal(acquisition);
+    }
     cleanup = file.cleanup;
     const budgeted = (fs as typeof fs & { [budgetedFileOutput]?: (path: string) => boolean })[budgetedFileOutput];
     // This only recognizes ASCII shell descriptor paths; replacement characters

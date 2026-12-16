@@ -104,21 +104,34 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
     const result=context.invoke ? await context.invoke(command[0]!,command.slice(1),{cwd:context.cwd,stdin:(async function*(){})(),stdinIsDefault:true,signal}) : execute ? await execute({...context,command:command[0]!,args:command.slice(1),stdin:(async function*(){})()}) : (()=>{throw new Error('command invocation is unavailable');})();
     executionFailed ||= result.exitCode!==0;
   };
-  const readRules = async (path: string, base: string, priority: number): Promise<Rule[]> => {
+  const readRules = async (path: string, base: string, priority: number, optional=false): Promise<Rule[]> => {
     assertCommandRequirements(context,requirements,['ignore']);
-    const text=ignoreDecoder.decode(await readFuseFile(fs,path,{signal,...(Number.isFinite(maxIgnoreFileBytes) ? {maxBytes:maxIgnoreFileBytes} : {})}));
+    let bytes: Uint8Array;
+    try { bytes=await readFuseFile(fs,path,{signal,...(Number.isFinite(maxIgnoreFileBytes) ? {maxBytes:maxIgnoreFileBytes} : {})}); }
+    catch(error) {
+      signal.throwIfAborted();
+      if (optional && isFsErrorInstance(error) && (error.code==='ENOENT' || error.code==='EISDIR' || error.code==='ENOTDIR')) return [];
+      throw error;
+    }
+    const text=ignoreDecoder.decode(bytes);
     // Replacement characters cannot be compiled by the ignore matcher. Drop
     // malformed lines while preserving valid rules from the same file.
     const validLines=text.split('\n').filter(line=>!line.includes('\uFFFD')).join('\n');
     return (await matcher.ignores(validLines)).map(rule => ({base,priority,...rule}));
   };
+  // Local fd/ignore/git rules outrank repository excludes, then global and
+  // explicit files. Later files and deeper directories win within each tier.
   const customRules: Rule[] = [];
+  if (a.ignore && a.ignoreGlobal) {
+    const config=context.env.XDG_CONFIG_HOME || (context.env.HOME ? posixPath.join(context.env.HOME,'.config') : undefined);
+    if (config) for (const rule of await readRules(resolvePath(context.cwd,posixPath.join(config,'fd/ignore')),context.cwd,-2,true)) customRules.push(rule);
+  }
   for (const file of a.ignoreFiles)
-    for (const rule of await readRules(resolvePath(context.cwd,file),context.cwd,3)) customRules.push(rule);
+    for (const rule of await readRules(resolvePath(context.cwd,file),context.cwd,-2)) customRules.push(rule);
   const load=async (dir: string, inherited: Rule[], repository: boolean, present?: ReadonlySet<string>, read=true): Promise<[Rule[], boolean]> => {
     if (!a.ignore) return [inherited,repository];
     let root=false;
-    if (a.ignoreVcs && a.requireGit) {
+    if (a.ignoreVcs) {
       if (present) root=present.has('.git');
       else {
         const marker=posixPath.join(dir,'.git');
@@ -129,21 +142,20 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
     }
     repository ||= root;
     if (!read) return [inherited,repository];
-    const rules=root ? inherited.filter(rule=>rule.priority!==0) : [...inherited];
+    const rules=root ? inherited.filter(rule=>rule.priority!==0 && rule.priority!==-1) : [...inherited];
+    if (root) for (const rule of await readRules(posixPath.join(dir,'.git/info/exclude'),dir,-1,true)) rules.push(rule);
     for (const [name,priority] of [['.gitignore',0],['.ignore',1],['.fdignore',2]] as const) {
       if (name==='.gitignore' && (!a.ignoreVcs || (a.requireGit && !repository))) continue;
       if (present && !present.has(name)) continue;
       const path=posixPath.join(dir,name);
-      try {
-        for (const rule of await readRules(path,dir,priority)) rules.push(rule);
-      } catch(error) { signal.throwIfAborted(); if (!(isFsErrorInstance(error) && (error.code==='ENOENT' || error.code==='EISDIR'))) throw error; }
+      for (const rule of await readRules(path,dir,priority,true)) rules.push(rule);
     }
     return [rules,repository];
   };
   const accepted=async(path: string,name: string,directory: boolean,rules: Rule[],searchRoot: string): Promise<boolean> => {
     if (!a.hidden && name.startsWith('.')) return false;
     for (const pattern of a.excludes) if (await matcher.glob(pattern,path.slice(searchRoot==='/' ? 1 : searchRoot.length+1),directory,true) || await matcher.glob(pattern,name,directory,true)) return false;
-    let ignored=false, priority=-1;
+    let ignored=false, priority=-Infinity;
     for (const rule of rules) if (rule.priority>=priority && await matcher.glob(rule.pattern,path.slice(rule.base==='/' ? 1 : rule.base.length+1),directory,true)) { ignored=!rule.include; priority=rule.priority; }
     return !ignored;
   };

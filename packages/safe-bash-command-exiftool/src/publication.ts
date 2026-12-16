@@ -1,5 +1,8 @@
 import type { CommandContext } from "safe-bash-contracts/command";
-import {resolveFuseParent, toByteSource, type FuseStat} from "@poe-code/safe-fs/core";
+import {resolveFuseParent, statFusePath, mkdirFusePath, toByteSource, type FuseStat} from "@poe-code/safe-fs/core";
+import { yieldTurn } from "safe-bash-contracts/yield";
+import { outputPath, virtualPath } from "./paths.js";
+import type { Resources } from "./resources.js";
 import { FsError } from "safe-bash-contracts/errors";
 
 export class Publication {
@@ -23,13 +26,33 @@ export class Publication {
     this.#closing = Promise.allSettled([...this.#pending]).then(() => {if (this.#cleanupFailure) throw this.#cleanupFailure.reason;});
     return this.#closing;
   }
+  async output(format: string, file: string, bytes: Uint8Array, resources: Resources): Promise<number> {
+    return this.track(async () => {
+      const { fs, signal, cwd } = this.#context;
+      let directories = 0;
+      for (let copy = 0; ; copy++) {
+        await yieldTurn(signal);
+        const formatted = outputPath(format, file, copy, resources);
+        let path = virtualPath(cwd, formatted.path, resources);
+        let directory = formatted.path.endsWith("/");
+        try { directory ||= (await statFusePath(fs, path, { signal, followFinal: false })).type === "directory"; }
+        catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
+        if (directory) path = virtualPath(cwd, path + "/" + file.slice(file.lastIndexOf("/") + 1), resources);
+        const parent = path.slice(0, path.lastIndexOf("/")) || "/";
+        if (await mkdirFusePath(fs, parent, { signal, recursive: true })) directories++;
+        try { await this.publish(path, bytes, null, false); return directories; }
+        catch (error) {
+          if (!(error instanceof FsError) || error.code !== "EEXIST" || !formatted.numbered) throw error;
+        }
+      }
+    });
+  }
   async publish(path: string, bytes: Uint8Array, expected: FuseStat | null, inPlace: boolean): Promise<void> {
     await this.track(async () => {
       const { fs, signal } = this.#context;
       if (!fs.publish || expected && !expected.revision) throw new FsError("ENOTSUP");
       if (inPlace && !expected) throw new FsError("EINVAL");
       const preserveIdentity = inPlace && expected?.preserveIdentityPublication !== false;
-      if (!preserveIdentity && expected && expected.nlink !== 1n) throw new Error("VFS hardlink replacement is not yet supported");
       const parent = await resolveFuseParent(fs, path, {signal});
       let failed = false;
       try {

@@ -179,7 +179,8 @@ Options:
   -n, -s3        Numeric conversion, values-only output
   -overwrite_original  Replace without creating the default FILE_original backup
   --             Remaining arguments are literal file names
-  -              Read stdin once (extraction only)
+  -              Read stdin once; edits write binary stdout unless -o is set
+  -o PATH        Write to a VFS file, directory or %d%f%-c.%e format; - for stdout
   -@ FILE        Read arguments from a virtual UTF-8 file
   -ver, --version  Report the reference ExifTool version
 
@@ -271,7 +272,9 @@ Limits:
           });
           return { path, original, bytes };
         };
-        let errors = 0, updated = 0, created = 0, unchanged = 0, read = 0;
+        const writing = invocation.assignments.length > 0 || invocation.tagsFromFile !== undefined || invocation.destination !== undefined;
+        const binaryOutput = writing && (invocation.files.includes("-") || invocation.destination === "-");
+        let errors = 0, updated = 0, created = 0, copied = 0, directories = 0, unchanged = 0, read = 0;
         for (const file of invocation.files) {
           await yieldTurn(context.signal);
           context.signal.throwIfAborted();
@@ -280,7 +283,6 @@ Limits:
             const { path, original, bytes } = await acquire(file);
             if (!bytes.length) throw new Error("File is empty");
             const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();
-            const writing = invocation.assignments.length > 0 || invocation.tagsFromFile !== undefined;
             if (writing && ["DOCX", "PPTX", "XLSX"].includes(extension)) throw new Error("Writing of " + extension + " files is not yet supported");
             const isPdf = extension === "PDF" || (bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d);
             if (isPdf && invocation.assignments.some(a => a.name.toLowerCase() === "all")) {
@@ -291,7 +293,6 @@ Limits:
             const tiff = bytes.length >= 4 && ((bytes[0] === 73 && bytes[1] === 73 && bytes[2] === 42 && bytes[3] === 0) || (bytes[0] === 77 && bytes[1] === 77 && bytes[2] === 0 && bytes[3] === 42));
             const xmp = extension === "XMP";
             if (writing) {
-              if (!original) throw new Error("Writing stdin metadata is not yet supported");
               if (!png && !isPdf && !jpeg && !tiff && !xmp) throw new Error("Format writer not yet supported");
               let assignments = invocation.assignments;
               if (invocation.tagsFromFile !== undefined) {
@@ -302,16 +303,19 @@ Limits:
                 resources.admit("retained", values.length * 128);
                 assignments = values.filter(tag => xmp ? Object.hasOwn(xmpWriteTags, tag.name) : tiff ? Object.hasOwn(tiffWriteTags, tag.name) : isPdf ? pdfWriteTags.has(tag.name) : jpeg ? Object.hasOwn(jpegWriteTags, tag.name) : Object.hasOwn(exiftoolRegistry.writeChunks, tag.name)).map(tag => ({ name: tag.name, operation: "set" as const, value: jpeg && tag.group === "JFIF" && tag.name === "ResolutionUnit" ? String(Number(tag.value) + 1) : tag.value }));
               }
-              const edited = xmp ? editXmp(bytes, assignments, resources) : tiff ? editTiff(bytes, assignments, resources) : jpeg ? editJpeg(bytes, assignments, resources) : isPdf ? editPdf(bytes, assignments, resources) : editPng(bytes, assignments, resources);
+              const edited = !assignments.length ? bytes : xmp ? editXmp(bytes, assignments, resources) : tiff ? editTiff(bytes, assignments, resources) : jpeg ? editJpeg(bytes, assignments, resources) : isPdf ? editPdf(bytes, assignments, resources) : editPng(bytes, assignments, resources);
               resources.admit("retained", edited.length * 3);
               resources.admit("work", bytes.length);
-              if (invocation.destination === undefined && !assignments.some(op => op.operation === "set" && op.value !== "") && edited.length === bytes.length && edited.every((byte, index) => byte === bytes[index])) { unchanged++; continue; }
+              if (original && invocation.destination === undefined && !assignments.some(op => op.operation === "set" && op.value !== "") && edited.length === bytes.length && edited.every((byte, index) => byte === bytes[index])) { unchanged++; continue; }
               resources.admit("output", edited.length);
               const inPlace = invocation.overwrite === "in-place";
-              const destination = invocation.destination === undefined ? path : virtualPath(context.cwd, invocation.destination, resources);
-              if (invocation.destination === undefined) {
+              if (invocation.destination === "-" || !original && invocation.destination === undefined) {
+                await writeBytes(stdout!.output, edited, context.signal);
+              } else if (invocation.destination !== undefined) {
+                directories += await publication.output(invocation.destination, file, edited, resources);
+                if (assignments.length) created++; else copied++;
+              } else if (original) {
                 await publication.track(() => accessFusePath(context.fs, path, 2, { signal: context.signal }));
-                if (!inPlace && original.nlink !== 1n) throw new Error("VFS hardlink replacement is not yet supported");
                 if (invocation.overwrite === "backup") {
                   const backup = path + "_original";
                   let existing = false;
@@ -322,9 +326,9 @@ Limits:
                     await publication.publish(backup, bytes, null, false);
                   }
                 }
+                await publication.publish(path, edited, original, inPlace);
+                updated++;
               }
-              await publication.publish(destination, edited, invocation.destination === undefined ? original : null, invocation.destination === undefined && inPlace);
-              if (invocation.destination === undefined) updated++; else created++;
               continue;
             }
             tags = inspectMetadata(bytes, file, resources);
@@ -416,15 +420,17 @@ Limits:
             }
           }
         }
-        if (invocation.json && !invocation.assignments.length) await output("[" + json.join(",\n") + "]\n");
+        if (invocation.json && !writing) await output("[" + json.join(",\n") + "]\n");
         if (invocation.xml) await output(xmlHeader + xml.join("") + "</rdf:RDF>\n");
         if (csv) {
           await output(csv.render());
           if (invocation.files.length > 1) await output(String(read).padStart(5) + " image files read\n", true);
         }
-        if (updated || unchanged) await output(String(updated).padStart(5) + " image files updated\n");
-        if (created) await output(String(created).padStart(5) + " image files created\n");
-        if (unchanged) await output(String(unchanged).padStart(5) + " image files unchanged\n");
+        if (directories) await output(String(directories).padStart(5) + " directories created\n", binaryOutput);
+        if (updated || unchanged) await output(String(updated).padStart(5) + " image files updated\n", binaryOutput);
+        if (created) await output(String(created).padStart(5) + " image files created\n", binaryOutput);
+        if (copied) await output(String(copied).padStart(5) + " image files copied\n", binaryOutput);
+        if (unchanged) await output(String(unchanged).padStart(5) + " image files unchanged\n", binaryOutput);
         return { exitCode: errors ? 1 : 0 };
       } catch (error) { failed = true; failure = error; throw error; }
       finally { await cleanup(); const gc = (globalThis as { gc?: () => void }).gc; if (typeof gc === "function") { gc(); gc(); } }
@@ -465,7 +471,7 @@ export function evalSyncExiftool(
     if (writing && !writeFileSync) {
       return undefined;
     }
-    if (!writing && invocation.destination !== undefined) {
+    if (invocation.destination !== undefined && (!writing || invocation.destination === "-" || invocation.destination.includes("%") || invocation.destination.endsWith("/"))) {
       return undefined;
     }
     if (invocation.csv && invocation.files.length > 1) {

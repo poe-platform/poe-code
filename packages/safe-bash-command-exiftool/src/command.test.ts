@@ -339,9 +339,6 @@ test("overwrite in place preserves inode and hardlink alias, replacement has sep
   const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/image.png", fixture("old")); await linkFusePath(fs, "/image.png", "/alias.png");
   const before = await resolveFusePath(fs, "/image.png");
   t.after(() => before.forget());
-  const refused = await invoke(["-overwrite_original", "-Title=new", "image.png"], fs);
-  assert.equal(refused.exitCode, 1);
-  assert.match(refused.stderr, /hardlink replacement.*not yet supported/);
   const result = await invoke(["-overwrite_original_in_place", "-Title=new", "image.png"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   const after = await resolveFusePath(fs, "/image.png");
@@ -699,10 +696,10 @@ test("stdin admission and cancellation finalize producers without partial output
   }
 });
 
-test("stdin editing and repeated stdin operands fail before reading", async () => {
+test("repeated stdin operands fail before reading", async () => {
   let read = false;
   const stdin = (async function* () { read = true; yield fixture("old"); })();
-  for (const args of [["-Title=new", "-"], ["-Title", "-", "-"]]) {
+  for (const args of [["-Title=new", "-", "-"], ["-Title", "-", "-"]]) {
     const result = await invoke(args, createMemoryFuseFileSystem(), new AbortController().signal, undefined, undefined, stdin);
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /stdin/);

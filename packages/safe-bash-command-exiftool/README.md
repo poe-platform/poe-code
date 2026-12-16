@@ -34,6 +34,8 @@ Supported profiles include PNG/JPEG image metadata, selected TIFF EXIF tags, sta
 
 PDF Keywords edits preserve list order: repeated `-Keywords=value` assignments collect values, `-Keywords+=value` appends, and `-Keywords-=value` removes matching stored members. Combining additions or removals with assignments keeps the remaining stored members before the new values. Scalar tags such as Title still use the last assignment.
 
+Write edited stdin with `exiftool -Title=Example -` (binary stdout), or select a virtual destination with `-o edited.png`. `-o -` also sends an edited file to stdout. Use `-o copies/` for multiple files, or `-o "%d%f-edited%-c.%e"` to format names and number collisions. Directories are created as needed; existing destination files are never overwritten. Filename formats support `%d`, `%D`, `%f`, `%e`, `%c`, `%%`, substring widths, directory levels, and letter-case modifiers. Replacement writes detach hardlinks; `-overwrite_original_in_place` updates the shared inode.
+
 Writes publish conditionally per file, not as a transaction across an entire invocation. Earlier writes and backups remain after later failure. Input budgets include files, stdin, and argument files. Source, output, and work limits are configurable; unsupported edits fail explicitly.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

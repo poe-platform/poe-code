@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createExiftoolCommand, evalSyncExiftool, type ExiftoolCommandOptions } from "./command.js";
+import { createExiftoolArguments } from "./sdk.js";
+import { inspectPng } from "./png.js";
+import { outputPath } from "./paths.js";
+import { Resources } from "./resources.js";
+import { fixture } from "../tests/fixtures.js";
+
+const signal = new AbortController().signal;
+async function invoke(fs: ReturnType<typeof createMemoryFuseFileSystem>, args: readonly string[], input = fixture("old"), options?: ExiftoolCommandOptions) {
+  const chunks: Uint8Array[] = [];
+  let stderr = "";
+  const result = await createExiftoolCommand(options).execute({ command: "exiftool", args, fs, cwd: "/", env: {}, signal,
+    stdin: (async function* () { yield input; })(),
+    stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+  return { ...result, stdout: new Uint8Array(Buffer.concat(chunks)), stderr };
+}
+function title(bytes: Uint8Array) {
+  return inspectPng(bytes, new Resources({ signal })).tags.find(tag => tag.name === "Title")?.value;
+}
+
+// Recorded with ExifTool 13.59 (2200871d9cef988051d2a99d67df3bda6cbb30a8).
+// Native ExifTool is not invoked by this suite.
+test("stdin writes and -o - emit only the edited binary, with no VFS mutations", async t => {
+  for (const args of [["-Title=new", "-"], ["-Title=new", "-o", "-", "image.png"]]) {
+    const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+    const original = fixture("old");
+    await writeFuseFile(fs, "/image.png", original);
+    const result = await invoke(fs, args);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(title(result.stdout), "new");
+    assert.deepEqual(result.stdout.subarray(-12), original.subarray(-12));
+    assert.deepEqual(await readFuseFile(fs, "/image.png"), original);
+    assert.equal((await readFuseDirectory(fs, "/")).length, 1);
+  }
+});
+
+test("typed stdin writes publish to a VFS file and report creation on stderr", async t => {
+  const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+  const args = createExiftoolArguments({ files: ["-"], destination: "edited.png", assignments: [{ name: "Title", operation: "set", value: "new" }] }, { signal }).args;
+  const result = await invoke(fs, args);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout.length, 0);
+  assert.equal(result.stderr, "    1 image files created\n");
+  assert.equal(title(await readFuseFile(fs, "/edited.png")), "new");
+  assert.equal((await readFuseDirectory(fs, "/")).length, 1);
+});
+
+test("multi-file output creates directories and expands file, extension and copy formats", async t => {
+  const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+  await writeFuseFile(fs, "/one.png", fixture("old"));
+  await writeFuseFile(fs, "/two.png", fixture("old"));
+  for (const [destination, files, names, count] of [
+    ["copies/", ["one.png", "two.png"], ["copies/one.png", "copies/two.png"], 1],
+    ["formats/%f%-c.%e", ["one.png", "one.png"], ["formats/one.png", "formats/one-1.png"], 1],
+    ["%d%f-edited.%e", ["copies/one.png", "copies/two.png"], ["copies/one-edited.png", "copies/two-edited.png"], 0],
+  ] as const) {
+    const result = await invoke(fs, ["-Title=new", "-o", destination, ...files]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(new TextDecoder().decode(result.stdout), (count ? "    1 directories created\n" : "") + "    2 image files created\n");
+    for (const name of names) assert.equal(title(await readFuseFile(fs, "/" + name)), "new");
+  }
+  for (const name of ["one.png", "two.png"]) assert.equal(title(await readFuseFile(fs, "/" + name)), "old");
+});
+
+test("existing directories work without trailing slash, and copying needs no assignments", async t => {
+  const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+  await mkdirFusePath(fs, "/copies");
+  const original = fixture("old");
+  await writeFuseFile(fs, "/one.png", original);
+  await writeFuseFile(fs, "/two.png", original);
+  const result = await invoke(fs, ["-o", "copies", "one.png", "two.png"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(new TextDecoder().decode(result.stdout), "    2 image files copied\n");
+  for (const file of ["one.png", "two.png"]) assert.deepEqual(await readFuseFile(fs, "/copies/" + file), original);
+});
+
+test("default and replacement writes detach hardlinks while in-place preserves identity", async t => {
+  for (const flag of [undefined, "-overwrite_original", "-overwrite_original_in_place"]) {
+    const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+    const original = fixture("old");
+    await writeFuseFile(fs, "/image.png", original);
+    await linkFusePath(fs, "/image.png", "/alias.png");
+    const result = await invoke(fs, [...(flag ? [flag] : []), "-Title=new", "image.png"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(new TextDecoder().decode(result.stdout), "    1 image files updated\n");
+    assert.equal(title(await readFuseFile(fs, "/image.png")), "new");
+    const inPlace = flag === "-overwrite_original_in_place";
+    assert.equal(title(await readFuseFile(fs, "/alias.png")), inPlace ? "new" : "old");
+    assert.equal((await statFusePath(fs, "/image.png")).ino === (await statFusePath(fs, "/alias.png")).ino, inPlace);
+    if (!flag) assert.deepEqual(await readFuseFile(fs, "/image.png_original"), original);
+  }
+});
+
+test("multi-file destination collisions retain earlier writes and do not overwrite aliases", async t => {
+  const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+  await writeFuseFile(fs, "/one.png", fixture("first"));
+  await writeFuseFile(fs, "/two.png", fixture("second"));
+  const result = await invoke(fs, ["-Title=new", "-o", "copy.png", "one.png", "two.png"]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(title(await readFuseFile(fs, "/copy.png")), "new");
+  assert.equal(title(await readFuseFile(fs, "/two.png")), "second");
+  await symlinkFusePath(fs, "/two.png", "/link.png");
+  assert.equal((await invoke(fs, ["-Title=new", "-o", "link.png", "one.png"])).exitCode, 1);
+  assert.equal(title(await readFuseFile(fs, "/two.png")), "second");
+});
+
+test("stdin writes and filename expansion retain input, output and scratch limits", async t => {
+  const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+  const input = fixture("old");
+  for (const limits of [{ maxInputBytes: input.length - 1 }, { maxOutputBytes: 1 }]) {
+    await assert.rejects(invoke(fs, ["-Title=new", "-"], input, { limits }), /budget/);
+  }
+  await writeFuseFile(fs, "/one.png", input);
+  await assert.rejects(invoke(fs, ["-Title=new", "-o", "%.1000000c", "one.png"], input, { limits: { maxRetainedBytes: 100000 } }), /budget/);
+  assert.equal((await readFuseDirectory(fs, "/")).length, 1);
+});
+
+test("synchronous optimization defers formatted output to the VFS command", () => {
+  let wrote = false;
+  assert.equal(evalSyncExiftool(undefined, ["-Title=new", "-o", "%f-new.%e", "image.png"], path => path === "image.png" ? fixture("old") : undefined, () => { wrote = true; return true; }), undefined);
+  assert.equal(wrote, false);
+});
+
+// Compact examples recorded in the pinned upstream -w/-o filename contract.
+test("filename formatting follows documented substring, directory and copy-number examples", () => {
+  for (const [file, format, copy, expected] of [
+    ["Picture-123.jpg", "%7f.txt", 0, "Picture.txt"],
+    ["Picture-123.jpg", "%-.4f.out", 0, "Picture.out"],
+    ["Picture-123.jpg", "%7f.%-3f", 0, "Picture.123"],
+    ["Picture-123a.jpg", "Meta%-3.1f.txt", 0, "Meta123.txt"],
+    ["pics/2012/02/image.png", "%2:d", 0, "pics/2012/"],
+    ["pics/2012/02/image.png", "%-:1d", 0, "pics/2012/"],
+    ["pics/2012/02/image.png", "%:1d", 0, "2012/02/"],
+    ["pics/2012/02/image.png", "%1:1d", 0, "2012/"],
+    ["pics/2012/02/image.png", "%-1:D", 0, "02"],
+    ["/Users/phil/image.png", "%:2d", 0, "phil/"],
+    ["image.png", "A%-cZ.txt", 0, "AZ.txt"],
+    ["image.png", "A%-cZ.txt", 1, "A-1Z.txt"],
+    ["image.png", "B%5c.txt", 1, "B00001.txt"],
+    ["image.png", "C%.c.txt", 0, "C0.txt"],
+    ["image.png", "D%-.c.txt", 0, "D-0.txt"],
+    ["image.png", "E%-.4c.txt", 0, "E-0000.txt"],
+    ["image.png", "F%-.4nc.txt", 0, "F-0001.txt"],
+    ["image.png", "G%+c.txt", 1, "G_1.txt"],
+    ["image.png", "H%-lc.txt", 1, "H-b.txt"],
+    ["image.png", "I.%.3uc.txt", 0, "I.AAA.txt"],
+    ["Image.PNG", "%%-%uf.%le", 0, "%-IMAGE.png"],
+  ] as const) assert.equal(outputPath(format, file, copy, new Resources({ signal })).path, expected);
+});
+
+test("stdin to a directory uses the literal stdin filename and preserves binary output on a no-op", async t => {
+  const fs = createMemoryFuseFileSystem(); t.after(() => fs.destroy());
+  const result = await invoke(fs, ["-Title=new", "-o", "copies/", "-"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout.length, 0);
+  assert.equal(result.stderr, "    1 directories created\n    1 image files created\n");
+  assert.equal(title(await readFuseFile(fs, "/copies/-")), "new");
+  const original = fixture();
+  const unchanged = await invoke(fs, ["-Title=", "-"], original);
+  assert.equal(unchanged.exitCode, 0, unchanged.stderr);
+  assert.equal(unchanged.stderr, "");
+  assert.deepEqual(unchanged.stdout, original);
+});

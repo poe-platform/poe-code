@@ -67,12 +67,10 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits):
     else throw new Error("ExifTool option/tag not yet supported: " + arg);
   }
   if (result.tagsFromFile !== undefined && result.assignments.length) throw new Error("Combining tagsFromFile with assignments is not yet supported");
-  const writing = result.assignments.length > 0 || result.tagsFromFile !== undefined;
+  const writing = result.assignments.length > 0 || result.tagsFromFile !== undefined || result.destination !== undefined;
   if (!result.files.length) throw new Error("No file specified");
   if (result.files.filter(file => file === "-").length > 1) throw new Error("Repeated stdin operands are not supported");
-  if (result.files.includes("-") && writing) throw new Error("Writing stdin metadata is not yet supported");
   if (result.files.length > (limits.maxFiles ?? Infinity)) throw new RangeError("ExifTool file count exceeded");
-  if (result.destination !== undefined && (result.files.length !== 1 || !writing)) throw new Error("-o requires a single file with tag assignments in this profile");
   if (result.json && result.binary) throw new Error("JSON binary policy not yet supported");
   if (result.csv && (result.json || result.binary || writing)) throw new Error("CSV combined output/import policy not yet supported");
   if (result.csv && valueConvSelector) throw new Error("CSV ValueConv-qualified headers not yet supported");

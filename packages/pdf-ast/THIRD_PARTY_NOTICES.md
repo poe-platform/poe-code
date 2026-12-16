@@ -76,7 +76,10 @@ sizes, and zero component subsampling before allocation. A 101-byte JP2 prefix
 otherwise exhausts memory in the upstream build. Other adaptations remove the global export
 assignment and unavailable source-map reference, add per-instance dimension
 callbacks to enforce requested image budgets before pixel/region allocation,
-preserve budget errors through JPX recovery, add per-instance JPX pre-allocation
+preserve budget errors through JPX recovery, retain coding-segment boundaries
+across quality layers for JPX bypass and per-pass termination, implement raw
+bit decoding and vertical stripe causality, accept predictable termination,
+add per-instance JPX pre-allocation
 charges for decoder buffers and conservative structural metadata, add JBIG2
 packed standalone output and per-instance admission for contexts, symbols,
 regions, segment metadata and custom Huffman state, combine retained JBIG2

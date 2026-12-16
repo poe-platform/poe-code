@@ -248,7 +248,7 @@ it.each([
     await expect(rows.next()).rejects.toBe(reason); image.close();
     if (color === "cmyk") {
       const preserved = await PdfRetainedJpx.open(input, { alpha: true });
-      await expect(preserved.rows(true).next()).rejects.toThrow("embedded alpha"); preserved.close();
+      expect((await preserved.rows(true).next()).value).toEqual(new Uint8Array(samples.slice(0, 4))); preserved.close();
     }
   } finally { parse.mockRestore(); await input.close(); }
 });

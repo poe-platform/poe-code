@@ -344,8 +344,6 @@ export class PdfRetainedJpx {
   async *rows(preserveCmyk = false): AsyncGenerator<Uint8Array, void, void> {
     this.signal?.throwIfAborted();
     const alpha = this.components !== this.color.components;
-    if (alpha && preserveCmyk && this.color.colorSpace === "cmyk")
-      throw new PdfError("E_CAPABILITY", "JPEG 2000 embedded alpha cannot be preserved in CMYK rows");
     const scratch =
       this.width * (this.components + 4 + (alpha ? 1 : 0)) +
       (this.color.isDeviceN || this.color.isSeparation ? this.components * 8 : 0);

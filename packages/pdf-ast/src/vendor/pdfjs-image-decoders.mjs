@@ -6038,7 +6038,6 @@ class JpxImage {
     }
     const context = { onAllocation: selected?.onAllocation ?? this.onAllocation, storedPlanes: this.storedPlanes, selectedTile: selected?.number };
     context.onAllocation?.(1024);
-    let doNotRecover = false;
     try {
       let position = start, partEnd = selected?.mainEnd;
       while (position + 1 < end) {
@@ -6238,23 +6237,6 @@ class JpxImage {
               }
               cod.precinctsSizes = precinctsSizes;
             }
-            const unsupported = [];
-            if (cod.selectiveArithmeticCodingBypass) {
-              unsupported.push("selectiveArithmeticCodingBypass");
-            }
-            if (cod.terminationOnEachCodingPass) {
-              unsupported.push("terminationOnEachCodingPass");
-            }
-            if (cod.verticallyStripe) {
-              unsupported.push("verticallyStripe");
-            }
-            if (cod.predictableTermination) {
-              unsupported.push("predictableTermination");
-            }
-            if (unsupported.length > 0) {
-              doNotRecover = true;
-              util_warn(`JPX: Unsupported COD options (${unsupported.join(", ")}).`);
-            }
             if (context.mainHeader) {
               context.COD = cod;
             } else {
@@ -6310,7 +6292,7 @@ class JpxImage {
       }
     } catch (e) {
       if (e?.code === "E_LIMIT") throw e;
-      if (doNotRecover || this.failOnCorruptedImage) {
+      if (this.failOnCorruptedImage) {
         throw new JpxError(e.message);
       } else {
         util_warn(`JPX: Trying to recover from: "${e.message}".`);
@@ -6593,8 +6575,8 @@ function* readJpxCodeblock(subband, index, withPrecinct = true) {
   if (values[8]) block.included = true;
   if (!Number.isNaN(values[9])) block.zeroBitPlanes = values[9];
   if (values[10]) {
-    const data = block.data = createJpxRecords(2);
-    const vector = position => ({position: position - 1, length: 1 + data.capacity * 2, bytesPerElement: 8, integer: false});
+    const data = block.data = createJpxRecords(3);
+    const vector = position => ({position: position - 1, length: 1 + data.capacity * 3, bytesPerElement: 8, integer: false});
     if (values[11]) data.head = vector(values[11]);
     if (values[12]) data.tail = vector(values[12]);
     data.used = values[13]; data.length = values[14]; data.sourceLength = values[15];
@@ -7208,19 +7190,25 @@ function* parseTilePackets(context, data, offset, dataLength) {
       while ((yield* readBits(1))) {
         codeblock.Lblock++;
       }
-      const codingpassesLog2 = log2(codingpasses);
-      const bits = (codingpasses < 1 << codingpassesLog2 ? codingpassesLog2 - 1 : codingpassesLog2) + codeblock.Lblock;
-      const codedDataLength = (yield* readBits(bits));
-      yield* writeJpxCodeblock(codeblock);
-      if (context.storedPlanes) {
-        yield* appendJpxRecord(queue, [index, codingpasses, codedDataLength]);
-      } else {
-        if (queue.length >= (context.packetQueueAdmission ?? 0)) {
-          context.onAllocation?.(256);
-          context.packetQueueAdmission = queue.length + 1;
+      let pass = codeblock.data?.codingpasses ?? 0;
+      const lastPass = pass + codingpasses;
+      while (pass < lastPass) {
+        const nextPass = Math.min(lastPass, jpxCodingSegmentEnd(pass, tile.codingStyleDefaultParameters));
+        const passes = nextPass - pass;
+        const bits = Math.floor(Math.log2(passes)) + codeblock.Lblock;
+        const codedDataLength = yield* readBits(bits);
+        if (context.storedPlanes) {
+          yield* appendJpxRecord(queue, [index, passes, codedDataLength]);
+        } else {
+          if (queue.length >= (context.packetQueueAdmission ?? 0)) {
+            context.onAllocation?.(256);
+            context.packetQueueAdmission = queue.length + 1;
+          }
+          queue.push([index, passes, codedDataLength]);
         }
-        queue.push([index, codingpasses, codedDataLength]);
+        pass = nextPass;
       }
+      yield* writeJpxCodeblock(codeblock);
     }
     alignToByte();
     if (ephMarkerUsed) {
@@ -7229,16 +7217,26 @@ function* parseTilePackets(context, data, offset, dataLength) {
     const queueCursor = {}, codeblocks = {subband: 0, index: 0};
     let ordinal = -1;
     for (let i = 0; i < queue.length; i++) {
-      const [index, codingpasses, dataLength] = context.storedPlanes
+      const [index, codingpasses, segmentLength] = context.storedPlanes
         ? yield* readJpxRecord(queue, i, queueCursor) : queue[i];
       while (ordinal < index) { codeblock = yield* nextJpxPacketCodeblock(packet, codeblocks); ordinal++; }
+      if (segmentLength > dataLength - position) throw new JpxError("Truncated codeblock segment");
       yield* appendJpxSegment(codeblock, data, offset + position,
-        offset + position + dataLength, codingpasses, context);
+        offset + position + segmentLength, codingpasses, context);
       yield* writeJpxCodeblock(codeblock);
-      position += dataLength;
+      position += segmentLength;
     }
   }
   return position;
+}
+// Bypass starts after the first ten passes, then alternates two raw passes
+// with one MQ cleanup pass. Quality layers may split any of these segments.
+function jpxCodingSegmentEnd(pass, style) {
+  if (style.terminationOnEachCodingPass) return pass + 1;
+  if (!style.selectiveArithmeticCodingBypass) return Infinity;
+  if (pass < 10) return 10;
+  const phase = (pass - 10) % 3;
+  return pass + (phase < 2 ? 2 - phase : 1);
 }
 // Fixed numeric record blocks share the bounded vector cache. Queues reset
 // their tail and reuse existing blocks; codeblock segments append persistently.
@@ -7286,27 +7284,30 @@ function* readJpxRecord(list, index, cursor) {
 function* appendJpxSegment(codeblock, data, start, end, codingpasses, context) {
   if (!context.storedPlanes) {
     context.onAllocation?.(256);
-    (codeblock.data ??= []).push({data, start, end, codingpasses});
+    const list = codeblock.data ??= [];
+    list.push({data, start, end, codingpasses});
+    list.codingpasses = (list.codingpasses ?? 0) + codingpasses;
+    list.totalLength = (list.totalLength ?? 0) + end - start;
     return;
   }
   let list = codeblock.data;
   if (!list) {
     // The list descriptor is part of the admitted transient codeblock record.
-    codeblock.data = list = createJpxRecords(2);
+    codeblock.data = list = createJpxRecords(3);
     list.sourceLength = data.length;
     list.totalLength = list.codingpasses = 0;
   }
-  // Empty segments contribute coding passes but no concatenated input bytes.
-  if (end !== start) yield* appendJpxRecord(list, [start, end]);
+  // Even empty contributions retain their passes and termination boundaries.
+  yield* appendJpxRecord(list, [start, end, codingpasses]);
   list.totalLength += end - start;
   list.codingpasses += codingpasses;
 }
 function* readJpxSegment(list, index, cursor) {
   if (Array.isArray(list)) return list[index];
-  const [start, end] = yield* readJpxRecord(list, index, cursor);
-  return {data: {length: list.sourceLength}, start, end};
+  const [start, end, codingpasses] = yield* readJpxRecord(list, index, cursor);
+  return {data: {length: list.sourceLength}, start, end, codingpasses};
 }
-function* copyCoefficients(coefficients, levelWidth, levelHeight, subband, delta, mb, reversible, segmentationSymbolUsed, resetContextProbabilities, onAllocation, stored, admission) {
+function* copyCoefficients(coefficients, levelWidth, levelHeight, subband, delta, mb, reversible, style, onAllocation, stored, admission) {
   const x0 = subband.tbx0;
   const y0 = subband.tby0;
   const width = subband.tbx1 - subband.tbx0;
@@ -7338,28 +7339,26 @@ function* copyCoefficients(coefficients, levelWidth, levelHeight, subband, delta
       admission.bitModelBytes = localBytes;
     }
     yield* bitModel.initialize(blockWidth, blockHeight, codeblock.subbandType, codeblock.zeroBitPlanes, mb, stored ? undefined : onAllocation, storedBitModel);
+    bitModel.verticallyStripe = style.verticallyStripe;
     let currentCodingpassType = 2;
     const data = codeblock.data;
-    let totalLength = data.totalLength ?? 0,
-      codingpasses = data.codingpasses ?? 0;
-    let j, jj, dataItem;
-    for (j = 0, jj = Array.isArray(data) ? data.length : 0; j < jj; j++) {
-      dataItem = data[j];
-      totalLength += dataItem.end - dataItem.start;
-      codingpasses += dataItem.codingpasses;
-    }
+    const totalLength = data.totalLength, codingpasses = data.codingpasses;
+    let j;
     if (!stored) onAllocation?.(256);
-    // Arithmetic offsets address the concatenation, including its zero-filled
-    // truncated tail. Walk existing segments without copying compressed bytes.
+    // Decoder offsets address the concatenation. Walk existing contributions
+    // without copying compressed bytes, and restart only at coding boundaries.
     let segment = 0, logicalStart = 0, first = 0, count = 0;
-    const decoder = new ArithmeticDecoder(null);
+    let decoder, segmentEnd = 0, passEnd = 0, contribution = 0;
+    const contributionCursor = {};
     const segmentCursor = {};
     function* driveCodeblock(steps) {
       let next = steps.next();
       while (!next.done) {
         const offset = next.value;
-        let value;
-        if (offset >= 0 && offset < totalLength) {
+        // MQ and raw decoders both use a synthetic FF marker at termination.
+        // Never let a decoder read bytes from the next coding segment.
+        let value = 0xff;
+        if (offset >= 0 && offset < segmentEnd && offset < totalLength) {
           if (offset < logicalStart) { segment = 0; logicalStart = 0; count = 0; }
           while (offset >= logicalStart + count && segment < data.length) {
             logicalStart += count;
@@ -7374,13 +7373,23 @@ function* copyCoefficients(coefficients, levelWidth, levelHeight, subband, delta
       }
       return next.value;
     }
-    yield* driveCodeblock(decoder.initializeSteps(0, totalLength));
-    const readBitSteps = decoder.readBitSteps.bind(decoder);
-    decoder.readBitSteps = function* (contexts, pos) {
-      return yield* driveCodeblock(readBitSteps(contexts, pos));
-    };
-    bitModel.setDecoder(decoder);
     for (j = 0; j < codingpasses; j++) {
+      if (j === passEnd) {
+        const start = segmentEnd, end = jpxCodingSegmentEnd(j, style);
+        do {
+          const item = yield* readJpxSegment(data, contribution++, contributionCursor);
+          segmentEnd += item.end - item.start;
+          passEnd += item.codingpasses;
+        } while (passEnd < end && contribution < data.length);
+        bitModel.raw = style.selectiveArithmeticCodingBypass && j >= 10 && currentCodingpassType !== 2;
+        decoder = bitModel.raw ? new JpxRawDecoder(start) : new ArithmeticDecoder(null);
+        if (!bitModel.raw) yield* driveCodeblock(decoder.initializeSteps(start, segmentEnd));
+        const readBitSteps = decoder.readBitSteps.bind(decoder);
+        decoder.readBitSteps = function* (contexts, pos) {
+          return yield* driveCodeblock(readBitSteps(contexts, pos));
+        };
+        bitModel.setDecoder(decoder);
+      }
       switch (currentCodingpassType) {
         case 0:
           (yield* bitModel.runSignificancePropagationPass());
@@ -7390,12 +7399,12 @@ function* copyCoefficients(coefficients, levelWidth, levelHeight, subband, delta
           break;
         case 2:
           (yield* bitModel.runCleanupPass());
-          if (segmentationSymbolUsed) {
+          if (style.segmentationSymbolUsed) {
             yield* bitModel.checkSegmentationSymbol();
           }
           break;
       }
-      if (resetContextProbabilities) {
+      if (style.resetContextProbabilities && !bitModel.raw) {
         bitModel.reset();
       }
       currentCodingpassType = (currentCodingpassType + 1) % 3;
@@ -7437,8 +7446,6 @@ function* transformTile(context, tile, c) {
   const spqcds = quantizationParameters.SPqcds;
   const scalarExpounded = quantizationParameters.scalarExpounded;
   const guardBits = quantizationParameters.guardBits;
-  const segmentationSymbolUsed = codingStyleParameters.segmentationSymbolUsed;
-  const resetContextProbabilities = codingStyleParameters.resetContextProbabilities;
   const precision = (yield* readJpxComponent(context, c)).precision;
   const reversible = codingStyleParameters.reversibleTransformation;
   let scratchBytes = 0;
@@ -7464,7 +7471,7 @@ function* transformTile(context, tile, c) {
       const gainLog2 = SubbandsGainLog2[subband.type];
       const delta = reversible ? 1 : 2 ** (precision + gainLog2 - epsilon) * (1 + mu / 2048);
       const mb = guardBits + epsilon - 1;
-      (yield* copyCoefficients(coefficients, width, height, subband, delta, mb, reversible, segmentationSymbolUsed, resetContextProbabilities, context.onAllocation, context.storedPlanes, context));
+      (yield* copyCoefficients(coefficients, width, height, subband, delta, mb, reversible, codingStyleParameters, context.onAllocation, context.storedPlanes, context));
     }
     const next = {width, height, items: coefficients};
     if (context.storedPlanes) result = i === 0 ? next : yield* transform.iterate(result, next, component.tcx0, component.tcy0);
@@ -7759,6 +7766,25 @@ class InclusionTree {
     return true;
   }
 }
+class JpxRawDecoder {
+  constructor(start) {
+    this.position = start;
+    this.value = this.bits = 0;
+  }
+  *readBitSteps() {
+    if (this.bits === 0) {
+      const next = yield this.position;
+      if (this.value === 0xff && next > 0x8f) {
+        this.bits = 8;
+      } else {
+        this.bits = this.value === 0xff ? 7 : 8;
+        this.value = next;
+        this.position++;
+      }
+    }
+    return this.value >> --this.bits & 1;
+  }
+}
 class BitModel {
   static UNIFORM_CONTEXT = 17;
   static RUNLENGTH_CONTEXT = 18;
@@ -7818,7 +7844,7 @@ class BitModel {
     const left = column > 0;
     const right = column + 1 < width;
     let i;
-    if (row > 0) {
+    if (row > 0 && !(this.verticallyStripe && row % 4 === 0)) {
       i = index - width;
       if (left) {
         (yield* jpxVectorUpdate(neighborsSignificance,i - 1,"+",0x10));
@@ -7888,6 +7914,7 @@ class BitModel {
     }
   }
   *decodeSignBit(row, column, index) {
+    if (this.raw) return yield* this.decoder.readBitSteps();
     const width = this.width,
       height = this.height;
     const coefficentsMagnitude = this.coefficentsMagnitude;
@@ -7911,7 +7938,7 @@ class BitModel {
     }
     const horizontalContribution = 3 * contribution;
     significance1 = row > 0 && (yield* jpxVectorRead(coefficentsMagnitude,index - width)) !== 0;
-    if (row + 1 < height && (yield* jpxVectorRead(coefficentsMagnitude,index + width)) !== 0) {
+    if (row + 1 < height && !(this.verticallyStripe && row % 4 === 3) && (yield* jpxVectorRead(coefficentsMagnitude,index + width)) !== 0) {
       sign1 = (yield* jpxVectorRead(coefficentsSign,index + width));
       if (significance1) {
         sign0 = (yield* jpxVectorRead(coefficentsSign,index - width));

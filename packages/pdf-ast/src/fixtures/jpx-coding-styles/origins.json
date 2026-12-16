@@ -1,0 +1,16 @@
+{
+  "reference": "OpenJPEG 2.5.3 opj_compress and opj_decompress; decoded raw samples verified against the source pattern. Native tools are used only to record fixtures.",
+  "gray": {
+    "dimensions": [19, 13],
+    "samples": "(x*37 + y*53 + x*y*7) % 256",
+    "options": "-n 2 -b 8,8 -r 8,3,1 -M MODE",
+    "modes": {"0": "control", "1": "selective arithmetic bypass", "4": "per-pass termination", "8": "vertical stripe causality", "16": "predictable termination", "63": "all flags, including context reset and segmentation symbols"}
+  },
+  "cmyka": {
+    "dimensions": [4, 3],
+    "components": 5,
+    "samples": "(x*37 + y*53 + component*29) % 256",
+    "options": "-F 4,3,5,8,u -mct 0 -n 1",
+    "contract": "SMaskInData 1 separates the last component as alpha; preserved CMYK rows contain the four ink channels, as for other PDF masks."
+  }
+}

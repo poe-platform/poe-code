@@ -107,6 +107,31 @@ Packaged by Safe-Bash (Sandbox VFS-ish/GNU runtime)
 `;
 
 const outputModes = new Map([["--inodes", "-i"], ["--portability", "-P"], ["--print-type", "-T"]]);
+const LONG_OPTIONS = [
+  "--all", "--block-size", "--inodes", "--human-readable", "--si", "--local",
+  "--output", "--portability", "--print-type", "--sync", "--no-sync", "--total",
+  "--type", "--exclude-type", "--help", "--version",
+];
+
+function expandOption(arg: string): string | { error: string } {
+  if (!arg.startsWith("--") || arg === "--") return arg;
+  const equals = arg.indexOf("=");
+  const name = equals < 0 ? arg : arg.slice(0, equals);
+  const matches = LONG_OPTIONS.includes(name) ? [name] : LONG_OPTIONS.filter(option => option.startsWith(name));
+  if (matches.length > 1) {
+    return { error: `option '${arg}' is ambiguous; possibilities: ${matches.map(option => `'${option}'`).join(" ")}` };
+  }
+  const option = matches[0];
+  if (!option) return { error: `unrecognized option '${arg}'` };
+  if (equals >= 0) {
+    if (!["--block-size", "--output", "--type", "--exclude-type"].includes(option)) {
+      return { error: `option '${option}' doesn't allow an argument` };
+    }
+    return option + arg.slice(equals);
+  }
+  return outputModes.get(option) ?? option;
+}
+
 const VALID_OUTPUT_FIELDS = new Set([
   "source",
   "fstype",
@@ -303,7 +328,8 @@ export function evalSyncDf(
   let endOfOptions = false;
 
   for (let i = 0; i < args.length; i++) {
-    const arg = (!endOfOptions && outputModes.get(args[i]!)) || args[i]!;
+    const arg = endOfOptions ? args[i]! : expandOption(args[i]!);
+    if (typeof arg !== "string") return undefined;
     if (!endOfOptions && arg === "--") { endOfOptions = true; continue; }
     if (!endOfOptions && arg === "--help") return HELP_TEXT;
     if (!endOfOptions && arg === "--version") return VERSION_TEXT;
@@ -348,7 +374,7 @@ export function evalSyncDf(
         else if (ch === "i") showInodes = true;
         else if (ch === "k") { scaleMode = "blocks"; blockSize = 1024; blockHeader = portability ? "1024-blocks" : "1K-blocks"; }
         else if (ch === "m") { scaleMode = "blocks"; blockSize = 1048576; blockHeader = "1M-blocks"; }
-        else if (ch === "l") { /* All VFS mounts are local. */ }
+        else if (ch === "l" || ch === "v") { /* VFS mounts are local; -v is ignored for SysV compatibility. */ }
         else if (ch === "P") { portability = true; if (blockSize === 1024 && env.POSIXLY_CORRECT === undefined) blockHeader = "1024-blocks"; }
         else if (ch === "T") printType = true;
         else if (ch === "B") {
@@ -356,7 +382,7 @@ export function evalSyncDf(
           const parsed = val ? parseBlockSize(val) : undefined;
           if (!parsed) return undefined;
           scaleMode = "blocks"; blockSize = parsed.size; blockHeader = parsed.label; j = arg.length;
-        } else if (ch === "t") {
+        } else if (ch === "t" || ch === "F") {
           const val = arg.slice(j + 1) || args[++i];
           if (!val) return undefined;
           includeTypes.add(val); j = arg.length;
@@ -543,7 +569,11 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
       };
 
       for (let i = 0; i < context.args.length; i++) {
-        const arg = (!endOfOptions && outputModes.get(context.args[i]!)) || context.args[i]!;
+        const arg = endOfOptions ? context.args[i]! : expandOption(context.args[i]!);
+        if (typeof arg !== "string") {
+          await writeText(context.stderr, `df: ${arg.error}\nTry 'df --help' for more information.\n`);
+          return { exitCode: 1 };
+        }
         if (!endOfOptions && arg === "--") {
           endOfOptions = true;
           continue;
@@ -567,8 +597,8 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
             if (showInodes || portability || printType) return outputConflict(showInodes ? "i" : portability ? "P" : "T");
             outputFields ??= [];
             if (arg !== "--output") {
-              let start = "--output=".length;
-              for (const f of arg.slice(start).split(",")) {
+              let start = getCommandArguments(context).bytes(i)!.indexOf(61) + 1;
+              for (const f of arg.slice("--output=".length).split(",")) {
                 const reason = !VALID_OUTPUT_FIELDS.has(f) ? "unknown" : outputFields.includes(f) ? "used more than once" : undefined;
                 if (reason) {
                   const bytes = getCommandArguments(context).bytes(i)!;
@@ -640,6 +670,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
                 blockHeader = "1M-blocks";
                 break;
               case "l":
+              case "v":
                 break;
               case "P":
                 portability = true;
@@ -664,11 +695,12 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
                 j = arg.length;
                 break;
               }
+              case "F":
               case "t": {
                 const rest = arg.slice(j + 1);
                 const val = rest || context.args[++i];
                 if (!val) {
-                  await writeText(context.stderr, "df: option requires an argument -- 't'\n");
+                  await writeText(context.stderr, `df: option requires an argument -- '${ch}'\n`);
                   return { exitCode: 1 };
                 }
                 includeTypes.add(val);

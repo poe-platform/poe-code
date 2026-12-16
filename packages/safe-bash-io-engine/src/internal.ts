@@ -389,11 +389,12 @@ export async function* lines(source: ByteSource, separator = 10, admit?: (size: 
 
 export function emptyInput(): ByteSource { return toByteSource(""); }
 
-export function replaceArgument(source: string | Uint8Array, pattern: string, replacement: string): string | Uint8Array {
-  if (typeof source === "string") return source.split(pattern).join(replacement);
+export function replaceArgument(source: string | Uint8Array, pattern: string, replacement: string | Uint8Array): string | Uint8Array {
+  if (typeof source === "string" && typeof replacement === "string") return source.split(pattern).join(replacement);
+  if (typeof source === "string") source = encoder.encode(source);
   const needle = encoder.encode(pattern);
   if (!needle.length) throw new UsageError("replacement string cannot be empty");
-  const substituted = encoder.encode(replacement);
+  const substituted = typeof replacement === "string" ? encoder.encode(replacement) : replacement;
   const chunks: Uint8Array[] = [];
   let start = 0;
   for (let offset = 0; offset <= source.length - needle.length;) {

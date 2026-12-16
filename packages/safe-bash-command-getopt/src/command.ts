@@ -83,6 +83,7 @@ export function createGetoptCommand(options: GetoptCommandsOptions = {}): Comman
         }
       }
       if (!complete) {
+        if (posix && specification![0] !== "+") specification = "+" + specification!;
         const parser = new Parser(parameters, specification!, longOptions, alternative, posix, quiet, name, budget, writer);
         for (;;) {
           const parsed = await parser.next();

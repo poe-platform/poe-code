@@ -37,6 +37,8 @@ console.log(result.stdout);
 
 Register provider models through `providers` or supply a shared `service`. Prompts, attachments, options, structured schemas, and tool definitions are admitted against that model's declared capabilities. Credentials and remote access belong to the host provider.
 
+YAML template defaults preserve Python-style interpolation: booleans become `True` or `False`, null becomes `None`, and lists and mappings retain their Python representation. Strings and explicit `-p` parameter values are inserted as written.
+
 `llm openai models` uses the shell's explicitly supplied `fetch` capability to query the OpenAI API. It prints a table, or JSON with `--json`; credentials come from `--key`, the virtual LLM key store, or the shell's `OPENAI_API_KEY`. It never follows redirects. Response bytes count toward the input and buffered-input limits, and formatted output counts toward the output limit.
 
 Register additional plugin CLI groups with `commands: [{ name, description, execute }]`. These use the standard Safe Bash `CommandDefinition`: `execute` receives the remaining arguments, virtual filesystem, cancellation signal, bounded output streams, and invocation cleanup registration. Commands appear in root help; an explicit `llm prompt 'name'` still prompts the model.

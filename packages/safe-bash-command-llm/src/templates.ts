@@ -5,6 +5,8 @@ import {discoverLlmLoaders,LlmLoaderLookupError,LlmPluginExit,type LlmLoaderProv
 import {formatLoaderDescription} from './loader-description.js';
 import {commandArguments} from './command-arguments.js';
 import { jsonValue } from "./json-value.js";
+import { validateJsonData } from "./json-data.js";
+import { pythonReprParts } from "./python-repr.js";
 import { FsError, type CommandContext } from "safe-bash-contracts";
 import { pathOf } from "safe-bash-contracts/path";
 import { createLlmConfiguration } from "./configuration.js";
@@ -16,7 +18,7 @@ export interface LlmTemplate {
   prompt?: string;
   system?: string;
   model?: string;
-  defaults?: Record<string, string>;
+  defaults?: Record<string, unknown>;
   options?: Record<string, string>;
   attachments?: string[];
   attachment_types?: { type: string; value: string }[];
@@ -51,7 +53,7 @@ function template(value: unknown, name: string): LlmTemplate {
   }
   return { ...fields, name } as LlmTemplate;
 }
-function interpolate(text: string | undefined, params: Record<string, string>, validateOnly = false, admitText?: (text: string) => void): string | undefined {
+function interpolate(text: string | undefined, params: Record<string, unknown>, validateOnly = false, admitText?: (text: string) => void): string | undefined {
   if (!text) return text;
   let result = "";
   const append = (value: string): void => { if (!validateOnly) { admitText?.(value); result += value; } };
@@ -66,7 +68,14 @@ function interpolate(text: string | undefined, params: Record<string, string>, v
     if (!name || "0123456789".includes(name[0]!) || braced && text[index + 1] !== "}") throw new Error(`Invalid placeholder in template at position ${start}`);
     if (braced) index++;
     if (!Object.hasOwn(params, name)) missing.push(name);
-    else if (!validateOnly) append(String(params[name]));
+    else if (!validateOnly) {
+      const value = params[name];
+      if (typeof value === "string") append(value);
+      else {
+        validateJsonData(value, "Invalid template default");
+        for (const part of pythonReprParts(value)) append(part);
+      }
+    }
   }
   if (missing.length) throw new Error(`Missing variables: ${missing.join(", ")}`);
   return result;

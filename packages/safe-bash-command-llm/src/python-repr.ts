@@ -3,9 +3,8 @@ import {validateJsonData} from "./json-data.js";
 import {isPythonPrintable} from "./python-printable.js";
 import {floatText} from "./embed-output.js";
 
-/** Python repr for admitted JSON controls, emitted in bounded UTF-8 chunks. */
-export async function* pythonRepr(value: unknown, signal: AbortSignal): AsyncIterable<Uint8Array> {
-  validateJsonData(value, "Invalid tool arguments");
+/** Python repr text for validated JSON data. */
+export function* pythonReprParts(value: unknown): Generator<string> {
   function* string(value: string): Generator<string> {
     const quote = value.includes("'") && !value.includes('"') ? '"' : "'";
     yield quote;
@@ -42,8 +41,14 @@ export async function* pythonRepr(value: unknown, signal: AbortSignal): AsyncIte
     }
     yield "}";
   }
+  yield* parts(value);
+}
+
+/** Python repr for admitted JSON controls, emitted in bounded UTF-8 chunks. */
+export async function* pythonRepr(value: unknown, signal: AbortSignal): AsyncIterable<Uint8Array> {
+  validateJsonData(value, "Invalid tool arguments");
   const encoder = new TextEncoder(); let chunk = "", steps = 0;
-  for (const part of parts(value)) {
+  for (const part of pythonReprParts(value)) {
     if (++steps % 256 === 0) await yieldTurn(signal);
     signal.throwIfAborted(); chunk += part;
     if (chunk.length >= 2048) {yield encoder.encode(chunk); chunk = "";}

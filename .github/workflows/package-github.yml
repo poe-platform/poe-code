@@ -101,7 +101,7 @@ jobs:
           NODE
           fi
       - name: Use the published shared command runtime
-        if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-python' || inputs.package == 'safe-bash-command-awk' || inputs.package == 'safe-bash-command-grep'
+        if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-python' || inputs.package == 'safe-bash-command-awk' || inputs.package == 'safe-bash-command-grep' || inputs.package == 'safe-bash-command-nl'
         run: node scripts/isolated-package.mjs shared-runtime "$PACKAGE"
       - name: Use the published LLM command runtime
         if: inputs.package == 'safe-bash-command-llm'

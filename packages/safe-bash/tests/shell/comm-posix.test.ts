@@ -74,6 +74,7 @@ for (const [environment, posix] of [
         await writeFuseFile(fs, path, new TextEncoder().encode(content));
       }
       const expected = posix ? posixOutput : defaultOutput;
+      const diagnostic = posix ? "extra operand '-1'" : `missing operand after '${source.includes("comm - -1") ? "-" : "one"}'`;
       for (const body of [
         source,
         `x=$(${source}); status=$?; printf %s "$x"; exit "$status"`,
@@ -82,7 +83,7 @@ for (const [environment, posix] of [
         const result = await shell.exec(`${environment}; set -o pipefail; ${body}`);
         assert.equal(result.exitCode, expected === undefined ? 1 : 0, body);
         assert.equal(result.stdout, body === source ? expected ?? "" : (expected ?? "").trimEnd(), body);
-        assert.equal(result.stderr, expected === undefined ? "comm: EINVAL: comm requires exactly two files\n".repeat(body.startsWith("for") ? 2 : 1) : "", body);
+        assert.equal(result.stderr, expected === undefined ? `comm: ${diagnostic}\nTry 'comm --help' for more information.\n`.repeat(body.startsWith("for") ? 2 : 1) : "", body);
       }
     });
   }

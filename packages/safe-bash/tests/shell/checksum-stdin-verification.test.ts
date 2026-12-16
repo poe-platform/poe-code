@@ -16,6 +16,6 @@ test("checksum verification preserves failure through a pipeline substitution", 
   for (const command of [...basicCommands(), ...createChecksumCommands()]) commands.register(command);
   const result = await shell.exec(`checked=$(printf '%s' '${manifest}' | sha256sum -c); status=$?; printf '%s:%s\\n' "$status" "$checked"`);
   assert.equal(result.stdout, "1:\n");
-  assert.equal(result.stderr, "sha256sum: -: no properly formatted checksum lines found\n");
+  assert.equal(result.stderr, "sha256sum: 'standard input': no properly formatted checksum lines found\n");
   assert.equal(result.exitCode, 0);
 });

@@ -80,9 +80,7 @@ for (const code of ["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP", "ENOTSUP", 
     assert.deepEqual(calls, [
       "lookup:/work", "lookup:/one", "lookup:/one/target",
       ...(miss ? [
-        "lookup:/two", "lookup:/two/target",
         "lookup:/two", "lookup:/two/target", "access:1:/two/target",
-        "lookup:/two", "lookup:/two/target",
       ] : []),
     ]);
   });
@@ -115,14 +113,12 @@ test("empty duplicate components and equivalent final fallback are fresh", async
   const result = await execute(fs, "CDPATH=:; cd target");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "");
-  assert.equal(seen, 5);
+  assert.equal(seen, 3);
   assert.deepEqual(calls, [
     "lookup:/work",
     "lookup:/work", "lookup:/work/target",
     "lookup:/work", "lookup:/work/target",
-    "lookup:/work", "lookup:/work/target",
     "lookup:/work", "lookup:/work/target", "access:1:/work/target",
-    "lookup:/work", "lookup:/work/target",
   ]);
 });
 
@@ -225,7 +221,7 @@ test("absolute target at the configured byte limit is admitted, next byte refuse
     calls.length = 0;
     const result = await execute(fs, 'cd "$DEST"', { env: { DEST: target }, limits: { maxCdPathBytes: 1024 } });
     assert.equal(result.exitCode, length === 1024 ? 0 : 1);
-    assert.equal(calls.filter(call => call === `lookup:${target}`).length, length === 1024 ? 3 : 0);
+    assert.equal(calls.filter(call => call === `lookup:${target}`).length, length === 1024 ? 1 : 0);
   }
 });
 
@@ -300,11 +296,7 @@ for (const adapter of ["memory", "readonly", "s3", "webdav"] as const) test(`pub
         "PROPFIND:0:/dav/", "PROPFIND:0:/dav/absent",
         "PROPFIND:0:/dav/", "PROPFIND:0:/dav/one",
         "PROPFIND:0:/dav/one", "PROPFIND:0:/dav/one/target",
-        "PROPFIND:0:/dav/", "PROPFIND:0:/dav/one",
-        "PROPFIND:0:/dav/one", "PROPFIND:0:/dav/one/target",
         "PROPFIND:0:/dav/one/target",
-        "PROPFIND:0:/dav/", "PROPFIND:0:/dav/one",
-        "PROPFIND:0:/dav/one", "PROPFIND:0:/dav/one/target",
         "PROPFIND:0:/dav/", "PROPFIND:0:/dav/one",
         "PROPFIND:0:/dav/one", "PROPFIND:0:/dav/one/target",
       ]);

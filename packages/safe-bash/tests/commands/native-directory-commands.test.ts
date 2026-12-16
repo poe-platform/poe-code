@@ -39,6 +39,15 @@ test("ls uses native directory admission",async()=>{
  const result=await run("ls",["-1","dir"],{fs:await fixture(),commands:createLsCommands()});
  assert.equal(result.exitCode,0,result.stderr);assert.equal(result.stdout,"a\nb\n");
 });
+test("ls preserves provider enumeration order with -U", async () => {
+ const fs = await fixture();
+ delete fs.readdirChild;
+ fs.readdir = async () => ({ entries: ["b", "a"].map((name, index) => ({
+  name: new TextEncoder().encode(name), type: "file" as const, nextOffset: BigInt(index + 1),
+ })), eof: true });
+ const result = await run("ls", ["-U", "dir"], { fs, commands: createLsCommands() });
+ assert.deepEqual(result, { exitCode: 0, stdout: "b\na\n", stderr: "" });
+});
 test("find and empty predicates use native directory admission",async()=>{
  const commands=createFindDefinitions(async()=>({exitCode:0}));
  const result=await run("find",[".","-type","d","-empty","-print"],{fs:await fixture(),commands});

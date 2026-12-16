@@ -32,14 +32,28 @@ export function filterBitstream(tracks: readonly MediaTrack[], chain: string | u
     if (filter.startsWith("noise=drop=")) {
       const expression = filter.slice("noise=drop=".length);
       parseFilterExpression(expression, "noise bitstream filter", { n: 0 });
-      tracks = tracks.map(track => track.type !== type ? track : {
-        ...track,
-        samples: track.samples.filter((_, n) => {
+      tracks = tracks.map(track => {
+        if (track.type !== type) return track;
+        let state = 0;
+        return { ...track, samples: track.samples.filter((sample, n) => {
           budget.checkCpu();
           const drop = parseFilterExpression(expression, "noise bitstream filter", { n });
-          if (drop < 0) throw new Error("noise bitstream filter: probabilistic dropping is unsupported");
-          return drop === 0;
-        })
+          const interval = Math.trunc(drop);
+          if (drop < 0 && (interval === 0 || interval < -2147483648)) {
+            throw new Error("noise bitstream filter: negative drop must truncate to a nonzero signed 32-bit integer");
+          }
+          if (drop > 0 || (drop < 0 && state % Math.abs(interval) === 0)) {
+            state = (state + 1) >>> 0;
+            return false;
+          }
+          // FFmpeg's repeatable probability depends on retained payloads, even
+          // when this packet's expression is zero. Each filter owns its state.
+          for (let i = 0; i < sample.data.length; i++) {
+            if ((i & 4095) === 0) budget.checkCpu();
+            state = (state + sample.data[i]! + 1) >>> 0;
+          }
+          return true;
+        }) };
       });
       continue;
     }

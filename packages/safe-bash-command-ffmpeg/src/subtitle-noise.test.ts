@@ -18,6 +18,7 @@ for (const sync of [false, true]) {
       ["noise=drop=eq(n\\,0),noise=drop=eq(n\\,0)", ""],
       ["noise=drop=0", input + "\n"],
       ["noise=drop=1", ""],
+      ["noise=drop=-2", second],
       ["null", input + "\n"]
     ] as const) {
       it(`subtitle ${chain} preserves retained cues (sync=${sync}, copy=${copy})`, async () => {

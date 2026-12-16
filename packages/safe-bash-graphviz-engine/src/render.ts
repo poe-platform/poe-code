@@ -13,6 +13,7 @@ import {
 import { UsageError, type GraphvizLimits } from "./index.js";
 import { positionedGraph } from "./positioned.js";
 import { neatoPositions } from "./neato.js";
+import { postscript, imageMap } from "./vector-output.js";
 import { structuredOutput } from "./structured-output.js";
 function admit(graph: DotGraph, limits: GraphvizLimits): void {
   const nodes = new Set<string>();
@@ -136,6 +137,8 @@ export async function renderGraph(
   admit(ast, limits);
   if (format === "canon") return new TextEncoder().encode(serializeDot(ast));
   let graph = layoutGraph(ast);
+  if (format === "dot_json" || format === "xdot_json")
+    return new TextEncoder().encode(structuredOutput(ast, graph, format));
   if (layout === "neato") {
     const positions = spring(graph, limits, noLayout, inputScale);
     graph =
@@ -143,12 +146,16 @@ export async function renderGraph(
         ? positionedGraph(ast, graph, positions, invertY)
         : layoutGraph(ast, { positions });
   }
-  if (format === "json" || format === "dot" || format === "xdot")
+  if (format === "json" || format === "json0" || format === "dot" || format === "xdot")
     return new TextEncoder().encode(
       structuredOutput(ast, graph, format, invertY, layout === "neato" && noLayout === 2)
     );
   if (format === "plain" || format === "plain-ext")
     return new TextEncoder().encode(plain(graph, invertY, format === "plain-ext"));
+  if (["ps", "ps2", "eps"].includes(format))
+    return new TextEncoder().encode(postscript(graph, format));
+  if (["cmap", "cmapx", "cmapx_np", "imap", "imap_np", "ismap"].includes(format))
+    return new TextEncoder().encode(imageMap(graph, format));
   // PDF page dimensions are physical points; dpi only affects SVG and bitmap devices.
   if (format === "pdf") graph.attributes.dpi = "96";
   const svg = new TextEncoder().encode(renderSvg(graph));

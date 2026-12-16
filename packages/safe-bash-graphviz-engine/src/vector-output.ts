@@ -1,0 +1,260 @@
+import {
+  graphOutputSize,
+  renderSvg,
+  type GraphLayout,
+  type Attributes
+} from "@poe-code/graphviz-ast";
+import { parseXml, type XmlElement } from "@poe-code/xml-ast";
+import { Color } from "@kurkle/color";
+import { drawing } from "./structured-output.js";
+
+const f = (value: number) => String(Math.round(value * 1000) / 1000);
+const xml = (value: string) =>
+  value
+    .split("&")
+    .join("&amp;")
+    .split('"')
+    .join("&quot;")
+    .split("<")
+    .join("&lt;")
+    .split(">")
+    .join("&gt;");
+const psString = (value: string) =>
+  "(" +
+  [...value]
+    .map((character) => {
+      const code = character.codePointAt(0)!;
+      if ("()\\".includes(character)) return "\\" + character;
+      if (code < 32 || code > 126)
+        return "\\" + (code <= 255 ? code : 63).toString(8).padStart(3, "0");
+      return character;
+    })
+    .join("") +
+  ")";
+
+/** Vector paths use the same primitives as SVG/xdot; user strings remain literal PS data. */
+export function postscript(graph: GraphLayout, format: string): string {
+  const scale = graphOutputSize(graph).scale;
+  const width = Math.ceil(graph.width * scale),
+    height = Math.ceil(graph.height * scale);
+  const lines = [
+    `%!PS-Adobe-3.0${format === "eps" ? " EPSF-3.0" : ""}`,
+    `%%BoundingBox: 0 0 ${width} ${height}`,
+    "%%Pages: 1",
+    "%%LanguageLevel: 2",
+    "%%EndComments",
+    // Fixed font names are never taken from executable user input.
+    "/LatinFont { findfont dup length dict begin {1 index /FID ne {def} {pop pop} ifelse} forall /Encoding ISOLatin1Encoding def currentdict end definefont pop } bind def",
+    "/Times-Latin /Times-Roman LatinFont",
+    "/Helvetica-Latin /Helvetica LatinFont",
+    "/Courier-Latin /Courier LatinFont",
+    "%%Page: 1 1",
+    "gsave",
+    `${f(scale)} ${f(scale)} scale`
+  ];
+  const color = (value: string) => {
+    const parsed = new Color(value);
+    if (!parsed.valid) throw new SyntaxError(`invalid color: ${value}`);
+    const c = parsed.rgb;
+    return (
+      [c.r, c.g, c.b].map((channel) => f((channel / 255) * c.a + 1 - c.a)).join(" ") +
+      " setrgbcolor"
+    );
+  };
+  const visit = (element: XmlElement) => {
+    const operations = drawing(element, graph.height, false);
+    if (operations.length) {
+      lines.push("gsave");
+      let pen = "black",
+        fill = "black",
+        font = "Times-Latin",
+        size = 14;
+      for (const operation of operations) {
+        const op = operation.op;
+        if (op === "c") pen = operation.color as string;
+        else if (op === "C") fill = operation.color as string;
+        else if (op === "F") {
+          const face = (operation.face as string).toLowerCase();
+          font =
+            face.includes("courier") || face.includes("mono")
+              ? "Courier-Latin"
+              : face.includes("arial") || face.includes("helvetica") || face.includes("sans")
+                ? "Helvetica-Latin"
+                : "Times-Latin";
+          size = operation.size as number;
+        } else if (op === "S") {
+          const style = operation.style as string;
+          if (style.startsWith("setlinewidth("))
+            lines.push(`${f(Number(style.slice(13, -1)))} setlinewidth`);
+          else if (style === "dotted") lines.push("[1 3] 0 setdash");
+          else if (style === "dashed") lines.push("[6 4] 0 setdash");
+        } else if (op === "T") {
+          const [x, y] = operation.pt as number[];
+          lines.push(
+            color(pen),
+            `/${font} findfont ${f(size)} scalefont setfont`,
+            `${f(x!)} ${f(y!)} moveto`,
+            `${psString(operation.text as string)} dup stringwidth pop -2 div 0 rmoveto show`
+          );
+        } else if (op !== "t") {
+          lines.push("newpath");
+          if (op === "e" || op === "E") {
+            const [x, y, rx, ry] = operation.rect as number[];
+            lines.push(
+              `matrix currentmatrix ${f(x!)} ${f(y!)} translate ${f(rx!)} ${f(ry!)} scale 0 0 1 0 360 arc setmatrix closepath`
+            );
+          } else {
+            const points = operation.points as [number, number][];
+            if (!points.length) continue;
+            lines.push(`${points[0]!.map(f).join(" ")} moveto`);
+            if (op === "b" || op === "B") {
+              for (let i = 1; i + 2 < points.length; i += 3)
+                lines.push(
+                  `${points
+                    .slice(i, i + 3)
+                    .flat()
+                    .map(f)
+                    .join(" ")} curveto`
+                );
+            } else
+              for (const point of points.slice(1)) lines.push(`${point.map(f).join(" ")} lineto`);
+            if (["P", "p", "B"].includes(op)) lines.push("closepath");
+          }
+          if (["P", "B", "E"].includes(op) && fill !== "transparent")
+            lines.push("gsave", color(fill), "fill grestore");
+          if (pen !== "transparent" && pen !== "none") lines.push(color(pen), "stroke");
+        }
+      }
+      lines.push("grestore");
+    }
+    for (const child of element.children) visit(child);
+  };
+  visit(parseXml(renderSvg(graph)));
+  return lines.concat("grestore", "showpage", "%%EOF", "").join("\n");
+}
+
+/** Map coordinates are raster pixels, matching the same size/dpi settings as PNG. */
+export function imageMap(graph: GraphLayout, format: string): string {
+  const output = graphOutputSize(graph);
+  const scale = graph.width ? (output.width * 96) / 72 / graph.width : 1;
+  const client = format.startsWith("cmap"),
+    wrapped = format.startsWith("cmapx");
+  const rectangles = format.endsWith("_np") || format === "ismap";
+  const name = graph.id ?? "G";
+  const lines = wrapped
+    ? [`<map id="${xml(name)}" name="${xml(name)}">`]
+    : format.startsWith("imap")
+      ? ["base referer"]
+      : [];
+  const add = (
+    attributes: Attributes,
+    label: string,
+    shape: "rect" | "poly",
+    points: number[][],
+    nodeName = label
+  ) => {
+    let href = attributes.href ?? attributes.URL ?? attributes.url ?? "";
+    href = href.split("\\N").join(nodeName).split("\\G").join(name).split("\\L").join(label);
+    const title = attributes.tooltip ?? label;
+    if ((!href && !attributes.tooltip) || attributes.style?.includes("invis")) return;
+    if (rectangles && shape === "poly") {
+      shape = "rect";
+      points = [
+        [Math.min(...points.map((p) => p[0]!)), Math.min(...points.map((p) => p[1]!))],
+        [Math.max(...points.map((p) => p[0]!)), Math.max(...points.map((p) => p[1]!))]
+      ];
+    }
+    const coords = points.map((point) => point.map((value) => Math.round(value * scale)));
+    if (client)
+      lines.push(
+        `<area shape="${shape}"${href ? ` href="${xml(href)}"` : ""}${attributes.target ? ` target="${xml(attributes.target)}"` : ""} title="${xml(title)}" alt="" coords="${coords.flat().join(",")}"${wrapped ? " /" : ""}>`
+      );
+    else if (href) {
+      // Server-map URLs occupy one token; encode whitespace rather than emitting new directives.
+      href = [...href].map((c) => (c.codePointAt(0)! <= 32 ? encodeURIComponent(c) : c)).join("");
+      if (format === "ismap")
+        lines.push(
+          `rectangle ${coords.map((p) => `(${p.join(",")})`).join(" ")} ${href} ${title.split("\n").join(" ").split("\r").join(" ")}`
+        );
+      else lines.push(`${shape} ${href} ${coords.map((p) => p.join(",")).join(" ")}`);
+    }
+  };
+  // More specific regions precede the graph's default link.
+  for (const node of graph.nodes) {
+    const shape = node.attributes.shape ?? "ellipse";
+    if (["ellipse", "oval", "circle", "doublecircle"].includes(shape)) {
+      const points = Array.from({ length: 20 }, (_, i) => [
+        node.x + (node.width / 2) * Math.cos((i * Math.PI) / 10),
+        node.y + (node.height / 2) * Math.sin((i * Math.PI) / 10)
+      ]);
+      add(node.attributes, node.attributes.label ?? node.id, "poly", points, node.id);
+    } else
+      add(
+        node.attributes,
+        node.attributes.label ?? node.id,
+        "rect",
+        [
+          [node.x - node.width / 2, node.y - node.height / 2],
+          [node.x + node.width / 2, node.y + node.height / 2]
+        ],
+        node.id
+      );
+  }
+  for (const edge of graph.edges) {
+    if (edge.attributes.style?.includes("invis")) continue;
+    const a = edge.attributes;
+    // Endpoint/label links take precedence over the general edge link.
+    for (const kind of ["head", "tail", "label"] as const) {
+      const label = kind === "label" ? a.label : a[`${kind}label`];
+      const point =
+        kind === "label" ? edge.label : kind === "head" ? edge.points.at(-1) : edge.points[0];
+      if (!point || (kind === "label" && !label)) continue;
+      const attributes: Attributes = { ...a };
+      attributes.href = a[`${kind}href`] ?? a[`${kind}URL`] ?? a.href ?? a.URL ?? "";
+      attributes.target = a[`${kind}target`] ?? a.target ?? "";
+      attributes.tooltip = a[`${kind}tooltip`] ?? a.tooltip ?? label ?? "";
+      const size = Math.max(1, Number(a.fontsize) || 14);
+      const halfWidth = label ? label.length * size * 0.35 : 4;
+      const halfHeight = label ? size * 0.6 : 4;
+      add(attributes, label ?? "", "rect", [
+        [point.x - halfWidth, point.y - halfHeight],
+        [point.x + halfWidth, point.y + halfHeight]
+      ]);
+    }
+    for (let i = 1; i < edge.points.length; i++) {
+      const start = edge.points[i - 1]!,
+        end = edge.points[i]!;
+      add(
+        {
+          ...a,
+          href: a.edgehref ?? a.edgeURL ?? a.href ?? a.URL ?? "",
+          target: a.edgetarget ?? a.target ?? "",
+          tooltip: a.edgetooltip ?? a.tooltip ?? a.label ?? ""
+        },
+        edge.attributes.label ?? `${edge.tail.id}${graph.directed ? "->" : "--"}${edge.head.id}`,
+        "rect",
+        [
+          [Math.min(start.x, end.x) - 3, Math.min(start.y, end.y) - 3],
+          [Math.max(start.x, end.x) + 3, Math.max(start.y, end.y) + 3]
+        ]
+      );
+    }
+  }
+  for (const cluster of graph.clusters)
+    add(cluster.attributes, cluster.attributes.label ?? cluster.id, "rect", [
+      [cluster.x, cluster.y],
+      [cluster.x + cluster.width, cluster.y + cluster.height]
+    ]);
+  const href = graph.attributes.href ?? graph.attributes.URL ?? graph.attributes.url;
+  if (href && !client)
+    lines.push(
+      `default ${[...href].map((c) => (c.codePointAt(0)! <= 32 ? encodeURIComponent(c) : c)).join("")}`
+    );
+  else
+    add(graph.attributes, name, "rect", [
+      [0, 0],
+      [graph.width, graph.height]
+    ]);
+  if (wrapped) lines.push("</map>");
+  return lines.join("\n") + "\n";
+}

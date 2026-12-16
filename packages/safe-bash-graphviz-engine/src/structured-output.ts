@@ -7,9 +7,10 @@ import {
   type Statement
 } from "@poe-code/graphviz-ast";
 import { parseXml, type XmlElement } from "@poe-code/xml-ast";
+import { xdotAttributes } from "./xdot-input.js";
 
 type Point = [number, number];
-type Operation = { op: string; [key: string]: string | number | number[] | Point[] };
+export type Operation = { op: string; [key: string]: string | number | number[] | Point[] };
 const rounded = (value: number) => Math.round(value * 1000) / 1000;
 const format = (value: number) => String(rounded(value));
 const attribute = (element: XmlElement, name: string) =>
@@ -69,7 +70,7 @@ function pathOperations(
   return operations;
 }
 
-function drawing(element: XmlElement, height: number, invertY: boolean): Operation[] {
+export function drawing(element: XmlElement, height: number, invertY: boolean): Operation[] {
   const a = (name: string) => attribute(element, name);
   const n = (name: string) => Number(a(name));
   const pt = (x: number, y: number): Point => [rounded(x), rounded(invertY ? y : height - y)];
@@ -203,7 +204,8 @@ interface Scope {
 /** Retain subgraph membership while expanding edge chains/products once, as the layout does. */
 function scopes(
   ast: DotGraph,
-  graph: GraphLayout
+  graph: GraphLayout,
+  inputOnly = false
 ): { root: Scope; subgraphs: Scope[]; owners: Map<number, Scope> } {
   const subgraphs: Scope[] = [],
     owners = new Map<number, Scope>(),
@@ -260,7 +262,7 @@ function scopes(
     }
   };
   // Do not mutate the layout's attribute object while resolving lexical scopes.
-  root.attributes = { ...graph.attributes };
+  root.attributes = inputOnly ? {} : { ...graph.attributes };
   walk(ast.statements, root);
   return { root, subgraphs, owners };
 }
@@ -293,10 +295,56 @@ function xdotOperation(operation: Operation): string {
 export function structuredOutput(
   ast: DotGraph,
   graph: GraphLayout,
-  formatName: "json" | "dot" | "xdot",
+  formatName: "json" | "json0" | "dot_json" | "xdot_json" | "dot" | "xdot",
   invertY = false,
   retainEdgePositions = false
 ): string {
+  if (formatName === "dot_json" || formatName === "xdot_json") {
+    const { root, subgraphs } = scopes(ast, graph, true);
+    const attributes = formatName === "xdot_json" ? xdotAttributes : (value: Attributes) => value;
+    const indices = new Map(graph.nodes.map((node, index) => [node.id, index + subgraphs.length]));
+    const objects = [
+      ...subgraphs.map((scope, index) => ({
+        ...attributes(scope.attributes),
+        name: scope.name,
+        _gvid: index,
+        ...(scope.children.length
+          ? { subgraphs: scope.children.map((child) => subgraphs.indexOf(child)) }
+          : {}),
+        ...(scope.nodes.size ? { nodes: [...scope.nodes].map((id) => indices.get(id)!) } : {}),
+        ...(scope.edges.size ? { edges: [...scope.edges] } : {})
+      })),
+      ...graph.nodes.map((node) => ({
+        label: "\\N",
+        ...attributes(node.attributes),
+        name: node.id,
+        _gvid: indices.get(node.id)!
+      }))
+    ];
+    const edges = graph.edges.map((edge, index) => ({
+      ...attributes(edge.attributes),
+      _gvid: index,
+      tail: indices.get(edge.tail.id)!,
+      head: indices.get(edge.head.id)!,
+      ...(edge.tail.port || edge.tail.compass
+        ? { tailport: [edge.tail.port, edge.tail.compass].filter(Boolean).join(":") }
+        : {}),
+      ...(edge.head.port || edge.head.compass
+        ? { headport: [edge.head.port, edge.head.compass].filter(Boolean).join(":") }
+        : {})
+    }));
+    return (
+      JSON.stringify({
+        ...attributes(root.attributes),
+        name: root.name,
+        directed: graph.directed,
+        strict: graph.strict,
+        _subgraph_cnt: subgraphs.length,
+        ...(objects.length ? { objects } : {}),
+        ...(edges.length ? { edges } : {})
+      }) + "\n"
+    );
+  }
   const height = graph.height;
   const y = (value: number) => (invertY ? value : height - value);
   const point = (p: { x: number; y: number }) => `${format(p.x)},${format(y(p.y))}`;
@@ -320,6 +368,7 @@ export function structuredOutput(
   );
   const edgeGroups = groups("edge");
   const fields = (children: XmlElement[]) => {
+    if (formatName === "json0") return {};
     children = ungroup(children);
     const draw = children
       .filter((element) => element.name !== "text")
@@ -404,9 +453,10 @@ export function structuredOutput(
     formatName === "dot"
       ? []
       : graph.edges.map((edge, index) => {
-          const children = edge.attributes.style?.includes("invis")
-            ? []
-            : edgeGroups[visibleEdge++]!.children;
+          const children =
+            formatName === "json0" || edge.attributes.style?.includes("invis")
+              ? []
+              : edgeGroups[visibleEdge++]!.children;
           const arrows = (kind: string) =>
             children
               .filter((element) => attribute(element, "class") === kind)
@@ -516,7 +566,7 @@ export function structuredOutput(
       name: root.name,
       directed: graph.directed,
       strict: graph.strict,
-      xdotversion: "1.7",
+      ...(formatName === "json" ? { xdotversion: "1.7" } : {}),
       _subgraph_cnt: subgraphs.length,
       ...(objects.length ? { objects } : {}),
       ...(edges.length ? { edges } : {})

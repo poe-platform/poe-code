@@ -1,0 +1,202 @@
+import { expect, test } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { layoutCommand } from "./index.js";
+
+async function run(
+  format: string,
+  source = 'digraph G { a [URL="/a",tooltip="A & B"]; a -> b [URL="/edge"]; }',
+  maxOutputBytes?: number
+) {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/out", new TextEncoder().encode("keep"));
+  let stdout = "",
+    stderr = "";
+  const result = await layoutCommand("neato", {
+    limits: { ...(maxOutputBytes === undefined ? {} : { maxOutputBytes }) }
+  }).execute({
+    command: "neato",
+    args: createCommandArguments([`-T${format}`, "-o", "/out"]).args,
+    cwd: "/",
+    env: {},
+    fs,
+    signal: new AbortController().signal,
+    stdin: toByteSource(source),
+    stdout: {
+      async write(bytes) {
+        stdout += new TextDecoder().decode(bytes);
+      }
+    },
+    stderr: {
+      async write(bytes) {
+        stderr += new TextDecoder().decode(bytes);
+      }
+    }
+  });
+  return {
+    ...result,
+    stdout,
+    stderr,
+    output: new TextDecoder().decode(await readFuseFile(fs, "/out"))
+  };
+}
+
+// https://graphviz.org/docs/outputs/json/: json0 adds layout, *_json keeps input only.
+test("json0 retains JSON geometry and identity without generated drawing operations", async () => {
+  const result = await run("json0:json:core");
+  expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+  const graph = JSON.parse(result.output);
+  expect(graph).toMatchObject({
+    name: "G",
+    bb: expect.any(String),
+    objects: [
+      { _gvid: 0, name: "a", pos: expect.any(String) },
+      { _gvid: 1, name: "b" }
+    ],
+    edges: [{ tail: 0, head: 1, pos: expect.any(String) }]
+  });
+  expect(result.output).not.toContain('"_draw_"');
+  expect(graph).not.toHaveProperty("xdotversion");
+  const neighbor = await run("json");
+  expect(neighbor.exitCode).toBe(0);
+  expect(JSON.parse(neighbor.output).objects[0]).toHaveProperty("_draw_");
+});
+
+test.each(["dot_json", "xdot_json"])(
+  "%s matches the documented unlaid-out example",
+  async (format) => {
+    const result = await run(format, "digraph { a -> b }");
+    expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+    expect(JSON.parse(result.output)).toEqual({
+      name: "%3",
+      directed: true,
+      strict: false,
+      _subgraph_cnt: 0,
+      objects: [
+        { _gvid: 0, name: "a", label: "\\N" },
+        { _gvid: 1, name: "b", label: "\\N" }
+      ],
+      edges: [{ _gvid: 0, tail: 0, head: 1 }]
+    });
+  }
+);
+
+test("input JSON retains nested membership, defaults, positions and supplied xdot", async () => {
+  const source =
+    'strict digraph G { node [color=red]; subgraph cluster_c { a [pos="7,8",_draw_="c 3 -red e 7 8 3 4",_ldraw_="F 12 5 -Times T 7 8 0 20 5 -café"]; a -> b; } a -> b [label=once]; }';
+  const result = await run("xdot_json", source);
+  expect(result.exitCode, result.stderr).toBe(0);
+  const graph = JSON.parse(result.output);
+  expect(graph).not.toHaveProperty("bb");
+  expect(graph.objects[0]).toMatchObject({ name: "cluster_c", nodes: [1, 2], edges: [0] });
+  expect(graph.objects[1]).toMatchObject({
+    name: "a",
+    color: "red",
+    pos: "7,8",
+    _draw_: [
+      { op: "c", grad: "none", color: "red" },
+      { op: "e", rect: [7, 8, 3, 4] }
+    ],
+    _ldraw_: [
+      { op: "F", size: 12, face: "Times" },
+      { op: "T", pt: [7, 8], align: "c", width: 20, text: "café" }
+    ]
+  });
+  expect(graph.objects[1]).not.toHaveProperty("width");
+  expect(graph.edges).toEqual([{ _gvid: 0, tail: 1, head: 2, label: "once" }]);
+});
+
+// https://graphviz.org/docs/outputs/ps/ and /eps/: vector PostScript, bounded page.
+test.each(["ps", "ps2", "eps"])("%s emits escaped vector paths and text", async (format) => {
+  const result = await run(
+    format,
+    'digraph { a [shape=box,style=filled,fillcolor=red,label="a (b)"]; a -> b; }'
+  );
+  expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+  expect(result.output).toContain(format === "eps" ? "%!PS-Adobe-3.0 EPSF-3.0" : "%!PS-Adobe-3.0");
+  expect(result.output).toContain("%%BoundingBox: 0 0 ");
+  expect(result.output).toContain("curveto");
+  expect(result.output).toContain("1 0 0 setrgbcolor");
+  expect(result.output).toContain("(a \\(b\\))");
+  expect(result.output).toContain("showpage\n%%EOF\n");
+});
+
+// https://graphviz.org/docs/outputs/imap/: client/server maps share rendered geometry.
+test.each(["cmap", "cmapx", "cmapx_np", "imap", "imap_np", "ismap"])(
+  "%s writes linked regions",
+  async (format) => {
+    const result = await run(format);
+    expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+    expect(result.output).toContain("/a");
+    expect(result.output).toContain("/edge");
+    if (format.startsWith("cmap")) {
+      expect(result.output).toContain('title="A &amp; B"');
+      expect(result.output).toContain('coords="');
+      expect(result.output.includes('<map id="G" name="G">')).toBe(format !== "cmap");
+      expect(result.output.includes('shape="poly"')).toBe(!format.endsWith("_np"));
+    } else expect(result.output).toContain(format === "ismap" ? "rectangle " : "rect ");
+  }
+);
+
+test.each(["json0", "dot_json", "xdot_json", "ps", "cmapx", "imap"])(
+  "%s preserves destinations on output limit failure",
+  async (format) => {
+    const result = await run(format, undefined, 1);
+    expect(result).toMatchObject({
+      exitCode: 1,
+      stdout: "",
+      output: "keep",
+      stderr: expect.stringContaining("output byte limit")
+    });
+  }
+);
+
+test("unknown output formats still fail without touching destinations", async () => {
+  expect(await run("unknown")).toMatchObject({
+    exitCode: 1,
+    stdout: "",
+    output: "keep",
+    stderr: expect.stringContaining("unknown format")
+  });
+});
+
+test("maps preserve defaults, endpoint and label links, substitutions and scale", async () => {
+  const source =
+    'digraph G { dpi=144; URL="/graph"; a [label="Label",URL="/node/\\N",target="_blank"]; a -> b [URL="/edge",headURL="/head",tailURL="/tail",label="Link",labelURL="/label"]; c [tooltip="only tooltip"]; d [URL="/hidden",style=invis]; }';
+  const result = await run("cmapx_np", source);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  for (const href of ["/graph", "/node/a", "/edge", "/head", "/tail", "/label"])
+    expect(result.output).toContain(`href="${href}"`);
+  expect(result.output).toContain('target="_blank"');
+  expect(result.output).toContain('title="only tooltip"');
+  expect(result.output).not.toContain("/hidden");
+  const normal = await run("cmapx_np", source.replace("dpi=144", "dpi=72"));
+  const coords = (text: string) => text.split('coords="')[1]!.split('"')[0]!.split(",").map(Number);
+  coords(result.output).forEach((value, i) =>
+    expect(Math.abs(value - 2 * coords(normal.output)[i]!)).toBeLessThanOrEqual(1)
+  );
+});
+
+test.each(["T 1 2 0 10 999999999 -x", "T 1 2 0 10 1 -é"])(
+  "malformed retained xdot fails before replacing output: %s",
+  async (drawing) => {
+    const result = await run("xdot_json", `graph { a [_draw_="${drawing}"] }`);
+    expect(result).toMatchObject({
+      exitCode: 1,
+      output: "keep",
+      stdout: "",
+      stderr: expect.stringContaining("xdot")
+    });
+  }
+);
+
+test("PostScript accepts CSS named colors used by SVG", async () => {
+  const result = await run(
+    "ps",
+    "graph { a [style=filled,fillcolor=lightblue,color=darkslategray] }"
+  );
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(result.output).toContain("0.678 0.847 0.902 setrgbcolor");
+  expect(result.output).toContain("0.184 0.31 0.31 setrgbcolor");
+});

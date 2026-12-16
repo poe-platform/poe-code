@@ -1,3 +1,4 @@
+import { encodeSymbolText } from "./symbol-encoding.js";
 import { publishFileOutput as publishPdfOutput } from "safe-bash-contracts/filesystem-output";
 import { mkdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { formatDestination, sortedDestinations } from "./destinations.js";
@@ -229,10 +230,10 @@ function sanitizeControls(value: string, preserveLf = false): string {
   return out;
 }
 
-function formatField(label: string, value: string): string {
+function formatField(label: string, value: string, encoding = "UTF-8"): string {
   const prefix = `${label}:`;
   const pad = Math.max(1, 17 - [...prefix].length);
-  return `${prefix}${" ".repeat(pad)}${sanitizeControls(value)}\n`;
+  return `${prefix}${" ".repeat(pad)}${applyPopplerOutputEncoding(sanitizeControls(value), encoding)}\n`;
 }
 
 function formatPdfXSubtype(version: string | undefined): string {
@@ -969,7 +970,16 @@ const ASCII7_COMPAT_MAP: Readonly<Record<string, string>> = {
 };
 
 function applyPopplerOutputEncoding(text: string, encoding: string): string {
-  if (!encoding || encoding === "UTF-8" || encoding === "UCS-2") return text;
+  if (!encoding || encoding === "UTF-8") return text;
+  if (encoding === "UCS-2") {
+    let out = "";
+    for (const character of text) {
+      const code = character.codePointAt(0)!;
+      if (code <= 0xffff) out += String.fromCharCode(code >> 8, code & 0xff);
+    }
+    return out;
+  }
+  if (encoding === "Symbol" || encoding === "ZapfDingbats") return encodeSymbolText(text, encoding);
   if (encoding === "ASCII7") {
     let out = "";
     const normalized = text.normalize("NFKD");
@@ -1001,6 +1011,12 @@ function applyPopplerOutputEncoding(text: string, encoding: string): string {
     return out;
   }
   return text;
+}
+
+function encodedInspectionResult(stdout: string, encoding: string): PdfinfoCliResult {
+  return { exitCode: 0, stdout, stderr: "", ...(encoding === "UTF-8" ? {} : {
+    stdoutBytes: Uint8Array.from(stdout, character => character.charCodeAt(0))
+  }) };
 }
 
 function pdfinfoArgumentResult(args: ParsedArgs): PdfinfoCliResult | undefined {
@@ -1147,14 +1163,14 @@ options: PdfinfoInspectionOptions = {}): Generator<void, PdfinfoCliResult> {
     for (const key of [...infoMap.keys()].sort()) {
       yield;
       const value = infoMap.get(key)!;
-      out += formatField(key, key === "CreationDate" || key === "ModDate" ? formatPdfDate(value, dateMode, options.timeZone) : value);
+      out += formatField(key, key === "CreationDate" || key === "ModDate" ? formatPdfDate(value, dateMode, options.timeZone) : value, key === "CreationDate" || key === "ModDate" ? "UTF-8" : args.encoding);
     }
-    return { exitCode: 0, stdout: applyPopplerOutputEncoding(out, args.encoding), stderr: "" };
+    return encodedInspectionResult(out, args.encoding);
   }
   for (const key of ["Title", "Subject", "Keywords", "Author", "Creator", "Producer"]) {
     yield;
     const val = infoMap.get(key);
-    if (val !== undefined) out += formatField(key, val);
+    if (val !== undefined) out += formatField(key, val, args.encoding);
   }
   for (const dateKey of ["CreationDate", "ModDate"]) {
     yield;
@@ -1246,7 +1262,7 @@ options: PdfinfoInspectionOptions = {}): Generator<void, PdfinfoCliResult> {
   out += formatField("PDF version", effectivePdfVersion(cos.version, root ? cos.resolve(dictGet(root, "Version")) : undefined));
   out += formatPdfXSubtype(infoMap.get("GTS_PDFXVersion"));
 
-  return { exitCode: 0, stdout: applyPopplerOutputEncoding(out, args.encoding), stderr: "" };
+  return encodedInspectionResult(out, args.encoding);
 }
 
 export function inspectPdfBytes(bytes: Uint8Array,
@@ -1379,11 +1395,14 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
       }
       return { exitCode: 0 };
     }
-    const emitInfo = (text: string) => {
-      const value = applyPopplerOutputEncoding(text, args.encoding);
-      return emit(args.encoding === "Latin1" ? Uint8Array.from(value, character => character.charCodeAt(0)) : value);
+    const field = async (key: string, value: string, encoded = false) => {
+      await emit(formatField(key, "").slice(0, -1));
+      if (encoded && args.encoding !== "UTF-8") {
+        const text = applyPopplerOutputEncoding(sanitizeControls(value), args.encoding);
+        await emit(Uint8Array.from(text, character => character.charCodeAt(0)));
+      } else await emit(sanitizeControls(value));
+      await emit("\n");
     };
-    const field = async (key: string, value: string) => emitInfo(formatField(key, value));
     const info = await resolve(doc.crossReference.infoRef);
     const infoEntries = info?.kind === "dict" ? info.entries : [];
     async function infoValue(key: string) {
@@ -1412,13 +1431,13 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
         const node = await resolve(entry.value);
         if (node?.kind !== "string") continue;
         const value = decodePdfString(node);
-        await field(key, key === "CreationDate" || key === "ModDate" ? formatPdfDate(value, args.isodates ? "iso" : args.rawdates ? "raw" : "normal", context.env.TZ) : value);
+        await field(key, key === "CreationDate" || key === "ModDate" ? formatPdfDate(value, args.isodates ? "iso" : args.rawdates ? "raw" : "normal", context.env.TZ) : value, key !== "CreationDate" && key !== "ModDate");
       }
       return { exitCode: 0 };
     }
     for (const key of ["Title", "Subject", "Keywords", "Author", "Creator", "Producer", "CreationDate", "ModDate"]) {
       const value = await infoValue(key);
-      if (value !== undefined) await field(key, key === "CreationDate" || key === "ModDate" ? formatPdfDate(value, args.isodates ? "iso" : args.rawdates ? "raw" : "normal", context.env.TZ) : value);
+      if (value !== undefined) await field(key, key === "CreationDate" || key === "ModDate" ? formatPdfDate(value, args.isodates ? "iso" : args.rawdates ? "raw" : "normal", context.env.TZ) : value, key !== "CreationDate" && key !== "ModDate");
     }
     for await (const ignored of infoIndices()) break;
     await field("Custom Metadata", hasCustom ? "yes" : "no");
@@ -1475,7 +1494,7 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
     const linearized = !object?.stream && validLinearization(object?.value, source.size - headerOffset);
     await field("Optimized", linearized ? "yes" : "no");
     await field("PDF version", effectivePdfVersion(doc.crossReference.version, await resolve(rootEntry("Version"))));
-    await emitInfo(formatPdfXSubtype(await infoValue("GTS_PDFXVersion")));
+    await emit(formatPdfXSubtype(await infoValue("GTS_PDFXVersion")));
     return { exitCode: 0 };
   }, "info");
 }
@@ -1982,11 +2001,7 @@ function parsePdfdetachArgs(argv: readonly string[]): PdfinfoCliResult | {
     return { listOnly, saveNumber, saveFileName, saveAll, outputPath, password, encoding, inputPath };
 }
 
-function* runPdfdetachCliSteps(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal): Generator<void, {
-    exitCode: number;
-    stdout: string;
-    stderr: string;
-}, void> {
+function* runPdfdetachCliSteps(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal): Generator<void, PdfinfoCliResult, void> {
     let cooperativeWork = 63;
     const plan = parsePdfdetachArgs(argv);
     if ("exitCode" in plan) return plan;
@@ -2015,7 +2030,7 @@ function* runPdfdetachCliSteps(argv: readonly string[], files: Map<string, Uint8
             const attName = applyPopplerOutputEncoding(attachments[i]!.name, encoding);
             lines.push(`${i + 1}: ${attName}`);
         }
-        return { exitCode: 0, stdout: lines.join("\n") + "\n", stderr: "" };
+        return encodedInspectionResult(lines.join("\n") + "\n", encoding);
     }
     if (saveNumber > 0) {
         const target = attachments[saveNumber - 1];
@@ -2056,18 +2071,10 @@ function* runPdfdetachCliSteps(argv: readonly string[], files: Map<string, Uint8
     }
     return { exitCode: 0, stdout: "", stderr: "" };
 }
-export async function runPdfdetachCli(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal): Promise<{
-    exitCode: number;
-    stdout: string;
-    stderr: string;
-}> {
+export async function runPdfdetachCli(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal): Promise<PdfinfoCliResult> {
     return drainSteps(runPdfdetachCliSteps(argv, files, signal), signal);
 }
-export function runPdfdetachCliSync(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal): {
-    exitCode: number;
-    stdout: string;
-    stderr: string;
-} {
+export function runPdfdetachCliSync(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal): PdfinfoCliResult {
     const steps = runPdfdetachCliSteps(argv, files, signal);
     let next = steps.next();
     while (!next.done) {
@@ -2216,7 +2223,12 @@ export async function executePdfdetach(context: CommandContext, options: Pdfinfo
       // Preferred filenames are labels; sorting them changes numeric selection.
       if (plan.listOnly) {
         await emit(`${attachments.length} embedded files\n`);
-        for (const [index, attachment] of attachments.entries()) await emit(`${index + 1}: ${applyPopplerOutputEncoding(attachment.name, plan.encoding)}\n`);
+        for (const [index, attachment] of attachments.entries()) {
+          await emit(`${index + 1}: `);
+          const name = applyPopplerOutputEncoding(attachment.name, plan.encoding);
+          await emit(plan.encoding === "UTF-8" ? name : Uint8Array.from(name, character => character.charCodeAt(0)));
+          await emit("\n");
+        }
         return { exitCode: 0 };
       }
       let destination = plan.outputPath;

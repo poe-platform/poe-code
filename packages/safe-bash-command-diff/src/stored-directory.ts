@@ -1,8 +1,10 @@
+import { BytePath } from "@poe-code/safe-fs/contracts";
+import { decodeBytes, encodeBytes } from "safe-bash-io-engine/byte-encoding";
+import { diffName } from "./diff-path.js";
 import { iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { defaultStorageCacheBytes, PagedStorage, PagedStorageCache } from "@poe-code/safe-fs/storage";
 import { closeDocumentResources } from "safe-bash-diff-engine/document";
-import { host, ToolError, type Budget } from "safe-bash-diff-engine/shared";
-import { pathOf } from "safe-bash-io-engine/internal";
+import { absoluteDiffPath, host, ToolError, type Budget } from "safe-bash-diff-engine/shared";
 import { FsError } from "safe-bash-contracts";
 
 /** Variable records plus a two-tape merge index; only two records are decoded at once. */
@@ -61,13 +63,14 @@ class Rows<T> {
 }
 
 interface Entry { readonly name: string; readonly side: "left" | "right" }
-export interface DirectoryMatch { readonly left?: string; readonly right?: string }
+interface StoredMatch { readonly left?: string; readonly right?: string }
+export interface DirectoryMatch { readonly left?: string | BytePath; readonly right?: string | BytePath }
 const compareText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
 /** Replay matches backwards so the caller's depth-first stack retains GNU order. */
-export async function* directoryMatches(left: string | undefined, right: string | undefined, budget: Budget,
-  ignoreCase: boolean, maxEntries: number, excluded: (name: string) => Promise<boolean>, startingFile?: string): AsyncGenerator<DirectoryMatch> {
-  const cache = new PagedStorageCache(), matches = new Rows<DirectoryMatch>(budget, cache);
+export async function* directoryMatches(left: string | BytePath | undefined, right: string | BytePath | undefined, budget: Budget,
+  ignoreCase: boolean, maxEntries: number, excluded: (name: Uint8Array) => Promise<boolean>, startingFile?: string): AsyncGenerator<DirectoryMatch> {
+  const cache = new PagedStorageCache(), matches = new Rows<StoredMatch>(budget, cache);
   let entries = new Rows<Entry>(budget, cache);
   const context = budget.context, key = (name: string) => ignoreCase ? name.replace(/[A-Z]/gu, letter => letter.toLowerCase()) : name;
   try {
@@ -77,20 +80,20 @@ export async function* directoryMatches(left: string | undefined, right: string 
       try {
         for (const [side, path] of [["left", left], ["right", right]] as const) {
           if (path === undefined) continue;
-          const absolute = pathOf(context, path);
+          const absolute = absoluteDiffPath(context, path);
           if (Number.isFinite(maxEntries) && (!Number.isSafeInteger(maxEntries) || maxEntries < 0))
-            throw new FsError("EINVAL", { syscall: "readdir", path: absolute, message: "directory entry limit must be a nonnegative safe integer or Infinity" });
+            throw new FsError("EINVAL", { syscall: "readdir", ...(typeof absolute === "string" ? { path: absolute } : {}), message: "directory entry limit must be a nonnegative safe integer or Infinity" });
           const source = iterateFuseDirectory(context.fs, absolute, { signal: context.signal, ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) });
           let count = 0;
           const iterator = source[Symbol.asyncIterator]();
           try { for (;;) {
             const item = await host(context, async () => iterator.next());
             if (item.done) break;
-            const entry = { ...item.value, name: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(item.value.name) };
-            if (++count > maxEntries) throw new FsError("EFBIG", { syscall: "readdir", path: absolute, message: "directory entry limit exceeded" });
+            const entry = { ...item.value, name: decodeBytes(item.value.name, "latin1") };
+            if (++count > maxEntries) throw new FsError("EFBIG", { syscall: "readdir", ...(typeof absolute === "string" ? { path: absolute } : {}), message: "directory entry limit exceeded" });
             budget.step(); const pause = budget.checkpoint(); if (pause) await pause;
-            if (!entry.name || entry.name === "." || entry.name === ".." || /[/\\\0\r\n\t]/u.test(entry.name)) throw new ToolError("unsafe directory entry name");
-            if (!await excluded(entry.name)) {
+            if (!entry.name || entry.name === "." || entry.name === ".." || entry.name.includes("/") || entry.name.includes("\0")) throw new ToolError("unsafe directory entry name");
+            if (!await excluded(item.value.name)) {
               // Admit a conservative JSON/index upper bound before any cache eviction.
               // A restart occurs only for our own storage acquisition, never for EBUSY.
               admittedBytes += entry.name.length * 6 + 128;
@@ -120,7 +123,7 @@ export async function* directoryMatches(left: string | undefined, right: string 
       }
       count += Math.max(leftCount, rightCount);
       if (count > maxEntries) throw new ToolError("file/entry limit exceeded");
-      if (startingFile === undefined || group >= key(startingFile)) {
+      if (startingFile === undefined || group >= key(decodeBytes(encodeBytes(startingFile), "latin1"))) {
         const next = async (position: number, side: Entry["side"], unmatched = false): Promise<{ position: number; name: string } | undefined> => {
           while (position < end) {
             const entry = await entries.read(position);
@@ -155,6 +158,10 @@ export async function* directoryMatches(left: string | undefined, right: string 
         || Number(a.left === undefined || a.right === undefined) - Number(b.left === undefined || b.right === undefined)
         || compareText(first, second);
     });
-    for (let index = matches.length - 1; index >= 0; index--) yield await matches.read(index);
+    for (let index = matches.length - 1; index >= 0; index--) {
+      const match = await matches.read(index);
+      yield { ...(match.left === undefined ? {} : { left: diffName(encodeBytes(match.left, "latin1")) }),
+        ...(match.right === undefined ? {} : { right: diffName(encodeBytes(match.right, "latin1")) }) };
+    }
   } finally { await closeDocumentResources([entries, matches]); }
 }

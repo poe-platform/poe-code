@@ -1,4 +1,6 @@
 import { fileHeader } from "./diff-format.js";
+import { BytePath } from "@poe-code/safe-fs/contracts";
+import { diffMessage } from "./diff-path.js";
 import { customFormat } from "./custom-format.js";
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
 import { renderEd, renderSideBySide, type IndexedGroup as Group } from "./indexed-output.js";
@@ -13,7 +15,7 @@ import { colorText, quoteDiffArgument, quoteDiffName } from "./diff-output.js";
 
 export interface StdinDocument { document?: IndexedDocument; loading?: Promise<void> }
 
-type DocumentSource = string | { stream: string } | undefined;
+type DocumentSource = string | BytePath | { stream: string | BytePath } | undefined;
 
 type Append = (bytes: Uint8Array) => Promise<void>;
 const encoder = new TextEncoder();
@@ -115,7 +117,7 @@ async function line(document: IndexedDocument, position: number, prefix: string,
   if (!terminated) await append(encoder.encode("\\ No newline at end of file\n"));
 }
 
-export async function indexedDiff(budget: Budget, options: DiffFlags, left: string, right: string, nested: boolean, append: Append,
+export async function indexedDiff(budget: Budget, options: DiffFlags, left: string | BytePath, right: string | BytePath, nested: boolean, append: Append,
   sources: { left: DocumentSource; right: DocumentSource; leftMtimeNs: bigint | undefined; rightMtimeNs: bigint | undefined }, stdin: StdinDocument): Promise<{ different: boolean; trouble: boolean }> {
   let trouble = false;
   const acquire = (source: DocumentSource) => source === "-" ? stdin.document ??= new IndexedDocument(budget) : new IndexedDocument(budget);
@@ -123,7 +125,7 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
   let old = rawOld, next = rawNext;
   const load = async (document: IndexedDocument, source: DocumentSource) => {
     if (source === undefined) return;
-    const input = source === "-" ? budget.stdinSource() : typeof source === "string" ? budget.diffSource(source) : budget.streamSource(source.stream);
+    const input = source === "-" ? budget.stdinSource() : (typeof source === "string" || source instanceof BytePath) ? budget.diffSource(source) : budget.streamSource(source.stream);
     if (source === "-") await (stdin.loading ??= document.load(input));
     else await document.load(input);
   };
@@ -131,7 +133,7 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
   const matrix = new PagedStorage(budget.context), groups = new PagedStorage(budget.context);
   budget.context.registerCleanup?.(() => matrix.close());
   budget.context.registerCleanup?.(() => groups.close());
-  const text = async (value: string, color?: 1 | 36) => { await append(encoder.encode(color === undefined ? value : colorText(value, color, options))); };
+  const text = async (value: string | Uint8Array, color?: 1 | 36) => { await append(typeof value === "string" ? encoder.encode(color === undefined ? value : colorText(value, color, options)) : value); };
   const group = async (index: number): Promise<Group> => {
     const bytes = await groups.read(8 + index * 40, 40), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     return { oldStart: view.getFloat64(0, true), newStart: view.getFloat64(8, true), oldCount: view.getFloat64(16, true), newCount: view.getFloat64(24, true), ignored: !!view.getUint8(32) };
@@ -142,15 +144,15 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
     if (!options.text && (old.binary || next.binary)) {
       let same = old.size === next.size && old.length === next.length;
       for (let index = 0; same && index < old.length; index++) same = await old.equal(index, next, index);
-      if (!same) await text(`${options.brief ? "Files" : "Binary files"} ${options.labels[0] ?? left} and ${options.labels[1] ?? right} differ\n`);
-      else if (options.reportSame) await text(`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
+      if (!same) await text(diffMessage`${options.brief ? "Files" : "Binary files"} ${options.labels[0] ?? left} and ${options.labels[1] ?? right} differ\n`);
+      else if (options.reportSame) await text(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
       return { different: !same, trouble };
     }
     if ((options.format === "ed" || options.format === "forward-ed") && !options.brief) {
       for (const [document, path] of [[old, left], [next, right]] as const) {
         if (document.size && (await document.data.read(8 + document.size - 1, 1))[0] !== 10) {
           trouble = true;
-          await writeDiagnostic(budget.context.stderr, `diff: ${path}: No newline at end of file\n\n`, budget.context.signal);
+          await writeDiagnostic(budget.context.stderr, `diff: ${quoteDiffName(path)}: No newline at end of file\n\n`, budget.context.signal);
         }
       }
     }
@@ -187,8 +189,8 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
       for (let index = 0; same && index < oldKeys.length; index++) same = await oldKeys.equal(index, nextKeys, index);
       if (!same) {
         if (!counted) budget.countLines(old.length + next.length);
-        await text(`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} differ\n`);
-      } else if (options.reportSame) await text(`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
+        await text(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} differ\n`);
+      } else if (options.reportSame) await text(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
       return { different: !same, trouble };
     }
     const render = { append, options, utf8: old.validUtf8 && next.validUtf8 };
@@ -213,8 +215,8 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
       if (ignored) { visible--; await groups.write(8 + index * 40 + 32, new Uint8Array([1])); }
     }
     if (options.brief) {
-      if (visible) await text(`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} differ\n`);
-      else if (options.reportSame && !trouble) await text(`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
+      if (visible) await text(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} differ\n`);
+      else if (options.reportSame && !trouble) await text(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
       return { different: visible > 0, trouble };
     }
     if (options.format === "custom") {
@@ -229,18 +231,18 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
         const source = options.expand ? expandedSource(document, bounds.start, end, render.utf8, "") : document.range(bounds.start, end);
         for await (const bytes of source) await append(bytes);
       });
-      if (!visible && options.reportSame && !trouble) await text(`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
+      if (!visible && options.reportSame && !trouble) await text(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
       return { different: visible > 0, trouble };
     }
     if (options.format === "side") {
       if (nested && (visible || !options.suppressCommon)) await text(["diff", ...options.optionArgs.map(quoteDiffArgument), quoteDiffName(options.labels[0] ?? left), quoteDiffName(options.labels[1] ?? right)].join(" ") + "\n");
       if (!nested || visible || !options.suppressCommon) await renderSideBySide(old, next, count, group, options, budget, append);
-      if (!visible && options.reportSame && !trouble) await text(`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
+      if (!visible && options.reportSame && !trouble) await text(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
       return { different: visible > 0, trouble };
     }
     if (!visible && (options.format !== "ifdef" || !count)) {
       if (options.format === "ifdef") for await (const bytes of old.range(0, old.size)) await append(bytes);
-      if (options.reportSame && !trouble) await text(`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
+      if (options.reportSame && !trouble) await text(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
       return { different: false, trouble };
     }
     if (nested && visible) await text(["diff", ...options.optionArgs.map(quoteDiffArgument), quoteDiffName(options.labels[0] ?? left), quoteDiffName(options.labels[1] ?? right)].join(" ") + "\n");
@@ -295,7 +297,7 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
         }
       }
       if (options.format === "ifdef") for await (const bytes of old.range(position, old.size)) await append(bytes);
-      if (!visible && options.reportSame && !trouble) await text(`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
+      if (!visible && options.reportSame && !trouble) await text(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
       return { different: visible > 0, trouble };
     }
     const unified = options.format === "unified";

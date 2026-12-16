@@ -1,3 +1,4 @@
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import { portableWidth } from "safe-bash-command-fold";
 import type { Edit } from "./diff-format.js";
 import { ToolError,type Budget } from "safe-bash-diff-engine/shared";
@@ -20,15 +21,13 @@ export function colorText(text: string, code: 1 | 31 | 32 | 36, options?: Displa
 }
 
 /** GNU C-locale filename quoting, also used for labels in directory sections. */
-export function quoteDiffName(name: string): string {
-  let needsQuotes = !name;
-  for (const character of name) {
-    if (character <= " " || character > "\u007f" || character === '"' || character === "\\") { needsQuotes = true; break; }
-  }
-  if (!needsQuotes) return name;
+export function quoteDiffName(name: string | BytePath): string {
+  const bytes = typeof name === "string" ? encodeBytes(name) : name.bytes();
+  const needsQuotes = !bytes.length || bytes.some(byte => byte <= 32 || byte > 127 || byte === 34 || byte === 92);
+  if (!needsQuotes) return new TextDecoder().decode(bytes);
   const escapes: Readonly<Record<number, string>> = { 7: "\\a", 8: "\\b", 9: "\\t", 10: "\\n", 11: "\\v", 12: "\\f", 13: "\\r", 34: '\\"', 92: "\\\\" };
   let quoted = '"';
-  for (const byte of encodeBytes(name)) {
+  for (const byte of bytes) {
     quoted += escapes[byte] ?? (byte >= 32 && byte <= 127 ? String.fromCharCode(byte) : `\\${byte.toString(8).padStart(3, "0")}`);
   }
   return quoted + '"';

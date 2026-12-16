@@ -1,3 +1,5 @@
+import { BytePath } from "@poe-code/safe-fs/contracts";
+import { childPath, splitDiffPath, diffMessage } from "./diff-path.js";
 import { readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { customFormat } from "./custom-format.js";
 import { StoredExclusions } from "./stored-exclusions.js";
@@ -10,12 +12,11 @@ import { contextual,fileHeader,normal,type Edit } from "./diff-format.js";
 import { flags,type DiffFlags } from "./diff-options.js";
 import { expandTabs,ifdef,quoteDiffArgument,quoteDiffName,script,sideBySide } from "./diff-output.js";
 import { createPrCommand } from "safe-bash-command-pr";
-import { basename,createCommandArguments,isFsError,writeBytes,type CommandContext } from "safe-bash-contracts";
+import { createCommandArguments,isFsError,writeBytes,type CommandContext } from "safe-bash-contracts";
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
-import { Budget,ToolError,definition,host,inspect,type DiffPatchOptions } from "safe-bash-diff-engine/shared";
+import { Budget,ToolError,absoluteDiffPath,diffPathKey,definition,host,inspect,type DiffPatchOptions } from "safe-bash-diff-engine/shared";
 import { decodeBytes,encodeBytes } from "safe-bash-io-engine/byte-encoding";
-import { pathOf } from "safe-bash-io-engine/internal";
 
 async function comparisonLines(lines: string[], options: DiffFlags, budget: Budget): Promise<string[]> {
   const whitespace = options.whitespace;
@@ -119,12 +120,6 @@ async function edits(oldLines: string[], newLines: string[], oldKeys: string[], 
   return result;
 }
 
-function childPath(directory: string, name: string): string {
-  let end = directory.length;
-  while (end > 0 && directory[end - 1] === "/") end--;
-  return `${directory.slice(0, end)}/${name}`;
-}
-
 async function run(context: CommandContext, budget: Budget): Promise<number> {
   const storage = new PagedStorage(context);
   const stdin: StdinDocument = {};
@@ -144,13 +139,13 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
     for (let offset = 0; offset < bytes.length; offset += 16384) await storage.append(bytes.subarray(offset, offset + 16384));
     outputSize += bytes.length;
   };
-  const append = async (text: string) => { await appendBytes(encodeBytes(text, encoding)); };
+  const append = async (text: string | Uint8Array) => { await appendBytes(typeof text === "string" ? encodeBytes(text, encoding) : text); };
   let different = false;
   let trouble = false;
   let stdin: string | undefined;
   const symlinks = options.noDereference ? "compare" : "follow";
   let inspectionFailed = false;
-  const inspectOperand = async (path: string) => {
+  const inspectOperand = async (path: string | BytePath) => {
     try { return await inspect(budget, path, symlinks); }
     catch (error) {
       if (isFsError(error, "ENOENT")) return undefined;
@@ -164,7 +159,7 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
     : options.toFile !== undefined ? options.files.map(left => ({ left, right: options.toFile! }))
     : [{ left: options.files[0]!, right: options.files[1]! }];
   type DirectoryIdentity = string;
-  interface Pair { left: string; right: string; nested: boolean; leftParents: DirectoryIdentity[]; rightParents: DirectoryIdentity[]; leftEntry?: boolean; rightEntry?: boolean }
+  interface Pair { left: string | BytePath; right: string | BytePath; nested: boolean; leftParents: DirectoryIdentity[]; rightParents: DirectoryIdentity[]; leftEntry?: boolean; rightEntry?: boolean }
   const pending: Pair[] = pairs.reverse().map(pair => ({ ...pair, nested: false, leftParents: [], rightParents: [] }));
   while (pending.length) {
     // Previous pair sources are retired; only the current pair needs receipts.
@@ -176,8 +171,8 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
     const pair = pending.pop()!;
     let left = pair.left;
     let right = pair.right;
-    const isStdin = (path: string) => path === "-" || !options.noDereference
-      && (pathOf(context, path) === "/dev/stdin" || pathOf(context, path) === "/dev/fd/0");
+    const isStdin = (path: string | BytePath) => path === "-" || !options.noDereference
+      && (absoluteDiffPath(context, path) === "/dev/stdin" || absoluteDiffPath(context, path) === "/dev/fd/0");
     let leftStat = pair.leftEntry === false ? undefined : isStdin(left) ? { type: "file" as const, mtimeNs: undefined } : await inspectOperand(left);
     let rightStat = pair.rightEntry === false ? undefined : isStdin(right) ? { type: "file" as const, mtimeNs: undefined } : await inspectOperand(right);
     if (inspectionFailed) continue;
@@ -186,8 +181,8 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
     }
     if (!pair.nested && leftStat && rightStat && (leftStat.type === "directory") !== (rightStat.type === "directory")) {
       if (isStdin(left) || isStdin(right)) throw new ToolError("cannot compare stdin with a directory");
-      if (leftStat.type === "directory") { left = childPath(left, basename(right)); leftStat = await inspectOperand(left); }
-      else { right = childPath(right, basename(left)); rightStat = await inspectOperand(right); }
+      if (leftStat.type === "directory") { left = childPath(left, splitDiffPath(right)[1]); leftStat = await inspectOperand(left); }
+      else { right = childPath(right, splitDiffPath(left)[1]); rightStat = await inspectOperand(right); }
       if (inspectionFailed) continue;
     }
     const treatMissingAsEmpty = (!leftStat && (options.newFile || options.unidirectionalNewFile)) || (!rightStat && options.newFile);
@@ -197,14 +192,15 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
       || !treatMissingAsEmpty && (!leftStat || !rightStat) && !pair.nested;
     if (missingError) {
       for (const path of [leftStat ? undefined : left, rightStat ? undefined : right]) {
-        if (path !== undefined) await writeDiagnostic(context.stderr, `diff: ${path}: No such file or directory\n`, context.signal);
+        if (path !== undefined) await writeDiagnostic(context.stderr, `diff: ${quoteDiffName(path)}: No such file or directory\n`, context.signal);
       }
       trouble = true;
       continue;
     }
     if ((!leftStat || !rightStat) && !treatMissingAsEmpty) {
       const present = leftStat ? left : right;
-      await append(`Only in ${present.slice(0, present.lastIndexOf("/")) || "/"}: ${basename(present)}\n`);
+      const [directory, name] = splitDiffPath(present);
+      await append(diffMessage`Only in ${directory}: ${name}\n`);
       different = true;
       continue;
     }
@@ -215,30 +211,30 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
       const typeName = (stat: { type: string; size?: bigint }) => stat.type === "symlink" ? "symbolic link"
         : stat.type === "file" ? stat.size === 0n ? "regular empty file" : "regular file"
         : stat.type === "character" ? "character special file" : stat.type;
-      await append(`File ${left} is a ${typeName(leftStat)} while file ${right} is a ${typeName(rightStat)}\n`);
+      await append(diffMessage`File ${left} is a ${typeName(leftStat)} while file ${right} is a ${typeName(rightStat)}\n`);
       different = true;
       continue;
     }
     if (leftStat?.type === "symlink" || rightStat?.type === "symlink") {
 
-      const oldTarget = await host(context, () => readlinkFusePath(context.fs, pathOf(context, left), { signal: context.signal }));
-      const newTarget = await host(context, () => readlinkFusePath(context.fs, pathOf(context, right), { signal: context.signal }));
+      const oldTarget = await host(context, () => readlinkFusePath(context.fs, absoluteDiffPath(context, left), { signal: context.signal }));
+      const newTarget = await host(context, () => readlinkFusePath(context.fs, absoluteDiffPath(context, right), { signal: context.signal }));
       if (!budget.equal(oldTarget, newTarget)) {
-        await append(`Symbolic links ${left} and ${right} differ\n`);
+        await append(diffMessage`Symbolic links ${left} and ${right} differ\n`);
         different = true;
-      } else if (options.reportSame) await append(`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
+      } else if (options.reportSame) await append(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
       continue;
     }
     if (leftStat?.type === "directory" || rightStat?.type === "directory") {
-      if (pair.nested && !options.recursive) { await append(`Common subdirectories: ${left} and ${right}\n`); continue; }
+      if (pair.nested && !options.recursive) { await append(diffMessage`Common subdirectories: ${left} and ${right}\n`); continue; }
       const leftIdentity = leftStat?.type !== "directory" ? undefined :
-        new TextDecoder("utf-8", { fatal: true }).decode(budget.inspected.get("/" + pathOf(context, left).split("/").filter(Boolean).join("/"))!.canonicalPath.bytes());
+        decodeBytes(budget.inspected.get("/" + diffPathKey(absoluteDiffPath(context, left)).split("/").filter(Boolean).join("/"))!.canonicalPath.bytes(), "latin1");
       const rightIdentity = rightStat?.type !== "directory" ? undefined :
-        new TextDecoder("utf-8", { fatal: true }).decode(budget.inspected.get("/" + pathOf(context, right).split("/").filter(Boolean).join("/"))!.canonicalPath.bytes());
+        decodeBytes(budget.inspected.get("/" + diffPathKey(absoluteDiffPath(context, right)).split("/").filter(Boolean).join("/"))!.canonicalPath.bytes(), "latin1");
       const isLoop = (identity: DirectoryIdentity | undefined, parents: DirectoryIdentity[]) => identity !== undefined && parents.includes(identity);
       const cycle = isLoop(leftIdentity, pair.leftParents) ? left : isLoop(rightIdentity, pair.rightParents) ? right : undefined;
       if (cycle !== undefined) {
-        await writeDiagnostic(context.stderr, `diff: ${cycle}: recursive directory loop\n`, context.signal);
+        await writeDiagnostic(context.stderr, `diff: ${quoteDiffName(cycle)}: recursive directory loop\n`, context.signal);
         trouble = true;
         continue;
       }
@@ -255,11 +251,11 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
       && !options.ignoreTabs && !options.ignoreTrailing && !options.stripTrailingCr
       && !options.ignoreBlank && options.ignorePatterns.length === 0
       && leftStat?.type === "file" && rightStat?.type === "file" && !isStdin(left) && !isStdin(right)) {
-      const same = await compareBrief(budget, pathOf(context, left), pathOf(context, right), options.text, options.format === "side" || options.format === "ifdef");
+      const same = await compareBrief(budget, absoluteDiffPath(context, left), absoluteDiffPath(context, right), options.text, options.format === "side" || options.format === "ifdef");
       if (!same) {
         different = true;
-        await append(`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} differ\n`);
-      } else if (options.reportSame) await append(`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
+        await append(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} differ\n`);
+      } else if (options.reportSame) await append(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
       continue;
     }
     const canIndex = (stat: { type: string } | undefined) => !stat || stat.type === "file" || !pair.nested && streamType(stat.type);
@@ -270,29 +266,29 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
     if (storedPatterns
       && canIndex(leftStat) && canIndex(rightStat)) {
       const result = await indexedDiff(budget, options, left, right, pair.nested, appendBytes, {
-        left: !leftStat ? undefined : isStdin(left) ? "-" : streamType(leftStat.type) ? { stream: pathOf(context, left) } : pathOf(context, left),
-        right: !rightStat ? undefined : isStdin(right) ? "-" : streamType(rightStat.type) ? { stream: pathOf(context, right) } : pathOf(context, right),
+        left: !leftStat ? undefined : isStdin(left) ? "-" : streamType(leftStat.type) ? { stream: absoluteDiffPath(context, left) } : absoluteDiffPath(context, left),
+        right: !rightStat ? undefined : isStdin(right) ? "-" : streamType(rightStat.type) ? { stream: absoluteDiffPath(context, right) } : absoluteDiffPath(context, right),
         leftMtimeNs: leftStat?.mtimeNs, rightMtimeNs: rightStat?.mtimeNs,
       }, stdinDocument);
       different ||= result.different;
       trouble ||= result.trouble;
       continue;
     }
-    const read = async (path: string, stat: { type: string } | undefined) => {
+    const read = async (path: string | BytePath, stat: { type: string } | undefined) => {
       if (!stat) return "";
       if (isStdin(path)) return stdin ??= await budget.read("-", "latin1");
-      if (!pair.nested && streamType(stat.type)) return budget.read(pathOf(context, path), "latin1");
-      return budget.readDiff(pathOf(context, path), "latin1");
+      if (!pair.nested && streamType(stat.type)) return budget.read(absoluteDiffPath(context, path), "latin1");
+      return budget.readDiff(absoluteDiffPath(context, path), "latin1");
     };
     const oldBytes = await read(left, leftStat);
     const newBytes = await read(right, rightStat);
     const label = (name: string) => encoding === "latin1" ? decodeBytes(encodeBytes(name), "latin1") : name;
     let incompleteEdLine = false;
-    const reportSame = async () => { if (options.reportSame && !incompleteEdLine) await append(`Files ${label(options.labels[0] ?? left)} and ${label(options.labels[1] ?? right)} are identical\n`); };
+    const reportSame = async () => { if (options.reportSame && !incompleteEdLine) await append(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`); };
     if ((options.format === "ed" || options.format === "forward-ed") && !options.brief && (options.text || !oldBytes.includes("\0") && !newBytes.includes("\0"))) {
       for (const [path, text] of [[left, oldBytes], [right, newBytes]] as const) {
         if (text && !text.endsWith("\n")) {
-          await writeDiagnostic(context.stderr, `diff: ${path}: No newline at end of file\n\n`, context.signal);
+          await writeDiagnostic(context.stderr, `diff: ${quoteDiffName(path)}: No newline at end of file\n\n`, context.signal);
           trouble = true;
           incompleteEdLine = true;
         }
@@ -301,7 +297,7 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
     // Detect binary data before decoding; invalid UTF-8 without NUL is byte text.
     if (!options.text && oldBytes === newBytes && (options.format !== "side" && options.format !== "ifdef" && options.format !== "custom" || oldBytes.includes("\0"))) { await reportSame(); continue; }
     if (!options.text && (oldBytes.includes("\0") || newBytes.includes("\0"))) {
-      await append(`${options.brief ? "Files" : "Binary files"} ${options.labels[0] ?? left} and ${options.labels[1] ?? right} differ\n`);
+      await append(diffMessage`${options.brief ? "Files" : "Binary files"} ${options.labels[0] ?? left} and ${options.labels[1] ?? right} differ\n`);
       different = true;
       continue;
     }
@@ -334,7 +330,7 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
     if (options.brief && !options.ignoreBlank && options.ignorePatterns.length === 0) {
       if (!same) {
         different = true;
-        await append(`Files ${label(options.labels[0] ?? left)} and ${label(options.labels[1] ?? right)} differ\n`);
+        await append(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} differ\n`);
       } else await reportSame();
       continue;
     }
@@ -346,7 +342,7 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
     if (pair.nested && !options.brief && (changed || options.format === "side")) {
       await append(label(["diff", ...options.optionArgs.map(quoteDiffArgument), quoteDiffName(options.labels[0] ?? left), quoteDiffName(options.labels[1] ?? right)].join(" ")) + "\n");
     }
-    if (options.brief) { if (changed) await append(`Files ${label(options.labels[0] ?? left)} and ${label(options.labels[1] ?? right)} differ\n`); }
+    if (options.brief) { if (changed) await append(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} differ\n`); }
     else if (options.format === "side") await sideBySide(changes, options, budget, append);
     else if (options.format === "ifdef") await ifdef(changes, label(options.symbol), budget, append);
     else if (options.format === "custom") {

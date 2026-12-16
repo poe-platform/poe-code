@@ -53,7 +53,6 @@ export class StoredExclusions {
       try {
         await document.load(path === "-" ? this.budget.stdinSource() : this.budget.diffSource(pathOf(this.budget.context, path)));
         if (document.binary) throw new ToolError("binary input is unsupported (NUL byte)");
-        if (!document.validUtf8) throw new ToolError("binary input is unsupported (invalid UTF-8)");
         for (let index = 0; index < document.length; index++) {
           const line = await document.line(index);
           const end = (await document.data.read(8 + line.end - 1, 1))[0] === 10 ? line.end - 1 : line.end;
@@ -63,9 +62,9 @@ export class StoredExclusions {
       } finally { await document.close(); }
     }
   }
-  async matches(name: string): Promise<boolean> {
+  async matches(name: string | Uint8Array): Promise<boolean> {
     if (!this.count) return false;
-    const bytes = new TextEncoder().encode(name);
+    const bytes = typeof name === "string" ? new TextEncoder().encode(name) : name;
     for (let index = 0; index < this.count; index++) {
       const cell = await this.patterns.read(8 + index * 16, 16), view = new DataView(cell.buffer, cell.byteOffset, cell.byteLength);
       if (await matchesGlob(this.tokens, view.getFloat64(0, true), view.getFloat64(8, true), bytes, this.budget)) return true;

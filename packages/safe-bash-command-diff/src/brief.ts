@@ -1,7 +1,8 @@
+import type { BytePath } from "@poe-code/safe-fs/contracts";
 import { Budget } from "safe-bash-diff-engine/shared";
 
 /** Compare without a line index, including arbitrarily long lines and binary files. */
-export async function compareBrief(budget: Budget, left: string, right: string, text: boolean, countEqualLines = false): Promise<boolean> {
+export async function compareBrief(budget: Budget, left: string | BytePath, right: string | BytePath, text: boolean, countEqualLines = false): Promise<boolean> {
   const sources = [budget.diffSource(left), budget.diffSource(right)];
   const blocks: (Uint8Array | undefined)[] = [undefined, undefined];
   const offsets = [0, 0];

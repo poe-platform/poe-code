@@ -71,7 +71,8 @@ test("spilling a compared working directory does not invalidate its own iterator
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   let count = 0;
   for await (const match of directoryMatches(".", undefined, new Budget(context, {}), false, Infinity, async () => false)) {
-    assert.equal(match.left?.slice(0, 4), String(1151 - count).padStart(4, "0")); count++;
+    assert.equal(typeof match.left, "string");
+    assert.equal((match.left as string).slice(0, 4), String(1151 - count).padStart(4, "0")); count++;
   }
   assert.equal(count, 1152);
 });

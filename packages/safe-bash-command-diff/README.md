@@ -30,7 +30,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Exit codes are 0 for equal inputs, 1 for differences, and 2 for errors. Unified and context headers include filesystem modification times with nanosecond precision in UTC. Missing files retain their requested names and use the Unix epoch; inputs without timestamp metadata also use the epoch. Explicit `--label` values replace the entire header name and timestamp. Output modes include unified, context, side-by-side, ed, RCS, conditional, and custom line/group formats. Exact brief comparisons use retained reads, including binary input.
+Exit codes are 0 for equal inputs, 1 for differences, and 2 for errors. Unified and context headers include filesystem modification times with nanosecond precision in UTC. Missing files retain their requested names and use the Unix epoch; inputs without timestamp metadata also use the epoch. Explicit `--label` values replace the entire header name and timestamp. Output modes include unified, context, side-by-side, ed, RCS, conditional, and custom line/group formats. Exact brief comparisons use retained reads, including binary input. Recursive comparisons preserve Unix filename bytes, including non-UTF-8 names, and quote special characters in patch headers. Exclusion files match filename bytes without requiring UTF-8.
 
 Diff storage and line/LCS caches use the supplied filesystem and inherit SafeFS cache defaults. Independent caches add their resident pages, so the cache budget is not a command-wide memory cap. A memory filesystem still holds spilled data in RAM. Configure input, output, line, matrix, file, hunk, and work limits for the comparison sizes you accept.
 

@@ -200,10 +200,10 @@ export function flags(args: readonly string[], allowSingleFile = false): DiffFla
   if (selectedFormat === undefined && result.functions.length) { result.format = "context"; result.context = Math.max(3, result.context); }
   if (result.labels.length > 2) throw new ToolError("at most two labels are supported");
   for (const name of [...result.files, ...[result.fromFile, result.toFile].filter(name => name !== undefined)]) {
-    if (!name || /[\0\r\n\t]/u.test(name)) throw new ToolError("empty names or control characters in filenames/labels are unsupported");
+    if (!name || name.includes("\0")) throw new ToolError("empty filenames or NUL bytes in filenames/labels are unsupported");
   }
   for (const label of result.labels) {
-    if (/[\0\r\n\t]/u.test(label)) throw new ToolError("empty names or control characters in filenames/labels are unsupported");
+    if (label.includes("\0")) throw new ToolError("empty filenames or NUL bytes in filenames/labels are unsupported");
   }
   return result;
 }

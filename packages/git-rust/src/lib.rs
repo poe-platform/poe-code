@@ -12,6 +12,7 @@ pub mod ssh;
 mod cli_files;
 mod cli_history;
 mod cli_patch;
+mod cli_binary_patch;
 mod cli_refs;
 pub mod portable;
 pub mod errors;

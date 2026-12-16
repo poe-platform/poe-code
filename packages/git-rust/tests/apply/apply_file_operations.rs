@@ -160,13 +160,98 @@ fn rename_preserves_symbolic_link() {
 }
 
 #[test]
-fn unsupported_copy_header_does_not_move_the_source() {
+fn copy_header_preserves_the_source() {
     let fs = repo(
         "diff --git a/report b/receipt\nsimilarity index 100%\ncopy from report\ncopy to receipt\n",
     );
     let result = execute_git_cli(&fs, "/repo", &["apply", "delta.patch"]);
-    assert_ne!(result.exit_code, 0);
-    assert!(result.stderr.contains("copy patches are not supported"));
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(result.stdout, "");
+    assert_eq!(result.stderr, "");
     assert_eq!(fs.read_str("/repo/report").as_deref(), Some("book\n"));
-    assert!(!fs.exists("/repo/receipt"));
+    assert_eq!(fs.read_str("/repo/receipt").as_deref(), Some("book\n"));
+}
+
+#[test]
+fn copies_with_hunks_preserve_source_and_obey_index_modes() {
+    let patch = "diff --git a/report b/receipt\nsimilarity index 50%\ncopy from report\ncopy to receipt\n--- a/report\n+++ b/receipt\n@@ -1 +1 @@\n-book\n+paid\n";
+    for flag in ["--apply", "--check", "--index", "--cached"] {
+        let fs = repo(patch);
+        let index = fs.read("/repo/.git/index");
+        ok(&fs, &["apply", flag, "delta.patch"]);
+        assert_eq!(fs.read_str("/repo/report").as_deref(), Some("book\n"));
+        assert_eq!(
+            fs.read_str("/repo/receipt").as_deref(),
+            if flag == "--check" || flag == "--cached" {
+                None
+            } else {
+                Some("paid\n")
+            }
+        );
+        assert_eq!(ok(&fs, &["show", ":report"]), "book\n");
+        if flag == "--index" || flag == "--cached" {
+            assert_eq!(ok(&fs, &["show", ":receipt"]), "paid\n");
+        } else {
+            assert_eq!(fs.read("/repo/.git/index"), index);
+        }
+    }
+}
+
+#[test]
+fn copy_collision_and_later_failure_do_not_change_the_source() {
+    let copy = RENAME.replace("rename", "copy");
+    for collision in [false, true] {
+        let fs = repo(&if collision {
+            copy.clone()
+        } else {
+            format!("{copy}diff --git a/missing b/missing\nold mode 100644\nnew mode 100755\n")
+        });
+        if collision {
+            fs.write_str("/repo/receipt", "keep\n");
+            ok(&fs, &["add", "receipt"]);
+        }
+        let index = fs.read("/repo/.git/index");
+        for flag in ["--apply", "--check", "--index", "--cached"] {
+            let result = execute_git_cli(&fs, "/repo", &["apply", flag, "delta.patch"]);
+            assert_ne!(result.exit_code, 0, "{result:?}");
+            assert_eq!(fs.read("/repo/.git/index"), index);
+            assert_eq!(fs.read_str("/repo/report").as_deref(), Some("book\n"));
+            assert_eq!(
+                fs.read_str("/repo/receipt").as_deref(),
+                if collision { Some("keep\n") } else { None }
+            );
+        }
+    }
+}
+
+#[test]
+fn reverse_copy_preserves_its_source_and_rejects_existing_destination() {
+    // Git 2.56.1 reverses a copy by copying back, so the original must be absent.
+    let fs = repo(&RENAME.replace("rename", "copy"));
+    ok(&fs, &["apply", "--index", "delta.patch"]);
+    assert_ne!(
+        execute_git_cli(&fs, "/repo", &["apply", "--index", "-R", "delta.patch"]).exit_code,
+        0
+    );
+    ok(&fs, &["rm", "report"]);
+    ok(&fs, &["apply", "--index", "-R", "delta.patch"]);
+    for path in ["report", "receipt"] {
+        assert_eq!(
+            fs.read_str(&format!("/repo/{path}")).as_deref(),
+            Some("book\n")
+        );
+        assert_eq!(ok(&fs, &["show", &format!(":{path}")]), "book\n");
+    }
+}
+
+#[test]
+fn copy_uses_original_source_when_the_same_patch_modifies_it() {
+    let copy = RENAME.replace("rename", "copy");
+    let patch = format!("diff --git a/report b/report\n--- a/report\n+++ b/report\n@@ -1 +1 @@\n-book\n+revised\n{copy}");
+    for flag in ["--apply", "--index"] {
+        let fs = repo(&patch);
+        ok(&fs, &["apply", flag, "delta.patch"]);
+        assert_eq!(fs.read_str("/repo/report").as_deref(), Some("revised\n"));
+        assert_eq!(fs.read_str("/repo/receipt").as_deref(), Some("book\n"));
+    }
 }

@@ -323,6 +323,13 @@ pub fn execute_git_cli_with_input(
         let _ = set_config(fs, &gitdir, k, Some(v), false);
     }
 
+    if crate::cli_rerere::enabled(fs, &gitdir) {
+        let action = if subcmd == "commit" { Some(&[][..]) }
+            else if matches!(subcmd, "merge" | "rebase" | "cherry-pick" | "revert") && sub_args.iter().any(|a| matches!(*a, "--abort" | "--skip" | "--quit")) || subcmd == "reset" && sub_args.contains(&"--hard") { Some(&["clear"][..]) }
+            else { None };
+        if let Some(action) = action && let Err(error) = crate::cli_rerere::run(fs, &repo_root, &gitdir, action) { return CliResult::err(1, error.message); }
+    }
+
     match subcmd {
         "status" => {
             let mut short = false;
@@ -5188,22 +5195,10 @@ pub fn execute_git_cli_with_input(
             };
             CliResult::ok(msg)
         }
-        "rerere" => {
-            let action = positionals.first().copied().unwrap_or("status");
-            let rr_dir = join(&[&gitdir, "rr-cache"]);
-            let _ = fs.mkdir(&rr_dir);
-            if action == "clear" || action == "forget" {
-                let _ = fs.rmdir(&rr_dir);
-                let _ = fs.mkdir(&rr_dir);
-                return CliResult::ok("");
-            }
-            let unmerged = crate::GitIndexManager::acquire(fs, &gitdir, |idx| Ok(idx.unmerged_paths())).unwrap_or_default();
-            let mut out = String::new();
-            for p in unmerged {
-                out.push_str(&format!("{p}\n"));
-            }
-            CliResult::ok(out)
-        }
+        "rerere" => match crate::cli_rerere::run(fs, &repo_root, &gitdir, sub_args) {
+            Ok(out) => CliResult::ok(out),
+            Err(error) => CliResult::err(1, format!("error: {}\n", error.message)),
+        },
         "interpret-trailers" => {
             let parse_only = sub_args.contains(&"--parse");
             let mut add_trailers: Vec<&str> = Vec::new();
@@ -5759,6 +5754,9 @@ fn apply_unified_patch(
     let mut old_path: Option<String> = None;
     let mut new_path: Option<String> = None;
     let mut modes = (None, None);
+    let mut copy = false;
+    let mut oids = None;
+    let mut binary = None;
     let mut hunks: Vec<Vec<String>> = Vec::new();
     let mut current_hunk: Vec<String> = Vec::new();
     let mut stat_lines: Vec<String> = Vec::new();
@@ -5768,6 +5766,8 @@ fn apply_unified_patch(
                       new_p: &Option<String>,
                       hunks: &[Vec<String>],
                       modes: (Option<u32>, Option<u32>),
+                      copy: bool,
+                      binary: &Option<crate::cli_binary_patch::BinaryPatch<'_>>,
                       stat_lines: &mut Vec<String>,
                       paths: &mut std::collections::BTreeSet<String>|
      -> Result<(), String> {
@@ -5804,7 +5804,8 @@ fn apply_unified_patch(
                 std::mem::swap(&mut added, &mut removed);
             }
             if numstat {
-                stat_lines.push(format!("{added}\t{removed}\t{rel}\n"));
+                stat_lines.push(if binary.is_some() { format!("-\t-\t{rel}\n") }
+                    else { format!("{added}\t{removed}\t{rel}\n") });
             }
             if stat {
                 stat_lines.push(format!(" {rel} | {}\n", added + removed));
@@ -5859,7 +5860,8 @@ fn apply_unified_patch(
         } else if source.is_none() {
             None
         } else {
-            let file = changes.get(&source_path).cloned().unwrap_or_else(|| {
+            // A copy reads the preimage even when another patch edits its source.
+            let file = changes.get(&source_path).filter(|_| !copy).cloned().unwrap_or_else(|| {
                 let stats = fs.lstat(&source_path).ok()?;
                 let bytes = if stats.is_symbolic_link() {
                     fs.readlink(&source_path).ok()?
@@ -5930,12 +5932,15 @@ fn apply_unified_patch(
                 return Err(format!("patch failed: {rel} does not match context"));
             }
         }
-        let new_body = if hunks.is_empty() { body } else { lines.concat().into_bytes() };
+        let new_body = if let Some(binary) = binary {
+            if !hunks.is_empty() { return Err("binary patch contains text hunks".into()); }
+            binary.apply(&body, reverse)?
+        } else if hunks.is_empty() { body } else { lines.concat().into_bytes() };
         if destination.is_none() && !new_body.is_empty() {
             return Err(format!("{source_rel}: deletion patch leaves content"));
         }
         if apply {
-            if source != destination && let Some(source_rel) = source {
+            if !copy && source != destination && let Some(source_rel) = source {
                 if index.is_some() {
                     index_changes.push((source_rel.clone(), None, mode));
                 } else {
@@ -5953,26 +5958,35 @@ fn apply_unified_patch(
         Ok(())
     };
 
-    for patch_line in patch_text.split_inclusive('\n') {
+    let mut patch_lines = patch_text.split_inclusive('\n').peekable();
+    while let Some(patch_line) = patch_lines.next() {
         let raw_line = patch_line.strip_suffix('\n').unwrap_or(patch_line);
         let raw_line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
         if raw_line == "GIT binary patch" {
-            return Err("binary patches are not supported".to_string());
-        }
-        if raw_line.starts_with("diff --git ") {
+            binary = Some(crate::cli_binary_patch::BinaryPatch::parse(&mut patch_lines, oids)?);
+        } else if raw_line.starts_with("diff --git ") {
             if !current_hunk.is_empty() {
                 hunks.push(std::mem::take(&mut current_hunk));
             }
-            flush_file(fs, &old_path, &new_path, &hunks, modes, &mut stat_lines, &mut paths)?;
+            flush_file(fs, &old_path, &new_path, &hunks, modes, copy, &binary, &mut stat_lines, &mut paths)?;
             hunks.clear();
             modes = (None, None);
+            copy = false;
+            binary = None;
+            oids = None;
             let header = raw_line.strip_prefix("diff --git a/")
                 .and_then(|header| header.split_once(" b/"))
                 .ok_or("unsupported diff paths")?;
             old_path = Some(join(&[&directory, header.0]));
             new_path = Some(join(&[&directory, header.1]));
-        } else if raw_line.starts_with("copy from ") || raw_line.starts_with("copy to ") {
-            return Err("copy patches are not supported".to_string());
+        } else if let Some(header) = raw_line.strip_prefix("index ") {
+            oids = header.split_whitespace().next().and_then(|ids| ids.split_once(".."));
+        } else if let Some(path) = raw_line.strip_prefix("copy from ") {
+            copy = true;
+            old_path = Some(join(&[&directory, path]));
+        } else if let Some(path) = raw_line.strip_prefix("copy to ") {
+            copy = true;
+            new_path = Some(join(&[&directory, path]));
         } else if let Some(path) = raw_line.strip_prefix("rename from ") {
             old_path = Some(join(&[&directory, path]));
         } else if let Some(path) = raw_line.strip_prefix("rename to ") {
@@ -6023,7 +6037,7 @@ fn apply_unified_patch(
     if !current_hunk.is_empty() {
         hunks.push(current_hunk);
     }
-    flush_file(fs, &old_path, &new_path, &hunks, modes, &mut stat_lines, &mut paths)?;
+    flush_file(fs, &old_path, &new_path, &hunks, modes, copy, &binary, &mut stat_lines, &mut paths)?;
     for (path, body) in changes {
         match body {
             Some((body, mode)) => {

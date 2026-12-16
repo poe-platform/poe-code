@@ -1,3 +1,4 @@
+import { mergeNamesSteps } from "./edit/merge-names.js";
 import { mergeOutputIntentsSteps, type OutputIntentMergeMode, type PdfOutputIntentWarning } from "./edit/merge-output-intents.js";
 import { mergeOptionalContentSteps } from "./edit/merge-optional-content.js";
 import { pruneArticleSteps } from "./edit/prune-articles.js";
@@ -282,6 +283,8 @@ export class PdfDocument {
     preserveInfo?: boolean;
     /** Preserve source catalog entries when extracting pages, retaining the selected form fields. */
     preserveCatalog?: boolean;
+    /** Merge catalog name trees using copied page identities. */
+    includeNames?: boolean;
     /** Preserve first-source output intents whose identifiers occur in later sources. */
     includeOutputIntents?: boolean;
     outputIntentWarning?: (warning: PdfOutputIntentWarning) => void;
@@ -863,6 +866,23 @@ export class PdfDocument {
     }
 
     if (srcOcProps) options.layerState?.set(0, this.cos.rootRef!);
+
+    if (options.includeNames) {
+      const merge = mergeNamesSteps(this.cos.resolveDict(this.cos.rootRef)!, srcCatalog && dictGet(srcCatalog, "Names"));
+      let step = merge.next();
+      while (!step.done) {
+        yield;
+        const request = step.value;
+        this.cos.memory?.retain(256);
+        if ("copy" in request) step = merge.next(yield* cloneNode(request.copy));
+        else if ("write" in request) step = merge.next(this.cos.allocateObject(request.write));
+        else {
+          const value = (request.source ? sourceDoc.cos : this.cos).resolve(request.read);
+          this.cos.memory?.retain(value?.kind === "array" ? value.items.length * 64 : value?.kind === "dict" ? value.entries.length * 128 : value?.kind === "string" ? value.bytes.length : 0);
+          step = merge.next(value);
+        }
+      }
+    }
 
     if (options.includeOutputIntents) {
       const merge = mergeOutputIntentsSteps(this.cos.resolveDict(this.cos.rootRef)!, srcCatalog && dictGet(srcCatalog, "OutputIntents"), this.outputIntentMode);

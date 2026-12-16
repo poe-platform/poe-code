@@ -54,7 +54,11 @@ export class PdfMergeAttachments {
       firstSpec ||= spec.objectNumber;
     }
     const tree = await target.allocate(cosDict({ Names: cosArray([]) }));
-    dictSet(catalog, "Names", await target.allocate(cosDict({ EmbeddedFiles: tree })));
+    const namesRef = dictGet(catalog, "Names");
+    const existing = namesRef?.kind === "ref" ? (await target.get(namesRef.objectNumber))?.value : namesRef;
+    const names = existing?.kind === "dict" ? existing : cosDict({});
+    dictSet(names, "EmbeddedFiles", tree);
+    dictSet(catalog, "Names", await target.allocate(names));
     this.order = await orderRetainedAttachmentNames(this.objects, this.storage, this.signal, value => {
       const name = value.kind === "dict" ? dictGet(value, "Name") : undefined;
       return name?.kind === "string" ? name : undefined;

@@ -1,6 +1,6 @@
 # PDF AST
 
-Make a PDF useful beyond opening it in a viewer. PDF AST lets an application extract text and tables, fill forms, combine pages, render previews, or create and edit a document through one TypeScript model.
+Make a PDF useful beyond opening it in a viewer. PDF AST lets an application extract text and tables, fill forms, combine pages, render previews, or create and edit a document through one TypeScript model. Set `includeNames: true` when copying pages to retain catalog name trees, including named destinations and JavaScript entries. Duplicate names keep the first source value; destinations follow the copied pages and scripts remain unexecuted data.
 
 Use it in a document workflow that needs both an answer from the file and a revised file to hand back: inspect a form, fill supported fields, then render the result for review. Buffered APIs suit simpler in-memory work; retained sources and caller-backed storage support workflows that need explicit ownership of larger data. `javaScripts({ firstPage, lastPage })` selects page and annotation actions with inclusive, one-based bounds while retaining document, name-tree, and field actions; omitted bounds include all pages.
 

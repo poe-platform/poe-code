@@ -1,3 +1,4 @@
+import { mergeNamesSteps } from "./merge-names.js";
 import { mergeOutputIntentsSteps, type OutputIntentMergeMode, type PdfOutputIntentWarning } from "./merge-output-intents.js";
 import { mergeOptionalContentSteps } from "./merge-optional-content.js";
 import { pruneArticleSteps } from "./prune-articles.js";
@@ -57,6 +58,8 @@ export interface CopyRetainedPageOptions {
   readonly preserveCatalog?: boolean;
   /** Repeatable bounded chunks override metadata without collecting field values. */
   readonly metadataSource?: (key: string) => AsyncIterable<string>;
+  /** Merge catalog name trees using copied page identities. */
+  readonly includeNames?: boolean;
   /** Merge all source embedded files; the first occurrence of each name wins. */
   readonly includeAttachments?: boolean;
   /** Merge source page labels, offset by preceding copied pages; use with full-document selections. */
@@ -825,6 +828,26 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         }
       }
       if (optional && firstSelection) await layerState?.set(0n, 1n);
+      if (options.includeNames) {
+        const memory = new PdfMemoryArena(storage.memoryBudget);
+        try {
+          const merge = mergeNamesSteps(catalog, sourceCatalog?.kind === "dict" ? dictGet(sourceCatalog, "Names") : undefined);
+          let step = merge.next();
+          while (!step.done) {
+            const request = step.value;
+            await checkpoint("depth" in request ? request.depth : 0); memory.retain(256);
+            if ("copy" in request) step = merge.next(await clone(request.copy));
+            else if ("write" in request) step = merge.next(await store.allocate(request.write));
+            else {
+              let value = request.read, depth = request.depth;
+              if (request.source) value = await sourceValue(value);
+              else while (value?.kind === "ref") { await checkpoint(++depth); value = (await store.get(value.objectNumber))?.value; }
+              memory.retain(value?.kind === "array" ? value.items.length * 64 : value?.kind === "dict" ? value.entries.length * 128 : value?.kind === "string" ? value.bytes.length : 0);
+              step = merge.next(value);
+            }
+          }
+        } finally { memory.close(); }
+      }
       if (options.includeOutputIntents) {
         const memory = new PdfMemoryArena(storage.memoryBudget);
         try {

@@ -1,5 +1,16 @@
 import { CurlError } from "./types.js";
 
+/** curl guesses a protocol from the hostname when the URL omits one. */
+export function inferUrlScheme(text: string): string {
+  let end = 0;
+  while (end < text.length && !"/?#".includes(text[end]!)) end++;
+  if (end === 0 || text[end - 1] === ":" && text[end] === "/") return text;
+  const authority = text.slice(0, end);
+  const host = authority.slice(authority.lastIndexOf("@") + 1).toLowerCase();
+  const scheme = ["dict", "ftp", "imap", "ldap", "pop3", "smtp"].find(name => host.startsWith(`${name}.`)) ?? "http";
+  return `${scheme}://${text}`;
+}
+
 /** Keep curl's request spelling separate from WHATWG host validation. */
 export function curlRequestTarget(text: string): string {
   const scheme = text.indexOf("://");

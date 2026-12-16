@@ -23,6 +23,8 @@ Applications enable [curl](../safe-bash-command-curl/README.md) or [wget](../saf
 
 ## Behavior and limits
 
+Only HTTP and HTTPS transfers are supported. Scheme-less URLs use HTTP unless curl infers an unsupported protocol from a `dict.`, `ftp.`, `imap.`, `ldap.`, `pop3.`, or `smtp.` hostname prefix. Unsupported protocols fail before authorization or transport; the engine does not access host files or open non-HTTP connections.
+
 Fetch transport supports a response-header timeout, including connection setup, upload, and server delay; it does not promise an exact connection timeout. The timer ends when headers arrive. Stdin replay uses retained storage in the supplied filesystem; missing replay support fails rather than falling back to host storage. `maxUploadBytes` limits payloads, while `maxBufferBytes` limits materialized control values. Use external storage for large uploads when running in a memory-constrained host.
 
 See [Safe Bash](../safe-bash/README.md) for plugin setup and [the network types](src/types.ts) for transport contracts.

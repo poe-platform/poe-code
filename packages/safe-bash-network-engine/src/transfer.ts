@@ -15,7 +15,7 @@ import { createDefaultHttpTransport,requiresFiniteUrlLimits } from "./platform-p
 import { collectNetworkBytes as collectBytes,delay,diagnostic,encode,header,limitsFor,networkError,withSignal } from "./shared.js";
 import { CurlError,type HttpHeaders,type HttpResponse,type NetworkCommandsOptions,type NetworkLimits } from "./types.js";
 import { readCookies, learnCookies, cookieJar, type Cookie } from "./cookies.js";
-import { curlRequestTarget } from "./url.js";
+import { curlRequestTarget, inferUrlScheme } from "./url.js";
 
 const retryStatuses = new Set([408, 429, 500, 502, 503, 504]);
 const redirectStatuses = new Set([301, 302, 303, 307, 308]);
@@ -159,11 +159,15 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
           throw new CurlError(2, "Transport cannot enforce ignored Content-Length");
         }
         expanded = expandUrls(args.urls, args.globoff, limits);
-        for (const item of expanded) parseUrl(item.url);
         if (!args.download) {
           expanded = args.urls.flatMap((url, index) => expandUrls([url], args.globoff, limits)
             .map(item => ({ ...item, destination: args.outputs?.[index] ?? { remoteName: false } })));
         }
+        expanded = expanded.map(item => {
+          const url = inferUrlScheme(item.url);
+          parseUrl(url);
+          return { ...item, url };
+        });
       } catch (error) {
         context.signal.throwIfAborted();
         const failure = error instanceof CurlError ? error : new CurlError(2, `Invalid ${profile.name} arguments`);

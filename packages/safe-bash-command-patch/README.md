@@ -30,6 +30,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+`--help` displays supported options; `--version` and `-v` identify the virtual implementation. Unique long-option abbreviations are accepted (for example, `--str=1` for `--strip=1`); ambiguous abbreviations are rejected.
+
 `patch` reads GNU defaults from the shell environment: `POSIXLY_CORRECT` enables POSIX target selection and backup behavior; `PATCH_VERSION_CONTROL` (or `VERSION_CONTROL` when unset) chooses backup numbering; `SIMPLE_BACKUP_SUFFIX` sets the simple backup suffix; and `QUOTING_STYLE` controls displayed filenames. Explicit command-line options override these defaults.
 
 Ed patches support the line edits and literal-dot quoting emitted by `diff -e`; they never execute shell commands or open an external editor. Like GNU patch, ed input ignores `-R` because it contains no original text.

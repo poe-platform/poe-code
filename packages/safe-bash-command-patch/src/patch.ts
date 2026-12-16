@@ -18,7 +18,16 @@ import { Budget,ToolError,definition,inspect,integer,type DiffPatchOptions } fro
 
 interface PatchFlags extends BackupOptions { binary?: boolean; strip?: number; input: string; reverse: boolean; dryRun: boolean; atomic: boolean; quiet: boolean; force: boolean; batch?: boolean; backup: boolean; alwaysBackup?: boolean; forward?: boolean; output?: string; directory?: string; reject?: string; fuzz: number; ignoreWhitespace: boolean; removeEmpty: boolean; format?: PatchFormat; target?: string; posix?: boolean; verbose?: boolean; ifdef?: string; merge?: "merge" | "diff3"; setTime?: "local" | "utc"; rejectFormat?: "unified" | "context"; readOnly?: "ignore" | "warn" | "fail"; quotingStyle?: string }
 
-function flags(args: readonly string[], env: CommandContext["env"]): PatchFlags {
+const longOptions = [
+  "--help", "--version", "--dry-run", "--atomic", "--quiet", "--silent", "--force", "--batch",
+  "--binary", "--posix", "--verbose", "--set-time", "--set-utc", "--merge", "--backup", "--forward",
+  "--no-backup-if-mismatch", "--backup-if-mismatch", "--reverse", "--remove-empty-files",
+  "--ignore-whitespace", "--ignore-white-space", "--unified", "--context", "--normal", "--ed",
+  "--strip", "--input", "--fuzz", "--reject-file", "--output", "--directory", "--get", "--suffix",
+  "--prefix", "--basename-prefix", "--version-control", "--ifdef", "--quoting-style", "--reject-format", "--read-only",
+];
+
+function flags(args: readonly string[], env: CommandContext["env"]): PatchFlags | string {
   const result: PatchFlags = { input: "-", reverse: false, dryRun: false, atomic: false, quiet: false, force: false, backup: true, fuzz: 2, ignoreWhitespace: false, removeEmpty: false };
   const quotingStyles = ["literal", "shell", "shell-always", "shell-escape", "shell-escape-always", "c", "escape", "locale", "clocale"];
   const operands: string[] = [];
@@ -34,7 +43,16 @@ function flags(args: readonly string[], env: CommandContext["env"]): PatchFlags 
   let literal = false;
   let backupSelected = false;
   for (let index = 0; index < args.length; index++) {
-    const arg = args[index]!;
+    let arg = args[index]!;
+    if (!literal && arg.startsWith("--") && arg !== "--") {
+      const equal = arg.indexOf("=");
+      const name = equal < 0 ? arg : arg.slice(0, equal);
+      if (!longOptions.includes(name)) {
+        const matches = longOptions.filter(option => option.startsWith(name));
+        if (matches.length !== 1) throw new ToolError(`${matches.length ? "ambiguous" : "unsupported"} option: ${name}`);
+        arg = matches[0]! + (equal < 0 ? "" : arg.slice(equal));
+      }
+    }
     const value = (attached: string | undefined, name: string) => {
       const next = attached ?? args[++index];
       if (next === undefined) throw new ToolError(`${name} requires an argument`);
@@ -42,6 +60,8 @@ function flags(args: readonly string[], env: CommandContext["env"]): PatchFlags 
     };
     if (literal || arg === "-" || !arg.startsWith("-")) operands.push(arg);
     else if (arg === "--") literal = true;
+    else if (arg === "--help") return `Usage: patch [OPTION]... [ORIGFILE [PATCHFILE]]\nApply a patch to virtual files.\n\nSupported long options (unique abbreviations are accepted):\n${longOptions.map(option => `  ${option}`).join("\n")}\n\n-v, --version  display implementation information and exit\n--help         display this help and exit\n\nThis is the safe-bash virtual implementation; filesystem operations require backend capabilities.\n`;
+    else if (arg === "--version") return "patch (safe-bash virtual implementation)\n";
     else if (arg === "--dry-run") result.dryRun = true;
     else if (arg === "--atomic") result.atomic = true;
     else if (arg === "--quiet" || arg === "--silent") { result.quiet = true; result.verbose = false; }
@@ -94,7 +114,8 @@ function flags(args: readonly string[], env: CommandContext["env"]): PatchFlags 
     } else if (arg.startsWith("--")) throw new ToolError(`unsupported option: ${arg}`);
     else for (let offset = 1; offset < arg.length; offset++) {
       const flag = arg[offset]!;
-      if (flag === "R") result.reverse = true;
+      if (flag === "v") return "patch (safe-bash virtual implementation)\n";
+      else if (flag === "R") result.reverse = true;
       else if (flag === "s") { result.quiet = true; result.verbose = false; }
       else if (flag === "f") result.force = true;
       else if (flag === "t") result.batch = true;
@@ -263,6 +284,12 @@ async function publish(item: Prepared, budget: Budget, rejects: Set<string>, pub
 async function run(context: CommandContext, budget: Budget): Promise<number> {
   const initialBudget = budget;
   const options = flags(context.args, context.env);
+  if (typeof options === "string") {
+    const bytes = new TextEncoder().encode(options);
+    budget.outputLength(bytes.length);
+    await writeBytes(context.stdout, bytes, context.signal);
+    return 0;
+  }
   const outputToStdout = options.output === "-";
   if (options.directory !== undefined) {
     const cwd = resolvePath(context.cwd, options.directory);

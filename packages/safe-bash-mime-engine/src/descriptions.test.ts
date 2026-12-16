@@ -12,7 +12,7 @@ test("PNG descriptions retain dimensions, depth, color and interlace", () => {
       bytes.writeUInt32BE(32, 16); bytes.writeUInt32BE(17, 20);
       bytes.set([depth, color, 0, 0, interlace], 24);
       assert.deepEqual(classify(bytes, false), {
-        description: `PNG image data, 32 x 17, ${depth}-bit ${name}, ${interlace ? "interlaced" : "non-interlaced"}`,
+        description: `PNG image data, 32 x 17, ${depth}-bit${color === 2 || color === 6 ? "/color" : ""} ${name}, ${interlace ? "interlaced" : "non-interlaced"}`,
         mime: "image/png", encoding: "binary",
       });
       assert.equal(classify(bytes.subarray(0, 28), false).mime, "application/octet-stream");

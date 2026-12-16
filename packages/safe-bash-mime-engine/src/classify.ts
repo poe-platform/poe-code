@@ -94,7 +94,7 @@ function magic(bytes: Uint8Array): Classification | undefined {
     const allowed: Record<number, readonly number[]> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
     if (allowed[bytes[25]!]?.includes(bytes[24]!)) {
       const colors: Record<number, string> = { 0: "grayscale", 2: "RGB", 3: "colormap", 4: "gray+alpha", 6: "RGBA" };
-      return result(`PNG image data, ${view.getUint32(16)} x ${view.getUint32(20)}, ${bytes[24]}-bit ${colors[bytes[25]!]}, ${bytes[28] ? "interlaced" : "non-interlaced"}`, "image/png");
+      return result(`PNG image data, ${view.getUint32(16)} x ${view.getUint32(20)}, ${bytes[24]}-bit${bytes[25] === 2 || bytes[25] === 6 ? "/color" : ""} ${colors[bytes[25]!]}, ${bytes[28] ? "interlaced" : "non-interlaced"}`, "image/png");
     }
   }
   if (bytes.length >= 13 && ["GIF87a", "GIF89a"].includes(ascii(bytes, 0, 6)) && view.getUint16(6, true) > 0 && view.getUint16(8, true) > 0) return result("GIF image data", "image/gif");

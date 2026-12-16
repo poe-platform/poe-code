@@ -166,8 +166,8 @@ test('metadata lookup failures are reported and later siblings still run', async
     if (new TextDecoder().decode(args[1]) === 'denied') throw new FsError('EACCES');
     return core.lookup(...args);
   } };
-  const result = await search(fs, ['-I', '-S', '100b']);
-  assert.equal(result.exitCode, 1);
+  const result = await search(fs, ['-I', '--show-errors', '-S', '100b']);
+  assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, 'good\n');
   assert.match(result.stderr, /EACCES/);
 });
@@ -183,8 +183,8 @@ test('followed links cannot escape a mounted filesystem', async t => {
     { path: '/input', core: mounted, readOnly: true },
   ]);
   t.after(async () => { await fs.destroy(); await mounted.destroy(); await root.destroy(); });
-  const result = await search(fs, ['-I', '-L', '-t', 'f']);
-  assert.equal(result.exitCode, 1);
+  const result = await search(fs, ['-I', '--show-errors', '-L', '-t', 'f']);
+  assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, 'absolute\ninside\n');
   assert.match(result.stderr, /EACCES/);
 });

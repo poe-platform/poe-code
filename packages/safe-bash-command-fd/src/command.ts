@@ -1,3 +1,4 @@
+import { decodeFdPath, encodeFdPath, fdFilesystemPath } from './paths.js';
 import { createFdOutput } from './output.js';
 import { ownerFilter } from './ownership.js';
 import { FdUsageError } from './errors.js';
@@ -6,7 +7,7 @@ import { fdTemplate, formatFdPath } from './templates.js';
 export { formatFdPath } from './templates.js';
 import { commandRuntimeIdentity, getCommandArguments, writeBytes, FsError, type CommandHandler, type CommandContext, type CommandDefinition, type CommandResult } from 'safe-bash-contracts';
 import { resolvePath, posixPath, FsError as CoreFsError, type FuseStat } from '@poe-code/safe-fs/core';
-import { statFusePath, realpathFusePath, readFuseFile, readFuseDirectory, iterateFuseDirectory } from '@poe-code/safe-fs/runtime-core';
+import { statFusePath, resolveFusePath, readFuseFile, readFuseDirectory, iterateFuseDirectory } from '@poe-code/safe-fs/runtime-core';
 const isFsErrorInstance = (error: unknown): error is FsError => error instanceof FsError || error instanceof CoreFsError;
 import { parseFdArguments, type FdArguments } from './arguments.js';
 
@@ -29,7 +30,6 @@ export interface FdMatcher {
 export type FdMatchingScope = (context: CommandContext, run: (matcher: FdMatcher) => Promise<CommandResult>) => Promise<CommandResult>;
 const sharedEncoder = new TextEncoder();
 const ignoreDecoder = new TextDecoder("utf-8");
-const pathDecoder = new TextDecoder("utf-8", { fatal: true });
 const requirements = [
   {id:'metadata',description:'Inspect search entries',operations: ["getattr"]},
   {id:'directory',description:'Traverse directories and detect symlink loops',operations: ["opendir","readdir","releasedir","lookup","readlink"]},
@@ -62,7 +62,7 @@ export function createFdCommandWithMatcher(scope: FdMatchingScope, options: FdCo
       for (let i=0;i<context.args.length;i++) decoder.decode(carrier.bytes(i)!);
       const args=parseFdArguments(context.args);
       if (args.help || args.version) {
-        await writeBytes(context.stdout,new TextEncoder().encode(args.version ? 'fd (safe-bash)\n' : 'Usage: fd [OPTIONS] [PATTERN] [PATH ...]\nPatterns: --regex, -g --glob, -F --fixed-strings\n          -s --case-sensitive, -i --ignore-case, -p --full-path, --and PATTERN\nFilters: -e EXT, -t TYPE, -E GLOB, -d DEPTH, --min-depth N, --exact-depth N, -S SIZE\n         --changed-within/--newer TIME, --changed-before/--older TIME\n         -o USER:GROUP, -1, --max-results N, -q\nTraversal: --one-file-system/--mount/--xdev, --search-path PATH\n           --prune, --ignore-file PATH\nVisibility: -H/--no-hidden, -I/--ignore, --no-ignore-vcs/--ignore-vcs\n            --no-ignore-parent, -u, -L/--no-follow\nOutput: -c/--color WHEN, --hyperlink[=WHEN], --strip-cwd-prefix[=WHEN]\n        -0, -a/--relative-path, -l, --format FORMAT\n        -x COMMAND ... ;, -X COMMAND ... ;\n'),context.signal);
+        await writeBytes(context.stdout,new TextEncoder().encode(args.version ? 'fd (safe-bash)\n' : 'Usage: fd [OPTIONS] [PATTERN] [PATH ...]\nPatterns: --regex, -g --glob, -F --fixed-strings\n          -s --case-sensitive, -i --ignore-case, -p --full-path, --and PATTERN\nFilters: -e EXT, -t TYPE, -E GLOB, -d DEPTH, --min-depth N, --exact-depth N, -S SIZE\n         --changed-within/--newer TIME, --changed-before/--older TIME\n         -o USER:GROUP, -1, --max-results N, -q\nTraversal: --one-file-system/--mount/--xdev, --search-path PATH\n           --prune, --ignore-file PATH, --show-errors\nVisibility: -H/--no-hidden, -I/--ignore, --no-ignore-vcs/--ignore-vcs\n            --no-ignore-parent, -u, -L/--no-follow\nOutput: -c/--color WHEN, --hyperlink[=WHEN], --strip-cwd-prefix[=WHEN]\n        -0, -a/--relative-path, -l, --format FORMAT\n        -x COMMAND ... ;, -X COMMAND ... ;\n'),context.signal);
         return {exitCode:0};
       }
       const searchContext=args.baseDirectory===undefined ? context : {...context,cwd:resolvePath(context.cwd,args.baseDirectory)};
@@ -85,17 +85,18 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
     if (emitPending.length > 0) {
       const chunk = emitPending;
       emitPending = "";
-      await writeBytes(context.stdout, sharedEncoder.encode(chunk), signal);
+      await writeBytes(context.stdout, encodeFdPath(chunk), signal);
     }
   };
   const emit = async (text: string) => {
     emitPending += text;
     if (emitPending.length >= 16384) await flushEmit();
   };
-  const report = async (error: unknown) => {
+  const report = async (error: unknown, traversal = false) => {
     signal.throwIfAborted();
     await flushEmit();
-    failed = true;
+    if (traversal && !a.showErrors) return;
+    if (!traversal) failed = true;
     await writeBytes(context.stderr, sharedEncoder.encode(`fd: ${error instanceof Error ? error.message : 'filesystem error'}\n`), signal);
   };
   const pending = new Set<Promise<void>>();
@@ -109,7 +110,8 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
         if (has) for (const path of paths) command.push(formatFdPath(token,path)); else command.push(formatFdPath(token,''));
       }
       if (!placeholder) command.push(...paths);
-      const result=context.invoke ? await context.invoke(command[0]!,command.slice(1),{cwd:context.cwd,stdin:(async function*(){})(),stdinIsDefault:true,signal}) : execute ? await execute({...context,command:command[0]!,args:command.slice(1),stdin:(async function*(){})()}) : (()=>{throw new Error('command invocation is unavailable');})();
+      const argumentValues = getCommandArguments(context).withValues(command.slice(1).map(encodeFdPath));
+      const result=context.invoke ? await context.invoke(command[0]!,argumentValues.args,{argumentValues,cwd:context.cwd,stdin:(async function*(){})(),stdinIsDefault:true,signal}) : execute ? await execute({...context,command:command[0]!,args:argumentValues.args,argumentValues,stdin:(async function*(){})()}) : (()=>{throw new Error('command invocation is unavailable');})();
       if (result.exitCode!==0) {
         executionFailed = true;
         if (!a.batch) break;
@@ -126,7 +128,7 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
   const readRules = async (path: string, base: string, priority: number, optional=false): Promise<Rule[]> => {
     assertCommandRequirements(context,requirements,['ignore']);
     let bytes: Uint8Array;
-    try { bytes=await readFuseFile(fs,path,{signal,...(Number.isFinite(maxIgnoreFileBytes) ? {maxBytes:maxIgnoreFileBytes} : {})}); }
+    try { bytes=await readFuseFile(fs,fdFilesystemPath(path),{signal,...(Number.isFinite(maxIgnoreFileBytes) ? {maxBytes:maxIgnoreFileBytes} : {})}); }
     catch(error) {
       signal.throwIfAborted();
       if (optional && isFsErrorInstance(error) && (error.code==='ENOENT' || error.code==='EISDIR' || error.code==='ENOTDIR')) return [];
@@ -155,7 +157,7 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
       else {
         const marker=posixPath.join(dir,'.git');
         assertCommandRequirements(context,requirements,['metadata']);
-        try { await statFusePath(fs,marker,{...io,followFinal:false}); root=true; }
+        try { await statFusePath(fs,fdFilesystemPath(marker),{...io,followFinal:false}); root=true; }
         catch(error) { signal.throwIfAborted(); if (!(isFsErrorInstance(error) && error.code==='ENOENT')) throw error; }
       }
     }
@@ -188,12 +190,12 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
     if (sizes.length && type!=='file') return false;
     if (a.types.includes('empty')) {
       if (type==='directory') {
-        for await (const entry of iterateFuseDirectory(fs,path,io)) { void entry; return false; }
+        for await (const entry of iterateFuseDirectory(fs,fdFilesystemPath(path),io)) { void entry; return false; }
       } else if (type!=='file') return false;
     }
     if (owner || executable || (a.types.includes('empty') && type==='file') || sizes.length || a.within!==undefined || a.before!==undefined) {
       assertCommandRequirements(context,requirements,['metadata']);
-      const metadata=stat ?? await statFusePath(fs,path,{...io,followFinal:false});
+      const metadata=stat ?? await statFusePath(fs,fdFilesystemPath(path),{...io,followFinal:false});
       if (owner && !owner(metadata,path)) return false;
       if (executable) {
         if (metadata.mode===undefined) throw new FsError('ENOTSUP',{path,syscall:'getattr',message:'executable mode is unavailable'});
@@ -208,19 +210,24 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
     }
     return true;
   };
+  const canonicalPath = async (path: string): Promise<string> => {
+    const entry = await resolveFusePath(fs, fdFilesystemPath(path), io);
+    try { return decodeFdPath(entry.canonicalPath.bytes()); }
+    finally { await entry.forget(); }
+  };
   const walk=async(dir: string,label: string,depth: number,rules: Rule[],repository: boolean,ancestors: Set<string>,prefixCwd: boolean,searchRoot: string,rootStat: FuseStat): Promise<boolean> => {
     signal.throwIfAborted(); if (depth > maxDepth) throw new Error('traversal depth limit exceeded'); if (depth>=a.maxDepth) return false;
     assertCommandRequirements(context,requirements,['metadata','directory']);
-    const canonical=await realpathFusePath(fs,dir,io);
+    const canonical=await canonicalPath(dir);
     if (ancestors.has(canonical)) throw new Error(`filesystem loop at '${label}'`);
     ancestors.add(canonical);
     try {
-      const nativeEntries=await readFuseDirectory(fs,dir,{signal,...(Number.isFinite(maximum) ? {maxEntries:maximum-visited} : {})}).catch(error=>{
+      const nativeEntries=await readFuseDirectory(fs,fdFilesystemPath(dir),{signal,...(Number.isFinite(maximum) ? {maxEntries:maximum-visited} : {})}).catch(error=>{
         signal.throwIfAborted();
         if (isFsErrorInstance(error) && error.code==='EFBIG' && Number.isFinite(maximum)) throw new FsError('EFBIG',{syscall:'readdir',path:dir,cause:error,message:'filesystem entry limit exceeded'});
         throw error;
       });
-      const entries=nativeEntries.map(entry=>({...entry,name:pathDecoder.decode(entry.name)}));
+      const entries=nativeEntries.map(entry=>({...entry,name:decodeFdPath(entry.name)}));
       const [local,inRepo]=await load(dir,rules,repository,new Set(entries.map(e => e.name)));
       entries.sort((l,r)=>l.name<r.name ? -1 : l.name>r.name ? 1 : 0);
       for (const entry of entries) {
@@ -232,8 +239,8 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
         let type=entry.type, stat: FuseStat | undefined;
         if (type==='symlink' && a.follow) {
           assertCommandRequirements(context,requirements,['metadata']);
-          try { stat=await statFusePath(fs,path,io); type=stat.type; } catch(error) { signal.throwIfAborted(); if (!(isFsErrorInstance(error) && error.code==='ENOENT')) throw error; }
-          if (type==='directory' && ancestors.has(await realpathFusePath(fs,path,io))) continue;
+          try { stat=await statFusePath(fs,fdFilesystemPath(path),io); type=stat.type; } catch(error) { signal.throwIfAborted(); if (!(isFsErrorInstance(error) && error.code==='ENOENT')) throw error; }
+          if (type==='directory' && ancestors.has(await canonicalPath(path))) continue;
         }
         const directory=type==='directory';
         if (!await accepted(path,entry.name,directory,local,searchRoot)) continue;
@@ -258,13 +265,13 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
         }
         if (directory) {
           if (a.oneFileSystem) {
-            const metadata=stat ?? await statFusePath(fs,path,io);
+            const metadata=stat ?? await statFusePath(fs,fdFilesystemPath(path),io);
             if (metadata.identityDomain===undefined || metadata.dev===undefined) throw new FsError('ENOTSUP',{path,syscall:'getattr',message:'filesystem identity is unavailable'});
             if (metadata.identityDomain!==rootStat.identityDomain || metadata.dev!==rootStat.dev) continue;
           }
           if (await walk(path,display,depth+1,local,inRepo,ancestors,prefixCwd,searchRoot,rootStat)) return true;
         }
-        } catch(error) { signal.throwIfAborted(); if (!isFsErrorInstance(error) || error.code === 'EFBIG' || error.code === 'EPIPE') throw error; await report(error); }
+        } catch(error) { signal.throwIfAborted(); if (!isFsErrorInstance(error) || error.code === 'EFBIG' || error.code === 'EPIPE') throw error; await report(error, error.code !== 'ENOTSUP'); }
       }
       return false;
     } finally { ancestors.delete(canonical); }
@@ -274,12 +281,14 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
   for (const pattern of a.excludes) await matcher.glob(pattern,'',false,false);
   try {
     for (const root of a.roots) {
+      let validated = false;
       try {
         const path=resolvePath(context.cwd,root);
         assertCommandRequirements(context,requirements,['metadata']);
-        const rootStat=await statFusePath(fs,path,io);
+        const rootStat=await statFusePath(fs,fdFilesystemPath(path),io);
         if (a.oneFileSystem && (rootStat.identityDomain===undefined || rootStat.dev===undefined)) throw new FsError('ENOTSUP',{path,syscall:'getattr',message:'filesystem identity is unavailable'});
         if (rootStat.type!=='directory') throw new Error(`search path '${root}' is not a directory`);
+        validated = true;
         let inherited: Rule[]=[...customRules];
         let repository=false;
         if (a.ignore && (a.ignoreParent || (a.requireGit && a.ignoreVcs))) {
@@ -290,7 +299,7 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
         if (await walk(path,root==='.' ? '' : root,0,inherited,repository,new Set(),root==='.',path,rootStat)) break;
       } catch(error) {
         if (invocationError) throw invocationError.error;
-        await report(error);
+        await report(error, validated && isFsErrorInstance(error) && !['ENOTSUP', 'EFBIG', 'EPIPE'].includes(error.code));
         if (isFsErrorInstance(error) && (error.code === 'EFBIG' || error.code === 'EPIPE')) return {exitCode: 1};
       }
     }
@@ -303,7 +312,8 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
   if (a.batch && matches.length) await invoke(matches);
   if (a.details && matches.length) {
     if (!context.invoke) throw new Error('detailed listings require command invocation');
-    const result=await context.invoke('ls',['-ld',...matches],{cwd:context.cwd,signal});
+    const argumentValues = getCommandArguments(context).withValues(['-ld',...matches].map(encodeFdPath));
+    const result=await context.invoke('ls',argumentValues.args,{argumentValues,cwd:context.cwd,signal});
     executionFailed ||= result.exitCode!==0;
   }
   return {exitCode: a.quiet ? found ? 0 : 1 : executionFailed || failed ? 1 : 0};

@@ -1,3 +1,4 @@
+import { encodeFdPath } from './paths.js';
 import { Pattern } from 'safe-bash-regex-engine';
 import { Budget } from 'safe-bash-regex-engine/text/budget';
 import { EreLedger } from 'safe-bash-regex-engine/ere/limits';
@@ -8,7 +9,6 @@ import { globFragments, parseIgnorePatterns } from 'safe-bash-regex-engine/glob'
 import type { CommandContext } from 'safe-bash-contracts';
 import type { FdCommandOptions, FdMatcher } from './command.js';
 
-const sharedEncoder = new TextEncoder();
 
 export function createFdMatcher(context: CommandContext, options: FdCommandOptions): FdMatcher {
   const budget = new Budget(context, {maxSteps: options.maxRegexSteps ?? Infinity, maxBufferBytes: options.maxRegexBufferBytes ?? Infinity});
@@ -28,7 +28,7 @@ export function createFdMatcher(context: CommandContext, options: FdCommandOptio
     for (let end = path.length; end >= 0;) {
       { const c = ledger.checkpoint(signal); if (c) await c; }
       if (end !== path.length || !source.endsWith('/') || directory) {
-        const subject = await prepareUtf8EreSubject(sharedEncoder.encode(path.slice(0, end)), ledger, signal);
+        const subject = await prepareUtf8EreSubject(encodeFdPath(path.slice(0, end)), ledger, signal, false, false, false, true);
         if (await subject(program)(0)) return true;
       }
       if (!ancestors || end === 0) break;

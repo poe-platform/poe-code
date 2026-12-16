@@ -1,3 +1,4 @@
+import { encodeFdPath, fdFilesystemPath } from './paths.js';
 import type { CommandContext } from 'safe-bash-contracts';
 import { FsError, type FuseStat } from '@poe-code/safe-fs/core';
 import { statFusePath } from '@poe-code/safe-fs/runtime-core';
@@ -37,13 +38,13 @@ export function createFdOutput(context: CommandContext, args: FdArguments) {
     else {
       let indicator = type === 'directory' ? 'di' : type === 'symlink' ? 'ln' : 'fi';
       if (type === 'file' || type === 'directory') {
-        const mode = (stat ?? await statFusePath(context.fs, path, { signal: context.signal, followFinal: false })).mode ?? 0;
+        const mode = (stat ?? await statFusePath(context.fs, fdFilesystemPath(path), { signal: context.signal, followFinal: false })).mode ?? 0;
         const candidates: [string, boolean][] = type === 'file'
           ? [['su', !!(mode & 0o4000)], ['sg', !!(mode & 0o2000)], ['ex', !!(mode & 0o111)]]
           : [['tw', (mode & 0o1002) === 0o1002], ['ow', !!(mode & 0o2)], ['st', !!(mode & 0o1000)]];
         indicator = candidates.find(([key, matches]) => matches && styles.get(key))?.[0] ?? indicator;
       } else if (type === 'symlink' && styles.get('or')) {
-        try { await statFusePath(context.fs, path, { signal: context.signal }); }
+        try { await statFusePath(context.fs, fdFilesystemPath(path), { signal: context.signal }); }
         catch (error) {
           context.signal.throwIfAborted();
           if (!(error instanceof FsError) || error.code !== 'ENOENT') throw error;
@@ -62,7 +63,7 @@ export function createFdOutput(context: CommandContext, args: FdArguments) {
     }
     if (hyperlink) {
       let url = 'file://';
-      for (const byte of new TextEncoder().encode(path)) {
+      for (const byte of encodeFdPath(path)) {
         const char = String.fromCharCode(byte);
         url += (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122) || '/:-._~'.includes(char)
           ? char : '%' + byte.toString(16).toUpperCase().padStart(2, '0');

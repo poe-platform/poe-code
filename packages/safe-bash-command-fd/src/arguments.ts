@@ -2,7 +2,7 @@ import { FdUsageError } from './errors.js';
 import { fdTemplate } from './templates.js';
 export interface FdArguments {
   patterns: string[]; roots: string[]; mode: 'regex' | 'glob' | 'fixed'; caseMode: 'smart' | 'sensitive' | 'insensitive';
-  prune: boolean; ignoreFiles: string[]; hidden: boolean; ignore: boolean; ignoreVcs: boolean; ignoreGlobal: boolean; requireGit: boolean; ignoreParent: boolean; follow: boolean;
+  showErrors: boolean; prune: boolean; ignoreFiles: string[]; hidden: boolean; ignore: boolean; ignoreVcs: boolean; ignoreGlobal: boolean; requireGit: boolean; ignoreParent: boolean; follow: boolean;
   color: 'always' | 'auto' | 'never'; hyperlink: 'always' | 'auto' | 'never';
   fullPath: boolean; absolute: boolean; print0: boolean; quiet: boolean; details: boolean;
   minDepth: number; maxDepth: number; maxResults: number; extensions: string[]; types: string[]; excludes: string[];
@@ -14,7 +14,7 @@ const aliases: Record<string, string> = { o:'owner', c:'color', C:'base-director
 const longAliases: Record<string, string> = { 'change-newer-than':'changed-within', newer:'changed-within', 'changed-after':'changed-within', 'change-older-than':'changed-before', older:'changed-before', mount:'one-file-system', xdev:'one-file-system' };
 const values = new Set(['owner','threads','batch-size','search-path','ignore-file','path-separator','and','extension','type','exclude','max-depth','min-depth','exact-depth','max-results','size','changed-within','changed-before','format','color','base-directory']);
 export function parseFdArguments(argv: readonly string[]): FdArguments {
-  const a: FdArguments = { owner:undefined, oneFileSystem:false, patterns:[], roots:[], prune:false, ignoreFiles:[], mode:'regex', caseMode:'smart', hidden:false, ignore:true, ignoreVcs:true, ignoreGlobal:true, requireGit:true, ignoreParent:true, follow:false, fullPath:false, absolute:false, print0:false, quiet:false, details:false, minDepth:1, maxDepth:Infinity, maxResults:Infinity, extensions:[], types:[], excludes:[], sizes:[], within:undefined, before:undefined, format:undefined, baseDirectory:undefined, pathSeparator:undefined, stripCwdPrefix:false, color:'auto', hyperlink:'never', exec:[], batch:false, batchSize:0, threads:globalThis.navigator?.hardwareConcurrency ?? 2, help:false, version:false };
+  const a: FdArguments = { owner:undefined, oneFileSystem:false, patterns:[], roots:[], showErrors:false, prune:false, ignoreFiles:[], mode:'regex', caseMode:'smart', hidden:false, ignore:true, ignoreVcs:true, ignoreGlobal:true, requireGit:true, ignoreParent:true, follow:false, fullPath:false, absolute:false, print0:false, quiet:false, details:false, minDepth:1, maxDepth:Infinity, maxResults:Infinity, extensions:[], types:[], excludes:[], sizes:[], within:undefined, before:undefined, format:undefined, baseDirectory:undefined, pathSeparator:undefined, stripCwdPrefix:false, color:'auto', hyperlink:'never', exec:[], batch:false, batchSize:0, threads:globalThis.navigator?.hardwareConcurrency ?? 2, help:false, version:false };
   let stripCwd: 'always' | 'auto' | 'never' = 'auto';
   const operands: string[] = []; let ended = false; let unrestricted = 0; let batchSizeSet = false;
   const number = (value: string): number => { if (!value || [...value].some(c => c < '0' || c > '9') || !Number.isSafeInteger(Number(value))) throw new FdUsageError(`invalid count '${value}'`); return Number(value); };
@@ -53,6 +53,7 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
         case 'batch-size': a.batchSize=number(value); batchSizeSet=true; break;
         case 'search-path': a.roots.push(value); break;
         case 'ignore-file': a.ignoreFiles.push(value); break;
+        case 'show-errors': a.showErrors=true; break;
         case 'prune': a.prune=true; break;
         case 'hidden': a.hidden=true; break;
         case 'no-hidden': a.hidden=false; unrestricted=0; break;

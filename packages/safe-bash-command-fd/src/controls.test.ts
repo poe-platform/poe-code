@@ -99,8 +99,8 @@ for (const flag of ['--one-file-system', '--mount', '--xdev']) test(`${flag} sto
   const fs = createMountFuseFileSystem([{ path: '/', core: root, readOnly: true }, { path: '/input/mount', core: mounted, readOnly: true }]);
   t.after(async () => { await fs.destroy(); await mounted.destroy(); await root.destroy(); });
   assert.deepEqual(await search(fs, ['-I', flag]), { exitCode: 0, stdout: 'link\nlocal/\nlocal/file\nmount/\n', stderr: '' });
-  const followed = await search(fs, ['-I', '-L', flag]);
-  assert.equal(followed.exitCode, 1);
+  const followed = await search(fs, ['-I', '--show-errors', '-L', flag]);
+  assert.equal(followed.exitCode, 0);
   assert.equal(followed.stdout, 'local/\nlocal/file\nmount/\n');
   assert.match(followed.stderr, /EACCES/); // Following links across mount domains remains forbidden.
   assert.deepEqual(await search(fs, ['-I', flag, '.', 'mount']), { exitCode: 0, stdout: 'mount/foreign\n', stderr: '' });

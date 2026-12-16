@@ -107,21 +107,21 @@ async function loadVfsAccounts(context: CommandContext, maxBytes: number) {
   let passwdText = "";
   let groupText = "";
   try {
-    const bytes = await readFuseFile(context.fs, "/etc/passwd", { signal: context.signal });
+    const bytes = await readFuseFile(context.fs, "/etc/passwd", { signal: context.signal, maxBytes });
     context.signal.throwIfAborted();
-    if (bytes.byteLength > maxBytes) throw new RangeError("/etc/passwd exceeds size limit");
     passwdText = new TextDecoder().decode(bytes);
   } catch (error) {
     context.signal.throwIfAborted();
+    if (isFsError(error, "EFBIG")) throw new RangeError("/etc/passwd exceeds size limit");
     if (!isFsError(error, "ENOENT")) throw error;
   }
   try {
-    const bytes = await readFuseFile(context.fs, "/etc/group", { signal: context.signal });
+    const bytes = await readFuseFile(context.fs, "/etc/group", { signal: context.signal, maxBytes });
     context.signal.throwIfAborted();
-    if (bytes.byteLength > maxBytes) throw new RangeError("/etc/group exceeds size limit");
     groupText = new TextDecoder().decode(bytes);
   } catch (error) {
     context.signal.throwIfAborted();
+    if (isFsError(error, "EFBIG")) throw new RangeError("/etc/group exceeds size limit");
     if (!isFsError(error, "ENOENT")) throw error;
   }
 

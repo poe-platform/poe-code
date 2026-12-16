@@ -195,3 +195,30 @@ test("zero-delimited group lists preserve multi-user record boundaries", async (
       { exitCode, stdout, stderr }, args.join(" "));
   }
 });
+
+
+test("identity file quotas bound reads before allocation and allow the exact byte limit", async () => {
+  for (const path of ["/etc/passwd", "/etc/group"]) {
+    const ctx = context(["-un"]);
+    const content = path === "/etc/passwd" ? "élise:x:1000:1000::/:/bin/sh\n" : "users:x:1000:\n";
+    const bytes = new TextEncoder().encode(content);
+    await mkdirFusePath(ctx.fs, "/etc", { recursive: true });
+    await writeFuseFile(ctx.fs, path, bytes);
+    for (const maxPasswdBytes of [bytes.length - 1, bytes.length]) {
+      let readBytes = 0;
+      const fs = { ...ctx.fs, async read(...args: Parameters<typeof ctx.fs.read>) {
+        const chunk = await ctx.fs.read(...args);
+        readBytes += chunk.byteLength;
+        return chunk;
+      } };
+      const result = await run(createIdCommand({ limits: { maxPasswdBytes } }), { ...ctx, fs });
+      if (maxPasswdBytes < bytes.length) {
+        assert.deepEqual(result, { exitCode: 1, stdout: "", stderr: `id: ${path} exceeds size limit\n` });
+        assert.equal(readBytes, 0, "reject oversized regular files before reading their contents");
+      } else {
+        assert.deepEqual(result, { exitCode: 0, stdout: path === "/etc/passwd" ? "élise\n" : "sandbox\n", stderr: "" });
+      }
+    }
+    assert.deepEqual(await readFuseFile(ctx.fs, path), bytes);
+  }
+});

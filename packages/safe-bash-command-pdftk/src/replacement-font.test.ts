@@ -61,14 +61,16 @@ for (const backend of ["sync", "async", "command"]) {
       if (mode === "automatic") {
         const tokens = content.split(" ");
         expect(Number(tokens[tokens.indexOf("Tf") - 1])).toBeCloseTo(6, 10);
-        expect(content).toContain("2 4 Td (iiiiiiiiii) Tj");
+        expect(content).toContain("2 15.113 Td (iiiiiiiiii) Tj");
       }
       else if (mode === "multiline") expect(content.split("(iiiii) Tj")).toHaveLength(3);
-      else if (mode === "comb") for (let i = 0; i < 5; i++) expect(content).toContain(`1 0 0 1 ${Number((i * 36.4 + 14.6).toFixed(2))} 4 Tm (i) Tj`);
+      else if (mode === "comb") for (let i = 0; i < 5; i++) expect(content).toContain(`1 0 0 1 ${Number((i * 36.4 + 14.6).toFixed(2))} 13.226 Tm (i) Tj`);
       else {
         const textWidth = font?.includes("Courier") ? 36 : 13.32;
         const x = alignment === 0 ? 2 : alignment === 1 ? (182 - textWidth) / 2 : 180 - textWidth;
-        expect(content).toContain(`${x} 4 Td (iiiii) Tj`);
+        // PDFtk centers the selected font ascent in this 34-point field.
+        const baseline = font?.includes("Courier") ? 13.226 : 12.692;
+        expect(content).toContain(`${x} ${baseline} Td (iiiii) Tj`);
         expect(x + textWidth).toBeLessThanOrEqual(180);
       }
     }

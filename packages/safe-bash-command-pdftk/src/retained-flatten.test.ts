@@ -21,7 +21,22 @@ it.each(["flatten","output","fill_form","cat","shuffle","rotate","stamp","multis
  const files=new Map(inputs),expected=await runPdftkCli(args,files),fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");for(const[name,bytes]of inputs)await writeFuseFile(fs, `/${name}`, bytes);
  const guarded=new Proxy(fs,{get(owner,key){if(key==="readFile"||key==="writeFile")return()=>{throw new Error("whole-file I/O forbidden");};const value=Reflect.get(owner,key);return typeof value==="function"?value.bind(owner):value;}});
  const carrier=createCommandArguments(args);let stderr="";const result=await createPdftkCommand().execute({command:"pdftk",args:carrier.args,argumentValues:carrier,cwd:"/",env:{TMPDIR:"/scratch"},fs:guarded,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(){}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}});
- expect(result.exitCode,stderr).toBe(expected.exitCode);expect(stderr).toBe(expected.stderr);for(const[name,bytes]of files)if(!inputs.has(name))expect(await readFuseFile(fs, `/${name}`),name).toEqual(bytes);expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+ expect(result.exitCode,stderr).toBe(expected.exitCode);expect(stderr).toBe(expected.stderr);
+ for(const[name,bytes]of files)if(!inputs.has(name)) {
+  const output=await readFuseFile(fs, `/${name}`);
+  if(operation.includes("background")) {
+   // Compare flattened output independently of indirect-object allocation order.
+   const actual=PdfDocument.load(output),reference=PdfDocument.load(bytes);
+   expect(actual.getFormFields()).toEqual([]);expect(actual.pageCount).toBe(reference.pageCount);
+   for(const[index,page]of actual.getPages().entries()) {
+    const expectedPage=reference.getPage(index);
+    expect(page.getRawContentStream()).toEqual(expectedPage.getRawContentStream());
+    const pixels=expectedPage.renderToBitmap().data;
+    expect(page.renderToBitmap().data.every((value,i)=>value===pixels[i])).toBe(true);
+   }
+  } else expect(output,name).toEqual(bytes);
+ }
+ expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each([[],["--help"],["--version"],["cat"]].map(argv=>({argv})))("handles $argv without filesystem input",async({argv})=>{

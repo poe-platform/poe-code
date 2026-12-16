@@ -6,7 +6,8 @@ import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
 
 // Independent, pre-existing appearances model a 120 x 20 text box rotated into
-// its widget rectangle. Filling must preserve the same visible pixels.
+// its widget rectangle, with the 10-point Courier ascent centered at y=6.855.
+// Filling must preserve the same visible pixels.
 function form(text: string, rotation: number, alignment: number): Uint8Array {
   const doc = PdfDocument.create(), page = doc.addPage([160, 160]);
   const vertical = rotation === 90 || rotation === 270;
@@ -16,7 +17,7 @@ function form(text: string, rotation: number, alignment: number): Uint8Array {
   const x = alignment === 1 ? (120 - text.length * 6) / 2 : alignment === 2 ? 118 - text.length * 6 : 2;
   const font = doc.cos.allocateObject(cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName("Courier") }));
   const appearance = doc.cos.allocateObject(cosStream(new TextEncoder().encode(
-    `q 0.8 0.843 1 rg 0 0 120 20 re f 0.3 G 2 w 1 1 118 18 re S Q BT /F1 10 Tf ${x} 4 Td (${text}) Tj ET`
+    `q 0.8 0.843 1 rg 0 0 120 20 re f 0.3 G 2 w 1 1 118 18 re S Q BT /F1 10 Tf ${x} 6.855 Td (${text}) Tj ET`
   ), { dict: cosDict({
     Type: cosName("XObject"), Subtype: cosName("Form"), BBox: cosArray([0, 0, 120, 20].map(v => cosNumber(v))),
     Matrix: cosArray(matrix.map(v => cosNumber(v))), Resources: cosDict({ Font: cosDict({ F1: font }) }),

@@ -27,7 +27,23 @@ it.each(["stamp", "multistamp", "background", "multibackground"].flatMap(operati
   const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
   const carrier = createCommandArguments(args); let stderr = "";
   const result = await createPdftkCommand({ limits: { maxInputBytes: input.length + stamp.length } }).execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal, stdin: (async function* () { yield stamp; })(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-  expect(result.exitCode).toBe(expected.exitCode); expect(stderr).toBe(expected.stderr); expect(await readFuseFile(fs, "/out.pdf")).toEqual(files.get("out.pdf")); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  expect(result.exitCode).toBe(expected.exitCode); expect(stderr).toBe(expected.stderr);
+  const bytes = await readFuseFile(fs, "/out.pdf");
+  if (operation.includes("background")) {
+    // Background streams can be allocated in different orders in the two copiers.
+    const actual = PdfDocument.load(bytes), reference = PdfDocument.load(files.get("out.pdf")!);
+    expect(actual.pageCount).toBe(reference.pageCount);
+    for (const [index, page] of actual.getPages().entries()) {
+      const expectedPage = reference.getPage(index);
+      expect(page.getMediaBox()).toEqual(expectedPage.getMediaBox());
+      expect(page.getCropBox()).toEqual(expectedPage.getCropBox());
+      expect(page.getRotation()).toBe(expectedPage.getRotation());
+      expect(page.getRawContentStream()).toEqual(expectedPage.getRawContentStream());
+      const pixels = expectedPage.renderToBitmap().data;
+      expect(page.renderToBitmap().data.every((value, i) => value === pixels[i])).toBe(true);
+    }
+  } else expect(bytes).toEqual(files.get("out.pdf"));
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 

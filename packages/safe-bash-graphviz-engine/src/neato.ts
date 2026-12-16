@@ -2,21 +2,15 @@ import type { GraphLayout } from "@poe-code/graphviz-ast";
 import { UsageError, type GraphvizLimits } from "./index.js";
 
 /** Bounded stress layout in points; DOT input positions and lengths are inches. */
-export function neatoPositions(graph: GraphLayout, limits: GraphvizLimits) {
+export function neatoPositions(
+  graph: GraphLayout,
+  limits: GraphvizLimits,
+  noLayout = 0,
+  inputScale = 1
+) {
   const { nodes, edges, attributes } = graph;
   const n = nodes.length;
-  const mode = attributes.mode ?? "major";
-  const model = attributes.model ?? "shortpath";
-  if (!["major", "KK"].includes(mode)) throw new UsageError(`unsupported neato mode: ${mode}`);
-  if (!["shortpath", "subset", "circuit"].includes(model))
-    throw new UsageError(`unsupported neato model: ${model}`);
-  const iterations = Number(attributes.maxiter ?? 200);
-  if (!Number.isSafeInteger(iterations) || iterations < 0)
-    throw new UsageError("invalid neato maxiter");
-  const cost = 6 * n ** 3 + iterations * Math.max(1, n ** 2);
-  if (!Number.isSafeInteger(cost) || cost > limits.maxLayoutCost)
-    throw new UsageError("graph layout cost limit exceeded");
-  const start = attributes.start ?? "regular";
+  const start = noLayout ? "self" : (attributes.start ?? "regular");
   const style = ["regular", "random", "self"].find((value) => start.startsWith(value));
   const seedText = style ? start.slice(style.length) : start;
   let seed = seedText ? Number(seedText) : 1;
@@ -34,8 +28,8 @@ export function neatoPositions(graph: GraphLayout, limits: GraphvizLimits) {
       pos !== undefined && (pos.endsWith("!") || ["true", "1"].includes(node.attributes.pin ?? ""));
     if (pos !== undefined) {
       const parts = (pos.endsWith("!") ? pos.slice(0, -1) : pos).split(",");
-      const x = Number(parts[0]) * 72,
-        y = -Number(parts[1]) * 72;
+      const x = Number(parts[0]) * (noLayout ? 1 : 72 / inputScale),
+        y = -Number(parts[1]) * (noLayout ? 1 : 72 / inputScale);
       if (
         parts.length !== 2 ||
         parts.some((part) => !part.trim()) ||
@@ -49,6 +43,22 @@ export function neatoPositions(graph: GraphLayout, limits: GraphvizLimits) {
     const angle = 2 * Math.PI * (style === "regular" ? i / n : random());
     return { x: radius * Math.cos(angle), y: radius * Math.sin(angle) };
   });
+  if (noLayout)
+    return {
+      positions,
+      preserve: noLayout === 2 || !["false", "0"].includes(attributes.overlap ?? "true")
+    };
+  const mode = attributes.mode ?? "major";
+  const model = attributes.model ?? "shortpath";
+  if (!["major", "KK"].includes(mode)) throw new UsageError(`unsupported neato mode: ${mode}`);
+  if (!["shortpath", "subset", "circuit"].includes(model))
+    throw new UsageError(`unsupported neato model: ${model}`);
+  const iterations = Number(attributes.maxiter ?? 200);
+  if (!Number.isSafeInteger(iterations) || iterations < 0)
+    throw new UsageError("invalid neato maxiter");
+  const cost = 6 * n ** 3 + iterations * Math.max(1, n ** 2);
+  if (!Number.isSafeInteger(cost) || cost > limits.maxLayoutCost)
+    throw new UsageError("graph layout cost limit exceeded");
   const indices = new Map(nodes.map((node, i) => [node.id, i]));
   const distances = nodes.map((_, i) => nodes.map((__, j) => (i === j ? 0 : Infinity)));
   const neighbors = nodes.map(() => new Set<number>());

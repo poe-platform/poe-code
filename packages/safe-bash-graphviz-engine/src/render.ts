@@ -11,6 +11,7 @@ import {
   type GraphLayout
 } from "@poe-code/graphviz-ast";
 import { UsageError, type GraphvizLimits } from "./index.js";
+import { positionedGraph } from "./positioned.js";
 import { neatoPositions } from "./neato.js";
 import { structuredOutput } from "./structured-output.js";
 function admit(graph: DotGraph, limits: GraphvizLimits): void {
@@ -56,10 +57,17 @@ function admit(graph: DotGraph, limits: GraphvizLimits): void {
     throw new UsageError("graph layout cost limit exceeded");
 }
 /** Deterministic bounded spring layout. All geometry remains in points. */
-function spring(graph: GraphLayout, limits: GraphvizLimits) {
+function spring(graph: GraphLayout, limits: GraphvizLimits, noLayout: number, inputScale: number) {
   const nodes = graph.nodes,
     n = nodes.length;
-  const { positions, preserve } = neatoPositions(graph, limits);
+  const { positions, preserve } = neatoPositions(graph, limits, noLayout, inputScale);
+  if (preserve) return positions;
+  const occupied = new Set<string>();
+  for (const position of positions) {
+    while (occupied.has(`${position.x},${position.y}`))
+      position.x += Math.max(1, Math.abs(position.x) * Number.EPSILON);
+    occupied.add(`${position.x},${position.y}`);
+  }
   // Uniformly expand the spring positions enough to separate every node box.
   // This preserves the force layout and has a bounded quadratic cost.
   let expansion = 1;
@@ -76,8 +84,8 @@ function spring(graph: GraphLayout, limits: GraphvizLimits) {
       );
     }
   for (const position of positions) {
-    position.x *= preserve ? 1 : expansion;
-    position.y *= preserve ? 1 : expansion;
+    position.x *= expansion;
+    position.y *= expansion;
   }
   return positions;
 }
@@ -114,7 +122,9 @@ export async function renderGraph(
   options: LayoutOptions,
   limits: GraphvizLimits,
   signal?: AbortSignal,
-  invertY = false
+  invertY = false,
+  noLayout = 0,
+  inputScale = 1
 ): Promise<Uint8Array> {
   const ast =
     typeof source === "string"
@@ -127,10 +137,16 @@ export async function renderGraph(
   if (format === "canon") return new TextEncoder().encode(serializeDot(ast));
   let graph = layoutGraph(ast);
   if (layout === "neato") {
-    graph = layoutGraph(ast, { positions: spring(graph, limits) });
+    const positions = spring(graph, limits, noLayout, inputScale);
+    graph =
+      noLayout === 2
+        ? positionedGraph(ast, graph, positions, invertY)
+        : layoutGraph(ast, { positions });
   }
   if (format === "json" || format === "dot" || format === "xdot")
-    return new TextEncoder().encode(structuredOutput(ast, graph, format, invertY));
+    return new TextEncoder().encode(
+      structuredOutput(ast, graph, format, invertY, layout === "neato" && noLayout === 2)
+    );
   if (format === "plain" || format === "plain-ext")
     return new TextEncoder().encode(plain(graph, invertY, format === "plain-ext"));
   // PDF page dimensions are physical points; dpi only affects SVG and bitmap devices.

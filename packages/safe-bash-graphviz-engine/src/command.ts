@@ -43,7 +43,9 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
               end = false,
               automatic = false,
               verbose = false,
-              invertY = false;
+              invertY = false,
+              noLayout = 0,
+              inputScale = 1;
             const formats: string[] = [],
               outfiles: string[] = [];
             const files: string[] = [];
@@ -61,7 +63,7 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
               if (!end && (arg === "--help" || arg === "-?")) {
                 await writeText(
                   context.stdout,
-                  `Usage: ${name} [-Tformat[:renderer[:formatter]]] [-o FILE] [-O]\n       [-Gname=value] [-Nname=value] [-Ename=value] [-Kdot|neato]\n       [-q[1|2]] [-v] [-y] [FILE ...]\nFormats: svg, pdf, png, jpg, jpeg, webp, json, dot, xdot, canon, plain, plain-ext.\nOnly the listed formats and dot/neato layouts are supported.\nDefault output is attributed DOT. Repeat -T and -o to select multiple outputs.\n-Tformat:renderer:formatter selects a portable renderer; -Tformat: lists choices.\nReads stdin when FILE is omitted or -. -V prints version.\n`
+                  `Usage: ${name} [-Tformat[:renderer[:formatter]]] [-o FILE] [-O]\n       [-Gname[=value]] [-Nname[=value]] [-Ename[=value]] [-Kdot|neato]\n       [-n[1|2]] [-s[scale]] [-q[1|2]] [-v] [-y] [FILE ...]\nFormats: svg, pdf, png, jpg, jpeg, webp, json, dot, xdot, canon, plain, plain-ext.\nOnly the listed formats and dot/neato layouts are supported.\nDefault output is attributed DOT. Repeat -T and -o to select multiple outputs.\n-Tformat:renderer:formatter selects a portable renderer; -Tformat: lists choices.\nReads stdin when FILE is omitted or -. -V prints version.\n`
                 );
                 return { exitCode: 0 };
               }
@@ -76,6 +78,17 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                 else quiet = arg === "-q" ? 1 : Number(arg.slice(2));
                 continue;
               }
+              if (!end && arg.startsWith("-n")) {
+                if (!["-n", "-n1", "-n2"].includes(arg)) throw new UsageError("-n requires 1 or 2");
+                noLayout = arg === "-n2" ? 2 : 1;
+                continue;
+              }
+              if (!end && arg.startsWith("-s")) {
+                inputScale = Number(arg.slice(2) || 72);
+                if (!(inputScale > 0) || !Number.isFinite(inputScale))
+                  throw new UsageError("-s requires a positive finite scale");
+                continue;
+              }
               if (!end && arg.startsWith("-") && arg !== "-") {
                 const flag = arg[1]!,
                   value = arg.slice(2) || args[++i];
@@ -85,10 +98,10 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                 else if (flag === "o") outfiles.push(value);
                 else if (flag === "G" || flag === "N" || flag === "E") {
                   const eq = value.indexOf("=");
-                  if (eq < 1) throw new UsageError(`expected -${flag}name=value`);
+                  if (eq === 0) throw new UsageError(`expected -${flag}name[=value]`);
                   attributes[flag === "G" ? "graph" : flag === "N" ? "node" : "edge"][
-                    value.slice(0, eq)
-                  ] = value.slice(eq + 1);
+                    eq < 0 ? value : value.slice(0, eq)
+                  ] = eq < 0 ? "true" : value.slice(eq + 1);
                 } else throw new UsageError(`unknown option: ${arg}`);
               } else files.push(arg);
             }
@@ -161,7 +174,9 @@ export function layoutCommand(name: string, options: GraphvizCommandsOptions): C
                     attributes,
                     limits,
                     context.signal,
-                    invertY
+                    invertY,
+                    noLayout,
+                    inputScale
                   );
                   await yieldTurn(context.signal);
                   size += bytes.length;

@@ -48,3 +48,5 @@ Neato accepts input `pos="x,y"` and edge `len` in inches. `pin=true` or a traili
 Neato uses the shared edge router after positioning nodes: compass and record ports,
 shape outlines, `splines` modes and parallel edges remain visible in the output.
 Self-loop labels sit outside the node, and labels contribute to the diagram bounds.
+
+Use `neato -n` (or `-n1`) to route edges between supplied node positions in points without running the spring solver. `-n2` also retains supplied edge splines and label positions; missing splines are routed normally. Every node must have a finite `pos`. `-n1` removes overlaps when `overlap=false`; `-n2` keeps relative placement. `-s` interprets ordinary input positions as points; `-sN` sets N input units per inch. No-layout modes always use points and ignore `-s`. Attribute flags such as `-Npin` set the value to `true`.

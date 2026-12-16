@@ -294,7 +294,8 @@ export function structuredOutput(
   ast: DotGraph,
   graph: GraphLayout,
   formatName: "json" | "dot" | "xdot",
-  invertY = false
+  invertY = false,
+  retainEdgePositions = false
 ): string {
   const height = graph.height;
   const y = (value: number) => (invertY ? value : height - value);
@@ -394,7 +395,7 @@ export function structuredOutput(
       ...(edge.head.port || edge.head.compass
         ? { headport: [edge.head.port, edge.head.compass].filter(Boolean).join(":") }
         : {}),
-      ...(curve.length ? { pos } : {}),
+      ...(curve.length ? { pos: retainEdgePositions && a.pos !== undefined ? a.pos : pos } : {}),
       ...(a.label ? { lp: point(edge.label) } : {})
     };
   });

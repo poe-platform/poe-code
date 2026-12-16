@@ -164,6 +164,8 @@ export interface CsvDialect {
   skipLines?: number;
   quoting?: 0 | 1 | 2 | 3 | 4 | 5;
   encoding?: string;
+  /** csvkit named-file transport: universal newlines, then LazyFile NUL removal. */
+  textFile?: boolean;
   fieldCharacters?: number;
 }
 export interface CsvRow {
@@ -195,6 +197,7 @@ export class CsvParser {
   private line = 1;
   private lastLine = 1;
   private cr = false;
+  private textFileCR = false;
   private active = false;
   private ended = false;
   private skipped = 0;
@@ -377,6 +380,12 @@ export class CsvParser {
         else char = text[idx]!;
       } else char = text[idx]!;
       this.budget.chargeWorkAndRetained(1, 0);
+      if (this.dialect.textFile) {
+        const paired = char === "\n" && this.textFileCR;
+        this.textFileCR = char === "\r";
+        if (paired || char === "\0") continue;
+        if (char === "\r") char = "\n";
+      }
       if (char === "\0" && this.dialect.profile === "utf8-sig-strict-v1")
         throw new CsvError("INPUT", "NUL is unsupported by strict-v1");
       const newline = char === "\r" || char === "\n",

@@ -97,3 +97,19 @@ test("permissive-v1 quoted EOF reports consumed physical lines, not next-line po
     );
   }
 });
+
+test('text-file transport normalizes decoded newlines before removing NUL across byte splits', () => {
+  const bytes = enc.encode('a\0\r\n"x\r\ny\rz\r\0\nq"\r');
+  for (let split = 0; split <= bytes.length; split++) {
+    const budget = new CsvBudget({}, signal);
+    const parser = new CsvParser({ textFile: true }, budget);
+    const rows = [...parser.push(bytes.subarray(0, split)), ...parser.push(bytes.subarray(split)), ...parser.end()];
+    assert.deepEqual(rows.map(row => row.cells), [['a'], ['x\ny\nz\n\nq']]);
+    assert.equal(budget.accounting.inputBytes, bytes.length);
+    parser.dispose(); budget.dispose();
+  }
+  const budget = new CsvBudget({ inputBytes: 2 }, signal);
+  const parser = new CsvParser({ textFile: true }, budget);
+  assert.throws(() => parser.push(enc.encode('\0\0\0')), { code: 'LIMIT' });
+  parser.dispose(); budget.dispose();
+});

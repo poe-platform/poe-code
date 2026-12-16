@@ -71,3 +71,15 @@ test("DOT colors beat command defaults and canon retains the same effective styl
   expect(svg.stdout).not.toContain('fill="#000000"');
   expect((await run("digraph { a }", ["-Tsvg", ...defaults])).stdout).toContain('fill="#000000"');
 });
+
+test("defaults to attributed DOT and supports multiple output formats", async () => {
+  const source = "digraph { a -> b }";
+  const attributed = await run(source);
+  expect(attributed.exitCode, attributed.stderr).toBe(0);
+  expect(attributed.stdout).toBe((await run(source, ["-Tdot"])).stdout);
+  expect(attributed.stdout).toContain('"pos"=');
+  const formats = await run(source, ["-Tcanon", "-Tplain:dot:core"]);
+  expect(formats.exitCode, formats.stderr).toBe(0);
+  expect(formats.stdout).toBe((await run(source, ["-Tcanon"])).stdout + (await run(source, ["-Tplain"])).stdout);
+  expect(await run(source, ["-Tsvg:missing"])).toMatchObject({ exitCode: 1, stdout: "" });
+});

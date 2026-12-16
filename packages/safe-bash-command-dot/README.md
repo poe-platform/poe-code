@@ -30,7 +30,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Outputs include SVG, PNG, JPEG, WebP, JSON geometry, positioned or canonical DOT, plain text, and vector PDF. `-G`, `-N`, and `-E` set graph, node, and edge attributes. `-Kdot` and `-Kneato` choose layered or spring layout.
+The default output is attributed DOT with layout geometry. Use `-T` for SVG, PNG, JPEG, WebP, JSON, canonical DOT, plain text, or vector PDF. Repeat `-T` and `-o` to write multiple formats; `-O` names output files automatically. `-y` inverts layout coordinates, `-v` reports the selected renderer, and `-q` suppresses warnings. Renderer selectors such as `-Tsvg:svg:core` use the available portable backend. `-G`, `-N`, and `-E` set graph, node, and edge attributes. `-Kdot` and `-Kneato` choose layered or spring layout.
 
 Layouts are deterministic portable implementations, not byte-identical native Graphviz output. Limits bound bytes, nodes, edges, raster pixels, and estimated layout work.
 

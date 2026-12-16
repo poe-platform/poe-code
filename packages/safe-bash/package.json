@@ -220,7 +220,7 @@
           "portable": true
         },
         "safe-bash-command-pdftk": {
-          "version": "0.0.58",
+          "version": "0.0.59",
           "dependencies": {
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.286",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
@@ -5066,7 +5066,7 @@
     "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.26",
     "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.23",
     "safe-bash-command-jq": "npm:@poe-platform/safe-bash-command-jq@0.0.20",
-    "safe-bash-command-pdftk": "npm:@poe-platform/safe-bash-command-pdftk@0.0.58",
+    "safe-bash-command-pdftk": "npm:@poe-platform/safe-bash-command-pdftk@0.0.59",
     "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.329",
     "safe-bash-command-xxd": "npm:@poe-platform/safe-bash-command-xxd@0.0.21",
     "safe-bash-command-which": "npm:@poe-platform/safe-bash-command-which@0.0.15",

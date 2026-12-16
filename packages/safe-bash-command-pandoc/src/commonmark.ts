@@ -65,7 +65,7 @@ export function expandPandocTabs() {
 
 export function pandocMarkdownExtensions(selection?: FormatSelection) {
   const name = selection?.name ?? selection?.descriptor?.name ?? "commonmark";
-  return {...selection?.extensions, autolinkClasses: selection?.autolinkClasses ?? false, pandoc_code_blocks: true, pandoc_task_groups: ["gfm", "commonmark", "commonmark_x"].includes(name), pandoc_last_reference: !["gfm", "commonmark", "commonmark_x"].includes(name)};
+  return {...selection?.extensions, yaml_metadata_block: selection?.extensions.yaml_metadata_block ?? name !== "gfm", autolinkClasses: selection?.autolinkClasses ?? false, pandoc_code_blocks: true, pandoc_task_groups: ["gfm", "commonmark", "commonmark_x"].includes(name), pandoc_last_reference: !["gfm", "commonmark", "commonmark_x"].includes(name)};
 }
 
 export const readCommonMark: ReaderCapability["read"] = async (input, context, selection) => {
@@ -93,7 +93,7 @@ export async function parseCommonMarkSource(rawText: string, base: string | unde
     text = rawText.slice(end);
   }
   const fmMatch = /^---[ \t]*\r?\n((?:[A-Za-z_][A-Za-z0-9_-]*[ \t]*:[^\r\n]*\r?\n|[ \t]+[^\r\n]*\r?\n)+)(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(text);
-  if (fmMatch) {
+  if (fmMatch && extensions.yaml_metadata_block !== false) {
     const strings: {text: string; value: {t: "MetaInlines"; c: readonly Inline[]}}[] = [];
     if (parseCommonMarkMetadata(fmMatch[1]!, metadata, text => {
       const value: {t: "MetaInlines"; c: readonly Inline[]} = {t: "MetaInlines", c: []};

@@ -54,3 +54,23 @@ it("parses YAML formatting through the public command", async () => {
   expect(result.exitCode).toBe(0); expect(stderr).toBe("");
   expect(JSON.parse(output).meta).toEqual(expected);
 });
+
+for (const retained of [false, true]) it(`honors YAML metadata selection (retained=${retained})`, async () => {
+  for (const from of ["gfm", "gfm+yaml_metadata_block", "markdown-yaml_metadata_block"]) {
+    const inputs = [{bytes: new TextEncoder().encode("---\ntitle: Test\n---\nBody")}];
+    let output = "";
+    if (retained) {
+      const fs = createMemoryFuseFileSystem();
+      try {
+        await convertToOutput(inputs, {from, to: "json"}, {workingFiles: {fs, directory: "/", cacheBytes: 16384},
+          output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}});
+      } finally {await fs.destroy();}
+    } else {
+      const result = await convert(inputs, {from, to: "json"}, {});
+      if (result.kind !== "text") throw new Error("Expected text");
+      output = result.text;
+    }
+    expect(JSON.parse(output).meta).toEqual(from === "gfm+yaml_metadata_block" ? {title: inlines(str("Test"))} : {});
+    expect(JSON.stringify(JSON.parse(output).blocks)).toContain("Body");
+  }
+});

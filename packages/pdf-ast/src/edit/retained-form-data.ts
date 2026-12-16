@@ -69,15 +69,15 @@ export async function* parseRetainedFormData(source:PdfFileSource,storage:PdfInd
   const textBacking=new PagedStorage(context),state=new PagedStorage(context),names=new PdfNameIndex(storage,Infinity,signal),values=new IntegerTable(state);
   const text=new FormText(textBacking,signal);let count=0,failed=false,work=0;
   async function checkpoint(){signal.throwIfAborted();if(++work%64===0){await new Promise<void>(resolve=>setTimeout(resolve,0));signal.throwIfAborted();}}
-  async function set(name:string,value:string|boolean|string[],append=false){
+  async function set(name:string,value:string|boolean|string[],append=false,richValue?:string){
     await checkpoint();const key=await names.intern(name),at=await values.get(BigInt(key.index));if(key.added)count++;
     if(append&&typeof value==="string"&&at){const previous=(await readStoredRecord<RetainedFormUpdate>(state,Number(at)-1,signal)).value.value;if(typeof previous==="string"&&previous.length)value=`${previous},${value}`;}
     if(append&&Array.isArray(value)&&at){const previous=(await readStoredRecord<RetainedFormUpdate>(state,Number(at)-1,signal)).value.value;if(Array.isArray(previous))value=[...previous,...value];}
-    const offset=await appendStoredRecord(state,{name,value},-1,signal);await values.set(BigInt(key.index),BigInt(offset+1));
+    const offset=await appendStoredRecord(state,{name,value,...(richValue !== undefined ? {richValue} : {})},-1,signal);await values.set(BigInt(key.index),BigInt(offset+1));
   }
   try{
     await text.load(source);const prefix=await text.prefix();
-    if(prefix==="%FDF-"||(await text.indexOf("/FDF")>=0&&await text.indexOf("/Fields")>=0))await parseRetainedFdf(source,storage,set,signal);
+    if(prefix==="%FDF-"||(await text.indexOf("/FDF")>=0&&await text.indexOf("/Fields")>=0))await parseRetainedFdf(source,storage,(name,value,richValue)=>set(name,value,false,richValue),signal);
     else if(prefix.startsWith("<")||await text.indexOf("<fields")>=0){
       let position=0,head=-1,field="",valueTag="",value="",depth=0,hasValue=false;
       while(position<text.length){

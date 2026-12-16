@@ -37,7 +37,7 @@ function appearance(document: PdfDocument, field: PdfCosDict): Uint8Array {
   return document.cos.decodeStream(normal);
 }
 
-async function fill(bytes: Uint8Array, name: string, value: string, retained: boolean): Promise<PdfDocument> {
+async function fill(bytes: Uint8Array, name: string, value: string, retained: boolean, richValue?: string): Promise<PdfDocument> {
   if (!retained) {
     const document = PdfDocument.load(bytes);
     document.setFormField(name, value);
@@ -49,7 +49,7 @@ async function fill(bytes: Uint8Array, name: string, value: string, retained: bo
   const source = await PdfFileSource.open(fs, "/input", { memoryBudget });
   const document = await PdfRetainedDocument.open(source, storage);
   try {
-    const edited = await editRetainedDocument(document, storage, { formUpdates: [{ name, value }] });
+    const edited = await editRetainedDocument(document, storage, { formUpdates: [{ name, value, ...(richValue === undefined ? {} : { richValue }) }] });
     try {
       const chunks = []; for await (const chunk of saveRetainedDocumentChunks(edited.document, storage)) chunks.push(chunk);
       return PdfDocument.load(new Uint8Array(Buffer.concat(chunks)));
@@ -105,5 +105,23 @@ for (const retained of [false, true]) {
     for (const index of [0, 2]) expect(dictGet(fields(refilled)[index]!, "RV")).toBeUndefined();
     for (const index of [1, 3]) expect(dictGet(fields(refilled)[index]!, "RV")).toMatchObject({ kind: "string", bytes: cosString(richValue).bytes });
     expect(source.save()).toEqual(input());
+  });
+}
+
+for (const name of ["value", "new"]) {
+  it(`retained rich fill preserves markup for ${name} and plain refill clears it`, async () => {
+    const markup = '<body><p><b>NEW</b></p></body>';
+    const result = await fill(input(), name, "NEW", true, markup);
+    const changed = fields(result).find(field => {
+      const title = dictGet(field, "T");
+      return title?.kind === "string" && decodePdfString(title) === name;
+    })!;
+    expect(dictGet(changed, "V")).toMatchObject({ kind: "string", bytes: cosString("NEW").bytes });
+    expect(dictGet(changed, "RV")).toMatchObject({ kind: "string", bytes: cosString(markup).bytes });
+    const refilled = await fill(result.save(), name, "PLAIN", true);
+    expect(fields(refilled).filter(field => {
+      const value = dictGet(field, "V");
+      return value?.kind === "string" && decodePdfString(value) === "PLAIN";
+    }).map(field => dictGet(field, "RV"))).toEqual([undefined]);
   });
 }

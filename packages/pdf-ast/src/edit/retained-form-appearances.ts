@@ -18,7 +18,7 @@ import { serializeFormAppearanceChunks } from "./form-appearance-chunks.js";
 type Location = { reference: PdfCosRef; path: (string | number)[] };
 type Frame = { location: Location; named: string; ft: string; ff: number; q: number; maxLen?: number; depth: number } | { exit: number };
 
-export interface RetainedFormUpdate { readonly name: string; readonly value: string | boolean | string[] }
+export interface RetainedFormUpdate { readonly name: string; readonly value: string | boolean | string[]; readonly richValue?: string }
 
 /** Field traversal and generated streams live on caller storage. Locations keep
  * direct fields attached to their indirect owner without retaining the tree. */
@@ -198,8 +198,11 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
           continue;
         }
         if (!inherited.ft) dictSet(field.value, "FT", cosName("Tx"));
-        // Plain-text updates use V; optional rich markup no longer represents it.
-        if (!inherited.ft || inherited.ft === "Tx") dictDelete(field.value, "RV");
+        // Plain fills discard stale markup; FDF rich fills preserve their alternate value.
+        if (!inherited.ft || inherited.ft === "Tx") {
+          if (update.richValue === undefined) dictDelete(field.value, "RV");
+          else dictSet(field.value, "RV", cosString(update.richValue));
+        }
         let strVal = String(value);
         if ((!inherited.ft || inherited.ft === "Tx") && inherited.maxLen !== undefined && inherited.maxLen > 0) {
           strVal = strVal.slice(0, inherited.maxLen);
@@ -324,6 +327,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
           if (fields?.value.kind === "array") {
             const value = Array.isArray(update.value) ? update.value[0] ?? "" : update.value;
             const field = typeof value === "boolean" ? cosDict({ FT: cosName("Btn"), T: cosString(update.name), V: cosName(value ? "Yes" : "Off"), AS: cosName(value ? "Yes" : "Off") }) : cosDict({ FT: cosName("Tx"), T: cosString(update.name), V: cosString(value) });
+            if (typeof value !== "boolean" && update.richValue !== undefined) dictSet(field, "RV", cosString(update.richValue));
             const reference = await store.allocate(field);
             fields.value.items.push(reference); await store.set(fields.owner);
             if (update.name) await indexField(update.name, { location: { reference, path: [] }, named: "", ft: "", ff: 0, q: 0, depth: 0 });

@@ -12,7 +12,7 @@ type Frame = { index: number; end: number; prefix: string };
 
 /** Follow the selected FDF graph with caller-backed token, object, nesting,
  * visited and continuation tables. No document-sized resident arrays or recursion. */
-export async function parseRetainedFdf(source: PdfFileSource, storage: PdfIndexStorage, set: (name: string, value: Value) => Promise<void>, signal: AbortSignal): Promise<void> {
+export async function parseRetainedFdf(source: PdfFileSource, storage: PdfIndexStorage, set: (name: string, value: Value, richValue?: string) => Promise<void>, signal: AbortSignal): Promise<void> {
   const backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const tokens = new IntegerTable(backing), objects = new IntegerTable(backing), ends = new IntegerTable(backing), nesting = new IntegerTable(backing), visited = new IntegerTable(backing);
   const names = new PdfNameIndex(storage, Infinity, signal), cache = new Map<number, CosToken>();
@@ -124,8 +124,10 @@ export async function parseRetainedFdf(source: PdfFileSource, storage: PdfIndexS
       const nameToken = await token(await resolve(await entry(index, "T"))), partial = nameToken ? text(nameToken) : "";
       const name = frame.prefix && partial ? `${frame.prefix}.${partial}` : frame.prefix || partial;
       const valueIndex = await resolve(await entry(index, "V")), value = await token(valueIndex);
+      const richToken = await token(await resolve(await entry(index, "RV")));
+      const richValue = richToken?.kind === "string" || richToken?.kind === "hex-string" ? text(richToken) : undefined;
       if (name && value) {
-        if (value.kind === "string" || value.kind === "hex-string") await set(name, [text(value)]);
+        if (value.kind === "string" || value.kind === "hex-string") await set(name, [text(value)], richValue);
         else if (value.kind === "name") await set(name, value.decoded === "Off" ? false : value.decoded === "Yes" || value.decoded === "On" ? true : value.decoded);
         else if (value.kind === "boolean" || value.kind === "number") await set(name, value.kind === "number" ? String(value.value) : value.value);
         else if (value.kind === "array-start") {

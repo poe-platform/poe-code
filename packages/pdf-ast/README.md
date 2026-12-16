@@ -48,6 +48,8 @@ Metadata and form strings use PDFDocEncoding where possible and UTF-16BE
 otherwise, preserving Unicode characters through editing and saving.
 Plain-text form updates replace `/V` and remove optional rich-text `/RV`,
 including same-value updates, while preserving field flags and generated appearances.
+Retained FDF imports preserve `/RV` alongside `/V`; retained form updates accept
+`richValue` to carry that markup through filling.
 
 For custom fonts embedded with `doc.embedFont(bytes)`, `page.drawText()` rejects
 characters missing from the font with `PdfError` code `E_CAPABILITY`, naming the

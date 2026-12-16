@@ -139,3 +139,18 @@ it.each([
   finally { await source.close(); }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
+
+it.each(["literal", "indirect", "hex", "plain overwrite"])("preserves FDF rich values: %s", async mode => {
+  const richValue = mode === "hex" ? '<body><p>é</p></body>' : '<body><p>rich</p></body>';
+  const encoded = mode === "hex" ? `<${Buffer.from([0xfe, 0xff, ...[...richValue].flatMap(c => [0, c.charCodeAt(0)])]).toString("hex")}>` : `(${richValue})`;
+  const bytes = new TextEncoder().encode(`%FDF-1.2\n<< /Fields [<< /T (parent) /Kids [<< /T (child) /V (plain) /RV ${mode === "indirect" ? "2 0 R" : encoded} >>] >> ${mode === "plain overwrite" ? "<< /T (parent.child) /V (last) >>" : ""}] >>\n2 0 obj ${encoded} endobj`);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+  const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 7 });
+  try {
+    const rows = []; for await (const row of parseRetainedFormData(source, { fs, directory: "/scratch" })) rows.push(row);
+    // Hex strings carry UTF-16BE across small input chunks.
+    expect(rows).toEqual([{ name: "parent.child", value: [mode === "plain overwrite" ? "last" : "plain"],
+      ...(mode === "plain overwrite" ? {} : { richValue }) }]);
+  } finally { await source.close(); }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); await fs.destroy();
+});

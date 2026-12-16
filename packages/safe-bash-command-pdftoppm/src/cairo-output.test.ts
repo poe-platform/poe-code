@@ -97,13 +97,15 @@ for (const run of [runPdftocairoCli, runPdftocairoCliSync]) {
   });
 
   for (const format of ["ps", "eps"]) {
-    it(`${run.name} renders text containing backslashes and parentheses in ${format} strings`, async () => {
+    it(`${run.name} renders outlines for text containing backslashes and parentheses in ${format}`, async () => {
       const doc = PdfDocument.create();
       doc.addPage([100, 30]).drawText("a\\b(c)d", { x: 1, y: 10, size: 8 });
       const files = new Map([["in.pdf", doc.save()]]);
       const result = await run([`-${format}`, "in.pdf", `out.${format}`], files);
       expect(result.exitCode).toBe(0);
-      expect(new TextDecoder().decode(files.get(`out.${format}`))).toContain("colorimage");
+      const output = new TextDecoder().decode(files.get(`out.${format}`));
+      expect(output).toContain("curveto");
+      expect(output).not.toContain("colorimage");
     });
   }
 

@@ -79,7 +79,9 @@ it.each([
   expect(f.error()).toBe("");
   const text=new TextDecoder().decode(output==="-"?new Uint8Array(Buffer.concat(f.stdout)):await readFuseFile(f.fs,"/out.eps"));
   expect(text).toContain("%%Pages: 1\n");
-  expect(text.split("colorimage\n")[1]!.split("\ngrestore")[0]!.split("\n").join("")).toBe("0000ff".repeat(60*40));
+  expect(text).toContain("0 0 1 setrgbcolor");
+  expect(text).toContain("60 0 rlineto 0 40 rlineto");
+  expect(text).not.toContain("colorimage");
   expect(await readFuseDirectory(f.fs,"/scratch")).toEqual([]);
  }
 });
@@ -133,7 +135,7 @@ for(const format of ['ps','eps'])it(`retains image-only and clipped vector paint
   const args=[`-${format}`,'-r','18','in.pdf','-'],expected=await runPdftocairoCli(args,new Map([['in.pdf',bytes]])),f=await fixture(bytes,args);
   expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(0);
   expect(new Uint8Array(Buffer.concat(f.stdout))).toEqual(expected.stdoutBytes);
-  expect(new TextDecoder().decode(expected.stdoutBytes)).toContain('colorimage');
+  expect(new TextDecoder().decode(expected.stdoutBytes)).toContain('gsave');
   expect(await readFuseDirectory(f.fs, '/scratch')).toEqual([]);
  }
 });
@@ -164,4 +166,27 @@ it.each([
   }
  }
  expect(await readFuseDirectory(f.fs, '/scratch')).toEqual([]);
+});
+
+for (const level of [2,3]) it(`retains PostScript level ${level}, native DPI independence and transparency fallback`, async () => {
+ for (const transparent of [false,true]) {
+  const doc=PdfDocument.create(),page=doc.addPage([20,20]);
+  dictSet(page.pageDict,'Resources',cosDict({ExtGState:cosDict({A:cosDict({ca:cosNumber(transparent?0.5:1)})})}));
+  page.setRawContentStream('0 0 1 rg 0 0 20 20 re f /A gs 1 0 0 rg 5 5 10 10 re f');
+  const bytes=doc.save(),outputs=[];
+  for(const dpi of ['72','144']) {
+   const args=['-ps',`-level${level}`,'-r',dpi,'in.pdf','-'],f=await fixture(bytes,args);
+   expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(0);
+   expect(f.error()).toBe('');
+   const output=new TextDecoder().decode(Buffer.concat(f.stdout));
+   expect(output).toContain(`%%LanguageLevel: ${level}`);
+   expect(output.includes('colorimage')).toBe(transparent);
+   const buffered=await runPdftocairoCli(args,new Map([['in.pdf',bytes]]));
+   expect(output).toBe(new TextDecoder().decode(buffered.stdoutBytes));
+   expect(await readFuseFile(f.fs,'/in.pdf')).toEqual(bytes);
+   expect(await readFuseDirectory(f.fs,'/scratch')).toEqual([]);
+   outputs.push(output);
+  }
+  if(transparent)expect(outputs[0]).not.toBe(outputs[1]);else expect(outputs[0]).toBe(outputs[1]);
+ }
 });

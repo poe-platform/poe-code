@@ -27,7 +27,9 @@ it.each([
     expect(result.exitCode).toBe(0);
     const text = new TextDecoder().decode(output === "-" ? result.stdoutBytes : files.get(output));
     expect(text).toContain("%%Pages: 1\n");
-    expect(text.split("colorimage\n")[1]!.split("\ngrestore")[0]!.split("\n").join("")).toBe("0000ff".repeat(60 * 40));
+    expect(text).toContain("0 0 1 setrgbcolor");
+    expect(text).toContain("60 0 rlineto 0 40 rlineto");
+    expect(text).not.toContain("colorimage");
   }
 });
 

@@ -1,10 +1,10 @@
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import {cairoPdfLayout,cairoPrintLayout} from "./pdf-layout.js";
-import {postscriptPageHeader,postscriptPixels} from "./postscript.js";
+import {postscriptPageHeader,postscriptPixels,postscriptVectorPageHeader} from "./postscript.js";
 import {parsePdftoppmArgsSteps} from "./parse.js";
 import {drainCooperativeSteps} from "safe-bash-contracts/yield";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
-import {renderRetainedPagePixels,createRetainedPageCopy,PdfFileSource,PdfRetainedDocument,PdfStagingStorage,PdfMemoryBudget,PdfError,type PdfRetainedPageCopy} from "@poe-code/pdf-ast";
+import {canEncodePostscriptPaintSteps,encodePostscriptPaintSteps,renderRetainedPagePixels,createRetainedPageCopy,PdfFileSource,PdfRetainedDocument,PdfStagingStorage,PdfMemoryBudget,PdfError,type PdfRetainedPageCopy} from "@poe-code/pdf-ast";
 import type {CommandContext} from "safe-bash-contracts/command";
 import {readBytes,writeBytes,type ByteSink} from "safe-bash-contracts/io";
 import {resolvePath} from "safe-bash-contracts/path";
@@ -13,7 +13,7 @@ import type {PdftocairoPlan} from "./parse.js";
 import {publish} from "./retained.js";
 
 /** Retain document input and stage PDF/PS/EPS output without collecting pages.
- * PDF copies preserve resource identities; PostScript streams rendered page pixels. */
+ * PDF copies preserve resource identities; PostScript streams native paints or fallback pixels. */
 export async function executeRetainedCairoDocument(context:CommandContext,plan:PdftocairoPlan,stdout:ByteSink,signal:AbortSignal,maximum:number):Promise<{exitCode:number}>{
  const memoryBudget=context.memoryBudget?new PdfMemoryBudget(undefined,context.memoryBudget):undefined;
  const directory=resolvePath(context.cwd,context.env.TMPDIR||"/tmp"),storage=new PdfStagingStorage({fs:context.fs,directory,memoryBudget}),encoder=new TextEncoder();
@@ -57,7 +57,7 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
    if(!firstLayout)throw new PdfError("E_CAPABILITY",`Page index out of bounds: ${firstIndex}`);
    const width=Math.ceil(firstLayout.pageW),height=Math.ceil(firstLayout.pageH);
    async function* postscript(){
-    yield encoder.encode(`${plan.format==="eps"?"%!PS-Adobe-3.0 EPSF-3.0":"%!PS-Adobe-3.0"}\n%%Creator: @poe-code/pdf-ast (pdftocairo 24.08.0)\n${plan.duplex?"%%Requirements: duplex\n":""}%%BoundingBox: 0 0 ${width} ${height}\n%%Pages: ${selectedCount}\n%%EndComments\n${plan.duplex?"%%BeginSetup\n%%IncludeFeature: *Duplex DuplexNoTumble\n%%EndSetup\n":""}`);
+    yield encoder.encode(`${plan.format==="eps"?"%!PS-Adobe-3.0 EPSF-3.0":"%!PS-Adobe-3.0"}\n%%Creator: @poe-code/pdf-ast (pdftocairo 24.08.0)\n${plan.duplex?"%%Requirements: duplex\n":""}%%BoundingBox: 0 0 ${width} ${height}\n%%Pages: ${selectedCount}\n%%LanguageLevel: ${plan.postscriptLevel}\n%%EndComments\n${plan.duplex?"%%BeginSetup\n%%IncludeFeature: *Duplex DuplexNoTumble\n%%EndSetup\n":""}`);
     let ordinal=0;for await(const page of retained.pages()){
      await yieldTurn(signal);if(!selected(page.index+1))continue;
      const raster=await drainCooperativeSteps(parsePdftoppmArgsSteps([...plan.forwardedArgs,"--",plan.inputPath],true),signal);
@@ -67,14 +67,40 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
      const layout=cairoPrintLayout(plan,attributes.mediaBox,attributes.cropBox,attributes.rotation);
      const sideways=attributes.rotation===90||attributes.rotation===270;
      const xResolution=sideways?dpiY:dpiX,yResolution=sideways?dpiX:dpiY;
-     const imageStorage=new PagedStorage({fs:context.fs,cwd:directory,env:{},signal,...(memoryBudget?{memoryBudget}:{})});
+     let imageStorage=new PagedStorage({fs:context.fs,cwd:directory,env:{},signal,...(memoryBudget?{memoryBudget}:{})});
      const pageMemory=memoryBudget?new PdfMemoryBudget(undefined,memoryBudget):undefined;
      let pageFailed=false;
      try{
+      let native=true,work=0;
+      const evaluation={signal,imageStorage,onAllocation:(bytes:number)=>pageMemory?.reserve(bytes)};
+      for await(const event of page.evaluateSteps(storage,evaluation)){
+       if(event.captured)continue;
+       const check=canEncodePostscriptPaintSteps(event.operation,signal);
+       let step=check.next();
+       while(!step.done){await step.value;step=check.next();}
+       if(!step.value){native=false;break;}
+       if(++work%64===0)await yieldTurn(signal);
+      }
+      // Retire preflight captures before replaying native paints or rasterizing.
+      await imageStorage.close();
+      imageStorage=new PagedStorage({fs:context.fs,cwd:directory,env:{},signal,...(memoryBudget?{memoryBudget}:{})});
+      evaluation.imageStorage=imageStorage;
+      if(native){
+       yield encoder.encode(postscriptVectorPageHeader(++ordinal,attributes.rotation,layout,plan));
+       for await(const event of page.evaluateSteps(storage,evaluation)){
+        if(event.captured)continue;
+        for(const chunk of encodePostscriptPaintSteps(event.operation,signal)){
+         if(typeof chunk==='string')yield encoder.encode(chunk);else await chunk;
+         if(++work%64===0)await yieldTurn(signal);
+        }
+       }
+       yield encoder.encode("grestore\nshowpage\n");
+       continue;
+      }
       const bitmap=await renderRetainedPagePixels(page,storage,{dpiX,dpiY,signal,imageStorage,tileSize:256,onAllocation:bytes=>{pageMemory?.reserve(bytes);},
        useCropBox:!plan.noCrop,cropRect:{x:Math.floor(plan.cropX*xResolution/72),y:Math.floor(plan.cropY*yResolution/72),width:Math.ceil(layout.cropW*xResolution/72),height:Math.ceil(layout.cropH*yResolution/72)}});
       yield encoder.encode(postscriptPageHeader(++ordinal,bitmap.width,bitmap.height,layout,plan.format==="eps")+"\n");
-      let work=0;
+      work=0;
       for await(const pixels of bitmap.pixels)for(const chunk of postscriptPixels(pixels)){if(++work%64===0)await yieldTurn(signal);signal.throwIfAborted();yield encoder.encode(chunk);}
       yield encoder.encode("\ngrestore\nshowpage\n");
      }catch(error){pageFailed=true;throw error;}finally{try{await imageStorage.close().catch(error=>{if(!pageFailed)throw error;});}finally{pageMemory?.close();}}

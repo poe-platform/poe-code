@@ -74,7 +74,10 @@ for (const retained of [false, true]) {
       } else {
         const text = new TextDecoder().decode(result.output);
         expect(text).toContain(`%%BoundingBox: 0 0 ${size} ${size}\n`);
-        expect(text.split("colorimage\n")[1]!.slice(0, 6)).toBe(noCrop ? "ff0000" : "0000ff");
+        expect(text).toContain(`0 0 ${size} ${size} rectclip`);
+        expect(text).toContain(noCrop ? "0 0 translate" : "-36 -36 translate");
+        expect(text).toContain("0 0 1 setrgbcolor");
+        expect(text).not.toContain("colorimage");
       }
     }
   });
@@ -103,9 +106,11 @@ for (const retained of [false, true]) {
     const result = await run(doc.save(), [`-${format}`, "-r", "150", "-x", "72", "-y", "72", "-W", "72", "-H", "72"]);
     expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
     const text = new TextDecoder().decode(result.output);
-    expect(text).toContain("150 150 8 [150 0 0 -150 0 150]");
-    expect(text).toContain("36 36 translate\n72 72 scale\n");
-    expect(text.split("colorimage\n")[1]!.split("\ngrestore")[0]!.split("\n").join("")).toBe("0000ff".repeat(150 * 150));
+    expect(text).toContain("36 36 translate\n1 1 scale\n0 0 72 72 rectclip\n-72 0 translate\n");
+    expect(text).toContain("0 0 1 setrgbcolor");
+    expect(text).not.toContain("colorimage");
+    const lowerResolution = await run(doc.save(), [`-${format}`, "-r", "72", "-x", "72", "-y", "72", "-W", "72", "-H", "72"]);
+    expect(lowerResolution.output).toEqual(result.output);
   });
 
   it(`uses requested PS paper and placement, retained=${retained}`, async () => {
@@ -116,7 +121,7 @@ for (const retained of [false, true]) {
     const text = new TextDecoder().decode(result.output);
     expect(text).toContain("%%BoundingBox: 0 0 144 216\n");
     expect(text).toContain("/PageSize [144 216]");
-    expect(text).toContain("0 0 translate\n144 144 scale\n");
+    expect(text).toContain("0 0 translate\n2 2 scale\n");
   });
 
   it.each([["-paper", "A4"], ["-paperw", "72", "-paperh", "144"], ["-origpagesizes"]])(`rejects EPS paper options without creating output, retained=${retained}: %j`, async (...flags) => {

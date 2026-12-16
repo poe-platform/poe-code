@@ -1,6 +1,7 @@
+import {canEncodePostscriptPaintSteps, encodePostscriptPaintSteps} from "@poe-code/pdf-ast";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { cairoPdfLayout, cairoPrintLayout } from "./pdf-layout.js";
-import { postscriptPageHeader, postscriptPixels } from "./postscript.js";
+import { postscriptPageHeader, postscriptPixels, postscriptVectorPageHeader } from "./postscript.js";
 import { monochromePixel } from "./monochrome.js";
 import { VALUE_FLAGS, parsePdftoppmArgsSteps, parsePdftocairoArgsSteps } from "./parse.js";
 import { executeRetainedCairoDocument } from "./retained-cairo-pdf.js";
@@ -465,6 +466,7 @@ function* runPdftocairoCliSteps(argv: readonly string[], files: Map<string, Uint
             ...(parsed.duplex ? ["%%Requirements: duplex"] : []),
             `%%BoundingBox: 0 0 ${Math.ceil(firstLayout.pageW)} ${Math.ceil(firstLayout.pageH)}`,
             `%%Pages: ${selectedIndices.length}`,
+            `%%LanguageLevel: ${parsed.postscriptLevel}`,
             "%%EndComments",
             ...(parsed.duplex ? ["%%BeginSetup", "%%IncludeFeature: *Duplex DuplexNoTumble", "%%EndSetup"] : []),
         ];
@@ -478,7 +480,25 @@ function* runPdftocairoCliSteps(argv: readonly string[], files: Map<string, Uint
             const layout = cairoPrintLayout(parsed, page.getMediaBox(), page.getCropBox(), page.getRotation());
             const sideways = page.getRotation() === 90 || page.getRotation() === 270;
             const xResolution = sideways ? dpiY : dpiX, yResolution = sideways ? dpiX : dpiY;
-            const bitmap = yield* renderDisplayListToBitmapSteps(page.evaluateDisplayList(), {
+            const display = page.evaluateDisplayList();
+            let native = true;
+            for (const operation of display.operations ?? []) {
+                const check = canEncodePostscriptPaintSteps(operation);
+                let step = check.next();
+                while (!step.done) { yield; step = check.next(); }
+                if (!step.value) { native = false; break; }
+            }
+            if (native) {
+                let paints = postscriptVectorPageHeader(s + 1, display.rotation, layout, parsed);
+                for (const operation of display.operations ?? []) for (const chunk of encodePostscriptPaintSteps(operation)) {
+                    if (typeof chunk !== "string") throw new Error("Unexpected stored PostScript paint in buffered document");
+                    paints += chunk;
+                    if (++cooperativeWork % 64 === 0) yield;
+                }
+                psLines.push(paints.trimEnd(), "grestore", "showpage");
+                continue;
+            }
+            const bitmap = yield* renderDisplayListToBitmapSteps(display, {
                 dpiX, dpiY, useCropBox: !parsed.noCrop,
                 cropRect: { x: Math.floor(parsed.cropX * xResolution / 72), y: Math.floor(parsed.cropY * yResolution / 72), width: Math.ceil(layout.cropW * xResolution / 72), height: Math.ceil(layout.cropH * yResolution / 72) },
             });

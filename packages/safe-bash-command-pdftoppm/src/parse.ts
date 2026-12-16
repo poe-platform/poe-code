@@ -387,6 +387,7 @@ export interface PdftocairoPlan {
   readonly noShrink: boolean;
   readonly noCenter: boolean;
   readonly duplex: boolean;
+  readonly postscriptLevel: 2 | 3;
   readonly password: string;
   readonly forwardedArgs: string[];
   readonly positionals: string[];
@@ -631,5 +632,5 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
     }
     // Cairo vector SVG uses the visible page, unlike its raster output default.
     if (format === "svg") forwardedArgs.push("-cropbox");
-    return { format, grayMode, monoMode, quiet, firstPage, lastPage, oddOnly, evenOnly, cropX, cropY, cropW, cropH, hasCrop, paperW, paperH, origPageSizes, noCrop, expand, noShrink, noCenter, duplex, password, forwardedArgs, positionals, inputPath };
+    return { format, grayMode, monoMode, quiet, firstPage, lastPage, oddOnly, evenOnly, cropX, cropY, cropW, cropH, hasCrop, paperW, paperH, origPageSizes, noCrop, expand, noShrink, noCenter, duplex, postscriptLevel: level2 ? 2 : 3, password, forwardedArgs, positionals, inputPath };
 }

@@ -52,7 +52,9 @@ for (const retained of [false, true]) for (const format of ["ps", "eps"]) {
     expect(duplex).toContain(`${requirement}%%BoundingBox: 0 0 12 10\n`);
     expect(duplex).toContain(`%%EndComments\n${setup}%%Page: 1 1\n`);
     expect(duplex.replace(requirement, "").replace(setup, "")).toBe(plain);
-    expect(duplex.split("colorimage\n")[1]!.split("\ngrestore")[0]!.split("\n").join("")).toBe("ff0000".repeat(120));
+    expect(duplex).toContain("1 0 0 setrgbcolor");
+    expect(duplex).toContain("12 0 rlineto 0 10 rlineto");
+    expect(duplex).not.toContain("colorimage");
   });
 }
 

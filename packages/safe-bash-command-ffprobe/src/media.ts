@@ -27,7 +27,7 @@ import { resolveFfprobeLimits, writerOptionAliases } from "./options.js";
 import { formatTaggedAudio, formatTaggedRows, type TaggedAudioRow, type StoredAudioTags } from "./tag-format.js";
 import { writeProbeOutput } from "./probe-output.js";
 import { openProbeStream, sniffMediaStream, withStagedProbeSource } from "./stream-input.js";
-import { resolveInputPath, resolvePath } from "./input-path.js";
+import { isNetworkInput, resolveInputPath, resolvePath } from "./input-path.js";
 export { resolvePath } from "./input-path.js";
 import { isStdin, probe as probeAudio, parseArguments as parseAudioArguments, formatAudioProbe } from "./probe.js";
 import { parseAudio, id3HeaderSize, probeId3Source, flacFormatTags, probeWavSource, probeFlacSource, probeMp3Source, type AudioAst } from "@poe-code/audio-ast";
@@ -81,6 +81,7 @@ export function createInputReader(context: CommandContext, budget: MediaBudgetTr
     if (validate) { context.inputBudget?.check(total); budget.checkInputBytes(total); }
   };
   const readFile = async (path: string): Promise<Uint8Array> => {
+    if (isNetworkInput(path)) return readStdinAll(context, account, await openProbeStream(context, path));
     const input = resolveInputPath(context.cwd, path);
     return readStdinAll(context, account, readFuseFileStream(context.fs, input.path, {
       ...input, signal: context.signal, chunkSize: 16384,
@@ -163,21 +164,33 @@ export async function loadManifestResources(
   let manifest = parseStreamingManifest(bytes, plugin.id, { budget });
   const path = resolvePath(cwd, filename);
   const directory = path.slice(0, path.lastIndexOf("/")) || "/";
+  let remoteBase = isNetworkInput(filename) ? filename : undefined;
+  const resourcePath = (uri: string): string => {
+    if (remoteBase) {
+      const resource = new URL(uri, remoteBase);
+      if (!isNetworkInput(resource.href)) throw new Error("Remote media requires HTTP(S) resources");
+      return resource.href;
+    }
+    if (isNetworkInput(uri)) return uri;
+    if (uri.includes(":") && !uri.startsWith("file:")) throw new Error("Unsupported streaming media resource protocol");
+    return resolvePath(directory, uri);
+  };
   const resources = new Map<string, Uint8Array>();
   if (manifest.mediaPlaylist) {
     const uri = manifest.mediaPlaylist;
-    if (uri.includes(":") && !uri.startsWith("file:")) throw new Error("Streaming media requires local playlist files");
-    const child = await readInput(resolvePath(directory, uri));
+    const child = await readInput(resourcePath(uri));
     resources.set(uri, child);
+    if (isNetworkInput(uri) || remoteBase && uri.startsWith("//")) remoteBase = resourcePath(uri);
     manifest = parseStreamingManifest(bytes, plugin.id, { budget, resolveResource: () => child });
   }
   for (const sequence of manifest.sequences) {
     for (const segment of sequence) {
       for (const uri of [segment.encryption?.uri, segment.initialization, segment.uri]) {
         if (uri === undefined || resources.has(uri)) continue;
-        if (uri.includes(":") && !uri.startsWith("file:")) throw new Error("Streaming media requires local segment files");
+        const target = resourcePath(uri);
         if (plugin.id === "hls" && allowedExtensions !== "ALL") {
-          const name = uri.slice(uri.lastIndexOf("/") + 1);
+          const pathname = isNetworkInput(target) ? new URL(target).pathname : uri;
+          const name = pathname.slice(pathname.lastIndexOf("/") + 1);
           const dot = name.lastIndexOf(".");
           const extension = dot < 0 ? undefined : name.slice(dot + 1).toLowerCase();
           if (extension === undefined || !allowedExtensions.toLowerCase().split(",").includes(extension)) {
@@ -187,7 +200,7 @@ export async function loadManifestResources(
           }
         }
         try {
-          resources.set(uri, await readInput(resolvePath(directory, uri)));
+          resources.set(uri, await readInput(target));
         } catch (error) {
           if (!segment.initialization || uri === segment.initialization || uri === segment.encryption?.uri ||
               typeof error !== "object" || error === null || !("code" in error) || error.code !== "ENOENT") throw error;
@@ -1212,7 +1225,7 @@ async function probeSourceMetadata(context: CommandContext, plugins: readonly Me
 }
 
 async function probeRetainedMetadata(context: CommandContext, plugins: readonly MediaAstPlugin[], path: string, filename: string, budget: MediaBudgetTracker, records: { showPackets: boolean; showFrames: boolean; ignoreLength: boolean; maxSize?: number | undefined; mp4Records?: { packets: boolean; frames: boolean; metadata: boolean } }, onAudio: AudioProbeReady | undefined, retain: (close: () => Promise<void>) => void, detect = false): Promise<{ result: SourceProbe | undefined; source: MediaProbeSource } | undefined> {
-  if (!plugins.length) return undefined;
+  if (!plugins.length || isNetworkInput(path)) return undefined;
   const input = resolveInputPath(context.cwd, path);
   path = input.path;
   context.signal.throwIfAborted();
@@ -1434,6 +1447,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           const concatSignature = "ffconcat version 1.0";
           const concat = explicitFormat === "concat" || !explicitFormat && new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes.subarray(0, concatSignature.length)) === concatSignature;
           if (concat) {
+            if (isNetworkInput(inputTarget)) throw new Error("Remote concat manifests are not supported");
             probeResult = await probeConcat(bytes, inputTarget, context.cwd, registry, readInput, budget, safe, segmentTimeMetadata, showPackets || countPackets, showFrames || countFrames);
           } else {
             const plugin = registry.detect(bytes, inputTarget, explicitFormat);
@@ -1574,7 +1588,7 @@ export function evalSyncFfprobe(
     if (!inputTarget) return Array.from(formatFfprobeResultChunks({ streams: [], chapters: [] }, parsed)).join("");
     const imagePlugin = explicitFormat ? registry.findByFormatName(explicitFormat) : registry.findByFilename(inputTarget);
     if (inputTarget.startsWith("concat:") || tsFromFile !== 0 || imagePlugin?.id === "image2" && imageSequenceFilename(inputTarget, 0) !== undefined) return undefined;
-    if (inputTarget.startsWith("data:")) return undefined;
+    if (inputTarget.startsWith("data:") || isNetworkInput(inputTarget)) return undefined;
     let bytes: Uint8Array | undefined;
     if (isStdin(inputTarget)) {
       bytes = inBytes;

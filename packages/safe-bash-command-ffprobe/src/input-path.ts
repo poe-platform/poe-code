@@ -1,3 +1,8 @@
+export function isNetworkInput(input: string): boolean {
+  const scheme = input.slice(0, input.indexOf(":")).toLowerCase();
+  return scheme === "http" || scheme === "https";
+}
+
 /** Resolve input protocol options before normalizing the local filename. */
 export function resolveInputPath(cwd: string, input: string): { path: string; start?: number; endExclusive?: number } {
   if (!input.startsWith("subfile:") && !input.startsWith("subfile,")) return { path: resolvePath(cwd, input) };

@@ -4,14 +4,45 @@ import type { CommandContext } from "safe-bash-contracts/command";
 import { readBytes } from "safe-bash-contracts/io";
 import { readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { resolveInputPath } from "./input-path.js";
+import { isNetworkInput, resolveInputPath } from "./input-path.js";
 
 export async function openProbeStream(context: CommandContext, path?: string): Promise<AsyncIterable<Uint8Array> | undefined> {
   context.signal.throwIfAborted();
   if (path === undefined) return readBytes(context.stdin, context.signal);
+  if (isNetworkInput(path)) return readBytes(readNetworkInput(context, path), context.signal);
   const input = resolveInputPath(context.cwd, path);
   path = input.path;
   return readFuseFileStream(context.fs, path, { ...input, signal: context.signal, chunkSize: 16384 });
+}
+
+/** Network access belongs to the host capability; redirects never bypass its policy. */
+async function* readNetworkInput(context: CommandContext, path: string): AsyncIterable<Uint8Array> {
+  const url = new URL(path);
+  if (url.username || url.password) throw new Error("Media URLs must not contain credentials");
+  const fetch = context.capabilities?.fetch;
+  if (!fetch) throw new Error("Network media loading is not configured");
+  context.signal.throwIfAborted();
+  const response = await fetch(path, { signal: context.signal, redirect: "manual" });
+  if (!response.ok || response.redirected) {
+    await response.body?.cancel().catch(() => {});
+    throw new Error(`Media URL returned HTTP ${response.status}${response.redirected ? " after an unsupported redirect" : ""}`);
+  }
+  if (!response.body) throw new Error("Media URL returned no body");
+  const reader = response.body.getReader();
+  const abort = () => { void reader.cancel(context.signal.reason).catch(() => {}); };
+  context.signal.addEventListener("abort", abort, { once: true });
+  try {
+    while (true) {
+      context.signal.throwIfAborted();
+      const chunk = await reader.read();
+      context.signal.throwIfAborted();
+      if (chunk.done) return;
+      yield chunk.value;
+    }
+  } finally {
+    context.signal.removeEventListener("abort", abort);
+    try { await reader.cancel(); } finally { reader.releaseLock(); }
+  }
 }
 
 /** Retain only the signature and the current borrowed chunk; replay every byte once. */

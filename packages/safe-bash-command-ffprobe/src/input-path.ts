@@ -1,5 +1,6 @@
 export function isNetworkInput(input: string): boolean {
-  const scheme = input.slice(0, input.indexOf(":")).toLowerCase();
+  const colon = input.indexOf(":");
+  const scheme = colon < 0 ? "" : input.slice(0, colon).toLowerCase();
   return scheme === "http" || scheme === "https";
 }
 

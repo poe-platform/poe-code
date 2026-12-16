@@ -30,10 +30,10 @@ for (const extra of [[], ["-f", "wav"], ["-show_packets"]]) it(`probes an author
 });
 
 it("keeps local and file-prefixed inputs independent of networking", async () => {
-  for (const input of ["/audio.wav", "file:https://media.example/audio.wav"]) {
+  for (const input of ["/audio.wav", "file:https://media.example/audio.wav", "httpsx", "httpx"]) {
     const fetch = vi.fn<typeof globalThis.fetch>();
     const run = context(["-of", "json", "-show_streams", input], fetch);
-    const path = input.startsWith("file:") ? "/https:/media.example/audio.wav" : input;
+    const path = input.startsWith("file:") ? "/https:/media.example/audio.wav" : input.startsWith("/") ? input : `/${input}`;
     if (input.startsWith("file:")) await mkdirFusePath(run.command.fs, "/https:/media.example", { recursive: true });
     await writeFuseFile(run.command.fs, path, wav);
     expect((await createFfprobeCommand().execute(run.command)).exitCode, run.diagnostic()).toBe(0);

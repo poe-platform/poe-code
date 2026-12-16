@@ -1,3 +1,4 @@
+import { inlineLinkAt, inlineLinkText } from "./inline-links.js";
 import type { PdfContentEvaluationOptions } from "../content/evaluator.js";
 import { formatBidiText, textDirectionBalance } from "./bidi-text.js";
 import { numericTextPart, logicalLineGeometry, logicalTextOrder, type LogicalOrderReply } from "./logical-text-order.js";
@@ -6,6 +7,7 @@ import { type3WordOrder, type Type3Word, type Type3OrderReply } from "./type3-wo
 import { PdfTextRuns, compareTextRuns, type PdfTextRunGlyph, textDirection, sameTextLine, textWordBreak, PdfTextWordSpacing, PdfTextGlyphOrder, mergeBBox, mergeWordBBox, PdfTextGlyphNormalizer, transformTextGlyph } from "./text-glyphs.js";
 import type {
   PdfDisplayList,
+  PdfLinkAnnotation,
   PdfExtractedPage,
   PdfPlacedGlyph,
   PdfTextBlock,
@@ -35,6 +37,8 @@ export interface ExtractTextOptions extends Pick<PdfContentEvaluationOptions, "m
   readonly colSpacing?: number | undefined;
   readonly fixedPitch?: number | undefined;
   readonly lineSpacing?: number | undefined;
+  /** Append bracketed URIs at annotation boundaries in plain text output. */
+  readonly inlineLinks?: readonly PdfLinkAnnotation[] | undefined;
 }
 
 export function extractPageFromDisplayList(
@@ -310,6 +314,12 @@ export function formatExtractedPageText(
   const rejoinHyphens = options.rejoinHyphens ?? true;
   const primaryLR = mode === "raw" || page.blocks.reduce((sum, block) => sum + block.lines.reduce((sum, line) => sum + textDirectionBalance(line.text), 0), 0) >= 0;
 
+  const link = (word: PdfTextWord | undefined) => word ? inlineLinkAt(word.bbox, options) : undefined;
+  const suffix = (words: readonly PdfTextWord[], next?: PdfTextWord) => !options.inlineLinks ? "" : words.map((word, i) => {
+    const current = link(word);
+    return current !== link(words[i + 1] ?? next) ? inlineLinkText(current) : "";
+  }).join("");
+
   if (mode === "bbox") {
     return JSON.stringify(
       page.blocks.flatMap(b =>
@@ -385,7 +395,7 @@ export function formatExtractedPageText(
     }
     return outputRows
       .map((row, rowIdx) => {
-        if (vertical(row[0]!)) return formatBidiText(row[0]!.text, primaryLR);
+        if (vertical(row[0]!)) return formatBidiText(row[0]!.text, primaryLR) + suffix(row[0]!.words);
         const pitch = options.fixedPitch !== undefined && options.fixedPitch > 0 ? options.fixedPitch : 6;
         let lineStr = "", visualLength = 0;
         if (options.fixedPitch !== undefined && options.fixedPitch > 0) {
@@ -395,11 +405,13 @@ export function formatExtractedPageText(
             lineStr += " ".repeat(Math.min(spaces, 80)) + formatBidiText(w.text, primaryLR);
             visualLength += Math.min(spaces, 80) + w.text.length;
           }
+          lineStr += suffix(words);
         } else {
           for (const seg of row) {
             const spaces = Math.max(lineStr.length > 0 ? 1 : 0, columns.get(seg)! - visualLength);
-            lineStr += " ".repeat(spaces) + formatBidiText(seg.text, primaryLR);
-            visualLength += spaces + seg.text.length;
+            const uri = suffix(seg.words);
+            lineStr += " ".repeat(spaces) + formatBidiText(seg.text, primaryLR) + uri;
+            visualLength += spaces + seg.text.length + uri.length;
           }
         }
         let prefixNewlines = "";
@@ -423,19 +435,23 @@ export function formatExtractedPageText(
 
   return page.blocks
     .map((b, index) => {
-      let out = "";
+      let out = "", previousSuffix = "";
       for (let i = 0; i < b.lines.length; i++) {
+        const line = b.lines[i]!;
+        const nextWord = (b.lines[i + 1] ?? page.blocks[index + 1]?.lines[0])?.words[0];
         const lineText = mode === "raw"
-          ? b.lines[i]!.words.map(word => formatBidiText(word.text, true)).join(" ")
-          : b.lines[i]!.text;
+          ? line.words.map((word, j) => formatBidiText(word.text, true) + suffix([word], line.words[j + 1] ?? nextWord)).join(" ")
+          : line.text;
         if (i === 0) {
           out = lineText;
         } else if (continuesTextFlow(b.lines[i - 1]!.bbox, b.lines[i - 1]!.words[0]?.fontSize ?? 12, b.lines[i]!.bbox, b.lines[i]!.words[0]?.fontSize ?? 12) && rejoinHyphens && (out.endsWith("\u00ad") || (rejoinHyphens !== "soft" && out.endsWith("-"))) && (mode !== "raw" || startsWithAsciiLower(lineText))) {
-          out = out.slice(0, -1) + lineText;
+          out = out.slice(0, -1) + previousSuffix + lineText;
         } else {
-          out += "\n" + lineText;
+          out += previousSuffix + "\n" + lineText;
         }
+        previousSuffix = mode === "raw" ? "" : suffix(line.words, nextWord);
       }
+      out += previousSuffix;
       if (mode !== "raw") out = out.split("\n").map(line => formatBidiText(line, primaryLR)).join("\n");
       if (index === 0) return out;
       const sameFlow = b.flowIndex !== undefined && b.flowIndex === page.blocks[index - 1]!.flowIndex;

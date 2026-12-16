@@ -1,3 +1,4 @@
+import { inlineLinkAt, inlineLinkText } from "./inline-links.js";
 import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { streamBidiText } from "./bidi-text-stream.js";
 import { textDirectionBalance } from "./bidi-text.js";
@@ -7,7 +8,7 @@ import {logicalTextGlyphs} from "./logical-text-glyphs.js";
 import {orderedTextGlyphs,type PdfOrderedTextGlyph} from "./ordered-text-glyphs.js";
 import { glyphText, glyphFontName, sameReplacement, type PdfTextGlyph } from "./stored-text-glyphs.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import type { PdfRect, PdfRgbColor } from "../ast.js";
+import type { PdfRect, PdfRgbColor, PdfLinkAnnotation } from "../ast.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfError } from "../errors.js";
 import { PdfTextAccentNormalizer, type PdfTextGeometry, textDirection, sameTextLine, textWordBreak, mergeBBox, mergeWordBBox, textGlyphVisible, htmlTextAnchor, htmlTextBBox, htmlTextFontSize, htmlTextTransform } from "./text-glyphs.js";
@@ -352,7 +353,7 @@ export class PdfRawTextIndex {
   /** Stream physical rows; sorting and merge arrays stay in caller backing.
    * Replaying a row twice trims an arbitrarily long whitespace suffix without
    * retaining it, while preserving all interior whitespace and fixed spacing. */
-  async *layoutText(options: Pick<ExtractTextOptions,"fixedPitch"|"lineSpacing"> & {readonly crop?:PdfRect} = {}): AsyncGenerator<string,void,void> {
+  async *layoutText(options: Pick<ExtractTextOptions,"fixedPitch"|"lineSpacing"|"inlineLinks"|"textTransform"> & {readonly crop?:PdfRect} = {}): AsyncGenerator<string,void,void> {
     this.assertOpen();
     if(maximum(this.options.maxWorkingBytes)<5 * defaultStorageCacheBytes + 147456)throw new PdfError("E_LIMIT","PDF layout working byte limit exceeded");
     const crop=options.crop,{backing,storage,firstBlock,blockCount}=this;
@@ -479,8 +480,16 @@ export class PdfRawTextIndex {
           let wordsFailed=false;
           try{
             async function* content(){let length=0;
-              if(wordOrder){for await(const position of wordOrder.values()){const word=await read(position),spaces=Math.min(80,Math.max(length>0?1:0,Math.round(word[3]!/pitch)-length));if(spaces){length+=spaces;yield {text:" ".repeat(spaces),separator:true};}for await(const part of wordText(word)){length+=part.length;yield {text:part,separator:false};}}}
-              else for await(const position of row.values()){const line=await read(position),bytes=vertical?undefined:await backing.read(position+80,8),column=bytes?new DataView(bytes.buffer,bytes.byteOffset,8).getFloat64(0):0,spaces=Math.max(length>0?1:0,column-length);length+=spaces;for(let remaining=spaces;remaining>0;){assertOpen();const count=Math.min(2048,remaining);yield {text:" ".repeat(count),separator:true};remaining-=count;}let seen=false;for await(const word of records(line[1]!,line[2]!)){if(!selected(bounds(word)))continue;if(seen){length++;yield {text:" ",separator:false};}seen=true;for await(const part of wordText(word)){length+=part.length;yield {text:part,separator:false};}}}
+              if(wordOrder){for await(const position of wordOrder.values()){const word=await read(position),spaces=Math.min(80,Math.max(length>0?1:0,Math.round(word[3]!/pitch)-length));if(spaces){length+=spaces;yield {text:" ".repeat(spaces),separator:true};}for await(const part of wordText(word)){length+=part.length;yield {text:part,separator:false};}}
+                if(options.inlineLinks){let previous:PdfLinkAnnotation|undefined;
+                  for await(const position of wordOrder.values()){const current=inlineLinkAt(bounds(await read(position)),options);if(previous!==current)yield {text:inlineLinkText(previous),separator:false};previous=current;}
+                  yield {text:inlineLinkText(previous),separator:false};}
+              }
+              else for await(const position of row.values()){const line=await read(position),bytes=vertical?undefined:await backing.read(position+80,8),column=bytes?new DataView(bytes.buffer,bytes.byteOffset,8).getFloat64(0):0,spaces=Math.max(length>0?1:0,column-length);length+=spaces;for(let remaining=spaces;remaining>0;){assertOpen();const count=Math.min(2048,remaining);yield {text:" ".repeat(count),separator:true};remaining-=count;}let seen=false;for await(const word of records(line[1]!,line[2]!)){if(!selected(bounds(word)))continue;if(seen){length++;yield {text:" ",separator:false};}seen=true;for await(const part of wordText(word)){length+=part.length;yield {text:part,separator:false};}}
+                if(options.inlineLinks){let previous:PdfLinkAnnotation|undefined;
+                  for await(const linkedWord of records(line[1]!,line[2]!)){if(!selected(bounds(linkedWord)))continue;const current=inlineLinkAt(bounds(linkedWord),options);if(previous!==current){const uri=inlineLinkText(previous);length+=uri.length;yield {text:uri,separator:false};}previous=current;}
+                  const uri=inlineLinkText(previous);length+=uri.length;yield {text:uri,separator:false};}
+              }
             }
             // Trim in visual order, then reorder each segment independently. Padding
             // is structural; ordinary spaces within a segment stay in its bidi run.

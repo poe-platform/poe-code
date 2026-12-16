@@ -509,7 +509,7 @@ export class PdfRetainedPage {
   }
 
   /** Stream physical layout in bounded UTF-8 chunks, preserving pitch and rows. */
-  async *streamLayoutText(storage: PdfIndexStorage, options: PdfRetainedPageEvaluationOptions & PdfRawTextIndexOptions & Pick<ExtractTextOptions,"fixedPitch"|"lineSpacing"> & {readonly crop?:PdfRect} = {}): AsyncGenerator<Uint8Array,void,void> {
+  async *streamLayoutText(storage: PdfIndexStorage, options: PdfRetainedPageEvaluationOptions & PdfRawTextIndexOptions & Pick<ExtractTextOptions,"fixedPitch"|"lineSpacing"|"inlineLinks"> & {readonly crop?:PdfRect} = {}): AsyncGenerator<Uint8Array,void,void> {
     const shared = new PdfStagingStorage(storage, options.maxStagingBytes);
     const index=await this.indexText(shared,{...options,mode:"layout"});
     const encoder=new TextEncoder();let failed=false;

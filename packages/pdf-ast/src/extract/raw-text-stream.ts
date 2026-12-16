@@ -1,7 +1,8 @@
+import { inlineLinkAt, inlineLinkText } from "./inline-links.js";
 import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { streamBidiText } from "./bidi-text-stream.js";
 import { glyphText, sameReplacement } from "./stored-text-glyphs.js";
-import type { PdfPlacedGlyph } from "../ast.js";
+import type { PdfPlacedGlyph, PdfLinkAnnotation } from "../ast.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfError } from "../errors.js";
 import { PdfFileSource } from "../source.js";
@@ -36,7 +37,7 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 8) throw new RangeError("chunkBytes must be at least 8");
   if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0)) throw new RangeError("Invalid maxWorkingBytes");
   // Shared storage admits its buffers and cache pages separately.
-  const scratch = ((storage.memoryBudget ? 0 : 2 * defaultStorageCacheBytes) + chunkBytes * 8 + 4096) * (options.crop ? 2 : 1);
+  const scratch = ((storage.memoryBudget ? 0 : 2 * defaultStorageCacheBytes) + chunkBytes * 8 + 4096) * (options.crop || options.inlineLinks ? 2 : 1);
   if (!Number.isSafeInteger(scratch) || scratch > maximum) throw new PdfError("E_LIMIT", "PDF raw text working byte limit exceeded");
   options.signal?.throwIfAborted(); options.onAllocation?.(scratch);
   const shared = new PdfStagingStorage(storage, options.maxStagingBytes);
@@ -97,6 +98,7 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
   }
   let pending: PdfPlacedGlyph | undefined, exhausted = false, previous: Line | undefined, tail: Uint8Array | undefined;
   let failed = false, emitted = false, blockBoundary = false;
+  let pendingLink: PdfLinkAnnotation | undefined;
   try {
     while (!exhausted || pending) {
       options.signal?.throwIfAborted();
@@ -104,6 +106,7 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
       const reference = pending;
       const line: Line = { baseline: reference.baselineY, left: Infinity, fontSize: 12, prefix: "", first: -1 };
       let originalWords = 0;
+      let firstLink: PdfLinkAnnotation | undefined, lastLink: PdfLinkAnnotation | undefined;
       let previousGlyph = reference;
       async function* chunks() {
         let wordPrevious: PdfPlacedGlyph | undefined, hasWords = false, prefixStarted = false, highSurrogate = "";
@@ -165,7 +168,7 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
         while (pending && sameLine(pending)) {
           options.signal?.throwIfAborted();
           if (pending.unicode === " " || pending.unicode === "\t") { await advance(); continue; }
-          const first = pending, bounds = [...first.bbox]; let firstCharacter = -1;
+          const first = pending, bounds: [number, number, number, number] = [...first.bbox]; let firstCharacter = -1;
           if (originalWords++) observe(" "); else line.fontSize = first.fontSize;
           async function* word() {
             let previous: PdfPlacedGlyph | undefined, high = "";
@@ -193,16 +196,21 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
           });
           let wordFailed = false;
           try {
-            const x = (bounds[0]! + bounds[2]!) / 2, y = (bounds[1]! + bounds[3]!) / 2, crop = options.crop!;
-            if (x >= crop[0] && y >= crop[1] && x <= crop[2] && y <= crop[3]) {
-              if (selectedWords++) yield encoder.encode(" "); else line.first = firstCharacter;
+            const x = (bounds[0]! + bounds[2]!) / 2, y = (bounds[1]! + bounds[3]!) / 2, crop = options.crop;
+            if (!crop || x >= crop[0] && y >= crop[1] && x <= crop[2] && y <= crop[3]) {
+              const link = inlineLinkAt(bounds, options);
+              if (selectedWords++) {
+                if (lastLink !== link) for (const part of tokens(inlineLinkText(lastLink))) yield encoder.encode(part.text);
+                yield encoder.encode(" ");
+              } else { line.first = firstCharacter; firstLink = link; }
+              lastLink = link;
               yield* source.stream(0, source.size, options.signal);
             }
           } catch (error) { wordFailed = true; throw error; }
           finally { await source.close().catch(error => { if (!wordFailed) throw error; }); }
         }
       }
-      const source = await PdfFileSource.fromStream(shared.fs, shared.directory, options.crop ? croppedChunks() : streamBidiText(chunks(), shared, true, true, options), { ...(shared.memoryBudget ? { memoryBudget: shared.memoryBudget } : {}),
+      const source = await PdfFileSource.fromStream(shared.fs, shared.directory, options.crop || options.inlineLinks ? croppedChunks() : streamBidiText(chunks(), shared, true, true, options), { ...(shared.memoryBudget ? { memoryBudget: shared.memoryBudget } : {}),
         chunkBytes, maxInputBytes: options.maxStagingBytes ?? Infinity,
         ...(options.signal ? { signal: options.signal } : {}),
       });
@@ -217,10 +225,12 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
         if (!source.size) continue;
         if (emitted) {
           const rejoin = !blockBoundary && (options.rejoinHyphens ?? true) === true && tail?.[0] === 45 && line.first >= 97 && line.first <= 122;
-          if (!rejoin) { if (tail) yield* emit(tail); yield* emit(encoder.encode("\n")); }
+          if (!rejoin && tail) yield* emit(tail);
+          if (pendingLink !== firstLink) for (const part of tokens(inlineLinkText(pendingLink))) yield* emit(encoder.encode(part.text));
+          if (!rejoin) yield* emit(encoder.encode("\n"));
           tail = undefined;
         }
-        blockBoundary = false; emitted = true;
+        blockBoundary = false; emitted = true; pendingLink = lastLink;
         for await (const chunk of source.stream(0, source.size, options.signal)) {
           const last = new Uint8Array([chunk[chunk.length - 1]!]);
           if (tail) yield* emit(tail);
@@ -231,6 +241,7 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
       finally { await source.close().catch(error => { if (!lineFailed) throw error; }); }
     }
     if (tail) yield* emit(tail);
+    for (const part of tokens(inlineLinkText(pendingLink))) yield* emit(encoder.encode(part.text));
   } catch (error) { failed = true; throw error; }
   finally { await input.return().catch(error => { if (!failed) throw error; }); }
 }

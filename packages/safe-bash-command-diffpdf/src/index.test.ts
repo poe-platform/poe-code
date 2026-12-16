@@ -20,7 +20,7 @@ async function compare(a: Uint8Array, b: Uint8Array, args = ["a.pdf", "b.pdf"], 
   return { ...result, stdout, stderr };
 }
 
-function geometryPdf(page: Record<string, PdfCosNode> = {}, parent: Record<string, PdfCosNode> = {}) {
+function geometryPdf(page: Record<string, PdfCosNode> = {}, parent: Record<string, PdfCosNode> = {}, text = "VISIBLE") {
   return serializeCosDocument({
     rootRef: cosRef(1),
     objects: [
@@ -29,7 +29,7 @@ function geometryPdf(page: Record<string, PdfCosNode> = {}, parent: Record<strin
         MediaBox: cosArray([0, 0, 200, 200].map(value => cosNumber(value))), ...parent }) },
       { objectNumber: 3, generationNumber: 0, value: cosDict({ Type: cosName("Page"), Parent: cosRef(2), Contents: cosRef(4),
         Resources: cosDict({ Font: cosDict({ F1: cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName("Helvetica") }) }) }), ...page }) },
-      { objectNumber: 4, generationNumber: 0, value: cosStream(new TextEncoder().encode("BT /F1 12 Tf 20 150 Td (VISIBLE) Tj ET")) },
+      { objectNumber: 4, generationNumber: 0, value: cosStream(new TextEncoder().encode(`BT /F1 12 Tf 20 150 Td (${text}) Tj ET`)) },
     ],
   });
 }
@@ -190,4 +190,107 @@ test("detects text and layout differences independently", async () => {
   expect(await run(["--layout", "a.pdf", "b.pdf"])).toMatchObject({ exitCode: 1, stdout: "Page 1 differs (layout)\n" });
   await writeFuseFile(fs, "/b.pdf", pdf("Changed"));
   expect((await run(["a.pdf", "b.pdf"])).exitCode).toBe(1);
+});
+
+function pages(...texts: string[]) {
+  const doc = PdfDocument.create();
+  for (const text of texts) doc.addPage([200, 200]).drawText(text, { x: 60, y: 90, size: 10 });
+  return doc.save();
+}
+
+// DiffPDF 2.1.3.1 help.html, Page Ranges: pair independent lists to skip an insertion.
+test("pairs independent page ranges in order and reports original page numbers", async () => {
+  const original = pages("one", "two", "three");
+  const inserted = pages("one", "inserted", "two", "three");
+  expect((await compare(original, inserted)).exitCode).toBe(1);
+  for (const mode of ["text", "layout"]) {
+    const args = [`--${mode}`, "--pages1", "1-3", "--pages2", "1,3-4", "a.pdf", "b.pdf"];
+    expect(await compare(original, inserted, args)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(await compare(original, pages("one", "inserted", "changed", "three"), args))
+      .toEqual({ exitCode: 1, stdout: `Pages 2 / 3 differ (${mode})\n`, stderr: "" });
+  }
+});
+
+test("page selections retain unequal-length detection and work through pdfdiff", async () => {
+  const bytes = pages("one", "two", "three");
+  expect(await compare(bytes, bytes, ["--pages1", "2", "--pages2", "2-3", "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 1, stdout: "Pages - / 3 differ (text)\n", stderr: "" });
+  expect(await compare(bytes, bytes, ["--pages1", "2-3", "--pages2", "2", "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 1, stdout: "Pages 3 / - differ (text)\n", stderr: "" });
+  expect(await compare(bytes, pages("two"), ["--pages1", "2", "a.pdf", "b.pdf"], {}, undefined, "pdfdiff"))
+    .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+});
+
+test.each(["", "0", "4", "2-1", "1-4", "1,", "1--2", "1.5", "1e0", "1-2-3", "9999999999999999999"])("rejects invalid page selection %j", async selection => {
+  expect(await compare(pages("one", "two", "three"), pages("one"), ["--pages1", selection, "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 2, stdout: "", stderr: "diffpdf: invalid --pages1 page range\n" });
+});
+
+test("page selections cannot multiply work past the page limit or bypass document limits", async () => {
+  expect(await compare(pages("one"), pages("one"), ["--pages1", "1,1,1", "a.pdf", "b.pdf"], { limits: { maxPages: 2 } }))
+    .toEqual({ exitCode: 2, stdout: "", stderr: "diffpdf: invalid --pages1 page range\n" });
+  await expect(compare(pages("one", "two"), pages("one"), ["--pages1", "1", "a.pdf", "b.pdf"], { limits: { maxPages: 1 } }))
+    .rejects.toThrow("page limit");
+});
+
+// The documented command contract exposes upstream's four margin exclusions in points.
+test.each(["text", "layout"])("margins exclude headers, footers and side words in %s mode", async mode => {
+  const make = (margin: string, body = "BODY", x = 60) => {
+    const doc = PdfDocument.create(); const page = doc.addPage([200, 200]);
+    for (const [px, py] of [[60, 185], [60, 10], [5, 90], [180, 90]]) {
+      page.drawText(margin, { x: px!, y: py!, size: 8 });
+    }
+    page.drawText(body, { x, y: 90, size: 10 });
+    return doc.save();
+  };
+  const args = [`--${mode}`, "--margins", "30,30,30,30", "a.pdf", "b.pdf"];
+  expect((await compare(make("OLD"), make("NEW"), [`--${mode}`, "a.pdf", "b.pdf"])).exitCode).toBe(1);
+  expect(await compare(make("OLD"), make("NEW"), args)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await compare(make("OLD"), make("NEW", "EDIT"), args))
+    .toEqual({ exitCode: 1, stdout: `Page 1 differs (${mode})\n`, stderr: "" });
+  expect((await compare(make("OLD"), make("NEW", "BODY", 70), args)).exitCode).toBe(mode === "layout" ? 1 : 0);
+});
+
+test.each([
+  [0, "30,0,0,0"], [90, "0,30,0,0"], [180, "0,0,30,0"], [270, "0,0,0,30"],
+] as const)("margins follow the displayed page at rotation %i", async (rotation, margins) => {
+  const make = (text: string) => {
+    const doc = PdfDocument.create(); const page = doc.addPage([200, 200]);
+    page.setRotation(rotation); page.drawText(text, { x: 60, y: 185, size: 8 });
+    page.drawText("BODY", { x: 60, y: 90, size: 10 }); return doc.save();
+  };
+  expect(await compare(make("OLD"), make("NEW"), ["--margins", margins, "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect((await compare(make("OLD"), make("NEW"), ["--margins", "0,0,0,0", "a.pdf", "b.pdf"])).exitCode).toBe(1);
+});
+
+test.each(["", "1", "1,2,3", "1,2,3,4,5", "-1,0,0,0", "NaN,0,0,0", "Infinity,0,0,0", "1,,0,0"])("rejects invalid margins %j", async margins => {
+  expect(await compare(new Uint8Array(), new Uint8Array(), ["--margins", margins, "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 2, stdout: "", stderr: "diffpdf: expected --margins TOP,RIGHT,BOTTOM,LEFT with nonnegative finite points\n" });
+});
+
+test("rejects margins leaving no comparison area before reporting any differences", async () => {
+  const doc = PdfDocument.create(); doc.addPage([200, 200]); doc.addPage([20, 20]);
+  expect(await compare(doc.save(), pages("one", "two"), ["--margins", "10,10,10,10", "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 2, stdout: "", stderr: "diffpdf: margins leave no comparison area on a.pdf page 2\n" });
+});
+
+
+test("margins use inherited visible boxes and physical points with UserUnit", async () => {
+  const parent = { MediaBox: cosArray([10, 100, 210, 300].map(value => cosNumber(value))),
+    CropBox: cosArray([10, 100, 190, 180].map(value => cosNumber(value))) };
+  for (const [unit, exitCode] of [[1, 0], [2, 1]] as const) {
+    const a = geometryPdf({ UserUnit: cosNumber(unit) }, parent, "OLD");
+    const b = geometryPdf({ UserUnit: cosNumber(unit) }, parent, "NEW");
+    expect(await compare(a, b, ["--margins", "40,0,0,0", "a.pdf", "b.pdf"]))
+      .toEqual({ exitCode, stdout: exitCode ? "Page 1 differs (text)\n" : "", stderr: "" });
+  }
+});
+
+test("margin filtering retains only fully enclosed words, including the boundary", async () => {
+  const a = geometryPdf({}, {}, "OLD"), b = geometryPdf({}, {}, "NEW");
+  for (const [left, exitCode] of [[20, 1], [20.01, 0]] as const) {
+    expect(await compare(a, b, ["--margins", `0,0,0,${left}`, "a.pdf", "b.pdf"]))
+      .toEqual({ exitCode, stdout: exitCode ? "Page 1 differs (text)\n" : "", stderr: "" });
+  }
 });

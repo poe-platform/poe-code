@@ -1,5 +1,5 @@
 import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type { PdfDocument } from "@poe-code/pdf-ast";
+import type { PdfDocument, PdfTextLine } from "@poe-code/pdf-ast";
 import { commandRuntimeIdentity, getCommandArguments, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { InputByteBudget, writeBytes } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -12,6 +12,34 @@ function normalizeBox([x0, y0, x1, y1]: [number, number, number, number]): [numb
   return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
 }
 
+function selectPages(range: string | undefined, count: number, maxPages: number): number[] | undefined {
+  if (range === undefined) return Array.from({ length: count }, (_, index) => index);
+  const pages: number[] = [];
+  for (const part of range.split(",")) {
+    const ends = part.trim().split("-");
+    if (ends.length > 2 || ends.some(end => !end.length || [...end].some(char => char < "0" || char > "9"))) return undefined;
+    const start = Number(ends[0]), end = Number(ends[1] ?? ends[0]);
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end > count
+      || pages.length + end - start + 1 > maxPages) return undefined;
+    for (let page = start; page <= end; page++) pages.push(page - 1);
+  }
+  return pages;
+}
+
+function excludeMargins(lines: PdfTextLine[], [x0, y0, x1, y1]: number[]): PdfTextLine[] {
+  return lines.flatMap(line => {
+    const words = line.words.filter(({ bbox }) => bbox[0] >= x0! && bbox[1] >= y0! && bbox[2] <= x1! && bbox[3] <= y1!);
+    if (!words.length) return [];
+    if (words.length === line.words.length) return [line];
+    const bbox: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const word of words) {
+      bbox[0] = Math.min(bbox[0], word.bbox[0]); bbox[1] = Math.min(bbox[1], word.bbox[1]);
+      bbox[2] = Math.max(bbox[2], word.bbox[2]); bbox[3] = Math.max(bbox[3], word.bbox[3]);
+    }
+    return [{ ...line, words, bbox, text: words.map(word => word.text).join(" ") }];
+  });
+}
+
 export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): CommandDefinition {
   const maxInputBytes = InputByteBudget.limit(options.limits?.maxInputBytes ?? 32 * 1024 * 1024);
   const maxPages = InputByteBudget.limit(options.limits?.maxPages ?? 1000);
@@ -21,13 +49,29 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
       return new InputByteBudget(maxInputBytes, context.inputBudget).run(context, async context => {
         let mode: "text" | "layout" | "words" | "characters" = "text";
         const files: string[] = []; let positional = false;
-        for (const arg of getCommandArguments(context).args) {
+        const selections: (string | undefined)[] = [];
+        let margins: number[] | undefined;
+        const args = getCommandArguments(context).args[Symbol.iterator]();
+        for (const arg of args) {
           if (!positional && arg === "--") { positional = true; continue; }
           if (!positional && (arg === "--text" || arg === "--layout")) { mode = arg === "--text" ? "text" : "layout"; continue; }
           if (!positional && (arg === "--words" || arg === "-w")) { mode = "words"; continue; }
           if (!positional && (arg === "--characters" || arg === "-c")) { mode = "characters"; continue; }
+          if (!positional && (arg === "--pages1" || arg === "--pages2")) {
+            selections[arg === "--pages1" ? 0 : 1] = args.next().value ?? "";
+            continue;
+          }
+          if (!positional && arg === "--margins") {
+            const parts = (args.next().value ?? "").split(",");
+            margins = parts.map(Number);
+            if (parts.length !== 4 || parts.some(part => !part.trim()) || margins.some(value => !Number.isFinite(value) || value < 0)) {
+              await writeBytes(context.stderr, new TextEncoder().encode("diffpdf: expected --margins TOP,RIGHT,BOTTOM,LEFT with nonnegative finite points\n"), context.signal);
+              return { exitCode: 2 };
+            }
+            continue;
+          }
           if (!positional && (arg === "--help" || arg === "-h")) {
-            await writeBytes(context.stdout, new TextEncoder().encode("Usage: diffpdf [--text|--layout|--words|-w|--characters|-c] OLD.pdf NEW.pdf\n  --help, -h  Show help.\nExit 0: equal, 1: different, 2: invalid invocation.\n"), context.signal);
+            await writeBytes(context.stdout, new TextEncoder().encode("Usage: diffpdf [--text|--layout|--words|-w|--characters|-c] [OPTIONS] OLD.pdf NEW.pdf\n  --pages1 LIST  Old PDF pages, e.g. 1-3,5 (default: all)\n  --pages2 LIST  New PDF pages, paired in list order (default: all)\n  --margins TOP,RIGHT,BOTTOM,LEFT  Exclude margins in points\n  --help, -h  Show help.\nExit 0: equal, 1: different, 2: invalid invocation.\n"), context.signal);
             return { exitCode: 0 };
           }
           if (!positional && arg.startsWith("-")) {
@@ -57,35 +101,64 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
           if (doc.pageCount > maxPages) throw new RangeError("diffpdf: page limit exceeded");
           documents.push(doc);
         }
-        const [a, b] = documents as [PdfDocument, PdfDocument];
+        const selected: number[][] = [];
+        for (let side = 0; side < documents.length; side++) {
+          const pages = selectPages(selections[side], documents[side]!.pageCount, maxPages);
+          if (!pages) {
+            await writeBytes(context.stderr, new TextEncoder().encode(`diffpdf: invalid --pages${side + 1} page range\n`), context.signal);
+            return { exitCode: 2 };
+          }
+          selected.push(pages);
+        }
+        const geometry = (page: ReturnType<PdfDocument["getPage"]>) => {
+          const mediaBox = normalizeBox(page.getMediaBox()), cropBox = normalizeBox(page.getCropBox());
+          const x0 = Math.max(mediaBox[0], cropBox[0]), y0 = Math.max(mediaBox[1], cropBox[1]);
+          const x1 = Math.min(mediaBox[2], cropBox[2]), y1 = Math.min(mediaBox[3], cropBox[3]);
+          const unit = page.cosDoc.resolve(dictGet(page.dict, "UserUnit"));
+          return { mediaBox, cropBox: x0 < x1 && y0 < y1 ? [x0, y0, x1, y1] : null,
+            userUnit: unit?.kind === "number" && Number.isFinite(unit.value) && unit.value > 0 ? unit.value : 1,
+            rotation: page.getRotation() };
+        };
+        const areas: number[][][] = [[], []];
+        if (margins) for (let side = 0; side < documents.length; side++) {
+          for (const index of selected[side]!) {
+            await yieldTurn(context.signal);
+            const { cropBox, userUnit, rotation } = geometry(documents[side]!.getPage(index));
+            const [top, right, bottom, left] = margins.map((_, edge) => margins![(edge + rotation / 90) % 4]! / userUnit);
+            const area = cropBox && [cropBox[0]! + left!, cropBox[1]! + bottom!, cropBox[2]! - right!, cropBox[3]! - top!];
+            if (!area || area[0]! >= area[2]! || area[1]! >= area[3]!) {
+              await writeBytes(context.stderr, new TextEncoder().encode(`diffpdf: margins leave no comparison area on ${files[side]} page ${index + 1}\n`), context.signal);
+              return { exitCode: 2 };
+            }
+            areas[side]!.push(area);
+          }
+        }
         let changed = false;
-        for (let index = 0; index < Math.max(a.pageCount, b.pageCount); index++) {
+        for (let pair = 0; pair < Math.max(selected[0]!.length, selected[1]!.length); pair++) {
           await yieldTurn(context.signal);
-          const signature = (doc: PdfDocument) => {
-            if (index >= doc.pageCount) return undefined;
-            const page = doc.getPage(index);
-            const lines = page.extractPage().blocks.flatMap(block => block.lines);
+          const signature = (side: number) => {
+            const index = selected[side]![pair];
+            if (index === undefined) return undefined;
+            const page = documents[side]!.getPage(index);
+            let lines = page.extractPage().blocks.flatMap(block => block.lines);
+            if (margins) lines = excludeMargins(lines, areas[side]![pair]!);
             if (mode === "text") return JSON.stringify(lines.map(line => line.text));
             if (mode === "words" || mode === "characters") {
               const words = lines.flatMap(line => line.words.map(word => word.text));
               return mode === "words" ? JSON.stringify(words) : words.join("");
             }
-            const mediaBox = normalizeBox(page.getMediaBox());
-            const cropBox = normalizeBox(page.getCropBox());
-            const x0 = Math.max(mediaBox[0], cropBox[0]), y0 = Math.max(mediaBox[1], cropBox[1]);
-            const x1 = Math.min(mediaBox[2], cropBox[2]), y1 = Math.min(mediaBox[3], cropBox[3]);
-            const unit = page.cosDoc.resolve(dictGet(page.dict, "UserUnit"));
-            return JSON.stringify({
-              mediaBox, cropBox: x0 < x1 && y0 < y1 ? [x0, y0, x1, y1] : null,
-              userUnit: unit?.kind === "number" && Number.isFinite(unit.value) && unit.value > 0 ? unit.value : 1,
-              rotation: page.getRotation(),
+            return JSON.stringify({ ...geometry(page),
               lines: lines.map(line => ({ text: line.text, bbox: line.bbox,
                 words: line.words.map(word => ({ text: word.text, bbox: word.bbox, fontSize: word.fontSize, fontName: word.fontName })) })),
             });
           };
-          if (signature(a) !== signature(b)) {
+          if (signature(0) !== signature(1)) {
             changed = true;
-            await writeBytes(context.stdout, new TextEncoder().encode(`Page ${index + 1} differs (${mode})\n`), context.signal);
+            const a = selected[0]![pair], b = selected[1]![pair];
+            const label = selections.some(value => value !== undefined) && a !== b
+              ? `Pages ${a === undefined ? "-" : a + 1} / ${b === undefined ? "-" : b + 1} differ`
+              : `Page ${(a ?? b)! + 1} differs`;
+            await writeBytes(context.stdout, new TextEncoder().encode(`${label} (${mode})\n`), context.signal);
           }
         }
         return { exitCode: changed ? 1 : 0 };

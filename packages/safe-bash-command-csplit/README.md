@@ -36,6 +36,8 @@ console.log(result.exitCode, result.stdout);
 
 BRE matching follows `LC_ALL`, then `LC_CTYPE` / `LC_COLLATE`, then `LANG`. C/POSIX use byte character classes; UTF-8 language locales use Unicode classes and locale collation for ranges and single-character equivalence classes. Language collation uses the runtime’s `Intl.Collator`.
 
+The apostrophe flag in `-b` groups decimal suffixes using `LC_ALL`, then `LC_NUMERIC`, then `LANG`. C/POSIX locales leave digits ungrouped; language locales use the runtime’s `Intl.NumberFormat` with ASCII digits.
+
 Patterns use basic regular expressions: unescaped `+` and `{}` are literal. The exported `evalSyncCsplit` handles help and version requests; splitting returns `undefined` before any file access so callers use the regular command with owned cleanup.
 
 File operands, prefixes, and formatted output names preserve non-NUL filename bytes when the filesystem supports them. Backends that only support UTF-8 names still reject other names.

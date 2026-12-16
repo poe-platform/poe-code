@@ -1,4 +1,4 @@
-import { Budget, CsplitError } from "./internal.js";
+import { Budget, CsplitError, raw } from "./internal.js";
 
 export interface Options {
   prefix: string;
@@ -131,9 +131,20 @@ export function suffixFormatter(options: Options, budget: Budget): (index: numbe
   if (!conversion) throw new CsplitError("missing % conversion specification in suffix");
   const { width, precision, flags, type } = conversion;
   budget.check(options.prefix.length + before.length + after.length + Math.max(width, precision ?? 0, 10) + 2, budget.limits.maxPathBytes, "output filename bytes");
+  let grouping: Intl.NumberFormat | undefined;
+  if (flags.includes("'")) {
+    const env = budget.context.env;
+    const locale = (env.LC_ALL || env.LC_NUMERIC || env.LANG || "C").split(".")[0]!.split("@")[0]!.split("_").join("-");
+    if (locale !== "C" && locale !== "POSIX") {
+      try {
+        if (Intl.NumberFormat.supportedLocalesOf(locale).length) grouping = new Intl.NumberFormat(locale, { useGrouping: "always", numberingSystem: "latn" });
+      } catch { /* Invalid locales retain C numeric formatting. */ }
+    }
+  }
   return index => {
     let number = index === 0 && precision === 0 ? "" : index.toString(type === "o" ? 8 : type === "x" || type === "X" ? 16 : 10);
     if (type === "X") number = number.toUpperCase();
+    if (grouping && number) number = raw(new TextEncoder().encode(grouping.format(index)));
     number = number.padStart(precision ?? 0, "0");
     let prefix = "";
     if (flags.includes("#")) {
@@ -143,6 +154,8 @@ export function suffixFormatter(options: Options, budget: Budget): (index: numbe
     if (flags.includes("0") && !flags.includes("-") && precision === undefined) number = number.padStart(Math.max(0, width - prefix.length), "0");
     let rendered = prefix + number;
     rendered = flags.includes("-") ? rendered.padEnd(width) : rendered.padStart(width);
-    return before + rendered + after;
+    const suffix = before + rendered + after;
+    budget.check(options.prefix.length + suffix.length, budget.limits.maxPathBytes, "output filename bytes");
+    return suffix;
   };
 }

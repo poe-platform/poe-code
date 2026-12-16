@@ -282,11 +282,13 @@ export class PdfDocument {
     preserveCatalog?: boolean;
     /** Merge logical structure for a complete input occurrence. */
     includeStructure?: boolean;
+    /** Allow page assembly to omit source XFA forms without interpreting their packets. */
+    omitXfa?: boolean;
   } = {}): Generator<void, PdfPage[], void> {
     const sourceCatalog = sourceDoc.cos.resolveDict(sourceDoc.cos.rootRef);
     const sourceForm = sourceCatalog && sourceDoc.cos.resolveDict(dictGet(sourceCatalog, "AcroForm"));
     // PDFtk rebuilds AcroForms from selected widgets, intentionally omitting XFA.
-    if (!options.preserveCatalog && !options.formState && sourceForm && dictGet(sourceForm, "XFA") && sourceDoc.cos.resolve(dictGet(sourceForm, "XFA"))?.kind !== "null") {
+    if (!options.omitXfa && !options.preserveCatalog && !options.formState && sourceForm && dictGet(sourceForm, "XFA") && sourceDoc.cos.resolve(dictGet(sourceForm, "XFA"))?.kind !== "null") {
       throw new PdfError("E_CAPABILITY", "PDF page assembly with XFA forms is unsupported");
     }
     function* repairStructure(this: PdfDocument): Generator<void, void, void> {

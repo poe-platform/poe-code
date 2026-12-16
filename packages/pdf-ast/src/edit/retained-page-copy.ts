@@ -66,6 +66,8 @@ export interface CopyRetainedPageOptions {
   readonly includeOutlines?: boolean;
   /** Merge logical structure for complete input occurrences. */
   readonly includeStructure?: boolean;
+  /** Allow page assembly to omit source XFA forms without interpreting their packets. */
+  readonly omitXfa?: boolean;
   readonly maxObjects?: number;
   readonly maxPages?: number;
   readonly maxOutputBytes?: number;
@@ -365,7 +367,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       const sourceCatalog = await sourceValue(document.crossReference.rootRef);
       const sourceForm = sourceCatalog?.kind === "dict" ? await sourceValue(dictGet(sourceCatalog, "AcroForm")) : undefined;
       // PDFtk rebuilds AcroForms from selected widgets, intentionally omitting XFA.
-      if (!options.preserveCatalog && !formState && sourceForm?.kind === "dict" && dictGet(sourceForm, "XFA") && (await sourceValue(dictGet(sourceForm, "XFA")))?.kind !== "null") {
+      if (!options.omitXfa && !options.preserveCatalog && !formState && sourceForm?.kind === "dict" && dictGet(sourceForm, "XFA") && (await sourceValue(dictGet(sourceForm, "XFA")))?.kind !== "null") {
         throw new PdfError("E_CAPABILITY", "PDF page assembly with XFA forms is unsupported");
       }
       if (options.preserveCatalog || copyCatalog || pageMap) {

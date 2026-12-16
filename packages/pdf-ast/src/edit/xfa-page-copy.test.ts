@@ -46,3 +46,28 @@ it("allows catalog-preserving extraction, refuses assembly, and releases caller-
   expect(memoryBudget.liveBytes).toBe(0);
   await fs.destroy();
 });
+
+it("explicitly omits XFA when assembling rendered pages", async () => {
+  const source = PdfDocument.load(input), target = PdfDocument.create();
+  for (const step of target.copyPagesFromSteps(source, [0], { omitXfa: true })) void step;
+  expect(target.pageCount).toBe(1);
+  expect(dictGet(target.cos.resolveDict(target.cos.rootRef)!, "AcroForm")).toBeUndefined();
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
+  const file = await PdfFileSource.open(fs, "/in.pdf"), storage = { fs, directory: "/scratch" };
+  const document = await PdfRetainedDocument.open(file, storage);
+  try {
+    const copy = await createRetainedPageCopy(document, [0], storage, { omitXfa: true });
+    try {
+      const output = await copy.openDocument();
+      const catalog = (await output.lookup(output.crossReference.rootRef))!.value;
+      expect(catalog.kind).toBe("dict");
+      if (catalog.kind !== "dict") throw new Error("Expected catalog");
+      expect(dictGet(catalog, "AcroForm")).toBeUndefined();
+      let count = 0; for await (const page of output.pages()) { void page; count++; }
+      expect(count).toBe(1);
+    } finally { await copy.close(); }
+  } finally { await document.close(); await file.close(); }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  expect(await readFuseFile(fs, "/in.pdf")).toEqual(input);
+  await fs.destroy();
+});

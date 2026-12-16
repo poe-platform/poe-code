@@ -43,3 +43,9 @@ a Graphviz executable, DOM, network access, or runtime dependencies. This privat
 package supplies the graph engine for safe-bash Graphviz commands. Nodes default
 to unfilled ellipses with black outlines and 14-point Times text. Set DOT
 attributes or `layoutGraph` options to customize their appearance.
+
+Compound edges (`compound=true` with `lhead`/`ltail`) stop at the named cluster
+frames. Numeric `ratio`, `ratio=fill`, and `ratio=expand` adjust layout spacing;
+node dimensions stay unchanged. `size` bounds rendered output in inches (`!`
+also allows enlargement), and `dpi` scales SVG output without changing layout
+coordinates.

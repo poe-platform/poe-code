@@ -11,3 +11,4 @@ export type {
 } from "./layout.js";
 export { renderSvg } from "./svg.js";
 export { optimizeSvg } from "./optimizer.js";
+export { graphOutputSize } from "./output-size.js";

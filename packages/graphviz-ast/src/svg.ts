@@ -1,3 +1,4 @@
+import { graphOutputSize } from "./output-size.js";
 import type { Attributes } from "./dot.js";
 import type { GraphLayout, LayoutNode, Point } from "./layout.js";
 import { labelLines, numeric, recordFields, textWidth, type RecordField } from "./metrics.js";
@@ -143,8 +144,9 @@ function arrow(point: Point, previous: Point, attributes: Attributes): string {
 }
 /** Render geometry without platform fonts, DOM or native Graphviz. */
 export function renderSvg(layout: GraphLayout): string {
+  const output = graphOutputSize(layout);
   const content: string[] = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${f(layout.width)}pt" height="${f(layout.height)}pt" viewBox="0 0 ${f(layout.width)} ${f(layout.height)}"><g class="graph"><title>${escape(layout.id ?? "G")}</title>`
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${f(output.width)}pt" height="${f(output.height)}pt" viewBox="0 0 ${f(layout.width)} ${f(layout.height)}"><g class="graph"><title>${escape(layout.id ?? "G")}</title>`
   ];
   if (layout.attributes.bgcolor)
     content.push(

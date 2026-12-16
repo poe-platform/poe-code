@@ -555,9 +555,70 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     c.x += dx;
     c.y += dy;
   }
+  const labelHeight = attributes.label ? numeric(attributes.fontsize, 14) * 1.2 + 12 : 0;
+  let width = Math.max(1, maxX - minX + (mx + px) * 144);
+  let height = Math.max(1, maxExtentY - minY + (my + py) * 144 + labelHeight);
+  const [sizeX, sizeY] = pair(attributes.size?.split("!")[0], 0);
+  const ratio =
+    attributes.ratio === "fill" && sizeX > 0 && sizeY > 0
+      ? sizeY / sizeX
+      : numeric(attributes.ratio, 0);
+  let sx = ratio > 0 ? Math.max(1, height / width / ratio) : 1;
+  let sy = ratio > 0 ? Math.max(1, (width * ratio) / height) : 1;
+  if (attributes.ratio === "expand" && sizeX * 72 > width && sizeY * 72 > height)
+    sx = sy = Math.min((sizeX * 72) / width, (sizeY * 72) / height);
+  width *= sx;
+  height *= sy;
+  for (const n of nodes) {
+    for (const p of Object.values(n.ports)) {
+      p.x += n.x * (sx - 1);
+      p.y += n.y * (sy - 1);
+    }
+    n.x *= sx;
+    n.y *= sy;
+  }
+  for (const c of clusters) {
+    c.x *= sx;
+    c.y *= sy;
+    c.width *= sx;
+    c.height *= sy;
+  }
   for (const e of edges) {
-    e.points = e.points.map((p) => ({ x: p.x + dx, y: p.y + dy }));
-    e.label = { x: e.label.x + dx, y: e.label.y + dy };
+    e.points = e.points.map((p) => ({ x: (p.x + dx) * sx, y: (p.y + dy) * sy }));
+    e.label = { x: (e.label.x + dx) * sx, y: (e.label.y + dy) * sy };
+    if (sx !== 1 || sy !== 1) {
+      e.points[0] = boundary(nodes[index.get(e.tail.id)!]!, e.points[1]!, e.tail);
+      e.points[e.points.length - 1] = boundary(
+        nodes[index.get(e.head.id)!]!,
+        e.points.at(-2)!,
+        e.head
+      );
+    }
+    if (attributes.compound === "true" || attributes.compound === "1") {
+      for (const [name, ref, other, reverse] of [
+        [e.attributes.ltail, e.tail, e.head, false],
+        [e.attributes.lhead, e.head, e.tail, true]
+      ] as const) {
+        const c = clusters.find((c) => c.id === name);
+        if (!c || !c.nodes.includes(ref.id) || c.nodes.includes(other.id)) continue;
+        if (reverse) e.points.reverse();
+        const inside = (p: Point) =>
+          p.x >= c.x && p.x <= c.x + c.width && p.y >= c.y && p.y <= c.y + c.height;
+        const outside = e.points.findIndex((p) => !inside(p));
+        if (outside > 0) {
+          const a = e.points[outside - 1]!,
+            b = e.points[outside]!;
+          const vx = b.x - a.x,
+            vy = b.y - a.y;
+          const t = Math.min(
+            vx > 0 ? (c.x + c.width - a.x) / vx : vx < 0 ? (c.x - a.x) / vx : Infinity,
+            vy > 0 ? (c.y + c.height - a.y) / vy : vy < 0 ? (c.y - a.y) / vy : Infinity
+          );
+          e.points.splice(0, outside, { x: a.x + vx * t, y: a.y + vy * t });
+        }
+        if (reverse) e.points.reverse();
+      }
+    }
     e.path =
       splines === "none" || splines === ""
         ? ""
@@ -565,7 +626,6 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
           ? splinePath(e.points, horizontal)
           : e.points.map((p, i) => `${i ? "L" : "M"}${xy(p)}`).join("");
   }
-  const labelHeight = attributes.label ? numeric(attributes.fontsize, 14) * 1.2 + 12 : 0;
   return {
     ...(graph.id !== undefined ? { id: graph.id } : {}),
     directed: graph.directed,
@@ -574,7 +634,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     nodes,
     edges,
     clusters,
-    width: Math.max(1, maxX - minX + (mx + px) * 144),
-    height: Math.max(1, maxExtentY - minY + (my + py) * 144 + labelHeight)
+    width,
+    height
   };
 }

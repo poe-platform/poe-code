@@ -60,7 +60,7 @@ function flags(args: readonly string[], env: CommandContext["env"]): PatchFlags 
     };
     if (literal || arg === "-" || !arg.startsWith("-")) operands.push(arg);
     else if (arg === "--") literal = true;
-    else if (arg === "--help") return `Usage: patch [OPTION]... [ORIGFILE [PATCHFILE]]\nApply a patch to virtual files.\n\nSupported long options (unique abbreviations are accepted):\n${longOptions.map(option => `  ${option}`).join("\n")}\n\n-v, --version  display implementation information and exit\n--help         display this help and exit\n\nThis is the safe-bash virtual implementation; filesystem operations require backend capabilities.\n`;
+    else if (arg === "--help") return `Usage: patch [OPTION]... [ORIGFILE [PATCHFILE]]\nApply a patch to virtual files.\n\nSupported long options (unique abbreviations are accepted):\n${longOptions.map(option => `  ${option}`).join("\n")}\n\n-v, --version  display implementation information and exit\n--help         display this help and exit\n\nThis is the safe-bash virtual implementation; filesystem operations require backend capabilities.\n\nSandbox limits:\n  --get=0, -g0  disable version-control acquisition (the only supported value).\n  RCS, SCCS, Perforce, and ClearCase acquisition is unsupported.\n  --follow-symlinks, symlink paths, and hard-linked targets are unsupported.\n`;
     else if (arg === "--version") return "patch (safe-bash virtual implementation)\n";
     else if (arg === "--dry-run") result.dryRun = true;
     else if (arg === "--atomic") result.atomic = true;
@@ -155,7 +155,7 @@ function flags(args: readonly string[], env: CommandContext["env"]): PatchFlags 
   if (result.ifdef !== undefined && (!result.ifdef || [...result.ifdef].some(c => !"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_".includes(c)))) throw new ToolError("invalid ifdef symbol");
   if (result.merge) result.fuzz = 0;
   result.posix ||= env.POSIXLY_CORRECT !== undefined;
-  if (result.suffix === undefined && env.SIMPLE_BACKUP_SUFFIX) result.suffix = env.SIMPLE_BACKUP_SUFFIX;
+  if (result.suffix === undefined && result.prefix === undefined && result.basenamePrefix === undefined && env.SIMPLE_BACKUP_SUFFIX) result.suffix = env.SIMPLE_BACKUP_SUFFIX;
   const backupVersion = env.PATCH_VERSION_CONTROL ?? env.VERSION_CONTROL;
   if (result.versionControl === undefined && backupVersion) versionControl(backupVersion);
   if (result.quotingStyle === undefined && env.QUOTING_STYLE && quotingStyles.includes(env.QUOTING_STYLE)) result.quotingStyle = env.QUOTING_STYLE;

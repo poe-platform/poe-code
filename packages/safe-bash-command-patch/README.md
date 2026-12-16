@@ -32,12 +32,14 @@ console.log(result.stdout);
 
 `--help` displays supported options; `--version` and `-v` identify the virtual implementation. Unique long-option abbreviations are accepted (for example, `--str=1` for `--strip=1`); ambiguous abbreviations are rejected.
 
-`patch` reads GNU defaults from the shell environment: `POSIXLY_CORRECT` enables POSIX target selection and backup behavior; `PATCH_VERSION_CONTROL` (or `VERSION_CONTROL` when unset) chooses backup numbering; `SIMPLE_BACKUP_SUFFIX` sets the simple backup suffix; and `QUOTING_STYLE` controls displayed filenames. Explicit command-line options override these defaults.
+`patch` reads GNU defaults from the shell environment: `POSIXLY_CORRECT` enables POSIX target selection and backup behavior; `PATCH_VERSION_CONTROL` (or `VERSION_CONTROL` when unset) chooses backup numbering; `SIMPLE_BACKUP_SUFFIX` sets the simple backup suffix; and `QUOTING_STYLE` controls displayed filenames. Explicit command-line options override these defaults. Backup prefixes (`-B` and `-Y`) use the prefixed filename without a suffix unless `-z` supplies one.
+
+Version-control acquisition from RCS, SCCS, Perforce, or ClearCase is intentionally outside the sandbox contract. Supply the files through the shell’s filesystem before applying a patch. `--get=0` and `-g0` are accepted for compatibility; other values fail with status 2 before reading patch input. `PATCH_GET` does not enable acquisition.
 
 Ed patches support the line edits and literal-dot quoting emitted by `diff -e`; they never execute shell commands or open an external editor. Like GNU patch, ed input ignores `-R` because it contains no original text.
 
 `Prereq:` checks for a whitespace-delimited version in the target before applying each file patch. A missing version aborts with status 2; `--force` warns and applies anyway. Safe Bash never prompts: reversed patches are skipped by default, `--batch` (`-t`) permits automatic reversal, and `--reverse` (`-R`) explicitly reverses a patch. `--forward` (`-N`) still skips already-applied patches in batch mode.
 
-Mutation requires a filesystem that supports guarded atomic publication. Memory filesystems support this; native host filesystems reject unsupported conditional publication before changing files. Git rename/copy operations refuse an existing destination; symlink and special-file modes remain unsupported. Patch content preserves arbitrary bytes; filename headers require valid UTF-8 without NUL.
+Mutation requires a filesystem that supports guarded atomic publication. Memory filesystems support this; native host filesystems reject unsupported conditional publication before changing files. Git rename/copy operations refuse an existing destination. Symlink paths (including symlink parent directories), hard-linked targets, and special-file modes are intentionally unsupported so patch publication cannot mutate aliased files. `--follow-symlinks` is rejected; selected linked targets fail with status 2 before publication. Patch content preserves arbitrary bytes; filename headers require valid UTF-8 without NUL.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

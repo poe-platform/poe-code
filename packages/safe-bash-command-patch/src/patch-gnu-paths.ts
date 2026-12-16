@@ -105,7 +105,7 @@ export async function backupName(path: string, budget: Budget, options: BackupOp
     // GNU prefixes are applied to the operand, before resolving against cwd.
     const relative = path.startsWith(`${budget.context.cwd}/`) ? path.slice(budget.context.cwd.length + 1) : path;
     const prefixed = options.prefix !== undefined ? `${options.prefix}${relative}` : `${dirname(path)}/${options.basenamePrefix ?? ""}${basename(path)}`;
-    const safe = safeTarget(`${prefixed}${options.suffix ?? ".orig"}`, 0, true);
+    const safe = safeTarget(`${prefixed}${options.suffix ?? ""}`, 0, true);
     if (safe === undefined) throw new ToolError("invalid backup path");
     return resolvePath(budget.context.cwd, safe);
   }

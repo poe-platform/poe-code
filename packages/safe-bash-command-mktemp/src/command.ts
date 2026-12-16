@@ -3,7 +3,7 @@ import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { randomInteger } from "safe-bash-metadata-engine/random";
 import { dirname, FsError, validatePath } from "safe-bash-contracts";
 import { codeOf, diagnostic, pathOf, UsageError } from "safe-bash-io-engine/internal";
-import { mkdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, removeFusePath, rmdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { MetadataBudget, metadataCommand, settings, type MetadataCommandsOptions } from "safe-bash-metadata-engine";
 
 function parse(args: readonly string[]) {
@@ -17,7 +17,15 @@ function parse(args: readonly string[]) {
   let literal = false;
   const operands: string[] = [];
   for (let index = 0; index < args.length; index++) {
-    const argument = args[index]!;
+    let argument = args[index]!;
+    if (!literal && argument.startsWith("--") && argument !== "--") {
+      const equal = argument.indexOf("=");
+      const spelling = equal < 0 ? argument : argument.slice(0, equal);
+      const matches = ["--directory", "--dry-run", "--quiet", "--tmpdir", "--suffix", "--help", "--version"]
+        .filter(option => option.startsWith(spelling));
+      if (matches.length > 1) throw new UsageError(`option '${argument}' is ambiguous; possibilities: ${matches.map(option => `'${option}'`).join(" ")}`);
+      if (matches.length === 1) argument = matches[0]! + (equal < 0 ? "" : argument.slice(equal));
+    }
     if (literal || argument === "-" || !argument.startsWith("-")) operands.push(argument);
     else if (argument === "--") literal = true;
     else if (argument === "--directory") directory = true;
@@ -121,7 +129,16 @@ export function createMktempCommand(configuration: MetadataCommandsOptions = {})
             continue;
           }
         }
-        await budget.output(`${display}\n`);
+        try { await budget.output(`${display}\n`); }
+        catch (error) {
+          if (!parsed.dryRun) {
+            try {
+              if (parsed.directory) await rmdirFusePath(context.fs, path, { signal: context.signal });
+              else await removeFusePath(context.fs, path, { signal: context.signal });
+            } catch { /* Preserve the pathname output error if cleanup also fails. */ }
+          }
+          throw error;
+        }
         return { exitCode: 0 };
       }
       throw new FsError("EEXIST", { syscall: "mktemp", message: "temporary name collision limit exceeded" });

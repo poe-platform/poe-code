@@ -1,0 +1,281 @@
+[
+  {
+    "args": [
+      "-k",
+      "LC_NUMERIC",
+      "LC_MONETARY"
+    ],
+    "env": {
+      "LC_ALL": "en_US.UTF-8"
+    },
+    "stdout": "decimal_point=\".\"\nthousands_sep=\",\"\ngrouping=3\nnumeric-decimal-point-wc=46\nnumeric-thousands-sep-wc=44\nnumeric-codeset=\"UTF-8\"\nint_curr_symbol=\"USD \"\ncurrency_symbol=\"$\"\nmon_decimal_point=\".\"\nmon_thousands_sep=\",\"\nmon_grouping=3\npositive_sign=\"\"\nnegative_sign=\"-\"\nint_frac_digits=2\nfrac_digits=2\np_cs_precedes=1\np_sep_by_space=0\nn_cs_precedes=1\nn_sep_by_space=0\np_sign_posn=1\nn_sign_posn=1\ncrncystr=\"-$\"\nint_p_cs_precedes=1\nint_p_sep_by_space=1\nint_n_cs_precedes=1\nint_n_sep_by_space=1\nint_p_sign_posn=1\nint_n_sign_posn=1\nduo_int_curr_symbol=\"USD \"\nduo_currency_symbol=\"$\"\nduo_int_frac_digits=2\nduo_frac_digits=2\nduo_p_cs_precedes=1\nduo_p_sep_by_space=0\nduo_n_cs_precedes=1\nduo_n_sep_by_space=0\nduo_int_p_cs_precedes=1\nduo_int_p_sep_by_space=1\nduo_int_n_cs_precedes=1\nduo_int_n_sep_by_space=1\nduo_p_sign_posn=1\nduo_n_sign_posn=1\nduo_int_p_sign_posn=1\nduo_int_n_sign_posn=1\nuno_valid_from=10101\nuno_valid_to=99991231\nduo_valid_from=10101\nduo_valid_to=99991231\nconversion_rate=1;1\nmonetary-decimal-point-wc=46\nmonetary-thousands-sep-wc=44\nmonetary-codeset=\"UTF-8\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "currency_symbol",
+      "thousands_sep",
+      "grouping",
+      "charmap",
+      "numeric-codeset",
+      "monetary-codeset"
+    ],
+    "env": {
+      "LANG": "en_US.utf8"
+    },
+    "stdout": "currency_symbol=\"$\"\nthousands_sep=\",\"\ngrouping=3\ncharmap=\"UTF-8\"\nnumeric-codeset=\"UTF-8\"\nmonetary-codeset=\"UTF-8\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "currency_symbol",
+      "thousands_sep",
+      "grouping",
+      "charmap",
+      "numeric-codeset",
+      "monetary-codeset"
+    ],
+    "env": {
+      "LANG": "en_US.UTF-8",
+      "LC_CTYPE": "C"
+    },
+    "stdout": "currency_symbol=\"$\"\nthousands_sep=\",\"\ngrouping=3\ncharmap=\"ANSI_X3.4-1968\"\nnumeric-codeset=\"UTF-8\"\nmonetary-codeset=\"UTF-8\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "currency_symbol",
+      "thousands_sep",
+      "grouping",
+      "charmap",
+      "numeric-codeset",
+      "monetary-codeset"
+    ],
+    "env": {
+      "LANG": "C",
+      "LC_MONETARY": "en_US.UTF-8"
+    },
+    "stdout": "currency_symbol=\"$\"\nthousands_sep=\"\"\ngrouping=-1\ncharmap=\"ANSI_X3.4-1968\"\nnumeric-codeset=\"ANSI_X3.4-1968\"\nmonetary-codeset=\"UTF-8\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "currency_symbol",
+      "thousands_sep",
+      "grouping",
+      "charmap",
+      "numeric-codeset",
+      "monetary-codeset"
+    ],
+    "env": {
+      "LANG": "C",
+      "LC_NUMERIC": "en_US.utf8"
+    },
+    "stdout": "currency_symbol=\"\"\nthousands_sep=\",\"\ngrouping=3\ncharmap=\"ANSI_X3.4-1968\"\nnumeric-codeset=\"UTF-8\"\nmonetary-codeset=\"ANSI_X3.4-1968\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "currency_symbol",
+      "thousands_sep",
+      "grouping",
+      "charmap",
+      "numeric-codeset",
+      "monetary-codeset"
+    ],
+    "env": {
+      "LANG": "en_US.UTF-8",
+      "LC_NUMERIC": "POSIX",
+      "LC_MONETARY": "C.UTF-8"
+    },
+    "stdout": "currency_symbol=\"\"\nthousands_sep=\"\"\ngrouping=-1\ncharmap=\"UTF-8\"\nnumeric-codeset=\"ANSI_X3.4-1968\"\nmonetary-codeset=\"UTF-8\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "currency_symbol",
+      "thousands_sep",
+      "grouping",
+      "charmap",
+      "numeric-codeset",
+      "monetary-codeset"
+    ],
+    "env": {
+      "LANG": "C",
+      "LC_NUMERIC": "C",
+      "LC_ALL": "en_US.UTF-8"
+    },
+    "stdout": "currency_symbol=\"$\"\nthousands_sep=\",\"\ngrouping=3\ncharmap=\"UTF-8\"\nnumeric-codeset=\"UTF-8\"\nmonetary-codeset=\"UTF-8\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "currency_symbol",
+      "thousands_sep",
+      "grouping",
+      "charmap",
+      "numeric-codeset",
+      "monetary-codeset"
+    ],
+    "env": {
+      "LANG": "en_US.UTF-8",
+      "LC_ALL": "C"
+    },
+    "stdout": "currency_symbol=\"\"\nthousands_sep=\"\"\ngrouping=-1\ncharmap=\"ANSI_X3.4-1968\"\nnumeric-codeset=\"ANSI_X3.4-1968\"\nmonetary-codeset=\"ANSI_X3.4-1968\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "currency_symbol",
+      "thousands_sep",
+      "grouping",
+      "charmap",
+      "numeric-codeset",
+      "monetary-codeset"
+    ],
+    "env": {
+      "LANG": "en_US.utf8",
+      "LC_ALL": "",
+      "LC_NUMERIC": ""
+    },
+    "stdout": "currency_symbol=\"$\"\nthousands_sep=\",\"\ngrouping=3\ncharmap=\"UTF-8\"\nnumeric-codeset=\"UTF-8\"\nmonetary-codeset=\"UTF-8\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "currency_symbol",
+      "thousands_sep",
+      "grouping",
+      "charmap",
+      "numeric-codeset",
+      "monetary-codeset"
+    ],
+    "env": {
+      "LANG": "missing.UTF-8"
+    },
+    "stdout": "currency_symbol=\"\"\nthousands_sep=\"\"\ngrouping=-1\ncharmap=\"ANSI_X3.4-1968\"\nnumeric-codeset=\"ANSI_X3.4-1968\"\nmonetary-codeset=\"ANSI_X3.4-1968\"\n",
+    "stderr": "locale: Cannot set LC_CTYPE to default locale: No such file or directory\nlocale: Cannot set LC_MESSAGES to default locale: No such file or directory\nlocale: Cannot set LC_ALL to default locale: No such file or directory\n",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "currency_symbol",
+      "thousands_sep",
+      "grouping",
+      "charmap",
+      "numeric-codeset",
+      "monetary-codeset"
+    ],
+    "env": {
+      "LANG": "en_US.UTF-8",
+      "LC_MONETARY": "missing"
+    },
+    "stdout": "currency_symbol=\"\"\nthousands_sep=\"\"\ngrouping=-1\ncharmap=\"UTF-8\"\nnumeric-codeset=\"ANSI_X3.4-1968\"\nmonetary-codeset=\"ANSI_X3.4-1968\"\n",
+    "stderr": "locale: Cannot set LC_ALL to default locale: No such file or directory\n",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "currency_symbol",
+      "thousands_sep",
+      "grouping",
+      "charmap",
+      "numeric-codeset",
+      "monetary-codeset"
+    ],
+    "env": {
+      "LANG": "missing",
+      "LC_CTYPE": "C.UTF-8"
+    },
+    "stdout": "currency_symbol=\"\"\nthousands_sep=\"\"\ngrouping=-1\ncharmap=\"UTF-8\"\nnumeric-codeset=\"ANSI_X3.4-1968\"\nmonetary-codeset=\"ANSI_X3.4-1968\"\n",
+    "stderr": "locale: Cannot set LC_MESSAGES to default locale: No such file or directory\nlocale: Cannot set LC_ALL to default locale: No such file or directory\n",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "currency_symbol",
+      "thousands_sep",
+      "grouping",
+      "charmap",
+      "numeric-codeset",
+      "monetary-codeset"
+    ],
+    "env": {
+      "LANG": "C",
+      "LC_CTYPE": "missing"
+    },
+    "stdout": "currency_symbol=\"\"\nthousands_sep=\"\"\ngrouping=-1\ncharmap=\"ANSI_X3.4-1968\"\nnumeric-codeset=\"ANSI_X3.4-1968\"\nmonetary-codeset=\"ANSI_X3.4-1968\"\n",
+    "stderr": "locale: Cannot set LC_CTYPE to default locale: No such file or directory\nlocale: Cannot set LC_ALL to default locale: No such file or directory\n",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "currency_symbol",
+      "thousands_sep",
+      "grouping",
+      "charmap",
+      "numeric-codeset",
+      "monetary-codeset"
+    ],
+    "env": {
+      "LC_ALL": "missing",
+      "LANG": "en_US.UTF-8"
+    },
+    "stdout": "currency_symbol=\"\"\nthousands_sep=\"\"\ngrouping=-1\ncharmap=\"ANSI_X3.4-1968\"\nnumeric-codeset=\"ANSI_X3.4-1968\"\nmonetary-codeset=\"ANSI_X3.4-1968\"\n",
+    "stderr": "locale: Cannot set LC_CTYPE to default locale: No such file or directory\nlocale: Cannot set LC_MESSAGES to default locale: No such file or directory\nlocale: Cannot set LC_ALL to default locale: No such file or directory\n",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "currency_symbol",
+      "thousands_sep",
+      "grouping",
+      "charmap",
+      "numeric-codeset",
+      "monetary-codeset"
+    ],
+    "env": {
+      "LC_ALL": "C",
+      "LC_NUMERIC": "missing"
+    },
+    "stdout": "currency_symbol=\"\"\nthousands_sep=\"\"\ngrouping=-1\ncharmap=\"ANSI_X3.4-1968\"\nnumeric-codeset=\"ANSI_X3.4-1968\"\nmonetary-codeset=\"ANSI_X3.4-1968\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "currency_symbol",
+      "thousands_sep",
+      "grouping"
+    ],
+    "env": {
+      "LC_ALL": "en_US.UTF-8"
+    },
+    "stdout": "$\n,\n3\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

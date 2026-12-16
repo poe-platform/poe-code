@@ -7,7 +7,7 @@ import {
   type VirtualShellPlugin,
 } from "safe-bash-contracts";
 
-import { C_CATEGORIES, UTF8_CATEGORIES, type LocaleValue } from "./categories.js";
+import { C_CATEGORIES, UTF8_CATEGORIES, US_CATEGORIES, type LocaleValue } from "./categories.js";
 
 export interface LocaleLimits {
   readonly maxArgumentBytes: number;
@@ -98,15 +98,15 @@ function isUtf8Locale(locale: string): boolean {
 }
 
 function getKeywordDatabase(
-  env: Readonly<Record<string, string | undefined>>,
-  fallback: string
+  locales: Readonly<Record<string, string | undefined>>
 ): Map<string, { category: string; value: LocaleValue }> {
   const keywords = new Map<string, { category: string; value: LocaleValue }>();
   for (const category of LC_CATEGORIES) {
-    const locale = effectiveLocaleForCategory(env, category, fallback).value;
+    const locale = locales[category] ?? "C";
     const values = {
       ...C_CATEGORIES[category],
       ...(isUtf8Locale(locale) ? UTF8_CATEGORIES[category] : {}),
+      ...(locale === "en_US.UTF-8" || locale === "en_US.utf8" ? US_CATEGORIES[category] : {}),
     };
     for (const [name, value] of Object.entries(values)) keywords.set(name, { category, value });
   }
@@ -139,6 +139,17 @@ export function createLocaleCommand(options: LocaleCommandsOptions = {}): Comman
         if (argBytes > limits.maxArgumentBytes) {
           await writeText(context.stderr, "locale: argument budget exceeded\n");
           return { exitCode: 1 };
+        }
+      }
+
+      const locales: Record<string, string | undefined> = {};
+      for (const category of LC_CATEGORIES) {
+        const locale = effectiveLocaleForCategory(context.env, category, defaultLocale).value;
+        locales[category] = supportedLocales.includes(locale) ? locale : undefined;
+      }
+      for (const category of ["LC_CTYPE", "LC_MESSAGES"]) {
+        if (locales[category] === undefined) {
+          await writeText(context.stderr, `locale: Cannot set ${category} to default locale: No such file or directory\n`);
         }
       }
 
@@ -217,6 +228,9 @@ export function createLocaleCommand(options: LocaleCommandsOptions = {}): Comman
       }
 
       if (allLocales) {
+        if (locales.LC_COLLATE === undefined) {
+          await writeText(context.stderr, "locale: Cannot set LC_COLLATE to default locale: No such file or directory\n");
+        }
         if (verbose) {
           const blocks = supportedLocales.map(loc => {
             const cs = isUtf8Locale(loc) ? "UTF-8" : "ANSI_X3.4-1968";
@@ -234,6 +248,14 @@ export function createLocaleCommand(options: LocaleCommandsOptions = {}): Comman
         return { exitCode: 0 };
       }
 
+      if (Object.values(locales).some(locale => locale === undefined)) {
+        await writeText(context.stderr, "locale: Cannot set LC_ALL to default locale: No such file or directory\n");
+        // glibc sets CTYPE and MESSAGES first; a failed LC_ALL leaves the rest at C.
+        for (const category of LC_CATEGORIES) {
+          if (category !== "LC_CTYPE" && category !== "LC_MESSAGES") locales[category] = "C";
+        }
+      }
+
       if (operands.length === 0) {
         const lang = context.env.LANG ?? defaultLocale;
         const lines: string[] = [`LANG=${lang}`];
@@ -246,7 +268,7 @@ export function createLocaleCommand(options: LocaleCommandsOptions = {}): Comman
         return { exitCode: 0 };
       }
 
-      const keywords = getKeywordDatabase(context.env, defaultLocale);
+      const keywords = getKeywordDatabase(locales);
       const outLines: string[] = [];
       let exitCode = 0;
 

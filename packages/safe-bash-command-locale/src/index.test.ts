@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createBytePipe, createCommandArguments } from "safe-bash-contracts";
-import { createLocaleCommand } from "./index.js";
+import { createLocaleCommand, type LocaleCommandsOptions } from "./index.js";
 import categoryCases from "./category-cases.json" with { type: "json" };
+import profileCases from "./profile-cases.json" with { type: "json" };
 
-async function runLocale(args: string[], env: Record<string, string> = {}) {
+async function runLocale(args: string[], env: Record<string, string> = {}, options: LocaleCommandsOptions = {}) {
   const stdout = createBytePipe();
   const stderr = createBytePipe();
-  const cmd = createLocaleCommand();
+  const cmd = createLocaleCommand(options);
   const res = await cmd.execute({
     command: "locale",
     args: createCommandArguments(args).args,
@@ -45,8 +46,33 @@ test("locale prints active categories, supported locales (-a), charmaps (-m), an
 });
 
 // Recorded with GNU glibc locale 2.39; native tools are not invoked by tests.
-for (const { args, env, ...expected } of categoryCases) {
+for (const { args, env, ...expected } of [...categoryCases, ...profileCases]) {
   test(`locale category data ${args.join(" ")} ${JSON.stringify(env)}`, async () => {
     assert.deepEqual(await runLocale(args, env as Record<string, string>), expected);
   });
 }
+
+test("locale keeps configured virtual profiles and defaults", async () => {
+  assert.deepEqual(await runLocale(["currency_symbol", "grouping"], {}, { defaultLocale: "en_US.UTF-8" }), {
+    exitCode: 0, stdout: "$\n3\n", stderr: "",
+  });
+  assert.deepEqual(await runLocale(["charmap"], { LANG: "custom.UTF-8" }, { locales: ["custom.UTF-8"] }), {
+    exitCode: 0, stdout: "UTF-8\n", stderr: "",
+  });
+});
+
+test("locale reports unsupported profiles for reports and information options", async () => {
+  const initialErrors = "locale: Cannot set LC_CTYPE to default locale: No such file or directory\n"
+    + "locale: Cannot set LC_MESSAGES to default locale: No such file or directory\n";
+  for (const option of ["-a", "-m", "--help", "--version"]) {
+    const result = await runLocale([option], { LC_ALL: "missing" });
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, (await runLocale([option], { LC_ALL: "C" })).stdout);
+    assert.equal(result.stderr, initialErrors + (option === "-a"
+      ? "locale: Cannot set LC_COLLATE to default locale: No such file or directory\n" : ""));
+  }
+  const result = await runLocale([], { LC_ALL: "missing" });
+  assert.equal(result.exitCode, 0);
+  assert.ok(result.stdout.includes('LC_NUMERIC="missing"\n'));
+  assert.equal(result.stderr, initialErrors + "locale: Cannot set LC_ALL to default locale: No such file or directory\n");
+});

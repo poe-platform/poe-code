@@ -303,3 +303,53 @@ export const UTF8_CATEGORIES: Readonly<Record<string, Readonly<Record<string, Lo
     "identification-codeset": "UTF-8"
   }
 };
+
+// GNU glibc 2.39 en_US.UTF-8 numeric and monetary overrides.
+export const US_CATEGORIES: Readonly<Record<string, Readonly<Record<string, LocaleValue>>>> = {
+  "LC_NUMERIC": {
+    "thousands_sep": ",",
+    "grouping": 3,
+    "numeric-thousands-sep-wc": 44
+  },
+  "LC_MONETARY": {
+    "int_curr_symbol": "USD ",
+    "currency_symbol": "$",
+    "mon_decimal_point": ".",
+    "mon_thousands_sep": ",",
+    "mon_grouping": 3,
+    "negative_sign": "-",
+    "int_frac_digits": 2,
+    "frac_digits": 2,
+    "p_cs_precedes": 1,
+    "p_sep_by_space": 0,
+    "n_cs_precedes": 1,
+    "n_sep_by_space": 0,
+    "p_sign_posn": 1,
+    "n_sign_posn": 1,
+    "crncystr": "-$",
+    "int_p_cs_precedes": 1,
+    "int_p_sep_by_space": 1,
+    "int_n_cs_precedes": 1,
+    "int_n_sep_by_space": 1,
+    "int_p_sign_posn": 1,
+    "int_n_sign_posn": 1,
+    "duo_int_curr_symbol": "USD ",
+    "duo_currency_symbol": "$",
+    "duo_int_frac_digits": 2,
+    "duo_frac_digits": 2,
+    "duo_p_cs_precedes": 1,
+    "duo_p_sep_by_space": 0,
+    "duo_n_cs_precedes": 1,
+    "duo_n_sep_by_space": 0,
+    "duo_int_p_cs_precedes": 1,
+    "duo_int_p_sep_by_space": 1,
+    "duo_int_n_cs_precedes": 1,
+    "duo_int_n_sep_by_space": 1,
+    "duo_p_sign_posn": 1,
+    "duo_n_sign_posn": 1,
+    "duo_int_p_sign_posn": 1,
+    "duo_int_n_sign_posn": 1,
+    "monetary-decimal-point-wc": 46,
+    "monetary-thousands-sep-wc": 44
+  }
+};

@@ -78,6 +78,7 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
       let all = false;
       let ignore = 0;
       let endOfOptions = false;
+      let operand: string | undefined;
 
       for (let i = 0; i < context.args.length; i++) {
         const arg = context.args[i]!;
@@ -85,22 +86,36 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
           endOfOptions = true;
           continue;
         }
-        if (!endOfOptions && arg === "--help") {
+        if (endOfOptions || !arg.startsWith("-") || arg === "-") {
+          operand ??= arg;
+          if (context.env.POSIXLY_CORRECT !== undefined) endOfOptions = true;
+          continue;
+        }
+        const equals = arg.indexOf("=");
+        const name = equals === -1 ? arg : arg.slice(0, equals);
+        const option = name.length > 2 && arg.startsWith("--")
+          ? ["--all", "--ignore", "--help", "--version"].find(candidate => candidate.startsWith(name))
+          : undefined;
+        if (option !== undefined && option !== "--ignore" && equals !== -1) {
+          await writeText(context.stderr, `nproc: option '${name}' doesn't allow an argument\n`);
+          return { exitCode: 1 };
+        }
+        if (option === "--help") {
           await writeText(context.stdout, HELP_TEXT);
           return { exitCode: 0 };
         }
-        if (!endOfOptions && arg === "--version") {
+        if (option === "--version") {
           await writeText(context.stdout, VERSION_TEXT);
           return { exitCode: 0 };
         }
-        if (!endOfOptions && arg === "--all") {
+        if (option === "--all") {
           all = true;
           continue;
         }
-        if (!endOfOptions && (arg === "--ignore" || arg.startsWith("--ignore="))) {
-          const valStr = arg === "--ignore" ? context.args[++i] : arg.slice("--ignore=".length);
+        if (option === "--ignore") {
+          const valStr = equals === -1 ? context.args[++i] : arg.slice(equals + 1);
           if (valStr === undefined) {
-            await writeText(context.stderr, "nproc: option '--ignore' requires an argument\n");
+            await writeText(context.stderr, `nproc: option '${name}' requires an argument\n`);
             return { exitCode: 1 };
           }
           if (!/^[+]?\d+$/.test(valStr.trim())) {
@@ -115,11 +130,11 @@ export function createNprocCommand(options: NprocCommandsOptions = {}): CommandD
           ignore = parsed;
           continue;
         }
-        if (!endOfOptions && arg.startsWith("-")) {
-          await writeText(context.stderr, `nproc: unrecognized option '${arg}'\n`);
-          return { exitCode: 1 };
-        }
-        await writeText(context.stderr, `nproc: extra operand '${arg}'\n`);
+        await writeText(context.stderr, `nproc: unrecognized option '${arg}'\n`);
+        return { exitCode: 1 };
+      }
+      if (operand !== undefined) {
+        await writeText(context.stderr, `nproc: extra operand '${operand}'\n`);
         return { exitCode: 1 };
       }
 

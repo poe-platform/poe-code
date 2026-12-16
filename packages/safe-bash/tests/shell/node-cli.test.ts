@@ -14,7 +14,7 @@ test('bundled Node completion matches the supported CLI', async () => {
     assert.ok(completion.stdout.includes('--check'));
     assert.ok(!completion.stdout.includes('--enable-source-maps'));
     const unsupported = await shell.exec('node --enable-source-maps -p 42');
-    assert.equal(unsupported.exitCode, 2);
+    assert.equal(unsupported.exitCode, 9);
     assert.equal(unsupported.stdout, '');
     assert.ok(unsupported.stderr.includes('--enable-source-maps'));
     const expression = await shell.exec('node -p 42');

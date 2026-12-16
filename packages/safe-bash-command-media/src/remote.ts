@@ -1,6 +1,6 @@
 import { createClient, type BinaryFrame } from '@poe-code/remote-execution';
 import { validateCallbackResult } from '@poe-code/remote-execution/protocol';
-import type { Binding, CallbackResult, ChannelOpen, Control, Descriptor, Grant, Input, Limits } from '@poe-code/remote-execution/wire';
+import type { Binding, CallbackResult, CanonicalCallbackResult, ChannelOpen, Control, Descriptor, Grant, Input, Limits } from '@poe-code/remote-execution/wire';
 import { readBytes } from '@poe-code/safe-fs/core';
 import type { CommandContext } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
@@ -16,7 +16,7 @@ export interface RemoteMediaControlContext {
   readonly signal: AbortSignal;
   /** Answer only the callback currently delivered to this invocation's handler.
    * The adapter retains session credentials, job identity and cleanup ownership. */
-  respond(result: CallbackResult): Promise<CallbackResult>;
+  respond<T extends CallbackResult | CanonicalCallbackResult>(result: T): Promise<T extends CanonicalCallbackResult ? CanonicalCallbackResult : CallbackResult>;
 }
 
 export interface RemoteMediaOptions {
@@ -37,9 +37,11 @@ export interface RemoteMediaOptions {
   readonly grants?: readonly Grant[];
   readonly stdin?: Input;
   readonly onControl?: (control: Control, context: CommandContext, remote: RemoteMediaControlContext) => Promise<void>;
-  /** Bind an authenticated, invocation-owned output channel before consuming it.
-   * The returned sink is borrowed; remote END never closes the host destination.
+  /** Bind an invocation-owned input channel to a borrowed, bounded host reader.
+   * Reads receive the input retirement signal; END never closes the host source.
    * Seekable access must use retained file callbacks rather than this byte stream. */
+  readonly onInputChannel?: (channel: ChannelOpen, context: CommandContext) => Promise<Pick<NonNullable<CommandContext['stdinInput']>, 'read'>>;
+  /** Bind an authenticated output channel to a borrowed host destination. */
   readonly onOutputChannel?: (channel: ChannelOpen, context: CommandContext) => Promise<Pick<CommandContext['stdout'], 'write' | 'ownedOutput'>>;
   readonly onProgress?: (event: { direction: 'upload' | 'download'; bytes: number }) => void | Promise<void>;
   /** Host-qualified shell status projection for actual signal-only termination.
@@ -223,6 +225,78 @@ export function createRemoteMediaCommands(options: RemoteMediaOptions): VirtualS
         try { await operation; return { sequence: event.sequence }; }
         finally { work.delete(operation); }
       });
+      const reads = streamedDescriptors.filter(descriptor => descriptor.rights.includes('read'));
+      const streamStdin = !options.stdin || options.stdin.kind === 'stream';
+      const channels = [...(streamStdin ? [1] : []), ...reads.map(descriptor => descriptor.fd + 1)];
+      const offsets = new Map(channels.map(channel => [channel, 0n]));
+      const dynamicChannels = new Set<number>();
+      const producers: Promise<void>[] = [];
+      let inputLane: Promise<Awaited<ReturnType<typeof client.attach>>> | undefined;
+      let sequence = 0n;
+      let tail = Promise.resolve();
+      let receiptFailed = false;
+      let inputFailure: { cause: unknown } | undefined;
+      const byteLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'byteLength')!.get!;
+      async function* readInput(read: (count: number, signal: AbortSignal) => Promise<IteratorResult<Uint8Array>>, description: string) {
+        const input = await inputLane!;
+        for (;;) {
+          const count = Math.min(input.maxFrameBytes, 65536);
+          const next = await read(count, inputSignal);
+          if (!next || typeof next !== 'object' || Array.isArray(next)) throw new TypeError('Invalid process input read result');
+          const done = next.done;
+          if (done === true) return;
+          if (done !== false && done !== undefined) throw new TypeError('Invalid process input read result');
+          const fragment = next.value;
+          if (!(fragment instanceof Uint8Array) || byteLength.call(fragment) > count) throw new TypeError(`Invalid ${description} read size`);
+          yield fragment;
+        }
+      }
+      function produce(channelId: number, source: AsyncIterable<Uint8Array>) {
+        inputLane ??= client.attach(identity, nativeJob.jobId, { direction: 'input', consumerId: crypto.randomUUID() }, crypto.randomUUID(), inputSignal)
+          .then(input => { sequence = BigInt(input.nextSequence); return input; });
+        const producer = (async () => {
+          try {
+            const input = await inputLane;
+            function send(kind: BinaryFrame['kind'], payload: Uint8Array) {
+              const operation = tail.then(async () => {
+                inputSignal.throwIfAborted();
+                const offset = offsets.get(channelId)!;
+                // Native exit retires reads, but dispatched writes still need receipts.
+                try {
+                  await client.sendFrames(identity, nativeJob.jobId, input.laneId, [{ kind, channelId, sequence, offset, correlationId: 0n, payload }], { maxFrameBytes: input.maxFrameBytes, maxControlBytes: input.maxFrameBytes, channels }, crypto.randomUUID(), signal);
+                } catch (cause) { receiptFailed = true; throw cause; }
+                sequence++; offsets.set(channelId, offset + BigInt(payload.length));
+              });
+              tail = operation;
+              return operation;
+            }
+            for await (const incoming of source) {
+              for (let start = 0; start < incoming.length; start += input.maxFrameBytes) {
+                const bytes = Uint8Array.from(incoming.subarray(start, start + input.maxFrameBytes));
+                await send('data', bytes);
+                await options.onProgress?.({ direction: 'upload', bytes: bytes.length });
+              }
+            }
+            await send('end', new Uint8Array());
+          } catch (cause) {
+            if (!receiptFailed && processExited && !signal.aborted && cause === inputSignal.reason) return;
+            inputFailure ??= { cause };
+            inputController.abort(new Error('Remote descriptor input failed'));
+            controller.abort(new Error('Remote input failed'));
+          }
+        })();
+        producers.push(producer);
+        work.add(producer);
+      }
+      // All producers share one serialized input lane, including channels opened
+      // while output is flowing. Borrow cursors without closing host resources.
+      const stdinRead = context.stdinInput?.read.bind(context.stdinInput);
+      if (streamStdin) produce(1, readBytes(stdinRead ? { [Symbol.asyncIterator]: () => readInput(stdinRead, 'stdinInput') } : context.stdin, inputSignal));
+      for (const descriptor of reads) {
+        const lease = leases.get(descriptor.fd)!;
+        const read = lease.read!.bind(lease);
+        produce(descriptor.fd + 1, readBytes({ [Symbol.asyncIterator]: () => readInput(read, 'admitted descriptor') }, inputSignal));
+      }
       const output = await client.attach(identity, nativeJob.jobId, { direction: 'output', consumerId: crypto.randomUUID() }, crypto.randomUUID(), signal);
       const binaryLimits = { maxFrameBytes: output.maxFrameBytes, maxControlBytes: output.maxFrameBytes, channels: [...sinks.keys()], maxChannels: limits.maxHandles + 2 };
       const cursor = { ...identity, jobId: nativeJob.jobId, laneId: output.laneId, nextSequence: BigInt(output.floorSequence), offsets: new Map([...sinks.keys()].map(channel => [channel, 0n])), endedChannels: new Set<number>() };
@@ -241,16 +315,30 @@ export function createRemoteMediaCommands(options: RemoteMediaOptions): VirtualS
             const sink = await options.onOutputChannel(control, context);
             if (!sink || typeof sink.write !== 'function') throw new TypeError('Remote output channel requires a writable host sink');
             sinks.set(control.channelId, sink);
-          } else if (control.type === 'Callback' || control.type === 'CanonicalCallback' || control.type === 'ChannelOpen') {
+          } else if (control.type === 'ChannelOpen' && control.direction === 'read') {
+            if (control.seekable || !options.onInputChannel) throw new Error('Remote input channel requires an explicit host stream binding');
+            const channelId = control.channelId;
+            if (!Number.isInteger(channelId) || channelId < 4 || channelId > 4294967295
+              || descriptors.some(descriptor => descriptor.fd + 1 === channelId) || dynamicChannels.has(channelId)
+              || descriptors.length + dynamicChannels.size >= limits.maxHandles) throw new TypeError('Invalid dynamic input channel admission');
+            inputSignal.throwIfAborted();
+            const source = await options.onInputChannel(control, context);
+            if (!source || typeof source.read !== 'function') throw new TypeError('Remote input channel requires a bounded host reader');
+            dynamicChannels.add(channelId);
+            channels.push(channelId);
+            offsets.set(channelId, 0n);
+            const read = source.read.bind(source);
+            produce(channelId, readBytes({ [Symbol.asyncIterator]: () => readInput(read, 'input channel') }, inputSignal));
+          } else if (control.type === 'Callback' || control.type === 'CanonicalCallback') {
             if (!options.onControl) throw new Error('Remote resource callback requires an explicit host control binding');
             const callback = structuredClone(control);
-            const remote: RemoteMediaControlContext = { signal, async respond(result) {
+            const remote: RemoteMediaControlContext = { signal, async respond<T extends CallbackResult | CanonicalCallbackResult>(result: T) {
               signal.throwIfAborted();
-              if (callback.type !== 'Callback' || callback.epoch !== identity.epoch
+              if ((callback.type !== 'Callback' && callback.type !== 'CanonicalCallback') || callback.epoch !== identity.epoch
                 || callback.namespaceId !== resource.namespaceId || callback.owner.kind !== 'job'
                 || callback.owner.id !== nativeJob.jobId || Date.parse(callback.expiresAt) <= Date.now()
                 || !options.grants?.some(grant => grant.grantId === callback.grantId
-                  && grant.operations.includes(callback.operation.op))) throw new Error('Unauthorized remote callback response');
+                  && grant.operations.includes(callback.type === 'Callback' ? callback.operation.op : callback.operation.operation))) throw new Error('Unauthorized remote callback response');
               const owned = structuredClone(result);
               if (owned.callbackId !== callback.callbackId || owned.operationId !== callback.operationId)
                 throw new Error('Remote callback response belongs to another operation');
@@ -271,84 +359,10 @@ export function createRemoteMediaCommands(options: RemoteMediaOptions): VirtualS
       }, signal);
       work.add(download);
       void download.catch(() => controller.abort(new Error('Remote output failed')));
-      const upload = (async () => {
-        let receiptFailed = false;
-        let inputFailure: { cause: unknown } | undefined;
-        try {
-        const reads = streamedDescriptors.filter(descriptor => descriptor.rights.includes('read'));
-        const streamStdin = !options.stdin || options.stdin.kind === 'stream';
-        if (!streamStdin && !reads.length) return;
-        const input = await client.attach(identity, nativeJob.jobId, { direction: 'input', consumerId: crypto.randomUUID() }, crypto.randomUUID(), inputSignal);
-        const channels = [...(streamStdin ? [1] : []), ...reads.map(descriptor => descriptor.fd + 1)];
-        const offsets = new Map(channels.map(channel => [channel, 0n]));
-        let sequence = BigInt(input.nextSequence); let tail = Promise.resolve();
-        function send(channelId: number, kind: BinaryFrame['kind'], payload: Uint8Array) {
-          const operation = tail.then(async () => {
-            inputSignal.throwIfAborted();
-            const offset = offsets.get(channelId)!;
-            // Exit retires new reads, not a dispatched native write's receipt.
-            // Caller cancellation still owns both scopes.
-            try {
-              await client.sendFrames(identity, nativeJob.jobId, input.laneId, [{ kind, channelId, sequence, offset, correlationId: 0n, payload }], { maxFrameBytes: input.maxFrameBytes, maxControlBytes: input.maxFrameBytes, channels }, crypto.randomUUID(), signal);
-            } catch (cause) { receiptFailed = true; throw cause; }
-            sequence++; offsets.set(channelId, offset + BigInt(payload.length));
-          });
-          tail = operation;
-          return operation;
-        }
-        const byteLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), 'byteLength')!.get!;
-        async function* readInput(read: (count: number, signal: AbortSignal) => Promise<IteratorResult<Uint8Array>>, description: string) {
-          for (;;) {
-            const count = Math.min(input.maxFrameBytes, 65536);
-            const next = await read(count, inputSignal);
-            if (!next || typeof next !== 'object' || Array.isArray(next)) throw new TypeError('Invalid process input read result');
-            const done = next.done;
-            if (done === true) return;
-            if (done !== false && done !== undefined) throw new TypeError('Invalid process input read result');
-            const fragment = next.value;
-            if (!(fragment instanceof Uint8Array) || byteLength.call(fragment) > count) throw new TypeError(`Invalid ${description} read size`);
-            yield fragment;
-          }
-        }
-        // Borrow one cursor and retain its operation/receiver for the invocation.
-        // Empty fragments remain data; only an explicit done=true admits END.
-        const stdinRead = context.stdinInput?.read.bind(context.stdinInput);
-        const stdin = stdinRead ? { [Symbol.asyncIterator]: () => readInput(stdinRead, 'stdinInput') } : context.stdin;
-        const sources: [number, AsyncIterable<Uint8Array>][] = streamStdin ? [[1, readBytes(stdin, inputSignal)]] : [];
-        for (const descriptor of reads) {
-          const lease = leases.get(descriptor.fd)!;
-          const read = lease.read!.bind(lease);
-          sources.push([descriptor.fd + 1, readBytes({ [Symbol.asyncIterator]: () => readInput(read, 'admitted descriptor') }, inputSignal)]);
-        }
-        const producers = sources.map(async ([channel, source]) => {
-          for await (const incoming of source) {
-            for (let start = 0; start < incoming.length; start += input.maxFrameBytes) {
-              const bytes = Uint8Array.from(incoming.subarray(start, start + input.maxFrameBytes));
-              await send(channel, 'data', bytes);
-              await options.onProgress?.({ direction: 'upload', bytes: bytes.length });
-            }
-          }
-          await send(channel, 'end', new Uint8Array());
-        });
-        // Retire siblings on failure and observe every admitted source before cleanup.
-        for (const producer of producers) void producer.catch(cause => {
-          // Record the originating failure before canceling competing readers.
-          // A sibling's retirement must not replace it, even for falsey causes.
-          if (!(processExited && !receiptFailed && inputSignal.aborted && cause === inputSignal.reason)) inputFailure ??= { cause };
-          inputController.abort(new Error('Remote descriptor input failed'));
-        });
-        const results = await Promise.allSettled(producers);
-        if (inputFailure) throw inputFailure.cause;
-        const failure = results.find(result => result.status === 'rejected');
-        if (failure?.status === 'rejected') throw failure.reason;
-        } catch (cause) {
-          if (!receiptFailed && processExited && !signal.aborted && cause === inputSignal.reason) return;
-          throw cause;
-        }
-      })();
-      work.add(upload);
-      void upload.catch(() => controller.abort(new Error('Remote input failed')));
-      await Promise.all([download, upload]);
+      try { await download; }
+      catch (cause) { throw inputFailure ? inputFailure.cause : cause; }
+      await Promise.all(producers);
+      if (inputFailure) throw inputFailure.cause;
       const settled = await client.waitJob(identity, nativeJob.jobId, signal);
       if (!settled.outputComplete || settled.cleanup !== 'complete') throw new Error('Remote media cleanup or output is incomplete');
       if (settled.outcome?.kind === 'exited') return { exitCode: settled.outcome.exitCode };

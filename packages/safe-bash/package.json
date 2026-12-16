@@ -2517,7 +2517,7 @@
           "portable": true
         },
         "safe-bash-command-node": {
-          "version": "0.0.26",
+          "version": "0.0.27",
           "dependencies": {
             "@jitl/quickjs-ng-wasmfile-release-asyncify": "0.32.0",
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.12",
@@ -2547,6 +2547,7 @@
             "memfs": "4.56.10",
             "miniflare": "4.20260708.1",
             "nanoid": "3.3.18",
+            "node-inspect-extracted": "https://registry.npmjs.org/node-inspect-extracted/-/node-inspect-extracted-2.0.2.tgz",
             "pdf-lib": "1.17.1",
             "pdfkit": "0.21.0",
             "readable-stream": "4.8.0",
@@ -5222,7 +5223,7 @@
     "safe-bash-command-alias": "npm:@poe-platform/safe-bash-command-alias@0.0.23",
     "safe-bash-command-unalias": "npm:@poe-platform/safe-bash-command-unalias@0.0.20",
     "safe-bash-command-media": "npm:@poe-platform/safe-bash-command-media@0.0.21",
-    "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.26",
+    "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.27",
     "safe-bash-command-caller": "npm:@poe-platform/safe-bash-command-caller@0.0.24",
     "safe-bash-sqlite-engine": "npm:@poe-platform/safe-bash-sqlite-engine@0.0.20",
     "safe-bash-command-mcp": "npm:@poe-platform/safe-bash-command-mcp@0.0.26",

@@ -6,7 +6,7 @@ import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { pdftoppmCommands } from "../../src/commands/pdftoppm/index.js";
 
-test("published pdftocairo places a point crop on requested print paper", async () => {
+test("published pdftocairo preserves native point crops independently of DPI", async () => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, env: { TMPDIR: "/scratch" } }).use(pdftoppmCommands());
   try {
@@ -20,8 +20,13 @@ test("published pdftocairo places a point crop on requested print paper", async 
     assert.equal(result.stderr, "");
     const output = new TextDecoder().decode(await readFuseFile(fs, "/out.ps"));
     assert.ok(output.includes("/PageSize [144 216]"));
-    assert.ok(output.includes("0 0 translate\n144 144 scale\n150 150 8 [150 0 0 -150 0 150]"));
-    assert.equal(output.split("colorimage\n")[1]!.split("\ngrestore")[0]!.split("\n").join(""), "0000ff".repeat(150 * 150));
+    assert.ok(output.includes("0 0 translate\n2 2 scale\n0 0 72 72 rectclip\n-72 0 translate"));
+    assert.ok(output.includes("0 0 1 setrgbcolor"));
+    assert.ok(output.includes("%%LanguageLevel: 3"));
+    assert.ok(!output.includes("colorimage"));
+    const lower = await shell.exec("pdftocairo -ps -r 72 -x 72 -y 72 -W 72 -H 72 -paperw 144 -paperh 216 -expand -nocenter /in.pdf /lower.ps");
+    assert.equal(lower.exitCode, 0, lower.stderr);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/lower.ps")), output);
     assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
     assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   } finally {

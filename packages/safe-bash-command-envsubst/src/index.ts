@@ -58,9 +58,20 @@ being replaced with the corresponding values.  If a SHELL-FORMAT is given,
 only those environment variables that are referenced in SHELL-FORMAT are
 substituted; otherwise all environment variables references occurring in
 standard input are substituted.
+
+When --variables is used, standard input is ignored, and the output consists
+of the environment variables that are referenced in SHELL-FORMAT, one per line.
+
+Report bugs in the bug tracker at <https://savannah.gnu.org/projects/gettext>
+or by email to <bug-gettext@gnu.org>.
 `;
 
-const VERSION_TEXT = `envsubst (Sandbox VFS-ish/GNU gettext-runtime) 0.22.5
+const VERSION_TEXT = `envsubst (GNU gettext-runtime) 0.22.5
+Copyright (C) 2003-2023 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+Written by Bruno Haible.
 `;
 
 function isIdentStart(byte: number): boolean {
@@ -239,33 +250,34 @@ export function createEnvsubstCommand(options: EnvsubstCommandsOptions = {}): Co
           endOfOptions = true;
           continue;
         }
-        if (!endOfOptions && (arg === "-h" || (arg.startsWith("--h") && "--help".startsWith(arg)))) {
-          help = true;
+        if (!endOfOptions && arg.startsWith("--")) {
+          const equals = arg.indexOf("=");
+          const name = equals < 0 ? arg : arg.slice(0, equals);
+          const matches = ["--help", "--variables", "--version"].filter(option => option.startsWith(name));
+          let diagnostic: string | undefined;
+          if (matches.length === 0) diagnostic = `unrecognized option '${arg}'`;
+          else if (matches.length > 1) diagnostic = `option '${arg}' is ambiguous; possibilities: ${matches.map(option => `'${option}'`).join(" ")}`;
+          else if (equals >= 0) diagnostic = `option '${matches[0]}' doesn't allow an argument`;
+          if (diagnostic !== undefined) {
+            await writeText(context.stderr, `envsubst: ${diagnostic}\nTry 'envsubst --help' for more information.\n`);
+            return { exitCode: 1 };
+          }
+          if (matches[0] === "--help") help = true;
+          else if (matches[0] === "--version") version = true;
+          else variablesMode = true;
           continue;
         }
-        if (!endOfOptions && (arg === "-V" || (arg.startsWith("--ve") && "--version".startsWith(arg)))) {
-          version = true;
-          continue;
-        }
-        if (!endOfOptions && (arg === "-v" || (arg.startsWith("--va") && "--variables".startsWith(arg)))) {
-          variablesMode = true;
-          continue;
-        }
-        if (!endOfOptions && arg.startsWith("-") && !arg.startsWith("--") && arg.length > 1) {
+        if (!endOfOptions && arg.startsWith("-") && arg.length > 1) {
           for (const option of arg.slice(1)) {
             if (option === "v") variablesMode = true;
             else if (option === "h") help = true;
             else if (option === "V") version = true;
             else {
-              await writeText(context.stderr, `envsubst: invalid option '${arg}'\n`);
+              await writeText(context.stderr, `envsubst: invalid option -- '${option}'\nTry 'envsubst --help' for more information.\n`);
               return { exitCode: 1 };
             }
           }
           continue;
-        }
-        if (!endOfOptions && arg !== "-" && arg.startsWith("-")) {
-          await writeText(context.stderr, `envsubst: invalid option '${arg}'\n`);
-          return { exitCode: 1 };
         }
         operands.push(arg);
         if (context.env.POSIXLY_CORRECT !== undefined) endOfOptions = true;

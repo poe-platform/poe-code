@@ -8,7 +8,7 @@ import { limitMessage, FileFailure, FileLimitError, settings, SharedBudget, type
 export type { FileCommandsOptions, FileLimits } from "./shared.js";
 
 const profile = "virtual-bash-file-v1";
-const help = "Usage: file [-bihL0] [-F SEPARATOR] [-f NAMEFILE] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default.\nOptions: --brief, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --help, --version\nNo decompression, external magic database, or complete format validation.\n";
+const help = "Usage: file [-bihL0] [-F SEPARATOR] [-f NAMEFILE] [--mime-type] [--mime-encoding] [--] FILE...\nClassify bounded VFS content; '-' reads stdin. -h is the default unless POSIXLY_CORRECT is set.\nOptions: --brief, --mime, --dereference, --no-dereference, --separator, --print0, --files-from, --help, --version\nNo decompression, external magic database, or complete format validation.\n";
 
 interface Arguments {
   brief: boolean;
@@ -25,7 +25,7 @@ interface Arguments {
 
 async function parse(context: CommandContext, budget: SharedBudget): Promise<Arguments> {
   const args = context.args;
-  const result: Arguments = { brief: false, follow: false, mimeType: false, mimeEncoding: false, separator: ":", print0: 0, names: [], listed: [], stdinUsed: false };
+  const result: Arguments = { brief: false, follow: context.env.POSIXLY_CORRECT !== undefined, mimeType: false, mimeEncoding: false, separator: ":", print0: 0, names: [], listed: [], stdinUsed: false };
   let argumentBytes = 0;
   budget.check(args.length, budget.limits.maxArgumentBytes, "argument");
   for (const argument of args) {

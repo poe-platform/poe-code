@@ -197,7 +197,7 @@ test("directories, empty files, links, dangling links, errors and multiple opera
   const mixed = await run(["dir", "empty", "missing", "text"], {}, { fs });
   assert.equal(mixed.exitCode, 0); assert.equal(mixed.stdout, "dir: directory\nempty: empty\nmissing: cannot open `missing' (No such file or directory)\ntext: ASCII text\n");
   assert.equal(mixed.stderr, "");
-  assert.equal((await run(["-bi", "link", "dangling", "dir"], {}, { fs, env: { POSIXLY_CORRECT: "1" } })).stdout,
+  assert.equal((await run(["-bi", "link", "dangling", "dir"], {}, { fs })).stdout,
     "inode/symlink; charset=binary\ninode/symlink; charset=binary\ninode/directory; charset=binary\n");
   assert.equal((await run(["-bL", "link"], {}, { fs })).stdout, "ASCII text\n");
   assert.equal((await run(["-bLh", "link"], {}, { fs })).stdout, "symbolic link to text\n");
@@ -205,6 +205,30 @@ test("directories, empty files, links, dangling links, errors and multiple opera
   assert.equal(dangling.exitCode, 0); assert.equal(dangling.stderr, "");
   assert.equal(dangling.stdout, "cannot open `dangling' (No such file or directory)\n");
   assert.equal((await run(["-b", "-", "-"], {}, { stdin: toByteSource("hello") })).stdout, "ASCII text\nempty\n");
+});
+
+test("POSIXLY_CORRECT follows links by default and explicit flags override it", async () => {
+  // file(1): POSIXLY_CORRECT sets the default to -L; otherwise -h is used.
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/text", Buffer.from("hello\n"));
+  await symlinkFusePath(fs, "text", "/link");
+  await writeFuseFile(fs, "/names", Buffer.from("link\n"));
+  for (const env of [{}, { POSIXLY_CORRECT: "1" }, { POSIXLY_CORRECT: "" }]) {
+    for (const [flags, follows] of [
+      [[], env.POSIXLY_CORRECT !== undefined],
+      [["-h"], false], [["--no-dereference"], false],
+      [["-L"], true], [["--dereference"], true],
+      [["-Lh"], false], [["-hL"], true],
+    ] as const) {
+      for (const operands of [["link"], ["-f", "names"]]) {
+        const result = await run(["-bi", ...flags, ...operands], {}, { fs, env });
+        assert.equal(result.exitCode, 0);
+        assert.equal(result.stderr, "");
+        assert.equal(result.stdout, follows ? "text/plain; charset=us-ascii\n" : "inode/symlink; charset=binary\n");
+      }
+    }
+  }
+  assert.equal(Buffer.from(await readFuseFile(fs, "/text")).toString(), "hello\n");
 });
 
 test("missing diagnostics retain MIME-independent text and configured record formatting", async () => {

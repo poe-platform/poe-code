@@ -38,6 +38,16 @@ for (const args of [["--help"], ["--version"], [], ["-f", "bad", "in.pdf", "out"
     assert.deepEqual(f.counts(), { published: 0 }); await f.clean();
   });
 }
+for (const pattern of ["out-%d-%d.pdf", "out-%d-%s.pdf", "out-%.pdf", "out-%3d.pdf"]) {
+  it(`rejects invalid retained output template ${pattern} before publication`, async () => {
+    const input = pdf(), f = await fixture(input, ["-f", "2", "-l", "2", "in.pdf", pattern]);
+    assert.equal((await createPdfseparateCommand().execute(f.context)).exitCode, 99);
+    assert.equal(new TextDecoder().decode(Buffer.concat(f.stderr)), `Syntax Error: '${pattern}' can only contain one '%d' pattern\n`);
+    assert.deepEqual(f.counts(), { published: 0 });
+    assert.deepEqual(await readFuseFile(f.fs, "/in.pdf"), input);
+    await f.clean();
+  });
+}
 for (const limits of [{ maxInputBytes: 1 }, { maxOutputBytes: 1 }, { maxPages: 1 }, { maxObjects: 1 }]) {
   it(`rejects budgets before publication: ${JSON.stringify(limits)}`, async () => {
     const f = await fixture(pdf(), ["in.pdf", "out-%d.pdf"]);

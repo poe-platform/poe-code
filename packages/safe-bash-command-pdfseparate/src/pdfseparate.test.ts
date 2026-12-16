@@ -28,13 +28,37 @@ it("requires a valid integer pattern for multiple pages, permits a literal singl
   assert.equal((await runPdfseparateCli(["-f", "2", "-l", "2", "in.pdf", "out.pdf"], files)).exitCode, 0);
   assert.ok(PdfDocument.load(files.get("out.pdf")!).extractText().includes("Page 2"));
 });
-it("bounds output, page count, filename width and cancellation", async () => {
+// Recorded contract: Poppler 24.08.0 utils/pdfseparate.cc extractPages.
+for (const pattern of ["out-%d-%d.pdf", "out-%d-%s.pdf", "out-%.pdf", "out-%3d.pdf", "out-%01d.pdf", "out-%010d.pdf", "out-%999999999d.pdf"]) {
+  it(`rejects the complete invalid single-page template ${pattern} without writes`, async () => {
+    const files = new Map([["in.pdf", fixture()], ["out-2-%d.pdf", new TextEncoder().encode("original")]]);
+    const original = new Map(files);
+    assert.deepEqual(await runPdfseparateCli(["-f", "2", "-l", "2", "in.pdf", pattern], files), {
+      exitCode: 99, stdout: "", stderr: `Syntax Error: '${pattern}' can only contain one '%d' pattern\n`,
+    });
+    assert.deepEqual(files, original);
+  });
+}
+it("bounds output, page count and cancellation", async () => {
   for (const limits of [{ maxInputBytes: 1 }, { maxOutputBytes: 1 }, { maxPages: 1 }, { maxObjects: 1 }]) {
     await assert.rejects(runPdfseparateCli(["in.pdf", "out-%d.pdf"], new Map([["in.pdf", fixture()]]), undefined, { limits }), /limit/i);
   }
-  await assert.rejects(runPdfseparateCli(["in.pdf", "out-%999999999d.pdf"], new Map([["in.pdf", fixture()]])), /limit/i);
   const controller = new AbortController(); controller.abort(new Error("cancelled"));
   await assert.rejects(runPdfseparateCli(["in.pdf", "out-%d.pdf"], new Map([["in.pdf", fixture()]]), controller.signal), /cancelled/);
+});
+
+it("validates templates before extracting multiple pages and keeps escaped suffixes", async () => {
+  for (const pattern of ["out-%d-%d.pdf", "out-%d-%s.pdf", "out-%3d.pdf"]) {
+    const files = new Map([["in.pdf", fixture()]]);
+    const stderr = pattern === "out-%3d.pdf"
+      ? `Syntax Error: '${pattern}' must contain '%d' (or any variant respecting printf format) if more than one page should be extracted, in order to print the page number\n`
+      : `Syntax Error: '${pattern}' can only contain one '%d' pattern\n`;
+    assert.deepEqual(await runPdfseparateCli(["in.pdf", pattern], files), { exitCode: 99, stdout: "", stderr });
+    assert.equal(files.size, 1);
+  }
+  const files = new Map([["in.pdf", fixture()]]);
+  assert.deepEqual(await runPdfseparateCli(["-f", "2", "-l", "2", "in.pdf", "out-%09d-%%.pdf"], files), { exitCode: 0, stdout: "", stderr: "" });
+  assert.ok(PdfDocument.load(files.get("out-000000002-%.pdf")!).extractText().includes("Page 2"));
 });
 
 for (const [flag, stderr] of [

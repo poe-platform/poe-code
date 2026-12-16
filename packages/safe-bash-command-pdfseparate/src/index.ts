@@ -64,15 +64,8 @@ function* runPdfseparateCliSteps(argv: readonly string[], files: Map<string, Uin
         };
     }
     if (firstPage < 0) return { exitCode: 99, stdout: "", stderr: `Internal Error: Illegal pageNo: ${firstPage}(${srcDoc.pageCount})\n` };
-    const spec = parsePdfseparateSpec(pattern);
-    const hasPageSpec = spec.hasPageSpec;
-    if (endPage > firstPage && !hasPageSpec) {
-        return {
-            exitCode: 99,
-            stdout: "",
-            stderr: `Error: '${pattern}' must contain '%d' if more than one page should be extracted\n`
-        };
-    }
+    const spec = parsePdfseparateSpec(pattern, endPage > firstPage);
+    if ("error" in spec) return { exitCode: 99, stdout: "", stderr: spec.error };
     for (let p = firstPage; p <= endPage; p++) {
         yield;
         const singleDoc = PdfDocument.create();

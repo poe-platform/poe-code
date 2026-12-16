@@ -1,58 +1,32 @@
 const usage = "Usage: pdfseparate [options] <PDF-sourcefile> <PDF-pattern-destfile>\n  -f <int> / -l <int>\n";
 
-export function parsePdfseparateSpec(pattern: string): {
-  readonly hasPageSpec: boolean;
+export function parsePdfseparateSpec(pattern: string, multiplePages: boolean): {
   format(pageNumber: number): string;
-} {
-  let hasPageSpec = false;
+} | { error: string } {
+  let prefix = "", suffix = "", hasPageSpec = false, invalid = false, width = 0;
   for (let i = 0; i < pattern.length; i++) {
-    if (pattern[i] !== "%") continue;
-    if (pattern[i + 1] === "%") {
-      i++;
-      continue;
-    }
-    let j = i + 1;
-    while (j < pattern.length && pattern[j]! >= "0" && pattern[j]! <= "9") j++;
-    if (pattern[j] === "d") {
-      hasPageSpec = true;
-      break;
-    }
-  }
-  return {
-    hasPageSpec,
-    format(pageNumber: number): string {
-      let out = "";
-      let replaced = false;
-      for (let i = 0; i < pattern.length; i++) {
-        if (pattern[i] !== "%") {
-          out += pattern[i]!;
-          continue;
-        }
-        if (pattern[i + 1] === "%") {
-          out += "%";
-          i++;
-          continue;
-        }
-        if (!replaced) {
-          let j = i + 1;
-          let digits = "";
-          while (j < pattern.length && pattern[j]! >= "0" && pattern[j]! <= "9") {
-            digits += pattern[j]!;
-            j++;
-          }
-          if (pattern[j] === "d") {
-            const width = digits.length > 0 ? Number.parseInt(digits, 10) || 0 : 0;
-            if (!Number.isSafeInteger(width) || width > 4096) throw new RangeError("Filename width limit exceeded");
-            const padChar = digits.startsWith("0") ? "0" : " ";
-            out += width > 0 ? String(pageNumber).padStart(width, padChar) : String(pageNumber);
-            replaced = true;
-            i = j;
-            continue;
-          }
-        }
-        out += "%";
+    const literal = pattern[i]!;
+    if (literal === "%") {
+      if (pattern[i + 1] === "%") i++;
+      else {
+        const padded = pattern[i + 1] === "0" && pattern[i + 2]! >= "2" && pattern[i + 2]! <= "9" && pattern[i + 3] === "d";
+        if (pattern[i + 1] === "d" || padded) {
+          if (hasPageSpec) invalid = true;
+          hasPageSpec = true;
+          width = padded ? Number(pattern[i + 2]) : 0;
+          i += padded ? 3 : 1;
+        } else invalid = true;
+        continue;
       }
-      return out;
+    }
+    if (hasPageSpec) suffix += literal;
+    else prefix += literal;
+  }
+  if (multiplePages && !hasPageSpec) return { error: `Syntax Error: '${pattern}' must contain '%d' (or any variant respecting printf format) if more than one page should be extracted, in order to print the page number\n` };
+  if (invalid) return { error: `Syntax Error: '${pattern}' can only contain one '%d' pattern\n` };
+  return {
+    format(pageNumber: number): string {
+      return prefix + (hasPageSpec ? String(pageNumber).padStart(width, "0") : "") + suffix;
     },
   };
 }

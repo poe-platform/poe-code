@@ -43,8 +43,9 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
       return await diagnostic(`Command Line Error: Wrong page range given: the first page (${plan.firstPage}) can not be after the last page (${end}).\n`);
     }
     if (plan.firstPage < 0) return await diagnostic(`Internal Error: Illegal pageNo: ${plan.firstPage}(${count})\n`);
-    const spec = parsePdfseparateSpec(plan.pattern);
-    if (end > plan.firstPage && !spec.hasPageSpec) return await diagnostic(`Error: '${plan.pattern}' must contain '%d' if more than one page should be extracted\n`);
+    const spec = parsePdfseparateSpec(plan.pattern, end > plan.firstPage);
+    if ("error" in spec) return await diagnostic(spec.error);
+    const { format } = spec;
     const doc = document; let outputBytes = 0;
     async function* entries(): AsyncGenerator<PdfOutputEntry> {
       for (let page = plan.firstPage; page <= end; page++) {
@@ -61,7 +62,7 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
           } catch (error) { failed = true; throw error; }
           finally { await plaintext?.close().catch(error => { if (!failed) throw error; }); }
         }
-        try { yield { name: spec.format(page), chunks: chunks() }; }
+        try { yield { name: format(page), chunks: chunks() }; }
         finally { await producer.return(undefined); }
       }
     }

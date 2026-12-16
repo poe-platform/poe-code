@@ -7,7 +7,7 @@ import { htmlNavigationBody, htmlPageHref } from "./complex-html.js";
 import { executeRetainedHtml } from "./retained-html.js";
 import { parseHtmlArguments, SUPPORTED_ENCODINGS } from "./html-arguments.js";
 import { escapeXml, textHtmlMetadata } from "./text-markup.js";
-import { applyPopplerOutputEncoding, encodeHtmlOutput } from "./output-encoding.js";
+import { applyPopplerOutputEncoding, applyHtmlOutputEncoding, encodeHtmlOutput } from "./output-encoding.js";
 import { executeRetainedText } from "./retained-raw.js";
 import { drainCooperativeSteps as drainSteps } from "safe-bash-contracts/yield";
 import { InputByteBudget } from "safe-bash-contracts/io";
@@ -887,7 +887,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
     const parsed = parseHtmlArguments(argv, files.has("-"));
     if ("exitCode" in parsed) return parsed;
     const { inputPath, outPath, imageDirectory, imageBase, noRoundCoord, xmlMode, stdoutOutput, ignoreImages, dataUrls, firstPage, lastPage, zoom, imageFmt, encoding } = parsed;
-    const charset = encoding === "Latin1" ? "ISO-8859-1" : "UTF-8";
+    const charset = encoding === "Latin1" ? "ISO-8859-1" : encoding === "UTF-16" ? "UTF-16BE" : encoding === "ASCII7" ? "UTF-8" : encoding;
     const pdfBytes = files.get(inputPath);
     if (!pdfBytes) {
         return { exitCode: 1, stdout: "", stderr: `I/O Error: Couldn't open file '${inputPath}'\n` };
@@ -1235,7 +1235,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
         outputText = lines.join("\n") + "\n";
     }
     if (parsed.complex && !parsed.noframes && outlineTree.length > 0) files.set(outPath.slice(0, -5) + "-outline.html", encodeHtmlOutput(outputText, encoding));
-    if (stdoutOutput) return { exitCode: 0, stdout: applyPopplerOutputEncoding(outputText, encoding), stderr: "" };
+    if (stdoutOutput) return { exitCode: 0, stdout: applyHtmlOutputEncoding(outputText, encoding), stderr: "" };
     if (!parsed.complex || parsed.noframes) files.set(!xmlMode && !parsed.noframes && !parsed.singleDocument ? outPath.slice(0, -5) + "s.html" : outPath, encodeHtmlOutput(outputText, encoding));
     let progress = "";
     if (parsed.complex && !parsed.quiet) for (let page = firstPage; page <= endPage; page++) progress += `Page-${page}\n`;

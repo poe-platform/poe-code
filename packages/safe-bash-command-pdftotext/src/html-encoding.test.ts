@@ -13,7 +13,7 @@ const outline = doc.cos.allocateObject(cosDict({ Title: cosString("Résumé & <G
 dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "Outlines", cosDict({ First: outline, Last: outline }));
 const input = doc.save();
 
-for (const route of ["retained", "sync"]) for (const encoding of ["Latin1", "UTF-8", "ASCII7"]) {
+for (const route of ["retained", "sync"]) for (const encoding of ["Latin1", "UTF-8", "ASCII7", "UTF-16"]) {
   for (const flags of [["-noframes"], ["-xml", "-noframes"], [], ["-c"], ["-s"]]) {
     test(`HTML files honor ${encoding} bytes, metadata and geometry (${route}, ${flags.join(" ")})`, async () => {
       const files = new Map([["/input.pdf", input]]);
@@ -41,14 +41,15 @@ for (const route of ["retained", "sync"]) for (const encoding of ["Latin1", "UTF
       const expectedFiles = xml ? ["/out.xml"] : complex ? ["/out.html", "/out_ind.html", "/out-1.html", "/out-outline.html"]
         : single ? ["/out-html.html", "/outs.html"] : flags.length ? ["/out.html"] : ["/out.html", "/out_ind.html", "/outs.html"];
       assert.deepEqual([...files.keys()].sort(), ["/input.pdf", ...expectedFiles].sort());
-      const charset = encoding === "Latin1" ? "ISO-8859-1" : "UTF-8";
-      const decode = (bytes: Uint8Array) => new TextDecoder(encoding === "Latin1" ? "iso-8859-1" : "utf-8", { fatal: true }).decode(bytes);
+      const charset = encoding === "Latin1" ? "ISO-8859-1" : encoding === "UTF-16" ? "UTF-16BE" : "UTF-8";
+      const decode = (bytes: Uint8Array) => new TextDecoder(encoding === "Latin1" ? "iso-8859-1" : encoding === "UTF-16" ? "utf-16be" : "utf-8", { fatal: true }).decode(bytes);
       const body = files.get(xml ? "/out.xml" : complex ? "/out-1.html" : single ? "/out-html.html" : !flags.length ? "/outs.html" : "/out.html")!;
-      const cafe = Buffer.from(encoding === "ASCII7" ? "cafe" : "café", encoding === "Latin1" ? "latin1" : "utf8");
+      const cafe = encoding === "UTF-16" ? Buffer.from([0, 0x63, 0, 0x61, 0, 0x66, 0, 0xe9])
+        : Buffer.from(encoding === "ASCII7" ? "cafe" : "café", encoding === "Latin1" ? "latin1" : "utf8");
       assert.ok(Buffer.from(body).includes(cafe), `Missing ${cafe.toString("hex")} in saved bytes`);
       const content = decode(body);
       assert.ok(content.includes(encoding === "ASCII7" ? "cafe resume" : "café résumé"), content);
-      assert.equal(content.includes("€"), encoding === "UTF-8");
+      assert.equal(content.includes("€"), encoding === "UTF-8" || encoding === "UTF-16");
       assert.ok(content.includes("&amp; &lt; &gt;"), content);
       for (const path of expectedFiles) {
         const bytes = files.get(path)!, text = decode(bytes);

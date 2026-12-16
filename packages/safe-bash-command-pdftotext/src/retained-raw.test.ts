@@ -17,7 +17,7 @@ function pdf(encrypted = false) {
   return doc.save(encrypted ? { encrypt: { userPassword: "reader", ownerPassword: "owner" } } : {});
 }
 function encoded(text: string, encoding: string) {
-  if (encoding === "Latin1") return Uint8Array.from(text, character => character.charCodeAt(0));
+  if (encoding === "Latin1" || encoding === "Symbol" || encoding === "ZapfDingbats") return Uint8Array.from(text, character => character.charCodeAt(0));
   if (encoding === "UTF-16") {
     const bytes = new Uint8Array(text.length * 2), view = new DataView(bytes.buffer);
     for (let i = 0; i < text.length; i++) view.setUint16(i * 2, text.charCodeAt(i)); return bytes;

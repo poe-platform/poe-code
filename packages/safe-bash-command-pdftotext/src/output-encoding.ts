@@ -1,3 +1,5 @@
+import { SYMBOL_OUTPUT_MAPS } from "./symbol-output-maps.js";
+
 const LATIN1_COMPAT_MAP: Readonly<Record<string, string>> = {
   "\uFB00": "ff",
   "\uFB01": "fi",
@@ -37,6 +39,12 @@ export function encodeUtf16(text: string): Uint8Array {
 }
 
 export function applyPopplerOutputEncoding(text: string, encoding: string): string {
+  const symbols = SYMBOL_OUTPUT_MAPS[encoding];
+  if (symbols) {
+    let out = "";
+    for (const character of text) out += symbols[character] ?? "";
+    return out;
+  }
   if (encoding !== "ASCII7" && encoding !== "Latin1") return text;
   const ascii = encoding === "ASCII7";
   const mapping = ascii ? ASCII7_COMPAT_MAP : LATIN1_COMPAT_MAP;
@@ -57,9 +65,20 @@ export function applyPopplerOutputEncoding(text: string, encoding: string): stri
   return out;
 }
 
+export function applyHtmlOutputEncoding(text: string, encoding: string): string {
+  const symbols = SYMBOL_OUTPUT_MAPS[encoding];
+  if (!symbols) return applyPopplerOutputEncoding(text, encoding);
+  // HTML syntax stays ASCII; non-ASCII text uses the selected symbol map.
+  let out = "";
+  for (const character of text) out += character.codePointAt(0)! < 128 ? character : symbols[character] ?? "";
+  return out;
+}
+
 export function encodeHtmlOutput(text: string, encoding: string): Uint8Array {
-  const value = applyPopplerOutputEncoding(text, encoding);
-  return encoding === "Latin1" ? Uint8Array.from(value, character => character.charCodeAt(0)) : new TextEncoder().encode(value);
+  const value = applyHtmlOutputEncoding(text, encoding);
+  return encoding === "UTF-16" ? encodeUtf16(value)
+    : encoding === "UTF-8" ? new TextEncoder().encode(value)
+    : Uint8Array.from(value, character => character.charCodeAt(0));
 }
 
 export async function* encodePopplerChunks(input: AsyncIterable<Uint8Array>, encoding: string, eol: "unix" | "dos" | "mac"): AsyncGenerator<Uint8Array, void, void> {
@@ -67,8 +86,9 @@ export async function* encodePopplerChunks(input: AsyncIterable<Uint8Array>, enc
   const ending = eol === "dos" ? "\r\n" : eol === "mac" ? "\r" : "\n";
   function convert(text: string): Uint8Array {
     const value = applyPopplerOutputEncoding(ending === "\n" ? text : text.replaceAll("\n", ending), encoding);
-    return encoding === "Latin1" ? Uint8Array.from(value, character => character.charCodeAt(0))
-      : encoding === "UTF-16" ? encodeUtf16(value) : encoder.encode(value);
+    return encoding === "UTF-16" ? encodeUtf16(value)
+      : encoding === "UTF-8" ? encoder.encode(value)
+      : Uint8Array.from(value, character => character.charCodeAt(0));
   }
   for await (const chunk of input) {
     const bytes = convert(decoder.decode(chunk, { stream: true })); if (bytes.length) yield bytes;

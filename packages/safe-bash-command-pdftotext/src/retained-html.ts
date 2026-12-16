@@ -18,7 +18,7 @@ import type { HtmlPlan } from "./html-arguments.js";
 
 export async function executeRetainedHtml(context: CommandContext, plan: HtmlPlan, stdout: ByteSink, signal: AbortSignal, maxInputBytes = Infinity): Promise<{ exitCode: number }> {
   const encoder = new TextEncoder(), directory = resolvePath(context.cwd, context.env.TMPDIR || "/tmp");
-  const charset = plan.encoding === "Latin1" ? "ISO-8859-1" : "UTF-8";
+  const charset = plan.encoding === "Latin1" ? "ISO-8859-1" : plan.encoding === "UTF-16" ? "UTF-16BE" : plan.encoding === "ASCII7" ? "UTF-8" : plan.encoding;
   const budget = new InputByteBudget(maxInputBytes, context.inputBudget);
   const maximum = Math.min(maxInputBytes, context.inputBudget?.maxBytes ?? Infinity);
   const memoryBudget = context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined;

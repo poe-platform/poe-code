@@ -634,3 +634,67 @@ test("HTTP API sends ordinary POST fields as JSON and explicit GET fields as a q
     }
   }
 });
+
+test("HTTP api preview headers", async () => {
+  const h = harness(() => json({ ok: true }));
+  const result = await h.run(["api", "user", "-p", "cors,scarlet-witch", "--preview", "squirrel-girl"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(h.requests[0]?.headers.accept, "application/vnd.github.cors-preview+json, application/vnd.github.scarlet-witch-preview, application/vnd.github.squirrel-girl-preview");
+  assert.equal(result.stdout, '{"ok":true}');
+});
+
+test("HTTP api cache expiry and request identity", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const h = harness(() => json({ call: h.requests.length }));
+  const args = ["api", "user", "--cache", "1m30s"];
+  assert.equal((await h.run(args)).stdout, '{"call":1}');
+  assert.equal((await h.run(args)).stdout, '{"call":1}');
+  assert.equal(h.requests.length, 1);
+  t.mock.timers.tick(90_001);
+  assert.equal((await h.run(args)).stdout, '{"call":2}');
+  assert.equal((await h.run([...args, "-H", "Accept: custom"])).stdout, '{"call":3}');
+  assert.equal((await h.run(["api", "user"])).stdout, '{"call":4}');
+  assert.equal((await h.run(["api", "user", "--cache", "tomorrow"])).exitCode, 1);
+  assert.equal(h.requests.length, 4);
+});
+
+test("HTTP api verbose diagnostics", async () => {
+  const h = harness(() => json({ ok: true }, { "content-type": "application/json" }));
+  const result = await h.run(["api", "user", "--verbose"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  for (const expected of ["> GET /user", "< HTTP/2.0 200", "< content-type: application/json", '{"ok":true}']) {
+    assert.ok(result.stdout.includes(expected), result.stdout);
+  }
+});
+
+test("HTTP api rejects output conflicts", async () => {
+  const options = [["--jq", "."], ["--template", "{{.}}"], ["--silent"], ["--verbose"]];
+  const h = harness(() => json({}));
+  for (let i = 0; i < options.length; i++) {
+    for (let j = i + 1; j < options.length; j++) {
+      const result = await h.run(["api", "user", ...options[i]!, ...options[j]!]);
+      assert.equal(result.exitCode, 1, options[i] + " " + options[j]);
+      assert.ok(result.stderr.includes("only one"), result.stderr);
+    }
+  }
+  assert.equal(h.requests.length, 0);
+});
+
+test("HTTP api cache does not reuse errors or different request bodies", async () => {
+  const h = harness(() => h.requests.length === 1 ? json({ message: "retry" }, {}, 503) : json({ call: h.requests.length }));
+  const args = ["api", "graphql", "--cache", "1h", "-f", "query=query { viewer { login } }"];
+  assert.equal((await h.run(args)).exitCode, 1);
+  assert.equal((await h.run(args)).stdout, '{"call":2}');
+  assert.equal((await h.run(args)).stdout, '{"call":2}');
+  assert.equal((await h.run([...args, "-F", "page=2"])).stdout, '{"call":3}');
+});
+
+test("HTTP api cached responses obey the current invocation budget", async () => {
+  const h = harness(() => json([1, 2], { link: '<https://api.github.com/user?page=2>; rel="next"' }), { limits: { maxHttpRequests: 1 } });
+  assert.equal((await h.run(["api", "user?per_page=100", "--cache", "1h"])).exitCode, 0);
+  const result = await h.run(["api", "user", "--cache", "1h", "--paginate"]);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("HTTP request limit"), result.stderr);
+  assert.equal(h.requests.length, 1);
+});

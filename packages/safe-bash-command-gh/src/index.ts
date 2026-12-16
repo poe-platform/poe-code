@@ -321,7 +321,7 @@ export function createGhCommand(options: GhCommandOptions = {}): CommandDefiniti
           }
 
           if (options.http && !["api", "auth", "config", "alias", "completion"].includes(command)) {
-            return handleRemoteCommand({ context, backend, http: options.http, git: options.git,
+            return handleRemoteCommand({ context, filesystem, backend, http: options.http, git: options.git,
               openBrowser: options.openBrowser, openssl: options.openssl, limits, readStdinBytes, readStdinText, writeOut, writeErr }, command, subArgs);
           }
 
@@ -387,6 +387,7 @@ export function createGhCommand(options: GhCommandOptions = {}): CommandDefiniti
               return handleApiCommand(
                 {
                   context,
+                  filesystem,
                   backend,
                   http: options.http,
                   git: options.git,

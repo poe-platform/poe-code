@@ -9,11 +9,44 @@ import {
   type FlagSchema,
 } from "../args.js";
 import type { GitHubBackend } from "../backend.js";
-import { decodeUtf8, encodeUtf8 } from "../crypto-ssh.js";
+import { bytesToHex, decodeUtf8, encodeUtf8, sha256Sync } from "../crypto-ssh.js";
 import { findGitRoot, readCurrentBranch, resolveRepoFromContext } from "../git-vfs.js";
 import { evaluateGoTemplate, evaluateJqExpression } from "../template.js";
-import type { GhHttpTransport, GhLimits } from "../types.js";
+import type { GhHttpResponse, GhHttpTransport, GhLimits } from "../types.js";
 import { nextHttpPage } from "../http.js";
+
+// Cache only within the same backend, filesystem, and trusted transport.
+const responseCaches = new WeakMap<GitHubBackend, Map<string, {
+  filesystem: object;
+  http: GhHttpTransport | undefined;
+  expires: number;
+  response: GhHttpResponse;
+}>>();
+
+function cacheDuration(value: string): number {
+  if (value === "0") return 0;
+  const units: Record<string, number> = { ns: 0.000001, us: 0.001, "µs": 0.001, "μs": 0.001, ms: 1, s: 1000, m: 60_000, h: 3_600_000 };
+  let remaining = value;
+  let sign = 1;
+  if (remaining.startsWith("-") || remaining.startsWith("+")) {
+    if (remaining[0] === "-") sign = -1;
+    remaining = remaining.slice(1);
+  }
+  let total = 0;
+  if (!remaining) throw new Error(`invalid duration: ${value}`);
+  while (remaining) {
+    let end = 0;
+    while (end < remaining.length && "0123456789.".includes(remaining[end]!)) end++;
+    const number = remaining.slice(0, end);
+    remaining = remaining.slice(end);
+    const unit = Object.keys(units).find(unit => remaining.startsWith(unit));
+    if (!number || !Number.isFinite(Number(number)) || !unit) throw new Error(`invalid duration: ${value}`);
+    total += Number(number) * units[unit]!;
+    remaining = remaining.slice(unit.length);
+  }
+  if (!Number.isFinite(total)) throw new Error(`invalid duration: ${value}`);
+  return sign * total;
+}
 
 function setNestedField(target: Record<string, unknown>, keyPath: string, value: unknown): void {
   const bracketMatch = /^([^[\]]+)((?:\[[^\]]*\])+)$/u.exec(keyPath);
@@ -63,6 +96,7 @@ function setNestedField(target: Record<string, unknown>, keyPath: string, value:
 
 export interface ApiHandlerEnv {
   readonly context: CommandContext;
+  readonly filesystem: object;
   readonly backend: GitHubBackend;
   readonly http?: GhHttpTransport | undefined;
   readonly git?: CommandDefinition | CommandHandler | undefined;
@@ -84,6 +118,9 @@ export async function handleApiCommand(
     { short: "f", long: "raw-field", type: "string[]" },
     { short: "F", long: "field", type: "string[]" },
     { short: "H", long: "header", type: "string[]" },
+    { short: "p", long: "preview", type: "string[]" },
+    { long: "cache", type: "string" },
+    { long: "verbose", type: "boolean" },
     { long: "input", type: "string" },
     { short: "i", long: "include", type: "boolean" },
     { long: "paginate", type: "boolean" },
@@ -104,6 +141,12 @@ export async function handleApiCommand(
     );
     return parsed.help ? 0 : 1;
   }
+
+  const outputFlags = ["jq", "template", "silent", "verbose"].filter(name => parsed.flags.get(name));
+  if (outputFlags.length > 1) throw new Error("only one of --jq, --template, --silent, or --verbose may be used");
+  const cacheFlag = getStringFlag(parsed, "cache");
+  const cacheMs = cacheFlag === undefined ? 0 : cacheDuration(cacheFlag);
+  const verbose = getBoolFlag(parsed, "verbose");
 
   const fillPlaceholders = async (value: string): Promise<string> => {
     if (![":owner", ":repo", ":branch", "{owner}", "{repo}", "{branch}"].some(key => value.includes(key))) {
@@ -240,6 +283,11 @@ export async function handleApiCommand(
     }
   }
 
+  const previews = getRawStringArrayFlag(parsed, "preview").flatMap(value => value.split(","));
+  if (previews.length) {
+    headers.accept = previews.map((name, index) => `application/vnd.github.${name}-preview${index === 0 ? "+json" : ""}`).join(", ");
+  }
+
   const paginate = getBoolFlag(parsed, "paginate");
   const slurp = getBoolFlag(parsed, "slurp");
   const includeHeaders = getBoolFlag(parsed, "include");
@@ -255,7 +303,7 @@ export async function handleApiCommand(
   }
   let nextUrl: string | undefined = fullUrl;
   const writePage = async (data: unknown, raw: string, status: number, responseHeaders: Readonly<Record<string, string>>) => {
-    if (silent) return;
+    if (silent || verbose) return;
     const prefix = includeHeaders ? [`HTTP/2.0 ${status}`, ...Object.entries(responseHeaders).map(([name, value]) => `${name}: ${value}`), "", ""].join("\r\n") : "";
     if (jqFlag) await writeOut(prefix + await evaluateJqExpression(data, jqFlag, context.signal, limits.maxOutputBytes));
     else if (templateFlag) {
@@ -271,7 +319,21 @@ export async function handleApiCommand(
     const pageKey = `${nextUrl}\n${decodeUtf8(requestBodyBytes)}`;
     if (visitedPages.has(pageKey)) throw new Error("GitHub pagination repeated a page");
     visitedPages.add(pageKey);
-    const response = await backend.dispatchHttp(
+    const cacheKey = bytesToHex(sha256Sync(JSON.stringify([method, nextUrl, headers, bytesToHex(sha256Sync(requestBodyBytes))])));
+    let cache = responseCaches.get(backend);
+    if (cache) {
+      for (const [key, entry] of cache) if (entry.expires <= Date.now()) cache.delete(key);
+    }
+    const cached = cacheMs > 0 ? cache?.get(cacheKey) : undefined;
+    const hit = cached?.filesystem === env.filesystem && cached.http === http ? cached : undefined;
+    if (verbose) {
+      const url = new URL(nextUrl);
+      await writeOut([`> ${method} ${url.pathname}${url.search} HTTP/1.1`, `> Host: ${url.host}`,
+        ...Object.entries(headers).map(([name, value]) => `> ${name}: ${["authorization", "proxy-authorization", "cookie"].includes(name) ? "[REDACTED]" : value}`),
+        "", decodeUtf8(requestBodyBytes), ""].join("\n"));
+    }
+    if (hit) backend.recordHttpCall(requestBodyBytes.length, hit.response.body.length, limits);
+    const response = hit?.response ?? await backend.dispatchHttp(
       {
         url: nextUrl,
         method,
@@ -283,6 +345,21 @@ export async function handleApiCommand(
       limits
     );
     context.signal.throwIfAborted();
+    if (cacheMs > 0 && !hit && response.status >= 200 && response.status < 300) {
+      if (!cache) {
+        cache = new Map();
+        responseCaches.set(backend, cache);
+      }
+      let bytes = response.body.length;
+      for (const entry of cache.values()) bytes += entry.response.body.length;
+      while (cache.size && (cache.size >= limits.maxItems || bytes > limits.maxHttpBytes)) {
+        const key = cache.keys().next().value!;
+        bytes -= cache.get(key)!.response.body.length;
+        cache.delete(key);
+      }
+      if (limits.maxItems > 0 && bytes <= limits.maxHttpBytes) cache.set(cacheKey, { filesystem: env.filesystem, http, expires: Date.now() + cacheMs, response: { ...response, headers: { ...response.headers }, body: response.body.slice() } });
+    }
+    if (verbose) await writeOut([`< HTTP/2.0 ${response.status}`, ...Object.entries(response.headers).map(([name, value]) => `< ${name}: ${value}`), "", decodeUtf8(response.body), ""].join("\n"));
     const lastStatus = response.status;
     const lastBodyText = decodeUtf8(response.body);
 

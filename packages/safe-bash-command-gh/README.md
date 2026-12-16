@@ -36,6 +36,8 @@ Remote commands cover repository administration, search, PR/issue lifecycle, Pro
 
 `gh api` accepts raw strings with `-f` and typed values with `-F`, including repository placeholders such as `-F 'name={owner}/{repo}/{branch}'` and empty arrays with `-F 'labels[]'`. With `--input payload.json` (or `--input -`), the body is sent unchanged and field flags become URL query parameters.
 
+`gh api --preview cors` (or `-p cors`) requests preview media types. Use `--cache 1h` to reuse successful responses within the same backend, filesystem, and trusted transport; cached responses still count against command budgets. `--verbose` prints request and response diagnostics to stdout. Choose only one of `--jq`, `--template`, `--silent`, and `--verbose`.
+
 ## Keep credentials in the host
 
 The HTTP callback owns authentication. Keep its credential in a trusted closure, outside shell environment variables, virtual files, model input, and backend state. HTTP mode ignores `defaultToken`, rejects agent-supplied credential headers and URL credentials, and blocks credential retrieval or mutation through `gh auth`. `gh auth status` reports external management without claiming a verified account.

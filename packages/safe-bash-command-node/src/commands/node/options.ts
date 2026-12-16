@@ -1,7 +1,7 @@
 import { UsageError } from 'safe-bash-io-engine/internal';
 import type { Invocation } from '../safejs/options.js';
 
-export function nodeInvocation(args: readonly string[], metadata: import("../safejs/types.js").SafeJsRuntime<unknown>["node"]): Invocation {
+export function nodeInvocation(args: readonly string[], metadata: import("../safejs/types.js").SafeJsRuntime<unknown>["node"], sourceMapsSupported = true): Invocation {
   let source: string | undefined;
   let print = false;
   let check = false;
@@ -20,7 +20,7 @@ export function nodeInvocation(args: readonly string[], metadata: import("../saf
       return { file: "-", args: [], print: false, help: false, output: metadata.version + "\n" };
     }
     if (argument === "--completion-bash") {
-      const flags = ["--help", "--version", "--completion-bash", "--check", "--eval", "--print", "--input-type", "--require", "--enable-source-maps", "--env-file", "--env-file-if-exists", ...Object.keys(metadata?.options ?? {})];
+      const flags = ["--help", "--version", "--completion-bash", "--check", "--eval", "--print", "--input-type", "--require", ...(sourceMapsSupported ? ["--enable-source-maps"] : []), "--env-file", "--env-file-if-exists", ...Object.keys(metadata?.options ?? {})];
       return { file: "-", args: [], print: false, help: false, output: `_node_complete() {\n  local cur_word="\${COMP_WORDS[COMP_CWORD]}"\n  COMPREPLY=( $(compgen -W '${flags.join(" ")}' -- "$cur_word") )\n}\ncomplete -F _node_complete node\n` };
     }
     const equal = argument.indexOf("=");
@@ -43,7 +43,10 @@ export function nodeInvocation(args: readonly string[], metadata: import("../saf
       }
       continue;
     }
-    if (argument === "--enable-source-maps") { sourceMaps = true; continue; }
+    if (argument === "--enable-source-maps") {
+      if (!sourceMapsSupported) throw new UsageError("--enable-source-maps is not yet supported in QuickJS-NG");
+      sourceMaps = true; continue;
+    }
     if (argument === "--require" || argument.startsWith("--require=") || argument.startsWith("-r")) {
       const name = argument === "--require" || argument === "-r" ? args[++index]
         : argument.startsWith("--require=") ? argument.slice(10) : argument.slice(2);

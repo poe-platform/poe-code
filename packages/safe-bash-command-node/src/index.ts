@@ -228,12 +228,11 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       check();
     };
     try {
-      const selected = nodeInvocation(context.args, { version: DEFAULT_NODE_VERSION });
+      const selected = nodeInvocation(context.args, { version: DEFAULT_NODE_VERSION }, false);
       if (selected.help || selected.output !== undefined) {
         await emit(selected.help ? NODE_HELP_TEXT : selected.output!, false);
         return { exitCode: 0 };
       }
-      if (selected.sourceMaps) throw new UsageError('--enable-source-maps is not yet supported in QuickJS-NG');
       const inputType = selected.inputType;
       const args = selected.args;
       let source: string;

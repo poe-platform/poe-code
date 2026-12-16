@@ -3,6 +3,23 @@ import { test } from 'node:test';
 import { createMemoryFuseFileSystem, toByteSource } from '@poe-code/safe-fs/core';
 import { writeFuseFile, statFusePath } from '@poe-code/safe-fs/runtime-core';
 import { createNodeCommand } from './commands/node/index.js';
+import { nodeInvocation } from './commands/node/options.js';
+
+test('QuickJS completion only offers executable options while SafeJS retains source maps', async () => {
+  let stdout = '', stderr = '';
+  const result = await createNodeCommand().execute({
+    command: 'node', args: ['--completion-bash'], fs: createMemoryFuseFileSystem(), cwd: '/', env: {},
+    signal: new AbortController().signal, stdin: toByteSource(''),
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(result.exitCode, 0);
+  assert.equal(stderr, '');
+  assert.ok(stdout.includes('--check'));
+  assert.ok(!stdout.includes('--enable-source-maps'));
+  assert.ok(nodeInvocation(['--completion-bash'], undefined).output?.includes('--enable-source-maps'));
+  assert.equal(nodeInvocation(['--enable-source-maps', '-e', '1'], undefined).sourceMaps, true);
+});
 
 test('default Node preserves preloads, environment files and argument parsing', async () => {
   const fs = createMemoryFuseFileSystem();
@@ -18,6 +35,24 @@ test('default Node preserves preloads, environment files and argument parsing', 
   });
   assert.equal(result.exitCode, 0, stderr);
   assert.equal(stdout, '42 shell from file --version:tail\n');
+});
+
+test('unsupported CLI modes fail before reading stdin or changing virtual files', async () => {
+  for (const flag of ['--enable-source-maps', '--test', '--inspect', '--v8-options', '--interactive']) {
+    const fs = createMemoryFuseFileSystem();
+    let stdout = '', stderr = '';
+    const result = await createNodeCommand().execute({
+      command: 'node', args: [flag, '-e', `require('fs').writeFileSync('/unexpected', 'bad')`],
+      fs, cwd: '/', env: {}, signal: new AbortController().signal,
+      stdin: { async *[Symbol.asyncIterator]() { assert.fail('unsupported options consumed stdin'); yield new Uint8Array(); } },
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    assert.equal(result.exitCode, 2, flag);
+    assert.equal(stdout, '');
+    assert.ok(stderr.includes(flag));
+    await assert.rejects(statFusePath(fs, '/unexpected'));
+  }
 });
 
 test('syntax checking parses CJS and ESM without executing effects or resolving imports', async () => {

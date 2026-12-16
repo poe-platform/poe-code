@@ -9,6 +9,15 @@ export { EnvProcessSignals, EnvSignalError } from "./env-signals.js";
 
 export class EnvSplitError extends Error {}
 
+// GNU quote(): single delimiters with C escapes (distinct from shell quoting).
+export function quoteEnvArgument(value: string | Uint8Array): string {
+  const bytes = typeof value === "string" ? encoder.encode(value) : value;
+  const escapes: Readonly<Record<number, string>> = { 7: "\\a", 8: "\\b", 9: "\\t", 10: "\\n", 11: "\\v", 12: "\\f", 13: "\\r", 39: "\\'", 92: "\\\\" };
+  let result = "'";
+  for (const byte of bytes) result += escapes[byte] ?? (byte >= 32 && byte < 127 ? String.fromCharCode(byte) : `\\${byte.toString(8).padStart(3, "0")}`);
+  return result + "'";
+}
+
 export interface EnvSplitLimits {
   readonly bytes?: number;
   readonly arguments?: number;
@@ -59,7 +68,7 @@ class SplitWork {
   }
 }
 
-async function splitString(source: string, environment: Readonly<Record<string, string>>, work: SplitWork): Promise<string[]> {
+async function splitString(source: string, environment: Readonly<Record<string, string>>, work: SplitWork, debug?: (message: string) => Promise<void>): Promise<string[]> {
   work.expansion();
   work.account(source);
   const result: string[] = [];
@@ -126,9 +135,10 @@ async function splitString(source: string, environment: Readonly<Record<string, 
       const name = source.slice(index + 2, end);
       if (Object.hasOwn(environment, name)) {
         const text = environment[name]!;
+        if (debug) await debug(`expanding ${"${"}${name}} into ${quoteEnvArgument(text)}\n`);
         append(text);
         if (work.tick(text.length)) await work.pause();
-      }
+      } else if (debug) await debug(`replacing ${"${"}${name}} with null string\n`);
       index = end + 1;
       continue;
     }
@@ -140,7 +150,7 @@ async function splitString(source: string, environment: Readonly<Record<string, 
   return result;
 }
 
-async function splitBytes(source: Uint8Array, environment: Readonly<Record<string, string>>, work: SplitWork): Promise<Uint8Array[]> {
+async function splitBytes(source: Uint8Array, environment: Readonly<Record<string, string>>, work: SplitWork, debug?: (message: string) => Promise<void>): Promise<Uint8Array[]> {
   work.expansion();
   work.account(source);
   const result: Uint8Array[] = [];
@@ -191,9 +201,10 @@ async function splitBytes(source: Uint8Array, environment: Readonly<Record<strin
       const name = decoder.decode(source.subarray(index + 2, end));
       if (Object.hasOwn(environment, name)) {
         const text = environment[name]!;
+        if (debug) await debug(`expanding ${"${"}${name}} into ${quoteEnvArgument(text)}\n`);
         append(encoder.encode(text));
         if (work.tick(text.length)) await work.pause();
-      }
+      } else if (debug) await debug(`replacing ${"${"}${name}} with null string\n`);
       index = end + 1;
       continue;
     }
@@ -207,6 +218,7 @@ async function splitBytes(source: Uint8Array, environment: Readonly<Record<strin
 
 export async function parseEnvOptions(
   args: readonly string[], environment: Readonly<Record<string, string>>, signal: AbortSignal, argumentValues?: CommandArguments, limits: EnvSplitLimits = {},
+  debug?: (message: string) => Promise<void>,
 ): Promise<ParsedOptions & { readonly operandValues?: CommandArguments; readonly signalOptions?: EnvSignalOptions }> {
   const work = new SplitWork(signal, limits);
   const incoming = argumentValues === undefined ? createCommandArguments(args) : getCommandArguments({ args, argumentValues });
@@ -229,7 +241,7 @@ export async function parseEnvOptions(
   const operandValues: ShellValue[] = [];
   let signalOptions: EnvSignalOptions | undefined;
   const longOptions = new Map([
-    ["argv0", "a"], ["ignore-environment", "i"], ["unset", "u"], ["null", "0"], ["chdir", "C"], ["split-string", "S"], ["debug", "v"],
+    ["help", "help"], ["version", "version"], ["argv0", "a"], ["ignore-environment", "i"], ["unset", "u"], ["null", "0"], ["chdir", "C"], ["split-string", "S"], ["debug", "v"],
     ["default-signal", "default-signal"], ["ignore-signal", "ignore-signal"], ["block-signal", "block-signal"], ["list-signal-handling", "list-signal-handling"],
   ]);
   const accept = async (key: string, content?: string, source: ShellValue = content ?? "") => {
@@ -237,7 +249,13 @@ export async function parseEnvOptions(
       signalOptions ??= { actions: new Map(), blocks: new Map() };
       setEnvSignalOption(signalOptions, key, content);
     } else if (key === "S") {
-      const expanded = typeof source === "string" ? await splitString(source, environment, work) : await splitBytes(incoming.withValues([source]).bytes(0)!, environment, work);
+      const trace = flags.has("v") ? debug : undefined;
+      const input = typeof source === "string" ? source : incoming.withValues([source]).bytes(0)!;
+      const expanded = typeof input === "string" ? await splitString(input, environment, work, trace) : await splitBytes(input, environment, work, trace);
+      if (trace && expanded.length) {
+        await trace(`split -S:  ${quoteEnvArgument(input)}\n`);
+        for (let index = 0; index < expanded.length; index++) await trace(`${index === 0 ? " into:    " : "     &    "}${quoteEnvArgument(expanded[index]!)}\n`);
+      }
       frames.push({ arguments: incoming.withValues(expanded), offset: 0 });
     } else {
       flags.add(key);
@@ -272,6 +290,7 @@ export async function parseEnvOptions(
       const content = required ? equals < 0 ? next() : argument.slice(equals + 1) : optional && equals >= 0 ? argument.slice(equals + 1) : undefined;
       if (required && content === undefined) throw new UsageError(`option '--${name}' requires an argument`);
       await accept(key, content, key === "S" ? equals < 0 ? currentValue : remainder(equals + 1) : content);
+      if (key === "help" || key === "version") { frames.length = 0; break; }
       continue;
     }
     for (let index = 1; index < argument.length; index++) {

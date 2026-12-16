@@ -25,7 +25,8 @@ test("ffmpeg bundles for Workers with one image codec implementation", async () 
     .filter(([path, input]) => path.includes("/media-codecs/") && input.bytesInOutput > 0);
   assert.equal(codecImplementations.length, 1);
   const codecBytes = codecImplementations[0]![1].bytesInOutput;
-  assert.ok(codecBytes < 9_100_000, "the focused portable codec must remain bounded");
+  // The published H.264 encoder now includes both 8- and 10-bit chroma paths.
+  assert.ok(codecBytes < 10_500_000, `the focused portable codec must remain bounded: ${codecBytes} bytes`);
   const otherCodeBytes = Object.values(result.metafile.outputs)
     .flatMap(output => Object.entries(output.inputs))
     .filter(([path]) => !["/media-codecs/", "/image-ast/", "/pdf-ast/"].some(owner => path.includes(owner)))

@@ -170,6 +170,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
               else if (ch === "i") ignoreCase = "smart";
               else if (ch === "I") ignoreCase = "always";
               else if (ch === "p") {
+                if (name === "more") continue;
                 startSearch = j < arg.length - 1 ? arg.slice(j + 1) : args[++i];
                 if (startSearch === undefined) {
                   await writeText(context.stderr, `${name}: pattern required after -p\n`);

@@ -289,7 +289,7 @@ export function evalSyncDf(
     }
   }
   let showAll = false;
-  let scaleMode: "blocks" | "human-1024" | "human-1000" = "blocks";
+  let scaleMode: "blocks" | "human-1024" | "human-1000" | undefined;
   let blockSize = env.POSIXLY_CORRECT !== undefined ? 512 : 1024;
   let blockHeader = env.POSIXLY_CORRECT !== undefined ? "512-blocks" : "1K-blocks";
   let showInodes = false;
@@ -301,21 +301,6 @@ export function evalSyncDf(
   const excludeTypes = new Set<string>();
   const operands: string[] = [];
   let endOfOptions = false;
-
-  const envBlock = env.DF_BLOCK_SIZE ?? env.BLOCK_SIZE ?? env.BLOCKSIZE;
-  if (envBlock) {
-    if (envBlock === "human-readable") {
-      scaleMode = "human-1024";
-    } else if (envBlock === "si") {
-      scaleMode = "human-1000";
-    } else {
-      const parsed = parseBlockSize(envBlock);
-      if (parsed) {
-        blockSize = parsed.size;
-        blockHeader = parsed.label;
-      }
-    }
-  }
 
   for (let i = 0; i < args.length; i++) {
     const arg = (!endOfOptions && outputModes.get(args[i]!)) || args[i]!;
@@ -385,6 +370,22 @@ export function evalSyncDf(
     }
     operands.push(arg);
   }
+  const envBlock = env.DF_BLOCK_SIZE ?? env.BLOCK_SIZE ?? env.BLOCKSIZE;
+  if (scaleMode === undefined && !portability && envBlock) {
+    if (envBlock === "human-readable") {
+      scaleMode = "human-1024";
+    } else if (envBlock === "si") {
+      scaleMode = "human-1000";
+    } else {
+      const parsed = parseBlockSize(envBlock);
+      if (parsed) {
+        blockSize = parsed.size;
+        blockHeader = parsed.label;
+      }
+    }
+  }
+  scaleMode ??= "blocks";
+
   for (const t of includeTypes) if (excludeTypes.has(t)) return undefined;
 
   // The synchronous inspector has no allocation or qualified inode metadata.
@@ -523,7 +524,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
       }
 
       let showAll = false;
-      let scaleMode: "blocks" | "human-1024" | "human-1000" = "blocks";
+      let scaleMode: "blocks" | "human-1024" | "human-1000" | undefined;
       let blockSize = context.env.POSIXLY_CORRECT !== undefined ? 512 : 1024;
       let blockHeader = context.env.POSIXLY_CORRECT !== undefined ? "512-blocks" : "1K-blocks";
       let showInodes = false;
@@ -540,21 +541,6 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
         await writeText(context.stderr, `df: options -${flag} and --output are mutually exclusive\nTry 'df --help' for more information.\n`);
         return { exitCode: 1 };
       };
-
-      const envBlock = context.env.DF_BLOCK_SIZE ?? context.env.BLOCK_SIZE ?? context.env.BLOCKSIZE;
-      if (envBlock) {
-        if (envBlock === "human-readable") {
-          scaleMode = "human-1024";
-        } else if (envBlock === "si") {
-          scaleMode = "human-1000";
-        } else {
-          const parsed = parseBlockSize(envBlock);
-          if (parsed) {
-            blockSize = parsed.size;
-            blockHeader = parsed.label;
-          }
-        }
-      }
 
       for (let i = 0; i < context.args.length; i++) {
         const arg = (!endOfOptions && outputModes.get(context.args[i]!)) || context.args[i]!;
@@ -709,6 +695,22 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
         }
         operands.push(i);
       }
+
+      const envBlock = context.env.DF_BLOCK_SIZE ?? context.env.BLOCK_SIZE ?? context.env.BLOCKSIZE;
+      if (scaleMode === undefined && !portability && envBlock) {
+        if (envBlock === "human-readable") {
+          scaleMode = "human-1024";
+        } else if (envBlock === "si") {
+          scaleMode = "human-1000";
+        } else {
+          const parsed = parseBlockSize(envBlock);
+          if (parsed) {
+            blockSize = parsed.size;
+            blockHeader = parsed.label;
+          }
+        }
+      }
+      scaleMode ??= "blocks";
 
       for (const t of includeTypes) {
         if (excludeTypes.has(t)) {

@@ -9,6 +9,7 @@ import { agentCommands } from "../../src/plugins/index.js";
 
 for (const [name, script, stdout] of [
   ["disable, discover, restore and list", "enable -n test; echo $?; type -t test; enable test; type -t test; enable | head -2", "0\nfile\nbuiltin\nenable .\nenable :\n"],
+  ["filter special builtins without changing named operand behavior", "enable -n export echo; enable -snp echo; enable -s export echo; enable -sn", "enable -n export\n"],
   ["list disabled builtins", "enable -n test echo; enable -n; enable test; enable -n", "enable -n echo\nenable -n test\nenable -n echo\n"],
   ["list all builtin states", "enable -n test; enable -a | grep ' test$'; enable test; enable -a | grep ' test$'", "enable -n test\nenable test\n"],
   ["disabled builtin-only commands fail", "enable -n cd; cd / 2>/dev/null; echo $?; enable cd; cd /; echo $?", "127\n0\n"],

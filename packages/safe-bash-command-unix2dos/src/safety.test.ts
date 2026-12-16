@@ -138,7 +138,10 @@ for (const [name, create] of [['unix2dos', createUnix2dosCommand]] as const) {
       if (!replaced) { replaced = true; await removeFusePath(memory, '/in'); await writeFuseFile(memory, '/in', Buffer.from('foreign')); }
       return bytes;
     } });
-    await assert.rejects(run({ args: ['in'], fs }), { code: 'EAGAIN' });
+    assert.deepEqual(await run({ args: ['in'], fs }), {
+      exitCode: 2, stdout: '',
+      stderr: 'unix2dos: in: Resource temporarily unavailable\nunix2dos: problems converting file in\n',
+    });
     assert.equal(Buffer.from(await readFuseFile(memory, '/in')).toString(), 'foreign');
     assert.deepEqual((await readFuseDirectory(memory, '/')).map(entry => new TextDecoder().decode(entry.name)), ['in']);
   });

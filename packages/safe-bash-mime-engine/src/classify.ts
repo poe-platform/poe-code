@@ -1,5 +1,6 @@
 import { decodeEbcdic, isText } from "./ebcdic.js";
 import { sourceFormat } from "./source.js";
+import { elfDescription } from "./elf.js";
 
 export interface Classification {
   readonly description: string;
@@ -59,7 +60,10 @@ function magic(bytes: Uint8Array): Classification | undefined {
   if (bytes.length >= 33 && matches(bytes, [137, 80, 78, 71, 13, 10, 26, 10]) && view.getUint32(8) === 13 && ascii(bytes, 12, 4) === "IHDR"
     && view.getUint32(16) > 0 && view.getUint32(20) > 0 && bytes[26] === 0 && bytes[27] === 0 && bytes[28]! <= 1) {
     const allowed: Record<number, readonly number[]> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
-    if (allowed[bytes[25]!]?.includes(bytes[24]!)) return result("PNG image data", "image/png");
+    if (allowed[bytes[25]!]?.includes(bytes[24]!)) {
+      const colors: Record<number, string> = { 0: "grayscale", 2: "RGB", 3: "colormap", 4: "gray+alpha", 6: "RGBA" };
+      return result(`PNG image data, ${view.getUint32(16)} x ${view.getUint32(20)}, ${bytes[24]}-bit ${colors[bytes[25]!]}, ${bytes[28] ? "interlaced" : "non-interlaced"}`, "image/png");
+    }
   }
   if (bytes.length >= 13 && ["GIF87a", "GIF89a"].includes(ascii(bytes, 0, 6)) && view.getUint16(6, true) > 0 && view.getUint16(8, true) > 0) return result("GIF image data", "image/gif");
   if (bytes.length >= 4 && matches(bytes, [255, 216, 255]) && bytes[3]! >= 192 && bytes[3]! <= 254) return result("JPEG image data", "image/jpeg");
@@ -101,7 +105,7 @@ function magic(bytes: Uint8Array): Classification | undefined {
   if (bytes.length >= 18 && matches(bytes, [127, 69, 76, 70]) && [1, 2].includes(bytes[4]!) && [1, 2].includes(bytes[5]!) && bytes[6] === 1) {
     const type = view.getUint16(16, bytes[5] === 1);
     const mime = type === 1 ? "application/x-object" : type === 2 ? "application/x-executable" : type === 3 ? "application/x-sharedlib" : "application/octet-stream";
-    return result(`ELF ${bytes[4] === 1 ? "32" : "64"}-bit ${type === 2 ? "executable" : type === 3 ? "shared object" : "object"}`, mime);
+    return result(elfDescription(bytes), mime);
   }
   if (bytes.length >= 4 && [0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe].includes(view.getUint32(0))) return result("Mach-O binary", "application/x-mach-binary");
   if (bytes.length >= 8 && view.getUint32(0) === 0xcafebabe) {
@@ -228,5 +232,14 @@ export function classify(bytes: Uint8Array, complete: boolean): Classification {
     : encoding === "utf-8" ? "Unicode text, UTF-8"
     : `Unicode text, ${encoding.startsWith("utf-32") ? "UTF-32" : "UTF-16"}, ${encoding.endsWith("le") ? "little" : "big"}-endian`;
   const format = textFormat(text, complete);
-  return result(format ? `${format[0]}, ${description}` : description, format?.[1] ?? "text/plain", encoding);
+  let crlf = false, cr = false, lf = false;
+  for (let index = 0; index < text.length; index++) {
+    if (text[index] === "\n") {
+      if (text[index - 1] === "\r") crlf = true;
+      else lf = true;
+    } else if (text[index - 1] === "\r") cr = true;
+  }
+  const endings = [crlf && "CRLF", cr && "CR", lf && "LF"].filter(Boolean);
+  const suffix = crlf || cr || !lf ? `, with ${endings.length ? endings.join(", ") : "no"} line terminators` : "";
+  return result((format ? `${format[0]}, ${description}` : description) + suffix, format?.[1] ?? "text/plain", encoding);
 }

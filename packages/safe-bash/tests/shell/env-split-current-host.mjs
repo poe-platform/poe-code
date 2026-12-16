@@ -8,10 +8,10 @@ assert.equal(process.argv.length, 3);
 
 for (const [command, expected, expectedCalls, missingStats] of [
   ["env -C /missing -S '--unsupported-option report'",
-    [2, "", "env: unrecognized option '--unsupported-option'\n"], ["env"], 0],
+    [125, "", "env: unrecognized option '--unsupported-option'\n"], ["env"], 0],
   // Retain the historical input with its current supported-option behavior.
   ["env -C /missing -S '--argv0=unsafe report'",
-    [1, "", "env: ENOENT: no such file or directory, lookup '/missing'\n"], ["env"], 1],
+    [125, "", "env: ENOENT: no such file or directory, lookup '/missing'\n"], ["env"], 1],
   ["env -C /other -S '--argv0=chosen report'",
     [0, '{"argv0":"chosen","cwd":"/other","args":[]}\n', ""], ["env", "report"], 0],
 ]) {

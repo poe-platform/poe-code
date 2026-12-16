@@ -153,7 +153,7 @@ test("env shebang sh -u stops on an unset variable", async context => {
   assert.equal(result.stderr, "/program: line 2: SHEBANG_UNSET: unbound variable\n");
 });
 
-test("env errors retain parser, usage and VFS status and ordering", async () => {
+test("env setup errors use status 125 and preserve validation ordering", async () => {
   const { shell, fs } = setup();
   let missingStats = 0;
   const core = fs;
@@ -161,10 +161,10 @@ test("env errors retain parser, usage and VFS status and ordering", async () => 
   core.lookup = async (...args) => { if (new TextDecoder().decode(args[1]) === "missing") missingStats++; return lookup(...args); };
   for (const [header, status, diagnostic] of [
     ["-S bash '", 125, /no terminating quote in -S string/u],
-    ["--split-string bash", 2, /unrecognized option '--split-string bash'/u],
-    ["-S -C /missing --bad bash", 2, /unrecognized option '--bad'/u],
-    ["-S -C /missing -0 bash", 2, /cannot specify --null with a command/u],
-    ["-S -C /missing bash", 1, /ENOENT/u],
+    ["--split-string bash", 125, /unrecognized option '--split-string bash'/u],
+    ["-S -C /missing --bad bash", 125, /unrecognized option '--bad'/u],
+    ["-S -C /missing -0 bash", 125, /cannot specify --null with a command/u],
+    ["-S -C /missing bash", 125, /ENOENT/u],
     ["-S missing", 127, /command not found/u],
   ] as const) {
     await writeFuseFile(fs, "/program", encode(`#!/usr/bin/env ${header}\nsay BAD`), { mode: 0o755 });

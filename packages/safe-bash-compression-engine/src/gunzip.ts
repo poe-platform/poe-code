@@ -40,7 +40,7 @@ export interface GzipHeader {
   readonly mtime: number;
 }
 
-async function header(input: Input, magic: Uint8Array, signal: AbortSignal, saveName = false): Promise<GzipHeader> {
+async function header(input: Input, magic: Uint8Array, signal: AbortSignal, saveName = false): Promise<GzipHeader & { size: number }> {
   const fixed = await input.exact(8);
   if (fixed[0] !== 8) throw new PublicDiagnostic("unknown compression method");
   const flags = fixed[1]!;
@@ -48,8 +48,10 @@ async function header(input: Input, magic: Uint8Array, signal: AbortSignal, save
   const bytes = flags & 2 ? new Uint8Array(16384) : undefined;
   let crc = bytes ? crc32(fixed, crc32(magic)) : 0;
   let used = 0;
+  let size = 10;
   const next = async (): Promise<number> => {
     const value = await input.required();
+    size++;
     if (bytes) bytes[used] = value;
     if (++used === 16384) {
       if (bytes) crc = crc32(bytes, crc);
@@ -80,11 +82,12 @@ async function header(input: Input, magic: Uint8Array, signal: AbortSignal, save
   if (bytes) {
     crc = crc32(bytes.subarray(0, used), crc);
     const expected = (await input.required()) | ((await input.required()) << 8);
+    size += 2;
     if ((crc & 0xffff) !== expected) throw new PublicDiagnostic("header crc mismatch");
   }
   const filename = name && length ? new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(name.subarray(0, length)) : undefined;
   if (filename === "." || filename === "..") throw new PublicDiagnostic("invalid gzip filename");
-  return { mtime: new DataView(fixed.buffer).getUint32(2, true), ...(filename ? { name: filename } : {}) };
+  return { size, mtime: new DataView(fixed.buffer).getUint32(2, true), ...(filename ? { name: filename } : {}) };
 }
 
 export async function readGzipHeader(source: ByteSource, signal: AbortSignal): Promise<GzipHeader | undefined> {
@@ -98,7 +101,7 @@ export async function readGzipHeader(source: ByteSource, signal: AbortSignal): P
   } finally { await reader.close(); }
 }
 
-export async function* gunzipMembers(source: ByteSource, parentSignal: AbortSignal, force: boolean, warn: () => void): ByteSource {
+export async function* gunzipMembers(source: ByteSource, parentSignal: AbortSignal, force: boolean, warn: () => void, statistics?: { gzipOverhead?: number }): ByteSource {
   const controller = new AbortController();
   const signal = AbortSignal.any([parentSignal, controller.signal]);
   const reader = new CodecReader(source, signal);
@@ -148,7 +151,7 @@ export async function* gunzipMembers(source: ByteSource, parentSignal: AbortSign
         warn();
         return;
       }
-      yield* decodeMember(input, signal, Uint8Array.of(first, second));
+      yield* decodeMember(input, signal, Uint8Array.of(first, second), statistics);
       members++;
     }
   } finally { controller.abort(); await reader.close(); }
@@ -182,8 +185,10 @@ async function* decodeZipMember(input: Input, signal: AbortSignal): ByteSource {
   if (size !== expectedSize) throw new PublicDiagnostic("incorrect length check");
 }
 
-async function* decodeMember(input: Input, signal: AbortSignal, magic: Uint8Array): ByteSource {
-  await header(input, magic, signal);
+async function* decodeMember(input: Input, signal: AbortSignal, magic: Uint8Array, statistics?: { gzipOverhead?: number }): ByteSource {
+  const metadata = await header(input, magic, signal);
+  // GNU's ratio subtracts the final member's header and trailer.
+  if (statistics) statistics.gzipOverhead = metadata.size + 8;
   let crc = 0;
   let size = 0;
   for await (const chunk of codec(input, { mode: "inflate-raw" }, signal)) {

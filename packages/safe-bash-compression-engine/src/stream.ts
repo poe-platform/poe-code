@@ -150,7 +150,7 @@ export async function transform(
   };
   let prepared: ByteSource = split(typeof source === "function" ? source(signal) : source, signal, fail, options.asyncIO !== false, options.statistics);
   let warned = false;
-  if (options.format === "gzip" && options.decompress) prepared = gunzipMembers(prepared, signal, options.force, () => { warned = true; });
+  if (options.format === "gzip" && options.decompress) prepared = gunzipMembers(prepared, signal, options.force, () => { warned = true; }, options.statistics);
   const reader = options.format === "gzip" && options.decompress ? undefined : new CodecReader(prepared, signal);
   const nativeTransform = options.decompress && options.xzFormat !== "raw" && !options.test && (options.passthrough || (options.force && (options.stdout || options.format === "bzip2") && options.passthrough !== false))
     ? passthroughStream : options.format === "zstd" && options.decompress ? zstdDecode : boundedCodec;
@@ -162,6 +162,7 @@ export async function transform(
   new DataView(gzipHeader.buffer).setUint32(4, options.gzipHeader?.mtime ?? 0, true);
   gzipHeader[9] = 255;
   const gzipName = options.gzipHeader?.name ? new TextEncoder().encode(options.gzipHeader.name + "\0") : undefined;
+  if (options.format === "gzip" && !options.decompress && options.statistics) options.statistics.gzipOverhead = 18 + (gzipName?.length ?? 0);
   let gzipOffset = 0;
   let consumed = false;
   const output = (async function* (): AsyncGenerator<Uint8Array> {

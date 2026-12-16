@@ -11,6 +11,7 @@ export interface CompressionOptions {
   xzFlushTimeout?: number;
   xzList?: boolean;
   gzipList?: boolean;
+  gzipVerbose?: boolean;
   gzipName?: boolean;
   gzipHeader?: import("./gunzip.js").GzipHeader;
   zstdList?: boolean;
@@ -20,7 +21,7 @@ export interface CompressionOptions {
   bzip2License?: boolean;
   bzip2Warnings?: string[];
   onBzip2Diagnostic?: (text: string) => void | Promise<void>;
-  statistics?: { inputBytes: number; outputBytes: number };
+  statistics?: { inputBytes: number; outputBytes: number; gzipOverhead?: number };
   decompress: boolean;
   stdout: boolean;
   output?: string;
@@ -296,6 +297,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         }
         case "c": result.stdout = true; break;
         case "v":
+          if (profile.format === "gzip") { result.gzipVerbose = true; result.quiet = 0; }
           if (profile.format === "xz") result.xzVerbose = Math.min(2, (result.xzVerbose ?? 0) + 1);
           if (profile.format === "bzip2") result.bzip2Verbose = Math.min(4, (result.bzip2Verbose ?? 0) + 1);
           break;
@@ -323,6 +325,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         case "t": result.test = true; result.decompress = true; delete result.xzList; delete result.zstdList; break;
         case "h": result.help = true; break;
         case "q":
+          if (profile.format === "gzip") result.gzipVerbose = false;
           result.quiet = profile.format === "gzip" || profile.format === "bzip2" ? 1 : result.quiet + 1;
           break;
         case "r":

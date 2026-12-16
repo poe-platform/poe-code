@@ -64,6 +64,11 @@ the visible scan. `--clean-final` also cleans the output image, while
 
 `--skip-text` retains pages with existing text; `--force-ocr` rasterizes and replaces their OCR. `--deskew`, `--oversample`, and `--optimize 0` control processing. Limits cover bytes, pixels, pages, and time. See [the OCR engine](../tesseract-rust/README.md) for platform and option support.
 
+Optimization levels 2/3 support `--jpeg-quality` and `--png-quality` (0–100);
+level 1 stays lossless. Grayscale, RGB, indexed, Flate, and masked images are
+optimized with their transparency retained. The optional JBIG2 encoder is
+unavailable; `--jbig2-lossy` fails explicitly when optimization is enabled.
+
 Output defaults to PDF/A-2b. Select `--output-type pdfa-1`, `pdfa-2`, or `pdfa-3`
 for archival conformance level B; `pdfa` and `auto` select PDF/A-2b.
 `--output-type pdf` preserves ordinary PDF output. Incompatible retained source

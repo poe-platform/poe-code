@@ -188,9 +188,10 @@ export async function htmlq(
     budget.check();
     stdout = createOutputOperation({ signal: options.signal }, context.stdout);
     stderr = createOutputOperation({ signal: options.signal }, context.stderr);
+    let args: HtmlqArguments | undefined;
     try {
       if (snapshotFailure) throw snapshotFailure.error;
-      const args = parseHtmlqArguments(argv, options);
+      args = parseHtmlqArguments(argv, options);
       const information = htmlqInformation(args, options);
       if (information !== undefined || args.output === "-") {
         stdout!.signal.addEventListener("abort", consumerAbort, { once: true });
@@ -281,15 +282,20 @@ export async function htmlq(
     } catch (error) {
       if (options.signal.aborted) throw error;
       if (!(error instanceof HtmlError) && !(error instanceof FsError)) throw error;
-      const message = `htmlq: ${error instanceof HtmlError ? error.code : "E_IO"}\n`;
+      const detail = error instanceof HtmlError
+        ? `${error.code}: ${error.message}${error.code === "E_SELECTOR" && args
+          ? ` ${JSON.stringify(args.selector)} at offset ${error.offset}` : ""}`
+        : error.message;
+      const message = `htmlq: ${detail}\n`;
+      const byteLength = shellValueByteLength(message);
       if (
-        budget.remaining("retainedBytes") >= message.length * 3 &&
+        budget.remaining("retainedBytes") >= message.length * 2 + byteLength &&
         budget.remaining("work") >= message.length &&
-        budget.remaining("outputBytes") >= message.length
+        budget.remaining("outputBytes") >= byteLength
       ) {
-        budget.charge("retainedBytes", message.length * 3);
+        budget.charge("retainedBytes", message.length * 2 + byteLength);
         budget.charge("work", message.length);
-        budget.charge("outputBytes", message.length);
+        budget.charge("outputBytes", byteLength);
         await writeBytes(stderr!.output, new TextEncoder().encode(message), options.signal);
       }
       return {

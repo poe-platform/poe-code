@@ -493,10 +493,13 @@ test("grouped and attached options preserve CLI and typed SDK parity", async () 
   assert.equal(text.text(), "A\n\n");
 });
 test("literal operands and unknown grouped flags fail consistently", async () => {
-  for (const argv of [["-tx"], ["--unknown=id"], ["--tex"], ["-a"]]) {
+  for (const [argv, message] of [
+    [["-tx"], "Unknown option -x"], [["--unknown=id"], "Unknown option --unknown"],
+    [["--tex"], "Unknown option --tex"], [["-a"], "Missing value for -a"]
+  ] as const) {
     const f = await fixture(argv);
     assert.equal((await createHtmlqCommand().execute(f.context)).exitCode, 2);
-    assert.equal(new TextDecoder().decode(f.errors[0]), "htmlq: E_ARGUMENT\n");
+    assert.equal(new TextDecoder().decode(f.errors[0]), `htmlq: E_ARGUMENT: ${message}\n`);
     assert.equal(f.text(), "");
   }
   const literal = await fixture(["-t", "--", "p"]);
@@ -506,11 +509,13 @@ test("literal operands and unknown grouped flags fail consistently", async () =>
   assert.equal((await htmlq(mixed.context, { argv: ["p"], text: true })).exitCode, 2);
 });
 test("nonrepeatable native options reject duplicate short and long spellings before VFS I/O", async () => {
-  for (const argv of [
-    ["-tt"], ["-B", "--detect-base"], ["-i", "--ignore-whitespace"],
-    ["-p", "--pretty"], ["-fin", "--filename=in"],
-    ["-oout", "--output=out"], ["-bhttps://a.test", "--base=https://b.test"]
-  ]) {
+  for (const [argv, option] of [
+    [["-tt"], "-t"], [["-B", "--detect-base"], "--detect-base"],
+    [["-i", "--ignore-whitespace"], "--ignore-whitespace"],
+    [["-p", "--pretty"], "--pretty"], [["-fin", "--filename=in"], "--filename"],
+    [["-oout", "--output=out"], "--output"],
+    [["-bhttps://a.test", "--base=https://b.test"], "--base"]
+  ] as const) {
     const cli = await fixture(argv), sdk = await fixture([]);
     let reads = 0;
     const fs = { ...cli.context.fs, open() { reads++; throw new Error("unexpected VFS read"); } };
@@ -518,7 +523,7 @@ test("nonrepeatable native options reject duplicate short and long spellings bef
     assert.equal((await htmlq({ ...sdk.context, fs }, { argv })).exitCode, 2);
     assert.equal(reads, 0);
     assert.equal(cli.text(), "");
-    assert.equal(new TextDecoder().decode(cli.errors[0]), "htmlq: E_ARGUMENT\n");
+    assert.equal(new TextDecoder().decode(cli.errors[0]), `htmlq: E_ARGUMENT: Repeated option ${option}\n`);
     assert.deepEqual(cli.errors, sdk.errors);
   }
 });
@@ -736,3 +741,50 @@ function retainedFixture(core: CommandContext["fs"], load: (path: string, option
     async release(ino, handle) { handles.delete(handle); await core.release(ino, handle); }
   };
 }
+
+for (const [argv, diagnostic, exitCode] of [
+  [["--unknown"], "htmlq: E_ARGUMENT: Unknown option --unknown\n", 2],
+  [["-a"], "htmlq: E_ARGUMENT: Missing value for -a\n", 2],
+  [["-tt"], "htmlq: E_ARGUMENT: Repeated option -t\n", 2],
+  [["[", "-f", "in", "-o", "in"], 'htmlq: E_SELECTOR: Invalid or unsupported CSS selector "[" at offset 1\n', 1]
+] as const) {
+  test(`CLI diagnostics retain the cause and operand: ${argv.join(" ")}`, async () => {
+    const f = await fixture(argv);
+    const before = await readFuseFile(f.files, "/vfs/in");
+    const result = await createHtmlqCommand().execute(f.context);
+    assert.equal(result.exitCode, exitCode);
+    assert.equal(f.text(), "");
+    assert.equal(Buffer.concat(f.errors).toString(), diagnostic);
+    assert.deepEqual(await readFuseFile(f.files, "/vfs/in"), before);
+  });
+}
+
+for (const argv of [["-f", "missing", "-o", "in"], ["-f", "in", "-o", "missing/out"]]) {
+  test(`CLI filesystem diagnostics retain the cause and operand: ${argv.join(" ")}`, async () => {
+    const f = await fixture(argv);
+    const before = await readFuseFile(f.files, "/vfs/in");
+    const result = await createHtmlqCommand().execute(f.context);
+    assert.equal(result.exitCode, 1);
+    assert.equal(f.text(), "");
+    const diagnostic = Buffer.concat(f.errors).toString();
+    assert.ok(diagnostic.includes("ENOENT: no such file or directory"), diagnostic);
+    assert.ok(diagnostic.includes("missing"), diagnostic);
+    assert.deepEqual(await readFuseFile(f.files, "/vfs/in"), before);
+    await assert.rejects(statFusePath(f.files, "/vfs/missing"), { code: "ENOENT" });
+  });
+}
+
+test("CLI diagnostic quotas count UTF-8 bytes and never replace the original error", async () => {
+  const diagnostic = "htmlq: E_ARGUMENT: Unknown option --未知\n";
+  const byteLength = Buffer.byteLength(diagnostic);
+  for (const outputBytes of [byteLength - 1, byteLength]) {
+    const f = await fixture(["--未知"]);
+    const result = await htmlq(f.context, { limits: { outputBytes } });
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.error?.code, "E_ARGUMENT");
+    assert.equal(result.error?.message, "Unknown option --未知");
+    assert.equal(f.text(), "");
+    assert.equal(Buffer.concat(f.errors).toString(), outputBytes < byteLength ? "" : diagnostic);
+    assert.equal(result.accounting.outputBytes, outputBytes < byteLength ? 0 : byteLength);
+  }
+});

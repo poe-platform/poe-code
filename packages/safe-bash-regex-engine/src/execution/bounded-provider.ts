@@ -380,7 +380,7 @@ function literalBytes(pattern: string, selected: SelectionDescriptor, ledger: Er
   if (ledger.workAllowanceUntilCheckpoint(signal) >= pattern.length * 6 + 8) {
     let length = 0;
     if (kind === "grep") {
-      const pendingUtf8 = validateUtf8(pattern, ledger, signal);
+      const pendingUtf8 = selected.fixed ? undefined : validateUtf8(pattern, ledger, signal);
       if (pendingUtf8) return literalBytesAsync(pattern, selected, ledger, signal, pendingUtf8);
       length = pattern.length;
     } else {
@@ -400,6 +400,7 @@ function literalBytes(pattern: string, selected: SelectionDescriptor, ledger: Er
     let offset = 0;
     for (let index = 0; index < pattern.length;) {
       const scalar = kind === "grep" ? pattern.charCodeAt(index) : pattern.codePointAt(index)!;
+      if (kind === "grep" && scalar > 255) fail("unsupported", "grep patterns require byte strings");
       const width = kind === "grep" || scalar < 0x80 ? 1 : scalar < 0x800 ? 2 : scalar < 0x10000 ? 3 : 4;
       ledger.charge("work", width, signal);
       if (width === 1) bytes[offset++] = scalar;
@@ -421,7 +422,7 @@ async function literalBytesAsync(pattern: string, selected: SelectionDescriptor,
   let length = 0;
   if (kind === "grep") {
     if (pendingUtf8) await pendingUtf8;
-    else await validateUtf8(pattern, ledger, signal);
+    else if (!selected.fixed) await validateUtf8(pattern, ledger, signal);
     length = pattern.length;
   } else {
     for (let index = 0; index < pattern.length;) {
@@ -441,6 +442,7 @@ async function literalBytesAsync(pattern: string, selected: SelectionDescriptor,
   let offset = 0;
   for (let index = 0; index < pattern.length;) {
     const scalar = kind === "grep" ? pattern.charCodeAt(index) : pattern.codePointAt(index)!;
+    if (kind === "grep" && scalar > 255) fail("unsupported", "grep patterns require byte strings");
     const width = kind === "grep" || scalar < 0x80 ? 1 : scalar < 0x800 ? 2 : scalar < 0x10000 ? 3 : 4;
     ledger.charge("work", width, signal);
     if (width === 1) bytes[offset++] = scalar;

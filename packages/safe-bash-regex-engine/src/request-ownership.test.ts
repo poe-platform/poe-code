@@ -104,7 +104,7 @@ for (const pattern of ["\xe9", "\0", "\xc3\xa9"]) {
     context.after(() => executor.dispose());
     const session = executor.open(new AbortController().signal);
     context.after(() => session.close());
-    const descriptor = { kind: "grep" as const, patterns: [pattern], fixed: true, extended: false, insensitive: false, whole: false, word: false };
+    const descriptor = { kind: "grep" as const, patterns: [pattern], fixed: false, extended: false, insensitive: false, whole: false, word: false };
     const rows = [{ bytes: Uint8Array.of(195, 169), all: false, terminated: true }];
     trustedInputRows.add(rows);
     if (pattern === "\xc3\xa9") {

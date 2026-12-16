@@ -166,7 +166,7 @@ test("cp --parents refuses unsupported ancestor ownership before copying content
   await assert.rejects(statFusePath(fs, "/work/d/a/b/f"), { code: "ENOENT" });
 });
 
-test("cp --parents admits ancestor metadata before creating any destination", async () => {
+test("cp --parents refuses unsupported ancestor metadata while copying other sources", async () => {
   const fs = await fixture();
   const source = await statFusePath(fs, "/work/a/b");
   const lookup = fs.lookup.bind(fs);
@@ -180,5 +180,6 @@ test("cp --parents admits ancestor metadata before creating any destination", as
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
   assert.ok(result.stderr.includes("ENOTSUP"), result.stderr);
-  assert.deepEqual(await readFuseDirectory(fs, "/work/d"), []);
+  assert.deepEqual(await readFuseFile(fs, "/work/d/a/g"), new TextEncoder().encode("2\n"));
+  await assert.rejects(statFusePath(fs, "/work/d/a/b/f"), { code: "ENOENT" });
 });

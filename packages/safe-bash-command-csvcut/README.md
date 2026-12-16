@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 Selectors accept names, positions, and closed ranges. `--zero` uses zero-based positions; `-C` excludes columns, `-H` supplies generated headers, and `-x` drops empty projected rows. Input defaults to UTF-8 with BOM handling, or the exported `PYTHONIOENCODING` value when present. `-e`/`--encoding` overrides that default; UTF-16, UTF-32, Windows code pages, and the shared Python text codec aliases are supported. Output remains UTF-8. For example, `csvcut -e windows-1252 -c name /export.csv` reads a Windows CSV export. Dialect options control delimiters, quotes, escapes, and field size.
 
+Named `.gz`, `.bz2`, and `.xz` files are decompressed automatically before CSV parsing. Standard input stays uncompressed; pipe through `gunzip`, `bunzip2`, or `unxz` first when needed. Compressed and expanded input remain subject to the configured limits.
+
 The typed `csvcut(context, invocation, options)` SDK shares the command implementation. Output is streamed with caller-defined limits. This is a defined csvkit-compatible profile; unsupported encodings and selector forms fail rather than silently changing the input.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

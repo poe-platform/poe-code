@@ -7,6 +7,7 @@ import { createOutputOperation, type OutputOperation } from 'safe-bash-contracts
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
 import { CsvBudget, CsvError, type CsvDialect, type CsvLimits } from 'safe-bash-csv-engine';
 import { cutCsv, type CsvcutOptions } from './behavior.js';
+import { openCsvInput } from './compressed-input.js';
 
 export interface CsvcutInvocation extends CsvcutOptions { readonly filePath?: string; readonly encoding?: string; readonly help?: boolean; readonly version?: boolean; }
 export interface CsvcutCommandOptions { readonly limits?: Partial<CsvLimits>; readonly replace?: boolean; }
@@ -182,7 +183,7 @@ export async function csvcut(context: CommandContext, invocation?: CsvcutInvocat
           const resolved = path.startsWith('/') ? path : `${context.cwd}/${path}`;
           input = readFuseFileStream(context.fs, resolved, { signal: readSignal, chunkSize: Math.max(1, Math.min(65536, budget.limits.inputBytes - budget.accounting.inputBytes, budget.limits.retainedBytes - budget.accounting.retainedBytes)) });
         }
-        return (async function* () {
+        return openCsvInput((async function* () {
           const producer = input[Symbol.asyncIterator]();
           const next = producer.next;
           let retirement: Promise<IteratorResult<Uint8Array>> | undefined;
@@ -197,7 +198,7 @@ export async function csvcut(context: CommandContext, invocation?: CsvcutInvocat
             }
           } catch (error) { failed = true; throw error; }
           finally { await retireInput(retire, failed); }
-        })();
+        })(), path, budget, readSignal);
       }, options, { signal, budget });
       for await (const bytes of stream) { await writeBytes(stdout.output, bytes, signal); }
       return { exitCode: 0 };

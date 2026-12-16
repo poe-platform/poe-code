@@ -82,7 +82,7 @@ test("process real and effective names follow their respective IDs", async () =>
       { exitCode: 0, stdout, stderr: "" });
   }
   const command = createIdCommand({ euid: 2000, egid: 2000, groups: [{ gid: 3000, name: "old" }] });
-  for (const [flag, stdout] of [["-un", "bob\n"], ["-urn", "alice\n"], ["-gn", "admins\n"], ["-grn", "users\n"], ["-Gn", "extra\n"]]) {
+  for (const [flag, stdout] of [["-un", "bob\n"], ["-urn", "alice\n"], ["-gn", "admins\n"], ["-grn", "users\n"], ["-Gn", "users admins extra\n"]]) {
     assert.deepEqual(await run(command, { ...ctx, args: createCommandArguments([flag!]).args }),
       { exitCode: 0, stdout, stderr: "" });
   }
@@ -118,4 +118,60 @@ test("named and numeric accounts use real IDs for effective output", async () =>
   }
   assert.deepEqual(await run(command, context(["-u", "missing", "alice"])),
     { exitCode: 1, stdout: "2000\n", stderr: "id: 'missing': no such user\n" });
+});
+
+// GNU coreutils 9.7 group-list.c prints the real GID, a distinct effective
+// GID, then the remaining groups without repeating either primary GID.
+test("group lists include primary IDs before distinct supplementary groups", async () => {
+  for (const groups of [
+    undefined,
+    [],
+    [{ gid: 3000, name: "extra" }, { gid: 3000, name: "extra" }],
+    [{ gid: 3000, name: "extra" }, { gid: 2000, name: "sandbox" }, { gid: 1000, name: "users" }],
+  ]) {
+    const command = createIdCommand({ gid: 1000, egid: 2000, group: "users", groups });
+    const extra = groups?.some(group => group.gid === 3000);
+    for (const [args, stdout] of [
+      [["-G"], extra ? "1000 2000 3000\n" : "1000 2000\n"],
+      [["-Gr"], extra ? "1000 2000 3000\n" : "1000 2000\n"],
+      [["-Gnz"], extra ? "users\0sandbox\0extra\0" : "users\0sandbox\0"],
+      [["-g"], "2000\n"],
+      [["-gr"], "1000\n"],
+    ] as const) {
+      assert.deepEqual(await run(command, context([...args])), { exitCode: 0, stdout, stderr: "" });
+    }
+  }
+  assert.deepEqual(await run(createIdCommand({ groups: [{ gid: 1000, name: "sandbox" }] }), context(["-G"])),
+    { exitCode: 0, stdout: "1000\n", stderr: "" });
+});
+
+test("VFS names preserve configured process groups while user operands use account membership", async () => {
+  const ctx = context();
+  const passwd = "alice:x:1000:1000::/:/bin/sh\n";
+  const group = "users:x:1000:\nadmins:x:2000:\nextra:x:3000:\naccount-only:x:4000:alice\n";
+  await mkdirFusePath(ctx.fs, "/etc", { recursive: true });
+  await writeFuseFile(ctx.fs, "/etc/passwd", new TextEncoder().encode(passwd));
+  await writeFuseFile(ctx.fs, "/etc/group", new TextEncoder().encode(group));
+  for (const groups of [[], [{ gid: 3000, name: "old" }]]) {
+    const command = createIdCommand({ gid: 1000, egid: 2000, groups });
+    for (const [args, stdout] of [
+      [["-Gn"], groups.length ? "users admins extra\n" : "users admins\n"],
+      [["-G", "alice"], "1000 4000\n"],
+    ] as const) {
+      assert.deepEqual(await run(command, { ...ctx, args: createCommandArguments([...args]).args }),
+        { exitCode: 0, stdout, stderr: "" });
+    }
+  }
+  assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/etc/passwd")), passwd);
+  assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/etc/group")), group);
+});
+
+test("configured named accounts include their primary group even when omitted from groups", async () => {
+  const command = createIdCommand({ accounts: [{
+    uid: 2000, gid: 2100, user: "alice", group: "staff", groups: [{ gid: 3000, name: "extra" }],
+  }] });
+  for (const spec of ["alice", "2000"]) {
+    assert.deepEqual(await run(command, context(["-Gn", spec])),
+      { exitCode: 0, stdout: "staff extra\n", stderr: "" });
+  }
 });

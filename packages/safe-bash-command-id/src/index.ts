@@ -463,10 +463,13 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
             : (optName ? (account.egroup ?? account.group) : String(account.egid ?? account.gid));
           out += `${val}${recordTerm}`;
         } else if (optGroups) {
-          const groups = account.groups && account.groups.length > 0
-            ? account.groups
-            : [{ gid: account.egid ?? account.gid, name: account.egroup ?? account.group }];
-          const items = groups.map(g => (optName ? g.name : String(g.gid)));
+          const groups = new Map([[account.gid, account.group]]);
+          const egid = account.egid ?? account.gid;
+          if (egid !== account.gid) groups.set(egid, account.egroup ?? account.group);
+          for (const group of account.groups ?? []) {
+            if (!groups.has(group.gid)) groups.set(group.gid, group.name);
+          }
+          const items = [...groups].map(([gid, name]) => (optName ? name : String(gid)));
           out += items.join(groupSep) + recordTerm;
         } else {
           out += `${formatDefault(account)}\n`;

@@ -99,3 +99,17 @@ test("ordinary UTF-8 locales convert UTF-16 through both bundled line-ending com
     assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input")), Buffer.from("é😀\n"));
   } finally { await shell.dispose(); }
 });
+
+test("bundled ISO conversion preserves bytes through VFS files and a pipeline", async () => {
+  const fs = entry.createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Uint8Array.of(0x9b, 13, 10));
+  const shell = new entry.Shell({ fs }).use(entry.lineEndingCommands());
+  try {
+    const result = await shell.exec("dos2unix -q -850 -n input latin && unix2dos -850 < latin | dos2unix -850");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(result.stdoutBytes, Uint8Array.of(0xf8, 10));
+    assert.deepEqual(await readFuseFile(fs, "/latin"), Uint8Array.of(0xf8, 10));
+    assert.deepEqual(await readFuseFile(fs, "/input"), Uint8Array.of(0x9b, 13, 10));
+  } finally { await shell.dispose(); }
+});

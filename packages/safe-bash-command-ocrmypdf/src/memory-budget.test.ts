@@ -41,7 +41,8 @@ async function fixture(memoryBudget?: Budget) {
   const controller = new AbortController(), cleanups: (() => void | Promise<void>)[] = [];
   let stderr = '', stdout = 0;
   const context: CommandContext = {
-    command: 'ocrmypdf', args: ['scan.pdf', 'result.pdf', '--sidecar', 'result.txt'],
+    // Ordinary PDF keeps byte comparisons independent of archival document IDs.
+    command: 'ocrmypdf', args: ['--output-type', 'pdf', 'scan.pdf', 'result.pdf', '--sidecar', 'result.txt'],
     fs, cwd: '/', env: {}, signal: controller.signal, stdin: toByteSource(scan),
     ...(memoryBudget ? { memoryBudget } : {}),
     stdout: { async write(bytes) { stdout += bytes.length; } },

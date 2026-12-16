@@ -52,6 +52,14 @@ the visible scan. `--clean-final` also cleans the output image, while
 
 `--skip-text` retains pages with existing text; `--force-ocr` rasterizes and replaces their OCR. `--deskew`, `--oversample`, and `--optimize 0` control processing. Limits cover bytes, pixels, pages, and time. See [the OCR engine](../tesseract-rust/README.md) for platform and option support.
 
+Combine languages with `-l eng+deu` or repeated `-l eng -l deu`. Supply each
+additional model in `models` or read all models from the virtual `--tessdata-dir`.
+Use `--tesseract-pagesegmode 6` for a single text block, and `--tesseract-oem 3`
+for automatic engine selection (legacy modes need compatible models).
+Repeat `--tesseract-config /config` to read virtual files containing character
+whitelist/blacklist or interword-spacing settings; configuration is limited to
+64 KiB in total. Host-file/debug parameters remain unsupported.
+
 Models that request another script load only that referenced model from `models`
 or the same virtual `--tessdata-dir` directory. For Azerbaijani or Uzbek, provide
 both Latin and Cyrillic models. Their combined bytes share `maxModelBytes`;

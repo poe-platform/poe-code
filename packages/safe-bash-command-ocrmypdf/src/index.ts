@@ -75,17 +75,18 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
         const maxInputBytes = options.limits?.maxInputBytes ?? 64 * 1024 * 1024;
         const maxModelBytes = options.limits?.maxModelBytes ?? 64 * 1024 * 1024;
         const image = await readInput(request.input, maxInputBytes, request.input === 'stdin' || request.input === '-');
+        const [primary, ...pending] = request.language.split('+');
         const model = request.modelPath
           ? await readInput(request.modelPath, maxModelBytes)
-          : options.models?.[request.language];
+          : options.models?.[primary!];
         if (model && model.length > maxModelBytes) throw new Error('OCR model byte limit exceeded');
         if (model && !request.modelPath) retain(model.buffer.byteLength);
         const sublanguages: Record<string, Uint8Array> = Object.create(null);
         let modelBytes = model?.length ?? 0;
-        const pending = model ? modelSublanguages(model) : [];
+        if (model) pending.push(...modelSublanguages(model));
         for (const language of pending) {
           signal.throwIfAborted();
-          if (language === request.language || Object.hasOwn(sublanguages, language)) continue;
+          if (language === primary || Object.hasOwn(sublanguages, language)) continue;
           if (modelBytes === maxModelBytes) throw new Error('OCR model byte limit exceeded');
           const path = request.modelPath && resolvePath(dirname(resolvePath(context.cwd, request.modelPath)), `${language}.traineddata`);
           const data = path ? await readInput(path, maxModelBytes - modelBytes) : options.models?.[language];
@@ -104,9 +105,18 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
         // This is cooperative buffer accounting, not a native RSS estimate.
         const maxOutputBytes = options.limits?.maxOutputBytes ?? 16 * 1024 * 1024;
         retain(4 * maxOutputBytes);
+        const config: string[] = [];
+        let configBytes = 65536;
+        for (const path of request.configFiles) {
+          const bytes = await readInput(path, configBytes);
+          configBytes -= bytes.length;
+          // Retain the UTF-16 string and its native UTF-8 copy.
+          retain(3 * bytes.length);
+          config.push(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+        }
         const result = await recognizePdf(image, {
-          language: request.language, skipText: request.skipText, maxPages: options.limits?.maxPages ?? 100, oversample: request.oversample, ...(request.imageDpi === undefined ? {} : { imageDpi: request.imageDpi }), forceOcr: request.forceOcr, deskew: request.deskew, redoOcr: request.redoOcr, ...(request.pages === undefined ? {} : { pages: request.pages }), rotatePages: request.rotatePages, rotatePagesThreshold: request.rotatePagesThreshold, clean: request.clean, cleanFinal: request.cleanFinal, removeBackground: request.removeBackground, optimize: request.optimize, outputType: request.outputType,
-          ...(model === undefined ? {} : { model, sublanguages }),
+          language: request.language, psm: request.psm, oem: request.oem, config, skipText: request.skipText, maxPages: options.limits?.maxPages ?? 100, oversample: request.oversample, ...(request.imageDpi === undefined ? {} : { imageDpi: request.imageDpi }), forceOcr: request.forceOcr, deskew: request.deskew, redoOcr: request.redoOcr, ...(request.pages === undefined ? {} : { pages: request.pages }), rotatePages: request.rotatePages, rotatePagesThreshold: request.rotatePagesThreshold, clean: request.clean, cleanFinal: request.cleanFinal, removeBackground: request.removeBackground, optimize: request.optimize, outputType: request.outputType,
+          ...(model === undefined ? {} : { model }), sublanguages,
           limits: { ...options.limits, maxOutputBytes }, signal,
         });
         releaseBridge();

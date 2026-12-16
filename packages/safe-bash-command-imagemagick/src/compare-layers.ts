@@ -90,13 +90,19 @@ export function* shouldRestorePrevious(restored: Frame, previous: Frame, current
 > {
     const area = yield* compareLayerBounds(previous, current, fuzz, "compareany");
     if (!area || area.width * area.height <= 1) return false;
-    const returning = compareLayerBounds(restored, current, fuzz, "compareany");
-    let next = returning.next();
-    while (!next.done) {
-        const request = next.value;
-        next = returning.next(yield request ? { ...request, image: request.image === 0 ? 2 : 1 } : undefined);
+    // A transparent patch cannot erase opaque pixels from the restored canvas.
+    for (const method of current.hasAlpha ? ["compareany", "compareclear"] : ["compareany"]) {
+        const returning = compareLayerBounds(restored, current, method === "compareclear" ? 0 : fuzz, method);
+        let next = returning.next();
+        while (!next.done) {
+            const request = next.value;
+            next = returning.next(yield request ? { ...request, image: request.image === 0 ? 2 : 1 } : undefined);
+        }
+        if (method === "compareany") {
+            if (next.value && next.value.width * next.value.height >= area.width * area.height) return false;
+        } else if (next.value) return false;
     }
-    return !next.value || next.value.width * next.value.height < area.width * area.height;
+    return true;
 }
 
 // Clear the preceding patch before comparing the next displayed canvas. Include

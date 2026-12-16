@@ -50,3 +50,20 @@ for (const retained of [false, true]) {
     });
   }
 }
+
+it.each([false, true])("clears opaque base pixels before a transparent replacement (retained=%s)", async retained => {
+  const frames = ["-size", "4x3",
+    "(", "xc:none", "-fill", "red", "-draw", "point 1,0", ")",
+    "(", "xc:none", "-fill", "red", "-draw", "point 1,0", "-fill", "blue", "-draw", "point 3,2", ")",
+    "(", "xc:none", "-fill", "lime", "-draw", "point 0,1", ")",
+  ];
+  const files = new Map<string, Uint8Array>();
+  const filesystem = createMemoryFuseFileSystem();
+  onTestFinished(() => filesystem.destroy());
+  const context = retained ? { filesystem, cwd: "/" } : files;
+  expect(await runMagickCli([...frames, "-background", "white", "-alpha", "remove", "-depth", "8", "rgb:before"], context)).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(await runMagickCli([...frames, "-layers", "OptimizeFrame", "-coalesce", "-background", "white", "-alpha", "remove", "-depth", "8", "rgb:after"], context))
+    .toMatchObject({ exitCode: 0, stderr: "" });
+  expect(retained ? await readFuseFile(filesystem, "/after") : files.get("after"))
+    .toEqual(retained ? await readFuseFile(filesystem, "/before") : files.get("before"));
+});

@@ -110,6 +110,9 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             startSearch = rest.slice(1);
           } else if (/^\d+$/.test(rest)) {
             startLine = Math.max(1, Number.parseInt(rest, 10));
+          } else {
+            await writeText(context.stderr, `${name}: unsupported command: ${arg}\n`);
+            return { exitCode: 1 };
           }
           continue;
         }
@@ -124,7 +127,16 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
           else if (arg === "--LINE-NUMBERS" || arg === "--line-numbers") lineNumbers = true;
           else if (arg === "--squeeze-blank-lines") squeezeBlank = true;
           else if (arg === "--ignore-case" || arg === "--IGNORE-CASE") ignoreCase = true;
-          else if (arg === "--pattern" || arg.startsWith("--pattern=")) startSearch = arg === "--pattern" ? (args[++i] ?? "") : arg.slice(10);
+          else if (arg === "--pattern" || arg.startsWith("--pattern=")) {
+            startSearch = arg === "--pattern" ? args[++i] : arg.slice(10);
+            if (startSearch === undefined) {
+              await writeText(context.stderr, `${name}: pattern required after --pattern\n`);
+              return { exitCode: 1 };
+            }
+          } else if (!LESS_DISPLAY_OPTIONS.has(arg)) {
+            await writeText(context.stderr, `${name}: unsupported option: ${arg}\n`);
+            return { exitCode: 1 };
+          }
           continue;
         }
         if (!endOfOptions && arg.startsWith("-") && arg.length > 1) {
@@ -135,7 +147,11 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             else if (ch === "s") squeezeBlank = true;
             else if (ch === "i" || ch === "I") ignoreCase = true;
             else if (ch === "p") {
-              startSearch = j < arg.length - 1 ? arg.slice(j + 1) : (args[++i] ?? "");
+              startSearch = j < arg.length - 1 ? arg.slice(j + 1) : args[++i];
+              if (startSearch === undefined) {
+                await writeText(context.stderr, `${name}: pattern required after -p\n`);
+                return { exitCode: 1 };
+              }
               break;
             } else if ("Pxz".includes(ch) || (ch === "n" && name === "more")) {
               const value = j < arg.length - 1 ? arg.slice(j + 1) : args[++i];
@@ -144,6 +160,9 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
                 return { exitCode: 1 };
               }
               break;
+            } else if (!LESS_SIMPLE_FLAGS.has(ch) && !(name === "more" && ch === "l")) {
+              await writeText(context.stderr, `${name}: unsupported option: -${ch}\n`);
+              return { exitCode: 1 };
             }
           }
           continue;
@@ -252,7 +271,9 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
 }
 
 const syncLessDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-const SYNC_LESS_SIMPLE_FLAGS = new Set(["N", "s", "F", "R", "X", "S", "i", "I", "q", "Q", "e", "E", "m", "M", "w", "W", "c", "d", "f", "u", "n", "G", "g", "J", "K", "L", "r", "U", "V"]);
+// Terminal display flags are accepted without changing noninteractive output.
+const LESS_DISPLAY_OPTIONS = new Set(["--quit-if-one-screen", "--raw-control-chars", "--RAW-CONTROL-CHARS", "--no-init", "--chop-long-lines"]);
+const LESS_SIMPLE_FLAGS = new Set(["N", "s", "F", "R", "X", "S", "i", "I", "q", "Q", "e", "E", "m", "M", "w", "W", "c", "d", "f", "u", "n", "G", "g", "J", "K", "L", "r", "U", "V"]);
 
 export function evalSyncLess(
   stdinBytes: Uint8Array | undefined,
@@ -291,7 +312,7 @@ export function evalSyncLess(
         const pat = arg === "--pattern" ? args[++i] : arg.slice(10);
         if (pat === undefined) return undefined;
         startSearch = pat;
-      } else if (arg === "--quit-if-one-screen" || arg === "--raw-control-chars" || arg === "--RAW-CONTROL-CHARS" || arg === "--no-init" || arg === "--chop-long-lines") {
+      } else if (LESS_DISPLAY_OPTIONS.has(arg)) {
         // pass-through
       } else {
         return undefined;
@@ -302,7 +323,8 @@ export function evalSyncLess(
       for (let j = 1; j < arg.length; j++) {
         const ch = arg[j]!;
         if (ch === "p") {
-          startSearch = j < arg.length - 1 ? arg.slice(j + 1) : (args[++i] ?? "");
+          startSearch = j < arg.length - 1 ? arg.slice(j + 1) : args[++i];
+          if (startSearch === undefined) return undefined;
           break;
         }
         if ("Pxz".includes(ch)) {
@@ -312,7 +334,7 @@ export function evalSyncLess(
         }
         if (ch === "n") { lineNumbers = false; continue; }
         if (ch === "i" || ch === "I") continue;
-        if (!SYNC_LESS_SIMPLE_FLAGS.has(ch) || ch === "V") return undefined;
+        if (!LESS_SIMPLE_FLAGS.has(ch) || ch === "V") return undefined;
         if (ch === "N") lineNumbers = true;
         else if (ch === "s") squeezeBlank = true;
       }

@@ -27,6 +27,6 @@ more report.txt
 
 ## Behavior and limits
 
-Use the command pages for supported flags and display behavior. These virtual commands do not launch the host’s interactive pager. Configure the command’s resource limits for large inputs.
+Use the command pages for supported flags and display behavior. These virtual commands do not launch the host’s interactive pager. Unknown options and unsupported `+` commands fail before reading input. Tag lookup (`-t`) and logfile output (`-o`/`-O`) are unsupported. `-p` and `--pattern` require a pattern argument. Familiar display flags such as `-FRX` remain accepted for noninteractive output. Configure the command’s resource limits for large inputs.
 
 See [Safe Bash](../safe-bash/README.md) for registration and execution.

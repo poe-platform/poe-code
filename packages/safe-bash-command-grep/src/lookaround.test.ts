@@ -6,6 +6,7 @@ import { createGrepCommands } from "./index.js";
 
 for (const [pattern, input, expected] of [
   ['(?<=id=")[^"]+', 'id="x1"\n', 'x1\n'],
+  ['(?<=a|bb)c', 'ac bbc cc\n', 'c\nc\n'],
   ['a(?=b)', 'ab\n', 'a\n'],
   ['a(?!b)', 'ab ac\n', 'a\n'],
   ['(?<!a)b', 'ab cb\n', 'b\n'],

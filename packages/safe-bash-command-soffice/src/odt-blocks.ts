@@ -28,23 +28,29 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
     return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
   };
-  const horizontalScale = (element: XmlElement, family: "paragraph" | "text", inherited?: number): number | undefined => {
-    const percent = (style: XmlElement | undefined) => {
-      const properties = style?.children.find(child => child.localName === "text-properties");
-      const raw = properties && attribute(properties, "text-scale");
+  const font = (element: XmlElement, family: "paragraph" | "text", inherited?: {horizontalScale: number | undefined; smallCaps: boolean | undefined}) => {
+    const properties = (style: XmlElement | undefined) => {
+      const text = style?.children.find(child => child.localName === "text-properties");
+      const raw = text && attribute(text, "text-scale");
       const value = raw?.endsWith("%") ? Number(raw.slice(0, -1)) : NaN;
-      return Number.isInteger(value) && value > 0 && value <= 32767 ? value : undefined;
+      const variant = text && attribute(text, "font-variant");
+      return {horizontalScale: Number.isInteger(value) && value > 0 && value <= 32767 ? value : undefined,
+        smallCaps: variant === "small-caps" ? true : variant === "normal" ? false : undefined};
     };
     let name = attribute(element, "style-name"), remaining = styles.size + 1;
+    let horizontalScale: number | undefined, smallCaps: boolean | undefined;
     while (name !== undefined) {
       if (!remaining--) throw new Error("Invalid ODT font style inheritance cycle");
       const style = styles.get(`${family}:${name}`);
       if (!style) break;
-      const scale = percent(style);
-      if (scale !== undefined) return scale;
+      const resolved = properties(style);
+      horizontalScale ??= resolved.horizontalScale; smallCaps ??= resolved.smallCaps;
+      if (horizontalScale !== undefined && smallCaps !== undefined) return {horizontalScale, smallCaps};
       name = attribute(style, "parent-style-name");
     }
-    return inherited ?? (family === "paragraph" ? percent(styles.get("paragraph:")) : undefined);
+    const defaults = family === "paragraph" ? properties(styles.get("paragraph:")) : undefined;
+    return {horizontalScale: horizontalScale ?? inherited?.horizontalScale ?? defaults?.horizontalScale,
+      smallCaps: smallCaps ?? inherited?.smallCaps ?? defaults?.smallCaps};
   };
   const frame = (element: XmlElement): DocBlock | undefined => {
     const image = element.children.find(child => child.localName === "image");
@@ -76,7 +82,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         if (text.trim()) blocks.push({kind: heading ? "heading" : "paragraph", text: text.trim(), styles: styles.map(style => ({...style, start: style.start - trim, end: style.end - trim}))});
         text = ""; styles = [];
       };
-      const inline = (element: XmlElement, scale: number | undefined) => {
+      const inline = (element: XmlElement, format: ReturnType<typeof font>) => {
         for (const part of element.content) {
           if (part.kind === "element") {
             if (part.localName === "frame") {
@@ -87,14 +93,14 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
                 text += "\ufffc";
               } else { flush(); if (image) blocks.push(image); }
             }
-            else inline(part, part.localName === "span" ? horizontalScale(part, "text", scale) : scale);
+            else inline(part, part.localName === "span" ? font(part, "text", format) : format);
           } else if (part.kind === "text" || part.kind === "cdata") {
-            if (scale !== undefined) styles.push({start: text.length, end: text.length + part.text.length, bold: heading, italic: false, horizontalScale: scale});
+            if (format.horizontalScale !== undefined || format.smallCaps) styles.push({start: text.length, end: text.length + part.text.length, bold: heading, italic: false, ...format});
             text += part.text;
           }
         }
       };
-      inline(element, horizontalScale(element, "paragraph")); flush();
+      inline(element, font(element, "paragraph")); flush();
       for (let at = firstBlock; at + 1 < blocks.length; at++) {
         if (blocks[at]!.kind === "image" && !blocks[at]!.pagePosition && blocks[at + 1]!.kind === "image" && !blocks[at + 1]!.pagePosition) blocks[at]!.imageContinues = true;
       }

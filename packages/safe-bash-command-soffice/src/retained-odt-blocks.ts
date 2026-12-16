@@ -368,7 +368,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal), bookmarks = new RetainedSpans(storage, signal);
     const alignments = cell ? new RetainedSpans(storage, signal) : undefined;
     const notes: FootnoteLine[] = [];
-    let {size, bold, italic, underline, strike, textPosition, hidden, outline, shadow, relief, characterSpacing, horizontalScale} = await font(element, "paragraph");
+    let {size, bold, italic, underline, strike, textPosition, hidden, outline, shadow, relief, characterSpacing, horizontalScale, smallCaps} = await font(element, "paragraph");
     // Named paragraph styles own their weight; only unnamed headings use the fallback.
     if (heading && await attribute(element, "style-name", 4096)) bold ??= false;
     if (presentation) size ??= 18;
@@ -403,10 +403,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
     }
     let documentField: {end: number; emitted: boolean; value: typeof blocks.documentTitle} | undefined;
-    let resume: {at: number; first: number; end: number; size: typeof size; bold: typeof bold; italic: typeof italic; underline: typeof underline; strike: typeof strike; textPosition: typeof textPosition; hidden: typeof hidden; outline: typeof outline; shadow: typeof shadow; relief: typeof relief; characterSpacing: typeof characterSpacing; horizontalScale: typeof horizontalScale} | undefined;
+    let resume: {at: number; first: number; end: number; size: typeof size; bold: typeof bold; italic: typeof italic; underline: typeof underline; strike: typeof strike; textPosition: typeof textPosition; hidden: typeof hidden; outline: typeof outline; shadow: typeof shadow; relief: typeof relief; characterSpacing: typeof characterSpacing; horizontalScale: typeof horizontalScale; smallCaps: typeof smallCaps} | undefined;
     for (let at = first; at < end || resume; at++) {
       if (at >= end && resume) {
-        ({at, end, size, bold, italic, underline, strike, textPosition, hidden, outline, shadow, relief, characterSpacing, horizontalScale} = resume);
+        ({at, end, size, bold, italic, underline, strike, textPosition, hidden, outline, shadow, relief, characterSpacing, horizontalScale, smallCaps} = resume);
         resume = undefined;
         if (at >= end) break;
       }
@@ -425,7 +425,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           const deletion = name && await deletions.get(name);
           if (deletion?.size) {
             await deletions.set(name!, {position: 0, size: 0});
-            resume = {at: anchor.end + 1, first: deletion.position, end, size, bold, italic, underline, strike, textPosition, hidden, outline, shadow, relief, characterSpacing, horizontalScale};
+            resume = {at: anchor.end + 1, first: deletion.position, end, size, bold, italic, underline, strike, textPosition, hidden, outline, shadow, relief, characterSpacing, horizontalScale, smallCaps};
             at = deletion.position - 1; end = deletion.position + deletion.size;
           }
           break;
@@ -568,7 +568,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             view.setFloat64(8, alignment === "center" ? 0.5 : alignment === "right" ? 1 : 0);
             await alignments.add({position: await storage.append(bytes), size: bytes.length});
           }
-          ({size, bold, italic, underline, strike, textPosition, hidden, outline, shadow, relief, characterSpacing, horizontalScale} = await font(paragraph, "paragraph"));
+          ({size, bold, italic, underline, strike, textPosition, hidden, outline, shadow, relief, characterSpacing, horizontalScale, smallCaps} = await font(paragraph, "paragraph"));
           if (presentation) size ??= 18;
           if (cell && !presentation) emptyParagraph = {start: length, size, bold, italic,
             family: await families.get(BigInt(paragraph.open)) ?? 0n};
@@ -593,25 +593,27 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         uri = undefined;
       } else if (token.kind === "start-name" && await index.name(token.range) === "span") {
         for await (const span of index.elements(at, end, ["span"], true, true)) {
-          const resolved = await font(span, "text", {size, bold, italic, underline, strike, textPosition, hidden, outline, shadow, relief, characterSpacing, horizontalScale});
+          const resolved = await font(span, "text", {size, bold, italic, underline, strike, textPosition, hidden, outline, shadow, relief, characterSpacing, horizontalScale, smallCaps});
           if (emptyParagraph && length === emptyParagraph.start) emptyParagraph = {start: length,
             size: resolved.size, bold: resolved.bold, italic: resolved.italic,
             family: await families.get(BigInt(span.open)) ?? emptyParagraph.family};
           if (!(await index.token(span.open)).empty) {
-            const bytes = new Uint8Array(60), view = new DataView(bytes.buffer);
+            const bytes = new Uint8Array(61), view = new DataView(bytes.buffer);
             view.setFloat64(0, stack); view.setFloat64(8, size ?? 0); view.setFloat64(16, Number(italic ?? false)); view.setFloat64(24, bold === undefined ? NaN : Number(bold));
             view.setFloat64(33, textPosition?.offset ?? NaN); view.setFloat64(41, textPosition?.scale ?? 100);
             bytes[32] = (strike === undefined ? 3 : strike === "double" ? 2 : Number(strike)) | (hidden ? 4 : 0) | (outline ? 8 : 0) | (shadow ? 16 : 0) | (relief === "embossed" ? 32 : relief === "engraved" ? 64 : relief === "none" ? 128 : 0);
             view.setFloat64(50, characterSpacing ?? NaN);
             view.setUint16(58, horizontalScale ?? 0);
+            bytes[60] = smallCaps === undefined ? 2 : Number(smallCaps);
             bytes[49] = underline === undefined ? 255 : Number(underline);
-            stack = storage.allocate(60); await storage.write(stack, bytes);
-            ({size, bold, italic, underline, strike, textPosition, hidden, outline, shadow, relief, characterSpacing, horizontalScale} = resolved);
+            stack = storage.allocate(61); await storage.write(stack, bytes);
+            ({size, bold, italic, underline, strike, textPosition, hidden, outline, shadow, relief, characterSpacing, horizontalScale, smallCaps} = resolved);
           }
           at = span.open; break;
         }
       } else if (token.kind === "end-name" && await index.name(token.range) === "span" && stack) {
-        const bytes = await storage.read(stack, 60), view = new DataView(bytes.buffer, bytes.byteOffset, 60);
+        const bytes = await storage.read(stack, 61), view = new DataView(bytes.buffer, bytes.byteOffset, 61);
+        smallCaps = bytes[60] === 2 ? undefined : !!bytes[60];
         horizontalScale = view.getUint16(58) || undefined;
         characterSpacing = Number.isNaN(view.getFloat64(50)) ? undefined : view.getFloat64(50);
         textPosition = Number.isNaN(view.getFloat64(33)) ? undefined : {offset: view.getFloat64(33), scale: view.getFloat64(41)};
@@ -668,7 +670,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const insertion = !!await insertions.get(BigInt(at));
         const runUnderline = underline || insertion;
         const underlineColor = runUnderline ? await underlineColors?.get(BigInt(at)) : undefined;
-        if (horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri) {
+        if (smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri) {
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
@@ -685,7 +687,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             bytes[88] = 2; view.setUint32(48, Number(background) - 1);
           }
           // Writer single underlines sit 13/120 em below the baseline; strikes use font metrics.
-          bytes[90] = (counted ? 2 : 0) | (runUnderline ? 16 : 0) | (runStrike === true ? 32 : 0);
+          bytes[90] = (smallCaps ? 1 : 0) | (counted ? 2 : 0) | (runUnderline ? 16 : 0) | (runStrike === true ? 32 : 0);
           if (runPosition && (runPosition.offset || runPosition.scale !== 100)) {
             const base = size ?? (heading ? 18 : bodyFontSize);
             const face = docxFontFamilies[Number(family ?? 0n) - 1] ?? "Helvetica";

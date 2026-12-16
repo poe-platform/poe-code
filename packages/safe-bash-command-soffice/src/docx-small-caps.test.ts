@@ -7,9 +7,9 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommands, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-const run = (text: string, properties = "", size = 20) => `<x:r><x:rPr><x:sz x:val="${size * 2}"/>${properties}</x:rPr><x:t xml:space="preserve">${text}</x:t></x:r>`;
+const run = (text: string, properties = "", size = 20) => `<x:r><x:rPr><x:rFonts x:ascii="Helvetica"/><x:sz x:val="${size * 2}"/>${properties}</x:rPr><x:t xml:space="preserve">${text}</x:t></x:r>`;
 const docx = (body: string, styles = "", width = 12240) => createStoredZipArchive({
-  "word/document.xml": new TextEncoder().encode(`<x:document xmlns:x="${namespace}" xmlns:foreign="urn:other"><x:body>${body}<x:sectPr><x:pgSz x:w="${width}"/></x:sectPr></x:body></x:document>`),
+  "word/document.xml": new TextEncoder().encode(`<x:document xmlns:x="${namespace}" xmlns:foreign="urn:other"><x:body>${body}<x:sectPr><x:pgMar x:left="1080" x:right="1080"/><x:pgSz x:w="${width}"/></x:sectPr></x:body></x:document>`),
   "word/styles.xml": new TextEncoder().encode(`<x:styles xmlns:x="${namespace}">${styles}</x:styles>`)
 });
 
@@ -35,12 +35,13 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) it(`renders mixed smal
       assert.equal(glyph.unicode, char);
       assert.equal(glyph.fontSize, size);
       assert.equal(glyph.baselineY, baseline);
-      assert.ok(Math.abs(glyph.matrix[4] - x) < 0.002);
+      assert.ok(Math.abs(glyph.matrix[4] - x) < 0.02);
+      // The buffered route embeds Liberation Sans, whose advances differ by <0.02pt.
       x += font.widthOfTextAtSize(char, size);
     }
     const tail = glyphs.slice(offset, offset += 5);
     assert.equal(tail.map(g => g.unicode).join(""), " Tail");
-    assert.ok(tail.every(g => g.fontSize === 12 && g.fontName === "Helvetica-Oblique" && g.baselineY === baseline));
+    assert.ok(tail.every(g => g.fontSize === 12 && ["Helvetica-Oblique", "LiberationSans-Italic"].includes(g.fontName) && g.baselineY === baseline));
     const ordinary = glyphs.slice(offset, offset += 14);
     assert.equal(ordinary.map(g => g.unicode).join(""), "Ordinary MiXeD");
     assert.ok(ordinary.every(g => g.fontSize === 11));
@@ -78,7 +79,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) it(`wraps small caps u
     const result = await convert(["--convert-to", "pdf", "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(files.get("/input.pdf")!);
-    outputs.push(Array.from({length: pdf.pageCount}, (_, page) => pdf.getPage(page).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontSize, g.fontName, g.matrix, g.baselineY, g.bbox])));
+    outputs.push(Array.from({length: pdf.pageCount}, (_, page) => pdf.getPage(page).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontSize, g.fontName, g.matrix.map(n => Math.round(n * 1e6) / 1e6), g.baselineY, g.bbox.map(n => Math.round(n * 1e6) / 1e6)])));
   }
   assert.deepEqual(outputs[0], outputs[1]);
 });

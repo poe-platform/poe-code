@@ -32,6 +32,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`batch` can mix utility edits such as `text.replace` with typed model operations in one ordered operation list. Later operations see earlier edits, and the document publishes once after every operation succeeds. Reacquire paragraph/run handles after a utility replaces their XML part; handles into unchanged parts remain valid.
+
 Text ranges use zero-based Unicode scalar offsets. Bookmarks and comments use paragraph ranges; comments require whole-run boundaries. Recreate selection tokens after edits. Accepting or rejecting tracked moves requires complete, non-overlapping pairs within one story.
 
 `tables set` replaces the whole cell, resetting paragraph/run formatting and removing admitted nested tables. Use `text replace --table 1 --cell A1 --find old --with new --all` to preserve matched formatting. Cell properties and merge spans remain unless explicitly edited. Note selectors use one-based ordinals, separate from stored Word IDs; `notes list` prints reusable selectors.

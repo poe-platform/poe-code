@@ -67,15 +67,21 @@ function* runPdfseparateCliSteps(argv: readonly string[], files: Map<string, Uin
     if (firstPage < 0 || firstPage > srcDoc.pageCount) return { exitCode: 99, stdout: "", stderr: `Internal Error: Illegal pageNo: ${firstPage}(${srcDoc.pageCount})\n` };
     for (let p = firstPage; p <= Math.min(srcDoc.pageCount, endPage); p++) {
         yield;
-        const singleDoc = PdfDocument.create();
-        const label = yield* selectPageLabel(srcDoc, p - 1);
-        if (label) dictSet(singleDoc.cos.resolveDict(singleDoc.cos.rootRef)!, "PageLabels", label);
-        yield* singleDoc.copyPagesFromSteps(srcDoc, [p - 1], { preserveInfo: true, preserveCatalog: true });
-        const outPath = spec.format(p);
-        const bytes = yield* singleDoc.saveSteps({ encrypt: srcDoc.cos.encryption ? { encryption: srcDoc.cos.encryption } : undefined });
-    outputBytes += bytes.byteLength;
-    if (outputBytes > (limits.maxOutputBytes ?? Infinity)) throw new RangeError("Output byte limit exceeded");
-    files.set(outPath, bytes);
+        try {
+          const singleDoc = PdfDocument.create();
+          const label = yield* selectPageLabel(srcDoc, p - 1);
+          if (label) dictSet(singleDoc.cos.resolveDict(singleDoc.cos.rootRef)!, "PageLabels", label);
+          yield* singleDoc.copyPagesFromSteps(srcDoc, [p - 1], { preserveInfo: true, preserveCatalog: true });
+          const outPath = spec.format(p);
+          const bytes = yield* singleDoc.saveSteps({ encrypt: srcDoc.cos.encryption ? { encryption: srcDoc.cos.encryption } : undefined });
+          outputBytes += bytes.byteLength;
+          if (outputBytes > (limits.maxOutputBytes ?? Infinity)) throw new RangeError("Output byte limit exceeded");
+          files.set(outPath, bytes);
+        } catch (error) {
+          signal?.throwIfAborted();
+          if (!(error instanceof PdfError) || error.code === "E_LIMIT") throw error;
+          return { exitCode: 99, stdout: "", stderr: `Syntax Error: Could not extract page(s) from damaged file ('${srcPath}')\n` };
+        }
     }
     if (lastPage > srcDoc.pageCount) return { exitCode: 99, stdout: "", stderr: `Internal Error: Illegal pageNo: ${srcDoc.pageCount + 1}(${srcDoc.pageCount})\n` };
     return { exitCode: 0, stdout: "", stderr: "" };

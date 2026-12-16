@@ -69,6 +69,11 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
     }
     const producer = entries();
     try { outputs = await PdfStagedOutputs.create(storage, producer, { signal }); }
+    catch (error) {
+      signal.throwIfAborted();
+      if (!(error instanceof PdfError) || error.code === "E_LIMIT") throw error;
+      return await diagnostic(damaged);
+    }
     finally { await producer.return(undefined); }
     for await (const entry of outputs.entries()) {
       try { await publish(context, resolvePath(context.cwd, entry.name), entry.contents(), signal); }

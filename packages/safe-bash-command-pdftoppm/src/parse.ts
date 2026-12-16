@@ -58,6 +58,7 @@ export interface PdftoppmPlan {
   readonly transparent: boolean;
   readonly progress: boolean;
   readonly quiet: boolean;
+  readonly jpegDiagnostics: string;
   readonly jpegOptimize: boolean;
   readonly jpegQuality: number;
   readonly jpegProgressive: boolean;
@@ -101,9 +102,7 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
     let transparent = false;
     let progress = false;
     let quiet = false;
-    let jpegQuality = 75;
-    let jpegOptimize = false;
-    let jpegProgressive = false;
+    let jpegOptions = "";
     let jpegColorSpace: "rgb" | "cmyk" = "rgb";
     let tiffCompression: "none" | "packbits" | "deflate" | "lzw" | "jpeg" = "none";
     let antialiasText = true;
@@ -197,25 +196,7 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
         else if (arg === "-q")
             quiet = true;
         else if (arg === "-jpegopt") {
-            const optStr = argv[++i] ?? "";
-            for (const part of optStr.split(",")) {
-                if (++cooperativeWork % 64 === 0)
-                    yield;
-                const eqIdx = part.indexOf("=");
-                if (eqIdx > 0 && part.slice(0, eqIdx).trim().toLowerCase() === "optimize") {
-                    const value = part.slice(eqIdx + 1).trim();
-                    if (value === "y" || value === "n") jpegOptimize = value === "y";
-                }
-                if (eqIdx > 0 && part.slice(0, eqIdx).trim().toLowerCase() === "progressive") {
-                    jpegProgressive = part.slice(eqIdx + 1).trim() === "y";
-                }
-                if (eqIdx > 0 && part.slice(0, eqIdx).trim().toLowerCase() === "quality") {
-                    const qVal = Number(part.slice(eqIdx + 1).trim());
-                    if (part.slice(eqIdx + 1).trim() !== "" && Number.isFinite(qVal) && qVal >= 0 && qVal <= 100) {
-                        jpegQuality = Math.round(qVal);
-                    }
-                }
-            }
+            jpegOptions = argv[++i]!;
         }
         else if (arg === "-tiffcompression") {
             const comp = (argv[++i] ?? "").toLowerCase();
@@ -339,11 +320,54 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
     if (!inputPath || positionals.length > 2) {
         return { exitCode: 99, stdout: "", stderr: "Usage: pdftoppm [options] [PDF-file [PPM-root]]\n" };
     }
+    const jpeg = yield* parseJpegOptionsSteps(jpegOptions);
+    if (jpegOptions && format !== "jpg") jpeg.jpegDiagnostics = "Warning: -jpegopt only valid with jpeg output.\n" + jpeg.jpegDiagnostics;
     // Poppler applies -r only when at least one axis still has the default DPI.
     if (dpi !== 0 && (dpiX === 150 || dpiY === 150)) dpiX = dpiY = dpi;
     // Signed origins apply to raster slices; preserve SVG geometry.
     if (format === "svg") { cropX = Math.max(0, cropX); cropY = Math.max(0, cropY); }
-    return { format, colorMode, dpiX: dpiX < 0 ? 1 : dpiX, dpiY: dpiY < 0 ? 1 : dpiY, scaleTo, scaleToX, scaleToY, scaleDimensionBeforeRotation, firstPage, lastPage, oddOnly, evenOnly, singleFile, forceNum, sep, setPageNo, cropX, cropY, cropW, cropH, hasCrop, useCropBox, hideAnnotations, transparent, progress, quiet, jpegOptimize, jpegQuality, jpegProgressive, jpegColorSpace, tiffCompression, antialiasText, antialiasVector, thinLineMode, password, positionals, inputPath };
+    return { format, colorMode, dpiX: dpiX < 0 ? 1 : dpiX, dpiY: dpiY < 0 ? 1 : dpiY, scaleTo, scaleToX, scaleToY, scaleDimensionBeforeRotation, firstPage, lastPage, oddOnly, evenOnly, singleFile, forceNum, sep, setPageNo, cropX, cropY, cropW, cropH, hasCrop, useCropBox, hideAnnotations, transparent, progress, quiet, ...jpeg, jpegColorSpace, tiffCompression, antialiasText, antialiasVector, thinLineMode, password, positionals, inputPath };
+}
+
+function* parseJpegOptionsSteps(options: string) {
+    let jpegQuality = 75, jpegOptimize = false, jpegProgressive = false, jpegDiagnostics = "";
+    let cooperativeWork = 63;
+    // Poppler accepts an empty list and a trailing comma, but not empty entries.
+    for (let start = 0; start < options.length;) {
+        if (++cooperativeWork % 64 === 0) yield;
+        const comma = options.indexOf(",", start);
+        const part = options.slice(start, comma < 0 ? undefined : comma);
+        start = comma < 0 ? options.length : comma + 1;
+        const equals = part.indexOf("=");
+        const key = equals < 0 ? part : part.slice(0, equals);
+        const value = part.slice(equals + 1);
+        if (equals >= 0 && key === "quality") {
+            const digits = value.startsWith("+") || value.startsWith("-") ? value.slice(1) : value;
+            if (![...digits].every(char => char >= "0" && char <= "9")) {
+                jpegDiagnostics = "Invalid jpeg quality\n";
+                break;
+            }
+            const quality = Number(value) || 0;
+            // Splash continues with the quality already assigned by Poppler:
+            // negative values use the encoder default; values over 100 clamp.
+            jpegQuality = quality < 0 ? 75 : Math.min(quality, 100);
+            if (quality < 0 || quality > 100) {
+                jpegDiagnostics = "jpeg quality must be between 0 and 100\n";
+                break;
+            }
+        } else if (equals >= 0 && (key === "progressive" || key === "optimize" || key === "optimise")) {
+            if (key === "progressive") jpegProgressive = value === "y";
+            else jpegOptimize = value === "y";
+            if (value !== "y" && value !== "n") {
+                jpegDiagnostics = `jpeg ${key === "optimise" ? "optimize" : key} option must be "y" or "n"\n`;
+                break;
+            }
+        } else {
+            jpegDiagnostics = `Unknown jpeg option "${key}"\n`;
+            break;
+        }
+    }
+    return { jpegQuality, jpegOptimize, jpegProgressive, jpegDiagnostics };
 }
 
 const VALID_CAIRO_ANTIALIAS = new Set([
@@ -421,6 +445,7 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
     let noCenter = false;
     let duplex = false;
     let namedPaper = false;
+    let jpegOptions = "";
     let level2 = false;
     let level3 = false;
     let password = "";
@@ -584,6 +609,9 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
                 cropH = sz;
                 hasCrop = true;
             }
+            else if (arg === "-jpegopt") {
+                jpegOptions = val;
+            }
             else if (arg === "-upw" || arg === "-opw") {
                 password = val;
             }
@@ -604,6 +632,11 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
         else {
             positionals.push(arg);
         }
+    }
+    if (jpegOptions) {
+        if (format !== "jpg") return { exitCode: 99, stdout: "", stderr: "Error: -jpegopt may only be used with jpeg output.\n" };
+        const jpeg = yield* parseJpegOptionsSteps(jpegOptions);
+        if (jpeg.jpegDiagnostics) return { exitCode: 99, stdout: "", stderr: jpeg.jpegDiagnostics };
     }
     if (outputFormats.size === 0) {
         return { exitCode: 99, stdout: "", stderr: "Error: one of the output format options (-png, -jpeg, -ps, -eps, -pdf, -print, -printdlg, -svg) must be used.\n" };

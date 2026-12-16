@@ -66,17 +66,17 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
     let cooperativeWork = 63;
     const pdfBytes = files.get(inputPath);
     if (!pdfBytes) {
-        return { exitCode: 1, stdout: "", stderr: quiet ? "" : `I/O Error: Couldn't open file '${inputPath}'\n` };
+        return { exitCode: 1, stdout: "", stderr: parsed.jpegDiagnostics + (quiet ? "" : `I/O Error: Couldn't open file '${inputPath}'\n`) };
     }
     if (pdfBytes.byteLength === 0) {
-        return { exitCode: 1, stdout: "", stderr: quiet ? "" : "Syntax Error: Document stream is empty\n" };
+        return { exitCode: 1, stdout: "", stderr: parsed.jpegDiagnostics + (quiet ? "" : "Syntax Error: Document stream is empty\n") };
     }
     let doc: PdfDocument;
     try {
         doc = PdfDocument.load(pdfBytes, password ? { password } : undefined);
     }
     catch (err) {
-        return { exitCode: 1, stdout: "", stderr: quiet ? "" : `PDF Error: ${(err as Error).message}\n` };
+        return { exitCode: 1, stdout: "", stderr: parsed.jpegDiagnostics + (quiet ? "" : `PDF Error: ${(err as Error).message}\n`) };
     }
     const warnings = new Set<string>();
     doc.cos.onWarning = message => { if (!quiet) warnings.add(`Syntax Error: ${message}`); };
@@ -86,9 +86,9 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
         return {
             exitCode: 99,
             stdout: "",
-            stderr: quiet
+            stderr: parsed.jpegDiagnostics + (quiet
                 ? ""
-                : `Command Line Error: Wrong page range given: the first page (${firstPage}) can not be after the last page (${endPage}).\n`,
+                : `Command Line Error: Wrong page range given: the first page (${firstPage}) can not be after the last page (${endPage}).\n`),
         };
     }
     const prefix = positionals[1];
@@ -234,7 +234,7 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
     }
     for (const [name, bytes] of outputs) files.set(name, bytes);
     const lines = [...warnings, ...progressLines];
-    const stderrText = lines.length > 0 ? lines.join("\n") + "\n" : "";
+    const stderrText = parsed.jpegDiagnostics + (lines.length > 0 ? lines.join("\n") + "\n" : "");
     if (outChunks.length > 0) {
         const totalLen = outChunks.reduce((s, c) => s + c.byteLength, 0);
         const merged = new Uint8Array(totalLen);

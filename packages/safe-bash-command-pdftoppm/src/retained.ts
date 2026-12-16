@@ -13,6 +13,7 @@ import type { PdftoppmPlan } from "./parse.js";
 
 export async function executeRetainedRaster(context: CommandContext, plan: PdftoppmPlan, stdout: ByteSink, signal: AbortSignal, maximum: number, publicationError?: (name: string) => { exitCode: number; stderr: string }, cairo = false, grayscaleJpeg = false): Promise<{ exitCode: number }> {
   const encoder = new TextEncoder(), directory = resolvePath(context.cwd, context.env.TMPDIR || "/tmp");
+  if (plan.jpegDiagnostics) await writeBytes(context.stderr, encoder.encode(plan.jpegDiagnostics), signal);
   const memoryBudget = context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined;
   const storage = new PdfStagingStorage({ fs: context.fs, directory, memoryBudget });
   const diagnostic = async (message: string, exitCode: number) => { if (!plan.quiet) await writeBytes(context.stderr, encoder.encode(message), signal); return { exitCode }; };

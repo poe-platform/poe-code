@@ -29,7 +29,7 @@ export interface LayoutNode extends Point {
   height: number;
   rank: number;
   attributes: Attributes;
-  ports: Record<string, Point>;
+  ports: Record<string, Point & { width: number; height: number }>;
 }
 export interface LayoutEdge {
   tail: NodeRef;
@@ -62,6 +62,7 @@ export interface GraphLayout {
   clusters: LayoutCluster[];
 }
 export interface LayoutOptions {
+  positions?: readonly Point[];
   graph?: Attributes;
   node?: Attributes;
   edge?: Attributes;
@@ -111,15 +112,16 @@ function boundary(node: LayoutNode, toward: Point, ref: NodeRef): Point {
   if (ref.compass === "c") return { x: center.x, y: center.y };
   if (ref.compass && directions[ref.compass]) [dx, dy] = directions[ref.compass]!;
   if (!dx && !dy) dy = 1;
-  const rx = node.width / 2;
-  const ry = node.height / 2;
-  const shape = node.attributes.shape ?? "ellipse";
+  const rx = center.width / 2;
+  const ry = center.height / 2;
+  const shape = center === node ? (node.attributes.shape ?? "ellipse") : "box";
   let scale: number;
   if (["ellipse", "oval", "circle", "doublecircle"].includes(shape))
     scale = 1 / Math.sqrt((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry));
   else {
     scale = Math.min(dx ? rx / Math.abs(dx) : Infinity, dy ? ry / Math.abs(dy) : Infinity);
-    const vertices = polygonVertices(node.attributes, node.width, node.height);
+    const vertices =
+      center === node ? polygonVertices(node.attributes, node.width, node.height) : undefined;
     if (vertices) {
       for (let i = 0; i < vertices.length; i++) {
         const a = vertices[i]!,
@@ -153,7 +155,7 @@ function ports(node: LayoutNode): void {
       const left = x + (horizontal ? i * width : 0);
       const top = y + (horizontal ? 0 : i * height);
       if (field.port !== undefined)
-        node.ports[field.port] = { x: left + width / 2, y: top + height / 2 };
+        node.ports[field.port] = { x: left + width / 2, y: top + height / 2, width, height };
       if (field.children) walk(field.children, left, top, width, height, !horizontal);
     });
   };
@@ -169,6 +171,7 @@ function ports(node: LayoutNode): void {
 
 export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): GraphLayout {
   const model = resolveGraph(graph, options);
+  const positioned = options.positions !== undefined;
   const attributes = model.attributes;
   const rankdir = attributes.rankdir ?? "TB";
   const horizontal = rankdir === "LR" || rankdir === "RL";
@@ -319,10 +322,11 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     return horizontal ? { x: y, y: p.x } : { x: p.x, y };
   };
   nodes.forEach((n, i) => {
-    Object.assign(n, transform(vertices[i]!));
+    Object.assign(n, options.positions?.[i] ?? transform(vertices[i]!));
     n.rank = vertices[i]!.rank;
-    ports(n);
   });
+  if (positioned) labelVertices.clear();
+  nodes.forEach(ports);
   const clusters: LayoutCluster[] = model.clusters.map((c) => {
     const members = c.nodes.map((id) => nodes[index.get(id)!]!);
     const margin = numeric(c.attributes.margin, 8);
@@ -354,10 +358,25 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
   const splines = attributes.splines ?? "true";
   const parallels = new Map<string, number>();
   const edges: LayoutEdge[] = model.edges.map((e, i) => {
+    for (const end of ["tail", "head"] as const) {
+      const value = e.attributes[`${end}port`];
+      if (value === undefined) continue;
+      const [port = "", compass] = value.split(":");
+      e[end] = {
+        id: e[end].id,
+        ...(compass !== undefined
+          ? { port, compass }
+          : ["n", "ne", "e", "se", "s", "sw", "w", "nw", "c", "_"].includes(port)
+            ? { compass: port }
+            : { port })
+      };
+    }
     const tail = nodes[index.get(e.tail.id)!]!;
     const head = nodes[index.get(e.head.id)!]!;
     const labelVertex = labelVertices.get(i);
-    let points = routes[i]!.map((v) => transform(vertices[v]!));
+    let points: Point[] = positioned
+      ? [tail, head]
+      : routes[i]!.map((v) => transform(vertices[v]!));
     if (labelVertex !== undefined && splines !== "line" && splines !== "false") {
       const middle = routes[i]!.indexOf(labelVertex);
       const center = points[middle]!;
@@ -385,7 +404,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
       points.splice(1, 0, departure, departure);
       points.splice(points.length - 1, 0, arrival, arrival);
     }
-    const key = JSON.stringify([e.tail.id, e.head.id]);
+    const key = JSON.stringify(positioned ? [e.tail.id, e.head.id].sort() : [e.tail.id, e.head.id]);
     const parallel = parallels.get(key) ?? 0;
     parallels.set(key, parallel + 1);
     if (tail === head) {
@@ -410,7 +429,16 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
         points[2]![axis] = points[3]![axis];
       }
     } else {
-      if (tail.rank === head.rank) {
+      if (positioned && parallel) {
+        const dx = head.x - tail.x,
+          dy = head.y - tail.y;
+        const length = Math.hypot(dx, dy) || 1;
+        const offset = parallel * 16 * (tail.id < head.id ? 1 : -1);
+        points.splice(1, 0, {
+          x: (tail.x + head.x) / 2 - (dy / length) * offset,
+          y: (tail.y + head.y) / 2 + (dx / length) * offset
+        });
+      } else if (!positioned && tail.rank === head.rank) {
         const offset = 30 + parallel * 12;
         points = [
           tail,
@@ -447,7 +475,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     return {
       ...e,
       attributes: edgeAttributes[i]!,
-      reversed: tail.rank > head.rank,
+      reversed: !positioned && tail.rank > head.rank,
       points,
       path: "",
       label:
@@ -663,7 +691,7 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     e.path =
       splines === "none" || splines === ""
         ? ""
-        : splines === "true" || splines === "spline"
+        : splines === "true" || splines === "spline" || splines === "curved"
           ? splinePath(e.points, horizontal)
           : e.points.map((p, i) => `${i ? "L" : "M"}${xy(p)}`).join("");
   }

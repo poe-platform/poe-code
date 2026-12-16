@@ -42,7 +42,10 @@ Parse DOT graphs, calculate layered layouts, and render deterministic SVG withou
 a Graphviz executable, DOM, network access, or runtime dependencies. This private
 package supplies the graph engine for safe-bash Graphviz commands. Nodes default
 to unfilled ellipses with black outlines and 14-point Times text. Set DOT
-attributes or `layoutGraph` options to customize their appearance.
+attributes or `layoutGraph` options to customize their appearance. Pass
+`positions` in resolved node order to route edges around supplied point coordinates;
+compass and record ports, shape clipping, spline modes, parallel edges and labels
+use the same routing as the layered layout.
 
 Compound edges (`compound=true` with `lhead`/`ltail`) stop at the named cluster
 frames. Numeric `ratio`, `ratio=fill`, and `ratio=expand` adjust layout spacing;

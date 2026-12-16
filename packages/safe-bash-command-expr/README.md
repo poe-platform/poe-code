@@ -30,7 +30,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Quote operators such as `*`, parentheses, and `|` so the shell passes them as arguments. A zero or empty result has a false exit status even when evaluation succeeds. UTF-8 locales count Unicode scalars for character operations; C/POSIX counts bytes. Integer arithmetic, string operations, and anchored basic-regex matching have separate configured limits.
+Quote operators such as `*`, parentheses, and `|` so the shell passes them as arguments. A zero or empty result has a false exit status even when evaluation succeeds. UTF-8 locales count Unicode scalars for character operations; C/POSIX counts bytes. Anchored basic-regex matching supports GNU word and buffer escapes, backreferences, and repetition intervals, including omitted lower bounds such as `a\{,2\}`. Integer arithmetic, string operations, and regex matching have separate configured limits.
 
 All comparison operators compare integers numerically when both operands are integers. Otherwise, C/POSIX and C.UTF-8 compare bytes; supported UTF-8 locales use ICU collation, including for equality and inequality. ICU collation can differ from host libc collation. Legacy non-UTF-8 locales are unsupported for character operations and string comparisons.
 

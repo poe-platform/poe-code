@@ -11,7 +11,7 @@ import {
 
 export interface IdGroupEntry {
   readonly gid: number;
-  readonly name: string;
+  readonly name?: string | undefined;
 }
 
 export interface IdUserAccount {
@@ -21,7 +21,7 @@ export interface IdUserAccount {
   readonly egid?: number | undefined;
   readonly user: string;
   readonly euser?: string | undefined;
-  readonly group: string;
+  readonly group?: string | undefined;
   readonly egroup?: string | undefined;
   readonly groups?: readonly IdGroupEntry[] | undefined;
   readonly context?: string | undefined;
@@ -135,7 +135,7 @@ async function loadVfsAccounts(context: CommandContext, maxBytes: number) {
     const uid = parseNonNegInt(parts[2]);
     const gid = parseNonNegInt(parts[3]);
     if (uid === undefined || gid === undefined) continue;
-    const primaryGroup = groupByGid.get(gid)?.name ?? user;
+    const primaryGroup = groupByGid.get(gid)?.name;
     const groups: IdGroupEntry[] = [{ gid, name: primaryGroup }];
     for (const [otherGid, info] of groupByGid.entries()) {
       if (otherGid !== gid && info.members.includes(user)) {
@@ -242,21 +242,21 @@ function formatDefault(account: IdUserAccount): string {
   const euid = account.euid ?? account.uid;
   const egid = account.egid ?? account.gid;
   const euser = account.euser ?? account.user;
-  const egroup = account.egroup ?? account.group;
+  const egroup = egid === account.gid ? account.group : account.egroup;
   const parts: string[] = [
     `uid=${account.uid}(${account.user})`,
-    `gid=${account.gid}(${account.group})`,
+    `gid=${account.gid}${account.group === undefined ? "" : `(${account.group})`}`,
   ];
   if (euid !== account.uid) {
     parts.push(`euid=${euid}(${euser})`);
   }
   if (egid !== account.gid) {
-    parts.push(`egid=${egid}(${egroup})`);
+    parts.push(`egid=${egid}${egroup === undefined ? "" : `(${egroup})`}`);
   }
   const groups = account.groups && account.groups.length > 0
     ? account.groups
     : [{ gid: egid, name: egroup }];
-  parts.push(`groups=${groups.map(g => `${g.gid}(${g.name})`).join(",")}`);
+  parts.push(`groups=${groups.map(g => `${g.gid}${g.name === undefined ? "" : `(${g.name})`}`).join(",")}`);
   return parts.join(" ");
 }
 
@@ -422,14 +422,16 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
           ...current,
           user: vfsCurrent?.user ?? current.user,
           euser: vfsEffective?.user ?? current.euser,
-          group: groupNames.get(current.gid) ?? current.group,
-          egroup: groupNames.get(current.egid ?? current.gid) ?? current.egroup,
-          groups: [...groups.values()].map(g => ({ gid: g.gid, name: groupNames.get(g.gid) ?? g.name })),
+          group: groupNames.has(current.gid) ? groupNames.get(current.gid) : current.group,
+          egroup: groupNames.has(current.egid ?? current.gid) ? groupNames.get(current.egid ?? current.gid) : current.egroup,
+          groups: [...groups.values()].map(g => ({ gid: g.gid, name: groupNames.has(g.gid) ? groupNames.get(g.gid) : g.name })),
         });
       } else {
         for (const spec of operands) {
-          const num = parseNonNegInt(spec);
-          const found = allAccounts.find(a => a.user === spec || (num !== undefined && a.uid === num));
+          const numericOnly = spec.startsWith("+");
+          const num = parseNonNegInt(numericOnly ? spec.slice(1) : spec);
+          const found = (numericOnly ? undefined : allAccounts.find(a => a.user === spec))
+            ?? allAccounts.find(a => num !== undefined && a.uid === num);
           if (!found) {
             await writeText(context.stderr, `id: '${spec}': no such user\n`);
             exitCode = 1;
@@ -448,6 +450,15 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
       const recordTerm = optZero ? (optGroups && operands.length > 1 ? "\0\0" : "\0") : "\n";
       const groupSep = optZero ? "\0" : " ";
       let out = "";
+      let errors = "";
+      const groupValue = (gid: number, name: string | undefined): string => {
+        if (optName) {
+          if (name !== undefined) return name;
+          errors += `id: cannot find name for group ID ${gid}\n`;
+          exitCode = 1;
+        }
+        return String(gid);
+      };
 
       for (const account of targets) {
         if (optContext) {
@@ -458,24 +469,26 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
             : (optName ? (account.euser ?? account.user) : String(account.euid ?? account.uid));
           out += `${val}${recordTerm}`;
         } else if (optGroup) {
-          const val = optReal
-            ? (optName ? account.group : String(account.gid))
-            : (optName ? (account.egroup ?? account.group) : String(account.egid ?? account.gid));
+          const gid = optReal ? account.gid : (account.egid ?? account.gid);
+          const val = groupValue(gid, gid === account.gid ? account.group : account.egroup);
           out += `${val}${recordTerm}`;
         } else if (optGroups) {
           const groups = new Map([[account.gid, account.group]]);
           const egid = account.egid ?? account.gid;
-          if (egid !== account.gid) groups.set(egid, account.egroup ?? account.group);
+          if (egid !== account.gid) groups.set(egid, account.egroup);
           for (const group of account.groups ?? []) {
             if (!groups.has(group.gid)) groups.set(group.gid, group.name);
           }
-          const items = [...groups].map(([gid, name]) => (optName ? name : String(gid)));
+          const items = [...groups].map(([gid, name]) => groupValue(gid, name));
           out += items.join(groupSep) + recordTerm;
         } else {
           out += `${formatDefault(account)}\n`;
         }
       }
 
+      if (errors.length > 0) {
+        await writeText(context.stderr, errors);
+      }
       if (out.length > 0) {
         await writeText(context.stdout, out);
       }

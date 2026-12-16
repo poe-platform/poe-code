@@ -19,6 +19,8 @@ export function createTiffLayout(
   const bits = group4 ? 1 : options?.tiffFloatDepth ?? options?.tiffIntegerDepth ?? 8;
   const predictor = tiffPredictor(options);
   const jpeg = options?.tiffCompression === "jpeg";
+  const lab = "magickColorspace" in img && img.magickColorspace === "CIELab";
+  if (jpeg && lab) throw new Error("Lab TIFF does not support JPEG compression");
   if (jpeg && img.space === "cmyk") throw new Error("CMYK TIFF does not support JPEG compression");
   if (jpeg && options?.tiffFloatDepth) throw new Error("Floating-point TIFF does not support JPEG compression");
   if (jpeg && (bits !== 8 || options?.tiffSigned)) throw new Error("Integer TIFF with JPEG compression requires unsigned 8-bit samples");
@@ -100,7 +102,7 @@ export function createTiffLayout(
   entries.push([257, 4, 1, height]); // ImageLength
   entries.push([258, 3, channels, channels === 1 ? bits : channels === 2 ? bits * 0x10001 : bpsOffset]); // BitsPerSample
   entries.push([259, 3, 1, ({ none: 1, lzw: 5, deflate: 8, packbits: 32773, jpeg: 7, ccittfax4: 4 })[options?.tiffCompression ?? "none"]]);
-  entries.push([262, 3, 1, group4 ? 0 : ycbcr ? 6 : img.space === "cmyk" ? 5 : tiffChannels(img) < 3 ? 1 : 2]); // YCbCr, separated CMYK, BlackIsZero or RGB
+  entries.push([262, 3, 1, group4 ? 0 : ycbcr ? 6 : lab ? 8 : img.space === "cmyk" ? 5 : tiffChannels(img) < 3 ? 1 : 2]); // YCbCr, CIELab, separated CMYK, BlackIsZero or RGB
   if (options?.tiffFillOrder === "lsb") entries.push([266, 3, 1, 2]); // FillOrder
   if (!tile) entries.push([273, big ? 16 : 4, stripCount, stripCount === 1 ? pixelOffset : yResOffset + 8 + commentSize]); // StripOffsets
   entries.push([274, 3, 1, orientation]); // Orientation

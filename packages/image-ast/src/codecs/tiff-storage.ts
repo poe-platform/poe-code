@@ -1,3 +1,4 @@
+import {encodeTiffLabSample} from "./tiff-lab.js";
 import {createTiffIntegerEncoder} from "./tiff-integer.js";
 import {encodeTiffFloatSamples} from "./tiff-float.js";
 import type {ImageByteStorage,StoredRgbaImage} from "./png-storage.js";
@@ -19,6 +20,7 @@ export async function* encodeTiffFromStorage(image:StoredRgbaImage,storage:Image
  signal.throwIfAborted();
  const {width,height,position}=page,length=width*height*4;
  if(!Number.isSafeInteger(width)||width<=0||!Number.isSafeInteger(height)||height<=0||!Number.isSafeInteger(length)||!Number.isSafeInteger(position)||position<0||!Number.isSafeInteger(position+length)) throw new RangeError("Invalid TIFF backing dimensions");
+ const lab="magickColorspace" in page && page.magickColorspace === "CIELab";
  const pageOptions={...options};
   if (pageOptions.tiffIntegerDepth === undefined && pageOptions.tiffCompression !== "jpeg" && page.space !== "cmyk") {
    if (page.bitsPerSample === 16 || page.depth === "ushort" || (page.properties?.["tiff:photometric"] === "palette" && page.storedData16 !== undefined)) pageOptions.tiffIntegerDepth = 16;
@@ -26,30 +28,34 @@ export async function* encodeTiffFromStorage(image:StoredRgbaImage,storage:Image
   }
   if ((pageOptions.tiffIntegerDepth ?? 8) < 8 && (pageOptions.tiffCompression === "jpeg" || tiffChannels(page) > 2 || page.storedMetaChannels?.length)) pageOptions.tiffIntegerDepth = 8;
  const group4=pageOptions.tiffCompression === "ccittfax4";
- const highDepth=!group4 && page.space !== "cmyk" && !pageOptions.tiffFloatDepth && (pageOptions.tiffIntegerDepth ?? 8) > 8 && !!page.storedData16;
+ const highDepth=!group4 && page.space !== "cmyk" && !pageOptions.tiffFloatDepth && (pageOptions.tiffIntegerDepth ?? 8) > 8 && (!!page.storedData16 || lab);
+ const wide=highDepth && !!page.storedData16;
  const channels=createTiffLayout(page,pageOptions).channels;
  async function* pixels(start=0,end=length) {
  const chunkSize=highDepth ? 2048 : 4096;
  for(let offset=start;offset<end;offset+=chunkSize) {
   signal.throwIfAborted();if(offset%65536===0) await defaultRuntime.yieldTurn(signal);
-  const size=Math.min(chunkSize,end-offset),bytes=await storage.read(highDepth ? page.storedData16!.position+offset*2 : position+offset,highDepth ? size*2 : size,{signal});signal.throwIfAborted();
-  if(!(bytes instanceof Uint8Array)||bytes.length!==(highDepth ? size*2 : size)) throw new Error("Truncated TIFF backing storage");
-  const samples=highDepth ? new Uint16Array(bytes.slice().buffer) : bytes;
+  const size=Math.min(chunkSize,end-offset),bytes=await storage.read(wide ? page.storedData16!.position+offset*2 : position+offset,wide ? size*2 : size,{signal});signal.throwIfAborted();
+  if(!(bytes instanceof Uint8Array)||bytes.length!==(wide ? size*2 : size)) throw new Error("Truncated TIFF backing storage");
+  const samples=wide ? new Uint16Array(bytes.slice().buffer) : bytes;
   const output=highDepth ? new Uint16Array(size/4*channels) : new Uint8Array(size/4*channels);
   const baseChannels = pageOptions.tiffCompression === "jpeg" ? 3 : tiffChannels(page);
-  let inks: Float64Array | undefined;
-  if(!group4 && page.space === "cmyk") {
-   if(page.storedHueSamples === undefined) throw new Error("Invalid TIFF CMYK samples");
-   const samples=await storage.read(page.storedHueSamples+offset*8,size*8,{signal});
+  let working: Float64Array | undefined;
+  if(!group4 && (lab || page.space === "cmyk")) {
+   if(page.storedHueSamples === undefined) throw new Error(`Invalid TIFF ${lab ? "Lab" : "CMYK"} samples`);
+   const bytes=await storage.read(page.storedHueSamples+offset*8,size*8,{signal});
    signal.throwIfAborted();
-   if(samples.length!==size*8) throw new Error("Truncated TIFF CMYK samples");
-   inks=new Float64Array(new Uint8Array(samples).buffer);
+   if(bytes.length!==size*8) throw new Error(`Truncated TIFF ${lab ? "Lab" : "CMYK"} samples`);
+   working=new Float64Array(bytes.slice().buffer);
   }
   for(let src=0,dst=0;src<size;src+=4) {
    if(group4) { output[src/4]=Math.round(0.2126*bytes[src]!+0.7152*bytes[src+1]!+0.0722*bytes[src+2]!); continue; }
-   if(inks) {
-    for(let channel=0;channel<4;channel++) output[dst++]=Math.round(Math.max(0,Math.min(1,inks[src+channel]!))*255);
+   if(working && !lab) {
+    for(let channel=0;channel<4;channel++) output[dst++]=Math.round(Math.max(0,Math.min(1,working[src+channel]!))*255);
     if(page.hasAlpha) output[dst]=bytes[src+3]!;
+   } else if(working) {
+   for(let channel=0;channel<3;channel++) output[dst++]=encodeTiffLabSample(working[src+channel]!,channel,highDepth ? 65535 : 255);
+   if(page.hasAlpha) output[dst]=samples[src+3]! * (highDepth && !wide ? 257 : 1);
    } else {
    output[dst++]=samples[src]!;
    if(baseChannels>=3) { output[dst++]=samples[src+1]!;output[dst++]=samples[src+2]!; }

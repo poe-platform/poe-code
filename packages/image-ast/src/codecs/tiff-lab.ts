@@ -22,3 +22,13 @@ export function tiffLabToRgb(l: number, a: number, b: number, max: number): [num
     };
     return [encode(r), encode(g), encode(blue)];
 }
+
+/** Encode normalized Lab working channels as TIFF unsigned L and wrapped a/b. */
+export function encodeTiffLabSample(value: number, channel: number, max: number): number {
+    if (channel !== 0) {
+        value -= 0.5;
+        if (value < 0) value += 1;
+    }
+    // ImageMagick stores the wrapped sample in a Q16-HDRI float before export.
+    return Math.round(Math.max(0, Math.min(65535, Math.fround(value * 65535))) * max / 65535);
+}

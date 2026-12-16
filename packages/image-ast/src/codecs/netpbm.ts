@@ -14,7 +14,7 @@ import {encodeTiffFloatSamples} from "./tiff-float.js";
 import { BmpRleEncoder } from "./bmp-rle-encoder.js";
 import {BmpPalette} from "./bmp-palette.js";
 import {BmpRle,bmpRlePacketSize} from "./bmp-rle.js";
-import {tiffLabSamples,tiffLabToRgb} from "./tiff-lab.js";
+import {encodeTiffLabSample,tiffLabSamples,tiffLabToRgb} from "./tiff-lab.js";
 import {tiffYCbCrToRgb} from "./tiff-ycbcr.js";
 import {readTiffFloat} from "./tiff-float.js";
 import {createTiffCompressor,tiffReversedBytes} from "./tiff-compression.js";
@@ -440,6 +440,8 @@ export function encodeTiffImage(img:RgbaImage,options?:Parameters<typeof createT
  let end=0;
  for(let index=0;index<pages.length;index++) {
   const page=pages[index]!;
+  const lab="magickColorspace" in page && page.magickColorspace === "CIELab";
+  if(lab && page.hueSamples?.length !== page.width*page.height*4) throw new Error("Invalid TIFF Lab samples");
   if(page.space === "cmyk" && page.hueSamples?.length !== page.width*page.height*4) throw new Error("Invalid TIFF CMYK samples");
   const pageOptions={...options};
   if (pageOptions.tiffIntegerDepth === undefined && pageOptions.tiffCompression !== "jpeg" && page.space !== "cmyk") {
@@ -449,7 +451,7 @@ export function encodeTiffImage(img:RgbaImage,options?:Parameters<typeof createT
   if ((pageOptions.tiffIntegerDepth ?? 8) < 8 && (pageOptions.tiffCompression === "jpeg" || tiffChannels(page) > 2 || page.metaChannels?.length)) pageOptions.tiffIntegerDepth = 8;
   const channels=createTiffLayout(page,pageOptions).channels,chunks:Uint8Array[]=[];
   const group4=pageOptions.tiffCompression === "ccittfax4";
-  const highDepth=!group4 && page.space !== "cmyk" && !pageOptions.tiffFloatDepth && (pageOptions.tiffIntegerDepth ?? 8) > 8 && !!page.data16;
+  const highDepth=!group4 && page.space !== "cmyk" && !pageOptions.tiffFloatDepth && (pageOptions.tiffIntegerDepth ?? 8) > 8 && (!!page.data16 || lab);
   const rows=pageOptions.tiffTile?.height ?? pageOptions.tiffRowsPerStrip ?? page.height,columns=pageOptions.tiffTile?.width ?? page.width,stripSizes:number[]=[];
   for(let plane=0;plane<(pageOptions.tiffPlanar ? channels : 1);plane++) {
   for(let row=0;row<page.height;row+=rows) {
@@ -473,15 +475,17 @@ export function encodeTiffImage(img:RgbaImage,options?:Parameters<typeof createT
      for(let src=offset,dst=0;src<offset+size;src+=4) {
       const pixel=src/4,x=left+pixel%columns,y=row+Math.floor(pixel/columns),at=(y*page.width+x)*4;
       const valid=x<page.width && y<page.height;
-      const samples=highDepth ? page.data16! : page.data;
+      const samples=highDepth && page.data16 ? page.data16 : page.data;
       if(group4) { raw[dst++]=valid ? Math.round(0.2126*page.data[at]!+0.7152*page.data[at+1]!+0.0722*page.data[at+2]!) : 0; continue; }
       if(page.space === "cmyk") {
        for(let channel=0;channel<4;channel++) raw[dst++]=valid ? Math.round(Math.max(0,Math.min(1,page.hueSamples![at+channel]!))*255) : 0;
+      } else if(lab) {
+       for(let channel=0;channel<3;channel++) raw[dst++]=valid ? encodeTiffLabSample(page.hueSamples![at+channel]!,channel,highDepth ? 65535 : 255) : 0;
       } else {
       raw[dst++]=valid ? samples[at]! : 0;
       if(tiffChannels(page)>=3) {raw[dst++]=valid ? samples[at+1]! : 0;raw[dst++]=valid ? samples[at+2]! : 0;}
       }
-      if(page.hasAlpha) raw[dst++]=valid ? samples[at+3]! : 0;
+      if(page.hasAlpha) raw[dst++]=valid ? samples[at+3]! * (highDepth && !page.data16 ? 257 : 1) : 0;
       for(const meta of page.metaChannels ?? []) raw[dst++]=valid ? highDepth ? meta.data16?.[at] ?? meta.data[at]!*257 : meta.data[at]! : 0;
      }
      if (!group4 && page.hasAlpha && pageOptions.tiffAlpha === "associated") associateTiffSamples(raw, channels, tiffChannels(page) - 1);

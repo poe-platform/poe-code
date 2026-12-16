@@ -235,3 +235,57 @@ pub fn merge_certificates(old: &[u8], new: &[u8]) -> Option<Vec<u8>> {
     read_certificate(&mut bytes.as_slice())?;
     Some(bytes)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{digest, ed25519_sign, header, key_body, packet, put_mpi, sign};
+    use safe_bash_checksum_engine::ed25519_pubkey_from_seed;
+
+    #[test]
+    fn signing_subkeys_require_possession_and_retain_revocations() {
+        let seed = [19; 32];
+        let child_seed = [20; 32];
+        let primary = key_body(&ed25519_pubkey_from_seed(&seed), 1);
+        let child = key_body(&ed25519_pubkey_from_seed(&child_seed), 2);
+        let (fp, certificate) = crate::certify("Owner", &ed25519_pubkey_from_seed(&seed), &seed, 1);
+        let signed = [key_hash_input(&primary), key_hash_input(&child)].concat();
+        let cross_packet = sign(0x19, &fingerprint(&child), 2, &child_seed, |h| {
+            h.update(&signed)
+        });
+        let cross = take_packet(&mut cross_packet.as_slice(), 2).unwrap();
+        for mode in [0, 1, 2] {
+            let mut head = header(0x18, &fp, 2);
+            *head.last_mut().unwrap() = 2; // signing capability
+            let hash = digest(|h| h.update(&signed), &head).unwrap();
+            let signature = ed25519_sign(&hash, &seed);
+            let mut unhashed = Vec::new();
+            if mode != 0 {
+                unhashed.extend_from_slice(&[u8::try_from(cross.len() + 1).unwrap(), 32]);
+                unhashed.extend_from_slice(cross);
+                if mode == 1 {
+                    *unhashed.last_mut().unwrap() ^= 1;
+                }
+            }
+            head.extend_from_slice(&(unhashed.len() as u16).to_be_bytes());
+            head.extend_from_slice(&unhashed);
+            head.extend_from_slice(&hash[..2]);
+            put_mpi(&mut head, &signature[..32]);
+            put_mpi(&mut head, &signature[32..]);
+            let mut bytes = certificate.clone();
+            packet(&mut bytes, 14, &child);
+            packet(&mut bytes, 2, &head);
+            let cert = read_certificate(&mut bytes.as_slice()).unwrap();
+            assert_eq!(cert.signers.len(), if mode == 2 { 2 } else { 1 });
+            if mode == 2 {
+                let old = bytes.clone();
+                bytes.extend(sign(0x28, &fp, 3, &seed, |h| h.update(&signed)));
+                assert!(read_certificate(&mut bytes.as_slice()).unwrap().signers[1].revoked);
+                let merged = merge_certificates(&bytes, &old).unwrap();
+                let cert = read_certificate(&mut merged.as_slice()).unwrap();
+                assert_eq!(cert.signers.len(), 2);
+                assert!(cert.signers[1].revoked);
+            }
+        }
+    }
+}

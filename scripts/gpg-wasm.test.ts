@@ -8,6 +8,7 @@ import {workerdBundle} from "./workerd-bundle.fixture.js";
 const rows = readFileSync(new URL("../packages/safe-bash-command-gpg/tests/openpgp.txt", import.meta.url), "utf8")
   .trim().split("\n").filter(line => !line.startsWith("#")).map(line => line.split(" "));
 const recipient = JSON.parse(readFileSync(new URL("../packages/safe-bash-command-gpg/tests/recipient.json", import.meta.url), "utf8")) as {secret: string; message: string; plaintext: string};
+const formats = JSON.parse(readFileSync(new URL("../packages/safe-bash-command-gpg/tests/formats.json", import.meta.url), "utf8")) as {cases: {public: string; signature: string; payload: string}[]};
 const source = `
 import {certify, sign, readCertificates, verifyMessage, importSecretKey, decryptMessage} from "./packages/safe-bash-command-gpg/src/openpgp.ts";
 const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
@@ -27,6 +28,11 @@ export async function run() {
   const key = importSecretKey(decode(${JSON.stringify(recipient.secret)}));
   results.push(new TextDecoder().decode(decryptMessage(key.certificate, key.secret, decode(${JSON.stringify(recipient.message)}), 1024)));
   key.seed.fill(0); key.secret.fill(0);
+  for (const row of ${JSON.stringify(formats.cases)}) {
+    const [cert] = await readCertificates(decode(row.public));
+    const verified = await Promise.all(cert.signers.map(s => verifyMessage(decode(row.signature), s.fp, s.publicKey, decode(row.payload))));
+    results.push(verified.some(Boolean));
+  }
   return results;
 }`;
 
@@ -47,7 +53,7 @@ it.each(["browser", "workerd"] as const)("shares OpenPGP packet processing in %s
     try {results = await (await runtime.dispatchFetch("https://gpg.test")).json();}
     finally {await runtime.dispose();}
   }
-  expect(results).toEqual([...rows.map(row => [row[4], row[5], row[7], Buffer.from(row[0]!, "hex").toString(), Number(row[1]), Number(row[1]), Number(row[1]) + 1, true]), recipient.plaintext]);
+  expect(results).toEqual([...rows.map(row => [row[4], row[5], row[7], Buffer.from(row[0]!, "hex").toString(), Number(row[1]), Number(row[1]), Number(row[1]) + 1, true]), recipient.plaintext, ...formats.cases.map(() => true)]);
 });
 
 it("keeps the OpenPGP Wasm loader conditional in the command package", async () => {

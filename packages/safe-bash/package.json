@@ -1807,20 +1807,20 @@
           "portable": true
         },
         "safe-bash-command-grep": {
-          "version": "0.0.20",
+          "version": "0.0.22",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.22",
-            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.39",
-            "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.22"
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.40",
+            "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.24"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.22",
-            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.39",
-            "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.22"
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.40",
+            "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.24"
           },
           "portable": true
         },
@@ -5146,7 +5146,7 @@
     "safe-bash-command-dd": "npm:@poe-platform/safe-bash-command-dd@0.0.21",
     "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.22",
     "safe-bash-command-env": "npm:@poe-platform/safe-bash-command-env@0.0.20",
-    "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.20",
+    "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.22",
     "safe-bash-command-install": "npm:@poe-platform/safe-bash-command-install@0.0.18",
     "safe-bash-command-sha512sum": "npm:@poe-platform/safe-bash-command-sha512sum@0.0.15",
     "safe-bash-command-pdftotext": "npm:@poe-platform/safe-bash-command-pdftotext@0.0.26",

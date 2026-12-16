@@ -92,7 +92,10 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
       const usage = name === "more"
         ? "Usage: more [-s|--squeeze] [-n|--lines NUMBER] [-h|--help] [+LINE|+/PATTERN] [FILE...]\n"
         : "Usage: less [-Ns] [+LINE|+G|+/PATTERN] [++COMMAND] [FILE...]\n";
-      for (const args of [name === "less" ? lessOptions(context.env.LESS ?? "") : [], getCommandArguments(context).args]) {
+      const commandArgs = getCommandArguments(context).args;
+      const defaults = name === "less" ? lessOptions(context.env.LESS ?? "")
+        : (context.env.MORE ?? "").split(/[ \t\n]+/u).filter(Boolean);
+      for (const args of [defaults, commandArgs]) {
         let endOfOptions = false;
         for (let i = 0; i < args.length; i++) {
           const arg = args[i]!;
@@ -199,7 +202,8 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             }
             continue;
           }
-          files.push(arg);
+          // MORE supplies options only; its operands do not select input files.
+          if (name === "less" || args === commandArgs) files.push(arg);
         }
       }
 

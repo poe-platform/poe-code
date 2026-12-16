@@ -31,6 +31,8 @@ Use `+LINE`, `+G` (last line), or `+/PATTERN` to select the starting point in th
 
 `less` reads supported default options from `LESS` before command-line options. Flags may omit the leading dash; string arguments end at `$` or the end of `LESS`. For example, `LESS='-pERROR details$ -N'` selects a pattern containing a space and numbers the output. Command-line options override defaults; `-+N`, `-+s`, and `-+i` reset numbering, blank squeezing, and case folding.
 
+`more` reads default options from `MORE` before command-line options. Separate options with spaces, tabs, or newlines; shell quoting and expansion do not apply. For example, `MORE="-s +2"` starts at line two and squeezes blank lines. Command-line startup selections override defaults, and filenames in `MORE` are ignored.
+
 Formatting and selection preserve the original bytes. Searches use `LESSCHARSET`, then a single-byte `LESSCHARDEF` mode, then the encoding suffix of `LC_ALL`, `LC_CTYPE`, or `LANG` in that order. Without these settings, searches use UTF-8. Latin-1 (`latin1`/`iso8859`), ASCII, Latin-9, Windows (`windows`, meaning Windows-1251), and other ASCII-compatible platform `TextDecoder` encodings are supported; unsupported search encodings fail before input is read. Terminal character highlighting and binary-display formats do not apply to this byte-preserving output. `more` uses the same locale precedence for searches but does not read `LESS` or the `LESSCHAR*` settings.
 
 See [Safe Bash](../safe-bash/README.md) for registration and execution.

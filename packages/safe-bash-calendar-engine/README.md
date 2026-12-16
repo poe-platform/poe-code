@@ -36,4 +36,6 @@ Unknown timezone names fall back to UTC. Abbreviations such as EST and PDT are f
 
 Date display uses bundled GNU libc 2.39 `LC_TIME` data: localized names, `%c/%x/%X`, era (`%E`) and alternative numeral (`%O`) formats. Pass a POSIX locale name such as `fr_FR.UTF-8` to `formatDate`; C, POSIX, and unknown locales retain C formatting. Locale data never comes from host files.
 
+Years beyond 9999 are accepted in calendar date strings and epoch timestamps within JavaScript’s Date range (±100,000,000 days from the epoch). Negative years can be supplied as epoch timestamps. `%F` prefixes positive years beyond 9999 with `+`, matching GNU date; explicit padding flags retain their requested format.
+
 See [Safe Bash](../safe-bash/README.md) for environment and shell setup.

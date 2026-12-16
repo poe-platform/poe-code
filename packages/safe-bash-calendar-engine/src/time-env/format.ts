@@ -21,12 +21,15 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
   format ??= locale?.date_fmt ?? "%a %b %e %T %Z %Y";
   const era = dateEra(locale, fields.year, fields.month, fields.day);
   const expand = (pattern: string): string => formatDate(pattern, instant, zone, limits, localeName).slice(0, -1);
-  const midnight = utcMilliseconds({ ...fields, hour: 0, minute: 0, second: 0 });
+  // Gregorian weekdays repeat every 400 years. Keep helper dates inside the
+  // Date range even when the actual year starts or ends outside that range.
+  const calendarYear = 2000 + (fields.year % 400 + 400) % 400;
+  const midnight = utcMilliseconds({ ...fields, year: calendarYear, hour: 0, minute: 0, second: 0 });
   const weekday = new Date(midnight).getUTCDay();
-  const ordinal = Math.floor((midnight - utcMilliseconds({ ...fields, month: 1, day: 1, hour: 0, minute: 0, second: 0 })) / 86400000) + 1;
+  const ordinal = Math.floor((midnight - utcMilliseconds({ ...fields, year: calendarYear, month: 1, day: 1, hour: 0, minute: 0, second: 0 })) / 86400000) + 1;
   const thursday = new Date(midnight + (3 - (weekday + 6) % 7) * 86400000);
-  const isoYear = thursday.getUTCFullYear();
-  const isoWeek = 1 + Math.floor((thursday.getTime() - utcMilliseconds({ year: isoYear, month: 1, day: 1, hour: 0, minute: 0, second: 0 })) / 604800000);
+  const isoYear = fields.year + thursday.getUTCFullYear() - calendarYear;
+  const isoWeek = 1 + Math.floor((thursday.getTime() - utcMilliseconds({ year: thursday.getUTCFullYear(), month: 1, day: 1, hour: 0, minute: 0, second: 0 })) / 604800000);
   const nano = (instant - floorDivide(instant, nanosecondsPerSecond) * nanosecondsPerSecond).toString().padStart(9, "0");
   const number = (value: number, width = 2, padding = "0"): string => value < 0 && padding === "0" ? `-${Math.abs(value).toString().padStart(Math.max(0, width - 1), padding)}` : value.toString().padStart(width, padding);
   const time = `${number(fields.hour)}:${number(fields.minute)}:${number(fields.second)}`;
@@ -79,10 +82,11 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
       case "x": value = locale ? expand(modifier === "E" && locale.era_d_fmt || locale.d_fmt) : `${number(fields.month)}/${number(fields.day)}/${number(Math.abs(fields.year % 100))}`; break;
       case "F": {
         const yearWidth = width === undefined && padding === undefined ? 4 : Math.max(0, (width ?? 0) - 6);
+        const sign = fields.year > 9999 && width === undefined && padding === undefined ? "+" : "";
         const yearLength = padding === "" ? String(fields.year).length : Math.max(String(fields.year).length, yearWidth);
-        checkSize(size + yearLength + 7, limits.maxOutputBytes, "output");
+        checkSize(size + sign.length + yearLength + 7, limits.maxOutputBytes, "output");
         const year = padding === "" ? String(fields.year) : number(fields.year, yearWidth, padding ?? "0");
-        append(`${year}-${number(fields.month)}-${number(fields.day)}`); continue;
+        append(`${sign}${year}-${number(fields.month)}-${number(fields.day)}`); continue;
       }
       case "g": value = String(Math.abs(isoYear % 100)); defaultWidth = 2; break;
       case "G": value = String(isoYear); defaultWidth = 4; break;

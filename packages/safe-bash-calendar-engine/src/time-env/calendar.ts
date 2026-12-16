@@ -59,8 +59,8 @@ function sameFields(left: CalendarFields, right: CalendarFields): boolean {
     && left.hour === right.hour && left.minute === right.minute && left.second === right.second;
 }
 
-function checkCalendar(fields: CalendarFields, restrictYear = true): void {
-  if ((restrictYear && (fields.year < -9999 || fields.year > 9999)) || fields.month < 1 || fields.month > 12 || fields.day < 1 || fields.day > 31
+function checkCalendar(fields: CalendarFields): void {
+  if (fields.month < 1 || fields.month > 12 || fields.day < 1 || fields.day > 31
     || fields.hour < 0 || fields.hour > 23 || fields.minute < 0 || fields.minute > 59 || fields.second < 0 || fields.second > 59
     || !sameFields(fields, utcFields(utcMilliseconds(fields)))) throw new CommandFailure("invalid calendar date or time");
 }
@@ -152,10 +152,6 @@ export class TimeZone {
   }
 
   fields(instant: bigint): ZonedFields {
-    return this.observedFields(instant, true);
-  }
-
-  private observedFields(instant: bigint, restrictYear: boolean): ZonedFields {
     boundedInstant(instant);
     const seconds = floorDivide(instant, nanosecondsPerSecond);
     const milliseconds = Number(seconds * 1000n);
@@ -194,7 +190,7 @@ export class TimeZone {
       // Intl short names are localized display labels, not tzdata abbreviations.
       zone = this.ianaZone?.abbr(milliseconds) ?? parts.timeZoneName!;
     }
-    checkCalendar(fields, restrictYear);
+    checkCalendar(fields);
     return { ...fields, offset, zone };
   }
 
@@ -203,13 +199,13 @@ export class TimeZone {
     const wall = utcMilliseconds(fields);
     if (this.fixedOffset !== undefined) return boundedInstant(BigInt(wall) * 1000000n - BigInt(this.fixedOffset) * nanosecondsPerSecond + fraction);
     const offsets = new Set<number>();
-    for (const days of [-2, -1, 0, 1, 2]) offsets.add(this.observedFields(BigInt(wall + days * 86400000) * 1000000n, false).offset);
+    for (const days of [-2, -1, 0, 1, 2]) offsets.add(this.fields(BigInt(wall + days * 86400000) * 1000000n).offset);
     const candidates: bigint[] = [];
     const shifted: bigint[] = [];
     for (const offset of offsets) {
       const candidate = BigInt(wall) * 1000000n - BigInt(offset) * nanosecondsPerSecond + fraction;
       shifted.push(candidate);
-      if (sameFields(this.observedFields(candidate, false), fields)) candidates.push(candidate);
+      if (sameFields(this.fields(candidate), fields)) candidates.push(candidate);
     }
     if (candidates.length) {
       // Repeated local times resolve to their first occurrence.
@@ -316,9 +312,9 @@ function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint): { 
   const weekday = prefix ? weekdayNames.findIndex(name => name.toLowerCase() === prefix[2]!.toLowerCase()
     || name.slice(0, 3).toLowerCase() === prefix[2]!.toLowerCase()) : -1;
   if (weekday >= 0) value = value.slice(prefix![0].length);
-  const defaultOutput = weekday < 0 ? null : /^([A-Za-z]+)\s+(\d{1,2})\s+(\d{2}:\d{2}:\d{2})\s+(?:(\S+)\s+)?(\d{4})$/i.exec(value);
-  const monthFirst = defaultOutput ? null : /^([A-Za-z]+)\s+(\d{1,2}),?(?:\s+(\d{4}))?(?=\s|$)(.*)$/.exec(value);
-  const dayFirst = /^(\d{1,2})(?:\s+|-)([A-Za-z]+)(?:(?:\s+|-)(\d{4}))?(?=\s|$)(.*)$/.exec(value);
+  const defaultOutput = weekday < 0 ? null : /^([A-Za-z]+)\s+(\d{1,2})\s+(\d{2}:\d{2}:\d{2})\s+(?:(\S+)\s+)?(\d{4,})$/i.exec(value);
+  const monthFirst = defaultOutput ? null : /^([A-Za-z]+)\s+(\d{1,2}),?(?:\s+(\d{4,}))?(?=\s|$)(.*)$/.exec(value);
+  const dayFirst = /^(\d{1,2})(?:\s+|-)([A-Za-z]+)(?:(?:\s+|-)(\d{4,}))?(?=\s|$)(.*)$/.exec(value);
   if (monthFirst || dayFirst || defaultOutput) {
     const monthText = (monthFirst?.[1] ?? dayFirst?.[2] ?? defaultOutput![1]!).toLowerCase();
     const month = monthNames.findIndex(name => name.toLowerCase() === monthText || name.slice(0, 3).toLowerCase() === monthText) + 1;
@@ -327,7 +323,7 @@ function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint): { 
     const timeText = monthFirst?.[4] ?? dayFirst?.[4] ?? ` ${defaultOutput![3]} ${defaultOutput![4] ?? ""}`;
     return parseAbsoluteDate(`${weekday < 0 ? "" : prefix![0]}${year}-${month}-${day}${timeText}`, zone, now);
   }
-  const numeric = /^(\d{2}(?:\d{2})?-\d{1,2}-\d{1,2}|\d{4}\/\d{1,2}\/\d{1,2}|\d{1,2}\/\d{1,2}(?:\/\d{2}(?:\d{2})?)?|\d{8})(?=$|[A-Za-z+\s-])(?:[Tt ](?=\d))?/i.exec(value);
+  const numeric = /^((?:\d{2}|\d{4,})-\d{1,2}-\d{1,2}|\d{4,}\/\d{1,2}\/\d{1,2}|\d{1,2}\/\d{1,2}(?:\/(?:\d{2}|\d{4,}))?|\d{8})(?=$|[A-Za-z+\s-])(?:[Tt ](?=\d))?/i.exec(value);
   const remainder = numeric ? value.slice(numeric[0].length).trim() : value.replace(/^today\s+/i, "");
   const time = /^(?:(\d{1,2})(?::(\d{2})(?::(\d{2})(?:[.,](\d+))?)?)?\s*(am|pm|a\.m\.|p\.m\.)?)?(?:\s*((?:UTC|GMT)[+-]\d{1,2}(?::\d{2})?|[A-Za-z]+|[+-]\d{2}(?::?\d{2})?(?::\d{2})?))?$/i.exec(remainder);
   if (time && (numeric || weekday >= 0 || time[1] !== undefined)) {
@@ -339,7 +335,7 @@ function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint): { 
         : [date.slice(0, 4), date.slice(4, 6), date.slice(6)];
       const [yearText, monthText, dayText] = date.includes("/") && parts[0]!.length < 4
         ? [parts[2], parts[0]!, parts[1]!] : [parts[0]!, parts[1]!, parts[2]!];
-      // GNU date maps two-digit years to 1969–2068; four-digit years stay literal.
+      // GNU date maps two-digit years to 1969–2068; longer years stay literal.
       year = yearText === undefined ? zone.fields(now()).year
         : Number(yearText) + (yearText.length === 2 ? (Number(yearText) <= 68 ? 2000 : 1900) : 0);
       month = Number(monthText);

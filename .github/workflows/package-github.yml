@@ -50,7 +50,7 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-npm-dependencies/safe-bash/${{ hashFiles('package-lock.json', 'packages/safe-bash/package.json') }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-npm-dependencies/safe-bash/
       - uses: oven-sh/setup-bun@v2
-        if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-ruby' || inputs.package == 'safe-bash-command-sqlite3' || inputs.package == 'safe-bash-command-sed' || inputs.package == 'safe-bash-command-awk' || inputs.package == 'safe-bash-command-grep' || inputs.package == 'safe-bash-command-nl' || inputs.package == 'safe-bash-command-rg' || inputs.package == 'safe-bash-command-pdfinfo' || inputs.package == 'safe-bash-command-sort'
+        if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-ruby' || inputs.package == 'safe-bash-command-sqlite3' || inputs.package == 'safe-bash-command-sed' || inputs.package == 'safe-bash-command-awk' || inputs.package == 'safe-bash-command-grep' || inputs.package == 'safe-bash-command-nl' || inputs.package == 'safe-bash-command-rg' || inputs.package == 'safe-bash-command-pdfinfo' || inputs.package == 'safe-bash-command-sort' || inputs.package == 'image-ast'
         with:
           bun-version: 1.4.2
       - name: Restore Bun download cache

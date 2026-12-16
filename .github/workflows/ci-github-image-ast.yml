@@ -15,6 +15,7 @@ on:
       - scripts/wasm-vm.fixture.ts
       - scripts/workerd-bundle.fixture.ts
       - scripts/workerd-package.fixture.ts
+      - scripts/image-ast-lazy-runtime.test.ts
   pull_request:
     paths:
       - packages/image-ast/**
@@ -29,6 +30,7 @@ on:
       - scripts/wasm-vm.fixture.ts
       - scripts/workerd-bundle.fixture.ts
       - scripts/workerd-package.fixture.ts
+      - scripts/image-ast-lazy-runtime.test.ts
   workflow_dispatch: {}
 permissions:
   contents: read

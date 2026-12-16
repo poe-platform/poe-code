@@ -1,9 +1,11 @@
-import createHeifRuntime, { type HeifRuntime } from "./heif-runtime/runtime.js";
+import type { HeifRuntime } from "./heif-runtime/runtime.js";
 import type { OutputEncodeOptions, RgbaImage } from "../ast.js";
 
 export function createHeifCodec(width: number, height: number): HeifRuntime {
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0 || width * height > 16777216)
     throw new RangeError("HEIF codec exceeds the 16 megapixel limit");
+  // Bun loads this sibling on demand; portable and compiled bundles embed it.
+  const { default: createHeifRuntime }: typeof import("./heif-runtime/runtime.js") = require("./heif-runtime/runtime.js");
   return createHeifRuntime({ locateFile: path => path, printErr() {} });
 }
 

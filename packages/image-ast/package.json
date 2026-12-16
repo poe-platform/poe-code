@@ -17,10 +17,15 @@
       "workerd": "./dist/index.browser.js",
       "worker": "./dist/index.browser.js",
       "browser": "./dist/index.browser.js",
+      "bun": "./dist/index.bun.js",
       "import": "./dist/index.js"
     },
     "./portable": {
       "types": "./dist/portable.d.ts",
+      "workerd": "./dist/portable.js",
+      "worker": "./dist/portable.js",
+      "browser": "./dist/portable.js",
+      "bun": "./dist/index.bun.js",
       "import": "./dist/portable.js"
     },
     "./heif-fixtures": {
@@ -41,7 +46,7 @@
     "scripts/heif"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && rm -rf dist && tsc && esbuild src/index.ts --bundle --minify-syntax --platform=browser --conditions=workerd --format=esm --target=es2022 --external:safe-bash-checksum-engine/* --external:safe-bash-byte-codec-engine --external:safe-bash-compression-engine/* --external:@poe-code/pdf-ast --external:@poe-code/safe-fs --external:@poe-code/safe-fs/* --outfile=dist/index.js && printf 'export * from \"./index.js\";\\nexport { default } from \"./index.js\";\\n' > dist/portable.js && printf 'export * from \"./index.js\";\\nexport { default } from \"./index.js\";\\n' > dist/index.browser.js && tsc -p tsconfig.browser.json",
+    "build": "node ../../scripts/guard-package-dist.mjs && rm -rf dist && tsc && node scripts/build.mjs && tsc -p tsconfig.browser.json",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json && tsc -p tsconfig.browser.json --emitDeclarationOnly false --noEmit",
     "lint": "eslint src && npm run typecheck",
     "test": "cd ../.. && vitest run packages/image-ast",
@@ -82,7 +87,8 @@
       ]
     },
     "scriptTests": [
-      "scripts/workerd-image-ast.test.ts"
+      "scripts/workerd-image-ast.test.ts",
+      "scripts/image-ast-lazy-runtime.test.ts"
     ]
   }
 }

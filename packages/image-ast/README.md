@@ -44,6 +44,9 @@ floating samples without a declared range use the plane’s finite extrema. HEIC
 HEIF, and AVIF support compressed pixel decoding and encoding, including alpha
 and ICC profiles. The portable codec accepts up to 16 megapixels and 64 MiB of
 compressed input, with a 256 MiB native memory ceiling; retained I/O uses 4 KiB chunks. PDF and SVG rasterization use the PDF engine.
+On Bun, the HEIF runtime loads on the first HEIC, HEIF, or AVIF pixel operation,
+so PNG and audio workflows do not load it. Browser, Worker, and compiled Bun
+bundles include the runtime without requiring external codec files.
 
 Set `pdfBackground: "none"` to preserve PDF transparency, or a color such as
 `pdfBackground: "blue"` to render against that background. The default is white;

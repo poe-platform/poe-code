@@ -53,6 +53,8 @@ DOCX exports supported TeX math as editable Word equations and imports Office Ma
 
 PDF output uses bundled fonts and supported raster codecs; text requiring shaping, bidirectional layout, or unsupported combining sequences fails explicitly. Supported image dimensions preserve physical sizing. Media is not downloaded implicitly. Resources, JSON/Lua filters, and citation processing use supplied capabilities. The citation engine is Frank Bennett's citeproc-js, licensed under CPAL or AGPL. Use `nocite: '@doe, @roe'` metadata to include uncited references, or `nocite: '@*'` to include the entire bibliography, even without body citations. Bibliography input supports CSL JSON and basic BibTeX entries; BibTeX string definitions and formatted citation affixes are unsupported. Supply CSL style and locale data when you need a particular citation style; the built-in defaults are minimal.
 
+LaTeX tables support `l/c/r`, paragraph columns (`p{3cm}`, `m{2em}`, `b{.25\linewidth}`), `X`, repeated specifications (`*{2}{r}`), intercolumn spacing, and cell prefixes/suffixes. Positive multiples of `\linewidth` retain relative widths; absolute dimensions use automatic widths. TeX execution remains unavailable.
+
 All exported default resource limits are `Infinity`. Set input, resource, output, AST, archive-expansion, page, image, and work limits for the conversion. See [the typed options](src/types.ts) for supported adapters and budgets.
 
 For caller-backed conversions, `workingFiles.cacheBytes` inherits SafeFS `defaultStorageCacheBytes`. Multiple live page and integer-table caches add their memory costs; the per-cache budget is not a process-wide memory cap.

@@ -107,20 +107,74 @@ class LatexReader {
     }
     return out;
   }
+  columns(tokens: readonly TexToken[], depth: number): {spec: ColSpec; prefix: readonly TexToken[]; suffix: readonly TexToken[]}[] {
+    this.context.bound("depth", depth);
+    const cursor = new TexCursor(tokens.flatMap(token => token.kind === "text"
+      ? [...token.text].map(text => ({kind: "text" as const, text, raw: text})) : [token]), this.context);
+    const columns: {spec: ColSpec; prefix: readonly TexToken[]; suffix: readonly TexToken[]}[] = [];
+    const alignments: Record<string, Alignment> = {l: "AlignLeft", c: "AlignCenter", r: "AlignRight", p: "AlignLeft", m: "AlignLeft", b: "AlignLeft", X: "AlignLeft"};
+    let prefix: readonly TexToken[] | undefined;
+    while (cursor.index < cursor.tokens.length) {
+      this.context.checkpoint();
+      cursor.skip();
+      const token = cursor.tokens[cursor.index++];
+      if (!token) break;
+      if (token.kind !== "text") texError(this.context, "Unsupported tabular column specification", "E_CAPABILITY");
+      const name = token.text;
+      if (name === "|") continue;
+      if (name === "@" || name === "!") {cursor.group(); continue;}
+      if (name === ">") {prefix = [...(prefix ?? []), ...cursor.group().children]; continue;}
+      if (name === "<") {
+        const column = columns.at(-1);
+        if (!column || prefix) texError(this.context, "Column suffix without a column");
+        column.suffix = [...column.suffix, ...cursor.group().children];
+        continue;
+      }
+      if (name === "*") {
+        if (prefix) texError(this.context, "Column prefix before repetition");
+        const count = texSource(cursor.group().children).trim();
+        if (!count || [...count].some(c => c < "0" || c > "9")) texError(this.context, "Invalid column repetition count");
+        const copies = Number(count);
+        if (!Number.isSafeInteger(copies)) texError(this.context, "Column repetition exceeds limits", "E_LIMIT");
+        const repeated = this.columns(cursor.group().children, depth + 1);
+        this.context.bound("tableColumns", columns.length + copies * repeated.length);
+        this.context.charge("retainedBytes", copies * repeated.length * 64);
+        for (let i = 0; i < copies; i++) for (const column of repeated) {
+          this.context.checkpoint();
+          columns.push({...column});
+        }
+        continue;
+      }
+      const alignment = alignments[name];
+      if (!alignment) texError(this.context, `Unsupported tabular column specification: ${name}`, "E_CAPABILITY");
+      let width: ColSpec[1] = {t: "ColWidthDefault"};
+      if (name === "p" || name === "m" || name === "b") {
+        const dimension = cursor.group().children.filter(t => t.kind !== "space" && t.kind !== "comment");
+        if (!dimension.length) texError(this.context, "Empty paragraph column width");
+        const unit = dimension.at(-1)!;
+        if (unit.kind === "command" && unit.text === "linewidth") {
+          const value = Number(texSource(dimension.slice(0, -1)));
+          if (Number.isFinite(value) && value > 0) width = {t: "ColWidth", c: value};
+        }
+      }
+      this.context.bound("tableColumns", columns.length + 1);
+      this.context.charge("retainedBytes", 64);
+      columns.push({spec: [alignment, width], prefix: prefix ?? [], suffix: []});
+      prefix = undefined;
+    }
+    if (prefix) texError(this.context, "Column prefix without a column");
+    if (!columns.length) texError(this.context, "Empty tabular columns");
+    return columns;
+  }
   table(tokens: readonly TexToken[], depth: number): Block {
     const cursor = new TexCursor(tokens, this.context);
-    const spec = texSource(cursor.group().children);
-    const cols: ColSpec[] = [];
-    const alignments: Record<string, Alignment> = {l: "AlignLeft", c: "AlignCenter", r: "AlignRight"};
-    for (const c of spec) {
-      this.context.checkpoint();
-      if (alignments[c]) cols.push([alignments[c], {t: "ColWidthDefault"}]);
-      else if (c !== "|" && c !== " " && c !== "\n") texError(this.context, `Unsupported tabular column specification: ${spec}`, "E_CAPABILITY");
-    }
-    if (!cols.length) texError(this.context, "Empty tabular columns");
-    this.context.bound("tableColumns", cols.length);
+    const specification = cursor.group().children;
+    const spec = texSource(specification);
+    const columns = this.columns(specification, depth + 1);
+    const cols = columns.map(column => column.spec);
     const rows: Row[] = [];
     let cells: Cell[] = [];
+    let columnIndex = 0;
     let content: TexToken[] = [];
     let rules = 0;
     const cell = () => {
@@ -134,21 +188,26 @@ class LatexReader {
         if (!count || [...count].some(c => c < "0" || c > "9")) texError(this.context, "Invalid multicolumn span");
         span = Number(count);
         if (!Number.isSafeInteger(span) || span < 1 || span > cols.length) texError(this.context, "Invalid multicolumn span");
-        const spec = texSource(c.group().children).split("|").join("").trim();
-        if (!alignments[spec]) texError(this.context, "Unsupported multicolumn alignment", "E_CAPABILITY");
-        alignment = alignments[spec];
-        inlines = this.inlines(c.group().children, depth + 1);
+        const override = this.columns(c.group().children, depth + 1);
+        if (override.length !== 1) texError(this.context, "Multicolumn requires one column specification");
+        alignment = override[0]!.spec[0];
+        inlines = trim(this.inlines([...override[0]!.prefix, ...c.group().children, ...override[0]!.suffix], depth + 1));
         c.skip(); if (c.index !== content.length) texError(this.context, "Content after multicolumn argument");
-      } else inlines = trim(this.inlines(content, depth + 1));
+      } else {
+        const column = columns[columnIndex];
+        if (!column) texError(this.context, "Tabular row does not match column count");
+        inlines = trim(this.inlines([...column.prefix, ...content, ...column.suffix], depth + 1));
+      }
+      columnIndex += span;
       this.context.charge("tableCells", 1);
       cells.push([empty(), alignment, 1, span, [{t: "Plain", c: inlines}]]);
       content = [];
     };
     const row = () => {
       cell();
-      if (cells.reduce((n, c) => n + c[3], 0) !== cols.length) texError(this.context, "Tabular row does not match column count");
+      if (columnIndex !== cols.length) texError(this.context, "Tabular row does not match column count");
       this.context.charge("tableRows", 1);
-      rows.push([empty(), cells]); cells = [];
+      rows.push([empty(), cells]); cells = []; columnIndex = 0;
     };
     while (cursor.index < tokens.length) {
       const token = tokens[cursor.index++]!;

@@ -120,7 +120,6 @@ export async function insertDocumentImage(input: Uint8Array, request: ImageInser
   }
   const settings = archiveSettings(context), invocation = validateDocxInvocation({ operation: request.operation, inputs: [request.input?.path ?? "document"], options: request.options }, settings.budget), options = invocation.options as DocxOperationArguments<"images.add">;
   const budget = settings.budget.lower(Object.fromEntries((options.limit ?? []).map(item => [item.name, item.value]))), scoped = { ...settings, budget };
-  if (options.placement === "floating") throw new UnsupportedEditError("This insertion profile admits inline pictures only.");
   const document = await openDocumentLocations(input, scoped), selected = resolveDocxSelection(document, invocation), archive = document.snapshot();
   assertDocumentEditable(archive, scoped);
   if (selected.some(item => item.value.range !== null || !["paragraph", "story", "cell"].includes(item.kind))) throw new DocxUsageError("Image insertion requires a whole paragraph or supported block container.");
@@ -171,7 +170,7 @@ export async function insertDocumentImage(input: Uint8Array, request: ImageInser
     if (archive.members.some(m => m.name === relname)) { const rels = editor.xml(relname); rels.insertChildren(rels.root, relationship); }
     else additions.set(owner, { name: relname, xml: `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relationship}</Relationships>` });
     let drawingId = 1; while (drawingIds.has(String(drawingId))) drawingId++; if (drawingId > 4294967295) throw new ResourceLimitError("No drawing identifier is available."); drawingIds.add(String(drawingId));
-    const picture = inlineImageRun(ns, drawingId, relationshipId, size, { alt, decorative: options.decorative, ...(vectorRelationshipId ? { vectorRelationshipId } : {}) });
+    const picture = inlineImageRun(ns, drawingId, relationshipId, size, { alt, decorative: options.decorative, placement: options.placement, ...(vectorRelationshipId ? { vectorRelationshipId } : {}) });
     const { prefix, suffix } = picture;
     const containerPrefix = before.kind === "paragraph" ? "" : `<wi:p xmlns:wi="${ns.w}">`, containerSuffix = before.kind === "paragraph" ? "" : "</wi:p>";
     const fragments = [containerPrefix, prefix, suffix, containerSuffix]; let markupBytes = alternativeSize.bytes, markupCharacters = alternativeSize.characters;
@@ -183,7 +182,7 @@ export async function insertDocumentImage(input: Uint8Array, request: ImageInser
     const runIndex = before.kind === "paragraph" ? node.children.length : 0;
     const run = picture.run;
     xml.insertChildren(node, before.kind === "paragraph" ? run : containerPrefix + run + containerSuffix, section);
-    updates.push({ before, path: [...paragraphPath, runIndex, 0, 0, 3, 0, 0, 1, 0] });
+    updates.push({ before, path: [...paragraphPath, runIndex, 0, 0, options.placement === "floating" ? 7 : 3, 0, 0, 1, 0] });
   }
   if (updates.length) { const types = editor.xml("[Content_Types].xml"); types.insertChildren(types.root, `<Override xmlns="http://schemas.openxmlformats.org/package/2006/content-types" PartName="${xmlValue(media)}" ContentType="${header.mime}"/>` + (vectorPart ? `<Override xmlns="http://schemas.openxmlformats.org/package/2006/content-types" PartName="${xmlValue(vectorPart)}" ContentType="image/svg+xml"/>` : "")); }
   const dirty = new Set(editor.dirtyParts), copied = archive.comment.length + archive.members.reduce((n, m) => n + (dirty.has(m.name) ? 0 : m.bytes.length) + 128, 0) + [...additions.values()].reduce((n, a) => n + a.xml.length * 3 + 128, 0);

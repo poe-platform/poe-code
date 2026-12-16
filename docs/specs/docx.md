@@ -1163,10 +1163,11 @@ appropriate semantic error. Unsupported affected content is `unsupported-edit`.
   The bounded raster replacement profile admits PNG/JPEG/GIF/BMP/TIFF bytes for
   a selected unambiguous embedded raster drawing. It MUST reject any linked
   carrier, including an embedded carrier with a competing external link,
-  missing, unsupported or alternate/fallback-bearing carriers before replacement
-  input acquisition; SVG/fallback replacement remains a separate unsupported
-  profile, not an implicit conversion or detachment. Supplying fallback to this
-  raster profile MUST reject. Image replacement does not accept all-selection.
+  missing or unsupported carriers before replacement input acquisition.
+  An existing SVG/raster pair requires an explicit new SVG `file` and raster
+  `fallback`; omitting the fallback MUST reject rather than detach the alternate.
+  A raster `file` with a supplied fallback MUST reject. Image replacement does not
+  accept all-selection.
   A Location identifies a physical drawing in its owner part; when that story
   has multiple section appearances, one-appearance replacement MUST reject as
   ambiguous unless explicit shared intent authorizes all affected appearances.
@@ -1195,13 +1196,18 @@ appropriate semantic error. Unsupported affected content is `unsupported-edit`.
 The SVG insertion utility profile uses the existing `images add` operation and
 `file`/`fallback` inputs. It MUST admit SVG only with an explicitly supplied
 validated PNG, JPEG, GIF, BMP or TIFF fallback. A raster `file` with `fallback`
-MUST reject rather than ignore it. This profile inserts an inline native picture;
-floating insertion remains unsupported. It MUST NOT fetch, rasterize, decode
+MUST reject rather than ignore it. This profile inserts an inline or floating
+native picture using the documented placement defaults. It MUST NOT fetch, rasterize, decode
 pixel payloads, convert an existing representation or activate additional MCE
 Choices. Existing inert SVG/EMF/WMF/WDP/GIF/BMP/TIFF and alternate associations
-MUST remain byte-identical on unrelated edits. SVG/fallback replacement remains
-outside the existing raster replacement profile; incomplete or linked alternate
-replacement MUST reject before replacement-byte acquisition.
+MUST remain byte-identical on unrelated edits. `images replace` accepts an
+explicit SVG and supplied raster fallback for a raster occurrence or coherent
+existing pair. Incomplete, linked, duplicate, or unsupported alternate carriers
+MUST reject before replacement-byte acquisition. Replacement preserves the
+existing carrier, layout, and extension metadata while rebinding both resources.
+With shared intent, the selected raster resource identifies all affected owners;
+their SVG associations are rebound together, preserving other incoming references
+to the old SVG. Retire either old resource only after the full relationship census.
 
 Native size, one-axis ratio and explicit contain/cover/stretch behavior MUST use
 the supplied fallback's admitted pixel dimensions and per-axis DPI, including

@@ -15,6 +15,28 @@ import { rasterPng, rasterJpeg, rasterGif, rasterBmp, rasterTiff } from "../test
 import { inspectDocumentImages } from "./images.js";
 import { svgPairFixture } from "../tests/fixtures/svg-image.js";
 
+it.each([false, true])("inserts floating raster and SVG pictures with editable default anchors (%s)", async strict => {
+  for (const vector of [false, true]) {
+    const result = await insert(paragraph("Anchor"), {
+      paragraph: 1, placement: "floating", alt: "Picture",
+      ...(vector ? { file: svgBinary(), fallback: binary() } : {})
+    }, strict);
+    const inventory = await inspectDocumentImages(result.bytes, { operation: "images.list" }, textContext);
+    expect(inventory.items).toHaveLength(1);
+    expect(inventory.items?.[0]?.details).toMatchObject({
+      placement: "floating", wrap: "square", wrapText: "bothSides", zOrder: 0,
+      horizontalPosition: { relativeFrom: "column", offsetEmu: 0 },
+      verticalPosition: { relativeFrom: "paragraph", offsetEmu: 0 },
+      allowOverlap: true, behindText: false, alt: "Picture"
+    });
+    expect(result.data.changed).toBe(true);
+    expect(result.data.changes[0]?.after.kind).toBe("image");
+    expect(result.xml).toContain('<wp:simplePos x="0" y="0"/>');
+    expect(result.archive.members.find(member => member.name.endsWith(".png"))?.bytes).toEqual(png());
+    if (vector) expect(inventory.items?.[0]?.details.alternateParts).toHaveLength(1);
+  }
+});
+
 it.each([false, true])("inserts one exact native SVG and supplied fallback occurrence (%s)", async strict => {
   const fallback = rasterPng();
   const result = await insert(paragraph("Technical input"), { paragraph: 1, file: svgBinary(staticSvg), fallback: svgBinary(fallback) }, strict);
@@ -79,7 +101,6 @@ it("refuses unsafe SVG before opening fallback and refuses missing/invalid fallb
   for (const options of [
     { file: svgBinary() }, { file: binary(), fallback: binary() },
     { file: svgBinary(), fallback: svgBinary(Uint8Array.of(1, 2, 3)) },
-    { file: svgBinary(), fallback: binary(), placement: "floating" as const },
     { file: svgBinary(), fallback: binary(), limit: [{ name: "embeddedMediaBytes" as const, value: staticSvg.length + 1 }] }
   ]) await expect(insertDocumentImage(input, { operation: "images.add", options: { paragraph: 1, output: "-", ...options } }, context)).rejects.toThrow();
   expect(writes).toBe(0);
@@ -151,9 +172,9 @@ it("scales one explicit dimension from the unrounded native physical ratio", asy
   const source = jpeg(1, 1, 73, 79), result = await insert(paragraph("Ratio"), { paragraph: 1, file: { kind: "bytes", base64: btoa(String.fromCharCode(...source)) }, width: { value: 1, unit: "in" } });
   expect(result.xml).toContain('cx="914400" cy="844952"');
 });
-it("refuses range and floating insertion without publication", async () => {
+it("refuses range insertion without publication", async () => {
   const input = await textFixture(paragraph("Garden")), document = await openDocumentLocations(input, textContext); let writes = 0;
-  for (const options of [{ select: document.range(document.at("paragraph", 1).token, 1, 1).token }, { paragraph: 1, placement: "floating" as const }]) {
+  for (const options of [{ select: document.range(document.at("paragraph", 1).token, 1, 1).token }]) {
     await expect(insertDocumentImage(input, { operation: "images.add", options: { file: binary(), output: "-", ...options } }, { ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write() { writes++; } } })).rejects.toThrow();
   } expect(writes).toBe(0);
 });

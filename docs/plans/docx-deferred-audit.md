@@ -6,8 +6,8 @@ do not establish complete feature-family acceptance.
 
 - Review, controls, properties, settings, and signatures: finish the remaining
   native variants, ownership boundaries, and cross-family interactions.
-- Images, graphics, and embedded resources: qualify remaining required variants;
-  floating-image insertion remains an explicitly unsupported operation.
+- Images, graphics, and embedded resources: qualify remaining required variants
+  and interoperability beyond the focused insertion/replacement regressions.
 - Removal, sanitization, comparison, validation, extraction, and packing: complete
   the outstanding preservation, admission, and publication cases.
 - OPC/XML, text/styles, and tables: reconcile remaining public behavior with the

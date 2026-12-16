@@ -1,3 +1,5 @@
+import { admitSvgImage } from "./svg-image.js";
+import { svgImageAlternate } from "./svg-image-carrier.js";
 import { parseMediaType } from "./media-type.js";
 import { relationshipXmlRows } from "./relationship-xml.js";
 import { retainedRelationshipTargets } from "./relationship-part.js";
@@ -19,7 +21,7 @@ import { closedRecord, encodeGeneratedLocation as encodeLocation, type Location 
 import { DocumentPackage } from "./package.js";
 import { DocumentArchiveEditor } from "./package-write.js";
 import { parseDocumentXml, type XmlElement } from "./package-xml.js";
-import { DocumentXmlEditor, editActiveRelationshipXml, UnsupportedEditError } from "./xml-write.js";
+import { DocumentXmlEditor, editActiveRelationshipXml, rebindSvgImageXml, UnsupportedEditError } from "./xml-write.js";
 import { documentDialects, dialectForNamespace } from "./dialect.js";
 import { relativePartTarget, asciiKey } from "./part-uri.js";
 import { assertDocumentEditable, publicationInputStatKeys, publishDocumentArchive } from "./publication.js";
@@ -97,8 +99,6 @@ export async function replaceDocumentImage(
       Object.fromEntries((options.limit ?? []).map((item) => [item.name, item.value]))
     ),
     scoped = { ...settings, budget };
-  if (options.fallback !== undefined)
-    throw new UnsupportedEditError("Fallback-bearing replacement is unsupported.");
   const document = await openDocumentLocations(input, scoped),
     selected = resolveDocxSelection(document, invocation) as readonly Location<"image">[],
     archive = document.snapshot();
@@ -123,6 +123,7 @@ export async function replaceDocumentImage(
     target: string;
     id: string;
     owner: string;
+    alternate?: { id: string; target: string };
   }[] = [];
   for (const before of selected) {
     if (before.kind !== "image" || before.value.range !== null)
@@ -161,6 +162,7 @@ export async function replaceDocumentImage(
       value.children.forEach(visit);
     };
     visit(node);
+    const hasAlternate = descendants.some(value => value.namespace === "http://schemas.microsoft.com/office/drawing/2016/SVG/main" && value.localName === "svgBlip");
     if (
       node.namespace !== ns.a ||
       node.localName !== "blip" ||
@@ -170,14 +172,10 @@ export async function replaceDocumentImage(
       edge.is_external ||
       edge.reltype !== ns.r + "/image" ||
       attribute(node, "link", ns.r) !== undefined ||
-      descendants.some(
-        (value) =>
-          value.namespace === "http://schemas.microsoft.com/office/drawing/2016/SVG/main" &&
-          value.localName === "svgBlip"
-      )
+      hasAlternate && options.fallback === undefined
     )
       throw new UnsupportedEditError(
-        "Replacement requires an unambiguous embedded raster drawing without alternates or links."
+        "Replacement requires an embedded raster drawing; SVG alternates require an explicit replacement pair."
       );
     try {
       const header = characterizeRasterHeader(edge.target_part.bytes, scoped);
@@ -193,8 +191,18 @@ export async function replaceDocumentImage(
         throw error;
       throw new UnsupportedEditError("Existing image is not an admitted raster resource.");
     }
+    let alternate: { id: string; target: string } | undefined;
+    if (hasAlternate) {
+      const vector = svgImageAlternate(node, budget), vectorId = attribute(vector, "embed", documentDialects.transitional.r)!;
+      const vectorEdge = graph.relationships(before.value.part).find(value => value.rId === vectorId);
+      if (!vectorEdge || vectorEdge.is_external || vectorEdge.reltype !== ns.r + "/image" || vectorEdge.fragment !== null ||
+        vectorEdge.target_part.partname === edge.target_part.partname || parseMediaType(vectorEdge.target_part.content_type) !== "image/svg+xml")
+        throw new UnsupportedEditError("The SVG alternate must resolve to a distinct internal image resource.");
+      xml[rebindSvgImageXml](node, id, vectorId);
+      alternate = { id: vectorId, target: vectorEdge.target_part.partname };
+    }
     if (
-      !xml.compatibility.canEdit(
+      !alternate && !xml.compatibility.canEdit(
         node.attributes.find((value) => value.namespace === ns.r && value.localName === "embed")!
       )
     )
@@ -207,16 +215,30 @@ export async function replaceDocumentImage(
       frame,
       id,
       target: edge.target_part.partname,
-      owner: before.value.part
+      owner: before.value.part,
+      ...(alternate ? { alternate } : {})
     });
   }
   let media: string | undefined, bytes: Uint8Array | undefined, mime: string | undefined;
+  let vectorMedia: string | undefined, vectorBytes: Uint8Array | undefined;
   if (admitted.length) {
-    const acquired = await acquireImageModelInput(options.file, {
+    const acquisitionContext = {
       ...scoped,
       ...(context.binaryResolver ? { binaryResolver: context.binaryResolver } : {}),
       ...(context.registerCleanup ? { registerCleanup: context.registerCleanup } : {})
-    });
+    };
+    let acquired = await acquireImageModelInput(options.file, acquisitionContext);
+    if (options.fallback !== undefined) {
+      admitSvgImage(acquired.bytes, scoped);
+      if (acquired.filename !== null) {
+        const dot = acquired.filename.lastIndexOf("."), suffix = dot < 0 ? "" : asciiKey(acquired.filename.slice(dot + 1));
+        if (["png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff"].includes(suffix))
+          throw new InvalidValueError("Image filename suffix conflicts with its byte signature.");
+      }
+      vectorBytes = acquired.bytes;
+      budget.charge("embeddedMediaBytes", vectorBytes.length);
+      acquired = await acquireImageModelInput(options.fallback, acquisitionContext);
+    }
     const image = await Image.from_blob(acquired.bytes, scoped);
     bytes = image.blob;
     mime = image.content_type;
@@ -231,7 +253,8 @@ export async function replaceDocumentImage(
             gif: "image/gif",
             bmp: "image/bmp",
             tif: "image/tiff",
-            tiff: "image/tiff"
+            tiff: "image/tiff",
+            svg: "image/svg+xml"
           } as Record<string, string>
         )[suffix];
       if (assertion && assertion !== mime)
@@ -252,7 +275,13 @@ export async function replaceDocumentImage(
       budget.charge("work", 1);
       media = main.slice(0, main.lastIndexOf("/")) + `/media/image-${ordinal++}.${suffix}`;
     } while (taken.has(asciiKey(media)));
-    const changedTargets = new Set(admitted.map((item) => item.target));
+    if (vectorBytes) {
+      do {
+        budget.charge("work", 1);
+        vectorMedia = main.slice(0, main.lastIndexOf("/")) + `/media/image-${ordinal++}.svg`;
+      } while (taken.has(asciiKey(vectorMedia)));
+    }
+    const changedTargets = new Set(admitted.map(item => item.target));
     if (options.shared) {
       for (const owner of [
         "/",
@@ -274,33 +303,38 @@ export async function replaceDocumentImage(
             node = relationshipXmlRows(xml.root, budget).find(row => row.rId === edge.rId)!.element;
           xml[editActiveRelationshipXml](node, {Target: relativePartTarget(owner, media) + (edge.fragment === null ? "" : "#" + edge.fragment)});
         }
-    } else {
-      for (const item of admitted) {
-        const relname =
-            item.owner.slice(1, item.owner.lastIndexOf("/") + 1) +
-            "_rels/" +
-            item.owner.slice(item.owner.lastIndexOf("/") + 1) +
-            ".rels",
-          rels = editor.xml(relname),
-          id = graph.allocateRelationshipId(item.owner);
-        rels.insertChildren(
-          rels.root,
-          `<Relationship xmlns="http://schemas.openxmlformats.org/package/2006/relationships" Id="${id}" Type="${ns.r}/image" Target="${xmlValue(relativePartTarget(item.owner, media))}"/>`
-        );
-        editor
-          .xml(item.owner.slice(1))
-          .setAttribute(item.node, { namespace: ns.r, localName: "embed" }, id);
+    }
+    const relationshipAdditions = new Map<string, string>();
+    for (const item of admitted) {
+      if (options.shared && !vectorMedia) continue;
+      const relname = item.owner.slice(1, item.owner.lastIndexOf("/") + 1) + "_rels/" + item.owner.slice(item.owner.lastIndexOf("/") + 1) + ".rels";
+      const xml = editor.xml(item.owner.slice(1));
+      let relationships = relationshipAdditions.get(relname) ?? "";
+      const id = options.shared ? item.id : graph.allocateRelationshipId(item.owner);
+      if (!options.shared) relationships +=
+        `<Relationship xmlns="http://schemas.openxmlformats.org/package/2006/relationships" Id="${id}" Type="${ns.r}/image" Target="${xmlValue(relativePartTarget(item.owner, media))}"/>`;
+      let vectorId: string | undefined;
+      if (vectorMedia) {
+        vectorId = graph.allocateRelationshipId(item.owner);
+        relationships += `<Relationship xmlns="http://schemas.openxmlformats.org/package/2006/relationships" Id="${vectorId}" Type="${ns.r}/image" Target="${xmlValue(relativePartTarget(item.owner, vectorMedia))}"/>`;
+      }
+      relationshipAdditions.set(relname, relationships);
+      if (vectorId) xml[rebindSvgImageXml](item.node, id, vectorId);
+      else xml.setAttribute(item.node, { namespace: ns.r, localName: "embed" }, id);
+      const root = parseDocumentXml(xml.serialize(), {}, budget).root;
+      for (const oldId of [item.id, ...(item.alternate ? [item.alternate.id] : [])]) {
         const uses = (node: XmlElement): boolean => {
           budget.charge("work", 1);
-          return (
-            node.attributes.some((value) => value.namespace === ns.r && value.value === item.id) ||
-            node.children.some(uses)
-          );
+          return node.attributes.some(value => (value.namespace === ns.r || value.namespace === documentDialects.transitional.r) && value.value === oldId) || node.children.some(uses);
         };
-        // Serialized admission includes inactive and opaque branches in the census.
-        const root = parseDocumentXml(editor.xml(item.owner.slice(1)).serialize(), {}, budget).root;
-        if (!uses(root)) unusedRelationships.push({ name: relname, id: item.id });
+        // Include dormant and opaque branches before retiring either relationship.
+        if (!uses(root)) unusedRelationships.push({ name: relname, id: oldId });
       }
+    }
+    for (const [name, markup] of relationshipAdditions) {
+      const xml = new DocumentXmlEditor(editor.xml(name).serialize(), {}, undefined, budget);
+      xml.insertChildren(xml.root, markup);
+      resizeEditors.set(name, xml);
     }
     if (options.width !== undefined || options.height !== undefined) {
       const length = (value: typeof options.width) =>
@@ -355,7 +389,8 @@ export async function replaceDocumentImage(
         const outer = frame.children.filter(
             (node) => node.namespace === ns.wp && node.localName === "extent"
           ),
-          inner = nodes.filter((node) => node.namespace === ns.a && node.localName === "ext");
+          inner = nodes.filter(node => node.namespace === ns.a && node.localName === "xfrm")
+            .flatMap(node => node.children.filter(child => child.namespace === ns.a && child.localName === "ext"));
         if (outer.length !== 1 || inner.length !== 1)
           throw new UnsupportedEditError("Ambiguous drawing extents.");
         for (const node of [...outer, ...inner]) {
@@ -384,14 +419,15 @@ export async function replaceDocumentImage(
       .xml("[Content_Types].xml")
       .insertChildren(
         editor.xml("[Content_Types].xml").root,
-        `<Override xmlns="http://schemas.openxmlformats.org/package/2006/content-types" PartName="${xmlValue(media)}" ContentType="${mime}"/>`
+        `<Override xmlns="http://schemas.openxmlformats.org/package/2006/content-types" PartName="${xmlValue(media)}" ContentType="${mime}"/>` +
+        (vectorMedia ? `<Override xmlns="http://schemas.openxmlformats.org/package/2006/content-types" PartName="${xmlValue(vectorMedia)}" ContentType="image/svg+xml"/>` : "")
       );
   }
   const dirty = new Set(editor.dirtyParts);
   budget.charge(
     "retainedBytes",
     archive.members.reduce((sum, member) => sum + member.bytes.length + 128, 0) +
-      (bytes?.length ?? 0)
+      (bytes?.length ?? 0) + (vectorBytes?.length ?? 0)
   );
   budget.charge(
     "work",
@@ -408,16 +444,10 @@ export async function replaceDocumentImage(
             ? editor.xml(member.name).serialize()
             : new Uint8Array(member.bytes)
       })),
-      ...(media && bytes
-        ? [
-            {
-              name: media.slice(1),
-              bytes,
-              directory: false,
-              modified: new Date(archive.members[0]!.modified)
-            }
-          ]
-        : [])
+      ...[[media, bytes], [vectorMedia, vectorBytes]].flatMap(([name, data]) =>
+        typeof name === "string" && data instanceof Uint8Array
+          ? [{ name: name.slice(1), bytes: data, directory: false, modified: new Date(archive.members[0]!.modified) }]
+          : [])
     ]
   };
   for (const name of new Set(unusedRelationships.map((item) => item.name))) {
@@ -438,7 +468,7 @@ export async function replaceDocumentImage(
       incoming = retainedRelationshipTargets(nextGraph, budget);
     const retired = new Set(
         admitted
-          .map((item) => item.target)
+          .flatMap(item => [item.target, ...(item.alternate ? [item.alternate.target] : [])])
           .filter(
             (target) =>
               !incoming.has(asciiKey(target)) &&

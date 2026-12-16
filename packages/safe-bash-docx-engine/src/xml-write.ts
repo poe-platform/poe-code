@@ -19,6 +19,7 @@ import { collectShapeCarriers, type ShapeCarrierCensus } from "./shape-carriers.
 import { activeXmlChildren } from "./xml-active-children.js";
 import { relationshipXmlRows } from "./relationship-xml.js";
 import { propertyGroupDefinition, readPropertyNodes } from "./property-values.js";
+import { svgImageAlternate } from "./svg-image-carrier.js";
 
 type Token = XmlContent | XmlAttribute;
 function containsMath(root: XmlElement, budget: DocumentBudget): boolean {
@@ -71,6 +72,8 @@ export const insertActiveLatentStyles = Symbol("insert-active-latent-styles");
 
 /** Internal native relationship authority; generic XML guards remain unchanged. */
 export const editActiveRelationshipXml = Symbol("edit-active-relationship-xml");
+/** Internal image authority; rebind both members of an admitted SVG/raster pair. */
+export const rebindSvgImageXml = Symbol("rebind-svg-image-xml");
 
 /** Internal property-domain authority over selected native declarations. */
 export const editActivePropertyXml = Symbol("edit-active-property-xml");
@@ -754,6 +757,44 @@ export class DocumentXmlEditor {
     const parent = containingParent(this.root);
     if (!parent) unsupported();
     this.#stageInsertion(parent, markup, firstStyle);
+  }
+
+  /** Rebind a coherent pair, or add an alternate to an editable raster carrier. */
+  [rebindSvgImageXml](blip: XmlElement, rasterId: string, vectorId: string): void {
+    this.#assertOwnedElement(blip);
+    if (!this.#dialect || !rasterId || !vectorId) unsupported();
+    const ns = documentDialects[this.#dialect];
+    let parent: XmlElement | undefined;
+    for (const node of this.#elements) {
+      this.#budget.charge("work", 1 + node.children.length);
+      if (node.children.includes(blip)) { parent = node; break; }
+    }
+    if (blip.namespace !== ns.a || blip.localName !== "blip" || !parent ||
+      parent.namespace !== ns.pic || parent.localName !== "blipFill" || !this.#canEdit(parent) ||
+      blip.attributes.some(value => value.namespace === ns.r && value.localName === "link")) unsupported();
+    this.assertShapeEditAllowed(blip);
+    assertOutsideRevisionRanges(this.root, blip, this.#budget, this.compatibility.branches);
+    const alternate = this.#canEdit(blip) ? undefined : svgImageAlternate(blip, this.#budget);
+    const span = this.#spans.get(blip)!;
+    const bindings = [[blip, ns.r, rasterId], ...(alternate ? [[alternate, documentDialects.transitional.r, vectorId] as const] : [])] as const;
+    const patches = bindings.map(([node, namespace, value]) => {
+      const attribute = node.attributes.find(attribute => attribute.namespace === namespace && attribute.localName === "embed");
+      if (!attribute) unsupported();
+      return { start: this.#spans.get(attribute)!.start, end: this.#spans.get(attribute)!.end, value: escapeValue(value, true), changed: attribute.value !== value };
+    });
+    if (!alternate) {
+      const extension = `<di:ext xmlns:di="${ns.a}" uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" xmlns:vr="${documentDialects.transitional.r}" vr:embed="${escapeValue(vectorId, true)}"/></di:ext>`;
+      const list = blip.children.find(node => node.namespace === ns.a && node.localName === "extLst");
+      const target = list ?? blip, targetSpan = this.#spans.get(target)!;
+      const markup = list ? extension : `<di:extLst xmlns:di="${ns.a}">${extension}</di:extLst>`;
+      patches.push({ start: targetSpan.contentEnd!, end: targetSpan.empty ? targetSpan.end : targetSpan.contentEnd!,
+        value: targetSpan.empty ? ">" + markup + `</${target.name}>` : markup, changed: true });
+    }
+    if (!patches.some(patch => patch.changed)) return;
+    let source = this.sourceXml(blip);
+    for (const patch of patches.sort((left, right) => right.start - left.start))
+      source = source.slice(0, patch.start - span.start) + patch.value + source.slice(patch.end - span.start);
+    this.#acceptOwnedPatch(blip, source, alternate ? 0 : 3);
   }
 
   /** Change native fields in the selected row without reconstructing its carrier. */

@@ -74,7 +74,7 @@ it.each([false, true])(
     expect(document.list("image")).toHaveLength(2);
   }
 );
-it("refuses fallback before opening replacement input", async () => {
+it("rejects a raster source with a supplied fallback", async () => {
   let reads = 0;
   await expect(
     replaceDocumentImage(
@@ -100,7 +100,7 @@ it("refuses fallback before opening replacement input", async () => {
       }
     )
   ).rejects.toThrow();
-  expect(reads).toBe(0);
+  expect(reads).toBe(1);
 });
 it("validates nested input descriptors without invoking getters or replacement sources", async () => {
   let getters = 0,

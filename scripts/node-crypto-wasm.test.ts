@@ -32,7 +32,7 @@ export async function run() {
 }`;
 
 it.each(["browser", "workerd"] as const)("SafeJS node crypto runs shared Rust digests in %s", async condition => {
-  const result = await build({stdin: {contents: source, resolveDir: process.cwd()}, bundle: true,
+  const result = await build({stdin: {contents: source, resolveDir: process.cwd() + "/packages/safe-bash-command-node"}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "nodeCrypto"} : {}), outdir: "/memory/node-crypto",
     loader: {".wasm": "copy"}, write: false, metafile: true});

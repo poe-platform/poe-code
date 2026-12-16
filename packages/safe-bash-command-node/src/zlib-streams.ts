@@ -5,13 +5,14 @@ for (const [name, direction, format] of zlibFormats) {
     constructor(options = {}) {
       options ??= {};
       if (typeof options !== 'object') throw new TypeError('Expected compression options');
-      for (const key of Object.keys(options)) if (!['level','chunkSize','highWaterMark','readableHighWaterMark','writableHighWaterMark','signal','autoDestroy','emitClose'].includes(key)) throw new TypeError('Unsupported compression stream option: ' + key);
+      for (const key of Object.keys(options)) if (!['level','chunkSize','dictionary','windowBits','strategy','params','highWaterMark','readableHighWaterMark','writableHighWaterMark','signal','autoDestroy','emitClose'].includes(key)) throw new TypeError('Unsupported compression stream option: ' + key);
       if (options.autoDestroy !== undefined && options.autoDestroy !== true) throw new TypeError('Compression streams require autoDestroy');
       const level = options.level ?? -1, chunkSize = options.chunkSize ?? 16384;
       if (!Number.isInteger(level) || level < -1 || level > 9) throw new RangeError('Invalid compression level');
       if (!Number.isSafeInteger(chunkSize) || chunkSize < 64) throw new RangeError('Invalid compression chunk size');
+      const extended=codecOptions(options,format);
       super(options);
-      this._codecOptions = [direction,format,level,chunkSize];
+      this._codecOptions = [direction,format,level,chunkSize,extended];
       this._codecId = null; this._codecPending = null; this._codecWaiting = false; this._codecScheduled = false;
     }
     _construct(callback) {

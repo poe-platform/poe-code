@@ -181,7 +181,11 @@
     "@fast-csv/format": "4.3.5",
     "nanoid": "3.3.18",
     "miniflare": "4.20260708.1",
-    "node-inspect-extracted": "https://registry.npmjs.org/node-inspect-extracted/-/node-inspect-extracted-2.0.2.tgz"
+    "node-inspect-extracted": "https://registry.npmjs.org/node-inspect-extracted/-/node-inspect-extracted-2.0.2.tgz",
+    "crypto-browserify": "https://registry.npmjs.org/crypto-browserify/-/crypto-browserify-3.12.1.tgz",
+    "@noble/hashes": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.5.0.tgz",
+    "brotli": "https://registry.npmjs.org/brotli/-/brotli-2.2.0.tgz",
+    "pako": "https://registry.npmjs.org/pako/-/pako-2.1.0.tgz"
   },
   "poeCode": {
     "packageLint": {
@@ -202,7 +206,8 @@
       "default": "./dist/platform/wasm.js"
     },
     "#node-platform": "./dist/platform/index.js",
-    "#node-engine": "./dist/platform/engine.mjs"
+    "#node-engine": "./dist/platform/engine.mjs",
+    "#node-codecs": "./dist/platform/codecs.js"
   },
   "overrides": {
     "@poe-code/safe-js": {

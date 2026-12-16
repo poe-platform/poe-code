@@ -93,7 +93,7 @@ test('zlib rejects unsupported options and invalid inputs rather than silently c
   const result=await run(`
     const zlib=require('zlib');
     for(const operation of [()=>zlib.gzipSync(null),()=>zlib.gzipSync([1,2]),()=>zlib.deflateSync('x',{level:10}),
-      ()=>zlib.deflateSync('x',{dictionary:Buffer.from('x')}),()=>zlib.inflateSync(Buffer.alloc(0),{finishFlush:2}),
+      ()=>zlib.deflateSync('x',{dictionary:'x'}),()=>zlib.inflateSync(Buffer.alloc(0),{finishFlush:2}),
       ()=>zlib.gzipSync('x',{chunkSize:0}),()=>zlib.gzipSync('x',{maxOutputLength:-1})]){
       let failed=false;try{operation();}catch(error){failed=true;}
       if(!failed)throw new Error('invalid codec operation accepted');

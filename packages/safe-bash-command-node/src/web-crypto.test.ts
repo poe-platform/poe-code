@@ -26,7 +26,7 @@ test('Web Crypto fills integer views in place with host randomness and shares th
     }
     const bytes=Buffer.alloc(3);a.equal(getRandomValues(bytes),bytes);a.equal(bytes.toString('hex'),'5a5a5a');
     console.log(crypto.randomUUID(),require('crypto').randomUUID());
-    a.equal(crypto.subtle,undefined);a.equal(crypto.getRandomValues.constructor('return typeof __host')(),'undefined');
+    a.equal(typeof crypto.subtle.digest,'function');a.equal(crypto.getRandomValues.constructor('return typeof __host')(),'undefined');
   `);
   assert.equal(result.exitCode,0,result.stderr);assert.equal(calls,10);
   assert.equal(result.stdout,'00112233-4455-4677-8899-aabbccddeeff 00112233-4455-4677-8899-aabbccddeeff\n');

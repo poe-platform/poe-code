@@ -4,6 +4,7 @@ import { bufferNumbersSource } from './buffer-numbers.js';
 import { bufferWriteSource } from './buffer-write.js';
 import { webPlatformSource } from './web-platform.js';
 import { webStreamAdaptersSource } from './web-stream-adapters.js';
+import { cryptoSource, cryptoSigningSource } from './crypto.js';
 import { builtinsSource } from './builtins.js';
 import { fileStreamsSource } from './file-streams.js';
 import { stdioSource } from './stdio.js';
@@ -337,6 +338,7 @@ function __setup(config, platformSource) {
   };
   path.posix = path;
   ${builtinsSource}
+  ${cryptoSource}
   const child = {};
   const builtins = { fs, 'fs/promises': fs.promises, https, child_process: child, path, process: globalThis.process, buffer: bufferModule,
     crypto, os, util, url, assert, 'assert/strict': strictAssert,
@@ -344,10 +346,12 @@ function __setup(config, platformSource) {
     'timers/promises': timerPromises };
   const platform = {exports:{}};
   new Function('require', 'module', platformSource)(name => {
+    if (name === 'stream') return platform.exports.stream;
     if (!Object.hasOwn(builtins, name)) throw new Error('Unsupported platform import: ' + name);
     return builtins[name];
   }, platform);
   Object.assign(builtins, platform.exports);
+  ${cryptoSigningSource}
   Object.setPrototypeOf(process, builtins.events.EventEmitter.prototype);
   builtins.events.EventEmitter.call(process);
   ${webStreamAdaptersSource}

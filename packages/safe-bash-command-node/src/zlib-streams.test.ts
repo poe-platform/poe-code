@@ -156,7 +156,7 @@ test('streaming compression counts input bytes cumulatively across chunks',async
 test('streaming compression refuses unsupported options and already aborted streams settle',async()=>{
   const result=await run(`
     const {createGzip}=require('zlib');
-    for(const options of [{objectMode:true},{dictionary:Buffer.from('x')},{autoDestroy:false},{chunkSize:1},{level:10},{flush:2}]){
+    for(const options of [{objectMode:true},{dictionary:'x'},{autoDestroy:false},{chunkSize:1},{level:10},{flush:2}]){
       let failed=false;try{createGzip(options);}catch(error){failed=true;}
       if(!failed)throw new Error('unsupported stream options accepted');
     }

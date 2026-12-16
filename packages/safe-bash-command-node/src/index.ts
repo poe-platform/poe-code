@@ -3,6 +3,7 @@ import { newQuickJSAsyncWASMModuleFromVariant, newVariant, type QuickJSAsyncCont
 import { collectBytes, readBytes, resolvePath, dirname, posixPath, isFsError, listenForAbort } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
+import { createSubtleBridge } from './subtle.js';
 import { bootstrap } from './runtime.js';
 import { createModuleResolver } from './module-resolution.js';
 import { callGuestFunction, executePendingJob, trackPromiseRejections } from './async-jobs.js';
@@ -12,7 +13,8 @@ import { nodeInvocation } from './commands/node/options.js';
 import { nodeEnvironment } from './commands/node/environment.js';
 import { DEFAULT_NODE_VERSION } from './safejs-runtime.js';
 import { RustHash } from 'safe-bash-checksum-engine/hash';
-import { createByteCodec, ByteCodecError } from '@poe-code/compression';
+import { createNodeCodec, type NodeCodecOptions } from './compression.js';
+import { ByteCodecError } from '@poe-code/compression';
 
 export const NODE_HELP_TEXT = 'Usage: node [--check | -e SOURCE | -p EXPRESSION] [FILE | -] [ARG...]\nExecute JavaScript with QuickJS-NG and virtual filesystem/shell I/O.\nSupports --input-type=module/commonjs, --require/-r, --env-file and --env-file-if-exists.\nLibraries are selected by the application; scripts use ordinary import/require names.\n';
 
@@ -77,7 +79,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     const nextTicks: QuickJSHandle[] = [];
     const textDecoders = new Map<number, TextDecoder>();
     const hashes = new Map<number, RustHash>();
-    const codecs = new Map<number, { codec: ReturnType<typeof createByteCodec>; iterator?: Generator<Uint8Array>; input: number; output: number }>();
+    const codecs = new Map<number, { codec: Awaited<ReturnType<typeof createNodeCodec>>; iterator?: Generator<Uint8Array> | AsyncGenerator<Uint8Array>; input: number; output: number }>();
     let codecId = 0;
     const files = new Map<number, { file: Awaited<ReturnType<typeof openFuseFile>>; readable: boolean; writable: boolean; append: boolean; position: bigint | undefined; bytes: number; flushed: boolean }>();
     let fileId = 2;
@@ -132,6 +134,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       if (limitFailure) throw limitFailure;
     };
     const bound = (size: number, max: number, name: string) => { if (size > max) { limitFailure = new Error(`Node ${name} limit exceeded`); throw limitFailure; } };
+    const subtle = createSubtleBridge((size, resource) => bound(size, resource === 'crypto' ? limits.fileBytes : limits.operations * 1000, resource));
     const path = (value: unknown) => {
       if (typeof value !== 'string' || value.includes('\0')) throw new TypeError('Expected a virtual path');
       if (!value) throw Object.assign(new Error('No such path'), { code: 'ENOENT' });
@@ -170,7 +173,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         textDecoders.clear();
         for (const hash of hashes.values()) hash.destroy();
         hashes.clear();
-        for (const entry of codecs.values()) { try { entry.iterator?.return(undefined); } finally { entry.codec.close(); } }
+        for (const entry of codecs.values()) { try { await entry.iterator?.return(undefined); } finally { entry.codec.close(); } }
         codecs.clear();
         callbackError?.dispose();
         if (vm?.alive) vm.dispose();
@@ -436,12 +439,13 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             }
             case 'fileClose': await closeFile(Number(values[0]), values[1] === true); break;
             case 'zlibOpen': {
-              const [direction, format, level, chunkSize] = values;
+              const [direction, format, level, chunkSize, extended] = values;
               if ((direction !== 'encode' && direction !== 'decode') ||
-                (format !== 'raw' && format !== 'zlib' && format !== 'gzip' && format !== 'zlib-or-gzip') ||
+                (format !== 'raw' && format !== 'zlib' && format !== 'gzip' && format !== 'zlib-or-gzip' && format !== 'brotli') ||
                 typeof level !== 'number' || !Number.isInteger(level) || level < -1 || level > 9 ||
                 typeof chunkSize !== 'number' || !Number.isSafeInteger(chunkSize) || chunkSize < 64) throw new TypeError('Invalid compression arguments');
-              const codec = createByteCodec({ direction, format, level, chunkSize });
+              if (Array.isArray((extended as Partial<NodeCodecOptions>)?.dictionary)) bound((extended as NodeCodecOptions).dictionary!.length,limits.fileBytes,'compression');
+              const codec = await createNodeCodec({ ...extended as Partial<NodeCodecOptions>, direction, format, level, chunkSize }, limits.fileBytes, size => bound(size, limits.fileBytes, 'compression'));
               value = ++codecId; codecs.set(codecId, { codec, input: 0, output: 0 }); break;
             }
             case 'zlibPush': {
@@ -457,12 +461,12 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               const entry = codecs.get(Number(values[0]));
               if (!entry) throw new Error('Invalid compression handle');
               try {
-                const next = entry.iterator?.next();
+                const next = await entry.iterator?.next();
                 if (!next || next.done) { delete entry.iterator; value = null; break; }
                 entry.output += next.value.length; bound(entry.output, limits.fileBytes, 'compression');
                 value = Array.from(next.value);
               } catch (error) {
-                try { entry.iterator?.return(undefined); } finally { entry.codec.close(); codecs.delete(Number(values[0])); }
+                try { await entry.iterator?.return(undefined); } finally { entry.codec.close(); codecs.delete(Number(values[0])); }
                 if (error instanceof ByteCodecError) throw Object.assign(new Error(error.message), { code: error.code === 'truncated' ? 'Z_BUF_ERROR' : 'Z_DATA_ERROR' });
                 throw error;
               }
@@ -470,22 +474,27 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             }
             case 'zlibClose': {
               const id = Number(values[0]), entry = codecs.get(id);
-              if (entry) { try { entry.iterator?.return(undefined); } finally { entry.codec.close(); codecs.delete(id); } }
+              if (entry) { try { await entry.iterator?.return(undefined); } finally { entry.codec.close(); codecs.delete(id); } }
               break;
             }
             case 'zlibSync': {
-              const [direction, format, data, level, chunkSize, maxOutputLength] = values;
+              const [direction, format, data, level, chunkSize, maxOutputLength, extended] = values;
               if ((direction !== 'encode' && direction !== 'decode') ||
-                (format !== 'raw' && format !== 'zlib' && format !== 'gzip' && format !== 'zlib-or-gzip') ||
+                (format !== 'raw' && format !== 'zlib' && format !== 'gzip' && format !== 'zlib-or-gzip' && format !== 'brotli') ||
                 !Array.isArray(data) || !data.every(n => Number.isInteger(n) && n >= 0 && n <= 255) ||
                 typeof level !== 'number' || !Number.isInteger(level) || level < -1 || level > 9 ||
                 typeof chunkSize !== 'number' || !Number.isSafeInteger(chunkSize) || chunkSize < 64 ||
                 (maxOutputLength !== null && (typeof maxOutputLength !== 'number' || !Number.isSafeInteger(maxOutputLength) || maxOutputLength < 1))) throw new TypeError('Invalid compression arguments');
               bound(data.length, limits.fileBytes, 'compression');
-              const codec = createByteCodec({ direction, format, level, chunkSize });
+              const maximum = maxOutputLength === null ? limits.fileBytes : Math.min(maxOutputLength as number,limits.fileBytes);
+              if (Array.isArray((extended as Partial<NodeCodecOptions>)?.dictionary)) bound((extended as NodeCodecOptions).dictionary!.length,limits.fileBytes,'compression');
+              const codec = await createNodeCodec({ ...extended as Partial<NodeCodecOptions>, direction, format, level, chunkSize }, maximum, size => {
+                if (maxOutputLength !== null && maxOutputLength <= limits.fileBytes && size > maxOutputLength) throw Object.assign(new RangeError('Compression output exceeds maxOutputLength'), {code:'ERR_BUFFER_TOO_LARGE'});
+                bound(size,limits.fileBytes,'compression');
+              });
               const chunks: Uint8Array[] = []; let length = 0;
               try {
-                for (const chunk of codec.push(new Uint8Array(data), true)) {
+                for await (const chunk of codec.push(new Uint8Array(data), true)) {
                   check(); length += chunk.length;
                   if (maxOutputLength !== null && maxOutputLength <= limits.fileBytes && length > maxOutputLength) throw Object.assign(new RangeError('Compression output exceeds maxOutputLength'), { code: 'ERR_BUFFER_TOO_LARGE' });
                   bound(length, limits.fileBytes, 'compression');
@@ -498,6 +507,17 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               const output = new Uint8Array(length); let offset = 0;
               for (const chunk of chunks) { output.set(chunk, offset); offset += chunk.length; }
               value = Array.from(output); break;
+            }
+            case 'cryptoBound': bound(Number(values[0]),limits.fileBytes,'crypto'); break;
+            case 'subtle': {
+              let stopListening: (() => void) | undefined;
+              try {
+                value = await new Promise((resolve,reject) => {
+                  stopListening = listenForAbort(signal,()=>reject(signal.reason));
+                  subtle(String(values[0]),values[1]).then(resolve,reject);
+                });
+              } finally { stopListening?.(); }
+              break;
             }
             case 'hashCreate': {
               if (typeof values[0] !== 'string') throw new TypeError('Expected a hash algorithm');

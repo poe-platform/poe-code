@@ -36,6 +36,8 @@ For large inputs, use the hash function’s `.create()` method, call `update` pe
 
 ## Behavior and limits
 
+Checksum manifests preserve Unix filename bytes, including non-UTF-8 names when the filesystem backend supports them. Path length limits come from the filesystem; configured input budgets still apply to manifests and file contents.
+
 Input transfers use fixed 64 KiB buffers and do not access files or the network. Callers choose algorithms and own key material, quotas, and cancellation. CRC, MD5, and SHA-1 support compatibility workflows; they are not substitutes for a modern authentication scheme. AES-GCM requires a fresh 12-byte nonce for each encryption under a key. Close or destroy retained cryptographic state when finished.
 
 See [sha256sum](../safe-bash-command-sha256sum/README.md), [openssl](../safe-bash-command-openssl/README.md), and [the package exports](package.json).

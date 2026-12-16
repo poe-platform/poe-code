@@ -1,3 +1,4 @@
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import { scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { shellValueByteLength } from "safe-bash-contracts/value";
@@ -5,7 +6,8 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { RustHash, type HashAlgorithm, type ChecksumAlgorithm as Algorithm } from "./hash.js";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { quoteShellOperand } from "safe-bash-contracts/escaping";
-import { bytesToHex, encodeBytes } from "safe-bash-io-engine/byte-encoding";
+import { quoteBytes } from "safe-bash-byte-codec-engine/quote";
+import { bytesToHex, encodeBytes, latin1Bytes, latin1Text } from "safe-bash-io-engine/byte-encoding";
 import { FsError, getCommandArguments, readBytes, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { codeOf, define, diagnostic, encoder, options, output, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
 import { ByteInputBudget } from "safe-bash-byte-input-engine/index";
@@ -13,7 +15,6 @@ import { ByteInputBudget } from "safe-bash-byte-input-engine/index";
 export { RustHash, createHasher, createHmac, hmac } from "./hash.js";
 
 const blockBytes = 64 * 1024;
-const filenameBytes = 16 * 1024;
 const maxLength = (1n << 64n) - 1n;
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const hashes = ["sha512", "sha384", "sha256", "sha224", "sha1", "md5", "sm3"];
@@ -47,7 +48,7 @@ interface InputState { stdinUsed: boolean; budget: ByteInputBudget }
 interface ReadProgress { hasData: boolean }
 interface Digest { hex: string; length: bigint }
 interface ManifestFormat { reversed?: boolean }
-interface Entry { digest: string; filename: string; algorithm: Algorithm; bits?: number }
+interface Entry { digest: string; filename: string | BytePath; algorithm: Algorithm; bits?: number }
 
 function parseCksum(args: readonly string[]): { algorithm: Algorithm; settings: Settings } {
   let report: ReportMode = "normal";
@@ -143,22 +144,32 @@ function parse(args: readonly string[], algorithm: Algorithm, posixlyCorrect = f
 }
 
 function validateFilename(filename: string): void {
-  if (filename.length > filenameBytes) throw new FsError("ENAMETOOLONG", { message: "filename exceeds 16384 UTF-8 bytes" });
   const bytes = encoder.encode(filename);
   if (!filename || filename.includes("\0") || utf8.decode(bytes) !== filename) throw new FsError("EINVAL", { message: "filename must be nonempty, NUL-free, valid Unicode" });
-  if (bytes.length > filenameBytes) throw new FsError("ENAMETOOLONG", { message: "filename exceeds 16384 UTF-8 bytes" });
 }
 
-async function* source(context: CommandContext, filename: string, state: InputState): AsyncGenerator<Uint8Array> {
+async function* source(context: CommandContext, filename: string | BytePath, state: InputState): AsyncGenerator<Uint8Array> {
   state.budget.assertOpen(context.signal);
-  validateFilename(filename);
+  if (typeof filename === "string") validateFilename(filename);
   if (filename === "-") {
     if (state.stdinUsed) return;
     state.stdinUsed = true;
     yield* state.budget.read(context.stdin, context.signal);
     return;
   }
-  const path = pathOf(context, filename);
+  let path: string | BytePath;
+  if (typeof filename === "string") path = pathOf(context, filename);
+  else {
+    const bytes = filename.bytes();
+    if (bytes[0] === 47) path = filename;
+    else {
+      const prefix = encoder.encode(pathOf(context, ".") + "/");
+      const absolute = new Uint8Array(prefix.length + bytes.length);
+      absolute.set(prefix);
+      absolute.set(bytes, prefix.length);
+      path = new BytePath(absolute);
+    }
+  }
   yield* state.budget.read(readFuseFileStream(context.fs, path, { signal: context.signal, chunkSize: blockBytes }), context.signal);
 }
 
@@ -240,8 +251,7 @@ async function* manifestLines(input: ByteSource, signal: AbortSignal): AsyncGene
 }
 
 function parseEntry(bytes: Uint8Array, algorithm: Algorithm, allowBase64: boolean, format: ManifestFormat): Entry | "skip" | undefined {
-  let line: string;
-  try { line = utf8.decode(bytes); } catch { return undefined; }
+  let line = latin1Text(bytes);
   if (line.endsWith("\r")) line = line.slice(0, -1);
   if (line === "" || line.startsWith("#")) return "skip";
   while (line.startsWith(" ") || line.startsWith("\t")) line = line.slice(1);
@@ -329,25 +339,30 @@ function parseEntry(bytes: Uint8Array, algorithm: Algorithm, allowBase64: boolea
     }
     filename = decoded;
   }
-  try { validateFilename(filename); } catch { return undefined; }
-  return { digest: hex, filename, algorithm, bits: digestBits };
+  if (!filename || filename.includes("\0")) return undefined;
+  const raw = latin1Bytes(filename);
+  let path: string | BytePath;
+  try { path = utf8.decode(raw); } catch { path = new BytePath(raw); }
+  return { digest: hex, filename: path, algorithm, bits: digestBits };
 }
 
-function quoteFilename(filename: string): string {
+function quoteFilename(filename: string | BytePath): string {
+  if (typeof filename !== "string") return utf8.decode(quoteBytes(filename.bytes(), "filename"));
   // GNU quotef uses shell escaping and also quotes colons in diagnostic operands.
   return !filename || filename === "{" || filename === "}" || filename.startsWith("#") || filename.startsWith("~")
     || [...filename].some(character => character < " " || character >= "\x7f" || " !\"$&'()*:;<=>?[\\^`|".includes(character))
     ? quoteShellOperand(filename) : filename;
 }
 
-async function readDiagnostic(context: CommandContext, error: unknown, filename: string): Promise<void> {
+async function readDiagnostic(context: CommandContext, error: unknown, filename: string | BytePath): Promise<void> {
   const reason = codeOf(error) === "ENOENT" ? "No such file or directory" : codeOf(error) === "EISDIR" ? "Is a directory" : undefined;
   await diagnostic(context, reason === undefined ? error : new PublicDiagnostic(`${quoteFilename(filename)}: ${reason}`));
 }
 
-async function report(context: CommandContext, filename: string, status: string): Promise<void> {
-  const display = escaped(filename);
-  await output(context, `${display.prefix}${display.name}: ${status}\n`);
+async function report(context: CommandContext, filename: string | BytePath, status: string): Promise<void> {
+  const display = escaped(typeof filename === "string" ? filename : latin1Text(filename.bytes()));
+  const text = `${display.prefix}${display.name}: ${status}\n`;
+  await output(context, typeof filename === "string" ? text : latin1Bytes(text));
 }
 
 async function verify(context: CommandContext, manifest: string, algorithm: Algorithm, settings: Settings, state: InputState): Promise<boolean> {
@@ -524,7 +539,7 @@ export function evalSyncChecksum(
       for (const rawLine of rawLines) {
         const parsedEntry = parseEntry(encoder.encode(rawLine), selectedAlgorithm, name === "cksum", format);
         if (parsedEntry === "skip") continue;
-        if (!parsedEntry || (filename === "-" && parsedEntry.filename === "-")) return undefined;
+        if (!parsedEntry || typeof parsedEntry.filename !== "string" || (filename === "-" && parsedEntry.filename === "-")) return undefined;
         valid++;
         const targetBytes = getBytes(parsedEntry.filename);
         if (!targetBytes) {

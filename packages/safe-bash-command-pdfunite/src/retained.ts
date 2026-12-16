@@ -1,3 +1,4 @@
+import { outputIntentWarning } from "./output-intent-warning.js";
 import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-output";
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { PdfMemoryBudget, PdfError, PdfFileSource, PdfRetainedDocument, copyRetainedPagesChunks, dictGet } from "@poe-code/pdf-ast";
@@ -22,9 +23,10 @@ export async function executeRetainedUnite(context: CommandContext, argv: readon
   if (paths.length < 2) return diagnostic(pdfuniteUsage, 99);
   const memoryBudget = context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined;
   const destination = paths.pop()!, storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp"), ...(memoryBudget ? { memoryBudget } : {}) };
-  const charged = new Set<string>(); let inputBytes = 0, totalPages = 0;
+  const charged = new Set<string>(); let inputBytes = 0, totalPages = 0, currentPath = "";
   async function* sources() {
     for (const path of paths) {
+      currentPath = path;
       let source: PdfFileSource | undefined, document: PdfRetainedDocument | undefined, failed = false;
       const damaged = `Syntax Error: Could not merge damaged documents ('${path}')\n`;
       try {
@@ -63,7 +65,8 @@ export async function executeRetainedUnite(context: CommandContext, argv: readon
   let output: PdfFileSource | undefined, failed = false;
   try {
     await mkdirFusePath(context.fs, storage.directory, { recursive: true, signal });
-    const producer = copyRetainedPagesChunks(sources(), storage, { metadata: null, includeAttachments: true, includePageLabels: true, includeOutlines: true, omitXfa: true,
+    const producer = copyRetainedPagesChunks(sources(), storage, { metadata: null, includeAttachments: true, includePageLabels: true, includeOutlines: true, omitXfa: true, includeOutputIntents: true,
+      outputIntentWarning: warning => writeBytes(context.stderr, new TextEncoder().encode(outputIntentWarning(warning, currentPath)), signal),
       signal, ...(limits.maxPages === undefined ? {} : { maxPages: limits.maxPages }),
       ...(limits.maxOutputBytes === undefined ? {} : { maxOutputBytes: limits.maxOutputBytes }) });
     try { output = await PdfFileSource.fromStream(context.fs, storage.directory, producer, { ...(memoryBudget ? { memoryBudget } : {}), signal, ...(limits.maxOutputBytes === undefined ? {} : { maxInputBytes: limits.maxOutputBytes }) }); }

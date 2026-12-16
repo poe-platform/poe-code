@@ -1,3 +1,4 @@
+import { outputIntentWarning } from "./output-intent-warning.js";
 import { outlineDestination } from "./outline-destination.js";
 import { executeRetainedUnite, pdfuniteUsage as usage } from "./retained.js";
 import { drainCooperativeSteps as drainSteps } from "safe-bash-contracts/yield";
@@ -122,6 +123,7 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
     let inputBytes = 0;
     const chargedPaths = new Set<string>();
     let outputBytes = 0;
+    let warnings = "";
     let cooperativeWork = 63;
     const positionals: string[] = [];
     for (let i = 0; i < argv.length; i++) {
@@ -249,7 +251,8 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
         if (srcOutlines)
             collectOutlinesFromSrc(dictGet(srcOutlines, "First"));
         const indices = Array.from({ length: srcDoc.pageCount }, (_, idx) => idx);
-        yield* merged.copyPagesFromSteps(srcDoc, indices, { omitXfa: true });
+        yield* merged.copyPagesFromSteps(srcDoc, indices, { omitXfa: true, includeOutputIntents: true,
+            outputIntentWarning: warning => { warnings += outputIntentWarning(warning, srcPath); } });
         pageOffset += srcDoc.pageCount;
     }
     if (mergedOutlineItems.length > 0 && merged.pageCount > 0) {
@@ -320,7 +323,7 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
     outputBytes += bytes.byteLength;
     if (outputBytes > (limits.maxOutputBytes ?? Infinity)) throw new RangeError("Output byte limit exceeded");
     files.set(destPath, bytes);
-    return { exitCode: 0, stdout: "", stderr: "" };
+    return { exitCode: 0, stdout: "", stderr: warnings };
 }
 export async function runPdfuniteCli(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal, options: PdfuniteCommandsOptions = {}): Promise<{
     exitCode: number;

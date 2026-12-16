@@ -21,8 +21,8 @@ type Append = (bytes: Uint8Array) => Promise<void>;
 const encoder = new TextEncoder();
 
 /** LCS cells and edit groups live in caller storage with bounded row windows in RAM. */
-async function buildGroups(old: IndexedDocument, next: IndexedDocument, matrix: PagedStorage, groups: PagedStorage, budget: Budget, admitLines = true): Promise<number> {
-  let prefix = 0, suffix = 0, count = 0;
+async function buildGroups(old: IndexedDocument, next: IndexedDocument, matrix: PagedStorage, groups: PagedStorage, budget: Budget, admitLines = true, prefix = 0): Promise<number> {
+  let suffix = 0, count = 0;
   while (prefix < Math.min(old.length, next.length) && await old.equal(prefix, next, prefix)) prefix++;
   if (prefix === old.length && prefix === next.length) return 0;
   if (admitLines) budget.countLines(old.length + next.length);
@@ -141,6 +141,24 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
   try {
     await load(old, sources.left);
     await load(next, sources.right);
+    let commonLines = 0;
+    // Ordinary identical inputs need no per-line comparison or edit groups.
+    if (options.format === "normal" && !options.reportSame && old.size === next.size) {
+      let same = true;
+      for (let position = 0; same && position < old.size; position += 16384) {
+        const length = Math.min(16384, old.size - position);
+        const before = await old.data.read(8 + position, length);
+        const after = await next.data.read(8 + position, length);
+        budget.step(length);
+        for (let index = 0; index < length; index++) {
+          if (before[index] !== after[index]) { same = false; break; }
+          if (before[index] === 10) commonLines++;
+        }
+        const checkpoint = budget.checkpoint();
+        if (checkpoint) await checkpoint;
+      }
+      if (same) return { different: false, trouble };
+    }
     if (!options.text && (old.binary || next.binary)) {
       let same = old.size === next.size && old.length === next.length;
       for (let index = 0; same && index < old.length; index++) same = await old.equal(index, next, index);
@@ -194,7 +212,8 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
       return { different: !same, trouble };
     }
     const render = { append, options, utf8: old.validUtf8 && next.validUtf8 };
-    const count = sameRaw ? 0 : await buildGroups(oldKeys, nextKeys, matrix, groups, budget, !counted);
+    const count = sameRaw ? 0 : await buildGroups(oldKeys, nextKeys, matrix, groups, budget, !counted,
+      oldKeys === rawOld && nextKeys === rawNext ? commonLines : 0);
     let visible = count;
     if (options.ignoreBlank || options.ignorePatterns.length) for (let index = 0; index < count; index++) {
       const change = await group(index);

@@ -1,13 +1,13 @@
 # diffpdf
 
-Find which pages deserve review after a PDF is regenerated. `diffpdf` compares extracted text and optional layout geometry, so changes in internal PDF serialization do not send a reviewer searching through an otherwise unchanged document.
+Find changed pages and review their text edits after a PDF is regenerated. `diffpdf` compares extracted text and optional layout geometry, so changes in internal PDF serialization do not send a reviewer searching through an otherwise unchanged document.
 
 Use text mode for wording checks and layout mode when page bounds or text placement also matter.
 
 ```mermaid
 flowchart LR
     Input["Previous and regenerated PDFs"] --> Action["Compare page text and selected geometry"]
-    Action --> Result["Changed pages to focus review on"]
+    Action --> Result["Changed pages and optional removed/added text"]
 ```
 
 | Task                      | Use                                  |
@@ -15,6 +15,8 @@ flowchart LR
 | Compare page text         | `diffpdf --text /old.pdf /new.pdf`   |
 | Compare word tokens       | `diffpdf --words /old.pdf /new.pdf`  |
 | Compare characters        | `diffpdf -c /old.pdf /new.pdf`       |
+| Review changed words | `diffpdf --words --details /old.pdf /new.pdf` |
+| Review changed characters | `diffpdf -c --details /old.pdf /new.pdf` |
 | Compare text and geometry | `pdfdiff --layout /old.pdf /new.pdf` |
 | Compare encrypted PDFs | `diffpdf --password1 old-secret --password2 new-secret /old.pdf /new.pdf` |
 | Skip an inserted page | `diffpdf --pages1 1-3 --pages2 1,3-4 /old.pdf /new.pdf` |
@@ -34,9 +36,21 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Both `diffpdf` and `pdfdiff` accept two virtual paths. Text mode compares extracted text per page; layout mode adds MediaBox and visible CropBox bounds, UserUnit scale, rotation, word bounds, and font geometry. Inherited page boxes are resolved; an absent CropBox defaults to MediaBox and is clipped to it. Box origins are significant. Images and arbitrary vector changes are outside this comparison; it is not a pixel-difference tool. Exit status is 0 for equality, 1 for differences, and 2 for invalid input. Defaults allow 32 MiB cumulative input and 1,000 pages per document.
+Both `diffpdf` and `pdfdiff` accept two virtual paths. Text mode compares extracted text per page; layout mode adds MediaBox and visible CropBox bounds, UserUnit scale, rotation, word bounds, and each glyph’s position, font name, size, writing direction, and transform. Coordinate and font-geometry differences up to 0.001 PDF user-space units are ignored; page rotation and UserUnit scale remain exact. Inherited page boxes are resolved; an absent CropBox defaults to MediaBox and is clipped to it. Box origins are significant. Images and arbitrary vector changes are outside this comparison; it is not a pixel-difference tool. Exit status is 0 for equality, 1 for differences, and 2 for invalid input. Defaults allow 32 MiB cumulative input and 1,000 pages per document.
 
 `--words` (`-w`) compares extracted word tokens, ignoring line breaks and positioning. `--characters` (`-c`) compares their concatenated characters, also ignoring word boundaries. The default remains `--text`; when multiple modes are supplied, the last wins. `--help` (`-h`) prints usage without reading files.
+
+`--details` (or `diffpdfCommands({ details: true })` in the SDK) adds a plain-text review beneath each changed-page summary. `-` marks removals from the old PDF and `+` marks additions to the new PDF. Positions are one-based inclusive ranges within each compared page, after margin filtering: lines in text mode, words in word/layout mode, and Unicode code points in character mode. Values are JSON-escaped arrays of lines or words, or a quoted character string. Unchanged text is omitted. For example, changing “one old end” to “one new end” with `--words --details` prints:
+
+```text
+Page 1 differs (words)
+- words 2: ["old"]
++ words 2: ["new"]
+```
+
+Details follow the selected mode and page pairing, preserve exit statuses, and never modify either input. Layout-only changes with identical words are identified as geometry changes. An unmatched blank page still gets a page summary. Detailed comparison trims equal ends before aligning the remaining text; `limits.maxDiffCells` caps the alignment matrix at 1,000,000 cells per page pair by default. Exceeding it fails the command instead of returning incomplete edits. Summary-only comparisons do not allocate this matrix.
+
+This is a headless Safe Bash command, not the DiffPDF 2.1.3.1 desktop application. Upstream's paired-page viewer, interactive navigation, on-page colored highlights, and Save As export of highlighted PDFs/images require its GUI and are intentionally outside this command's sandboxed interface. `--details` is a Safe Bash extension for reviewing text edits in stdout, not an upstream switch or a rendered-page highlight export. The command opens no windows and creates no report files; use shell redirection to save its text report. `pdfdiff` is an alias for this same implementation, with no separate upstream compatibility target.
 
 `--pages1` and `--pages2` independently select pages in the old and new PDFs. Lists contain one-based page numbers and inclusive ascending ranges, separated by commas; pairs follow list order. Each omitted list selects all pages. Unequal list lengths still count as differences, including unmatched blank pages. Diagnostics show both original page numbers when they differ (`Pages 2 / 3 differ`); `-` denotes an unmatched page. Invalid or out-of-bounds ranges return status 2. Each list is limited by `maxPages`, including repeated pages; selecting fewer pages does not bypass the document limit.
 

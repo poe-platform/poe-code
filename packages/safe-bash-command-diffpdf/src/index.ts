@@ -5,8 +5,11 @@ import { InputByteBudget, writeBytes } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
 import { drainCooperativeSteps, yieldTurn } from "safe-bash-contracts/yield";
 
-export interface DiffpdfLimits { readonly maxInputBytes: number; readonly maxPages: number }
-export interface DiffpdfCommandsOptions { readonly limits?: Partial<DiffpdfLimits>; readonly replace?: boolean; readonly password1?: string; readonly password2?: string }
+import { describeChanges } from "./details.js";
+import { sameLayout } from "./layout.js";
+
+export interface DiffpdfLimits { readonly maxInputBytes: number; readonly maxPages: number; readonly maxDiffCells: number }
+export interface DiffpdfCommandsOptions { readonly limits?: Partial<DiffpdfLimits>; readonly replace?: boolean; readonly details?: boolean; readonly password1?: string; readonly password2?: string }
 
 function normalizeBox([x0, y0, x1, y1]: [number, number, number, number]): [number, number, number, number] {
   return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
@@ -43,6 +46,7 @@ function excludeMargins(lines: PdfTextLine[], [x0, y0, x1, y1]: number[]): PdfTe
 export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): CommandDefinition {
   const maxInputBytes = InputByteBudget.limit(options.limits?.maxInputBytes ?? 32 * 1024 * 1024);
   const maxPages = InputByteBudget.limit(options.limits?.maxPages ?? 1000);
+  const maxDiffCells = InputByteBudget.limit(options.limits?.maxDiffCells ?? 1_000_000);
   return {
     name: "diffpdf", runtimeIdentity: commandRuntimeIdentity,
     async execute(context) {
@@ -52,12 +56,14 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
         const selections: (string | undefined)[] = [];
         let margins: number[] | undefined;
         const passwords = [options.password1, options.password2];
+        let details = options.details ?? false;
         const args = getCommandArguments(context).args[Symbol.iterator]();
         for (const arg of args) {
           if (!positional && arg === "--") { positional = true; continue; }
           if (!positional && (arg === "--text" || arg === "--layout")) { mode = arg === "--text" ? "text" : "layout"; continue; }
           if (!positional && (arg === "--words" || arg === "-w")) { mode = "words"; continue; }
           if (!positional && (arg === "--characters" || arg === "-c")) { mode = "characters"; continue; }
+          if (!positional && arg === "--details") { details = true; continue; }
           if (!positional && (arg === "--pages1" || arg === "--pages2")) {
             selections[arg === "--pages1" ? 0 : 1] = args.next().value ?? "";
             continue;
@@ -81,7 +87,7 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
             continue;
           }
           if (!positional && (arg === "--help" || arg === "-h")) {
-            await writeBytes(context.stdout, new TextEncoder().encode("Usage: diffpdf [--text|--layout|--words|-w|--characters|-c] [OPTIONS] OLD.pdf NEW.pdf\n  --pages1 LIST  Old PDF pages, e.g. 1-3,5 (default: all)\n  --pages2 LIST  New PDF pages, paired in list order (default: all)\n  --margins TOP,RIGHT,BOTTOM,LEFT  Exclude margins in points\n  --password1 PASSWORD  Authenticate the old PDF\n  --password2 PASSWORD  Authenticate the new PDF\n  --help, -h  Show help.\nExit 0: equal, 1: different, 2: invalid invocation.\n"), context.signal);
+            await writeBytes(context.stdout, new TextEncoder().encode("Usage: diffpdf [--text|--layout|--words|-w|--characters|-c] [OPTIONS] OLD.pdf NEW.pdf\n  --pages1 LIST  Old PDF pages, e.g. 1-3,5 (default: all)\n  --pages2 LIST  New PDF pages, paired in list order (default: all)\n  --margins TOP,RIGHT,BOTTOM,LEFT  Exclude margins in points\n  --password1 PASSWORD  Authenticate the old PDF\n  --password2 PASSWORD  Authenticate the new PDF\n  --details  Show removed (-) and added (+) text with positions\n  --help, -h  Show help.\nExit 0: equal, 1: different, 2: invalid invocation.\n"), context.signal);
             return { exitCode: 0 };
           }
           if (!positional && arg.startsWith("-")) {
@@ -150,6 +156,7 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
           let changed = false;
           for (let pair = 0; pair < Math.max(selected[0]!.length, selected[1]!.length); pair++) {
             await yieldTurn(context.signal);
+            const tokens: string[][] = [[], []];
             const signature = (side: number) => {
               const index = selected[side]![pair];
               if (index === undefined) return undefined;
@@ -157,23 +164,34 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
               const page = documents[side]!.getPage(index);
               let lines = page.extractPage().blocks.flatMap(block => block.lines);
               if (margins) lines = excludeMargins(lines, areas[side]![pair]!);
-              if (mode === "text") return JSON.stringify(lines.map(line => line.text));
+              if (mode === "text") {
+                const text = lines.map(line => line.text);
+                if (details) tokens[side] = text;
+                return JSON.stringify(text);
+              }
               if (mode === "words" || mode === "characters") {
                 const words = lines.flatMap(line => line.words.map(word => word.text));
+                if (details) tokens[side] = mode === "characters" ? [...words.join("")] : words;
                 return mode === "words" ? JSON.stringify(words) : words.join("");
               }
-              return JSON.stringify({ ...geometry(page),
-                lines: lines.map(line => ({ text: line.text, bbox: line.bbox,
-                  words: line.words.map(word => ({ text: word.text, bbox: word.bbox, fontSize: word.fontSize, fontName: word.fontName })) })),
-              });
+              if (details) tokens[side] = lines.flatMap(line => line.words.map(word => word.text));
+              return { ...geometry(page), lines };
             };
-            if (signature(0) !== signature(1)) {
+            const left = signature(0), right = signature(1);
+            const equal = typeof left === "object" && typeof right === "object" ? sameLayout(left, right) : left === right;
+            if (!equal) {
+              const changes = details ? await describeChanges(tokens[0]!, tokens[1]!,
+                mode === "text" ? "lines" : mode === "characters" ? "characters" : "words", maxDiffCells, context.signal) : [];
               changed = true;
               const a = selected[0]![pair], b = selected[1]![pair];
               const label = selections.some(value => value !== undefined) && a !== b
                 ? `Pages ${a === undefined ? "-" : a + 1} / ${b === undefined ? "-" : b + 1} differ`
                 : `Page ${(a ?? b)! + 1} differs`;
               await writeBytes(context.stdout, new TextEncoder().encode(`${label} (${mode})\n`), context.signal);
+              for (const change of changes) await writeBytes(context.stdout, new TextEncoder().encode(change), context.signal);
+              if (details && mode === "layout" && !changes.length && a !== undefined && b !== undefined) {
+                await writeBytes(context.stdout, new TextEncoder().encode("  Page or text geometry differs; text is unchanged.\n"), context.signal);
+              }
             }
           }
           return { exitCode: changed ? 1 : 0 };

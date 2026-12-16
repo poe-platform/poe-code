@@ -99,6 +99,16 @@ for (const [args, limits, diagnostic] of [
  assert.ok(errors.includes(diagnostic), errors);
 });
 
+// BSD and util-linux default floating conversions to an eight-byte double.
+for (const [code, expected] of [
+ ['e', '1.000000e+00'], ['E', '1.000000E+00'], ['f', '1.000000'], ['g', '1'], ['G', '1'],
+] as const) test(`floating conversion %${code} defaults to eight bytes`, async () => {
+ const result = await run(['-v', '-e', `"%_ad:%${code}\\n"`], Buffer.from('000000000000f03f000000000000f03f', 'hex'));
+ assert.equal(result.exitCode, 0);
+ assert.equal(result.stderr, '');
+ assert.equal(Buffer.from(result.stdout, 'hex').toString(), `0:${expected}\n8:${expected}\n`);
+});
+
 for (const [format, number, expected] of [
  ['%.0f', 2.5, '2'], ['%.0f', 3.5, '4'],
  ['%g', 0.00001, '1e-05'], ['%g', 999999.9, '1e+06'],

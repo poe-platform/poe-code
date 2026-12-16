@@ -46,7 +46,7 @@ export function parseCustom(text: string, budget: Budget): CustomFormat {
         let code = text[at++] ?? fail();
         if (code === '_') { code += text[at++] ?? fail(); if (code === '_a' || code === '_A') code += text[at++] ?? fail(); }
         if (!['d', 'i', 'o', 'u', 'x', 'X', 'c', 's', 'e', 'E', 'f', 'g', 'G', '_c', '_p', '_u', '_ad', '_ao', '_ax', '_Ad', '_Ao', '_Ax'].includes(code)) fail();
-        const bytes = code.startsWith('_a') || code.startsWith('_A') ? 0 : size ?? (code === 's' ? precision ?? fail() : ['c', '_c', '_p', '_u'].includes(code) ? 1 : 4);
+        const bytes = code.startsWith('_a') || code.startsWith('_A') ? 0 : size ?? (code === 's' ? precision ?? fail() : ['c', '_c', '_p', '_u'].includes(code) ? 1 : ['e', 'E', 'f', 'g', 'G'].includes(code) ? 8 : 4);
         if (bytes < 0 || (code !== 's' && ![0, 1, 2, 4, 8].includes(bytes))) fail();
         if (['c', '_c', '_p', '_u'].includes(code) && bytes !== 1) fail();
         if (['e', 'E', 'f', 'g', 'G'].includes(code) && bytes !== 4 && bytes !== 8) fail();

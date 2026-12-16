@@ -136,7 +136,7 @@ export async function convert(direction: Direction, reader: Reader, writer: Writ
       const ok = put(current);
       if (!(typeof ok === "boolean" ? ok : await ok)) break;
       if (current === 10) line++;
-      if (options.newline && current === 10) {
+      if (options.newline && current === 10 && previous !== 13) {
         const ok1 = put(13);
         if (!(typeof ok1 === "boolean" ? ok1 : await ok1)) break;
         const ok2 = put(10);

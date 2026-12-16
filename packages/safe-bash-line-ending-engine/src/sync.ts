@@ -148,7 +148,6 @@ export function evalSyncLineEndings(
           last = 10;
         } else {
           out.push(c);
-          if (newline && c === 10) out.push(13, 10);
           last = c;
         }
         prev = c;

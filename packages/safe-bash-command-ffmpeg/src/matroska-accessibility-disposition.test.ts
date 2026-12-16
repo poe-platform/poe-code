@@ -15,15 +15,17 @@ const packetHashes = [
   "26eae7a77abfc6b17741fbfe4d5a7bfb26d38fc0c9e3b4e039461793bb3ed29e"
 ];
 
-// Flag expectations below were independently confirmed with
-// FFmpeg n9.0.2-39-g7adfbe40dc-20261031; packet/title checks stay explicit.
+// Accessibility flags were confirmed with FFmpeg n9.0.2-39-g7adfbe40dc-20261031;
+// original/dub and accepted-but-unstored flags with FFmpeg 9.0.1.
 for (const { value, flags } of [
   { value: undefined, flags: ["hearing_impaired"] },
   { value: "visual_impaired", flags: ["visual_impaired"] },
   { value: "original", flags: ["original"] },
+  { value: "dub", flags: ["dub"] },
+  // The media AST also supports Matroska's text-descriptions flag.
   { value: "descriptions", flags: ["descriptions"] },
   // FFmpeg accepts these AV_DISPOSITION names even though Matroska cannot store them.
-  ...["dub", "lyrics", "karaoke", "clean_effects", "timed_thumbnails", "non_diegetic",
+  ...["lyrics", "karaoke", "clean_effects", "timed_thumbnails", "non_diegetic",
     "captions", "metadata", "dependent", "still_image", "multilayer"].map(value => ({ value, flags: [] })),
   { value: "+original-hearing_impaired", flags: ["original"] },
   { value: "original+descriptions-original", flags: ["descriptions"] },

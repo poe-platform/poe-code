@@ -80,3 +80,20 @@ test("nl preserves abbreviated separator bytes and option-like values", async ()
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout.toString(), "     1--starA\n");
 });
+
+// GNU coreutils 9.10 bounds --number-width to [1, INT_MAX].
+for (const option of ["-w", "--number-width"]) {
+  test(`nl rejects ${option} above INT_MAX even with empty input`, async () => {
+    const result = await run([option, "2147483648"], "");
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout.length, 0);
+    assert.notEqual(result.stderr, "");
+  });
+
+  test(`nl accepts ${option} at INT_MAX with empty input`, async () => {
+    const result = await run([option, "2147483647"], "");
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout.length, 0);
+    assert.equal(result.stderr, "");
+  });
+}

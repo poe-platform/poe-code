@@ -90,7 +90,10 @@ export function createNlWithSettings(limits: StreamFormatLimits): CommandDefinit
         case "v": start = signed(text); break;
         case "i": increment = signed(text); break;
         case "l": join = blankGroup(text); break;
-        case "w": width = integer(numericArgument(text), 1); break;
+        case "w":
+          width = integer(numericArgument(text), 1);
+          if (width > 2147483647) throw new UsageError(`invalid number '${text}'`);
+          break;
         case "n":
           if (!["ln", "rn", "rz"].includes(text)) throw new UsageError(`invalid line numbering format: '${text}'`);
           format = text;

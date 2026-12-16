@@ -125,6 +125,7 @@ for (const [short, long, invalid, valid] of [
   ["i", "line-increment", "9223372036854775808", "1"],
   ["v", "starting-line-number", "-9223372036854775809", "1"],
   ["w", "number-width", "0", "6"],
+  ["w", "number-width", "2147483648", "6"],
   ["l", "join-blank-lines", "-1", "1"],
 ] as const) test(`nl rejects overwritten --${long}=${invalid} before reading stdin`, async () => {
   for (const args of [

@@ -1,3 +1,5 @@
+import { askPdftk } from "./interaction.js";
+
 export const PDFTK_OPERATIONS = new Set([
   "cat",
   "shuffle",
@@ -29,7 +31,44 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
     if (argv.length === 0 || argv.includes("--help") || argv.includes("-h")) {
         return { result: {
             exitCode: 0,
-            stdout: "Usage: pdftk <input PDF files | [handle]=filename ...> [<operation> <operation arguments>] [output <output filename>] [flatten]\n",
+            stdout: `Usage: pdftk <input PDFs | [handle]=filename | - | PROMPT> [input_pw <passwords>]
+  [operation arguments] [output <filename | - | PROMPT>] [options]
+
+Operations:
+  cat, shuffle [ranges]           Assemble pages, e.g. A1-3 B2-end or 1-3even.
+  burst                          Write one PDF per page (default pg_%04d.pdf).
+  rotate [ranges]                 Rotate pages: north, east, south, west, left, right.
+  dump_data[_utf8]                Report document metadata and bookmarks.
+  dump_data_fields[_utf8]         Report form fields.
+  dump_data_annots[_utf8]         Report annotations.
+  update_info[_utf8] <file | ->   Update metadata and bookmarks.
+  fill_form <FDF | XFDF | ->      Fill form fields; append flatten to flatten.
+  generate_fdf                   Export form data.
+  background, multibackground, stamp, multistamp <PDF | ->
+  attach_files <files> [to_page <number | end>]
+  unpack_files                   Extract attachments into the output directory.
+
+Options:
+  input_pw <passwords | handle=password ...>   Unlock input PDFs.
+  user_pw <password>  owner_pw <password>      Encrypt output.
+  encrypt_40bit | encrypt_128bit               Select legacy encryption strength.
+  allow <Printing ModifyContents CopyContents ModifyAnnotations FillIn
+         ScreenReaders Assembly DegradedPrinting AllFeatures ...>
+  flatten  need_appearances  replacement_font <font>
+  compress | uncompress  keep_first_id | keep_final_id  drop_xfa  drop_xmp
+  do_ask     Ask before overwriting files and retry incorrect input passwords.
+  dont_ask   Overwrite without asking (default).
+  verbose    Write operation progress to stderr; PDF/report stdout stays intact.
+
+PROMPT requests a filename, password, or attachment page from stdin, even with
+  dont_ask. Answers are newline-delimited (at most 4096 bytes each). End of input
+  fails without substituting a literal PROMPT. Prompts are written to stderr.
+Use - for PDF/data stdin or stdout. Input files cannot also be output files.
+Examples:
+  pdftk A=first.pdf B=second.pdf cat A1-3 B1-end output combined.pdf
+  pdftk in.pdf output PROMPT user_pw PROMPT do_ask
+  pdftk in.pdf dump_data verbose
+`,
             stderr: "",
         } };
     }
@@ -105,6 +144,8 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
         outputTarget = argv[idx++];
         if (!outputTarget) return { result: { exitCode: 1, stdout: "", stderr: "Error: Missing output filename.\n" } };
     }
+    let doAsk = false;
+    let verbose = false;
     let shouldFlatten = false;
     let needAppearances = false;
     let dropXfa = false;
@@ -146,9 +187,11 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
         }
         else if (lower === "user_pw") {
             userPassword = argv[idx++];
+            if (userPassword === undefined) return { result: { exitCode: 1, stdout: "", stderr: "Error: Missing user_pw password.\n" } };
         }
         else if (lower === "owner_pw") {
             ownerPassword = argv[idx++];
+            if (ownerPassword === undefined) return { result: { exitCode: 1, stdout: "", stderr: "Error: Missing owner_pw password.\n" } };
         }
         else if (lower === "allow") {
             while (idx < argv.length && ALLOW_KEYWORDS.has(argv[idx]!.toLowerCase())) {
@@ -172,10 +215,11 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
         else if (lower === "encrypt_40bit" || lower === "encrypt_128bit") {
             encryptionRevision = lower === "encrypt_40bit" ? 2 : 3;
         }
-        else if (lower === "dont_ask" ||
-            lower === "do_ask" ||
-            lower === "verbose") {
-            // Standard PDFtk flags
+        else if (lower === "dont_ask" || lower === "do_ask") {
+            doAsk = lower === "do_ask";
+        }
+        else if (lower === "verbose") {
+            verbose = true;
         }
         else if (lower === "drop_xfa") {
             dropXfa = true;
@@ -196,6 +240,20 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
     if (!outputTarget && !["dump_data", "dump_data_utf8", "dump_data_annots", "dump_data_annots_utf8", "dump_data_fields", "dump_data_fields_utf8", "generate_fdf", "burst", "unpack_files"].includes(operation)) {
         return { result: { exitCode: 1, stdout: "", stderr: "Error: Missing output filename.\n" } };
     }
+    for (const input of inputs) {
+        if (input.file === "PROMPT") input.file = yield* askPdftk(`Input PDF filename for ${input.handle}: `);
+        if (input.password === "PROMPT") input.password = yield* askPdftk(`Input PDF password for '${input.file}': `);
+    }
+    if (["fill_form", "update_info", "update_info_utf8", "background", "multibackground", "stamp", "multistamp", "attach_files"].includes(operation)) {
+        for (let index = 0; index < opArgs.length; index++) {
+            if (opArgs[index] === "PROMPT") opArgs[index] = yield* askPdftk(opArgs[index - 1] === "to_page" ? "Attachment page number: " : `${operation} input filename: `);
+        }
+    }
+    if (outputTarget === "PROMPT") outputTarget = yield* askPdftk(operation === "unpack_files" ? "Output directory: " : "Output filename: ");
+    if (userPassword === "PROMPT") userPassword = yield* askPdftk("Output user password: ");
+    if (ownerPassword === "PROMPT") ownerPassword = yield* askPdftk("Output owner password: ");
+    if (inputs.some(input => !input.file)) return { result: { exitCode: 1, stdout: "", stderr: "Error: Missing input filename.\n" } };
+    if (outputTarget === "") return { result: { exitCode: 1, stdout: "", stderr: "Error: Missing output filename.\n" } };
     if (outputTarget && outputTarget !== "-") {
         for (const input of inputs) {
             if (++cooperativeWork % 64 === 0) yield;
@@ -220,7 +278,7 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
             printHighRes: all || allowPermissions.has("printing"),
         },
     } : undefined;
-    return { options: { inputs, operation, opArgs, outputTarget, shouldFlatten, needAppearances, dropXfa, dropXmp, replacementFont, keepFirstId, keepFinalId, uncompressStreams, compressStreams, encryption } };
+    return { options: { inputs, operation, opArgs, outputTarget, doAsk, verbose, shouldFlatten, needAppearances, dropXfa, dropXmp, replacementFont, keepFirstId, keepFinalId, uncompressStreams, compressStreams, encryption } };
 }
 
 export type PdftkArguments = (ReturnType<typeof parsePdftkArgumentsSteps> extends Generator<unknown, infer Result, unknown> ? Result : never) extends infer Result ? Result extends { options: infer Options } ? Options : never : never;

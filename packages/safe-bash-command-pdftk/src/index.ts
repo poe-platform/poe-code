@@ -1,3 +1,5 @@
+import { askPdftk, bufferedPdftkAnswers, confirmPdftkOverwrite, drainPdftkSteps, PdftkInteractionError, PdftkStdin, pdftkProgress } from "./interaction.js";
+import type { PdftkArguments } from "./arguments.js";
 import { radioExportSteps } from "./radio-export.js";
 import { fdfString } from "./fdf-string.js";
 import { fieldReportSteps } from "./field-report.js";
@@ -7,7 +9,6 @@ import { decodePdftkEntities, encodePdftkCharacter, hexToBytes } from "./info-te
 import { formatBurstFilename } from "./burst-filename.js";
 import { executeRetainedPdftk } from "./retained.js";
 import { parsePdftkArgumentsSteps } from "./arguments.js";
-import { drainCooperativeSteps as drainSteps } from "safe-bash-contracts/yield";
 import { InputByteBudget } from "safe-bash-contracts/io";
 import {
   commandRuntimeIdentity,
@@ -22,6 +23,7 @@ import {
   PdfDocument,
   PdfMemoryBudget,
   PdfError,
+  PdfPasswordError,
   cosArray,
   cosRef,
   cosDict,
@@ -56,6 +58,8 @@ export interface PdftkCommandOptions {
 }
 
 export interface PdftkCliOptions {
+  /** Newline-delimited prompt answers. PDF/data stdin remains files.get("-"). */
+  readonly stdin?: string;
   readonly limits?: Pick<PdftkLimits, "maxMemoryBytes">;
   readonly memoryBudget?: Pick<PdfMemoryBudget, "reserve">;
 }
@@ -1314,11 +1318,24 @@ function normalizeQuarterTurn(degrees: number): 0 | 90 | 180 | 270 {
   return 0;
 }
 
-function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal, memoryBudget?: PdfMemoryBudget): Generator<void, PdftkCliResult, void> {
-    let cooperativeWork = 63;
+function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal, memoryBudget?: PdfMemoryBudget): Generator<void | string, PdftkCliResult, string | undefined> {
     const parsed = yield* parsePdftkArgumentsSteps(argv);
     if (parsed.result) return parsed.result;
-    const { inputs, operation, opArgs, outputTarget, shouldFlatten, needAppearances, dropXfa, dropXmp, replacementFont, keepFirstId, keepFinalId, uncompressStreams, compressStreams, encryption } = parsed.options;
+    const options = parsed.options;
+    const staged = options.doAsk ? new Map(files) : files;
+    const result = yield* executePdftkCliSteps(options, staged, signal, memoryBudget);
+    if (result.exitCode === 0 && options.doAsk) {
+        for (const [path, bytes] of staged) {
+            if (files.has(path) && files.get(path) !== bytes) yield* confirmPdftkOverwrite(path);
+        }
+        for (const [path, bytes] of staged) files.set(path, bytes);
+    }
+    return options.verbose ? { ...result, stderr: pdftkProgress(options) + result.stderr + (result.exitCode === 0 ? "Done.\n" : "Failed.\n") } : result;
+}
+
+function* executePdftkCliSteps(options: PdftkArguments, files: Map<string, Uint8Array>, signal?: AbortSignal, memoryBudget?: PdfMemoryBudget): Generator<void | string, PdftkCliResult, string | undefined> {
+    let cooperativeWork = 63;
+    const { inputs, operation, opArgs, outputTarget, shouldFlatten, needAppearances, dropXfa, dropXmp, replacementFont, keepFirstId, keepFinalId, uncompressStreams, compressStreams, encryption } = options;
     const handles = new Map<string, PdfDocument>();
     const orderedDocs: { handle: string; doc: PdfDocument }[] = [];
     for (const input of inputs) {
@@ -1327,8 +1344,17 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
         const pdfBytes = files.get(input.file);
         if (!pdfBytes) return { exitCode: 1, stdout: "", stderr: `Error: Unable to find file '${input.file}'\n` };
         let doc: PdfDocument;
-        try { doc = PdfDocument.load(pdfBytes, { memoryBudget, ...(input.password ? { password: input.password } : {}) }); }
-        catch (error) { if (error instanceof PdfError && error.code === "E_LIMIT") throw error; return { exitCode: 1, stdout: "", stderr: `Error: Failed to open PDF '${input.file}': ${(error as Error).message}\n` }; }
+        while (true) {
+            try { doc = PdfDocument.load(pdfBytes, { memoryBudget, ...(input.password ? { password: input.password } : {}) }); break; }
+            catch (error) {
+                if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
+                if (options.doAsk && error instanceof PdfPasswordError) {
+                    input.password = yield* askPdftk(`Input PDF password for '${input.file}': `);
+                    continue;
+                }
+                return { exitCode: 1, stdout: "", stderr: `Error: Failed to open PDF '${input.file}': ${(error as Error).message}\n` };
+            }
+        }
         handles.set(input.handle, doc);
         if (!handles.has("")) handles.set("", doc);
         orderedDocs.push({ handle: input.handle, doc });
@@ -1365,7 +1391,9 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             const singleDoc = PdfDocument.create({ memoryBudget });
             copyPrimaryMetadata(primaryDoc, singleDoc);
             singleDoc.cos.idArray = cosArray([0, 1].map(() => cosHexString(crypto.getRandomValues(new Uint8Array(16)))));
-            yield* singleDoc.copyPagesFromSteps(primaryDoc, [p - 1], { preserveCatalog: true });
+            const copy = singleDoc.copyPagesFromSteps(primaryDoc, [p - 1], { preserveCatalog: true });
+            try { while (!copy.next().done) yield; }
+            finally { copy.return([]); }
             if (shouldFlatten) {
                 flattenDocumentFormFields(singleDoc.cos);
             }
@@ -1575,7 +1603,13 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             if (!group) { group = { source: srcDoc, fields: new Map(), pages: new Map() }; state.forms.set(occurrence, group); groups.push(group); }
             group.pages.set(sel.pageNumber, sIdx + 1);
             const copyOptions = { formState: group.fields, layerState: state.layers, pageReferences: [pageReference(sIdx)], pageDestination: (index: number) => { const position = destinations.get(srcDoc)!.get(index); return position === undefined ? undefined : pageReference(position); } };
-            const [copied] = yield* resultDoc.copyPagesFromSteps(srcDoc, [sel.pageNumber - 1], copyOptions);
+            const copy = resultDoc.copyPagesFromSteps(srcDoc, [sel.pageNumber - 1], copyOptions);
+            let step;
+            try {
+                step = copy.next();
+                while (!step.done) { yield; step = copy.next(); }
+            } finally { copy.return([]); }
+            const [copied] = step.value;
             if (copied && sel.rotation) {
                 const currentRot = copied.getRotation();
                 const rawRot = sel.rotation.kind === "absolute"
@@ -1752,48 +1786,59 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
 export async function runPdftkCli(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal, options: PdftkCliOptions = {}): Promise<PdftkCliResult> {
     const memoryBudget = options.limits?.maxMemoryBytes !== undefined || options.memoryBudget
         ? new PdfMemoryBudget(options.limits?.maxMemoryBytes, options.memoryBudget) : undefined;
+    const answers = bufferedPdftkAnswers(options.stdin);
     try {
         memoryBudget?.reserve(files.size * 128);
         const staged = memoryBudget ? new Map(files) : files;
-        const result = await drainSteps(runPdftkCliSteps(argv, staged, signal, memoryBudget), signal);
+        const result = await drainPdftkSteps(runPdftkCliSteps(argv, staged, signal, memoryBudget), answers.prompt.bind(answers), signal);
         if (result.exitCode === 0) for (const [path, bytes] of staged) files.set(path, bytes);
-        return result;
+        return { ...result, stderr: answers.stderr + result.stderr };
     } catch (error) {
-        if (!(error instanceof PdftkPageRangeError) && !(error instanceof PdfError && error.code === "E_CAPABILITY")) throw error;
-        return { exitCode: 1, stdout: "", stderr: error.message };
+        if (!(error instanceof PdftkInteractionError) && !(error instanceof PdftkPageRangeError) && !(error instanceof PdfError && error.code === "E_CAPABILITY")) throw error;
+        return { exitCode: 1, stdout: "", stderr: answers.stderr + error.message };
     } finally { memoryBudget?.close(); }
 }
 export function runPdftkCliSync(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal, options: PdftkCliOptions = {}): PdftkCliResult {
     const memoryBudget = options.limits?.maxMemoryBytes !== undefined || options.memoryBudget
         ? new PdfMemoryBudget(options.limits?.maxMemoryBytes, options.memoryBudget) : undefined;
+    const answers = bufferedPdftkAnswers(options.stdin);
     try {
         memoryBudget?.reserve(files.size * 128);
         const staged = memoryBudget ? new Map(files) : files;
         const steps = runPdftkCliSteps(argv, staged, signal, memoryBudget);
         let next = steps.next();
-        while (!next.done) next = steps.next();
+        while (!next.done) {
+            signal?.throwIfAborted();
+            next = steps.next(typeof next.value === "string" ? answers.prompt(next.value) : undefined);
+        }
         if (next.value.exitCode === 0) for (const [path, bytes] of staged) files.set(path, bytes);
-        return next.value;
+        return { ...next.value, stderr: answers.stderr + next.value.stderr };
     } catch (error) {
-        if (!(error instanceof PdftkPageRangeError) && !(error instanceof PdfError && error.code === "E_CAPABILITY")) throw error;
-        return { exitCode: 1, stdout: "", stderr: error.message };
+        if (!(error instanceof PdftkInteractionError) && !(error instanceof PdftkPageRangeError) && !(error instanceof PdfError && error.code === "E_CAPABILITY")) throw error;
+        return { exitCode: 1, stdout: "", stderr: answers.stderr + error.message };
     } finally { memoryBudget?.close(); }
 }
 
 async function executePdftk(context: CommandContext, retainedContext: CommandContext, memoryBudget: PdfMemoryBudget | undefined): Promise<{ exitCode: number }> {
   const invocation = createOutputOperation(context, { write: async () => {} });
+  const stdin = new PdftkStdin({ ...retainedContext, signal: invocation.signal, ...(memoryBudget ? { memoryBudget } : {}) });
   try {
-    const parsed = await drainSteps(parsePdftkArgumentsSteps([...getCommandArguments(context).args]), invocation.signal);
-    if (parsed.options) return await executeRetainedPdftk({ ...retainedContext, signal: invocation.signal, stdout: invocation.child(context.stdout).output }, parsed.options, memoryBudget);
+    const parsed = await drainPdftkSteps(parsePdftkArgumentsSteps([...getCommandArguments(context).args]), stdin.prompt.bind(stdin), invocation.signal);
+    if (parsed.options) {
+      if (parsed.options.verbose) await writeBytes(context.stderr, new TextEncoder().encode(pdftkProgress(parsed.options)), invocation.signal);
+      const result = await executeRetainedPdftk({ ...retainedContext, stdin: stdin.remaining(), signal: invocation.signal, stdout: invocation.child(context.stdout).output }, parsed.options, stdin, memoryBudget);
+      if (parsed.options.verbose) await writeBytes(context.stderr, new TextEncoder().encode(result.exitCode === 0 ? "Done.\n" : "Failed.\n"), invocation.signal);
+      return result;
+    }
     context.inputBudget?.check(0);
     if (parsed.result.stderr) await writeBytes(context.stderr, new TextEncoder().encode(parsed.result.stderr), invocation.signal);
     if (parsed.result.stdout) await writeBytes(invocation.child(context.stdout).output, new TextEncoder().encode(parsed.result.stdout), invocation.signal);
     return { exitCode: parsed.result.exitCode };
   } catch (error) {
-    if (!(error instanceof PdftkPageRangeError) && !(error instanceof PdfError && error.code === "E_CAPABILITY")) throw error;
+    if (!(error instanceof PdftkInteractionError) && !(error instanceof PdftkPageRangeError) && !(error instanceof PdfError && error.code === "E_CAPABILITY")) throw error;
     await writeBytes(context.stderr, new TextEncoder().encode(error.message), invocation.signal);
     return { exitCode: 1 };
-  } finally { try { await invocation.close(); } finally { memoryBudget?.close(); } }
+  } finally { try { await stdin.close(); } finally { try { await invocation.close(); } finally { memoryBudget?.close(); } } }
 }
 
 export function createPdftkCommand(options: PdftkCommandOptions = {}): CommandDefinition {

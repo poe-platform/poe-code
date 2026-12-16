@@ -1,5 +1,6 @@
+import { confirmPdftkOverwrite, drainPdftkSteps, PdftkStdin } from "./interaction.js";
 import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-output";
-import { mkdirFusePath, readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFileStream, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { compareAttachmentPaths } from "./attachment-order.js";
 import { assembleRetainedPdftk } from "./retained-assembly.js";
 import { retainedInfoUpdates } from "./retained-info-updates.js";
@@ -8,14 +9,14 @@ import { retainedOutput } from "./retained-output.js";
 import { retainedUnpack } from "./retained-unpack.js";
 import { retainedFdf } from "./retained-fdf.js";
 import { retainedFieldReport } from "./retained-fields.js";
-import { PdfError, PdfFileSource, PdfMemoryBudget, PdfRetainedDocument, retainedCosObjects, type PdfCosArray } from "@poe-code/pdf-ast";
+import { PdfPasswordError, PdfError, PdfFileSource, PdfMemoryBudget, PdfRetainedDocument, retainedCosObjects, type PdfCosArray } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { writeBytes } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
 import type { PdftkArguments } from "./arguments.js";
 import { retainedInspectionReport } from "./retained-inspection.js";
 
-export async function executeRetainedPdftk(context: CommandContext, options: PdftkArguments, memoryBudget = context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined): Promise<{ exitCode: number }> {
+export async function executeRetainedPdftk(context: CommandContext, options: PdftkArguments, stdin: PdftkStdin, memoryBudget = context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined): Promise<{ exitCode: number }> {
   const signal = context.signal, storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp"), ...(memoryBudget ? { memoryBudget } : {}) };
   const handles = new Map<string, PdftkArguments["inputs"][number]>();
   for (const input of options.inputs) { handles.set(input.handle, input); if (!handles.has("")) handles.set("", input); }
@@ -41,12 +42,27 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
   let overlayDocument: PdfRetainedDocument | undefined;
   let document: PdfRetainedDocument | undefined, output: PdfFileSource | undefined, total = 0, failed = false;
   const diagnostic = async (message: string) => { await writeBytes(context.stderr, new TextEncoder().encode(message), signal); return { exitCode: 1 }; };
+  async function prompt(message: string) {
+    const answer = await stdin.prompt(message);
+    context.inputBudget?.check(total + stdin.bytes);
+    return answer;
+  }
+  async function confirmOutput(path: string) {
+    if (!options.doAsk) return;
+    try { await statFusePath(context.fs, resolvePath(context.cwd, path), { signal }); }
+    catch (error) {
+      signal.throwIfAborted();
+      if (error instanceof Error && "code" in error && error.code === "ENOENT") return;
+      throw error;
+    }
+    await drainPdftkSteps(confirmPdftkOverwrite(path), prompt, signal);
+  }
   try {
     await mkdirFusePath(context.fs, storage.directory, { recursive: true, signal });
-    const maximum = context.inputBudget?.maxBytes ?? Infinity;
+    const maximum = (context.inputBudget?.maxBytes ?? Infinity) - stdin.bytes;
     if (options.inputs.some(input => input.file === "-") || attachmentPaths.includes("-") || overlayPath === "-" || infoPath === "-" || formPath === "-") {
       const source = await PdfFileSource.fromStream(context.fs, storage.directory, context.stdin, { ...(memoryBudget ? { memoryBudget } : {}), signal, maxInputBytes: maximum });
-      inputs.set("-", source); total += source.size; context.inputBudget?.check(total);
+      inputs.set("-", source); total += source.size; context.inputBudget?.check(total + stdin.bytes);
     }
     for (const input of [...options.inputs, ...attachmentPaths.map(file => ({ file })), ...(overlayPath !== undefined ? [{ file: overlayPath }] : []), ...(infoPath !== undefined ? [{ file: infoPath }] : []), ...(formPath !== undefined ? [{ file: formPath }] : [])]) {
       if (inputs.has(input.file)) continue;
@@ -62,14 +78,23 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
         if ((error instanceof Error && "code" in error && ["ENOENT", "ENOTDIR", "EACCES", "EISDIR"].includes(String(error.code))) || (error instanceof PdfError && error.message === "PDF source must be a regular file")) { inputs.set(input.file, undefined); continue; }
         throw error;
       }
-      inputs.set(input.file, source); total += source.size; context.inputBudget?.check(total);
+      inputs.set(input.file, source); total += source.size; context.inputBudget?.check(total + stdin.bytes);
     }
     // Validate every supplied document in operand order, but keep only one
     // object's/page's state active at a time, including unused secondary inputs.
     for (const input of options.inputs) {
       const source = inputs.get(input.file); if (!source) return await diagnostic(`Error: Unable to find file '${input.file}'\n`);
       try {
-        document = await PdfRetainedDocument.open(source, storage, { signal, recovery: "repair", ...(input.password ? { password: input.password } : {}) });
+        while (true) {
+          try { document = await PdfRetainedDocument.open(source, storage, { signal, recovery: "repair", ...(input.password ? { password: input.password } : {}) }); break; }
+          catch (error) {
+            signal.throwIfAborted();
+            if (!options.doAsk || !(error instanceof PdfPasswordError)) throw error;
+            const answer = await prompt(`Input PDF password for '${input.file}': `);
+            if (answer === undefined) throw error;
+            input.password = answer;
+          }
+        }
         if (input === idInput) selectedId = document.crossReference.idArray;
         for await (const object of retainedCosObjects(document, storage, { signal })) if (object.stream) for await (const ignored of object.stream.chunks) void ignored;
         let count = 0; for await (const ignored of document.pages()) { void ignored; count++; } counts.set(input, count);
@@ -96,6 +121,7 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
     if (options.operation === "unpack_files" || options.operation === "burst") {
       const files = options.operation === "burst" ? retainedBurst(document, storage, options, counts.get(primary)!, signal) : retainedUnpack(document, storage, options.outputTarget ?? ".", inputs.keys(), signal);
       for await (const file of files) {
+        await confirmOutput(file.path);
         try { await publish(context, resolvePath(context.cwd, file.path), file.chunks); }
         catch (error) {
           signal.throwIfAborted(); if (!(error instanceof Error) || !("code" in error)) throw error;
@@ -111,6 +137,7 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
     const destination = options.outputTarget;
     if (!destination || destination === "-") for await (const bytes of output.stream(0, output.size, signal)) await writeBytes(context.stdout, bytes, signal);
     else {
+      await confirmOutput(destination);
       try { await publish(context, resolvePath(context.cwd, destination), output.stream(0, output.size, signal)); }
       catch (error) {
         signal.throwIfAborted(); if (!(error instanceof Error) || !("code" in error)) throw error;

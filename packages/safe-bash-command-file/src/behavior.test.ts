@@ -273,13 +273,50 @@ test("terminal-dangerous filenames and link targets are escaped without mutating
   assert.equal(result.stdout, "bad\\u{a}\\u{1b}\\u{202e}: ASCII text\nlink: symbolic link to bad\\u{a}\\u{1b}\\u{202e}\n");
 });
 
-test("permission errors retain meaning, status and later operand processing", async () => {
+// Recorded with file 5.45, LC_ALL=C: unreadable operands are successful results.
+test("permission diagnostics retain formatting and later operand processing", async () => {
   const memory = createMemoryFuseFileSystem(); await writeFuseFile(memory, "/ok", Buffer.from("hello\n")); await writeFuseFile(memory, "/denied", Buffer.from("secret"));
   await setattrFusePath(memory, "/denied", { mode: 0 });
   const fs = memory;
-  const result = await run(["denied", "ok"], {}, { fs });
-  assert.equal(result.exitCode, 1); assert.equal(result.stdout, "ok: ASCII text\n");
-  assert.match(result.stderr, /file: denied: EACCES: permission denied/);
+  const diagnostic = "regular file, no read permission";
+  for (const [args, stdout] of [
+    [["denied", "ok"], `denied: ${diagnostic}\nok: ASCII text\n`],
+    [["-bi", "denied"], `${diagnostic}\n`],
+    [["--mime-type", "denied"], `denied: ${diagnostic}\n`],
+    [["--mime-encoding", "denied"], `denied: ${diagnostic}\n`],
+    [["-0", "-F=", "denied"], `denied\0= ${diagnostic}\n`],
+    [["-00", "denied"], `denied\0${diagnostic}\0`],
+  ] as const) {
+    const result = await run(args, {}, { fs });
+    assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
+    assert.equal(result.stdout, stdout);
+  }
+  for (const [mode, prefix] of [[0o200, "writable, "], [0o111, "executable, "], [0o311, "writable, executable, "]] as const) {
+    await setattrFusePath(memory, "/denied", { mode });
+    const result = await run(["-b", "denied"], {}, { fs });
+    assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
+    assert.equal(result.stdout, `${prefix}${diagnostic}\n`);
+  }
   await setattrFusePath(memory, "/denied", { mode: 0o600 });
   assert.equal(Buffer.from(await readFuseFile(memory, "/denied")).toString(), "secret");
+});
+
+test("permission-denied path lookup is a result without opening the file", async () => {
+  const fs = proxyFs(createMemoryFuseFileSystem(), {
+    async lookup() { throw new FsError("EACCES"); },
+    async open() { assert.fail("denied lookup must not open a file"); },
+  });
+  const result = await run(["-bi", "blocked/child"], {}, { fs });
+  assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
+  assert.equal(result.stdout, "cannot open `blocked/child' (Permission denied)\n");
+});
+
+test("permission errors from stdin or filename lists remain command failures", async () => {
+  const fs = proxyFs(createMemoryFuseFileSystem(), { async lookup() { throw new FsError("EACCES"); } });
+  const stdin = { async *[Symbol.asyncIterator]() { yield Buffer.from("hello"); throw new FsError("EACCES"); } };
+  for (const args of [["-"], ["-f", "names"]]) {
+    const result = await run(args, {}, { fs, stdin });
+    assert.equal(result.exitCode, 1); assert.equal(result.stdout, "");
+    assert.match(result.stderr, /EACCES/);
+  }
 });

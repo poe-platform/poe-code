@@ -66,11 +66,12 @@ test("oversized core read results fail before classification", async () => {
   assert.equal(allocated, true); assert.equal(result.exitCode, 1); assert.match(result.stderr, /EIO/); assert.equal(result.stdout, "");
 });
 
-test("metadata size zero does not suppress permission or stream errors", async () => {
+test("metadata size zero does not bypass permission checks", async () => {
   const memory = createMemoryFuseFileSystem(); await writeFuseFile(memory, "/entry", new Uint8Array());
   const fs = proxyFs(memory, { async read() { throw new FsError("EACCES", { path: "/entry" }); } });
   const result = await run(["entry"], {}, { fs });
-  assert.equal(result.exitCode, 1); assert.equal(result.stdout, ""); assert.match(result.stderr, /permission denied/);
+  assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
+  assert.equal(result.stdout, "entry: writable, regular file, no read permission\n");
 });
 
 test("JSON requires observed complete object/array; valid prefixes and exact stream boundary are not proof", async () => {

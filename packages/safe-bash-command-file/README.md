@@ -34,6 +34,8 @@ Identification uses supported content signatures, including Office ZIP documents
 
 Symbolic links are identified without following them by default. Setting `POSIXLY_CORRECT` in the shell environment, even to an empty value, follows links instead. Use `-h` to inspect the link itself or `-L` to inspect its target; the last explicit flag wins.
 
+Missing or unreadable file operands produce a diagnostic on stdout with exit status 0, and inspection continues with later operands. Input-list failures, stdin failures, and resource limits still fail the command.
+
 PNG and PDF inspection stops after a conclusive prefix, reading at most 16 KiB from a file with default limits regardless of its size. Other formats continue reading as needed, including text and Office ZIP documents. Streams are closed when inspection ends.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

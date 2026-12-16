@@ -178,8 +178,8 @@ async function inspect(context: CommandContext, name: string, follow: boolean, d
     stat = await budget.host(() => statFusePath(fs, path, { signal: budget.signal, followFinal: follow }));
   } catch (error) {
     budget.signal.throwIfAborted();
-    if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
-    return `cannot open \`${await budget.escapeName(name)}' (No such file or directory)`;
+    if (!(error instanceof FsError) || (error.code !== "ENOENT" && error.code !== "EACCES")) throw error;
+    return `cannot open \`${await budget.escapeName(name)}' (${error.code === "EACCES" ? "Permission denied" : "No such file or directory"})`;
   }
   if (stat.type === "directory") return { description: "directory", mime: "inode/directory", encoding: "binary" };
   if (stat.type === "character") return { description: "character special", mime: "inode/chardevice", encoding: "binary" };
@@ -191,13 +191,18 @@ async function inspect(context: CommandContext, name: string, follow: boolean, d
   }
   if (stat.type !== "file") throw new FsError("ENOTSUP", { path, message: "unsupported filesystem entry type" });
   let sample: { bytes: Uint8Array; complete: boolean };
-    const controller = new AbortController();
-    const signal = AbortSignal.any([budget.signal, controller.signal]);
-    try {
-      sample = await prefix(readFuseFileStream(fs, path, { signal, start: 0,
-        ...(Number.isFinite(budget.limits.maxSniffBytes) ? { endExclusive: budget.limits.maxSniffBytes } : {}),
-        chunkSize: Math.min(16384, budget.limits.maxChunkBytes, budget.limits.maxSniffBytes) }), budget, budget.signal, controller);
-    } finally { controller.abort(new FsError("EPIPE", { message: "file prefix inspection ended" })); }
+  const inputBytes = budget.inputBytes;
+  const controller = new AbortController();
+  const signal = AbortSignal.any([budget.signal, controller.signal]);
+  try {
+    sample = await prefix(readFuseFileStream(fs, path, { signal, start: 0,
+      ...(Number.isFinite(budget.limits.maxSniffBytes) ? { endExclusive: budget.limits.maxSniffBytes } : {}),
+      chunkSize: Math.min(16384, budget.limits.maxChunkBytes, budget.limits.maxSniffBytes) }), budget, budget.signal, controller);
+  } catch (error) {
+    budget.signal.throwIfAborted();
+    if (!(error instanceof FsError) || error.code !== "EACCES" || budget.inputBytes !== inputBytes || controller.signal.aborted) throw error;
+    return `${(stat.mode ?? 0) & 0o222 ? "writable, " : ""}${(stat.mode ?? 0) & 0o111 ? "executable, " : ""}regular file, no read permission`;
+  } finally { controller.abort(new FsError("EPIPE", { message: "file prefix inspection ended" })); }
   await budget.step(sample.bytes.length);
   const result = classify(sample.bytes, sample.complete);
   budget.checkTime();

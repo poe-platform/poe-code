@@ -39,7 +39,7 @@ export class FileLimitError extends FileFailure {}
 const utf8Encoder = new TextEncoder();
 const printableAsciiNoBackslash = /^[\x20-\x5b\x5d-\x7e]*$/;
 export class SharedBudget {
-  private inputBytes = 0;
+  inputBytes = 0;
   private outputBytes = 0;
   private steps = 0;
   private failureUnits = 64;

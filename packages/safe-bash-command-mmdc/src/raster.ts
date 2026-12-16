@@ -763,6 +763,10 @@ function* drawTextLine4x4Steps(
 
     const cp = symbol.codePointAt(0)!;
     const glyph = getGlyphOutline(cp, line.fontFamily, line.fontWeight);
+    if (!glyph) {
+      throw new MermaidError("E_UNSUPPORTED",
+        `The embedded fonts lack glyph U+${cp.toString(16).toUpperCase().padStart(4, "0")}; use SVG output for labels requiring other fonts`);
+    }
     if (glyph.contours.length > 0) {
       const polygons = glyph.contours
         .map((c) => flattenGlyphContour(c, cursorX, baselineY, pxPerUnit))
@@ -1162,7 +1166,7 @@ export function* rasterizeSceneSteps(
   const effectiveScale = Math.min(sx, sy);
   const shadowColor = parseCssColor(scene.theme.shadowColor);
 
-  // Participant backgrounds sit behind lifelines; other groups retain their overlay order.
+  // Sequence backgrounds sit behind lifelines; headers are painted above activations.
   for (const participantBoxes of [true, false]) {
     if (!participantBoxes) {
       // 2. Lifelines
@@ -1186,7 +1190,7 @@ export function* rasterizeSceneSteps(
     }
     // 1. Groups
     for (const group of scene.groups) {
-      if ((group.kind === "participantBox") !== participantBoxes) continue;
+      if ((group.kind === "participantBox" || group.kind === "sequenceBlock") !== participantBoxes) continue;
       if (++work % 4096 === 0) yield;
   
       options?.budget?.chargeWork(32);

@@ -332,94 +332,11 @@ export function getEmbeddedFont(): EmbeddedFont {
   return parseSfnt("ui-regular");
 }
 
-function isWideUnicode(codePoint: number): boolean {
-  return (
-    (codePoint >= 0x1100 && codePoint <= 0x11ff) ||
-    (codePoint >= 0x2e80 && codePoint <= 0x9fff) ||
-    (codePoint >= 0xac00 && codePoint <= 0xd7af) ||
-    (codePoint >= 0xf900 && codePoint <= 0xfaff) ||
-    (codePoint >= 0x1f300 && codePoint <= 0x1faff)
-  );
-}
-
-function makeRectContour(x1: number, y1: number, x2: number, y2: number): readonly GlyphPoint[] {
-  return [
-    { x: x1, y: y1, onCurve: true },
-    { x: x1, y: y2, onCurve: true },
-    { x: x2, y: y2, onCurve: true },
-    { x: x2, y: y1, onCurve: true }
-  ];
-}
-
-function makeStroke(x1: number, y1: number, x2: number, y2: number, thickness = 56): readonly GlyphPoint[] {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len = Math.max(1, Math.hypot(dx, dy));
-  const nx = (-dy / len) * (thickness / 2);
-  const ny = (dx / len) * (thickness / 2);
-  return [
-    { x: Math.round(x1 + nx), y: Math.round(y1 + ny), onCurve: true },
-    { x: Math.round(x2 + nx), y: Math.round(y2 + ny), onCurve: true },
-    { x: Math.round(x2 - nx), y: Math.round(y2 - ny), onCurve: true },
-    { x: Math.round(x1 - nx), y: Math.round(y1 - ny), onCurve: true }
-  ];
-}
-
-function synthesizeIdeographOutline(codePoint: number): GlyphOutline {
-  const strokes: (readonly GlyphPoint[])[] = [];
-  const arch = codePoint % 4;
-  if (arch === 0) {
-    strokes.push(makeStroke(490, 710, 490, 610, 56));
-    strokes.push(makeStroke(160, 610, 840, 610, 54));
-    strokes.push(makeStroke(160, 610, 160, 490, 52));
-    strokes.push(makeStroke(840, 610, 840, 490, 52));
-    strokes.push(makeStroke(240, 460, 760, 460, 52));
-    strokes.push(makeStroke(140, 310, 860, 310, 56));
-    strokes.push(makeStroke(500, 730, 500, 80, 60));
-    strokes.push(makeStroke(460, 320, 140, 100, 54));
-    strokes.push(makeStroke(540, 320, 860, 100, 54));
-  } else if (arch === 1) {
-    strokes.push(makeStroke(490, 710, 490, 600, 58));
-    strokes.push(makeStroke(140, 600, 860, 600, 56));
-    strokes.push(makeStroke(220, 430, 780, 430, 54));
-    strokes.push(makeStroke(140, 270, 860, 270, 56));
-    strokes.push(makeStroke(380, 430, 200, 80, 56));
-    strokes.push(makeStroke(620, 430, 820, 80, 56));
-  } else if (arch === 2) {
-    strokes.push(makeStroke(150, 680, 150, 80, 56));
-    strokes.push(makeStroke(150, 680, 420, 680, 54));
-    strokes.push(makeStroke(150, 480, 420, 480, 50));
-    strokes.push(makeStroke(850, 680, 850, 80, 56));
-    strokes.push(makeStroke(580, 680, 850, 680, 54));
-    strokes.push(makeStroke(580, 480, 850, 480, 50));
-    strokes.push(makeStroke(280, 310, 720, 310, 52));
-    strokes.push(makeStroke(380, 380, 340, 100, 52));
-    strokes.push(makeStroke(620, 380, 620, 100, 52));
-  } else {
-    strokes.push(makeStroke(160, 650, 840, 650, 58));
-    strokes.push(makeStroke(820, 650, 540, 420, 56));
-    strokes.push(makeStroke(520, 440, 520, 80, 60));
-    strokes.push(makeStroke(520, 80, 380, 160, 54));
-    strokes.push(makeStroke(180, 340, 820, 340, 54));
-  }
-
-  return {
-    codePoint,
-    advanceWidth: 980,
-    leftSideBearing: 110,
-    xMin: 110,
-    yMin: 60,
-    xMax: 890,
-    yMax: 720,
-    contours: strokes
-  };
-}
-
 export function getGlyphOutline(
   codePoint: number,
   fontFamily: "ui" | "mono" = "ui",
   fontWeight: 400 | 500 | 600 | 700 = 500
-): GlyphOutline {
+): GlyphOutline | undefined {
   const cacheKey = `${codePoint}:${fontFamily}:${fontWeight}`;
   const hit = outlineCache.get(cacheKey);
   if (hit) return hit;
@@ -442,16 +359,7 @@ export function getGlyphOutline(
     }
   }
 
-  if (gid === undefined) {
-    if (isWideUnicode(codePoint)) {
-      const cjk = synthesizeIdeographOutline(codePoint);
-      outlineCache.set(cacheKey, cjk);
-      return cjk;
-    }
-    const fallback = getGlyphOutline(0x3f, fontFamily, fontWeight);
-    outlineCache.set(cacheKey, fallback);
-    return fallback;
-  }
+  if (gid === undefined) return undefined;
 
   const raw = font.decodeGlyph(gid);
   // Comfortable letter-spacing tracking so characters have clear breathing room

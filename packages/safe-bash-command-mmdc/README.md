@@ -32,6 +32,8 @@ console.log(result.exitCode, result.stdout);
 
 Supported families include flowchart, sequence, state, class, entity-relationship, pie, mindmap, Gantt, timeline, journey, and Git graphs. SVG is vector output; PNG is rasterized and PDF embeds the rendered raster. `-s` controls raster resolution.
 
+PNG and PDF use embedded font subsets covering Latin, Greek, and selected symbols. A missing glyph (including CJK and emoji) fails with `E_UNSUPPORTED`, identifies its Unicode code point, and leaves the output untouched. Use SVG for those labels: it preserves the original text for the viewer's fonts, with an estimated one-em width for unavailable glyphs. The SDK's `getGlyphOutline` returns `undefined` when a glyph is unavailable.
+
 The deterministic renderer has its own layouts and palettes, not browser Mermaid's exact CSS or viewport behavior. Unsupported diagram families, external CSS, icon packs, and Puppeteer options fail explicitly. URL links remain static; callback declarations do not run JavaScript. Node/edge, pixel, and work limits bound rendering. Async SDK render helpers cooperate with cancellation.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

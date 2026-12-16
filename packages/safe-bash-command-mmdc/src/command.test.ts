@@ -103,6 +103,25 @@ function createMockContext(
 }
 
 describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
+  it("reports missing raster glyphs without creating, replacing, or streaming output", async () => {
+    for (const format of ["png", "pdf"]) {
+      const vfs = await createTestVfs({ "/vfs/existing": "keep this output" });
+      for (const output of ["/vfs/existing", "/vfs/new", "-"]) {
+        const run = createMockContext(["-o", output, "-e", format], vfs, 'flowchart LR\n A["😀"]');
+        assert.equal((await runMmdc(run.context)).exitCode, 1);
+        assert.ok(run.stderrText().includes("E_UNSUPPORTED"));
+        assert.ok(run.stderrText().includes("U+1F600"));
+        assert.equal(run.stdoutBytes().length, 0);
+      }
+      assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/existing")), "keep this output");
+      await assert.rejects(readFuseFile(vfs.fs, "/vfs/new"), { code: "ENOENT" });
+      const svg = createMockContext(["-o", "-"], vfs, 'flowchart LR\n A["😀"]');
+      assert.equal((await runMmdc(svg.context)).exitCode, 0);
+      assert.ok(svg.stdoutText().includes("😀"));
+      assert.equal(svg.stderrText(), "");
+    }
+  });
+
   it("uses standard stdin, output filename, format override, and scale defaults", () => {
     const stdin = parseMmdcArguments([]);
     assert.equal(stdin.input, "-");

@@ -76,7 +76,9 @@ export function measureLineWidth(
   for (const symbol of line) {
     const cp = symbol.codePointAt(0)!;
     const glyph = getGlyphOutline(cp, fontFamily, fontWeight);
-    totalUnits += glyph.advanceWidth;
+    // SVG retains text for the viewer's fonts; reserve one em when its glyph
+    // is unavailable locally. Raster output checks coverage before drawing.
+    totalUnits += glyph?.advanceWidth ?? unitsPerEm;
   }
   return Math.ceil(((totalUnits / unitsPerEm) * fontSize) * 100) / 100;
 }

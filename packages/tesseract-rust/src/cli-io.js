@@ -24,9 +24,10 @@ export async function readModels(request, signal) {
   const model = await read(request.modelPath, 64 << 20, signal);
   const sublanguages = Object.create(null);
   let remaining = (64 << 20) - model.length;
-  const pending = modelSublanguages(model);
+  const [primary, ...pending] = request.language.split('+');
+  pending.push(...modelSublanguages(model));
   for (const language of pending) {
-    if (language === request.language || Object.hasOwn(sublanguages, language)) continue;
+    if (language === primary || Object.hasOwn(sublanguages, language)) continue;
     const data = await read(join(dirname(request.modelPath), `${language}.traineddata`), remaining, signal);
     remaining -= data.length;
     sublanguages[language] = data;

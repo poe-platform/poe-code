@@ -98,7 +98,7 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
     Ok(Action::Recognize(request))
 }
 
-pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT OUTPUT.pdf\n\nAdd searchable text to scanned PDFs or PNG/JPEG images.\n\n  -l, --language LANG  OCR language (default: eng)\n  --tessdata-dir DIR    Read language models from DIR\n  -s, --skip-text       Skip pages that already contain text\n  -f, --force-ocr       Rasterize all content and replace existing OCR\n  -d, --deskew          Straighten scanned page images\n  --sidecar [FILE]      Write recognized text (default: OUTPUT.pdf.txt)\n  --image-dpi DPI       Resolution of an input image (1 through 5000)\n  --oversample DPI      Minimum image resolution for OCR\n  --output-type TYPE   pdfa (default, PDF/A-2b), auto, pdfa-1, pdfa-2, pdfa-3, pdf, none\n  -O, --optimize N      Optimization level, 0 through 3 (default: 1)\n  --title TEXT         Set document title (also --author, --subject, --keywords)\n  -j, --jobs N          Worker ceiling, 0 through 256 (engine runs serially)\n  -q, --quiet           Suppress informational logging\n  -v, --verbose [0-2]   Report processing summary on stderr\n  --pdf-renderer TYPE  auto or sandwich; hocr is unavailable\n  --[no-]progress-bar  Accepted; this engine has no interactive progress display\n  --use-threads        Accepted; this engine runs serially\n  --plugin MODULE      Unavailable: Python plugins cannot run in this sandbox\n  --version            Show engine version\n  --help               Show this help\n";
+pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT OUTPUT.pdf\n\nAdd searchable text to scanned PDFs or PNG/JPEG images.\n\n  -l, --language LANG  OCR languages, joined by + or repeated (default: eng)\n  --tessdata-dir DIR    Read language models from DIR\n  --tesseract-pagesegmode N  Page segmentation (3–11 or 13)\n  --tesseract-oem N     OCR engine mode (0–3, default: 3)\n  --tesseract-config FILE  Read supported recognition settings; repeatable\n  -s, --skip-text       Skip pages that already contain text\n  -f, --force-ocr       Rasterize all content and replace existing OCR\n  -d, --deskew          Straighten scanned page images\n  --sidecar [FILE]      Write recognized text (default: OUTPUT.pdf.txt)\n  --image-dpi DPI       Resolution of an input image (1 through 5000)\n  --oversample DPI      Minimum image resolution for OCR\n  --output-type TYPE   pdfa (default, PDF/A-2b), auto, pdfa-1, pdfa-2, pdfa-3, pdf, none\n  -O, --optimize N      Optimization level, 0 through 3 (default: 1)\n  --title TEXT         Set document title (also --author, --subject, --keywords)\n  -j, --jobs N          Worker ceiling, 0 through 256 (engine runs serially)\n  -q, --quiet           Suppress informational logging\n  -v, --verbose [0-2]   Report processing summary on stderr\n  --pdf-renderer TYPE  auto or sandwich; hocr is unavailable\n  --[no-]progress-bar  Accepted; this engine has no interactive progress display\n  --use-threads        Accepted; this engine runs serially\n  --plugin MODULE      Unavailable: Python plugins cannot run in this sandbox\n  --version            Show engine version\n  --help               Show this help\n";
 
 #[derive(Debug)]
 pub enum PdfAction {
@@ -112,6 +112,9 @@ pub struct PdfRequest {
     pub input: String,
     pub output: String,
     pub language: String,
+    pub psm: u32,
+    pub oem: u32,
+    pub config_files: Vec<String>,
     pub tessdata_dir: Option<String>,
     pub oversample: u32,
     pub image_dpi: Option<u32>,
@@ -147,7 +150,10 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
     let mut request = PdfRequest {
         input: String::new(),
         output: String::new(),
-        language: "eng".into(),
+        language: String::new(),
+        psm: 3,
+        oem: 3,
+        config_files: Vec::new(),
         tessdata_dir: None,
         oversample: 0,
         image_dpi: None,
@@ -242,6 +248,9 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
                     | "-O"
                     | "--optimize"
                     | "--mode"
+                    | "--tesseract-pagesegmode"
+                    | "--tesseract-oem"
+                    | "--tesseract-config"
                     | "--title"
                     | "--author"
                     | "--subject"
@@ -261,7 +270,28 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
                     .as_str()
             };
             match arg {
-                "-l" | "--language" => request.language = value.into(),
+                "-l" | "--language" => {
+                    for language in value.split('+') {
+                        if !crate::valid_language(language) {
+                            return Err("Expected language identifiers separated by '+'".into());
+                        }
+                        if !request.language.split('+').any(|item| item == language) {
+                            if !request.language.is_empty() {
+                                request.language.push('+');
+                            }
+                            request.language.push_str(language);
+                        }
+                    }
+                }
+                "--tesseract-pagesegmode" => {
+                    request.psm = value
+                        .parse()
+                        .map_err(|_| "Invalid page segmentation mode")?
+                }
+                "--tesseract-oem" => {
+                    request.oem = value.parse().map_err(|_| "Invalid OCR engine mode")?
+                }
+                "--tesseract-config" => request.config_files.push(value.into()),
                 "--tessdata-dir" => request.tessdata_dir = Some(value.into()),
                 "--image-dpi" => {
                     request.image_dpi = Some(value.parse().map_err(|_| "Invalid image DPI")?)
@@ -340,13 +370,14 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
         return Err("Choose only one of --skip-text and --force-ocr".into());
     }
 
-    if request.language.is_empty()
-        || !request
-            .language
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
-    {
-        return Err("Expected a single language identifier".into());
+    if request.language.is_empty() {
+        request.language = "eng".into();
+    }
+    if request.psm > 13 || matches!(request.psm, 0 | 1 | 2 | 12) {
+        return Err("Supported page segmentation modes are 3–11 and 13".into());
+    }
+    if request.oem > 3 {
+        return Err("OCR engine mode must be between 0 and 3".into());
     }
     if request.sidecar.as_ref().is_some_and(|path| {
         path == &request.output || request.input != "-" && path == &request.input

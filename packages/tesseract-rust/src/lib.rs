@@ -48,6 +48,8 @@ pub struct Options<'a> {
     pub model: Model<'a>,
     pub sublanguages: &'a [Model<'a>],
     pub psm: u32,
+    pub oem: u32,
+    pub config: &'a [String],
     pub dpi: u32,
     pub limits: Limits,
     pub cancellation: Option<&'a AtomicBool>,
@@ -62,6 +64,8 @@ impl Default for Options<'_> {
             },
             sublanguages: &[],
             psm: 3,
+            oem: 1,
+            config: &[],
             dpi: 300,
             limits: Limits::default(),
             cancellation: None,
@@ -94,6 +98,9 @@ fn prepare(
     }
     let engine = TesseractAPI::new().map_err(|e| e.to_string())?;
     let language = options.model.language;
+    let variables = recognition_config(options.config)?;
+    let variable_names: Vec<_> = variables.iter().map(|(name, _)| name.as_ptr()).collect();
+    let variable_values: Vec<_> = variables.iter().map(|(_, value)| value.as_ptr()).collect();
     let language_name = CString::new(language).map_err(|e| e.to_string())?;
     let handle = engine
         .handle
@@ -123,6 +130,10 @@ fn prepare(
             language_name.as_ptr(),
             models.as_ptr(),
             models.len(),
+            options.oem as i32,
+            variable_names.as_ptr(),
+            variable_values.as_ptr(),
+            variables.len(),
         )
     };
     drop(handle);
@@ -335,8 +346,30 @@ fn validate_options(options: &Options<'_>) -> Result<(), String> {
     {
         return Err("OCR cancelled".into());
     }
+    if options.oem > 3 {
+        return Err("OCR engine mode must be between 0 and 3".into());
+    }
+    recognition_config(options.config)?;
+    let requested: Vec<_> = options.model.language.split('+').collect();
+    if !requested.iter().all(|language| valid_language(language)) {
+        return Err("Expected Tesseract language identifiers separated by '+'".into());
+    }
+    let primary = Model {
+        language: requested[0],
+        data: options.model.data,
+    };
+    for language in &requested[1..] {
+        if *language != primary.language
+            && !options
+                .sublanguages
+                .iter()
+                .any(|model| model.language == *language)
+        {
+            return Err(format!("Missing OCR language '{language}'"));
+        }
+    }
     let mut remaining = limits.max_model_bytes;
-    let models: Vec<_> = std::iter::once(&options.model)
+    let models: Vec<_> = std::iter::once(&primary)
         .chain(options.sublanguages)
         .collect();
     for (index, model) in models.iter().enumerate() {
@@ -366,6 +399,41 @@ fn validate_options(options: &Options<'_>) -> Result<(), String> {
         return Err("OCR DPI must be positive and fit in signed 32 bits".into());
     }
     Ok(())
+}
+
+// Config files enter as text, never native filenames. Keep host-writing and
+// debug parameters out of the native engine, including Init-time settings.
+fn recognition_config(config: &[String]) -> Result<Vec<(CString, CString)>, String> {
+    if config
+        .iter()
+        .try_fold(0usize, |total, text| total.checked_add(text.len()))
+        .is_none_or(|total| total > 65536)
+    {
+        return Err("OCR configuration byte limit exceeded".into());
+    }
+    let mut variables = Vec::new();
+    for text in config {
+        for line in text.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let (name, value) = line
+                .split_once(char::is_whitespace)
+                .ok_or("Invalid OCR configuration")?;
+            let value = value.trim();
+            if value.len() > 1024 || value.chars().any(char::is_control) {
+                return Err("Invalid OCR configuration value".into());
+            }
+            match name {
+                "tessedit_char_whitelist" | "tessedit_char_blacklist" => {}
+                "preserve_interword_spaces" if matches!(value, "0" | "1") => {}
+                _ => return Err(format!("Unsupported OCR configuration parameter: {name}")),
+            }
+            variables.push((CString::new(name).unwrap(), CString::new(value).unwrap()));
+        }
+    }
+    Ok(variables)
 }
 
 fn valid_language(language: &str) -> bool {
@@ -480,6 +548,10 @@ unsafe extern "C-unwind" {
         language: *const std::ffi::c_char,
         models: *const NativeModel,
         count: usize,
+        oem: i32,
+        names: *const *const std::ffi::c_char,
+        values: *const *const std::ffi::c_char,
+        variable_count: usize,
     ) -> i32;
     #[cfg(feature = "pdf")]
     fn TessBaseAPIAnalyseLayout(handle: *mut c_void) -> *mut c_void;

@@ -15,7 +15,14 @@ try {
     try {
       const image = await read(request.input, 64 << 20, controller.signal);
       const models = await readModels(request, controller.signal);
-      const result = await recognizePdf(image, { language: request.language, ...models, skipText: request.skipText, oversample: request.oversample, imageDpi: request.imageDpi, forceOcr: request.forceOcr, deskew: request.deskew, optimize: request.optimize, outputType: request.outputType, title: request.title, author: request.author, subject: request.subject, keywords: request.keywords, signal: controller.signal });
+      const config = [];
+      let remaining = 65536;
+      for (const path of request.configFiles) {
+        const bytes = await read(path, remaining, controller.signal);
+        remaining -= bytes.length;
+        config.push(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      }
+      const result = await recognizePdf(image, { language: request.language, psm: request.psm, oem: request.oem, config, ...models, skipText: request.skipText, oversample: request.oversample, imageDpi: request.imageDpi, forceOcr: request.forceOcr, deskew: request.deskew, optimize: request.optimize, outputType: request.outputType, title: request.title, author: request.author, subject: request.subject, keywords: request.keywords, signal: controller.signal });
       if (request.verbose > 0) process.stderr.write(`ocrmypdf: processed ${result.pages} page(s) with the serial sandwich renderer\n`);
       const output = result.pdf;
       if (request.output && request.outputType !== "none") await writeFile(request.output, output);

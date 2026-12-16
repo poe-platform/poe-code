@@ -92,6 +92,19 @@ const result = await recognize(imageBytes, {
 });
 ```
 
+Compose languages with `language: "eng+deu"`: `model` supplies the first language
+(or omit it for bundled English), and `sublanguages: { deu: germanBytes }`
+supplies the others. On the PDF CLI, `-l eng+deu` and `-l eng -l deu` are equivalent;
+`--tessdata-dir` reads each model separately from that directory.
+
+`--tesseract-pagesegmode` selects modes 3–11 or 13, and `--tesseract-oem` selects
+engine modes 0–3 (default: automatic). Legacy modes require legacy model components.
+Repeat `--tesseract-config FILE` to read configuration from caller-selected files.
+Supported settings are `tessedit_char_whitelist`, `tessedit_char_blacklist`, and
+`preserve_interword_spaces` (0 or 1), with a combined 64 KiB configuration limit.
+Host-file and debug settings are rejected. The SDK exposes `psm`, `oem`, and
+`config: ["tessedit_char_whitelist 0123456789"]` with file **contents**, not paths.
+
 The primary and secondary models share `maxModelBytes`. Missing or invalid
 sublanguages fail the call; native OCR never falls back to host model files.
 Application code controls model acquisition and trust.

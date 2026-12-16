@@ -36,6 +36,8 @@ pub struct OcrOptions {
     pub model: Option<Uint8Array>,
     pub sublanguages: Option<std::collections::HashMap<String, Uint8Array>>,
     pub psm: Option<u32>,
+    pub oem: Option<u32>,
+    pub config: Option<Vec<String>>,
     pub dpi: Option<u32>,
     pub limits: Option<OcrLimits>,
 }
@@ -56,6 +58,8 @@ pub struct RecognizeTask {
     sublanguages: Vec<(String, Vec<u8>)>,
     language: String,
     psm: u32,
+    oem: u32,
+    config: Vec<String>,
     dpi: u32,
     limits: poe_tesseract::Limits,
     cancellation: Arc<AtomicBool>,
@@ -78,6 +82,8 @@ impl Task for RecognizeTask {
                     .map(|(language, data)| poe_tesseract::Model { language, data })
                     .collect::<Vec<_>>(),
                 psm: self.psm,
+                oem: self.oem,
+                config: &self.config,
                 dpi: self.dpi,
                 limits: self.limits,
                 cancellation: Some(&self.cancellation),
@@ -131,7 +137,7 @@ impl RecognizeTask {
             }
         }
         let language = options.language.unwrap_or_else(|| "eng".into());
-        if language != "eng" && options.model.is_none() {
+        if language.split('+').next() != Some("eng") && options.model.is_none() {
             return Err(Error::from_reason(
                 "Additional languages require model bytes",
             ));
@@ -157,6 +163,8 @@ impl RecognizeTask {
                 .collect(),
             language,
             psm: options.psm.unwrap_or(3),
+            oem: options.oem.unwrap_or(1),
+            config: options.config.unwrap_or_default(),
             dpi: options.dpi.unwrap_or(300),
             limits,
             cancellation: cancellation.0.clone(),
@@ -194,6 +202,8 @@ impl Task for PdfTask {
                     .map(|(language, data)| poe_tesseract::Model { language, data })
                     .collect::<Vec<_>>(),
                 psm: input.psm,
+                oem: input.oem,
+                config: &input.config,
                 dpi: input.dpi,
                 limits: input.limits,
                 cancellation: Some(&input.cancellation),
@@ -302,6 +312,9 @@ pub struct OcrMyPdfRequest {
     pub output: Option<String>,
     pub model_path: Option<String>,
     pub language: String,
+    pub psm: u32,
+    pub oem: u32,
+    pub config_files: Vec<String>,
     pub oversample: u32,
     pub image_dpi: Option<u32>,
     pub force_ocr: bool,
@@ -327,9 +340,12 @@ pub fn parse_ocrmypdf(args: Vec<String>) -> Result<Either<String, OcrMyPdfReques
             poe_tesseract::version()
         ))),
         PdfAction::Recognize(request) => Ok(Either::B(OcrMyPdfRequest {
-            model_path: request
-                .tessdata_dir
-                .map(|dir| format!("{dir}/{}.traineddata", request.language)),
+            model_path: request.tessdata_dir.map(|dir| {
+                format!(
+                    "{dir}/{}.traineddata",
+                    request.language.split('+').next().unwrap()
+                )
+            }),
             input: request.input,
             output: if request.output == "-" {
                 None
@@ -337,6 +353,9 @@ pub fn parse_ocrmypdf(args: Vec<String>) -> Result<Either<String, OcrMyPdfReques
                 Some(request.output)
             },
             language: request.language,
+            psm: request.psm,
+            oem: request.oem,
+            config_files: request.config_files,
             oversample: request.oversample,
             image_dpi: request.image_dpi,
             force_ocr: request.force_ocr,

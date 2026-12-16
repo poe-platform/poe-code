@@ -35,17 +35,28 @@ thread_local const ModelReader *ModelReader::current = nullptr;
 
 extern "C" int PoeTesseractInit(void *handle, const unsigned char *data,
                                 int size, const char *language,
-                                const PoeOcrModel *models, size_t count) {
+                                const PoeOcrModel *models, size_t count,
+                                int oem, const char *const *names,
+                                const char *const *values, size_t variable_count) {
   ModelReader reader(models, count, language);
   auto *api = static_cast<tesseract::TessBaseAPI *>(handle);
+  std::vector<std::string> variable_names, variable_values;
+  for (size_t i = 0; i < variable_count; ++i) {
+    variable_names.emplace_back(names[i]);
+    variable_values.emplace_back(values[i]);
+  }
   int status = api->Init(reinterpret_cast<const char *>(data), size, language,
-      tesseract::OEM_LSTM_ONLY, nullptr, 0, nullptr, nullptr, true,
+      static_cast<tesseract::OcrEngineMode>(oem), nullptr, 0, &variable_names, &variable_values, true,
       ModelReader::read);
   if (status != 0) return status;
   // Upstream tolerates missing/broken secondary models. Fail instead of silently
   // dropping requested script coverage.
   std::vector<std::string> loaded;
   api->GetLoadedLanguagesAsVector(&loaded);
+  const std::string primary = std::string(language).substr(0, std::string(language).find('+'));
+  bool primary_loaded = false;
+  for (const auto &name : loaded) primary_loaded |= name == primary;
+  if (!primary_loaded) return -1;
   for (size_t i = 0; i < count; ++i) {
     bool found = false;
     for (const auto &name : loaded) found |= name == models[i].language;

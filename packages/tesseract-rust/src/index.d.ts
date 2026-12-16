@@ -7,12 +7,17 @@ export interface OcrLimits {
   timeoutMs?: number;
 }
 export interface OcrOptions {
-  /** Tesseract language identifier. Defaults to eng. Other languages require model bytes. */
+  /** Language identifiers joined by +. Primary model defaults to bundled eng. */
   language?: string;
+  /** Bytes for the first requested language. */
   model?: Uint8Array;
   /** Exactly the referenced secondary models, supplied as bytes; no host file reads. */
   sublanguages?: Readonly<Record<string, Uint8Array>>;
   psm?: number;
+  /** Tesseract engine mode, 0–3. Legacy modes require compatible model components. */
+  oem?: number;
+  /** Config file contents: character whitelist/blacklist and interword spacing only; 64 KiB total. */
+  config?: readonly string[];
   dpi?: number;
   limits?: OcrLimits;
   signal?: AbortSignal;
@@ -62,6 +67,9 @@ export interface OcrMyPdfRequest {
   output?: string;
   modelPath?: string;
   language: string;
+  psm: number;
+  oem: number;
+  configFiles: string[];
   oversample: number;
   imageDpi?: number;
   forceOcr: boolean;

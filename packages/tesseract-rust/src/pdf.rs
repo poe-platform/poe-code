@@ -211,6 +211,8 @@ pub fn recognize_pdf(
             model: options.model,
             sublanguages: options.sublanguages,
             psm: options.psm,
+            oem: options.oem,
+            config: options.config,
             dpi,
             limits: Limits {
                 max_input_bytes: internal_bytes,

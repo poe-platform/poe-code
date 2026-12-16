@@ -249,7 +249,7 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
         if (srcOutlines)
             collectOutlinesFromSrc(dictGet(srcOutlines, "First"));
         const indices = Array.from({ length: srcDoc.pageCount }, (_, idx) => idx);
-        yield* merged.copyPagesFromSteps(srcDoc, indices, { includeStructure: true });
+        yield* merged.copyPagesFromSteps(srcDoc, indices, { omitXfa: true });
         pageOffset += srcDoc.pageCount;
     }
     if (mergedOutlineItems.length > 0 && merged.pageCount > 0) {

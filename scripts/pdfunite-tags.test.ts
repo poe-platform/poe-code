@@ -40,30 +40,31 @@ for (const mode of ["retained", "buffered"]) for (const failure of ["", "IDTree"
     const get = PdfMutableObjectStore.prototype.get;
     const spy = vi.spyOn(PdfMutableObjectStore.prototype, "get").mockImplementation(async function (this: PdfMutableObjectStore, ...args) {
       const result = await get.apply(this, args), type = result?.value.kind === "dict" && dictGet(result.value, "Type");
-      if (failure === "memory" && !releasePressure && type && type.kind === "name" && type.decoded === "StructTreeRoot") releasePressure = memoryBudget.reserve(memoryBudget.maxMemoryBytes - memoryBudget.liveBytes);
-      if (failure === "cancel" && type && type.kind === "name" && type.decoded === "StructTreeRoot") controller.abort(new Error("cancel structure merge"));
+      if (failure === "memory" && !releasePressure && type && type.kind === "name" && type.decoded === "Page") releasePressure = memoryBudget.reserve(memoryBudget.maxMemoryBytes - memoryBudget.liveBytes);
+      if (failure === "cancel" && type && type.kind === "name" && type.decoded === "Page") controller.abort(new Error("cancel page merge"));
       return result;
     });
-    if (failure === "cancel" && mode === "buffered") controller.abort(new Error("cancel structure merge"));
+    if (failure === "cancel" && mode === "buffered") controller.abort(new Error("cancel page merge"));
     const args = ["in.pdf", "in.pdf", "out.pdf"];
+    const rejected = ["input", "output", "objects", "pages", "memory", "cancel"].includes(failure);
     try {
       const run = () => mode === "buffered" ? runPdfuniteCli(args, files, controller.signal, { limits }) : createPdfuniteCommand({ limits }).execute({
         command: "pdfunite", args, fs, memoryBudget, cwd: "/", env: { TMPDIR: "/scratch" }, signal: controller.signal,
         stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       });
-      if (["input", "output", "objects", "pages", "memory", "cancel"].includes(failure)) await expect(run()).rejects.toThrow(failure === "cancel" ? /cancel structure merge/ : /limit|memory/i);
+      if (rejected) await expect(run()).rejects.toThrow(failure === "cancel" ? /cancel page merge/ : /limit|memory/i);
       else {
         const result = await run(); if ("stderr" in result) stderr = result.stderr;
-        expect(result.exitCode, stderr).toBe(failure ? 255 : 0);
-        if (failure) expect(stderr).toContain("Cannot merge PDF structure:");
+        expect(result.exitCode, stderr).toBe(0);
+        expect(stderr).toBe("");
       }
       releasePressure?.();
       const bytes = mode === "buffered" ? files.get("out.pdf")! : await readFuseFile(fs, "/out.pdf");
-      if (failure) expect(bytes).toEqual(previous);
+      if (rejected) expect(bytes).toEqual(previous);
       else {
-        const output = PdfDocument.load(bytes), catalog = output.cos.resolveDict(output.cos.rootRef)!, root = output.cos.resolveDict(dictGet(catalog, "StructTreeRoot"))!;
-        expect(output.pageCount).toBe(4); expect(output.cos.resolveArray(dictGet(root, "K"))!.items).toHaveLength(2);
-        expect(output.getPages().map(page => dictGet(page.dict, "StructParents"))).toMatchObject([{ value: 0 }, { value: 2 }, { value: 3 }, { value: 5 }]);
+        const output = PdfDocument.load(bytes), catalog = output.cos.resolveDict(output.cos.rootRef)!;
+        expect(output.pageCount).toBe(4);
+        expect(dictGet(catalog, "StructTreeRoot")).toBeUndefined();
         const nums: PdfCosNode[] = [];
         function labels(node: PdfCosNode) { const dict = output.cos.resolveDict(node)!; nums.push(...(output.cos.resolveArray(dictGet(dict, "Nums"))?.items ?? [])); for (const kid of output.cos.resolveArray(dictGet(dict, "Kids"))?.items ?? []) labels(kid); }
         labels(dictGet(catalog, "PageLabels")!); expect(nums.filter((_, i) => i % 2 === 0)).toMatchObject([{ value: 0 }, { value: 2 }]);
@@ -78,7 +79,7 @@ for (const mode of ["retained", "buffered"]) for (const failure of ["", "IDTree"
   });
 }
 
-for (const mode of ["retained", "buffered"]) it(`preserves the tagged report and its named link (${mode})`, async () => {
+for (const mode of ["retained", "buffered"]) it(`preserves report content and its named link while omitting tags (${mode})`, async () => {
   const input = new Uint8Array(readFileSync(new URL("../tests/fixtures/media/tagged-merge.pdf", import.meta.url)));
   const files = new Map([["in.pdf", input]]), fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
   const args = ["in.pdf", "in.pdf", "out.pdf"];
@@ -87,15 +88,10 @@ for (const mode of ["retained", "buffered"]) it(`preserves the tagged report and
   expect(result.exitCode).toBe(0);
   const output = PdfDocument.load(mode === "buffered" ? files.get("out.pdf")! : await readFuseFile(fs, "/out.pdf"));
   expect(output.getPages().map(page => page.extractText().trim())).toEqual(["FIRST", "SECOND", "FIRST", "SECOND"]);
-  const catalog = output.cos.resolveDict(output.cos.rootRef)!, rootRef = dictGet(catalog, "StructTreeRoot")!, root = output.cos.resolveDict(rootRef)!;
-  const kids = output.cos.resolveArray(dictGet(root, "K"))!.items; expect(kids).toHaveLength(6);
-  for (const [i, ref] of kids.entries()) {
-    const element = output.cos.resolveDict(ref)!, pageIndex = Math.floor(i / 3) * 2 + (i % 3 === 1 ? 1 : 0), page = output.getPage(pageIndex);
-    expect(dictGet(element, "P")).toMatchObject({ kind: "ref", objectNumber: rootRef.kind === "ref" ? rootRef.objectNumber : -1 });
-    expect(dictGet(element, "Pg")).toMatchObject({ kind: "ref", objectNumber: page.ref.objectNumber });
-    if (i % 3 !== 2) continue;
-    const objr = output.cos.resolveDict(dictGet(element, "K"))!, annotRef = output.cos.resolveArray(dictGet(page.dict, "Annots"))!.items[0]!;
-    expect(dictGet(objr, "Obj")).toMatchObject({ kind: "ref", objectNumber: annotRef.kind === "ref" ? annotRef.objectNumber : -1 });
+  const catalog = output.cos.resolveDict(output.cos.rootRef)!;
+  expect(dictGet(catalog, "StructTreeRoot")).toBeUndefined();
+  for (const pageIndex of [0, 2]) {
+    const page = output.getPage(pageIndex), annotRef = output.cos.resolveArray(dictGet(page.dict, "Annots"))!.items[0]!;
     const annot = output.cos.resolveDict(annotRef)!, action = output.cos.resolveDict(dictGet(annot, "A"))!, dest = output.cos.resolveArray(dictGet(action, "D"))!;
     expect(dest.items[0]).toMatchObject({ kind: "ref", objectNumber: output.getPage(pageIndex + 1).ref.objectNumber });
   }

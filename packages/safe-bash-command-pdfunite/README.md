@@ -31,7 +31,7 @@ console.log(result.stdout);
 
 All operands use the virtual filesystem. Copying uses retained input ranges and caller-backed scratch storage before atomic publication; large jobs need an external backend.
 
-Encrypted inputs are rejected. Document information metadata is omitted; bookmark hierarchies, page labels and embedded attachments are preserved, with the first attachment of each name winning. Bookmarks keep their source tree order, view modes, coordinates and zoom while targeting the corresponding merged pages, including repeated inputs and named destinations. Logical structure tags and their page/annotation relationships are merged with unique parent indices, including repeated inputs. Unsupported structures (such as ID trees, cross-element references, marked content in separate streams, or collisions between class names) are rejected before the destination is replaced.
+Encrypted inputs are rejected. Document information metadata is omitted; bookmark hierarchies, page labels and embedded attachments are preserved, with the first attachment of each name winning. Bookmarks keep their source tree order, view modes, coordinates and zoom while targeting the corresponding merged pages, including repeated inputs and named destinations. As in Poppler pdfunite, the output omits the logical structure catalog and XFA forms; these entries do not prevent rendered pages from being combined.
 
 Configure `limits.maxInputBytes`, `maxOutputBytes`, `maxPages`, and `maxObjects` for explicit quotas. Omitted limits inherit the PDF engine defaults without imposing command-level file, page, or object quotas; the shell input budget still applies. Destination publication requires the filesystem’s retained staging and atomic publication capabilities.
 

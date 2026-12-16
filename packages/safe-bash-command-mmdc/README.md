@@ -39,6 +39,18 @@ PNG and PDF use embedded font subsets covering Latin, Greek, and selected symbol
 
 Markdown input (`.md` or `.markdown`) renders each Mermaid fence to a numbered image. Markdown output replaces those fences with relative image links and preserves the surrounding text. Images default to SVG; use `-e png` or `-e pdf` to change the format and `-a`/`--artefacts` to select an existing image directory. An image output path acts as a naming template (`diagram.svg` produces `diagram-1.svg`, `diagram-2.svg`, …). Markdown input cannot write to stdout. All diagrams share the invocation's resource limits; each image is published atomically, and a later failure can leave earlier images in place while preserving the Markdown output.
 
+Use `-c config.json`, the SDK's `mermaidConfig`, YAML frontmatter `config`, or an `init` directive for configuration. File/SDK values deep-merge over source metadata; explicit CLI viewport, scale, and background options take precedence. Host palette overrides and resource limits remain authoritative. Unsupported keys and invalid values fail with `E_CONFIG`, including in source metadata.
+
+| Configuration | Controls |
+| --- | --- |
+| `flowchart` | `nodeSpacing`, `rankSpacing`, `wrappingWidth`, `diagramPadding` |
+| `sequence` | `actorMargin`, `width`, `height`, `messageMargin`, `mirrorActors`, `showSequenceNumbers`, `actorFontSize`, `messageFontSize`, `noteFontSize` |
+| `gantt` | `barHeight`, `barGap`, `topPadding`, `leftPadding`, `fontSize` |
+| Typography | `fontFamily`, `fontSize` (number or `"20px"`), also under `themeVariables`; PNG/PDF retain their embedded fonts |
+| `themeVariables` | Primary colors, text, lines, background, notes, `secondaryColor`, `secondaryTextColor`, `tertiaryColor`, `clusterBkg`, `clusterBorder`, `edgeLabelBackground`, `actorBkg`, `actorBorder`, `actorTextColor`, `actorLineColor`, `signalColor`, `signalTextColor`, `activationBkgColor` |
+
+For example, `{"sequence":{"mirrorActors":false,"actorMargin":120,"showSequenceNumbers":true}}` hides footer actors, increases actor spacing, and numbers messages. Actor dimensions are minimums so labels still fit. Gantt bars retain their dates as spacing changes; compact rows omit supplementary schedule captions when the gap cannot fit them. Theme variables map to the renderer's shared palette, so text and surface overrides can affect multiple elements.
+
 The deterministic renderer has its own layouts and palettes, not browser Mermaid's exact CSS or viewport behavior. Unsupported diagram families, external CSS, icon packs, and Puppeteer options fail explicitly. URL links remain static; callback declarations do not run JavaScript. Node/edge, pixel, and work limits bound rendering. Async SDK render helpers cooperate with cancellation.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

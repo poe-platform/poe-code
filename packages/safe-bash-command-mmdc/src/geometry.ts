@@ -289,17 +289,19 @@ export function verifySceneGeometry(scene: MermaidScene): GeometryReport {
   const groupById = new Map(scene.groups.map((g) => [g.id, g]));
 
   const chart = scene.family === "xy" || scene.family === "quadrant";
+  // Gantt rows have configurable gaps; graph siblings retain 24px clearance.
+  const minimumClearance = scene.family === "gantt" ? 0 : 24;
 
   // Charts deliberately overlay data, grid lines, and labels.
-  // 1. Zero node-to-node overlap & minimum sibling clearance >= 24px
+  // 1. Zero node-to-node overlap & minimum sibling clearance
   for (let i = 0; !chart && i < scene.nodes.length; i++) {
     const a = scene.nodes[i]!;
     for (let j = i + 1; j < scene.nodes.length; j++) {
       const b = scene.nodes[j]!;
       const clearance = rectClearance(a, b);
-      if (clearance < 24 - 0.01) {
+      if (clearance < minimumClearance - 0.01) {
         violations.push(
-          `Invariant 1 (node clearance): nodes '${a.id}' and '${b.id}' have clearance ${clearance.toFixed(2)}px (< 24px)`
+          `Invariant 1 (node clearance): nodes '${a.id}' and '${b.id}' have clearance ${clearance.toFixed(2)}px (< ${minimumClearance}px)`
         );
       }
     }

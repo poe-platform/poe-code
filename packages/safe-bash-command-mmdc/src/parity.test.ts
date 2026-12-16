@@ -4,7 +4,7 @@ import { parseMermaid, renderMermaidSvg, renderMermaidPng, parseMmdcArguments } 
 
 for (const source of [
   '---\ntitle: Hello\nconfig:\n  theme: dark\n---\ngraph TD\nA --> B',
-  '%%{init: {"theme":"dark", "unknown":true}}%%\nflowchart TD\nA --> B',
+  '%%{init: {"theme":"dark"}}%%\nflowchart TD\nA --> B',
   'flowchart TD\nA[Start]:::urgent --> B[End]\nclassDef urgent fill:#f96,stroke:#333,color:#000\nclass B urgent\nstyle B fill:#abc\nlinkStyle 0 stroke:#f00\nclick A "https://example.com"\ncallback B handler',
   'sequenceDiagram\nbox Purple Team\nparticipant A\nparticipant B\nend\nA->>B: hello\nlink A: Site @ https://example.com\nlinks B: {"Site":"https://example.com"}\nclick A callback handler',
   'pie showData title Pets\n"Dogs" : 60\n"Cats" : 40'
@@ -44,7 +44,7 @@ test('PDF SDK produces a readable page without Buffer and enforces output limits
 });
 
 test('metadata retains source positions and merges source config without relaxing host quotas', () => {
-  const source = '\ufeff---\r\ntitle: Cats 🐈\r\nconfig:\r\n  flowchart:\r\n    nodeSpacing: 48\r\n---\r\n%%{init: {"theme":"dark","flowchart":{"rankSpacing":72},"themeVariables":{"unused":"x"}}}%%\r\nflowchart TD\r\nA --> B';
+  const source = '\ufeff---\r\ntitle: Cats 🐈\r\nconfig:\r\n  flowchart:\r\n    nodeSpacing: 48\r\n---\r\n%%{init: {"theme":"dark","flowchart":{"rankSpacing":72},"themeVariables":{"lineColor":"#123456"}}}%%\r\nflowchart TD\r\nA --> B';
   const document = parseMermaid(source);
   assert.equal(document.title, 'Cats 🐈');
   assert.deepEqual(document.config?.flowchart, { nodeSpacing: 48, rankSpacing: 72 });

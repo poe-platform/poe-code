@@ -139,7 +139,10 @@ export function* scanStatementsSteps(
     const parsed = parseSourceConfig(source.slice(openingEnd + 1, closingStart));
     if (metadata) {
       if (typeof parsed.title === "string") metadata.title = checkSafeLabelText(parsed.title, budget);
-      if (parsed.config && typeof parsed.config === "object" && !Array.isArray(parsed.config)) metadata.config = parsed.config as Record<string, unknown>;
+      if (parsed.config !== undefined) {
+        if (!parsed.config || typeof parsed.config !== "object" || Array.isArray(parsed.config)) throw new MermaidError("E_CONFIG", "Mermaid configuration must be an object");
+        metadata.config = parsed.config as Record<string, unknown>;
+      }
     }
     const closingEnd = source.indexOf("\n", closingStart);
     const end = closingEnd < 0 ? source.length : closingEnd;

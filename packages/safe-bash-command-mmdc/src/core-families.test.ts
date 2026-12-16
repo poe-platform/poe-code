@@ -78,7 +78,7 @@ test('new families share PNG, PDF and cooperative SVG rendering', async () => {
 
 test('frontmatter and init theme variables apply to new families', () => {
   for (const source of Object.values(examples)) {
-    const wrapped = `---\nconfig:\n  theme: dark\n  themeVariables:\n    textColor: '#abcdef'\n    primaryTextColor: '#abcdef'\n---\n%%{init: {"themeVariables":{"lineColor":"#123456"},"ignored":true}}%%\n${source}`;
+    const wrapped = `---\nconfig:\n  theme: dark\n  themeVariables:\n    textColor: '#abcdef'\n    primaryTextColor: '#abcdef'\n---\n%%{init: {"themeVariables":{"lineColor":"#123456"}}}%%\n${source}`;
     assert.ok(renderMermaidSvg(wrapped).svg.includes('#abcdef'));
   }
 });

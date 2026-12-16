@@ -41,6 +41,10 @@ export function* layoutSequenceDocumentSteps(
   const { tokens: theme, backgroundColor } = resolveMermaidTheme(options);
   const padding = options?.padding ?? theme.padding;
 
+  const config = options?.sequence;
+  const actorFontSize = config?.actorFontSize ?? theme.fontSize;
+  const messageFontSize = config?.messageFontSize ?? (theme.fontSize === 13 ? 12 : theme.fontSize);
+  const noteFontSize = config?.noteFontSize ?? messageFontSize;
   const participants = document.nodes;
   const pCount = participants.length;
   const pIndexById = new Map<string, number>();
@@ -49,8 +53,8 @@ export function* layoutSequenceDocumentSteps(
   // Measure participant header/footer cards
   const cardSizes = participants.map((p) => {
     const labelText = p.stereotype === "actor" ? `«actor»\n${p.label}` : p.label;
-    const lineHeight = Math.round(13 * 1.35);
-    const measureOptions = { fontSize: 13, fontWeight: 600 as const, fontFamily: "ui" as const, lineHeight };
+    const lineHeight = Math.round(actorFontSize * 1.35);
+    const measureOptions = { fontSize: actorFontSize, fontWeight: 600 as const, fontFamily: "ui" as const, lineHeight };
     const base = measureTextBlock(labelText, measureOptions);
     const lines = base.lines.map(line => ({ ...line, href: p.links?.length ? p.href : undefined }));
     for (const link of p.links ?? []) {
@@ -58,18 +62,19 @@ export function* layoutSequenceDocumentSteps(
       for (const line of block.lines) lines.push({ ...line, href: link.href });
     }
     const m = { lines, lineHeight, width: lines.reduce((width, line) => Math.max(width, line.width), 0), height: lines.length * lineHeight };
-    const width = Math.max(108, snap8(m.width + 32));
-    const height = Math.max(44, snap8(m.height + 20));
+    const width = Math.max(config?.width ?? 108, snap8(m.width + 32));
+    const height = Math.max(config?.height ?? 44, snap8(m.height + 20));
     return { width, height, metrics: m };
   });
 
   // Pre-measure messages and notes
-  const edgeMetrics = document.edges.map((edge) => {
-    const label = edge.messageNumber === undefined ? edge.label
-      : `${edge.messageNumber}${edge.label ? `: ${edge.label}` : ""}`;
+  const edgeMetrics = document.edges.map((edge, index) => {
+    const number = edge.messageNumber ?? (config?.showSequenceNumbers ? index + 1 : undefined);
+    const label = number === undefined ? edge.label
+      : `${number}${edge.label ? `: ${edge.label}` : ""}`;
     if (!label) return null;
-    const lineHeight = Math.round(12 * 1.3);
-    const m = { ...measureTextBlock(label, { fontSize: 12, fontWeight: 500, fontFamily: "ui", lineHeight }), lineHeight };
+    const lineHeight = Math.round(messageFontSize * 1.3);
+    const m = { ...measureTextBlock(label, { fontSize: messageFontSize, fontWeight: 500, fontFamily: "ui", lineHeight }), lineHeight };
     return {
       width: snap4(m.width + 16),
       height: snap4(m.height + 8),
@@ -78,8 +83,8 @@ export function* layoutSequenceDocumentSteps(
   });
 
   const noteMetrics = document.notes.map((note) => {
-    const lineHeight = Math.round(12 * 1.35);
-    const m = { ...measureTextBlock(note.text, { fontSize: 12, fontWeight: 400, fontFamily: "ui", lineHeight }), lineHeight };
+    const lineHeight = Math.round(noteFontSize * 1.35);
+    const m = { ...measureTextBlock(note.text, { fontSize: noteFontSize, fontWeight: 400, fontFamily: "ui", lineHeight }), lineHeight };
     return {
       width: Math.max(96, snap4(m.width + 24)),
       height: Math.max(36, snap4(m.height + 16)),
@@ -94,7 +99,7 @@ export function* layoutSequenceDocumentSteps(
 
     const prevW = cardSizes[i - 1]!.width;
     const currW = cardSizes[i]!.width;
-    xCenters[i] = xCenters[i - 1]! + prevW / 2 + currW / 2 + 56;
+    xCenters[i] = xCenters[i - 1]! + prevW / 2 + currW / 2 + (config?.actorMargin ?? 56);
   }
 
   // Enforce pairwise message label and self-loop spacing
@@ -272,6 +277,7 @@ export function* layoutSequenceDocumentSteps(
       cursorY += 28;
     }
 
+    cursorY = Math.max(cursorY, stepTopY[s]! + (config?.messageMargin ?? 0));
     stepBottomY[s] = cursorY;
 
     // Closing blocks after step s
@@ -417,7 +423,7 @@ export function* layoutSequenceDocumentSteps(
           width: l.width,
           x: px + pillInfo.width / 2,
           y: py + 4 + (lIdx + 0.78) * pillInfo.metrics.lineHeight,
-          fontSize: 12,
+          fontSize: messageFontSize,
           fontWeight: 500,
           fontFamily: "ui",
           color: theme.text,
@@ -495,7 +501,7 @@ export function* layoutSequenceDocumentSteps(
           width: l.width,
           x: px + pillInfo.width / 2,
           y: py + 4 + (lIdx + 0.78) * pillInfo.metrics.lineHeight,
-          fontSize: 12,
+          fontSize: messageFontSize,
           fontWeight: 500,
           fontFamily: "ui",
           color: theme.text,
@@ -585,7 +591,7 @@ export function* layoutSequenceDocumentSteps(
       width: l.width,
       x: nx + nw / 2,
       y: ny + 8 + (lIdx + 0.78) * nm.metrics.lineHeight,
-      fontSize: 12,
+      fontSize: noteFontSize,
       fontWeight: 400,
       fontFamily: "ui",
       color: theme.text,
@@ -727,7 +733,7 @@ export function* layoutSequenceDocumentSteps(
         width: l.width,
         x: nx + cs.width / 2,
         y: cardY + 10 + (lIdx + 0.78) * cs.metrics.lineHeight,
-        fontSize: lIdx === 0 && p.stereotype === "actor" ? 11 : 13,
+        fontSize: lIdx === 0 && p.stereotype === "actor" ? actorFontSize * 11 / 13 : actorFontSize,
         fontWeight: lIdx === 0 && p.stereotype === "actor" ? 500 : 600,
         fontFamily: "ui",
         color: lIdx === 0 && p.stereotype === "actor" ? theme.mutedText : theme.text,
@@ -757,7 +763,7 @@ export function* layoutSequenceDocumentSteps(
     const destroyedY = p.sequenceDestroyedAt === undefined ? undefined : stepArrowY[p.sequenceDestroyedAt]!;
     rawNodes.push(buildCard(p.id, createdY));
     if (destroyedY === undefined) {
-      rawNodes.push(buildCard(`${p.id}__footer`, bottomCardY));
+      if (config?.mirrorActors !== false) rawNodes.push(buildCard(`${p.id}__footer`, bottomCardY));
     } else {
       rawNodes.push({
         id: `${p.id}__destroy`, shape: "rect", x: cx - 10, y: destroyedY - 10,
@@ -804,6 +810,7 @@ export function* layoutSequenceDocumentSteps(
   };
 
   for (const n of rawNodes) includeRect(n.x, n.y, n.width, n.height);
+  for (const line of rawLifelines) includeRect(line.x, line.y1, 0, line.y2 - line.y1);
   for (const g of builtGroupById.values()) includeRect(g.x, g.y, g.width, g.height);
   for (const note of rawNotes) includeRect(note.x, note.y, note.width, note.height);
   for (const e of rawEdges) {

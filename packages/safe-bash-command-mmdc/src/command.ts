@@ -35,6 +35,8 @@ import {
   MermaidBudget,
   MermaidError,
   type MermaidAccounting,
+  type MermaidSequenceConfig,
+  type MermaidGanttConfig,
   type MermaidPngRenderOptions,
   type MermaidPngResult,
   type MermaidRenderOptions,
@@ -95,6 +97,8 @@ function normalizeVfsPath(cwd: string, target: string): string {
 }
 
 function parseMermaidConfig(parsed: unknown): {
+  readonly sequence?: MermaidSequenceConfig | undefined;
+  readonly gantt?: MermaidGanttConfig | undefined;
   readonly themeMode?: MermaidThemeMode | undefined;
   readonly lightOverrides?: Partial<MermaidThemeTokens> | undefined;
   readonly darkOverrides?: Partial<MermaidThemeTokens> | undefined;
@@ -121,7 +125,11 @@ function parseMermaidConfig(parsed: unknown): {
     "scale",
     "backgroundColor",
     "flowchart",
-    "themeVariables"
+    "themeVariables",
+    "sequence",
+    "gantt",
+    "fontFamily",
+    "fontSize"
   ]);
   for (const key of Object.keys(obj)) {
     if (!allowed.has(key)) {
@@ -192,7 +200,7 @@ function parseMermaidConfig(parsed: unknown): {
   }
   const flow = flowchart as Record<string, unknown>;
   for (const key of Object.keys(flow)) {
-    if (!["rankSpacing", "nodeSpacing", "wrappingWidth"].includes(key)) {
+    if (!["rankSpacing", "nodeSpacing", "wrappingWidth", "diagramPadding"].includes(key)) {
       throw new MermaidError("E_CONFIG", `Unsupported flowchart configuration '${key}'`);
     }
     if (typeof flow[key] !== "number" || !Number.isFinite(flow[key]) || (flow[key] as number) <= 0) {
@@ -212,24 +220,73 @@ function parseMermaidConfig(parsed: unknown): {
     background: ["canvas"],
     noteBkgColor: ["noteSurface"],
     noteTextColor: ["noteText"],
-    noteBorderColor: ["noteBorder"]
+    noteBorderColor: ["noteBorder"],
+    secondaryColor: ["surfaceElevated"],
+    secondaryTextColor: ["mutedText"],
+    tertiaryColor: ["groupSurface"],
+    clusterBkg: ["groupSurface", "groupHeaderSurface"],
+    clusterBorder: ["groupBorder"],
+    edgeLabelBackground: ["edgeLabelBackground"],
+    actorBkg: ["surface"],
+    actorBorder: ["border"],
+    actorTextColor: ["text"],
+    actorLineColor: ["borderStrong"],
+    signalColor: ["edge"],
+    signalTextColor: ["text"],
+    activationBkgColor: ["activationSurface"]
   };
   const palette: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(variables)) {
+  for (const [key, value] of Object.entries({ ...(obj.fontFamily === undefined ? {} : { fontFamily: obj.fontFamily }),
+    ...(obj.fontSize === undefined ? {} : { fontSize: obj.fontSize }), ...variables })) {
+    if (key === "fontFamily") {
+      if (typeof value !== "string" || !value.trim()) throw new MermaidError("E_CONFIG", "fontFamily must be a non-empty string");
+      palette.fontFamily = value;
+      continue;
+    }
+    if (key === "fontSize") {
+      const size = typeof value === "string" && value.endsWith("px") ? Number(value.slice(0, -2)) : value;
+      if (typeof size !== "number" || !Number.isFinite(size) || size <= 0) throw new MermaidError("E_CONFIG", "fontSize must be a positive number or pixel size");
+      palette.fontSize = size;
+      palette.secondaryFontSize = size;
+      palette.lineHeight = size * 1.5;
+      continue;
+    }
     const tokens = variableTokens[key];
     if (!tokens) throw new MermaidError("E_CONFIG", `Unsupported theme variable '${key}'`);
     if (typeof value !== "string") throw new MermaidError("E_CONFIG", `Theme variable '${key}' must be a color string`);
     for (const token of tokens) palette[token] = value;
   }
 
+  for (const [family, numeric, boolean, zero] of [
+    ["sequence", ["actorMargin", "width", "height", "messageMargin", "actorFontSize", "messageFontSize", "noteFontSize"], ["mirrorActors", "showSequenceNumbers"], ["actorMargin", "messageMargin"]],
+    ["gantt", ["barHeight", "barGap", "topPadding", "leftPadding", "fontSize"], [], ["barGap", "topPadding", "leftPadding"]]
+  ] as const) {
+    const config = obj[family];
+    if (config === undefined) continue;
+    if (!config || typeof config !== "object" || Array.isArray(config)) throw new MermaidError("E_CONFIG", `Configuration '${family}' must be an object`);
+    for (const [key, value] of Object.entries(config)) {
+      if ((numeric as readonly string[]).includes(key)) {
+        if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || (value === 0 && !(zero as readonly string[]).includes(key))) {
+          throw new MermaidError("E_CONFIG", `Invalid numeric configuration '${family}.${key}'`);
+        }
+      } else if ((boolean as readonly string[]).includes(key)) {
+        if (typeof value !== "boolean") throw new MermaidError("E_CONFIG", `Configuration '${family}.${key}' must be a boolean`);
+      } else {
+        throw new MermaidError("E_CONFIG", `Unsupported ${family} configuration '${key}'`);
+      }
+    }
+  }
+
   return {
+    sequence: obj.sequence as MermaidSequenceConfig | undefined,
+    gantt: obj.gantt as MermaidGanttConfig | undefined,
     themeMode,
     lightOverrides: { ...lightOverrides, ...palette },
     darkOverrides: { ...darkOverrides, ...palette },
     rankGap: numField("rankGap") ?? flow.rankSpacing as number | undefined,
     nodeGap: numField("nodeGap") ?? flow.nodeSpacing as number | undefined,
     wrappingWidth: flow.wrappingWidth as number | undefined,
-    padding: numField("padding"),
+    padding: numField("padding") ?? flow.diagramPadding as number | undefined,
     width: numField("width"),
     height: numField("height"),
     scale: numField("scale"),
@@ -239,19 +296,12 @@ function parseMermaidConfig(parsed: unknown): {
 
 function resolveRenderOptions(options?: MermaidPngRenderOptions, sourceConfig?: Record<string, unknown>): MermaidPngRenderOptions | undefined {
   if (!sourceConfig && options?.mermaidConfig === undefined) return options;
-  const supported = new Set(["theme", "rankGap", "nodeGap", "padding", "width", "height", "scale", "backgroundColor", "flowchart", "themeVariables"]);
-  const selected = Object.fromEntries(Object.entries(sourceConfig ?? {}).filter(([key]) => supported.has(key)));
-  if (selected.flowchart && typeof selected.flowchart === "object") {
-    selected.flowchart = Object.fromEntries(Object.entries(selected.flowchart).filter(([key]) => ["nodeSpacing", "rankSpacing", "wrappingWidth", "padding"].includes(key)));
-  }
-  if (selected.themeVariables && typeof selected.themeVariables === "object") {
-    selected.themeVariables = Object.fromEntries(Object.entries(selected.themeVariables).filter(([key]) => ["primaryColor", "primaryTextColor", "primaryBorderColor", "lineColor", "textColor", "background", "noteBkgColor", "noteTextColor", "noteBorderColor"].includes(key)));
-  }
-  const supplied = options?.mermaidConfig;
-  if (supplied !== undefined) parseMermaidConfig(supplied);
-  const config = parseMermaidConfig(mergeSourceConfig(selected, supplied ?? {}));
+  if (options?.mermaidConfig !== undefined) parseMermaidConfig(options.mermaidConfig);
+  const config = parseMermaidConfig(mergeSourceConfig(sourceConfig ?? {}, options?.mermaidConfig ?? {}));
   return {
     ...options,
+    sequence: config.sequence ?? options?.sequence,
+    gantt: config.gantt ?? options?.gantt,
     theme: config.themeMode ?? options?.theme,
     rankGap: options?.rankGap ?? config.rankGap,
     nodeGap: options?.nodeGap ?? config.nodeGap,
@@ -510,19 +560,7 @@ export async function runMmdc(
     if (options.mermaidConfig !== undefined && parsedArgs.configFile !== undefined) {
       throw new MermaidError("E_ARGUMENT", "Specify either mermaidConfig or configFile, not both");
     }
-    const inlineConfig = options.mermaidConfig === undefined ? undefined : parseMermaidConfig(options.mermaidConfig);
-    let cfgThemeMode = inlineConfig?.themeMode;
-    let cfgLight = inlineConfig?.lightOverrides;
-    let cfgDark = inlineConfig?.darkOverrides;
-    let cfgRankGap = inlineConfig?.rankGap;
-    let cfgNodeGap = inlineConfig?.nodeGap;
-    let cfgWrappingWidth = inlineConfig?.wrappingWidth;
-    let cfgPadding = inlineConfig?.padding;
-    let cfgWidth = inlineConfig?.width;
-    let cfgHeight = inlineConfig?.height;
-    let cfgScale = inlineConfig?.scale;
-    let cfgBg = inlineConfig?.backgroundColor;
-
+    let mermaidConfig = options.mermaidConfig;
     if (parsedArgs.configFile !== undefined) {
       const cfgPath = normalizeVfsPath(context.cwd, parsedArgs.configFile);
       const rawBytes = await readVfsBytes(context, cfgPath, 65536, signal);
@@ -536,18 +574,8 @@ export async function runMmdc(
       try { config = JSON.parse(cfgText); } catch {
         throw new MermaidError("E_CONFIG", "Invalid JSON in configuration file");
       }
-      const cfg = parseMermaidConfig(config);
-      cfgThemeMode = cfg.themeMode;
-      cfgLight = cfg.lightOverrides;
-      cfgDark = cfg.darkOverrides;
-      cfgRankGap = cfg.rankGap;
-      cfgNodeGap = cfg.nodeGap;
-      cfgWrappingWidth = cfg.wrappingWidth;
-      cfgPadding = cfg.padding;
-      cfgWidth = cfg.width;
-      cfgHeight = cfg.height;
-      cfgScale = cfg.scale;
-      cfgBg = cfg.backgroundColor;
+      parseMermaidConfig(config);
+      mermaidConfig = config as Record<string, unknown>;
     }
 
     // Resolve and check VFS paths & alias protection before reading/writing
@@ -598,34 +626,18 @@ export async function runMmdc(
     signal.throwIfAborted();
     budget.check();
 
-    // Mermaid config overrides the CLI theme, matching the standard command.
-    const resolvedMode: MermaidThemeMode =
-      cfgThemeMode ?? parsedArgs.theme ?? snapSettings.theme?.mode ?? "light";
-
-    const mergedSettings: MmdcSettings = {
-      theme: {
-        mode: resolvedMode,
-        light: { ...cfgLight, ...snapSettings.theme?.light },
-        dark: { ...cfgDark, ...snapSettings.theme?.dark }
-      },
-      limits: hostLimits
-    };
-
     const renderOptions: MermaidPngRenderOptions = {
-      theme: resolvedMode,
-      settings: mergedSettings,
+      theme: parsedArgs.theme ?? snapSettings.theme?.mode ?? "light",
+      settings: snapSettings,
+      mermaidConfig,
       limits: hostLimits,
       signal,
       budget,
-      width: parsedArgs.width ?? cfgWidth,
-      height: parsedArgs.height ?? cfgHeight,
-      scale: parsedArgs.scale ?? cfgScale ?? 1,
+      width: parsedArgs.width,
+      height: parsedArgs.height,
+      scale: parsedArgs.scale,
       svgId: parsedArgs.svgId,
-      backgroundColor: parsedArgs.backgroundColor ?? cfgBg,
-      rankGap: cfgRankGap,
-      nodeGap: cfgNodeGap,
-      wrappingWidth: cfgWrappingWidth,
-      padding: cfgPadding
+      backgroundColor: parsedArgs.backgroundColor
     };
 
     const fences = markdown ? await runWork(findMermaidFencesSteps(sourceText, budget), signal) : undefined;

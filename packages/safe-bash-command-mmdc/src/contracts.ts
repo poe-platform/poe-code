@@ -607,7 +607,29 @@ export interface MermaidParseOptions {
   readonly budget?: MermaidBudget | undefined;
 }
 
+export interface MermaidSequenceConfig {
+  readonly actorMargin?: number | undefined;
+  readonly width?: number | undefined;
+  readonly height?: number | undefined;
+  readonly messageMargin?: number | undefined;
+  readonly mirrorActors?: boolean | undefined;
+  readonly showSequenceNumbers?: boolean | undefined;
+  readonly actorFontSize?: number | undefined;
+  readonly messageFontSize?: number | undefined;
+  readonly noteFontSize?: number | undefined;
+}
+
+export interface MermaidGanttConfig {
+  readonly barHeight?: number | undefined;
+  readonly barGap?: number | undefined;
+  readonly topPadding?: number | undefined;
+  readonly leftPadding?: number | undefined;
+  readonly fontSize?: number | undefined;
+}
+
 export interface MermaidLayoutOptions extends MermaidParseOptions {
+  readonly sequence?: MermaidSequenceConfig | undefined;
+  readonly gantt?: MermaidGanttConfig | undefined;
   readonly theme?: MermaidThemeMode | Partial<MermaidThemeTokens> | undefined;
   readonly settings?: MmdcSettings | undefined;
   readonly width?: number | undefined;

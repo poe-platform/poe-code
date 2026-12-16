@@ -268,6 +268,12 @@ fn quality_controls_change_jpeg_and_flate_output_without_loss_at_level_one() {
             ..Default::default()
         },
     );
+    assert_eq!(
+        low.dict.get(b"ColorSpace").unwrap().as_array().unwrap()[1]
+            .as_name()
+            .unwrap(),
+        b"DeviceGray"
+    );
     let palette = low.dict.get(b"ColorSpace").unwrap().as_array().unwrap()[3]
         .as_str()
         .unwrap();
@@ -277,7 +283,7 @@ fn quality_controls_change_jpeg_and_flate_output_without_loss_at_level_one() {
         indices
             .iter()
             .zip(&pixels)
-            .all(|(&index, &pixel)| palette[index as usize * 3].abs_diff(pixel) < 16)
+            .all(|(&index, &pixel)| palette[index as usize].abs_diff(pixel) < 16)
     );
     let lossless = with_options(
         &input,

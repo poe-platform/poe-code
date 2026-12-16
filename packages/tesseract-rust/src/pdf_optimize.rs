@@ -344,7 +344,10 @@ fn quantize(
     if error > allowed {
         return Ok(());
     }
-    let palette: Vec<u8> = palette.iter().flat_map(|c| [c.r, c.g, c.b]).collect();
+    let palette: Vec<u8> = palette
+        .iter()
+        .flat_map(|c| [c.r, c.g, c.b].into_iter().take(channels))
+        .collect();
     let mut encoded = ZlibEncoder::new(Vec::new(), Compression::best());
     encoded.write_all(&indices).map_err(|e| e.to_string())?;
     let encoded = encoded.finish().map_err(|e| e.to_string())?;
@@ -354,8 +357,12 @@ fn quantize(
             "ColorSpace",
             vec![
                 "Indexed".into(),
-                "DeviceRGB".into(),
-                ((palette.len() / 3 - 1) as i64).into(),
+                if channels == 1 {
+                    "DeviceGray".into()
+                } else {
+                    "DeviceRGB".into()
+                },
+                ((palette.len() / channels - 1) as i64).into(),
                 Object::String(palette, lopdf::StringFormat::Hexadecimal),
             ],
         );

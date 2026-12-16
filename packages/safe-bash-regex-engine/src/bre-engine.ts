@@ -479,7 +479,7 @@ class Parser {
   }
   private *atom(depth: number, initial: boolean): Generator<void, Tree> {
     const token = this.tokens[this.position++]!;
-    if (token === "[") return this.tree({ kind: "set", set: yield* (this.search ? this.searchBracket() : this.bracket()) });
+    if (token === "[") return this.tree({ kind: "set", set: yield* this.bracket() });
     if (token === ".") return this.tree({ kind: "dot" });
     if (token === "^" && initial) return this.tree({ kind: "start" });
     if (token === "$" && (this.position === this.tokens.length || this.escaped("|") || this.escaped(")"))) return this.tree({ kind: "end" });
@@ -537,7 +537,7 @@ class Parser {
     if (maximum < minimum) syntax("Invalid content of \\{\\}");
     return { minimum, maximum };
   }
-  private *searchBracket(): Generator<void, CharacterSet> {
+  private *bracket(): Generator<void, CharacterSet> {
     if (this.position === this.tokens.length) syntax("Invalid regular expression");
     const set: CharacterSet = { negate: this.at("^"), ranges: [], classes: [] };
     if (set.negate) this.position++;
@@ -580,43 +580,6 @@ class Parser {
       } else if (typeof start === "object") (set.equivalents ??= []).push(start.equivalent);
       else if (typeof start === "string") set.classes.push(start);
       else set.ranges.push([start, start]);
-    }
-    syntax("Unmatched [, [^, [:, [., or [=");
-  }
-  private *bracket(): Generator<void, CharacterSet> {
-    if (this.position === this.tokens.length) syntax("Invalid regular expression");
-    const set: CharacterSet = { negate: this.at("^"), ranges: [], classes: [] };
-    if (set.negate) this.position++;
-    let first = true;
-    while (this.position < this.tokens.length) {
-      this.work.allocate(4);
-      if (this.work.checkpoint()) yield;
-      if (this.at("]") && !first) { this.position++; return set; }
-      first = false;
-      if (this.at("[") && [":", ".", "="].includes(this.tokens[this.position + 1]!)) {
-        const marker = this.tokens[this.position + 1]!;
-        if (marker !== ":") unsupported("collating symbols and equivalence classes");
-        this.position += 2;
-        let name = "";
-        while (this.position < this.tokens.length && !this.at(":")) {
-          this.work.charge();
-          if (name.length >= 16) syntax("Invalid character class name");
-          name += this.tokens[this.position++];
-        }
-        if (!this.at(":") || this.tokens[this.position + 1] !== "]" || !classes.includes(name)) syntax("Invalid character class name");
-        this.position += 2;
-        set.classes.push(name);
-        if (this.at("-") && this.tokens[this.position + 1] !== "]") unsupported("character class range endpoint");
-        continue;
-      }
-      const start = this.tokens[this.position++]!.codePointAt(0)!;
-      if (this.at("-") && this.tokens[this.position + 1] !== "]" && this.position + 1 < this.tokens.length) {
-        this.position++;
-        if (this.at("[") && [":", ".", "="].includes(this.tokens[this.position + 1]!)) unsupported("character class range endpoint");
-        const end = this.tokens[this.position++]!.codePointAt(0)!;
-        if (start > 127 || end > 127) unsupported("non-ASCII range endpoints");
-        set.ranges.push([start, end]);
-      } else set.ranges.push([start, start]);
     }
     syntax("Unmatched [, [^, [:, [., or [=");
   }
@@ -1065,11 +1028,9 @@ export function* matchExprSteps(descriptor: ExprMatchDescriptor, subject: Uint8A
     tokens.push(String.fromCodePoint(pattern.values[index]!));
     if ((index + 1) % 256 === 0) yield;
   }
-  const parser = new Parser(tokens, work);
+  const parser = new Parser(tokens, work, false, descriptor.profile === "utf8-scalar");
   const instructions = yield* compile(yield* parser.parse(), work);
   const input = yield* symbols(subject, descriptor.profile === "utf8-scalar", work, options.asciiOnly ?? false);
-  if (!options.asciiOnly && descriptor.profile === "utf8-scalar" && input.values.some(value => value > 127)
-    && instructions.some(instruction => instruction.kind === "set" && instruction.set.classes.length)) unsupported("non-ASCII subject with locale character classes");
   interface State { program: number; position: number; captures: number[]; visited: number[] }
   work.allocate(parser.groups * 2 + 4);
   const stack: State[] = [{ program: 0, position: 0, captures: new Array<number>(parser.groups * 2).fill(-1), visited: [] }];
@@ -1114,7 +1075,7 @@ export function* matchExprSteps(descriptor: ExprMatchDescriptor, subject: Uint8A
         if (value === undefined) break;
         if (instruction.kind === "literal" && value !== instruction.value) break;
         if (instruction.kind === "set") {
-          work.charge(instruction.set.ranges.length + instruction.set.classes.length);
+          work.charge(instruction.set.ranges.length + instruction.set.classes.length + (instruction.set.equivalents?.length ?? 0));
           if (work.checkpoint()) yield;
           let included = false;
           for (let index = 0; index < instruction.set.ranges.length; index++) {
@@ -1122,8 +1083,9 @@ export function* matchExprSteps(descriptor: ExprMatchDescriptor, subject: Uint8A
             if (value >= start && value <= end) { included = true; break; }
             if ((index + 1) % 256 === 0) yield;
           }
+          if (!included) included = instruction.set.equivalents?.includes(value) ?? false;
           if (!included) for (let index = 0; index < instruction.set.classes.length; index++) {
-            if (member(value, instruction.set.classes[index]!)) { included = true; break; }
+            if (searchMember(value, instruction.set.classes[index]!, descriptor.profile === "utf8-scalar", work)) { included = true; break; }
             if ((index + 1) % 256 === 0) yield;
           }
           if (included === instruction.set.negate) break;

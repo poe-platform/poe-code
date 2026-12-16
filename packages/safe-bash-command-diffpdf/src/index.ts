@@ -6,7 +6,7 @@ import { resolvePath } from "safe-bash-contracts/path";
 import { drainCooperativeSteps, yieldTurn } from "safe-bash-contracts/yield";
 
 export interface DiffpdfLimits { readonly maxInputBytes: number; readonly maxPages: number }
-export interface DiffpdfCommandsOptions { readonly limits?: Partial<DiffpdfLimits>; readonly replace?: boolean }
+export interface DiffpdfCommandsOptions { readonly limits?: Partial<DiffpdfLimits>; readonly replace?: boolean; readonly password1?: string; readonly password2?: string }
 
 function normalizeBox([x0, y0, x1, y1]: [number, number, number, number]): [number, number, number, number] {
   return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
@@ -51,6 +51,7 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
         const files: string[] = []; let positional = false;
         const selections: (string | undefined)[] = [];
         let margins: number[] | undefined;
+        const passwords = [options.password1, options.password2];
         const args = getCommandArguments(context).args[Symbol.iterator]();
         for (const arg of args) {
           if (!positional && arg === "--") { positional = true; continue; }
@@ -59,6 +60,15 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
           if (!positional && (arg === "--characters" || arg === "-c")) { mode = "characters"; continue; }
           if (!positional && (arg === "--pages1" || arg === "--pages2")) {
             selections[arg === "--pages1" ? 0 : 1] = args.next().value ?? "";
+            continue;
+          }
+          if (!positional && (arg === "--password1" || arg === "--password2")) {
+            const password = args.next().value;
+            if (password === undefined) {
+              await writeBytes(context.stderr, new TextEncoder().encode(`diffpdf: expected password after ${arg}\n`), context.signal);
+              return { exitCode: 2 };
+            }
+            passwords[arg === "--password1" ? 0 : 1] = password;
             continue;
           }
           if (!positional && arg === "--margins") {
@@ -71,7 +81,7 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
             continue;
           }
           if (!positional && (arg === "--help" || arg === "-h")) {
-            await writeBytes(context.stdout, new TextEncoder().encode("Usage: diffpdf [--text|--layout|--words|-w|--characters|-c] [OPTIONS] OLD.pdf NEW.pdf\n  --pages1 LIST  Old PDF pages, e.g. 1-3,5 (default: all)\n  --pages2 LIST  New PDF pages, paired in list order (default: all)\n  --margins TOP,RIGHT,BOTTOM,LEFT  Exclude margins in points\n  --help, -h  Show help.\nExit 0: equal, 1: different, 2: invalid invocation.\n"), context.signal);
+            await writeBytes(context.stdout, new TextEncoder().encode("Usage: diffpdf [--text|--layout|--words|-w|--characters|-c] [OPTIONS] OLD.pdf NEW.pdf\n  --pages1 LIST  Old PDF pages, e.g. 1-3,5 (default: all)\n  --pages2 LIST  New PDF pages, paired in list order (default: all)\n  --margins TOP,RIGHT,BOTTOM,LEFT  Exclude margins in points\n  --password1 PASSWORD  Authenticate the old PDF\n  --password2 PASSWORD  Authenticate the new PDF\n  --help, -h  Show help.\nExit 0: equal, 1: different, 2: invalid invocation.\n"), context.signal);
             return { exitCode: 0 };
           }
           if (!positional && arg.startsWith("-")) {
@@ -91,7 +101,7 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
           context.signal.throwIfAborted();
           let doc: PdfDocument;
           try {
-            doc = await drainCooperativeSteps(PdfDocument.loadSteps(bytes), context.signal);
+            doc = await drainCooperativeSteps(PdfDocument.loadSteps(bytes, { password: passwords[documents.length] }), context.signal);
           } catch (error) {
             context.signal.throwIfAborted();
             if (!(error instanceof PdfError)) throw error;

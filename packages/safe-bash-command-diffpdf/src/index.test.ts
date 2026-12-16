@@ -159,7 +159,7 @@ test("the final mode wins and the pdfdiff alias accepts upstream options", async
 
 test.each(["--help", "-h"])("%s shows supported modes without reading PDFs", async option => {
   expect(await compare(new Uint8Array(), new Uint8Array(), [option]))
-    .toEqual({ exitCode: 0, stdout: "Usage: diffpdf [--text|--layout|--words|-w|--characters|-c] [OPTIONS] OLD.pdf NEW.pdf\n  --pages1 LIST  Old PDF pages, e.g. 1-3,5 (default: all)\n  --pages2 LIST  New PDF pages, paired in list order (default: all)\n  --margins TOP,RIGHT,BOTTOM,LEFT  Exclude margins in points\n  --help, -h  Show help.\nExit 0: equal, 1: different, 2: invalid invocation.\n", stderr: "" });
+    .toEqual({ exitCode: 0, stdout: "Usage: diffpdf [--text|--layout|--words|-w|--characters|-c] [OPTIONS] OLD.pdf NEW.pdf\n  --pages1 LIST  Old PDF pages, e.g. 1-3,5 (default: all)\n  --pages2 LIST  New PDF pages, paired in list order (default: all)\n  --margins TOP,RIGHT,BOTTOM,LEFT  Exclude margins in points\n  --password1 PASSWORD  Authenticate the old PDF\n  --password2 PASSWORD  Authenticate the new PDF\n  --help, -h  Show help.\nExit 0: equal, 1: different, 2: invalid invocation.\n", stderr: "" });
 });
 
 test("bounds combined input and page count", async () => {
@@ -293,4 +293,41 @@ test("margin filtering retains only fully enclosed words, including the boundary
     expect(await compare(a, b, ["--margins", `0,0,0,${left}`, "a.pdf", "b.pdf"]))
       .toEqual({ exitCode, stdout: exitCode ? "Page 1 differs (text)\n" : "", stderr: "" });
   }
+});
+
+function encryptedPdf(text: string, password: string) {
+  const doc = PdfDocument.create();
+  doc.addPage([100, 100]).drawText(text, { x: 10, y: 50, size: 10 });
+  return doc.save({ encrypt: { revision: 3, userPassword: password, ownerPassword: "owner" } });
+}
+
+test("authenticates each PDF independently before comparing decrypted text", async () => {
+  const a = encryptedPdf("same", "old secret");
+  const args = ["--password1", "old secret", "--password2", "new secret", "a.pdf", "b.pdf"];
+  expect(await compare(a, encryptedPdf("same", "new secret"), args))
+    .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await compare(a, encryptedPdf("changed", "new secret"), args))
+    .toEqual({ exitCode: 1, stdout: "Page 1 differs (text)\n", stderr: "" });
+  expect(await compare(a, pdf("same"), ["--password1", "old secret", "a.pdf", "b.pdf"], {}, undefined, "pdfdiff"))
+    .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+});
+
+test("SDK passwords work and CLI passwords override their respective defaults", async () => {
+  const a = encryptedPdf("same", "old secret"), b = encryptedPdf("same", "new secret");
+  expect(await compare(a, b, undefined, { password1: "old secret", password2: "new secret" }))
+    .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await compare(a, b, ["--password2", "new secret", "a.pdf", "b.pdf"], { password1: "old secret", password2: "wrong" }))
+    .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+});
+
+test("missing and incorrect passwords fail without leaking credentials or comparison output", async () => {
+  const a = encryptedPdf("same", "secret");
+  for (const args of [["a.pdf", "b.pdf"], ["--password1", "wrong secret", "a.pdf", "b.pdf"]]) {
+    const result = await compare(a, pdf("changed"), args);
+    expect(result).toMatchObject({ exitCode: 2, stdout: "" });
+    expect(result.stderr).toContain("diffpdf: a.pdf:");
+    expect(result.stderr).not.toContain("secret");
+  }
+  expect(await compare(a, a, ["a.pdf", "b.pdf", "--password2"]))
+    .toEqual({ exitCode: 2, stdout: "", stderr: "diffpdf: expected password after --password2\n" });
 });

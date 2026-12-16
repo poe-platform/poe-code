@@ -998,7 +998,7 @@
           ]
         },
         "safe-bash-command-csvkit": {
-          "version": "0.0.29",
+          "version": "0.0.30",
           "dependencies": {
             "@bjorn3/browser_wasi_shim": "0.4.2",
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.12",
@@ -5108,7 +5108,7 @@
     "@noble/hashes": "2.4.0",
     "safe-bash-command-date": "npm:@poe-platform/safe-bash-command-date@0.0.16",
     "safe-bash-command-ssh": "npm:@poe-platform/safe-bash-command-ssh@0.0.22",
-    "safe-bash-command-csvkit": "npm:@poe-platform/safe-bash-command-csvkit@0.0.29",
+    "safe-bash-command-csvkit": "npm:@poe-platform/safe-bash-command-csvkit@0.0.30",
     "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.24",
     "safe-bash-command-op": "npm:@poe-platform/safe-bash-command-op@0.0.20",
     "safe-bash-markdown-engine": "npm:@poe-platform/safe-bash-markdown-engine@0.0.17",

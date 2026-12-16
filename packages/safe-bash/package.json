@@ -2686,7 +2686,7 @@
           "portable": true
         },
         "safe-bash-command-more": {
-          "version": "0.0.16",
+          "version": "0.0.17",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
             "safe-bash-pager-engine": "npm:@poe-platform/safe-bash-pager-engine@0.0.34"
@@ -5225,7 +5225,7 @@
     "safe-bash-sqlite-engine": "npm:@poe-platform/safe-bash-sqlite-engine@0.0.20",
     "safe-bash-command-mcp": "npm:@poe-platform/safe-bash-command-mcp@0.0.26",
     "safe-bash-pager-engine": "npm:@poe-platform/safe-bash-pager-engine@0.0.34",
-    "safe-bash-command-more": "npm:@poe-platform/safe-bash-command-more@0.0.16",
+    "safe-bash-command-more": "npm:@poe-platform/safe-bash-command-more@0.0.17",
     "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.26",
     "safe-bash-command-pdfseparate": "npm:@poe-platform/safe-bash-command-pdfseparate@0.0.25",
     "safe-bash-command-qrencode": "npm:@poe-platform/safe-bash-command-qrencode@0.0.20",

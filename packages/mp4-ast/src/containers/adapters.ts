@@ -90,6 +90,8 @@ import {
 } from "../types.js";
 import { assAst } from "./ass.js";
 import { nutAst } from "./nut.js";
+import { asfAst } from "./asf.js";
+import { mxfAst } from "./mxf.js";
 import { aviAst, flvAst } from "./avi.js";
 import { mkvAst, webmAst } from "./mkv.js";
 import { mpegtsAst } from "./mpegts.js";
@@ -3389,6 +3391,8 @@ export function allMediaAsts(): MediaAstPlugin[] {
     mpegtsAst(),
     aviAst(),
     nutAst(),
+    asfAst(),
+    mxfAst(),
     flvAst(),
     y4mAst(),
     aacAst(),

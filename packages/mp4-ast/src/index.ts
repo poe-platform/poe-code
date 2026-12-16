@@ -60,6 +60,8 @@ export { lrcAst } from "./containers/lrc.js";
 export { encodeTga } from "./containers/tga.js";
 
 export { nutAst } from "./containers/nut.js";
+export { asfAst } from "./containers/asf.js";
+export { mxfAst } from "./containers/mxf.js";
 
 export { vocAst } from "./containers/voc.js";
 

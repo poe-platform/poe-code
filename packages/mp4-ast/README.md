@@ -39,7 +39,9 @@ Use retained-source probes when you need metadata without loading the full media
 
 The package also provides codec configuration parsers, audio and video helpers,
 subtitle readers, and adapters for containers such as Matroska, MPEG-TS, AVI,
-AIFF, and Ogg. Container support and codec decoding are separate capabilities;
+ASF, MXF, NUT, AIFF, and Ogg. ASF and MXF expose stream metadata and encoded
+packets; NUT probing also accepts compressed audio and video codecs.
+Container support and codec decoding are separate capabilities;
 recognizing a container does not promise decoding of every stream inside it.
 
 ## Host-supplied media and resources

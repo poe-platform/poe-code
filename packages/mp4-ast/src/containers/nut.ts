@@ -3,6 +3,7 @@ import { buildProbeResultFromDoc } from "../mp4.js";
 import { concatBytes } from "../binary.js";
 import { rawAudioAsts } from "./raw-audio.js";
 import { crc32Be } from "safe-bash-checksum-engine/crc32-be";
+import { audioCodecTags, videoCodecTags } from "./riff-codecs.js";
 
 const signature = new TextEncoder().encode("nut/multimedia container\0");
 const startcodes = ["4e4d7a561f5f04ad", "4e5311405bf2f9db", "4e4be4adeeca4569", "4e49ab68b596ba78", "4e58dd672f23e64e"];
@@ -33,6 +34,12 @@ function parseNut(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
     throw new Error("Invalid NUT integer");
   };
   const s = (): number => { const value = v() + 1; return value % 2 ? -Math.floor(value / 2) : value / 2; };
+  // Reserved match-time values can contain the full 64-bit sentinel. They
+  // carry no timestamp or allocation size and must not be converted to Number.
+  const skipInteger = (): void => {
+    for (let i = 0; i < 10; i++) if (take(1)[0]! < 128) return;
+    throw new Error("Invalid NUT reserved integer");
+  };
   const crc = (data: Uint8Array): number => {
     let value = 0;
     for (let i = 0; i < data.length; i += 4096) {
@@ -85,9 +92,9 @@ function parseNut(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
           const size = fields > 3 ? v() : 0;
           const reserved = fields > 4 ? v() : 0;
           const count = fields > 5 ? v() : mul - size;
-          if (fields > 6) s();
+          if (fields > 6) skipInteger();
           if (fields > 7) header = v();
-          for (let field = 8; field < fields; field++) v();
+          for (let field = 8; field < fields; field++) skipInteger();
           if (count <= 0 || count > 256 - i - (i <= 78 ? 1 : 0) || stream >= streamCount) throw new Error("Invalid NUT frame table");
           for (let j = 0; j < count; i++) {
             if (i === 78) { codes[i] = { flags: 8192, delta: 0, mul: 0, stream: 0, size: 0, reserved: 0, header: 0 }; continue; }
@@ -109,36 +116,44 @@ function parseNut(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
         const id = v(), kind = v();
         if (id >= streamCount) throw new Error("Invalid NUT stream id");
         const tag = take(v());
-        if (tag.length !== 4) throw new Error("Unsupported NUT codec tag");
+        if (tag.length !== 2 && tag.length !== 4) throw new Error("Unsupported NUT codec tag");
         const fourcc = String.fromCharCode(...tag);
         const base = bases[v()];
         const shift = v();
         if (!base || shift >= 16) throw new Error("Invalid NUT stream time base");
         v(); v(); v(); // Timestamp distance, decode delay, stream flags.
-        take(v()); // Codec-specific data (PCM and packed RGB need none).
+        const extraData = take(v());
         let format: string | undefined;
         let description: MediaTrack["codecDescriptions"][number];
         if (kind === 1) {
           const le = tag[0] === 80;
           const bits = le ? tag[3]! : tag[0]!;
           const type = le ? tag[1] : tag[2];
-          if ((!le && tag[3] !== 80) || (le ? tag[2] : tag[1]) !== 68 || ![83, 85, 70].includes(type!)) throw new Error("Unsupported NUT audio codec");
-          format = `${type === 83 ? "s" : type === 85 ? "u" : "f"}${bits}${bits === 8 ? "" : le ? "le" : "be"}`;
-          if (!rawAudio.some(plugin => plugin.id === format) && format !== "s64le" && format !== "s64be") throw new Error("Unsupported NUT PCM format");
+          const pcm = (le || tag[3] === 80) && (le ? tag[2] : tag[1]) === 68 && [83, 85, 70].includes(type!);
+          if (pcm) {
+            format = `${type === 83 ? "s" : type === 85 ? "u" : "f"}${bits}${bits === 8 ? "" : le ? "le" : "be"}`;
+            if (!rawAudio.some(plugin => plugin.id === format) && format !== "s64le" && format !== "s64be") throw new Error("Unsupported NUT PCM format");
+          }
           const sampleRate = v(), denominator = v(), channels = v();
           if (!sampleRate || denominator !== 1 || !channels || channels > 65535) throw new Error("Invalid NUT audio parameters");
-          description = { formatFourCC: fourcc, codecName: `pcm_${format}`, sampleRate, channels, bitsPerSample: bits };
-        } else if (kind === 0 && (fourcc === "RGB\x18" || fourcc === "BGR\x18")) {
+          const named: Record<string, string> = { "MP3 ": "mp3", Opus: "opus", ALAW: "pcm_alaw", ULAW: "pcm_mulaw", wvpk: "wavpack" };
+          const codecName = format ? `pcm_${format}` : named[fourcc] ?? audioCodecTags[tag[0]! | tag[1]! << 8] ?? "";
+          description = { formatFourCC: fourcc, codecName, sampleRate, channels, bitsPerSample: pcm ? bits : 0, extraData, extradataSize: extraData.length };
+        } else if (kind === 0) {
           const width = v(), height = v(), sarWidth = v(), sarHeight = v();
           v();
           if (!width || !height) throw new Error("Invalid NUT video dimensions");
-          description = { formatFourCC: fourcc, codecName: "rawvideo", width, height, sarWidth, sarHeight,
-            pixFmt: tag[0] === 82 ? "rgb24" : "bgr24" };
-        } else throw new Error("Unsupported NUT stream codec");
+          const packed = fourcc === "RGB\x18" || fourcc === "BGR\x18";
+          description = { formatFourCC: fourcc, codecName: packed ? "rawvideo" : videoCodecTags[fourcc] ?? "", width, height, sarWidth, sarHeight,
+            pixFmt: packed ? tag[0] === 82 ? "rgb24" : "bgr24" : undefined, extraData, extradataSize: extraData.length };
+        } else if (kind === 2 || kind === 3) {
+          const subtitles: Record<string, string> = { UTF8: kind === 2 ? "text" : "bin_data", "ASS\0": "ass", "SSA\0": "ass", DVDS: "dvd_subtitle", DVBS: "dvb_subtitle" };
+          description = { formatFourCC: fourcc, codecName: subtitles[fourcc] ?? "", extraData };
+        } else throw new Error("Unsupported NUT stream class");
         if (!streams[id]) {
           const samples: MediaSample[] = [];
           streams[id] = { numerator: base.num, shift, lastPts: 0, samples, format,
-            track: { id: id + 1, type: kind === 1 ? "audio" : "video", handlerType: kind === 1 ? "soun" : "vide",
+            track: { id: id + 1, type: kind === 1 ? "audio" : kind === 0 ? "video" : kind === 2 ? "subtitle" : "data", handlerType: kind === 1 ? "soun" : kind === 0 ? "vide" : kind === 2 ? "text" : "meta",
               timescale: base.den, duration: 0, language: "und", enabled: true,
               width: description.width, height: description.height, codecDescriptions: [description], samples } };
         }
@@ -171,7 +186,7 @@ function parseNut(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
       pts = coded < wrap ? ((coded - origin) % wrap + wrap) % wrap + origin : coded - wrap;
     }
     if (flags & 32) size += code.mul * v();
-    if (flags & 2048) s();
+    if (flags & 2048) skipInteger();
     if (flags & 1024) header = v();
     if (flags & 128) reserved = v();
     for (let i = 0; i < reserved; i++) v();
@@ -199,8 +214,8 @@ function parseNut(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
     const { track, format } = stream;
     const desc = track.codecDescriptions[0]!;
     const samples = stream.samples.map((sample, i, all) => ({ ...sample,
-      duration: track.type === "audio" ? Math.floor(sample.size / (desc.channels! * desc.bitsPerSample! / 8)) * track.timescale / desc.sampleRate!
-        : (all[i + 1]?.pts ?? sample.pts + (i ? sample.pts - all[i - 1]!.pts : stream.numerator)) - sample.pts }));
+      duration: format ? Math.floor(sample.size / (desc.channels! * desc.bitsPerSample! / 8)) * track.timescale / desc.sampleRate!
+        : Math.max(0, (all[i + 1]?.pts ?? sample.pts + (i ? sample.pts - all[i - 1]!.pts : track.type === "video" ? stream.numerator : 0)) - sample.pts) }));
     const duration = samples.reduce((max, sample) => Math.max(max, sample.pts + sample.duration), 0);
     budget.checkDuration(duration / track.timescale);
     let decodedAudio: MediaTrack["decodedAudio"];
@@ -225,7 +240,7 @@ function parseNut(bytes: Uint8Array, options: ParseMediaOptions = {}): MediaDocu
         { ...options, budget, sampleRate: desc.sampleRate, channels: desc.channels }).tracks[0]!.decodedAudio;
     }
     let decodedVideoFrames: MediaTrack["decodedVideoFrames"];
-    if (track.type === "video" && options.decodeFrames !== false) {
+    if (desc.codecName === "rawvideo" && options.decodeFrames !== false) {
       const width = desc.width!, height = desc.height!;
       const bgr = desc.pixFmt === "bgr24";
       decodedVideoFrames = samples.map(sample => {

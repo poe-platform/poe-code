@@ -1,0 +1,284 @@
+{
+  "wmv.asf": {
+    "packets": [
+      {
+        "stream_index": 1,
+        "pts": 0,
+        "size": "341"
+      },
+      {
+        "stream_index": 0,
+        "pts": 43,
+        "size": "16"
+      },
+      {
+        "stream_index": 1,
+        "pts": 43,
+        "size": "341"
+      },
+      {
+        "stream_index": 0,
+        "pts": 83,
+        "size": "5"
+      },
+      {
+        "stream_index": 1,
+        "pts": 86,
+        "size": "341"
+      },
+      {
+        "stream_index": 0,
+        "pts": 123,
+        "size": "5"
+      }
+    ],
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "wmv2",
+        "codec_type": "video",
+        "width": 32,
+        "height": 32
+      },
+      {
+        "codec_name": "wmav2",
+        "codec_type": "audio",
+        "sample_rate": "48000",
+        "channels": 1
+      }
+    ],
+    "format": {
+      "format_name": "asf"
+    }
+  },
+  "mpeg.mxf": {
+    "packets": [
+      {
+        "stream_index": 0,
+        "pts": 0,
+        "size": "79"
+      },
+      {
+        "stream_index": 1,
+        "pts": 0,
+        "size": "3840"
+      },
+      {
+        "stream_index": 0,
+        "pts": 1,
+        "size": "32"
+      },
+      {
+        "stream_index": 1,
+        "pts": 1920,
+        "size": "3840"
+      },
+      {
+        "stream_index": 0,
+        "pts": 2,
+        "size": "32"
+      },
+      {
+        "stream_index": 1,
+        "pts": 3840,
+        "size": "3840"
+      }
+    ],
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "mpeg2video",
+        "codec_type": "video",
+        "width": 32,
+        "height": 32,
+        "side_data_list": [
+          {}
+        ]
+      },
+      {
+        "codec_name": "pcm_s16le",
+        "codec_type": "audio",
+        "sample_rate": "48000",
+        "channels": 1
+      }
+    ],
+    "format": {
+      "format_name": "mxf"
+    }
+  },
+  "mpeg.nut": {
+    "packets": [
+      {
+        "stream_index": 1,
+        "pts": 0,
+        "size": "192"
+      },
+      {
+        "stream_index": 0,
+        "pts": 1179,
+        "size": "29"
+      },
+      {
+        "stream_index": 1,
+        "pts": 1152,
+        "size": "192"
+      },
+      {
+        "stream_index": 1,
+        "pts": 2304,
+        "size": "192"
+      },
+      {
+        "stream_index": 0,
+        "pts": 3227,
+        "size": "8"
+      },
+      {
+        "stream_index": 1,
+        "pts": 3456,
+        "size": "192"
+      },
+      {
+        "stream_index": 1,
+        "pts": 4608,
+        "size": "192"
+      },
+      {
+        "stream_index": 0,
+        "pts": 5275,
+        "size": "8"
+      },
+      {
+        "stream_index": 1,
+        "pts": 5760,
+        "size": "192"
+      }
+    ],
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "mpeg4",
+        "codec_type": "video",
+        "width": 32,
+        "height": 32
+      },
+      {
+        "codec_name": "mp3",
+        "codec_type": "audio",
+        "sample_rate": "48000",
+        "channels": 1
+      }
+    ],
+    "format": {
+      "format_name": "nut"
+    }
+  },
+  "avc.nut": {
+    "packets": [
+      {
+        "stream_index": 1,
+        "pts": 0,
+        "size": "279"
+      },
+      {
+        "stream_index": 0,
+        "pts": 1093,
+        "size": "624"
+      },
+      {
+        "stream_index": 1,
+        "pts": 1024,
+        "size": "279"
+      },
+      {
+        "stream_index": 1,
+        "pts": 2048,
+        "size": "143"
+      },
+      {
+        "stream_index": 0,
+        "pts": 3141,
+        "size": "9"
+      },
+      {
+        "stream_index": 1,
+        "pts": 3072,
+        "size": "201"
+      },
+      {
+        "stream_index": 1,
+        "pts": 4096,
+        "size": "233"
+      },
+      {
+        "stream_index": 0,
+        "pts": 5189,
+        "size": "9"
+      },
+      {
+        "stream_index": 1,
+        "pts": 5120,
+        "size": "136"
+      },
+      {
+        "stream_index": 1,
+        "pts": 6144,
+        "size": "149"
+      }
+    ],
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "h264",
+        "codec_type": "video",
+        "width": 32,
+        "height": 32
+      },
+      {
+        "codec_name": "aac",
+        "codec_type": "audio",
+        "sample_rate": "48000",
+        "channels": 1
+      }
+    ],
+    "format": {
+      "format_name": "nut"
+    }
+  },
+  "fragmented.asf": {
+    "packets": [
+      {
+        "stream_index": 0,
+        "pts": 0,
+        "size": "5226"
+      },
+      {
+        "stream_index": 0,
+        "pts": 40,
+        "size": "2877"
+      },
+      {
+        "stream_index": 0,
+        "pts": 80,
+        "size": "2802"
+      }
+    ],
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "codec_name": "wmv2",
+        "codec_type": "video",
+        "width": 128,
+        "height": 96
+      }
+    ],
+    "format": {
+      "format_name": "asf"
+    }
+  }
+}

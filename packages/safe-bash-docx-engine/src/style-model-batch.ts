@@ -8,8 +8,8 @@ import { Image, type ImageModelContext } from "./image-model.js";
 import { imageBatchActions } from "./image-batch-operations.js";
 import { Document, DocumentView } from "./document-model.js";
 import { DocumentSession } from "./document-session.js";
-import { inspectDocumentParagraph, inspectDocumentRun } from "./text-resource-read.js";
-import type { DocxOperationArguments } from "./operation-types.js";
+import { documentBatchActions } from "./batch-operations.js";
+import { executeUtilityBatchItem } from "./utility-batch-item.js";
 import { Drawing, InlineShape, InlineShapes } from "./inline-shape-model.js";
 import { Settings } from "./settings-model.js";
 import { Paragraph, Run } from "./block-model.js";
@@ -23,7 +23,7 @@ import { DocxUsageError } from "./argument-json.js";
 import { BoundsError } from "./model-errors.js";
 import { validateDocxBatch } from "./invocation.js";
 import { ModelBatchEffects, type ModelBatchItemResult } from "./model-batch-effects.js";
-import type { DocumentBatchItemResult } from "./batch.js";
+import type { DocumentBatchData, DocumentBatchItemResult } from "./batch.js";
 import { documentByteView } from "./byte-input.js";
 import { BaseStyle, CharacterStyle, ParagraphStyle, TableStyle, Styles, LatentStyles, LatentStyle } from "./styles-model.js";
 import { Font, ParagraphFormat, TabStops, TabStop, ColorFormat, RGBColor } from "./formatting-model.js";
@@ -56,13 +56,14 @@ const modelTypes = [
 export async function applyStyleModelBatch(input: Uint8Array, operations: unknown, context: ImageModelContext = {}) {
   const settings = modelContext(context);
   const batch = validateDocxBatch(operations, settings.budget);
-  for (const item of batch.operations) if (!styleModelBatchOperations.includes(item.operation) && !structureModelBatchActions.has(item.operation) && !["paragraphs.get", "runs.get"].includes(item.operation)) throw new UnsupportedProfileError("This model operation is not implemented by the style batch executor.");
+  for (const item of batch.operations) if (!styleModelBatchOperations.includes(item.operation) && !structureModelBatchActions.has(item.operation) && !documentBatchActions.has(item.operation)) throw new UnsupportedProfileError("This model operation is not implemented by the style batch executor.");
+  settings.budget.charge("batchOperations", batch.operations.length);
   const borrowed = documentByteView(input);
   settings.budget.check("compressedInput", borrowed.length);
   settings.budget.charge("retainedBytes", borrowed.length);
   const source = new Uint8Array(borrowed);
   const document = await Document(source, settings);
-  const readSession = batch.operations.some(item => ["paragraphs.get", "runs.get"].includes(item.operation)) ? await DocumentSession.open(source, { ...settings, encoding: { order: "input", compression: "store" } }) : undefined;
+  const session = batch.operations.some(item => documentBatchActions.has(item.operation)) ? await DocumentSession.open(source, { ...settings, encoding: { order: "input", compression: "store" }, ...(settings.binaryResolver ? { binaryResolver: settings.binaryResolver } : {}) }) : undefined;
   const model = { package: document.store.package, warnings: [] as readonly { readonly code: string }[], save: (output: import("./model-output.js").DocumentOutput, options?: import("./model-output.js").DocumentSaveOptions) => document.save(output, options), publish: (options: import("./publication.js").PublicationOptions, context: import("./publication.js").PublicationContext) => document.store.publish(options, context) };
   const saved = new ModelSaveStage(settings);
   const named = new Map<string, unknown>();
@@ -72,6 +73,7 @@ export async function applyStyleModelBatch(input: Uint8Array, operations: unknow
   settings.budget.charge("work", source.length);
   const sourceSha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", source))].map(byte => byte.toString(16).padStart(2, "0")).join("");
   const effects = new ModelBatchEffects(document.store.snapshot(), sourceSha256, settings.budget);
+  const batchChanges: NonNullable<DocumentBatchData["publication"]>["changes"][number][] = [];
   let affected = 0;
   const currentRevision = () => document.store.revision + model.package.revision;
   let revision = currentRevision();
@@ -142,22 +144,23 @@ export async function applyStyleModelBatch(input: Uint8Array, operations: unknow
     return Object.fromEntries(Object.entries(record).map(([key, item]) => [key, resolve(item)]));
   }
   for (const [index, item] of batch.operations.entries()) {
-    const utilityId = item.operation === "paragraphs.get" || item.operation === "runs.get" ? item.id ?? `step${index + 1}` : undefined;
+    const utilityId = documentBatchActions.has(item.operation) ? item.id ?? `step${index + 1}` : undefined;
     try {
       await settings.budget.checkpoint();
       let value: unknown;
       let resultValue: unknown;
-      let readLocations: import("./location-token.js").Location[] | undefined;
-      if (item.operation === "paragraphs.get" || item.operation === "runs.get") {
-        const read = item.operation === "paragraphs.get" ? inspectDocumentParagraph : inspectDocumentRun;
-        const data = await read(source, item.arguments as DocxOperationArguments<"paragraphs.get">, readSession!.context);
-        const location = data.item.location;
-        let node = document.store.xml(location.value.part).root;
-        for (const position of location.value.path) node = node.children[position]!;
-        const ref = document.store.ref(location.value.part, node);
-        value = item.operation === "paragraphs.get" ? document.store.paragraph(ref) : document.store.run(ref);
-        resultValue = data;
-        readLocations = [location];
+      let utility: Awaited<ReturnType<typeof executeUtilityBatchItem>> | undefined;
+      if (utilityId !== undefined) {
+        utility = await executeUtilityBatchItem(source, item, utilityId, session!);
+        if (utility.changed) document.store.stage(await session!.snapshot());
+        resultValue = utility.result.data;
+        if (item.resultHandle) {
+          const location = utility.result.locations[0]!;
+          let node = document.store.xml(location.value.part).root;
+          for (const position of location.value.path) node = node.children[position]!;
+          const ref = document.store.ref(location.value.part, node);
+          value = item.operation === "paragraphs.get" ? document.store.paragraph(ref) : document.store.run(ref);
+        }
       } else if (item.operation === styleModelBatchBootstrap) {
         const receiver = resolve(item.receiver);
         if (!(receiver instanceof DocumentView)) throw new DocxUsageError("Expected an admitted document owner.");
@@ -203,12 +206,16 @@ export async function applyStyleModelBatch(input: Uint8Array, operations: unknow
       results.push({ operation: item.operation, value: encoded });
       const nextRevision = currentRevision();
       const changes = nextRevision !== revision ? effects.record(document.store.snapshot()) : [];
-      if (readSession && changes.length) await readSession.stage(document.store.snapshot());
-      const count = changes.length ? 1 : 0;
+      if (session && changes.length && !utility) await session.stage(document.store.snapshot());
+      batchChanges.push(...(utility ? utility.changes : changes));
+      const count = utility ? utility.result.affected : changes.length ? 1 : 0;
       affected += count;
-      const result: ModelBatchItemResult = {version: 1, operation: item.operation, ok: true, data: encoded, affected: count,
-        warnings: [], errors: [], locations: readLocations ?? changes.flatMap(change => change.after ? [change.after] : [])};
-      operationResults.push(utilityId === undefined ? result : { ...result, id: utilityId });
+      const result: ModelBatchItemResult | DocumentBatchItemResult = utility?.result ?? {version: 1, operation: item.operation, ok: true, data: encoded, affected: count,
+        warnings: [], errors: [], locations: changes.flatMap(change => change.after ? [change.after] : [])};
+      operationResults.push(result);
+      const serialized = new TextEncoder().encode(JSON.stringify(result)).length;
+      settings.budget.charge("retainedBytes", serialized);
+      settings.budget.check("serializedOutput", new TextEncoder().encode(JSON.stringify(operationResults)).length);
       revision = nextRevision;
     } catch (cause) {
       const error = cause instanceof Error ? cause : new Error("Document model batch operation failed.", {cause});
@@ -217,5 +224,5 @@ export async function applyStyleModelBatch(input: Uint8Array, operations: unknow
     }
   }
   return { save: saved.staged ? saved.save.bind(saved) : model.save, publish: saved.staged ? saved.publish.bind(saved) : model.publish, warnings: model.warnings, results: Object.freeze(results),
-    operationResults: Object.freeze(operationResults), changes: Object.freeze(effects.changes), affected };
+    operationResults: Object.freeze(operationResults), changes: Object.freeze(batchChanges), affected };
 }

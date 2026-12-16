@@ -400,6 +400,34 @@ export class ModelStore {
       }))
     };
   }
+  /** Adopt an admitted utility edit; opaque part replacements detach child handles. */
+  stage(archive: import("./admission.js").AdmittedDocumentArchive): void {
+    const previous = new Map(this.snapshot().members.map(member => ["/" + member.name, member.bytes]));
+    const changed = new Set(previous.keys());
+    for (const member of archive.members) {
+      const part = "/" + member.name, bytes = previous.get(part);
+      this.context.budget.charge("work", member.bytes.length + 1);
+      if (bytes?.length === member.bytes.length && bytes.every((byte, index) => byte === member.bytes[index])) changed.delete(part);
+    }
+    const owners = new Map<Handle, "root" | "body">();
+    for (const handle of this.handles.values()) {
+      this.context.budget.charge("work", 1);
+      if (!handle.node || !changed.has(handle.part)) continue;
+      const root = this.editors.get(handle.part)?.root;
+      if (handle.node === root) owners.set(handle, "root");
+      else if (root?.localName === "document" && root.children.includes(handle.node) && handle.node.localName === "body" && handle.node.namespace === root.namespace) owners.set(handle, "body");
+      handle.node = null;
+    }
+    this.archive = archive;
+    for (const part of changed) this.editors.delete(part);
+    for (const [handle, role] of owners) {
+      if (!archive.members.some(member => "/" + member.name === handle.part)) continue;
+      const root = this.xml(handle.part).root;
+      handle.node = role === "root" ? root : root.children.find(node => node.localName === "body" && node.namespace === root.namespace) ?? null;
+    }
+    this.handleIndex = undefined;
+    this.revision++;
+  }
   private memberName(part: string): string {
     const name = part.startsWith("/") ? part.slice(1) : part;
     const key = asciiKey(name) === "[content_types].xml" ? "/[content_types].xml" : asciiKey(normalizePartName("/" + name));

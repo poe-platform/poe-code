@@ -583,10 +583,22 @@ argv: readonly string[] = []): Generator<void, PdftotextCliResult> {
     };
   }
 
-  const password = args.opw ?? args.upw;
-  let doc: PdfDocument;
+  let doc: PdfDocument | undefined;
   try {
-    doc = PdfDocument.load(bytes, password !== undefined ? { password } : {});
+    for (const [owner, password] of [[true, args.opw], [false, args.upw ?? ""]] as const) {
+      if (password === undefined) continue;
+      try { doc = PdfDocument.load(bytes, { password }); }
+      catch (error) { if (error instanceof PdfPasswordError) continue; throw error; }
+      const info = doc.cos.encryption ? getPdfEncryptionInfo(doc.cos.encryption) : undefined;
+      if (!info || (owner ? info.ownerPasswordMatched : info.userPasswordMatched)) break;
+      doc = undefined;
+    }
+    if (!doc) return {
+      exitCode: 1,
+      output: "",
+      stderr: args.quiet ? "" : stderrParts.join("") + "Command Line Error: Incorrect password\n",
+      outputPath: args.outputFile ?? "-"
+    };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const lowerMsg = msg.toLowerCase();

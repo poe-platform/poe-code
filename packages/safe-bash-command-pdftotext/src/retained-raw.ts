@@ -3,7 +3,7 @@ import { ordinaryTextBounds, textPageGeometry } from "./text-geometry.js";
 import { publishPdfOutput } from "./retained-output.js";
 import { streamTextGeometryPage, type RawTextGeometry } from "./retained-bbox.js";
 import { streamTextHtml, streamTextHtmlStart } from "./text-markup.js";
-import { PdfMemoryBudget, PdfError, PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfStagingStorage, type PdfRetainedPage } from "@poe-code/pdf-ast";
+import { getPdfEncryptionInfo, PdfPasswordError, PdfMemoryBudget, PdfError, PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfStagingStorage, type PdfRetainedPage } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { readBytes, writeBytes, type ByteSink } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -87,8 +87,15 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
     if (!source.size) return await error("Syntax Error: Document stream is empty\n", 1);
     let pageCount = 0;
     try {
-      const password = plan.opw ?? plan.upw;
-      document = await PdfRetainedDocument.open(source, storage, { recovery: "repair", signal, ...(password !== undefined ? { password } : {}) });
+      for (const [owner, password] of [[true, plan.opw], [false, plan.upw ?? ""]] as const) {
+        if (password === undefined) continue;
+        try { document = await PdfRetainedDocument.open(source, storage, { recovery: "repair", signal, password }); }
+        catch (error) { signal.throwIfAborted(); if (error instanceof PdfPasswordError) continue; throw error; }
+        const info = document.encryption ? getPdfEncryptionInfo(document.encryption) : undefined;
+        if (!info || (owner ? info.ownerPasswordMatched : info.userPasswordMatched)) break;
+        await document.close(); document = undefined;
+      }
+      if (!document) return await error("Command Line Error: Incorrect password\n", 1);
       for await (const ignored of document.pages()) { void ignored; pageCount++; await yieldTurn(signal); }
     } catch (failure) {
       signal.throwIfAborted();

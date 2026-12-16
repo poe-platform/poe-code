@@ -256,6 +256,8 @@ export async function renderGraph(
   if (format === "json" || format === "dot")
     return new TextEncoder().encode(structuredOutput(ast, graph, format, invertY));
   if (format === "plain") return new TextEncoder().encode(plain(graph, invertY));
+  // PDF page dimensions are physical points; dpi only affects SVG and bitmap devices.
+  if (format === "pdf") graph.attributes.dpi = "96";
   const svg = new TextEncoder().encode(renderSvg(graph));
   if (format === "svg") return svg;
   if (format === "pdf")

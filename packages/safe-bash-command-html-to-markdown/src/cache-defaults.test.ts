@@ -12,7 +12,7 @@ test("command inherits the owning storage capacity and releases resident pages",
     stores.add(this);
     return allocate.call(this, length);
   });
-  const result = await convert("<p>hello</p>");
+  const result = await convert('<p title="stored">hello</p>');
   assert.equal(result.stdout, "hello\n");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(stores.size, 1);

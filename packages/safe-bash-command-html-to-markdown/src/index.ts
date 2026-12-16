@@ -41,18 +41,48 @@ export function createHtmlToMarkdownCommand(options: HtmlToMarkdownCommandsOptio
         work.registerCleanup?.(() => storage?.close());
         let written = false;
         for (const name of parsed.files) {
-          storage = new PagedStorage(work);
-          const text = new TextStore(storage, characters => { budget.work(characters); return budget.checkpoint(); });
-          const tree = new StoredTree(storage, text), root = await tree.create("root");
-          await inputs.document(name, new StoredParser(budget, storage, tree, root));
-          const markdown = await new StoredRenderer(tree, budget).document(root);
-          if (markdown) {
+          let prefix = "", plain: string | undefined;
+          let parser: StoredParser | undefined, tree: StoredTree | undefined, root = 0;
+          const stored = async (): Promise<StoredParser> => {
+            if (!parser) {
+              storage = new PagedStorage(work);
+              const text = new TextStore(storage, characters => { budget.work(characters); return budget.checkpoint(); });
+              tree = new StoredTree(storage, text); root = await tree.create("root");
+              parser = new StoredParser(budget, storage, tree, root);
+              await parser.feed(prefix); prefix = "";
+            }
+            return parser;
+          };
+          // Preserve the stored parser's exact accounting for configured limits.
+          if (options.limits !== undefined || profile !== undefined || ("memoryBudget" in work && work.memoryBudget)) await stored();
+          await inputs.document(name, {
+            async feed(chunk) {
+              if (!parser && prefix.length + chunk.length <= 256 * 1024) prefix += chunk;
+              else await (await stored()).feed(chunk);
+            },
+            async finish() {
+              if (!parser) plain = await renderPlainDocument(prefix, budget);
+              if (plain !== undefined) {
+                prefix = "";
+                return { tag: "root", attributes: new Map(), children: [] };
+              }
+              return (await stored()).finish();
+            },
+          });
+          if (tree) {
+            const markdown = await new StoredRenderer(tree, budget).document(root);
+            if (markdown) {
+              if (written) await budget.emit("\n");
+              budget.check((await tree.text.info(markdown)).bytes, limits.maxOutputBytes - budget.output, "output");
+              for await (const chunk of tree.text.chunks(markdown)) await budget.emit(chunk);
+              written = true;
+            }
+          } else if (plain) {
             if (written) await budget.emit("\n");
-            budget.check((await text.info(markdown)).bytes, limits.maxOutputBytes - budget.output, "output");
-            for await (const chunk of text.chunks(markdown)) await budget.emit(chunk);
+            await budget.emit(plain);
             written = true;
           }
-          await storage.close(); storage = undefined;
+          await storage?.close(); storage = undefined;
         }
       }
     } catch (error) {
@@ -123,6 +153,29 @@ function convertSimpleInlineHtmlSync(html: string): string | undefined {
     .replace(/`[^`]+`/g, "x");
   if (/[\\`*_{}[\]<>!|#+\-&~=.)\x00-\x1f\x7f-\x9f]/u.test(plainCheck)) return undefined;
   return out.replace(/[ \t\r\n\f]+/g, " ").trim();
+}
+
+// Only complete, short plain blocks qualify. No provisional output escapes on
+// failure: the caller replays the bounded decoded prefix into StoredParser.
+async function renderPlainDocument(html: string, budget: Budget): Promise<string | undefined> {
+  let source = html.replace(/^[ \t\r\n\f]+|[ \t\r\n\f]+$/g, "");
+  if (source.startsWith("<html><body>") && source.endsWith("</body></html>")) source = source.slice(12, -14);
+  const block = /[ \t\r\n\f]*<(p|h[1-6])>([^<&>]{0,4096})<\/\1>[ \t\r\n\f]*/gy;
+  const blocks: string[] = [];
+  let offset = 0;
+  while (offset < source.length) {
+    const match = block.exec(source);
+    if (!match || /[^\S ]|[`*~]/u.test(match[2]!) || match[2]!.startsWith(" ") || match[2]!.endsWith(" ")) return undefined;
+    const inner = convertSimpleInlineHtmlSync(match[2]!);
+    if (inner === undefined || (match[1] !== "p" && !inner)) return undefined;
+    if (inner) blocks.push(match[1] === "p" ? inner : "#".repeat(Number(match[1]![1])) + " " + inner);
+    offset = block.lastIndex;
+    budget.work(match[0].length);
+    budget.add("tokens", match[2] ? 3 : 2);
+    budget.add("nodes", match[2] ? 2 : 1);
+    const checkpoint = budget.checkpoint(); if (checkpoint) await checkpoint;
+  }
+  return blocks.length ? blocks.join("\n\n") + "\n" : "";
 }
 
 function renderSingleHtmlDocumentSync(html: string): string | undefined {

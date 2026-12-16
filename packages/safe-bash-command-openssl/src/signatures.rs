@@ -187,6 +187,7 @@ impl Key {
         match self {
             Self::Rsa(key) => key.sign(digest, message, entropy),
             Self::Ec(key) => key.sign(digest, message, entropy),
+            Self::Ed25519 { .. } if digest == "none" => Err("Ed25519 requires -rawin".into()),
             Self::Ed25519 { private, .. } => Ok(ed25519_sign(
                 message,
                 private.as_ref().ok_or("private Ed25519 key required")?,
@@ -199,6 +200,7 @@ impl Key {
         match self {
             Self::Rsa(key) => key.verify(digest, message, signature),
             Self::Ec(key) => key.verify(digest, message, signature),
+            Self::Ed25519 { .. } if digest == "none" => Err("Ed25519 requires -rawin".into()),
             Self::Ed25519 { public, .. } => Ok(ed25519_verify(signature, message, public)),
         }
     }

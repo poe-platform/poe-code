@@ -48,7 +48,7 @@ type HashName = keyof typeof hashes;
 const hashFlags = "-md5 -sha1 -sha256 -sha384 -sha512";
 
 async function signatureOperation(a: Arguments, io: Io, pkeyutl: boolean, hash: string): Promise<number> {
-  const sign = a.has("-sign");
+  const sign = pkeyutl ? !a.has("-verify") : a.has("-sign");
   const keyFile = pkeyutl ? a.get("-inkey") : a.get("-sign") || a.get("-verify") || a.get("-prverify");
   const signatureFile = a.get(pkeyutl ? "-sigfile" : "-signature");
   if (!keyFile || (!sign && !signatureFile)) throw new PublicDiagnostic("sign/verify requires a key and verification requires a signature");
@@ -74,7 +74,7 @@ async function signatureOperation(a: Arguments, io: Io, pkeyutl: boolean, hash: 
     catch (error) {
       if (!(error instanceof Error) || error.message !== "could not read a supported key") throw error;
       // Retain portable inputs outside the native parser's supported encodings.
-      const imported = await importKey(encoded, "PEM", publicKey, hash === "md5" ? "MD5" : `SHA-${hash.slice(3)}`);
+      const imported = await importKey(encoded, "PEM", publicKey, hash === "none" ? "SHA-256" : hash === "md5" ? "MD5" : `SHA-${hash.slice(3)}`);
       checkOpen();
       if (imported.algorithm.name === "ECDSA") {
         // DER export preserves explicit parameters. A JWK round trip uses the
@@ -88,12 +88,14 @@ async function signatureOperation(a: Arguments, io: Io, pkeyutl: boolean, hash: 
         finally { bytes.fill(0); }
       } else {
         if (imported.algorithm.name !== "RSASSA-PKCS1-v1_5") throw error;
+        if (hash === "none") throw new PublicDiagnostic("prehashed signing is unsupported for this RSA key");
         webCryptoKey = !sign && imported.type === "private" ? await publicPart(imported) : imported;
         checkOpen();
       }
     }
     const input = await io.read(pkeyutl ? a.get("-in") : a.positional[0]);
     checkOpen();
+    if (hash === "none" && input.length > 64) throw new PublicDiagnostic("input data looks too long to be a hash");
     if (sign) {
       const signature = key ? key.execute(input, hash)
         : new Uint8Array(await crypto.subtle.sign(webCryptoKey!.algorithm, webCryptoKey!, input));
@@ -187,10 +189,11 @@ async function execute(context: CommandContext, limits: OpensslLimits): Promise<
     }
   } else if (sub === "pkeyutl") {
     const a = new Arguments(args, "-sign -verify -rawin -pubin", "-inkey -in -out -sigfile -digest");
-    if (!a.has("-inkey") || a.has("-sign") === a.has("-verify")) throw new PublicDiagnostic("pkeyutl requires -inkey and one of -sign/-verify");
+    if (!a.has("-inkey") || a.has("-sign") && a.has("-verify") || a.positional.length) throw new PublicDiagnostic("pkeyutl requires -inkey and at most one of -sign/-verify");
+    if (a.has("-digest") && !a.has("-rawin")) throw new PublicDiagnostic("-digest can only be used with -rawin");
     const requestedHash = a.get("-digest", "sha256");
     if (!Object.hasOwn(hashes, requestedHash) || requestedHash === "md5") throw new PublicDiagnostic("unsupported signing digest");
-    return signatureOperation(a, io, true, requestedHash);
+    return signatureOperation(a, io, true, a.has("-rawin") ? requestedHash : "none");
   } else throw new PublicDiagnostic(`Invalid command '${sub}'; type "openssl help" for a list.`);
   return 0;
 }

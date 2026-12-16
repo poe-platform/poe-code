@@ -239,7 +239,7 @@ pub unsafe extern "C" fn signature_resize(request: *mut Request, message: usize,
 pub unsafe extern "C" fn signature_run(request: *mut Request, digest: u32, sign: bool) -> i32 {
     let request = unsafe { &mut *request };
     let result = (|| {
-        let digest = ["md5", "sha1", "sha256", "sha384", "sha512"]
+        let digest = ["md5", "sha1", "sha256", "sha384", "sha512", "none"]
             .get(digest as usize)
             .ok_or("unsupported signing digest")?;
         let [_, message, signature, entropy, _] = &mut request.buffers;

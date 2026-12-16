@@ -100,7 +100,7 @@ export class RustSigningKey {
     for (const [field, bytes] of [message, signature].entries()) {
       if (bytes) new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, field + 1), bytes.length).set(bytes);
     }
-    const status = runtime.signature_run(this.pointer, ["md5", "sha1", "sha256", "sha384", "sha512"].indexOf(digest), !signature);
+    const status = runtime.signature_run(this.pointer, ["md5", "sha1", "sha256", "sha384", "sha512", "none"].indexOf(digest), !signature);
     const output = new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, 4), runtime.signature_length(this.pointer));
     if (status < 0) throw new Error(new TextDecoder().decode(output));
     return signature ? status === 1 : output.slice();

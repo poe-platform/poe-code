@@ -85,7 +85,7 @@ for (const stage of ["read", "sign", "verify", "jwk-export", "jwk-import", "der-
       let cleanup!: () => void;
       let stderr = "", written = 0;
       const result = createOpensslCommand().execute({
-        args: ["pkeyutl", ...(stage === "verify" ? ["-verify", "-pubin", "-sigfile", "/signature"] : ["-sign"]), "-inkey", "/key", "-in", "/message"],
+        args: ["pkeyutl", "-rawin", ...(stage === "verify" ? ["-verify", "-pubin", "-sigfile", "/signature"] : ["-sign"]), "-inkey", "/key", "-in", "/message"],
         cwd: "/", env: {}, fs: fs, signal: controller.signal,
         registerCleanup(callback: () => void) { cleanup = callback; },
         stdin: (async function* () {})(),

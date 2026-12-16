@@ -168,6 +168,10 @@ impl RsaKey {
 }
 
 fn signature_digest(algorithm: &str, message: &[u8]) -> Result<(Pkcs1v15Sign, Vec<u8>), String> {
+    // pkeyutl without -rawin uses PKCS#1 padding without a DigestInfo prefix.
+    if algorithm == "none" {
+        return Ok((Pkcs1v15Sign::new_unprefixed(), message.to_vec()));
+    }
     // DER DigestInfo prefixes; hashing remains in the shared Rust checksum engine.
     let prefix: &[u8] = match algorithm {
         "md5" => b"\x30\x20\x30\x0c\x06\x08\x2a\x86\x48\x86\xf7\x0d\x02\x05\x05\x00\x04\x10",
@@ -188,6 +192,9 @@ fn signature_digest(algorithm: &str, message: &[u8]) -> Result<(Pkcs1v15Sign, Ve
 }
 
 fn message_digest(algorithm: &str, message: &[u8]) -> Result<Vec<u8>, String> {
+    if algorithm == "none" {
+        return Ok(message.to_vec());
+    }
     let mut hash =
         Digest::checksum(algorithm, 0).ok_or_else(|| "unsupported signing digest".to_string())?;
     let mut digest = vec![0; hash.output_size];

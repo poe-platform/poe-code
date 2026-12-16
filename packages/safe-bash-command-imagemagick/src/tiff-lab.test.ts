@@ -44,11 +44,13 @@ function tiff(little: boolean): Uint8Array {
         }
         for (const output of ["/out.tif", "tiff:-"]) {
             const result = await run(["/in.tif", output]);
-            expect(result.exitCode).toBe(1);
-            expect(result.stderr).toContain("unsupported colorspace 'Lab'");
-            expect(result.stdout).toBe("");
+            expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+            const bytes = output === "tiff:-" ? result.stdoutBytes! : files.get(output)!;
+            const rewritten = decodeImage(bytes);
+            expect(rewritten).toMatchObject({ magickColorspace: "CIELab" });
+            expect(rewritten.hueSamples).toEqual(decodeImage(input).hueSamples);
         }
-        expect(files.get("/out.tif")).toEqual(original);
+        expect(files.get("/out.tif")).not.toEqual(original);
     });
 
     it.each([true, false])(`converts signed CIELab TIFF pixels to sRGB (sync, little=%s)`, async little => {

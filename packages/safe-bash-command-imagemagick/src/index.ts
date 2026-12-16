@@ -22156,7 +22156,6 @@ async function writeStoredConvertOutput(stack: StoredImageStack, state: MagickSt
         catch (error) { return { exitCode: 1, stdout: "", stderr: `magick: ${(error as Error).message}\n` }; }
         if (output.format === "tiff") for (let index = 0; index < stack.length; index++) {
             if (state.tiffCompression === "jpeg" && (await stack.get(index))!.space === "cmyk") return { exitCode: 1, stdout: "", stderr: "magick: CMYK TIFF does not support JPEG compression\n" };
-            if ((await stack.get(index) as StoredRgbaImage).magickColorspace === "CIELab") return { exitCode: 1, stdout: "", stderr: "magick: unsupported colorspace 'Lab' for TIFF output\n" };
         }
         if ((!state.filenameLiteral && filenameExpanded) || hasSceneOutputPattern(output.path, state.filenameLiteral) || (stack.length > 1 && (!state.adjoin || output.format === "farbfeld" || (output.path !== "-" && output.singleImage)))) {
             const firstScene = state.scene ?? (await stack.get(0))![magickInput]?.outputScene ?? (await stack.get(0))![magickInput]?.sceneIdx ?? 0;

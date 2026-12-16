@@ -1,3 +1,4 @@
+import { parseItemLink } from "./item-links.js";
 import { isFsError, listenForAbort } from "@poe-code/safe-fs/core";
 import { InputByteBudget } from "safe-bash-contracts/io";
 import type { OpBackend, OpBackendContext, OpBackendRequest, OpBindingTarget, OpPreparedBinding } from "./types.js";
@@ -259,6 +260,11 @@ export function renderOpOutput(result: unknown, request: OpBackendRequest): Uint
     if (content instanceof Uint8Array) return content;
     if (typeof content === "string") return new TextEncoder().encode(content);
     throw new Error("document backend did not return document content");
+  }
+  if (resource === "item" && action === "get" && flags["share-link"] === true) {
+    const links = Array.isArray(value) ? value : [value];
+    if (links.some(link => typeof link !== "string" || !parseItemLink(link))) throw new Error("backend did not return an item sharing link");
+    return encoder.encode(`${links.join("\n")}${links.length ? "\n" : ""}`);
   }
   if (resource === "item" || resource === "document") value = metadata(value);
   if (resource === "item" && flags.otp === true) {

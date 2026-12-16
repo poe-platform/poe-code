@@ -13,6 +13,7 @@ flowchart LR
 | Task                    | Use                                     |
 | ----------------------- | --------------------------------------- |
 | Read an item field      | `op item get Example --fields username` |
+| Get an item link        | `op item get Example --share-link`       |
 | Read a secret reference | `op read 'op://demo/Example/password'`  |
 | List vaults             | `op vault list`                         |
 
@@ -37,6 +38,8 @@ console.log(result.stdout); // alice
 ## Behavior and limits
 
 The default backend is a fresh empty object store. It contains plaintext values, not an encrypted vault or a connection to a native 1Password account. Supply the backend and authorization policy appropriate for real data; no host credentials are discovered automatically.
+
+`op item get --share-link` returns an account/vault/item link without changing the item or granting access. The object backend requires a selected account; links resolve only inside the selected account and vault, with the usual archive restrictions. Custom backends return a link string (or an array for batch reads). Link output takes precedence over field, OTP and JSON formatting. Public expiring shares still require an explicit host hook for `op item share`.
 
 `op run` invokes virtual commands with scoped environment and masked output sinks. Reads and writes use filesystem capabilities; file publication is not a cross-operation transaction. Login, Password, Server, SSH Key, and Credit Card items include built-in templates for `op item template get` and `op item create --category`. Host-supplied templates can override these or add categories. SSH key generation still requires a host hook. Input limits default to `Infinity`. The supported command profile targets 1Password CLI 2.39.0 without claiming full native parity. Human-readable item, vault, account, user, and group output uses command-specific columns and labels. `item list --long` includes favorite, category, and creation time; `--iso-timestamps` (or `OP_ISO_TIMESTAMPS=true`) selects RFC 3339 timestamps. Human timestamps use UTC. Item lists omit field and attachment contents; `item get` displays fields with secrets concealed unless `--reveal` is set. JSON preserves backend metadata, excluding attachment bodies. Templates and results without a defined display layout use JSON.
 

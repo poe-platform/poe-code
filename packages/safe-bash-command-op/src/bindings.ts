@@ -1,3 +1,4 @@
+import { resolveItemLink } from "./item-links.js";
 import { createAccountScope, externalCommands } from "./admin.js";
 import { listenForAbort } from "@poe-code/safe-fs/core";
 import { opCrypto } from "./crypto.js";
@@ -234,7 +235,7 @@ export function createBindingManager(source: Map<string, OpObject[]>, policy: Op
             if (!selectors.length) throw new Error("Binding target is required");
             for (const selector of selectors) {
               const candidatesForSelector = vaulted ? candidates.filter(object => object.state !== "DELETED" && (object.state !== "ARCHIVED" || flags["include-archive"] === true || object.id.toLowerCase() === selector.toLowerCase())) : candidates;
-              selected.push(select(candidatesForSelector, selector));
+              selected.push(select(candidatesForSelector, request.resource === "item" ? resolveItemLink(selector, candidatesForSelector, account) : selector));
             }
             if (batch) request = { ...request, input: selected.map(object => ({ id: object.id })) };
             else if (request.args.length) request = { ...request, args: [selected[0]!.id, ...request.args.slice(1)] };
@@ -248,8 +249,8 @@ export function createBindingManager(source: Map<string, OpObject[]>, policy: Op
             if (vaulted && object.vault !== undefined) add("vault", select(resources.get("vault") ?? [], record(object.vault) ? object.vault.id : object.vault));
             if (request.resource === "item" && request.action === "get") {
               const fields = object.fields as OpObject[] ?? [];
-              let selectedFields = fields;
-              if (flags.fields !== undefined) {
+              let selectedFields = flags["share-link"] === true ? [] : fields;
+              if (flags["share-link"] !== true && flags.fields !== undefined) {
                 const selectors = typeof flags.fields === "string" ? flags.fields.split(",") : Array.isArray(flags.fields) ? flags.fields : [];
                 selectedFields = selectors.flatMap(selector => {
                   const separator = selector.indexOf("=");
@@ -260,7 +261,7 @@ export function createBindingManager(source: Map<string, OpObject[]>, policy: Op
                   if (!matches.length) throw new Error("Field not found");
                   return matches;
                 });
-              } else if (flags.otp) selectedFields = fields.filter(field => field.type === "OTP").slice(0, 1);
+              } else if (flags["share-link"] !== true && flags.otp) selectedFields = fields.filter(field => field.type === "OTP").slice(0, 1);
               for (const field of selectedFields) {
                 if (record(field.section) && typeof field.section.id === "string") add("item", field.section as OpObject, "section", object.id);
                 add("item", field, "field", object.id);

@@ -1,3 +1,4 @@
+import { resolveItemLink } from "./item-links.js";
 import { deriveItemFieldReferences, parseSecretReference } from "./references.js";
 import { opCrypto } from "./crypto.js";
 import { generateOtp } from "./otp.js";
@@ -397,9 +398,14 @@ export function createObjectBackend(options: OpObjectBackendOptions = {}): OpObj
         return structuredClone(bulk ? createdItems : createdItems[0]);
       }
       if (args.length < 1 || (args.length > 1 && !(resource === "item" && ["edit", "update"].includes(action)))) throw new Error("One object selector is required");
-      const targets = (batch ? targetSelectors : [args[0]!]).map(selector => select(candidates, selector));
+      const targets = (batch ? targetSelectors : [args[0]!]).map(selector => select(candidates, resource === "item" ? resolveItemLink(selector, candidates, scope.account) : selector));
       if (action === "get") {
         const values = await Promise.all(targets.map(async object => {
+        if (resource === "item" && flags["share-link"] === true) {
+          if (!scope.account) throw new Error("An account is required for an item sharing link");
+          const query = new URLSearchParams({ a: scope.account, v: (object as OpItem).vault.id, i: object.id });
+          return `https://start.1password.com/open/i?${query}`;
+        }
         if (resource === "item") object = deriveItemFieldReferences(object as OpItem);
         if (resource === "item" && flags.fields !== undefined) {
           const fields = (object as OpItem).fields ?? [];

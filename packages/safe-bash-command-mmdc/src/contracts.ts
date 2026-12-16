@@ -609,6 +609,8 @@ export interface MermaidPngRenderOptions extends MermaidRenderOptions {
 }
 
 export interface MermaidSvgResult {
+  readonly title?: string | undefined;
+  readonly description?: string | undefined;
   readonly svg: string;
   readonly width: number;
   readonly height: number;
@@ -618,6 +620,8 @@ export interface MermaidSvgResult {
 }
 
 export interface MermaidPngResult {
+  readonly title?: string | undefined;
+  readonly description?: string | undefined;
   readonly png: Uint8Array;
   readonly width: number;
   readonly height: number;

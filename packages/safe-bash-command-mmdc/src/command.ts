@@ -1,3 +1,5 @@
+import { dirname, relativePath } from "safe-bash-contracts/path";
+import { findMermaidFencesSteps, isMarkdownPath, markdownImage } from "./markdown.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { inheritYieldCheckpoint } from "safe-bash-contracts/yield";
 import { drainWork, runWork } from "./work.js";
@@ -61,6 +63,7 @@ export interface MmdcRunOptions extends MmdcSettings {
   readonly scale?: number | undefined;
   readonly backgroundColor?: string | undefined;
   readonly configFile?: string | undefined;
+  readonly artefacts?: string | undefined;
   readonly quiet?: boolean | undefined;
   /** PDF pages always fit the rendered viewport; accepted for CLI parity. */
   readonly pdfFit?: boolean | undefined;
@@ -308,6 +311,8 @@ export function* renderMermaidSvgSteps(
     width: scene.width,
     height: scene.height,
     naturalBounds: scene.naturalBounds,
+    title: scene.title,
+    description: scene.description,
     family: scene.family,
     accounting: budget.snapshot()
   };
@@ -336,6 +341,8 @@ export function* renderMermaidPngSteps(
     height: raster.height,
     scale: raster.scale,
     naturalBounds: scene.naturalBounds,
+    title: scene.title,
+    description: scene.description,
     family: scene.family,
     accounting: budget.snapshot()
   };
@@ -429,6 +436,7 @@ export async function runMmdc(
       "scale",
       "backgroundColor",
       "configFile",
+      "artefacts",
       "quiet",
       "pdfFit",
       "help",
@@ -451,6 +459,7 @@ export async function runMmdc(
       if (options.version) argv.push("--version");
       if (options.quiet) argv.push("--quiet");
       if (options.pdfFit) argv.push("--pdfFit");
+      if (options.artefacts !== undefined) argv.push("-a", options.artefacts);
       if (options.input !== undefined) argv.push("-i", options.input);
       if (options.output !== undefined) argv.push("-o", options.output);
       if (options.outputFormat !== undefined) argv.push("-e", options.outputFormat);
@@ -547,21 +556,27 @@ export async function runMmdc(
     const outPath =
       parsedArgs.output === "-" ? "-" : normalizeVfsPath(context.cwd, parsedArgs.output);
 
-    let destination: FuseEntry | undefined;
-    let parent: Awaited<ReturnType<typeof resolveFuseParent>> | undefined;
-    if (outPath !== "-") {
-      if (inPath !== "-" && inPath === outPath) throw new MermaidError("E_IO", "Input and output file paths must be distinct");
-      if (!fs.publish) throw new MermaidError("E_IO", "Filesystem does not support atomic file publication");
-      parent = await resolveFuseParent(fs, outPath, { signal });
-      try { destination = await fs.lookup(parent.ino, parent.name, { signal }); }
-      catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
-      if (destination && destination.attr.type !== "file") throw new MermaidError("E_IO", "Output target must be a regular file");
-      if (inPath !== "-" && destination) {
-        const input = await resolveFusePath(fs, inPath, { signal });
-        if (input.ino === destination.ino) throw new MermaidError("E_IO", "Input and output VFS entries must not alias the same file");
+    const markdown = isMarkdownPath(parsedArgs.input);
+    if (markdown && outPath === "-") throw new MermaidError("E_ARGUMENT", "Cannot use stdout with Markdown input");
+
+    const prepareOutput = async (path: string) => {
+      let destination: FuseEntry | undefined;
+      let parent: Awaited<ReturnType<typeof resolveFuseParent>> | undefined;
+      if (path !== "-") {
+        if (inPath !== "-" && inPath === path) throw new MermaidError("E_IO", "Input and output file paths must be distinct");
+        if (!fs.publish) throw new MermaidError("E_IO", "Filesystem does not support atomic file publication");
+        parent = await resolveFuseParent(fs, path, { signal });
+        try { destination = await fs.lookup(parent.ino, parent.name, { signal }); }
+        catch (error) { if (!(error instanceof FsError) || error.code !== "ENOENT") throw error; }
+        if (destination && destination.attr.type !== "file") throw new MermaidError("E_IO", "Output target must be a regular file");
+        if (inPath !== "-" && destination) {
+          const input = await resolveFusePath(fs, inPath, { signal });
+          if (input.ino === destination.ino) throw new MermaidError("E_IO", "Input and output VFS entries must not alias the same file");
+        }
+        if (destination && destination.attr.revision === undefined) throw new FsError("ENOTSUP");
       }
-      if (destination && destination.attr.revision === undefined) throw new FsError("ENOTSUP");
-    }
+      return { path, parent, destination };
+    };
 
     // Read input UTF-8 bytes
     const rawInputBytes =
@@ -613,33 +628,87 @@ export async function runMmdc(
       padding: cfgPadding
     };
 
-    let outputBytes: Uint8Array;
-    if (parsedArgs.outputFormat === "svg") {
-      const res = await renderMermaidSvgAsync(sourceText, renderOptions);
-      outputBytes = encoder.encode(res.svg);
-    } else {
-      await yieldTurn(signal);
-      signal.throwIfAborted();
-      budget.check();
-      outputBytes = parsedArgs.outputFormat === "pdf"
-        ? (await runWork((await import("./pdf.js")).renderMermaidPdfSteps(sourceText, renderOptions), signal)).pdf
-        : (await renderMermaidPngAsync(sourceText, renderOptions)).png;
+    const fences = markdown ? await runWork(findMermaidFencesSteps(sourceText, budget), signal) : undefined;
+    const documentOutput = !markdown || isMarkdownPath(outPath) ? await prepareOutput(outPath) : undefined;
+    const diagrams = fences ?? [{ start: 0, end: sourceText.length, source: sourceText }];
+    const targets = [];
+    for (let index = 0; index < diagrams.length; index++) {
+      if (!markdown) {
+        targets.push(documentOutput!);
+        continue;
+      }
+      const dot = outPath.lastIndexOf(".");
+      const hasExtension = dot > outPath.lastIndexOf("/");
+      const base = hasExtension ? outPath.slice(0, dot) : outPath;
+      const extension = isMarkdownPath(outPath) || !hasExtension ? `.${parsedArgs.outputFormat}` : outPath.slice(dot);
+      let path = `${base}-${index + 1}${extension}`;
+      if (parsedArgs.artefacts) path = normalizeVfsPath(context.cwd, `${parsedArgs.artefacts}/${path.slice(path.lastIndexOf("/") + 1)}`);
+      targets.push(await prepareOutput(path));
     }
 
-    // Yield before publishing so cancellation stops before VFS write
-    await yieldTurn(signal);
-    signal.throwIfAborted();
-    budget.check();
-
-    if (outPath === "-") {
-      await writeBytes(stdout.output, outputBytes, signal);
-    } else {
-      await writeFileOutput({ signal, ...(context.registerCleanup ? { registerCleanup: context.registerCleanup } : {}) }, outputBytes, async bytes => {
-        await fs.publish!(parent!.ino, parent!.name, (async function* () { yield bytes; })(), {
-          expected: destination?.attr.revision ?? null, signal, maxBytes: hostLimits.maxOutputBytes,
-          ancestors: parent!.ancestors,
+    const publish = async (target: Awaited<ReturnType<typeof prepareOutput>>, bytes: Uint8Array) => {
+      // Keep each file's publication atomic and observe cancellation before writing.
+      await yieldTurn(signal);
+      budget.check();
+      if (target.path === "-") {
+        await writeBytes(stdout!.output, bytes, signal);
+      } else {
+        await writeFileOutput({ signal, ...(context.registerCleanup ? { registerCleanup: context.registerCleanup } : {}) }, bytes, async data => {
+          await fs.publish!(target.parent!.ino, target.parent!.name, (async function* () { yield data; })(), {
+            expected: target.destination?.attr.revision ?? null, signal, maxBytes: hostLimits.maxOutputBytes,
+            ancestors: target.parent!.ancestors,
+          });
         });
-      });
+      }
+    };
+
+    const report = async (message: string) => {
+      if (!parsedArgs.quiet) {
+        const bytes = encoder.encode(message + "\n");
+        budget.chargeOutputBytes(bytes.byteLength);
+        await writeBytes(stdout!.output, bytes, signal);
+      }
+    };
+    if (markdown) await report(diagrams.length
+      ? `Found ${diagrams.length} mermaid charts in Markdown input`
+      : "No mermaid charts found in Markdown input");
+
+    const rewritten: string[] = [];
+    let previous = 0;
+    for (const [index, diagram] of diagrams.entries()) {
+      let bytes: Uint8Array;
+      let title: string | undefined;
+      let description: string | undefined;
+      if (parsedArgs.outputFormat === "svg") {
+        const result = await renderMermaidSvgAsync(diagram.source, renderOptions);
+        bytes = encoder.encode(result.svg);
+        ({ title, description } = result);
+      } else if (parsedArgs.outputFormat === "pdf") {
+        const result = await runWork((await import("./pdf.js")).renderMermaidPdfSteps(diagram.source, renderOptions), signal);
+        bytes = result.pdf;
+        ({ title, description } = result);
+      } else {
+        const result = await renderMermaidPngAsync(diagram.source, renderOptions);
+        bytes = result.png;
+        ({ title, description } = result);
+      }
+      await publish(targets[index]!, bytes);
+      if (markdown) await report(` ✅ ./${relativePath(dirname(outPath), targets[index]!.path)}`);
+      if (markdown && documentOutput) {
+        const text = sourceText.slice(previous, diagram.start) + markdownImage(outPath, targets[index]!.path, title, description);
+        budget.chargeOutputBytes(encoder.encode(text).byteLength);
+        budget.chargeMemoryBytes(text.length * 2);
+        rewritten.push(text);
+        previous = diagram.end;
+      }
+    }
+    if (markdown && documentOutput) {
+      const tail = sourceText.slice(previous);
+      budget.chargeOutputBytes(encoder.encode(tail).byteLength);
+      budget.chargeMemoryBytes(tail.length * 2);
+      rewritten.push(tail);
+      await publish(documentOutput, encoder.encode(rewritten.join("")));
+      await report(` ✅ ${parsedArgs.output}`);
     }
 
     return {

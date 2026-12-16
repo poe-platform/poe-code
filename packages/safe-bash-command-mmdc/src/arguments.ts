@@ -17,6 +17,7 @@ export interface MmdcParsedArguments {
   readonly svgId: string | undefined;
   readonly backgroundColor: string | undefined;
   readonly configFile: string | undefined;
+  readonly artefacts: string | undefined;
   readonly quiet: boolean;
   readonly pdfFit: boolean;
 }
@@ -51,12 +52,13 @@ function inferFormatFromPath(outputPath: string, explicitFormat?: string): MmdcO
   const lastSlash = outputPath.lastIndexOf("/");
   if (lastDot > lastSlash && lastDot < outputPath.length - 1) {
     const ext = outputPath.slice(lastDot + 1).toLowerCase();
+    if (ext === "md" || ext === "markdown") return normalizedExplicit ?? "svg";
     if (ext === "svg" || ext === "png" || ext === "pdf") {
       return normalizedExplicit ?? ext;
     }
     throw new MermaidError(
       "E_ARGUMENT",
-      `Unsupported output extension '.${ext}'. Supported extensions: .svg, .png, .pdf`
+      `Unsupported output extension '.${ext}'. Supported extensions: .svg, .png, .pdf, .md, .markdown`
     );
   }
 
@@ -89,6 +91,7 @@ export function parseMmdcArguments(argv: readonly string[]): MmdcParsedArguments
   let svgId: string | undefined;
   let backgroundColor: string | undefined;
   let configFile: string | undefined;
+  let artefacts: string | undefined;
   let quiet = false;
   let pdfFit = false;
   let help = false;
@@ -126,7 +129,7 @@ export function parseMmdcArguments(argv: readonly string[]): MmdcParsedArguments
     if (arg.startsWith("--") && eqIdx > 2) {
       flag = arg.slice(0, eqIdx);
       inlineVal = arg.slice(eqIdx + 1);
-    } else if (arg.length > 2 && arg.startsWith("-") && "ioetwHsbcI".includes(arg[1]!)) {
+    } else if (arg.length > 2 && arg.startsWith("-") && "ioetwHsbcIa".includes(arg[1]!)) {
       flag = arg.slice(0, 2);
       inlineVal = arg.slice(2);
     }
@@ -155,6 +158,10 @@ export function parseMmdcArguments(argv: readonly string[]): MmdcParsedArguments
       case "-o":
       case "--output":
         output = consumeValue();
+        break;
+      case "-a":
+      case "--artefacts":
+        artefacts = consumeValue();
         break;
       case "-e":
       case "--outputFormat":
@@ -215,6 +222,7 @@ export function parseMmdcArguments(argv: readonly string[]): MmdcParsedArguments
       svgId,
       backgroundColor,
       configFile,
+      artefacts,
       quiet,
       pdfFit
     };
@@ -233,6 +241,7 @@ export function parseMmdcArguments(argv: readonly string[]): MmdcParsedArguments
       svgId,
       backgroundColor,
       configFile,
+      artefacts,
       quiet,
       pdfFit
     };
@@ -259,6 +268,7 @@ export function parseMmdcArguments(argv: readonly string[]): MmdcParsedArguments
     svgId,
     backgroundColor,
     configFile,
+    artefacts,
     quiet,
     pdfFit
   };
@@ -272,8 +282,9 @@ export const MMDC_HELP_TEXT = [
   "Render Mermaid diagrams (flowchart, sequence, state, class, ER, pie) to SVG, PNG, or PDF.",
   "",
   "Options:",
-  "  -i, --input <path|->            Input Mermaid file or /dev/stdin (default: stdin)",
-  "  -o, --output <path|->           Output file or '-' for stdout (default: input + .svg, or out.svg)",
+  "  -i, --input <path|->            Input Mermaid/Markdown file or /dev/stdin (default: stdin)",
+  "  -o, --output <path|->           Output image/Markdown file or '-' for stdout (default: input + .svg, or out.svg)",
+  "  -a, --artefacts <path>          Directory for images extracted from Markdown",
   "  -e, --outputFormat <format>     Explicit format: svg, png, pdf (inferred from -o when omitted)",
   "  -t, --theme <theme>             default, forest, dark, neutral, base, light",
   "  -w, --width <pixels>            Positive viewport width in CSS pixels",

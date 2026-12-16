@@ -6,6 +6,8 @@ import { drainWork } from "./work.js";
 import type { MermaidPngRenderOptions, MermaidSvgResult, MermaidAccounting } from "./contracts.js";
 
 export interface MermaidPdfResult {
+  readonly title?: string | undefined;
+  readonly description?: string | undefined;
   readonly pdf: Uint8Array;
   readonly width: number;
   readonly height: number;
@@ -25,7 +27,7 @@ export function* renderMermaidPdfSteps(source: string, options?: MermaidPngRende
   const pdf = document.save();
   budget.chargeMemoryBytes(pdf.byteLength);
   budget.chargeOutputBytes(pdf.byteLength);
-  return { pdf, width, height, family: scene.family, accounting: budget.snapshot() };
+  return { pdf, width, height, title: scene.title, description: scene.description, family: scene.family, accounting: budget.snapshot() };
 }
 
 export function renderMermaidPdf(source: string, options?: MermaidPngRenderOptions): MermaidPdfResult {

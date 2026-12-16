@@ -1,4 +1,4 @@
-import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, resolveFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -347,4 +347,108 @@ it('standard command collection renders each core family through CLI and SDK', a
     assert.equal((await commands[0]!.execute(run.context)).exitCode, 0, run.stderrText());
     assert.equal(run.stdoutText(), renderMermaidSvg(source).svg);
   }
+});
+
+// Filename and Markdown replacement contract from mermaid-cli src/index.js,
+// revision 1423a0d7967d275a9d360ba0617f569550827c8b (run and markdownImage).
+it("renders Markdown fences into numbered images and preserves surrounding text", async () => {
+  const source = "# Notes\n\n```mermaid\nflowchart LR\n A --> B\n```\n\nBetween\n\n:::mermaid\nsequenceDiagram\n A->>B: Hello\n:::\n";
+  const vfs = await createTestVfs({ "/vfs/notes.md": source });
+  const run = createMockContext(["-i", "notes.md", "-o", "rendered.md"], vfs);
+  const result = await runMmdc(run.context);
+  assert.equal(result.exitCode, 0, run.stderrText());
+  assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/rendered.md")),
+    "# Notes\n\n![diagram](./rendered-1.svg)\n\nBetween\n\n![diagram](./rendered-2.svg)\n");
+  for (const number of [1, 2]) {
+    assert.ok(new TextDecoder().decode(await readFuseFile(vfs.fs, `/vfs/rendered-${number}.svg`)).startsWith("<svg"));
+  }
+  assert.equal(run.stdoutText(), "Found 2 mermaid charts in Markdown input\n ✅ ./rendered-1.svg\n ✅ ./rendered-2.svg\n ✅ rendered.md\n");
+  assert.equal(result.accounting.sourceBytes, new TextEncoder().encode(source).byteLength);
+  assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/notes.md")), source);
+});
+
+it("supports artefact directories, image formats, accessibility text, and typed SDK options", async () => {
+  const source = '```mermaid\nflowchart LR\n accTitle: A "title"\n accDescr: A [diagram]\n A --> B\n```\n';
+  const vfs = await createTestVfs({ "/vfs/notes.markdown": source });
+  await mkdirFusePath(vfs.fs, "/vfs/images");
+  await mkdirFusePath(vfs.fs, "/vfs/docs");
+  const cli = createMockContext(["-i", "notes.markdown", "-o", "docs/out.markdown", "-aimages", "-e", "png", "-s", "0.1", "-q"], vfs);
+  assert.equal((await runMmdc(cli.context)).exitCode, 0, cli.stderrText());
+  assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/docs/out.markdown")),
+    '![A \\[diagram\\]](./../images/out-1.png "A \\"title\\"")\n');
+  assert.deepEqual(Array.from((await readFuseFile(vfs.fs, "/vfs/images/out-1.png")).slice(0, 8)), [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.equal(cli.stdoutText(), "");
+  const sdk = createMockContext([], vfs);
+  assert.equal((await runMmdc(sdk.context, { input: "notes.markdown", output: "docs/out.markdown", artefacts: "images", outputFormat: "png", scale: 0.1, quiet: true })).exitCode, 0, sdk.stderrText());
+  assert.equal(parseMmdcArguments(["--artefacts=images"]).artefacts, "images");
+});
+
+it("uses image templates and default output names without writing the template itself", async () => {
+  const vfs = await createTestVfs({ "/vfs/notes.md": "```mermaid\nflowchart LR; A-->B\n```\n" });
+  for (const argv of [["-i", "notes.md"], ["-i", "notes.md", "-o", "picture.png", "-e", "svg"]]) {
+    const run = createMockContext(argv, vfs);
+    assert.equal((await runMmdc(run.context)).exitCode, 0, run.stderrText());
+  }
+  for (const path of ["notes.md-1.svg", "picture-1.png"]) {
+    assert.ok(new TextDecoder().decode(await readFuseFile(vfs.fs, `/vfs/${path}`)).startsWith("<svg"));
+  }
+  for (const path of ["notes.md.svg", "picture.png"]) await assert.rejects(readFuseFile(vfs.fs, `/vfs/${path}`));
+});
+
+it("copies Markdown with no diagrams and ignores other code fences", async () => {
+  const source = "# No charts\r\n\r\n````text\r\n```mermaid\r\nnot a diagram\r\n```\r\n````\r\n";
+  const vfs = await createTestVfs({ "/vfs/notes.md": source });
+  const run = createMockContext(["-i", "notes.md", "-o", "copy.md"], vfs);
+  const result = await runMmdc(run.context);
+  assert.equal(result.exitCode, 0, run.stderrText());
+  assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/copy.md")), source);
+  assert.equal(result.accounting.sourceBytes, new TextEncoder().encode(source).byteLength);
+});
+
+it("rejects Markdown stdout and generated output aliases without changing the input", async () => {
+  const source = "```mermaid\nflowchart LR; A-->B\n```\n";
+  const vfs = await createTestVfs({ "/vfs/notes.md": source, "/vfs/out-1.svg": source });
+  await vfs.fs.link!((await resolveFusePath(vfs.fs, "/vfs/notes.md")).ino,
+    (await resolveFusePath(vfs.fs, "/vfs")).ino, new TextEncoder().encode("alias-1.svg"));
+  for (const output of ["-", "notes.md", "alias.svg"]) {
+    const run = createMockContext(["-i", "notes.md", "-o", output], vfs);
+    assert.notEqual((await runMmdc(run.context)).exitCode, 0);
+    assert.equal(run.stdoutText(), "");
+    assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/notes.md")), source);
+  }
+});
+
+it("shares rendering limits across Markdown diagrams and preserves the document on failure", async () => {
+  const source = "```mermaid\nflowchart LR; A-->B\n```\n".repeat(2);
+  const vfs = await createTestVfs({ "/vfs/notes.md": source, "/vfs/out.md": "original" });
+  const run = createMockContext(["-i", "notes.md", "-o", "out.md"], vfs);
+  const result = await runMmdc(run.context, { limits: { maxNodes: 3 } });
+  assert.equal(result.exitCode, 1);
+  assert.equal((result.error as { limit?: string }).limit, "maxNodes");
+  assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/out.md")), "original");
+  await assert.rejects(readFuseFile(vfs.fs, "/vfs/out-2.svg"));
+});
+
+it("enforces Markdown source and rewritten output limits even without diagrams", async () => {
+  const source = "# Notes\n".repeat(8);
+  const vfs = await createTestVfs({ "/vfs/notes.md": source, "/vfs/out.md": "original" });
+  for (const limits of [{ maxSourceBytes: 8 }, { maxOutputBytes: 8 }, { maxWork: 8 }, { maxMemoryBytes: 8 }]) {
+    const run = createMockContext(["-i", "notes.md", "-o", "out.md", "-q"], vfs);
+    assert.notEqual((await runMmdc(run.context, { limits })).exitCode, 0);
+    assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/out.md")), "original");
+  }
+});
+
+it("cancels while scanning Markdown prose before publishing files", async () => {
+  const { registerYieldCheckpoint } = await import("safe-bash-contracts/yield");
+  const source = "# Notes\n".repeat(100);
+  const vfs = await createTestVfs({ "/vfs/notes.md": source, "/vfs/out.md": "original" });
+  const run = createMockContext(["-i", "notes.md", "-o", "out.md"], vfs);
+  const controller = new AbortController();
+  let checkpoints = 0;
+  registerYieldCheckpoint(controller.signal, () => {
+    if (++checkpoints === 5) controller.abort(new Error("cancel Markdown"));
+  });
+  await assert.rejects(runMmdc({ ...run.context, signal: controller.signal }), /cancel Markdown/);
+  assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/out.md")), "original");
 });

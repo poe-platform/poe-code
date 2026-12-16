@@ -58,3 +58,19 @@ test("bundled neato preserves output when a later graph is invalid or exceeds th
     assert.equal(result.output, "keep");
   }
 });
+
+test("bundled neato retains point positions and accepts value-less attributes", async () => {
+  const source = 'graph { a [pos="0,0"]; b [pos="144,72"]; a -- b }';
+  const result = await run(source, ["-n2", "-Gcustom", "-Tjson", "-o", "/output"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
+  const graph = JSON.parse(result.output);
+  assert.equal(graph.custom, "true");
+  const [a, b] = graph.objects.map((node: { pos: string }) => node.pos.split(",").map(Number));
+  assert.ok(Math.abs(b[0] - a[0] - 144) < 0.001);
+  assert.ok(Math.abs(b[1] - a[1] - 72) < 0.001);
+  const invalid = await run("graph { a -- b }", ["-n2", "-o", "/output"]);
+  assert.equal(invalid.exitCode, 1);
+  assert.equal(invalid.output, "keep");
+});

@@ -274,7 +274,8 @@ export function createGetconfCommand(options: GetconfCommandsOptions = {}): Comm
         return { exitCode: 1 };
       }
 
-      const value = table[varName] ?? table[normalized];
+      const value = Object.hasOwn(table, varName) ? table[varName]
+        : Object.hasOwn(table, normalized) ? table[normalized] : undefined;
       if (value === undefined) {
         await writeText(context.stderr, `getconf: Unrecognized variable '${varName}'\n`);
         return { exitCode: 1 };

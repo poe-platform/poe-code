@@ -118,3 +118,24 @@ test("getconf keeps optional pathnames for common limits", async () => {
     assert.deepEqual(await runGetconf([name]), expected);
   }
 });
+
+// Unknown configuration names must fail under the getconf package contract.
+for (const name of ["toString", "constructor", "__proto__", "_SC_toString", "_CS_constructor", "_PC___proto__"]) {
+  test(`getconf rejects inherited configuration property ${name}`, async () => {
+    assert.deepEqual(await runGetconf([name]), {
+      exitCode: 1, stdout: "", stderr: `getconf: Unrecognized variable '${name}'\n`,
+    });
+  });
+}
+
+test("getconf accepts explicitly configured prototype names and empty values", async () => {
+  const options = { variables: { toString: "configured", ["__proto__"]: 42, LFS_LIBS: "" } };
+  for (const [name, value] of [["toString", "configured"], ["_SC_toString", "configured"], ["__proto__", "42"], ["LFS_LIBS", ""]] as const) {
+    assert.deepEqual(await runGetconf([name], options), {
+      exitCode: 0, stdout: `${value}\n`, stderr: "",
+    });
+  }
+  assert.deepEqual(await runGetconf(["PAGE_SIZE"]), {
+    exitCode: 0, stdout: "4096\n", stderr: "",
+  });
+});

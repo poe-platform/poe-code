@@ -32,4 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 The virtual `TZ` controls local dates; `-u` selects UTC. GNU `-d` accepts supported epochs, calendar dates, and relative expressions. BSD `-v` adjustments are applied in order and clamp month/year changes to the last valid day. Existing file operands take priority over the numeric `-r` epoch fallback; `--reference` is always file-only. This command formats and interprets dates without changing a host clock.
 
+`LC_ALL`, then `LC_TIME`, then `LANG` select bundled GNU locale names, composite formats, eras (`%E`), and alternative numerals (`%O`). Empty settings are skipped; C, POSIX, and unknown locales use C output. For example, `LC_TIME=fr_FR.UTF-8 date -u -d 2024-01-05 +%A` prints `vendredi`. RFC email output stays in English. Input parsing remains locale-independent.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

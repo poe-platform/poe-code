@@ -14,13 +14,14 @@ interface DateArguments {
   readonly utc: boolean;
   readonly epochReference?: boolean;
   readonly adjustments?: readonly DateAdjustment[];
-  readonly format: string;
+  readonly format: string | undefined;
+  readonly rfcEmail?: boolean;
   readonly informational?: "help" | "version";
 }
 
 function parseArguments(args: readonly string[]): DateArguments {
   let input: string | undefined, reference: string | undefined, format: string | undefined, style: string | undefined;
-  let utc = false, ended = false;
+  let utc = false, ended = false, rfcEmail = false;
   let file: string | undefined;
   let epochReference = false;
   const adjustments: DateAdjustment[] = [];
@@ -61,7 +62,7 @@ function parseArguments(args: readonly string[]): DateArguments {
         case "--reference": reference = required(); epochReference = false; break;
         case "--file": file = required(); break;
         case "--iso-8601": formatted(iso(attached ?? "date")); break;
-        case "--rfc-email": case "--rfc-2822": case "--rfc-822": formatted("%a, %d %b %Y %T %z"); break;
+        case "--rfc-email": case "--rfc-2822": case "--rfc-822": formatted("%a, %d %b %Y %T %z"); rfcEmail = true; break;
         case "--rfc-3339": {
           const precision = required();
           if (!precision || !["date", "seconds", "ns"].some(item => item.startsWith(precision))) {
@@ -78,7 +79,7 @@ function parseArguments(args: readonly string[]): DateArguments {
         const flag = argument[position]!;
         if (flag === "u") utc = true;
         else if (flag === "j") continue;
-        else if (flag === "R") formatted("%a, %d %b %Y %T %z");
+        else if (flag === "R") { formatted("%a, %d %b %Y %T %z"); rfcEmail = true; }
         else if (flag === "I") { formatted(iso(argument.slice(position + 1) || "date")); break; }
         else if (flag === "d" || flag === "r" || flag === "f" || flag === "v") {
           const value = argument.slice(position + 1) || args[++index];
@@ -100,7 +101,7 @@ function parseArguments(args: readonly string[]): DateArguments {
   if (input !== undefined && reference !== undefined) throw new CommandFailure("--date and --reference are mutually exclusive");
   if (file !== undefined && (input !== undefined || reference !== undefined)) throw new CommandFailure("--file, --date and --reference are mutually exclusive");
   if (format !== undefined && style !== undefined) throw new CommandFailure("multiple output formats specified");
-  return { utc, epochReference, adjustments, format: format ?? style ?? "%a %b %e %T %Z %Y",
+  return { utc, epochReference, adjustments, rfcEmail, format: format ?? style,
     ...(input === undefined ? {} : { input }), ...(reference === undefined ? {} : { reference }),
     ...(file === undefined ? {} : { file }) };
 }
@@ -114,6 +115,7 @@ export function createDateWithSettings(configuration: Settings) {
         : "Usage: date [-uj] [-d DATE | -r FILE_OR_SECONDS | -f FILE] [-v[+|-]VALUE[ymwdHMS]] [+FORMAT]\n-f, --file=FILE reads one date per line; FILE - reads stdin.\nAlso: -I[date|hours|minutes|seconds|ns], -R, --rfc-3339=PRECISION\nDATE accepts @seconds, ISO calendar/time, RFC dates, now/today/yesterday/tomorrow, and integer seconds/minutes/hours relative to now.\nVirtual TZ defaults to UTC; no clock setting or host-locale parsing.\n", configuration.limits);
       return 0;
     }
+    const locale = parsed.rfcEmail ? "C" : ownEnvironment(context, "LC_ALL") || ownEnvironment(context, "LC_TIME") || ownEnvironment(context, "LANG") || "C";
     const zone = new TimeZone(parsed.utc ? "UTC" : ownEnvironment(context, "TZ") ?? configuration.defaultTimeZone);
     let current: bigint | undefined;
     const now = (): bigint => current ??= millisecondsInstant(configuration.clock());
@@ -138,7 +140,7 @@ export function createDateWithSettings(configuration: Settings) {
           exitCode = 1;
           continue;
         }
-        const value = formatDate(parsed.format, adjustDate(instant, parsed.adjustments ?? [], zone), zone, configuration.limits);
+        const value = formatDate(parsed.format, adjustDate(instant, parsed.adjustments ?? [], zone), zone, configuration.limits, locale);
         outputBytes += utf8ByteLength(value);
         checkSize(outputBytes, configuration.limits.maxOutputBytes, "output");
         await emit(context, value, configuration.limits);
@@ -163,7 +165,7 @@ export function createDateWithSettings(configuration: Settings) {
         }
       }
     } else instant = parsed.input === undefined ? now() : parseDate(parsed.input, zone, now);
-    await emit(context, formatDate(parsed.format, adjustDate(instant, parsed.adjustments ?? [], zone), zone, configuration.limits), configuration.limits);
+    await emit(context, formatDate(parsed.format, adjustDate(instant, parsed.adjustments ?? [], zone), zone, configuration.limits, locale), configuration.limits);
     return 0;
   });
 }
@@ -183,6 +185,7 @@ export function evalSyncDate(
   readFileSync?: (filePath: string) => Uint8Array | undefined,
   statMtimeMsSync?: (filePath: string) => number | undefined,
   stdinBytes?: Uint8Array,
+  locale = "C",
 ): string | undefined {
   const cfg = execFn ? timeEnvExecutorSettings.get(execFn as never) : undefined;
   if (execFn && !cfg) return undefined;
@@ -211,7 +214,7 @@ export function evalSyncDate(
       for (const line of rawLines) {
         if (utf8ByteLength(line) > limits.maxArgumentBytes) return undefined;
         const inst = parseDate(line, zone, now);
-        out += formatDate(parsed.format, adjustDate(inst, parsed.adjustments ?? [], zone), zone, limits);
+        out += formatDate(parsed.format, adjustDate(inst, parsed.adjustments ?? [], zone), zone, limits, parsed.rfcEmail ? "C" : locale);
         if (utf8ByteLength(out) > limits.maxOutputBytes) return undefined;
       }
       return out.includes("\0") ? undefined : out;
@@ -227,7 +230,7 @@ export function evalSyncDate(
     } else {
       instant = parsed.input === undefined ? now() : parseDate(parsed.input, zone, now);
     }
-    const out = formatDate(parsed.format, adjustDate(instant, parsed.adjustments ?? [], zone), zone, limits);
+    const out = formatDate(parsed.format, adjustDate(instant, parsed.adjustments ?? [], zone), zone, limits, parsed.rfcEmail ? "C" : locale);
     if (utf8ByteLength(out) > limits.maxOutputBytes || out.includes("\0")) return undefined;
     return out;
   } catch {

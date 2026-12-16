@@ -172,3 +172,37 @@ test("reference dates retain exact nanoseconds from native metadata", async () =
   } };
   assert.equal((await run(["-u", "-r", "/stamp", "+%s.%N"], fs)).stdout, "1700000000.123456789\n");
 });
+
+for (const [env, expected] of [
+  [{ LANG: "fr_FR.UTF-8" }, "vendredi janvier"],
+  [{ LANG: "ja_JP", LC_TIME: "fr_FR.UTF-8" }, "vendredi janvier"],
+  [{ LANG: "fr_FR", LC_TIME: "ja_JP", LC_ALL: "C" }, "Friday January"],
+  [{ LC_ALL: "", LC_TIME: "fr_FR" }, "vendredi janvier"],
+] as [Record<string, string>, string][]) {
+  test(`date locale precedence ${JSON.stringify(env)}`, async () => {
+    const args = ["-u", "-d", "2024-01-05", "+%A %B"];
+    assert.deepEqual(await run(args, createMemoryFuseFileSystem(), env), { exitCode: 0, stdout: expected + "\n", stderr: "" });
+    assert.equal(evalSyncDate(args, undefined, undefined, undefined, undefined, undefined, env.LC_ALL || env.LC_TIME || env.LANG), expected + "\n");
+  });
+}
+
+test("RFC email dates remain in English under LC_ALL", async () => {
+  assert.deepEqual(await run(["-u", "-d", "2024-01-05", "-R"], createMemoryFuseFileSystem(), { LC_ALL: "fr_FR" }), {
+    exitCode: 0, stdout: "Fri, 05 Jan 2024 00:00:00 +0000\n", stderr: "",
+  });
+});
+
+test("date localizes default output and streamed date files", async () => {
+  const env = { LC_TIME: "ja_JP.UTF-8" };
+  assert.deepEqual(await run(["-u", "-d", "2024-01-05 10:20:30"], createMemoryFuseFileSystem(), env), {
+    exitCode: 0, stdout: "2024年  1月  5日 金曜日 10:20:30 UTC\n", stderr: "",
+  });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/dates", new TextEncoder().encode("2024-01-05\n2019-05-01\n"));
+  const args = ["-u", "-f", "/dates", "+%EY %Od"];
+  assert.deepEqual(await run(args, fs, env), {
+    exitCode: 0, stdout: "令和06年 五\n令和元年 一\n", stderr: "",
+  });
+  assert.equal(evalSyncDate(args, undefined, undefined, () => new TextEncoder().encode("2024-01-05\n2019-05-01\n"), undefined, undefined, env.LC_TIME), "令和06年 五\n令和元年 一\n");
+  assert.equal(evalSyncDate(["-u", "-d", "2024-01-05", "-R"], undefined, undefined, undefined, undefined, undefined, env.LC_TIME), "Fri, 05 Jan 2024 00:00:00 +0000\n");
+});

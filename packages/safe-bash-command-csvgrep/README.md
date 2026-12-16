@@ -32,7 +32,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Choose substring `-m`, exact membership from file `-f`, or the supported Python-regex subset `-r`. Regex takes precedence over file matching, which takes precedence over substring matching. `-a` means any selected cell and `-i` negates the aggregate result.
+Choose substring `-m`, exact membership from file `-f`, or the supported Python-regex subset `-r`. Regex takes precedence over file matching, which takes precedence over substring matching. `-a` means any selected cell and `-i` negates the aggregate result. Quoting modes `2` and `4` retain unquoted numbers: substring and regex predicates reject numeric cells, while match-file entries match only strings. Quoted numbers remain searchable text.
 
 Select columns by name, position, or inclusive ranges such as `1:2` and `1-`. Reversed ranges select no columns. With `--zero`, positions start at zero, but an omitted range start still defaults to `1`, matching csvkit.
 

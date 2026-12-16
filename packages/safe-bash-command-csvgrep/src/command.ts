@@ -15,6 +15,7 @@ import {
   CsvError,
   CsvParser,
   generatedHeaders,
+  formatCsvCell,
   selectColumns,
   serializeRow,
   type CsvDialect,
@@ -485,7 +486,7 @@ export async function csvgrep(
           if (headers === undefined) {
             headers = options.headerless
               ? generatedHeaders(row.cells.length + (options.lineNumbers ? 1 : 0), b)
-              : row.cells;
+              : row.cells.map(cell => formatCsvCell(cell, b));
             if (options.lineNumbers && !options.headerless) {
               b.charge("retainedBytes", headers.length * 8 + 32);
               headers = ["line_numbers", ...headers];

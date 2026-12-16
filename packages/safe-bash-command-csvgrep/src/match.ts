@@ -1,5 +1,5 @@
 import { compilePythonSearch, CsvkitBlocked } from "safe-bash-command-csvkit/python-regex";
-import { CsvBudget, CsvError } from "safe-bash-csv-engine";
+import { CsvBudget, CsvError, type CsvCell } from "safe-bash-csv-engine";
 export interface MatchOptions {
   regex?: string;
   file?: string;
@@ -21,7 +21,7 @@ export function pythonRstrip(text: string): string {
   while (end && pythonWhitespace(text.charCodeAt(end - 1))) end--;
   return text.slice(0, end);
 }
-export type CellMatcher = ((text: string) => boolean) | undefined;
+export type CellMatcher = ((cell: CsvCell) => boolean) | undefined;
 // Unicode 13.0 Nd block starts, Python 3.9 baseline; each block has ten code points.
 const digitStarts = [
   0x30, 0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6,
@@ -34,7 +34,7 @@ const digitStarts = [
 type Atom =
   | { kind: "cell"; test: (char: string) => boolean }
   | { kind: "anchor"; test: (chars: readonly string[], at: number) => boolean };
-function compileSequence(pattern: string, b: CsvBudget): CellMatcher {
+function compileSequence(pattern: string, b: CsvBudget): (text: string) => boolean {
   const atoms: Atom[] = [];
   let ascii = false,
     ignoreCase = false,
@@ -219,7 +219,7 @@ function compileSequence(pattern: string, b: CsvBudget): CellMatcher {
     return false;
   };
 }
-function compile(pattern: string, b: CsvBudget): CellMatcher {
+function compile(pattern: string, b: CsvBudget): (text: string) => boolean {
   try { return compileSequence(pattern, b); }
   catch (error) {
     if (!(error instanceof CsvError) || error.code !== "UNSUPPORTED" ||
@@ -247,15 +247,24 @@ export function createMatcher(
     const bytes = new TextEncoder().encode(pattern).length;
     b.charge("patternBytes", bytes - pattern.length);
   }
-  if (options.regex) return compile(options.regex, b);
+  if (options.regex) {
+    const search = compile(options.regex, b);
+    return cell => {
+      if (typeof cell !== "string")
+        throw new CsvError("INPUT", "expected string or bytes-like object");
+      return search(cell);
+    };
+  }
   if (options.file !== undefined)
     return (text) => {
-      b.charge("work", text.length + 1);
-      return set.has(text);
+      b.charge("work", typeof text === "string" ? text.length + 1 : 1);
+      return typeof text === "string" && set.has(text);
     };
   if (!options.match) return undefined;
   const literal = options.match;
   return (text) => {
+    if (typeof text !== "string")
+      throw new CsvError("INPUT", "argument of type 'float' is not iterable");
     for (let start = 0; start <= text.length - literal.length; start++) {
       let matched = true;
       for (let i = 0; i < literal.length; i++) {
@@ -271,7 +280,7 @@ export function createMatcher(
   };
 }
 export function matchesRow(
-  cells: readonly string[],
+  cells: readonly CsvCell[],
   columns: readonly number[],
   match: CellMatcher,
   any: boolean,

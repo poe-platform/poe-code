@@ -75,6 +75,20 @@ async function readHostnameFile(context: CommandContext, filePath: string, maxBy
   return "";
 }
 
+function fileErrorReason(error: unknown): string {
+  if (error instanceof RangeError) return "hostname file exceeds size limit";
+  if (isFsError(error)) {
+    const reasons: Partial<Record<FsError["code"], string>> = {
+      EACCES: "Permission denied", EISDIR: "Is a directory", ELOOP: "Too many levels of symbolic links",
+      ENOENT: "No such file or directory", ENOTDIR: "Not a directory", EPERM: "Operation not permitted",
+      EIO: "Input/output error", ENAMETOOLONG: "File name too long",
+    };
+    const reason = reasons[error.code];
+    if (reason) return reason;
+  }
+  throw error;
+}
+
 const sessionHostnames = new WeakMap<object, string>();
 const sessionNisDomains = new WeakMap<object, string>();
 
@@ -227,11 +241,7 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
             newHost = await readHostnameFile(context, fileSource, limits.maxFileBytes);
           } catch (error) {
             context.signal.throwIfAborted();
-            let reason: string;
-            if (isFsError(error, "ENOENT")) reason = "No such file or directory";
-            else if (isFsError(error, "ENOTDIR")) reason = "Not a directory";
-            else if (error instanceof RangeError) reason = "hostname file exceeds size limit";
-            else throw error;
+            const reason = fileErrorReason(error);
             await writeText(context.stderr, `hostname: ${reason}\n`);
             return { exitCode: 1 };
           }
@@ -266,11 +276,10 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
         vfsHost = await readHostnameFile(context, "/etc/hostname", limits.maxFileBytes);
       } catch (error) {
         context.signal.throwIfAborted();
-        if (error instanceof RangeError) {
-          await writeText(context.stderr, "hostname: hostname file exceeds size limit\n");
+        if (!isFsError(error, "ENOENT")) {
+          await writeText(context.stderr, `hostname: ${fileErrorReason(error)}\n`);
           return { exitCode: 1 };
         }
-        if (!isFsError(error, "ENOENT")) throw error;
       }
 
       const rawHost = sessionHostnames.get(filesystem) ?? vfsHost ?? (context.env.HOSTNAME || options.hostname || "sandbox");

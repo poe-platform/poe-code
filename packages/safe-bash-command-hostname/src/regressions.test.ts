@@ -256,3 +256,89 @@ test("hosts resolution preserves read errors and cancellation", async () => {
   const fs = { ...ctx.fs, async read() { controller.abort(); return new Uint8Array(); } };
   await assert.rejects(run(createHostnameCommand(), { ...ctx, fs, signal: controller.signal }), { name: "AbortError" });
 });
+
+// File-input failures follow the command's diagnostic/exit-result contract.
+for (const [code, reason] of [
+  ["EACCES", "Permission denied"],
+  ["EISDIR", "Is a directory"],
+  ["ELOOP", "Too many levels of symbolic links"],
+  ["ENOTDIR", "Not a directory"],
+  ["EPERM", "Operation not permitted"],
+  ["EIO", "Input/output error"],
+  ["ENAMETOOLONG", "File name too long"],
+  ["ENOENT", "No such file or directory"],
+] as const) {
+  for (const args of [[], ["-F", "/etc/hostname"], ["-y", "-F", "/etc/hostname"]]) {
+    test(`hostname ${JSON.stringify(args)} reports ${code} without changing identity`, async () => {
+      const ctx = context(args);
+      await mkdirFusePath(ctx.fs, "/etc");
+      await writeFuseFile(ctx.fs, "/etc/hostname", new TextEncoder().encode("original\n"));
+      let fail = true;
+      const fs = { ...ctx.fs, async read(...parameters: Parameters<typeof ctx.fs.read>) {
+        if (fail) throw new FsError(code);
+        return ctx.fs.read(...parameters);
+      } };
+      const command = createHostnameCommand({ allowSet: true, hostname: "configured" });
+      const tenant = { ...ctx, fs };
+      assert.deepEqual(await run(command, { ...tenant, args: ["-y", "original-nis"] }), {
+        exitCode: 0, stdout: "", stderr: "",
+      });
+      assert.deepEqual(await run(command, tenant), code === "ENOENT" && args.length === 0
+        ? { exitCode: 0, stdout: "configured\n", stderr: "" }
+        : { exitCode: 1, stdout: "", stderr: `hostname: ${reason}\n` });
+      fail = false;
+      assert.deepEqual(await run(command, { ...tenant, args: [] }), {
+        exitCode: 0, stdout: "original\n", stderr: "",
+      });
+      assert.equal((await run(command, { ...tenant, args: ["-y"] })).stdout, "original-nis\n");
+      assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/etc/hostname")), "original\n");
+    });
+  }
+}
+
+test("file setters preserve unexpected read errors and abort reasons", async () => {
+  for (const args of [["-F", "/name"], ["-y", "-F", "/name"]]) {
+    const ctx = context(args);
+    await writeFuseFile(ctx.fs, "/name", new TextEncoder().encode("changed\n"));
+    for (const error of [new Error("unexpected"), Object.assign(new Error("budget"), { name: "BudgetExceededError" })]) {
+      const fs = { ...ctx.fs, async read() { throw error; } };
+      await assert.rejects(run(createHostnameCommand({ allowSet: true }), { ...ctx, fs }), value => value === error);
+    }
+    const controller = new AbortController();
+    const reason = new Error("cancelled during read");
+    const fs = { ...ctx.fs, async read() {
+      controller.abort(reason);
+      throw new FsError("EACCES");
+    } };
+    await assert.rejects(run(createHostnameCommand({ allowSet: true }), {
+      ...ctx, fs, signal: controller.signal,
+    }), value => value === reason);
+  }
+});
+
+test("boot initializes a read-only unnamed filesystem and preserves other tenants", async () => {
+  const ctx = context(["--boot", "-F", "/missing"]);
+  await mkdirFusePath(ctx.fs, "/etc");
+  await writeFuseFile(ctx.fs, "/etc/hostname", new TextEncoder().encode("(none)\n"));
+  const fs = createReadOnlyFuseFileSystem(ctx.fs);
+  const command = createHostnameCommand({ allowSet: true });
+  assert.deepEqual(await run(command, { ...ctx, fs }), { exitCode: 0, stdout: "", stderr: "" });
+  assert.equal((await run(createHostnameCommand(), { ...ctx, fs, args: [] })).stdout, "localhost\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/etc/hostname")), "(none)\n");
+  assert.equal((await run(command, context())).stdout, "sandbox\n");
+});
+
+test("boot accepts a populated file and does not hide read or output failures", async () => {
+  const ctx = context(["--bo", "--fi", "/name"]);
+  await writeFuseFile(ctx.fs, "/name", new TextEncoder().encode("# configured host\nfrom-file\n"));
+  const command = createHostnameCommand({ allowSet: true });
+  assert.deepEqual(await run(command, ctx), { exitCode: 0, stdout: "", stderr: "" });
+  assert.equal((await run(command, { ...ctx, args: [] })).stdout, "from-file\n");
+  const fs = { ...ctx.fs, async read() { throw new FsError("EACCES"); } };
+  assert.deepEqual(await run(command, { ...ctx, fs }), { exitCode: 1, stdout: "", stderr: "hostname: Permission denied\n" });
+  const reason = Object.assign(new Error("budget"), { name: "BudgetExceededError" });
+  const limited = { ...ctx, registerCleanup() {} };
+  bindFileOutputBudget(limited, () => ({ async write() { throw reason; } }));
+  await assert.rejects(run(command, limited), error => error === reason);
+  assert.equal((await run(command, { ...ctx, args: [] })).stdout, "from-file\n");
+});

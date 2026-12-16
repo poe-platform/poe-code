@@ -15,10 +15,12 @@ export interface DfMountEntry {
   readonly source: string;
   readonly fstype: string;
   readonly target: string;
-  readonly totalBytes: number;
-  readonly usedBytes?: number | undefined;
-  readonly totalInodes: number;
-  readonly usedInodes?: number | undefined;
+  readonly totalBytes: number | null;
+  readonly usedBytes?: number | null | undefined;
+  readonly availableBytes?: number | null | undefined;
+  readonly totalInodes: number | null;
+  readonly usedInodes?: number | null | undefined;
+  readonly availableInodes?: number | null | undefined;
   readonly pseudo?: boolean | undefined;
 }
 
@@ -158,7 +160,8 @@ function parseBlockSize(spec: string): { size: number; label: string } | undefin
 }
 
 function formatHuman(bytes: number, base: 1000 | 1024): string {
-  if (bytes <= 0) return "0";
+  if (bytes < 0) return `-${formatHuman(-bytes, base)}`;
+  if (bytes === 0) return "0";
   const units = base === 1024 ? ["B", "K", "M", "G", "T", "P"] : ["B", "k", "M", "G", "T", "P"];
   let val = bytes;
   let u = 0;
@@ -170,44 +173,68 @@ function formatHuman(bytes: number, base: 1000 | 1024): string {
   return val < 10 ? `${val.toFixed(1)}${units[u]}` : `${Math.ceil(val)}${units[u]}`;
 }
 
+function available(total: number | null, used: number | null, supplied: number | null | undefined): number | null {
+  if (supplied !== undefined) return supplied;
+  return total === null || used === null ? null : total - used;
+}
+
+function formatPct(used: number | null, available: number | null): string {
+  if (used === null || available === null || used + available === 0) return "-";
+  const pct = Math.ceil(used * 100 / (used + available));
+  return pct < 0 ? "-" : `${pct}%`;
+}
+
 async function computeVfsUsage(
   context: CommandContext,
   rootPath: string,
   budget: { remaining: number },
   mountTargets: readonly string[]
-): Promise<{ usedBytes: number; usedInodes: number } | undefined> {
-  if (budget.remaining < 1) return undefined;
-  budget.remaining--;
-  let usedBytes = 4096;
-  let usedInodes = 1;
+): Promise<{ usedBytes: number | null; usedInodes: number | null } | undefined> {
+  let usedBytes: bigint | null = 0n;
+  let usedInodes: number | null = 0;
+  const seen = new Map<object, Map<bigint, Set<bigint>>>();
   const queue: string[] = [rootPath];
   for (let index = 0; index < queue.length; index++) {
     context.signal.throwIfAborted();
+    if (budget.remaining < 1) return undefined;
+    budget.remaining--;
     const current = queue[index]!;
-    // Read errors retain the synthetic mount's base allocation.
-    const entries = await readFuseDirectory(context.fs, current, { signal: context.signal }).catch(() => []);
-    for (const entry of entries) {
-      const name = new TextDecoder().decode(entry.name);
-      const child = current === "/" ? `/${name}` : `${current}/${name}`;
-      if (mountTargets.includes(child)) continue;
-      if (budget.remaining < 1) return undefined;
-      budget.remaining--;
-      usedInodes++;
-      if (entry.type === "directory") {
-        usedBytes += 4096;
-        queue.push(child);
+    try {
+      const stat = await statFusePath(context.fs, current, { signal: context.signal, followFinal: false });
+      const { identityDomain, dev, ino } = stat;
+      if (identityDomain !== undefined && dev !== undefined && ino !== undefined) {
+        let devices = seen.get(identityDomain);
+        if (!devices) { devices = new Map(); seen.set(identityDomain, devices); }
+        let inodes = devices.get(dev);
+        if (!inodes) { inodes = new Set(); devices.set(dev, inodes); }
+        if (inodes.has(ino)) continue;
+        inodes.add(ino);
       } else {
-        try {
-          const st = await statFusePath(context.fs, child, { signal: context.signal, followFinal: false });
-          usedBytes += Math.max(0, Number(st.size ?? 0));
-        } catch {
-          // Unreadable entries still contribute an inode.
-        }
+        // Without qualified identity, neither unique inodes nor allocation can be summed.
+        usedInodes = null;
+        usedBytes = null;
       }
+      if (usedInodes !== null) usedInodes++;
+      usedBytes = usedBytes === null || stat.allocatedBytes === undefined ? null : usedBytes + stat.allocatedBytes;
+      if (stat.type !== "directory") continue;
+      const entries = await readFuseDirectory(context.fs, current, { signal: context.signal });
+      for (const entry of entries) {
+        const name = new TextDecoder().decode(entry.name);
+        const child = current === "/" ? `/${name}` : `${current}/${name}`;
+        if (mountTargets.includes(child)) continue;
+        // Bound queued paths as well as visited entries, including duplicate hard links.
+        if (queue.length - index - 1 >= budget.remaining) return undefined;
+        queue.push(child);
+      }
+    } catch (error) {
+      context.signal.throwIfAborted();
+      if (!isFsError(error)) throw error;
+      usedBytes = null;
+      usedInodes = null;
     }
   }
   context.signal.throwIfAborted();
-  return { usedBytes, usedInodes };
+  return { usedBytes: usedBytes === null ? null : Number(usedBytes), usedInodes };
 }
 
 export const dfExecutorOptions = new WeakMap<CommandDefinition["execute"], DfCommandsOptions>();
@@ -217,38 +244,6 @@ export interface SyncDfVfsNode {
   readonly type: "file" | "directory" | "symlink";
   readonly size: number;
   readonly children?: ReadonlyArray<{ readonly name: string; readonly type: "file" | "directory" | "symlink"; readonly size: number }>;
-}
-
-function computeVfsUsageSync(
-  rootPath: string,
-  budget: { remaining: number },
-  mountTargets: readonly string[],
-  inspectNode: (absPath: string) => SyncDfVfsNode | undefined,
-): { usedBytes: number; usedInodes: number } | undefined {
-  if (budget.remaining < 1) return undefined;
-  budget.remaining--;
-  let usedBytes = 4096;
-  let usedInodes = 1;
-  const queue: string[] = [rootPath];
-  for (let index = 0; index < queue.length; index++) {
-    const current = queue[index]!;
-    const dirNode = inspectNode(current);
-    const entries = dirNode?.type === "directory" && dirNode.children ? dirNode.children : [];
-    for (const entry of entries) {
-      const child = current === "/" ? `/${entry.name}` : `${current}/${entry.name}`;
-      if (mountTargets.includes(child)) continue;
-      if (budget.remaining < 1) return undefined;
-      budget.remaining--;
-      usedInodes++;
-      if (entry.type === "directory") {
-        usedBytes += 4096;
-        queue.push(child);
-      } else {
-        usedBytes += Math.max(0, Number(entry.size ?? 0));
-      }
-    }
-  }
-  return { usedBytes, usedInodes };
 }
 
 export function evalSyncDf(
@@ -367,29 +362,10 @@ export function evalSyncDf(
   }
   for (const t of includeTypes) if (excludeTypes.has(t)) return undefined;
 
-  const rootTotalBytes = options.totalBytes ?? 1024 * 1024 * 1024;
-  const rootTotalInodes = options.totalInodes ?? 1048576;
-  const defaultMounts: DfMountEntry[] = [
-    { source: "sandbox-vfs", fstype: "vfs", target: "/", totalBytes: rootTotalBytes, totalInodes: rootTotalInodes },
-    { source: "tmpfs", fstype: "tmpfs", target: "/tmp", totalBytes: 256 * 1024 * 1024, totalInodes: 262144 },
-    { source: "proc", fstype: "proc", target: "/proc", totalBytes: 0, usedBytes: 0, totalInodes: 0, usedInodes: 0, pseudo: true },
-  ];
-  if (!options.mounts) {
-    const budget = { remaining: limits.maxVisitedEntries };
-    const mountTargets = defaultMounts.map(m => m.target);
-    for (let idx = 0; idx < defaultMounts.length; idx++) {
-      const m = defaultMounts[idx]!;
-      if (m.pseudo) continue;
-      const usage = computeVfsUsageSync(m.target, budget, mountTargets, inspectNode);
-      if (!usage) return undefined;
-      defaultMounts[idx] = {
-        ...m,
-        usedBytes: Math.min(m.totalBytes, usage.usedBytes),
-        usedInodes: Math.min(m.totalInodes, usage.usedInodes),
-      };
-    }
-  }
-  const mountTable = options.mounts ?? defaultMounts;
+  // The synchronous inspector has no allocation or qualified inode metadata.
+  // Let the asynchronous executor read those counters from the filesystem.
+  if (!options.mounts) return undefined;
+  const mountTable = options.mounts;
   const selected: Array<{ mount: DfMountEntry; fileOperand: string }> = [];
   if (operands.length > 0) {
     for (const op of operands) {
@@ -424,15 +400,11 @@ export function evalSyncDf(
   });
   if (filtered.length === 0) return undefined;
 
-  const formatSizeVal = (bytes: number): string => {
+  const formatSizeVal = (bytes: number | null): string => {
+    if (bytes === null) return "-";
     if (scaleMode === "human-1024") return formatHuman(bytes, 1024);
     if (scaleMode === "human-1000") return formatHuman(bytes, 1000);
-    return String(Math.ceil(bytes / blockSize));
-  };
-  const formatPct = (used: number, total: number): string => {
-    if (total <= 0) return "-";
-    const pct = Math.min(100, Math.max(used > 0 ? 1 : 0, Math.ceil((used / total) * 100)));
-    return `${pct}%`;
+    return String(Math.sign(bytes) * Math.ceil(Math.abs(bytes) / blockSize));
   };
   const activeFields = outputFields
     ? (outputFields.length ? outputFields : DEFAULT_OUTPUT_FIELDS)
@@ -448,24 +420,24 @@ export function evalSyncDf(
   const dataRows: string[][] = [];
   let sumTotalBytes = 0, sumUsedBytes = 0, sumAvailBytes = 0, sumTotalInodes = 0, sumUsedInodes = 0, sumAvailInodes = 0;
   for (const { mount, fileOperand } of filtered) {
-    const usedB = mount.usedBytes ?? 0;
-    const availB = Math.max(0, mount.totalBytes - usedB);
-    const usedI = mount.usedInodes ?? 0;
-    const availI = Math.max(0, mount.totalInodes - usedI);
-    sumTotalBytes += mount.totalBytes; sumUsedBytes += usedB; sumAvailBytes += availB;
-    sumTotalInodes += mount.totalInodes; sumUsedInodes += usedI; sumAvailInodes += availI;
+    const usedB = mount.usedBytes === undefined ? 0 : mount.usedBytes;
+    const availB = available(mount.totalBytes, usedB, mount.availableBytes);
+    const usedI = mount.usedInodes === undefined ? 0 : mount.usedInodes;
+    const availI = available(mount.totalInodes, usedI, mount.availableInodes);
+    sumTotalBytes += mount.totalBytes ?? 0; sumUsedBytes += usedB ?? 0; sumAvailBytes += availB ?? 0;
+    sumTotalInodes += mount.totalInodes ?? 0; sumUsedInodes += usedI ?? 0; sumAvailInodes += availI ?? 0;
     dataRows.push(activeFields.map(f => {
       switch (f) {
         case "source": return mount.source;
         case "fstype": return mount.fstype;
-        case "itotal": return scaleMode === "blocks" ? String(mount.totalInodes) : formatSizeVal(mount.totalInodes);
-        case "iused": return scaleMode === "blocks" ? String(usedI) : formatSizeVal(usedI);
-        case "iavail": return scaleMode === "blocks" ? String(availI) : formatSizeVal(availI);
-        case "ipcent": return formatPct(usedI, mount.totalInodes);
+        case "itotal": return scaleMode === "blocks" ? String(mount.totalInodes ?? "-") : formatSizeVal(mount.totalInodes);
+        case "iused": return scaleMode === "blocks" ? String(usedI ?? "-") : formatSizeVal(usedI);
+        case "iavail": return scaleMode === "blocks" ? String(availI ?? "-") : formatSizeVal(availI);
+        case "ipcent": return formatPct(usedI, availI);
         case "size": return formatSizeVal(mount.totalBytes);
         case "used": return formatSizeVal(usedB);
         case "avail": return formatSizeVal(availB);
-        case "pcent": return formatPct(usedB, mount.totalBytes);
+        case "pcent": return formatPct(usedB, availB);
         case "file": return fileOperand;
         case "target": return mount.target;
         default: return "";
@@ -481,11 +453,11 @@ export function evalSyncDf(
         case "itotal": return scaleMode === "blocks" ? String(sumTotalInodes) : formatSizeVal(sumTotalInodes);
         case "iused": return scaleMode === "blocks" ? String(sumUsedInodes) : formatSizeVal(sumUsedInodes);
         case "iavail": return scaleMode === "blocks" ? String(sumAvailInodes) : formatSizeVal(sumAvailInodes);
-        case "ipcent": return formatPct(sumUsedInodes, sumTotalInodes);
+        case "ipcent": return formatPct(sumUsedInodes, sumAvailInodes);
         case "size": return formatSizeVal(sumTotalBytes);
         case "used": return formatSizeVal(sumUsedBytes);
         case "avail": return formatSizeVal(sumAvailBytes);
-        case "pcent": return formatPct(sumUsedBytes, sumTotalBytes);
+        case "pcent": return formatPct(sumUsedBytes, sumAvailBytes);
         default: return "-";
       }
     }));
@@ -764,8 +736,8 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
           }
           defaultMounts[index] = {
             ...mount,
-            usedBytes: Math.min(mount.totalBytes, usage.usedBytes),
-            usedInodes: Math.min(mount.totalInodes, usage.usedInodes),
+            usedBytes: usage.usedBytes,
+            usedInodes: usage.usedInodes,
           };
         }
       }
@@ -835,16 +807,11 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
         return { exitCode };
       }
 
-      const formatSize = (bytes: number): string => {
+      const formatSize = (bytes: number | null): string => {
+        if (bytes === null) return "-";
         if (scaleMode === "human-1024") return formatHuman(bytes, 1024);
         if (scaleMode === "human-1000") return formatHuman(bytes, 1000);
-        return String(Math.ceil(bytes / blockSize));
-      };
-
-      const formatPct = (used: number, total: number): string => {
-        if (total <= 0) return "-";
-        const pct = Math.min(100, Math.max(used > 0 ? 1 : 0, Math.ceil((used / total) * 100)));
-        return `${pct}%`;
+        return String(Math.sign(bytes) * Math.ceil(Math.abs(bytes) / blockSize));
       };
 
       let activeFields: string[];
@@ -879,17 +846,17 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
       let sumAvailInodes = 0;
 
       for (const { mount, fileOperand } of filtered) {
-        const usedB = mount.usedBytes ?? 0;
-        const availB = Math.max(0, mount.totalBytes - usedB);
-        const usedI = mount.usedInodes ?? 0;
-        const availI = Math.max(0, mount.totalInodes - usedI);
+        const usedB = mount.usedBytes === undefined ? 0 : mount.usedBytes;
+        const availB = available(mount.totalBytes, usedB, mount.availableBytes);
+        const usedI = mount.usedInodes === undefined ? 0 : mount.usedInodes;
+        const availI = available(mount.totalInodes, usedI, mount.availableInodes);
 
-        sumTotalBytes += mount.totalBytes;
-        sumUsedBytes += usedB;
-        sumAvailBytes += availB;
-        sumTotalInodes += mount.totalInodes;
-        sumUsedInodes += usedI;
-        sumAvailInodes += availI;
+        sumTotalBytes += mount.totalBytes ?? 0;
+        sumUsedBytes += usedB ?? 0;
+        sumAvailBytes += availB ?? 0;
+        sumTotalInodes += mount.totalInodes ?? 0;
+        sumUsedInodes += usedI ?? 0;
+        sumAvailInodes += availI ?? 0;
 
         const row = activeFields.map(f => {
           switch (f) {
@@ -898,13 +865,13 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
             case "fstype":
               return mount.fstype;
             case "itotal":
-              return scaleMode === "blocks" ? String(mount.totalInodes) : formatSize(mount.totalInodes);
+              return scaleMode === "blocks" ? String(mount.totalInodes ?? "-") : formatSize(mount.totalInodes);
             case "iused":
-              return scaleMode === "blocks" ? String(usedI) : formatSize(usedI);
+              return scaleMode === "blocks" ? String(usedI ?? "-") : formatSize(usedI);
             case "iavail":
-              return scaleMode === "blocks" ? String(availI) : formatSize(availI);
+              return scaleMode === "blocks" ? String(availI ?? "-") : formatSize(availI);
             case "ipcent":
-              return formatPct(usedI, mount.totalInodes);
+              return formatPct(usedI, availI);
             case "size":
               return formatSize(mount.totalBytes);
             case "used":
@@ -912,7 +879,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
             case "avail":
               return formatSize(availB);
             case "pcent":
-              return formatPct(usedB, mount.totalBytes);
+              return formatPct(usedB, availB);
             case "file":
               return fileOperand;
             case "target":
@@ -938,7 +905,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
             case "iavail":
               return scaleMode === "blocks" ? String(sumAvailInodes) : formatSize(sumAvailInodes);
             case "ipcent":
-              return formatPct(sumUsedInodes, sumTotalInodes);
+              return formatPct(sumUsedInodes, sumAvailInodes);
             case "size":
               return formatSize(sumTotalBytes);
             case "used":
@@ -946,7 +913,7 @@ export function createDfCommand(options: DfCommandsOptions = {}): CommandDefinit
             case "avail":
               return formatSize(sumAvailBytes);
             case "pcent":
-              return formatPct(sumUsedBytes, sumTotalBytes);
+              return formatPct(sumUsedBytes, sumAvailBytes);
             case "target":
               return activeFields.includes("source") ? "-" : "total";
             default:

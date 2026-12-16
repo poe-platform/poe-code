@@ -89,9 +89,9 @@ test("df attributes bytes and inodes to their mount without counting nested moun
   assert.equal(result.exitCode, 0);
   const rows = result.stdout.trim().split("\n").slice(1).map(line => line.trim().split(/\s+/));
   assert.deepEqual(rows, [
-    ["sandbox-vfs", "5", "2"],
-    ["tmpfs", "1028", "2"],
-    ["total", "1033", "4"],
+    ["sandbox-vfs", "-", "2"],
+    ["tmpfs", "-", "2"],
+    ["total", "0", "4"],
   ]);
 });
 
@@ -132,8 +132,8 @@ test("df excludes pseudo mounts and keeps similarly named directories on root", 
   }, { limits: { maxVisitedEntries: 6 } });
   assert.equal(result.exitCode, 0);
   assert.deepEqual(result.stdout.trim().split("\n").slice(1).map(line => line.trim().split(/\s+/)), [
-    ["sandbox-vfs", "9", "3"],
-    ["tmpfs", "9", "3"],
+    ["sandbox-vfs", "-", "3"],
+    ["tmpfs", "-", "3"],
   ]);
 });
 
@@ -141,8 +141,9 @@ for (const [operand, bytes] of [["/a", 2], ["/é😀", 7], ["/\ud800", 4], ["/\u
   test(`sync df accounts UTF-8 argument bytes without Buffer: ${JSON.stringify(operand)}`, () => {
     const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer")!;
     const inspect = () => ({ type: "directory" as const, size: 0, children: [] });
-    const admitted = createDfCommand({ limits: { maxArgumentBytes: bytes } });
-    const refused = createDfCommand({ limits: { maxArgumentBytes: bytes - 1 } });
+    const mounts = [{ source: "sandbox-vfs", fstype: "vfs", target: "/", totalBytes: 1024, totalInodes: 10 }];
+    const admitted = createDfCommand({ mounts, limits: { maxArgumentBytes: bytes } });
+    const refused = createDfCommand({ mounts, limits: { maxArgumentBytes: bytes - 1 } });
     try {
       Object.defineProperty(globalThis, "Buffer", { configurable: true, writable: true, value: undefined });
       assert.match(evalSyncDf([operand], "/", {}, inspect, admitted.execute)!, /sandbox-vfs/);

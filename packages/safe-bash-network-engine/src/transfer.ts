@@ -135,7 +135,7 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
       const cancelParsingDeadline = scheduleNetworkDeadline(limits.maxTotalTimeMs - (performance.now() - started),
         () => parsing.abort(new CurlError(28, "Operation timed out")));
       let args: CurlArguments;
-      let expanded: (ExpandedUrl & { args: CurlArguments; destination?: { output?: string; remoteName: boolean } })[];
+      let expanded: (ExpandedUrl & { args: CurlArguments; upload?: string; destination?: { output?: string; remoteName: boolean } })[];
       try {
         if (context.args.reduce((size, value) => size + byteLength(value), 0) > limits.maxBufferBytes) throw new CurlError(2, "Arguments exceed host buffer limit");
         args = await withSignal(() => profile.parse({ ...context, signal: parsingSignal }, limits), parsingSignal);
@@ -147,6 +147,7 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
         }
         const operations = [args, ...(args.operations ?? [])];
         expanded = [];
+        let expandedBytes = 0;
         for (const args of operations) {
           if (args.connectTimeoutMs !== undefined && transport.supportsConnectTimeout !== true && transport.supportsResponseHeaderTimeout !== true) {
             throw new CurlError(2, "Transport cannot enforce connection timeout");
@@ -166,7 +167,7 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
             .map(item => ({ ...item, destination: args.outputs?.[index] ?? { remoteName: false } })));
           const uploads = args.upload === undefined ? [undefined] : expandUrls([args.upload], args.globoff, limits).map(item => item.url);
           if (expanded.length + items.length * uploads.length > limits.maxUrls) throw new CurlError(2, "URL count exceeds host limit");
-          for (const item of items) for (const upload of uploads) {
+          for (const upload of uploads) for (const item of items) {
             let url = inferUrlScheme(item.url);
             const parsed = parseUrl(url);
             if (upload !== undefined && upload !== "-" && parsed.url.pathname.endsWith("/")) {
@@ -174,7 +175,9 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
               destination.pathname += encodeURIComponent(posix.basename(upload));
               url = destination.href;
             }
-            expanded.push({ ...item, url, args: upload === undefined ? args : { ...args, upload } });
+            expandedBytes += byteLength(url) + byteLength(upload ?? "") + item.captures.reduce((size, capture) => size + byteLength(capture), 0);
+            if (expandedBytes > limits.maxBufferBytes) throw new CurlError(2, "Expanded transfers exceed host buffer limit");
+            expanded.push({ ...item, url, args, ...(upload === undefined ? {} : { upload }) });
           }
         }
       } catch (error) {
@@ -220,6 +223,7 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
             state.ready ??= readCookies(context, item.args, limits, signal).then(cookies => { state.cookie.cookies = cookies; });
             await state.ready;
             const transferArgs = { ...item.args };
+            if (item.upload !== undefined) transferArgs.upload = item.upload;
             if (item.destination) {
               delete transferArgs.output;
               transferArgs.remoteName = item.destination.remoteName;

@@ -50,7 +50,7 @@ for (const upload of ["{a,b}.txt", "[a-b].txt"]) test(`upload glob ${upload} sen
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "okokokok");
   assert.deepEqual(result.requests.map(({ url, method, body }) => [url, method, body]),
-    ["one", "two"].flatMap(path => ["a.txt", "b.txt"].map(file => [`https://example.test/${path}/${file}`, "PUT", file])));
+    ["a.txt", "b.txt"].flatMap(file => ["one", "two"].map(path => [`https://example.test/${path}/${file}`, "PUT", file])));
 });
 
 test("globoff retains a literal upload filename and explicit target", async () => {
@@ -132,4 +132,24 @@ test("nested stdin MIME data remains replayable across redirects", async () => {
   assert.equal(bodies.length, 2);
   assert.equal(bodies[0], bodies[1]);
   assert.ok(bodies[0]!.includes("\r\n\r\nstdin\r\n"));
+});
+
+test("upload glob transfers share operation cookies", async () => {
+  const cookies: (string | undefined)[] = [];
+  const result = await run({ upload: "{a,b}.txt", cookies: [""] }, {
+    transport: async request => {
+      await collectBytes(request.body!, { maxBytes: 4096 });
+      cookies.push(request.headers.find(([name]) => name === "Cookie")?.[1]);
+      return { status: 200, statusText: "", headers: [["Set-Cookie", "session=shared; Path=/"]], body: toByteSource("ok"), async dispose() {} };
+    },
+  });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(cookies, [undefined, "session=shared"]);
+});
+
+test("upload product obeys the retained URL buffer quota", async () => {
+  const result = await run({ upload: "{a,b,a,b,a,b}.txt", urls: ["https://example.test/long-upload-destination/{one,two}/"] }, { limits: { maxBufferBytes: 512 } });
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.stdout, "");
+  assert.deepEqual(result.requests, []);
 });

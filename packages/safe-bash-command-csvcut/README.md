@@ -36,6 +36,8 @@ Selectors accept names, positions, and closed ranges. `--zero` uses zero-based p
 
 Named `.gz`, `.bz2`, and `.xz` files are decompressed automatically before CSV parsing. Standard input stays uncompressed; pipe through `gunzip`, `bunzip2`, or `unxz` first when needed. Compressed and expanded input remain subject to the configured limits.
 
+Named files use text-file newline translation: CRLF and CR become LF, and NUL characters are removed after decoding. Standard input retains its existing stream behavior.
+
 The typed `csvcut(context, invocation, options)` SDK shares the command implementation. Output is streamed with caller-defined limits. This is a defined csvkit-compatible profile; unsupported encodings and selector forms fail rather than silently changing the input.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

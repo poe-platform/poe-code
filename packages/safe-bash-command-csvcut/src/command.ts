@@ -166,7 +166,7 @@ export async function csvcut(context: CommandContext, invocation?: CsvcutInvocat
         encoding = context.env.PYTHONIOENCODING;
         chargeText(encoding);
       }
-      if (encoding !== undefined) options = { ...options, dialect: { ...options.dialect, encoding } };
+      options = { ...options, dialect: { ...options.dialect, ...(encoding === undefined ? {} : { encoding }), textFile: options.filePath !== undefined && options.filePath !== '-' } };
       if (options.help || options.version) {
         const text = options.help ? help : 'csvcut 2.2.0 (utf8-sig-permissive-v1 candidate)\n';
         budget.charge('work', text.length); budget.charge('retainedBytes', text.length * 3);

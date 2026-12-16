@@ -352,3 +352,28 @@ test('CLI and SDK read UTF-16 and Windows CSV exports with UTF-8 output', async 
     }
   }
 });
+
+test('named text files strip NUL and translate universal newlines after decoding', async () => {
+  // Recorded csvkit 2.2.0 LazyFile/text-mode contract; stdin keeps its stream semantics.
+  for (const [input, expected] of [
+    ['a\0,b\r\nx\0y,z\r\n', 'a,b\nxy,z\n'],
+    ['a\r\n"x\r\ny\rz\nq"\r\n', 'a\n"x\ny\nz\nq"\n'],
+    ['a\n"x\r\0\ny"\n', 'a\n"x\n\ny"\n'],
+    ['a,b\nx,y\n', 'a,b\nx,y\n'],
+  ]) for (const encoding of ['utf-8', 'utf-16le']) for (const sdk of [false, true]) {
+    const bytes = encoding === 'utf-8' ? encoder.encode(input) : Buffer.from(input!, 'utf16le');
+    const original = Uint8Array.from(bytes);
+    const run = fixture(sdk ? [] : ['-e', encoding, 'file'], '');
+    let retired = 0;
+    const context = { ...run.context, fs: await nativeSource(['/data/file'], () => (async function* () {
+      try { for (const byte of bytes) yield Uint8Array.of(byte); }
+      finally { retired++; }
+    })()) };
+    assert.equal((await csvcut(context, sdk ? { encoding, filePath: 'file' } : undefined)).exitCode, 0, run.errors());
+    assert.equal(run.output(), expected);
+    assert.equal(run.errors(), '');
+    assert.equal(run.acquired(), 0);
+    assert.equal(retired, 1);
+    assert.deepEqual(Uint8Array.from(bytes), original);
+  }
+});

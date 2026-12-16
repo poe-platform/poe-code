@@ -274,7 +274,8 @@ export class StoredParser {
       }
       if ((await attributes.find(await this.lowerName(await key.finish()), true)).fresh) {
         const decoded = await this.decoded(value);
-        if (["href", "src", "alt", "class", "start"].includes(smallKey)) values[smallKey === "class" ? "className" : smallKey as "href" | "src" | "alt" | "start"] = decoded;
+        if (smallKey === "reversed") values.reversed = 1;
+        if (["href", "src", "alt", "class", "start", "value", "rowspan", "colspan", "align"].includes(smallKey)) values[smallKey === "class" ? "className" : smallKey as "href" | "src" | "alt" | "start" | "value" | "rowspan" | "colspan" | "align"] = decoded;
       }
     }
     if (shortName === "script" || shortName === "style") { this.mode = "raw"; this.rawName = shortName; this.rawText = "drop"; return; }

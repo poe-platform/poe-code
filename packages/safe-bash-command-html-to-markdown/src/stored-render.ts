@@ -1,3 +1,5 @@
+import { storedInteger, stepInteger } from "./stored-integer.js";
+import { storedTable } from "./stored-table.js";
 import { storedDestination } from "./stored-destination.js";
 import type { Budget } from "./budget.js";
 import { blockTags } from "./parser.js";
@@ -9,7 +11,7 @@ const format = (tag: string): string | undefined => tag === "em" || tag === "i" 
 const atoms = new Set(["a", "img", "code", "br"]);
 
 enum RenderTask { children, childNext, childDone, node, formatted, listNext, listDone, tableRowScan, tableCellScan, tableExtra, tableOutput, tableCell, tableCellDone }
-const frameFields = ["kind", "id", "maximum", "entry", "result", "rows", "rowCursor", "width", "cells", "first", "header", "flags", "ordinal", "phase"] as const;
+const frameFields = ["kind", "id", "maximum", "entry", "result", "rows", "rowCursor", "width", "cells", "first", "header", "flags", "phase", "columns"] as const;
 type RenderFrame = Record<typeof frameFields[number], number>;
 
 export class StoredRenderer {
@@ -18,11 +20,25 @@ export class StoredRenderer {
   private builder(maximum?: number): StoredBuilder { return new StoredBuilder(this.text, this.budget, maximum); }
   private async work(): Promise<void> { this.budget.work(1); await this.budget.checkpoint(); }
 
-  // Ordered-list start values use this only after their length is bounded.
-  private async attribute(root: number): Promise<string> {
-    let result = "";
-    for await (const chunk of this.text.chunks(root)) result += chunk;
-    return result;
+  private async list(node: StoredNode): Promise<boolean> {
+    if (node.tag !== "ol") return false;
+    let count = 0, explicit = Boolean(node.reversed);
+    for await (const child of this.tree.children(node.id)) {
+      await this.work();
+      if ((await this.tree.read(child)).tag === "li") count++;
+    }
+    let ordinal = await storedInteger(this.text, node.start, this.budget) || await this.text.from(String(node.reversed ? count : 1));
+    for await (const child of this.tree.children(node.id)) {
+      await this.work();
+      const item = await this.tree.read(child);
+      if (item.tag !== "li") continue;
+      const reset = await storedInteger(this.text, item.value, this.budget);
+      if (reset) { explicit = true; ordinal = reset; }
+      if ((await this.text.info(ordinal)).length > 9 || await this.text.at(ordinal, 0) === "-") explicit = true;
+      await this.tree.patch(child, { ordinal });
+      ordinal = await stepInteger(this.text, ordinal, node.reversed ? -1 : 1, this.budget);
+    }
+    return explicit;
   }
 
   private async url(node: StoredNode): Promise<number> {
@@ -189,12 +205,10 @@ export class StoredRenderer {
         const node = await this.tree.read(frame.id);
         if (["text", "br", "hr", "pre", "code"].includes(node.tag)) value = await this.formatted(node, maximum, 0, frame.flags);
         else if (node.tag === "ul" || node.tag === "ol") {
-          const start = (await this.text.info(node.start)).length <= 9 ? await this.attribute(node.start) : "";
-          await push({ ...frame, kind: RenderTask.listNext, entry: node.first, ordinal: /^\d{1,9}$/u.test(start) ? Math.max(1, Number(start)) : 1 });
+          await push({ ...frame, kind: RenderTask.listNext, entry: node.first, flags: Number(await this.list(node)) });
         } else if (node.tag === "table") {
-          const rows = await this.tree.create("root");
-          for await (const row of this.rows(node.id)) await this.tree.append(rows, row);
-          await push({ ...frame, kind: RenderTask.tableRowScan, rows, rowCursor: (await this.tree.read(rows)).first });
+          const { rows, columns } = await storedTable(this.tree, this.budget, node.id);
+          await push({ ...frame, kind: RenderTask.tableRowScan, rows, columns, rowCursor: (await this.tree.read(rows)).first });
         } else {
           await push({ ...frame, kind: RenderTask.formatted });
           await push({ kind: RenderTask.children, id: frame.id, maximum });
@@ -214,9 +228,14 @@ export class StoredRenderer {
         const result = await resume(frame), entry = await this.tree.entry(frame.entry), child = await this.tree.read(entry.child);
         const content = await this.text.trim(value);
         if (child.tag === "li") {
-          const marker = (await this.tree.read(frame.id)).tag === "ol" ? `${frame.ordinal++}. ` : "- ";
-          this.budget.check(marker.length, maximum, "list indentation");
-          await result.append(await this.indented(content, " ".repeat(marker.length), marker, maximum));
+          const marker = this.builder(maximum);
+          if ((await this.tree.read(frame.id)).tag === "ol") {
+            if (frame.flags) await marker.write("- ");
+            await marker.append(child.ordinal); await marker.write(frame.flags ? "\\. " : ". ");
+          } else await marker.write("- ");
+          const prefix = await marker.finish(), length = (await this.text.info(prefix)).length;
+          this.budget.check(length, maximum, "list indentation");
+          await result.append(await this.indented(content, await this.text.repeat(await this.text.from(" "), frame.flags ? 2 : length), prefix, maximum));
           await result.write("\n");
         } else if (content) { await result.append(content); await result.write("\n"); }
         await push({ ...frame, kind: RenderTask.listNext, entry: entry.next, result: await result.snapshot() });
@@ -241,7 +260,6 @@ export class StoredRenderer {
         }
         const entry = await this.tree.entry(frame.entry), cell = await this.tree.read(entry.child);
         if (cell.tag === "td" || cell.tag === "th") {
-          this.budget.add("cells");
           await push({ ...frame, entry: entry.next, cells: frame.cells + 1, flags: frame.flags || Number(cell.tag === "th") });
         } else {
           await push({ ...frame, kind: RenderTask.tableExtra, entry: entry.next });
@@ -255,7 +273,13 @@ export class StoredRenderer {
         const result = this.builder(maximum); await result.restore(frame.phase ? value : frame.result);
         if (frame.phase === 1) {
           await result.write("|");
-          for (let index = 0; index < frame.width; index++) { await this.work(); await result.write(" --- |"); }
+          for await (const column of this.tree.children(frame.columns)) {
+            await this.work();
+            const align = (await this.tree.read(column)).align;
+            let alignment = "";
+            if ((await this.text.info(align)).length <= 6) for await (const chunk of this.text.chunks(align)) alignment += chunk.toLowerCase();
+            await result.write(alignment === "left" ? " :--- |" : alignment === "center" ? " :---: |" : alignment === "right" ? " ---: |" : " --- |");
+          }
           await result.write("\n");
         }
         let row = frame.phase === 0 && frame.header ? frame.first : 0;
@@ -334,26 +358,17 @@ export class StoredRenderer {
     return "";
   }
 
-  private async indented(root: number, prefix: string, firstPrefix: string, maximum: number): Promise<number> {
+  private async indented(root: number, prefix: number, firstPrefix: number, maximum: number, quote = false): Promise<number> {
     const result = this.builder(maximum);
-    await result.write(firstPrefix);
+    await result.append(firstPrefix);
     let lineStart = false;
     for await (const character of this.text.characters(root)) {
-      if (lineStart && character !== "\n") await result.write(prefix);
-      if (lineStart && character === "\n" && prefix === "> ") await result.write(">");
+      if (lineStart && character !== "\n") await result.append(prefix);
+      if (lineStart && character === "\n" && quote) await result.write(">");
       await result.write(character);
       lineStart = character === "\n";
     }
     return result.finish();
-  }
-
-  private async *rows(id: number): AsyncGenerator<number> {
-    const node = await this.tree.read(id);
-    if (node.tag === "tr" || node.tag === "text") { yield id; return; }
-    for await (const child of this.tree.walk(id, node => node.tag !== "tr" && node.tag !== "text")) {
-      await this.work();
-      if (child.tag === "tr" || child.tag === "text") yield child.id;
-    }
   }
 
   private async formatted(node: StoredNode, maximum: number, content: number, flags: number): Promise<number> {
@@ -399,7 +414,7 @@ export class StoredRenderer {
       if (!image && htmlSpace(await this.text.at(content, -1))) await result.write(" ");
     } else if (node.tag === "blockquote") {
       const trimmed = await this.text.trim(content);
-      return this.indented(trimmed, "> ", trimmed ? "> " : ">", maximum);
+      return this.indented(trimmed, await this.text.from("> "), await this.text.from(trimmed ? "> " : ">"), maximum, true);
     } else await result.append(content);
     return result.finish();
   }

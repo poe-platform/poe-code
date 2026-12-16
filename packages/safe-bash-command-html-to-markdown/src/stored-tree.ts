@@ -4,7 +4,7 @@ import { StoredStack } from "./stored-stack.js";
 import type { TextStore } from "./stored-text.js";
 
 const tags = ["unknown", "root", "text", ...blockTags, "em", "i", "strong", "b", "del", "s", "a", "img", "code", "br", "td", "th", "tr", "thead", "tbody", "tfoot"];
-const fields = ["parent", "first", "last", "text", "href", "src", "alt", "className", "start", "normalized", "destination"] as const;
+const fields = ["parent", "first", "last", "text", "href", "src", "alt", "className", "start", "value", "ordinal", "reversed", "rowspan", "colspan", "align", "normalized", "destination"] as const;
 type Field = typeof fields[number];
 export interface StoredNode extends Record<Field, number> { readonly id: number; readonly tag: string }
 
@@ -30,14 +30,14 @@ export class StoredTree {
   }
 
   async create(tag: string, values: Partial<Record<Field, number>> = {}): Promise<number> {
-    const bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
+    const bytes = new Uint8Array(8 + fields.length * 8), view = new DataView(bytes.buffer);
     view.setFloat64(0, Math.max(0, tags.indexOf(tag)), true);
     for (const [index, key] of fields.entries()) view.setFloat64(8 + index * 8, values[key] ?? (key === "destination" ? -1 : 0), true);
     return this.storage.append(bytes);
   }
 
   async read(id: number): Promise<StoredNode> {
-    const bytes = await this.storage.read(id, 96), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const bytes = await this.storage.read(id, 8 + fields.length * 8), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const node = { id, tag: tags[view.getFloat64(0, true)]! } as StoredNode;
     for (const [index, key] of fields.entries()) node[key] = view.getFloat64(8 + index * 8, true);
     return node;
@@ -91,10 +91,11 @@ export class StoredTree {
       if (event.type === "close") { parent = (await this.read(parent)).parent; return; }
       const values: Partial<Record<Field, number>> = { parent };
       if (event.type === "text") values.text = await this.text.from(event.text);
-      else for (const key of ["href", "src", "alt", "class", "start"] as const) {
+      else for (const key of ["href", "src", "alt", "class", "start", "value", "rowspan", "colspan", "align"] as const) {
         const value = event.attributes.get(key);
         if (value) values[key === "class" ? "className" : key] = await this.text.from(value);
       }
+      if (event.type === "open" && event.attributes.has("reversed")) values.reversed = 1;
       const id = await this.create(event.type === "text" ? "text" : event.tag, values);
       await this.append(parent, id);
       if (event.type === "open") parent = id;

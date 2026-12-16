@@ -3,6 +3,7 @@ import { fdTemplate } from './templates.js';
 export interface FdArguments {
   patterns: string[]; roots: string[]; mode: 'regex' | 'glob' | 'fixed'; caseMode: 'smart' | 'sensitive' | 'insensitive';
   prune: boolean; ignoreFiles: string[]; hidden: boolean; ignore: boolean; ignoreVcs: boolean; ignoreGlobal: boolean; requireGit: boolean; ignoreParent: boolean; follow: boolean;
+  color: 'always' | 'auto' | 'never'; hyperlink: 'always' | 'auto' | 'never';
   fullPath: boolean; absolute: boolean; print0: boolean; quiet: boolean; details: boolean;
   minDepth: number; maxDepth: number; maxResults: number; extensions: string[]; types: string[]; excludes: string[];
   sizes: string[]; within: string | undefined; before: string | undefined; format: string | undefined;
@@ -11,7 +12,8 @@ export interface FdArguments {
 const aliases: Record<string, string> = { c:'color', C:'base-directory', H:'hidden', I:'no-ignore', u:'unrestricted', L:'follow', g:'glob', F:'fixed-strings', s:'case-sensitive', i:'ignore-case', p:'full-path', a:'absolute-path', '0':'print0', q:'quiet', l:'list-details', d:'max-depth', e:'extension', t:'type', E:'exclude', S:'size', '1':'one', h:'help', V:'version', x:'exec', X:'exec-batch', j:'threads' };
 const values = new Set(['threads','batch-size','search-path','ignore-file','path-separator','and','extension','type','exclude','max-depth','min-depth','exact-depth','max-results','size','changed-within','changed-before','format','color','base-directory']);
 export function parseFdArguments(argv: readonly string[]): FdArguments {
-  const a: FdArguments = { patterns:[], roots:[], prune:false, ignoreFiles:[], mode:'regex', caseMode:'smart', hidden:false, ignore:true, ignoreVcs:true, ignoreGlobal:true, requireGit:true, ignoreParent:true, follow:false, fullPath:false, absolute:false, print0:false, quiet:false, details:false, minDepth:1, maxDepth:Infinity, maxResults:Infinity, extensions:[], types:[], excludes:[], sizes:[], within:undefined, before:undefined, format:undefined, baseDirectory:undefined, pathSeparator:undefined, stripCwdPrefix:false, exec:[], batch:false, batchSize:0, threads:globalThis.navigator?.hardwareConcurrency ?? 2, help:false, version:false };
+  const a: FdArguments = { patterns:[], roots:[], prune:false, ignoreFiles:[], mode:'regex', caseMode:'smart', hidden:false, ignore:true, ignoreVcs:true, ignoreGlobal:true, requireGit:true, ignoreParent:true, follow:false, fullPath:false, absolute:false, print0:false, quiet:false, details:false, minDepth:1, maxDepth:Infinity, maxResults:Infinity, extensions:[], types:[], excludes:[], sizes:[], within:undefined, before:undefined, format:undefined, baseDirectory:undefined, pathSeparator:undefined, stripCwdPrefix:false, color:'auto', hyperlink:'never', exec:[], batch:false, batchSize:0, threads:globalThis.navigator?.hardwareConcurrency ?? 2, help:false, version:false };
+  let stripCwd: 'always' | 'auto' | 'never' = 'auto';
   const operands: string[] = []; let ended = false; let unrestricted = 0; let batchSizeSet = false;
   const number = (value: string): number => { if (!value || [...value].some(c => c < '0' || c > '9') || !Number.isSafeInteger(Number(value))) throw new FdUsageError(`invalid count '${value}'`); return Number(value); };
   for (let i=0;i<argv.length;i++) {
@@ -34,7 +36,9 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
         break;
       }
       let value='';
-      if (values.has(flag)) {
+      if (flag==='hyperlink' || flag==='hyper' || flag==='strip-cwd-prefix') {
+        value=eq>=0 ? arg.slice(eq+1) : flag==='strip-cwd-prefix' ? 'always' : 'auto';
+      } else if (values.has(flag)) {
         if (long && eq>=0) value=arg.slice(eq+1);
         else if (!long && j+1<flags.length) { value=arg.slice(j+2); j=flags.length; }
         else { value=argv[++i] ?? ''; if (!value) throw new FdUsageError(`option --${flag} requires a value`); }
@@ -66,7 +70,9 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
         case 'full-path': a.fullPath=true; break;
         case 'base-directory': a.baseDirectory=value; break;
         case 'path-separator': a.pathSeparator=value; break;
-        case 'strip-cwd-prefix': a.stripCwdPrefix=true; break;
+        case 'strip-cwd-prefix':
+          if (value!=='always' && value!=='auto' && value!=='never') throw new FdUsageError('invalid strip-cwd-prefix mode');
+          stripCwd=value; break;
         case 'absolute-path': a.absolute=true; break;
         case 'print0': a.print0=true; break;
         case 'quiet': case 'has-results': a.quiet=true; break;
@@ -91,7 +97,10 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
         case 'format': a.format=value; break;
         case 'help': a.help=true; break;
         case 'version': a.version=true; break;
-        case 'color': if (!['always','auto','never'].includes(value)) throw new FdUsageError('invalid color mode'); break;
+        case 'color': case 'hyperlink': case 'hyper':
+          if (value!=='always' && value!=='auto' && value!=='never') throw new FdUsageError(`invalid ${flag} mode`);
+          if (flag==='color') a.color=value; else a.hyperlink=value;
+          break;
         default: throw new FdUsageError(`unrecognized option '--${flag}'`);
       }
     }
@@ -107,5 +116,6 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
     if (command.reduce((count,token)=>count+fdTemplate(token).count,0)>1) throw new FdUsageError('batch execution accepts only one placeholder');
     if (fdTemplate(command[0]!).count) throw new FdUsageError('batch execution requires a fixed command');
   }
+  a.stripCwdPrefix=stripCwd==='always' || (stripCwd==='auto' && !a.exec.length && !a.print0 && !a.details);
   return a;
 }

@@ -1,3 +1,4 @@
+import { createFdOutput } from './output.js';
 import { FdUsageError } from './errors.js';
 import { assertCommandRequirements } from 'safe-bash-contracts/command-requirements';
 import { fdTemplate, formatFdPath } from './templates.js';
@@ -60,7 +61,7 @@ export function createFdCommandWithMatcher(scope: FdMatchingScope, options: FdCo
       for (let i=0;i<context.args.length;i++) decoder.decode(carrier.bytes(i)!);
       const args=parseFdArguments(context.args);
       if (args.help || args.version) {
-        await writeBytes(context.stdout,new TextEncoder().encode(args.version ? 'fd (safe-bash)\n' : 'Usage: fd [OPTIONS] [PATTERN] [PATH ...]\nPatterns: -g --glob, -F --fixed-strings, -s --case-sensitive, -i --ignore-case, -p --full-path, --and PATTERN\nFilters: -e EXT, -t TYPE, -E GLOB, -d DEPTH, --min-depth N, --exact-depth N, -S SIZE\n         --changed-within TIME, --changed-before TIME, -1, --max-results N, -q\nTraversal: --search-path PATH, --prune, --ignore-file PATH\nVisibility: -H/--no-hidden, -I/--ignore, --no-ignore-vcs, --no-ignore-parent, -u, -L\nOutput: -c/--color WHEN, -0, -a, -l, --format FORMAT\n        -x COMMAND ... ;, -X COMMAND ... ;\n'),context.signal);
+        await writeBytes(context.stdout,new TextEncoder().encode(args.version ? 'fd (safe-bash)\n' : 'Usage: fd [OPTIONS] [PATTERN] [PATH ...]\nPatterns: -g --glob, -F --fixed-strings, -s --case-sensitive, -i --ignore-case, -p --full-path, --and PATTERN\nFilters: -e EXT, -t TYPE, -E GLOB, -d DEPTH, --min-depth N, --exact-depth N, -S SIZE\n         --changed-within TIME, --changed-before TIME, -1, --max-results N, -q\nTraversal: --search-path PATH, --prune, --ignore-file PATH\nVisibility: -H/--no-hidden, -I/--ignore, --no-ignore-vcs, --no-ignore-parent, -u, -L\nOutput: -c/--color WHEN, --hyperlink[=WHEN], --strip-cwd-prefix[=WHEN]\n        -0, -a, -l, --format FORMAT\n        -x COMMAND ... ;, -X COMMAND ... ;\n'),context.signal);
         return {exitCode:0};
       }
       const searchContext=args.baseDirectory===undefined ? context : {...context,cwd:resolvePath(context.cwd,args.baseDirectory)};
@@ -75,6 +76,7 @@ export function createFdCommandWithMatcher(scope: FdMatchingScope, options: FdCo
 async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher, maximum: number,maxIgnoreFileBytes: number,maxDepth: number,execute?: CommandHandler): Promise<CommandResult> {
   const signal=context.signal, fs=context.fs, io={signal};
   const sizes=a.sizes.map(sizeFilter), now=Date.now(), within=a.within===undefined ? -Infinity : timestamp(a.within,now), before=a.before===undefined ? Infinity : timestamp(a.before,now);
+  const output=createFdOutput(context,a);
   const matches: string[]=[]; let visited=0, found=0, failed=false, executionFailed=false;
   let emitPending = "";
   const flushEmit = async () => {
@@ -233,7 +235,7 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
         const directory=type==='directory';
         if (!await accepted(path,entry.name,directory,local,searchRoot)) continue;
         if (await selected(path,entry.name,type,depth+1,stat)) {
-          found++; const rawOut=a.absolute ? path : !a.stripCwdPrefix && prefixCwd && (a.exec.length || a.print0 || a.details) && !display.startsWith('/') && rootPrefixNeeded(display) ? './'+display : display;
+          found++; const rawOut=a.absolute ? path : !a.stripCwdPrefix && prefixCwd && !display.startsWith('/') && rootPrefixNeeded(display) ? './'+display : display;
           const out=a.pathSeparator!==undefined ? rawOut.replaceAll('/',a.pathSeparator) : rawOut;
           if (!a.quiet) {
             if (a.exec.length) {
@@ -245,9 +247,8 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
                 }
               } else await dispatch(out);
             }
-            else if (a.format!==undefined) await emit(formatFdPath(a.format,out)+(a.print0 ? '\0' : '\n'));
-            else if (a.details) matches.push(out);
-            else await emit(out+(directory ? (a.pathSeparator ?? '/') : '')+(a.print0 ? '\0' : '\n'));
+            else if (a.details && a.format===undefined) matches.push(out);
+            else await emit(await output(path,rawOut,type,stat)+(a.print0 ? '\0' : '\n'));
           }
           if (a.quiet || found>=a.maxResults) return true;
           if (a.prune && directory) continue;

@@ -36,7 +36,9 @@ Hidden files and applicable ignore rules are skipped by default. Rules in `.fdig
 
 Output is plain by default because Safe Bash uses byte streams. `--color=always` applies fd’s default palette or `LS_COLORS`; `--color=auto` and `--color=never` stay plain. `--hyperlink=always` wraps displayed paths in terminal links to absolute virtual `file:///` URLs, with no host lookup. Bare `--hyperlink` (or `=auto`) follows the color setting; `=never` disables links. `--format` suppresses colors but retains requested links. Execution arguments stay undecorated. `--strip-cwd-prefix=never` retains `./`, `=always` (or the bare flag) removes it, and `=auto` retains it for `-0`, `-x`, `-X`, and detailed listings.
 
-Name and ordinary type searches use directory entries without fetching metadata for each file. Size, age, executable and empty-file filters fetch the attributes they need; `-L` resolves symlink targets before filtering.
+Output is plain by default because Safe Bash uses byte streams. `--color=always` applies fd’s default palette or `LS_COLORS`; `--color=auto` and `--color=never` stay plain. `--hyperlink=always` wraps displayed paths in terminal links to absolute virtual `file:///` URLs, with no host lookup. Bare `--hyperlink` (or `=auto`) follows the color setting; `=never` disables links. `--format` suppresses colors but retains requested links. Execution arguments stay undecorated. `--strip-cwd-prefix=never` retains `./`, `=always` (or the bare flag) removes it, and `=auto` retains it for `-0`, `-x`, `-X`, and detailed listings.
+
+Name and ordinary type searches use directory entries without fetching metadata for each file. Color output and size, age, executable and empty-file filters fetch the attributes they need; `-L` resolves symlink targets before filtering.
 
 Ignore files come from the virtual filesystem, not host Git configuration. `--max-results 0` leaves the result count unlimited; explicit traversal and resource limits still apply. Extension filters match suffixes, so `-H -e bashrc` includes `.bashrc`. Limits cover traversal, patterns, input/output, and work. Use explicit roots and depth limits for large trees.
 

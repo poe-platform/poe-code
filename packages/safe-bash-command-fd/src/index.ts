@@ -79,7 +79,7 @@ export function evalSyncFd(
     return undefined;
   }
   if (
-    (a.ignore && a.ignoreGlobal) || a.help || a.version || a.exec.length > 0 || a.batch || a.details || (a.print0 && !allowNullBytes) ||
+    (a.ignore && a.ignoreGlobal) || a.color === "always" || a.hyperlink === "always" || a.help || a.version || a.exec.length > 0 || a.batch || a.details || (a.print0 && !allowNullBytes) ||
     (a.fullPath && a.mode === "glob") || a.within !== undefined || a.before !== undefined || a.ignoreFiles.length > 0
   ) {
     return undefined;
@@ -187,9 +187,9 @@ export function evalSyncFd(
           const prefixCwd = rootArg === ".";
           const rawOut = a.absolute
             ? childAbs
-            : !a.stripCwdPrefix && prefixCwd && a.print0 && !childRel.startsWith("/") && !childRel.startsWith("./") && !childRel.startsWith("../")
+            : !a.stripCwdPrefix && prefixCwd && !childRel.startsWith("/") && !childRel.startsWith("./") && !childRel.startsWith("../")
               ? `./${childRel}`
-              : (a.stripCwdPrefix ? childRel.replace(/^\.\//u, "") : childRel);
+              : childRel;
           const out = a.pathSeparator !== undefined ? rawOut.split("/").join(a.pathSeparator) : rawOut;
           results.push(a.format !== undefined ? formatFdPath(a.format, out) : out + (entryType === "directory" ? (a.pathSeparator ?? "/") : ""));
           if (a.quiet || results.length >= a.maxResults) return true;

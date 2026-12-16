@@ -2517,7 +2517,7 @@
           "portable": true
         },
         "safe-bash-command-node": {
-          "version": "0.0.27",
+          "version": "0.0.28",
           "dependencies": {
             "@jitl/quickjs-ng-wasmfile-release-asyncify": "0.32.0",
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.12",
@@ -2533,13 +2533,16 @@
           "devDependencies": {
             "@fast-csv/format": "4.3.5",
             "@fast-csv/parse": "4.3.6",
+            "@noble/hashes": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.5.0.tgz",
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.12",
             "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.14",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "@poe-code/safe-js": "https://registry.npmjs.org/@poe-platform/safe-js/-/safe-js-1.0.93.tgz",
             "@poe-platform/safe-bash-node-libraries": "npm:@poe-platform/safe-bash-node-libraries@0.0.13",
             "avsc": "5.7.9",
+            "brotli": "https://registry.npmjs.org/brotli/-/brotli-2.2.0.tgz",
             "core-js": "3.51.0",
+            "crypto-browserify": "https://registry.npmjs.org/crypto-browserify/-/crypto-browserify-3.12.1.tgz",
             "esbuild": "0.28.1",
             "events": "3.3.0",
             "exceljs": "4.4.0",
@@ -2548,6 +2551,7 @@
             "miniflare": "4.20260708.1",
             "nanoid": "3.3.18",
             "node-inspect-extracted": "https://registry.npmjs.org/node-inspect-extracted/-/node-inspect-extracted-2.0.2.tgz",
+            "pako": "https://registry.npmjs.org/pako/-/pako-2.1.0.tgz",
             "pdf-lib": "1.17.1",
             "pdfkit": "0.21.0",
             "readable-stream": "4.8.0",
@@ -5223,7 +5227,7 @@
     "safe-bash-command-alias": "npm:@poe-platform/safe-bash-command-alias@0.0.23",
     "safe-bash-command-unalias": "npm:@poe-platform/safe-bash-command-unalias@0.0.20",
     "safe-bash-command-media": "npm:@poe-platform/safe-bash-command-media@0.0.21",
-    "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.27",
+    "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.28",
     "safe-bash-command-caller": "npm:@poe-platform/safe-bash-command-caller@0.0.24",
     "safe-bash-sqlite-engine": "npm:@poe-platform/safe-bash-sqlite-engine@0.0.20",
     "safe-bash-command-mcp": "npm:@poe-platform/safe-bash-command-mcp@0.0.26",

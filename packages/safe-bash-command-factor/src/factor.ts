@@ -20,23 +20,42 @@ export async function parseNumber(input: string, budget: Budget): Promise<bigint
   return large ? "large" : result;
 }
 
-// These Miller–Rabin witnesses are deterministic for every unsigned 64-bit integer.
-// Larger integers continue through exact trial division, without a magnitude cap.
-async function prime64(value: bigint, budget: Budget): Promise<boolean> {
-  if (value >= 1n << 64n || value % 2n === 0n) return false;
+async function modularPower(base: bigint, exponent: bigint, value: bigint, budget: Budget): Promise<bigint> {
+  let result = 1n;
+  while (exponent > 0n) {
+    budget.charge();
+    if (exponent % 2n) result = result * base % value;
+    base = base * base % value;
+    exponent /= 2n;
+    const checkpoint = budget.checkpointWork();
+    if (checkpoint) await checkpoint;
+  }
+  return result;
+}
+
+async function gcd(left: bigint, right: bigint, budget: Budget): Promise<bigint> {
+  while (right !== 0n) {
+    budget.charge();
+    [left, right] = [right, left % right];
+    const checkpoint = budget.checkpointWork();
+    if (checkpoint) await checkpoint;
+  }
+  return left;
+}
+
+async function isPrime(value: bigint, budget: Budget): Promise<boolean> {
+  if (value % 2n === 0n) return false;
   let odd = value - 1n, powers = 0;
-  while (odd % 2n === 0n) { odd /= 2n; powers++; budget.charge(); }
+  while (odd % 2n === 0n) {
+    odd /= 2n; powers++; budget.charge();
+    const checkpoint = budget.checkpointWork();
+    if (checkpoint) await checkpoint;
+  }
+  // These witnesses prove primality below 2^64 and screen larger composites.
   for (const witness of [2n, 325n, 9375n, 28178n, 450775n, 9780504n, 1795265022n]) {
-    let base = witness % value;
+    const base = witness % value;
     if (base === 0n) continue;
-    let exponent = odd, result = 1n;
-    while (exponent > 0n) {
-      budget.charge();
-      if (exponent % 2n) result = result * base % value;
-      base = base * base % value;
-      exponent /= 2n;
-      { const cp = budget.checkpointWork(); if (cp) await cp; }
-    }
+    let result = await modularPower(base, odd, value, budget);
     if (result === 1n || result === value - 1n) continue;
     let passed = false;
     for (let power = 1; power < powers; power++) {
@@ -46,6 +65,22 @@ async function prime64(value: bigint, budget: Budget): Promise<boolean> {
       if (result === value - 1n) { passed = true; break; }
     }
     if (!passed) return false;
+  }
+  if (value < 1n << 64n) return true;
+
+  // Lucas's primality criterion: fully factor n-1, then prove that for every
+  // prime q dividing n-1 a witness has order divisible by q's full power.
+  // The GCD condition makes this an exact proof, not a probable-prime result.
+  const predecessorFactors: bigint[] = [];
+  await collectFactors(value - 1n, predecessorFactors, budget);
+  for (const prime of new Set(predecessorFactors)) {
+    for (let witness = 2n; ; witness++) {
+      if (await modularPower(witness, value - 1n, value, budget) !== 1n) return false;
+      const power = await modularPower(witness, (value - 1n) / prime, value, budget);
+      const divisor = await gcd(value, (power + value - 1n) % value, budget);
+      if (divisor === 1n) break;
+      if (divisor !== value) return false;
+    }
   }
   return true;
 }
@@ -67,11 +102,7 @@ async function splitComposite(value: bigint, budget: Budget): Promise<bigint> {
         const checkpoint = budget.checkpointWork();
         if (checkpoint) await checkpoint;
       }
-      let divisor = value, remainder = product;
-      while (remainder !== 0n) {
-        budget.charge();
-        [divisor, remainder] = [remainder, divisor % remainder];
-      }
+      const divisor = await gcd(value, product, budget);
       if (divisor === value) {
         if (batchSize === 1) break;
         // Replay this batch individually so small factors are not lost together.
@@ -83,15 +114,25 @@ async function splitComposite(value: bigint, budget: Budget): Promise<bigint> {
   }
 }
 
-async function collectFactors64(value: bigint, factors: bigint[], budget: Budget): Promise<void> {
+async function collectFactors(value: bigint, factors: bigint[], budget: Budget): Promise<void> {
   if (value === 1n) return;
-  if (value === 2n || await prime64(value, budget)) {
-    factors.push(value);
-    return;
+  // Bound each recursive frame's BigInts, factor arrays and primality proof.
+  const retained = 512 + value.toString(2).length * 16;
+  budget.retain(retained);
+  try {
+    budget.charge();
+    const checkpoint = budget.checkpointWork();
+    if (checkpoint) await checkpoint;
+    if (value === 2n || await isPrime(value, budget)) {
+      factors.push(value);
+      return;
+    }
+    const divisor = value % 2n === 0n ? 2n : await splitComposite(value, budget);
+    await collectFactors(divisor, factors, budget);
+    await collectFactors(value / divisor, factors, budget);
+  } finally {
+    budget.retain(-retained);
   }
-  const divisor = value % 2n === 0n ? 2n : await splitComposite(value, budget);
-  await collectFactors64(divisor, factors, budget);
-  await collectFactors64(value / divisor, factors, budget);
 }
 
 function prime32Sync(n: number): boolean {
@@ -137,11 +178,11 @@ export async function factorRecord(value: bigint, budget: Budget, exponents: boo
         { const cp = budget.checkpointWork(); if (cp) await cp; }
         break;
       }
-      if (checkPrime && remaining > 4_294_967_295n && remaining < 1n << 64n) {
-        // At most 64 prime factors and 64 recursion frames for a uint64 input.
-        budget.retain(8192); retained += 8192;
+      if (checkPrime && remaining > 4_294_967_295n) {
+        const factorBytes = remaining.toString(2).length * 16;
+        budget.retain(factorBytes); retained += factorBytes;
         const tail: bigint[] = [];
-        await collectFactors64(remaining, tail, budget);
+        await collectFactors(remaining, tail, budget);
         tail.sort((left, right) => left < right ? -1 : left > right ? 1 : 0);
         factors.push(...tail);
         remaining = 1n;

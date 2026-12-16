@@ -32,6 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Unsigned 64-bit integers, including large primes and semiprimes, are factored exactly. Larger integers are accepted but can need slow trial division. `-h` prints repeated factors as powers. Set `limits.maxWork`, `limits.maxBufferedBytes`, and BigInt `limits.maxValue` to bound accepted work; cancellation interrupts ongoing factorization.
+Arbitrary-precision integers, including large primes and semiprimes, are factored exactly using primality proofs and Pollard rho splitting. Difficult inputs can still need substantial work. `-h` prints repeated factors as powers. Set `limits.maxWork`, `limits.maxBufferedBytes`, and BigInt `limits.maxValue` to bound accepted work; cancellation interrupts ongoing factorization.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

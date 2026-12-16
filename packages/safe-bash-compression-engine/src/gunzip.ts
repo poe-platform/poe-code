@@ -5,6 +5,7 @@ import { crc32 } from "safe-bash-checksum-engine/crc32";
 import { codec, CodecReader, type CodecInput } from "./codec.js";
 import { MultipleZipEntriesError } from "./errors.js";
 import { uncompress } from "./uncompress.js";
+import { unpack, unlzh } from "./legacy-gzip.js";
 
 class Input {
   private pending: Uint8Array = new Uint8Array();
@@ -126,6 +127,10 @@ export async function* gunzipMembers(source: ByteSource, parentSignal: AbortSign
           yield* decodeZipMember(input, signal);
           return;
         }
+      }
+      if (!members && first === 31 && (second === 30 || second === 160)) {
+        yield* second === 30 ? unpack(input, signal) : unlzh(input, signal);
+        return;
       }
       if (!members && first === 31 && second === 157) {
         yield* uncompress(input, await input.required(), signal);

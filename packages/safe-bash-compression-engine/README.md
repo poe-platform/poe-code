@@ -14,7 +14,7 @@ flowchart LR
 
 | Format    | Shell tools                 |
 | --------- | --------------------------- |
-| gzip      | `gzip`, `gunzip`, `zcat`    |
+| gzip (also reads Unix compress, pack, SCO LZH and deflated ZIP) | `gzip`, `gunzip`, `zcat` |
 | bzip2     | `bzip2`, `bunzip2`, `bzcat` |
 | XZ        | `xz`, `unxz`, `xzcat`       |
 | Zstandard | `zstd`                      |

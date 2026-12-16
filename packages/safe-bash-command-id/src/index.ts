@@ -445,7 +445,7 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
         }
       }
 
-      const recordTerm = optZero ? "\0" : "\n";
+      const recordTerm = optZero ? (optGroups && operands.length > 1 ? "\0\0" : "\0") : "\n";
       const groupSep = optZero ? "\0" : " ";
       let out = "";
 

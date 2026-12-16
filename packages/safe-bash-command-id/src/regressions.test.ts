@@ -175,3 +175,23 @@ test("configured named accounts include their primary group even when omitted fr
       { exitCode: 0, stdout: "staff extra\n", stderr: "" });
   }
 });
+
+// GNU coreutils 9.7 id.c print_stuff terminates every -Gz record with two
+// NULs when more than one user operand was supplied, including failed lookups.
+test("zero-delimited group lists preserve multi-user record boundaries", async () => {
+  const command = createIdCommand({ groups: [{ gid: 2000, name: "extra" }] });
+  for (const [args, stdout, exitCode, stderr] of [
+    [["-Gz", "root", "sandbox"], "0\0\0" + "1000\0" + "2000\0\0", 0, ""],
+    [["--groups", "--zero", "--name", "sandbox", "root"], "sandbox\0extra\0\0root\0\0", 0, ""],
+    [["-Gz", "root", "missing"], "0\0\0", 1, "id: 'missing': no such user\n"],
+    [["-Gz", "root", "root"], "0\0\0" + "0\0\0", 0, ""],
+    [["-Gz", "root"], "0\0", 0, ""],
+    [["-Gz"], "1000\0" + "2000\0", 0, ""],
+    [["-G", "root", "sandbox"], "0\n1000 2000\n", 0, ""],
+    [["-uz", "root", "sandbox"], "0\0" + "1000\0", 0, ""],
+    [["-gz", "root", "sandbox"], "0\0" + "1000\0", 0, ""],
+  ] as const) {
+    assert.deepEqual(await run(command, context([...args])),
+      { exitCode, stdout, stderr }, args.join(" "));
+  }
+});

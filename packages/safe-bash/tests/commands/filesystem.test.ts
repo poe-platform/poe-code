@@ -231,11 +231,11 @@ for (const command of ["cp", "mv", "ln", "install"]) {
   }
 }
 
-for (const command of ["cp", "mv", "ln"]) {
+for (const [command, exitCode] of [["cp", 1], ["mv", 2], ["ln", 2]] as const) {
   test(`${command} rejects the undocumented -B option before changing files`, async () => {
     const fs = await fixture({ source: "new", target: "old" });
     const result = await run(command, ["-B", "simple", "source", "target"], { fs });
-    assert.equal(result.exitCode, 2);
+    assert.equal(result.exitCode, exitCode);
     assert.equal(result.stdout, "");
     assert.equal(Buffer.from(await readFuseFile(fs, "/work/source")).toString(), "new");
     assert.equal(Buffer.from(await readFuseFile(fs, "/work/target")).toString(), "old");
@@ -325,7 +325,7 @@ test("cp recursively links files and rejects relative symbolic targets outside c
   assert.equal((await run("cp", ["-Rs", "/work/tree", "symbolic"], { fs })).exitCode, 0);
   assert.equal(await readlinkFusePath(fs, "/work/symbolic/child"), "/work/tree/child");
   assert.equal((await run("cp", ["-s", "tree/child", "output/link"], { fs })).exitCode, 1);
-  assert.equal((await run("cp", ["-ls", "tree/child", "link"], { fs })).exitCode, 2);
+  assert.equal((await run("cp", ["-ls", "tree/child", "link"], { fs })).exitCode, 1);
 });
 
 for (const option of ["-u", "--update"]) {

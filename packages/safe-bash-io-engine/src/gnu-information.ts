@@ -38,6 +38,21 @@ export function gnuInformationSync(name: string, args: readonly string[], extern
     }
     if (arg === "--help" || arg === "--version") {
       if (arg === "--help" && (bitFlags & 4)) return undefined;
+      if (arg === "--help" && name === "paste") return `Usage: paste [OPTION]... [FILE]...
+Write lines consisting of the sequentially corresponding lines from
+each FILE, separated by TABs, to standard output.
+
+With no FILE, or when FILE is -, read standard input.
+
+Mandatory arguments to long options are mandatory for short options too.
+  -d, --delimiters=LIST   reuse characters from LIST instead of TABs
+  -s, --serial            paste one file at a time instead of in parallel
+  -z, --zero-terminated    line delimiter is NUL, not newline
+      --help        display this help and exit
+      --version     display implementation information and exit
+
+This is the safe-bash virtual implementation; filesystem operations require backend capabilities.
+`;
       return arg === "--version"
         ? `${name} (safe-bash virtual implementation)\n`
         : `Usage: ${name} ${usage}\n${description}\n\nCommon supported options (additional behavior is documented in the package):\n${options.map(option => `  ${option.split(", ").map(spelling => spelling.startsWith("--") ? spelling : spelling.replace("=", " ")).join(", ")}`).join("\n")}\n  --help     display this help and exit\n  --version  display implementation information and exit\n\nThis is the safe-bash virtual implementation; filesystem operations require backend capabilities.\n`;

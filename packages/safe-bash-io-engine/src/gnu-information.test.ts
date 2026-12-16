@@ -184,3 +184,24 @@ test("nl information accepts unique prefixes while preserving argument boundarie
   assert.equal(gnuInformationSync("nl", ["--number-s", "--help", "--vers"]),
     "nl (safe-bash virtual implementation)\n");
 });
+
+
+test("paste help explains GNU input defaults and option semantics", () => {
+  // Recorded from GNU coreutils 9.5 paste.c; retain Safe Bash's branding.
+  assert.equal(gnuInformationSync("paste", ["--help"]), `Usage: paste [OPTION]... [FILE]...
+Write lines consisting of the sequentially corresponding lines from
+each FILE, separated by TABs, to standard output.
+
+With no FILE, or when FILE is -, read standard input.
+
+Mandatory arguments to long options are mandatory for short options too.
+  -d, --delimiters=LIST   reuse characters from LIST instead of TABs
+  -s, --serial            paste one file at a time instead of in parallel
+  -z, --zero-terminated    line delimiter is NUL, not newline
+      --help        display this help and exit
+      --version     display implementation information and exit
+
+This is the safe-bash virtual implementation; filesystem operations require backend capabilities.
+`);
+  assert.equal(gnuInformationSync("paste", ["--version"]), "paste (safe-bash virtual implementation)\n");
+});

@@ -1436,12 +1436,9 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           } else {
             const plugin = registry.detect(bytes, inputTarget, explicitFormat);
             if (!plugin || !plugin.canDemux) {
-              const msg = explicitFormat
-                ? `ffprobe: Unknown input format: '${explicitFormat}' (AST not registered)\n`
-                : `ffprobe: ${inputTarget}: Invalid data found when processing input or format AST not registered\n`;
-              await closeInputs();
-              if (!quiet) await writeBytes(context.stderr, encodeUtf8(msg), context.signal);
-              return { exitCode: 1 };
+              throw new Error(explicitFormat
+                ? `Unknown input format: '${explicitFormat}' (AST not registered)`
+                : `${inputTarget}: Invalid data found when processing input or format AST not registered`);
             }
 
             if (validation.requested && ["wav", "flac", "mp3"].includes(plugin.formatName) && (plugin.probeRecords || plugin.probeMetadata)) {
@@ -1503,8 +1500,10 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           ? formatTaggedAudio(audioInput.audio, audioInput.size, audioInput.args, storedTags, validation)
           : formatFfprobeSourceChunks(probeResult, parsed, audioInput, context.signal, validation);
 
-        publishing = true;
-        await writeProbeOutput(context, formatted, total => budget.checkOutputBytes(total), closeInputs);
+        await writeProbeOutput(context, formatted, total => budget.checkOutputBytes(total), async () => {
+          await closeInputs();
+          publishing = true;
+        });
         options.onMetrics?.(budget.getStats());
         if (validation.failed && !quiet) await writeBytes(context.stderr, encodeUtf8("ffprobe: Invalid UTF-8 sequence found in metadata string\n"), context.signal);
         return { exitCode: validation.failed ? 1 : 0 };
@@ -1512,10 +1511,12 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         try { await closeInputs(); } catch { /* Preserve the primary failure. */ }
         rethrowRuntimeError(context, err);
         let failure = err;
-        if (parsed?.showError && !publishing && typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT") {
+        if (parsed?.showError && !publishing) {
           try {
             await writeProbeOutput(context, formatFfprobeSourceChunks({
-              streams: [], chapters: [], error: { code: -2, string: "No such file or directory" }
+              streams: [], chapters: [], error: isFsError(err, "ENOENT")
+                ? { code: -2, string: "No such file or directory" }
+                : { code: -1094995529, string: "Invalid data found when processing input" }
             }, { ...parsed, showFormat: false, showStreams: false, showPackets: false, showFrames: false,
               showChapters: false, showPrograms: false, showEntries: undefined }, undefined, context.signal),
             total => budget.checkOutputBytes(total));

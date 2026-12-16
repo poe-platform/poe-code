@@ -10,13 +10,13 @@ flowchart LR
     Action --> Result["Prepared graphics in the virtual workspace"]
 ```
 
-| Task               | Use                                         |
-| ------------------ | ------------------------------------------- |
-| Resize an image    | `magick /input.png -resize 50% /half.png`   |
-| Rasterize a PDF CropBox | `magick -density 72 -define pdf:use-cropbox=true /input.pdf /crop.png` |
-| Preserve PDF transparency | `magick -background none /input.pdf /transparent.png` |
-| Inspect dimensions | `identify /input.png`                       |
-| Create a canvas    | `magick -size 320x200 xc:white /canvas.png` |
+| Task                      | Use                                                                    |
+| ------------------------- | ---------------------------------------------------------------------- |
+| Resize an image           | `magick /input.png -resize 50% /half.png`                              |
+| Rasterize a PDF CropBox   | `magick -density 72 -define pdf:use-cropbox=true /input.pdf /crop.png` |
+| Preserve PDF transparency | `magick -background none /input.pdf /transparent.png`                  |
+| Inspect dimensions        | `identify /input.png`                                                  |
+| Create a canvas           | `magick -size 320x200 xc:white /canvas.png`                            |
 
 ## Use it in Safe Bash
 
@@ -32,7 +32,9 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-The plugin provides the supported `magick`, `convert`, `identify`, and related command profiles. Operations include geometry changes, compositing, drawing, color/alpha operations, and comparisons; accepted formats and operations depend on the engine's implemented profiles. Raw RGB/RGBA inputs accept 32-bit integer and floating-point samples; 64-bit integer inputs follow ImageMagick Q16 truncation. YUV supports 1x1, 1x2, 2x1, and 2x2 sampling, including separate `.Y`, `.U`, and `.V` partition files. It does not launch native ImageMagick or arbitrary delegates.
+The plugin registers `magick`, `convert`, `mogrify`, `composite`, `montage`, `identify`, and `compare`. Operations include geometry changes, compositing, drawing, color/alpha operations, and comparisons; accepted formats and operations depend on the engine's implemented profiles. Raw RGB/RGBA inputs accept 32-bit integer and floating-point samples; 64-bit integer inputs follow ImageMagick Q16 truncation. YUV supports 1x1, 1x2, 2x1, and 2x2 sampling, including separate `.Y`, `.U`, and `.V` partition files. It does not launch native ImageMagick or arbitrary delegates.
+
+The separate raw-pixel `stream` and XML/MSL `conjure` entrypoints are not implemented. The X11 tools `display`, `animate`, and `import` are also not registered; the sandbox does not expose a display server or screen capture. For raw RGB output, use `magick /input.png -depth 8 rgb:/pixels.dat`.
 
 Use `magick a.png b.png -metric RMSE -compare -format "%[distortion]" info:` for numeric comparison. A successful pipeline comparison returns 0 even when images differ. SVG output represents rendered pixels, not preserved source vector paths. Unsupported delegate-dependent operations are not implied by familiar flag names; `-fft` warns and leaves images unchanged.
 

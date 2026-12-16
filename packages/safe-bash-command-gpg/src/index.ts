@@ -123,7 +123,7 @@ async function verifyOpenPgpDetachedSignature(
   payload: Uint8Array,
   keys: readonly StoredGpgKey[],
   textOnly = false,
-): Promise<{ valid: boolean; signerUid: string; keyIdHex: string; validSig?: string; expired?: number; imported?: boolean; revoked?: boolean; algorithm?: number; missingKey?: boolean; errorSig?: string }> {
+): Promise<{ valid: boolean; signerUid: string; keyIdHex: string; validSig?: string; expired?: number; imported?: boolean; revoked?: boolean; algorithm?: number; missingKey?: boolean; errorSig?: string | undefined }> {
   const pkt = signature[0]! & 128 ? signature : base64ToBytes(textDecoder.decode(signature)
     .split("\n").map(l => l.trim()).filter(l => !l.startsWith("-----") && !l.startsWith("=") && !l.includes(":")).join(""));
   const info = signatureInfo(pkt);

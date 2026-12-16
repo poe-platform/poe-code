@@ -103,3 +103,56 @@ test("verifies every concatenated signature and fails when any signature is bad"
   assert.equal(bad.exitCode, 1);
   assert.ok(bad.stderr.includes("BAD signature"));
 });
+
+// GnuPG 2.4.4, using the recorded ed25519 signing-subkey fixture in formats.json.
+// ERRSIG fields: key ID, public-key/hash algorithms, class, timestamp, reason, fingerprint.
+const missingKeyStatus = "[GNUPG:] ERRSIG BACA65DEB88715FE 22 10 00 1735689600 9 A42189C6E0620A9606523067BACA65DEB88715FE\n[GNUPG:] NO_PUBKEY BACA65DEB88715FE\n";
+
+for (const fd of [undefined, "1", "2", "-1"]) test(`verification distinguishes missing keys and bad signatures with status fd ${fd}`, async () => {
+  const row = fixture.cases.find(row => row.name === "ed25519")!;
+  const {fs, run} = command();
+  await writeFuseFile(fs, "/signature", bytes(row.signature));
+  // A different available key must not turn a missing signing subkey into BADSIG.
+  await run(["--import"], bytes(fixture.cases.find(row => row.name === "rsa")!.public));
+  const before = await readFuseFile(fs, "/home/user/.gnupg/keyring.json");
+  const args = [...(fd === undefined ? [] : ["--status-fd", fd]), "--verify", "/signature", "-"];
+  const missing = await run(args, bytes(row.payload));
+  assert.equal(missing.exitCode, 2, missing.stderr);
+  assert.equal(missing.stdout, fd === "1" ? missingKeyStatus : "");
+  assert.equal(missing.stderr, (fd === "2" ? missingKeyStatus : "") + "gpg: Can't check signature: No public key\n");
+  assert.deepEqual(await readFuseFile(fs, "/home/user/.gnupg/keyring.json"), before);
+
+  assert.equal((await run(["--import"], bytes(row.public))).exitCode, 0);
+  const bad = await run(args, bytes("00"));
+  assert.equal(bad.exitCode, 1, bad.stderr);
+  const status = fd === "1" ? bad.stdout : bad.stderr;
+  if (fd === "1" || fd === "2") assert.ok(status.includes("[GNUPG:] BADSIG BACA65DEB88715FE "), status);
+  else assert.ok(!status.includes("[GNUPG:]"));
+  assert.ok(bad.stderr.includes("BAD signature"));
+  assert.ok(!status.includes("NO_PUBKEY") && !status.includes("GOODSIG"));
+  if (fd !== "1") assert.equal(bad.stdout, "");
+
+  const good = await run(args, bytes(row.payload));
+  assert.equal(good.exitCode, 0, good.stderr);
+  const goodStatus = fd === "1" ? good.stdout : good.stderr;
+  if (fd === "1" || fd === "2") {
+    assert.ok(goodStatus.includes("[GNUPG:] GOODSIG BACA65DEB88715FE "));
+    assert.ok(goodStatus.includes("[GNUPG:] VALIDSIG A42189C6E0620A9606523067BACA65DEB88715FE "));
+  } else assert.ok(!goodStatus.includes("[GNUPG:]"));
+  if (fd !== "1") assert.equal(good.stdout, "");
+});
+
+test("missing-key errors retain exit status 2 alongside bad signatures in either order", async () => {
+  const {fs, run} = command();
+  const [known, missing] = fixture.cases;
+  await run(["--import"], bytes(known!.public));
+  for (const signatures of [[known!, missing!], [missing!, known!]]) {
+    await writeFuseFile(fs, "/signature", Buffer.concat(signatures.map(row => bytes(row.signature))));
+    const result = await run(["--status-fd=1", "--verify", "/signature", "-"], bytes("00"));
+    assert.equal(result.exitCode, 2);
+    assert.ok(result.stdout.includes("[GNUPG:] BADSIG "));
+    assert.ok(result.stdout.includes("[GNUPG:] ERRSIG "));
+    assert.ok(result.stdout.includes("[GNUPG:] NO_PUBKEY "));
+    assert.ok(!result.stdout.includes("[GNUPG:] GOODSIG "));
+  }
+});

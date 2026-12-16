@@ -139,8 +139,10 @@ test("gpg requires the signing public key in the verification keyring", async ()
   const clean = createMemoryFuseFileSystem();
   await writeFuseFile(clean, "/signature", new TextEncoder().encode(sign.stdout));
   const missing = await runGpg(clean, ["--status-fd=1", "--verify", "/signature", "-"], "message");
-  assert.notEqual(missing.exitCode, 0);
-  assert.equal(missing.stdout, "");
+  assert.equal(missing.exitCode, 2);
+  assert.match(missing.stdout, /\[GNUPG:\] ERRSIG /);
+  assert.match(missing.stdout, /\[GNUPG:\] NO_PUBKEY /);
+  assert.doesNotMatch(missing.stdout, /GOODSIG|VALIDSIG/);
   const exported = await runGpg(fs, ["--armor", "--export"]);
   assert.equal((await runGpg(clean, ["--import"], exported.stdout)).exitCode, 0);
   assert.equal((await runGpg(clean, ["--verify", "/signature", "-"], "message")).exitCode, 0);
@@ -176,8 +178,9 @@ test("gpg rejects a cryptographically valid signature with a forged hashed key I
   const encoded = Buffer.concat([Buffer.from([0xc2, forged.length]), forged]);
   await writeFuseFile(fs, "/forged", new TextEncoder().encode(`-----BEGIN PGP SIGNATURE-----\n${encoded.toString("base64")}\n-----END PGP SIGNATURE-----\n`));
   const result = await runGpg(fs, ["--status-fd=1", "--verify", "/forged", "-"], "message");
-  assert.notEqual(result.exitCode, 0);
-  assert.equal(result.stdout, "");
+  assert.equal(result.exitCode, 2);
+  assert.match(result.stdout, /\[GNUPG:\] NO_PUBKEY 4242424242424242/);
+  assert.doesNotMatch(result.stdout, /GOODSIG|VALIDSIG/);
 });
 
 test("gpg bounds import, signing, signature and payload file inputs", async () => {

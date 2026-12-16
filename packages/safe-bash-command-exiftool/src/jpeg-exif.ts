@@ -1,0 +1,170 @@
+import type { MetadataTag } from "./png.js";
+import type { Resources } from "./resources.js";
+import { canonSettingsTags, canonTags, exifTags, fujiTags, gpsTags, interopTags, nikonTags } from "./jpeg-tags.js";
+
+export type AddJpegTag = (name: string, value: string, group: string, offset: number,
+  details?: Partial<Pick<MetadataTag, "raw" | "binary" | "printValue" | "listValues">>) => void;
+const widths: Readonly<Record<number, number>> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4 };
+const enums: Readonly<Record<string, readonly string[]>> = {
+  ExposureProgram: ["Not Defined", "Manual", "Program AE", "Aperture-priority AE", "Shutter speed priority AE", "Creative (Slow speed)", "Action (High speed)", "Portrait", "Landscape", "Bulb"],
+  ExposureMode: ["Auto", "Manual", "Auto bracket"], WhiteBalance: ["Auto", "Manual"],
+  CustomRendered: ["Normal", "Custom"], SceneCaptureType: ["Standard", "Landscape", "Portrait", "Night"],
+  Contrast: ["Normal", "Low", "High"], Saturation: ["Normal", "Low", "High"], Sharpness: ["Normal", "Soft", "Hard"],
+  MeteringMode: ["Unknown", "Average", "Center-weighted average", "Spot", "Multi-spot", "Multi-segment", "Partial"],
+  GPSAltitudeRef: ["Above Sea Level", "Below Sea Level"], GPSDifferential: ["No Correction", "Differential Corrected"],
+};
+const decimal = (value: number): string => String(Number(value.toPrecision(15)));
+
+export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpegTag, absolute = 0): void {
+  const header = (data: Uint8Array) => {
+    if (data.length < 8) throw new Error("Truncated EXIF header");
+    const little = data[0] === 73 && data[1] === 73;
+    if (!little && !(data[0] === 77 && data[1] === 77)) throw new Error("Invalid EXIF byte order");
+    const view = new DataView(data.buffer, data.byteOffset, data.length);
+    if (view.getUint16(2, little) !== 42) throw new Error("Invalid EXIF header");
+    return { data, view, little };
+  };
+  const root = header(bytes);
+  type Directory = typeof root & { offset: number; group: string; names: Readonly<Record<number, string>>; base: number };
+  const pending: Directory[] = [{ ...root, offset: root.view.getUint32(4, root.little), group: "IFD0", names: exifTags, base: absolute }];
+  const visited = new Set<string>();
+  let make = "";
+  while (pending.length) {
+    const directory = pending.pop()!;
+    const { data, view, little, offset, group, names, base } = directory;
+    resources.admit("work", 64);
+    const key = base + ":" + offset;
+    if (visited.has(key)) throw new Error("Cyclic EXIF directory");
+    visited.add(key);
+    resources.admit("retained", 128);
+    if (offset < 8 || offset > data.length - 2) throw new Error("Invalid EXIF directory");
+    const count = view.getUint16(offset, little), end = offset + 2 + count * 12;
+    // Some camera MakerNotes omit the next-directory pointer.
+    if (end + (group === "Canon" || group === "Nikon" || group === "FujiFilm" ? 0 : 4) > data.length) throw new Error("Truncated EXIF directory");
+    let thumbnailOffset = 0, thumbnailLength = 0;
+    const gps = new Map<number, { value: string; numbers: number[]; start: number }>();
+    for (let index = 0; index < count; index++) {
+      resources.admit("work", 64);
+      const entry = offset + 2 + index * 12, id = view.getUint16(entry, little), type = view.getUint16(entry + 2, little);
+      const count = view.getUint32(entry + 4, little), width = widths[type];
+      if (!width) continue;
+      const length = count * width, start = length <= 4 ? entry + 8 : view.getUint32(entry + 8, little);
+      if (start > data.length || length > data.length - start) throw new Error("Truncated EXIF value");
+      resources.admit("work", length * 8);
+      const raw = data.subarray(start, start + length);
+      if ([0x8769, 0x8825, 0xa005, 0x014a].includes(id) && (type === 4 || type === 13)) {
+        for (let i = 0; i < count; i++) {
+          const child = view.getUint32(start + i * 4, little);
+          if (!child) continue;
+          resources.admit("retained", 128);
+          pending.push({ ...directory, offset: child, group: id === 0x8825 ? "GPS" : id === 0xa005 ? "InteropIFD" : id === 0x014a ? "SubIFD" : "ExifIFD",
+            names: id === 0x8825 ? gpsTags : id === 0xa005 ? interopTags : exifTags });
+        }
+        continue;
+      }
+      if (group === "Canon" && id === 1 && type === 3) {
+
+        for (const [position, name] of Object.entries(canonSettingsTags)) {
+          const index = Number(position);
+          if (index >= count) continue;
+          const value = view.getUint16(start + index * 2, little);
+          const printValue = name === "MeteringMode" ? ["Default", "Spot", "Average", "Evaluative", "Partial", "Center-weighted average"][value] : undefined;
+          add(name, String(value), group, base + start + index * 2, printValue === undefined ? undefined : { printValue });
+        }
+        continue;
+      }
+      const name = names[id];
+      if (!name) continue;
+      resources.admit("retained", length * 32 + 128);
+      resources.admit("decoded", length * 2);
+      let value: string;
+      const numbers: number[] = [];
+      if (type === 2 || name.startsWith("XP") || ["ExifVersion", "FlashpixVersion", "InteropVersion", "MakerNoteVersion", "Version"].includes(name)) {
+        value = new TextDecoder(name.startsWith("XP") ? "utf-16le" : "utf-8").decode(raw);
+        if (name === "MakerNoteVersion" && raw.every(byte => byte <= 9)) value = [...raw].join("");
+        const nul = value.indexOf("\0");
+        if (nul >= 0) value = value.slice(0, nul);
+      } else if (["UserComment", "GPSProcessingMethod", "GPSAreaInformation"].includes(name)) {
+        if (raw.length < 8) throw new Error("Truncated EXIF encoded text");
+        const encoding = new TextDecoder().decode(raw.subarray(0, 8));
+        value = new TextDecoder(encoding === "UNICODE\0" ? (little ? "utf-16le" : "utf-16be") : encoding.startsWith("JIS") ? "shift_jis" : "utf-8").decode(raw.subarray(8));
+        while (value.endsWith("\0")) value = value.slice(0, -1);
+      } else if (name === "MakerNote" || (type === 7 && !["FileSource", "SceneType", "ComponentsConfiguration"].includes(name))) {
+        add(name, `(Binary data ${length} bytes, use -b option to extract)`, group, base + start, { raw, binary: true });
+        if (name === "MakerNote") {
+          const signature = new TextDecoder().decode(raw.subarray(0, 10));
+          let maker: Directory | undefined;
+          if (make === "Canon") maker = { ...directory, offset: start, group: "Canon", names: canonTags };
+          else if (signature.startsWith("Nikon\0") && raw[6] === 2) {
+            const embedded = header(raw.subarray(10));
+            maker = { ...embedded, offset: embedded.view.getUint32(4, embedded.little), base: base + start + 10, group: "Nikon", names: nikonTags };
+          } else if (make.startsWith("NIKON") && !signature.startsWith("Nikon")) {
+            maker = { ...directory, offset: start, group: "Nikon", names: nikonTags };
+          } else if (signature.startsWith("FUJIFILM")) {
+            const view = new DataView(raw.buffer, raw.byteOffset, raw.length);
+            if (raw.length < 12) throw new Error("Truncated FujiFilm MakerNote");
+            maker = { data: raw, view, little: true, offset: view.getUint32(8, true), base: base + start, group: "FujiFilm", names: fujiTags };
+          }
+          if (maker) { resources.admit("retained", 128); pending.push(maker); }
+        }
+        continue;
+      } else {
+        for (let i = 0; i < count; i++) {
+          const p = start + i * width;
+          let number: number;
+          if (type === 5 || type === 10) {
+            const numerator = type === 5 ? view.getUint32(p, little) : view.getInt32(p, little);
+            const denominator = type === 5 ? view.getUint32(p + 4, little) : view.getInt32(p + 4, little);
+            number = denominator ? numerator / denominator : 0;
+          } else if (type === 3) number = view.getUint16(p, little);
+          else if (type === 8) number = view.getInt16(p, little);
+          else if (type === 4 || type === 13) number = view.getUint32(p, little);
+          else if (type === 9) number = view.getInt32(p, little);
+          else if (type === 11) number = view.getFloat32(p, little);
+          else if (type === 12) number = view.getFloat64(p, little);
+          else if (type === 6) number = view.getInt8(p);
+          else number = view.getUint8(p);
+          numbers.push(number);
+        }
+        value = numbers.map(decimal).join(" ");
+        if (["ShutterSpeedValue", "ApertureValue", "MaxApertureValue"].includes(name) && numbers.length === 1) {
+          value = decimal(2 ** (numbers[0]! / (name === "ShutterSpeedValue" ? -1 : 2)));
+        }
+      }
+      if (name === "Make") make = value;
+      if (group === "GPS") { gps.set(id, { value, numbers, start }); continue; }
+      if (name === "ThumbnailOffset") { thumbnailOffset = numbers[0] ?? 0; value = String(base + thumbnailOffset); }
+      if (name === "ThumbnailLength") thumbnailLength = numbers[0] ?? 0;
+      let printValue = enums[name]?.[Number(value)];
+      if (name === "ExposureTime" && Number(value) > 0 && Number(value) < 1) printValue = "1/" + Math.round(1 / Number(value));
+      if (name === "FocalLength") printValue = Number(value).toFixed(1) + " mm";
+      if (name === "FNumber") printValue = Number(value).toFixed(1);
+      if (name === "Flash" && value === "0") printValue = "No Flash";
+      if (name === "ColorSpace") printValue = value === "1" ? "sRGB" : value === "65535" ? "Uncalibrated" : undefined;
+      add(name, value, group, base + start, printValue === undefined ? undefined : { printValue });
+    }
+    for (const [id, tag] of gps) {
+      let value = tag.value, printValue = enums[gpsTags[id]!]?.[Number(value)];
+      if ([2, 4, 20, 22].includes(id) && tag.numbers.length === 3) {
+        const [degrees, minutes, seconds] = tag.numbers as [number, number, number];
+        const ref = gps.get(id - 1)?.value;
+        value = decimal((degrees + minutes / 60 + seconds / 3600) * (ref === "S" || ref === "W" ? -1 : 1));
+        const hundredths = Math.round(Math.abs(Number(value)) * 360000);
+        const wholeDegrees = Math.floor(hundredths / 360000), remainder = hundredths % 360000;
+        printValue = `${wholeDegrees} deg ${Math.floor(remainder / 6000)}' ${((remainder % 6000) / 100).toFixed(2)}"${ref ? " " + ref : ""}`;
+      } else if (id === 6 && gps.get(5)?.value === "1") value = decimal(-Number(value));
+      else if (id === 7 && tag.numbers.length === 3) value = tag.numbers.map(number => decimal(number).padStart(2, "0")).join(":");
+      if (id === 1 || id === 3 || id === 19 || id === 21) printValue = ({ N: "North", S: "South", E: "East", W: "West" } as Record<string, string>)[value];
+      add(gpsTags[id]!, value, "GPS", base + tag.start, printValue === undefined ? undefined : { printValue });
+    }
+    if (thumbnailOffset && thumbnailLength) {
+      if (thumbnailOffset > data.length || thumbnailLength > data.length - thumbnailOffset) throw new Error("Truncated EXIF thumbnail");
+      add("ThumbnailImage", `(Binary data ${thumbnailLength} bytes, use -b option to extract)`, group, base + thumbnailOffset,
+        { raw: data.subarray(thumbnailOffset, thumbnailOffset + thumbnailLength), binary: true });
+    }
+    if (group === "IFD0" || group === "IFD1" || group.startsWith("IFD")) {
+      const next = view.getUint32(end, little);
+      if (next) { resources.admit("retained", 128); pending.push({ ...directory, offset: next, group: "IFD" + (Number(group.slice(3)) + 1) }); }
+    }
+  }
+}

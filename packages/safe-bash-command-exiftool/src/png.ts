@@ -1,5 +1,5 @@
 import { createByteCodec } from "@poe-code/compression";
-import { inspectExif } from "./tiff.js";
+import { inspectExif, type AddJpegTag } from "./jpeg-exif.js";
 import { inspectXmp } from "./xmp.js";
 import { inspectIcc } from "./icc.js";
 import { crc32 as checksum } from "safe-bash-checksum-engine/crc32";
@@ -8,6 +8,8 @@ import { exiftoolRegistry } from "./registry.js";
 import { isNumericShift } from "./shifts.js";
 
 export interface MetadataTag {
+  readonly binary?: boolean;
+  readonly printValue?: string;
   readonly listValues?: readonly string[];
   readonly name: string;
   readonly rawName: string;
@@ -166,21 +168,22 @@ function parse(input: Uint8Array, resources: Resources, stripMetadata = false): 
     let rawName: string | undefined, name = "", value = "";
     let raw: Uint8Array | undefined;
     let start = 0;
-    const add = (name: string, value: string, group: string, position = offset + 8, raw: Uint8Array = new TextEncoder().encode(value)): void => {
+    const add = (name: string, value: string, group: string, position = offset + 8, details?: Parameters<AddJpegTag>[4]): void => {
+      const raw = details?.raw ?? new TextEncoder().encode(value);
       resources.admit("decoded", value.length * 2);
       resources.admit("retained", raw.length + value.length * 8 + 256);
       const instance = instances.get(name) ?? 0;
       instances.set(name, instance + 1);
-      tags.push(Object.freeze({ name, rawName: name, chunkType: type, index: chunks.length, value, raw: new Uint8Array(raw), instance, offset: position, group }));
+      tags.push(Object.freeze({ name, rawName: name, chunkType: type, index: chunks.length, value, raw: new Uint8Array(raw), instance, offset: position, group, ...details }));
     };
-    if (type === "eXIf") inspectExif(data, resources, (name, value, group, position) => add(name, value, group, offset + 8 + position));
+    if (type === "eXIf") inspectExif(data, resources, add, offset + 8);
     if (type === "iCCP") {
       const separator = data.indexOf(0);
       if (separator < 1 || separator > 79 || data[separator + 1] !== 0) throw new Error("Invalid PNG iCCP header");
       add("ProfileName", new TextDecoder().decode(data.subarray(0, separator)), "PNG");
       const profile = inflateMetadata(data.subarray(separator + 2), resources);
-      add("ICC_Profile", `(Binary data ${profile.length} bytes, use -b option to extract)`, "ICC_Profile", offset + 8 + separator + 2, profile);
-      inspectIcc(profile, resources, (name, value) => add(name, value, "ICC_Profile"));
+      add("ICC_Profile", `(Binary data ${profile.length} bytes, use -b option to extract)`, "ICC_Profile", offset + 8 + separator + 2, { raw: profile, binary: true });
+      inspectIcc(profile, resources, (name, value, printValue) => add(name, value, "ICC_Profile", offset + 8, printValue === undefined ? undefined : { printValue }));
     }
     if (type === "tEXt" || type === "zTXt" || type === "iTXt") {
       const separator = data.indexOf(0);

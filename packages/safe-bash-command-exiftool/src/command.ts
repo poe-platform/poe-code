@@ -52,6 +52,7 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], duplic
       } else if (chosen.group === "PDF" && chosen.name !== "PDFVersion" && chosen.name !== "CreateDate" && chosen.name !== "ModifyDate") {
         chosen = matching.find(tag => tag.group.startsWith("XMP-")) ?? chosen;
       }
+      if (chosen.group.startsWith("IFD") && chosen.group !== "IFD0") chosen = matching.find(tag => tag.group === "IFD0") ?? chosen;
       values.push(chosen);
     }
   }
@@ -94,6 +95,7 @@ function printConverted(tags: readonly MetadataTag[], invocation: Invocation, re
   resources.admit("work", tags.length * (invocation.valueConvTags.length + 1) * 64);
   resources.admit("retained", tags.length * 512);
   return tags.map(tag => {
+    if (tag.printValue !== undefined && !invocation.valueConvTags.includes(tag.name.toLowerCase())) return { ...tag, value: tag.printValue };
     const conversions: Readonly<Record<string, string>> | undefined = tag.group === "JFIF" && tag.name === "ResolutionUnit"
       ? { "0": "None", "1": "inches", "2": "cm" }
       : ["JPEG", "TIFF"].includes(tag.chunkType) && tag.group === "IFD0" ? jpegPrintConversions[tag.name] : undefined;
@@ -401,7 +403,7 @@ Limits:
               if (invocation.binary) {
                 // -b suppresses PrintConv, not ValueConv. tEXt's stored Latin-1
                 // and tIME's packed fields therefore differ from output bytes.
-                const converted = tag.chunkType !== "iTXt";
+                const converted = !tag.binary && tag.chunkType !== "iTXt";
                 const extent = converted ? tag.value.length * 3 : tag.raw.length;
                 resources.admit("work", extent);
                 resources.admit("output", extent);

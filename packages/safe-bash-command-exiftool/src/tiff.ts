@@ -1,3 +1,4 @@
+import { inspectExif, type AddJpegTag } from "./jpeg-exif.js";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { Resources, type EngineOptions } from "./resources.js";
 
@@ -36,110 +37,6 @@ function tiff(bytes: Uint8Array) {
   const count = view.getUint16(offset, little);
   if (count * 12 + 6 > bytes.length - offset) throw new Error("Truncated EXIF directory");
   return { bytes, view, little, offset, count };
-}
-function decodeTiffEntryValue(
-  bytes: Uint8Array,
-  view: DataView,
-  little: boolean,
-  entry: number
-): { value: string; valueOffset: number } | undefined {
-  const type = view.getUint16(entry + 2, little);
-  const count = view.getUint32(entry + 4, little);
-  if (type === 2) {
-    const start = count <= 4 ? entry + 8 : view.getUint32(entry + 8, little);
-    if (start > bytes.length || count > bytes.length - start) throw new Error("Truncated EXIF text");
-    const raw = bytes.subarray(start, start + count);
-    const end = raw.indexOf(0);
-    return {
-      value: new TextDecoder("utf-8").decode(end < 0 ? raw : raw.subarray(0, end)),
-      valueOffset: start
-    };
-  }
-  if (type === 7 && view.getUint16(entry, little) === 0x9286) {
-    const start = count <= 4 ? entry + 8 : view.getUint32(entry + 8, little);
-    if (start > bytes.length || count > bytes.length - start || count < 8) throw new Error("Truncated EXIF UserComment");
-    const raw = bytes.subarray(start, start + count);
-    const encoding = new TextDecoder().decode(raw.subarray(0, 8));
-    const text = raw.subarray(8);
-    const value = encoding === "UNICODE\0"
-      ? new TextDecoder(little ? "utf-16le" : "utf-16be", { fatal: true }).decode(text)
-      : new TextDecoder().decode(text);
-    return { value: value.endsWith("\0") ? value.slice(0, -1) : value, valueOffset: start };
-  }
-  if (type === 3 && count >= 1) {
-    const start = count <= 2 ? entry + 8 : view.getUint32(entry + 8, little);
-    if (start + 2 <= bytes.length) {
-      return { value: String(view.getUint16(start, little)), valueOffset: start };
-    }
-  }
-  if (type === 4 && count >= 1) {
-    const start = count === 1 ? entry + 8 : view.getUint32(entry + 8, little);
-    if (start + 4 <= bytes.length) {
-      return { value: String(view.getUint32(start, little)), valueOffset: start };
-    }
-  }
-  if (type === 5 && count >= 1) {
-    const start = view.getUint32(entry + 8, little);
-    if (start + 8 <= bytes.length) {
-      const num = view.getUint32(start, little);
-      const den = view.getUint32(start + 4, little);
-      if (den > 0) {
-        if (num < den && num > 0 && den % num === 0) {
-          return { value: `1/${Math.round(den / num)}`, valueOffset: start };
-        }
-        const ratio = num / den;
-        return {
-          value: Number.isInteger(ratio) ? String(ratio) : ratio.toFixed(2).replace(/\.?0+$/, ""),
-          valueOffset: start
-        };
-      }
-    }
-  }
-  return undefined;
-}
-
-/** Read the same TIFF metadata directory in JPEG APP1 and PNG eXIf. */
-export function inspectExif(input: Uint8Array, resources: Resources, add: (name: string, value: string, group: string, offset: number) => void): void {
-  const { bytes, view, little, offset, count } = tiff(input);
-  let exifIfdOffset = 0;
-  for (let i = 0; i < count; i++) {
-    const entry = offset + 2 + i * 12;
-    const tagId = view.getUint16(entry, little);
-    if (tagId === 0x8769 && view.getUint16(entry + 2, little) === 4) {
-      exifIfdOffset = view.getUint32(entry + 8, little);
-      continue;
-    }
-    const name = jpegReadIfd0Tags[tagId];
-    if (!name) continue;
-    resources.admit("work", bytes.length + 12);
-    resources.admit("retained", bytes.length * 2);
-    const decoded = decodeTiffEntryValue(bytes, view, little, entry);
-    if (decoded) {
-      add(name, decoded.value, "IFD0", decoded.valueOffset);
-    }
-  }
-  if (exifIfdOffset >= 8 && exifIfdOffset + 2 <= bytes.length) {
-    const subCount = view.getUint16(exifIfdOffset, little);
-    if (subCount * 12 + 2 <= bytes.length - exifIfdOffset) {
-      for (let i = 0; i < subCount; i++) {
-        const entry = exifIfdOffset + 2 + i * 12;
-        const tagId = view.getUint16(entry, little);
-        const name = jpegReadExifIfdTags[tagId];
-        if (!name) continue;
-        resources.admit("work", bytes.length + 12);
-        resources.admit("retained", bytes.length * 2);
-        let decoded: { value: string; valueOffset: number } | undefined;
-        try {
-          decoded = decodeTiffEntryValue(bytes, view, little, entry);
-        } catch {
-          continue;
-        }
-        if (decoded) {
-          add(name, decoded.value, "ExifIFD", decoded.valueOffset);
-        }
-      }
-    }
-  }
 }
 export function rewriteExif(input: Uint8Array, changes: ReadonlyMap<number, string>, resources: Resources, compact: boolean): Uint8Array {
   const base = tiff(input);
@@ -313,22 +210,13 @@ export function inspectTiff(input: Uint8Array, options: EngineOptions | Resource
   resources.admit("work", input.length * 8);
   resources.admit("retained", input.length * 4);
   const tags: MetadataTag[] = [];
-  const add = (name: string, value: string, group: string, offset: number): void => {
+  const add: AddJpegTag = (name, value, group, offset, details) => {
     resources.admit("decoded", value.length * 2);
     resources.admit("retained", value.length * 8 + 256);
-    tags.push({ name, rawName: name, chunkType: "TIFF", index: tags.length, group, instance: 0, offset, value, raw: new TextEncoder().encode(value) });
+    tags.push({ name, rawName: name, chunkType: "TIFF", index: tags.length, group, instance: 0, offset, value, raw: details?.raw ?? new TextEncoder().encode(value), ...details });
   };
   add("FileType", "TIFF", "File", 0); add("MIMEType", "image/tiff", "File", 0);
   inspectExif(input, resources, add);
-  const { bytes, view, little, offset, count } = tiff(input);
-  const dimensions: Readonly<Record<number, string>> = { 256: "ImageWidth", 257: "ImageHeight", 258: "BitsPerSample" };
-  for (let i = 0; i < count; i++) {
-    const entry = offset + 2 + i * 12;
-    const name = dimensions[view.getUint16(entry, little)];
-    if (!name) continue;
-    const decoded = decodeTiffEntryValue(bytes, view, little, entry);
-    if (decoded) add(name, decoded.value, "IFD0", decoded.valueOffset);
-  }
   return { tags };
 }
 

@@ -49,3 +49,10 @@ and CreatorTool `veraPDF Test Builder` from all four. Producer is
 `veraPDF Test Builder 1.0 ` except in the incremental control. Author is absent
 only in the no-Info control. These controls retain the source's already-invalid
 signature and do not test signature validity.
+
+
+The compact JPEGs in `jpeg-metadata/` are unchanged ExifTool test images from
+https://github.com/exiftool/exiftool/tree/2200871d9cef988051d2a99d67df3bda6cbb30a8/t/images
+(ExifTool's Perl Artistic/GPL licensing). Their selected `-j -n` results were
+recorded with ExifTool 13.59 in `jpeg-metadata.test.ts`. Tests read these fixtures
+and compare the recorded values without invoking a host metadata tool.

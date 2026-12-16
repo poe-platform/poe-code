@@ -1,16 +1,26 @@
+import { iccTags } from "./jpeg-tags.js";
 import type { Resources } from "./resources.js";
 
 /** Read the text tags shared by ICC v2 and v4 profiles. Other tags stay opaque. */
-export function inspectIcc(bytes: Uint8Array, resources: Resources, add: (name: string, value: string) => void): void {
+export function inspectIcc(bytes: Uint8Array, resources: Resources, add: (name: string, value: string, printValue?: string) => void): void {
   if (bytes.length < 132 || new TextDecoder().decode(bytes.subarray(36, 40)) !== "acsp") throw new Error("Invalid ICC profile header");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   const size = view.getUint32(0), count = view.getUint32(128);
   if (size < 132 || size > bytes.length || count > (size - 132) / 12) throw new Error("Truncated ICC profile");
-  const names: Readonly<Record<string, string>> = { desc: "ProfileDescription", cprt: "ProfileCopyright", dmnd: "DeviceMfgDesc", dmdd: "DeviceModelDesc" };
+  resources.admit("work", 128);
+  const text = (offset: number): string => new TextDecoder().decode(bytes.subarray(offset, offset + 4));
+  for (const [name, offset] of [["ProfileCMMType", 4], ["ProfileClass", 12], ["ColorSpaceData", 16], ["ProfileConnectionSpace", 20],
+    ["ProfileFileSignature", 36], ["PrimaryPlatform", 40], ["DeviceManufacturer", 48], ["DeviceModel", 52], ["ProfileCreator", 80]] as const) add(name, text(offset));
+  add("ProfileVersion", String(view.getUint16(8)), `${bytes[8]}.${bytes[9]! >>> 4}.${bytes[9]! & 15}`);
+  add("ProfileDateTime", [24, 26, 28].map(offset => String(view.getUint16(offset)).padStart(2, "0")).join(":") + " " + [30, 32, 34].map(offset => String(view.getUint16(offset)).padStart(2, "0")).join(":"));
+  const intent = view.getUint32(64);
+  add("RenderingIntent", String(intent), ["Perceptual", "Media-Relative Colorimetric", "Saturation", "ICC-Absolute Colorimetric"][intent]);
+  add("ConnectionSpaceIlluminant", [68, 72, 76].map(offset => String(view.getInt32(offset) / 65536)).join(" "));
+
   for (let index = 0; index < count; index++) {
     resources.admit("work", 12);
     const entry = 132 + index * 12;
-    const name = names[new TextDecoder().decode(bytes.subarray(entry, entry + 4))];
+    const name = iccTags[new TextDecoder().decode(bytes.subarray(entry, entry + 4))];
     if (!name) continue;
     const offset = view.getUint32(entry + 4), length = view.getUint32(entry + 8);
     if (offset > size || length > size - offset || length < 8) throw new Error("Truncated ICC text tag");

@@ -1,0 +1,100 @@
+import { inspectIcc } from "./icc.js";
+import { inspectXmp } from "./xmp.js";
+import { iptcTags } from "./jpeg-tags.js";
+import type { AddJpegTag } from "./jpeg-exif.js";
+import type { Resources } from "./resources.js";
+
+export function readJpegApp(parts: readonly { marker: number; start: number; payload: Uint8Array }[], resources: Resources, add: AddJpegTag): void {
+  const profiles = new Map<number, Uint8Array>();
+  let profileCount = 0, profileLength = 0, profileOffset = 0;
+  const packets: Uint8Array[] = [];
+  for (const part of parts) {
+    resources.admit("work", part.payload.length);
+    const bytes = part.payload, view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    const signature = new TextDecoder().decode(bytes.subarray(0, 29));
+    if (part.marker === 225 && signature === "http://ns.adobe.com/xap/1.0/\0") {
+      packets.push(bytes.subarray(29));
+      resources.admit("retained", 64);
+    }
+    if (part.marker === 226 && signature.startsWith("ICC_PROFILE\0")) {
+      const index = bytes[12], count = bytes[13];
+      if (!index || !count || index > count || (profileCount && profileCount !== count) || profiles.has(index)) throw new Error("Invalid JPEG ICC sequence");
+      profiles.set(index, bytes.subarray(14));
+      profileCount = count;
+      profileLength += bytes.length - 14;
+      profileOffset = part.start + 18;
+      resources.admit("retained", 128);
+    }
+    if (part.marker !== 237 || !signature.startsWith("Photoshop 3.0\0")) continue;
+    let cursor = 14;
+    while (cursor < bytes.length) {
+      resources.admit("work", 32);
+      if (cursor + 7 > bytes.length || new TextDecoder().decode(bytes.subarray(cursor, cursor + 4)) !== "8BIM") throw new Error("Invalid Photoshop resource");
+      const id = view.getUint16(cursor + 4), nameLength = bytes[cursor + 6]! + 1;
+      cursor += 6 + nameLength + nameLength % 2;
+      if (cursor + 4 > bytes.length) throw new Error("Truncated Photoshop resource");
+      const size = view.getUint32(cursor); cursor += 4;
+      if (size > bytes.length - cursor) throw new Error("Truncated Photoshop resource");
+      if (id === 0x0404) readIptc(bytes.subarray(cursor, cursor + size), part.start + 4 + cursor, resources, add);
+      cursor += size + size % 2;
+    }
+  }
+  if (profileCount) {
+    if (profiles.size !== profileCount) throw new Error("Incomplete JPEG ICC profile");
+    resources.admit("retained", profileLength);
+    resources.admit("work", profileLength);
+    const profile = new Uint8Array(profileLength);
+    let offset = 0;
+    for (let index = 1; index <= profileCount; index++) { const part = profiles.get(index)!; profile.set(part, offset); offset += part.length; }
+    add("ICC_Profile", `(Binary data ${profile.length} bytes, use -b option to extract)`, "ICC_Profile", profileOffset, { raw: profile, binary: true });
+    inspectIcc(profile, resources, (name, value, printValue) => add(name, value, "ICC_Profile", profileOffset, printValue === undefined ? undefined : { printValue }));
+  }
+  // XMP follows other metadata so the established last-match selection prefers it.
+  for (const packet of packets) {
+    resources.admit("decoded", packet.length * 2);
+    resources.admit("retained", packet.length * 4);
+    const encoding = packet[0] === 0xfe && packet[1] === 0xff || packet[0] === 0 && packet[1] === 60 ? "utf-16be"
+      : packet[0] === 0xff && packet[1] === 0xfe || packet[0] === 60 && packet[1] === 0 ? "utf-16le" : "utf-8";
+    const xml = new TextDecoder(encoding).decode(packet);
+    add("XMP", `(Binary data ${packet.length} bytes, use -b option to extract)`, "XMP", 0, { raw: packet, binary: true });
+    for (const tag of inspectXmp([xml], resources)) add(tag.name, tag.value, tag.group, tag.offset, tag.listValues ? { listValues: tag.listValues } : undefined);
+  }
+}
+
+function readIptc(bytes: Uint8Array, absolute: number, resources: Resources, add: AddJpegTag): void {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  const fields: { record: number; id: number; start: number; raw: Uint8Array }[] = [];
+  let cursor = 0, utf8 = false;
+  while (cursor < bytes.length) {
+    resources.admit("work", 16);
+    if (bytes[cursor] === 0 && bytes.subarray(cursor).every(byte => byte === 0)) break;
+    if (cursor + 5 > bytes.length || bytes[cursor] !== 0x1c) throw new Error("Invalid IPTC dataset");
+    const record = bytes[cursor + 1]!, id = bytes[cursor + 2]!;
+    let length = view.getUint16(cursor + 3); cursor += 5;
+    if (length & 0x8000) {
+      const width = length & 0x7fff;
+      if (!width || width > 4 || width > bytes.length - cursor) throw new Error("Invalid IPTC extended length");
+      length = 0;
+      for (let i = 0; i < width; i++) length = length * 256 + bytes[cursor++]!;
+    }
+    if (length > bytes.length - cursor) throw new Error("Truncated IPTC dataset");
+    const raw = bytes.subarray(cursor, cursor + length);
+    if (record === 1 && id === 90) utf8 = raw.length === 3 && raw[0] === 27 && raw[1] === 37 && raw[2] === 71;
+    resources.admit("retained", 128);
+    fields.push({ record, id, start: cursor, raw });
+    cursor += length;
+  }
+  const values = new Map<string, { values: string[]; offset: number }>();
+  for (const field of fields) {
+    const name = field.record === 2 ? iptcTags[field.id] : undefined;
+    if (!name) continue;
+    resources.admit("decoded", field.raw.length * 2);
+    resources.admit("retained", field.raw.length * 8 + 128);
+    resources.admit("work", field.raw.length * 4);
+    const value = field.id === 0 && field.raw.length === 2 ? String(field.raw[0]! * 256 + field.raw[1]!) : new TextDecoder(utf8 ? "utf-8" : "latin1").decode(field.raw);
+    const existing = values.get(name);
+    if (existing) existing.values.push(value);
+    else values.set(name, { values: [value], offset: absolute + field.start });
+  }
+  for (const [name, field] of values) add(name, field.values.join(", "), "IPTC", field.offset, field.values.length > 1 ? { listValues: field.values } : undefined);
+}

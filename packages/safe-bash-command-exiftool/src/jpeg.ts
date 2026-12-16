@@ -1,4 +1,6 @@
-import { inspectExif, rewriteExif as editExif, tiffWriteTags } from "./tiff.js";
+import { rewriteExif as editExif, tiffWriteTags } from "./tiff.js";
+import { readJpegApp } from "./jpeg-app.js";
+import { inspectExif, type AddJpegTag } from "./jpeg-exif.js";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { Resources, type EngineOptions } from "./resources.js";
 
@@ -59,10 +61,13 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
   const resources = options instanceof Resources ? options : new Resources(options);
   const parts = segments(input, resources);
   const tags: MetadataTag[] = [];
-  const add = (name: string, value: string, group: string, offset: number): void => {
+  const instances = new Map<string, number>();
+  const add: AddJpegTag = (name, value, group, offset, details) => {
     resources.admit("decoded", value.length * 2);
     resources.admit("retained", value.length * 8 + 256);
-    tags.push({ name, rawName: name, chunkType: "JPEG", index: tags.length, group, instance: 0, offset, value, raw: new TextEncoder().encode(value) });
+    const instance = instances.get(name) ?? 0;
+    instances.set(name, instance + 1);
+    tags.push({ name, rawName: name, chunkType: "JPEG", index: tags.length, group, instance, offset, value, raw: details?.raw ?? new TextEncoder().encode(value), ...details });
   };
   add("FileType", "JPEG", "File", 0); add("MIMEType", "image/jpeg", "File", 0);
   // Selection prefers the last matching tag, so EXIF must follow JFIF regardless of segment order.
@@ -84,8 +89,9 @@ export function inspectJpeg(input: Uint8Array, options: EngineOptions | Resource
     }
     if (part.marker === 254) add("Comment", new TextDecoder().decode(part.payload), "JPEG", part.start);
     if (!isExif(part)) continue;
-    inspectExif(part.payload.subarray(6), resources, (name, value, group, offset) => add(name, value, group, part.start + 10 + offset));
+    inspectExif(part.payload.subarray(6), resources, add, part.start + 10);
   }
+  readJpegApp(parts, resources, add);
   return { tags };
 }
 export function editJpeg(input: Uint8Array, assignments: readonly TagAssignment[], options: EngineOptions | Resources): Uint8Array {

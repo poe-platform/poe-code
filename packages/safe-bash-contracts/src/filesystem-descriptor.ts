@@ -1,4 +1,5 @@
 import { FsError, openFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { BytePath } from "@poe-code/safe-fs/contracts";
 import type { FuseInode, FuseAppendResult, FuseAttributes, FuseStat, FuseFileInfo, FuseReadiness, FuseTreeCleanup, FuseGetattrOptions, FsOptions, OpenFuseFileOptions, FuseReleaseOptions } from "@poe-code/safe-fs/runtime-core";
 import { assertCountedFileOutput, budgetedFileOutput, filesystemOutputBudgets, writeFileOutputCounted, type FileOutputContext } from "./filesystem-output-budget.js";
 import { addAbortSignalWaiter, isManagedAbortSignal, removeAbortSignalWaiter } from "./runtime-control.js";
@@ -26,8 +27,9 @@ export interface CommandFileDescriptor {
  * their retained handle settles. No operation reopens the file by pathname. */
 export async function openCommandFile(
   context: FileOutputContext & { readonly descriptorCleanup?: "caller" },
-  path: string, options: OpenFuseFileOptions,
+  target: string | BytePath, options: OpenFuseFileOptions,
 ): Promise<CommandFileDescriptor> {
+  const path = typeof target === "string" ? target : new TextDecoder("utf-8", { ignoreBOM: true }).decode(target.bytes());
   const { fs, cleanupFailurePrioritySignal } = context;
   const registerCleanup = context.outputBudget === "independent" ? undefined : context.registerCleanup;
   let alreadyBudgeted = false;
@@ -134,7 +136,7 @@ export async function openCommandFile(
     if (!accepting) throw new FsError("EBADF", { syscall: "open", path });
     const access = request.access ?? (request.flag === "r" ? "read" : "write");
     if (access !== "read" && context.outputBudget !== "independent") assertCountedFileOutput(context);
-    file = await openFuseFile(fs, path, { ...request, signal: AbortSignal.any([scope, acquisitionController.signal]), cleanupFailures: acquisitionCleanupFailures });
+    file = await openFuseFile(fs, target, { ...request, signal: AbortSignal.any([scope, acquisitionController.signal]), cleanupFailures: acquisitionCleanupFailures });
     cleanup = file.cleanup;
     const budgeted = (fs as typeof fs & { [budgetedFileOutput]?: (path: string) => boolean })[budgetedFileOutput];
     // This only recognizes ASCII shell descriptor paths; replacement characters

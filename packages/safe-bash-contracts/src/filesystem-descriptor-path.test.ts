@@ -2,6 +2,7 @@ import { writeFuseFile, readFuseFile, mkdirFusePath, symlinkFusePath } from "@po
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import { openCommandFile } from "./filesystem-descriptor.js";
 import { bindFileOutputBudget, budgetedFileOutput } from "./filesystem-output-budget.js";
 
@@ -35,7 +36,7 @@ for (const name of [Uint8Array.of(255), Uint8Array.of(255, 49), Uint8Array.of(49
       budgetedBytes += bytes.byteLength;
       return write();
     });
-    const descriptor = await openCommandFile(context, "/link", { access: "readwrite", flag: "r" });
+    const descriptor = await openCommandFile(context, new BytePath(encoder.encode("/link")), { access: "readwrite", flag: "r" });
     try {
       assert.deepEqual(await descriptor.read(0n, 8), encoder.encode("original"));
       assert.equal(await descriptor.write(0n, encoder.encode("changed!")), 8);

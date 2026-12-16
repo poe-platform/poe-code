@@ -80,6 +80,7 @@ for (const outcome of ["success", "refusal", "cancel", "cleanup"]) test(`native 
 
 test("fallback removal shares context; separate calls get fresh contexts", async () => {
   const raw = createMemoryFuseFileSystem();
+  delete raw.removeTree;
   await mkdirFusePath(raw, "/parent/tree/sub", { recursive: true });
   await writeFuseFile(raw, "/parent/tree/sub/file", new TextEncoder().encode("data"));
   const contexts: FuseRemovalContext[] = [], fs = observe(raw, contexts);

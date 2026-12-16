@@ -45,7 +45,7 @@ export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold
     if (style === "Italic") style = "UnicodeItalic";
     if (style === "BoldItalic") style = "UnicodeBoldItalic";
   }
-  const data = family === "Arial" ? calcFontData : family === "Times New Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "NotoSerif" ? docxNotoSerifFontData : family === "Carlito" ? pptxCarlitoFontData : family === "Caladea" ? docxCaladeaFontData : undefined;
+  const data = family === "Arial" ? calcFontData : (family === "Times New Roman" || family === "Times-Roman") ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "NotoSerif" ? docxNotoSerifFontData : family === "Carlito" ? pptxCarlitoFontData : family === "Caladea" ? docxCaladeaFontData : undefined;
   const key = (style === "UnicodeBold" || style === "UnicodeItalic" || style === "UnicodeBoldItalic" ? style : data && (style !== "Unicode" || family === "Courier") ? `${family}${style}` : style) + (integerWidths ? "Body" : "");
   let font = fonts.get(key);
   if (!font) {

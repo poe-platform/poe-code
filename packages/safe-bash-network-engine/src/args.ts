@@ -7,6 +7,17 @@ export interface DataArgument {
 }
 
 export interface CurlArguments {
+  operations?: CurlArguments[];
+  parallel?: boolean;
+  parallelMax?: number;
+  failEarly?: boolean;
+  rateIntervalMs?: number;
+  limitRate?: number;
+  speedLimit?: number;
+  speedTimeMs?: number;
+  post301?: boolean;
+  post302?: boolean;
+  post303?: boolean;
   insecure?: boolean;
   createDirs?: boolean;
   cookies?: string[];

@@ -135,7 +135,7 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
       const cancelParsingDeadline = scheduleNetworkDeadline(limits.maxTotalTimeMs - (performance.now() - started),
         () => parsing.abort(new CurlError(28, "Operation timed out")));
       let args: CurlArguments;
-      let expanded: (ExpandedUrl & { destination?: { output?: string; remoteName: boolean } })[];
+      let expanded: (ExpandedUrl & { args: CurlArguments; destination?: { output?: string; remoteName: boolean } })[];
       try {
         if (context.args.reduce((size, value) => size + byteLength(value), 0) > limits.maxBufferBytes) throw new CurlError(2, "Arguments exceed host buffer limit");
         args = await withSignal(() => profile.parse({ ...context, signal: parsingSignal }, limits), parsingSignal);
@@ -145,29 +145,32 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
           await writeBytes(context.stdout, encode(args.version ? profile.version : profile.help), context.signal);
           return { exitCode: 0 };
         }
-        if (args.connectTimeoutMs !== undefined && transport.supportsConnectTimeout !== true && transport.supportsResponseHeaderTimeout !== true) {
-          throw new CurlError(2, "Transport cannot enforce connection timeout");
-        }
-        if (args.insecure && transport.supportsInsecureTls !== true) throw new CurlError(2, "Transport cannot disable TLS verification");
-        if (args.caFile !== undefined && transport.supportsRequestCa !== true) {
-          throw new CurlError(2, "Transport cannot enforce request CA trust");
-        }
-        if (args.httpVersion !== undefined && !transport.supportedHttpVersions?.includes(args.httpVersion)) {
-          throw new CurlError(2, "Transport cannot enforce requested HTTP version");
-        }
-        if (args.ignoreContentLength && transport.supportsIgnoreContentLength !== true) {
-          throw new CurlError(2, "Transport cannot enforce ignored Content-Length");
-        }
-        expanded = expandUrls(args.urls, args.globoff, limits);
-        if (!args.download) {
-          expanded = args.urls.flatMap((url, index) => expandUrls([url], args.globoff, limits)
+        const operations = [args, ...(args.operations ?? [])];
+        expanded = [];
+        for (const args of operations) {
+          if (args.connectTimeoutMs !== undefined && transport.supportsConnectTimeout !== true && transport.supportsResponseHeaderTimeout !== true) {
+            throw new CurlError(2, "Transport cannot enforce connection timeout");
+          }
+          if (args.insecure && transport.supportsInsecureTls !== true) throw new CurlError(2, "Transport cannot disable TLS verification");
+          if (args.caFile !== undefined && transport.supportsRequestCa !== true) {
+            throw new CurlError(2, "Transport cannot enforce request CA trust");
+          }
+          if (args.httpVersion !== undefined && !transport.supportedHttpVersions?.includes(args.httpVersion)) {
+            throw new CurlError(2, "Transport cannot enforce requested HTTP version");
+          }
+          if (args.ignoreContentLength && transport.supportsIgnoreContentLength !== true) {
+            throw new CurlError(2, "Transport cannot enforce ignored Content-Length");
+          }
+          const urls = expandUrls(args.urls, args.globoff, limits);
+          const items = args.download ? urls : args.urls.flatMap((url, index) => expandUrls([url], args.globoff, limits)
             .map(item => ({ ...item, destination: args.outputs?.[index] ?? { remoteName: false } })));
+          for (const item of items) {
+            const url = inferUrlScheme(item.url);
+            parseUrl(url);
+            expanded.push({ ...item, url, args });
+            if (expanded.length > limits.maxUrls) throw new CurlError(2, "URL count exceeds host limit");
+          }
         }
-        expanded = expanded.map(item => {
-          const url = inferUrlScheme(item.url);
-          parseUrl(url);
-          return { ...item, url };
-        });
       } catch (error) {
         context.signal.throwIfAborted();
         const failure = error instanceof CurlError ? error : new CurlError(2, `Invalid ${profile.name} arguments`);
@@ -183,32 +186,68 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
       started = Math.min(started, executions.get(scope) ?? started);
       executions.set(scope, started);
       let exitCode = 0;
-      const headerState = { dumped: false };
-      const cookieState: { cookies?: Cookie[] } = {};
-      for (const item of expanded) {
-        context.signal.throwIfAborted();
-        if (performance.now() - started >= limits.maxTotalTimeMs) {
-          const failure = new CurlError(28, "Operation timed out");
-          if (!args.silent || args.showError) {
-            try { await deadlineDiagnostic(context, failure, 0); }
-            catch (error) { context.signal.throwIfAborted(); if (!(error instanceof CurlError)) throw error; }
+      const states = new Map<CurlArguments, { header: { dumped: boolean }; cookie: { cookies?: Cookie[] }; ready?: Promise<void> }>();
+      for (const item of expanded) if (!states.has(item.args)) states.set(item.args, { header: { dumped: false }, cookie: {} });
+      const cancellation = new AbortController();
+      const signal = AbortSignal.any([context.signal, cancellation.signal]);
+      inheritYieldCheckpoint(context.signal, signal);
+      let next = 0;
+      let firstFailure = 0;
+      let nextStart = performance.now();
+      let timedOut = false;
+      const cancelDeadline = scheduleNetworkDeadline(limits.maxTotalTimeMs - (performance.now() - started), () => {
+        timedOut = true;
+        firstFailure ||= profile.status(28);
+        cancellation.abort(new CurlError(28, "Operation timed out"));
+      });
+      const worker = async (): Promise<void> => {
+        while (next < expanded.length && !cancellation.signal.aborted) {
+          const item = expanded[next++]!;
+          const state = states.get(item.args)!;
+          try {
+            if (!args.parallel && args.rateIntervalMs) {
+              const wait = nextStart - performance.now();
+              if (wait > 0) await delay(wait, signal);
+              nextStart = performance.now() + args.rateIntervalMs;
+            }
+            context.signal.throwIfAborted();
+            state.ready ??= readCookies(context, item.args, limits, signal).then(cookies => { state.cookie.cookies = cookies; });
+            await state.ready;
+            const transferArgs = { ...item.args };
+            if (item.destination) {
+              delete transferArgs.output;
+              transferArgs.remoteName = item.destination.remoteName;
+              if (item.destination.output !== undefined) transferArgs.output = item.destination.output;
+            }
+            if (transferArgs.output !== undefined) transferArgs.output = globFilename(transferArgs.output, item.captures);
+            const code = await transfer({ ...context, signal }, transferArgs, item.url, limits, transport, authorize, started, profile.status, state.header, state.cookie);
+            exitCode = args.download ? code || exitCode : code;
+            if (code && args.failEarly) {
+              firstFailure ||= code;
+              cancellation.abort(new CurlError(code, "Transfer failed"));
+            }
+          } catch (error) {
+            context.signal.throwIfAborted();
+            if (!cancellation.signal.aborted) {
+              const failure = networkError(error);
+              exitCode = profile.status(failure.exitCode);
+              if (!item.args.silent || item.args.showError) await diagnostic(context, failure);
+              if (args.failEarly) { firstFailure ||= exitCode; cancellation.abort(failure); }
+            }
           }
-          return { exitCode: profile.status(failure.exitCode) };
         }
-        const transferArgs = { ...args };
-        if (item.destination) {
-          delete transferArgs.output;
-          transferArgs.remoteName = item.destination.remoteName;
-          if (item.destination.output !== undefined) transferArgs.output = item.destination.output;
-        }
-        if (transferArgs.output !== undefined) transferArgs.output = globFilename(transferArgs.output, item.captures);
-        const code = await transfer(context, transferArgs, item.url, limits, transport, authorize, started, profile.status, headerState, cookieState);
-        exitCode = args.download ? code || exitCode : code;
+      };
+      try { await Promise.all(Array.from({ length: Math.min(expanded.length, args.parallel ? args.parallelMax ?? 50 : 1) }, worker)); }
+      finally { cancelDeadline(); }
+      exitCode = firstFailure || exitCode;
+      if (timedOut && (!args.silent || args.showError)) {
+        try { await deadlineDiagnostic(context, new CurlError(profile.status(28), "Operation timed out"), 0); }
+        catch (error) { context.signal.throwIfAborted(); if (!(error instanceof CurlError)) throw error; }
       }
-      if (args.cookieJar !== undefined) {
+      for (const [args, state] of states) if (args.cookieJar !== undefined) {
         const writing = createDeadlineOutput(context, context.stdout, limits.maxTotalTimeMs - (performance.now() - started));
         try {
-          await writeOutput({ ...context, stdout: writing.output }, args.cookieJar, toByteSource(cookieJar(cookieState.cookies ?? [])), writing.signal);
+          await writeOutput({ ...context, stdout: writing.output }, args.cookieJar, toByteSource(cookieJar(state.cookie.cookies ?? [])), writing.signal);
         } catch (error) {
           context.signal.throwIfAborted();
           const failure = error instanceof CurlError ? error : new CurlError(23, "Failed writing virtual cookie jar");
@@ -233,12 +272,37 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
   const hasFileOutput = args.etagSave !== undefined && args.etagSave !== "-" || args.remoteName || args.output !== undefined && args.output !== "-" || args.dumpHeader !== undefined && args.dumpHeader !== "-";
   const destination = hasFileOutput ? { write: (chunk: Uint8Array) => context.stdout.write(chunk) } : context.stdout;
   const operation = createDeadlineOutput(context, destination, hostRemaining());
-  let attemptOperation = createDeadlineOutput({ ...context, signal: operation.signal }, destination, remaining());
+  let slow = new AbortController();
+  let transferSignal = AbortSignal.any([operation.signal, slow.signal]);
+  inheritYieldCheckpoint(context.signal, transferSignal);
+  let attemptOperation = createDeadlineOutput({ ...context, signal: transferSignal }, destination, remaining());
   let signal = attemptOperation.signal;
   const borrowed: ByteSource = context.stdout.ownedOutput ? { [Symbol.asyncIterator]() {
     const iterator = context.stdin[Symbol.asyncIterator]();
     return { next: () => iterator.next() };
   } } : context.stdin;
+  let progress = 0;
+  let checkpoint = 0;
+  let checkpointTime = performance.now();
+  let cancelSpeed: (() => void) | undefined;
+  const speedWindow = args.speedTimeMs ?? 30_000;
+  const checkSpeed = (): void => {
+    const now = performance.now();
+    if ((progress - checkpoint) * 1000 < args.speedLimit! * (now - checkpointTime)) {
+      slow.abort(new CurlError(28, "Transfer speed below limit"));
+    } else {
+      checkpoint = progress; checkpointTime = now;
+      cancelSpeed = scheduleNetworkDeadline(speedWindow, checkSpeed);
+    }
+  };
+  if (args.speedLimit && speedWindow) cancelSpeed = scheduleNetworkDeadline(speedWindow, checkSpeed);
+  operation.registerCleanup(() => { cancelSpeed?.(); });
+  const throttle = async (bytes: number, began: number): Promise<void> => {
+    if (args.limitRate) {
+      const wait = bytes * 1000 / args.limitRate - (performance.now() - began);
+      if (wait > 0) await delay(wait, signal);
+    }
+  };
   let response: HttpResponse | undefined;
   let failure: CurlError | undefined;
   operation.registerCleanup(async () => {
@@ -354,7 +418,14 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
     attempts: for (let attempt = 0; attempt <= args.retries; attempt++) {
       if (attempt) {
         attemptStarted = performance.now();
-        attemptOperation = createDeadlineOutput({ ...context, signal: operation.signal }, destination, remaining());
+        slow = new AbortController();
+        transferSignal = AbortSignal.any([operation.signal, slow.signal]);
+        inheritYieldCheckpoint(context.signal, transferSignal);
+        attemptOperation = createDeadlineOutput({ ...context, signal: transferSignal }, destination, remaining());
+        cancelSpeed?.();
+        checkpoint = progress;
+        checkpointTime = performance.now();
+        if (args.speedLimit && speedWindow) cancelSpeed = scheduleNetworkDeadline(speedWindow, checkSpeed);
         signal = attemptOperation.signal;
       }
       try {
@@ -401,7 +472,12 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         }
         if (args.verbose) await writeBytes(context.stderr, encode(`> ${method} ${current.origin}\n${headers.map(([name]) => `> ${name}: [redacted]\n`).join("")}`), signal);
         const upload: ByteSource | undefined = currentBody && (async function* () {
-          for await (const chunk of currentBody!.open(signal)) { uploaded += chunk.length; yield chunk; }
+          const began = performance.now();
+          let sent = 0;
+          for await (const chunk of currentBody!.open(signal)) {
+            sent += chunk.length; await throttle(sent, began);
+            uploaded += chunk.length; progress += chunk.length; yield chunk;
+          }
         })();
         response = await attemptOperation.acquire(async () => {
           const acquired = await transport({ url: currentUrl, method, headers, signal, responseBodyMode: args.download && method === "HEAD" || args.head || args.download?.spider ? "omit" : args.fail ? "omit-on-http-error" : "read",
@@ -461,7 +537,8 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
             if (redirects++ >= args.maxRedirects) throw new CurlError(47, "Maximum redirects exceeded");
             if (current.protocol === "https:" && target.protocol === "http:") throw new CurlError(1, "HTTPS-to-HTTP redirects are disabled");
             if (target.origin !== current.origin) credentialsInScope = false;
-            if ((response.status === 303 && method !== "HEAD") || ([301, 302].includes(response.status) && requestMethod === "POST")) {
+            if ((response.status === 303 && method !== "HEAD" && !args.post303) ||
+                (response.status === 301 && !args.post301 || response.status === 302 && !args.post302) && requestMethod === "POST") {
               currentBody = undefined;
               requestMethod = "GET";
               if (args.method === undefined) method = "GET";
@@ -517,9 +594,12 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
             if (args.raw && header(final.headers, "transfer-encoding")) throw new CurlError(61, "Raw transfer encoding is unsupported by this transport");
             let chunks = 0;
             const encoded: ByteSource = (async function* () {
+              const began = performance.now();
               for await (const chunk of readBytes(final.body, bodySignal)) {
                 downloaded += chunk.length;
                 if (downloaded > args.maxFileSize) throw new CurlError(63, "Response exceeds download byte limit");
+                await throttle(downloaded, began);
+                progress += chunk.length;
                 yield chunk;
               }
               if (!final.contentDecoded && length && /^\d+$/.test(length) && downloaded !== Number(length)) throw new CurlError(18, "Partial HTTP response body");

@@ -37,3 +37,22 @@ for (const source of [
     assert.equal(result.stdout,source.startsWith('for ') ? '2023-11-15\n2023-11-15\n' : '2023-11-15\n');
   });
 }
+
+test('bundled BSD date supports named adjustments and formatted input through shell evaluation', async context => {
+  const {shell,commands} = setup();
+  context.after(() => shell.dispose());
+  for (const command of [...basicCommands(),...createTimeEnvCommands()]) commands.register(command);
+  for (const [source, expected] of [
+    ['date -u -d 2024-06-19 -v+mon +%F', '2024-06-24\n'],
+    ['value=$(date -uj -f "%d/%m/%Y" 29/02/2024 -vJanuary +%F); echo "$value"', '2024-01-29\n'],
+  ] as const) {
+    const result = await shell.exec(source);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.equal(result.stdout, expected);
+  }
+  const invalid = await shell.exec('date -uj -f %F invalid +%F');
+  assert.equal(invalid.exitCode, 1);
+  assert.equal(invalid.stdout, '');
+  assert.notEqual(invalid.stderr, '');
+});

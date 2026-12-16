@@ -188,10 +188,17 @@ test("explicit collection slash works directly on a real slash-canonicalizing se
   try {
     const address = server.address();
     assert.ok(address && typeof address !== "string");
-    const fs = createWebDavFuseFileSystem({ baseUrl: `http://127.0.0.1:${address.port}/dav/`, fetch });
-    assert.equal((await statFusePath(fs, "/collection/")).type, "directory");
-    assert.deepEqual(paths, ["/dav/", "/dav/collection", "/dav/collection/", "/dav/collection", "/dav/collection/"]);
+    const baseUrl = `http://127.0.0.1:${address.port}/dav/`;
+    const explicit = createWebDavFuseFileSystem({ baseUrl, fetch });
+    try {
+      assert.equal((await statFusePath(explicit, "/collection/")).type, "directory");
+      assert.deepEqual(paths, ["/dav/", "/dav/collection", "/dav/collection/", "/dav/collection", "/dav/collection/"]);
+      paths.length = 0;
+      assert.equal((await statFusePath(explicit, "/collection")).type, "directory");
+      assert.deepEqual(paths, ["/dav/"]);
+    } finally { await explicit.destroy(); }
     paths.length = 0;
+    const fs = createWebDavFuseFileSystem({ baseUrl, fetch });
     assert.equal((await statFusePath(fs, "/collection")).type, "directory");
     assert.deepEqual(paths, ["/dav/", "/dav/collection", "/dav/collection/"]);
     paths.length = 0;

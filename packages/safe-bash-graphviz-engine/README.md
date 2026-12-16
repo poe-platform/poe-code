@@ -36,3 +36,7 @@ See [Graphviz AST](../graphviz-ast/README.md) for structured graph editing.
 Without `-T`, commands emit attributed DOT. Repeat `-T` and `-o` to pair formats and files in order; unmatched formats go to stdout. `-O` derives output names from each input and format. `-y` inverts coordinates in DOT, JSON, and plain output. `-q` suppresses warnings (`-q2` also suppresses error text); `-v` reports the layout and output device on stderr.
 
 Use `-Tformat:renderer:core` to select the portable renderer: `dot` for DOT/canonical/plain, `json` for JSON, and `svg` for SVG/PDF/raster formats. `-Tformat:` lists the available device. Native Cairo/GD backends are not available.
+
+`size` and `dpi` control rendered dimensions; raster output defaults to 96 DPI.
+Pixel limits apply to the scaled raster before allocation. Plain output keeps
+coordinates in inches and reports the requested size scale separately.

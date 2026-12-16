@@ -3,6 +3,7 @@ import {
   serializeDot,
   layoutGraph,
   renderSvg,
+  graphOutputSize,
   type DotGraph,
   type Statement,
   type LayoutOptions,
@@ -215,7 +216,7 @@ function plain(g: GraphLayout, invertY: boolean): string {
   const quote = (s: string) => JSON.stringify(s),
     inch = (n: number) => String(Number((n / 72).toFixed(5)));
   return [
-    `graph 1 ${inch(g.width)} ${inch(g.height)}`,
+    `graph ${graphOutputSize(g).scale} ${inch(g.width)} ${inch(g.height)}`,
     ...g.nodes.map(
       (n) =>
         `node ${quote(n.id)} ${inch(n.x)} ${inch(y(n.y))} ${inch(n.width)} ${inch(n.height)} ${quote(n.attributes.label ?? n.id)} ${quote(n.attributes.style ?? "solid")} ${quote(n.attributes.shape ?? "ellipse")} ${quote(n.attributes.color ?? "black")} ${quote(n.attributes.fillcolor ?? "lightgrey")}`
@@ -267,15 +268,17 @@ export async function renderGraph(
         maxPixels: limits.maxPixels
       }
     );
+  const outputSize = graphOutputSize(graph);
   if (
-    !Number.isFinite(graph.width * graph.height) ||
-    Math.ceil(graph.width) * Math.ceil(graph.height) > limits.maxPixels
+    !Number.isFinite(outputSize.width * outputSize.height) ||
+    Math.ceil((outputSize.width * 96) / 72) * Math.ceil((outputSize.height * 96) / 72) >
+      limits.maxPixels
   )
     throw new UsageError("raster pixel limit exceeded");
   if (!["png", "jpg", "jpeg", "webp"].includes(format))
     throw new UsageError(`unknown format: ${format}`);
   return (await import("@poe-code/image-ast"))
-    .default(svg)
+    .default(svg, { density: 96, limitInputPixels: limits.maxPixels })
     .toFormat({ id: format === "jpg" ? "jpeg" : format })
     .toBuffer();
 }

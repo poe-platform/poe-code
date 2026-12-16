@@ -60,3 +60,20 @@ test("traverses symlink parents when reading and publishing graph files", async 
   await output(context, new TextEncoder().encode("rendered"), "link/../output.svg", settings({}));
   expect(await readFuseFile(memory, "/elsewhere/output.svg")).toEqual(new TextEncoder().encode("rendered"));
 });
+
+test("dpi and size control raster pixels and admission before allocation", async () => {
+  const pngSize = (bytes: Uint8Array) => {
+    const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return [data.getUint32(16), data.getUint32(20)];
+  };
+  const source = 'digraph { size="1,1!"; a -> b }';
+  const normal = pngSize(await renderGraph(source, "png", "dot", {}, settings({})));
+  const high = pngSize(await renderGraph(source, "png", "dot", { graph: { dpi: "192" } }, settings({})));
+  expect(normal[1]).toBe(96);
+  expect(high[1]).toBe(192);
+  await expect(renderGraph(source, "png", "dot", { graph: { dpi: "192" } },
+    settings({ limits: { maxPixels: 10000 } }))).rejects.toThrow("pixel limit");
+  const plain = new TextDecoder().decode(await renderGraph('digraph { size="0.5,0.5"; a -> b }',
+    "plain", "dot", {}, settings({})));
+  expect(Number(plain.split(" ")[1])).toBeLessThan(1);
+});

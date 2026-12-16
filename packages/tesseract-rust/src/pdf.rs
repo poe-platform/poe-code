@@ -1,4 +1,6 @@
 //! Add a searchable text layer while retaining original PDF pages and resources.
+#[path = "pdf_image.rs"]
+mod image_input;
 use crate::{Limits, Options, Recognition, recognize, remaining_time, validate_options};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use safe_bash_rust::commands::archive::cmd_pdftoppm;
@@ -14,6 +16,7 @@ pub struct PdfOptions {
     pub force_ocr: bool,
     pub deskew: bool,
     pub oversample: u32,
+    pub image_dpi: Option<u32>,
     pub output_type: String,
     pub optimize: u8,
 }
@@ -25,6 +28,7 @@ impl Default for PdfOptions {
             force_ocr: false,
             deskew: false,
             oversample: 0,
+            image_dpi: None,
             output_type: "pdf".into(),
             optimize: 1,
         }
@@ -51,7 +55,12 @@ pub fn recognize_pdf(
     if pdf_options.max_pages == 0 {
         return Err("PDF page limit must be positive".into());
     }
-    if pdf_options.oversample > 5000 || pdf_options.optimize > 3 {
+    if pdf_options.oversample > 5000
+        || pdf_options.optimize > 3
+        || pdf_options
+            .image_dpi
+            .is_some_and(|dpi| dpi == 0 || dpi > 5000)
+    {
         return Err("Invalid PDF OCR resolution or optimization level".into());
     }
     if pdf_options.skip_text && pdf_options.force_ocr {
@@ -61,6 +70,27 @@ pub fn recognize_pdf(
     if pdf_options.output_type == "auto" || pdf_options.output_type.starts_with("pdfa") {
         return Err("PDF/A conversion requires a conforming PDF/A converter".into());
     }
+    let internal_bytes = options
+        .limits
+        .max_input_bytes
+        .max(options.limits.max_pixels.saturating_mul(4));
+    let converted;
+    let bytes = if matches!(
+        image::guess_format(bytes),
+        Ok(image::ImageFormat::Png | image::ImageFormat::Jpeg)
+    ) {
+        let mut image_doc = image_input::document(bytes, options, pdf_options.image_dpi)?;
+        let mut output = PdfOutput {
+            bytes: Vec::new(),
+            remaining: internal_bytes,
+        };
+        image_doc.save_to(&mut output).map_err(|e| e.to_string())?;
+        converted = output.bytes;
+        converted.as_slice()
+    } else {
+        bytes
+    };
+    remaining_time(options, started)?;
     let mut doc = Document::load_mem(bytes).map_err(|e| format!("Invalid PDF: {e}"))?;
     if doc.is_encrypted() {
         return Err("Encrypted PDFs must be decrypted before OCR".into());
@@ -70,14 +100,9 @@ pub fn recognize_pdf(
         return Err("PDF page limit exceeded or document has no pages".into());
     }
     // The input limit bounds the compressed PDF; page rasters use the pixel budget.
-    let raster_bytes = options.limits.max_pixels.saturating_mul(4);
-    let internal_bytes = options.limits.max_input_bytes.max(raster_bytes);
     let fs = Arc::new(
         MemoryVfs::with_limits(MemoryVfsLimits {
-            max_total_bytes: options
-                .limits
-                .max_input_bytes
-                .saturating_add(internal_bytes),
+            max_total_bytes: bytes.len().saturating_add(internal_bytes),
             max_file_bytes: internal_bytes,
             max_entries: 16,
             ..Default::default()

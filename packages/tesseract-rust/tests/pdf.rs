@@ -284,3 +284,121 @@ fn lossless_optimization_preserves_embedded_image_pixels() {
     };
     assert_eq!(pixels(&plain.pdf), pixels(&optimized.pdf));
 }
+
+#[test]
+fn png_and_jpeg_inputs_become_searchable_at_the_requested_page_size() {
+    let png = include_bytes!("fixtures/english.png");
+    let image = image::load_from_memory(png).unwrap().into_rgb8();
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 95)
+        .encode_image(&image)
+        .unwrap();
+    for input in [png.as_slice(), jpeg.as_slice()] {
+        let result = recognize_pdf(
+            input,
+            &Options::default(),
+            &PdfOptions {
+                image_dpi: Some(300),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(result.pages, 1);
+        assert!(result.text.contains("HELLO WORLD"), "{}", result.text);
+        let doc = Document::load_mem(&result.pdf).unwrap();
+        assert!(doc.extract_text(&[1]).unwrap().contains("HELLO WORLD"));
+        let page = *doc.get_pages().get(&1).unwrap();
+        let rect = doc
+            .get_dictionary(page)
+            .unwrap()
+            .get(b"MediaBox")
+            .unwrap()
+            .as_array()
+            .unwrap();
+        assert!((rect[2].as_float().unwrap() - image.width() as f32 * 72. / 300.).abs() < 0.001);
+        assert!((rect[3].as_float().unwrap() - image.height() as f32 * 72. / 300.).abs() < 0.001);
+    }
+}
+
+#[test]
+fn image_input_requires_resolution_and_obeys_pixel_and_output_limits() {
+    let input = include_bytes!("fixtures/english.png");
+    let error = recognize_pdf(input, &Options::default(), &PdfOptions::default()).unwrap_err();
+    assert!(error.contains("--image-dpi"), "{error}");
+    for limits in [
+        poe_tesseract::Limits {
+            max_pixels: 1,
+            ..Default::default()
+        },
+        poe_tesseract::Limits {
+            max_output_bytes: 1,
+            ..Default::default()
+        },
+    ] {
+        let error = recognize_pdf(
+            input,
+            &Options {
+                limits,
+                ..Default::default()
+            },
+            &PdfOptions {
+                image_dpi: Some(300),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(error.contains("limit"), "{error}");
+    }
+}
+
+#[test]
+fn image_density_metadata_sets_page_size_and_explicit_dpi_overrides_it() {
+    let image = image::load_from_memory(include_bytes!("fixtures/english.png"))
+        .unwrap()
+        .into_rgb8();
+    let mut png = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut png, image.width(), image.height());
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_pixel_dims(Some(png::PixelDimensions {
+            xppu: 11811,
+            yppu: 11811,
+            unit: png::Unit::Meter,
+        }));
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(image.as_raw())
+            .unwrap();
+    }
+    let mut jpeg = Vec::new();
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 95);
+    encoder.set_pixel_density(image::codecs::jpeg::PixelDensity::dpi(300));
+    encoder.encode_image(&image).unwrap();
+    for input in [png.as_slice(), jpeg.as_slice()] {
+        for image_dpi in [None, Some(150)] {
+            let result = recognize_pdf(
+                input,
+                &Options::default(),
+                &PdfOptions {
+                    image_dpi,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert!(result.text.contains("HELLO WORLD"));
+            let doc = Document::load_mem(&result.pdf).unwrap();
+            let page = *doc.get_pages().get(&1).unwrap();
+            let rect = doc
+                .get_dictionary(page)
+                .unwrap()
+                .get(b"MediaBox")
+                .unwrap()
+                .as_array()
+                .unwrap();
+            let dpi = image_dpi.unwrap_or(300) as f32;
+            assert!((rect[2].as_float().unwrap() - image.width() as f32 * 72. / dpi).abs() < 0.01);
+        }
+    }
+}

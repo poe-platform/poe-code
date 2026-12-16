@@ -38,9 +38,10 @@ export async function recognize(image, { signal, ...options } = {}) {
   }
 }
 
-export async function recognizePdf(pdf, { signal, skipText = false, forceOcr = false, deskew = false, oversample, outputType = "pdf", optimize = 1, maxPages = 100, ...options } = {}) {
+export async function recognizePdf(pdf, { signal, skipText = false, forceOcr = false, deskew = false, oversample, imageDpi, outputType = "pdf", optimize = 1, maxPages = 100, ...options } = {}) {
   signal?.throwIfAborted();
   validateNumbers({ ...options, maxPages });
+  if (imageDpi !== undefined && (!Number.isInteger(imageDpi) || imageDpi < 1 || imageDpi > 5000)) throw new TypeError('imageDpi must be an integer between 1 and 5000');
   oversample ??= options.dpi ?? 0;
   if (!Number.isInteger(oversample) || oversample < 0 || oversample > 5000) throw new TypeError('oversample must be an integer between 0 and 5000');
   if (!Number.isInteger(optimize) || optimize < 0 || optimize > 3) throw new TypeError('optimize must be an integer between 0 and 3');
@@ -50,7 +51,7 @@ export async function recognizePdf(pdf, { signal, skipText = false, forceOcr = f
   const cancel = () => cancellation.cancel();
   signal?.addEventListener('abort', cancel, { once: true });
   try {
-    const result = await native.recognizePdf(pdf, options, { skipText, forceOcr, deskew, oversample, outputType, optimize, maxPages }, cancellation);
+    const result = await native.recognizePdf(pdf, options, { skipText, forceOcr, deskew, oversample, imageDpi, outputType, optimize, maxPages }, cancellation);
     signal?.throwIfAborted();
     return result;
   } catch (error) {
@@ -60,7 +61,7 @@ export async function recognizePdf(pdf, { signal, skipText = false, forceOcr = f
       error.exitCode = message.includes('already contains text') ? 6
         : message.startsWith('Encrypted PDF') ? 8
         : message.startsWith('PDF/A') ? 10
-        : message.startsWith('Invalid PDF') || message.startsWith('Cannot inspect PDF') ? 2
+        : message.startsWith('Invalid input image') || message.startsWith('Invalid PDF') || message.startsWith('Cannot inspect PDF') ? 2
         : message.startsWith('OCR recognition') ? 7 : 15;
     }
     throw error;

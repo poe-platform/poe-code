@@ -33,6 +33,8 @@ export interface PdfOcrOptions extends OcrOptions {
   forceOcr?: boolean;
   deskew?: boolean;
   oversample?: number;
+  /** Input image resolution; overrides embedded PNG/JPEG density. */
+  imageDpi?: number;
   outputType?: "auto" | "pdf" | "pdfa" | "pdfa-1" | "pdfa-2" | "pdfa-3" | "none";
   optimize?: number;
   maxPages?: number;
@@ -56,6 +58,7 @@ export interface OcrMyPdfRequest {
   modelPath?: string;
   language: string;
   oversample: number;
+  imageDpi?: number;
   forceOcr: boolean;
   deskew: boolean;
   optimize: number;

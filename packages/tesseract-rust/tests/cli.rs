@@ -119,3 +119,16 @@ fn pdf_cli_matches_upstream_modes_and_output_options() {
     }
     assert!(parse_ocrmypdf(&args(&["--sidecar", "-", "in.pdf", "-"])).is_err());
 }
+
+#[test]
+fn pdf_cli_accepts_image_resolution_and_rejects_invalid_values() {
+    for args in [
+        vec!["--image-dpi", "300", "scan.png", "out.pdf"],
+        vec!["--image-dpi=300", "scan.jpg", "out.pdf"],
+    ] {
+        assert!(parse_ocrmypdf(&args.iter().map(|s| (*s).into()).collect::<Vec<_>>()).is_ok());
+    }
+    for dpi in ["0", "-1", "5001", "1.5", "wrong"] {
+        assert!(parse_ocrmypdf(&args(&["--image-dpi", dpi, "scan.png", "out.pdf"])).is_err());
+    }
+}

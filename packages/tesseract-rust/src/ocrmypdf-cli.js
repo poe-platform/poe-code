@@ -15,7 +15,7 @@ try {
     try {
       const image = await read(request.input, 64 << 20, controller.signal);
       const models = await readModels(request, controller.signal);
-      const result = await recognizePdf(image, { language: request.language, ...models, skipText: request.skipText, oversample: request.oversample, forceOcr: request.forceOcr, deskew: request.deskew, optimize: request.optimize, outputType: request.outputType, signal: controller.signal });
+      const result = await recognizePdf(image, { language: request.language, ...models, skipText: request.skipText, oversample: request.oversample, imageDpi: request.imageDpi, forceOcr: request.forceOcr, deskew: request.deskew, optimize: request.optimize, outputType: request.outputType, signal: controller.signal });
       const output = result.pdf;
       if (request.output && request.outputType !== "none") await writeFile(request.output, output);
       else if (request.outputType !== "none") process.stdout.write(output);

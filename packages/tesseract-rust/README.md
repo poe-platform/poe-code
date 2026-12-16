@@ -25,7 +25,15 @@ const searchable = await recognizePdf(await readFile("scan.pdf"), {
   signal: AbortSignal.timeout(30_000)
 });
 await writeFile("searchable.pdf", searchable.pdf);
+
+const scan = await recognizePdf(await readFile("scan.png"), { imageDpi: 300 });
+await writeFile("scan.pdf", scan.pdf);
 ```
+
+PNG and JPEG inputs use embedded density or an explicit `imageDpi` (`--image-dpi`
+on the CLI). DPI sets the PDF page size; `oversample` controls OCR rasterization.
+Images without usable density require an explicit DPI. Remove alpha channels
+before conversion.
 
 Defaults bound input and aggregate model bytes to 64 MiB each, decoded pixels to 40 million,
 output to 16 MiB, and processing to 30 seconds. Override these with `limits`:

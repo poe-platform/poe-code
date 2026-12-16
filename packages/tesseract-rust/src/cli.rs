@@ -98,7 +98,7 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
     Ok(Action::Recognize(request))
 }
 
-pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT.pdf OUTPUT.pdf\n\nAdd searchable text to scanned PDF pages.\n\n  -l, --language LANG  OCR language (default: eng)\n  --tessdata-dir DIR    Read language models from DIR\n  -s, --skip-text       Skip pages that already contain text\n  -f, --force-ocr       Rasterize all content and replace existing OCR\n  -d, --deskew          Straighten scanned page images\n  --sidecar [FILE]      Write recognized text (default: OUTPUT.pdf.txt)\n  --oversample DPI      Minimum image resolution for OCR\n  --output-type TYPE   pdf (default) or none\n  -O, --optimize N      Optimization level, 0 through 3 (default: 1)\n  --version            Show engine version\n  --help               Show this help\n";
+pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT OUTPUT.pdf\n\nAdd searchable text to scanned PDFs or PNG/JPEG images.\n\n  -l, --language LANG  OCR language (default: eng)\n  --tessdata-dir DIR    Read language models from DIR\n  -s, --skip-text       Skip pages that already contain text\n  -f, --force-ocr       Rasterize all content and replace existing OCR\n  -d, --deskew          Straighten scanned page images\n  --sidecar [FILE]      Write recognized text (default: OUTPUT.pdf.txt)\n  --image-dpi DPI       Resolution of an input image (1 through 5000)\n  --oversample DPI      Minimum image resolution for OCR\n  --output-type TYPE   pdf (default) or none\n  -O, --optimize N      Optimization level, 0 through 3 (default: 1)\n  --version            Show engine version\n  --help               Show this help\n";
 
 #[derive(Debug)]
 pub enum PdfAction {
@@ -114,6 +114,7 @@ pub struct PdfRequest {
     pub language: String,
     pub tessdata_dir: Option<String>,
     pub oversample: u32,
+    pub image_dpi: Option<u32>,
     pub skip_text: bool,
     pub force_ocr: bool,
     pub deskew: bool,
@@ -143,6 +144,7 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
         language: "eng".into(),
         tessdata_dir: None,
         oversample: 0,
+        image_dpi: None,
         skip_text: false,
         force_ocr: false,
         deskew: false,
@@ -195,6 +197,7 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
                 "-l" | "--language"
                     | "--tessdata-dir"
                     | "--oversample"
+                    | "--image-dpi"
                     | "--output-type"
                     | "-O"
                     | "--optimize"
@@ -212,6 +215,9 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
             match arg {
                 "-l" | "--language" => request.language = value.into(),
                 "--tessdata-dir" => request.tessdata_dir = Some(value.into()),
+                "--image-dpi" => {
+                    request.image_dpi = Some(value.parse().map_err(|_| "Invalid image DPI")?)
+                }
                 "--oversample" => request.oversample = value.parse().map_err(|_| "Invalid DPI")?,
                 "--output-type" => request.output_type = value.into(),
                 "-O" | "--optimize" => {
@@ -233,12 +239,15 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, String> {
         i += 1;
     }
     if positional.len() != 2 {
-        return Err("Expected INPUT.pdf OUTPUT.pdf".into());
+        return Err("Expected INPUT OUTPUT.pdf".into());
     }
     request.input = positional[0].into();
     request.output = positional[1].into();
     if request.sidecar.as_deref() == Some("") {
         request.sidecar = Some(format!("{}.txt", request.output));
+    }
+    if request.image_dpi.is_some_and(|dpi| dpi == 0 || dpi > 5000) {
+        return Err("Image DPI must be between 1 and 5000".into());
     }
     if request.oversample > 5000 {
         return Err("Oversample DPI must be between 0 and 5000".into());

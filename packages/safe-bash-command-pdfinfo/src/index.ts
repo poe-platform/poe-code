@@ -586,12 +586,12 @@ function collectJavaScriptActions(cos: ParsedCosDocument, firstPage = 1, lastPag
   return actions;
 }
 
-function extractPageMcidText(cos: ParsedCosDocument, pageDict: PdfCosDict, targetMcid: number): string {
-  const contentsNode = cos.resolve(dictGet(pageDict, "Contents"));
+function extractMcidText(cos: ParsedCosDocument, pageDict: PdfCosDict, targetMcid: number, stream?: PdfCosNode): string {
+  const contentsNode = cos.resolve(stream ?? dictGet(pageDict, "Contents"));
   const streamChunks: Uint8Array[] = [];
   if (contentsNode?.kind === "stream") {
     streamChunks.push(cos.decodeStream(contentsNode));
-  } else if (contentsNode?.kind === "array") {
+  } else if (!stream && contentsNode?.kind === "array") {
     for (const item of contentsNode.items) {
       const s = cos.resolve(item);
       if (s?.kind === "stream") streamChunks.push(cos.decodeStream(s));
@@ -605,9 +605,10 @@ function extractPageMcidText(cos: ParsedCosDocument, pageDict: PdfCosDict, targe
     merged.set(c, off);
     off += c.byteLength;
   }
-  let resDict: PdfCosDict | undefined;
+  const streamResources = stream && contentsNode?.kind === "stream" ? dictGet(contentsNode.dict, "Resources") : undefined;
+  let resDict = cos.resolveDict(streamResources);
   const ancestors = new Set<PdfCosDict>();
-  for (let ancestor: PdfCosDict | undefined = pageDict; ancestor && !ancestors.has(ancestor); ancestor = cos.resolveDict(dictGet(ancestor, "Parent"))) {
+  if (!streamResources) for (let ancestor: PdfCosDict | undefined = pageDict; ancestor && !ancestors.has(ancestor); ancestor = cos.resolveDict(dictGet(ancestor, "Parent"))) {
     ancestors.add(ancestor);
     const node = dictGet(ancestor, "Resources");
     if (node) { resDict = cos.resolveDict(node); break; }
@@ -742,7 +743,7 @@ function dumpStructTree(
   let out = "";
   if (deref.kind === "number") {
     if (includeText && inheritedPg) {
-      const mcidText = extractPageMcidText(cos, inheritedPg, deref.value);
+      const mcidText = extractMcidText(cos, inheritedPg, deref.value);
       if (mcidText) out += `${pad}"${mcidText}"\n`;
     }
     return out;
@@ -776,7 +777,7 @@ function dumpStructTree(
         const mcidNode = cos.resolve(dictGet(deref, "MCID"));
         const mcrPg = cos.resolveDict(dictGet(deref, "Pg")) ?? inheritedPg;
         if (mcidNode?.kind === "number" && mcrPg) {
-          const mcidText = extractPageMcidText(cos, mcrPg, mcidNode.value);
+          const mcidText = extractMcidText(cos, mcrPg, mcidNode.value, dictGet(deref, "Stm"));
           if (mcidText) out += `${pad}"${mcidText}"\n`;
         }
       }

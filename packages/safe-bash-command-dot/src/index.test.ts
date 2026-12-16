@@ -83,3 +83,15 @@ test("defaults to attributed DOT and supports multiple output formats", async ()
   expect(formats.stdout).toBe((await run(source, ["-Tcanon"])).stdout + (await run(source, ["-Tplain"])).stdout);
   expect(await run(source, ["-Tsvg:missing"])).toMatchObject({ exitCode: 1, stdout: "" });
 });
+
+test("the pinned engine supports extended plain ports and xdot drawings", async () => {
+  const source = 'digraph { a [shape=record,label="<out> café"]; b [shape=record,label="<in> In"]; a:out:e -> b:in:w }';
+  const plain = await run(source, ["-Tplain-ext"]);
+  expect(plain.exitCode, plain.stderr).toBe(0);
+  expect(plain.stdout).toContain('edge "a:out:e" "b:in:w" ');
+  const xdot = await run(source, ["-Txdot"]);
+  expect(xdot.exitCode, xdot.stderr).toBe(0);
+  expect(xdot.stdout).toContain('"xdotversion"="1.7"');
+  expect(xdot.stdout).toContain('"_draw_"=');
+  expect(xdot.stdout).toContain("5 -café");
+});

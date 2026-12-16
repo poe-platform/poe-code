@@ -30,7 +30,9 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-The default output is attributed DOT with layout geometry. Use `-T` for SVG, PNG, JPEG, WebP, JSON, canonical DOT, plain text, or vector PDF. Repeat `-T` and `-o` to write multiple formats; `-O` names output files automatically. `-y` inverts layout coordinates, `-v` reports the selected renderer, and `-q` suppresses warnings. Renderer selectors such as `-Tsvg:svg:core` use the available portable backend. `-G`, `-N`, and `-E` set graph, node, and edge attributes. `-Kdot` and `-Kneato` choose layered or spring layout.
+The default output is attributed DOT with layout geometry. Use `-T` for SVG, PNG, JPEG, WebP, JSON, canonical DOT, xdot drawing instructions, plain text (including `plain-ext` ports), or vector PDF. Repeat `-T` and `-o` to write multiple formats; `-O` names output files automatically. `-y` inverts layout coordinates, `-v` reports the selected renderer, and `-q` suppresses warnings. Renderer selectors such as `-Tsvg:svg:core` use the available portable backend. `-G`, `-N`, and `-E` set graph, node, and edge attributes. `-Kdot` and `-Kneato` choose layered or spring layout.
+
+This is an intentionally limited portable Graphviz profile. Only the formats listed above and the `dot`/`neato` layouts are supported. Native output plugins such as PostScript/EPS, image maps (`imap`, `cmap`, `cmapx`), and other native layouts (`circo`, `fdp`, `sfdp`, `twopi`, `osage`, `patchwork`) are outside this profile and return an error before writing output. Use SVG for linked diagrams or PDF for print output.
 
 Layouts are deterministic portable implementations, not byte-identical native Graphviz output. Limits bound bytes, nodes, edges, raster pixels, and estimated layout work.
 

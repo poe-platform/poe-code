@@ -50,6 +50,14 @@ export interface PdfOcrOptions extends OcrOptions {
   /** Defaults to PDF/A-2b (`pdfa`); `pdf` keeps ordinary PDF output. */
   outputType?: "auto" | "pdf" | "pdfa" | "pdfa-1" | "pdfa-2" | "pdfa-3" | "none";
   optimize?: number;
+  /** 0 selects the optimization level default; otherwise 1–100. */
+  jpegQuality?: number;
+  /** Palette fidelity, 0–100; 100 requires exact colors. */
+  pngQuality?: number;
+  /** Unavailable with optimization enabled: this runtime has no JBIG2 encoder. */
+  jbig2Lossy?: boolean;
+  jbig2PageGroupSize?: number;
+  jbig2Threshold?: number;
   maxPages?: number;
   title?: string;
   author?: string;
@@ -89,6 +97,11 @@ export interface OcrMyPdfRequest {
   cleanFinal: boolean;
   removeBackground: boolean;
   optimize: number;
+  jpegQuality: number;
+  pngQuality: number;
+  jbig2Lossy: boolean;
+  jbig2PageGroupSize: number;
+  jbig2Threshold: number;
   outputType: "auto" | "pdf" | "pdfa" | "pdfa-1" | "pdfa-2" | "pdfa-3" | "none";
   skipText: boolean;
   sidecar?: string;

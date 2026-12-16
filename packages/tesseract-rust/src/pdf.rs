@@ -1,6 +1,8 @@
 //! Add a searchable text layer while retaining original PDF pages and resources.
 #[path = "pdf_image.rs"]
 mod image_input;
+#[path = "pdf_optimize.rs"]
+mod optimization;
 #[path = "pdf_redo.rs"]
 mod redo;
 use crate::pdf_preprocess;
@@ -29,6 +31,11 @@ pub struct PdfOptions {
     pub image_dpi: Option<u32>,
     pub output_type: String,
     pub optimize: u8,
+    pub jpeg_quality: u8,
+    pub png_quality: u8,
+    pub jbig2_lossy: bool,
+    pub jbig2_page_group_size: u16,
+    pub jbig2_threshold: f32,
     pub title: Option<String>,
     pub author: Option<String>,
     pub subject: Option<String>,
@@ -52,6 +59,11 @@ impl Default for PdfOptions {
             image_dpi: None,
             output_type: "pdfa".into(),
             optimize: 1,
+            jpeg_quality: 0,
+            png_quality: 0,
+            jbig2_lossy: false,
+            jbig2_page_group_size: 0,
+            jbig2_threshold: 0.85,
             title: None,
             author: None,
             subject: None,
@@ -80,6 +92,14 @@ pub fn recognize_pdf(
     if pdf_options.max_pages == 0 {
         return Err("PDF page limit must be positive".into());
     }
+    crate::cli::validate_optimization(
+        pdf_options.optimize,
+        pdf_options.jpeg_quality,
+        pdf_options.png_quality,
+        pdf_options.jbig2_lossy,
+        pdf_options.jbig2_page_group_size,
+        pdf_options.jbig2_threshold,
+    )?;
     if pdf_options.oversample > 5000
         || pdf_options.optimize > 3
         || pdf_options
@@ -422,7 +442,7 @@ pub fn recognize_pdf(
         });
     }
     if pdf_options.optimize > 0 {
-        optimize(&mut doc, pdf_options.optimize, options.limits.max_pixels)?;
+        optimization::optimize(&mut doc, pdf_options, options, started)?;
     }
     if pdf_options.force_ocr {
         let catalog_id = doc
@@ -737,94 +757,6 @@ fn replace_page_image(
     );
     page.set("Contents", content);
     Ok(rect)
-}
-
-fn optimize(doc: &mut Document, level: u8, max_pixels: usize) -> Result<(), String> {
-    if level >= 2 {
-        for object in doc.objects.values_mut() {
-            let Ok(stream) = object.as_stream_mut() else {
-                continue;
-            };
-            if stream.dict.get(b"Subtype").and_then(Object::as_name).ok() != Some(b"Image")
-                || stream
-                    .dict
-                    .get(b"BitsPerComponent")
-                    .and_then(Object::as_i64)
-                    .ok()
-                    != Some(8)
-                || stream.dict.has(b"SMask")
-                || stream.dict.has(b"Mask")
-                || stream.dict.has(b"Decode")
-                || stream
-                    .dict
-                    .get(b"ColorSpace")
-                    .and_then(Object::as_name)
-                    .ok()
-                    != Some(b"DeviceRGB")
-            {
-                continue;
-            }
-            let (Ok(width), Ok(height)) = (
-                stream.dict.get(b"Width").and_then(Object::as_i64),
-                stream.dict.get(b"Height").and_then(Object::as_i64),
-            ) else {
-                continue;
-            };
-            if width <= 0
-                || height <= 0
-                || (width as u64).saturating_mul(height as u64) > max_pixels as u64
-            {
-                continue;
-            }
-            let filter = stream
-                .dict
-                .get(b"Filter")
-                .and_then(Object::as_name)
-                .unwrap_or_default();
-            let image = if filter == b"DCTDecode" {
-                let mut reader = image::ImageReader::with_format(
-                    std::io::Cursor::new(&stream.content),
-                    image::ImageFormat::Jpeg,
-                );
-                let mut limits = image::Limits::default();
-                limits.max_alloc = Some((max_pixels as u64).saturating_mul(8));
-                limits.max_image_width = Some(width as u32);
-                limits.max_image_height = Some(height as u32);
-                reader.limits(limits);
-                reader.decode().ok().map(|v| v.to_rgb8())
-            } else if !stream.dict.has(b"Filter") {
-                image::RgbImage::from_raw(width as u32, height as u32, stream.content.clone())
-            } else {
-                None
-            };
-            let Some(image) = image else {
-                continue;
-            };
-            let mut encoded = Vec::new();
-            image::codecs::jpeg::JpegEncoder::new_with_quality(
-                &mut encoded,
-                if level == 3 { 40 } else { 75 },
-            )
-            .encode(
-                image.as_raw(),
-                image.width(),
-                image.height(),
-                image::ExtendedColorType::Rgb8,
-            )
-            .map_err(|e| e.to_string())?;
-            // Never trade a smaller original for a larger lossy encoding.
-            if encoded.len() < stream.content.len() {
-                stream.set_content(encoded);
-                stream.dict.set("Filter", "DCTDecode");
-                stream.dict.set("ColorSpace", "DeviceRGB");
-                stream.dict.remove(b"DecodeParms");
-                stream.dict.remove(b"Decode");
-            }
-        }
-    }
-    doc.prune_objects();
-    doc.compress();
-    Ok(())
 }
 
 struct PdfOutput {

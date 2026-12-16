@@ -98,7 +98,7 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
     Ok(Action::Recognize(request))
 }
 
-pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT OUTPUT.pdf\n\nAdd searchable text to scanned PDFs or PNG/JPEG images.\n\n  -l, --language LANG  OCR languages, joined by + or repeated (default: eng)\n  --tessdata-dir DIR    Read language models from DIR\n  --tesseract-pagesegmode N  Page segmentation (3–11 or 13)\n  --tesseract-oem N     OCR engine mode (0–3, default: 3)\n  --tesseract-config FILE  Read supported recognition settings; repeatable\n  -s, --skip-text       Skip pages that already contain text\n  -f, --force-ocr       Rasterize all content and replace existing OCR\n  --redo-ocr           Replace invisible OCR, retaining visible text\n  --pages LIST         Select one-based pages and ranges (1,3-5)\n  -r, --rotate-pages   Correct sideways and upside-down pages\n  --rotate-pages-threshold N  Minimum orientation confidence (15)\n  -c, --clean          Remove isolated scan noise before OCR\n  --clean-final        Also clean the output page image\n  --remove-background  Normalize scanned page backgrounds\n  -d, --deskew          Straighten scanned page images\n  --sidecar [FILE]      Write recognized text (default: OUTPUT.pdf.txt)\n  --image-dpi DPI       Resolution of an input image (1 through 5000)\n  --oversample DPI      Minimum image resolution for OCR\n  --output-type TYPE   pdfa (default, PDF/A-2b), auto, pdfa-1, pdfa-2, pdfa-3, pdf, none\n  -O, --optimize N      Optimization level, 0 through 3 (default: 1)\n  --title TEXT         Set document title (also --author, --subject, --keywords)\n  -j, --jobs N          Worker ceiling, 0 through 256 (engine runs serially)\n  -q, --quiet           Suppress informational logging\n  -v, --verbose [0-2]   Report processing summary on stderr\n  --pdf-renderer TYPE  auto or sandwich; hocr is unavailable\n  --[no-]progress-bar  Accepted; this engine has no interactive progress display\n  --use-threads        Accepted; this engine runs serially\n  --plugin MODULE      Unavailable: Python plugins cannot run in this sandbox\n  --version            Show OCRmyPDF compatibility version\n  --help               Show this help\n";
+pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT OUTPUT.pdf\n\nAdd searchable text to scanned PDFs or PNG/JPEG images.\n\n  -l, --language LANG  OCR languages, joined by + or repeated (default: eng)\n  --tessdata-dir DIR    Read language models from DIR\n  --tesseract-pagesegmode N  Page segmentation (3–11 or 13)\n  --tesseract-oem N     OCR engine mode (0–3, default: 3)\n  --tesseract-config FILE  Read supported recognition settings; repeatable\n  -s, --skip-text       Skip pages that already contain text\n  -f, --force-ocr       Rasterize all content and replace existing OCR\n  --redo-ocr           Replace invisible OCR, retaining visible text\n  --pages LIST         Select one-based pages and ranges (1,3-5)\n  -r, --rotate-pages   Correct sideways and upside-down pages\n  --rotate-pages-threshold N  Minimum orientation confidence (15)\n  -c, --clean          Remove isolated scan noise before OCR\n  --clean-final        Also clean the output page image\n  --remove-background  Normalize scanned page backgrounds\n  -d, --deskew          Straighten scanned page images\n  --sidecar [FILE]      Write recognized text (default: OUTPUT.pdf.txt)\n  --image-dpi DPI       Resolution of an input image (1 through 5000)\n  --oversample DPI      Minimum image resolution for OCR\n  --output-type TYPE   pdfa (default, PDF/A-2b), auto, pdfa-1, pdfa-2, pdfa-3, pdf, none\n  -O, --optimize N      Optimization level, 0 through 3 (default: 1)\n  --jpeg-quality Q     JPEG quality, 0–100 (0 selects level default)\n  --png-quality Q      Palette quality, 0–100 (100 requires exact colors)\n  --jbig2-lossy        Unavailable: no sandboxed JBIG2 encoder\n  --jbig2-threshold T  Classification threshold, 0.4–0.9\n  --title TEXT         Set document title (also --author, --subject, --keywords)\n  -j, --jobs N          Worker ceiling, 0 through 256 (engine runs serially)\n  -q, --quiet           Suppress informational logging\n  -v, --verbose [0-2]   Report processing summary on stderr\n  --pdf-renderer TYPE  auto or sandwich; hocr is unavailable\n  --[no-]progress-bar  Accepted; this engine has no interactive progress display\n  --use-threads        Accepted; this engine runs serially\n  --plugin MODULE      Unavailable: Python plugins cannot run in this sandbox\n  --version            Show OCRmyPDF compatibility version\n  --help               Show this help\n";
 
 #[derive(Debug)]
 pub enum PdfAction {
@@ -130,6 +130,11 @@ pub struct PdfRequest {
     pub remove_background: bool,
     pub output_type: String,
     pub optimize: u8,
+    pub jpeg_quality: u8,
+    pub png_quality: u8,
+    pub jbig2_lossy: bool,
+    pub jbig2_page_group_size: u16,
+    pub jbig2_threshold: f32,
     pub sidecar: Option<String>,
     pub title: Option<String>,
     pub author: Option<String>,
@@ -201,6 +206,11 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
         remove_background: false,
         output_type: "pdfa".into(),
         optimize: 1,
+        jpeg_quality: 0,
+        png_quality: 0,
+        jbig2_lossy: false,
+        jbig2_page_group_size: 0,
+        jbig2_threshold: 0.85,
         sidecar: None,
         title: None,
         author: None,
@@ -303,6 +313,11 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
                     | "--optimize"
                     | "--mode"
                     | "--tesseract-pagesegmode"
+                    | "--jpeg-quality"
+                    | "--jpg-quality"
+                    | "--png-quality"
+                    | "--jbig2-page-group-size"
+                    | "--jbig2-threshold"
                     | "--tesseract-oem"
                     | "--tesseract-config"
                     | "--pages"
@@ -359,6 +374,29 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
                 }
                 "--pages" => {
                     page_ranges(value)?;
+                "--jpeg-quality" | "--jpg-quality" => {
+                    request.jpeg_quality = value
+                        .parse()
+                        .map_err(|_| "JPEG quality must be between 0 and 100")?
+                }
+                "--png-quality" => {
+                    request.png_quality = value
+                        .parse()
+                        .map_err(|_| "PNG quality must be between 0 and 100")?
+                }
+                "--jbig2-page-group-size" => {
+                    request.jbig2_page_group_size = value
+                        .parse()
+                        .map_err(|_| "JBIG2 page group size must be between 1 and 10000")?;
+                    if request.jbig2_page_group_size == 0 {
+                        return Err("JBIG2 page group size must be between 1 and 10000".into());
+                    }
+                }
+                "--jbig2-threshold" => {
+                    request.jbig2_threshold = value
+                        .parse()
+                        .map_err(|_| "JBIG2 threshold must be between 0.4 and 0.9")?
+                }
                     request.pages = Some(value.into());
                 }
                 "--rotate-pages-threshold" => {
@@ -426,9 +464,14 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
     if request.oversample > 5000 {
         return Err("Oversample DPI must be between 0 and 5000".into());
     }
-    if request.optimize > 3 {
-        return Err("Optimization level must be between 0 and 3".into());
-    }
+    validate_optimization(
+        request.optimize,
+        request.jpeg_quality,
+        request.png_quality,
+        request.jbig2_lossy,
+        request.jbig2_page_group_size,
+        request.jbig2_threshold,
+    )?;
     if !matches!(
         request.output_type.as_str(),
         "auto" | "pdf" | "pdfa" | "pdfa-1" | "pdfa-2" | "pdfa-3" | "none"
@@ -499,4 +542,31 @@ pub fn page_ranges(value: &str) -> Result<Vec<(u32, u32)>, String> {
             Ok((first, last))
         })
         .collect()
+}
+
+/// JBIG2 is optional upstream; this runtime never invokes a host encoder.
+pub(crate) fn validate_optimization(
+    level: u8,
+    jpeg: u8,
+    png: u8,
+    jbig2_lossy: bool,
+    group_size: u16,
+    threshold: f32,
+) -> Result<(), String> {
+    if level > 3 {
+        return Err("Optimization level must be between 0 and 3".into());
+    }
+    if jpeg > 100 || png > 100 {
+        return Err("Image quality must be between 0 and 100".into());
+    }
+    if group_size > 10000 {
+        return Err("JBIG2 page group size must be between 1 and 10000".into());
+    }
+    if !threshold.is_finite() || !(0.4..=0.9).contains(&threshold) {
+        return Err("JBIG2 threshold must be between 0.4 and 0.9".into());
+    }
+    if level > 0 && jbig2_lossy {
+        return Err("JBIG2 encoding is unavailable in the sandboxed OCR engine".into());
+    }
+    Ok(())
 }

@@ -168,6 +168,29 @@ matching `title`, `author`, `subject`, and `keywords` options. Unspecified PDF
 information fields are retained; when editing metadata, the old XMP packet is
 removed so readers do not display conflicting values.
 
+`--optimize 1` (the default) losslessly compresses streams and recompresses
+unfiltered and Flate grayscale, RGB, and indexed images. Levels 2 and 3 also
+recompress grayscale/RGB JPEGs and quantize eligible 8-bit images to palettes.
+Images are replaced only when the encoded image and palette are smaller.
+Masks retain their samples and references; custom decode tables and
+premultiplied alpha are preserved.
+
+`--jpeg-quality` (also `--jpg-quality`) and `--png-quality` accept 0–100.
+Zero selects the level default: JPEG 75/40 and PNG 70/30 for levels 2/3.
+PNG quality controls the palette budget and bounds mean pixel error; 100
+requires exact colors. Palette selection uses an in-process quantizer, so
+output bytes and palettes can differ from upstream pngquant. The SDK exposes
+`optimize`, `jpegQuality`, and `pngQuality`. Level 0 disables optimization;
+level 1 remains lossless regardless of quality settings.
+
+The optional upstream JBIG2 encoder is not shipped. Existing JBIG2 images are
+retained, and ordinary optimization does not require it. `--jbig2-lossy` fails
+explicitly when optimization is enabled; it is ignored at level 0, as upstream.
+`--jbig2-threshold` (0.4–0.9) and `--jbig2-page-group-size` (1–10000) are
+validated but do not enable encoding. The SDK exposes `jbig2Lossy`,
+`jbig2Threshold`, and `jbig2PageGroupSize` (0 selects the default grouping).
+No host encoder or image optimizer is invoked.
+
 `--jobs` / `-j` accepts 0–256 as a worker ceiling; processing remains serial
 under the existing memory, page and time limits. `--use-threads` and
 `--progress-bar` / `--no-progress-bar` are accepted for scripts; this engine has

@@ -63,11 +63,23 @@ fn icc_scans_become_searchable_without_changing_the_page() {
         input.prune_objects();
         for (id, object) in &input.objects {
             if let Ok(stream) = object.as_stream() {
-                // Original image, profile and content streams remain intact.
-                assert_eq!(
-                    output.get_object(*id).unwrap(),
-                    &Object::Stream(stream.clone())
-                );
+                let retained = output.get_object(*id).unwrap().as_stream().unwrap();
+                if stream.dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Image") {
+                    // Lossless optimization may change compression, never samples or color metadata.
+                    assert_eq!(
+                        retained.get_plain_content().unwrap(),
+                        stream.get_plain_content().unwrap()
+                    );
+                    let mut before = stream.dict.clone();
+                    let mut after = retained.dict.clone();
+                    for key in [b"Length".as_slice(), b"Filter", b"DecodeParms"] {
+                        before.remove(key);
+                        after.remove(key);
+                    }
+                    assert_eq!(after, before);
+                } else {
+                    assert_eq!(retained, stream, "profile or content stream changed");
+                }
             }
         }
     }

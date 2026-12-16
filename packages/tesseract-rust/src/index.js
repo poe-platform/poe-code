@@ -44,20 +44,26 @@ export async function recognize(image, { signal, ...options } = {}) {
   }
 }
 
-export async function recognizePdf(pdf, { signal, skipText = false, forceOcr = false, deskew = false, redoOcr, pages, rotatePages, rotatePagesThreshold, clean, cleanFinal, removeBackground, oversample, imageDpi, outputType = "pdfa", optimize = 1, maxPages = 100, title, author, subject, keywords, ...options } = {}) {
+export async function recognizePdf(pdf, { signal, skipText = false, forceOcr = false, deskew = false, redoOcr, pages, rotatePages, rotatePagesThreshold, clean, cleanFinal, removeBackground, oversample, imageDpi, outputType = "pdfa", optimize = 1, jpegQuality = 0, pngQuality = 0, jbig2Lossy = false, jbig2PageGroupSize = 0, jbig2Threshold = 0.85, maxPages = 100, title, author, subject, keywords, ...options } = {}) {
   signal?.throwIfAborted();
   validateNumbers({ ...options, maxPages });
   if (imageDpi !== undefined && (!Number.isInteger(imageDpi) || imageDpi < 1 || imageDpi > 5000)) throw new TypeError('imageDpi must be an integer between 1 and 5000');
   oversample ??= options.dpi ?? 0;
   if (!Number.isInteger(oversample) || oversample < 0 || oversample > 5000) throw new TypeError('oversample must be an integer between 0 and 5000');
   if (!Number.isInteger(optimize) || optimize < 0 || optimize > 3) throw new TypeError('optimize must be an integer between 0 and 3');
+  for (const [name, value] of Object.entries({ jpegQuality, pngQuality })) {
+    if (!Number.isInteger(value) || value < 0 || value > 100) throw new TypeError(`${name} must be an integer between 0 and 100`);
+  }
+  if (!Number.isInteger(jbig2PageGroupSize) || jbig2PageGroupSize < 0 || jbig2PageGroupSize > 10000) throw new TypeError('jbig2PageGroupSize must be an integer between 0 and 10000');
+  if (!Number.isFinite(jbig2Threshold) || jbig2Threshold < 0.4 || jbig2Threshold > 0.9) throw new TypeError('jbig2Threshold must be between 0.4 and 0.9');
+  if (optimize > 0 && jbig2Lossy) throw new Error('JBIG2 encoding is unavailable in the sandboxed OCR engine');
   if (!['auto', 'pdf', 'pdfa', 'pdfa-1', 'pdfa-2', 'pdfa-3', 'none'].includes(outputType)) throw new TypeError('Invalid PDF output type');
   native ??= loadNative();
   const cancellation = new native.Cancellation();
   const cancel = () => cancellation.cancel();
   signal?.addEventListener('abort', cancel, { once: true });
   try {
-    const result = await native.recognizePdf(pdf, options, { skipText, forceOcr, deskew, redoOcr, pages, rotatePages, rotatePagesThreshold, clean, cleanFinal, removeBackground, oversample, imageDpi, outputType, optimize, maxPages, title, author, subject, keywords }, cancellation);
+    const result = await native.recognizePdf(pdf, options, { skipText, forceOcr, deskew, redoOcr, pages, rotatePages, rotatePagesThreshold, clean, cleanFinal, removeBackground, oversample, imageDpi, outputType, optimize, jpegQuality, pngQuality, jbig2Lossy, jbig2PageGroupSize, jbig2Threshold, maxPages, title, author, subject, keywords }, cancellation);
     signal?.throwIfAborted();
     return result;
   } catch (error) {

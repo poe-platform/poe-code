@@ -14630,6 +14630,15 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   const inputChannelLayout = t.codecDescriptions[0]?.channelLayout;
                   const inputChannelNames = inputChannelLayout && parseAudioChannelCount(inputChannelLayout) === undefined
                     ? parseAudioChannelLayout(inputChannelLayout) : undefined;
+                  // Decoders may leave the mask unset even when the container
+                  // declares a standard layout. Reordered or named channels
+                  // still need their explicit ordering instead of a mask.
+                  if (filteredChannelMask === undefined && inputChannelNames?.length === audio.channels &&
+                      !inputChannelLayout?.includes("@") && inputChannelNames.every((name, index) =>
+                        audioSpeakerMasks[name] !== undefined &&
+                        (index === 0 || audioSpeakerMasks[name]! > audioSpeakerMasks[inputChannelNames[index - 1]!]!))) {
+                    filteredChannelMask = inputChannelNames.reduce((mask, name) => mask + audioSpeakerMasks[name]!, 0);
+                  }
                   let filteredChannelNames = inputChannelNames;
                   const inputCodec = t.codecDescriptions[0]?.codecName;
                   let filteredSampleFormat = inputCodec === "pcm_u8" ? "u8" : inputCodec === "pcm_s16le" ? "s16" : ["pcm_s24le", "pcm_s24be", "pcm_s32le", "pcm_s32be"].includes(inputCodec ?? "") ? "s32"

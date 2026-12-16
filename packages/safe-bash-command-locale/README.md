@@ -15,6 +15,8 @@ flowchart LR
 | Show active categories  | `locale`         |
 | List available locales  | `locale -a`      |
 | Read character encoding | `locale charmap` |
+| Inspect category data | `locale -ck LC_MONETARY` |
+| Query paper dimensions | `locale height width` |
 
 ## Use it in Safe Bash
 
@@ -30,6 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Values come from the virtual locale profile and invocation environment. `LC_ALL` overrides category settings, which override `LANG`. `-k` includes keyword names and `-c` includes category names. Available names and charmaps describe implemented support rather than the host operating system's installed locale database. Limits default to `Infinity`.
+Values come from the virtual locale profile and invocation environment. All twelve categories expose the GNU glibc 2.39 C/POSIX data, with C.UTF-8 data for UTF-8 profiles, including monetary fields, time formats, character classes, paper dimensions, and locale identification. Other configured locale names use these same virtual profiles; they do not load language-specific host data. `LC_ALL` overrides category settings, which override `LANG`. `-k` includes keyword names and `-c` includes category names. Available names and charmaps describe implemented support rather than the host operating system's installed locale database. Limits default to `Infinity`.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

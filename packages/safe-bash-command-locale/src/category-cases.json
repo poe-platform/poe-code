@@ -1,0 +1,183 @@
+[
+  {
+    "args": [
+      "-ck",
+      "LC_PAPER"
+    ],
+    "env": {
+      "LC_ALL": "C"
+    },
+    "stdout": "LC_PAPER\nheight=297\nwidth=210\npaper-codeset=\"ANSI_X3.4-1968\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ck",
+      "LC_PAPER"
+    ],
+    "env": {
+      "LC_ALL": "C.UTF-8"
+    },
+    "stdout": "LC_PAPER\nheight=297\nwidth=210\npaper-codeset=\"UTF-8\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ck",
+      "LC_COLLATE"
+    ],
+    "env": {
+      "LC_ALL": "C"
+    },
+    "stdout": "LC_COLLATE\ncollate-nrules=0\ncollate-rulesets=\"\"\ncollate-symb-hash-sizemb=0\ncollate-codeset=\"ANSI_X3.4-1968\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "LC_MONETARY"
+    ],
+    "env": {
+      "LC_ALL": "C"
+    },
+    "stdout": "int_curr_symbol=\"\"\ncurrency_symbol=\"\"\nmon_decimal_point=\"\"\nmon_thousands_sep=\"\"\nmon_grouping=-1\npositive_sign=\"\"\nnegative_sign=\"\"\nint_frac_digits=-1\nfrac_digits=-1\np_cs_precedes=-1\np_sep_by_space=-1\nn_cs_precedes=-1\nn_sep_by_space=-1\np_sign_posn=-1\nn_sign_posn=-1\ncrncystr=\"-\"\nint_p_cs_precedes=-1\nint_p_sep_by_space=-1\nint_n_cs_precedes=-1\nint_n_sep_by_space=-1\nint_p_sign_posn=-1\nint_n_sign_posn=-1\nduo_int_curr_symbol=\"\"\nduo_currency_symbol=\"\"\nduo_int_frac_digits=-1\nduo_frac_digits=-1\nduo_p_cs_precedes=-1\nduo_p_sep_by_space=-1\nduo_n_cs_precedes=-1\nduo_n_sep_by_space=-1\nduo_int_p_cs_precedes=-1\nduo_int_p_sep_by_space=-1\nduo_int_n_cs_precedes=-1\nduo_int_n_sep_by_space=-1\nduo_p_sign_posn=-1\nduo_n_sign_posn=-1\nduo_int_p_sign_posn=-1\nduo_int_n_sign_posn=-1\nuno_valid_from=10101\nuno_valid_to=99991231\nduo_valid_from=10101\nduo_valid_to=99991231\nconversion_rate=1;1\nmonetary-decimal-point-wc=0\nmonetary-thousands-sep-wc=0\nmonetary-codeset=\"ANSI_X3.4-1968\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "frac_digits",
+      "mon_decimal_point",
+      "era",
+      "alt_digits",
+      "decimal_point"
+    ],
+    "env": {
+      "LC_ALL": "C"
+    },
+    "stdout": "-1\n\n\n\n.\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "era",
+      "era_year",
+      "era_d_fmt",
+      "alt_digits",
+      "era_d_t_fmt",
+      "era_t_fmt",
+      "week-1stday",
+      "date_fmt"
+    ],
+    "env": {
+      "LC_ALL": "C"
+    },
+    "stdout": "era=\nera_year=\"\"\nera_d_fmt=\"\"\nalt_digits=\nera_d_t_fmt=\"\"\nera_t_fmt=\"\"\nweek-1stday=19971130\ndate_fmt=\"%a %b %e %H:%M:%S %Z %Y\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "ctype-class-names",
+      "ctype-map-names",
+      "ctype-width",
+      "ctype-mb-cur-max",
+      "ctype-indigits0_mb",
+      "ctype-outdigit9_wc",
+      "ctype-translit-ignore"
+    ],
+    "env": {
+      "LC_ALL": "C"
+    },
+    "stdout": "ctype-class-names=\"upper\";\"lower\";\"alpha\";\"digit\";\"xdigit\";\"space\";\"print\";\"graph\";\"blank\";\"cntrl\";\"punct\";\"alnum\"\nctype-map-names=\"toupper\";\"tolower\"\nctype-width=7\nctype-mb-cur-max=1\nctype-indigits0_mb=\"0\"\nctype-outdigit9_wc=57\nctype-translit-ignore=\"\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "ctype-class-names",
+      "ctype-map-names",
+      "ctype-width",
+      "ctype-mb-cur-max"
+    ],
+    "env": {
+      "LC_ALL": "C.UTF-8"
+    },
+    "stdout": "ctype-class-names=\"upper\";\"lower\";\"alpha\";\"digit\";\"xdigit\";\"space\";\"print\";\"graph\";\"blank\";\"cntrl\";\"punct\";\"alnum\";\"combining\";\"combining_level3\"\nctype-map-names=\"toupper\";\"tolower\";\"totitle\"\nctype-width=16\nctype-mb-cur-max=6\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ck",
+      "name_fmt",
+      "postal_fmt",
+      "tel_int_fmt",
+      "measurement",
+      "title",
+      "revision",
+      "date",
+      "category"
+    ],
+    "env": {
+      "LC_ALL": "C"
+    },
+    "stdout": "LC_NAME\nname_fmt=\"%p%t%g%t%m%t%f\"\nLC_ADDRESS\npostal_fmt=\"%a%N%f%N%d%N%b%N%s %h %e %r%N%C-%z %T%N%c%N\"\nLC_TELEPHONE\ntel_int_fmt=\"+%c %a %l\"\nLC_MEASUREMENT\nmeasurement=1\nLC_IDENTIFICATION\ntitle=\"ISO/IEC 14652 i18n FDCC-set\"\nLC_IDENTIFICATION\nrevision=\"1.0\"\nLC_IDENTIFICATION\ndate=\"1997-12-20\"\nLC_IDENTIFICATION\ncategory=\"i18n:1999;ANSI_X3.4-1968;;;;;;;;;;;\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-ck",
+      "title",
+      "revision",
+      "date",
+      "category"
+    ],
+    "env": {
+      "LC_ALL": "C.UTF-8"
+    },
+    "stdout": "LC_IDENTIFICATION\ntitle=\"C locale\"\nLC_IDENTIFICATION\nrevision=\"2.1\"\nLC_IDENTIFICATION\ndate=\"2022-01-30\"\nLC_IDENTIFICATION\ncategory=\"i18n:2012;UTF-8;;;;;;;;;;;\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "charmap",
+      "paper-codeset",
+      "monetary-codeset"
+    ],
+    "env": {
+      "LANG": "C.UTF-8",
+      "LC_PAPER": "C",
+      "LC_MONETARY": "POSIX"
+    },
+    "stdout": "charmap=\"UTF-8\"\npaper-codeset=\"ANSI_X3.4-1968\"\nmonetary-codeset=\"ANSI_X3.4-1968\"\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-k",
+      "charmap",
+      "paper-codeset",
+      "monetary-codeset"
+    ],
+    "env": {
+      "LC_ALL": "C",
+      "LANG": "C.UTF-8",
+      "LC_PAPER": "C.UTF-8"
+    },
+    "stdout": "charmap=\"ANSI_X3.4-1968\"\npaper-codeset=\"ANSI_X3.4-1968\"\nmonetary-codeset=\"ANSI_X3.4-1968\"\n",
+    "stderr": "",
+    "exitCode": 0
+  }
+]

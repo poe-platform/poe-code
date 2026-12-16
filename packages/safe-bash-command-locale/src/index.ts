@@ -7,6 +7,8 @@ import {
   type VirtualShellPlugin,
 } from "safe-bash-contracts";
 
+import { C_CATEGORIES, UTF8_CATEGORIES, type LocaleValue } from "./categories.js";
+
 export interface LocaleLimits {
   readonly maxArgumentBytes: number;
 }
@@ -50,20 +52,7 @@ const DEFAULT_SUPPORTED_CHARMAPS = Object.freeze([
   "UTF-8",
 ]);
 
-const LC_CATEGORIES = Object.freeze([
-  "LC_CTYPE",
-  "LC_NUMERIC",
-  "LC_TIME",
-  "LC_COLLATE",
-  "LC_MONETARY",
-  "LC_MESSAGES",
-  "LC_PAPER",
-  "LC_NAME",
-  "LC_ADDRESS",
-  "LC_TELEPHONE",
-  "LC_MEASUREMENT",
-  "LC_IDENTIFICATION",
-]);
+const LC_CATEGORIES = Object.keys(C_CATEGORIES);
 
 const HELP_TEXT = `Usage: locale [OPTION...] [NAME...]
 Get locale-specific information for the Sandbox VFS-ish/GNU environment.
@@ -108,35 +97,27 @@ function isUtf8Locale(locale: string): boolean {
   return upper.includes("UTF-8") || upper.includes("UTF8");
 }
 
-function getKeywordDatabase(utf8: boolean): Record<string, { category: string; value: string; quoted: boolean }> {
-  const charmap = utf8 ? "UTF-8" : "ANSI_X3.4-1968";
-  return {
-    charmap: { category: "LC_CTYPE", value: charmap, quoted: true },
-    codeset: { category: "LC_CTYPE", value: charmap, quoted: true },
-    mb_cur_max: { category: "LC_CTYPE", value: utf8 ? "6" : "1", quoted: false },
-    decimal_point: { category: "LC_NUMERIC", value: ".", quoted: true },
-    thousands_sep: { category: "LC_NUMERIC", value: "", quoted: true },
-    grouping: { category: "LC_NUMERIC", value: "-1", quoted: false },
-    yesexpr: { category: "LC_MESSAGES", value: "^[yY]", quoted: true },
-    noexpr: { category: "LC_MESSAGES", value: "^[nN]", quoted: true },
-    yesstr: { category: "LC_MESSAGES", value: "yes", quoted: true },
-    nostr: { category: "LC_MESSAGES", value: "no", quoted: true },
-    abday: { category: "LC_TIME", value: "Sun;Mon;Tue;Wed;Thu;Fri;Sat", quoted: true },
-    day: { category: "LC_TIME", value: "Sunday;Monday;Tuesday;Wednesday;Thursday;Friday;Saturday", quoted: true },
-    abmon: { category: "LC_TIME", value: "Jan;Feb;Mar;Apr;May;Jun;Jul;Aug;Sep;Oct;Nov;Dec", quoted: true },
-    mon: {
-      category: "LC_TIME",
-      value: "January;February;March;April;May;June;July;August;September;October;November;December",
-      quoted: true,
-    },
-    d_t_fmt: { category: "LC_TIME", value: "%a %b %e %H:%M:%S %Y", quoted: true },
-    d_fmt: { category: "LC_TIME", value: "%m/%d/%y", quoted: true },
-    t_fmt: { category: "LC_TIME", value: "%H:%M:%S", quoted: true },
-    am_pm: { category: "LC_TIME", value: "AM;PM", quoted: true },
-    t_fmt_ampm: { category: "LC_TIME", value: "%I:%M:%S %p", quoted: true },
-    int_curr_symbol: { category: "LC_MONETARY", value: "", quoted: true },
-    currency_symbol: { category: "LC_MONETARY", value: "", quoted: true },
-  };
+function getKeywordDatabase(
+  env: Readonly<Record<string, string | undefined>>,
+  fallback: string
+): Map<string, { category: string; value: LocaleValue }> {
+  const keywords = new Map<string, { category: string; value: LocaleValue }>();
+  for (const category of LC_CATEGORIES) {
+    const locale = effectiveLocaleForCategory(env, category, fallback).value;
+    const values = {
+      ...C_CATEGORIES[category],
+      ...(isUtf8Locale(locale) ? UTF8_CATEGORIES[category] : {}),
+    };
+    for (const [name, value] of Object.entries(values)) keywords.set(name, { category, value });
+  }
+  return keywords;
+}
+
+function formatValue(value: LocaleValue, quoted: boolean): string {
+  if (Array.isArray(value)) {
+    return value.map(item => quoted && typeof item === "string" ? `"${item}"` : item).join(";");
+  }
+  return quoted && typeof value === "string" ? `"${value}"` : String(value);
 }
 
 export function createLocaleCommand(options: LocaleCommandsOptions = {}): CommandDefinition {
@@ -265,42 +246,30 @@ export function createLocaleCommand(options: LocaleCommandsOptions = {}): Comman
         return { exitCode: 0 };
       }
 
-      const ctypeLocale = effectiveLocaleForCategory(context.env, "LC_CTYPE", defaultLocale).value;
-      const utf8 = isUtf8Locale(ctypeLocale);
-      const keywords = getKeywordDatabase(utf8);
+      const keywords = getKeywordDatabase(context.env, defaultLocale);
       const outLines: string[] = [];
       let exitCode = 0;
 
       for (const name of operands) {
-        if ((LC_CATEGORIES as readonly string[]).includes(name)) {
+        if (LC_CATEGORIES.includes(name)) {
           if (showCategoryName) outLines.push(name);
-          const catKeywords = Object.entries(keywords).filter(([, info]) => info.category === name);
-          if (catKeywords.length === 0) {
-            const eff = effectiveLocaleForCategory(context.env, name, defaultLocale).value;
-            outLines.push(showKeywordName ? `name="${eff}"` : eff);
-          } else {
-            for (const [kw, info] of catKeywords) {
-              if (showKeywordName) {
-                outLines.push(info.quoted ? `${kw}="${info.value}"` : `${kw}=${info.value}`);
-              } else {
-                outLines.push(info.value);
-              }
-            }
+          for (const [kw, info] of keywords) {
+            if (info.category !== name) continue;
+            const value = formatValue(info.value, showKeywordName);
+            outLines.push(showKeywordName ? `${kw}=${value}` : value);
           }
           continue;
         }
-        const kwInfo = keywords[name];
+        const keyword = name === "codeset" ? "charmap" : name === "mb_cur_max" ? "ctype-mb-cur-max" : name;
+        const kwInfo = keywords.get(keyword);
         if (!kwInfo) {
           await writeText(context.stderr, `locale: Cannot set LC_ALL to default locale: Unknown keyword '${name}'\n`);
           exitCode = 1;
           continue;
         }
         if (showCategoryName) outLines.push(kwInfo.category);
-        if (showKeywordName) {
-          outLines.push(kwInfo.quoted ? `${name}="${kwInfo.value}"` : `${name}=${kwInfo.value}`);
-        } else {
-          outLines.push(kwInfo.value);
-        }
+        const value = formatValue(kwInfo.value, showKeywordName);
+        outLines.push(showKeywordName ? `${name}=${value}` : value);
       }
 
       if (outLines.length > 0) {

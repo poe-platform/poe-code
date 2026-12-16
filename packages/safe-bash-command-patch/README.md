@@ -2,7 +2,7 @@
 
 Turn a reviewed diff into the actual file changes. `patch` lets a workflow carry a small set of edits from review to application, instead of copying replacement files or retyping changes across a virtual workspace.
 
-Apply unified, normal, or context patches, or reverse an earlier patch. The unchanged parts stay in place, and rejected changes remain visible for follow-up.
+Apply unified, normal, context (old or new style), or ed patches. Reverse an earlier unified, normal, or context patch. The unchanged parts stay in place, and rejected changes remain visible for follow-up.
 
 ```mermaid
 flowchart LR
@@ -13,6 +13,7 @@ flowchart LR
 | Task                    | Command                       |
 | ----------------------- | ----------------------------- |
 | Apply a diff            | `patch -p1 < changes.diff`    |
+| Apply an ed script      | `patch -e target < changes.ed` |
 | Reverse an applied diff | `patch -R -p1 < changes.diff` |
 
 ## Use in Safe Bash
@@ -28,6 +29,8 @@ console.log(result.stdout);
 ```
 
 ## Behavior and limits
+
+Ed patches support the line edits and literal-dot quoting emitted by `diff -e`; they never execute shell commands or open an external editor. Like GNU patch, ed input ignores `-R` because it contains no original text.
 
 Mutation requires a filesystem that supports guarded atomic publication. Memory filesystems support this; native host filesystems reject unsupported conditional publication before changing files. Patch content preserves arbitrary bytes; filename headers require valid UTF-8 without NUL.
 

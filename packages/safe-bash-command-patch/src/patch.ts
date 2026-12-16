@@ -1,3 +1,4 @@
+import { parseEd, applyEd } from "./patch-ed.js";
 import { IndexedDocument, closeDocumentResources } from "safe-bash-diff-engine/document";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { TargetDocuments, equalTargetLines, targetBytes } from "./stored-target.js";
@@ -64,6 +65,7 @@ function flags(args: readonly string[]): PatchFlags {
     else if (arg === "--unified") select("unified");
     else if (arg === "--context") select("context");
     else if (arg === "--normal") select("normal");
+    else if (arg === "--ed") select("ed");
     else if (["--strip", "--input", "--fuzz", "--reject-file", "--output", "--directory", "--get", "--suffix", "--prefix", "--basename-prefix", "--version-control", "--ifdef", "--quoting-style", "--reject-format", "--read-only"].includes(arg.split("=")[0]!)) {
       const [name] = arg.split("=");
       const parameter = value(arg.includes("=") ? arg.slice(arg.indexOf("=") + 1) : undefined, name!);
@@ -104,6 +106,7 @@ function flags(args: readonly string[]): PatchFlags {
       else if (flag === "u") select("unified");
       else if (flag === "c") select("context");
       else if (flag === "n") select("normal");
+      else if (flag === "e") select("ed");
       else if (["p", "i", "F", "r", "o", "d", "g", "z", "B", "Y", "V", "D"].includes(flag)) {
         const parameter = value(arg.slice(offset + 1) || undefined, `-${flag}`);
         if (flag === "D") result.ifdef = parameter;
@@ -151,6 +154,11 @@ interface Prepared {
 }
 
 async function applyContent(sourcePatch: FilePatch, current: IndexedDocument, exists: boolean, options: PatchFlags, budget: Budget, documents: TargetDocuments, outcomeStore: OutcomeStore) {
+  if (sourcePatch.format === "ed") {
+    if (!exists) return undefined;
+    return { result: await applyEd(sourcePatch, current, documents), outcomes: outcomeStore.create(sourcePatch),
+      reversed: false, autoReversed: false, reverseMismatch: false, deletion: false };
+  }
   let reversed = options.reverse;
   let patch = reversed ? reversePatch(sourcePatch) : sourcePatch;
   const emptySide = async (side: "old" | "new", checkStart = true) => {
@@ -278,6 +286,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
     const progress: ParseProgress | undefined = options.atomic ? undefined : {};
     const physical = await unwrapStoredPatch(input, budget, options.binary);
     const sections = await parsePatchWith(physical, budget, options.format, explicit, {
+      ed: (cursor, target) => parseEd(cursor, budget, target, () => bodies.begin(), () => bodies.beginHunks()),
       unified: cursor => parseUnifiedReader(cursor, budget, true, () => bodies.begin(), () => bodies.beginHunks()),
       converted: async chunks => {
         const converted = await documents.load({ async *[Symbol.asyncIterator]() {
@@ -290,7 +299,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
       },
     }, progress);
     await documents.release(input);
-    const parsed = options.format === "normal" ? sections : sections.filter(patch => !patch.unlocated);
+    const parsed = (options.format === "normal" || options.format === "ed") ? sections : sections.filter(patch => !patch.unlocated);
     if (sections.length && !parsed.length) throw new ToolError("no identifiable patch; normal input requires a target, Index header, or -n");
     const reject = options.reject === undefined || options.reject === "-" ? options.reject : safeTarget(options.reject, 0, true);
     if (options.reject !== undefined && reject === undefined) throw new ToolError("/dev/null is not a reject file; use -r -");
@@ -437,7 +446,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
           }
           rejectPaths.add(rejectPath);
         }
-        if (!options.quiet) await status(`${options.dryRun ? "checking" : "patching"} file ${quotePatchName(name, options.quotingStyle)}\n`);
+        if (!options.quiet && sourcePatch.format !== "ed") await status(`${options.dryRun ? "checking" : "patching"} file ${quotePatchName(name, options.quotingStyle)}\n`);
         await status(`Reversed (or previously applied) patch detected!  Skipping patch.\n${sourcePatch.hunks.length} out of ${sourcePatch.hunks.length} ${sourcePatch.hunks.length === 1 ? "hunk" : "hunks"} ignored${rejectPath === undefined ? "" : ` -- saving rejects to file ${destination}`}\n`);
         exitCode = 1;
         return;
@@ -495,7 +504,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
         const headers = sourcePatch.oldHeader === undefined ? "" : `|${format === "context" ? "***" : "---"} ${sourcePatch.oldHeader}\n|${format === "context" ? "---" : "+++"} ${sourcePatch.newHeader}\n`;
         await appendStatus(`Hmm...  Looks like a ${format} diff to me...\nThe text leading up to this was:\n--------------------------\n${headers}--------------------------\n`);
       }
-      if (!options.quiet) await appendStatus(`${options.dryRun ? "checking" : "patching"} file ${output === undefined ? displayName : `${quotePatchName(output, options.quotingStyle)} (read from ${displayName})`}\n`);
+      if (!options.quiet && sourcePatch.format !== "ed") await appendStatus(`${options.dryRun ? "checking" : "patching"} file ${output === undefined ? displayName : `${quotePatchName(output, options.quotingStyle)} (read from ${displayName})`}\n`);
       if (autoReversed) await appendStatus("Reversed (or previously applied) patch detected!  Assuming -R.\n");
       for await (const outcome of outcomes) {
         if (outcome.misordered) await appendStatus("misordered hunks! output would be garbled\n");

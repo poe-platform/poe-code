@@ -20,7 +20,7 @@ export interface FilePatch<Lines = PatchLine[], Hunks = Hunk<Lines>[]> {
   readonly oldHeader?: string; readonly newHeader?: string;
   readonly indexPath?: string;
   readonly unlocated?: boolean;
-  readonly format?: "unified" | "normal" | "context";
+  readonly format?: "unified" | "normal" | "context" | "ed";
 }
 
 function header(line: string, prefix: string): string {
@@ -62,14 +62,14 @@ export async function parseUnifiedSection(cursor: IndexedUnifiedCursor | Unified
 
 export interface HunkLineBuilder<Lines> { readonly lines: Lines; append(line: ParsedPatchLine): void | Promise<void> }
 
-function bufferedLines(): HunkLineBuilder<PatchLine[]> {
+export function bufferedLines(): HunkLineBuilder<PatchLine[]> {
   const lines: PatchLine[] = [];
   return { lines, async append(line) { lines.push({ kind: line.kind, text: await materializeText(line.text) }); } };
 }
 
 export interface HunkBuilder<Lines, Hunks> { readonly hunks: Hunks; append(hunk: Hunk<Lines, PatchText>): void | Promise<void> }
 
-function bufferedHunks<Lines>(): HunkBuilder<Lines, Hunk<Lines>[]> {
+export function bufferedHunks<Lines>(): HunkBuilder<Lines, Hunk<Lines>[]> {
   const hunks: Hunk<Lines>[] = [];
   return { hunks, async append(hunk) { hunks.push({ ...hunk, section: await materializeText(hunk.section ?? "") }); } };
 }

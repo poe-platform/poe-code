@@ -1,3 +1,5 @@
+import { parseEd } from "./patch-ed.js";
+import { bufferedLines, bufferedHunks, type PatchLine } from "./unified.js";
 import { coordinateLine, type Coordinate } from "./coordinate-line.js";
 import { validateSection } from "./hunk-section.js";
 import { decodeHeaderPath } from "./patch-path.js";
@@ -5,7 +7,7 @@ import { parseUnified,parseUnifiedSection,type FilePatch,type Hunk,type ParsedPa
 import { Budget,ToolError } from "safe-bash-diff-engine/shared";
 import { equalPatchText, materializeText, terminated, textSize, type PatchText } from "./patch-text.js";
 
-export type PatchFormat = "unified" | "normal" | "context";
+export type PatchFormat = "unified" | "normal" | "context" | "ed";
 
 class Reader {
   readonly input: PatchInput;
@@ -86,7 +88,7 @@ interface Range { readonly start: number; readonly last: number; readonly multip
 async function contextRange(reader: Reader, old: boolean): Promise<Range> {
   if (reader.index >= reader.input.length) throw new ToolError("truncated patch");
   const coordinates = await coordinateLine(reader.input, reader.index++, reader.budget);
-  const match = (old ? /^\*\*\* (\d+)(?:,(\d+))? \*\*\*\*$/u : /^--- (\d+)(?:,(\d+))? ----$/u).exec(coordinates.shape);
+  const match = (old ? /^\*\*\* (\d+)(?:,(\d+))?(?: \*\*\*\*)?$/u : /^--- (\d+)(?:,(\d+))?(?: ----)?$/u).exec(coordinates.shape);
   if (!match) throw new ToolError("malformed context range");
   const start = reader.number(coordinates.fields[0]!);
   const last = match[2] === undefined ? start : reader.number(coordinates.fields[1]!);
@@ -106,7 +108,7 @@ async function contextSide(reader: Reader, old: boolean, range: Range): Promise<
   while ((await reader.peek(2)) !== undefined && length < count) {
     const kind = (await reader.peek(2)) === "" ? " " : (await reader.peek(2))![0];
     if (kind !== " " && kind !== "!" && kind !== (old ? "-" : "+")) break;
-    if (old && (await reader.peek(2))?.startsWith("--") && /^--- \d+(?:,\d+)? ----$/u.test((await coordinateLine(reader.input, reader.index, reader.budget)).shape)) break;
+    if (old && (await reader.peek(2))?.startsWith("--") && /^--- \d+(?:,\d+)?(?: ----)?$/u.test((await coordinateLine(reader.input, reader.index, reader.budget)).shape)) break;
     const text = await reader.content(kind);
     incomplete = !terminated(text);
     length++;
@@ -210,8 +212,9 @@ export interface ParseProgress { error?: unknown }
 
 export async function parsePatch(text: string | PatchInput, budget: Budget, format: PatchFormat | undefined, target: string | undefined, progress?: ParseProgress,
   convert?: (source: AsyncIterable<string>) => Promise<FilePatch[]>): Promise<FilePatch[]> {
-  return parsePatchWith(text, budget, format, target, {
+  return parsePatchWith<PatchLine[]>(text, budget, format, target, {
     unified: cursor => parseUnifiedSection(cursor, budget),
+    ed: (cursor, target) => parseEd(cursor, budget, target, bufferedLines, () => bufferedHunks<PatchLine[]>()),
     converted: async source => {
       const strings = { async *[Symbol.asyncIterator]() {
         for await (const chunk of source) yield await materializeText(chunk);
@@ -225,6 +228,7 @@ export async function parsePatch(text: string | PatchInput, budget: Budget, form
 }
 
 export interface PatchParsers<Lines, Hunks = Hunk<Lines>[]> {
+  ed(cursor: IndexedUnifiedCursor, target: string | undefined): Promise<FilePatch<Lines, Hunks>[]>;
   unified(cursor: IndexedUnifiedCursor): Promise<FilePatch<Lines, Hunks>[]>;
   converted(source: AsyncIterable<PatchText>): Promise<FilePatch<Lines, Hunks>[]>;
 }
@@ -255,9 +259,13 @@ export async function parsePatchWith<Lines, Hunks = Hunk<Lines>[]>(text: string 
       const start = reader.index;
       while (/^diff /u.test((await reader.peek(8)) ?? "")) await reader.take();
       const first = (await reader.peek(8)) ?? "";
-      const detected: PatchFormat = first.startsWith("*** ") ? "context" : /^\d/u.test(first) ? "normal" : "unified";
+      const numeric = /^\d/u.test(first);
+      const ed = numeric && ["0a", "0c", "0d", "0,0a", "0,0c", "0,0d"].includes((await coordinateLine(reader.input, reader.index, budget)).shape);
+      const detected: PatchFormat = first.startsWith("*** ") ? "context" : ed ? "ed" : numeric ? "normal" : "unified";
       if (format && detected !== format) throw new ToolError(`patch format is ${detected}, not requested ${format}`);
-      if (detected === "unified") {
+      if (detected === "ed") {
+        patches.push(...(await parsers.ed(reader, target ?? indexPath)).map(patch => ({ ...patch, ...(indexPath === undefined ? {} : { indexPath }) })));
+      } else if (detected === "unified") {
         reader.index = start;
         patches.push(...(await parsers.unified(reader)).map(patch => ({ ...patch, ...(indexPath === undefined ? {} : { indexPath }) })));
       } else {

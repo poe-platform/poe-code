@@ -1,4 +1,4 @@
-import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, rmdirFusePath, removeFusePath, accessFusePath, realpathFusePath, resolveFusePath, openFuseFile, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile, renameFusePath, statFusePath, mkdirFusePath, rmdirFusePath, removeFusePath, accessFusePath, realpathFusePath, resolveFusePath, openFuseFile, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { newQuickJSAsyncWASMModuleFromVariant, newVariant, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten-core';
 import { collectBytes, readBytes, resolvePath, dirname, posixPath, isFsError, listenForAbort } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
@@ -532,26 +532,58 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               if (op === 'fstat' && !entry) throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
               const stat = entry ? await fs.getattr(entry.file.ino, entry.file.fh, { signal })
                 : await statFusePath(fs, path(values[0]), { signal, followFinal: op === 'stat' });
-              const result: Record<string, unknown> = { type: stat.type, size: Number(stat.size), mode: stat.mode };
+              const bigint = values[1] === true;
+              const result: Record<string, unknown> = { type: stat.type, size: bigint ? String(stat.size) : Number(stat.size), mode: stat.mode };
               for (const field of ['atime','mtime','ctime'] as const) {
                 const timestamp = stat[`${field}Ns`];
-                if (timestamp !== undefined) result[`${field}Ms`] = Number(timestamp / 1000000n) + Number(timestamp % 1000000n) / 1000000;
+                if (timestamp !== undefined) {
+                  result[`${field}Ms`] = bigint ? String(timestamp / 1000000n) : Number(timestamp / 1000000n) + Number(timestamp % 1000000n) / 1000000;
+                  if (bigint) result[`${field}Ns`] = String(timestamp);
+                }
               }
               value = result; break;
             }
             case 'readdir': {
-              const entries: { name: number[]; type: string }[] = [];
+              const entries: { name: number[]; type: string; parentPath?: string }[] = [];
+              const root = path(values[0]), pending = [{ directory: root, relative: '', display: String(values[0]) }];
               let bytes = 2;
               bound(bytes, limits.fileBytes, 'directory');
-              for await (const entry of iterateFuseDirectory(fs, path(values[0]), { signal })) {
-                check();
-                bound(entry.name.length, limits.fileBytes - bytes, 'directory');
-                const result = { name: Array.from(entry.name), type: entry.type };
-                bytes += encoder.encode(JSON.stringify(result)).length + (entries.length ? 1 : 0);
-                bound(bytes, limits.fileBytes, 'directory');
-                entries.push(result);
+              for (let index = 0; index < pending.length; index++) {
+                const { directory, relative, display } = pending[index]!;
+                for await (const entry of iterateFuseDirectory(fs, directory, { signal })) {
+                  check();
+                  bound(entry.name.length, limits.fileBytes - bytes, 'directory');
+                  const name = decoder.decode(entry.name), child = relative ? relative + '/' + name : name;
+                  const result = { name: Array.from(values[1] && !values[2] ? encoder.encode(child) : entry.name), type: entry.type,
+                    ...(values[1] ? { parentPath: display } : {}) };
+                  bytes += encoder.encode(JSON.stringify(result)).length + (entries.length ? 1 : 0);
+                  bound(bytes, limits.fileBytes, 'directory');
+                  entries.push(result);
+                  if (values[1] && entry.type === 'directory') pending.push({ directory: directory + '/' + name, relative: child, display: posixPath.join(display, name) });
+                }
               }
               value = entries; break;
+            }
+            case 'rename': await renameFusePath(fs, path(values[0]), path(values[1]), { signal }); break;
+            case 'copyFile': {
+              const source = path(values[0]), destination = path(values[1]), mode = values[2];
+              if (typeof mode !== 'number' || !Number.isInteger(mode) || mode < 0 || mode > 7) throw new TypeError('Invalid copy mode');
+              if (mode & 4) throw Object.assign(new Error('Copy-on-write cloning is unavailable'), { code: 'ENOTSUP' });
+              const sourceEntry = await resolveFusePath(fs, source, { signal });
+              try {
+                let destinationEntry;
+                try { destinationEntry = await resolveFusePath(fs, destination, { signal }); }
+                catch (error) { if (!isFsError(error) || error.code !== 'ENOENT') throw error; }
+                if (destinationEntry) {
+                  try {
+                    if (mode & 1) throw Object.assign(new Error('Destination exists'), { code: 'EEXIST' });
+                    if (destinationEntry.ino === sourceEntry.ino || await fs.sameInode?.(sourceEntry.ino, destinationEntry.ino, { signal })) break;
+                  } finally { await destinationEntry.forget(); }
+                }
+                const bytes = await read(source);
+                await writeFuseFile(fs, destination, bytes, { signal, flag: mode & 1 ? 'wx' : 'w', ...(sourceEntry.attr.mode === undefined ? {} : { mode: sourceEntry.attr.mode & 0o7777 }) });
+              } finally { await sourceEntry.forget(); }
+              break;
             }
             case 'realpath': {
               const [name, native] = values;
@@ -613,7 +645,29 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             case 'path': {
               const method = values[0];
               if (method === 'join') value = posixPath.join(...values.slice(1) as string[]);
-              else if (method === 'basename') value = posixPath.basename(String(values[1]));
+              else if (method === 'basename') value = posixPath.basename(values[1] as string, values[2] == null ? undefined : values[2] as string);
+              else if (method === 'normalize') {
+                if (typeof values[1] !== 'string') throw new TypeError('Expected string path');
+                value = posixPath.normalize(values[1]);
+              }
+              else if (method === 'parse') {
+                const name = values[1];
+                if (typeof name !== 'string') throw new TypeError('Expected string path');
+                const root = name.startsWith('/') ? '/' : '';
+                let end = name.length;
+                while (end > 0 && name[end - 1] === '/') end--;
+                const start = name.lastIndexOf('/', end - 1) + 1, base = name.slice(start, end);
+                const ext = posixPath.extname(base);
+                value = { root, dir: start > 1 ? name.slice(0, start - 1) : root, base, ext, name: base.slice(0, base.length - ext.length) };
+              }
+              else if (method === 'format') {
+                const object = values[1];
+                if (object === null || typeof object !== 'object' || Array.isArray(object)) throw new TypeError('Expected path object');
+                const parts = object as Record<string, string>;
+                const dir = parts.dir || parts.root, ext = parts.ext || '';
+                const base = parts.base || (parts.name || '') + (ext && !ext.startsWith('.') ? '.' : '') + ext;
+                value = !dir ? base : dir === parts.root ? dir + base : dir + '/' + base;
+              }
               else if (method === 'extname') value = posixPath.extname(String(values[1]));
               else if (method === 'relative') {
                 if (typeof values[1] !== 'string' || typeof values[2] !== 'string') throw new TypeError('Expected string paths');

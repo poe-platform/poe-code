@@ -61,7 +61,7 @@ test('descriptor callback validation is synchronous and filesystem errors are de
   try {
     const result=await run(fs,`
       const fs=require('fs'),a=require('assert/strict'),buffer=Buffer.alloc(3);
-      for(const operation of [()=>fs.fstat('1',()=>{}),()=>fs.fstat(-1,()=>{}),()=>fs.fstat(4),()=>fs.fstat(4,{bigint:true},()=>{}),
+      for(const operation of [()=>fs.fstat('1',()=>{}),()=>fs.fstat(-1,()=>{}),()=>fs.fstat(4),()=>fs.fstat(4,{bigint:42},()=>{}),
         ()=>fs.fstatSync(4,{throwIfNoEntry:false}),()=>fs.read(4,buffer,0,1,0),()=>fs.read(-1,buffer,0,1,0,()=>{}),
         ()=>fs.read(4,buffer,-1,1,0,()=>{}),()=>fs.read(4,buffer,0,4,0,()=>{}),()=>fs.read(4,buffer,0,1,-1,()=>{}),
         ()=>fs.read(4,{},0,1,0,()=>{})]){

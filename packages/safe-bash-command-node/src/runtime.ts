@@ -1,3 +1,4 @@
+import { fileOperationsSource } from './file-operations.js';
 import { bufferSource } from './commands/node/buffer.js';
 import { bufferNumbersSource } from './buffer-numbers.js';
 import { bufferWriteSource } from './buffer-write.js';
@@ -122,15 +123,24 @@ const fileEncoding = (options, allowBuffer = false) => {
   }
   return allowBuffer && options === 'buffer' ? options : encoding(options);
 };
+const writeOptions = (options, flag = 'w') => {
+  if (typeof options === 'string') options = {encoding:options};
+  options ??= {};
+  if (typeof options !== 'object') throw new TypeError('Expected write options');
+  for (const key of Object.keys(options)) if (!['encoding','flag','mode'].includes(key)) throw new TypeError('Unsupported fs option: ' + key);
+  const mode = options.mode;
+  if (mode != null && (!Number.isInteger(mode) || mode < 0 || mode > 0o7777)) throw new TypeError('Invalid file mode');
+  return {encoding:encoding(options.encoding),flag:options.flag ?? flag,mode};
+};
 const directoryOptions = options => {
   if (typeof options === 'string') options = {encoding:options};
   options ??= {};
   if (typeof options !== 'object') throw new TypeError('Expected directory options');
   for (const key of Object.keys(options)) if (!['encoding','withFileTypes','recursive'].includes(key)) throw new TypeError('Unsupported directory option: ' + key);
-  if (options.recursive !== undefined && options.recursive !== false) throw new TypeError('Recursive directory reads are unsupported');
+  if (options.recursive !== undefined && typeof options.recursive !== 'boolean') throw new TypeError('Expected boolean recursive');
   const enc = options.encoding || 'utf8';
   if (enc !== 'buffer') encoding(enc);
-  return {encoding:enc,withFileTypes:!!options.withFileTypes};
+  return {encoding:enc,withFileTypes:!!options.withFileTypes,recursive:!!options.recursive};
 };
 class Dirent {
   #type;
@@ -150,9 +160,9 @@ const fs = {
     path = filePath(path);
     options = directoryOptions(options);
     const enc = options.encoding;
-    return call('readdir', path).map(entry => {
+    return call('readdir', path, options.recursive, options.withFileTypes).map(entry => {
       const bytes = Buffer.from(entry.name), name = enc === 'buffer' ? bytes : bytes.toString(enc);
-      return options.withFileTypes ? new Dirent(name, entry.type, path) : name;
+      return options.withFileTypes ? new Dirent(name, entry.type, entry.parentPath ?? path) : name;
     });
   },
   readdir(path, options, callback) {
@@ -182,14 +192,16 @@ const fs = {
     } else bytes = Buffer.from(call('read', path));
     return enc ? bytes.toString(enc) : bytes;
   },
-  writeFileSync(path, data, enc) {
+  writeFileSync(path, data, options) {
     if (typeof path !== 'number') path = filePath(path);
-    enc = fileEncoding(enc);
-    const bytes = Buffer.from(data, typeof data === 'string' ? enc : undefined);
-    if (typeof path === 'number' && path > 2) {
+    options = writeOptions(options);
+    const bytes = Buffer.from(data, typeof data === 'string' ? options.encoding : undefined);
+    if (typeof path === 'number' && path <= 2) { call('write', path, Array.from(bytes)); return; }
+    const owned = typeof path !== 'number', fd = owned ? fs.openSync(path, options.flag, options.mode) : path;
+    try {
       let offset = 0;
-      while (offset < bytes.length) offset += fs.writeSync(path, bytes, offset, bytes.length - offset);
-    } else call('write', path, Array.from(bytes));
+      while (offset < bytes.length) offset += fs.writeSync(fd, bytes, offset, bytes.length - offset);
+    } finally { if (owned) fs.closeSync(fd); }
   },
   readFile(path, options, callback) {
     if (typeof options === 'function') { callback = options; options = undefined; }
@@ -206,10 +218,10 @@ const fs = {
   writeFile(path, data, options, callback) {
     if (typeof options === 'function') { callback = options; options = undefined; }
     if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
-    const enc = fileEncoding(options);
+    options = writeOptions(options);
     if (typeof path !== 'number') path = filePath(path);
     setImmediate(() => {
-      try { fs.writeFileSync(path, data, enc); }
+      try { fs.writeFileSync(path, data, options); }
       catch (error) { return callback(error); }
       return callback(null);
     });
@@ -331,7 +343,10 @@ function __setup(config, platformSource) {
     resolve: (...parts) => parts.reduce((base, part) => call('resolve', base, part), config.cwd),
     dirname: value => call('dirname', value),
     join: (...parts) => call('path', 'join', ...parts),
-    basename: value => call('path', 'basename', value),
+    basename: (value, suffix) => call('path', 'basename', value, suffix),
+    normalize: value => call('path', 'normalize', value),
+    parse: value => call('path', 'parse', value),
+    format: value => call('path', 'format', value),
     extname: value => call('path', 'extname', value),
     relative: (from, to) => call('path', 'relative', from, to),
   };
@@ -351,6 +366,7 @@ function __setup(config, platformSource) {
   ${webStreamAdaptersSource}
   ${stdioSource}
   ${fileDescriptorsSource}
+  ${fileOperationsSource}
   ${fileStreamsSource}
   ${zlibSource}
   ${zlibStreamsSource}

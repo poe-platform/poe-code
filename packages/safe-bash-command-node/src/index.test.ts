@@ -59,7 +59,7 @@ test('errors retain filesystem codes', async () => {
 });
 
 test('unsupported filesystem write options fail without changing data', async () => {
-  const result = await run(['-e', `require('fs').writeFileSync('/out', 'x', {flag:'a'})`]);
+  const result = await run(['-e', `require('fs').writeFileSync('/out', 'x', {unknown:true})`]);
   assert.equal(result.exitCode, 1);
   await assert.rejects(statFusePath(result.fs, '/out'));
 });

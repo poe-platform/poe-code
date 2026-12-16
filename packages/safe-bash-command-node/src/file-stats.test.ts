@@ -127,7 +127,7 @@ test('stat rejects unsupported options and missing callbacks before filesystem a
     const result = await run(fs, `
       const fs=require('fs');
       for(const method of ['stat','lstat']) {
-        for(const options of [{bigint:true},{extra:true},42]) {
+        for(const options of [{bigint:42},{extra:true},42]) {
           let failed=false;try{fs[method+'Sync']('/missing',options);}catch{failed=true;}
           if(!failed)throw new Error('unsupported sync options');
           failed=false;try{fs[method]('/missing',options,()=>{});}catch{failed=true;}
@@ -159,4 +159,22 @@ test('throwIfNoEntry does not hide provider access failures', async () => {
     `);
     assert.equal(result.exitCode, 0, result.stderr);
   } finally { await memory.destroy(); }
+});
+
+test('BigInt metadata retains exact nanoseconds through all stat APIs', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, '/file', Uint8Array.of(1));
+    await setattrFusePath(fs, '/file', { atimeNs: -1234567n, mtimeNs: 1700000000123456789n });
+    const result = await run(fs, `
+      const fs=require('fs');
+      const stat=await fs.promises.stat('/file',{bigint:true});
+      console.log(stat.atimeNs.toString(),stat.atimeMs.toString(),stat.mtimeNs.toString(),stat.mtimeMs.toString());
+      const options={bigint:true};
+      fs.stat('/file',options,(error,stat)=>{if(error)throw error;console.log(typeof stat.size,stat.mtimeNs.toString());});
+      options.bigint=false;
+    `);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, '-1234567 -1 1700000000123456789 1700000000123\nbigint 1700000000123456789\n');
+  } finally { await fs.destroy(); }
 });

@@ -473,7 +473,7 @@ export class Pattern {
   private trailingNewlineAnchor = false;
   private fastPrefixInfo: { readonly anchoredStart: boolean; readonly anchoredEnd: boolean; readonly prefix: string } | undefined;
 
-  constructor(source: string, extended = true, private readonly ignoreCase = false, private readonly dialect: "sed" | "awk" | "jq" | "rust" | "yq" = "sed", private readonly modifiers = "", limits: PatternLimits = {}, unicode = false) {
+  constructor(source: string, extended = true, private readonly ignoreCase = false, private readonly dialect: "sed" | "awk" | "jq" | "rust" | "yq" = "sed", private readonly modifiers = "", limits: PatternLimits = {}, unicode = false, collate?: string) {
     this.sourceLength = source.length;
     const prefix = dialect === "jq" || dialect === "rust" ? dialect + " " : "";
     const maximumInstructions = limits.maxPatternInstructions ?? Infinity;
@@ -504,6 +504,16 @@ export class Pattern {
       return { type: "character", ...(fold ? {} : { literal: character }),
         accepts: candidate => fold ? candidate.toLowerCase() === character.toLowerCase() : candidate === character };
     };
+    let collation: Intl.Collator | undefined, equivalence: Intl.Collator | undefined;
+    if (collate && !["C", "POSIX", "C.UTF-8", "C.utf8"].includes(collate)) {
+      if (collate.length > 128) throw new ProgramError("collation locale name too long");
+      const language = collate.split(".")[0]!.split("@")[0]!.split("_").join("-");
+      try {
+        if (!Intl.Collator.supportedLocalesOf(language).length) throw new RangeError();
+        collation = new Intl.Collator(language, { caseFirst: "upper" });
+        equivalence = new Intl.Collator(language, { sensitivity: "base" });
+      } catch { throw new ProgramError(`unsupported collation locale ${collate}`); }
+    }
     const characterClasses = unicode && dialect === "sed" ? unicodeClasses : classes;
     const wordChar = dialect === "jq" ? (character: string) => /^[\p{L}\p{M}\p{N}\p{Pc}]$/u.test(character) : (character: string) => character === "_" || characterClasses.alnum!(character);
     const shorthand = (reference: string): ((character: string) => boolean) => {
@@ -561,7 +571,15 @@ export class Pattern {
             && (accepts(character.toLowerCase()) || accepts(character.toUpperCase())));
           offset = end + 2; continue;
         }
-        if (source.startsWith("[.", offset) || source.startsWith("[=", offset)) throw new ProgramError("collating and equivalence classes are not supported");
+        if (source.startsWith("[.", offset) || source.startsWith("[=", offset)) {
+          if (collate === undefined) throw new ProgramError("collating and equivalence classes are not supported");
+          const marker = source[offset + 1]!, end = source.indexOf(`${marker}]`, offset + 2);
+          const element = end < 0 ? "" : source.slice(offset + 2, end);
+          if ([...element].length !== 1) throw new ProgramError("invalid collation character");
+          tests.push(character => marker === "=" && equivalence
+            ? equivalence.compare(character, element) === 0 : character === element);
+          offset = end + 2; continue;
+        }
         if (source[offset] === "\\" && "dDsSwW".includes(source[offset + 1] ?? " ")) {
           tests.push(shorthand(source[offset + 1]!));
           offset += 2;
@@ -602,8 +620,10 @@ export class Pattern {
             offset--;
           }
           const end = readBracketChar();
-          if (start > end) throw new ProgramError("reversed character range");
-          const inRange = (character: string): boolean => [...character].length === 1 && character >= start && character <= end;
+          if (collation ? collation.compare(start, end) > 0 : start > end) throw new ProgramError("reversed character range");
+          const inRange = (character: string): boolean => [...character].length === 1 && (collation
+            ? collation.compare(start, character) <= 0 && collation.compare(character, end) <= 0
+            : character >= start && character <= end);
           tests.push(character => inRange(character) || fold && dialect === "jq" && character !== "ı"
             && (inRange(character.toLowerCase()) || inRange(character.toUpperCase()) || inRange(foldJq(character))));
         } else if (fold && dialect === "jq") {
@@ -2666,8 +2686,8 @@ export class BytePattern extends Pattern {
 
   constructor(...args: ConstructorParameters<typeof Pattern>) {
     super(...args);
-    const [source, extended, ignoreCase, dialect, modifiers, limits] = args;
-    this.unicode = new Pattern(decodeByteText(source).text, extended, ignoreCase, dialect, modifiers, limits, true);
+    const [source, extended, ignoreCase, dialect, modifiers, limits, , collate] = args;
+    this.unicode = new Pattern(decodeByteText(source).text, extended, ignoreCase, dialect, modifiers, limits, true, collate);
   }
 
   usesUnicode(budget: object): boolean {

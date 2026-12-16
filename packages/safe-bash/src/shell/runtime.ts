@@ -37,7 +37,7 @@ import type { PreparedShellChild, ShellBindingReference, ShellBindingResult, She
 import { prepareBytesInput, prepareFileInput, ShellInput } from "./input.js";
 import { observeDescriptor, PipeDescriptorFrame, pipeObservation, type PipeDescriptorReference } from "./descriptors.js";
 import { SourceLineIndex } from "./source-line-index.js";
-import { scopeFuseFileSystem, resolveFusePath, statFusePath, realpathFusePath, accessFusePath, readFuseFile, mkdirFusePath, type ResolvedFusePath, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
+import { scopeFuseFileSystem, resolveFusePath, statFusePath, realpathFusePath, accessFusePath, readFuseFile, mkdirFusePath, type FsOptions, type ResolvedFusePath, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
 import { evaluateArithmeticReferences, prepareArithmetic, type ArithmeticProgram, type ArithmeticReferences } from "./arithmetic.js";
 import { ParseBudget } from "./parse-budget.js";
 import { BraceExpansionFailure, expandBraces, tryFastExpandBraceRange } from "./brace-expansion.js";
@@ -5847,6 +5847,16 @@ export class Runtime {
               offset += written;
             }
           } }, this.commandSignal) : undefined;
+          if (output && file) budgetedSinks.get(output)!.file = Object.freeze({
+            path, seekable: input.seek !== undefined,
+            get position() { return BigInt(input.position); },
+            async seek(position: bigint, controls: FsOptions = {}) {
+              if (!input.seek) throw new FsError("ESPIPE", { path, syscall: "seek" });
+              if (position < 0n || position > BigInt(Number.MAX_SAFE_INTEGER)) throw new FsError("EINVAL", { path, syscall: "seek" });
+              await input.seek(Number(position), controls.signal ?? options.signal);
+            },
+            sync: file.fsync,
+          });
           await replaceDescriptor(number, { input, stdinIsDefault: false, lifetime, ...(file ? { file } : {}), ...(output ? { output } : {}) });
           } catch (error) {
             await resolved?.forget().catch(() => {});
@@ -5920,7 +5930,11 @@ export class Runtime {
             this.commandSignal.throwIfAborted();
             if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
           }
-          budgetedSinks.get(output)!.file = Object.freeze({ path, ...(seekable === undefined ? {} : { seekable }) });
+          budgetedSinks.get(output)!.file = Object.freeze({
+            path, ...(seekable === undefined ? {} : { seekable }),
+            get position() { return target.position; },
+            seek: target.seek, sync: target.descriptor.fsync,
+          });
           const binding: Descriptor = { output, lifetime, ...(target.descriptor ? { file: target.descriptor } : {}) };
           await replaceDescriptor(number, binding);
           if (bothOutput) {

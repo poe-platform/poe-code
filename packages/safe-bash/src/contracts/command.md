@@ -172,11 +172,19 @@ acquisition/stat/read work and one idempotent close, including cancellation.
 
 # Output file target
 
-`CommandContext.stdoutFile?: { readonly path: string }` identifies the absolute
+`CommandContext.stdoutFile` identifies the absolute
 VFS pathname admitted for the actual stdout sink, in the context's filesystem.
 It is not a lexical `/dev/null` flag, a character-device classification or an
 eager metadata query. Commands that need metadata must use their admitted VFS
 capabilities and budgets to query this target themselves.
+
+When available, `position` is the retained descriptor's current byte offset,
+`seek(position, options)` moves that cursor without writing, and
+`sync(dataOnly, options)` synchronizes that open descriptor. These operations borrow
+the shell-owned descriptor; commands must not reopen the pathname or close its
+owner. Read/write redirections share the cursor with reads. Append writes still
+append, and a backend that cannot report the resulting offset leaves `position`
+undefined. Seeking does not extend the file or consume the output byte budget.
 
 Descriptor aliases and transparent budget/signal wrappers preserve the target.
 Transparent invocation preserves it; replacement sinks, pipes, closed descriptors

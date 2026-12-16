@@ -320,8 +320,8 @@ synchronize the borrowed output descriptor without closing it. Streams without
 these capabilities report an error instead of reopening the output pathname.
 
 Outstanding compatibility differences include native integer-ratio throughput
-rounding at extreme/sub-unit rates; locale-specific case/diagnostics; descriptor-relative seek
-on redirected standard streams; output-seek fallback through readable output;
+rounding at extreme/sub-unit rates; locale-specific case/diagnostics;
+output-seek fallback through readable output;
 and native recovery under kernel-specific offset anomalies. Recovery subtracts the
 previous completed partial input record when computing the next expected offset;
 with sync it does not invent an extra padding record for that previous short read.

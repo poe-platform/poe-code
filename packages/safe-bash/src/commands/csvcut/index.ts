@@ -65,6 +65,7 @@ export function evalSyncCsvcut(
     }
     let sourceBytes = inBytes;
     if (supplied.filePath !== undefined && supplied.filePath !== "-") {
+      if ([".gz", ".bz2", ".xz"].some(suffix => supplied.filePath!.endsWith(suffix))) return undefined;
       if (!readFileSync) return undefined;
       const fileBytes = readFileSync(supplied.filePath);
       if (!fileBytes || fileBytes.byteLength > 16384) return undefined;

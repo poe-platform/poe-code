@@ -2,11 +2,11 @@ import { latin1Text } from "safe-bash-byte-engine";
 import { bytesFrom, concatBytes, filledBytes, equalBytes } from "safe-bash-byte-engine";
 import { getCommandArguments, type CommandDefinition } from "safe-bash-contracts";
 import { integer, options, UsageError } from "safe-bash-io-engine/internal";
-import { Pattern } from "safe-bash-regex-engine/text/regex";
+import { BytePattern } from "safe-bash-regex-engine/text/regex";
 import { Budget } from "safe-bash-io-engine/commands/text-programs/shared";
 import { command, forEachRecord, type Session, type StreamFormatLimits } from "safe-bash-text-stream-engine/stream-format/shared";
 
-type Style = "a" | "t" | "n" | Pattern;
+type Style = "a" | "t" | "n" | BytePattern;
 
 const longOptions: Record<string, string> = {
   "header-numbering": "h", "body-numbering": "b", "footer-numbering": "f",
@@ -33,7 +33,7 @@ class PatternBudget extends Budget {
 function style(text: string, bytes: Uint8Array | undefined): Style {
   const first = text[0];
   if (first === "a" || first === "t" || first === "n") return first;
-  if (text.startsWith("p")) return new Pattern(latin1Text(bytes!.subarray(1)), false);
+  if (text.startsWith("p")) return new BytePattern(latin1Text(bytes!.subarray(1)), false);
   throw new UsageError(`invalid numbering style: '${text}'`);
 }
 

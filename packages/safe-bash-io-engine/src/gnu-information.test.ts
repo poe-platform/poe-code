@@ -165,3 +165,22 @@ test("expand leaves ordered tab validation and information to its command", () =
     assert.equal(gnuInformationSync("expand", args), undefined);
   }
 });
+
+test("nl information accepts unique prefixes while preserving argument boundaries", () => {
+  // GNU coreutils 9.10 accepts unique long-option prefixes, including --hel and --vers.
+  for (const option of ["--help", "--version"]) {
+    const information = gnuInformationSync("nl", [option]);
+    assert.ok(information);
+    for (const prefix of option === "--help" ? ["--hel", option] : ["--v", "--vers", option]) {
+      for (const preceding of [[], ["--body=a"], ["--body", "a"], ["--no-r"], ["-ba"]]) {
+        assert.equal(gnuInformationSync("nl", [...preceding, prefix]), information);
+      }
+      for (const preceding of [["--"], ["--h"], ["--he"], ["--number"], ["--unknown"], ["--number-s"], ["--no-r=yes"]]) {
+        assert.equal(gnuInformationSync("nl", [...preceding, prefix]), undefined);
+      }
+      assert.equal(gnuInformationSync("nl", [`${prefix}=yes`, option]), undefined);
+    }
+  }
+  assert.equal(gnuInformationSync("nl", ["--number-s", "--help", "--vers"]),
+    "nl (safe-bash virtual implementation)\n");
+});

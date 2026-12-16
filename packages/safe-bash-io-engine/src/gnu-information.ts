@@ -8,7 +8,7 @@ const sharedEncoder = new TextEncoder();
 
 export function gnuInformationSync(name: string, args: readonly string[], externalInvocation = false, posixlyCorrect = false): string | undefined {
   const baseEncoding = ["base64", "base32", "basenc"].includes(name);
-  const abbreviations = ["mktemp", "chmod", "join", "paste", "comm", "basename", "dirname", "base64", "base32", "basenc"].includes(name);
+  const abbreviations = ["nl", "mktemp", "chmod", "join", "paste", "comm", "basename", "dirname", "base64", "base32", "basenc"].includes(name);
   if (!args.some(arg => arg === "--help" || arg === "--version" ||
     (name === "mktemp" && arg.startsWith("-") && !arg.startsWith("--") && arg.includes("V")) ||
     (abbreviations && arg.startsWith("--") && arg.length > 2 && ("--help".startsWith(arg) || "--version".startsWith(arg))))) return undefined;

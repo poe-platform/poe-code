@@ -1026,8 +1026,9 @@ export function serializeMkv(
     if (seekPreRollNs !== undefined) entryParts.push(makeEbmlUint(0x56bb, seekPreRollNs));
 
     for (const [id, name] of Object.entries(TRACK_DISPOSITIONS)) {
-      const value = name === "original" && trk.disposition?.dub && !trk.disposition.original
-        ? 0 : trk.disposition?.[name];
+      const value = name === "original"
+        ? trk.disposition?.original ? 1 : trk.disposition?.dub ? 0 : undefined
+        : trk.disposition?.[name];
       if (value !== undefined) entryParts.push(makeEbmlUint(Number(id), value));
     }
 

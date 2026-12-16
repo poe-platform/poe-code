@@ -43,3 +43,5 @@ Commands receive the shell's filesystem, streams, environment, and cancellation.
 Individual budgets cover their own work; setting one family limit does not cap
 all shell execution. Filesystem access and optional host services come from the
 application. See the [Safe Bash guide](../../README.md) for shell setup and scripts.
+
+The [OpenSSL command](../../../safe-bash-command-openssl/README.md) supports a limited cryptographic profile. Certificate-chain validation and CA/revocation commands (`verify`, `ca`, `crl`, `ocsp`), container commands (`cms`, `smime`, `pkcs7`, `pkcs12`, `pkcs8`), TLS clients and servers (`s_client`, `s_server`), and `asn1parse`/`list` are unsupported and return an invalid-command error with status 1. Use `openssl help` to discover supported subcommands. Supported key commands handle PKCS#8 encodings without providing the separate `pkcs8` command. Certificate inspection and signature verification do not establish certificate-chain trust.

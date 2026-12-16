@@ -334,6 +334,19 @@ it("normalizes /dev/stdin before deriving the default output", () => {
   assert.deepEqual(parseMmdcArguments(["-i", "/dev/stdin"]), parseMmdcArguments(["-i", "-"]));
 });
 
+it("uses Letter paper by default through the command and typed SDK", async () => {
+  const { PdfDocument } = await import("@poe-code/pdf-ast");
+  for (const typed of [false, true]) {
+    const run = createMockContext(typed ? [] : ["-o", "-", "-e", "pdf", "-w", "120", "-H", "80"], await createTestVfs(), "graph TD; A[Hello]-->B");
+    const result = await runMmdc(run.context, typed ? { input: "-", output: "-", outputFormat: "pdf", width: 120, height: 80 } : undefined);
+    assert.equal(result.exitCode, 0, run.stderrText());
+    const page = PdfDocument.load(run.stdoutBytes()).getPage(0);
+    assert.deepEqual(page.getSize(), { width: 612, height: 792 });
+    assert.ok(page.extractText().includes("Hello"));
+    assert.equal(run.stderrText(), "");
+  }
+});
+
 it("renders fitted PDF pages from stdin with both fit flags and attached options", async () => {
   const { PdfDocument } = await import("@poe-code/pdf-ast");
   for (const flag of ["-f", "--pdfFit"]) {
@@ -527,4 +540,20 @@ it("keeps quiet-mode errors visible and preserves existing output", async () => 
   assert.equal(run.stdoutText(), "");
   assert.ok(run.stderrText().includes("mmdc:"));
   assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/output.svg")), "keep");
+});
+
+it("preserves PDF destinations and stdout when vector rendering exceeds its budget", async () => {
+  const source = 'flowchart LR; A[Start]-->B[Finish]';
+  for (const limits of [{ maxWork: 100 }, { maxMemoryBytes: 1024 }, { maxOutputBytes: 1024 }]) {
+    const vfs = await createTestVfs({ "/vfs/diagram.pdf": "original" });
+    for (const output of ["diagram.pdf", "new.pdf", "-"]) {
+      const run = createMockContext(["-o", output, "-e", "pdf", "-q"], vfs, source);
+      const result = await runMmdc(run.context, { limits });
+      assert.equal(result.exitCode, 1);
+      assert.equal((result.error as { code?: string }).code, "E_LIMIT");
+      assert.equal(run.stdoutBytes().length, 0);
+    }
+    assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/diagram.pdf")), "original");
+    await assert.rejects(readFuseFile(vfs.fs, "/vfs/new.pdf"), { code: "ENOENT" });
+  }
 });

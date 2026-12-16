@@ -67,7 +67,7 @@ export interface MmdcRunOptions extends MmdcSettings {
   readonly configFile?: string | undefined;
   readonly artefacts?: string | undefined;
   readonly quiet?: boolean | undefined;
-  /** PDF pages always fit the rendered viewport; accepted for CLI parity. */
+  /** Fit a single PDF page to the viewport instead of using Letter paper. */
   readonly pdfFit?: boolean | undefined;
   readonly help?: boolean | undefined;
   readonly version?: boolean | undefined;
@@ -697,7 +697,7 @@ export async function runMmdc(
         bytes = encoder.encode(result.svg);
         ({ title, description } = result);
       } else if (parsedArgs.outputFormat === "pdf") {
-        const result = await runWork((await import("./pdf.js")).renderMermaidPdfSteps(diagram.source, renderOptions), signal);
+        const result = await runWork((await import("./pdf.js")).renderMermaidPdfSteps(diagram.source, { ...renderOptions, pdfFit: parsedArgs.pdfFit }), signal);
         bytes = result.pdf;
         ({ title, description } = result);
       } else {

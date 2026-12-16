@@ -76,4 +76,4 @@ export { darkThemeTokens, lightThemeTokens, parseCssColor, resolveMermaidTheme }
 
 export { createMmdcCommands, type MmdcCommandsOptions } from "./command.js";
 export type { MermaidLimits as MmdcLimits } from "./contracts.js";
-export { renderMermaidPdf, type MermaidPdfResult } from "./pdf.js";
+export { renderMermaidPdf, type MermaidPdfResult, type MermaidPdfRenderOptions } from "./pdf.js";

@@ -77,14 +77,14 @@ test('participant boxes close independently and malformed boxes and pie data are
   assert.ok(renderMermaidSvg('pie\n"Only": 1\n"Zero": 0').svg.includes('100.0%'));
 });
 
-test('source scale applies to PNG and PDF resolution without changing PDF page size', async () => {
+test('source scale applies to PNG without changing fitted PDF page size', async () => {
   const source = '%%{init: {"scale":2}}%%\nflowchart TD\nA --> B';
   const svg = renderMermaidSvg(source);
   const png = renderMermaidPng(source);
   assert.equal(png.width, svg.width * 2);
   assert.equal(png.height, svg.height * 2);
   const { renderMermaidPdf } = await import('./index.js');
-  const pdf = renderMermaidPdf(source);
+  const pdf = renderMermaidPdf(source, { pdfFit: true });
   assert.equal(pdf.width, svg.width * 0.75);
 });
 
@@ -123,16 +123,15 @@ test('flowchart linkStyle color reaches edge labels', async () => {
   assert.equal(scene.edges[0]!.labelPill!.lines[0]!.color, '#ff0000');
 });
 
-test('PDF retains intermediate PNG work and memory accounting without counting it as output', async () => {
+test('PDF accounts vector work, memory, and output without raster allocations', async () => {
   const { renderMermaidPdf } = await import('./index.js');
   const source = 'flowchart TD\nA --> B';
-  const png = renderMermaidPng(source);
   const pdf = renderMermaidPdf(source);
-  assert.ok(pdf.accounting.work >= png.accounting.work);
-  assert.ok(pdf.accounting.memoryBytes >= png.accounting.memoryBytes);
+  assert.equal(pdf.accounting.pixels, 0);
+  assert.ok(pdf.accounting.memoryBytes > pdf.pdf.length);
   assert.equal(pdf.accounting.outputBytes, pdf.pdf.length);
-  assert.throws(() => renderMermaidPdf(source, { limits: { maxWork: png.accounting.work - 1 } }), /work budget/);
-  assert.throws(() => renderMermaidPdf(source, { limits: { maxMemoryBytes: png.accounting.memoryBytes - 1 } }), /Memory byte budget/);
+  assert.throws(() => renderMermaidPdf(source, { limits: { maxWork: pdf.accounting.work - 1 } }), /work budget/);
+  assert.throws(() => renderMermaidPdf(source, { limits: { maxMemoryBytes: pdf.accounting.memoryBytes - 1 } }), /Memory byte budget/);
 });
 
 test('opaque participant boxes preserve visible lifelines in SVG and raster output', async () => {

@@ -13,6 +13,7 @@ flowchart LR
 | Task           | Use                                            |
 | -------------- | ---------------------------------------------- |
 | Render SVG     | `mmdc -i /diagram.mmd -o /diagram.svg`         |
+| Render PDF     | `mmdc -i /diagram.mmd -o /diagram.pdf --pdfFit` |
 | Render PNG     | `mmdc -i /diagram.mmd -o /diagram.png -s 2`    |
 | Choose a theme | `mmdc -i /diagram.mmd -o /diagram.svg -t dark` |
 | Render Markdown | `mmdc -i notes.md -o rendered.md -a images` |
@@ -33,7 +34,7 @@ console.log(result.exitCode, result.stdout);
 
 File output reports generation status on stdout. Use `-q`/`--quiet` (or SDK `quiet: true`) to suppress it. Output to `-` or `/dev/stdout` contains only the rendered image; errors remain on stderr.
 
-Supported families include flowchart, sequence, state, class, entity-relationship, pie, mindmap, Gantt, timeline, journey, Git graphs, requirements, C4, quadrant charts, XY charts, Sankey flows, and block diagrams. Sequence diagrams support message autonumbering (including a start and increment), `loop`/`alt`/`opt`, `par`/`and`, `critical`/`option`, `break`, colored `rect` regions, and participant or actor creation/destruction. SVG is vector output; PNG is rasterized and PDF embeds the rendered raster. `-s` controls raster resolution.
+Supported families include flowchart, sequence, state, class, entity-relationship, pie, mindmap, Gantt, timeline, journey, Git graphs, requirements, C4, quadrant charts, XY charts, Sankey flows, and block diagrams. Sequence diagrams support message autonumbering (including a start and increment), `loop`/`alt`/`opt`, `par`/`and`, `critical`/`option`, `break`, colored `rect` regions, and participant or actor creation/destruction. SVG and PDF retain vector shapes; PDF labels are selectable text with embedded fonts. PDF uses Letter paper by default, shrinking wide diagrams to the page width and paginating tall viewports. Use `-f`/`--pdfFit` (or SDK `pdfFit: true`) for a single page sized to the rendered viewport. `-s` controls PNG raster resolution only.
 
 Requirements retain typed relationships; C4 retains elements and boundaries; charts position numeric data on their axes; Sankey flows use proportional edge widths; blocks retain columns, spans, spaces, and nesting.
 

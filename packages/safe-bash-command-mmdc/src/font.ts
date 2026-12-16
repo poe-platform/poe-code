@@ -76,11 +76,7 @@ function decodeBase64(encoded: string): Uint8Array {
   return bytes;
 }
 
-function parseSfnt(variant: FontVariant = "ui-regular"): ParsedSfnt {
-  scheduleMmdcFontCacheEviction();
-  const existingFont = cachedFonts.get(variant);
-  if (existingFont) return existingFont;
-
+export function getEmbeddedFontBytes(variant: FontVariant): Uint8Array {
   const b64 =
     variant === "ui-bold"
       ? EMBEDDED_UI_BOLD_SFNT_BASE64
@@ -88,7 +84,15 @@ function parseSfnt(variant: FontVariant = "ui-regular"): ParsedSfnt {
         ? EMBEDDED_MONO_SFNT_BASE64
         : EMBEDDED_UI_REGULAR_SFNT_BASE64;
 
-  const bytes = decodeBase64(b64);
+  return decodeBase64(b64);
+}
+
+function parseSfnt(variant: FontVariant = "ui-regular"): ParsedSfnt {
+  scheduleMmdcFontCacheEviction();
+  const existingFont = cachedFonts.get(variant);
+  if (existingFont) return existingFont;
+
+  const bytes = getEmbeddedFontBytes(variant);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const numTables = view.getUint16(4);
   const tables: Record<string, { offset: number; length: number }> = {};

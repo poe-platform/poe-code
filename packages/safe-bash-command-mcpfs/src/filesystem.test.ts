@@ -78,13 +78,15 @@ it("reports every file alias in stable link counts before and after global disco
 });
 
 
-it("refuses exact revision guards while preserving selected snapshot and cancellation checks", async () => {
+it("validates snapshot revision guards while preserving handle and cancellation checks", async () => {
   const f = fixture(), fs = createMcpFileSystem({ servers: [{ name: "a", url: "https://a/mcp" }], fetch: f.fetch });
   const file = await openFuseFile(fs, "/a/resources/memo/one/~value", { flag: "r" });
   const expected = {} as FuseRevision;
   try {
-    expect((await fs.getattr(file.ino, file.fh)).revision).toBeUndefined();
-    await expect(fs.getattr(file.ino, file.fh, { expected })).rejects.toMatchObject({ code: "ENOTSUP" });
+    const stat = await fs.getattr(file.ino, file.fh);
+    expect(stat.revision).toBeDefined();
+    expect(await fs.getattr(file.ino, file.fh, { expected: stat.revision })).toEqual(stat);
+    await expect(fs.getattr(file.ino, file.fh, { expected })).rejects.toMatchObject({ code: "EAGAIN" });
     await expect(fs.getattr(fs.root, undefined, { expected })).rejects.toMatchObject({ code: "ENOTSUP" });
     await expect(fs.getattr(file.ino, {} as FuseFileHandle, { expected })).rejects.toMatchObject({ code: "EBADF" });
     const signal = AbortSignal.abort(new Error("stopped"));

@@ -8,7 +8,7 @@ import { createFfmpegCommand } from "./index.js";
 const inputs = ["-f", "lavfi", "-i", "color=c=red:s=16x16:r=4:d=2",
   "-f", "lavfi", "-i", "color=c=blue:s=16x16:r=4:d=2"];
 
-for (const transition of ["", "transition=fade:", "transition=wipeleft:", "wipeleft:", "transition=unsupported:", "transition=slideright:", "transition=custom:expr=A*P+B*(1-P):"]) {
+for (const transition of ["", "transition=fade:", "transition=wipeleft:", "wipeleft:", "transition=unsupported:", "transition=slideright:", "transition=custom:expr=A*P+B*(1-P):", "custom:1:1:A*P+B*(1-P):", "fade:1:1:unused:"]) {
   it(`xfade ${transition || "default fade"} preserves the requested effect`, async () => {
     const volume = Volume.fromJSON({ "/out_1.png": "existing output" });
     const filter = `[0:v][1:v]xfade=${transition}duration=1:offset=1`;

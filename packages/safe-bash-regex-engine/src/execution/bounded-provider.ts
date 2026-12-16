@@ -1155,7 +1155,7 @@ async function execute(input: OwnedRequest, signal: AbortSignal, cache: WorkerCa
     if (selected.whole) {
       ledger.charge("work", fragments.length, signal);
       await ledger.checkpoint(signal);
-      fragments.unshift({ text: "^(", literal: false });
+      fragments.unshift({ text: "^(?:", literal: false });
       fragments.push({ text: ")$", literal: false });
     }
     programs.push(await compileEre(fragments, ledger, signal, fold, undefined, true));

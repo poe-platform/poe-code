@@ -5,6 +5,7 @@ import type { EreFragment, EreNode, EreProgram } from "./types.js";
 
 const programs = /* @__PURE__ */ new WeakMap<EreProgram, { root: EreNode; ledger: EreLedger }>();
 interface CachedEreCompilation {
+  readonly backreferences: boolean;
   readonly ascii: boolean;
   readonly pattern: string;
   readonly groups: number;
@@ -112,6 +113,8 @@ class Parser {
   ascii = true;
   offset = 0;
   groups = 0;
+  backreferences = false;
+  readonly closed = new Set<number>();
   constructor(readonly pattern: string, readonly quoted: readonly boolean[] | null, readonly ledger: EreLedger, readonly signal: AbortSignal | undefined, readonly insensitive: boolean, readonly localeProfile: { ranges: boolean; classes: boolean }) {}
 
   at(character: string, offset = this.offset): boolean { return !this.quoted?.[offset] && this.pattern[offset] === character; }
@@ -197,11 +200,15 @@ class Parser {
     this.offset += character.length;
     if (this.quoted?.[begin]) return this.node(() => ({ kind: "literal", code, insensitive: this.insensitive, nullable: false, captured: false }));
     if (character === "(") {
+      const capturing = !this.pattern.startsWith("?:", this.offset);
+      if (!capturing) this.offset += 2;
       if (this.at("?")) throw new EreUnsupportedError("extended group syntax", begin);
-      const index = ++this.groups;
+      const index = capturing ? ++this.groups : 0;
       const child = await this.expression();
       if (!this.at(")")) throw new EreSyntaxError("unclosed group", begin);
       this.offset++;
+      if (!capturing) return child;
+      this.closed.add(index);
       return this.node(() => ({ kind: "group", index, child, nullable: child.nullable, captured: true }));
     }
     if (character === "[") return this.set(begin);
@@ -221,6 +228,12 @@ class Parser {
       }
       if (escaped === "b" || escaped === "B" || escaped === "<" || escaped === ">") {
         return this.node(() => ({ kind: "wordBoundary", assertion: escaped, nullable: true, captured: false }));
+      }
+      if (escaped >= "1" && escaped <= "9") {
+        const index = Number(escaped);
+        if (!this.closed.has(index)) throw new EreSyntaxError("invalid backreference", begin);
+        this.backreferences = true;
+        return this.node(() => ({ kind: "backreference", index, insensitive: this.insensitive, nullable: true, captured: false }));
       }
       if (!special.includes(escaped)) throw new EreUnsupportedError("backreference or escape extension", begin);
       return this.node(() => ({ kind: "literal", code: escaped.charCodeAt(0), insensitive: this.insensitive, nullable: false, captured: false }));
@@ -257,7 +270,13 @@ class Parser {
       }
       first = false;
       if (this.at("[") && (this.at(".", this.offset + 1) || this.at("=", this.offset + 1))) {
-        throw new EreUnsupportedError("collating or equivalence element", this.offset);
+        const marker = this.pattern[this.offset + 1]!;
+        const code = this.pattern.charCodeAt(this.offset + 2);
+        if (!this.at(marker, this.offset + 3) || !this.at("]", this.offset + 4)) throw new EreSyntaxError("invalid collating element", this.offset);
+        if (code > 127) throw new EreUnsupportedError("non-ASCII bracket member", this.offset + 2);
+        members[code] = true;
+        this.offset += 5;
+        continue;
       }
       if (this.at("[") && this.at(":", this.offset + 1)) {
         if (!this.localeProfile.classes) throw new EreUnsupportedError("locale character class", this.offset);
@@ -338,7 +357,7 @@ export async function compileEre(input: string | readonly EreFragment[], ledger:
       if (cached.allocationUnits > 0) ledger.charge("allocationUnits", cached.allocationUnits, signal);
       const c = ledger.checkpoint(signal);
       if (c) await c;
-      const program = Object.freeze({ pattern: cached.pattern, groups: cached.groups, ascii: cached.ascii });
+      const program = Object.freeze({ pattern: cached.pattern, groups: cached.groups, ascii: cached.ascii, backreferences: cached.backreferences });
       programs.set(program, { root: cached.root, ledger });
       return program;
     }
@@ -349,12 +368,13 @@ export async function compileEre(input: string | readonly EreFragment[], ledger:
   const root = await parser.expression();
   if (parser.offset !== pattern.length) throw new EreSyntaxError("unmatched closing group", parser.offset);
   ledger.charge("allocationUnits", 4, signal);
-  const program = Object.freeze({ pattern, groups: parser.groups, ascii: parser.ascii });
+  const program = Object.freeze({ pattern, groups: parser.groups, ascii: parser.ascii, backreferences: parser.backreferences });
   programs.set(program, { root, ledger });
   if (cacheKey !== undefined && before !== undefined) {
     const after = ledger.usage;
     if (ereCompilationCache.size >= 256) ereCompilationCache.clear();
     ereCompilationCache.set(cacheKey, {
+      backreferences: parser.backreferences,
       ascii: parser.ascii,
       pattern,
       groups: parser.groups,
@@ -393,7 +413,7 @@ export function tryCompileEreSync(
   if (cached.states > 0) ledger.charge("states", cached.states, signal);
   if (cached.allocationUnits > 0) ledger.charge("allocationUnits", cached.allocationUnits, signal);
   if (ledger.checkpoint(signal)) return undefined;
-  const program = Object.freeze({ pattern: cached.pattern, groups: cached.groups, ascii: cached.ascii });
+  const program = Object.freeze({ pattern: cached.pattern, groups: cached.groups, ascii: cached.ascii, backreferences: cached.backreferences });
   programs.set(program, { root: cached.root, ledger });
   return program;
 }

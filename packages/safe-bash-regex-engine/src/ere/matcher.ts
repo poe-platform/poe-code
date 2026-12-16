@@ -220,7 +220,7 @@ export async function warmEreProgram(program: EreProgram): Promise<void> {
 }
 
 export function canFastSyncEreProgram(program: EreProgram): boolean {
-  return program.ascii;
+  return program.ascii && !program.backreferences;
 }
 
 export function tryMatchEreAsciiRangeSync(
@@ -662,6 +662,7 @@ async function prepareInitialCharacters(root: EreNode, ledger: EreLedger, signal
     { const c = ledger.checkpoint(signal); if (c) await c; }
     const node = pending.pop()!;
     switch (node.kind) {
+      case "backreference": return undefined;
       case "literal": {
         codes[Math.min(node.code, 128)] = true;
         const folded = foldAscii(node.code);
@@ -1262,6 +1263,23 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
       }
       const node = current.node;
       switch (node.kind) {
+        case "backreference": {
+          const span = state.captures[node.index];
+          if (!span || span.end - span.start > subject.length - state.position) break;
+          let cursor = span.start;
+          let position = state.position;
+          while (cursor < span.end) {
+            ledger.charge("work", 1, signal);
+            { const c = ledger.checkpoint(signal); if (c) await c; }
+            const expected = subject.charCodeAt(cursor);
+            const actual = subject.charCodeAt(position);
+            if (node.insensitive ? foldAscii(expected) !== foldAscii(actual) : expected !== actual) break;
+            cursor++;
+            position++;
+          }
+          if (cursor === span.end) push(position, current.next, state.captures, state.histories);
+          break;
+        }
         case "empty": push(state.position, current.next, state.captures, state.histories); break;
         case "start": if (state.position === 0) push(state.position, current.next, state.captures, state.histories); break;
         case "end": if (state.position === subject.length) push(state.position, current.next, state.captures, state.histories); break;

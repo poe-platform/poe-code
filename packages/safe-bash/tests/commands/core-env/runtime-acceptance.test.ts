@@ -1,4 +1,4 @@
-import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { agentCommands, CommandRegistry, createMemoryFuseFileSystem, Shell, type CommandInvokeOptions } from "../../../src/index.js";
@@ -64,5 +64,32 @@ test("actual env child cannot inherit locals or alter parent export/local values
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
     assert.equal(result.stdout, "<private><parent>\n");
     assert.deepEqual(observed, [{ KEEP: "value" }]);
+  } finally { await shell.dispose(); }
+});
+
+for (const script of [
+  "env -i X=$'\\xff' env -0",
+  "env -i X=$'\\xff' sh -c 'env -i -0 X=\"$X\"'",
+  "declare -a X=(old); env -i X=$'\\xff' env -0",
+]) test(`published env preserves assignment bytes: ${script}`, async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: { X: "parent" } }).use(agentCommands());
+  try {
+    const result = await shell.exec(script);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.deepEqual([...result.stdoutBytes], [88, 61, 255, 0]);
+    assert.equal((await shell.exec("printf '%s' \"$X\"")).stdout, "parent");
+  } finally { await shell.dispose(); }
+});
+
+test("env shebang preserves inherited assignment bytes", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/script", new TextEncoder().encode('#!/usr/bin/env sh\nenv -i -0 X="$X"\n'), { mode: 0o755 });
+  const shell = new Shell({ fs }).use(agentCommands());
+  try {
+    const result = await shell.exec("env -i X=$'\\xff' /script");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.deepEqual([...result.stdoutBytes], [88, 61, 255, 0]);
   } finally { await shell.dispose(); }
 });

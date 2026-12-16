@@ -21,7 +21,7 @@ import {
   ACCESS_MODES, FsError, composeMiddleware, createBytePipe, dirname, normalizePath, pipeBytes, resolvePath, toByteSource, validateExitCode, writeBytes, writeText, } from "../contracts/index.js";
 import type {
   ByteSink, ByteSource, CommandContext, CommandInvoker, CommandRegistry, CommandResult, FuseFileSystem, Middleware, } from "../contracts/index.js";
-import { concatShellValues, setEnvironmentValue, shellValueByteLength, shellValueBytes, shellValueFromBytes, shellValueText } from "../contracts/value.js";
+import { concatShellValues, getEnvironmentValue, setEnvironmentValue, shellValueByteLength, shellValueBytes, shellValueFromBytes, shellValueText } from "../contracts/value.js";
 import type { ShellValue, ValueReservation } from "../contracts/value.js";
 import { createCommandArguments, getCommandArguments } from "../contracts/command.js";
 import type { CommandArguments } from "../contracts/command.js";
@@ -3256,7 +3256,7 @@ export class Runtime {
       const publications = new Map<string, Admission>();
       for (const key of keys) {
         await textToken(store.owner, key, this.signal);
-        await textToken(store.owner, env[key]!, this.signal);
+        await textToken(store.owner, getEnvironmentValue(env, key)!, this.signal);
         publications.set(key, operation.reserve({ generation: true, version: true, epoch: true, work: 8 }));
       }
       const controls = operation.reserve({ epoch: true, work: state.exported.size + keys.length + 5 });
@@ -3269,7 +3269,7 @@ export class Runtime {
         const tickets = publications.get(key)!;
         stateMonitor(state)!.publish(tickets, key, () => {
           void store.remove(key, tickets);
-          publishVariable(state, key, env[key]!);});
+          publishVariable(state, key, getEnvironmentValue(env, key)!);});
       }
     } finally { try { await operation.close(); } finally { holding.release(); } }
   }
@@ -7222,7 +7222,9 @@ export class Runtime {
   }
   async processState(context: CommandContext, state: State, io: IO, arg0: ShellValue, args: readonly string[]): Promise<State> {
     if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");
-    const variables = Object.assign(Object.create(null) as Record<string, string>, context.env, { PWD: state.logicalCwd ?? state.cwd });
+    const variables = Object.create(null) as Record<string, string>;
+    for (const key of Object.keys(context.env)) setEnvironmentValue(variables, key, getEnvironmentValue(context.env, key)!);
+    variables.PWD = state.logicalCwd ?? state.cwd;
     const exported = new Set(Object.keys(variables));
     if (variables.OLDPWD !== undefined) {
       try {
@@ -7240,6 +7242,10 @@ export class Runtime {
     const child = trackState(Object.assign(new RootShellState(state.cwd, variables, exported, forkExtensions(state.extensions, "process"), "1"), {
       logicalCwd: state.logicalCwd,
       umask: state.umask ?? 0o022, functions: new Map(), getopts: { cursor: createGetoptsState() }, directoryStack: { entries: [], bytes: 0 }, dotglob: false, globstar: false, positional: [], arg0: shellValueText(arg0), profile: context.command === "sh" ? "sh" : "bash", status: 0, substitutionStatus: 0, depth: state.depth + 1, loopDepth: 0, functionDepth: 0, locals: [], pipefail: false, isolated: true, errexit: false, }), this.budget, io[invocationScope]);
+    for (const key of Object.keys(variables)) {
+      const value = getEnvironmentValue(variables, key)!;
+      if (typeof value !== "string") publishVariable(child, key, value);
+    }
     for (const name of state.exportedFunctions ?? []) {
       const body = state.functions.get(name);
       const key = `BASH_FUNC_${name}%%`;
@@ -7426,7 +7432,7 @@ export class Runtime {
     for (const key of child.exported) delete child.variables[key];
     for (const [key, value] of Object.entries(context.env)) {
       if (key.includes("\0") || key.includes("=") || typeof value !== "string" || value.includes("\0")) throw new TypeError("Invalid middleware environment value");
-      child.variables[key] = value;
+      publishVariable(child, key, getEnvironmentValue(context.env, key)!);
     }
     child.exported = new Set(Object.keys(context.env));
     this.reconcileGetopts(child, state.variables.OPTIND);
@@ -7446,8 +7452,10 @@ export class Runtime {
         catch (error) { if (!this.signal.aborted || error !== this.signal.reason) throw error; }});
       if (replacementInput !== undefined) input = new ShellInput(replacementInput, this.budget, this.signal);
       const invocationOverride: { current: CommandInvoker | undefined } = { current: undefined };
+      const env = Object.create(null) as Record<string, string>;
+      for (const key of Object.keys(incoming.env)) setEnvironmentValue(env, key, getEnvironmentValue(incoming.env, key)!);
       const context: ShellCommandContext = {
-        ...incoming, args: argumentValues.args, argumentValues, executionScope: this.budget.executionScope, onInternalError: this.budget.onInternalError, env: Object.assign(Object.create(null) as Record<string, string>, incoming.env), stdin: input ?? incoming.stdin, stdout: this.budget.sink(incoming.stdout, runtime.signal), stderr: this.budget.sink(incoming.stderr, runtime.signal), signal: toNativeAbortSignal(this.commandSignal), registerCleanup: cleanup => { scope.register(cleanup); }, invoke: (name, args, options) => {
+        ...incoming, args: argumentValues.args, argumentValues, executionScope: this.budget.executionScope, onInternalError: this.budget.onInternalError, env, stdin: input ?? incoming.stdin, stdout: this.budget.sink(incoming.stdout, runtime.signal), stderr: this.budget.sink(incoming.stderr, runtime.signal), signal: toNativeAbortSignal(this.commandSignal), registerCleanup: cleanup => { scope.register(cleanup); }, invoke: (name, args, options) => {
           const invocation = invocationOverride.current ? invocationOverride.current(name, args, options) : runtime.invoke(name, args, options, context, child, scope);
           void invocation.catch(() => undefined);
           return invocation;
@@ -7522,8 +7530,13 @@ export class Runtime {
     }
     const stdinIsDefault = options.stdin === undefined ? context.stdinIsDefault : options.stdinIsDefault ?? false;
     const argumentValues = getCommandArguments({ args, ...(options.argumentValues ? { argumentValues: options.argumentValues } : {}) });
+    const env: Record<string, string> = Object.create(null);
+    for (const source of options.replaceEnv ? [options.env] : [context.env, options.env]) {
+      if (source) for (const key of Object.keys(source)) setEnvironmentValue(env, key, getEnvironmentValue(source, key)!);
+    }
+    if (!options.replaceEnv) env.PWD = child.logicalCwd ?? child.cwd;
     const selected: CommandContext = {
-      ...context, command, args: argumentValues.args, argumentValues, cwd: child.cwd, ...(options.admittedHandles === undefined ? {} : { admittedHandles: options.admittedHandles }), ...(options.processSignals === undefined ? {} : { processSignals: options.processSignals }), env: options.replaceEnv ? { ...options.env } : { ...context.env, ...options.env, PWD: child.logicalCwd ?? child.cwd }, stdin: options.stdin ?? context.stdin, stdout: options.stdout ?? context.stdout, stderr: options.stderr ?? context.stderr, ...(stdinIsDefault === undefined ? {} : { stdinIsDefault }), };
+      ...context, command, args: argumentValues.args, argumentValues, cwd: child.cwd, ...(options.admittedHandles === undefined ? {} : { admittedHandles: options.admittedHandles }), ...(options.processSignals === undefined ? {} : { processSignals: options.processSignals }), env, stdin: options.stdin ?? context.stdin, stdout: options.stdout ?? context.stdout, stderr: options.stderr ?? context.stderr, ...(stdinIsDefault === undefined ? {} : { stdinIsDefault }), };
     const exitCode = await this.shebangStage(selected, child, io, async (runtime, forwarded, state, childIO) => {
       if (reserved) {
         if (definition) {
@@ -7969,13 +7982,17 @@ export class Runtime {
     child.extensions = forkExtensions(state.extensions, "invocation");
     child.cwd = resolvePath(context.cwd, options.cwd ?? ".");
     if (child.cwd !== state.cwd) child.logicalCwd = undefined;
-    const env: Record<string, string> = options.replaceEnv ? { ...options.env } : { ...context.env, ...options.env, PWD: child.logicalCwd ?? child.cwd };
+    const env: Record<string, string> = Object.create(null);
+    for (const source of options.replaceEnv ? [options.env] : [context.env, options.env]) {
+      if (source) for (const key of Object.keys(source)) setEnvironmentValue(env, key, getEnvironmentValue(source, key)!);
+    }
+    if (!options.replaceEnv) env.PWD = child.logicalCwd ?? child.cwd;
     if (guestArrays(child) || Object.keys(env).some(key => arrayStore(child)?.get(key))) await this.indexedEnvironment(child, env);
     else {
     for (const key of child.exported) delete child.variables[key];
     for (const [key, value] of Object.entries(env)) {
       if (key.includes("\0") || key.includes("=") || typeof value !== "string" || value.includes("\0")) throw new TypeError("Invalid invoke environment entry");
-      publishVariable(child, key, value);
+      publishVariable(child, key, getEnvironmentValue(env, key)!);
     }
     child.exported = new Set(Object.keys(env));
     }

@@ -1215,7 +1215,7 @@ async function execute(input: OwnedRequest, signal: AbortSignal, cache: WorkerCa
       }
     }
     if (selected.kind === "rg" && selected.word && row.bytes.some(byte => byte >= 128)) fail("unsupported", "rg word matching supports ASCII subjects only");
-    const subject = await prepareUtf8EreSubject(row.bytes, ledger, signal, selected.kind === "rg", selected.word, programs.some(program => !program.ascii));
+    const subject = await prepareUtf8EreSubject(row.bytes, ledger, signal, selected.kind === "rg", selected.word, programs.some(program => !program.ascii), selected.kind === "grep");
     if (row.all) {
       ledger.charge("allocationUnits", programs.length + 1, signal);
       const finders: ((from: number) => Promise<Span | undefined>)[] = [];

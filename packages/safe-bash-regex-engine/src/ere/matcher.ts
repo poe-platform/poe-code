@@ -1110,8 +1110,8 @@ export async function createEreSpanMatcher(program: EreProgram, subject: string,
   };
 }
 
-/** Owns validated UTF-8, using byte positions for C-locale word matching. */
-export async function prepareUtf8EreSubject(bytes: Uint8Array, ledger: EreLedger, signal?: AbortSignal, leftmostFirst = false, word = false, unicode = false): Promise<(program: EreProgram) => (start: number) => Promise<EreSpan | undefined>> {
+/** Owns UTF-8 and optional raw grep bytes, retaining original byte positions. */
+export async function prepareUtf8EreSubject(bytes: Uint8Array, ledger: EreLedger, signal?: AbortSignal, leftmostFirst = false, word = false, unicode = false, binary = false): Promise<(program: EreProgram) => (start: number) => Promise<EreSpan | undefined>> {
   ledger.check(signal);
   ledger.admitInput("subjectBytes", bytes.length, signal);
   // Logical allocation units per byte: copy 1, offset storage 8, character
@@ -1119,17 +1119,27 @@ export async function prepareUtf8EreSubject(bytes: Uint8Array, ledger: EreLedger
   ledger.charge("allocationUnits", bytes.length * 11 + 16, signal);
   ledger.charge("work", bytes.length, signal);
   const owned = new Uint8Array(bytes);
-  await validateUtf8(owned, ledger, signal);
+  if (!binary) await validateUtf8(owned, ledger, signal);
   const characters: string[] = [];
   const offsets: number[] = [];
   for (let offset = 0; offset < owned.length;) {
     const first = owned[offset]!;
-    const width = word && !unicode || first < 0x80 ? 1 : first < 0xe0 ? 2 : first < 0xf0 ? 3 : 4;
-    ledger.charge("work", width, signal);
+    let width = word && !unicode || first < 0x80 ? 1 : first >= 0xc2 && first <= 0xdf ? 2
+      : first >= 0xe0 && first <= 0xef ? 3 : first >= 0xf0 && first <= 0xf4 ? 4 : 0;
+    if (offset + width > owned.length) width = 0;
+    for (let index = 1; index < width; index++) {
+      const byte = owned[offset + index]!;
+      if (byte < 0x80 || byte > 0xbf || index === 1 && (
+        first === 0xe0 && byte < 0xa0 || first === 0xed && byte > 0x9f ||
+        first === 0xf0 && byte < 0x90 || first === 0xf4 && byte > 0x8f
+      )) { width = 0; break; }
+    }
+    ledger.charge("work", width || 1, signal);
     { const c = ledger.checkpoint(signal); if (c) await c; }
     offsets.push(offset);
     if (unicode || !word) {
-      let code = width === 1 ? first : first & (0x7f >> width);
+      // Surrogate escapes keep malformed bytes distinct from valid Unicode.
+      let code = width === 0 ? 0xdc00 + first : width === 1 ? first : first & (0x7f >> width);
       for (let index = 1; index < width; index++) code = (code << 6) | (owned[offset + index]! & 0x3f);
       characters.push(String.fromCodePoint(code));
       // Match cursors use UTF-16 positions; both halves belong to one scalar.
@@ -1137,7 +1147,7 @@ export async function prepareUtf8EreSubject(bytes: Uint8Array, ledger: EreLedger
     } else {
       characters.push(String.fromCharCode(first));
     }
-    offset += width;
+    offset += width || 1;
   }
   offsets.push(owned.length);
   ledger.charge("work", characters.length, signal);

@@ -1,4 +1,5 @@
-import { isAsciiWhitespace } from "./scanner.js";
+import { MermaidError } from "./contracts.js";
+import { unquoteText, isAsciiWhitespace } from "./scanner.js";
 
 export function readWord(
   text: string,
@@ -50,4 +51,23 @@ export function indexOfChar(text: string, target: string): number {
     if (ch === target) return i;
   }
   return -1;
+}
+
+export function splitArguments(text: string): string[] {
+  const fields: string[] = [];
+  let start = 0, quote = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote) {
+      if (ch === '\\') { i++; continue; }
+      if (ch === quote) {
+        if (text[i + 1] === quote) { i++; continue; }
+        quote = '';
+      }
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === ',') { fields.push(unquoteText(text.slice(start, i))); start = i + 1; }
+  }
+  if (quote) throw new MermaidError('E_SYNTAX', 'Unterminated argument');
+  fields.push(unquoteText(text.slice(start)));
+  return fields;
 }

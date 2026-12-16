@@ -1,3 +1,8 @@
+import { parseBlock } from "./parsers/block.js";
+import { parseChart } from "./parsers/charts.js";
+import { parseSankey } from "./parsers/sankey.js";
+import { parseRequirement } from "./parsers/requirement.js";
+import { parseC4 } from "./parsers/c4.js";
 import { parseJourney } from "./parsers/journey.js";
 import { parseGitGraph } from "./parsers/gitGraph.js";
 import { parseTimeline } from "./parsers/timeline.js";
@@ -67,6 +72,15 @@ export function* parseMermaidSteps(
   if (headWord === "gitGraph") return complete(yield* parseGitGraph(statements, budget));
 
   if (headWord === "journey") return complete(yield* parseJourney(statements, budget));
+
+  if (headWord === "requirementDiagram") return complete(yield* parseRequirement(statements, budget));
+  if (["C4Context", "C4Container", "C4Component", "C4Dynamic", "C4Deployment"].includes(headWord)) return complete(yield* parseC4(statements, budget));
+
+  if (headWord === "quadrantChart") return complete(yield* parseChart(statements, budget, "quadrant"));
+  if (headWord === "xychart-beta" || headWord === "xychart") return complete(yield* parseChart(statements, budget, "xy"));
+  if (headWord === "sankey-beta" || headWord === "sankey") return complete(yield* parseSankey(statements, budget));
+
+  if (headWord === "block-beta" || headWord === "block") return complete(yield* parseBlock(statements, budget));
 
   if (headWord === "pie") return complete(parsePie(statements, budget));
 

@@ -1,4 +1,4 @@
-export type DiagramFamily = "flowchart" | "sequence" | "state" | "class" | "er" | "pie" | "mindmap" | "gantt" | "timeline" | "gitGraph" | "journey";
+export type DiagramFamily = "flowchart" | "sequence" | "state" | "class" | "er" | "pie" | "mindmap" | "gantt" | "timeline" | "gitGraph" | "journey" | "requirement" | "c4" | "quadrant" | "xy" | "sankey" | "block";
 
 export type FlowDirection = "TB" | "TD" | "BT" | "LR" | "RL";
 
@@ -382,7 +382,26 @@ export interface SequenceActivationEvent {
   readonly span?: MermaidSourceSpan | undefined;
 }
 
+export interface ChartData {
+  horizontal: boolean;
+  xLabel: string;
+  yLabel: string;
+  xLabels: string[];
+  yLabels?: string[];
+  xRange?: [number, number];
+  yRange?: [number, number];
+  quadrants: string[];
+  points: { label: string; x: number; y: number }[];
+  series: { kind: 'bar' | 'line'; values: number[] }[];
+}
+
 export interface MermaidDocument {
+  readonly block?: {
+    readonly cells: readonly { id: string; span: number; groupId?: string | undefined }[];
+    readonly columns: Readonly<Record<string, number>>;
+  } | undefined;
+  readonly chart?: ChartData | undefined;
+  readonly weights?: readonly number[] | undefined;
   readonly family: DiagramFamily;
   readonly direction: FlowDirection;
   readonly config?: Record<string, unknown> | undefined;

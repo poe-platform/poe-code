@@ -468,3 +468,25 @@ it("cancels while scanning Markdown prose before publishing files", async () => 
   await assert.rejects(runMmdc({ ...run.context, signal: controller.signal }), /cancel Markdown/);
   assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/out.md")), "original");
 });
+
+it("renders added diagram families through the VFS command and leaves no output on syntax failure", async () => {
+  for (const source of [
+    'requirementDiagram\nrequirement r {\ntext: Required\n}',
+    'C4Context\nPerson(user, "User")',
+    'quadrantChart\nPoint: [0.2, 0.3]',
+    'xychart-beta\nbar [1, 2]',
+    'sankey-beta\nSource,Target,10',
+    'block-beta\ncolumns 2\na b'
+  ]) {
+    const vfs = await createTestVfs({ "/vfs/input.mmd": source });
+    const mock = createMockContext(["-i", "input.mmd", "-o", "output.svg"], vfs);
+    assert.equal((await runMmdc(mock.context)).exitCode, 0);
+    assert.equal(mock.stderrText(), "");
+    assert.ok(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/output.svg")).startsWith("<svg"));
+  }
+  const vfs = await createTestVfs({ "/vfs/input.mmd": "xychart-beta\nbar [invalid]" });
+  const mock = createMockContext(["-i", "input.mmd", "-o", "output.svg"], vfs);
+  assert.equal((await runMmdc(mock.context)).exitCode, 1);
+  assert.ok(mock.stderrText().includes("finite"));
+  await assert.rejects(readFuseFile(vfs.fs, "/vfs/output.svg"));
+});

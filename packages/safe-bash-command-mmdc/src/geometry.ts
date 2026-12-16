@@ -288,8 +288,11 @@ export function verifySceneGeometry(scene: MermaidScene): GeometryReport {
   const nodeById = new Map(scene.nodes.map((n) => [n.id, n]));
   const groupById = new Map(scene.groups.map((g) => [g.id, g]));
 
+  const chart = scene.family === "xy" || scene.family === "quadrant";
+
+  // Charts deliberately overlay data, grid lines, and labels.
   // 1. Zero node-to-node overlap & minimum sibling clearance >= 24px
-  for (let i = 0; i < scene.nodes.length; i++) {
+  for (let i = 0; !chart && i < scene.nodes.length; i++) {
     const a = scene.nodes[i]!;
     for (let j = i + 1; j < scene.nodes.length; j++) {
       const b = scene.nodes[j]!;
@@ -496,7 +499,7 @@ export function verifySceneGeometry(scene: MermaidScene): GeometryReport {
   }
 
   // 6. Edge-to-node non-intersection (no edge segment passes through any unrelated node box)
-  if (scene.family !== "sequence") {
+  if (scene.family !== "sequence" && !chart) {
     for (const edge of scene.edges) {
       for (let k = 0; k + 1 < edge.points.length; k++) {
         const a = edge.points[k]!;
@@ -525,6 +528,8 @@ export function verifySceneGeometry(scene: MermaidScene): GeometryReport {
   const maxY = scene.viewBox.height - pad;
   const checkBox = (label: string, r: Rect): void => {
     if (
+      ![r.x, r.y, r.width, r.height].every(Number.isFinite) ||
+      r.width < 0 || r.height < 0 ||
       r.x < pad - 0.5 ||
       r.y < pad - 0.5 ||
       r.x + r.width > maxX + 0.5 ||

@@ -1,3 +1,5 @@
+import { layoutChart } from "./layout/charts.js";
+import { layoutBlock } from "./layout/block.js";
 import { layoutGantt } from "./layout/gantt.js";
 import { measureLineWidth } from "./text.js";
 import { drainWork } from "./work.js";
@@ -30,7 +32,12 @@ export function* layoutMermaidSteps(
       throw new MermaidError("E_ARGUMENT", `Viewport ${dimension} must be a positive integer`);
     }
   }
-  let scene = document.family === "gantt" ? (yield* layoutGantt(document, options)) : document.family === "pie" ? layoutPie(document, options) : document.family === "sequence"
+  if (document.weights) {
+    let max = 0;
+    for (const value of document.weights) { yield; options?.budget?.chargeWork(); max = Math.max(max, value); }
+    document = { ...document, edges: document.edges.map((edge, index) => ({ ...edge, style: { ...edge.style, strokeWidth: 24 * document.weights![index]! / max } })) };
+  }
+  let scene = document.chart ? (yield* layoutChart(document, options)) : document.block ? (yield* layoutBlock(document, options)) : document.family === "gantt" ? (yield* layoutGantt(document, options)) : document.family === "pie" ? layoutPie(document, options) : document.family === "sequence"
     ? (yield* layoutSequenceDocumentSteps(document, options))
     : (yield* layoutGraphDocumentSteps(document, options));
   if (document.title && document.family !== "pie") {

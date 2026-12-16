@@ -71,7 +71,7 @@ test("raster output preserves bytes on stdout and in files", async () => {
   }
 });
 test("neato selects a deterministic distinct layout, including -K", async () => {
-  const input = "graph { a -- b; b -- c; c -- a }";
+  const input = 'graph { node [shape=box, style=solid, color=black, fillcolor=white, fixedsize=true, width=1, height=0.5]; edge [style=solid, color=black]; a -- b; b -- c; c -- a }';
   const a = await run(createNeatoCommand(), ["-Tplain"], input),
     b = await run(createDotCommand(), ["-Tplain", "-Kneato"], input);
   expect(a.exitCode, a.stderr).toBe(0);
@@ -117,4 +117,23 @@ test("svgo supports strings, streaming, precision, multipass, pretty and file ou
   expect(new TextDecoder().decode(await readFuseFile(c.fs, "/out.svg"))).toBe(b.text);
   for (const args of [["-p", "-1"], ["--indent", "999"], ["-s"], ["--unknown"]])
     expect((await run(createSvgoCommand(), args, svg)).exitCode).not.toBe(0);
+});
+
+test("dot applies size and dpi to virtual output and preserves files on pixel rejection", async () => {
+  const source =
+    'digraph { compound=true; size="1,1!"; subgraph cluster_a { a } a -> b [ltail=cluster_a]; }';
+  const result = await run(createDotCommand(), ["-Tpng", "-Gdpi=192", "-o", "out.png"], source);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.bytes).toHaveLength(0);
+  const image = await readFuseFile(result.fs, "/out.png");
+  expect(new DataView(image.buffer, image.byteOffset, image.byteLength).getUint32(20)).toBe(192);
+  const rejected = await run(
+    createDotCommand({ limits: { maxPixels: 1 } }),
+    ["-Tpng", "-o", "in.dot"],
+    source
+  );
+  expect(rejected.exitCode).toBe(1);
+  expect(rejected.stderr).toContain("pixel limit");
+  expect(rejected.bytes).toHaveLength(0);
+  expect(new TextDecoder().decode(await readFuseFile(rejected.fs, "/in.dot"))).toBe(source);
 });

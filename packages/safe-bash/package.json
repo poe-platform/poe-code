@@ -1542,9 +1542,9 @@
           "portable": true
         },
         "safe-bash-command-imagemagick": {
-          "version": "0.0.61",
+          "version": "0.0.64",
           "dependencies": {
-            "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.59",
+            "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.62",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
             "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.31",
@@ -1552,7 +1552,7 @@
           },
           "devDependencies": {
             "@cloudflare/workers-types": "4.20260415.1",
-            "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.59",
+            "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.62",
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.269",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
             "acorn": "8.17.0",
@@ -5060,7 +5060,7 @@
     "safe-bash-command-chmod": "npm:@poe-platform/safe-bash-command-chmod@0.0.18",
     "safe-bash-command-stat": "npm:@poe-platform/safe-bash-command-stat@0.0.15",
     "safe-bash-command-mktemp": "npm:@poe-platform/safe-bash-command-mktemp@0.0.26",
-    "safe-bash-command-imagemagick": "npm:@poe-platform/safe-bash-command-imagemagick@0.0.61",
+    "safe-bash-command-imagemagick": "npm:@poe-platform/safe-bash-command-imagemagick@0.0.64",
     "safe-bash-command-printenv": "npm:@poe-platform/safe-bash-command-printenv@0.0.15",
     "safe-bash-media-engine": "npm:@poe-platform/safe-bash-media-engine@0.0.23",
     "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.26",
@@ -5246,7 +5246,7 @@
     "safe-bash-command-cp": "npm:@poe-platform/safe-bash-command-cp@0.0.20",
     "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.20",
     "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.23",
-    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.59",
+    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.62",
     "safe-bash-command-wdiff": "npm:@poe-platform/safe-bash-command-wdiff@0.0.19",
     "safe-bash-command-diffpdf": "npm:@poe-platform/safe-bash-command-diffpdf@0.0.27",
     "safe-bash-command-dot": "npm:@poe-platform/safe-bash-command-dot@0.0.24",

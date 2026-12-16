@@ -25,3 +25,21 @@ test("published nproc accepts GNU options through the shell adapter", async () =
     await shell.dispose();
   }
 });
+
+test("published nproc preserves large counts through shell assignments", async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(nprocCommands());
+  try {
+    for (const [source, stdout] of [
+      ["nproc --ignore=9007199254740992", "1\n"],
+      ["OMP_NUM_THREADS=9007199254740993 nproc --ignore=9007199254740991", "2\n"],
+      ["OMP_NUM_THREADS=+8 nproc", "4\n"],
+    ] as const) {
+      const result = await shell.exec(source);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, stdout);
+      assert.equal(result.stderr, "");
+    }
+  } finally {
+    await shell.dispose();
+  }
+});

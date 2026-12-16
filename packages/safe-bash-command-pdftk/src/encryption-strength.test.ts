@@ -4,6 +4,7 @@ import { PdfDocument, cosArray, cosDict, cosName, cosString, dictGet, dictSet, g
 import { createCommandArguments } from "safe-bash-contracts";
 import { expect, it, vi, afterEach } from "vitest";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
+import { parsePdftkArgumentsSteps } from "./arguments.js";
 
 async function execute(retained: boolean, args: string[], files: Map<string, Uint8Array>) {
   if (!retained) return runPdftkCli(args, files);
@@ -47,8 +48,23 @@ const modes = [
   { flags: ["encrypt_128bit", "encrypt_128bit"], revision: 3, version: 2, bits: 128 },
   { flags: ["encrypt_40bit", "encrypt_128bit"], revision: 3, version: 2, bits: 128 },
   { flags: ["encrypt_128bit", "encrypt_40bit"], revision: 2, version: 1, bits: 40 },
-  { flags: [], revision: 6, version: 5, bits: 256 },
+  { flags: [], revision: 3, version: 2, bits: 128 },
 ];
+// PDF Labs documents 128-bit encryption by default and empty omitted passwords.
+// https://www.pdflabs.com/docs/pdftk-man-page/#dest-output-enc-strength
+// https://www.pdflabs.com/docs/pdftk-man-page/#dest-output-enc-owner-pw
+for (const flags of [["encrypt_128bit"], ["user_pw", "reader"], ["owner_pw", "owner"]]) {
+  it(`defaults omitted passwords to empty: ${flags.join(" ")}`, () => {
+    const work = parsePdftkArgumentsSteps(["/in.pdf", "output", "/out.pdf", ...flags]);
+    let step = work.next();
+    while (!step.done) step = work.next();
+    expect(step.value.options?.encryption).toMatchObject({
+      userPassword: flags[0] === "user_pw" ? "reader" : "",
+      ownerPassword: flags[0] === "owner_pw" ? "owner" : "",
+      revision: 3,
+    });
+  });
+}
 for (const retained of [false, true]) {
   for (const { flags, revision, version, bits } of modes) {
     it(`writes ${flags.join(" ") || "default encryption"} (retained: ${retained})`, async () => {
@@ -77,9 +93,13 @@ for (const retained of [false, true]) {
       expect(PdfDocument.load(files.get("/page_0001.pdf")!, { password: "reader" }).cos.encryption?.revision).toBe(mode === "encrypt_40bit" ? 2 : 3);
     });
     it(`encrypts without passwords for ${mode} (retained: ${retained})`, async () => {
-      const files = new Map([["/in.pdf", input()]]);
+      const bytes = input(), files = new Map([["/in.pdf", bytes]]);
       expect(await execute(retained, ["/in.pdf", "output", "/out.pdf", mode], files)).toMatchObject({ exitCode: 0 });
-      expect(PdfDocument.load(files.get("/out.pdf")!).cos.encryption?.revision).toBe(mode === "encrypt_40bit" ? 2 : 3);
+      const decoded = PdfDocument.load(files.get("/out.pdf")!);
+      expect(decoded.cos.encryption?.revision).toBe(mode === "encrypt_40bit" ? 2 : 3);
+      expect(getPdfEncryptionInfo(decoded.cos.encryption!).ownerPasswordMatched).toBe(true);
+      expect(decoded.extractText()).toContain("Protected");
+      expect(files.get("/in.pdf")).toEqual(bytes);
     });
     it(`preserves appearance and attachments for ${mode} (retained: ${retained})`, async () => {
       const files = new Map([["/in.pdf", input()], ["/note.txt", new TextEncoder().encode("Attachment payload")]]);

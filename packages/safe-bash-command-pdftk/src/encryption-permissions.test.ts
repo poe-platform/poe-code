@@ -10,6 +10,7 @@ const cases = [
   { name: "both passwords without allow", flags: ["owner_pw", "owner", "user_pw", "reader"], password: "reader", mask: -3904 },
   { name: "user password without allow", flags: ["user_pw", "reader"], password: "reader", mask: -3904 },
   { name: "explicit printing", flags: ["owner_pw", "owner", "allow", "Printing"], password: "", mask: -1852 },
+  { name: "copying also allows accessibility", flags: ["owner_pw", "owner", "allow", "CopyContents"], password: "", mask: -3376 },
   { name: "all features", flags: ["owner_pw", "owner", "allow", "AllFeatures"], password: "", mask: -4 },
 ];
 

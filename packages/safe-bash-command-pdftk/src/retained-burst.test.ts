@@ -24,7 +24,7 @@ it.each([[], ["output", "part_%03d.pdf"], ["output", "part_%%_%d_%d.pdf"], ["out
     const actual = await readFuseFile(fs, `/${name}`);
     if (flags.includes("user_pw") && name !== "in.pdf" && name.endsWith(".pdf")) {
       const decoded = PdfDocument.load(actual, { password: "reader" });
-      expect(decoded.cos.encryption?.revision).toBe(6);
+      expect(decoded.cos.encryption?.revision).toBe(3);
       expect(decoded.extractText()).toBe(PdfDocument.load(bytes, { password: "reader" }).extractText());
     } else expect(actual, name).toEqual(bytes);
   }

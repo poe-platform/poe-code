@@ -207,15 +207,15 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
     const all = allowPermissions.has("allfeatures");
     const encryption = userPassword || ownerPassword || encryptionRevision ? {
         userPassword: userPassword ?? "",
-        ownerPassword: ownerPassword ?? userPassword ?? "owner",
-        revision: encryptionRevision ?? (6 as const),
+        ownerPassword: ownerPassword ?? "",
+        revision: encryptionRevision ?? (3 as const),
         permissions: {
             print: all || allowPermissions.has("printing") || allowPermissions.has("degradedprinting"),
             modify: all || allowPermissions.has("modifycontents"),
             copy: all || allowPermissions.has("copycontents"),
             addNotes: all || allowPermissions.has("modifyannotations"),
             fillForms: all || allowPermissions.has("fillin") || allowPermissions.has("modifyannotations"),
-            extractAccessibility: all || allowPermissions.has("screenreaders") || (encryptionRevision !== undefined && allowPermissions.has("copycontents")),
+            extractAccessibility: all || allowPermissions.has("screenreaders") || allowPermissions.has("copycontents"),
             assemble: all || allowPermissions.has("assembly") || allowPermissions.has("modifycontents"),
             printHighRes: all || allowPermissions.has("printing"),
         },

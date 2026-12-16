@@ -276,3 +276,26 @@ test("cookie jar can use stdout and records cookies from a failed HTTP response"
  assert.equal(result.exitCode, 22);
  assert.equal(result.stdout, "# Netscape HTTP Cookie File\n#HttpOnly_example.test\tFALSE\t/\tFALSE\t0\tsession\tfailed\n");
 });
+
+
+test("curl infers HTTP before authorization and saves a redirected response", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const authorized: string[] = [];
+  const requested: string[] = [];
+  const command = createCurlCommand({
+    authorize: request => { authorized.push(request.url); return true; },
+    transport: async request => {
+      requested.push(request.url);
+      return request.url === "http://example.test/start"
+        ? { status: 302, statusText: "Found", headers: [["Location", "https://example.test/final"]], body: toByteSource(""), dispose: async () => {} }
+        : { status: 200, statusText: "OK", headers: [], body: toByteSource("download"), dispose: async () => {} };
+    },
+  });
+  const result = await run(command, ["-L", "-o", "/download", "-w", "%{url_effective}", "example.test/start"], "", fs);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, "https://example.test/final");
+  assert.deepEqual(requested, ["http://example.test/start", "https://example.test/final"]);
+  assert.deepEqual(authorized, requested);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/download")), "download");
+});

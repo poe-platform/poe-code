@@ -41,6 +41,8 @@ console.log(result.stdout);
 
 Curl is bundled in Safe Bash and also published independently as `@poe-platform/safe-bash-command-curl` on GitHub Packages.
 
+Only HTTP and HTTPS transfers are supported. `curl example.com/path` infers HTTP; an explicit `https://` selects HTTPS. As in curl, hostnames starting with `dict.`, `ftp.`, `imap.`, `ldap.`, `pop3.`, or `smtp.` infer those protocols and fail as unsupported. FTP(S), SFTP/SCP, FILE, mail, and other non-HTTP protocols are outside this HTTP transport contract, including when a custom transport is supplied.
+
 Requests are denied by default. Supply `authorize`, which is checked at every redirect hop, and optionally a custom `transport`. The default transport uses Fetch. With Fetch, `--connect-timeout` bounds the wait for response headers rather than only DNS/TCP/TLS connection time.
 
 Cookies and output files use the virtual filesystem. Retries can repeat request side effects or output. `--insecure` requires a transport advertising that capability; unsupported TLS changes fail explicitly. Omitted quotas are unbounded; set download, upload, redirect, and other network limits for the intended workload.

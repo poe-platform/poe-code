@@ -147,7 +147,7 @@ export async function openDdFile(context: CommandContext, request: DdFileRequest
   const path = request.path === undefined || request.path === "" ? request.path
     : request.path.startsWith("/") ? request.path : `${context.cwd}/${request.path}`;
   if (path !== undefined) return openDescriptor(context, path, request);
-  if (request.synchronization) throw new DdError(`${request.synchronization === "all" ? "fsync" : "fdatasync"}: Operation not supported by the filesystem stream adapter`);
+  if (request.synchronization && !context.stdoutFile?.sync) throw new DdError(`${request.synchronization === "all" ? "fsync" : "fdatasync"}: Operation not supported by the filesystem stream adapter`);
   if (path === undefined && request.direction === "input" && context.stdinInput) {
     const input = context.stdinInput;
     const start = input.position;
@@ -207,27 +207,31 @@ export async function openDdFile(context: CommandContext, request: DdFileRequest
   }
 
   if (path === undefined) {
-    let position = 0n;
+    const output = context.stdoutFile;
+    const start = output?.position;
+    let closed = false;
     return {
       async write(chunk) {
+        if (closed) throw new FsError("EBADF");
         await writeBytes(context.stdout, chunk, signal);
-        position += BigInt(chunk.length);
         return chunk.length;
       },
-      async seek(offset) {
+      async seek(offset, options) {
         signal.throwIfAborted();
-        if (!context.stdoutFile) throw new FsError("ESPIPE");
-        if (offset < position || offset > BigInt(Number.MAX_SAFE_INTEGER)) throw new DdError("output offset limit exceeded");
-        const capacity = BigInt(Math.min(65536, request.maxBufferBytes));
-        const zeros = new Uint8Array(Number(offset - position < capacity ? offset - position : capacity));
-        while (position < offset) {
-          const count = Number(offset - position < BigInt(zeros.length) ? offset - position : BigInt(zeros.length));
-          await writeBytes(context.stdout, zeros.subarray(0, count), signal);
-          position += BigInt(count);
-          await yieldTurn(signal);
-        }
+        options.signal?.throwIfAborted();
+        if (closed) throw new FsError("EBADF");
+        if (!output?.seek) throw new FsError("ESPIPE");
+        if (start === undefined) throw new FsError("ENOTSUP");
+        if (offset < 0n) throw new DdError("output offset limit exceeded");
+        await output.seek(start + offset, options);
       },
-      async close() {},
+      ...(output?.sync ? { async sync(dataOnly: boolean, options: FsOptions) {
+        signal.throwIfAborted();
+        options.signal?.throwIfAborted();
+        if (closed) throw new FsError("EBADF");
+        await output.sync!(dataOnly, options);
+      } } : {}),
+      async close() { closed = true; },
     };
   }
   throw new FsError("EBADF");

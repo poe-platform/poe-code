@@ -128,7 +128,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
           if (!endOfOptions && arg.startsWith("--")) {
             if (name === "more" && (arg === "--lines" || arg.startsWith("--lines="))) {
               const value = arg === "--lines" ? args[++i] : arg.slice(8);
-              if (value === undefined || !/^\d+$/u.test(value) || Number(value) > 65535) {
+              if (value === undefined || !/^\+?\d+$/u.test(value) || Number(value) > 65535) {
                 await writeText(context.stderr, `${name}: numeric value required after --lines\n`);
                 return { exitCode: 1 };
               }
@@ -186,7 +186,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
                 break;
               } else if ("Pxz".includes(ch) || (ch === "n" && name === "more")) {
                 const value = j < arg.length - 1 ? arg.slice(j + 1) : args[++i];
-                if (value === undefined || (ch === "n" ? !/^\d+$/u.test(value) || Number(value) > 65535
+                if (value === undefined || (ch === "n" ? !/^\+?\d+$/u.test(value) || Number(value) > 65535
                   : ch !== "P" && !(ch === "x" ? /^\d+(,\d+)*$/u : /^[+-]?\d+$/u).test(value))) {
                   await writeText(context.stderr, `${name}: numeric value required after -${ch}\n`);
                   return { exitCode: 1 };

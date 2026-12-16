@@ -46,7 +46,7 @@ for (const args of [["-h"], ["--help"], ["-sh"]]) {
   });
 }
 
-for (const args of [["-s"], ["--squeeze"], ["-sn0"], ["-sn65535"], ["-s", "--lines=65535"], ["-s", "-n", "20"]]) {
+for (const args of [["-s"], ["--squeeze"], ["-sn0"], ["-sn+20"], ["-s", "--lines=+20"], ["-sn65535"], ["-s", "--lines=65535"], ["-s", "-n", "20"]]) {
   test(`more ${args.join(" ")} preserves noninteractive output`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());

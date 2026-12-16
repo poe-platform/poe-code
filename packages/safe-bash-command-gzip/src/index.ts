@@ -1,5 +1,6 @@
 import { commandRuntimeIdentity, withInputByteBudget } from "safe-bash-contracts";
 import { planOperands,verifyOperandDestinations } from "safe-bash-compression-engine/files";
+import { MultipleZipEntriesError } from "safe-bash-compression-engine/errors";
 import { runOperand } from "safe-bash-compression-engine/operand";
 import { parseOptions,profiles } from "safe-bash-compression-engine/options";
 import { DecodedBudget,type CompressionCommandOptions } from "safe-bash-compression-engine/stream";
@@ -81,6 +82,13 @@ export function createGzipCommands(config: GzipCommandsOptions = {}): readonly C
         }
       } catch (error) {
         context.signal.throwIfAborted();
+        if (error instanceof MultipleZipEntriesError) {
+          if (plan.destination || !options.quiet) await diagnostic(context, new PublicDiagnostic(
+            `${source} ${error.message}${plan.destination ? " -- unchanged" : "--rest ignored"}`));
+          if (plan.destination) exitCode = 1;
+          else if (exitCode === 0) exitCode = 2;
+          continue;
+        }
         if (options.quiet < 2) await diagnostic(context, error instanceof PublicDiagnostic
           ? new PublicDiagnostic(`${source}: ${publicDiagnosticMessage(error, context.onInternalError)}`)
           : error);

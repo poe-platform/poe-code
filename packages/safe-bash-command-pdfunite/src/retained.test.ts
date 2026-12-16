@@ -287,3 +287,40 @@ it("streams a valid PDF above 64 MiB with bounded range reads", async () => {
   assert.deepEqual(output.getPage(0).getSize(), { width: 123, height: 456 });
   await f.clean();
 });
+
+// Poppler 24.08.0 open-error wording; retain atomic sandbox publication.
+for (const [code, message] of Object.entries({ ENOENT: "No such file or directory", ENOTDIR: "Not a directory", EACCES: "Permission denied", EISDIR: "Is a directory" })) {
+  it(`reports the input filesystem cause ${code} without publication`, async () => {
+    const input = pdf(), f = await fixture(input, ["in.pdf", "out.pdf"]);
+    const base = f.context.fs, { ino } = await resolveFusePath(base, "/in.pdf");
+    const fs = new Proxy(base, { get(target, key) {
+      if (key === "open") return async (...args: Parameters<typeof base.open>) => {
+        if (args[0] === ino) throw Object.assign(new Error("filesystem failure"), { code });
+        return base.open(...args);
+      };
+      const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
+    } });
+    const stdout: Uint8Array[] = [];
+    assert.equal((await createPdfuniteCommand().execute({ ...f.context, fs, stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } } })).exitCode, 255);
+    assert.equal(Buffer.concat(f.stderr).toString(), `I/O Error: Couldn't open file 'in.pdf': ${message}.\nSyntax Error: Could not merge damaged documents ('in.pdf')\n`);
+    assert.deepEqual(stdout, []);
+    assert.equal(f.counts().published, 0);
+    assert.deepEqual(await readFuseFile(f.fs, "/in.pdf"), input);
+    await assert.rejects(readFuseFile(f.fs, "/out.pdf"), { code: "ENOENT" });
+    await f.clean();
+  });
+}
+it("matches the output-open diagnostic and preserves the destination", async () => {
+  const f = await fixture(pdf(), ["in.pdf", "out.pdf"]), base = f.context.fs;
+  const original = new TextEncoder().encode("original");
+  await writeFuseFile(f.fs, "/out.pdf", original);
+  const fs = new Proxy(base, { get(target, key) {
+    if (key === "publish") return async () => { throw Object.assign(new Error("denied"), { code: "EACCES" }); };
+    const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
+  } });
+  assert.equal((await createPdfuniteCommand().execute({ ...f.context, fs })).exitCode, 255);
+  assert.equal(Buffer.concat(f.stderr).toString(), "I/O Error: Could not open file 'out.pdf'\n");
+  assert.deepEqual(await readFuseFile(f.fs, "/out.pdf"), original);
+  assert.equal(f.counts().published, 0);
+  await f.clean();
+});

@@ -31,7 +31,10 @@ export async function executeRetainedUnite(context: CommandContext, argv: readon
           context.inputBudget?.check(inputBytes);
         } catch (error) {
           signal.throwIfAborted();
-          if (error instanceof Error && "code" in error && ["ENOENT", "ENOTDIR", "EACCES", "EISDIR"].includes(String(error.code))) throw new MergeInputError(`I/O Error: Couldn't open file '${path}': No such file or directory.\n${damaged}`);
+          if (error instanceof Error && "code" in error && ["ENOENT", "ENOTDIR", "EACCES", "EISDIR"].includes(String(error.code))) {
+            const message = { ENOENT: "No such file or directory", ENOTDIR: "Not a directory", EACCES: "Permission denied", EISDIR: "Is a directory" };
+            throw new MergeInputError(`I/O Error: Couldn't open file '${path}': ${message[error.code as keyof typeof message]}.\n${damaged}`);
+          }
           throw error;
         }
         let count = 0;
@@ -66,7 +69,7 @@ export async function executeRetainedUnite(context: CommandContext, argv: readon
     try { output = await PdfFileSource.fromStream(context.fs, storage.directory, producer, { ...(memoryBudget ? { memoryBudget } : {}), signal, ...(limits.maxOutputBytes === undefined ? {} : { maxInputBytes: limits.maxOutputBytes }) }); }
     finally { await producer.return(undefined); }
     try { await publish(context, resolvePath(context.cwd, destination), output.stream(0, output.size, signal), signal); }
-    catch (error) { signal.throwIfAborted(); if (!(error instanceof Error) || !("code" in error)) throw error; return await diagnostic(`I/O Error: Couldn't open file '${destination}'\n`); }
+    catch (error) { signal.throwIfAborted(); if (!(error instanceof Error) || !("code" in error)) throw error; return await diagnostic(`I/O Error: Could not open file '${destination}'\n`); }
     return { exitCode: 0 };
   } catch (error) {
     failed = true; signal.throwIfAborted();

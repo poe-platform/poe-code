@@ -104,7 +104,10 @@ for (const parent of [false, true]) {
       }
       return bytes;
     } };
-    await assert.rejects(run(fs, ["-F", parent ? "link/input" : "link"]), { code: "EAGAIN" });
+    const name = parent ? "link/input" : "link";
+    assert.deepEqual(await run(fs, ["-F", name]), {
+      exitCode: 2, stdout: "", stderr: `dos2unix: ${name}: Resource temporarily unavailable\ndos2unix: problems converting file ${name}\n`,
+    });
     assert.equal(Buffer.from(await readFuseFile(memory, "/directory/input")).toString(), "a\r\n");
     assert.equal(Buffer.from(await readFuseFile(memory, "/other/input")).toString(), "foreign\r\n");
   });
@@ -118,7 +121,9 @@ for (const limits of [{ maxPathBytes: 32 }, { maxDepth: 1 }]) {
     await mkdirFusePath(fs, directory);
     await writeFuseFile(fs, directory + "/input", Buffer.from("a\r\n"));
     await symlinkFusePath(fs, directory + "/input", "/link");
-    await assert.rejects(run(fs, ["-F", "link"], limits), { code: "ENAMETOOLONG" });
+    assert.deepEqual(await run(fs, ["-F", "link"], limits), {
+      exitCode: 2, stdout: "", stderr: "dos2unix: link: File name too long\ndos2unix: Skipping link, not a regular file.\n",
+    });
     assert.equal(Buffer.from(await readFuseFile(fs, directory + "/input")).toString(), "a\r\n");
     assert.equal(await readlinkFusePath(fs, "/link"), directory + "/input");
   });

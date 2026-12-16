@@ -1,6 +1,6 @@
 import { FsError, outputFailure, type ByteSink, type CommandDefinition } from "safe-bash-contracts";
 import { createOutputOperation } from "safe-bash-contracts/output";
-import { Budget, LineEndingError, settings, type ConversionOptions, type Direction, type LineEndingCommandsOptions } from "./internal.js";
+import { Budget, LineEndingError, settings, filesystemMessage, type ConversionOptions, type Direction, type LineEndingCommandsOptions } from "./internal.js";
 import { Lifecycle, Reader, Writer } from "./io.js";
 import { Files, Stage } from "./stage.js";
 import { convert } from "./convert.js";
@@ -65,75 +65,83 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
         await diagnostic(`converting ${encoding}file ${name} to ${flags.newFile ? `${target}file ${destination} in ` : target}${direction === "dos2unix" ? "Unix" : flags.mac ? "Mac" : "DOS"} format...`);
       };
       const file = async (name: string, destination: string) => {
-        budget.file();
-        const inputPath = files.path(name);
-        const outputPath = files.path(destination);
-        const expected = await files.stat(outputPath, symlinks === "follow");
-        const readOnly = !flags.newFile && (toStdout || information.flags.size > 0);
-        if (!readOnly && symlinks === "skip" && expected?.attr.type === "symlink") {
-          if (!flags.quiet) await diagnostic(flags.newFile ? `Skipping ${name}, output file ${destination} is a symbolic link.` : `Skipping symbolic link ${name}.`);
-          return;
-        }
-        let input = await files.stat(inputPath);
-        if (!input || input.attr.type !== "file" && input.attr.type !== "symlink") {
-          if (!flags.quiet) {
-            if (!input) { status = 2; await diagnostic(`${name}: No such file or directory`); }
-            await diagnostic(`Skipping ${name}, not a regular file.`);
-          }
-          return;
-        }
-        const path = inputPath;
-        if (input.attr.type === "symlink") {
-          input = await files.stat(path, true);
-          if (!input || input.attr.type !== "file") {
-            if (!flags.quiet) await diagnostic(`Skipping symbolic link ${name}, target is not a regular file.`);
+        let errorLabel = destination, regular = false;
+        try {
+          budget.file();
+          const inputPath = files.path(name);
+          const outputPath = files.path(destination);
+          const expected = await files.stat(outputPath, symlinks === "follow");
+          const readOnly = !flags.newFile && (toStdout || information.flags.size > 0);
+          if (!readOnly && symlinks === "skip" && expected?.attr.type === "symlink") {
+            if (!flags.quiet) await diagnostic(flags.newFile ? `Skipping ${name}, output file ${destination} is a symbolic link.` : `Skipping symbolic link ${name}.`);
             return;
           }
-        }
-        if (readOnly) {
+          errorLabel = name;
+          let input = await files.stat(inputPath);
+          if (!input || input.attr.type !== "file" && input.attr.type !== "symlink") {
+            if (!flags.quiet) {
+              if (!input) { status = 2; await diagnostic(`${name}: No such file or directory`); }
+              await diagnostic(`Skipping ${name}, not a regular file.`);
+            }
+            return;
+          }
+          const path = inputPath;
+          if (input.attr.type === "symlink") {
+            input = await files.stat(path, true);
+            if (!input || input.attr.type !== "file") {
+              if (!flags.quiet) await diagnostic(`Skipping symbolic link ${name}, target is not a regular file.`);
+              return;
+            }
+          }
+          regular = true;
+          if (readOnly) {
+            const reader = new Reader(active);
+            try {
+              await reader.open(input);
+              if (information.flags.size) await information.print(direction, reader, flags, name);
+              else {
+                const writer = new Writer(active, bytes => active.stdout(bytes));
+                try {
+                  const result = await convert(direction, reader, writer, active, flags, name, true);
+                  if (result.kind === "unicode" && !flags.quiet) status ||= 1;
+                  if (result.kind === "ok") await converted(result, name, destination);
+                } finally { writer.release(); }
+              }
+            } finally { await reader.close(); }
+            return;
+          }
+          if (expected && expected.attr.type !== "file" && !(symlinks === "replace" && expected.attr.type === "symlink")) throw new LineEndingError("file conversion requires regular-file output");
           const reader = new Reader(active);
+          const stage = new Stage(files, outputPath, expected);
+          const writer = new Writer(active, bytes => stage.append(bytes));
+          let failed: { reason: unknown } | undefined;
           try {
             await reader.open(input);
-            if (information.flags.size) await information.print(direction, reader, flags, name);
-            else {
-              const writer = new Writer(active, bytes => active.stdout(bytes));
-              try {
-                const result = await convert(direction, reader, writer, active, flags, name, true);
-                if (result.kind === "unicode" && !flags.quiet) status ||= 1;
-                if (result.kind === "ok") await converted(result, name, destination);
-              } finally { writer.release(); }
-            }
-          } finally { await reader.close(); }
-          return;
-        }
-        if (expected && expected.attr.type !== "file" && !(symlinks === "replace" && expected.attr.type === "symlink")) throw new LineEndingError("file conversion requires regular-file output");
-        const reader = new Reader(active);
-        const stage = new Stage(files, outputPath, expected);
-        const writer = new Writer(active, bytes => stage.append(bytes));
-        let result: Awaited<ReturnType<typeof convert>> | undefined;
-        let failed: { reason: unknown } | undefined;
-        try {
-          await reader.open(input);
-          let opened = false;
-          try { await stage.open(symlinks === "follow"); opened = true; }
-          catch (error) {
-            if (error instanceof FsError && error.code === "ENOENT") {
-              if (!flags.quiet) { status = 2; await diagnostic("Failed to open temporary output file: No such file or directory"); await diagnostic(`problems converting file ${name}${flags.newFile ? ` to file ${destination}` : ""}`); }
-            } else throw error;
+            errorLabel = "Failed to open temporary output file";
+            await stage.open(symlinks === "follow");
+            errorLabel = name;
+            if (await files.stat(outputPath, symlinks === "follow") !== undefined && expected === undefined) throw new LineEndingError("destination appeared during acquisition");
+            const result = await convert(direction, reader, writer, active, flags, name, false);
+            await reader.close();
+            if (result.kind === "ok") {
+              await stage.publish(input.attr, flags);
+              await converted(result, name, destination);
+            } else if (result.kind === "unicode" && !flags.quiet) status ||= 1;
+            else if (result.kind === "bom-error" && !flags.quiet) await diagnostic(`problems converting file ${name}${flags.newFile ? ` to file ${destination}` : ""}`);
+          } catch (error) { failed = { reason: error }; }
+          try { await reader.close(); await stage.cleanup(); }
+          catch (error) { throw failed ? new AggregateError([failed.reason, error], "line-ending conversion and cleanup failed") : error; }
+          finally { writer.release(); }
+          if (failed) throw failed.reason;
+        } catch (error) {
+          active.assertOpen();
+          if (!(error instanceof FsError)) throw error;
+          if (!flags.quiet) {
+            status = 2;
+            await diagnostic(`${errorLabel}: ${filesystemMessage(error)}`);
+            await diagnostic(regular ? `problems converting file ${name}${flags.newFile ? ` to file ${destination}` : ""}` : `Skipping ${name}, not a regular file.`);
           }
-          if (opened && await files.stat(outputPath, symlinks === "follow") !== undefined && expected === undefined) throw new LineEndingError("destination appeared during acquisition");
-          if (opened) result = await convert(direction, reader, writer, active, flags, name, false);
-          await reader.close();
-          if (result?.kind === "ok") {
-            await stage.publish(input.attr, flags);
-            await converted(result, name, destination);
-          } else if (result?.kind === "unicode" && !flags.quiet) status ||= 1;
-          else if (result?.kind === "bom-error" && !flags.quiet) await diagnostic(`problems converting file ${name}${flags.newFile ? ` to file ${destination}` : ""}`);
-        } catch (error) { failed = { reason: error }; }
-        try { await reader.close(); await stage.cleanup(); }
-        catch (error) { throw failed ? new AggregateError([failed.reason, error], "line-ending conversion and cleanup failed") : error; }
-        finally { writer.release(); }
-        if (failed) throw failed.reason;
+        }
       };
       const stdin = async (): Promise<void> => {
         const reader = new Reader(active);

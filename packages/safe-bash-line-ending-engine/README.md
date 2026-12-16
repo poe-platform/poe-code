@@ -39,7 +39,7 @@ Register these definitions in your command registry, or use the corresponding co
 
 ## Behavior and limits
 
-The engine uses the supplied virtual filesystem, byte streams, and cancellation signal. Supported encodings, flags, and replacement behavior follow the public commands. It does not invoke native conversion tools.
+The engine uses the supplied virtual filesystem, byte streams, and cancellation signal. Supported encodings, flags, and replacement behavior follow the public commands. It does not invoke native conversion tools. Filesystem failures report diagnostics and exit status `2`, preserve unpublished destinations, and allow later files to be processed. Quiet mode (`-q`) suppresses filesystem diagnostics and their error status; cancellation and explicit resource limits remain enforced.
 
 New-file conversion (`-n`) applies the shell’s current umask to the input permissions; direct command calls without a supplied umask use `022`. In-place conversion preserves the input permissions. Atomic publication cannot set user/group ownership: if the input and staging owners differ, conversion refuses to replace the input unless `--allow-chown` permits the ownership change.
 

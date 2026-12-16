@@ -1,4 +1,4 @@
-import { getCommandArguments, type CommandContext } from "safe-bash-contracts";
+import { getCommandArguments, type CommandContext, type FsError } from "safe-bash-contracts";
 import { shellValueByteLength, shellValueBytes } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
@@ -143,3 +143,17 @@ export class Budget {
   }
 }
 export function missing(error: unknown): boolean { return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT"; }
+
+export function filesystemMessage(error: FsError): string {
+  const messages: Partial<Record<FsError["code"], string>> = {
+    EACCES: "Permission denied", EPERM: "Operation not permitted", EIO: "Input/output error",
+    ENOENT: "No such file or directory", ENOSPC: "No space left on device", EROFS: "Read-only file system",
+    EAGAIN: "Resource temporarily unavailable", EBADF: "Bad file descriptor", EBUSY: "Device or resource busy",
+    EEXIST: "File exists", EFBIG: "File too large", EINTR: "Interrupted system call", EINVAL: "Invalid argument",
+    EISDIR: "Is a directory", ELOOP: "Too many levels of symbolic links", EMFILE: "Too many open files",
+    ENAMETOOLONG: "File name too long", ENFILE: "Too many open files in system", ENOMEM: "Cannot allocate memory",
+    ENOTDIR: "Not a directory", ENOTEMPTY: "Directory not empty", ENOTSUP: "Operation not supported",
+    EOPNOTSUPP: "Operation not supported", EPIPE: "Broken pipe", ESTALE: "Stale file handle",
+  };
+  return messages[error.code] ?? error.code;
+}

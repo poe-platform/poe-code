@@ -74,6 +74,18 @@ pub fn bits(public: &[u8]) -> u16 {
     }
 }
 
+pub fn signing_hash(public: &[u8]) -> u8 {
+    if algorithm(public) == 19 {
+        match bits(public) {
+            384 => 9,
+            521 => 10,
+            _ => 8,
+        }
+    } else {
+        8
+    }
+}
+
 pub fn verify(public: &[u8], hash_algorithm: u8, hash: &[u8], mut signature: &[u8]) -> Option<()> {
     if public.len() == 32 {
         let mut sig = [0; 64];

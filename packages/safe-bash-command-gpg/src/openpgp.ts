@@ -9,6 +9,7 @@ interface Exports {
   gpg_data(request: number, field: number): number;
   gpg_length(request: number, field: number): number;
   gpg_value(request: number, field: number): number;
+  gpg_signature_info(request: number): boolean;
   gpg_prepare(request: number, kind: number, time: number, verify: boolean): boolean;
   gpg_update(request: number, length: number): void;
   gpg_sign(request: number, kind: number, time: number): boolean;
@@ -92,7 +93,7 @@ export async function readCertificates(bytes: Uint8Array) {
       for (let index = 0; wasm.gpg_read_signer(pointer, index); index++) {
         signers.push({publicKey: output(wasm, pointer, 6), fp: output(wasm, pointer, 7),
           created: wasm.gpg_value(pointer, 6), expires: wasm.gpg_value(pointer, 7) || undefined,
-          revoked: Boolean(wasm.gpg_value(pointer, 8))});
+          revoked: Boolean(wasm.gpg_value(pointer, 8)), hashAlgorithm: wasm.gpg_value(pointer, 9)});
       }
       const encodedUids = output(wasm, pointer, 8), uids = [];
       const view = new DataView(encodedUids.buffer);
@@ -150,6 +151,15 @@ export function importSecretKey(bytes: Uint8Array) {
     }
     encoded.fill(0);
     return {certificate: output(wasm, pointer, 4), seed: output(wasm, pointer, 5), secret: output(wasm, pointer, 6), signers};
+  });
+}
+
+export function signatureInfo(bytes: Uint8Array) {
+  return withRequest([bytes], (wasm, pointer) => {
+    if (!wasm.gpg_signature_info(pointer)) return undefined;
+    return {keyId: output(wasm, pointer, 1), fingerprint: output(wasm, pointer, 2),
+      time: wasm.gpg_value(pointer, 0), kind: wasm.gpg_value(pointer, 1),
+      algorithm: wasm.gpg_value(pointer, 2), hashAlgorithm: wasm.gpg_value(pointer, 3)};
   });
 }
 

@@ -283,6 +283,7 @@ pub fn sign_imported(
 ) -> Option<Vec<u8>> {
     let mut head = header(class, fp, time);
     head[2] = keys::algorithm(public);
+    head[3] = keys::signing_hash(public);
     let hash = digest(input, &head)?;
     let sig = keys::sign(public, secret, &hash, entropy)?;
     head.extend_from_slice(&[0, 10, 9, 16]);

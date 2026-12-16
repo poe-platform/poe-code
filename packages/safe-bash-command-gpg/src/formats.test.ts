@@ -56,8 +56,11 @@ for (const row of fixture.cases) {
     const listed = await run(["--with-colons", "--list-secret-keys"]);
     assert.ok(listed.stdout.includes("sec:"));
     assert.ok(listed.stdout.includes(row.fingerprint));
-    const signed = await run(["--armor", "--detach-sign", "-o", "-"], bytes(row.payload));
+    const signed = await run(["--armor", "--detach-sign", "--status-fd=2", "-o", "-"], bytes(row.payload));
     assert.equal(signed.exitCode, 0, signed.stderr);
+    const hash = row.name === "ecdsa384" ? 9 : row.name === "ecdsa521" ? 10 : 8;
+    const algorithm = row.name === "rsa" ? 1 : row.name === "ed25519" ? 22 : 19;
+    assert.ok(signed.stderr.includes(`SIG_CREATED D ${algorithm} ${hash} 00 `), signed.stderr);
     await writeFuseFile(fs, "/created.sig", Buffer.from(signed.stdout));
     const verified = await run(["--status-fd=1", "--verify", "/created.sig", "-"], bytes(row.payload));
     assert.equal(verified.exitCode, 0, verified.stderr);

@@ -18,7 +18,7 @@ import {
   type VirtualShellPlugin,
 } from "safe-bash-contracts";
 import {canonicalText, cleartextMessage, cleartextPayload, readCleartext} from "./signed-text.js";
-import { attachSignature, readSignedMessage, addEncryptionKey, certify, concat, decryptMessage, encryptMessage, importSecretKey, mergeCertificates, readCertificates, readSignatures, sign, verifyMessage } from "./openpgp.js";
+import { attachSignature, readSignedMessage, addEncryptionKey, certify, concat, decryptMessage, encryptMessage, importSecretKey, mergeCertificates, readCertificates, readSignatures, sign, signatureInfo, verifyMessage } from "./openpgp.js";
 import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
@@ -123,13 +123,26 @@ async function verifyOpenPgpDetachedSignature(
   payload: Uint8Array,
   keys: readonly StoredGpgKey[],
   textOnly = false,
-): Promise<{ valid: boolean; signerUid: string; keyIdHex: string; validSig?: string; expired?: number; imported?: boolean; revoked?: boolean; algorithm?: number }> {
+): Promise<{ valid: boolean; signerUid: string; keyIdHex: string; validSig?: string; expired?: number; imported?: boolean; revoked?: boolean; algorithm?: number; missingKey?: boolean; errorSig?: string }> {
   const pkt = signature[0]! & 128 ? signature : base64ToBytes(textDecoder.decode(signature)
     .split("\n").map(l => l.trim()).filter(l => !l.startsWith("-----") && !l.startsWith("=") && !l.includes(":")).join(""));
+  const info = signatureInfo(pkt);
+  const keyId = info ? bytesToHex(info.keyId).toUpperCase() : "";
+  const issuerFingerprint = info ? bytesToHex(info.fingerprint).toUpperCase() : "";
+  const failure = {valid: false, signerUid: "", keyIdHex: keyId, missingKey: Boolean(info),
+    errorSig: info ? `${keyId} ${info.algorithm} ${info.hashAlgorithm} ${info.kind.toString(16).padStart(2, "0")} ${info.time} 9${issuerFingerprint ? ` ${issuerFingerprint}` : ""}` : undefined};
   for (const k of keys) {
-    if (!k.certHex && !k.seedHex) continue;
+    if (!k.certHex && !k.seedHex) {
+      if (k.keyIdHex === keyId) { failure.missingKey = false; failure.signerUid = k.uid; }
+      continue;
+    }
     const cert = await certificate(k);
     for (const signer of cert.signers) {
+      const signerFingerprint = bytesToHex(signer.fp).toUpperCase();
+      if (issuerFingerprint ? signerFingerprint === issuerFingerprint : signerFingerprint.endsWith(keyId) && keyId !== "") {
+        failure.missingKey = false;
+        failure.signerUid = k.uid;
+      }
       const signed = await verifyMessage(pkt, signer.fp, signer.publicKey, payload);
       if (signed && (!textOnly || signed.kind === 1) && signed.time >= signer.created) {
         const time = signed.time;
@@ -145,14 +158,14 @@ async function verifyOpenPgpDetachedSignature(
     }
   }
   if (textOnly || pkt.byteLength < 10 || pkt[0] !== 0xc2) {
-    return { valid: false, signerUid: "", keyIdHex: "" };
+    return failure;
   }
   let idx = 1;
   if (pkt[1]! < 192) idx = 2;
   else if (pkt[1] === 0xff) idx = 6;
   const body = pkt.slice(idx);
   if (body.byteLength < 6 || body[0] !== 4) {
-    return { valid: false, signerUid: "", keyIdHex: "" };
+    return failure;
   }
   const hashedLen = (body[4]! << 8) | body[5]!;
   const sigHeaderEnd = 6 + hashedLen;
@@ -184,13 +197,13 @@ async function verifyOpenPgpDetachedSignature(
     usp += 1 + slen;
   }
   if (!pubKey || unhashedEnd + 2 + 68 > body.byteLength) {
-    return { valid: false, signerUid, keyIdHex };
+    return failure;
   }
   const fingerprint = new RustHash("sha256").update(pubKey).digest();
   const derivedKeyId = bytesToHex(fingerprint.slice(24, 32)).toUpperCase();
   const trustedKey = keys.find(key => !key.certHex && key.keyIdHex === derivedKeyId && key.pubHex.toLowerCase() === bytesToHex(pubKey));
   if (keyIdHex !== derivedKeyId || !trustedKey) {
-    return { valid: false, signerUid, keyIdHex };
+    return failure;
   }
   signerUid = trustedKey.uid;
   const mpiStart = unhashedEnd + 2;
@@ -813,7 +826,7 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           }
           if (statusFd === "1" || statusFd === "2") {
             await writeText(statusFd === "1" ? context.stdout : context.stderr,
-              `[GNUPG:] SIG_CREATED ${clearSign ? "C" : detachSign ? "D" : "S"} ${algorithm} 8 0${kind} ${time} ${bytesToHex(signer.fp).toUpperCase()}\n`);
+              `[GNUPG:] SIG_CREATED ${clearSign ? "C" : detachSign ? "D" : "S"} ${algorithm} ${signer.hashAlgorithm} 0${kind} ${time} ${bytesToHex(signer.fp).toUpperCase()}\n`);
           }
           if (dest === "-" || dest === undefined) await context.stdout.write(signature);
           return { exitCode: 0 };
@@ -864,8 +877,14 @@ export function createGpgCommand(options: GpgCommandsOptions = {}): CommandDefin
           for (const packet of packets) {
             const res = await verifyOpenPgpDetachedSignature(packet, dataBytes, keys, Boolean(cleartext));
             if (!res.valid) {
-              await writeText(context.stderr, `gpg: BAD signature from "${res.signerUid}"\n`);
-              exitCode = 1;
+              if (statusFd === "1" || statusFd === "2") {
+                await writeText(statusFd === "1" ? context.stdout : context.stderr, res.missingKey
+                  ? `[GNUPG:] ERRSIG ${res.errorSig}\n[GNUPG:] NO_PUBKEY ${res.keyIdHex}\n`
+                  : `[GNUPG:] BADSIG ${res.keyIdHex} ${res.signerUid}\n`);
+              }
+              await writeText(context.stderr, res.missingKey ? "gpg: Can't check signature: No public key\n"
+                : `gpg: BAD signature from "${res.signerUid}"\n`);
+              exitCode = Math.max(exitCode, res.missingKey ? 2 : 1);
               continue;
             }
             if (statusFd === "1" || statusFd === "2") {

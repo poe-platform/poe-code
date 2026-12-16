@@ -962,18 +962,19 @@
           "portable": true
         },
         "safe-bash-command-shuf": {
-          "version": "0.0.15",
+          "version": "0.0.16",
           "dependencies": {
-            "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.11",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.20"
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
+            "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.44",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.21"
           },
           "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
             "esbuild": "0.28.1",
-            "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.11",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.20"
+            "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.44",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.21"
           },
           "portable": true,
           "optionalModules": {
@@ -5096,7 +5097,7 @@
     "safe-bash-command-uname": "npm:@poe-platform/safe-bash-command-uname@0.0.19",
     "safe-bash-command-ssconvert": "npm:@poe-platform/safe-bash-command-ssconvert@0.0.43",
     "safe-bash-command-html-to-markdown": "npm:@poe-platform/safe-bash-command-html-to-markdown@0.0.20",
-    "safe-bash-command-shuf": "npm:@poe-platform/safe-bash-command-shuf@0.0.15",
+    "safe-bash-command-shuf": "npm:@poe-platform/safe-bash-command-shuf@0.0.16",
     "safe-bash-command-nl": "npm:@poe-platform/safe-bash-command-nl@0.0.17",
     "safe-bash-command-unrtf": "npm:@poe-platform/safe-bash-command-unrtf@0.0.20",
     "safe-bash-command-bc": "npm:@poe-platform/safe-bash-command-bc@0.0.26",

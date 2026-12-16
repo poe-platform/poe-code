@@ -36,7 +36,7 @@ Text ranges use zero-based Unicode scalar offsets. Bookmarks and comments use pa
 
 `tables set` replaces the whole cell, resetting paragraph/run formatting and removing admitted nested tables. Use `text replace --table 1 --cell A1 --find old --with new --all` to preserve matched formatting. Cell properties and merge spans remain unless explicitly edited. Note selectors use one-based ordinals, separate from stored Word IDs; `notes list` prints reusable selectors.
 
-Legacy checkboxes use `fields set --checked true|false`; modern content-control checkboxes use `controls set`. Created, edited, and packed documents use ZIP compression while preserving untouched XML and binary content.
+Use `fields set --result` to replace cached text of any existing field kind without executing its instruction, including a complex field with no cached result. Nested result fields and non-text content remain protected from flattening. Legacy checkboxes use `fields set --checked true|false`; modern content-control checkboxes use `controls set`. Created, edited, and packed documents use ZIP compression while preserving untouched XML and binary content.
 
 Unsupported structural edits fail before publishing an output document and report a reason with command guidance. A custom `engine` can replace the built-in engine. Argument bytes are bounded separately from document input/output budgets.
 

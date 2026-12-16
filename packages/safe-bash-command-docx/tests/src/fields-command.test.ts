@@ -68,3 +68,18 @@ it("retains operation envelopes for declared field batch items", () => {
   expectTypeOf<docx.DocxBatchItemMap["captions.add"]>().toEqualTypeOf<{ readonly operation: "captions.add"; readonly arguments: docx.DocxBatchArgumentMap["captions.add"] }>();
   expectTypeOf<docx.DocxBatchItemMap["captions.set"]>().toEqualTypeOf<{ readonly operation: "captions.set"; readonly arguments: docx.DocxBatchArgumentMap["captions.set"] }>();
 });
+
+it("publishes inert cached results for arbitrary fields through the CLI", async () => {
+  const bytes = await textFixture('<w:p><w:fldSimple w:instr=" INCLUDETEXT file:///never-read ">' + run("Old")
+    + '</w:fldSimple><w:r><w:fldChar w:fldCharType="begin"/><w:instrText> DATE </w:instrText><w:fldChar w:fldCharType="end"/></w:r></w:p>');
+  const set = await command(bytes, ["fields", "set", "input.docx", "--all", "--result", "New", "--output", "-"]);
+  expect(set.exitCode, set.stderr).toBe(0);
+  expect(set.stderr).toBe("");
+  const list = await command(set.stdout, ["fields", "list", "input.docx", "--json"]);
+  expect(list.exitCode).toBe(0);
+  expect(list.stderr).toBe("");
+  expect(JSON.parse(new TextDecoder().decode(list.stdout))).toMatchObject({ ok: true, data: { items: [
+    { instruction: " INCLUDETEXT file:///never-read ", result: "New" },
+    { instruction: " DATE ", result: "New" }
+  ] } });
+});

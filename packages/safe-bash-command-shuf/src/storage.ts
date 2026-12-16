@@ -1,1 +1,1 @@
-export {PagedStorage as ShufStorage, IntegerTable} from "safe-bash-io-engine/storage";
+export {PagedStorage as ShufStorage, IntegerTable} from "@poe-code/safe-fs/storage";

@@ -9,7 +9,7 @@ import { FileInput, ownedBytes, virtualPath } from "./input.js";
 import { settings, type ShufCommandsOptions } from "./options.js";
 import { RandomIntegers } from "./random.js";
 import { IntegerTable, ShufStorage } from "./storage.js";
-import { RecordTable, storedRecords, type StoredRecord } from "./stored-records.js";
+import { RecordTable, packedStorageBytes, storedRecords, type StoredRecord } from "./stored-records.js";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 
 import { textOutputRequirements } from "safe-bash-io-engine/portable-requirements";
@@ -38,6 +38,8 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
       let output: FileOutput | undefined;
       let source: AsyncGenerator<StoredRecord> | undefined;
       const storage = new ShufStorage(context);
+      const lines = new RecordTable(storage);
+      let releaseDense: (() => void) | undefined;
       let inputSource: AsyncGenerator<Uint8Array> | undefined;
       let fileInput: FileInput | undefined;
       const inputController = new AbortController();
@@ -53,6 +55,9 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
         inputController.abort(new Error("shuf input is closed"));
         return cleanup ??= (async () => {
           const results = await Promise.allSettled([source?.return(undefined), inputSource?.return(undefined), fileInput?.close(), random?.close(), storage.close()]);
+          lines.close();
+          releaseDense?.();
+          releaseDense = undefined;
           const failed = results.find(result => result.status === "rejected");
           if (failed?.status === "rejected") throw failed.reason;
         })();
@@ -68,7 +73,6 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
           return { exitCode: 0 };
         }
         await yieldTurn(context.signal);
-        const lines = new RecordTable(storage);
         let totalBytes = 0;
         let size = parsed.count === 0n ? 0n : parsed.range?.size ?? 0n;
         let reservoir = false;
@@ -105,14 +109,9 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
           }
           diagnostic = "read error";
           reservoir = !parsed.repeat && parsed.count < countMax && inputSize > 8 * 1024 * 1024;
-          source = storedRecords(inputSource!, parsed.delimiter, limits.maxInputBytes, context.signal, storage);
-          if (!reservoir) {
-            for await (const record of source) {
-              totalBytes += record.length;
-              if (totalBytes > limits.maxInputBytes) throw new Diagnostic("shuf: maxInputBytes limit exceeded\n");
-              if (lines.length >= limits.maxSampleSize) throw new Diagnostic("shuf: maxSampleSize limit exceeded\n");
-              await lines.push(record);
-            }
+          if (reservoir) source = storedRecords(inputSource!, parsed.delimiter, limits.maxInputBytes, context.signal, storage);
+          else {
+            await lines.read(inputSource!, parsed.delimiter, limits, inputSignal, inputSize, context.memoryBudget);
             size = BigInt(lines.length);
           }
         }
@@ -164,13 +163,26 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
         const permutation = new IntegerTable(storage);
         const swaps = new IntegerTable(storage);
         const sparse = ahead > 0n && (size > 0xffffffffn || size >= 128n * 1024n && size / ahead >= 32n);
+        let denseSwaps: Uint32Array | undefined;
+        let densePermutation: Uint32Array | undefined;
+        const denseBytes = (size + (streamDirect ? 0n : ahead)) * 4n;
+        if (!parsed.repeat && !sparse && denseBytes <= BigInt(packedStorageBytes - lines.memoryBytes)) {
+          releaseDense = context.memoryBudget?.reserve(Number(denseBytes));
+          denseSwaps = new Uint32Array(Number(size));
+          if (!streamDirect) densePermutation = new Uint32Array(Number(ahead));
+        }
         diagnostic = parsed.random === undefined ? "getrandom" : `${quote(parsed.random, unicode)}: read error`;
         const useSyncRandom = parsed.random === undefined;
         if (!parsed.repeat && !streamDirect) {
           for (let index = 0n; index < ahead; index++) {
             const chosen = index + (useSyncRandom ? random.chooseSync(size - index) : await random.choose(size - index));
-            await permutation.set(index, sparse && chosen === index ? index : await swaps.get(chosen) ?? chosen);
-            if (chosen !== index) await swaps.set(chosen, await swaps.get(index) ?? index);
+            if (denseSwaps && densePermutation) {
+              densePermutation[Number(index)] = (denseSwaps[Number(chosen)] || Number(chosen) + 1) - 1;
+              if (chosen !== index) denseSwaps[Number(chosen)] = denseSwaps[Number(index)] || Number(index) + 1;
+            } else {
+              await permutation.set(index, sparse && chosen === index ? index : await swaps.get(chosen) ?? chosen);
+              if (chosen !== index) await swaps.set(chosen, await swaps.get(index) ?? index);
+            }
             if (index % 1024n === 1023n) {
               await yieldTurn(context.signal);
             }
@@ -192,10 +204,15 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
             chosen = useSyncRandom ? random.chooseSync(size) : await random.choose(size);
           } else if (streamDirect) {
             const pick = index + (useSyncRandom ? random.chooseSync(size - index) : await random.choose(size - index));
-            chosen = sparse && pick === index ? index : await swaps.get(pick) ?? pick;
-            if (pick !== index) await swaps.set(pick, await swaps.get(index) ?? index);
+            if (denseSwaps) {
+              chosen = BigInt((denseSwaps[Number(pick)] || Number(pick) + 1) - 1);
+              if (pick !== index) denseSwaps[Number(pick)] = denseSwaps[Number(index)] || Number(index) + 1;
+            } else {
+              chosen = sparse && pick === index ? index : await swaps.get(pick) ?? pick;
+              if (pick !== index) await swaps.set(pick, await swaps.get(index) ?? index);
+            }
           } else {
-            chosen = (await permutation.get(index))!;
+            chosen = densePermutation ? BigInt(densePermutation[Number(index)]!) : (await permutation.get(index))!;
           }
           diagnostic = "write error";
           if (parsed.range) await sink.write(encoder.encode(`${parsed.range.low + chosen}${parsed.delimiter === 0 ? "\0" : "\n"}`));

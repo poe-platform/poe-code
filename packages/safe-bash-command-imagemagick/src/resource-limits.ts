@@ -3,7 +3,7 @@ import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 /** ImageMagick pixel-cache admission limits, independent of host sandbox ceilings. */
 export class MagickResourceLimits {
     private readonly limits = new Map<string, number>();
-    private readonly started = performance.now();
+    private readonly started = Date.now();
 
     set(resource: string | undefined, value: string | undefined): void {
         const name = resource?.toLowerCase() ?? "";
@@ -31,7 +31,7 @@ export class MagickResourceLimits {
 
     checkTime(): void {
         const seconds = this.limits.get("time");
-        if (seconds !== undefined && performance.now() - this.started >= seconds * 1000)
+        if (seconds !== undefined && Date.now() - this.started >= seconds * 1000)
             throw new Error("time resource limit exceeded");
     }
 

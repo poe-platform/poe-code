@@ -174,6 +174,7 @@ export async function convert(reader: Reader, options: Parsed, state: Conversion
   try {
     const refill = async (): Promise<void> => {
       await flush();
+      input = new Uint8Array();
       input = await reader.next(offset);
       position += offset;
       offset = 0;

@@ -36,6 +36,6 @@ console.log(result.exitCode, result.stdout);
 
 For named files whose provider supports positioned or range reads, `-s` skips the prefix without reading it and `-n` bounds the bytes fetched. Stdin and unseekable inputs are consumed sequentially.
 
-The `dialect` option selects BSD or util-linux behavior. Configure limits for input/output, retained buffers, format counts, and work when accepting custom formats.
+The `dialect` option selects BSD or util-linux behavior. With `dialect: "util-linux"`, `hd` accepts `-C` and uses canonical output only when no explicit format is selected. BSD and the default dialect retain the canonical prefix when adding other formats and reject `hd -C`. Configure limits for input/output, retained buffers, format counts, and work when accepting custom formats.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -62,7 +62,7 @@ export function parse(budget: Budget, name: string, dialect: HexdumpCommandsOpti
   const args = budget.arguments();
   const files: string[] = [];
   const custom: CustomFormat[] = [];
-  const formats: Format[] = name === "hd" ? ["C"] : [];
+  const formats: Format[] = name === "hd" && dialect !== "util-linux" ? ["C"] : [];
   const ordered: (Format | CustomFormat)[] = [...formats];
   let verbose = false, ended = false, skip = 0, count = Infinity;
   for (let index = 0; index < args.length; index++) {
@@ -91,7 +91,7 @@ export function parse(budget: Budget, name: string, dialect: HexdumpCommandsOpti
       const flag = argument[offset]!;
       if (flag === "v") verbose = true;
       else if (flag === "C" || flag === "b" || flag === "c" || flag === "d" || flag === "o" || flag === "x" || flag === "X") {
-        if (name === "hd" && flag === "C") throw new HexdumpError(usage, true);
+        if (name === "hd" && dialect !== "util-linux" && flag === "C") throw new HexdumpError(usage, true);
         budget.check(custom.length + formats.length + 1, budget.limits.maxFormats, "format count");
         formats.push(flag);
         ordered.push(flag);
@@ -113,6 +113,10 @@ export function parse(budget: Budget, name: string, dialect: HexdumpCommandsOpti
       else throw new HexdumpError(`unsupported option -- '${flag}'`);
     }
   }
-  if (ordered.length === 0) ordered.push("default");
-  return { ordered, custom, files, formats: formats.length || custom.length ? formats : ["default"], verbose, skip, count, dialect };
+  if (ordered.length === 0) {
+    const format = name === "hd" ? "C" : "default";
+    formats.push(format);
+    ordered.push(format);
+  }
+  return { ordered, custom, files, formats, verbose, skip, count, dialect };
 }

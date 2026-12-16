@@ -10,7 +10,7 @@ test("md5sum uses the manifest format through its published checksum engine", as
   for (const name of ["f", " f", "*f"]) await writeFuseFile(fs, `/${name}`, new Uint8Array());
   for (const [manifest, exitCode, expected, warning] of [
     [`${hash} f\n${hash}  f\n${hash} *f\n`, 0, "f: OK\n f: OK\n*f: OK\n", ""],
-    [`${hash}  f\n${hash} f\n`, 1, "f: OK\n", "md5sum: WARNING: 1 improperly formatted checksum line(s)\n"],
+    [`${hash}  f\n${hash} f\n`, 1, "f: OK\n", "md5sum: WARNING: 1 line is improperly formatted\n"],
   ] as const) {
     let stdout = "", stderr = "";
     const result = await createMd5sumCommand().execute({

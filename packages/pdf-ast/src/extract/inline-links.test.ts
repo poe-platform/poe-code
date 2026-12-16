@@ -22,7 +22,7 @@ for (const mode of ["raw", "logical", "layout"] as const) for (const retained of
     ];
     if (scenario === "wrapped") inlineLinks.splice(0, 2, { rect: [9, 143, 77, 169], uri: "https://example.test/" });
     if (scenario === "adjacent") inlineLinks.splice(0, 1, { rect: [9, 158, 41, 169], uri: "https://example.test/" }, { rect: [45, 158, 71, 169], uri: "https://example.test/" });
-    if (scenario === "controls") inlineLinks[0] = { ...inlineLinks[0]!, uri: "https://example.test/\n\u001b" };
+    if (scenario === "controls") inlineLinks[0] = { ...inlineLinks[0]!, uri: "https://example.test/\n\t\u001b" };
     const options = { mode, inlineLinks, rejoinHyphens: false, ...(scenario === "fixed" ? { fixedPitch: 6 } : {}) };
     let actual = "";
     if (!retained) actual = formatExtractedPageText(page.extractPage({ mode }), options);
@@ -36,7 +36,7 @@ for (const mode of ["raw", "logical", "layout"] as const) for (const retained of
       } finally { await index?.close(); }
       expect(await readFuseDirectory(fs, "/")).toEqual([]);
     }
-    const uri = scenario === "controls" ? "https://example.test/??" : "https://example.test/";
+    const uri = scenario === "controls" ? "https://example.test/?\t?" : "https://example.test/";
     const first = scenario === "wrapped" ? `first link${mode === "layout" ? ` [${uri}]` : ""}`
       : scenario === "adjacent" ? mode === "raw" ? `first [${uri}] link [${uri}] tail` : `first link tail [${uri}] [${uri}]`
       : mode === "raw" ? `first link [${uri}] tail` : `first link tail [${uri}]`;

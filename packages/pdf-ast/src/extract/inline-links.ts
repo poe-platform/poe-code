@@ -22,7 +22,7 @@ export function inlineLinkText(link: PdfLinkAnnotation | undefined): string {
   let text = " [";
   for (const character of link.uri) {
     const code = character.charCodeAt(0);
-    text += code >= 7 && code <= 15 || code === 27 || code === 127 ? "?" : character;
+    text += code >= 7 && code <= 15 && code !== 9 || code === 27 || code === 127 ? "?" : character;
   }
   return text + "]";
 }

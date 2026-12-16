@@ -704,13 +704,13 @@
           "portable": true
         },
         "safe-bash-command-pdfimages": {
-          "version": "0.0.31",
+          "version": "0.0.34",
           "dependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.291",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.326",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
           },
           "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.291",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.326",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
             "esbuild": "0.28.1",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
@@ -2220,7 +2220,7 @@
           }
         },
         "@poe-code/pdf-ast": {
-          "version": "0.0.321",
+          "version": "0.0.326",
           "dependencies": {
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.16",
             "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.20",
@@ -5067,7 +5067,7 @@
     "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.23",
     "safe-bash-command-jq": "npm:@poe-platform/safe-bash-command-jq@0.0.20",
     "safe-bash-command-pdftk": "npm:@poe-platform/safe-bash-command-pdftk@0.0.53",
-    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.321",
+    "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.326",
     "safe-bash-command-xxd": "npm:@poe-platform/safe-bash-command-xxd@0.0.21",
     "safe-bash-command-which": "npm:@poe-platform/safe-bash-command-which@0.0.15",
     "safe-bash-command-sips": "npm:@poe-platform/safe-bash-command-sips@0.0.17",
@@ -5086,7 +5086,7 @@
     "safe-bash-command-touch": "npm:@poe-platform/safe-bash-command-touch@0.0.15",
     "@poe-code/safe-playwright": "npm:@poe-platform/safe-playwright@0.0.17",
     "safe-bash-command-htmlq": "npm:@poe-platform/safe-bash-command-htmlq@0.0.10",
-    "safe-bash-command-pdfimages": "npm:@poe-platform/safe-bash-command-pdfimages@0.0.31",
+    "safe-bash-command-pdfimages": "npm:@poe-platform/safe-bash-command-pdfimages@0.0.34",
     "safe-bash-command-comm": "npm:@poe-platform/safe-bash-command-comm@0.0.17",
     "@poe-code/package-lint": "npm:@poe-platform/package-lint@0.0.19",
     "safe-bash-command-yes": "npm:@poe-platform/safe-bash-command-yes@0.0.22",

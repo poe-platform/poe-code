@@ -323,13 +323,6 @@ pub fn execute_git_cli_with_input(
         let _ = set_config(fs, &gitdir, k, Some(v), false);
     }
 
-    if crate::cli_rerere::enabled(fs, &gitdir) {
-        let action = if subcmd == "commit" { Some(&[][..]) }
-            else if matches!(subcmd, "merge" | "rebase" | "cherry-pick" | "revert") && sub_args.iter().any(|a| matches!(*a, "--abort" | "--skip" | "--quit")) || subcmd == "reset" && sub_args.contains(&"--hard") { Some(&["clear"][..]) }
-            else { None };
-        if let Some(action) = action && let Err(error) = crate::cli_rerere::run(fs, &repo_root, &gitdir, action) { return CliResult::err(1, error.message); }
-    }
-
     match subcmd {
         "status" => {
             let mut short = false;
@@ -5195,10 +5188,22 @@ pub fn execute_git_cli_with_input(
             };
             CliResult::ok(msg)
         }
-        "rerere" => match crate::cli_rerere::run(fs, &repo_root, &gitdir, sub_args) {
-            Ok(out) => CliResult::ok(out),
-            Err(error) => CliResult::err(1, format!("error: {}\n", error.message)),
-        },
+        "rerere" => {
+            let action = positionals.first().copied().unwrap_or("status");
+            let rr_dir = join(&[&gitdir, "rr-cache"]);
+            let _ = fs.mkdir(&rr_dir);
+            if action == "clear" || action == "forget" {
+                let _ = fs.rmdir(&rr_dir);
+                let _ = fs.mkdir(&rr_dir);
+                return CliResult::ok("");
+            }
+            let unmerged = crate::GitIndexManager::acquire(fs, &gitdir, |idx| Ok(idx.unmerged_paths())).unwrap_or_default();
+            let mut out = String::new();
+            for p in unmerged {
+                out.push_str(&format!("{p}\n"));
+            }
+            CliResult::ok(out)
+        }
         "interpret-trailers" => {
             let parse_only = sub_args.contains(&"--parse");
             let mut add_trailers: Vec<&str> = Vec::new();

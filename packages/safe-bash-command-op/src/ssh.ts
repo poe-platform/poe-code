@@ -139,6 +139,17 @@ async function parseOpenSsh(bytes: Uint8Array): Promise<CryptoKey> {
   return key;
 }
 
+function readDer(reader: SshReader, tag: number): Uint8Array<ArrayBuffer> {
+  if (reader.take(1)[0] !== tag) throw new Error("Invalid PKCS#8 private key");
+  let length = reader.take(1)[0]!;
+  if (length & 128) {
+    const count = length & 127;
+    if (count < 1 || count > 2) throw new Error("Invalid PKCS#8 private key length");
+    length = reader.take(count).reduce((value, byte) => value * 256 + byte, 0);
+  }
+  return reader.take(length);
+}
+
 async function parsePrivateKey(source: string): Promise<CryptoKey> {
   // RSA-4096 and Ed25519 encodings are much smaller; bound parsing and integer work.
   if (source.length > 32768) throw new Error("SSH private key is too large");
@@ -150,8 +161,15 @@ async function parsePrivateKey(source: string): Promise<CryptoKey> {
   const bytes = decode(lines.join(""));
   if (label === "OPENSSH PRIVATE KEY") return parseOpenSsh(bytes);
   if (label === "RSA PRIVATE KEY") return opCrypto.subtle.importKey("pkcs8", rsaPkcs8(bytes), rsaAlgorithm, true, ["sign"]);
-  try { return await opCrypto.subtle.importKey("pkcs8", bytes, "Ed25519", true, ["sign"]); }
-  catch { return opCrypto.subtle.importKey("pkcs8", bytes, rsaAlgorithm, true, ["sign"]); }
+  // Some Web Crypto runtimes accept a mismatched import algorithm and fail only
+  // on export. Select the declared PKCS#8 algorithm instead of probing imports.
+  const contents = new SshReader(readDer(new SshReader(bytes), 0x30));
+  readDer(contents, 2);
+  const algorithm = new SshReader(readDer(contents, 0x30));
+  const oid = readDer(algorithm, 6);
+  if (equal(oid, new Uint8Array([43, 101, 112]))) return opCrypto.subtle.importKey("pkcs8", bytes, "Ed25519", true, ["sign"]);
+  if (equal(oid, new Uint8Array([42, 134, 72, 134, 247, 13, 1, 1, 1]))) return opCrypto.subtle.importKey("pkcs8", bytes, rsaAlgorithm, true, ["sign"]);
+  throw new Error("Unsupported SSH key type");
 }
 
 export const defaultSsh: NonNullable<OpObjectBackendOptions["ssh"]> = {

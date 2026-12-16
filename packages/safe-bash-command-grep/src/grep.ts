@@ -617,7 +617,9 @@ inspect the resulting state before repeating the action.
           throw err;
         }
       }
+      const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C.UTF-8";
       const descriptor: GrepDescriptor = {
+        unicode: locale !== "C" && locale !== "POSIX",
         kind: "grep", patterns: effectivePatterns, fixed: parsed.flags.has("F"), extended: effectiveExtended,
         insensitive: ignoreCase, whole: parsed.flags.has("x"), word: parsed.flags.has("w"),
       };

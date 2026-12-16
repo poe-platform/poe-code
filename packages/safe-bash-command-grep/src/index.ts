@@ -10,9 +10,10 @@ export interface GrepCommandsOptions extends RegexExecutionOptions, GrepLimits {
 }
 
 export function createGrepCommand(options: GrepCommandsOptions = {}, patternStdin?: ByteSource): CommandDefinition {
-  const { regexExecutor, maxPatterns, maxPatternBytes, maxLineBytes, maxContextBytes, maxFileBytes, ...regex } = options;
+  const { regexExecutor, ergonomicRegex, maxPatterns, maxPatternBytes, maxLineBytes, maxContextBytes, maxFileBytes, ...regex } = options;
   const provider = regexExecutor === undefined ? createBoundedRegexProvider() : regexExecutor;
   return createSearchCommands(new RegexExecutor(provider, regex), {
+    ...(ergonomicRegex === undefined ? {} : { ergonomicRegex }),
     ...(maxPatterns === undefined ? {} : { maxPatterns }),
     ...(maxPatternBytes === undefined ? {} : { maxPatternBytes }),
     ...(maxContextBytes === undefined ? {} : { maxContextBytes }),

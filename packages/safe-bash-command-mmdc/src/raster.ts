@@ -1,3 +1,4 @@
+import { flowchartContours } from "./flowchart-shapes.js";
 import { drainWork } from "./work.js";
 import {
   MermaidBudget,
@@ -982,8 +983,9 @@ function* drawNode4x4Steps(
     return;
   }
 
+  const contours = flowchartContours(node);
   const isDiamond = node.shape === "diamond";
-  if (node.shadow && node.shape !== "cylinder") {
+  if (node.shadow && node.shape !== "cylinder" && !contours) {
     (yield* drawShadowSteps(
       rgba,
       frameW,
@@ -999,7 +1001,17 @@ function* drawNode4x4Steps(
     ));
   }
 
-  if (node.shape === "hexagon") {
+  if (contours) {
+    for (const contour of contours) {
+      const points = contour.points.map(point => ({ x: point.x * scale, y: point.y * scale }));
+      if (contour.filled) {
+        yield* drawPolygon4x4Steps(rgba, frameW, frameH, points, fill, stroke, node.strokeWidth * scale);
+      } else {
+        if (contour.closed && points.length) points.push(points[0]!);
+        yield* drawPolyline4x4Steps(rgba, frameW, frameH, points, stroke, node.strokeWidth * scale, false, scale);
+      }
+    }
+  } else if (node.shape === "hexagon") {
     const inset = 13 * scale;
     const x = node.x * scale;
     const y = node.y * scale;

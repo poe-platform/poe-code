@@ -160,6 +160,7 @@ export function* scanStatementsSteps(
   let col = 1;
   let inQuote: '"' | "'" | null = null;
   let bracketDepth = 0;
+  let inNodeMetadata = false;
   let inPipeLabel = false;
   let i = 0;
 
@@ -183,10 +184,12 @@ export function* scanStatementsSteps(
 
     budget.chargeWork(1);
     const ch = source[i]!;
+    if (inQuote === null && ch === "@" && source[i + 1] === "{") inNodeMetadata = true;
+    if (inQuote === null && ch === "}" && bracketDepth === 1) inNodeMetadata = false;
 
     if (ch === "\r") {
       if (source[i + 1] === "\n") i++;
-      if (inQuote !== null) {
+      if (inQuote !== null || inNodeMetadata) {
         current += "\n";
       } else {
         bracketDepth = 0;
@@ -200,7 +203,7 @@ export function* scanStatementsSteps(
     }
 
     if (ch === "\n") {
-      if (inQuote !== null) {
+      if (inQuote !== null || inNodeMetadata) {
         current += "\n";
       } else {
         bracketDepth = 0;

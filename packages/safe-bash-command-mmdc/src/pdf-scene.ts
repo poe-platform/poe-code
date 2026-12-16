@@ -1,3 +1,4 @@
+import { flowchartContours } from "./flowchart-shapes.js";
 import {
   cosArray, cosDict, cosHexString, cosName, cosNumber, dictSet,
   embedTrueTypeFontInCos, parseTrueTypeFont,
@@ -182,32 +183,37 @@ export function* drawPdfSceneSteps(scene: MermaidScene, document: PdfDocument, b
     yield;
     const { x, y, width: w, height: h, fill, stroke, strokeWidth } = node;
     const cx = x + w / 2, cy = y + h / 2;
-    let outline = roundedRect(x, y, w, h, node.rx);
-    if (node.shape === "diamond") outline = polygon([{ x: cx, y }, { x: x + w, y: cy }, { x: cx, y: y + h }, { x, y: cy }]);
-    else if (node.shape === "hexagon") outline = polygon([{ x: x + 12, y }, { x: x + w - 12, y }, { x: x + w, y: cy }, { x: x + w - 12, y: y + h }, { x: x + 12, y: y + h }, { x, y: cy }]);
-    else if (node.shape === "circle" || node.shape === "stateStart" || node.shape === "stateEnd") outline = ellipse(cx, cy, Math.min(w, h) / 2 - (node.shape === "stateStart" ? 2 : node.shape === "stateEnd" ? 1 : 0));
-    else if (node.shape === "cylinder") {
-      const ry = Math.min(11, Math.max(9, Math.round(w * 0.075))), k = 0.5522847498;
-      outline = [
-        { kind: "move", x, y: y + ry },
-        { kind: "cubic", x1: x, y1: y + ry * (1 - k), x2: cx - w / 2 * k, y2: y, x: cx, y },
-        { kind: "cubic", x1: cx + w / 2 * k, y1: y, x2: x + w, y2: y + ry * (1 - k), x: x + w, y: y + ry },
-        { kind: "line", x: x + w, y: y + h - ry },
-        { kind: "cubic", x1: x + w, y1: y + h - ry * (1 - k), x2: cx + w / 2 * k, y2: y + h, x: cx, y: y + h },
-        { kind: "cubic", x1: cx - w / 2 * k, y1: y + h, x2: x, y2: y + h - ry * (1 - k), x, y: y + h - ry }, { kind: "close" }
-      ];
+    const contours = flowchartContours(node);
+    if (contours) {
+      for (const contour of contours) path(polygon(contour.points, contour.closed), contour.filled ? fill : undefined, stroke, strokeWidth);
+    } else {
+      let outline = roundedRect(x, y, w, h, node.rx);
+      if (node.shape === "diamond") outline = polygon([{ x: cx, y }, { x: x + w, y: cy }, { x: cx, y: y + h }, { x, y: cy }]);
+      else if (node.shape === "hexagon") outline = polygon([{ x: x + 12, y }, { x: x + w - 12, y }, { x: x + w, y: cy }, { x: x + w - 12, y: y + h }, { x: x + 12, y: y + h }, { x, y: cy }]);
+      else if (node.shape === "circle" || node.shape === "stateStart" || node.shape === "stateEnd") outline = ellipse(cx, cy, Math.min(w, h) / 2 - (node.shape === "stateStart" ? 2 : node.shape === "stateEnd" ? 1 : 0));
+      else if (node.shape === "cylinder") {
+        const ry = Math.min(11, Math.max(9, Math.round(w * 0.075))), k = 0.5522847498;
+        outline = [
+          { kind: "move", x, y: y + ry },
+          { kind: "cubic", x1: x, y1: y + ry * (1 - k), x2: cx - w / 2 * k, y2: y, x: cx, y },
+          { kind: "cubic", x1: cx + w / 2 * k, y1: y, x2: x + w, y2: y + ry * (1 - k), x: x + w, y: y + ry },
+          { kind: "line", x: x + w, y: y + h - ry },
+          { kind: "cubic", x1: x + w, y1: y + h - ry * (1 - k), x2: cx + w / 2 * k, y2: y + h, x: cx, y: y + h },
+          { kind: "cubic", x1: cx - w / 2 * k, y1: y + h, x2: x, y2: y + h - ry * (1 - k), x, y: y + h - ry }, { kind: "close" }
+        ];
+      }
+      if (node.shadow) shadow(outline);
+      path(outline, fill, stroke, strokeWidth);
+      if (node.headerFill && node.headerHeight) {
+        path(roundedRect(x, y, w, node.headerHeight), node.headerFill, undefined, 1, false, outline);
+        path(outline, undefined, stroke, strokeWidth);
+      }
+      if (node.shape === "cylinder") {
+        const ry = Math.min(11, Math.max(9, Math.round(w * 0.075)));
+        path(ellipse(cx, y + ry, w / 2, ry), fill.toLowerCase() === "#172554" ? "#1e3a8a" : "#dbeafe", stroke, strokeWidth);
+      }
+      if (node.shape === "stateEnd") path(ellipse(cx, cy, Math.max(4, Math.min(w, h) / 2 - 6)), stroke);
     }
-    if (node.shadow) shadow(outline);
-    path(outline, fill, stroke, strokeWidth);
-    if (node.headerFill && node.headerHeight) {
-      path(roundedRect(x, y, w, node.headerHeight), node.headerFill, undefined, 1, false, outline);
-      path(outline, undefined, stroke, strokeWidth);
-    }
-    if (node.shape === "cylinder") {
-      const ry = Math.min(11, Math.max(9, Math.round(w * 0.075)));
-      path(ellipse(cx, y + ry, w / 2, ry), fill.toLowerCase() === "#172554" ? "#1e3a8a" : "#dbeafe", stroke, strokeWidth);
-    }
-    if (node.shape === "stateEnd") path(ellipse(cx, cy, Math.max(4, Math.min(w, h) / 2 - 6)), stroke);
     for (const divider of node.dividers) line(divider.x1, divider.y1, divider.x2, divider.y2, divider.stroke);
     for (const badge of node.badges) {
       path(roundedRect(badge.x, badge.y, badge.width, badge.height, badge.rx), badge.fill, badge.stroke);

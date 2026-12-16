@@ -1,3 +1,5 @@
+import { parseDocument } from "yaml";
+import { flowchartShapeNames } from "../flowchart-shapes.js";
 import { drainWork } from "../work.js";
 import { interactionHref, parseDiagramStyle } from "../styles.js";
 import {
@@ -45,6 +47,12 @@ const FLOWCHART_EDGE_OPERATORS: readonly {
   { token: "===", style: "thick", start: "none", end: "none" },
   { token: "--x", style: "solid", start: "none", end: "cross" },
   { token: "--o", style: "solid", start: "none", end: "openArrow" }
+];
+
+const FLOWCHART_NODE_BRACKETS: readonly [string, string, NodeShape][] = [
+  ["(((", ")))", "dbl-circ"], ["([", "])", "stadium"], ["((", "))", "circle"],
+  ["[(", ")]", "cylinder"], ["[[", "]]", "subroutine"], ["{{", "}}", "hexagon"],
+  [">", "]", "odd"], ["[", "]", "rect"], ["(", ")", "rounded"], ["{", "}", "diamond"]
 ];
 
 interface ParsedNodeRef {
@@ -149,51 +157,50 @@ function parseSingleNodeRef(
   let shape: NodeShape | undefined;
   let accent: boolean | undefined;
   let rawLabel: string | undefined;
+  let metadataLabel = false;
 
-  if (text.startsWith("([", i)) {
-    const res = readBalancedBracket(text, i, "([", "])", span);
-    shape = "stadium";
-    accent = true;
+  if (text.startsWith("[/", i) || text.startsWith("[\\", i)) {
+    const opening = text[i + 1];
+    const res = readBalancedBracket(text, i, text.slice(i, i + 2), "]", span);
+    const closing = res.content.at(-1);
+    if (closing !== "/" && closing !== "\\") throw new MermaidError("E_SYNTAX", "Missing slanted node closing delimiter", { span });
+    shape = opening === "/" ? closing === "/" ? "lean-r" : "trap-b" : closing === "/" ? "trap-t" : "lean-l";
+    rawLabel = res.content.slice(0, -1);
+    i = res.nextPos;
+  }
+  for (const [open, close, candidate] of FLOWCHART_NODE_BRACKETS) {
+    if (shape !== undefined) break;
+    if (!text.startsWith(open, i)) continue;
+    const res = readBalancedBracket(text, i, open, close, span);
+    shape = candidate;
+    accent = ["stadium", "circle", "cylinder", "hexagon", "diamond"].includes(shape);
     rawLabel = res.content;
     i = res.nextPos;
-  } else if (text.startsWith("((", i)) {
-    const res = readBalancedBracket(text, i, "((", "))", span);
-    shape = "circle";
-    accent = true;
-    rawLabel = res.content;
-    i = res.nextPos;
-  } else if (text.startsWith("[(", i)) {
-    const res = readBalancedBracket(text, i, "[(", ")]", span);
-    shape = "cylinder";
-    accent = true;
-    rawLabel = res.content;
-    i = res.nextPos;
-  } else if (text.startsWith("[[", i)) {
-    const res = readBalancedBracket(text, i, "[[", "]]", span);
-    shape = "subroutine";
-    rawLabel = res.content;
-    i = res.nextPos;
-  } else if (text.startsWith("{{", i)) {
-    const res = readBalancedBracket(text, i, "{{", "}}", span);
-    shape = "hexagon";
-    accent = true;
-    rawLabel = res.content;
-    i = res.nextPos;
-  } else if (text.startsWith("[", i)) {
-    const res = readBalancedBracket(text, i, "[", "]", span);
-    shape = "rect";
-    rawLabel = res.content;
-    i = res.nextPos;
-  } else if (text.startsWith("(", i)) {
-    const res = readBalancedBracket(text, i, "(", ")", span);
-    shape = "rounded";
-    rawLabel = res.content;
-    i = res.nextPos;
-  } else if (text.startsWith("{", i)) {
-    const res = readBalancedBracket(text, i, "{", "}", span);
-    shape = "diamond";
-    accent = true;
-    rawLabel = res.content;
+    break;
+  }
+
+  i = skipWs(text, i);
+  if (text.startsWith("@{", i)) {
+    const res = readBalancedBracket(text, i, "@{", "}", span);
+    const metadata = parseDocument(`{${res.content}}`);
+    if (metadata.errors.length) throw new MermaidError("E_SYNTAX", metadata.errors[0]!.message, { span });
+    let value: unknown;
+    try { value = metadata.toJS({ maxAliasCount: 0 }); }
+    catch { throw new MermaidError("E_SYNTAX", "Invalid node metadata", { span }); }
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new MermaidError("E_SYNTAX", "Node metadata must be a mapping", { span });
+    const attrs = value as Record<string, unknown>;
+    for (const key of Object.keys(attrs)) {
+      if (key !== "shape" && key !== "label") throw new MermaidError("E_UNSUPPORTED", `Unsupported node metadata '${key}'`, { span });
+    }
+    if (Object.hasOwn(attrs, "shape")) {
+      if (typeof attrs.shape !== "string" || !flowchartShapeNames.has(attrs.shape)) throw new MermaidError("E_SYNTAX", `Unknown flowchart shape '${String(attrs.shape)}'`, { span });
+      shape = flowchartShapeNames.get(attrs.shape)!;
+    }
+    if (attrs.label !== undefined) {
+      if (typeof attrs.label !== "string" && typeof attrs.label !== "number" && typeof attrs.label !== "boolean") throw new MermaidError("E_SYNTAX", "Node label must be a scalar", { span });
+      rawLabel = String(attrs.label);
+      metadataLabel = true;
+    }
     i = res.nextPos;
   }
 
@@ -210,7 +217,7 @@ function parseSingleNodeRef(
   }
   const label =
     rawLabel !== undefined
-      ? checkSafeLabelText(unquoteText(rawLabel), budget, span)
+      ? checkSafeLabelText(metadataLabel ? rawLabel : unquoteText(rawLabel), budget, span)
       : undefined;
 
   return {
@@ -499,6 +506,9 @@ export function* parseFlowchartSteps(
       }
       if (groupStack.length === 0) {
         direction = dirArg as FlowDirection;
+      } else {
+        const index = groups.findIndex(group => group.id === groupStack[groupStack.length - 1]);
+        groups[index] = { ...groups[index]!, direction: dirArg as FlowDirection };
       }
       continue;
     }

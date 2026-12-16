@@ -101,11 +101,16 @@ function measureNodeBox(node: DocumentNode, theme: MermaidThemeTokens): SizedNod
     return { doc: node, width, height, rx: 4 };
   }
 
-  if (node.shape === "circle") {
+  if (["circle", "dbl-circ", "cross-circ"].includes(node.shape)) {
     const diameter = Math.max(64, snapTo8(Math.hypot(measured.width + 28, measured.height + 24)));
     return { doc: node, width: diameter, height: diameter, rx: Math.round(diameter / 2) };
   }
 
+  if (node.shape === "fork") return { doc: node, width: 88, height: 12, rx: 0 };
+  if (node.shape === "f-circ") return { doc: node, width: 20, height: 20, rx: 10 };
+  if (["tri", "flip-tri", "hourglass", "bolt"].includes(node.shape)) {
+    return { doc: node, width: Math.max(120, snapTo8(measured.width * 2 + 48)), height: Math.max(80, snapTo8(measured.height * 2 + 48)), rx: 0 };
+  }
   const extraW =
     node.shape === "subroutine" || node.shape === "hexagon"
       ? 48
@@ -141,7 +146,7 @@ function buildSceneNode(
     doc.shape === "hexagon";
 
   const fill =
-    doc.shape === "stateStart"
+    ["stateStart", "fork", "f-circ"].includes(doc.shape)
       ? theme.accent
       : doc.shape === "stateEnd"
         ? theme.surface
@@ -358,7 +363,7 @@ function buildSceneNode(
   const cylinderOffset = doc.shape === "cylinder" ? 8 : 0;
   const startY = y + (height - totalTextHeight) / 2 + theme.fontSize + 1 + cylinderOffset;
 
-  const lines: SceneTextLine[] = measured.lines.map((line, idx) => ({
+  const lines: SceneTextLine[] = (["fork", "f-circ"].includes(doc.shape) ? [] : measured.lines).map((line, idx) => ({
     text: line.text,
     width: line.width,
     x: Math.round(x + width / 2),
@@ -475,6 +480,34 @@ export function* layoutGraphDocumentSteps(
   const budget = options?.budget ?? new MermaidBudget(limits, options?.signal);
   const { tokens: theme, backgroundColor } = resolveMermaidTheme(options);
 
+  const originalDocument = document;
+  const localScenes = new Map<string, { scene: MermaidScene; groupId: string }>();
+  const originalGroups = new Map(document.groups.map(group => [group.id, group]));
+  // An isolated directed subgraph is laid out once, then occupies a single box in its parent.
+  // Mermaid ignores local direction when a member has an edge outside the subgraph.
+  for (const group of originalDocument.groups) {
+    if (!group.direction || !document.groups.some(candidate => candidate.id === group.id)) continue;
+    yield;
+    budget.chargeWork(document.nodes.length + document.edges.length + document.groups.length);
+    const members = new Set(document.nodes.filter(node => getGroupAncestors(node.groupId, originalGroups).includes(group.id)).map(node => node.id));
+    if (!members.size || document.edges.some(edge => members.has(edge.from) !== members.has(edge.to))) continue;
+    const descendants = new Set(document.groups.filter(candidate => candidate.id !== group.id && getGroupAncestors(candidate.parentId, originalGroups).includes(group.id)).map(candidate => candidate.id));
+    const local = yield* layoutGraphDocumentSteps({
+      ...document, direction: group.direction, title: undefined, description: undefined,
+      nodes: document.nodes.filter(node => members.has(node.id)).map(node => ({ ...node, groupId: node.groupId === group.id ? undefined : node.groupId })),
+      groups: document.groups.filter(candidate => descendants.has(candidate.id)).map(candidate => ({ ...candidate, parentId: candidate.parentId === group.id ? undefined : candidate.parentId })),
+      edges: document.edges.filter(edge => members.has(edge.from)), notes: []
+    }, { ...options, budget });
+    const id = members.values().next().value!;
+    localScenes.set(id, { scene: local, groupId: group.id });
+    document = {
+      ...document,
+      nodes: [...document.nodes.filter(node => !members.has(node.id)), { id, label: "", shape: "rect", groupId: group.id }],
+      groups: document.groups.filter(candidate => !descendants.has(candidate.id)),
+      edges: document.edges.filter(edge => !members.has(edge.from))
+    };
+  }
+
   const parallelDegree = new Map<string, number>();
   const incomingDegree = new Map<string, number>();
   const outgoingDegree = new Map<string, number>();
@@ -494,7 +527,8 @@ export function* layoutGraphDocumentSteps(
     }
   }
   const sizedNodes = document.nodes.map((n) => {
-    let base = measureNodeBox(n, theme);
+    const local = localScenes.get(n.id)?.scene;
+    let base = local ? { doc: n, width: local.viewBox.width, height: local.viewBox.height, rx: 0 } : measureNodeBox(n, theme);
     const degree = Math.max(incomingDegree.get(n.id) ?? 0, outgoingDegree.get(n.id) ?? 0);
     if (degree > 4 && n.shape !== "stateStart" && n.shape !== "stateEnd") {
       const portBreadth = snapTo8((degree - 1) * 12 + 36);
@@ -1196,14 +1230,14 @@ export function* layoutGraphDocumentSteps(
   }
 
   // Route edges
-  const rawEdges = (yield* routeGraphEdgesSteps(
+  const rawEdges = [...(yield* routeGraphEdgesSteps(
     document.edges,
     rawSceneNodes,
     orderedGroups,
     document.direction,
     theme,
     nodeRanks
-  ));
+  ))];
 
   // Ensure no vertical edge segment crosses a group's header title text
   for (let gi = 0; gi < orderedGroups.length; gi++) {
@@ -1311,6 +1345,22 @@ export function* layoutGraphDocumentSteps(
       }))
     });
   }
+
+  // Expand each reserved box only after parent placement and routing are complete.
+  for (const [id, { scene, groupId }] of localScenes) {
+    const index = rawSceneNodes.findIndex(node => node.id === id);
+    const box = rawSceneNodes[index]!;
+    const dx = box.x, dy = box.y;
+    rawSceneNodes.splice(index, 1, ...scene.nodes.map(node => ({
+      ...node, groupId: node.groupId ?? groupId, x: node.x + dx, y: node.y + dy,
+      lines: node.lines.map(line => ({ ...line, x: line.x + dx, y: line.y + dy })),
+      dividers: node.dividers.map(divider => ({ ...divider, x1: divider.x1 + dx, x2: divider.x2 + dx, y1: divider.y1 + dy, y2: divider.y2 + dy })),
+      badges: node.badges.map(badge => ({ ...badge, x: badge.x + dx, y: badge.y + dy, text: { ...badge.text, x: badge.text.x + dx, y: badge.text.y + dy } }))
+    })));
+    orderedGroups.push(...scene.groups.map(group => ({ ...group, parentId: group.parentId ?? groupId, x: group.x + dx, y: group.y + dy, label: { ...group.label, x: group.label.x + dx, y: group.label.y + dy } })));
+    rawEdges.push(...scene.edges.map(edge => shiftEdge(edge, dx, dy)));
+  }
+  document = originalDocument;
 
   // Compute global bounding box across all elements and normalize to [padding, ...]
   let minSceneX = Infinity;

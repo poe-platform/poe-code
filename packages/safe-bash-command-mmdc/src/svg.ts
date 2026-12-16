@@ -1,3 +1,4 @@
+import { flowchartContours } from "./flowchart-shapes.js";
 import type {
   MermaidBudget,
   MermaidScene,
@@ -132,7 +133,13 @@ function renderNode(
   }
 
   let shapeSvg: string;
-  if (node.shape === "diamond") {
+  const contours = flowchartContours(node);
+  if (contours) {
+    shapeSvg = contours.map(contour => {
+      const d = contour.points.map((point, index) => `${index ? "L" : "M"} ${point.x} ${point.y}`).join(" ") + (contour.closed ? " Z" : "");
+      return `<path d="${d}" fill="${contour.filled ? escapeXml(node.fill) : "none"}" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}" stroke-linejoin="round"/>`;
+    }).join("");
+  } else if (node.shape === "diamond") {
     const d = buildRoundedDiamondPath(node.x, node.y, node.width, node.height, 4);
     shapeSvg = `<path d="${d}" fill="${escapeXml(node.fill)}" stroke="${escapeXml(node.stroke)}" stroke-width="${node.strokeWidth}"${filterAttr}/>`;
   } else if (node.shape === "circle") {

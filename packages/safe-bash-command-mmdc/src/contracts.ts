@@ -287,7 +287,12 @@ export type NodeShape =
   | "participant"
   | "cylinder"
   | "subroutine"
-  | "hexagon";
+  | "hexagon"
+  | "lean-r" | "lean-l" | "trap-b" | "trap-t" | "odd" | "dbl-circ"
+  | "notch-rect" | "lin-rect" | "fork" | "hourglass" | "brace" | "brace-r" | "braces"
+  | "bolt" | "doc" | "delay" | "h-cyl" | "lin-cyl" | "curv-trap" | "div-rect"
+  | "tri" | "win-pane" | "f-circ" | "notch-pent" | "flip-tri" | "sl-rect"
+  | "docs" | "st-rect" | "bow-rect" | "cross-circ" | "tag-doc" | "tag-rect" | "flag" | "lin-doc" | "text";
 
 export type EdgeLineStyle = "solid" | "dotted" | "thick";
 
@@ -339,6 +344,7 @@ export interface DocumentNode {
 }
 
 export interface DocumentGroup {
+  readonly direction?: FlowDirection | undefined;
   readonly id: string;
   readonly label: string;
   readonly parentId?: string | undefined;

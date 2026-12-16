@@ -1,3 +1,4 @@
+import { flowchartContours } from "./flowchart-shapes.js";
 import type {
   EdgeMarkerKind,
   MermaidScene,
@@ -58,6 +59,29 @@ export function pointOnNodePerimeter(
   const hh = node.height / 2;
   const normal = faceNormal(face);
   const stubBase = 18;
+
+  const contours = flowchartContours(node)?.filter(contour => contour.closed && contour.filled);
+  if (contours?.length) {
+    const vertical = face === "top" || face === "bottom";
+    const offset = Math.max(-0.3 * (vertical ? node.width : node.height), Math.min(0.3 * (vertical ? node.width : node.height), offsetFromCenter));
+    const cross = (vertical ? cx : cy) + offset;
+    const hits: number[] = [];
+    for (const { points } of contours) {
+      for (let i = 0; i < points.length; i++) {
+        const a = points[i]!, b = points[(i + 1) % points.length]!;
+        const from = vertical ? a.x : a.y, to = vertical ? b.x : b.y;
+        if (from === to || cross < Math.min(from, to) || cross > Math.max(from, to)) continue;
+        const t = (cross - from) / (to - from);
+        hits.push(vertical ? a.y + t * (b.y - a.y) : a.x + t * (b.x - a.x));
+      }
+    }
+    if (hits.length) {
+      const position = face === "top" || face === "left" ? Math.min(...hits) : Math.max(...hits);
+      const port = vertical ? { x: cross, y: position } : { x: position, y: cross };
+      const stubPoint = vertical ? { x: cross, y: face === "top" ? node.y - stubBase : node.y + node.height + stubBase } : { x: face === "left" ? node.x - stubBase : node.x + node.width + stubBase, y: cross };
+      return { port, normal, stubPoint };
+    }
+  }
 
   if (node.shape === "diamond") {
     if (face === "top" || face === "bottom") {
@@ -150,6 +174,21 @@ export function distanceToNodePerimeter(
   const cy = node.y + node.height / 2;
   const hw = node.width / 2;
   const hh = node.height / 2;
+
+  const contours = flowchartContours(node)?.filter(contour => contour.closed && contour.filled);
+  if (contours?.length) {
+    let distance = Infinity;
+    for (const { points } of contours) {
+      for (let i = 0; i < points.length; i++) {
+        const a = points[i]!, b = points[(i + 1) % points.length]!;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const lengthSquared = dx * dx + dy * dy;
+        const t = lengthSquared ? Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / lengthSquared)) : 0;
+        distance = Math.min(distance, Math.hypot(pt.x - a.x - t * dx, pt.y - a.y - t * dy));
+      }
+    }
+    return distance;
+  }
 
   if (node.shape === "diamond") {
     // L1 norm boundary: |x - cx|/hw + |y - cy|/hh = 1

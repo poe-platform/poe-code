@@ -557,3 +557,19 @@ it("preserves PDF destinations and stdout when vector rendering exceeds its budg
     await assert.rejects(readFuseFile(vfs.fs, "/vfs/new.pdf"), { code: "ENOENT" });
   }
 });
+
+
+it("renders modern flowchart shapes through mmdc and preserves output after invalid metadata", async () => {
+  const source = 'flowchart LR\nsubgraph s\ndirection TB\nA@{ shape: doc, label: "Report" } --> B@{ shape: database }\nend';
+  const vfs = await createTestVfs({ "/vfs/diagram.svg": "previous output" });
+  const run = createMockContext(["-i", "-", "-o", "/vfs/diagram.svg"], vfs, source);
+  assert.equal((await runMmdc(run.context)).exitCode, 0, run.stderrText());
+  assert.equal(run.stdoutText(), "Generating single mermaid chart\n");
+  assert.equal(run.stderrText(), "");
+  const output = new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/diagram.svg"));
+  assert.equal(output, renderMermaidSvg(source).svg);
+  const invalid = createMockContext(["-o", "/vfs/diagram.svg"], vfs, 'flowchart LR\nA@{ shape: missing }');
+  assert.equal((await runMmdc(invalid.context)).exitCode, 1);
+  assert.ok(invalid.stderrText().includes("Unknown flowchart shape"));
+  assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/diagram.svg")), output);
+});

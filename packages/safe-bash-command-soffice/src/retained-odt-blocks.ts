@@ -51,7 +51,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const insertions = await retainOdtInsertions(index, storage, signal);
   const font = await retainOdtFonts(index, definitions, storage, signal);
   const colors = await retainOdtColors(index, definitions, storage, signal);
-  let underlineColors: Awaited<ReturnType<typeof retainOdtColors>> | undefined;
+  const underlineColors = await retainOdtColors(index, definitions, storage, signal, "text-underline-color");
   const backgrounds = await retainOdtColors(index, definitions, storage, signal, "background-color");
   const families = await retainOdtFamilies(index, definitions, storage, signal);
   const paragraphProperties = await retainOdtParagraphProperties(index, definitions, storage, signal);
@@ -715,7 +715,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const runStrike = !!resume || strike;
         const insertion = !!await insertions.get(BigInt(at));
         const runUnderline = underline || insertion;
-        const underlineColor = runUnderline ? await underlineColors?.get(BigInt(at)) : undefined;
+        const underlineColor = runUnderline ? await underlineColors.get(BigInt(at)) : undefined;
         if (smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri) {
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
@@ -875,7 +875,6 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   async function* elements(): AsyncGenerator<OdtListElement> {
     for await (const body of index.elements(0, index.count, ["presentation"])) {
       presentation = true;
-      underlineColors ??= await retainOdtColors(index, definitions, storage, signal, "text-underline-color");
       const pageLayout = definitions ? await retainOdfPageLayouts(definitions, storage, signal) : undefined;
       const defaultSize = {...blocks.pageSize};
       let filter: Record<string, unknown> = {};

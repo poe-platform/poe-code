@@ -3,17 +3,47 @@ import { Budget, ToolError } from "safe-bash-diff-engine/shared";
 import type { PatchInput } from "./unified.js";
 import type { PatchText } from "./patch-text.js";
 
+/** Locate the logical line without copying its payload. Tabs use eight-column stops. */
+async function transportPrefix(document: IndexedDocument, line: { start: number; end: number },
+  maxIndent: number, maxNesting: number): Promise<{ start: number; indent: number; nesting: number }> {
+  let start = line.start, indent = 0, nesting = 0, whitespace = true, dash = false;
+  if (!maxIndent && !maxNesting) return { start, indent, nesting };
+  for await (const block of document.range(line.start, line.end)) for (const byte of block) {
+    if (whitespace && indent < maxIndent) {
+      if (byte === 32 || byte === 88) { indent++; start++; continue; }
+      if (byte === 9) { indent += 8 - indent % 8; start++; continue; }
+    }
+    whitespace = false;
+    if (nesting >= maxNesting) return { start, indent, nesting };
+    if (dash) {
+      if (byte !== 32) return { start: start - 1, indent, nesting };
+      start++; nesting++; dash = false;
+    } else {
+      if (byte !== 45) return { start, indent, nesting };
+      start++; dash = true;
+    }
+  }
+  return { start: dash ? start - 1 : start, indent, nesting };
+}
+
 /** Replay physical patch lines without retaining a second payload or line array. */
 export class StoredPatchInput implements PatchInput {
   private cachedIndex = -1;
   private cachedLine = "";
   constructor(readonly document: IndexedDocument, readonly crlf = false,
-    readonly start = 0, readonly length = document.length - start, readonly binary = false) {}
+    readonly start = 0, readonly length = document.length - start, readonly binary = false,
+    readonly indent = 0, readonly nesting = 0) {}
+
+  private async line(index: number): Promise<{ start: number; end: number }> {
+    const line = await this.document.line(this.start + index);
+    const { start } = await transportPrefix(this.document, line, this.indent, this.nesting);
+    return { start, end: line.end };
+  }
 
   async read(index: number, prefix?: number): Promise<string | undefined> {
     if (index < 0 || index >= this.length) return undefined;
     if (index === this.cachedIndex) return prefix === undefined ? this.cachedLine : this.cachedLine.slice(0, prefix);
-    const line = await this.document.line(this.start + index);
+    const line = await this.line(index);
     if (prefix !== undefined) {
       const size = Math.min(prefix, line.end - line.start - (this.crlf ? 2 : 1));
       return new TextDecoder("utf-8", { ignoreBOM: true }).decode(await this.document.data.read(8 + line.start, size));
@@ -28,7 +58,7 @@ export class StoredPatchInput implements PatchInput {
 
   async matches(index: number, text: string): Promise<boolean> {
     if (index < 0 || index >= this.length) return false;
-    const line = await this.document.line(this.start + index), bytes = new TextEncoder().encode(text);
+    const line = await this.line(index), bytes = new TextEncoder().encode(text);
     if (line.end - line.start - (this.crlf ? 2 : 1) !== bytes.length) return false;
     let at = 0;
     for await (const block of this.document.range(line.start, line.end - (this.crlf ? 2 : 1)))
@@ -37,7 +67,7 @@ export class StoredPatchInput implements PatchInput {
   }
 
   async body(index: number, skip: number, incomplete: boolean, payload = false): Promise<PatchText> {
-    const line = await this.document.line(this.start + index), document = this.document;
+    const line = await this.line(index), document = this.document;
     const end = line.end - (this.crlf && !(this.binary && payload) ? 2 : 1), start = Math.min(line.start + skip, end);
     return { size: end - start + (incomplete ? 0 : 1), terminated: !incomplete, bytes: {
       async *[Symbol.asyncIterator]() {
@@ -48,7 +78,7 @@ export class StoredPatchInput implements PatchInput {
   }
 
   async signature(index: number): Promise<boolean> {
-    const line = await this.document.line(this.start + index);
+    const line = await this.line(index);
     if (line.end - line.start !== (this.crlf ? 5 : 4)) return false;
     const bytes = await this.document.data.read(8 + line.start, 3);
     return bytes[0] === 45 && bytes[1] === 45 && bytes[2] === 32;
@@ -56,7 +86,7 @@ export class StoredPatchInput implements PatchInput {
 
   /** Recognize the unbounded numeric prefix used by mail patch admission. */
   async normalCommand(index: number): Promise<boolean> {
-    const line = await this.document.line(this.start + index);
+    const line = await this.line(index);
     let state: "start" | "first" | "comma" | "second" | "operation" = "start";
     for await (const block of this.document.range(line.start, line.end)) for (const byte of block) {
       const digit = byte >= 48 && byte <= 57;
@@ -84,7 +114,23 @@ export async function unwrapStoredPatch(document: IndexedDocument, budget: Budge
     if (line.end - line.start < 2 || (await document.data.read(8 + line.end - 2, 1))[0] !== 13) { crlf = false; break; }
     if (index + 1 > budget.limits.maxLines) throw new ToolError("transport line limit exceeded");
   }
-  const input = new StoredPatchInput(document, crlf);
+  let indent = 0, nesting = 0;
+  // Detect wrapping from a file header or normal/ed command, never from body text.
+  for (let index = 0; index < document.length; index++) {
+    const line = await document.line(index);
+    const prefix = await transportPrefix(document, line, Infinity, Infinity);
+    budget.step(1 + prefix.start - line.start);
+    const pause = budget.checkpoint(); if (pause) await pause;
+    if (index + 1 > budget.limits.maxLines) throw new ToolError("transport line limit exceeded");
+    const head = new TextDecoder().decode(await document.data.read(8 + prefix.start, Math.min(128, line.end - prefix.start)));
+    if (head.startsWith("--- ") || /^\d+(?:,\d+)?[acd]/u.test(head)) {
+      indent = prefix.indent; nesting = prefix.nesting;
+      break;
+    }
+    // A hunk without a header is malformed; do not search its payload for headers.
+    if (head.startsWith("@@") || head.startsWith("***************")) break;
+  }
+  const input = new StoredPatchInput(document, crlf, 0, document.length, binary, indent, nesting);
   let start = 0;
   if (/^(?:From [0-9a-f]{40,64} |(?:From|Date|Subject|To|Cc|MIME-Version|Content-Type):)/u.test(await input.read(0, 128) ?? "")) {
     while (start < input.length) {
@@ -111,5 +157,5 @@ export async function unwrapStoredPatch(document: IndexedDocument, budget: Budge
         || /^\d/u.test(line) && await input.normalCommand(index)) throw new ToolError("patch data after mail signature");
     }
   }
-  return new StoredPatchInput(document, crlf, start, end - start, binary);
+  return new StoredPatchInput(document, crlf, start, end - start, binary, indent, nesting);
 }

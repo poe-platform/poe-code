@@ -2,7 +2,7 @@
 
 Turn a reviewed diff into the actual file changes. `patch` lets a workflow carry a small set of edits from review to application, instead of copying replacement files or retyping changes across a virtual workspace.
 
-Apply unified, normal, context (old or new style), or ed patches. Reverse an earlier unified, normal, or context patch. Git diffs retain regular-file modes and support rename/copy headers, including changes without text hunks. The unchanged parts stay in place, and rejected changes remain visible for follow-up.
+Apply unified, normal, context (old or new style), or ed patches. Reverse an earlier unified, normal, or context patch. Uniform indentation and RFC 934 encapsulation are removed before applying the diff, including nested encapsulation. Git diffs retain regular-file modes and support rename/copy headers, including changes without text hunks. The unchanged parts stay in place, and rejected changes remain visible for follow-up.
 
 ```mermaid
 flowchart LR

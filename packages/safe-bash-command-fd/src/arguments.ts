@@ -76,8 +76,7 @@ export function parseFdArguments(argv: readonly string[]): FdArguments {
         case 'min-depth': a.minDepth=number(value); break;
         case 'exact-depth': a.minDepth=a.maxDepth=number(value); break;
         case 'max-results':
-          a.maxResults=number(value);
-          if (a.maxResults===0) throw new FdUsageError('--max-results must be greater than zero');
+          a.maxResults=number(value) || Infinity;
           break;
         case 'and': a.patterns.push(value); break;
         case 'extension': a.extensions.push(value.startsWith('.') ? value.slice(1) : value); break;

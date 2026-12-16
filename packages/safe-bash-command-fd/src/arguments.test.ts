@@ -58,11 +58,14 @@ test('fd supports explicit search roots, color alias, prune and custom ignore fi
   for (const args of [['-c', 'invalid'], ['--search-path'], ['--ignore-file'], ['--search-path', 'a', 'needle', 'b']]) assert.throws(() => parseFdArguments(args));
 });
 
-test('result limits must be positive while omitted limits remain unlimited', () => {
+test('zero and omitted result limits are unlimited', () => {
   for (const args of [['--max-results', '0'], ['--max-results=0']]) {
-    assert.throws(() => parseFdArguments(args), { message: '--max-results must be greater than zero' });
+    assert.equal(parseFdArguments(args).maxResults, Infinity);
   }
   assert.equal(parseFdArguments([]).maxResults, Infinity);
   assert.equal(parseFdArguments(['--max-results', '1']).maxResults, 1);
   assert.equal(parseFdArguments(['--max-results=2']).maxResults, 2);
+  assert.equal(parseFdArguments(['-1', '--max-results=0']).maxResults, Infinity);
+  assert.equal(parseFdArguments(['--max-results=0', '-1']).maxResults, 1);
+  for (const value of ['-1', '1.5', 'no']) assert.throws(() => parseFdArguments(['--max-results', value]));
 });

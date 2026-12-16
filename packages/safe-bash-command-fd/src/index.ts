@@ -180,7 +180,7 @@ export function evalSyncFd(
         let extOk = a.extensions.length === 0;
         if (!extOk) {
           const lower = entry.name.toLowerCase();
-          extOk = a.extensions.some(ext => lower.length > ext.length + 1 && lower.endsWith(`.${ext.toLowerCase()}`));
+          extOk = a.extensions.some(ext => lower.endsWith(`.${ext.toLowerCase()}`));
         }
         const subject = a.fullPath ? childAbs : entry.name;
         if (depthOk && typeOk && sizeOk && extOk && matchFns.every(fn => fn(subject))) {

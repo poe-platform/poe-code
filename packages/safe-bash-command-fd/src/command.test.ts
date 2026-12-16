@@ -21,7 +21,7 @@ test('omitted traversal and ignore-read limits do not impose finite VFS admissio
 test('explicit traversal limits fail instead of silently truncating',async()=>{
   const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, '/work');await writeFuseFile(fs, '/work/a',new Uint8Array());await writeFuseFile(fs, '/work/b',new Uint8Array());
   let stderr='';
-  const context={command:'fd',args:['-I'],cwd:'/work',env:{},fs:fs,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(){}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}} satisfies CommandContext;
+  const context={command:'fd',args:['-I','--max-results=0'],cwd:'/work',env:{},fs:fs,signal:new AbortController().signal,stdin:(async function*(){})(),stdout:{async write(){}},stderr:{async write(bytes){stderr+=new TextDecoder().decode(bytes);}}} satisfies CommandContext;
   const result=await createFdCommandWithMatcher(async(_context,run)=>run(matcher),{maxEntries:1}).execute(context);
   assert.equal(result.exitCode,1);assert.match(stderr,/limit/iu);
 });
@@ -56,7 +56,7 @@ for (const [args, expected] of [
   [['-p', '-a', '^/work/sub/file'], '/work/sub/file.txt\n'],
   [['-Hp', '^\\./sub/file', './sub'], ''],
   [['-p', '^/work/sub/file', './sub'], './sub/file.txt\n'],
-  [['-H', '-e', 'bashrc'], ''],
+  [['-H', '-e', 'bashrc'], '.bashrc\n'],
   [['-e', 'txt'], 'link.txt\nsub/file.txt\n'],
   [['-t', 'd', '-t', 'x'], 'exec.sh\nsub/\n'],
   [['-u', '-F', '.bashrc'], ''],
@@ -262,17 +262,17 @@ for (const mode of ['-l', '-x', '-X']) test(`base directory ${base} applies to $
   assert.equal(calls, 1);
 });
 
-test('zero result limit fails before traversal or execution', async () => {
+test('negative result limit fails before traversal or execution', async () => {
   const fs = createMemoryFuseFileSystem();
   const observed={...fs, async getattr(){assert.fail('must not traverse');},async lookup(){assert.fail('must not traverse');}};
   let stderr = '';
   const result = await createFdCommandWithMatcher(async (_context, run) => run(matcher)).execute({
-    command: 'fd', args: ['--max-results', '0', '-x', 'cat'], cwd: '/', env: {}, fs:observed,
+    command: 'fd', args: ['--max-results', '-1', '-x', 'cat'], cwd: '/', env: {}, fs:observed,
     signal: new AbortController().signal, stdin: (async function*(){})(),
     stdout: { async write() { assert.fail('must not emit matches'); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     async invoke() { assert.fail('must not execute'); },
   });
   assert.equal(result.exitCode, 2);
-  assert.ok(stderr.includes('--max-results must be greater than zero'));
+  assert.equal(stderr, "fd: invalid count '-1'\n");
 });

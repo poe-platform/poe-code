@@ -64,3 +64,39 @@ test('synchronous fd defers ignore discovery and keeps unrestricted searches fas
   assert.equal(evalSyncFd(['--no-global-ignore-file', '-e', 'txt'], '/work',
     path => path === '/work' ? repository : undefined), undefined);
 });
+
+// fd v10.2.0: zero disables the result cap; extension filters match a suffix,
+// including dotfiles when hidden entries are enabled.
+for (const [args, expected] of [
+  [[], 'a.bashrc\nb.txt\n'],
+  [['--max-results=0'], 'a.bashrc\nb.txt\n'],
+  [['--max-results', '0'], 'a.bashrc\nb.txt\n'],
+  [['--max-results=1'], 'a.bashrc\n'],
+  [['-H', '-e', 'bashrc'], '.bashrc\na.bashrc\n'],
+  [['-H', '-e', '.bashrc'], '.bashrc\na.bashrc\n'],
+  [['-H', '-e', 'BASHRC'], '.bashrc\na.bashrc\n'],
+  [['-e', 'bashrc'], 'a.bashrc\n'],
+  [['-H', '-e', 'txt'], 'b.txt\n'],
+  [['-H', '-e', 'missing'], ''],
+] as const) {
+  for (const sync of [false, true]) test(`fd result and extension limits (${sync ? 'sync' : 'async'}): ${args.join(' ')}`, async () => {
+    const names = ['.bashrc', 'a.bashrc', 'b.txt'];
+    const argv = ['-I', ...args];
+    if (sync) {
+      const directory: SyncFdVfsNode = { type: 'directory', size: 0,
+        children: names.map(name => ({ name, type: 'file', size: 0 })) };
+      assert.equal(evalSyncFd(argv, '/work', path => path === '/work' ? directory : undefined), expected);
+      return;
+    }
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, '/work');
+    for (const name of names) await writeFuseFile(fs, `/work/${name}`, new Uint8Array());
+    let stdout = '', stderr = '';
+    const result = await createFdCommand().execute({ command: 'fd', args: argv, cwd: '/work', env: {}, fs,
+      signal: new AbortController().signal, stdin: (async function* () {})(),
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    assert.deepEqual({ ...result, stdout, stderr }, { exitCode: 0, stdout: expected, stderr: '' });
+  });
+}

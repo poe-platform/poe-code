@@ -56,6 +56,27 @@ async function fixture(args: readonly string[], input: string, files: Record<str
   };
 }
 const base = "x,y,id\na,a,1\na,b,2\nb,a,3\nb,b,4\n";
+test("Python input codecs filter named files and stdin without modifying input", async () => {
+  for (const [encoding, hex, match] of [
+    ["utf-16", "fffe6e0061006d0065000a00e9000a0078000a00", "é"],
+    ["cp1252", "6e616d650ae9800a780a", "é€"],
+    ["utf-8", "6e616d650ac3a90a780a", "é"],
+    ["latin1", "6e616d650ae90a780a", "é"],
+  ] as const) for (const file of [false, true]) for (const sdk of [false, true]) {
+    const bytes = Buffer.from(hex, "hex"), original = Buffer.from(bytes);
+    const f = await fixture(["-c", "name", "-m", match, "-e", encoding, ...(file ? ["data"] : [])], "");
+    const source = async function* () { for (const byte of bytes) yield Uint8Array.of(byte); };
+    const context = { ...f.context, stdin: source(), fs: file ? await nativeSource(["/vfs/data"], source) : f.context.fs };
+    const result = await csvgrep(context, sdk ? {
+      columns: "name", match, dialect: { encoding }, ...(file ? { filePath: "data" } : {})
+    } : undefined);
+    assert.equal(result.exitCode, 0, f.error());
+    assert.equal(f.text(), `name\n${match}\n`);
+    assert.equal(f.error(), "");
+    assert.equal(result.accounting.retainedBytes, 0);
+    assert.deepEqual(bytes, original);
+  }
+});
 test("empty input emits LF for filtering and fails names with CLI/SDK parity", async () => {
   for (const file of [false, true]) for (const sdk of [false, true]) {
     for (const mode of ["filter", "headerless", "names"] as const) {

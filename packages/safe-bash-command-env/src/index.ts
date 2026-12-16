@@ -4,7 +4,7 @@ import type { CommandDefinition, CommandHandler } from "safe-bash-contracts";
 import { FsError, getCommandArguments } from "safe-bash-contracts";
 import { quoteShellOperand, writeDiagnostic } from "safe-bash-contracts/escaping";
 import { define, output, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
-import { EnvSplitError, parseEnvOptions, quoteEnvArgument, type EnvSplitLimits } from "safe-bash-io-engine/commands/env-split";
+import { EnvProcessSignals, EnvSignalError, EnvSplitError, parseEnvOptions, quoteEnvArgument, type EnvSplitLimits } from "safe-bash-io-engine/commands/env-split";
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import type { VirtualShellPlugin } from "safe-bash-contracts";
 export interface EnvLimits { readonly maxArgumentBytes: number; }
@@ -22,6 +22,7 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
       let offset = 0;
       let cwd = context.cwd;
       let argv0: string | undefined;
+      let processSignals = context.processSignals;
       try {
         parsed = await parseEnvOptions(argumentValues.args, context.env, context.signal, argumentValues, options.envSplitLimits,
           message => writeDiagnostic(context.stderr, message, context.signal));
@@ -50,6 +51,12 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
           env[name] = content;
         }
         if (offset < parsed.operands.length && parsed.flags.has("0")) throw new UsageError("cannot specify --null with a command");
+        if (offset < parsed.operands.length && (parsed.signalOptions !== undefined || parsed.flags.has("list-signal-handling"))) {
+          const handling = new EnvProcessSignals(parsed.signalOptions, processSignals);
+          processSignals = handling;
+          if (debug) await writeDiagnostic(context.stderr, handling.debug, context.signal);
+          if (parsed.flags.has("list-signal-handling")) await writeDiagnostic(context.stderr, handling.report(), context.signal);
+        }
         const directory = value(parsed, "C");
         argv0 = value(parsed, "a");
         if (offset === parsed.operands.length && (directory !== undefined || argv0 !== undefined)) {
@@ -65,7 +72,7 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
         if (argv0?.includes("\0")) throw new UsageError("argv0 cannot contain NUL");
       } catch (error) {
         context.signal.throwIfAborted();
-        if (error instanceof EnvSplitError || error instanceof UsageError || error instanceof FsError) {
+        if (error instanceof EnvSignalError || error instanceof EnvSplitError || error instanceof UsageError || error instanceof FsError) {
           await writeDiagnostic(context.stderr, `${context.command}: ${(error as Error).message}\n`, context.signal);
           return { exitCode: 125 };
         }
@@ -84,11 +91,12 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
         try {
           if (context.invoke) return await context.invoke(parsed.operands[offset]!, childArguments.args, {
             argumentValues: childArguments, externalInvocation: true,
+            ...(processSignals === undefined ? {} : { processSignals }),
             ...(argv0 === undefined ? {} : { argv0 }),
             env: childEnv, replaceEnv: true, cwd, stdin: context.stdin, stdout: context.stdout, stderr: context.stderr,
             ...(context.stdinIsDefault === undefined ? {} : { stdinIsDefault: context.stdinIsDefault }),
           });
-          return await execute({ ...context, argv0, command: parsed.operands[offset]!, args: childArguments.args, argumentValues: childArguments, env: childEnv, cwd });
+          return await execute({ ...context, argv0, processSignals, command: parsed.operands[offset]!, args: childArguments.args, argumentValues: childArguments, env: childEnv, cwd });
         } catch (error) {
           context.signal.throwIfAborted();
           if (!(error instanceof FsError) || error.code === "EPIPE") throw error;

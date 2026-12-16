@@ -253,6 +253,7 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
                     | "--progress-bar"
                     | "--no-progress-bar"
                     | "--use-threads"
+                    | "--jbig2-lossy"
             )
         {
             if inline.is_some() {
@@ -270,6 +271,7 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
                     request.clean_final = true;
                 }
                 "--remove-background" => request.remove_background = true,
+                "--jbig2-lossy" => request.jbig2_lossy = true,
                 "--quiet" | "-q" => request.quiet = true,
                 _ => {}
             }
@@ -311,13 +313,13 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
                     | "--output-type"
                     | "-O"
                     | "--optimize"
-                    | "--mode"
-                    | "--tesseract-pagesegmode"
                     | "--jpeg-quality"
                     | "--jpg-quality"
                     | "--png-quality"
                     | "--jbig2-page-group-size"
                     | "--jbig2-threshold"
+                    | "--mode"
+                    | "--tesseract-pagesegmode"
                     | "--tesseract-oem"
                     | "--tesseract-config"
                     | "--pages"
@@ -372,8 +374,6 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
                 "-O" | "--optimize" => {
                     request.optimize = value.parse().map_err(|_| "Invalid optimization level")?
                 }
-                "--pages" => {
-                    page_ranges(value)?;
                 "--jpeg-quality" | "--jpg-quality" => {
                     request.jpeg_quality = value
                         .parse()
@@ -397,6 +397,8 @@ pub fn parse_ocrmypdf(args: &[String]) -> Result<PdfAction, PdfCliError> {
                         .parse()
                         .map_err(|_| "JBIG2 threshold must be between 0.4 and 0.9")?
                 }
+                "--pages" => {
+                    page_ranges(value)?;
                     request.pages = Some(value.into());
                 }
                 "--rotate-pages-threshold" => {

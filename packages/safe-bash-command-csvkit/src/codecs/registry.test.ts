@@ -62,3 +62,8 @@ test("multibyte state survives the 8192-byte decode window", async () => {
   for await (const text of codec.decodeStream!({ async *[Symbol.asyncIterator]() { yield bytes; } }, encoding, new AbortController().signal)) result += text;
   expect(result).toBe(prefix + "日\n");
 });
+
+test('Unicode escape warnings do not turn successful decoding into a capability error', async () => {
+  const { codec, encoding } = resolveCodec(pythonCodecs, 'unicode_escape');
+  expect(await codec.decode(new TextEncoder().encode('name\n\\q\n'), encoding, new AbortController().signal)).toBe('name\n\\q\n');
+});

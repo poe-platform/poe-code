@@ -1,5 +1,7 @@
 /** The packaged standard library owns codec state and error-handler semantics. */
-export const codecLibrary = String.raw`import sys,json,codecs
+export const codecLibrary = String.raw`import sys,json,codecs,warnings
+# The codec bridge is internal library code, not a user __main__ script.
+warnings.filterwarnings("ignore",category=DeprecationWarning)
 codec=None
 for line in sys.stdin:
  try:

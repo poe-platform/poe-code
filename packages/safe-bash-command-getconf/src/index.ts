@@ -1,6 +1,8 @@
 import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import {
   commandRuntimeIdentity,
+  isFsError,
+  pathOf,
   writeText,
   type CommandContext,
   type CommandDefinition,
@@ -60,18 +62,6 @@ const PATH_VARIABLES = new Set([
   "_POSIX_NO_TRUNC",
   "_POSIX_VDISABLE",
 ]);
-
-function resolveVfsPath(cwd: string, target: string): string {
-  const raw = target.startsWith("/") ? target : (cwd.endsWith("/") ? cwd + target : `${cwd}/${target}`);
-  const parts = raw.split("/");
-  const stack: string[] = [];
-  for (const part of parts) {
-    if (!part || part === ".") continue;
-    if (part === "..") stack.pop();
-    else stack.push(part);
-  }
-  return "/" + stack.join("/");
-}
 
 function buildConfigTable(options: GetconfCommandsOptions): Record<string, string> {
   const nproc = String(options.processors ?? 4);
@@ -225,60 +215,62 @@ export function createGetconfCommand(options: GetconfCommandsOptions = {}): Comm
 
       const table = buildConfigTable(options);
 
-      if (allMode) {
-        if (operands.length > 1) {
-          await writeText(context.stderr, "getconf: too many arguments\n");
-          return { exitCode: 1 };
-        }
-        if (operands.length === 1) {
-          const resolved = resolveVfsPath(context.cwd, operands[0]!);
-          try {
-            await statFusePath(context.fs, resolved, { signal: context.signal });
-          } catch {
-            await writeText(context.stderr, `getconf: ${operands[0]}: No such file or directory\n`);
-            return { exitCode: 1 };
-          }
-        }
-        const lines = Object.entries(table).map(([k, v]) => `${k.padEnd(31, " ")}${v}`);
-        await writeText(context.stdout, `${lines.join("\n")}\n`);
-        return { exitCode: 0 };
+      if (allMode && operands.length > 1) {
+        await writeText(context.stderr, "getconf: too many arguments\n");
+        return { exitCode: 1 };
       }
-
-      if (operands.length === 0 || operands.length > 2) {
+      if (!allMode && (operands.length === 0 || operands.length > 2)) {
         await writeText(context.stderr, HELP_TEXT);
         return { exitCode: 1 };
       }
 
-      const varName = operands[0]!;
+      const varName = operands[0] ?? "";
       const normalized = ["_CS_", "_PC_", "_SC_"].some(prefix => varName.startsWith(prefix))
         ? varName.slice(4)
         : varName;
       const isPathVariable = PATH_VARIABLES.has(normalized);
-
-      if (operands.length === 2) {
-        if (!isPathVariable) {
-          await writeText(context.stderr, `getconf: ${varName} does not accept a pathname\n`);
-          return { exitCode: 1 };
-        }
-        const pathArg = operands[1]!;
-        const resolved = resolveVfsPath(context.cwd, pathArg);
-        try {
-          await statFusePath(context.fs, resolved, { signal: context.signal });
-        } catch {
-          await writeText(context.stderr, `getconf: ${pathArg}: No such file or directory\n`);
-          return { exitCode: 1 };
-        }
-      } else if (isPathVariable && normalized !== "NAME_MAX" && normalized !== "PATH_MAX" && normalized !== "PIPE_BUF") {
-        // NAME_MAX, PATH_MAX, and PIPE_BUF retain optional pathnames for convenience.
-        await writeText(context.stderr, `getconf: ${varName} requires a pathname\n`);
-        return { exitCode: 1 };
-      }
+      const pathArg = operands[allMode ? 0 : 1];
 
       const value = Object.hasOwn(table, varName) ? table[varName]
         : Object.hasOwn(table, normalized) ? table[normalized] : undefined;
-      if (value === undefined) {
-        await writeText(context.stderr, `getconf: Unrecognized variable '${varName}'\n`);
-        return { exitCode: 1 };
+      if (!allMode && value === undefined) {
+        await writeText(context.stderr, `getconf: Unrecognized variable \`${varName}'\n`);
+        return { exitCode: 2 };
+      }
+
+      if (!allMode) {
+        if (pathArg !== undefined && !isPathVariable) {
+          await writeText(context.stderr, `getconf: ${varName} does not accept a pathname\n`);
+          return { exitCode: 1 };
+        }
+        if (pathArg === undefined && isPathVariable && normalized !== "NAME_MAX" && normalized !== "PATH_MAX" && normalized !== "PIPE_BUF") {
+          // NAME_MAX, PATH_MAX, and PIPE_BUF retain optional pathnames for convenience.
+          await writeText(context.stderr, `getconf: ${varName} requires a pathname\n`);
+          return { exitCode: 1 };
+        }
+      }
+
+      if (pathArg !== undefined) {
+        try {
+          await statFusePath(context.fs, pathOf(context, pathArg), { signal: context.signal });
+          context.signal.throwIfAborted();
+        } catch (error) {
+          context.signal.throwIfAborted();
+          if (!isFsError(error)) throw error;
+          const descriptions: Partial<Record<typeof error.code, string>> = {
+            ENOENT: "No such file or directory", ENOTDIR: "Not a directory",
+            EACCES: "Permission denied", EPERM: "Operation not permitted", EIO: "Input/output error",
+            ELOOP: "Too many levels of symbolic links", ENAMETOOLONG: "File name too long",
+          };
+          await writeText(context.stderr, `getconf: pathconf: ${pathArg}: ${descriptions[error.code] ?? error.message}\n`);
+          return { exitCode: 3 };
+        }
+      }
+
+      if (allMode) {
+        const lines = Object.entries(table).map(([k, v]) => `${k.padEnd(35, " ")}${v}`);
+        await writeText(context.stdout, `${lines.join("\n")}\n`);
+        return { exitCode: 0 };
       }
 
       await writeText(context.stdout, `${value}\n`);

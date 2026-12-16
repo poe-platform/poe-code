@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createGetconfCommand, type GetconfCommandsOptions } from "./index.js";
 
-async function runGetconf(args: string[], options: GetconfCommandsOptions = {}) {
+async function runGetconf(args: string[], options: GetconfCommandsOptions = {}, env: Record<string, string> = {}) {
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/tmp", { recursive: true });
   const stdout = createBytePipe();
@@ -15,7 +15,7 @@ async function runGetconf(args: string[], options: GetconfCommandsOptions = {}) 
     command: "getconf",
     args: createCommandArguments(args).args,
     cwd: "/",
-    env: {},
+    env,
     fs,
     stdin: createBytePipe().readable,
     stdout: stdout.writable,
@@ -71,8 +71,8 @@ test("getconf queries system and path variables and supports -a", async () => {
   assert.equal((await runGetconf(["PAGE_SIZE"])).stdout, "4096\n");
   assert.equal((await runGetconf(["_NPROCESSORS_ONLN"])).stdout, "4\n");
   assert.equal((await runGetconf(["NAME_MAX", "/tmp"])).stdout, "255\n");
-  assert.equal((await runGetconf(["NAME_MAX", "/missing"])).exitCode, 1);
-  assert.equal((await runGetconf(["UNKNOWN_VAR"])).exitCode, 1);
+  assert.equal((await runGetconf(["NAME_MAX", "/missing"])).exitCode, 3);
+  assert.equal((await runGetconf(["UNKNOWN_VAR"])).exitCode, 2);
   assert.match((await runGetconf(["-a"])).stdout, /PAGE_SIZE/);
 });
 
@@ -97,7 +97,7 @@ for (const name of ["LINK_MAX", "FILESIZEBITS", "_PC_LINK_MAX", "_POSIX_NO_TRUNC
       exitCode: 1, stdout: "", stderr: `getconf: ${name} requires a pathname\n`,
     });
     assert.equal((await runGetconf([name, "/tmp"])).exitCode, 0);
-    assert.equal((await runGetconf([name, "/missing"])).exitCode, 1);
+    assert.equal((await runGetconf([name, "/missing"])).exitCode, 3);
   });
 }
 
@@ -123,7 +123,7 @@ test("getconf keeps optional pathnames for common limits", async () => {
 for (const name of ["toString", "constructor", "__proto__", "_SC_toString", "_CS_constructor", "_PC___proto__"]) {
   test(`getconf rejects inherited configuration property ${name}`, async () => {
     assert.deepEqual(await runGetconf([name]), {
-      exitCode: 1, stdout: "", stderr: `getconf: Unrecognized variable '${name}'\n`,
+      exitCode: 2, stdout: "", stderr: `getconf: Unrecognized variable \`${name}'\n`,
     });
   });
 }
@@ -137,5 +137,52 @@ test("getconf accepts explicitly configured prototype names and empty values", a
   }
   assert.deepEqual(await runGetconf(["PAGE_SIZE"]), {
     exitCode: 0, stdout: "4096\n", stderr: "",
+  });
+});
+
+// GNU libc 2.39 posix/getconf.c: %-35s names, error(2) for unknown
+// variables, and error(3, errno, "pathconf: %s", path) for path failures.
+test("getconf -a aligns values after a 35-column name field", async () => {
+  const result = await runGetconf(["-a"], { variables: { CUSTOM_CONFIGURATION_NAME_LONGER_THAN_35: "value" } });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "");
+  const lines = result.stdout.split("\n");
+  assert.ok(lines.includes("ARG_MAX                            2097152"));
+  assert.ok(lines.includes("NAME_MAX                           255"));
+  assert.ok(lines.includes("LFS_LIBS                           "));
+  assert.ok(lines.includes("CUSTOM_CONFIGURATION_NAME_LONGER_THAN_35value"));
+  assert.deepEqual(await runGetconf(["-a", "/tmp"]), await runGetconf(["-a"]));
+});
+
+test("getconf reports unknown variables before interpreting an optional pathname", async () => {
+  for (const args of [["UNKNOWN_VAR"], ["UNKNOWN_VAR", "/missing"]]) {
+    assert.deepEqual(await runGetconf(args), {
+      exitCode: 2, stdout: "", stderr: "getconf: Unrecognized variable `UNKNOWN_VAR'\n",
+    });
+  }
+});
+
+test("getconf reports path failures with GNU status and diagnostic", async () => {
+  assert.deepEqual(await runGetconf(["NAME_MAX", "/missing"]), {
+    exitCode: 3, stdout: "", stderr: "getconf: pathconf: /missing: No such file or directory\n",
+  });
+  assert.deepEqual(await runGetconf(["NAME_MAX", "/tmp"]), {
+    exitCode: 0, stdout: "255\n", stderr: "",
+  });
+  // The sandbox validates -a's pathname before producing any output.
+  assert.deepEqual(await runGetconf(["-a", "/missing"]), {
+    exitCode: 3, stdout: "", stderr: "getconf: pathconf: /missing: No such file or directory\n",
+  });
+});
+
+test("getconf keeps C diagnostics without host translation catalogs", async () => {
+  for (const env of [{ LC_ALL: "C" }, { LC_ALL: "C.UTF-8" },
+    { LC_ALL: "fr_FR.UTF-8", LC_MESSAGES: "de_DE.UTF-8", LANG: "pl_PL.UTF-8", LANGUAGE: "de:fr" }]) {
+    assert.deepEqual(await runGetconf(["UNKNOWN_VAR"], {}, env), {
+      exitCode: 2, stdout: "", stderr: "getconf: Unrecognized variable `UNKNOWN_VAR'\n",
+    });
+  }
+  assert.deepEqual(await runGetconf(["ARG_MAX"], { limits: { maxArgumentBytes: 1 } }), {
+    exitCode: 1, stdout: "", stderr: "getconf: argument budget exceeded\n",
   });
 });

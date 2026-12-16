@@ -176,7 +176,10 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     }
     if (style?.emphasis) {
       const segments = docxEmphasisPath(glyph.unicode, style.emphasis, x + glyph.x + paintOffset, y + glyph.y + rise, glyph.size, !!style.bold, !!style.italic, style.fontFamily, scale, glyph);
-      if (segments.length) content.push({kind: "path-op", segments, paint: "f*"});
+      if (segments.length) content.push({kind: "graphics-group", ops: [
+        {kind: "state-op", operator: "rg", operands: rgb.map(value => cosNumber(value))},
+        {kind: "path-op", segments, paint: "f*"}
+      ]});
     }
     if (glyph.rotation) {
       reliefStyle = undefined;

@@ -66,11 +66,13 @@ it.each(["Displace", "Distort"])("retained: %s preserves pixels before the offse
 });
 
 // Both ImageMagick 7.1.2-35 and 7.1.2-38 preserve this coordinate image
-// byte for byte when the map is wholly outside the destination.
+// byte for byte when the map is wholly outside the destination. For partial
+// overlap, assert only original pixels outside both recorded intermediate canvases.
 for (const compose of ["Displace", "Distort"])
 for (const scale of ["0x0", "2x1"])
 for (const size of ["2x2", "6x4"])
-it.each([false, true])(`${compose} ${size} off-canvas map scale=${scale}, retained=%s`, async retained => {
+for (const [left, top] of [[-7, -5], [-1, -1], [1, -1], [-1, 1]] as const)
+it.each([false, true])(`${compose} ${size} map offset=${left},${top} scale=${scale}, retained=%s`, async retained => {
     const pixels = Buffer.from("141e0aff471e1bff7a1e2cffad1e3dff146121ff476132ff7a6143ffad6154ff14a438ff47a449ff7aa45affada46bff", "hex");
     const files = new Map([["/base.pam", Buffer.concat([
         Buffer.from("P7\nWIDTH 4\nHEIGHT 3\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"), pixels,
@@ -82,8 +84,15 @@ it.each([false, true])(`${compose} ${size} off-canvas map scale=${scale}, retain
     }
     const result = await runMagickCli(["/base.pam", "(", "/map.pam", "-resize", `${size}!`, ")",
         "-interpolate", "Bilinear", "-virtual-pixel", "edge", "-define", `compose:args=${scale}`,
-        "-compose", compose, "-geometry", "-7-5", "-composite", "-depth", "8", "rgba:-"],
+        "-compose", compose, "-geometry", `${left < 0 ? "" : "+"}${left}${top < 0 ? "" : "+"}${top}`, "-composite", "-depth", "8", "rgba:-"],
     filesystem ? { filesystem, cwd: "/" } : files);
     expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });
-    expect(Buffer.from(result.stdoutBytes!)).toEqual(pixels);
+    const output = Buffer.from(result.stdoutBytes!);
+    expect(output.length).toBe(pixels.length);
+    for (let pixel = 0; pixel < 12; pixel++) {
+        const x = pixel % 4, y = Math.floor(pixel / 4);
+        const width = size === "2x2" ? 4 : 6, height = size === "2x2" ? 3 : 4;
+        if (left === -7 || x < left || y < top || x >= left + width || y >= top + height)
+            expect(output.subarray(pixel * 4, pixel * 4 + 4), `pixel ${x},${y}`).toEqual(pixels.subarray(pixel * 4, pixel * 4 + 4));
+    }
 });

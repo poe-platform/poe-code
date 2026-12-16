@@ -77,6 +77,46 @@ test("Python input codecs filter named files and stdin without modifying input",
     assert.deepEqual(bytes, original);
   }
 });
+// csvkit 2.2.0 parse_column_identifiers contract: inclusive endpoints, omitted starts
+// default to 1 even with --zero, and reversed ranges select no columns.
+for (const [columns, flags, expected] of [
+  ["1-", [], "a,a\n"],
+  ["1:2", [], "a,a\n"],
+  ["1-2", [], "a,a\n"],
+  ["x,y", [], "a,a\n"],
+  ["2-1", [], "a,a\na,b\nb,a\nb,b\n"],
+  ["2-1", ["-a"], ""],
+  ["2-1", ["-i"], ""],
+  ["2-1", ["-a", "-i"], "a,a\na,b\nb,a\nb,b\n"],
+  ["-1", ["--zero"], "a,a\nb,a\n"],
+  [":1", ["--zero"], "a,a\nb,a\n"],
+  ["0:1", ["--zero"], "a,a\n"],
+  ["1-", ["-l"], "1,a,a\n"],
+] as const) test(`csvkit column range ${columns} ${flags.join(" ")}`, async () => {
+  const f = await fixture(["-c", columns, "-m", "a", ...flags], "x,y\na,a\na,b\nb,a\nb,b\n");
+  const result = await csvgrep(f.context);
+  assert.equal(result.exitCode, 0, f.error());
+  const header = flags.some(flag => flag === "-l") ? "line_numbers,x,y\n" : "x,y\n";
+  assert.equal(f.text(), header + expected);
+  assert.equal(f.error(), "");
+  assert.equal(result.accounting.retainedBytes, 0);
+  assert.equal(f.reads(), 0);
+  assert.equal(f.closed(), 1);
+});
+
+test("SDK accepts column ranges and preserves invalid endpoint errors", async () => {
+  for (const [columns, status, output, error] of [
+    ["1:", 0, "x,y\na,a\n", ""],
+    ["1:3", 1, "", "error: Column 3 does not exist\n"],
+  ] as const) {
+    const f = await fixture([], "x,y\na,a\na,b\n");
+    const result = await csvgrep(f.context, { columns, match: "a" });
+    assert.equal(result.exitCode, status);
+    assert.equal(f.text(), output);
+    assert.equal(f.error(), error);
+  }
+});
+
 test("empty input emits LF for filtering and fails names with CLI/SDK parity", async () => {
   for (const file of [false, true]) for (const sdk of [false, true]) {
     for (const mode of ["filter", "headerless", "names"] as const) {
@@ -505,11 +545,10 @@ test("independent empty-mode controls preserve headers and precedence", async ()
     assert.equal(f.text(), expected);
   }
 });
-test("versioned profile rejects unqualified codecs, quoting modes and open ranges before output", async () => {
+test("versioned profile rejects unqualified codecs and quoting modes before output", async () => {
   for (const flags of [
     ["-e", "unknown-codec"],
-    ["-u", "2"],
-    ["-c", "1-"]
+    ["-u", "2"]
   ]) {
     const f = await fixture(["-c", "x", "-m", "a", ...flags], base);
     assert.equal((await createCsvgrepCommand().execute(f.context)).exitCode, 1);

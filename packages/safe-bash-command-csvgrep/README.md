@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 Choose substring `-m`, exact membership from file `-f`, or the supported Python-regex subset `-r`. Regex takes precedence over file matching, which takes precedence over substring matching. `-a` means any selected cell and `-i` negates the aggregate result.
 
+Select columns by name, position, or inclusive ranges such as `1:2` and `1-`. Reversed ranges select no columns. With `--zero`, positions start at zero, but an omitted range start still defaults to `1`, matching csvkit.
+
 Input dialect and field-size controls are explicit; there is no automatic delimiter sniffing. Default decoding is UTF-8 with BOM handling. The typed `csvgrep(context, invocation)` API accepts the same selection and dialect options. Empty filtering input emits one newline; names mode requires a header.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

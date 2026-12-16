@@ -495,7 +495,8 @@ export async function csvgrep(
                 await write(`${String(i + (options.zero ? 0 : 1)).padStart(3)}: ${headers[i]}\n`);
               return;
             }
-            columns = selectColumns(options.columns!, headers, options.zero ?? false, b, undefined,
+            columns = selectColumns(options.columns!, headers, options.zero ?? false, b,
+              { profile: "csvkit-2.2.0-ascii-v1" },
               options.lineNumbers ? 1 : 0);
             await write(serializeRow(headers, b));
             if (!options.headerless) continue;

@@ -1,4 +1,4 @@
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { FsError, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { PdfDocument, PdfTextLine } from "@poe-code/pdf-ast";
 import { commandRuntimeIdentity, getCommandArguments, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { InputByteBudget, writeBytes } from "safe-bash-contracts/io";
@@ -97,14 +97,15 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
         const { PdfDocument, PdfError, dictGet } = await import("@poe-code/pdf-ast");
         const documents: PdfDocument[] = [];
         for (const file of files) {
-          const bytes = await readFuseFile(context.fs, resolvePath(context.cwd, file), { signal: context.signal, maxBytes: maxInputBytes });
-          context.signal.throwIfAborted();
           let doc: PdfDocument;
           try {
+            const bytes = await readFuseFile(context.fs, resolvePath(context.cwd, file), { signal: context.signal, maxBytes: maxInputBytes });
+            context.signal.throwIfAborted();
             doc = await drainCooperativeSteps(PdfDocument.loadSteps(bytes, { password: passwords[documents.length] }), context.signal);
           } catch (error) {
             context.signal.throwIfAborted();
-            if (!(error instanceof PdfError)) throw error;
+            if (!(error instanceof PdfError && error.code !== "E_LIMIT" && error.code !== "E_CANCELLED")
+              && !(error instanceof FsError && ["ENOENT", "ENOTDIR", "EISDIR", "EACCES", "EPERM", "ELOOP", "ENAMETOOLONG", "EINVAL", "EIO"].includes(error.code))) throw error;
             await writeBytes(context.stderr, new TextEncoder().encode(`diffpdf: ${file}: ${error.message}\n`), context.signal);
             return { exitCode: 2 };
           }
@@ -129,49 +130,59 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
             userUnit: unit?.kind === "number" && Number.isFinite(unit.value) && unit.value > 0 ? unit.value : 1,
             rotation: page.getRotation() };
         };
-        const areas: number[][][] = [[], []];
-        if (margins) for (let side = 0; side < documents.length; side++) {
-          for (const index of selected[side]!) {
+        let file = files[0]!;
+        try {
+          const areas: number[][][] = [[], []];
+          if (margins) for (let side = 0; side < documents.length; side++) {
+            for (const index of selected[side]!) {
+              await yieldTurn(context.signal);
+              file = files[side]!;
+              const { cropBox, userUnit, rotation } = geometry(documents[side]!.getPage(index));
+              const [top, right, bottom, left] = margins.map((_, edge) => margins![(edge + rotation / 90) % 4]! / userUnit);
+              const area = cropBox && [cropBox[0]! + left!, cropBox[1]! + bottom!, cropBox[2]! - right!, cropBox[3]! - top!];
+              if (!area || area[0]! >= area[2]! || area[1]! >= area[3]!) {
+                await writeBytes(context.stderr, new TextEncoder().encode(`diffpdf: margins leave no comparison area on ${files[side]} page ${index + 1}\n`), context.signal);
+                return { exitCode: 2 };
+              }
+              areas[side]!.push(area);
+            }
+          }
+          let changed = false;
+          for (let pair = 0; pair < Math.max(selected[0]!.length, selected[1]!.length); pair++) {
             await yieldTurn(context.signal);
-            const { cropBox, userUnit, rotation } = geometry(documents[side]!.getPage(index));
-            const [top, right, bottom, left] = margins.map((_, edge) => margins![(edge + rotation / 90) % 4]! / userUnit);
-            const area = cropBox && [cropBox[0]! + left!, cropBox[1]! + bottom!, cropBox[2]! - right!, cropBox[3]! - top!];
-            if (!area || area[0]! >= area[2]! || area[1]! >= area[3]!) {
-              await writeBytes(context.stderr, new TextEncoder().encode(`diffpdf: margins leave no comparison area on ${files[side]} page ${index + 1}\n`), context.signal);
-              return { exitCode: 2 };
+            const signature = (side: number) => {
+              const index = selected[side]![pair];
+              if (index === undefined) return undefined;
+              file = files[side]!;
+              const page = documents[side]!.getPage(index);
+              let lines = page.extractPage().blocks.flatMap(block => block.lines);
+              if (margins) lines = excludeMargins(lines, areas[side]![pair]!);
+              if (mode === "text") return JSON.stringify(lines.map(line => line.text));
+              if (mode === "words" || mode === "characters") {
+                const words = lines.flatMap(line => line.words.map(word => word.text));
+                return mode === "words" ? JSON.stringify(words) : words.join("");
+              }
+              return JSON.stringify({ ...geometry(page),
+                lines: lines.map(line => ({ text: line.text, bbox: line.bbox,
+                  words: line.words.map(word => ({ text: word.text, bbox: word.bbox, fontSize: word.fontSize, fontName: word.fontName })) })),
+              });
+            };
+            if (signature(0) !== signature(1)) {
+              changed = true;
+              const a = selected[0]![pair], b = selected[1]![pair];
+              const label = selections.some(value => value !== undefined) && a !== b
+                ? `Pages ${a === undefined ? "-" : a + 1} / ${b === undefined ? "-" : b + 1} differ`
+                : `Page ${(a ?? b)! + 1} differs`;
+              await writeBytes(context.stdout, new TextEncoder().encode(`${label} (${mode})\n`), context.signal);
             }
-            areas[side]!.push(area);
           }
+          return { exitCode: changed ? 1 : 0 };
+        } catch (error) {
+          context.signal.throwIfAborted();
+          if (!(error instanceof PdfError) || error.code === "E_LIMIT" || error.code === "E_CANCELLED") throw error;
+          await writeBytes(context.stderr, new TextEncoder().encode(`diffpdf: ${file}: ${error.message}\n`), context.signal);
+          return { exitCode: 2 };
         }
-        let changed = false;
-        for (let pair = 0; pair < Math.max(selected[0]!.length, selected[1]!.length); pair++) {
-          await yieldTurn(context.signal);
-          const signature = (side: number) => {
-            const index = selected[side]![pair];
-            if (index === undefined) return undefined;
-            const page = documents[side]!.getPage(index);
-            let lines = page.extractPage().blocks.flatMap(block => block.lines);
-            if (margins) lines = excludeMargins(lines, areas[side]![pair]!);
-            if (mode === "text") return JSON.stringify(lines.map(line => line.text));
-            if (mode === "words" || mode === "characters") {
-              const words = lines.flatMap(line => line.words.map(word => word.text));
-              return mode === "words" ? JSON.stringify(words) : words.join("");
-            }
-            return JSON.stringify({ ...geometry(page),
-              lines: lines.map(line => ({ text: line.text, bbox: line.bbox,
-                words: line.words.map(word => ({ text: word.text, bbox: word.bbox, fontSize: word.fontSize, fontName: word.fontName })) })),
-            });
-          };
-          if (signature(0) !== signature(1)) {
-            changed = true;
-            const a = selected[0]![pair], b = selected[1]![pair];
-            const label = selections.some(value => value !== undefined) && a !== b
-              ? `Pages ${a === undefined ? "-" : a + 1} / ${b === undefined ? "-" : b + 1} differ`
-              : `Page ${(a ?? b)! + 1} differs`;
-            await writeBytes(context.stdout, new TextEncoder().encode(`${label} (${mode})\n`), context.signal);
-          }
-        }
-        return { exitCode: changed ? 1 : 0 };
       });
     },
   };

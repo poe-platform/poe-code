@@ -1,3 +1,14 @@
+import native from "./native.js";
+import ipynb from "./ipynb.js";
+import org from "./org.js";
+import man from "./man.js";
+import typst from "./typst.js";
+import jats from "./jats.js";
+import revealjs from "./revealjs.js";
+import slidy from "./slidy.js";
+import slideous from "./slideous.js";
+import s5 from "./s5.js";
+import dzslides from "./dzslides.js";
 import commonmark from "./commonmark.js";
 import gfm from "./gfm.js";
 import html from "./html.js";
@@ -33,5 +44,16 @@ export const coreFormats: readonly FormatDescriptor[] = [
   docx,
   odt,
   pptx,
-  xlsx
+  xlsx,
+  native,
+  ipynb,
+  org,
+  man,
+  typst,
+  jats,
+  revealjs,
+  slidy,
+  slideous,
+  s5,
+  dzslides
 ];

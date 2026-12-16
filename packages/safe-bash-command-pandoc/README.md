@@ -15,6 +15,8 @@ flowchart LR
 | Convert Markdown to text | `pandoc -f commonmark -t plain /input.md` |
 | Create a Word document   | `pandoc /input.md -o /report.docx`        |
 | Create a PDF             | `pandoc /input.md -o /report.pdf`         |
+| Convert notes or notebooks | `pandoc -f org -t ipynb /notes.org -o /notes.ipynb` |
+| Export slide markup | `pandoc /talk.md -t revealjs -o /slides.html` |
 
 ## Convert document bytes
 
@@ -35,6 +37,10 @@ For shell pipelines, register `pandocCommands()` from the same module and run th
 ## Behavior and limits
 
 Use `inspectFormats` and `formatCapabilities` to select supported reader/writer combinations. The SDK also exposes `readDocument`, `writeDocument`, and structured `PandocError` diagnostics. Format support is specific to the implemented document model, not full native Pandoc parity.
+
+Native AST, Jupyter notebooks (`ipynb`), Org, man, Typst, and JATS have readers and writers. Native handles document metadata and table tuples; notebooks preserve code and text outputs without executing cells. Org, man, Typst, and JATS cover prose, headings, emphasis, and code, with lists where supported. Unsupported constructs fail explicitly; Org includes, roff requests to load files, Typst evaluation, and XML DTDs are unavailable. Notebook attachments and nontext outputs require a separate resource conversion.
+
+`revealjs`, `slidy`, `slideous`, `s5`, and `dzslides` export HTML slide markup. Load that markup with the corresponding presentation framework. Heading levels and horizontal rules determine slide boundaries; conversion does not fetch presentation assets.
 
 DOCX preserves supported rich text, tables, footnotes/endnotes, bookmarks, links, and embedded raster images. Import reads final revision text and cached field/content-control results without evaluating fields, refreshing bindings, or changing the source. Markdown footnotes and EPUB note references survive supported round trips. PDF input extracts semantic text, tables, pictures, and supported link annotations.
 

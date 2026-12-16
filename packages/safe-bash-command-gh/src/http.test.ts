@@ -698,3 +698,22 @@ test("HTTP api cached responses obey the current invocation budget", async () =>
   assert.ok(result.stderr.includes("HTTP request limit"), result.stderr);
   assert.equal(h.requests.length, 1);
 });
+
+test("invalid flags fail before HTTP requests, including API mutations", async () => {
+  const h = harness(() => json({ ok: true }));
+  for (const args of [
+    ["api", "repos/owner/repo/issues", "-f", "title=Title", "--unknown=value"],
+    ["api", "user", "-z"],
+    ["pr", "create", "-R", "owner/repo", "-t", "Title", "--draft=garbage"],
+    ["issue", "list", "-R", "owner/repo", "--limit", "12garbage"],
+  ]) {
+    const result = await h.run(args);
+    assert.equal(result.exitCode, 1, args.join(" "));
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.includes("unknown") || result.stderr.includes("invalid value"), result.stderr);
+    assert.equal(h.requests.length, 0);
+  }
+  const result = await h.run(["api", "user", "--include=false"]);
+  assert.deepEqual(result, { exitCode: 0, stdout: '{"ok":true}', stderr: "" });
+  assert.equal(h.requests.length, 1);
+});

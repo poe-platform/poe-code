@@ -91,12 +91,50 @@ export interface ReleaseRunWorkflowEnv {
   readonly writeErr: (text: string) => Promise<void>;
 }
 
+export const RELEASE_FLAG_SCHEMAS: Readonly<Record<string, readonly FlagSchema[]>> = {
+  create: [
+    { short: "t", long: "title", type: "string" },
+    { short: "n", long: "notes", type: "string" },
+    { short: "F", long: "notes-file", type: "string" },
+    { long: "generate-notes", type: "boolean" },
+    { short: "d", long: "draft", type: "boolean" },
+    { short: "p", long: "prerelease", type: "boolean" },
+    { long: "target", type: "string" },
+    { long: "latest", type: "boolean" },
+  ],
+  list: [
+    { short: "L", long: "limit", type: "string" },
+    { long: "exclude-drafts", type: "boolean" },
+    { long: "exclude-pre-releases", type: "boolean" },
+  ],
+  upload: [{ long: "clobber", type: "boolean" }],
+  download: [
+    { short: "p", long: "pattern", type: "string[]" },
+    { short: "A", long: "archive", type: "string" },
+    { short: "D", long: "dir", type: "string" },
+    { short: "O", long: "output", type: "string" },
+    { long: "clobber", type: "boolean" },
+    { long: "skip-existing", type: "boolean" },
+  ],
+  edit: [
+    { short: "t", long: "title", type: "string" },
+    { short: "n", long: "notes", type: "string" },
+    { short: "F", long: "notes-file", type: "string" },
+    { long: "draft", type: "boolean" },
+    { long: "prerelease", type: "boolean" },
+    { long: "tag", type: "string" },
+    { long: "target", type: "string" },
+    { long: "latest", type: "boolean" },
+  ],
+  delete: [{ long: "cleanup-tag", type: "boolean" }],
+};
+
 export async function handleReleaseCommand(
   env: ReleaseRunWorkflowEnv,
   rawArgs: readonly string[]
 ): Promise<number> {
   const { context, backend, openssl, openBrowser, readStdinText, writeOut, writeErr } = env;
-  const subcommand = rawArgs[0];
+  const subcommand = rawArgs[0] === "ls" ? "list" : rawArgs[0];
   const restArgs = rawArgs.slice(1);
 
   if (!subcommand || subcommand === "--help" || subcommand === "-h" || subcommand === "help") {
@@ -124,9 +162,10 @@ export async function handleReleaseCommand(
     return 0;
   }
 
+  const parsed = parseCommandArgs(restArgs, RELEASE_FLAG_SCHEMAS[subcommand] ?? []);
   const coords = await resolveRepoFromContext(
     context,
-    parseCommandArgs(restArgs, []).repoFlag,
+    parsed.repoFlag,
     backend.defaultHost,
     backend.getActiveUser()
   );
@@ -154,17 +193,6 @@ export async function handleReleaseCommand(
   });
 
   if (subcommand === "create") {
-    const schemas: FlagSchema[] = [
-      { short: "t", long: "title", type: "string" },
-      { short: "n", long: "notes", type: "string" },
-      { short: "F", long: "notes-file", type: "string" },
-      { long: "generate-notes", type: "boolean" },
-      { short: "d", long: "draft", type: "boolean" },
-      { short: "p", long: "prerelease", type: "boolean" },
-      { long: "target", type: "string" },
-      { long: "latest", type: "boolean" },
-    ];
-    const parsed = parseCommandArgs(restArgs, schemas);
     const tagName = parsed.positionals[0];
     if (!tagName) {
       await writeErr("release tag required\n");
@@ -241,13 +269,7 @@ export async function handleReleaseCommand(
     return 0;
   }
 
-  if (subcommand === "list" || subcommand === "ls") {
-    const schemas: FlagSchema[] = [
-      { short: "L", long: "limit", type: "string" },
-      { long: "exclude-drafts", type: "boolean" },
-      { long: "exclude-pre-releases", type: "boolean" },
-    ];
-    const parsed = parseCommandArgs(restArgs, schemas);
+  if (subcommand === "list") {
     let list = Array.from(repo.releases.values());
     if (getBoolFlag(parsed, "exclude-drafts")) list = list.filter((r) => !r.isDraft);
     if (getBoolFlag(parsed, "exclude-pre-releases")) list = list.filter((r) => !r.isPrerelease);
@@ -276,7 +298,6 @@ export async function handleReleaseCommand(
   }
 
   if (subcommand === "view") {
-    const parsed = parseCommandArgs(restArgs, []);
     const tag = parsed.positionals[0];
     const rel = tag
       ? repo.releases.get(tag)
@@ -321,8 +342,6 @@ export async function handleReleaseCommand(
   }
 
   if (subcommand === "upload") {
-    const schemas: FlagSchema[] = [{ long: "clobber", type: "boolean" }];
-    const parsed = parseCommandArgs(restArgs, schemas);
     const tag = parsed.positionals[0];
     if (!tag) {
       await writeErr("release tag required\n");
@@ -367,15 +386,6 @@ export async function handleReleaseCommand(
   }
 
   if (subcommand === "download") {
-    const schemas: FlagSchema[] = [
-      { short: "p", long: "pattern", type: "string[]" },
-      { short: "A", long: "archive", type: "string" },
-      { short: "D", long: "dir", type: "string" },
-      { short: "O", long: "output", type: "string" },
-      { long: "clobber", type: "boolean" },
-      { long: "skip-existing", type: "boolean" },
-    ];
-    const parsed = parseCommandArgs(restArgs, schemas);
     const tag = parsed.positionals[0];
     const rel = tag
       ? repo.releases.get(tag)
@@ -429,17 +439,6 @@ export async function handleReleaseCommand(
   }
 
   if (subcommand === "edit") {
-    const schemas: FlagSchema[] = [
-      { short: "t", long: "title", type: "string" },
-      { short: "n", long: "notes", type: "string" },
-      { short: "F", long: "notes-file", type: "string" },
-      { long: "draft", type: "boolean" },
-      { long: "prerelease", type: "boolean" },
-      { long: "tag", type: "string" },
-      { long: "target", type: "string" },
-      { long: "latest", type: "boolean" },
-    ];
-    const parsed = parseCommandArgs(restArgs, schemas);
     const tag = parsed.positionals[0] ?? "";
     const rel = repo.releases.get(tag);
     if (!rel) {
@@ -483,7 +482,6 @@ export async function handleReleaseCommand(
   }
 
   if (subcommand === "delete") {
-    const parsed = parseCommandArgs(restArgs, [{ long: "cleanup-tag", type: "boolean" }]);
     const tag = parsed.positionals[0] ?? "";
     repo.releases.delete(tag);
     await writeOut(`✓ Deleted release ${tag}\n`);
@@ -491,7 +489,6 @@ export async function handleReleaseCommand(
   }
 
   if (subcommand === "delete-asset") {
-    const parsed = parseCommandArgs(restArgs, []);
     const tag = parsed.positionals[0] ?? "";
     const assetName = parsed.positionals[1] ?? "";
     const rel = repo.releases.get(tag);
@@ -505,7 +502,6 @@ export async function handleReleaseCommand(
   }
 
   if (subcommand === "verify" || subcommand === "verify-asset") {
-    const parsed = parseCommandArgs(restArgs, []);
     const targetTagOrFile = parsed.positionals[0] ?? "v1.0.0";
     let bytes = encodeUtf8(targetTagOrFile);
     if (subcommand === "verify-asset") {
@@ -531,7 +527,7 @@ export async function handleRunCommand(
   rawArgs: readonly string[]
 ): Promise<number> {
   const { context, backend, limits, writeOut, writeErr } = env;
-  const subcommand = rawArgs[0];
+  const subcommand = rawArgs[0] === "ls" ? "list" : rawArgs[0];
   const restArgs = rawArgs.slice(1);
 
   if (!subcommand || subcommand === "--help" || subcommand === "-h" || subcommand === "help") {
@@ -556,9 +552,34 @@ export async function handleRunCommand(
     return 0;
   }
 
+  const schemas: Readonly<Record<string, readonly FlagSchema[]>> = {
+    list: [
+      { short: "b", long: "branch", type: "string" },
+      { short: "w", long: "workflow", type: "string" },
+      { short: "s", long: "status", type: "string" },
+      { short: "u", long: "user", type: "string" },
+      { short: "e", long: "event", type: "string" },
+      { short: "L", long: "limit", type: "string" },
+    ],
+    view: [
+      { long: "log", type: "boolean" },
+      { long: "log-failed", type: "boolean" },
+      { short: "j", long: "job", type: "string" },
+      { short: "v", long: "verbose", type: "boolean" },
+      { long: "exit-status", type: "boolean" },
+    ],
+    watch: [{ long: "exit-status", type: "boolean" }],
+    rerun: [{ long: "failed", type: "boolean" }],
+    download: [
+      { short: "n", long: "name", type: "string[]" },
+      { short: "p", long: "pattern", type: "string[]" },
+      { short: "D", long: "dir", type: "string" },
+    ],
+  };
+  const parsed = parseCommandArgs(restArgs, schemas[subcommand] ?? []);
   const coords = await resolveRepoFromContext(
     context,
-    parseCommandArgs(restArgs, []).repoFlag,
+    parsed.repoFlag,
     backend.defaultHost,
     backend.getActiveUser()
   );
@@ -607,16 +628,7 @@ export async function handleRunCommand(
     });
   }
 
-  if (subcommand === "list" || subcommand === "ls") {
-    const schemas: FlagSchema[] = [
-      { short: "b", long: "branch", type: "string" },
-      { short: "w", long: "workflow", type: "string" },
-      { short: "s", long: "status", type: "string" },
-      { short: "u", long: "user", type: "string" },
-      { short: "e", long: "event", type: "string" },
-      { short: "L", long: "limit", type: "string" },
-    ];
-    const parsed = parseCommandArgs(restArgs, schemas);
+  if (subcommand === "list") {
     let runs = Array.from(repo.workflowRuns.values());
     const branchFilter = getStringFlag(parsed, "branch");
     const wfFilter = getStringFlag(parsed, "workflow")?.toLowerCase();
@@ -657,14 +669,6 @@ export async function handleRunCommand(
   }
 
   if (subcommand === "view") {
-    const schemas: FlagSchema[] = [
-      { long: "log", type: "boolean" },
-      { long: "log-failed", type: "boolean" },
-      { short: "j", long: "job", type: "string" },
-      { short: "v", long: "verbose", type: "boolean" },
-      { long: "exit-status", type: "boolean" },
-    ];
-    const parsed = parseCommandArgs(restArgs, schemas);
     const runId = parsed.positionals[0] ? Number(parsed.positionals[0]) : Array.from(repo.workflowRuns.keys())[0]!;
     const run = repo.workflowRuns.get(runId);
     if (!run) {
@@ -711,7 +715,6 @@ export async function handleRunCommand(
   }
 
   if (subcommand === "watch") {
-    const parsed = parseCommandArgs(restArgs, [{ long: "exit-status", type: "boolean" }]);
     const runId = parsed.positionals[0] ? Number(parsed.positionals[0]) : Array.from(repo.workflowRuns.keys())[0]!;
     const run = repo.workflowRuns.get(runId);
     if (!run) {
@@ -725,7 +728,6 @@ export async function handleRunCommand(
   }
 
   if (subcommand === "rerun") {
-    const parsed = parseCommandArgs(restArgs, [{ long: "failed", type: "boolean" }]);
     const runId = parsed.positionals[0] ? Number(parsed.positionals[0]) : Array.from(repo.workflowRuns.keys())[0]!;
     const run = repo.workflowRuns.get(runId);
     if (!run) {
@@ -740,7 +742,6 @@ export async function handleRunCommand(
   }
 
   if (subcommand === "cancel") {
-    const parsed = parseCommandArgs(restArgs, []);
     const runId = parsed.positionals[0] ? Number(parsed.positionals[0]) : Array.from(repo.workflowRuns.keys())[0]!;
     const run = repo.workflowRuns.get(runId);
     if (run) {
@@ -752,7 +753,6 @@ export async function handleRunCommand(
   }
 
   if (subcommand === "delete") {
-    const parsed = parseCommandArgs(restArgs, []);
     const runId = Number(parsed.positionals[0]);
     repo.workflowRuns.delete(runId);
     await writeOut(`✓ Deleted workflow run ${runId}\n`);
@@ -760,12 +760,6 @@ export async function handleRunCommand(
   }
 
   if (subcommand === "download") {
-    const schemas: FlagSchema[] = [
-      { short: "n", long: "name", type: "string[]" },
-      { short: "p", long: "pattern", type: "string[]" },
-      { short: "D", long: "dir", type: "string" },
-    ];
-    const parsed = parseCommandArgs(restArgs, schemas);
     const runId = parsed.positionals[0] ? Number(parsed.positionals[0]) : Array.from(repo.workflowRuns.keys())[0]!;
     const run = repo.workflowRuns.get(runId);
     if (!run) {
@@ -794,7 +788,7 @@ export async function handleWorkflowCommand(
   rawArgs: readonly string[]
 ): Promise<number> {
   const { context, backend, writeOut, writeErr } = env;
-  const subcommand = rawArgs[0];
+  const subcommand = rawArgs[0] === "ls" ? "list" : rawArgs[0];
   const restArgs = rawArgs.slice(1);
 
   if (!subcommand || subcommand === "--help" || subcommand === "-h" || subcommand === "help") {
@@ -817,9 +811,19 @@ export async function handleWorkflowCommand(
     return 0;
   }
 
+  const schemas: Readonly<Record<string, readonly FlagSchema[]>> = {
+    list: [{ short: "a", long: "all", type: "boolean" }],
+    view: [{ short: "y", long: "yaml", type: "boolean" }],
+    run: [
+      { short: "r", long: "ref", type: "string" },
+      { short: "f", long: "raw-field", type: "string[]" },
+      { short: "F", long: "field", type: "string[]" },
+    ],
+  };
+  const parsed = parseCommandArgs(restArgs, schemas[subcommand] ?? []);
   const coords = await resolveRepoFromContext(
     context,
-    parseCommandArgs(restArgs, []).repoFlag,
+    parsed.repoFlag,
     backend.defaultHost,
     backend.getActiveUser()
   );
@@ -836,8 +840,7 @@ export async function handleWorkflowCommand(
     );
   };
 
-  if (subcommand === "list" || subcommand === "ls") {
-    const parsed = parseCommandArgs(restArgs, [{ short: "a", long: "all", type: "boolean" }]);
+  if (subcommand === "list") {
     const workflows = Array.from(repo.workflows.values()).filter(
       (w) => getBoolFlag(parsed, "all") || w.state === "active"
     );
@@ -860,7 +863,6 @@ export async function handleWorkflowCommand(
   }
 
   if (subcommand === "view") {
-    const parsed = parseCommandArgs(restArgs, [{ short: "y", long: "yaml", type: "boolean" }]);
     const wf = findWorkflow(parsed.positionals[0]);
     if (!wf) {
       await writeErr("workflow not found\n");
@@ -875,12 +877,6 @@ export async function handleWorkflowCommand(
   }
 
   if (subcommand === "run") {
-    const schemas: FlagSchema[] = [
-      { short: "r", long: "ref", type: "string" },
-      { short: "f", long: "raw-field", type: "string[]" },
-      { short: "F", long: "field", type: "string[]" },
-    ];
-    const parsed = parseCommandArgs(restArgs, schemas);
     const wf = findWorkflow(parsed.positionals[0]);
     if (!wf) {
       await writeErr("workflow not found\n");
@@ -925,7 +921,6 @@ export async function handleWorkflowCommand(
   }
 
   if (subcommand === "enable" || subcommand === "disable") {
-    const parsed = parseCommandArgs(restArgs, []);
     const wf = findWorkflow(parsed.positionals[0]);
     if (!wf) {
       await writeErr("workflow not found\n");

@@ -39,7 +39,10 @@ export function parseCommandArgs(
 
   const recordValue = (schema: FlagSchema, value: string | boolean) => {
     if (schema.type === "boolean") {
-      flags.set(schema.long, typeof value === "boolean" ? value : value !== "false" && value !== "0");
+      if (typeof value === "boolean") flags.set(schema.long, value);
+      else if (["1", "t", "T", "TRUE", "true", "True"].includes(value)) flags.set(schema.long, true);
+      else if (["0", "f", "F", "FALSE", "false", "False"].includes(value)) flags.set(schema.long, false);
+      else throw new Error(`invalid value "${value}" for flag --${schema.long}: expected boolean`);
       return;
     }
     const strVal = String(value);
@@ -67,30 +70,15 @@ export function parseCommandArgs(
       if (eqIdx !== -1) {
         const name = token.slice(2, eqIdx);
         const val = token.slice(eqIdx + 1);
-        const schema = byLong.get(name) ?? { long: name, type: "string" };
+        const schema = byLong.get(name);
+        if (!schema) throw new Error(`unknown flag: --${name}`);
         recordValue(schema, val);
         i++;
         continue;
       }
       const name = token.slice(2);
-      if (name.startsWith("no-") && !byLong.has(name) && byLong.has(name.slice(3))) {
-        const target = byLong.get(name.slice(3))!;
-        recordValue(target, false);
-        i++;
-        continue;
-      }
       const schema = byLong.get(name);
-      if (!schema) {
-        const next = rawArgs[i + 1];
-        if (next !== undefined && !next.startsWith("-")) {
-          recordValue({ long: name, type: "string" }, next);
-          i += 2;
-        } else {
-          recordValue({ long: name, type: "boolean" }, true);
-          i++;
-        }
-        continue;
-      }
+      if (!schema) throw new Error(`unknown flag: --${name}`);
       if (schema.type === "boolean") {
         recordValue(schema, true);
         i++;
@@ -110,7 +98,8 @@ export function parseCommandArgs(
       if (eqIdx === 2) {
         const shortName = token[1]!;
         const val = token.slice(3);
-        const schema = byShort.get(shortName) ?? { long: shortName, type: "string" };
+        const schema = byShort.get(shortName);
+        if (!schema) throw new Error(`unknown shorthand flag: '${shortName}' in ${token}`);
         recordValue(schema, val);
         i++;
         continue;
@@ -120,15 +109,7 @@ export function parseCommandArgs(
       for (let cIdx = 0; cIdx < chars.length; cIdx++) {
         const ch = chars[cIdx]!;
         const schema = byShort.get(ch);
-        if (!schema) {
-          if (chars.length === 1 && rawArgs[i + 1] !== undefined && !rawArgs[i + 1]!.startsWith("-")) {
-            recordValue({ long: ch, type: "string" }, rawArgs[i + 1]!);
-            consumedNext = true;
-            break;
-          }
-          recordValue({ long: ch, type: "boolean" }, true);
-          continue;
-        }
+        if (!schema) throw new Error(`unknown shorthand flag: '${ch}' in ${token}`);
         if (schema.type === "boolean") {
           recordValue(schema, true);
         } else {
@@ -195,15 +176,15 @@ export function getRawStringArrayFlag(parsed: ParsedArgs, name: string): string[
 export function getBoolFlag(parsed: ParsedArgs, name: string, defaultValue = false): boolean {
   const val = parsed.flags.get(name);
   if (typeof val === "boolean") return val;
-  if (typeof val === "string") return val !== "false" && val !== "0";
   return defaultValue;
 }
 
 export function getIntFlag(parsed: ParsedArgs, name: string, defaultValue: number): number {
   const val = getStringFlag(parsed, name);
   if (val === undefined) return defaultValue;
-  const n = Number.parseInt(val, 10);
-  if (!Number.isFinite(n) || n < 0) {
+  const digits = val.startsWith("+") || val.startsWith("-") ? val.slice(1) : val;
+  const n = Number(val);
+  if (!digits.length || [...digits].some(char => char < "0" || char > "9") || !Number.isSafeInteger(n) || n < 0) {
     throw new Error(`invalid value "${val}" for flag --${name}: expected non-negative integer`);
   }
   return n;

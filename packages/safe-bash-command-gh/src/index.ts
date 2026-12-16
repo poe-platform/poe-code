@@ -22,7 +22,7 @@ import {
 import { createGitHubBackend, GitHubBackend } from "./backend.js";
 import { extractRepoAndSelectorFromIssueArg, ISSUE_JSON_FIELDS } from "./commands/issue.js";
 import { PR_JSON_FIELDS } from "./commands/pr.js";
-import { RELEASE_JSON_FIELDS } from "./commands/release-run-workflow.js";
+import { RELEASE_FLAG_SCHEMAS, RELEASE_JSON_FIELDS } from "./commands/release-run-workflow.js";
 import { REPO_JSON_FIELDS } from "./commands/repo.js";
 import { bytesToHex, sha1Sync } from "./crypto-ssh.js";
 import { parseRepoSpec, type RepoCoordinates } from "./git-vfs.js";
@@ -1324,8 +1324,10 @@ export function evalSyncGh(
     if (command === "release") {
       const sub = subArgs[0];
       const rest = subArgs.slice(1);
+      if (!sub || !["create", "list", "ls", "view"].includes(sub)) return undefined;
+      const parsed = parseCommandArgs(rest, RELEASE_FLAG_SCHEMAS[sub === "ls" ? "list" : sub] ?? []);
       const coords = resolveRepoSync(
-        parseCommandArgs(rest, []).repoFlag,
+        parsed.repoFlag,
         env,
         backend.defaultHost,
         backend.getActiveUser(),
@@ -1356,17 +1358,6 @@ export function evalSyncGh(
       });
 
       if (sub === "create") {
-        const schemas: FlagSchema[] = [
-          { short: "t", long: "title", type: "string" },
-          { short: "n", long: "notes", type: "string" },
-          { short: "F", long: "notes-file", type: "string" },
-          { long: "generate-notes", type: "boolean" },
-          { short: "d", long: "draft", type: "boolean" },
-          { short: "p", long: "prerelease", type: "boolean" },
-          { long: "target", type: "string" },
-          { long: "latest", type: "boolean" },
-        ];
-        const parsed = parseCommandArgs(rest, schemas);
         const tagName = parsed.positionals[0];
         if (!tagName || parsed.positionals.length > 1 || getStringFlag(parsed, "notes-file") !== undefined) {
           return undefined;
@@ -1409,11 +1400,6 @@ export function evalSyncGh(
       }
 
       if (sub === "list" || sub === "ls") {
-        const parsed = parseCommandArgs(rest, [
-          { short: "L", long: "limit", type: "string" },
-          { long: "exclude-drafts", type: "boolean" },
-          { long: "exclude-pre-releases", type: "boolean" },
-        ]);
         let list = Array.from(repo.releases.values());
         if (getBoolFlag(parsed, "exclude-drafts")) list = list.filter((r) => !r.isDraft);
         if (getBoolFlag(parsed, "exclude-pre-releases")) list = list.filter((r) => !r.isPrerelease);
@@ -1434,7 +1420,6 @@ export function evalSyncGh(
       }
 
       if (sub === "view") {
-        const parsed = parseCommandArgs(rest, []);
         if (getBoolFlag(parsed, "web")) return undefined;
         const tag = parsed.positionals[0];
         const rel = tag

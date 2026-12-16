@@ -32,11 +32,13 @@ console.log(result.exitCode, result.stdout);
 
 The example uses seeded in-memory data and does not contact GitHub. To connect real repositories, supply `ghCommands({ http: trustedTransport })`. HTTP mode uses GitHub responses and never falls back to the offline backend. Select a repository with `-R OWNER/REPO`, `GH_REPO`, a repository URL, or a virtual Git remote.
 
-Remote commands cover repository administration, search, PR/issue lifecycle, Projects v2, releases/assets, Actions workflows/logs/artifacts, and other supported REST operations. `--json`, `--jq`, and `--template` format GitHub data; Projects use `--format json`. Pagination shares request and byte budgets, and GraphQL errors fail even with HTTP 200. Git cloning/checkout, interactive editors, SSH sessions, and native extensions require unavailable host capabilities and fail explicitly. Browser opening requires `openBrowser`.
+Remote commands cover repository administration, search, PR/issue lifecycle, Projects v2, releases/assets, Actions workflows/logs/artifacts, and other supported REST operations. `--json`, `--jq`, and `--template` format GitHub data; Projects use `--format json`. Pagination shares request and byte budgets, and GraphQL errors fail even with HTTP 200. Unknown flags and malformed boolean or integer values fail instead of being silently accepted. Count limits require complete non-negative decimal integers within JavaScript’s safe integer range. Git cloning/checkout, interactive editors, SSH sessions, and native extensions require unavailable host capabilities and fail explicitly. Browser opening requires `openBrowser`.
 
 `gh api` accepts raw strings with `-f` and typed values with `-F`, including repository placeholders such as `-F 'name={owner}/{repo}/{branch}'` and empty arrays with `-F 'labels[]'`. With `--input payload.json` (or `--input -`), the body is sent unchanged and field flags become URL query parameters.
 
 `gh api --preview cors` (or `-p cors`) requests preview media types. Use `--cache 1h` to reuse successful responses within the same backend, filesystem, and trusted transport; cached responses still count against command budgets. `--verbose` prints request and response diagnostics to stdout. Choose only one of `--jq`, `--template`, `--silent`, and `--verbose`.
+
+Generate shell completion with `gh completion --shell bash` (also `zsh`, `fish`, or `powershell`). The scripts ask `gh` for context-specific command, flag, and enumerated flag-value suggestions. `gh help pr list` and `gh pr list --help` show command-specific usage and flags from the GitHub CLI 2.67.0 command catalog. Help and completion stay local; they do not query GitHub or change repository state.
 
 ## Keep credentials in the host
 

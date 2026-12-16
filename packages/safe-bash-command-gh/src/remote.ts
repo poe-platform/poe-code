@@ -106,6 +106,8 @@ export async function handleRemoteCommand(
   if (sub === "new" && (command === "pr" || command === "issue")) sub = "create";
   const unsupported = (detail = `${command} ${sub}`): never => { throw new Error(`${detail} is not supported with injected HTTP; use gh api for this operation`); };
   const schemas: FlagSchema[] = [
+    ...["visibility", "default-branch", "match-head-commit", "owner", "extension", "match", "updated", "created", "sort", "order", "target", "tag", "commit", "key", "type"].map(long => ({ long, type: "string" as const })),
+    { long: "failed", type: "boolean" },
     { short: "L", long: "limit", type: "string" }, { short: "s", long: "state", type: "string" },
     { short: "S", long: "search", type: "string" }, { short: "A", long: "author", type: "string" },
     { short: "a", long: "assignee", type: "string" }, { short: "l", long: "label", type: "string[]" },

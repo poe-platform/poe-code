@@ -1133,3 +1133,32 @@ test("concurrent GitHub calls retain independent HTTP budgets", async () => {
   const results = await Promise.all([run("gh", ["api", "user"], { allowFailure: true }), run("gh", ["api", "user"], { allowFailure: true })]);
   for (const result of results) assert.equal(result.exitCode, 0, result.stderr);
 });
+
+test("invalid flags fail before offline mutations in async and synchronous commands", async () => {
+  for (const sync of [false, true]) {
+    const backend = createGitHubBackend();
+    const command = createGhCommand({ backend });
+    const h = createTestHarness({ backend }, command);
+    for (const args of [
+      ["issue", "create", "-R", "octocat/flags", "-t", "Title", "--unknown"],
+      ["pr", "create", "-R", "octocat/flags", "-t", "Title", "--draft=garbage"],
+      ["issue", "list", "-R", "octocat/flags", "--limit", "12garbage"],
+      ["issue", "list", "-R", "octocat/flags", "--limit", "1.5"],
+    ]) {
+      if (sync) {
+        assert.throws(() => evalSyncGh(command.execute, args, {}));
+      } else {
+        const result = await h.run("gh", args, { allowFailure: true });
+        assert.equal(result.exitCode, 1, args.join(" "));
+        assert.equal(result.stdout, "");
+        assert.ok(result.stderr.includes(args.includes("--unknown") ? "unknown flag" : "invalid value"), result.stderr);
+      }
+    }
+    assert.equal(backend.getOrCreateRepo("octocat", "flags").issues.size, 0);
+    assert.equal(backend.getOrCreateRepo("octocat", "flags").pullRequests.size, 0);
+    const valid = ["issue", "create", "-R", "octocat/flags", "-t", "Title", "-b", "Body"];
+    if (sync) assert.equal(evalSyncGh(command.execute, valid, {}), "https://github.com/octocat/flags/issues/1\n");
+    else assert.equal((await h.run("gh", valid)).exitCode, 0);
+    assert.equal(backend.getOrCreateRepo("octocat", "flags").issues.size, 1);
+  }
+});

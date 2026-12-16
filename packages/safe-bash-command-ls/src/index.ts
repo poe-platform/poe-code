@@ -3,7 +3,7 @@ import { FsError, joinPath, type CommandDefinition, type DirectoryEntry, type Fu
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
-import { codeOf, define, eachOperand, options, output, pathOf, UsageError } from "safe-bash-io-engine/internal";
+import { codeOf, define, diagnostic, eachOperand, options, output, pathOf, UsageError } from "safe-bash-io-engine/internal";
 import { maybeStat, childOperand } from "safe-bash-io-engine/commands/filesystem-operands";
 import { admitFilesystemModes, filesystemCommandRequirements } from "safe-bash-io-engine/commands/filesystem-requirements";
 import { createDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
@@ -23,9 +23,10 @@ export interface LsCommandsOptions {
 
 const quotingStyles = ["literal", "shell", "shell-always", "shell-escape", "shell-escape-always", "c", "c-maybe", "escape", "locale", "clocale"] as const;
 
-function modeText(stat: FuseStat): string {
-  if (stat.mode === undefined) throw new FsError("ENOTSUP", { message: "file mode unavailable" });
+function modeText(stat: FuseStat | Pick<DirectoryEntry, "type">): string {
   let text = stat.type === "directory" ? "d" : stat.type === "symlink" ? "l" : stat.type === "character" ? "c" : stat.type === "fifo" ? "p" : stat.type === "socket" ? "s" : "-";
+  if (!("size" in stat)) return text + "?????????";
+  if (stat.mode === undefined) throw new FsError("ENOTSUP", { message: "file mode unavailable" });
   for (const shift of [6, 3, 0]) {
     const mode = stat.mode >> shift;
     text += (mode & 4 ? "r" : "-") + (mode & 2 ? "w" : "-") + (mode & 1 ? "x" : "-");
@@ -274,11 +275,12 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       if (sort !== "name" || !lexical) entries.sort((left, right) => {
         context.signal.throwIfAborted();
         if (sort === "time" || sort === "size") {
-          if (!("size" in left.stat) || !("size" in right.stat)) throw new Error("ls metadata sorting requires file stats");
           const key = sort === "time" ? timeKey : "size";
-          if (left.stat[key] === undefined || right.stat[key] === undefined) throw new FsError("ENOTSUP", { message: "file sorting metadata unavailable" });
-          if (left.stat[key]! > right.stat[key]!) return -1;
-          if (left.stat[key]! < right.stat[key]!) return 1;
+          const leftValue = "size" in left.stat ? left.stat[key] : 0n;
+          const rightValue = "size" in right.stat ? right.stat[key] : 0n;
+          if (leftValue === undefined || rightValue === undefined) throw new FsError("ENOTSUP", { message: "file sorting metadata unavailable" });
+          if (leftValue > rightValue) return -1;
+          if (leftValue < rightValue) return 1;
         } else if (sort === "extension") {
           const extOf = (s: string) => { const dot = s.lastIndexOf("."); return dot > 0 ? s.slice(dot + 1) : ""; };
           const le = extOf(left.display), re = extOf(right.display);
@@ -314,7 +316,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         if (stat.type === "fifo") return "|";
         if (stat.type === "socket") return "=";
       }
-      if (indicator === "classify" && stat.type === "file") {
+      if (indicator === "classify" && stat.type === "file" && "size" in stat) {
         if (!("mode" in stat) || stat.mode === undefined) throw new Error("ls file classification requires file stats");
         if (stat.mode & 0o111) return "*";
       }
@@ -323,8 +325,9 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
     const render = async ({ path, display, stat }: ListingEntry): Promise<void> => {
       let suffix = suffixFor(stat);
       const inode = parsed.flags.has("i") ? `${"ino" in stat ? stat.ino ?? "?" : "?"} ` : "";
-      if (parsed.flags.has("l")) {
-        if (!("size" in stat)) throw new Error("ls long listing requires file stats");
+      if (parsed.flags.has("l") && !("size" in stat)) {
+        await output(context, `${inode}${modeText(stat)} ?${showOwner ? " ?" : ""}${showGroup ? " ?" : ""} ? ? ${formatName(display)}${suffix}\n`);
+      } else if (parsed.flags.has("l") && "size" in stat) {
         let size = parsed.flags.has("h") ? humanSize(stat.size, path) : String(stat.size);
         // GNU ls uses half an average Gregorian year to classify recent times.
         if (stat[timeKey] === undefined) throw new FsError("ENOTSUP", { path, message: "timestamp unavailable" });
@@ -415,7 +418,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
       ancestors.add(physical);
       try {
         if (header) { await output(context, `${outputWritten ? "\n" : ""}${formatName(display)}:\n`); outputWritten = true; }
-        const entries = await readDirectory(context, path, true);
+        const entries = await readDirectory(context, path, sort !== "none");
         const byName = new Map(entries.map(entry => [entry.name, entry.type] as const));
         const names = entries.map(entry => entry.name).filter(name => (hidden !== "none" || !name.startsWith(".")) && (!parsed.flags.has("B") || !name.endsWith("~")));
         if (hidden === "all") for (const name of [".", ".."]) {
@@ -438,21 +441,28 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
             if (index % 128 === 0) await yieldTurn(context.signal);
             const childPath = joinPath(path, name);
             const entryType = byName.get(name) ?? "directory";
-            const known = batched?.get(name);
-            if (known && !(parsed.flags.has("L") && known.type === "symlink")) {
-              validatePath(childPath, context.fs.pathLimits);
-              children.push({ path: childPath, display: name, stat: known });
-            } else if (needsStat || (parsed.flags.has("L") && entryType === "symlink") || (indicator === "classify" && entryType === "file")) {
-              // Symlinked directory paths still need full follow confirmation
-              // and expanded path budgets on each inspection.
-              if (path === physical && name !== "." && name !== "..") parent ??= await resolveFusePath(context.fs, path, { signal: context.signal });
-              children.push(await inspect(childPath, name, false, name === "." || name === ".." ? undefined : parent?.ino));
-            } else {
-              children.push({
-                path: childPath,
-                display: name,
-                stat: name === "." ? stat : { type: entryType },
-              });
+            try {
+              const known = batched?.get(name);
+              if (known && !(parsed.flags.has("L") && known.type === "symlink")) {
+                validatePath(childPath, context.fs.pathLimits);
+                children.push({ path: childPath, display: name, stat: known });
+              } else if (needsStat || (parsed.flags.has("L") && entryType === "symlink") || (indicator === "classify" && entryType === "file")) {
+                // Symlinked directory paths still need full follow confirmation
+                // and expanded path budgets on each inspection.
+                if (path === physical && name !== "." && name !== "..") parent ??= await resolveFusePath(context.fs, path, { signal: context.signal });
+                children.push(await inspect(childPath, name, false, name === "." || name === ".." ? undefined : parent?.ino));
+              } else {
+                children.push({
+                  path: childPath,
+                  display: name,
+                  stat: name === "." ? stat : { type: entryType },
+                });
+              }
+            } catch (error) {
+              failed = true;
+              await diagnostic(context, error);
+              result.exitCode = Math.max(result.exitCode, 1);
+              children.push({ path: childPath, display: name, stat: { type: entryType } });
             }
           }
         } catch (error) { failed = true; throw error; }
@@ -461,7 +471,7 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         if (parsed.flags.has("l")) {
           let totalBytes = 0n;
           for (const child of children) {
-            if (!("size" in child.stat)) throw new Error("ls long listing requires file stats");
+            if (!("size" in child.stat)) continue;
             // Virtual filesystems may omit allocation; estimate only the display,
             // without presenting logical size as provider-reported allocation.
             totalBytes += child.stat.allocatedBytes ?? ((child.stat.size + 4095n) / 4096n) * 4096n;
@@ -472,7 +482,12 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         await renderEntries(children);
         if (parsed.flags.has("R")) for (const child of children) {
           if (child.display === "." || child.display === "..") continue;
-          if (child.stat.type === "directory") await list({ ...child, display: childOperand(display, child.display) }, true, ancestors);
+          if (child.stat.type === "directory") {
+            const rendered = await eachOperand(context, [child.display], async () => {
+              await list({ ...child, display: childOperand(display, child.display) }, true, ancestors);
+            });
+            result.exitCode = Math.max(result.exitCode, rendered.exitCode);
+          }
         }
       } finally { ancestors.delete(physical); }
     };

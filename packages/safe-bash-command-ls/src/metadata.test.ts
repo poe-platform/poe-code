@@ -130,9 +130,11 @@ test("long listings retain relative, absolute, parent and dangling link semantic
   const literal = await run(host.fs, ["-l", "--time-style=+fixed", "/home/user"]);
   assert.equal(literal.exitCode, 0, literal.stderr);
   for (const spelling of ["relative -> a", "absolute -> /home/user/b", "parent -> ../user/a", "dangling -> absent"]) assert.ok(literal.stdout.includes(spelling + "\n"));
-  const dangling = await run(host.fs, ["-lL", "/home/user"]);
+  const dangling = await run(host.fs, ["-lL", "--time-style=+fixed", "/home/user"]);
   assert.equal(dangling.exitCode, 1);
-  assert.equal(dangling.stdout, "");
+  assert.ok(dangling.stdout.includes("l????????? ? ? ? ? ? dangling\n"));
+  assert.ok(dangling.stdout.includes("-rw-r--r-- 1 0 0 2 fixed a\n"));
+  assert.ok(dangling.stdout.includes("-rw-r--r-- 1 0 0 2 fixed relative\n"));
   assert.ok(dangling.stderr.includes("ENOENT"));
   assert.ok(dangling.stderr.includes("/home/user/dangling"));
   await removeFusePath(host.fs, "/home/user/dangling");
@@ -192,8 +194,8 @@ for (const code of ["ENOENT", "EACCES", "EAGAIN", "EIO"] as const) test(`per-ent
     if (new TextDecoder().decode(args[1]) === "b") throw new FsError(code, { syscall: "lookup", message: "entry unavailable" });
     return lookup(...args);
   };
-  const result = await run(host.fs, ["-l", "/home/user"]);
-  assert.deepEqual(result, { exitCode: 1, stdout: "", stderr: `ls: ${code}: entry unavailable, lookup '/home/user/b'\n` });
+  const result = await run(host.fs, ["-l", "--time-style=+fixed", "/home/user"]);
+  assert.deepEqual(result, { exitCode: 1, stdout: "total 4\n-rw-r--r-- 1 0 0 2 fixed a\n-????????? ? ? ? ? ? b\ndrwxrwxrwx 2 0 0 0 fixed sub\n", stderr: `ls: ${code}: entry unavailable, lookup '/home/user/b'\n` });
   host.checkCleanup();
 });
 
@@ -207,7 +209,9 @@ test("each child lookup checks current directory search permission", async () =>
   };
   const result = await run(host.fs, ["-l", "/home/user"]);
   assert.equal(result.exitCode, 1);
-  assert.equal(result.stdout, "");
+  assert.ok(result.stdout.includes(" a\n"));
+  assert.ok(result.stdout.includes("-????????? ? ? ? ? ? b\n"));
+  assert.ok(result.stdout.includes("d????????? ? ? ? ? ? sub\n"));
   assert.ok(result.stderr.includes("EACCES"));
   host.checkCleanup();
 });
@@ -227,12 +231,12 @@ for (const reason of [null, false, new Error("cancel listing")]) test(`abort dur
 test("cleanup failures do not replace the primary provider failure", async () => {
   const host = tracked(await fixture());
   const lookup = host.fs.lookup, forget = host.fs.forget;
-  let failed = false;
+  let failedParent: FuseInode | undefined;
   host.fs.lookup = async (...args) => {
-    if (new TextDecoder().decode(args[1]) === "b") { failed = true; throw new FsError("EAGAIN"); }
+    if (new TextDecoder().decode(args[1]) === "b") { failedParent = args[0]; throw new FsError("EAGAIN"); }
     return lookup(...args);
   };
-  host.fs.forget = async (...args) => { await forget(...args); if (failed) throw new FsError("EIO"); };
+  host.fs.forget = async (...args) => { await forget(...args); if (args[0] === failedParent) throw new FsError("EIO"); };
   const result = await run(host.fs, ["-l", "/home/user"]);
   assert.equal(result.exitCode, 1);
   assert.ok(result.stderr.includes("EAGAIN"));
@@ -286,7 +290,9 @@ test("entry disappearance after enumeration reports the child path", async () =>
   };
   const result = await run(host.fs, ["-l", "/home/user"]);
   assert.equal(result.exitCode, 1);
-  assert.equal(result.stdout, "");
+  assert.ok(result.stdout.includes(" a\n"));
+  assert.ok(result.stdout.includes("-????????? ? ? ? ? ? b\n"));
+  assert.ok(result.stdout.includes(" sub\n"));
   assert.ok(result.stderr.includes("ENOENT"));
   assert.ok(result.stderr.includes("/home/user/b"));
   host.checkCleanup();
@@ -311,9 +317,11 @@ test("provider-owned diagnostic paths remain unchanged", async () => {
     if (new TextDecoder().decode(args[1]) === "a") throw new FsError("EAGAIN", { path: "a", message: "revision changed" });
     return lookup(...args);
   };
-  assert.deepEqual(await run(host.fs, ["-l", "/home/user"]), {
-    exitCode: 1, stdout: "", stderr: "ls: EAGAIN: revision changed 'a'\n",
-  });
+  const result = await run(host.fs, ["-l", "/home/user"]);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stdout.includes("-????????? ? ? ? ? ? a\n"));
+  assert.ok(result.stdout.includes(" b\n"));
+  assert.equal(result.stderr, "ls: EAGAIN: revision changed 'a'\n");
   host.checkCleanup();
 });
 
@@ -329,7 +337,8 @@ for (const target of ["../../../outside", "/outside"]) test(`-L retains mounted 
   assert.ok(expected instanceof FsError);
   const result = await run(host.fs, ["-lL", "/mount/home/user"]);
   assert.equal(result.exitCode, 1);
-  assert.equal(result.stdout, "");
+  assert.ok(result.stdout.includes("l????????? ? ? ? ? ? escape\n"));
+  assert.ok(result.stdout.includes(" a\n"));
   assert.equal(result.stderr, `ls: ${expected.message}\n`);
   host.checkCleanup();
 });
@@ -342,5 +351,66 @@ test("symlinked directory operands retain expanded path budgets", async () => {
   const result = await run(fs, ["-lL", "/link"]);
   assert.equal(result.exitCode, 1);
   assert.ok(result.stderr.includes("ENAMETOOLONG"), result.stderr);
+  host.checkCleanup();
+});
+
+// GNU coreutils 9.4: a failed -L stat retains the name and dirent type,
+// unknown metadata uses ?, and size/time sorting treats it as zero.
+for (const [flags, expected] of [
+  ["-SL", "z\na\ndangling\n"],
+  ["-tL", "z\na\ndangling\n"],
+  ["-FL", "a\ndangling@\nz\n"],
+  ["-mL", "a, dangling, z\n"],
+] as const) test(`failed child metadata preserves ${flags} output`, async () => {
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/dir");
+  for (const [name, size] of [["a", 2], ["z", 4]] as const) {
+    await writeFuseFile(backing, `/dir/${name}`, new Uint8Array(size));
+    await setattrFusePath(backing, `/dir/${name}`, { mtimeNs: BigInt(size) });
+  }
+  await symlinkFusePath(backing, "absent", "/dir/dangling");
+  const host = tracked(backing);
+  const result = await run(host.fs, [flags, "/dir"]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, expected);
+  assert.ok(result.stderr.includes("/dir/dangling"));
+  host.checkCleanup();
+});
+
+test("failed batched child metadata retains readable rows and unknown inode", async () => {
+  const backing = await fixture(), host = tracked(backing);
+  const lookup = host.fs.lookup;
+  host.fs.lookup = async (...args) => {
+    if (new TextDecoder().decode(args[1]) === "b") throw new FsError("EACCES");
+    return lookup(...args);
+  };
+  host.fs.statChildren = async (parent, names) => Promise.all(names.map(async name => {
+    if (new TextDecoder().decode(name) === "b") return new FsError("EACCES");
+    const entry = await backing.lookup(parent, name);
+    await backing.forget(entry.ino, 1);
+    return entry.attr;
+  }));
+  const result = await run(host.fs, ["-i", "/home/user"]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, `${(await statFusePath(backing, "/home/user/a")).ino} a\n? b\n${(await statFusePath(backing, "/home/user/sub")).ino} sub\n`);
+  assert.ok(result.stderr.includes("/home/user/b"));
+  host.checkCleanup();
+});
+
+test("recursive listing continues siblings after an unreadable directory", async () => {
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/dir/a", { recursive: true });
+  await mkdirFusePath(backing, "/dir/b");
+  await writeFuseFile(backing, "/dir/b/leaf", new Uint8Array());
+  const unreadable = (await statFusePath(backing, "/dir/a")).ino;
+  const host = tracked(backing), opendir = host.fs.opendir;
+  host.fs.opendir = async (...args) => {
+    if ((await backing.getattr(args[0])).ino === unreadable) throw new FsError("EACCES");
+    return opendir(...args);
+  };
+  const result = await run(host.fs, ["-R", "/dir"]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "/dir:\na\nb\n\n/dir/a:\n\n/dir/b:\nleaf\n");
+  assert.ok(result.stderr.includes("EACCES"));
   host.checkCleanup();
 });

@@ -30,6 +30,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Paths resolve within the supplied filesystem. Sorting, long listings, colors, and layout follow the supported virtual ls options; available metadata depends on the filesystem adapter. Use output and traversal limits when listing large directories. The plugin can be installed individually when a larger command preset is unnecessary.
+Paths resolve within the supplied filesystem. Sorting, long listings, colors, and layout follow the supported virtual ls options; available metadata depends on the filesystem adapter. If a child’s metadata cannot be read, its name remains in the listing with `?` for unavailable fields. Readable entries and recursive sibling directories are still listed, with diagnostics and a nonzero exit status. Use output and traversal limits when listing large directories. The plugin can be installed individually when a larger command preset is unnecessary.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

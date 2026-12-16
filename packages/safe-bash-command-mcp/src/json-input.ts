@@ -1,3 +1,20 @@
+// Compare decimal values without expanding exponents or treating insignificant
+// zeros as precision loss. JSON.parse has already validated the token grammar.
+function decimalValue(token: string): string {
+  const [mantissa, exponent = "0"] = token.toLowerCase().split("e");
+  const negative = mantissa!.startsWith("-");
+  const unsigned = negative ? mantissa!.slice(1) : mantissa!;
+  const point = unsigned.indexOf(".");
+  const digits = unsigned.replace(".", "");
+  let first = 0;
+  while (digits[first] === "0") first++;
+  if (first === digits.length) return "0";
+  let end = digits.length;
+  while (digits[end - 1] === "0") end--;
+  const scale = Number(exponent) - (point < 0 ? 0 : digits.length - point) + digits.length - end;
+  return `${negative ? "-" : ""}${digits.slice(first, end)}e${scale}`;
+}
+
 /** Parse JSON while rejecting numeric tokens that native JSON.parse would destroy. */
 export function parseArgumentJson(input: string): unknown {
   const value: unknown = JSON.parse(input);
@@ -20,8 +37,11 @@ export function parseArgumentJson(input: string): unknown {
     const token = input.slice(start, index + 1);
     const number = Number(token);
     if (!Number.isFinite(number)) throw new Error("JSON number must be finite");
-    if (!token.includes(".") && !token.includes("e") && !token.includes("E") && BigInt(number) !== BigInt(token))
-      throw new Error("JSON integer cannot be represented exactly; supply a schema-declared string for an exact ID");
+    // Retain the exact integer check, including integers written with decimals
+    // or exponents. Fractions must retain their decimal value when serialized.
+    const represented = Number.isInteger(number) ? BigInt(number).toString() : String(number);
+    if (decimalValue(token) !== decimalValue(represented))
+      throw new Error("JSON number loses precision; supply a schema-declared string for an exact value");
   }
   return value;
 }

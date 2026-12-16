@@ -226,6 +226,8 @@ describe("schema-driven MCP arguments", () => {
 
   it("rejects lossy typed integer assignments while preserving large string IDs", () => {
     expect(() => parser({ value: { type: "integer" } }).parse(["value:=9007199254740993"])).toThrow();
+    expect(() => parser({ value: { type: "integer" } }).parse(["value:=9007199254740993.0"])).toThrow();
+    expect(() => parser({ value: { type: "number" } }).parse(["--value", "1e-999"])).toThrow();
     expect(parser({ value: { type: "string" } }).parse(["--value", "9007199254740993"]))
       .toEqual({ value: "9007199254740993" });
   });

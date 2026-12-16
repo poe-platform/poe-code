@@ -73,6 +73,24 @@ it("preserves default result bytes when no hook is installed", async () => {
   expect(run.stdout()).toBe(`${JSON.stringify(mixed)}\n`);
 });
 
+it("rejects lossy raw numbers before calling the remote tool", async () => {
+  const f = await fixture({}, mixed, {
+    ...tool, inputSchema: { type: "object", properties: { id: { type: "number" } } }
+  });
+  for (const token of ["9007199254740993.0", "1e-999"]) {
+    const run = f.run(undefined, ["export", "--raw", `{"id":${token}}`]);
+    expect(await run.pending).toEqual({ exitCode: 2 });
+    expect(run.stdout()).toBe("");
+    expect(JSON.parse(run.stderr()).error.message).toContain("JSON number loses precision");
+    expect(f.calls()).toBe(0);
+  }
+  const run = f.run(undefined, ["export", "--raw", '{"id":9007199254740992.0}']);
+  expect(await run.pending).toEqual({ exitCode: 0 });
+  expect(run.stdout()).toBe(`${JSON.stringify(mixed)}\n`);
+  expect(run.stderr()).toBe("");
+  expect(f.calls()).toBe(1);
+});
+
 it.each(["throw", "reject"])("redacts a %s from the result hook without replaying the call", async mode => {
   const f = await fixture({ transformToolResult() {
     if (mode === "throw") throw new Error("private sink secret");

@@ -17,10 +17,11 @@ test("published nproc accepts GNU options through the shell adapter", async () =
     assert.equal(help.exitCode, 0);
     assert.equal(help.stderr, "");
     assert.ok(help.stdout.startsWith("Usage: nproc "));
+    assert.ok(help.stdout.endsWith("Full documentation <https://www.gnu.org/software/coreutils/nproc>\nor available locally via: info '(coreutils) nproc invocation'\n"));
     const operand = await shell.exec("nproc -- --help");
     assert.equal(operand.exitCode, 1);
     assert.equal(operand.stdout, "");
-    assert.equal(operand.stderr, "nproc: extra operand '--help'\n");
+    assert.equal(operand.stderr, "nproc: extra operand '--help'\nTry 'nproc --help' for more information.\n");
   } finally {
     await shell.dispose();
   }

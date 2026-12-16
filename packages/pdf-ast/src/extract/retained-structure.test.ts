@@ -97,3 +97,30 @@ it("accounts for retained structure font storage and cleans up on admission fail
     expect(await collect(f.document)).toContain('"á"');
   } finally { await f.close(); }
 });
+
+// MCR /Stm selects the content stream; MCIDs are local to that stream.
+it.each([true, false])("follows MCR streams and their resources (own resources=%s)", async ownResources => {
+  const f = await fixture("/P << /MCID 0 >> BDC BT (page) Tj ET EMC", doc => {
+    const page = doc.getPage(0);
+    const resources = cosDict({
+      Properties: cosDict({ Marked: cosDict({ MCID: cosNumber(0) }) }),
+      Font: cosDict({ F: cosDict({ Subtype: cosName("Type1"), BaseFont: cosName("Helvetica"),
+        Encoding: cosDict({ Differences: cosArray([cosNumber(1), cosName("Z")]) }) }) }),
+    });
+    if (!ownResources) dictSet(page.pageDict, "Resources", resources);
+    const form = doc.cos.allocateObject(cosStream(new TextEncoder().encode("/P /Marked BDC BT /F 12 Tf <01> Tj ET EMC"), { dict: cosDict({
+      Type: cosName("XObject"), Subtype: cosName("Form"), BBox: cosArray([0, 0, 100, 100].map(value => cosNumber(value))),
+      ...(ownResources ? { Resources: resources } : {}),
+    }) }));
+    const root = doc.cos.resolveDict(dictGet(doc.cos.resolveDict(doc.cos.rootRef)!, "StructTreeRoot"))!;
+    const element = doc.cos.resolveDict(dictGet(root, "K"))!;
+    dictSet(element, "K", cosArray([
+      cosDict({ Type: cosName("MCR"), MCID: cosNumber(0), Stm: form }),
+      cosDict({ Type: cosName("MCR"), MCID: cosNumber(0) }),
+      cosNumber(0),
+    ]));
+  });
+  try {
+    expect(await collect(f.document)).toBe('StructTreeRoot\n  Fancy / H1\n    "Z"\n    "page"\n    "page"\n');
+  } finally { await f.close(); }
+});

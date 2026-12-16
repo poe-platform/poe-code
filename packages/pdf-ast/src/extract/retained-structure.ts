@@ -35,7 +35,7 @@ async function* utf8(text: string, chunkBytes: number, signal?: AbortSignal): As
 
 /** Back text-object segments so nested BT can replace pending text, while
  * graphics/marked-content boundaries preserve the buffered parser's grouping. */
-async function markedText(document: PdfRetainedDocument, page: PdfCosDict, mcid: number, storage: PdfIndexStorage, options: Options) {
+async function markedText(document: PdfRetainedDocument, page: PdfCosDict, mcid: number, storage: PdfIndexStorage, options: Options, stream?: PdfCosNode) {
   const chunkBytes = Math.max(32, options.chunkBytes ?? 4096), maximum = options.maxStagingBytes ?? Infinity, signal = options.signal;
   const shared = new PdfStagingStorage(storage, maximum);
   storage = shared;
@@ -48,18 +48,19 @@ async function markedText(document: PdfRetainedDocument, page: PdfCosDict, mcid:
     const results = await Promise.allSettled([outputs?.close(), source?.close(), marks.close(), fonts.close(), fontBacking?.close()]);
     for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
   }
-  async function* input() {
-    const value = await document.lookup(dictGet(page, "Contents"));
-    if (value?.stream && value.reference) yield* document.objects.decodeStream(value.reference.objectNumber, value.reference.generationNumber);
-    else if (value?.value.kind === "array") for (const item of value.value.items) {
-      const stream = await document.lookup(item);
-      if (stream?.stream && stream.reference) yield* document.objects.decodeStream(stream.reference.objectNumber, stream.reference.generationNumber);
-    }
-  }
   try {
+    const value = await document.lookup(stream ?? dictGet(page, "Contents"));
+    async function* input() {
+      if (value?.stream && value.reference) yield* document.objects.decodeStream(value.reference.objectNumber, value.reference.generationNumber);
+      else if (!stream && value?.value.kind === "array") for (const item of value.value.items) {
+        const stream = await document.lookup(item);
+        if (stream?.stream && stream.reference) yield* document.objects.decodeStream(stream.reference.objectNumber, stream.reference.generationNumber);
+      }
+    }
     source = await PdfFileSource.fromStream(storage.fs, storage.directory, input(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), chunkBytes, maxInputBytes: maximum, ...(signal ? { signal } : {}) });
-    let resources: PdfCosNode | undefined;
-    for await (const ancestor of document.pageAncestors(page)) {
+    const streamResources = stream && value?.stream && value.value.kind === "dict" ? dictGet(value.value, "Resources") : undefined;
+    let resources = streamResources ? (await document.lookup(streamResources, undefined, ["Resources"]))?.value : undefined;
+    if (!streamResources) for await (const ancestor of document.pageAncestors(page)) {
       const node = dictGet(ancestor, "Resources");
       if (node) { resources = (await document.lookup(node, undefined, ["Resources"]))?.value; break; }
     }
@@ -192,8 +193,8 @@ async function markedText(document: PdfRetainedDocument, page: PdfCosDict, mcid:
 export async function* walkRetainedStructure(document: PdfRetainedDocument, storage: PdfIndexStorage, options: Options): AsyncGenerator<PdfRetainedStructureItem, void, void> {
   const chunkBytes = Math.max(32, options.chunkBytes ?? 4096), active = new Set<number>(); let work = 0;
   async function resolve(node: PdfCosNode | undefined) { return (await document.lookup(node))?.value; }
-  async function* text(page: PdfCosDict, mcid: number, depth: number): AsyncGenerator<PdfRetainedStructureItem> {
-    const owner = await markedText(document, page, mcid, storage, options); let failed = false;
+  async function* text(page: PdfCosDict, mcid: number, depth: number, stream?: PdfCosNode): AsyncGenerator<PdfRetainedStructureItem> {
+    const owner = await markedText(document, page, mcid, storage, options, stream); let failed = false;
     try { yield { kind: "text", depth, contents: owner.contents }; }
     catch (error) { failed = true; throw error; }
     finally { await owner.close().catch(error => { if (!failed) throw error; }); }
@@ -219,7 +220,7 @@ export async function* walkRetainedStructure(document: PdfRetainedDocument, stor
       const page = pageValue?.kind === "dict" ? pageValue : inheritedPage;
       if (type?.kind === "name" && type.decoded === "MCR") {
         const mcid = await resolve(dictGet(value, "MCID"));
-        if (options.includeText && page && mcid?.kind === "number") yield* text(page, mcid.value, depth);
+        if (options.includeText && page && mcid?.kind === "number") yield* text(page, mcid.value, depth, dictGet(value, "Stm"));
         return;
       }
       if (type?.kind === "name" && type.decoded === "OBJR") {

@@ -15,7 +15,7 @@ test("network public entry runs curl and wget with Fetch and no Node globals", a
   const fs = api.createMemoryFuseFileSystem();
   const shell = new api.Shell({ fs: fs }).use(api.networkCommands({ authorize: () => true }));
   context.after(() => shell.dispose());
-  for (const command of ["curl https://example.com/", "wget -O - https://example.com/"]) {
+  for (const command of ["curl example.com/", "curl https://example.com/", "wget -O - https://example.com/"]) {
     const result = await shell.exec(command);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "portable response");

@@ -32,6 +32,7 @@ Use retained-source probes when you need metadata without loading the full media
 | Inspect MP4 boxes and tracks                  | `parseMp4Boxes`, `parseMp4`                         |
 | Read media metadata                           | `probeMp4`                                          |
 | Write an edited document                      | `serializeMp4`                                      |
+| Encode H.264 with presets, tunes and 8/10-bit planar YUV | `encodeH264PresetTrack` |
 | Combine or select media                       | `concatMp4`, `sliceMp4`, `muxMp4`                   |
 | Inspect retained media without loading it all | `probeMp4Source`, `scanMp4Packets`, `scanMp4Frames` |
 | Read other containers                         | Container plugins exported by the package           |

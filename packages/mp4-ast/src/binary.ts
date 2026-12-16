@@ -667,11 +667,13 @@ export function rgbaToYuv420p(
   width: number,
   height: number,
   paddedWidth = width,
-  paddedHeight = height
+  paddedHeight = height,
+  horizontalShift = 1,
+  verticalShift = 1
 ): { y: Uint8Array; u: Uint8Array; v: Uint8Array } {
   const yPlane = new Uint8Array(paddedWidth * paddedHeight);
-  const uvWidth = (paddedWidth + 1) >>> 1;
-  const uvHeight = (paddedHeight + 1) >>> 1;
+  const uvWidth = (paddedWidth + (1 << horizontalShift) - 1) >>> horizontalShift;
+  const uvHeight = (paddedHeight + (1 << verticalShift) - 1) >>> verticalShift;
   const uPlane = new Uint8Array(uvWidth * uvHeight);
   const vPlane = new Uint8Array(uvWidth * uvHeight);
   const maxRow = Math.max(0, height - 1);
@@ -698,13 +700,13 @@ export function rgbaToYuv420p(
       let gSum = 0;
       let bSum = 0;
       let count = 0;
-      for (let dy = 0; dy < 2; dy++) {
-        const py = uRow * 2 + dy;
+      for (let dy = 0; dy < 1 << verticalShift; dy++) {
+        const py = (uRow << verticalShift) + dy;
         if (py >= paddedHeight) continue;
         const srcRow = py < height ? py : maxRow;
         const srcRowBase = srcRow * width * 4;
-        for (let dx = 0; dx < 2; dx++) {
-          const px = uCol * 2 + dx;
+        for (let dx = 0; dx < 1 << horizontalShift; dx++) {
+          const px = (uCol << horizontalShift) + dx;
           if (px >= paddedWidth) continue;
           const srcCol = px < width ? px : maxCol;
           const idx = srcRowBase + (srcCol << 2);

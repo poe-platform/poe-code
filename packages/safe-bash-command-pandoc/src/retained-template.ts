@@ -114,7 +114,7 @@ export class RetainedTemplate {
   }
   private async scopedPipes(text: BackedText, value: TextRange, scope: number): Promise<TextRange> {
     if (!scope) return value;
-    const bytes = await this.storage.read(scope, 136), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    const bytes = await this.storage.read(scope, 168), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
     value = await this.scopedPipes(text, value, view.getFloat64(128, true));
     return this.pipes(text, value, view.getFloat64(112, true), view.getFloat64(120, true));
   }
@@ -127,7 +127,7 @@ export class RetainedTemplate {
         if (cursor >= end) {
           context.charge("retainedBytes", length * 2);
           if (!stack) break;
-          const bytes = await this.storage.read(stack, 136), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const bytes = await this.storage.read(stack, 168), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
           const item = view.getFloat64(64, true), arrayEnd = view.getFloat64(72, true);
           const childLength = length;
           length += view.getFloat64(80, true); context.bound("outputBytes", length);
@@ -169,25 +169,27 @@ export class RetainedTemplate {
         let fieldStart = keyStart;
         for (let scope = stack; scope;) {
           await context.cooperate();
-          const bytes = await this.storage.read(scope, 136), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const bytes = await this.storage.read(scope, 168), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
           const item = view.getFloat64(64, true);
           const from = view.getFloat64(48, true), to = view.getFloat64(56, true), prefixEnd = keyStart + to - from;
-          if (item && !view.getFloat64(104, true)) {
+          if ((item || view.getFloat64(160, true)) && !view.getFloat64(104, true)) {
+            const boundText = item ? undefined : {first: view.getFloat64(136, true), last: view.getFloat64(144, true), units: view.getFloat64(152, true)};
             if (prefixEnd <= keyEnd && (prefixEnd === keyEnd || await this.char(prefixEnd) === ".") && await this.equalChunks(keyStart, prefixEnd, this.slice(from, to))) {
-              variable = item; fieldStart = prefixEnd; pipeScope = scope; break;
+              variable = item; value = boundText; fieldStart = prefixEnd; pipeScope = scope; break;
             }
             if (await this.prefix(keyStart, keyEnd, "it") && (keyEnd === keyStart + 2 || await this.char(keyStart + 2) === ".")) {
-              variable = item; fieldStart = keyStart + 2; pipeScope = scope; break;
+              variable = item; value = boundText; fieldStart = keyStart + 2; pipeScope = scope; break;
             }
           }
           scope = view.getFloat64(0, true);
         }
-        if (!variable) for (const key of Object.keys(values)) if (await this.equal(keyStart, keyEnd, key)) {value = values[key]; break;}
+        if (!variable && !value) for (const key of Object.keys(values)) if (await this.equal(keyStart, keyEnd, key)) {value = values[key]; fieldStart = keyEnd; break;}
         if (!variable && !value && variables) {
           fieldStart = keyStart;
           while (fieldStart < keyEnd && await this.char(fieldStart) !== ".") fieldStart++;
           variable = await this.field(variables, variables.tree.rootPosition, keyStart, fieldStart);
         }
+        if (value && fieldStart < keyEnd) value = undefined;
         while (variable && fieldStart < keyEnd) {
           const from = ++fieldStart;
           while (fieldStart < keyEnd && await this.char(fieldStart) !== ".") fieldStart++;
@@ -224,8 +226,8 @@ export class RetainedTemplate {
           if (selectedStart >= 0) {
             context.bound("depth", depth + 1);
             // Parent continuation, loop body/binding, separator continuation and inherited pipes.
-            const bytes = new Uint8Array(136), view = new DataView(bytes.buffer);
-            [stack, finishEnd, end, depth, selectedStart, selectedEnd, keyStart, keyEnd, loop ? item : 0, arrayEnd, length, separator < 0 ? -1 : separator + 5, finish, 0, keyEnd, expressionEnd, pipeScope].forEach((n, i) => view.setFloat64(i * 8, n, true));
+            const bytes = new Uint8Array(168), view = new DataView(bytes.buffer);
+            [stack, finishEnd, end, depth, selectedStart, selectedEnd, keyStart, keyEnd, loop ? item : 0, arrayEnd, length, separator < 0 ? -1 : separator + 5, finish, 0, keyEnd, expressionEnd, pipeScope, value?.first ?? 0, value?.last ?? 0, value?.units ?? 0, loop && value ? 1 : 0].forEach((n, i) => view.setFloat64(i * 8, n, true));
             stack = await this.storage.append(bytes); length = 0; depth++; cursor = selectedStart; end = selectedEnd;
           } else cursor = finishEnd;
         } else {
@@ -235,7 +237,7 @@ export class RetainedTemplate {
               const value = await this.scopedPipes(text, await text.from(source), pipeScope);
               yield* text.chunks(await this.pipes(text, value, keyEnd, expressionEnd));
             }.bind(this);
-            const projected = variable ? await text.from(variables!.stringify(variable, pipeScope || keyEnd < expressionEnd ? transform : undefined)) : await this.pipes(text, value!, keyEnd, expressionEnd);
+            const projected = variable ? await text.from(variables!.stringify(variable, pipeScope || keyEnd < expressionEnd ? transform : undefined)) : await this.pipes(text, await this.scopedPipes(text, value!, pipeScope), keyEnd, expressionEnd);
             let last = "";
             for await (const chunk of text.chunks(projected)) last = chunk;
             append(projected.units - (trim && last.endsWith("\n") ? 1 : 0));

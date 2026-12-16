@@ -22,6 +22,7 @@ const cases = [
   ["$for(empty)$empty$sep$, $endfor$|$for(title)$$title$$sep$, $endfor$", "|Straße Report"],
   ["$if(map.name)$$map.name$$else$missing$endif$|$if(missing.name)$bad$else$none$endif$", "Ada|none"],
   ["$for(author/uppercase)$$it.name$:$for(it.roles/lowercase)$$it$$sep$, $endfor$$sep$; $endfor$", "ADA:writer, editor; GRACE:reviewer"],
+  ["$for(body/uppercase)$$it$|$body$$endfor$", "<P>HELLO</P>\n|<P>HELLO</P>\n"],
   ["$for(names)$$names$$endfor$|$$|$body$", "AdaGrace|$|<p>Hello</p>\n"]
 ] as const;
 

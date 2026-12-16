@@ -9,7 +9,7 @@ import { shellValueByteLength } from 'safe-bash-contracts/value';
 import { parseFoldArguments } from './arguments.js';
 import { FoldError, foldLineBytes, defaultFoldLimits, type FoldLimits, type FoldOptions } from './contracts.js';
 import { createFoldEngine, type FoldAccounting, type FoldEngine } from './engine.js';
-import type { FoldLocale } from './column.js';
+import { resolveFoldLocale, type FoldLocale } from './column.js';
 
 const byteView = Object.getPrototypeOf(Uint8Array.prototype) as object;
 const byteExtent = Object.getOwnPropertyDescriptor(byteView, 'byteLength')!.get!;
@@ -32,7 +32,7 @@ export interface FoldResult {
 
 async function executeFold(context: CommandContext, configuration: FoldCommandOptions, invocation?: FoldOptions): Promise<FoldResult> {
   const limits = { ...defaultFoldLimits, ...configuration.limits };
-  const locale = configuration.locale ?? 'UTF-8/Unicode-17.0.0';
+  const locale = configuration.locale;
   const controller = new AbortController();
   const signal = controller.signal;
   const abort = (): void => controller.abort(context.signal.reason);
@@ -163,7 +163,7 @@ async function executeFold(context: CommandContext, configuration: FoldCommandOp
         options = parsed;
       }
       for (const file of options.files) if (file.includes('\0')) throw new FoldError('OPTION', 'NUL is unavailable in VFS paths');
-      engine = createFoldEngine(options, locale, { ...limits, work: limits.work - overheadWork }, signal);
+      engine = createFoldEngine(options, locale ?? resolveFoldLocale(context.env), { ...limits, work: limits.work - overheadWork }, signal);
     } catch (error) {
       signal.throwIfAborted();
       if (!(error instanceof FoldError)) throw error;

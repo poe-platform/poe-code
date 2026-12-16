@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 Default width counts display columns; `-b` counts bytes and `-s` prefers breakable spaces. Nonbreaking blanks remain unbroken in the supported GNU coreutils 9.10 profile. Input/output and work limits are configurable.
 
+Locale selection uses the first nonempty `LC_ALL`, `LC_CTYPE`, or `LANG` value, defaulting to `C.UTF-8`. `C` and `POSIX` count individual bytes; UTF-8 locales use Unicode 17 display widths. Other encodings fail before reading input. The standalone command and SDK can override the environment with an explicit `locale` profile (`C` or `UTF-8/Unicode-17.0.0`).
+
 Original implementation: MIT. Unicode 17 tables: LGPL-2.1-or-later, Copyright 2000–2025 Free Software Foundation, Inc.; see LICENSE, COPYING.LESSER, COPYING, and the bundled modified table source.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

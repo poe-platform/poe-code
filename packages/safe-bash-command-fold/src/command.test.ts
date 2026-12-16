@@ -24,6 +24,57 @@ async function fixture(args: readonly string[] = [], input = '', files: Record<s
   } as unknown as CommandContext;
   return { context, stdout, stderr, cleanups, text: () => new TextDecoder().decode(Uint8Array.from(stdout)) };
 }
+test('standalone and family fold honor the supplied character locale', async () => {
+  // C/POSIX counts the two UTF-8 bytes separately; the portable UTF-8
+  // profile counts é as one column. No host locale or native tool is used.
+  const cases: readonly [CommandContext['env'], readonly number[]][] = [
+    [{ LC_ALL: 'C', LC_CTYPE: 'C.UTF-8', LANG: 'C.UTF-8' }, [0xc3, 10, 0xa9]],
+    [{ LC_ALL: '', LC_CTYPE: 'POSIX', LANG: 'C.UTF-8' }, [0xc3, 10, 0xa9]],
+    [{ LANG: 'C' }, [0xc3, 10, 0xa9]],
+    [{ LC_ALL: 'en_US.UTF-8', LC_CTYPE: 'C' }, [0xc3, 0xa9]],
+    [{ LC_ALL: '', LC_CTYPE: 'de_DE.utf8@euro', LANG: 'C' }, [0xc3, 0xa9]],
+    [{ LANG: 'C.UTF-8' }, [0xc3, 0xa9]],
+    [{}, [0xc3, 0xa9]],
+    [{ LC_ALL: '', LC_CTYPE: '', LANG: '' }, [0xc3, 0xa9]],
+  ];
+  for (const command of [createFoldCommand(), createFamilyFoldCommand(settings({}))]) {
+    for (const [env, expected] of cases) {
+      const f = await fixture(['-w1']);
+      const result = await command.execute({ ...f.context, env, stdin: (async function* () {
+        yield Uint8Array.of(0xc3); yield Uint8Array.of(0xa9);
+      })() });
+      assert.equal(result.exitCode, 0);
+      assert.deepEqual(f.stdout, expected, JSON.stringify(env));
+      assert.deepEqual(f.stderr, []);
+    }
+  }
+});
+
+test('SDK follows the environment unless an explicit locale profile is supplied', async () => {
+  for (const locale of [undefined, 'UTF-8/Unicode-17.0.0'] as const) {
+    const f = await fixture([], 'é');
+    const result = await fold({ ...f.context, env: { LC_ALL: 'C' } }, { width: 1, ...(locale ? { locale } : {}) });
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(f.stdout, locale ? [0xc3, 0xa9] : [0xc3, 10, 0xa9]);
+    assert.deepEqual(f.stderr, []);
+  }
+});
+
+test('unavailable locale encodings fail before acquiring input', async () => {
+  for (const command of [createFoldCommand(), createFamilyFoldCommand(settings({}))]) {
+    for (const locale of ['ja_JP.EUC-JP', 'zh_CN.GB18030', 'en_US.ISO-8859-1']) {
+      const f = await fixture(['-w1']);
+      const result = await command.execute({ ...f.context, env: { LC_ALL: locale },
+        stdin: { [Symbol.asyncIterator]() { throw new Error('Unexpected input acquisition'); } },
+        fs: new Proxy(f.context.fs, { get() { throw new Error('Unexpected filesystem acquisition'); } }),
+      });
+      assert.equal(result.exitCode, 1);
+      assert.deepEqual(f.stdout, []);
+      assert.equal(new TextDecoder().decode(Uint8Array.from(f.stderr)), 'fold: Unavailable locale profile\n');
+    }
+  }
+});
+
 test('aggregate fold preserves NUL width across chunk boundaries and space rescans', async () => {
   const cases = [
     ['ab\0cd', '-w4', 'ab\0cd'],
@@ -529,11 +580,11 @@ test('output quota failure preserves previously delivered bytes and closes input
   await Promise.all(f.cleanups.map(cleanup => cleanup()));
 });
 
-test('stdin invocation uses only the supplied POSIX option environment', async t => {
+test('stdin invocation uses only supplied option and locale environment variables', async t => {
   const f = await fixture(['-w2'], 'abcd');
   const denied = () => { throw new Error('Denied external capability'); };
   const network = t.mock.method(globalThis, 'fetch', denied);
-  const context = { ...f.context, fs: new Proxy({}, { get: denied }), env: new Proxy({}, { get(_target, key) { assert.equal(key, 'POSIXLY_CORRECT'); return undefined; }, ownKeys: denied }) } as CommandContext;
+  const context = { ...f.context, fs: new Proxy({}, { get: denied }), env: new Proxy({}, { get(_target, key) { assert.ok(['POSIXLY_CORRECT', 'LC_ALL', 'LC_CTYPE', 'LANG'].includes(String(key))); return undefined; }, ownKeys: denied }) } as CommandContext;
   assert.equal((await createFoldCommand().execute(context)).exitCode, 0);
   assert.equal(f.text(), 'ab\ncd'); assert.equal(network.mock.callCount(), 0);
 });

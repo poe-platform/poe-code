@@ -1,3 +1,4 @@
+import { resolveFoldLocale } from "./column.js";
 import { foldLineBytes } from "./contracts.js";
 import { decodeFoldUnit, portableWidth, type FoldUnit } from "./index.js";
 import type { CommandDefinition } from "safe-bash-contracts";
@@ -12,8 +13,7 @@ export function createFoldCommand(limits: StreamInspectionLimits): CommandDefini
       return;
     }
     const { width, mode } = parsed;
-    const locale = (session.context.env.LC_ALL || session.context.env.LC_CTYPE || session.context.env.LANG || "C.UTF-8").toUpperCase().split("@")[0]!;
-    const utf8 = locale.endsWith("UTF-8") || locale.endsWith("UTF8");
+    const utf8 = resolveFoldLocale(session.context.env) !== "C";
     const blank = (cp: number): boolean => cp === 9 || cp === 32 || (utf8 && (cp === 0x1680 || (cp >= 0x2000 && cp <= 0x200a && cp !== 0x2007) || cp === 0x205f || cp === 0x3000));
     let lastWidth = 0;
     const adjust = (column: number, cp: number, length: number, valid: boolean): number => {

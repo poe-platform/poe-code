@@ -1,6 +1,14 @@
 import { FoldError, type FoldMode } from './contracts.js';
 import { portableWidth } from './width.js';
+import type { CommandContext } from 'safe-bash-contracts/command';
 export type FoldLocale = 'C' | 'UTF-8/Unicode-17.0.0';
+export function resolveFoldLocale(env: CommandContext['env']): FoldLocale {
+  const locale = (env.LC_ALL || env.LC_CTYPE || env.LANG || 'C.UTF-8').toUpperCase().split('@')[0]!;
+  if (locale === 'C' || locale === 'POSIX') return 'C';
+  const encoding = locale.slice(locale.lastIndexOf('.') + 1);
+  if (encoding === 'UTF-8' || encoding === 'UTF8') return 'UTF-8/Unicode-17.0.0';
+  throw new FoldError('LOCALE', 'Unavailable locale profile');
+}
 export interface FoldColumnState { readonly column: number; readonly lastWidth: number }
 export interface FoldGlyph { readonly codePoint: number; readonly byteLength: number }
 /** Pure checked arithmetic; LF/file reset belongs to the engine, not this primitive. */

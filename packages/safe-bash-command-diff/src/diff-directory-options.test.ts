@@ -33,8 +33,8 @@ for (const format of ["", "u", "c", "e", "n", "y"]) {
       assert.equal(actual.stdout.split("\n")[0], `diff -r${format}${labelOptions} "${labels[0] ?? "left dir/f"}" "${labels[1] ?? "right dir/f"}"`);
       if (format === "u" || format === "c") {
         assert.deepEqual(actual.stdout.split("\n").slice(1, 3), [
-          `${format === "u" ? "---" : "***"} ${labels[0] ?? '"left dir/f"'}`,
-          `${format === "u" ? "+++" : "---"} ${labels[1] ?? '"right dir/f"'}`,
+          `${format === "u" ? "---" : "***"} ${labels[0] ?? '"left dir/f"\t1970-01-01 00:00:00.000000000 +0000'}`,
+          `${format === "u" ? "+++" : "---"} ${labels[1] ?? '"right dir/f"\t1970-01-01 00:00:00.000000000 +0000'}`,
         ]);
       }
     });

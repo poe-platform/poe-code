@@ -53,7 +53,7 @@ for (const failure of ["none", "cancel", "storage"] as const) test(`blank filter
     return release(...args);
   });
   let stdout = "";
-  const result = run("diff", ["-B", "-b", "-u", "left", "right"], { fs: fs, signal: controller.signal,
+  const result = run("diff", ["-B", "-b", "-u", "-L", "left", "-L", "right", "left", "right"], { fs: fs, signal: controller.signal,
     stdout: { async write(bytes) { assert.ok(bytes.length <= 16384); await Promise.resolve(); stdout += new TextDecoder().decode(bytes); } },
   });
   if (failure === "cancel") { await assert.rejects(result, error => error === reason); assert.equal(stdout, ""); }

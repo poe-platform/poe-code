@@ -1,4 +1,4 @@
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { mock } from "node:test";
 import { Pattern } from "safe-bash-regex-engine/text/regex";
@@ -26,6 +26,7 @@ export async function filesystem(files: Files = {}): Promise<FuseFileSystem> {
     assert(path && !path.startsWith("/") && !path.split("/").includes(".."));
     await mkdirFusePath(fs, `/work/${dirname(path)}`, { recursive: true });
     await writeFuseFile(fs, `/work/${path}`, typeof text === "string" ? Buffer.from(text) : text);
+    await setattrFusePath(fs, `/work/${path}`, { mtimeNs: 0n });
   }
   return fs;
 }

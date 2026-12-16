@@ -41,7 +41,7 @@ for (const failure of ["none", "storage", "cancel"]) test(`backreferences spill 
     return release(...args);
   });
   let stdout = "";
-  const result = run("diff", ["-u", "-I", "^\\(a*\\)x\\1$", "left", "right"], { fs: fs, signal: controller.signal,
+  const result = run("diff", ["-u", "-L", "left", "-L", "right", "-I", "^\\(a*\\)x\\1$", "left", "right"], { fs: fs, signal: controller.signal,
     stdout: { async write(bytes) { assert.ok(bytes.length <= 16384); await Promise.resolve(); stdout += new TextDecoder().decode(bytes); } },
   });
   if (failure === "cancel") await assert.rejects(result, error => error === reason);

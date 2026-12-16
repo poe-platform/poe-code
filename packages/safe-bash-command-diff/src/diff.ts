@@ -6,7 +6,7 @@ import { closeDocumentResources } from "safe-bash-diff-engine/document";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { indexedDiff, type StdinDocument } from "./indexed.js";
 import { compareBrief } from "./brief.js";
-import { contextual,normal,type Edit } from "./diff-format.js";
+import { contextual,fileHeader,normal,type Edit } from "./diff-format.js";
 import { flags,type DiffFlags } from "./diff-options.js";
 import { expandTabs,ifdef,quoteDiffArgument,quoteDiffName,script,sideBySide } from "./diff-output.js";
 import { createPrCommand } from "safe-bash-command-pr";
@@ -178,8 +178,8 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
     let right = pair.right;
     const isStdin = (path: string) => path === "-" || !options.noDereference
       && (pathOf(context, path) === "/dev/stdin" || pathOf(context, path) === "/dev/fd/0");
-    let leftStat = pair.leftEntry === false ? undefined : isStdin(left) ? { type: "file" as const } : await inspectOperand(left);
-    let rightStat = pair.rightEntry === false ? undefined : isStdin(right) ? { type: "file" as const } : await inspectOperand(right);
+    let leftStat = pair.leftEntry === false ? undefined : isStdin(left) ? { type: "file" as const, mtimeNs: undefined } : await inspectOperand(left);
+    let rightStat = pair.rightEntry === false ? undefined : isStdin(right) ? { type: "file" as const, mtimeNs: undefined } : await inspectOperand(right);
     if (inspectionFailed) continue;
     if ((options.format === "ifdef" || options.format === "custom") && (leftStat?.type === "directory" || rightStat?.type === "directory")) {
       throw new ToolError("-D option not supported with directories");
@@ -272,6 +272,7 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
       const result = await indexedDiff(budget, options, left, right, pair.nested, appendBytes, {
         left: !leftStat ? undefined : isStdin(left) ? "-" : streamType(leftStat.type) ? { stream: pathOf(context, left) } : pathOf(context, left),
         right: !rightStat ? undefined : isStdin(right) ? "-" : streamType(rightStat.type) ? { stream: pathOf(context, right) } : pathOf(context, right),
+        leftMtimeNs: leftStat?.mtimeNs, rightMtimeNs: rightStat?.mtimeNs,
       }, stdinDocument);
       different ||= result.different;
       trouble ||= result.trouble;
@@ -379,7 +380,7 @@ async function runStored(context: CommandContext, budget: Budget, storage: Paged
         await normal(changes, budget, append, options);
       }
       else if (options.format === "ed" || options.format === "forward-ed" || options.format === "rcs") await script(changes, options.format, budget, append);
-      else await contextual(changes, options.format, label(options.labels[0] ?? quoteDiffName(leftStat ? left : "/dev/null")), label(options.labels[1] ?? quoteDiffName(rightStat ? right : "/dev/null")), options.context, budget, append, options, options.functions.length ? async position => {
+      else await contextual(changes, options.format, label(options.labels[0] ?? fileHeader(quoteDiffName(left), leftStat?.mtimeNs)), label(options.labels[1] ?? fileHeader(quoteDiffName(right), rightStat?.mtimeNs)), options.context, budget, append, options, options.functions.length ? async position => {
         for (let index = position - 1; index >= 0; index--) {
           for (const pattern of options.functions) if (await pattern.find(oldLines[index]!, budget)) return oldLines[index]!.replace(/\n$/u, "").slice(0, 40);
           budget.step();

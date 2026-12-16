@@ -24,7 +24,7 @@ for (const [args, expected] of [
   t.mock.method(Budget.prototype, "readDiff", async () => assert.fail("whole document loader"));
   let output = "", error = "";
   const result = await createDiffCommand().execute({
-    command: "diff", args: [...args, "/left", "/right"], cwd: "/", env: {}, fs: fs,
+    command: "diff", args: [...args, "-L", "/left", "-L", "/right", "/left", "/right"], cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { assert.ok(bytes.length <= 16384); await Promise.resolve(); output += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },

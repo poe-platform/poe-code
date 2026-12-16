@@ -1,5 +1,14 @@
 import { colorText,expandTabs,type DisplayOptions } from "./diff-output.js";
+import { ToolError } from "safe-bash-diff-engine/shared";
 import type { Budget } from "safe-bash-diff-engine/shared";
+
+/** Portable headers use UTC rather than the host process timezone. */
+export function fileHeader(name: string, nanoseconds = 0n): string {
+  if (nanoseconds < -8_640_000_000_000_000_000_000n || nanoseconds > 8_640_000_000_000_000_000_000n) throw new ToolError("invalid filesystem timestamp");
+  const fraction = (nanoseconds % 1_000_000_000n + 1_000_000_000n) % 1_000_000_000n;
+  const date = new Date(Number((nanoseconds - fraction) / 1_000_000n)).toISOString();
+  return `${name}\t${date.slice(0, -5).replace("T", " ")}.${fraction.toString().padStart(9, "0")} +0000`;
+}
 
 export interface Edit { readonly kind: " " | "+" | "-"; readonly line: string; readonly newLine?: string; readonly ignored?: boolean }
 

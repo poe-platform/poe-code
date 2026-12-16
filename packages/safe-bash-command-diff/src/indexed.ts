@@ -1,3 +1,4 @@
+import { fileHeader } from "./diff-format.js";
 import { customFormat } from "./custom-format.js";
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
 import { renderEd, renderSideBySide, type IndexedGroup as Group } from "./indexed-output.js";
@@ -115,7 +116,7 @@ async function line(document: IndexedDocument, position: number, prefix: string,
 }
 
 export async function indexedDiff(budget: Budget, options: DiffFlags, left: string, right: string, nested: boolean, append: Append,
-  sources: { left: DocumentSource; right: DocumentSource }, stdin: StdinDocument): Promise<{ different: boolean; trouble: boolean }> {
+  sources: { left: DocumentSource; right: DocumentSource; leftMtimeNs: bigint | undefined; rightMtimeNs: bigint | undefined }, stdin: StdinDocument): Promise<{ different: boolean; trouble: boolean }> {
   let trouble = false;
   const acquire = (source: DocumentSource) => source === "-" ? stdin.document ??= new IndexedDocument(budget) : new IndexedDocument(budget);
   const rawOld = acquire(sources.left), rawNext = acquire(sources.right);
@@ -298,8 +299,8 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
       return { different: visible > 0, trouble };
     }
     const unified = options.format === "unified";
-    await text(`${unified ? "---" : "***"} ${options.labels[0] ?? quoteDiffName(sources.left === undefined ? "/dev/null" : left)}\n`, 1);
-    await text(`${unified ? "+++" : "---"} ${options.labels[1] ?? quoteDiffName(sources.right === undefined ? "/dev/null" : right)}\n`, 1);
+    await text(`${unified ? "---" : "***"} ${options.labels[0] ?? fileHeader(quoteDiffName(left), sources.leftMtimeNs)}\n`, 1);
+    await text(`${unified ? "+++" : "---"} ${options.labels[1] ?? fileHeader(quoteDiffName(right), sources.rightMtimeNs)}\n`, 1);
     for (let index = 0; index < count;) {
       const first = await group(index);
       let last = first, end = index + 1, changed = !first.ignored;

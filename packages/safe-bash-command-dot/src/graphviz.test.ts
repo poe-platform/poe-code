@@ -82,7 +82,7 @@ test("help, version, invalid input, options and resource limits", async () => {
   for (const flag of ["--help", "-?", "-V"]) {
     expect((await run(createDotCommand(), [flag], "invalid")).exitCode).toBe(0);
   }
-  for (const args of [["-Tnope"], ["-Knope"], ["-o"], ["-Gbad"]])
+  for (const args of [["-Tnope"], ["-Knope"], ["-o"], ["-G=bad"]])
     expect((await run(createDotCommand(), args)).exitCode).not.toBe(0);
   expect((await run(createDotCommand(), [], "invalid")).exitCode).toBe(1);
   await expect(run(createDotCommand({ limits: { maxInputBytes: 4 } }), [])).rejects.toThrow(

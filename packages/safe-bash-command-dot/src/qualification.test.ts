@@ -284,13 +284,12 @@ describe("Graphviz qualification corpus", () => {
   test.each(["png", "jpg"])(
     "%s raster decodes with SVG dimensions and visible labels/strokes",
     async (format) => {
-      // The pinned neato release still renders at its legacy 72 DPI.
-      for (const [command, density] of [[createDotCommand(), 96], [createNeatoCommand(), 72]] as const) {
+      for (const command of [createDotCommand(), createNeatoCommand()]) {
         const source = 'digraph { bgcolor=white; a [label="HELLO"]; a -> b }';
         const svg = await run(command, ["-Tsvg"], source),
           raster = await run(command, ["-T" + format], source);
         expect(raster.exitCode, raster.stderr).toBe(0);
-        const expected = await sharp(svg.bytes, { density }).metadata(),
+        const expected = await sharp(svg.bytes, { density: 96 }).metadata(),
           actual = await sharp(raster.bytes).metadata();
         expect([actual.width, actual.height]).toEqual([expected.width, expected.height]);
         const stats = await sharp(raster.bytes).stats();

@@ -33,9 +33,41 @@ function officeZip(bytes: Uint8Array): Classification | undefined {
     if (name.startsWith("xl/")) return result("Microsoft Excel 2007+", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     if (name.startsWith("word/")) return result("Microsoft Word 2007+", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     if (name.startsWith("ppt/")) return result("Microsoft PowerPoint 2007+", "application/vnd.openxmlformats-officedocument.presentationml.presentation");
-    // Data descriptors and ZIP64 do not give a usable local compressed size.
-    const size = view.getUint32(offset + 18, true);
-    if ((view.getUint16(offset + 6, true) & 8) !== 0 || size === 0xffffffff) return undefined;
+    let size = view.getUint32(offset + 18, true);
+    const zip64 = size === 0xffffffff || view.getUint32(offset + 22, true) === 0xffffffff;
+    if ((view.getUint16(offset + 6, true) & 8) !== 0) {
+      // Search only the supplied sample. A candidate header must follow a
+      // descriptor whose compressed size accounts for all preceding payload.
+      // Merely finding a PK signature inside compressed data is not enough.
+      let next = dataStart + (zip64 ? 20 : 12);
+      for (; next <= bytes.length - 30; next++) {
+        if (!matches(bytes, [80, 75, 3, 4], next)) continue;
+        const crc = next - (zip64 ? 20 : 12);
+        const compressed = zip64 ? view.getBigUint64(crc + 4, true) : BigInt(view.getUint32(crc + 4, true));
+        if (compressed === BigInt(crc - dataStart)
+          || (crc >= dataStart + 4 && matches(bytes, [80, 75, 7, 8], crc - 4)
+            && compressed === BigInt(crc - 4 - dataStart))) break;
+      }
+      offset = next;
+      continue;
+    }
+    if (size === 0xffffffff) {
+      let extra = offset + 30 + nameLength;
+      for (; extra <= dataStart - 4;) {
+        const length = view.getUint16(extra + 2, true);
+        if (extra + 4 + length > dataStart) return undefined;
+        if (view.getUint16(extra, true) === 1) {
+          const skip = view.getUint32(offset + 22, true) === 0xffffffff ? 8 : 0;
+          if (length < skip + 8) return undefined;
+          const compressed = view.getBigUint64(extra + 4 + skip, true);
+          if (compressed > BigInt(bytes.length - dataStart)) return undefined;
+          size = Number(compressed);
+          break;
+        }
+        extra += 4 + length;
+      }
+      if (size === 0xffffffff) return undefined;
+    }
     offset = dataStart + size;
   }
   return undefined;

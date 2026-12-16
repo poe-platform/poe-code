@@ -46,6 +46,68 @@ test("ZIP payloads and misleading extensions do not identify Office documents", 
   }
 });
 
+for (const zip64 of [false, true]) {
+  for (const descriptor of ["none", "signed", "unsigned"] as const) {
+    test(`Office entries after ZIP64=${zip64}, descriptor=${descriptor}`, () => {
+      // ZIP APPNOTE: local ZIP64 sizes live in extra field 0x0001;
+      // bit 3 moves CRC and sizes into the trailing data descriptor.
+      const payload = Buffer.concat([Buffer.from("not a header: PK"), entry("xl/decoy.xml")]);
+      const extra = Buffer.alloc(zip64 ? 20 : 0);
+      if (zip64) {
+        extra.writeUInt16LE(1); extra.writeUInt16LE(16, 2);
+        extra.writeBigUInt64LE(BigInt(payload.length), 4);
+        extra.writeBigUInt64LE(BigInt(payload.length), 12);
+      }
+      const first = entry("[Content_Types].xml", payload, extra);
+      if (zip64) { first.writeUInt32LE(0xffffffff, 18); first.writeUInt32LE(0xffffffff, 22); }
+      const tail = Buffer.alloc(descriptor === "none" ? 0 : (zip64 ? 20 : 12) + (descriptor === "signed" ? 4 : 0));
+      if (descriptor !== "none") {
+        first.writeUInt16LE(8, 6);
+        if (!zip64) { first.writeUInt32LE(0, 18); first.writeUInt32LE(0, 22); }
+        const start = descriptor === "signed" ? 4 : 0;
+        if (start) tail.writeUInt32LE(0x08074b50);
+        if (zip64) {
+          tail.writeBigUInt64LE(BigInt(payload.length), start + 4);
+          tail.writeBigUInt64LE(BigInt(payload.length), start + 12);
+        } else {
+          tail.writeUInt32LE(payload.length, start + 4);
+          tail.writeUInt32LE(payload.length, start + 8);
+        }
+      }
+      const prefix = Buffer.concat([first, tail]);
+      for (const [part, mime] of [
+        ["word/document.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+        ["xl/workbook.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+        ["ppt/presentation.xml", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+        ["readme.txt", "application/zip"],
+      ] as const) {
+        const bytes = Buffer.concat([prefix, entry(part)]);
+        assert.equal(classify(bytes, false).mime, mime);
+        assert.equal(sniffMimeType("upload.zip", bytes), mime);
+      }
+      for (let end = first.length; end < prefix.length; end++) {
+        assert.equal(classify(prefix.subarray(0, end), false).mime, "application/zip");
+      }
+    });
+  }
+}
+
+test("ZIP64 compressed-only sizes skip unrelated extra fields and reject oversized or truncated sizes", () => {
+  const extra = Buffer.alloc(16);
+  extra.writeUInt16LE(0xcafe);
+  extra.writeUInt16LE(1, 4); extra.writeUInt16LE(8, 6);
+  extra.writeBigUInt64LE(3n, 8);
+  const first = entry("readme.txt", Buffer.from("abc"), extra);
+  first.writeUInt32LE(0xffffffff, 18);
+  assert.equal(classify(Buffer.concat([first, entry("word/document.xml")]), false).description, "Microsoft Word 2007+");
+  for (const value of [4n, 0xffffffffffffffffn]) {
+    first.writeBigUInt64LE(value, 30 + "readme.txt".length + 8);
+    assert.equal(classify(Buffer.concat([first, entry("word/document.xml")]), false).mime, "application/zip");
+  }
+  first.writeUInt16LE(7, 30 + "readme.txt".length + 6);
+  assert.equal(classify(Buffer.concat([first, entry("word/document.xml")]), false).mime, "application/zip");
+});
+
 test("incomplete and unsupported ZIP headers safely retain the generic ZIP type", () => {
   const bytes = entry("xl/workbook.xml");
   for (let length = 30; length < bytes.length; length++) {

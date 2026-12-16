@@ -4,6 +4,8 @@ Recover a chart, photograph, or other embedded figure from a PDF without taking 
 
 Native JPEG and JPX output can retain the encoded payload. Use decoded formats when the next tool needs PNG, TIFF, or PNM.
 
+JPEG 2000 decoding supports arithmetic bypass, per-pass termination, vertical stripe causality, and predictable termination. CMYK TIFF extraction retains the ink channels even when the codestream also contains alpha.
+
 ```mermaid
 flowchart LR
     Need["PDF containing figures you need"] --> Action["pdfimages: inspect and extract images"]

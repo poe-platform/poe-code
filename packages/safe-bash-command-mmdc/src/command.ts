@@ -675,7 +675,7 @@ export async function runMmdc(
     };
 
     const report = async (message: string) => {
-      if (!parsedArgs.quiet) {
+      if (!parsedArgs.quiet && outPath !== "-") {
         const bytes = encoder.encode(message + "\n");
         budget.chargeOutputBytes(bytes.byteLength);
         await writeBytes(stdout!.output, bytes, signal);
@@ -684,6 +684,7 @@ export async function runMmdc(
     if (markdown) await report(diagrams.length
       ? `Found ${diagrams.length} mermaid charts in Markdown input`
       : "No mermaid charts found in Markdown input");
+    else await report("Generating single mermaid chart");
 
     const rewritten: string[] = [];
     let previous = 0;

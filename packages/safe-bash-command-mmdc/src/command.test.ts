@@ -127,7 +127,7 @@ describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
         assert.equal((await runMmdc(run.context)).exitCode, 1);
         assert.ok(run.stderrText().includes("E_UNSUPPORTED"));
         assert.ok(run.stderrText().includes("U+1F600"));
-        assert.equal(run.stdoutBytes().length, 0);
+        assert.equal(run.stdoutText(), output === "-" ? "" : "Generating single mermaid chart\n");
       }
       assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/existing")), "keep this output");
       await assert.rejects(readFuseFile(vfs.fs, "/vfs/new"), { code: "ENOENT" });
@@ -489,4 +489,42 @@ it("renders added diagram families through the VFS command and leaves no output 
   assert.equal((await runMmdc(mock.context)).exitCode, 1);
   assert.ok(mock.stderrText().includes("finite"));
   await assert.rejects(readFuseFile(vfs.fs, "/vfs/output.svg"));
+});
+
+// Recorded Mermaid CLI 11.12.0 behavior: status goes to stdout; -o - implies quiet.
+it("reports single-diagram generation and suppresses status for quiet and piped output", async () => {
+  const source = "flowchart LR; A --> B";
+  const expected = renderMermaidSvg(source).svg;
+  const vfs = await createTestVfs({ "/vfs/input.mmd": source });
+  for (const flags of [[], ["-q"], ["--quiet"]]) {
+    const run = createMockContext(["-i", "input.mmd", "-o", "output.svg", ...flags], vfs);
+    const result = await runMmdc(run.context);
+    assert.equal(result.exitCode, 0, run.stderrText());
+    assert.equal(run.stdoutText(), flags.length ? "" : "Generating single mermaid chart\n");
+    assert.equal(run.stderrText(), "");
+    assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/output.svg")), expected);
+    assert.equal(result.accounting.outputBytes, new TextEncoder().encode(expected + run.stdoutText()).byteLength);
+  }
+  for (const output of ["-", "/dev/stdout"]) {
+    const run = createMockContext(["-i", "input.mmd", "-o", output], vfs);
+    assert.equal((await runMmdc(run.context)).exitCode, 0, run.stderrText());
+    assert.equal(run.stdoutText(), expected);
+    assert.equal(run.stderrText(), "");
+  }
+  for (const quiet of [false, true]) {
+    const run = createMockContext([], vfs, source);
+    assert.equal((await runMmdc(run.context, { output: "output.svg", quiet })).exitCode, 0);
+    assert.equal(run.stdoutText(), quiet ? "" : "Generating single mermaid chart\n");
+    assert.equal(run.stderrText(), "");
+    assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/output.svg")), expected);
+  }
+});
+
+it("keeps quiet-mode errors visible and preserves existing output", async () => {
+  const vfs = await createTestVfs({ "/vfs/output.svg": "keep" });
+  const run = createMockContext(["-q", "-o", "output.svg"], vfs, "not a diagram");
+  assert.equal((await runMmdc(run.context)).exitCode, 1);
+  assert.equal(run.stdoutText(), "");
+  assert.ok(run.stderrText().includes("mmdc:"));
+  assert.equal(new TextDecoder().decode(await readFuseFile(vfs.fs, "/vfs/output.svg")), "keep");
 });

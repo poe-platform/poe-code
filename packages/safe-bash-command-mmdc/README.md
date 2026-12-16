@@ -31,6 +31,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+File output reports generation status on stdout. Use `-q`/`--quiet` (or SDK `quiet: true`) to suppress it. Output to `-` or `/dev/stdout` contains only the rendered image; errors remain on stderr.
+
 Supported families include flowchart, sequence, state, class, entity-relationship, pie, mindmap, Gantt, timeline, journey, Git graphs, requirements, C4, quadrant charts, XY charts, Sankey flows, and block diagrams. Sequence diagrams support message autonumbering (including a start and increment), `loop`/`alt`/`opt`, `par`/`and`, `critical`/`option`, `break`, colored `rect` regions, and participant or actor creation/destruction. SVG is vector output; PNG is rasterized and PDF embeds the rendered raster. `-s` controls raster resolution.
 
 Requirements retain typed relationships; C4 retains elements and boundaries; charts position numeric data on their axes; Sankey flows use proportional edge widths; blocks retain columns, spans, spaces, and nesting.

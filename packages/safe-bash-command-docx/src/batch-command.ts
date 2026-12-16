@@ -9,10 +9,20 @@ import { DocumentIo } from "safe-bash-docx-engine/io";
 export async function executeBatchCommand(invocation: DocxInvocation, bytes: Uint8Array, input: PublicationInput | undefined, request: DocxInspectionCommandRequest, context: ArchiveContext): Promise<Uint8Array> {
   const options = invocation.options;
   const settings = archiveSettings(context);
+  const operations = (options.operations as readonly { operation: string; arguments: Record<string, unknown> }[]).map(item => {
+    const descriptor = item.arguments.imageDescriptor;
+    if (item.operation !== "model.image.image.Image.from_file.call" || !descriptor || typeof descriptor !== "object" || !("path" in descriptor) || !("capability" in descriptor) || descriptor.capability !== "command") return item;
+    return { ...item, arguments: { ...item.arguments, imageDescriptor: { ...descriptor, path: resolvePath(request.cwd, descriptor.path as string) } } };
+  });
+  const operations = (options.operations as readonly { operation: string; arguments: Record<string, unknown> }[]).map(item => {
+    const descriptor = item.arguments.imageDescriptor;
+    if (item.operation !== "model.image.image.Image.from_file.call" || !descriptor || typeof descriptor !== "object" || !("path" in descriptor) || !("capability" in descriptor) || descriptor.capability !== "command") return item;
+    return { ...item, arguments: { ...item.arguments, imageDescriptor: { ...descriptor, path: resolvePath(request.cwd, descriptor.path as string) } } };
+  });
   const output = options.output === undefined ? undefined : options.output === "-" ? "-" : resolvePath(request.cwd, options.output as string);
   if ((options.inPlace || output !== undefined && output !== "-") && invocation.inputs[0] !== "-" && !input)
     throw new PublicationError("unsupported-publication", "File publication requires admitted input identity.");
-  const {version, operations, ...intent} = options;
+  const {version, operations: ignoredOperations, ...intent} = options;
   const data = await executeDocumentBatch(bytes, {version, operations}, {...intent, ...(input ? {input} : {}), ...(output === undefined ? {} : {output})} as DocumentBatchOptions, { ...context,
     encoding: {order: "input", compression: "deflate"}, filesystem: request.filesystem, stdout: request.stdout,
     ...(request.registerCleanup ? {registerCleanup: request.registerCleanup} : {}),

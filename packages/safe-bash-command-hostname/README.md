@@ -18,6 +18,7 @@ flowchart LR
 | Read the NIS domain | `hostname -y` |
 | Set the NIS domain | `hostname -y example` |
 | Set NIS from a file | `hostname -y -F /domain` |
+| Initialize a hostname | `hostname --boot -F /etc/hostname` |
 
 ## Use it in Safe Bash
 
@@ -33,6 +34,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Hostname state belongs to the supplied filesystem, including read-only filesystems, and takes precedence over inherited `HOSTNAME` or older hostname-file content. An empty name, set with `hostname ''` or an empty `-F` file, remains empty when read back. The NIS/YP domain is separate from the hostname and DNS domain: `-y`, `--yp`, and `--nis` read or set it for the same filesystem, without writing `/etc/hostname`. Setters require a virtual root identity or `allowSet: true`. With a virtual `/etc/hosts`, `-f` and `-d` use the canonical name of the matching hostname or alias, and `-a` lists that record's aliases. `-A` lists distinct canonical names for the configured virtual `ipAddress`; unrelated addresses are excluded. Missing hostname records fail with status 1. Without `/etc/hosts`, the configured virtual profile supplies the existing defaults (`sandbox.vfs.local`). Resolution never uses host DNS or the network. Address options report the virtual profile's address metadata. Oversized hostname and hosts files fail explicitly. Argument, file, and output limits are optional and unbounded when omitted.
+Hostname state belongs to the supplied filesystem, including read-only filesystems, and takes precedence over inherited `HOSTNAME` or older hostname-file content. An empty name, set with `hostname ''` or an empty `-F` file, remains empty when read back. `-b`/`--boot` tolerates missing or empty input files, preserves an existing name, and sets `localhost` when the current name is empty or `(none)`. Long options accept unambiguous abbreviations, such as `--bo` and `--fi`. The NIS/YP domain is separate from the hostname and DNS domain: `-y`, `--yp`, and `--nis` read or set it for the same filesystem, without writing `/etc/hostname`. Setters require a virtual root identity or `allowSet: true`. With a virtual `/etc/hosts`, `-f` and `-d` use the canonical name of the matching hostname or alias, and `-a` lists that record's aliases. `-A` lists distinct canonical names for the configured virtual `ipAddress`; unrelated addresses are excluded. Missing hostname records fail with status 1. Without `/etc/hosts`, the configured virtual profile supplies the existing defaults (`sandbox.vfs.local`). Resolution never uses host DNS or the network. Address options report the virtual profile's address metadata. Oversized hostname and hosts files fail explicitly. Argument, file, and output limits are optional and unbounded when omitted.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

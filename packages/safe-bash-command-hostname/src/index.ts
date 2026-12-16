@@ -3,7 +3,7 @@ import { FsError, isFsError } from "safe-bash-contracts/errors";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import {
   commandRuntimeIdentity,
-    writeText,
+  writeText,
   type CommandContext,
   type CommandDefinition,
   type CommandResult,
@@ -44,6 +44,7 @@ Show or set the system's host name in the Sandbox VFS-ish/GNU environment.
 
   -a, --alias             alias names
   -A, --all-fqdns         all long host names (FQDNs)
+  -b, --boot              keep an existing name or initialize localhost
   -d, --domain            DNS domain name
   -f, --fqdn, --long      long host name (FQDN)
   -F, --file=FILE         read host name or NIS domain name from FILE
@@ -58,6 +59,12 @@ Show or set the system's host name in the Sandbox VFS-ish/GNU environment.
 const VERSION_TEXT = `hostname (Sandbox VFS-ish/GNU inetutils) 2.5
 Packaged by Safe-Bash (Sandbox VFS-ish/GNU runtime)
 `;
+
+const LONG_OPTIONS = {
+  alias: "a", "all-fqdns": "A", boot: "b", domain: "d", fqdn: "f", long: "f",
+  file: "F", "ip-address": "i", "all-ip-addresses": "I", short: "s",
+  yp: "y", nis: "y", help: "h", version: "V",
+};
 
 async function readHostnameFile(context: CommandContext, filePath: string, maxBytes: number): Promise<string> {
   if (!filePath) throw new FsError("ENOENT");
@@ -112,28 +119,44 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
 
       let mode: "default" | "short" | "fqdn" | "all-fqdns" | "domain" | "ip" | "all-ips" | "alias" | "nis" = "default";
       let fileSource: string | undefined;
+      let boot = false;
       const operands: string[] = [];
       let endOfOptions = false;
 
       for (let i = 0; i < context.args.length; i++) {
-        const arg = context.args[i]!;
+        let arg = context.args[i]!;
         if (!endOfOptions && arg === "--") {
           endOfOptions = true;
           continue;
         }
-        if (!endOfOptions && (arg === "--help" || arg === "-h" || arg === "-?")) {
+        if (!endOfOptions && arg.startsWith("--")) {
+          const equals = arg.indexOf("=");
+          const name = arg.slice(2, equals < 0 ? undefined : equals);
+          const matches = Object.entries(LONG_OPTIONS).filter(([option]) => option.startsWith(name));
+          const option = matches.find(([option]) => option === name) ?? (matches.length === 1 ? matches[0] : undefined);
+          if (!option) {
+            await writeText(context.stderr, `hostname: ${matches.length ? "ambiguous" : "unrecognized"} option '${arg}'\n`);
+            return { exitCode: 1 };
+          }
+          if (equals >= 0) {
+            if (option[1] !== "F") {
+              await writeText(context.stderr, `hostname: option '--${option[0]}' doesn't allow an argument\n`);
+              return { exitCode: 1 };
+            }
+            fileSource = arg.slice(equals + 1);
+            continue;
+          }
+          arg = `-${option[1]}`;
+        }
+        if (!endOfOptions && (arg === "-h" || arg === "-?")) {
           await writeText(context.stdout, HELP_TEXT);
           return { exitCode: 0 };
         }
-        if (!endOfOptions && (arg === "--version" || arg === "-V")) {
+        if (!endOfOptions && arg === "-V") {
           await writeText(context.stdout, VERSION_TEXT);
           return { exitCode: 0 };
         }
-        if (!endOfOptions && arg.startsWith("--file=")) {
-          fileSource = arg.slice("--file=".length);
-          continue;
-        }
-        if (!endOfOptions && (arg === "--file" || arg === "-F")) {
+        if (!endOfOptions && arg === "-F") {
           const next = context.args[++i];
           if (next === undefined) {
             await writeText(context.stderr, `hostname: option '${arg}' requires an argument\n`);
@@ -142,44 +165,13 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
           fileSource = next;
           continue;
         }
-        if (!endOfOptions && arg.startsWith("--") && arg.length > 2) {
-          switch (arg) {
-            case "--short":
-              mode = "short";
-              break;
-            case "--fqdn":
-            case "--long":
-              mode = "fqdn";
-              break;
-            case "--all-fqdns":
-              mode = "all-fqdns";
-              break;
-            case "--domain":
-              mode = "domain";
-              break;
-            case "--ip-address":
-              mode = "ip";
-              break;
-            case "--all-ip-addresses":
-              mode = "all-ips";
-              break;
-            case "--alias":
-              mode = "alias";
-              break;
-            case "--yp":
-            case "--nis":
-              mode = "nis";
-              break;
-            default:
-              await writeText(context.stderr, `hostname: unrecognized option '${arg}'\n`);
-              return { exitCode: 1 };
-          }
-          continue;
-        }
         if (!endOfOptions && arg.startsWith("-") && arg.length > 1) {
           for (let j = 1; j < arg.length; j++) {
             const ch = arg[j]!;
             switch (ch) {
+              case "b":
+                boot = true;
+                break;
               case "s":
                 mode = "short";
                 break;
@@ -234,18 +226,46 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
         return { exitCode: 1 };
       }
 
-      if (fileSource !== undefined || operands.length === 1) {
-        let newHost = operands[0] ?? "";
-        if (fileSource !== undefined) {
-          try {
-            newHost = await readHostnameFile(context, fileSource, limits.maxFileBytes);
-          } catch (error) {
-            context.signal.throwIfAborted();
+      let newHost = operands[0];
+      if (fileSource !== undefined) {
+        try {
+          newHost = await readHostnameFile(context, fileSource, limits.maxFileBytes);
+        } catch (error) {
+          context.signal.throwIfAborted();
+          if (boot && isFsError(error, "ENOENT")) newHost = "";
+          else {
             const reason = fileErrorReason(error);
             await writeText(context.stderr, `hostname: ${reason}\n`);
             return { exitCode: 1 };
           }
         }
+      }
+
+      if (newHost === undefined && mode === "nis" && !boot) {
+        await writeText(context.stdout, `${sessionNisDomains.get(filesystem) ?? "(none)"}\n`);
+        return { exitCode: 0 };
+      }
+
+      let rawHost = "";
+      if (newHost === undefined || (boot && !newHost)) {
+        let vfsHost: string | undefined;
+        try {
+          vfsHost = await readHostnameFile(context, "/etc/hostname", limits.maxFileBytes);
+        } catch (error) {
+          context.signal.throwIfAborted();
+          if (!isFsError(error, "ENOENT")) {
+            await writeText(context.stderr, `hostname: ${fileErrorReason(error)}\n`);
+            return { exitCode: 1 };
+          }
+        }
+        rawHost = sessionHostnames.get(filesystem) ?? vfsHost ?? (context.env.HOSTNAME || options.hostname || "sandbox");
+        if (boot) {
+          if (rawHost && rawHost !== "(none)") return { exitCode: 0 };
+          newHost = "localhost";
+        }
+      }
+
+      if (newHost !== undefined) {
         const isRoot = options.allowSet === true || context.env.EUID === "0" || context.env.UID === "0" || context.env.USER === "root";
         if (!isRoot) {
           await writeText(context.stderr, `hostname: you must be root to change the ${mode === "nis" ? "NIS domain" : "host"} name\n`);
@@ -266,23 +286,6 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
         return { exitCode: 0 };
       }
 
-      if (mode === "nis") {
-        await writeText(context.stdout, `${sessionNisDomains.get(filesystem) ?? "(none)"}\n`);
-        return { exitCode: 0 };
-      }
-
-      let vfsHost: string | undefined;
-      try {
-        vfsHost = await readHostnameFile(context, "/etc/hostname", limits.maxFileBytes);
-      } catch (error) {
-        context.signal.throwIfAborted();
-        if (!isFsError(error, "ENOENT")) {
-          await writeText(context.stderr, `hostname: ${fileErrorReason(error)}\n`);
-          return { exitCode: 1 };
-        }
-      }
-
-      const rawHost = sessionHostnames.get(filesystem) ?? vfsHost ?? (context.env.HOSTNAME || options.hostname || "sandbox");
       const dotIdx = rawHost.indexOf(".");
       const shortName = dotIdx >= 0 ? rawHost.slice(0, dotIdx) : rawHost;
       let domainName = dotIdx >= 0 ? rawHost.slice(dotIdx + 1) : (options.domain ?? "vfs.local");

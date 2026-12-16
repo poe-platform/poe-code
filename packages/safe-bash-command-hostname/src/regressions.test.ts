@@ -257,6 +257,68 @@ test("hosts resolution preserves read errors and cancellation", async () => {
   await assert.rejects(run(createHostnameCommand(), { ...ctx, fs, signal: controller.signal }), { name: "AbortError" });
 });
 
+// Debian hostname(1): boot tolerates a missing/empty -F file and uses localhost
+// only when no hostname is set. Other invocations keep the sandbox contract.
+for (const args of [["-b"], ["--boot", "-F", "/missing"], ["-bF/empty"], ["--bo", "--fi=/empty"]]) {
+  test(`boot establishes a missing hostname: ${args.join(" ")}`, async () => {
+    const ctx = context(args);
+    await mkdirFusePath(ctx.fs, "/etc");
+    await writeFuseFile(ctx.fs, "/etc/hostname", new Uint8Array());
+    await writeFuseFile(ctx.fs, "/empty", new TextEncoder().encode("# no hostname\n\n"));
+    const command = createHostnameCommand({ allowSet: true });
+    assert.deepEqual(await run(command, ctx), { exitCode: 0, stdout: "", stderr: "" });
+    assert.deepEqual(await run(command, { ...ctx, args: [] }), { exitCode: 0, stdout: "localhost\n", stderr: "" });
+    assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/etc/hostname")), "localhost\n");
+  });
+}
+
+test("boot preserves an existing name and accepts an explicit replacement", async () => {
+  const ctx = context();
+  const command = createHostnameCommand({ allowSet: true });
+  await run(command, { ...ctx, args: ["existing"] });
+  for (const args of [["-b"], ["--boot", "-F", "/missing"]]) {
+    assert.deepEqual(await run(createHostnameCommand(), { ...ctx, args }), { exitCode: 0, stdout: "", stderr: "" });
+    assert.equal((await run(command, ctx)).stdout, "existing\n");
+  }
+  assert.deepEqual(await run(command, { ...ctx, args: ["--boot", "replacement"] }), { exitCode: 0, stdout: "", stderr: "" });
+  assert.equal((await run(command, ctx)).stdout, "replacement\n");
+  assert.deepEqual(await run(command, { ...ctx, args: ["-F", "/missing"] }), {
+    exitCode: 1, stdout: "", stderr: "hostname: No such file or directory\n",
+  });
+});
+
+test("boot preserves permissions, file budgets, and cancellation", async () => {
+  const ctx = context(["-b"]);
+  await mkdirFusePath(ctx.fs, "/etc");
+  await writeFuseFile(ctx.fs, "/etc/hostname", new Uint8Array());
+  assert.deepEqual(await run(createHostnameCommand(), ctx), {
+    exitCode: 1, stdout: "", stderr: "hostname: you must be root to change the host name\n",
+  });
+  await writeFuseFile(ctx.fs, "/name", new TextEncoder().encode("oversized"));
+  assert.deepEqual(await run(createHostnameCommand({ allowSet: true, limits: { maxFileBytes: 2 } }), { ...ctx, args: ["-bF/name"] }), {
+    exitCode: 1, stdout: "", stderr: "hostname: hostname file exceeds size limit\n",
+  });
+  const reason = new Error("cancelled");
+  await assert.rejects(run(createHostnameCommand({ allowSet: true }), { ...ctx, signal: AbortSignal.abort(reason) }), error => error === reason);
+  assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/etc/hostname")), "");
+});
+
+test("unique long options match full spellings and reject ambiguous or invalid arguments", async () => {
+  const ctx = context();
+  const command = createHostnameCommand();
+  for (const [short, full] of [["--sh", "--short"], ["--fq", "--fqdn"], ["--all-f", "--all-fqdns"], ["--all-i", "--all-ip-addresses"], ["--do", "--domain"], ["--ni", "--nis"], ["--he", "--help"], ["--ver", "--version"]]) {
+    assert.deepEqual(await run(command, { ...ctx, args: [short!] }), await run(command, { ...ctx, args: [full!] }));
+  }
+  for (const args of [["--all"], ["--f"], ["--bo=yes"], ["--sh=yes"], ["--unknown"], ["--fi"]]) {
+    const result = await run(command, { ...ctx, args });
+    assert.equal(result.exitCode, 1, args.join(" "));
+    assert.equal(result.stdout, "");
+    assert.notEqual(result.stderr, "");
+  }
+  assert.deepEqual(await run(createHostnameCommand({ allowSet: true }), { ...ctx, args: ["--", "--bo"] }), { exitCode: 0, stdout: "", stderr: "" });
+  assert.equal((await run(command, ctx)).stdout, "--bo\n");
+});
+
 // File-input failures follow the command's diagnostic/exit-result contract.
 for (const [code, reason] of [
   ["EACCES", "Permission denied"],

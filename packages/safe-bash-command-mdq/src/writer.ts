@@ -27,7 +27,8 @@ export class MdqWriter {
   private whitespaceBoundary: boolean;
 
   constructor(private readonly budget: MdqBudget, private readonly width?: number) {
-    if (width !== undefined && (!Number.isSafeInteger(width) || width < 0)) throw new RangeError("Invalid Markdown wrap width");
+    // Width only bounds line comparisons; it never sizes an allocation.
+    if (width !== undefined && (!Number.isInteger(width) || width < 0)) throw new RangeError("Invalid Markdown wrap width");
     this.whitespaceBoundary = width !== undefined;
   }
 

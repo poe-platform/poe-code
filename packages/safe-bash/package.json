@@ -203,15 +203,15 @@
           "portable": true
         },
         "safe-bash-command-pdftotext": {
-          "version": "0.0.36",
+          "version": "0.0.37",
           "dependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.338",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.339",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
           },
           "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.338",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.339",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
             "esbuild": "0.28.1",
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
@@ -5169,7 +5169,7 @@
     "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.23",
     "safe-bash-command-install": "npm:@poe-platform/safe-bash-command-install@0.0.24",
     "safe-bash-command-sha512sum": "npm:@poe-platform/safe-bash-command-sha512sum@0.0.15",
-    "safe-bash-command-pdftotext": "npm:@poe-platform/safe-bash-command-pdftotext@0.0.36",
+    "safe-bash-command-pdftotext": "npm:@poe-platform/safe-bash-command-pdftotext@0.0.37",
     "safe-bash-command-du": "npm:@poe-platform/safe-bash-command-du@0.0.27",
     "safe-bash-command-exiftool": "npm:@poe-platform/safe-bash-command-exiftool@0.0.25",
     "safe-bash-command-iconv": "npm:@poe-platform/safe-bash-command-iconv@0.0.19",

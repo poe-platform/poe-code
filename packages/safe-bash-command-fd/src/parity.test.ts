@@ -10,7 +10,7 @@ const directory: SyncFdVfsNode = { type: "directory", size: 0,
 
 for (const args of [["-g", "*.[ch]"], ["-g", "*.{c,h}"], [".", "-E", "*.{js,ts}"], [".", "-E", "*.[ch]"], ["-g", "*["], ["-g", "*.{c,h"]]) {
   test(`fd delegates complex globs to the shared matcher: ${args.join(" ")}`, () => {
-    assert.equal(evalSyncFd(args, "/work", path => path === "/work" ? directory : undefined), undefined);
+    assert.equal(evalSyncFd(["-I", ...args], "/work", path => path === "/work" ? directory : undefined), undefined);
   });
 }
 
@@ -52,3 +52,15 @@ for (const root of ["/does-not-exist", "/file"]) {
     assert.ok(stderr.includes(root), stderr);
   });
 }
+
+test('synchronous fd defers ignore discovery and keeps unrestricted searches fast', () => {
+  const inspect = (path: string) => path === '/work' ? directory : undefined;
+  // This shortcut has no environment or file reader to resolve global rules.
+  assert.equal(evalSyncFd(['-e', 'txt'], '/work', inspect), undefined);
+  assert.equal(evalSyncFd(['-I', '-e', 'txt'], '/work', inspect), 'c.txt\n');
+  const repository: SyncFdVfsNode = { ...directory, children: [
+    ...directory.children!, { name: '.git', type: 'directory', size: 0 },
+  ] };
+  assert.equal(evalSyncFd(['--no-global-ignore-file', '-e', 'txt'], '/work',
+    path => path === '/work' ? repository : undefined), undefined);
+});

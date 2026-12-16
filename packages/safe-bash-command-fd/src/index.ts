@@ -82,7 +82,7 @@ export function evalSyncFd(
     return undefined;
   }
   if (
-    a.help || a.version || a.exec.length > 0 || a.batch || a.details || (a.print0 && !allowNullBytes) ||
+    (a.ignore && a.ignoreGlobal) || a.help || a.version || a.exec.length > 0 || a.batch || a.details || (a.print0 && !allowNullBytes) ||
     (a.fullPath && a.mode === "glob") || a.within !== undefined || a.before !== undefined || a.ignoreFiles.length > 0
   ) {
     return undefined;
@@ -122,7 +122,7 @@ export function evalSyncFd(
     const absRoot = resolveSyncFdPath(effectiveCwd, rootArg);
     const rootNode = inspectNode(absRoot);
     if (!rootNode || rootNode.type !== "directory") return undefined;
-    if (a.ignore && rootNode.children?.some(c => (c.name === ".gitignore" && a.ignoreVcs) || c.name === ".ignore" || c.name === ".fdignore")) {
+    if (a.ignore && rootNode.children?.some(c => ((c.name === ".gitignore" || c.name === ".git") && a.ignoreVcs) || c.name === ".ignore" || c.name === ".fdignore")) {
       return undefined;
     }
     if (a.ignore && a.ignoreParent) {
@@ -130,7 +130,7 @@ export function evalSyncFd(
       while (parentDir !== "/") {
         parentDir = resolveSyncFdPath(parentDir, "..");
         const pNode = inspectNode(parentDir);
-        if (pNode?.children?.some(c => (c.name === ".gitignore" && a.ignoreVcs) || c.name === ".ignore" || c.name === ".fdignore")) {
+        if (pNode?.children?.some(c => ((c.name === ".gitignore" || c.name === ".git") && a.ignoreVcs) || c.name === ".ignore" || c.name === ".fdignore")) {
           return undefined;
         }
       }
@@ -143,7 +143,7 @@ export function evalSyncFd(
       if (ancestors.has(dirKey)) return false;
       const nextAncestors = new Set(ancestors);
       nextAncestors.add(dirKey);
-      if (a.ignore && dirNode.children.some(c => c.name === ".gitignore" || c.name === ".ignore" || c.name === ".fdignore")) {
+      if (a.ignore && dirNode.children.some(c => ((c.name === ".gitignore" || c.name === ".git") && a.ignoreVcs) || c.name === ".ignore" || c.name === ".fdignore")) {
         return false;
       }
       const sorted = [...dirNode.children].sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));

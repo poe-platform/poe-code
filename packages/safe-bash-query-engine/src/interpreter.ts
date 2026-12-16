@@ -1158,6 +1158,22 @@ export class Interpreter {
       }
       yield result; return;
     }
+    if (name === "JOIN") {
+      for await (const index of this.run(args[0]!, input)) {
+        // Use ordinary arrays and indexing so empty/multiple key results and
+        // collection budgets follow the jq definitions without special cases.
+        const row: Ast = { kind: "array", body: {
+          kind: "binary", operator: ",", left: { kind: "identity" },
+          right: { kind: "index", base: { kind: "literal", value: index }, index: args[args.length === 2 ? 1 : 2]! },
+        } };
+        const rows: Ast = { kind: "binary", operator: "|",
+          left: args.length === 2 ? { kind: "iterate", base: { kind: "identity" } } : args[1]!,
+          right: args[3] ? { kind: "binary", operator: "|", left: row, right: args[3] } : row,
+        };
+        yield* this.run(args.length === 2 ? { kind: "array", body: rows } : rows, input);
+      }
+      return;
+    }
     if (name === "pick") {
       let result: Json = null;
       for await (const path of this.paths(args[0]!, input)) {
@@ -1383,9 +1399,11 @@ export class Interpreter {
       }
       return;
     }
-    if (name === "isnormal") {
+    if (name === "isnormal" || name === "normals") {
       const value = isNumber(input) ? numberValue(input) : NaN;
-      yield Number.isFinite(value) && Math.abs(value) >= 2 ** -1022;
+      const normal = Number.isFinite(value) && Math.abs(value) >= 2 ** -1022;
+      if (name === "isnormal") yield normal;
+      else if (normal) yield input;
       return;
     }
     if (Object.hasOwn(unaryMath, name)) {
@@ -1498,9 +1516,10 @@ export class Interpreter {
     }
     if (name === "type") { yield type(input); return; }
     if (name === "nan" || name === "infinite") { yield name === "nan" ? NaN : Infinity; return; }
-    if (name === "isnan" || name === "isinfinite" || name === "isfinite") {
+    if (name === "isnan" || name === "isinfinite" || name === "isfinite" || name === "finites") {
       const value = isNumber(input) ? numberValue(input) : undefined;
       const infinite = value === Infinity || value === -Infinity;
+      if (name === "finites") { if (value !== undefined && !infinite) yield input; return; }
       yield name === "isnan" ? value !== undefined && Number.isNaN(value) : name === "isinfinite" ? infinite : value !== undefined && !infinite;
       return;
     }

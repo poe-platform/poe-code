@@ -14,7 +14,7 @@ flowchart LR
 
 | Task                  | Supported building blocks                           |
 | --------------------- | --------------------------------------------------- |
-| Select values         | Paths, projections, membership, `INDEX`             |
+| Select values         | Paths, membership, `INDEX`, `JOIN`, `normals`, `finites`             |
 | Transform collections | `map`, `reduce`, `foreach`, recursive `def`         |
 | Work with text        | Regex matching, substitutions, Unicode code points  |
 | Process streams       | `tostream`, `fromstream`, `truncate_stream`         |

@@ -122,3 +122,28 @@ test("bundled dot writes xdot drawings and extended plain ports", async () => {
     await shell.dispose();
   }
 });
+
+test("bundled neato exports Graphviz JSON and DOT edge geometry", async () => {
+  const shellSource: string = "../src/shell/shell.js";
+  const pluginSource: string = "../src/commands/graphviz/index.js";
+  const { Shell } = await import(shellSource);
+  const { graphvizCommands, parseDot } = await import(pluginSource);
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, cwd: "/" }).use(graphvizCommands());
+  try {
+    const json = await shell.exec("neato -Tjson", { stdin: "digraph { a -> b }" });
+    expect(json).toMatchObject({ exitCode: 0, stderr: "" });
+    const graph = JSON.parse(json.stdout);
+    expect(graph.objects).toMatchObject([{ _gvid: 0, name: "a" }, { _gvid: 1, name: "b" }]);
+    expect(graph.edges).toMatchObject([{ tail: 0, head: 1, _draw_: expect.any(Array) }]);
+    expect(await shell.exec("neato -Tdot -o graph.dot", { stdin: "digraph { a -> b }" })).toMatchObject({
+      exitCode: 0, stdout: "", stderr: ""
+    });
+    const dot = parseDot(new TextDecoder().decode(await readFuseFile(fs, "/graph.dot")));
+    expect(dot.statements.filter(statement => statement.kind === "edge")).toMatchObject([
+      { attributes: { pos: expect.any(String) } }
+    ]);
+  } finally {
+    await shell.dispose();
+  }
+});

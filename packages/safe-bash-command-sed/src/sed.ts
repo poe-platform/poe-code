@@ -1231,12 +1231,21 @@ async function executeSedGeneral(
             return 4;
           }
           const result = await editInPlace(context, target, inPlace, async stdin => {
-            let rewritten = "";
-            const child = Object.assign(Object.create(Object.getPrototypeOf(context)), context, { stdin, stdout: { async write(chunk: Uint8Array) { rewritten = budget.check(rewritten + decodeBytes(encodeBytes(chunk), "latin1")); } } }) as CommandContext;
+            const chunks: Uint8Array[] = [];
+            let length = 0;
+            const child = Object.assign(Object.create(Object.getPrototypeOf(context)), context, { stdin, stdout: { async write(chunk: Uint8Array) {
+              if (chunk.byteLength > budget.maxBufferBytes - length) throw new ProgramError("text buffer limit exceeded");
+              // Output writers can reuse their scratch buffers after write resolves.
+              chunks.push(new Uint8Array(chunk));
+              length += chunk.byteLength;
+            } } }) as CommandContext;
             outputState.stdoutUnterminated = false;
             const result = await execute(program, child, ["-"], quiet, budget, separator, outputState, lineLength);
             await outputState.flushStdout?.();
-            return { result, data: bytes(rewritten) };
+            const data = new Uint8Array(length);
+            let offset = 0;
+            for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.byteLength; }
+            return { result, data };
           });
           if (result.quit || result.status) return outputState.inputFailed ? 2 : result.status;
         }

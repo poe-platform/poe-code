@@ -4,6 +4,7 @@
 import {validateCiteprocOptions} from "./options.js";
 import {PandocError} from "./errors.js";
 import {htmlReader} from "./html.js";
+import {scanMarkdownCitation} from "./commonmark-inlines.js";
 import type {Block, Citation, Inline, MetaValue} from "./ast-types.js";
 import type {FilterCapability, MetadataObject} from "./types.js";
 
@@ -202,28 +203,56 @@ export function createCiteprocFilterCapability(options: CiteprocFilterOptions = 
       if (request.kind !== "citeproc") throw new PandocError("E_CAPABILITY", "convert", "This capability supports citeproc only");
       context.checkpoint();
       const citations: Extract<Inline, {t: "Cite"}>[] = [];
+      const uncited = new Set<string>();
       const bibliographies: object[] = [];
-      const collect = async (value: unknown, depth: number): Promise<void> => {
+      const collect = async (value: unknown, depth: number, nocite = false): Promise<void> => {
         await context.cooperate();
         context.bound("depth", depth);
         if (!value || typeof value !== "object") return;
-        if ("t" in value && value.t === "Div" && "c" in value && Array.isArray(value.c) && value.c[0]?.[0] === "refs") {
+        if (!nocite && "t" in value && value.t === "Div" && "c" in value && Array.isArray(value.c) && value.c[0]?.[0] === "refs") {
           context.charge("references", 1);
           bibliographies.push(value);
           return;
         }
         if ("t" in value && value.t === "Cite") {
           context.charge("references", 1);
-          citations.push(value as Extract<Inline, {t: "Cite"}>);
+          const citation = value as Extract<Inline, {t: "Cite"}>;
+          if (nocite) for (const item of citation.c[0]) {
+            context.checkpoint();
+            context.charge("references", 1);
+            uncited.add(item.citationId);
+          }
+          else citations.push(citation);
+          return;
+        }
+        if (nocite && "t" in value && (value.t === "MetaString" || value.t === "Str") && "c" in value && typeof value.c === "string") {
+          const text = value.c;
+          for (let index = 0; index < text.length; index++) {
+            await context.cooperate();
+            if (text[index] !== "@") continue;
+            if (text[index + 1] === "*") {
+              context.charge("references", 1);
+              uncited.add("*");
+              index++;
+            } else {
+              const citation = await scanMarkdownCitation(index, position => text[position], context, false);
+              if (citation) {
+                context.charge("references", 1);
+                uncited.add(text.slice(citation.idStart, citation.idEnd));
+                index = citation.end - 1;
+              }
+            }
+          }
           return;
         }
         context.charge("references", Object.keys(value).length);
-        for (const child of Object.values(value)) await collect(child, depth + 1);
+        for (const child of Object.values(value)) await collect(child, depth + 1, nocite);
       };
       const originalDocument = document;
       const upgradedBlocks = upgradeBracketedCitationsInBlocks(document.blocks);
       await collect(upgradedBlocks, 0);
-      if (!citations.length) return originalDocument;
+      await collect(document.metadata.nocite, 0, true);
+      if (!citations.length && !uncited.size) return originalDocument;
       const { default: CSL } = await import("citeproc");
       context.checkpoint(0);
       document = { ...document, blocks: upgradedBlocks };
@@ -267,6 +296,12 @@ export function createCiteprocFilterCapability(options: CiteprocFilterOptions = 
           throw new PandocError("E_AST", "convert", "CSL references require unique string IDs");
         items.set(item.id, item);
       }
+      const uncitedIds = uncited.has("*") ? [...items.keys()] : [...uncited];
+      context.charge("references", uncitedIds.length);
+      for (const id of uncitedIds) {
+        context.checkpoint();
+        if (!items.has(id)) throw new PandocError("E_AST", "convert", `Missing CSL reference: ${id}`);
+      }
       const affix = (values: readonly Inline[]): string => values.map(value => {
         if (value.t === "Str") return value.c;
         if (value.t === "Space" || value.t === "SoftBreak" || value.t === "LineBreak") return " ";
@@ -300,7 +335,7 @@ export function createCiteprocFilterCapability(options: CiteprocFilterOptions = 
         if (noteStyle) for (let index = 0; index < clusters.length; index++) {
           if (!clusters[index]!.properties.noteIndex) clusters[index]!.properties.noteIndex = index + 1;
         }
-        rendered = processor.rebuildProcessorState(clusters, "html", []);
+        rendered = processor.rebuildProcessorState(clusters, "html", uncitedIds);
         bibliography = processor.makeBibliography();
       } catch (error) {
         if (error instanceof PandocError) throw error;

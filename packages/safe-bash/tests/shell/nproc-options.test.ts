@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Shell } from "../../src/shell/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+import { nprocCommands } from "../../src/commands/nproc/index.js";
+
+test("published nproc accepts GNU options through the shell adapter", async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(nprocCommands({ processors: 8 }));
+  try {
+    for (const [source, stdout] of [["nproc --a", "8\n"], ["nproc --i=$(nproc --a)", "1\n"]] as const) {
+      const result = await shell.exec(source);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, stdout);
+      assert.equal(result.stderr, "");
+    }
+    const help = await shell.exec("nproc operand --help");
+    assert.equal(help.exitCode, 0);
+    assert.equal(help.stderr, "");
+    assert.ok(help.stdout.startsWith("Usage: nproc "));
+    const operand = await shell.exec("nproc -- --help");
+    assert.equal(operand.exitCode, 1);
+    assert.equal(operand.stdout, "");
+    assert.equal(operand.stderr, "nproc: extra operand '--help'\n");
+  } finally {
+    await shell.dispose();
+  }
+});

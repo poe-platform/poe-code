@@ -98,11 +98,11 @@ export function evalSyncFd(
   }
   const sizeChecks: Array<(sz: number) => boolean> = [];
   for (const szSpec of a.sizes) {
-    const m = /^([+-]?)(\d+)(b|[kmgt]i?b?)?$/iu.exec(szSpec);
+    const m = /^([+-]?)(\d+)(b|[kmgt]i?b?)$/iu.exec(szSpec);
     if (!m) return undefined;
     const op = m[1]!;
     const num = Number(m[2]!);
-    const u = (m[3] ?? "b").toLowerCase();
+    const u = m[3]!.toLowerCase();
     const power = "bkmgt".indexOf(u[0]!);
     const target = num * (u.includes("i") ? 1024 : 1000) ** power;
     sizeChecks.push((sz: number) => op === "+" ? sz >= target : op === "-" ? sz <= target : sz === target);

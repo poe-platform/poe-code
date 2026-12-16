@@ -22,6 +22,7 @@ import {
   type CsvLimits,
   type CsvRow
 } from "safe-bash-csv-engine";
+import { openCsvInput } from "./compressed-input.js";
 import { createMatcher, matchesRow, pythonRstrip, pythonWhitespace, type MatchOptions } from "./match.js";
 const bytePrototype = Object.getPrototypeOf(Uint8Array.prototype);
 const byteExtent = Object.getOwnPropertyDescriptor(bytePrototype, "byteLength")!.get!;
@@ -511,7 +512,7 @@ export async function csvgrep(
         }
       };
       await consume(
-        source(options.filePath ?? "-"),
+        openCsvInput(source(options.filePath ?? "-"), options.filePath ?? "-", b, signal),
         async (bytes) => {
           await deliver(parser.push(bytes));
           await b.checkpoint();

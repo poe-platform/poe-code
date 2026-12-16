@@ -36,6 +36,8 @@ Choose substring `-m`, exact membership from file `-f`, or the supported Python-
 
 Select columns by name, position, or inclusive ranges such as `1:2` and `1-`. Reversed ranges select no columns. With `--zero`, positions start at zero, but an omitted range start still defaults to `1`, matching csvkit.
 
+Named `.gz`, `.bz2`, `.xz`, and `.zst` CSV files are decompressed inside the virtual filesystem with bounded input and decoding. Standard input and match-list files remain plain text.
+
 Input dialect and field-size controls are explicit; there is no automatic delimiter sniffing. Default decoding is UTF-8 with BOM handling. The typed `csvgrep(context, invocation)` API accepts the same selection and dialect options. Empty filtering input emits one newline; names mode requires a header.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

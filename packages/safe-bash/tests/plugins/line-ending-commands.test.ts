@@ -86,3 +86,16 @@ for (const command of ["dos2unix", "unix2dos"]) {
     } finally { await shell.dispose(); }
   });
 }
+
+test("ordinary UTF-8 locales convert UTF-16 through both bundled line-ending commands", async () => {
+  const fs = entry.createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("\ufeffé😀\r\n", "utf16le"));
+  const shell = new entry.Shell({ fs, env: { LC_ALL: "en_US.UTF-8" } }).use(entry.lineEndingCommands());
+  try {
+    const result = await shell.exec("dos2unix -q input && unix2dos -r < input");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(Buffer.from(result.stdoutBytes), Buffer.from("é😀\r\n"));
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input")), Buffer.from("é😀\n"));
+  } finally { await shell.dispose(); }
+});

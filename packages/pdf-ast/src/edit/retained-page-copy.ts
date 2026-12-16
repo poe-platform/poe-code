@@ -364,7 +364,8 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       if (indexed?.document !== document) await closeIndex();
       const sourceCatalog = await sourceValue(document.crossReference.rootRef);
       const sourceForm = sourceCatalog?.kind === "dict" ? await sourceValue(dictGet(sourceCatalog, "AcroForm")) : undefined;
-      if (!options.preserveCatalog && sourceForm?.kind === "dict" && dictGet(sourceForm, "XFA") && (await sourceValue(dictGet(sourceForm, "XFA")))?.kind !== "null") {
+      // PDFtk rebuilds AcroForms from selected widgets, intentionally omitting XFA.
+      if (!options.preserveCatalog && !formState && sourceForm?.kind === "dict" && dictGet(sourceForm, "XFA") && (await sourceValue(dictGet(sourceForm, "XFA")))?.kind !== "null") {
         throw new PdfError("E_CAPABILITY", "PDF page assembly with XFA forms is unsupported");
       }
       if (options.preserveCatalog || copyCatalog || pageMap) {

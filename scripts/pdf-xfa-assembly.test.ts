@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { PdfDocument, PdfMemoryBudget, dictGet, decodePdfString, dictDelete, dictSet, cosArray, cosDict, cosName, cosNumber, cosString, cosNull } from "../packages/pdf-ast/src/index.js";
+import { PdfDocument, PdfMemoryBudget, dictGet, decodePdfString, dictDelete, dictSet, cosArray, cosDict, cosName, cosNumber, cosString, cosNull, cosStream } from "../packages/pdf-ast/src/index.js";
 
 // Exercise the source library before advancing consumers' published pins.
 for (const name of ["qpdf", "pdftk", "pdfseparate"]) {
@@ -21,8 +21,6 @@ for (const [command, args] of [
   ["qpdf", ["in.pdf", "--pages", ".", "z-1", "--", "out.pdf"]],
   ["qpdf", ["in.pdf", "--pages", ".", "1", "--", "--replace-input"]],
   ["qpdf", ["in.pdf", "--split-pages", "out.pdf"]],
-  ["pdftk", ["in.pdf", "cat", "1", "output", "out.pdf"]],
-  ["pdftk", ["in.pdf", "shuffle", "1", "output", "out.pdf"]],
 ] as const) it(`refuses ${command} ${args.join(" ")} without publishing output`, async () => {
   // Remove unrelated tagging only for the split path, which independently refuses tags.
   const source = PdfDocument.load(input);
@@ -30,7 +28,7 @@ for (const [command, args] of [
   const bytes = args.some(option => option === "--split-pages") ? source.save() : input;
   const previous = new TextEncoder().encode("keep destination");
   const files = new Map([["in.pdf", bytes], ["out.pdf", previous]]);
-  const result = await (command === "qpdf" ? runQpdfCli : runPdftkCli)([...args], files);
+  const result = await runQpdfCli([...args], files);
   expect(result.exitCode).not.toBe(0); expect(result.stderr).toContain(diagnostic);
   expect(result.stdoutBytes?.length ?? 0).toBe(0);
   expect(files).toEqual(new Map([["in.pdf", bytes], ["out.pdf", previous]]));
@@ -39,7 +37,7 @@ for (const [command, args] of [
   await writeFuseFile(fs, "/in.pdf", bytes); await writeFuseFile(fs, "/out.pdf", previous);
   const memoryBudget = new PdfMemoryBudget(16 * 1024 * 1024);
   let stderr = ""; const stdout: Uint8Array[] = [];
-  const executed = await (command === "qpdf" ? createQpdfCommand() : createPdftkCommand()).execute({
+  const executed = await createQpdfCommand().execute({
     command, args: [...args], fs, memoryBudget, cwd: "/", env: { TMPDIR: "/scratch" },
     signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout.push(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -88,9 +86,9 @@ for (const run of [runQpdfCli, runPdftkCli]) it(`copies ordinary AcroForms with 
   }
 });
 
-for (const run of [runQpdfCliSync, runPdftkCliSync]) it(`reports synchronous XFA refusal (${run.name})`, () => {
+for (const run of [runQpdfCliSync]) it(`reports synchronous XFA refusal (${run.name})`, () => {
   const files = new Map([["in.pdf", input]]);
-  const result = run(run === runQpdfCliSync ? ["in.pdf", "--pages", ".", "1", "--", "out.pdf"] : ["in.pdf", "cat", "1", "output", "out.pdf"], files);
+  const result = run(["in.pdf", "--pages", ".", "1", "--", "out.pdf"], files);
   expect(result.exitCode).not.toBe(0); expect(result.stderr).toContain(diagnostic);
   expect(files).toEqual(new Map([["in.pdf", input]]));
 });
@@ -146,4 +144,77 @@ for (const retained of [false, true]) for (const liveXfa of [false, true]) it(`e
       expect(output.cos.decodeStream(packet)).toEqual(source.cos.decodeStream(expected));
     }
   }
+});
+
+// PDFtk's documented assembly contract omits XFA while retaining AcroForm fields:
+// https://www.pdflabs.com/docs/pdftk-man-page/#dest-drop-xfa
+for (const retained of [false, true]) for (const xfa of ["packets", "stream", "null"]) {
+  for (const operation of ["cat", "shuffle", "drop_xfa", "burst"]) it(`handles ${xfa} XFA during ${operation} (retained=${retained})`, async () => {
+    const source = PdfDocument.create(), page = source.addPage();
+    page.drawText("First", { x: 10, y: 20 });
+    const field = source.cos.allocateObject(cosDict({ Type: cosName("Annot"), Subtype: cosName("Widget"), FT: cosName("Tx"),
+      T: cosString("Name"), V: cosString("Ada"), P: page.ref, Rect: cosArray([0, 0, 100, 20].map(value => cosNumber(value))) }));
+    dictSet(page.dict, "Annots", cosArray([field]));
+    const xml = new TextEncoder().encode('<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"/>');
+    const packet = source.cos.allocateObject(cosStream(xml, { compress: false }));
+    dictSet(source.cos.resolveDict(source.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray([field]),
+      XFA: xfa === "null" ? source.cos.allocateObject(cosNull()) : xfa === "stream" ? packet : cosArray([cosString("template"), packet]) }));
+    const second = PdfDocument.create(); second.addPage().drawText("Second", { x: 10, y: 20 });
+    const firstBytes = source.save(), secondBytes = second.save();
+    const output = operation === "burst" ? "page-1.pdf" : "out.pdf";
+    const args = operation === "burst" ? ["in.pdf", "burst", "output", "page-%d.pdf"]
+      : operation === "drop_xfa" ? ["in.pdf", "cat", "1", "output", output, "drop_xfa"]
+      : ["A=in.pdf", "B=second.pdf", operation, "B1", "A1", "output", output];
+    const files = new Map([["in.pdf", firstBytes], ["second.pdf", secondBytes]]);
+    if (retained) {
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+      for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
+      let stdout = "", stderr = "";
+      try {
+        const result = await createPdftkCommand({ limits: { maxInputBytes: firstBytes.length + secondBytes.length } }).execute({
+          command: "pdftk", args, fs, cwd: "/", env: { TMPDIR: "/scratch" }, signal: new AbortController().signal,
+          stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+          stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+        });
+        expect({ exitCode: result.exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+        expect(await readFuseFile(fs, "/in.pdf")).toEqual(firstBytes);
+        expect(await readFuseFile(fs, "/second.pdf")).toEqual(secondBytes);
+        expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+        expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort())
+          .toEqual(["in.pdf", "second.pdf", "scratch", output, ...(operation === "burst" ? ["doc_data.txt"] : [])].sort());
+        files.set(output, await readFuseFile(fs, `/${output}`));
+      } finally { await fs.destroy(); }
+    } else {
+      expect(await runPdftkCli(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+      expect(files.get("in.pdf")).toEqual(firstBytes); expect(files.get("second.pdf")).toEqual(secondBytes);
+      expect([...files.keys()].sort()).toEqual(["in.pdf", "second.pdf", output, ...(operation === "burst" ? ["doc_data.txt"] : [])].sort());
+    }
+    const result = PdfDocument.load(files.get(output)!);
+    expect(result.getPages().map(page => page.extractText().trim())).toEqual(operation === "cat" || operation === "shuffle" ? ["Second", "First\nAda"] : ["First\nAda"]);
+    const form = result.cos.resolveDict(dictGet(result.cos.resolveDict(result.cos.rootRef)!, "AcroForm"))!;
+    const fields = result.cos.resolveArray(dictGet(form, "Fields"))!;
+    expect(fields.items).toHaveLength(1);
+    const copied = result.cos.resolveDict(fields.items[0])!, value = dictGet(copied, "V");
+    expect(value?.kind).toBe("string"); if (value?.kind === "string") expect(decodePdfString(value)).toBe("Ada");
+    expect(dictGet(copied, "P")).toMatchObject({ kind: "ref", objectNumber: result.getPage(result.pageCount - 1).ref.objectNumber, generationNumber: 0 });
+    if (operation !== "burst") expect(dictGet(form, "XFA")).toBeUndefined();
+    else {
+      const retainedXfa = result.cos.resolve(dictGet(form, "XFA"));
+      if (xfa === "null") expect(retainedXfa?.kind).toBe("null");
+      else {
+        const stream = retainedXfa?.kind === "array" ? result.cos.resolve(retainedXfa.items[1]) : retainedXfa;
+        expect(stream?.kind).toBe("stream"); if (stream?.kind === "stream") expect(result.cos.decodeStream(stream)).toEqual(xml);
+      }
+    }
+  });
+}
+
+it("omits XFA from synchronous assembly with no traditional fields", () => {
+  const source = PdfDocument.create(); source.addPage();
+  dictSet(source.cos.resolveDict(source.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray([]), XFA: cosString("<xdp/>") }));
+  const files = new Map([["in.pdf", source.save()]]);
+  expect(runPdftkCliSync(["in.pdf", "cat", "1", "output", "out.pdf"], files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  const output = PdfDocument.load(files.get("out.pdf")!);
+  expect(output.pageCount).toBe(1);
+  expect(dictGet(output.cos.resolveDict(output.cos.rootRef)!, "AcroForm")).toBeUndefined();
 });

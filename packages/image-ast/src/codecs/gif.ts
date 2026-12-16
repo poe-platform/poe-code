@@ -233,8 +233,17 @@ export function decodeGifImage(
 /** Explicit in-memory convenience; file workflows use the retained encoder. */
 export function encodeGifImage(img:RgbaImage,options:GifOptions={}):Uint8Array {
  const layout=gifLayout(img,options),palette=new GifPalette(options.transparentColor, false, img.isPalette !== false && layout.frames === 1 && !options.optimizeFrames ? img.pngPalette : undefined),data=img.data;
- for(let i=0;i<img.width*img.height;i++)palette.add(data[i*4]!,data[i*4+1]!,data[i*4+2]!,data[i*4+3]!);
- if(img.backgroundColor && !palette.retainsPalette){const c=img.backgroundColor;palette.add(c.r,c.g,c.b,255);}
+ const firstFrame = img.gifFrames?.[0];
+ let solid = img.format !== "gif" && !img.pngPalette && data[3] === 255;
+ for (let i = 0; i < img.width * img.height; i++) {
+   palette.add(data[i * 4]!, data[i * 4 + 1]!, data[i * 4 + 2]!, data[i * 4 + 3]!);
+   if (solid && i < (firstFrame?.height ?? layout.frameHeight) * img.width && i % img.width < (firstFrame?.width ?? img.width)) {
+     solid = data[i * 4] === data[0] && data[i * 4 + 1] === data[1] && data[i * 4 + 2] === data[2] && data[i * 4 + 3] === 255;
+   }
+ }
+ // A new solid first frame has a one-color colormap; absent backgrounds use it.
+ let headerImage = solid ? { ...img, backgroundColor: { r: data[0]!, g: data[1]!, b: data[2]!, a: 255 } } : img;
+ if(headerImage.backgroundColor && !palette.retainsPalette){const c=headerImage.backgroundColor;palette.add(c.r,c.g,c.b,255);}
  // Full-canvas frames that restore/clear after every display share an empty base.
  // Previous disposal lets us crop their transparent margins without leaving trails.
  let resetFrames = !!options.optimizeFrames && layout.frames > 1 && !(img.virtualCanvas?.x || img.virtualCanvas?.y);
@@ -243,7 +252,6 @@ export function encodeGifImage(img:RgbaImage,options:GifOptions={}):Uint8Array {
    const disposal = typeof img.disposal === "number" ? img.disposal : img.disposal?.[frame];
    resetFrames = (disposal === 2 || disposal === 3) && (!rectangle || (rectangle.x === 0 && rectangle.y === 0 && rectangle.width === layout.width && rectangle.height === layout.frameHeight));
  }
- let headerImage = img;
  // An initial Previous frame restores the GIF background, including before a pause.
  const firstDisposal = typeof img.disposal === "number" ? img.disposal : img.disposal?.[0];
  if (resetFrames || (options.optimizeFrames && firstDisposal === 3)) {

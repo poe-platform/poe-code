@@ -28,12 +28,21 @@ export async function* encodeGifFromStorage(
   const pixels = new Pixels(image, storage, signal),
     palette = new GifPalette(options.transparentColor, false, image.isPalette !== false && layout.frames === 1 && !options.optimizeFrames ? image.pngPalette : undefined),
     previousPixels = new Pixels(image, storage, signal);
+  const firstFrame = await image.storedGifFrame?.at(0) ?? image.gifFrames?.[0];
+  let firstPixel = 0;
+  let solid = image.format !== "gif" && !image.pngPalette;
   for (let i = 0; i < length / 4; i++) {
     const p = await pixels.pixel(i);
     palette.add(p & 255, (p >>> 8) & 255, (p >>> 16) & 255, p >>> 24);
+    if (i === 0) firstPixel = p;
+    if (solid && i < (firstFrame?.height ?? layout.frameHeight) * image.width && i % image.width < (firstFrame?.width ?? image.width)) {
+      solid = p === firstPixel && p >>> 24 === 255;
+    }
   }
-  if (image.backgroundColor && !palette.retainsPalette) {
-    const c = image.backgroundColor;
+  // A new solid first frame has a one-color colormap; absent backgrounds use it.
+  let headerImage = solid ? { ...image, backgroundColor: { r: firstPixel & 255, g: (firstPixel >>> 8) & 255, b: (firstPixel >>> 16) & 255, a: 255 } } : image;
+  if (headerImage.backgroundColor && !palette.retainsPalette) {
+    const c = headerImage.backgroundColor;
     palette.add(c.r, c.g, c.b, 255);
   }
   // These full-canvas frames share an empty base; Previous allows cropping their margins.
@@ -43,7 +52,6 @@ export async function* encodeGifFromStorage(
     const disposal = await image.storedDisposal?.at(frame, { signal }) ?? (typeof image.disposal === "number" ? image.disposal : image.disposal?.[frame]);
     resetFrames = (disposal === 2 || disposal === 3) && (!rectangle || (rectangle.x === 0 && rectangle.y === 0 && rectangle.width === layout.width && rectangle.height === layout.frameHeight));
   }
-  let headerImage = image;
   // An initial Previous frame restores the GIF background, including before a pause.
   const firstDisposal = await image.storedDisposal?.at(0, { signal }) ?? (typeof image.disposal === "number" ? image.disposal : image.disposal?.[0]);
   if (resetFrames || (options.optimizeFrames && firstDisposal === 3)) {
@@ -58,7 +66,7 @@ export async function* encodeGifFromStorage(
   if (layout.frames > 1 && (options.optimizeFrames || options.gifTransdiff)) palette.add(0, 0, 0, 0);
   palette.finish();
   signal.throwIfAborted();
-  yield gifHeader(headerImage, options, layout, palette, await image.storedGifFrame?.at(0) ?? image.gifFrames?.[0]);
+  yield gifHeader(headerImage, options, layout, palette, firstFrame);
   for (let frame = 0; frame < layout.frames; frame++) {
     const start = frame * layout.framePixels;
     const rectangle = await image.storedGifFrame?.at(frame) ?? image.gifFrames?.[frame];

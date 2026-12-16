@@ -16,7 +16,7 @@ const choice = (requires: string, content: string) => `<mc:Choice Requires="${re
 const alternate = (choices: string, fallback = p("Fallback")) => `<mc:AlternateContent>${choices}<mc:Fallback>${fallback}</mc:Fallback></mc:AlternateContent>`;
 const drawing = '<w:drawing><a:blip r:embed="image"/><wp:extent cx="254000" cy="254000"/></w:drawing>';
 const document = (body: string, declarations = "") => createStoredZipArchive({
-  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${word}" xmlns:mc="${compatibility}" xmlns:future="urn:unsupported" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ${declarations}><w:body>${body}</w:body></w:document>`),
+  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${word}" xmlns:mc="${compatibility}" xmlns:future="urn:unsupported" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ${declarations}><w:body>${body}<w:sectPr><w:pgMar w:left="1080" w:right="1080"/></w:sectPr></w:body></w:document>`),
   "word/_rels/document.xml.rels": new TextEncoder().encode('<Relationships><Relationship Id="image" Target="media/image.png"/></Relationships>'),
   "word/media/image.png": encodePng({width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255)})
 });

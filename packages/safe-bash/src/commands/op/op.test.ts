@@ -227,3 +227,26 @@ test("pinned op templates support category creation without host schemas", async
     assert.equal(backend.snapshot().items?.length, 1);
   } finally { await shell.dispose(); }
 });
+
+test("published op persists generated item lifecycle metadata through shell commands", async () => {
+  let now = Date.parse("2026-12-15T12:00:00Z");
+  const backend = createObjectBackend({ vaults: [{ id: "vault", name: "Team" }], clock: { now: () => now } });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() });
+  shell.use(opCommands({ backend, authorize: () => "allow" }));
+  const created = await shell.exec("op item create --title Example --category Login username=alice --format json");
+  assert.equal(created.exitCode, 0, created.stderr);
+  const item = JSON.parse(created.stdout);
+  assert.equal(item.version, 1);
+  assert.equal(item.created_at, "2026-12-15T12:00:00Z");
+  assert.equal(item.updated_at, item.created_at);
+  assert.equal(item.last_edited_by, "");
+  now += 60_000;
+  const edited = await shell.exec(`op item edit ${item.id} --title Updated --format json`);
+  assert.equal(edited.exitCode, 0, edited.stderr);
+  assert.equal(JSON.parse(edited.stdout).version, 2);
+  assert.equal(JSON.parse(edited.stdout).updated_at, "2026-12-15T12:01:00Z");
+  assert.equal(backend.snapshot().items?.[0]?.created_at, item.created_at);
+  const field = await shell.exec(`op item get ${item.id} --fields username`);
+  assert.equal(field.exitCode, 0, field.stderr);
+  assert.equal(field.stdout, "alice\n");
+});

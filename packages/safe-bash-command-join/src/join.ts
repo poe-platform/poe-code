@@ -235,8 +235,10 @@ function localeSettings(env: Readonly<Record<string, string>>): { utf8: boolean;
   const byteLocales = ["C", "POSIX", "C.UTF-8", "C.utf8", "C.UTF8", "C.utf-8"];
   const ctype = locales[0]!.split("@")[0]!.toUpperCase();
   const utf8 = ctype.endsWith("UTF-8") || ctype.endsWith("UTF8");
-  let collator: Intl.Collator;
-  let decoder: TextDecoder;
+  let collator: Intl.Collator | undefined;
+  let decoder: TextDecoder | undefined;
+  let characterType: { language: string; decoder: TextDecoder } | undefined;
+  let folding: Uint8Array | undefined;
   try {
     const parsed = new Map<string, { language: string; decoder: TextDecoder }>();
     for (const locale of new Set(locales)) {
@@ -250,17 +252,35 @@ function localeSettings(env: Readonly<Record<string, string>>): { utf8: boolean;
       if (!Intl.Collator.supportedLocalesOf([language]).length) throw new RangeError();
       parsed.set(locale, { language, decoder: new TextDecoder(codeset, { fatal: true, ignoreBOM: true }) });
     }
-    const locale = locales[1]!;
-    if (byteLocales.includes(locale)) return { utf8, compareKeys: compare };
-    const collation = parsed.get(locale)!;
-    decoder = collation.decoder;
-    collator = new Intl.Collator(collation.language, { usage: "sort", sensitivity: "variant", caseFirst: "lower" });
+    characterType = parsed.get(locales[0]!);
+    const collation = parsed.get(locales[1]!);
+    if (collation) {
+      decoder = collation.decoder;
+      collator = new Intl.Collator(collation.language, { usage: "sort", sensitivity: "variant", caseFirst: "lower" });
+    }
   } catch {
     return { utf8: false, compareKeys: compare };
   }
   return { utf8, compareKeys(left, right, fold) {
     // GNU ignore-case uses folded byte comparison, bypassing collation.
-    if (fold) return compare(left, right, true);
+    if (fold) {
+      if (characterType && !folding) {
+        // memcasecmp folds individual bytes, never multibyte characters or expansions.
+        const characters = new Map<string, number>();
+        folding = Uint8Array.from({ length: 256 }, (_, byte) => byte);
+        for (let byte = 0; byte < 256; byte++) {
+          try {
+            const character = characterType.decoder.decode(Uint8Array.of(byte));
+            if (character.length === 1) characters.set(character, byte);
+          } catch { /* Incomplete or invalid bytes retain their original value. */ }
+        }
+        for (const [character, byte] of characters) {
+          folding[byte] = characters.get(character.toLocaleLowerCase(characterType.language)) ?? byte;
+        }
+      }
+      return compare(left, right, folding ?? true);
+    }
+    if (!collator || !decoder) return compare(left, right);
     let first: string | undefined, second: string | undefined;
     try { first = decoder.decode(left); } catch { /* Invalid bytes follow valid text. */ }
     try { second = decoder.decode(right); } catch { /* Preserve byte ordering for invalid text. */ }

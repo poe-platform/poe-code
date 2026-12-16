@@ -379,9 +379,10 @@
           "portable": true
         },
         "safe-bash-command-html-to-markdown": {
-          "version": "0.0.15",
+          "version": "0.0.19",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+            "entities": "https://registry.npmjs.org/entities/-/entities-6.0.1.tgz",
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
             "safe-bash-command-shuf": "npm:@poe-platform/safe-bash-command-shuf@0.0.15",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
@@ -5074,7 +5075,7 @@
     "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.40",
     "safe-bash-command-uname": "npm:@poe-platform/safe-bash-command-uname@0.0.19",
     "safe-bash-command-ssconvert": "npm:@poe-platform/safe-bash-command-ssconvert@0.0.43",
-    "safe-bash-command-html-to-markdown": "npm:@poe-platform/safe-bash-command-html-to-markdown@0.0.15",
+    "safe-bash-command-html-to-markdown": "npm:@poe-platform/safe-bash-command-html-to-markdown@0.0.19",
     "safe-bash-command-shuf": "npm:@poe-platform/safe-bash-command-shuf@0.0.15",
     "safe-bash-command-nl": "npm:@poe-platform/safe-bash-command-nl@0.0.15",
     "safe-bash-command-unrtf": "npm:@poe-platform/safe-bash-command-unrtf@0.0.20",

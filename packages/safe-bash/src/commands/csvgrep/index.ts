@@ -116,7 +116,8 @@ export function evalSyncCsvgrep(
           }
           return out;
         }
-        columns = selectColumns(options.columns!, headers, options.zero ?? false, budget, undefined, options.lineNumbers ? 1 : 0);
+        columns = selectColumns(options.columns!, headers, options.zero ?? false, budget,
+          { profile: "csvkit-2.2.0-ascii-v1" }, options.lineNumbers ? 1 : 0);
         out += serializeRow(headers, budget);
         if (!options.headerless) continue;
       }

@@ -44,7 +44,24 @@ export function createFactorCommand(options: FactorCommandsOptions = {}): Comman
         }
       }
       if (information) {
-        const message = information === "version" ? "factor (virtual-bash)\n" : `Usage: factor [NUMBER]...\nPrint prime factors; with no numbers, read standard input.\nOptions: --exponents (print repeated factors as powers) --help --version\nMaximum supported value: ${limits.maxValue}\n`;
+        const message = information === "version" ? `factor (safe-bash virtual implementation)
+GNU coreutils 9.7 command-line reference.
+Copyright (c) 2026 Poe Platform
+License MIT. This software is provided without warranty.
+` : `Usage: factor [OPTION] [NUMBER]...
+Print the prime factors of each specified integer NUMBER.  If none
+are specified on the command line, read them from standard input.
+
+  -h, --exponents   print repeated factors in form p^e unless e is 1
+      --help        display this help and exit
+      --version     output version information and exit
+
+GNU coreutils online help: <https://www.gnu.org/software/coreutils/>
+Full documentation <https://www.gnu.org/software/coreutils/factor>
+or available locally via: info '(coreutils) factor invocation'
+
+Safe Bash implementation: English messages; C/POSIX and UTF-8 quoting.
+${limits.maxValue === Infinity ? "" : `Maximum supported value: ${limits.maxValue}\n`}`;
         budget.outputRoom(message.length);
         await lifecycle.write(bytes(message));
       } else {
@@ -58,7 +75,9 @@ export function createFactorCommand(options: FactorCommandsOptions = {}): Comman
             const suffix = value === "invalid" ? " is not a valid positive integer\n" : ` exceeds supported maximum ${limits.maxValue}\n`;
             await lifecycle!.diagnostic(`factor: ${quote(input, budget, 8 + suffix.length)}${suffix}`);
           } else {
-            if (debug) await lifecycle!.diagnostic("[using single-precision arithmetic] ");
+            // Match GNU's 64-bit, two-word input classification (top bit clear).
+            if (debug) await lifecycle!.diagnostic(value < 1n << 127n
+              ? "[using single-precision arithmetic] " : "[using arbitrary-precision arithmetic] ");
             await writer.append(await factorRecord(value, budget, exponents));
           }
         };

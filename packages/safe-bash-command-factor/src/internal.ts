@@ -56,18 +56,43 @@ export function bytes(value: string): Uint8Array {
 const escapes: Readonly<Record<string, string>> = { "\x07": "\\a", "\b": "\\b", "\f": "\\f", "\n": "\\n", "\r": "\\r", "\t": "\\t", "\v": "\\v", "\\": "\\\\", "'": "\\'" };
 
 export function quote(value: string, budget: Budget, suffixLength: number): string {
-  let length = 2;
-  for (const character of value) {
-    const code = character.charCodeAt(0);
-    length += escapes[character]?.length ?? (code >= 32 && code < 127 ? 1 : 4);
+  const env = budget.context.env;
+  const locale = (env.LC_ALL || env.LC_CTYPE || env.LANG || "C").toLowerCase();
+  const utf8 = locale.includes("utf-8") || locale.includes("utf8");
+  // Strings here contain raw bytes, including the UTF-8 quotation marks.
+  // Keep malformed input intact and count emitted bytes, not Unicode units.
+  const open = utf8 ? "\xe2\x80\x98" : "'", close = utf8 ? "\xe2\x80\x99" : "'";
+  function* parts(): Generator<string> {
+    for (let offset = 0; offset < value.length;) {
+      budget.charge();
+      const first = value.charCodeAt(offset);
+      let size = 1, point = first;
+      if (utf8 && first >= 0xc2 && first <= 0xf4) {
+        const count = first < 0xe0 ? 2 : first < 0xf0 ? 3 : 4;
+        point = first & (0x7f >> count);
+        let valid = offset + count <= value.length;
+        for (let i = 1; valid && i < count; i++) {
+          const next = value.charCodeAt(offset + i);
+          valid = next >= 0x80 && next <= 0xbf;
+          point = point * 64 + (next & 0x3f);
+        }
+        const minimum = count === 2 ? 0x80 : count === 3 ? 0x800 : 0x10000;
+        if (valid && point >= minimum && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff)
+          && !/[\p{Cc}\p{Cn}\p{Zl}\p{Zp}]/u.test(String.fromCodePoint(point))) size = count;
+      }
+      const character = value.slice(offset, offset + size);
+      if (character === close) yield "\\" + character;
+      else if (size > 1 || character === "'" && utf8) yield character;
+      else yield escapes[character] ?? (first >= 32 && first < 127 ? character : `\\${first.toString(8).padStart(3, "0")}`);
+      offset += size;
+    }
   }
+  let length = open.length + close.length;
+  for (const part of parts()) length += part.length;
   budget.diagnosticRoom(length + suffixLength);
-  let result = "'";
-  for (const character of value) {
-    const code = character.charCodeAt(0);
-    result += escapes[character] ?? (code >= 32 && code < 127 ? character : `\\${code.toString(8).padStart(3, "0")}`);
-  }
-  return `${result}'`;
+  let result = open;
+  for (const part of parts()) result += part;
+  return result + close;
 }
 
 export class Budget {

@@ -34,4 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 Arbitrary-precision integers, including large primes and semiprimes, are factored exactly using primality proofs and Pollard rho splitting. Difficult inputs can still need substantial work. `-h` prints repeated factors as powers. Set `limits.maxWork`, `limits.maxBufferedBytes`, and BigInt `limits.maxValue` to bound accepted work; cancellation interrupts ongoing factorization.
 
+The command-line reference is GNU coreutils 9.7 on a 64-bit host. `--help` lists the supported options and links to GNU's factor documentation; `--version` identifies the Safe Bash implementation and its MIT license. `---debug` reports GNU's input precision class: single precision below 2¹²⁷ and arbitrary precision from 2¹²⁷. Algorithm-specific GMP traces are not emitted; factorization uses JavaScript BigInt.
+
+Diagnostics stay in English, without host gettext catalogs. Operand quoting follows `LC_ALL`, then `LC_CTYPE`, then `LANG`: UTF-8 locales preserve printable Unicode and use curly quotation marks; C/POSIX (the default) escapes non-ASCII bytes. Other encodings use C quoting. Invalid UTF-8 bytes and control characters are escaped, and diagnostic limits count output bytes.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

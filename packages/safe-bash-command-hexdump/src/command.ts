@@ -184,7 +184,9 @@ async function execute(context: CommandContext, name: string, limits: HexdumpLim
   let exitCode = 0;
   try {
     lifecycle = new Lifecycle(budget, output, captured, caller);
-    exitCode = await dump(await parse(lifecycle, name, dialect), lifecycle, name);
+    const parsed = await parse(lifecycle, name, dialect);
+    if (typeof parsed === "string") await lifecycle.write(parsed);
+    else exitCode = await dump(parsed, lifecycle, name);
   } catch (error) {
     primary = { reason: error };
     if (error instanceof HexdumpError && !output.signal.aborted && lifecycle) {

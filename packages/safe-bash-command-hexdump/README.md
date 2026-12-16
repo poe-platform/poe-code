@@ -38,4 +38,6 @@ For named files whose provider supports positioned or range reads, `-s` skips th
 
 The `dialect` option selects BSD or util-linux behavior. With `dialect: "util-linux"`, `hd` accepts `-C` and uses canonical output only when no explicit format is selected. BSD and the default dialect retain the canonical prefix when adding other formats and reject `hd -C`. Configure limits for input/output, retained buffers, format counts, and work when accepting custom formats. Format-file reads share these limits with the data being displayed.
 
+`--color=always` highlights custom conversions such as `1/1 "%02x_L[green:0x41,red]\n"`. Color rules support the eight basic shell colors, numeric or string matches, absolute offset ranges, and `!` to invert a match. `-L` / `--color=auto` uses the shell’s stdout terminal capability; captured output stays plain. Colors default to `never`. `-h` / `--help` and `-V` / `--version` print information without consuming input.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

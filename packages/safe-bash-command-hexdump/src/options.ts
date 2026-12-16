@@ -1,4 +1,4 @@
-import { parseCustom, type CustomFormat } from "./custom.js";
+import { enableColors, parseCustom, type CustomFormat } from "./custom.js";
 import { FsError } from "safe-bash-contracts";
 import { HexdumpError, type HexdumpCommandsOptions } from "./internal.js";
 import { Lifecycle, Reader, fsDetail } from "./io.js";
@@ -11,6 +11,7 @@ const longOptions: Readonly<Record<string, string>> = {
   "--one-byte-octal": "b", "--one-byte-char": "c", "--canonical": "C",
   "--two-bytes-decimal": "d", "--two-bytes-octal": "o", "--two-bytes-hex": "x",
   "--one-byte-hex": "X", "--no-squeezing": "v",
+  "--color": "L", "--help": "h", "--version": "V",
   "--length": "n", "--skip": "s", "--format": "e", "--format-file": "f",
 };
 
@@ -60,13 +61,14 @@ function number(text: string, skip: boolean, dialect: HexdumpCommandsOptions["di
   return value;
 }
 
-export async function parse(lifecycle: Lifecycle, name: string, dialect: HexdumpCommandsOptions["dialect"]): Promise<Parsed> {
+export async function parse(lifecycle: Lifecycle, name: string, dialect: HexdumpCommandsOptions["dialect"]): Promise<Parsed | string> {
   const { budget } = lifecycle;
   const args = budget.arguments();
   const files: string[] = [];
   const custom: CustomFormat[] = [];
   const formats: Format[] = name === "hd" && dialect !== "util-linux" ? ["C"] : [];
   const ordered: (Format | CustomFormat)[] = [...formats];
+  let color = "never";
   let verbose = false, ended = false, skip = 0, count = Infinity;
   for (let index = 0; index < args.length; index++) {
     let argument = args[index]!;
@@ -83,7 +85,7 @@ export async function parse(lifecycle: Lifecycle, name: string, dialect: Hexdump
       const flag = Object.hasOwn(longOptions, option) ? longOptions[option] : undefined;
       if (!flag) throw new HexdumpError(`unrecognized option '${option}'`);
       if (equals >= 0) {
-        if (!"nsef".includes(flag)) throw new HexdumpError(`option '${option}' does not allow an argument`);
+        if (!"nsefL".includes(flag)) throw new HexdumpError(`option '${option}' does not allow an argument`);
         longParameter = argument.slice(equals + 1);
         if (longParameter === "" && (flag === "n" || flag === "s")) throw new HexdumpError(`option '${option}' requires a number`);
       }
@@ -92,6 +94,32 @@ export async function parse(lifecycle: Lifecycle, name: string, dialect: Hexdump
     for (let offset = 1; offset < argument.length; offset++) {
       budget.charge();
       const flag = argument[offset]!;
+      if (flag === "h") return `Usage: ${name} [options] [file ...]
+Display input bytes in hexadecimal, decimal, octal, or ASCII.
+
+  -b, --one-byte-octal       one-byte octal display
+  -X, --one-byte-hex         one-byte hexadecimal display
+  -c, --one-byte-char        one-byte character display
+  -C, --canonical           hexadecimal and ASCII display
+  -d, --two-bytes-decimal    two-byte decimal display
+  -o, --two-bytes-octal      two-byte octal display
+  -x, --two-bytes-hex        two-byte hexadecimal display
+  -e, --format <format>     custom output format
+  -f, --format-file <file>  read formats from a virtual file
+  -L, --color[=<mode>]      interpret _L[color] format units
+                           auto, always, or never (default: never)
+  -n, --length <length>     read at most this many bytes
+  -s, --skip <offset>       skip this many input bytes
+  -v, --no-squeezing        show repeated rows
+  -h, --help                display this help and exit
+  -V, --version             display implementation information and exit
+`;
+      if (flag === "V") return `${name} (safe-bash virtual implementation)\n`;
+      if (flag === "L") {
+        color = longParameter ?? (argument.slice(offset + 1) || "auto");
+        if (!["auto", "always", "never"].includes(color)) throw new HexdumpError(`unsupported color mode: ${color}`);
+        break;
+      }
       if (flag === "v") verbose = true;
       else if (flag === "C" || flag === "b" || flag === "c" || flag === "d" || flag === "o" || flag === "x" || flag === "X") {
         if (name === "hd" && dialect !== "util-linux" && flag === "C") throw new HexdumpError(usage, true);
@@ -156,6 +184,10 @@ export async function parse(lifecycle: Lifecycle, name: string, dialect: Hexdump
     const format = name === "hd" ? "C" : "default";
     formats.push(format);
     ordered.push(format);
+  }
+  if (custom.length && (color === "always" || (color === "auto" && budget.context.env.TERM !== "dumb" && budget.context.shellPredicates?.terminal(1)))) {
+    budget.assertOpen();
+    for (const format of custom) enableColors(format, budget);
   }
   return { ordered, custom, files, formats, verbose, skip, count, dialect };
 }

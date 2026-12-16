@@ -1,7 +1,8 @@
+import { colorSequence, parseColors, type ColorUnit } from './color.js';
 import { formatFloat } from './float.js';
 import { Budget, HexdumpError, raw } from './internal.js';
 
-interface Conversion { code: string; flags: string; width: number; precision?: number; bytes: number }
+interface Conversion { prefix: string; color?: string; colors?: ColorUnit[]; code: string; flags: string; width: number; precision?: number; bytes: number }
 type Part = string | Conversion;
 interface Unit { repeat: number; bytes: number; explicitRepeat: boolean; parts: Part[] }
 export interface CustomFormat { units: Unit[]; size: number; finalUnit?: Unit }
@@ -37,7 +38,6 @@ export function parseCustom(text: string, budget: Budget): CustomFormat {
       } else if (ch !== '%') literal += ch;
       else if (text[at] === '%') { at++; literal += '%'; }
       else {
-        if (literal) { parts.push(literal); literal = ''; }
         let flags = '';
         while (at < text.length && '#0- +'.includes(text[at]!)) flags += text[at++]!;
         const width = integer() ?? 0;
@@ -52,7 +52,17 @@ export function parseCustom(text: string, budget: Budget): CustomFormat {
         if (['e', 'E', 'f', 'g', 'G'].includes(code) && bytes !== 4 && bytes !== 8) fail();
         budget.check(width, budget.limits.maxBufferedBytes, 'format width');
         budget.check(precision ?? 0, budget.limits.maxBufferedBytes, 'format precision');
-        parts.push({ code, flags, width, ...(precision === undefined ? {} : { precision }), bytes });
+        let color: string | undefined;
+        if (text.startsWith('_L', at)) {
+          at += 2;
+          if (text[at++] !== '[') fail();
+          const start = at;
+          while (at < text.length && text[at] !== ']' && text[at] !== '"') { budget.charge(); at++; }
+          if (text[at] !== ']') fail();
+          color = text.slice(start, at++);
+        }
+        parts.push({ prefix: literal, code, flags, width, ...(precision === undefined ? {} : { precision }), bytes, ...(color === undefined ? {} : { color }) });
+        literal = '';
       }
     }
     if (text[at++] !== '"') fail();
@@ -68,6 +78,12 @@ export function parseCustom(text: string, budget: Budget): CustomFormat {
   budget.retain(text.length * 2 + units.length * 64);
   const finalUnit = units.findLast(unit => unit.parts.some(part => typeof part !== 'string' && part.code.startsWith('_A')));
   return { units, size, ...(finalUnit ? { finalUnit } : {}) };
+}
+
+export function enableColors(format: CustomFormat, budget: Budget): void {
+  for (const unit of format.units) for (const part of unit.parts) {
+    if (typeof part !== 'string' && part.color !== undefined) part.colors = parseColors(part.color, part.bytes, budget);
+  }
 }
 
 const controls = ['nul', 'soh', 'stx', 'etx', 'eot', 'enq', 'ack', 'bel', 'bs', 'ht', 'lf', 'vt', 'ff', 'cr', 'so', 'si', 'dle', 'dc1', 'dc2', 'dc3', 'dc4', 'nak', 'syn', 'etb', 'can', 'em', 'sub', 'esc', 'fs', 'gs', 'rs', 'us'];
@@ -139,7 +155,12 @@ export async function formatCustom(format: CustomFormat, block: Uint8Array, used
           let end = part.length;
           if (count === repeat - 1 && repeat > 1 && i === unit.parts.length - 1) while (end && ' \t'.includes(part[end - 1]!)) end--;
           append(part.slice(0, end));
-        } else { append(converted(part, block, position, used, address, budget)); position += part.bytes; }
+        } else {
+          const sequence = part.colors ? colorSequence(part.colors, block, position, used, address, part.bytes, budget) : '';
+          const text = part.prefix + converted(part, block, position, used, address, budget);
+          append(sequence ? sequence + text + '\x1b[0m' : text);
+          position += part.bytes;
+        }
       }
       offset += unit.bytes;
     }

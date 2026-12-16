@@ -1,4 +1,4 @@
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
@@ -50,4 +50,72 @@ test("abort during a completed read remains observable", async () => {
     return new Uint8Array();
   } };
   await assert.rejects(run(createIdCommand(), { ...ctx, fs, signal: controller.signal }), { name: "AbortError" });
+});
+
+// GNU id 9.7 resolves process names by numeric IDs. A USER operand selects
+// an account whose real and effective IDs are both its passwd IDs.
+test("passwd names cannot replace configured process IDs", async () => {
+  const ctx = { ...context(), env: { UID: "1000", USER: "alice", GID: "1100" } };
+  await mkdirFusePath(ctx.fs, "/etc", { recursive: true });
+  const passwd = "alice:x:2000:2200::/:/bin/sh\n";
+  await writeFuseFile(ctx.fs, "/etc/passwd", new TextEncoder().encode(passwd));
+  for (const [flag, stdout] of [["-ur", "1000\n"], ["-u", "1000\n"], ["-gr", "1100\n"], ["-g", "1100\n"], ["-G", "1100\n"]]) {
+    assert.deepEqual(await run(createIdCommand(), { ...ctx, args: createCommandArguments([flag!]).args }),
+      { exitCode: 0, stdout, stderr: "" });
+  }
+  assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/etc/passwd")), passwd);
+});
+
+test("process real and effective names follow their respective IDs", async () => {
+  const ctx = context();
+  await mkdirFusePath(ctx.fs, "/etc", { recursive: true });
+  await writeFuseFile(ctx.fs, "/etc/passwd", new TextEncoder().encode(
+    "alice:x:1000:1000::/:/bin/sh\nbob:x:2000:2000::/:/bin/sh\n"));
+  await writeFuseFile(ctx.fs, "/etc/group", new TextEncoder().encode(
+    "users:x:1000:\nadmins:x:2000:\nextra:x:3000:alice\n"));
+  for (const [args, stdout] of [
+    [["-un"], "alice\n"], [["-gn"], "users\n"], [["-Gn"], "users extra\n"],
+    [[], "uid=1000(alice) gid=1000(users) groups=1000(users),3000(extra)\n"],
+    [["-u", "bob"], "2000\n"], [["-gn", "bob"], "admins\n"],
+  ] as const) {
+    assert.deepEqual(await run(createIdCommand(), { ...ctx, args: createCommandArguments([...args]).args }),
+      { exitCode: 0, stdout, stderr: "" });
+  }
+  const command = createIdCommand({ euid: 2000, egid: 2000, groups: [{ gid: 3000, name: "old" }] });
+  for (const [flag, stdout] of [["-un", "bob\n"], ["-urn", "alice\n"], ["-gn", "admins\n"], ["-grn", "users\n"], ["-Gn", "extra\n"]]) {
+    assert.deepEqual(await run(command, { ...ctx, args: createCommandArguments([flag!]).args }),
+      { exitCode: 0, stdout, stderr: "" });
+  }
+});
+
+test("group names resolve without a passwd account and cannot replace process GIDs", async () => {
+  const ctx = context();
+  await mkdirFusePath(ctx.fs, "/etc", { recursive: true });
+  await writeFuseFile(ctx.fs, "/etc/group", new TextEncoder().encode("staff:x:1100:\nadmins:x:2200:\n"));
+  const command = createIdCommand({ gid: 1100, egid: 2200 });
+  for (const [flag, stdout] of [["-gn", "admins\n"], ["-grn", "staff\n"]]) {
+    assert.deepEqual(await run(command, { ...ctx, args: createCommandArguments([flag!]).args }),
+      { exitCode: 0, stdout, stderr: "" });
+  }
+  await writeFuseFile(ctx.fs, "/etc/passwd", new TextEncoder().encode("alice:x:1000:9999::/:/bin/sh\n"));
+  assert.deepEqual(await run(command, { ...ctx, args: createCommandArguments(["-gr"]).args }),
+    { exitCode: 0, stdout: "1100\n", stderr: "" });
+});
+
+test("named and numeric accounts use real IDs for effective output", async () => {
+  const command = createIdCommand({ accounts: [{
+    uid: 2000, euid: 3000, user: "alice", euser: "bob",
+    gid: 2100, egid: 3100, group: "staff", egroup: "admins",
+  }] });
+  for (const spec of ["alice", "2000"]) {
+    for (const [flags, stdout] of [
+      [["-u"], "2000\n"], [["-ur"], "2000\n"], [["-un"], "alice\n"],
+      [["-g"], "2100\n"], [["-gr"], "2100\n"], [["-gn"], "staff\n"],
+      [["-G"], "2100\n"], [[], "uid=2000(alice) gid=2100(staff) groups=2100(staff)\n"],
+    ] as const) {
+      assert.deepEqual(await run(command, context([...flags, spec])), { exitCode: 0, stdout, stderr: "" });
+    }
+  }
+  assert.deepEqual(await run(command, context(["-u", "missing", "alice"])),
+    { exitCode: 1, stdout: "2000\n", stderr: "id: 'missing': no such user\n" });
 });

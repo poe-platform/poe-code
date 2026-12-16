@@ -30,6 +30,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-The virtual `/etc/passwd` and `/etc/group` data can supply accounts; missing files use fallback accounts such as `sandbox`. `-u`, `-g`, and `-G` select IDs, with `-n` selecting names. `-z` emits NUL delimiters for supported output modes. `maxPasswdBytes` bounds both account files; this is virtual identity information, not proof of host privileges.
+The virtual `/etc/passwd` and `/etc/group` data can supply accounts; missing files use fallback accounts such as `sandbox`. Current-process IDs come from the plugin options or virtual environment; account files resolve their names without changing those IDs. A named or numeric user operand uses that account’s UID and primary GID for both real and effective output. `-u`, `-g`, and `-G` select IDs, with `-n` selecting names. `-z` emits NUL delimiters for supported output modes. `maxPasswdBytes` bounds both account files; this is virtual identity information, not proof of host privileges.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

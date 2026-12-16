@@ -90,7 +90,7 @@ function parseNonNegInt(raw: string | undefined): number | undefined {
   return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
-async function loadVfsAccounts(context: CommandContext, maxBytes: number): Promise<IdUserAccount[]> {
+async function loadVfsAccounts(context: CommandContext, maxBytes: number) {
   const result: IdUserAccount[] = [];
   let passwdText = "";
   let groupText = "";
@@ -112,7 +112,6 @@ async function loadVfsAccounts(context: CommandContext, maxBytes: number): Promi
     context.signal.throwIfAborted();
     if (!isFsError(error, "ENOENT")) throw error;
   }
-  if (!passwdText) return result;
 
   const groupByGid = new Map<number, { name: string; members: string[] }>();
   for (const line of groupText.split("\n")) {
@@ -145,7 +144,7 @@ async function loadVfsAccounts(context: CommandContext, maxBytes: number): Promi
     }
     result.push({ uid, gid, user, group: primaryGroup, groups });
   }
-  return result;
+  return { accounts: result, groups: groupByGid };
 }
 
 function buildBuiltinAccounts(context: CommandContext, options: IdCommandsOptions): { current: IdUserAccount; directory: IdUserAccount[] } {
@@ -394,9 +393,9 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
         return { exitCode: 1 };
       }
 
-      let vfsAccounts: IdUserAccount[];
+      let vfs: Awaited<ReturnType<typeof loadVfsAccounts>>;
       try {
-        vfsAccounts = await loadVfsAccounts(context, limits.maxPasswdBytes);
+        vfs = await loadVfsAccounts(context, limits.maxPasswdBytes);
       } catch (error) {
         context.signal.throwIfAborted();
         if (!(error instanceof RangeError)) throw error;
@@ -404,13 +403,29 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
         return { exitCode: 1 };
       }
       const { current, directory } = buildBuiltinAccounts(context, options);
-      const allAccounts = [...vfsAccounts, ...directory];
+      const allAccounts = [...vfs.accounts, ...directory];
 
       const targets: IdUserAccount[] = [];
       let exitCode = 0;
       if (operands.length === 0) {
-        const vfsCurrent = vfsAccounts.find(a => a.uid === current.uid || a.user === current.user);
-        targets.push(vfsCurrent ? { ...current, ...vfsCurrent } : current);
+        const vfsCurrent = vfs.accounts.find(a => a.uid === current.uid);
+        const vfsEffective = vfs.accounts.find(a => a.uid === current.euid);
+        const groupNames = new Map(vfs.accounts.map(a => [a.gid, a.group]));
+        for (const [gid, group] of vfs.groups) groupNames.set(gid, group.name);
+        const groups = new Map((current.groups ?? []).map(g => [g.gid, g]));
+        if (!options.groups) {
+          for (const group of vfsCurrent?.groups?.slice(1) ?? []) {
+            groups.set(group.gid, group);
+          }
+        }
+        targets.push({
+          ...current,
+          user: vfsCurrent?.user ?? current.user,
+          euser: vfsEffective?.user ?? current.euser,
+          group: groupNames.get(current.gid) ?? current.group,
+          egroup: groupNames.get(current.egid ?? current.gid) ?? current.egroup,
+          groups: [...groups.values()].map(g => ({ gid: g.gid, name: groupNames.get(g.gid) ?? g.name })),
+        });
       } else {
         for (const spec of operands) {
           const num = parseNonNegInt(spec);
@@ -419,7 +434,13 @@ export function createIdCommand(options: IdCommandsOptions = {}): CommandDefinit
             await writeText(context.stderr, `id: '${spec}': no such user\n`);
             exitCode = 1;
           } else {
-            targets.push(found);
+            targets.push({
+              ...found,
+              euid: found.uid,
+              egid: found.gid,
+              euser: found.user,
+              egroup: found.group,
+            });
           }
         }
       }

@@ -8983,7 +8983,7 @@ fn parse_human_num(
         work = stripped;
     }
     let quoted = || fmt_quote::quote(work, false, unicode);
-    let parsed = safe_bash_command_numfmt::parse_decimal(work.as_bytes()).map_err(|error| {
+    let parsed = safe_bash_command_numfmt::parse_decimal(work.as_bytes(), b".", b"").map_err(|error| {
         let message = if error.overflow {
             "value too large to be converted"
         } else {

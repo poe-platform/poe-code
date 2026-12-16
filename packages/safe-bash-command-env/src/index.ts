@@ -2,9 +2,10 @@ import { statFusePath, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import type { CommandDefinition, CommandHandler } from "safe-bash-contracts";
 import { FsError, getCommandArguments } from "safe-bash-contracts";
-import { writeDiagnostic } from "safe-bash-contracts/escaping";
+import { quoteShellOperand, writeDiagnostic } from "safe-bash-contracts/escaping";
 import { define, output, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
-import { EnvSplitError, parseEnvOptions, type EnvSplitLimits } from "safe-bash-io-engine/commands/env-split";
+import { EnvSplitError, parseEnvOptions, quoteEnvArgument, type EnvSplitLimits } from "safe-bash-io-engine/commands/env-split";
+import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import type { VirtualShellPlugin } from "safe-bash-contracts";
 export interface EnvLimits { readonly maxArgumentBytes: number; }
 export interface EnvCommandsOptions { readonly envSplitLimits?: EnvSplitLimits | undefined; readonly replace?: boolean; readonly execute?: CommandHandler; readonly limits?: Partial<EnvLimits>; }
@@ -22,7 +23,12 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
       let cwd = context.cwd;
       let argv0: string | undefined;
       try {
-        parsed = await parseEnvOptions(argumentValues.args, context.env, context.signal, argumentValues, options.envSplitLimits);
+        parsed = await parseEnvOptions(argumentValues.args, context.env, context.signal, argumentValues, options.envSplitLimits,
+          message => writeDiagnostic(context.stderr, message, context.signal));
+        for (const information of ["help", "version"]) if (parsed.flags.has(information)) {
+          await output(context, gnuInformationSync("env", [`--${information}`])!);
+          return { exitCode: 0 };
+        }
         debug = parsed.flags.has("v");
         if (debug && parsed.flags.has("i")) await writeDiagnostic(context.stderr, "cleaning environ\n", context.signal);
         env = Object.assign(Object.create(null) as Record<string, string>, parsed.flags.has("i") ? {} : context.env);
@@ -51,7 +57,7 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
           return { exitCode: 125 };
         }
         if (directory !== undefined) {
-          if (debug) await writeDiagnostic(context.stderr, `chdir:    '${directory}'\n`, context.signal);
+          if (debug) await writeDiagnostic(context.stderr, `chdir:    ${quoteShellOperand(directory)}\n`, context.signal);
           cwd = pathOf(context, directory);
           if ((await statFusePath(context.fs, cwd, { signal: context.signal })).type !== "directory") throw new FsError("ENOTDIR", { path: cwd });
           cwd = await realpathFusePath(context.fs, cwd, { signal: context.signal });
@@ -67,9 +73,10 @@ export function createEnvCommand(options: EnvCommandsOptions = {}): CommandDefin
       }
       if (offset < parsed.operands.length) {
         if (debug) {
+          if (argv0 !== undefined) await writeDiagnostic(context.stderr, `argv0:     ${quoteShellOperand(argv0)}\n`, context.signal);
           await writeDiagnostic(context.stderr, `executing: ${parsed.operands[offset]}\n`, context.signal);
           for (let index = offset; index < parsed.operands.length; index++) {
-            await writeDiagnostic(context.stderr, `   arg[${index - offset}]= '${parsed.operands[index]}'\n`, context.signal);
+            await writeDiagnostic(context.stderr, `   arg[${index - offset}]= ${quoteEnvArgument(index === offset && argv0 !== undefined ? argv0 : parsed.operandValues!.bytes(index)!)}\n`, context.signal);
           }
         }
         const childArguments = parsed.operandValues!.slice(offset + 1);

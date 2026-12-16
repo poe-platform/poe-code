@@ -169,7 +169,7 @@ for(const [factory,method,Constructor] of [['createSign','sign','Sign'],['create
     const signer=new builtins.stream.Writable({write(chunk,encoding,callback){try{signer.update(chunk,encoding);callback();}catch(error){callback(error);}}});
     signer.update=(data,encoding)=>{
       if(done)throw new Error('Not initialised');
-      const bytes=typeof data==='string'?Buffer.from(data,encoding):cryptoBytes(data);
+      const bytes=typeof data==='string'?Buffer.from(data,encoding):Buffer.from(cryptoBytes(data));
       length+=bytes.length;call('cryptoBound',length);chunks.push(bytes);return signer;
     };
     signer[method]=(key,signature,encoding)=>{

@@ -29,7 +29,8 @@ test('crypto exposes AES, password derivation and asymmetric signatures with Nod
     a.equal(c.scryptSync('', '', 16, {N:16,r:1,p:1}).toString('hex'), '77d6576238657b203b19ca42c18a0497');
     const {privateKey, publicKey} = c.generateKeyPairSync('ec', {namedCurve:'prime256v1'});
     a.ok(privateKey.export({type:'pkcs8',format:'pem'}).startsWith('-----BEGIN PRIVATE KEY-----'));
-    const signer = c.createSign('sha256').update('message');
+    const message=Buffer.from('message');
+    const signer = c.createSign('sha256').update(message);message.fill(0);
     a.equal(c.createVerify('sha256').update('message').verify(publicKey, signer.sign(privateKey)), true);
     a.equal(c.createHash('sha256').update('abc').digest('hex'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
     console.log('crypto ok');

@@ -297,7 +297,13 @@ export interface CommandContext {
   readonly stdinInput?: CommandInput;
   readonly stdinIsDefault?: boolean;
   readonly stdout: ByteSink;
-  readonly stdoutFile?: { readonly path: string; readonly seekable?: boolean };
+  readonly stdoutFile?: {
+    readonly path: string;
+    readonly seekable?: boolean;
+    readonly position?: bigint | undefined;
+    seek?(position: bigint, options?: import("@poe-code/safe-fs").FsOptions): Promise<void>;
+    sync?(dataOnly: boolean, options?: import("@poe-code/safe-fs").FsOptions): Promise<void>;
+  };
   readonly stderr: ByteSink;
   cwd: string;
   env: Record<string, string>;

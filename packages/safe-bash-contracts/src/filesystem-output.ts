@@ -14,6 +14,8 @@ export interface FileOutput {
   readonly sink: ByteSink;
   readonly signal: AbortSignal;
   readonly descriptor: CommandFileDescriptor;
+  readonly position: bigint | undefined;
+  seek(position: bigint, options?: FsOptions): Promise<void>;
   writeRecords(chunks: readonly Uint8Array[]): Promise<void>;
   finish(): Promise<void>;
   abort(reason: unknown): Promise<void>;
@@ -34,7 +36,7 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
   if (context.signal.aborted) abortManagedController(controller, context.signal.reason);
   const signal = controller.signal;
   let descriptor: CommandFileDescriptor | undefined;
-  let position = 0n;
+  let position: bigint | undefined = 0n;
   let writeSteps = 0;
   let bytesSinceYield = 0;
   let accepting = true;
@@ -158,10 +160,10 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
               bytesSinceYield = 0;
             }
             const boundaries = recordEnds?.filter(boundary => boundary > offset && boundary <= end).map(boundary => boundary - offset);
-            const count = flag === "a" ? (await descriptor!.append(bytes, boundaries?.length ? { recordEnds: boundaries } : {})).count
-              : await descriptor!.write(position, bytes, boundaries?.length ? { recordEnds: boundaries } : {});
+            const receipt = flag === "a" ? await descriptor!.append(bytes, boundaries?.length ? { recordEnds: boundaries } : {}) : undefined;
+            const count = receipt?.count ?? await descriptor!.write(position!, bytes, boundaries?.length ? { recordEnds: boundaries } : {});
             bytesSinceYield += count;
-            if (flag !== "a") position += BigInt(count);
+            position = receipt ? receipt.position : position! + BigInt(count);
             if (!count) throw new FsError("EIO", { path, syscall: "write", message: "descriptor write made no progress" });
             offset += count;
             if (offset < chunk.byteLength || !preserveReceipt) check();
@@ -184,6 +186,22 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
     };
     return {
       descriptor: exposed, signal,
+      get position() { return position; },
+      seek(offset, options = {}) {
+        return forward(options, controls => {
+          const seeking = writes.then(async () => {
+            check();
+            controls.signal?.throwIfAborted();
+            if (offset < 0n) throw new FsError("EINVAL", { path, syscall: "seek" });
+            if (!(await retained.fileInfo(controls))?.seekable) throw new FsError("ESPIPE", { path, syscall: "seek" });
+            check();
+            controls.signal?.throwIfAborted();
+            position = offset;
+          });
+          writes = seeking.then(() => {}, () => {});
+          return seeking;
+        });
+      },
       async writeRecords(chunks) {
         const recordEnds: number[] = [];
         let length = 0;

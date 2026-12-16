@@ -42,6 +42,22 @@ for (const retained of [false, true]) it(`reads metadata-only Markdown (retained
     expect(JSON.parse(output)).toMatchObject({meta: {title: inlines(str("Bibliography")), nocite: inlines(str("@*"))}, blocks: []});
   }
 });
+for (const retained of [false, true]) it(`honors YAML metadata selection with a document body (retained=${retained})`, async () => {
+  for (const from of ["gfm", "gfm+yaml_metadata_block", "markdown-yaml_metadata_block"]) {
+    const inputs = [{bytes: new TextEncoder().encode("---\ntitle: Bibliography\n---\n\nBody.")}];
+    let output = "";
+    if (retained) await convertToOutput(inputs, {from, to: "json"}, {
+      workingFiles: {fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384},
+      output: {async write(bytes) {output += new TextDecoder().decode(bytes);}, async close() {}, async abort() {}}
+    });
+    else {
+      const result = await convert(inputs, {from, to: "json"}, {});
+      if (result.kind !== "text") throw new Error("Expected text");
+      output = result.text;
+    }
+    expect(JSON.parse(output).meta).toEqual(from === "gfm+yaml_metadata_block" ? {title: inlines(str("Bibliography"))} : {});
+  }
+});
 it("parses YAML formatting through the public command", async () => {
   let output = "", stderr = "";
   const result = await createPandocCommand().execute({

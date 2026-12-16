@@ -23,8 +23,9 @@ export async function convert(direction: Direction, reader: Reader, writer: Writ
   const encoding = wide ? bom === "le" ? "UTF-16LE" : "UTF-16BE" : "";
   const env = life.budget.context.env;
   const locale = env.LC_ALL || env.LC_CTYPE || env.LANG || "C";
-  const utf8 = locale === "C.UTF-8" || locale === "C.utf8";
-  if (wide && !options.keepUtf16 && !utf8 && locale !== "C" && locale !== "POSIX") throw new LineEndingError("UTF-16 conversion supports only C/POSIX and C.UTF-8 locales");
+  const codeset = locale.split("@")[0]!.split(".")[1]?.toLowerCase();
+  const utf8 = codeset === "utf-8" || codeset === "utf8";
+  if (wide && !options.keepUtf16 && !utf8 && locale !== "C" && locale !== "POSIX") throw new LineEndingError("UTF-16 conversion supports only C/POSIX and UTF-8 locales");
   if (options.addBom || options.keepBom && bom !== "bytes") {
     const bytes = options.keepUtf16 && wide ? bom === "le" ? [0xff, 0xfe] : [0xfe, 0xff] : bom === "gb" ? [0x84, 0x31, 0x95, 0x33] : [0xef, 0xbb, 0xbf];
     for (const byte of bytes) await writer.put(byte);

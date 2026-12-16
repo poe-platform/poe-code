@@ -14,7 +14,7 @@ flowchart LR
 
 - DOS/Unix conversion in both directions.
 - Classic Mac conversion with `-c mac`.
-- BOM and UTF-16 detection.
+- BOM and UTF-16 detection; UTF-8 output for locales such as `en_US.UTF-8` and `C.UTF-8`.
 - Shared file-information and binary-file handling.
 
 ## Use it

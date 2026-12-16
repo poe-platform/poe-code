@@ -104,7 +104,7 @@
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.24",
     "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.18",
     "@poe-code/office-xml": "npm:@poe-platform/office-xml@0.0.21",
-    "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.21"
+    "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.22"
   },
   "private": true,
   "types": "dist/index.d.ts",

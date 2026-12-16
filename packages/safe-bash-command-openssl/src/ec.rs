@@ -89,6 +89,16 @@ macro_rules! ec_keys {
                 match self { $(Self::$variant { private, .. } => private.is_some()),+ }
             }
 
+            pub fn derive(&self, peer: &Self) -> Result<Vec<u8>, String> {
+                match (self, peer) {
+                    $((Self::$variant { private: Some(private), .. }, Self::$variant { public, .. }) => {
+                        Ok($curve::ecdh::diffie_hellman(private.to_nonzero_scalar(), public.as_affine())
+                            .raw_secret_bytes().to_vec())
+                    }),+
+                    _ => Err("ECDH requires a private key and a peer on the same curve".into()),
+                }
+            }
+
             pub fn curve_name(&self) -> &'static str {
                 match self { $(Self::$variant { .. } => $name),+ }
             }

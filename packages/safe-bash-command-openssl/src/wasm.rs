@@ -277,3 +277,31 @@ pub unsafe extern "C" fn signature_run(request: *mut Request, digest: u32, sign:
 pub unsafe extern "C" fn signature_destroy(request: *mut Request) {
     drop(unsafe { Box::from_raw(request) });
 }
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pkey_options(request: *mut Request, length: usize) -> *mut u8 {
+    let buffer = &mut unsafe { &mut *request }.buffers[0];
+    for byte in buffer.iter_mut() { unsafe { std::ptr::write_volatile(byte, 0) }; }
+    buffer.resize(length, 0);
+    buffer.as_mut_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pkey_run(request: *mut Request, operation: u32) -> i32 {
+    let request = unsafe { &mut *request };
+    let result: Result<_, String> = (|| {
+        let [options, input, signature, entropy, _] = &mut request.buffers;
+        let key = request.key.as_ref().ok_or("key is not initialized")?;
+        if matches!(operation, 0 | 2 | 3)
+            && !matches!(key, Key::Ed25519 { .. })
+            && unsafe { random_bytes(entropy.as_mut_ptr(), entropy.len()) } == 0
+        { return Err("secure randomness unavailable".into()); }
+        crate::public_key::run(key, operation, input, signature,
+            std::str::from_utf8(options).map_err(|error| error.to_string())?,
+            entropy.as_slice().try_into().unwrap())
+    })();
+    match result {
+        Ok((valid, bytes)) => { request.buffers[4] = bytes; i32::from(valid) }
+        Err(error) => { request.buffers[4] = error.into_bytes(); -1 }
+    }
+}

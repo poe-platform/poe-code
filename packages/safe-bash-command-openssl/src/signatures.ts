@@ -11,6 +11,8 @@ interface Exports {
   signature_length(request: number): number;
   signature_run(request: number, digest: number, sign: boolean): number;
   signature_destroy(request: number): void;
+  pkey_options(request: number, length: number): number;
+  pkey_run(request: number, operation: number): number;
   certificate_extension(request: number): number;
   certificate_prepare(request: number, timestamp: number, days: number, digest: number, csr: boolean): number;
   certificate_finish(request: number, ecdsa: boolean): number;
@@ -89,6 +91,22 @@ export class RustSigningKey {
         throw new Error(new TextDecoder().decode(new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, 4), runtime.signature_length(this.pointer))));
       }
     } catch (error) { this.close(); throw error; }
+  }
+
+  operation(operation: "sign" | "verify" | "encrypt" | "decrypt" | "verifyrecover" | "derive", input: Uint8Array, controls: readonly string[], signature?: Uint8Array): Uint8Array | boolean {
+    if (!this.pointer) throw new Error("Signing key is closed");
+    const runtime = this.runtime;
+    const options = new TextEncoder().encode(controls.join("\n"));
+    const pointer = runtime.pkey_options(this.pointer, options.length);
+    new Uint8Array(runtime.memory.buffer, pointer, options.length).set(options);
+    runtime.signature_resize(this.pointer, input.length, signature?.length ?? 0);
+    for (const [field, bytes] of [input, signature].entries()) {
+      if (bytes) new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, field + 1), bytes.length).set(bytes);
+    }
+    const status = runtime.pkey_run(this.pointer, ["sign", "verify", "encrypt", "decrypt", "verifyrecover", "derive"].indexOf(operation));
+    const output = new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, 4), runtime.signature_length(this.pointer));
+    if (status < 0) throw new Error(new TextDecoder().decode(output));
+    return operation === "verify" ? status === 1 : output.slice();
   }
 
   execute(message: Uint8Array, digest: string): Uint8Array;

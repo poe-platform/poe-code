@@ -19,10 +19,11 @@ strip = true
 [dependencies]
 der = { version = "=0.7.10", default-features = false, features = ["derive"] }
 x509-cert = { version = "=0.2.5", default-features = false }
-p256 = { version = "=0.13.2", default-features = false, features = ["ecdsa", "pkcs8", "alloc"] }
-p384 = { version = "=0.13.1", default-features = false, features = ["ecdsa", "pkcs8", "alloc"] }
-p521 = { version = "=0.13.3", default-features = false, features = ["ecdsa", "pkcs8", "alloc"] }
+p256 = { version = "=0.13.2", default-features = false, features = ["ecdsa", "ecdh", "pkcs8", "alloc"] }
+p384 = { version = "=0.13.1", default-features = false, features = ["ecdsa", "ecdh", "pkcs8", "alloc"] }
+p521 = { version = "=0.13.3", default-features = false, features = ["ecdsa", "ecdh", "pkcs8", "alloc"] }
 sec1 = { version = "=0.7.3", default-features = false, features = ["der"] }
-rsa = { version = "=0.9.10", default-features = false, features = ["u64_digit"] }
+rsa = { version = "=0.9.10", default-features = false, features = ["u64_digit", "hazmat"] }
 rand_chacha = { version = "=0.3.1", default-features = false }
 safe-bash-checksum-engine = { path = "../safe-bash-checksum-engine" }
+digest = { version = "=0.10.7", default-features = false, features = ["alloc"] }

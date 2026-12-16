@@ -19,4 +19,8 @@ test("bundled locale exposes category data and respects per-command locale setti
   assert.equal(mixed.exitCode, 0, mixed.stderr);
   assert.equal(mixed.stderr, "");
   assert.equal(mixed.stdout, 'charmap="UTF-8"\npaper-codeset="ANSI_X3.4-1968"\n');
+  const unknown = await shell.exec("LC_ALL=C locale -k charmap toString decimal_point");
+  assert.equal(unknown.exitCode, 1);
+  assert.equal(unknown.stderr, 'locale: unknown name "toString"\n');
+  assert.equal(unknown.stdout, 'charmap="ANSI_X3.4-1968"\n');
 });

@@ -36,6 +36,8 @@ The virtual `TZ` controls local dates; `-u` selects UTC. GNU `-d` accepts suppor
 
 `LC_ALL`, then `LC_TIME`, then `LANG` select bundled GNU locale names, composite formats, eras (`%E`), and alternative numerals (`%O`). Empty settings are skipped; C, POSIX, and unknown locales use C output. For example, `LC_TIME=fr_FR.UTF-8 date -u -d 2024-01-05 +%A` prints `vendredi`. RFC email output stays in English. Input parsing remains locale-independent.
 
+`%%` emits a percent sign; modified percent directives retain their literal text with GNU padding (`%5%` produces three spaces followed by `%5%`). Exact `%-N` follows the virtual clock resolution, defaulting to three digits for `Date.now()`. For a custom clock, set `clockResolutionNanoseconds` on `dateCommands` or `createDateCommand` to an integer from 1 to 1,000,000,000; the clock callback still returns epoch milliseconds. `%N` always retains nine digits, and explicit widths keep their requested precision.
+
 With `-j`, short `-f` parses one input operand using an explicit format; without `-j`, `-f` reads dates from a virtual file. Long `--file` always selects file input. Input formats support `%Y`, `%y`, `%m`, `%b`/`%B`/`%h`, `%d`/`%e`, `%a`/`%A`, `%H`, `%I`, `%M`, `%S`, `%p`, `%z`, `%F`, `%D`/`%x`, `%R`, `%T`/`%X`, `%r`, `%c`, `%n`, `%t`, and `%%`. Names and composite input formats use English/C conventions. Unspecified fields retain the current virtual clock values; invalid dates, unsupported directives, and unconsumed input are rejected.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

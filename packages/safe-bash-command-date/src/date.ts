@@ -155,7 +155,7 @@ export function createDateWithSettings(configuration: Settings) {
           exitCode = 1;
           continue;
         }
-        const value = formatDate(parsed.format, adjustDate(instant, parsed.adjustments ?? [], zone), zone, configuration.limits, locale);
+        const value = formatDate(parsed.format, adjustDate(instant, parsed.adjustments ?? [], zone), zone, configuration.limits, locale, configuration.clockResolutionNanoseconds);
         outputBytes += utf8ByteLength(value);
         checkSize(outputBytes, configuration.limits.maxOutputBytes, "output");
         await emit(context, value, configuration.limits);
@@ -181,7 +181,7 @@ export function createDateWithSettings(configuration: Settings) {
       }
     } else instant = parsed.input === undefined ? now() : parsed.inputFormat === undefined ? parseDate(parsed.input, zone, now)
       : parseFormattedDate(parsed.input, parsed.inputFormat, zone, now);
-    await emit(context, formatDate(parsed.format, adjustDate(instant, parsed.adjustments ?? [], zone), zone, configuration.limits, locale), configuration.limits);
+    await emit(context, formatDate(parsed.format, adjustDate(instant, parsed.adjustments ?? [], zone), zone, configuration.limits, locale, configuration.clockResolutionNanoseconds), configuration.limits);
     return 0;
   });
 }
@@ -230,7 +230,7 @@ export function evalSyncDate(
       for (const line of rawLines) {
         if (utf8ByteLength(line) > limits.maxArgumentBytes) return undefined;
         const inst = parseDate(line, zone, now);
-        out += formatDate(parsed.format, adjustDate(inst, parsed.adjustments ?? [], zone), zone, limits, parsed.rfcEmail ? "C" : locale);
+        out += formatDate(parsed.format, adjustDate(inst, parsed.adjustments ?? [], zone), zone, limits, parsed.rfcEmail ? "C" : locale, cfg?.clockResolutionNanoseconds);
         if (utf8ByteLength(out) > limits.maxOutputBytes) return undefined;
       }
       return out.includes("\0") ? undefined : out;
@@ -247,7 +247,7 @@ export function evalSyncDate(
       instant = parsed.input === undefined ? now() : parsed.inputFormat === undefined ? parseDate(parsed.input, zone, now)
       : parseFormattedDate(parsed.input, parsed.inputFormat, zone, now);
     }
-    const out = formatDate(parsed.format, adjustDate(instant, parsed.adjustments ?? [], zone), zone, limits, parsed.rfcEmail ? "C" : locale);
+    const out = formatDate(parsed.format, adjustDate(instant, parsed.adjustments ?? [], zone), zone, limits, parsed.rfcEmail ? "C" : locale, cfg?.clockResolutionNanoseconds);
     if (utf8ByteLength(out) > limits.maxOutputBytes || out.includes("\0")) return undefined;
     return out;
   } catch {

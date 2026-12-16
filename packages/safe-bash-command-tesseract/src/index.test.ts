@@ -23,3 +23,45 @@ test('limits reject input before producing a virtual output', async () => {
   await assert.rejects(statFusePath(fs, '/result.txt'));
   assert.ok(stderr.length > 0);
 });
+
+function modelWithSublanguage(data: Buffer, language: string): Uint8Array {
+  const config = Buffer.from(`tessedit_load_sublangs ${language}\n`);
+  const count = data.readUInt32LE(0), header = 4 + 8 * count;
+  const result = Buffer.concat([data.subarray(0, header), config, data.subarray(header)]);
+  for (let index = 0; index < count; index++) {
+    const position = 4 + 8 * index, offset = data.readBigInt64LE(position);
+    if (offset >= 0n) result.writeBigInt64LE(offset + BigInt(config.length), position);
+  }
+  result.writeBigInt64LE(BigInt(header), 4);
+  return result;
+}
+
+test('loads only referenced sublanguages and bounds their combined bytes', async () => {
+  const english = await readFile(new URL('../../tesseract-rust/assets/eng.traineddata', import.meta.url));
+  const parent = modelWithSublanguage(english, 'child');
+  const child = modelWithSublanguage(english, 'parent');
+  let loads = 0;
+  const models = { parent, get child() { loads++; return child; }, get unrelated() { assert.fail('unrelated model must stay unloaded'); return english; } };
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/scan.png', await readFile(new URL('../../tesseract-rust/tests/fixtures/english.png', import.meta.url)));
+  for (const maxModelBytes of [parent.length + child.length, parent.length]) {
+    let stderr = '';
+    const result = await createTesseractCommand({ models, limits: { maxModelBytes } }).execute({ command: 'tesseract', args: ['-l', 'parent', '/scan.png', "stdout"], fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    if (maxModelBytes > parent.length) assert.equal(result.exitCode, 0, stderr);
+    else { assert.notEqual(result.exitCode, 0); assert.match(stderr, /model byte/); }
+  }
+  assert.equal(loads, 1);
+  await fs.destroy();
+});
+
+test('secondary models stay in the explicitly selected virtual directory', async () => {
+  const english = await readFile(new URL('../../tesseract-rust/assets/eng.traineddata', import.meta.url));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/parent.traineddata', modelWithSublanguage(english, 'child'));
+  await writeFuseFile(fs, '/child.traineddata', modelWithSublanguage(english, 'parent'));
+  await writeFuseFile(fs, '/scan.png', await readFile(new URL('../../tesseract-rust/tests/fixtures/english.png', import.meta.url)));
+  let stderr = '';
+  const result = await createTesseractCommand({ models: { get child() { assert.fail('host models must not replace virtual files'); return english; } } }).execute({ command: 'tesseract', args: ['--tessdata-dir', '/', '-l', 'parent', '/scan.png', 'stdout'], fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+  assert.equal(result.exitCode, 0, stderr);
+  await fs.destroy();
+});

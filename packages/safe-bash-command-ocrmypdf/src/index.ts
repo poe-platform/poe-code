@@ -3,7 +3,7 @@ import type { OcrLimits } from '@poe-platform/tesseract';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
 import { readBytes, writeBytes } from 'safe-bash-contracts/io';
-import { resolvePath } from 'safe-bash-contracts/path';
+import { dirname, resolvePath } from 'safe-bash-contracts/path';
 import { writeFileOutput } from 'safe-bash-contracts/filesystem-output-budget';
 
 export type OcrmypdfLimits = Required<OcrLimits> & { maxPages: number };
@@ -64,7 +64,7 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
       }
       try {
         signal.throwIfAborted();
-        const { parseOcrmypdf, recognizePdf } = await import('@poe-platform/tesseract');
+        const { parseOcrmypdf, recognizePdf, modelSublanguages } = await import('@poe-platform/tesseract');
         signal.throwIfAborted();
         const request = parseOcrmypdf([...context.args]);
         if (typeof request === 'string') {
@@ -80,9 +80,25 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
           : options.models?.[request.language];
         if (model && model.length > maxModelBytes) throw new Error('OCR model byte limit exceeded');
         if (model && !request.modelPath) retain(model.buffer.byteLength);
+        const sublanguages: Record<string, Uint8Array> = Object.create(null);
+        let modelBytes = model?.length ?? 0;
+        const pending = model ? modelSublanguages(model) : [];
+        for (const language of pending) {
+          signal.throwIfAborted();
+          if (language === request.language || Object.hasOwn(sublanguages, language)) continue;
+          if (modelBytes === maxModelBytes) throw new Error('OCR model byte limit exceeded');
+          const path = request.modelPath && resolvePath(dirname(resolvePath(context.cwd, request.modelPath)), `${language}.traineddata`);
+          const data = path ? await readInput(path, maxModelBytes - modelBytes) : options.models?.[language];
+          if (!data) throw new Error(`Missing OCR sublanguage '${language}'`);
+          modelBytes += data.length;
+          if (modelBytes > maxModelBytes) throw new Error('OCR model byte limit exceeded');
+          if (!path) retain(data.buffer.byteLength);
+          sublanguages[language] = data;
+          pending.push(...modelSublanguages(data));
+        }
         // The bridge copies input/model into Rust; PDF processing stages a
         // second input copy. Reserve before crossing that allocation boundary.
-        const releaseBridge = retain(2 * image.length + (model?.length ?? 0));
+        const releaseBridge = retain(2 * image.length + modelBytes);
         // Native serialization is bounded by maxOutputBytes. Admit its growth
         // and the Rust-to-JS PDF/text handoff before producing the full result.
         // This is cooperative buffer accounting, not a native RSS estimate.
@@ -90,7 +106,7 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
         retain(4 * maxOutputBytes);
         const result = await recognizePdf(image, {
           language: request.language, skipText: request.skipText, maxPages: options.limits?.maxPages ?? 100, oversample: request.oversample, forceOcr: request.forceOcr, deskew: request.deskew, optimize: request.optimize, outputType: request.outputType,
-          ...(model === undefined ? {} : { model }),
+          ...(model === undefined ? {} : { model, sublanguages }),
           limits: { ...options.limits, maxOutputBytes }, signal,
         });
         releaseBridge();

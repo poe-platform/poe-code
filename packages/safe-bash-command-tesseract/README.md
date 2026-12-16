@@ -32,4 +32,9 @@ console.log(result.stdout);
 
 The bundled native OCR engine targets glibc Linux x64 and runs on Node.js. English is included; additional languages require model bytes or `.traineddata` files. Configure input, model, output, pixel and time limits. See the [OCR package](../tesseract-rust/README.md) for platform support.
 
+Models that request another script load only that referenced model from `models`
+or the same virtual `--tessdata-dir` directory. For Azerbaijani or Uzbek, provide
+both Latin and Cyrillic models. Their combined bytes share `maxModelBytes`;
+a missing or invalid secondary model fails the command.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

@@ -34,6 +34,11 @@ The packaged native OCR engine and English model target glibc Linux x64 and requ
 
 `--skip-text` retains pages with existing text; `--force-ocr` rasterizes and replaces their OCR. `--deskew`, `--oversample`, and `--optimize 0` control processing. Limits cover bytes, pixels, pages, and time. See [the OCR engine](../tesseract-rust/README.md) for platform and option support.
 
+Models that request another script load only that referenced model from `models`
+or the same virtual `--tessdata-dir` directory. For Azerbaijani or Uzbek, provide
+both Latin and Cyrillic models. Their combined bytes share `maxModelBytes`;
+a missing or invalid secondary model fails the command.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.
 
 The command also cooperates with `CommandContext.memoryBudget.reserve(bytes)`.

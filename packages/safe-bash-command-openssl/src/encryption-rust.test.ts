@@ -9,7 +9,7 @@ import { RustAes } from "safe-bash-checksum-engine/aes";
 import { encrypt } from "./encryption.js";
 import { Io } from "./io.js";
 import {readFileSync} from "node:fs";
-import {deriveLegacyKey} from "./signatures.js";
+import {deriveLegacyKey, RustCipher} from "./signatures.js";
 
 test("legacy Wasm derivation matches native OpenSSL key and IV vectors", () => {
   for (const length of [0, -1, 49, Infinity, Number.MAX_SAFE_INTEGER]) {
@@ -111,3 +111,24 @@ for (const mode of ["cancel", "padding", "truncated"]) {
     } finally { destroy.mock.restore(); encryptCbc.mock.restore(); }
   });
 }
+
+test("OpenSSL cancels and destroys added cipher states before writing output", async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel cipher");
+  await writeFuseFile(fs, "/input", new Uint8Array(65537));
+  const context: CommandContext = { command: "openssl", args: [], cwd: "/", env: {}, fs, signal: controller.signal,
+    stdin: (async function* () {})(), stdout: { async write() { assert.fail("unexpected stdout"); } }, stderr: { async write() {} } };
+  const original = RustCipher.prototype.transform, states: RustCipher[] = [];
+  const transform = mock.method(RustCipher.prototype, "transform", function(this: RustCipher, bytes: Uint8Array) {
+    assert.ok(bytes.length <= 65536);
+    states.push(this);
+    const output = original.call(this, bytes);
+    controller.abort(reason);
+    return output;
+  });
+  try {
+    await assert.rejects(encrypt(["-camellia-192-cbc", "-K", "00".repeat(24), "-iv", "00".repeat(16), "-in", "/input", "-out", "/output"], new Io(context, 1e6), 10000, 100), error => error === reason);
+    assert.equal(states.length, 1);
+    assert.throws(() => states[0]!.transform(new Uint8Array()), /destroyed/);
+    await assert.rejects(readFuseFile(fs, "/output"), { code: "ENOENT" });
+  } finally { transform.mock.restore(); }
+});

@@ -19,7 +19,7 @@ fn legacy_derivation_matches_openssl_sha256_key_and_iv_vectors() {
         let expected = decode(fields[2]);
         for length in [32, 48] {
             let mut output = vec![0; length];
-            evp_bytes_to_key(&password, &salt, &mut output);
+            evp_bytes_to_key(&password, &salt, &mut output, "sha256").unwrap();
             assert_eq!(output, expected[..length]);
         }
     }

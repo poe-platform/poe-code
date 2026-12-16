@@ -4,7 +4,9 @@ interface Exports {
   memory: WebAssembly.Memory;
   signature_create(key: number): number;
   key_normalize(request: number, publicKey: boolean): number;
-  key_derive_legacy(request: number, length: number): void;
+  key_derive_legacy(request: number, length: number): number;
+  cipher_init(request: number, decrypt: boolean): number;
+  cipher_run(request: number): number;
   signature_parse(request: number, publicKey: boolean): number;
   signature_resize(request: number, message: number, signature: number): void;
   signature_data(request: number, field: number): number;
@@ -141,15 +143,54 @@ export function normalizeKey(bytes: Uint8Array, publicKey: boolean): {bytes: Uin
   } finally { runtime.signature_destroy(pointer); }
 }
 
-export function deriveLegacyKey(password: Uint8Array, salt: Uint8Array, length: number): Uint8Array<ArrayBuffer> {
-  if (length !== 32 && length !== 48) throw new RangeError("Unsupported legacy derivation size");
+export function deriveLegacyKey(password: Uint8Array, salt: Uint8Array, length: number, algorithm = "sha256"): Uint8Array<ArrayBuffer> {
+  if (!Number.isSafeInteger(length) || length < 1 || length > 48) throw new RangeError("Unsupported legacy derivation size");
   const runtime = loadRuntime();
   const pointer = runtime.signature_create(password.length);
   try {
     new Uint8Array(runtime.memory.buffer, runtime.signature_data(pointer, 0), password.length).set(password);
-    runtime.signature_resize(pointer, salt.length, 0);
+    const name = new TextEncoder().encode(algorithm);
+    runtime.signature_resize(pointer, salt.length, name.length);
+    new Uint8Array(runtime.memory.buffer, runtime.signature_data(pointer, 2), name.length).set(name);
     new Uint8Array(runtime.memory.buffer, runtime.signature_data(pointer, 1), salt.length).set(salt);
-    runtime.key_derive_legacy(pointer, length);
+    if (runtime.key_derive_legacy(pointer, length) < 0) throw new Error("unsupported derivation digest");
     return new Uint8Array(runtime.memory.buffer, runtime.signature_data(pointer, 4), length).slice();
   } finally { runtime.signature_destroy(pointer); }
+}
+
+export class RustCipher {
+  private readonly runtime = loadRuntime();
+  private pointer: number;
+
+  constructor(name: string, key: Uint8Array, iv: Uint8Array, decrypt: boolean) {
+    const runtime = this.runtime, algorithm = new TextEncoder().encode(name);
+    this.pointer = runtime.signature_create(key.length);
+    try {
+      new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, 0), key.length).set(key);
+      runtime.signature_resize(this.pointer, iv.length, algorithm.length);
+      new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, 1), iv.length).set(iv);
+      new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, 2), algorithm.length).set(algorithm);
+      this.output(runtime.cipher_init(this.pointer, decrypt));
+    } catch (error) { this.destroy(); throw error; }
+  }
+
+  private output(status: number): Uint8Array<ArrayBuffer> {
+    const runtime = this.runtime;
+    const bytes = new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, 4), runtime.signature_length(this.pointer));
+    if (status < 0) throw new Error(new TextDecoder().decode(bytes));
+    return bytes.slice();
+  }
+
+  transform(input: Uint8Array): Uint8Array<ArrayBuffer> {
+    if (!this.pointer) throw new Error("Cipher has been destroyed");
+    if (input.length > 65536) throw new RangeError("Cipher transfer exceeds 65536 bytes");
+    const runtime = this.runtime;
+    runtime.signature_resize(this.pointer, input.length, 0);
+    new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, 1), input.length).set(input);
+    return this.output(runtime.cipher_run(this.pointer));
+  }
+
+  destroy(): void {
+    if (this.pointer) { this.runtime.signature_destroy(this.pointer); this.pointer = 0; }
+  }
 }

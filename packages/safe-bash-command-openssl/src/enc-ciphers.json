@@ -1,0 +1,476 @@
+[
+  {
+    "cipher": "aes-128-cbc",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "b384eca4b39915a723f582e920854459f93bd13a2e9ba7f7477332bab4931e42cf68c1719977c264f8404336b250682d"
+  },
+  {
+    "cipher": "aes-128-ctr",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "3c451d31ca0284246cdea892025db51cd6b02924939a4d9577569b79bdd5c66653"
+  },
+  {
+    "cipher": "aes-128-ecb",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "",
+    "ciphertext": "0a940bb5416ef045f1c39458c653ea5a07feef74e1d5036e900eee118e94929386391bb8e9a1b99089fcc291a8fe1662"
+  },
+  {
+    "cipher": "aes-128-cfb",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "3c451d31ca0284246cdea892025db51c901b21476d3ef3f5d10d2b8382c2887327"
+  },
+  {
+    "cipher": "aes-128-cfb1",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "5a0912611842e531c9f3e3b67ff9f03cdcd3603251884fe78df92cb62f69e3c3cc"
+  },
+  {
+    "cipher": "aes-128-cfb8",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "3c618b00e45f8394aaca47ef3ded2ed245d5f327f9a125fc4585dcd40b86583516"
+  },
+  {
+    "cipher": "aes-128-ofb",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "3c451d31ca0284246cdea892025db51cb301eee049eed5cab3bf97ded19075c9ae"
+  },
+  {
+    "cipher": "aes-192-cbc",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "9b58c65ccdbfc853415cdb0ae9f1970b74f0669857aa64af4d73be0b07c46f9cc77eee2455214640d4f0074324fca910"
+  },
+  {
+    "cipher": "aes-192-ctr",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "01d9fb991dae97f7240fdd30fe298687817343910866b335db8fcc3c241c881869"
+  },
+  {
+    "cipher": "aes-192-ecb",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "",
+    "ciphertext": "0060bffe46834bb8da5cf9a61ff220ae93ae3b7f9fc2e8159d05a6a9f5e24f2d73eb0a586d765cc3240b50afa3dbdc45"
+  },
+  {
+    "cipher": "aes-192-cfb",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "01d9fb991dae97f7240fdd30fe298687d32831bbca475bf4fb24713abbfb33f9f3"
+  },
+  {
+    "cipher": "aes-192-cfb1",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "2dcb16f8161d507f7088e803cbf12081db18923fee78d0f6fd8c300d6e756c15f8"
+  },
+  {
+    "cipher": "aes-192-cfb8",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "018da7cf575376b04801a6323bdfb4f826f1e83e702337e8834c7a09da1c99ad0c"
+  },
+  {
+    "cipher": "aes-192-ofb",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "01d9fb991dae97f7240fdd30fe298687ebba07ef7ab671f737582bc3c5e9d72e11"
+  },
+  {
+    "cipher": "aes-256-cbc",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "01ed3999eb92b70313251f5de9771b47e54d65a45a4a49d5b33dd7085629c40e69ec937621f1160c2b71604cfac1c902"
+  },
+  {
+    "cipher": "aes-256-ctr",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "e998e61e48a276dd5b8e1b70518259e1e28112a53e5c89c7b1ea8071c133699fd0"
+  },
+  {
+    "cipher": "aes-256-ecb",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "",
+    "ciphertext": "5a6e045708fb7196f02e553d02c3a692e9c3ef8ab23453e6f0749cd636e7a88e1f6821e0028b9463ca84fe5ca28e44c3"
+  },
+  {
+    "cipher": "aes-256-cfb",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "e998e61e48a276dd5b8e1b70518259e1a7513fcb3279a4d26b3d1107bdf2ef0b59"
+  },
+  {
+    "cipher": "aes-256-cfb1",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "fffe2f60298a2ba652bfce2f3e477f993956292c27a31458b5a454cb692f6948ab"
+  },
+  {
+    "cipher": "aes-256-cfb8",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "e9b293492a7f2216e885f274312d9603075803d370f09ef4652a2957c5b69131af"
+  },
+  {
+    "cipher": "aes-256-ofb",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "e998e61e48a276dd5b8e1b70518259e1784c7eb08fc140a03793a01342b64b2314"
+  },
+  {
+    "cipher": "aria-128-cbc",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "e550629698d567339264729b4f83237727f8845d6bc2045e2a072780ee03c90aa5a49acdd996f9e9603f728c3430caa8"
+  },
+  {
+    "cipher": "aria-128-ctr",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "685d658d50587d30d605385c5e08a833ea3935c257799c96816a59757cb1598f86"
+  },
+  {
+    "cipher": "aria-128-ecb",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "",
+    "ciphertext": "3695a47e0769b8bc008f08a86cc4fff830322bff4c44a0bcb622e2bff61abc350f6b2ee834a379cd65f2d668703ae331"
+  },
+  {
+    "cipher": "aria-128-cfb",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "685d658d50587d30d605385c5e08a8335bd711aec6dcf46a94b235fe94e7b7a8b0"
+  },
+  {
+    "cipher": "aria-128-cfb1",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "100b0a743f37c4fd377a6aae9d6d1708bbb9ac7009c6a283b6158ae4348aa72876"
+  },
+  {
+    "cipher": "aria-128-cfb8",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "68140dc8c04ebd8e8efe064e62ed1ae66194d6c8b9761e9d9e40ad96d81657eada"
+  },
+  {
+    "cipher": "aria-128-ofb",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "685d658d50587d30d605385c5e08a8335582121d9818f9398fffc7fa096925e03c"
+  },
+  {
+    "cipher": "aria-192-cbc",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "ac05ef40d9615bdb12fbaad890fa951886d2f3d416296d407986ce772e706e029e7ccb01881603d36ab167cac4c4ada4"
+  },
+  {
+    "cipher": "aria-192-ctr",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "012f25b1d41f6e42ca3bac12aac599042b7dac3f83a18ba5a551b70431f1ed8a95"
+  },
+  {
+    "cipher": "aria-192-ecb",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "",
+    "ciphertext": "f8ea29ad7147aea21bae5e6fbc07204301424af91d8aa81b2a3133c45ff5f2d76fe8ba5b3f8c6e286ce387282c0b2921"
+  },
+  {
+    "cipher": "aria-192-cfb",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "012f25b1d41f6e42ca3bac12aac59904c623bce92fc195ca29314b5dda113014d9"
+  },
+  {
+    "cipher": "aria-192-cfb1",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "2f9d66f5baf4c17603245c61c1de624a3cb9959e8d0c2044468eae7d902fd3eb72"
+  },
+  {
+    "cipher": "aria-192-cfb8",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "014c21b9a69a8384d589fea068220441cec4f4c18c0855ce4ac25e13d67c77ec42"
+  },
+  {
+    "cipher": "aria-192-ofb",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "012f25b1d41f6e42ca3bac12aac5990462233211a1fe8f18dc34a933dd37f9efc7"
+  },
+  {
+    "cipher": "aria-256-cbc",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "701d433ccdadb1f7e11fbe2cf657a9560e85c59dc95751dd384955610cf327793c5cb3f26d3177ac39e6ef2d82e61e4f"
+  },
+  {
+    "cipher": "aria-256-ctr",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "cf0b5240edb1389a0052b7446e3c411a728cd5ce227617af447cb76b9f3a3ae545"
+  },
+  {
+    "cipher": "aria-256-ecb",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "",
+    "ciphertext": "7a859561ff6f42df04a242bfea4fe9dc9f809a95d3af88fa8cdd26b03eddd8f1a827b56112dd381a1180b2c8d8e6cb80"
+  },
+  {
+    "cipher": "aria-256-cfb",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "cf0b5240edb1389a0052b7446e3c411a261917c735db66353afccd608d28f81525"
+  },
+  {
+    "cipher": "aria-256-cfb1",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "fffef92a51cd27d8b3ac1a6d1ef2c13169b7987ae08a199480237bc978a4a4a0f2"
+  },
+  {
+    "cipher": "aria-256-cfb8",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "cff060c39effd194547da2d2c8abf154346e4307d5ccaf3f243a0d79ce93515fcc"
+  },
+  {
+    "cipher": "aria-256-ofb",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "cf0b5240edb1389a0052b7446e3c411aeaed7385b32f77420faeef5aa6c6107eb4"
+  },
+  {
+    "cipher": "camellia-128-cbc",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "dfb7c73ce367cae40d03aed44991643e04b48435d5c973ec905f628653ade0f95be4b54b2628942ef836864a5d53fdb6"
+  },
+  {
+    "cipher": "camellia-128-ctr",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "400da59c9e3b9d794fb92dd70244428b576742123eb33e572bf8a2483df3e96f91"
+  },
+  {
+    "cipher": "camellia-128-ecb",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "",
+    "ciphertext": "ed18d83f3153160c5a6d01ac3717515cef53c586d129577dc7d4183a7ef5fa0a65980f50a0ac79e09f605e71134c37e1"
+  },
+  {
+    "cipher": "camellia-128-cfb",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "400da59c9e3b9d794fb92dd70244428be5be757b805823d13849b946ed0f6b297d"
+  },
+  {
+    "cipher": "camellia-128-cfb1",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "7e6c58d7202eb41931991cb8c60b57dffe95e09027b10dc5eec8938001ad4d7498"
+  },
+  {
+    "cipher": "camellia-128-cfb8",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "409c4b5c9ec23c27108abd1a4e3263f2182d2c79a08829c4ff914873222812ec73"
+  },
+  {
+    "cipher": "camellia-128-ofb",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "400da59c9e3b9d794fb92dd70244428bf70090b91eb44b5f6fbdbd5530e4c782ae"
+  },
+  {
+    "cipher": "camellia-192-cbc",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "0c3fb85b4f6acbfee27bbfa5579bff71cb420dcf5088b42fe18da85d86c1a8d80f2d3fa39b6b718501e99cb759aae6d5"
+  },
+  {
+    "cipher": "camellia-192-ctr",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "9fd08ce745e9d8f9c72fb66f1cddbd7ad3dd5dd0b1947b8c5e74b7c787c765d0ee"
+  },
+  {
+    "cipher": "camellia-192-ecb",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "",
+    "ciphertext": "1d1daf85ea5cae19f5f5ea1dc61e5b83162659a1509c2f151a969a41b551efdfdef56a25b6cb8e150267921a8e01eb82"
+  },
+  {
+    "cipher": "camellia-192-cfb",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "9fd08ce745e9d8f9c72fb66f1cddbd7a8f5f00346c6ed89a5f894ee4f2c0b439a7"
+  },
+  {
+    "cipher": "camellia-192-cfb1",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "fffe9aec12dfa31c4be26ee3080d3cee51c4e4d719b6c933badd5ea433feb0cdfa"
+  },
+  {
+    "cipher": "camellia-192-cfb8",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "9fd54d193da8292a4d3396ae1e8e64b340e1cbeb280ee829635652f56471e4f145"
+  },
+  {
+    "cipher": "camellia-192-ofb",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "9fd08ce745e9d8f9c72fb66f1cddbd7a285c31b408e2e23948133b5da0ab4a89d9"
+  },
+  {
+    "cipher": "camellia-256-cbc",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "143672de56ee7d6f64fd6f49a700b08840a9d42b649876c27f4fa483b5bc1901500202e5a4b171172b8b631d16822ac0"
+  },
+  {
+    "cipher": "camellia-256-ctr",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "d081a8fc952f5a7e9a60564f4b65dd07dede5de900f00a754641b2f4dff1260b14"
+  },
+  {
+    "cipher": "camellia-256-ecb",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "",
+    "ciphertext": "5f77dc44e5e6701e8755c1fa176e24343ce17eb8f610c3c187c8ca33c5fcb33b7a31a9f6a6775115de9d16dadcb7e224"
+  },
+  {
+    "cipher": "camellia-256-cfb",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "d081a8fc952f5a7e9a60564f4b65dd07bff91ae7279afdfa554077a89d331011bc"
+  },
+  {
+    "cipher": "camellia-256-cfb1",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "fffe20e701f27a45fc44002c24ba0a5366f96426228c7e2c6b5b0e35df47874da3"
+  },
+  {
+    "cipher": "camellia-256-cfb8",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "d0fb2b6c15c9a3776b89e563f03b24aa137103f5a70746082e0d7cf07b46f1f688"
+  },
+  {
+    "cipher": "camellia-256-ofb",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "d081a8fc952f5a7e9a60564f4b65dd072d4712a30741792599026a54f62ae3ceca"
+  },
+  {
+    "cipher": "sm4-cbc",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "f0f059109a6d0bba7e9cf03ad4547848b2a087e704f6e39ef2641f2e270999ccdd47ea015a485f2e0f462e50b73cdbf8"
+  },
+  {
+    "cipher": "sm4-ctr",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "6ad6fc5a491c8c6870b0aa3fbe39a5e70e8726a464ecb8adb12d5541e3829cbcda"
+  },
+  {
+    "cipher": "sm4-ecb",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "",
+    "ciphertext": "8f78763ee06013e0b7622c428fd0528da73851aa4341e968c71dd8a3a0c8497c49184eaf2f01963f86af8154ce6c1f28"
+  },
+  {
+    "cipher": "sm4-cfb",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "6ad6fc5a491c8c6870b0aa3fbe39a5e79cedbee7f42dad8fda31121384eb45ee67"
+  },
+  {
+    "cipher": "sm4-ofb",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "6ad6fc5a491c8c6870b0aa3fbe39a5e784ff28988c0ae9049512b92614136330f6"
+  },
+  {
+    "cipher": "des-ede-cbc",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffff",
+    "ciphertext": "86a27f126bb7611d801442ea3c845baaef9cb030dc5bc5bfa8629ec668104449d76a54e2b95873f2"
+  },
+  {
+    "cipher": "des-ede-ecb",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "",
+    "ciphertext": "df0b6c9c31cd0ce415ed56d7c7145386970bb3c1a7b10ae644e5df2980700a3bb501541f1e2756e6"
+  },
+  {
+    "cipher": "des-ede-cfb",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffff",
+    "ciphertext": "42e3feaa8f43109c16510bf4c3f0606443eeeca1e49fdd3a2730f02cc87350ac63"
+  },
+  {
+    "cipher": "des-ede-ofb",
+    "key": "000102030405060708090a0b0c0d0e0f",
+    "iv": "ffffffffffffffff",
+    "ciphertext": "42e3feaa8f43109c71eac19cf97162a4215760d70692d4cddbe7af27043a7d029a"
+  },
+  {
+    "cipher": "des-ede3-cbc",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffff",
+    "ciphertext": "2836ee4b064a0ebe3d518401414995a308943fd45171eea563ec89f1a556e666282f75cc10f92bc1"
+  },
+  {
+    "cipher": "des-ede3-ecb",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "",
+    "ciphertext": "58ed248f77f6b19e8c45c6184f56886365abd6ae1ad58520770b06204c457a3ad264a075b9803391"
+  },
+  {
+    "cipher": "des-ede3-cfb",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffff",
+    "ciphertext": "4e73486521856982fba91ef350d5ab308f7261cdd8ed047391f6850bac99624c6d"
+  },
+  {
+    "cipher": "des-ede3-ofb",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffff",
+    "ciphertext": "4e734865218569825ce8300d2496959a7a81f2c4f2cddfd16cbb8025c844ba2d83"
+  },
+  {
+    "cipher": "des-ede3-cfb1",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffff",
+    "ciphertext": "48b193f472f8dd245e7272067125cdf8d9e8fa054c1b963964ba74999ea203e095"
+  },
+  {
+    "cipher": "des-ede3-cfb8",
+    "key": "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "iv": "ffffffffffffffff",
+    "ciphertext": "4e0a7906168e93216a7410dc38330b250e8ac56ca9e581f923a4e06f1edbcd5b7c"
+  },
+  {
+    "cipher": "chacha20",
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "iv": "ffffffffffffffffffffffffffffffff",
+    "ciphertext": "3a7561c5b6af17ed12f11b4d90819ab6370b5204ee69e740587aeb31a8c8a89a2e"
+  }
+]

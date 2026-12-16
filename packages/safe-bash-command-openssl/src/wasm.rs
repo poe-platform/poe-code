@@ -10,6 +10,7 @@ unsafe extern "C" {
 // The JS adapter owns each request, fills its buffers, then releases it in finally.
 pub struct Request {
     key: Option<Key>,
+    cipher: Option<crate::encryption::Cipher>,
     certificate: Option<CertificateDocument>,
     extensions: Vec<String>,
     buffers: [Vec<u8>; 5], // key DER, message, signature, host entropy, output/error
@@ -29,6 +30,7 @@ impl Drop for Request {
 pub extern "C" fn signature_create(key: usize) -> *mut Request {
     Box::into_raw(Box::new(Request {
         key: None,
+        cipher: None,
         certificate: None,
         extensions: Vec::new(),
         buffers: [
@@ -218,10 +220,42 @@ pub unsafe extern "C" fn key_normalize(request: *mut Request, public: bool) -> i
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn key_derive_legacy(request: *mut Request, length: usize) {
-    let [password, salt, _, _, output] = &mut unsafe { &mut *request }.buffers;
+pub unsafe extern "C" fn key_derive_legacy(request: *mut Request, length: usize) -> i32 {
+    let [password, salt, algorithm, _, output] = &mut unsafe { &mut *request }.buffers;
     output.resize(length, 0);
-    crate::evp_bytes_to_key(password, salt, output);
+    let result = std::str::from_utf8(algorithm).map_err(|e| e.to_string())
+        .and_then(|algorithm| crate::evp_bytes_to_key(password, salt, output, algorithm));
+    match result {
+        Ok(()) => 1,
+        Err(error) => { *output = error.into_bytes(); -1 }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cipher_init(request: *mut Request, decrypt: bool) -> i32 {
+    let request = unsafe { &mut *request };
+    let result = std::str::from_utf8(&request.buffers[2]).map_err(|e| e.to_string())
+        .and_then(|name| crate::encryption::Cipher::new(name, &request.buffers[0], &request.buffers[1], decrypt));
+    match result {
+        Ok(cipher) => { request.cipher = Some(cipher); 1 }
+        Err(error) => { request.buffers[4] = error.into_bytes(); -1 }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn cipher_run(request: *mut Request) -> i32 {
+    let request = unsafe { &mut *request };
+    let result = request.cipher.as_mut().ok_or_else(|| "cipher is not initialized".to_string())
+        .and_then(|cipher| cipher.transform(&mut request.buffers[1]));
+    match result {
+        Ok(()) => {
+            for byte in &mut request.buffers[4] { unsafe { std::ptr::write_volatile(byte, 0) }; }
+            request.buffers[4].clear();
+            request.buffers.swap(1, 4);
+            1
+        }
+        Err(error) => { request.buffers[4] = error.into_bytes(); -1 }
+    }
 }
 
 #[unsafe(no_mangle)]

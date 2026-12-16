@@ -8,6 +8,7 @@ use rsa::{
 use safe_bash_checksum_engine::Digest;
 
 mod ec;
+pub mod encryption;
 mod pkcs8;
 pub mod public_key;
 pub use ec::EcKey;
@@ -21,14 +22,13 @@ pub enum RsaKey {
     Public(RsaPublicKey),
 }
 
-/// OpenSSL's legacy EVP_BytesToKey derivation with its SHA-256 default.
-pub fn evp_bytes_to_key(password: &[u8], salt: &[u8], output: &mut [u8]) {
-    let mut previous = [0; 32];
-    for (index, chunk) in output.chunks_mut(32).enumerate() {
-        let mut digest = Digest::checksum("sha256", 0).unwrap();
-        if index != 0 {
-            digest.update(&previous);
-        }
+/// OpenSSL's legacy EVP_BytesToKey derivation with a selected digest.
+pub fn evp_bytes_to_key(password: &[u8], salt: &[u8], output: &mut [u8], algorithm: &str) -> Result<(), String> {
+    let hash = Digest::checksum(algorithm, 0).ok_or("unsupported derivation digest")?;
+    let mut previous = vec![0; hash.output_size];
+    for (index, chunk) in output.chunks_mut(hash.output_size).enumerate() {
+        let mut digest = hash.clone();
+        if index != 0 { digest.update(&previous); }
         digest.update(password);
         digest.update(salt);
         digest.finish(&mut previous);
@@ -37,6 +37,7 @@ pub fn evp_bytes_to_key(password: &[u8], salt: &[u8], output: &mut [u8]) {
     for byte in &mut previous {
         unsafe { std::ptr::write_volatile(byte, 0) };
     }
+    Ok(())
 }
 
 impl RsaKey {

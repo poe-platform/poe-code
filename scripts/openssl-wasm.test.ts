@@ -134,3 +134,38 @@ it.each(["browser", "workerd"])("signs and verifies with shared Rust in %s", asy
   expect(Buffer.from(result.normalized)).toEqual(privateKey.export({format: "der", type: "pkcs8"}));
   expect(verify("md5", message, publicKey, Uint8Array.from(result.signature))).toBe(true);
 });
+
+it.each(["browser", "workerd"] as const)("runs extended enc ciphers in %s", async condition => {
+  const contents = `import {createOpensslCommand} from './packages/safe-bash-command-openssl/src/index.ts';
+    import {createMemoryFuseFileSystem} from '@poe-code/safe-fs';
+    export async function run() {
+      let stdout = '', stderr = '';
+      const result = await createOpensslCommand().execute({command: 'openssl',
+        args: ['enc', '-aria-192-cbc', '-K', '000102030405060708090a0b0c0d0e0f1011121314151617', '-iv', 'ffffffffffffffffffffffffffffffff', '-a', '-A'],
+        fs: createMemoryFuseFileSystem(), cwd: '/', env: {}, signal: new AbortController().signal,
+        stdin: (async function* () { yield Uint8Array.from({length: 33}, (_, i) => i); })(),
+        stdout: {async write(bytes) { stdout += new TextDecoder().decode(bytes); }},
+        stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }} });
+      return {exitCode: result.exitCode, stdout, stderr};
+    }`;
+  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+    platform: "browser", conditions: [condition], write: false,
+    format: condition === "browser" ? "iife" : "esm",
+    ...(condition === "browser" ? {globalName: "openssl"} : {outdir: "/memory/openssl", loader: {".wasm": "copy" as const}})});
+  let result: unknown;
+  if (condition === "browser") {
+    const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, WebAssembly, atob,
+      AbortSignal, AbortController, setTimeout, clearTimeout, crypto: webcrypto,
+      openssl: undefined as {run(): Promise<unknown>} | undefined};
+    runInNewContext(bundle.outputFiles![0]!.text, context);
+    result = await context.openssl!.run();
+  } else {
+    const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
+      ...workerdBundle(bundle, 'export default {async fetch() {return Response.json(await api.run());}};')});
+    try { result = await (await runtime.dispatchFetch("https://openssl.test")).json(); }
+    finally { await runtime.dispose(); }
+  }
+  const fixture = JSON.parse(readFileSync(new URL("../packages/safe-bash-command-openssl/src/enc-ciphers.json", import.meta.url), "utf8"))
+    .find((row: {cipher: string}) => row.cipher === "aria-192-cbc");
+  expect(result).toEqual({exitCode: 0, stdout: Buffer.from(fixture.ciphertext, "hex").toString("base64"), stderr: ""});
+});

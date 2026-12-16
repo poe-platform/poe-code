@@ -27,3 +27,9 @@ rsa = { version = "=0.9.10", default-features = false, features = ["u64_digit", 
 rand_chacha = { version = "=0.3.1", default-features = false }
 safe-bash-checksum-engine = { path = "../safe-bash-checksum-engine" }
 digest = { version = "=0.10.7", default-features = false, features = ["alloc"] }
+cipher = { version = "=0.4.4", default-features = false }
+aria = { version = "=0.1.0", default-features = false, features = ["zeroize"] }
+camellia = { version = "=0.1.0", default-features = false, features = ["zeroize"] }
+des = { version = "=0.8.1", default-features = false, features = ["zeroize"] }
+sm4 = { version = "=0.5.1", default-features = false, features = ["zeroize"] }
+chacha20 = { version = "=0.9.1", default-features = false, features = ["zeroize"] }

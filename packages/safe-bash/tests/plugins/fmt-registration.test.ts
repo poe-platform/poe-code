@@ -47,3 +47,19 @@ test("fmt bundled command formats and reports information in a French UTF-8 loca
     assert.deepEqual([version.exitCode, version.stdout, version.stderr], [0, "fmt (virtual-bash)\n", ""]);
   } finally { await shell.dispose(); }
 });
+
+test("fmt bundled command opens byte filenames through the shell argument carrier", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const encoder = new TextEncoder();
+  await writeFuseFile(fs, "/raw", encoder.encode("aa bb cc dd ee"));
+  await writeFuseFile(fs, "/f�", encoder.encode("wrong file"));
+  // Expose a native byte name over the UTF-8 memory backend's inode.
+  const lookup = fs.lookup.bind(fs);
+  fs.lookup = (parent, name, options) => lookup(parent,
+    name.length === 2 && name[0] === 102 && name[1] === 255 ? encoder.encode("raw") : name, options);
+  const shell = new Shell({ fs, env: { LC_ALL: "C" } }).use(agentCommands());
+  try {
+    const result = await shell.exec("fmt -w8 $'f\\xff'");
+    assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "aa bb cc\ndd ee\n", ""]);
+  } finally { await shell.dispose(); }
+});

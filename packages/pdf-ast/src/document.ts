@@ -1,3 +1,4 @@
+import { mergeOutputIntentsSteps, type OutputIntentMergeMode, type PdfOutputIntentWarning } from "./edit/merge-output-intents.js";
 import { mergeOptionalContentSteps } from "./edit/merge-optional-content.js";
 import { pruneArticleSteps } from "./edit/prune-articles.js";
 import { duplicateArticleSteps } from "./edit/duplicate-articles.js";
@@ -122,6 +123,7 @@ function collectLeafPages(
 }
 
 export class PdfDocument {
+  private outputIntentMode: OutputIntentMergeMode = "first";
   readonly cos: ParsedCosDocument;
   private pages: PdfPage[] = [];
   private readonly originalVersion: string;
@@ -280,6 +282,9 @@ export class PdfDocument {
     preserveInfo?: boolean;
     /** Preserve source catalog entries when extracting pages, retaining the selected form fields. */
     preserveCatalog?: boolean;
+    /** Preserve first-source output intents whose identifiers occur in later sources. */
+    includeOutputIntents?: boolean;
+    outputIntentWarning?: (warning: PdfOutputIntentWarning) => void;
     /** Merge logical structure for a complete input occurrence. */
     includeStructure?: boolean;
     /** Allow page assembly to omit source XFA forms without interpreting their packets. */
@@ -858,6 +863,20 @@ export class PdfDocument {
     }
 
     if (srcOcProps) options.layerState?.set(0, this.cos.rootRef!);
+
+    if (options.includeOutputIntents) {
+      const merge = mergeOutputIntentsSteps(this.cos.resolveDict(this.cos.rootRef)!, srcCatalog && dictGet(srcCatalog, "OutputIntents"), this.outputIntentMode);
+      let step = merge.next();
+      while (!step.done) {
+        yield;
+        const request = step.value;
+        this.cos.memory?.retain(256);
+        if ("copy" in request) step = merge.next(yield* cloneNode(request.copy));
+        else if ("read" in request) step = merge.next((request.source ? sourceDoc.cos : this.cos).resolve(request.read));
+        else { options.outputIntentWarning?.(request.warning); step = merge.next(); }
+      }
+      this.outputIntentMode = step.value;
+    }
 
     if (options.preserveCatalog && srcCatalog) {
       const target = this.cos.resolveDict(this.cos.rootRef)!;

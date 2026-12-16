@@ -1,3 +1,4 @@
+import { mergeOutputIntentsSteps, type OutputIntentMergeMode, type PdfOutputIntentWarning } from "./merge-output-intents.js";
 import { mergeOptionalContentSteps } from "./merge-optional-content.js";
 import { pruneArticleSteps } from "./prune-articles.js";
 import { duplicateArticleSteps } from "./duplicate-articles.js";
@@ -64,6 +65,9 @@ export interface CopyRetainedPageOptions {
   readonly selectPageLabels?: boolean;
   /** Preserve source outline hierarchies with full-document selection offsets. */
   readonly includeOutlines?: boolean;
+  /** Preserve first-source output intents whose identifiers occur in later sources. */
+  readonly includeOutputIntents?: boolean;
+  readonly outputIntentWarning?: (warning: PdfOutputIntentWarning) => void | Promise<void>;
   /** Merge logical structure for complete input occurrences. */
   readonly includeStructure?: boolean;
   /** Allow page assembly to omit source XFA forms without interpreting their packets. */
@@ -134,6 +138,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
   const pages: ReferenceList = { first: 0, last: 0, count: 0 }, formFields: ReferenceList = { first: 0, last: 0, count: 0 };
   let mayLinearize = options.linearize === true;
   let sourceVersion: string | undefined;
+  let outputIntentMode: OutputIntentMergeMode = "first";
   let work = 0, pageCount = 0, copiedMetadata = options.metadata !== undefined || options.metadataSource !== undefined, formRef: ReturnType<typeof cosRef> | undefined;
   let hasInfo = options.metadata !== null;
   let opened: Promise<PdfRetainedDocument> | undefined, closing: Promise<void> | undefined;
@@ -820,6 +825,27 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         }
       }
       if (optional && firstSelection) await layerState?.set(0n, 1n);
+      if (options.includeOutputIntents) {
+        const memory = new PdfMemoryArena(storage.memoryBudget);
+        try {
+          const merge = mergeOutputIntentsSteps(catalog, sourceCatalog?.kind === "dict" ? dictGet(sourceCatalog, "OutputIntents") : undefined, outputIntentMode);
+          let step = merge.next();
+          while (!step.done) {
+            await checkpoint(); memory.retain(256);
+            const request = step.value;
+            if ("copy" in request) step = merge.next(await clone(request.copy));
+            else if ("warning" in request) { await options.outputIntentWarning?.(request.warning); step = merge.next(); }
+            else {
+              let value = request.read, depth = 0;
+              if (request.source) value = await sourceValue(value);
+              else while (value?.kind === "ref") { await checkpoint(++depth); value = (await store.get(value.objectNumber))?.value; }
+              memory.retain(value?.kind === "array" ? value.items.length * 64 : value?.kind === "dict" ? value.entries.length * 128 : 0);
+              step = merge.next(value);
+            }
+          }
+          outputIntentMode = step.value;
+        } finally { memory.close(); }
+      }
       if (options.preserveCatalog && sourceCatalog?.kind === "dict") {
         for (const { key, value } of sourceCatalog.entries) {
           if (["Type", "Catalog", "Pages", "AcroForm"].includes(key.decoded) || dictGet(catalog, key.decoded)) continue;

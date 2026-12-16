@@ -45,14 +45,36 @@ test('aggregate fold preserves NUL width across chunk boundaries and space resca
     }
   }
 });
-test('aggregate fold keeps byte, character and C locale NUL counting', async () => {
+test('aggregate fold keeps byte and character NUL counting', async () => {
   for (const locale of ['C', 'C.UTF-8']) {
-    for (const flag of locale === 'C' ? ['-w4', '-bw4', '-cw4'] : ['-bw4', '-cw4']) {
+    for (const flag of ['-bw4', '-cw4']) {
       const f = await fixture([flag], 'ab\0cd');
       const result = await createFamilyFoldCommand(settings({})).execute({ ...f.context, env: { LC_ALL: locale } });
       assert.equal(result.exitCode, 0);
       assert.deepEqual(f.stderr, []);
       assert.deepEqual(Uint8Array.from(f.stdout), encoder.encode('ab\0c\nd'));
+    }
+  }
+});
+test('aggregate fold preserves C NUL width and malformed remainder rescan counting', async () => {
+  // Recorded coreutils 9.10 behavior: input errors count one, mcel rescans use ch=0.
+  const cases = [
+    { args: ['-w4'], input: encoder.encode('ab\0cd'), output: encoder.encode('ab\0cd') },
+    { args: ['-sw4'], input: Uint8Array.of(97, 32, 0x85, 98, 99, 100, 101), output: Uint8Array.of(97, 32, 10, 0x85, 98, 99, 100, 101) },
+    { args: ['-w1'], input: Uint8Array.of(0x85, 97), output: Uint8Array.of(0x85, 10, 97) },
+  ];
+  for (const locale of ['C', 'C.UTF-8']) {
+    for (const { args, input, output } of cases) {
+      for (let split = 0; split <= input.length; split++) {
+        const f = await fixture(args);
+        const result = await createFamilyFoldCommand(settings({})).execute({
+          ...f.context, env: { LC_ALL: locale },
+          stdin: (async function* () { yield input.subarray(0, split); yield input.subarray(split); })(),
+        });
+        assert.equal(result.exitCode, 0);
+        assert.deepEqual(f.stderr, []);
+        assert.deepEqual(Uint8Array.from(f.stdout), output, `${locale} ${args} split ${split}`);
+      }
     }
   }
 });

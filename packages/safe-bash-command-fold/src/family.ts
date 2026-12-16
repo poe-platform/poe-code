@@ -21,7 +21,7 @@ export function createFoldCommand(limits: StreamInspectionLimits): CommandDefini
       if (cp === 8) return Math.max(0, column - lastWidth);
       if (cp === 13) return 0;
       if (cp === 9) return column + 8 - column % 8;
-      const cells = mode === "characters" || (cp >= 32 && cp < 127) ? 1 : utf8 && valid ? portableWidth(cp) : 1;
+      const cells = mode === "characters" || (cp >= 32 && cp < 127) ? 1 : valid && (utf8 || cp === 0) ? portableWidth(cp) : 1;
       lastWidth = cells < 0 ? 1 : cells;
       return column + lastWidth;
     };
@@ -67,7 +67,8 @@ export function createFoldCommand(limits: StreamInspectionLimits): CommandDefini
             if (!utf8 || first < 128) {
               const s = session.step(1);
               if (s) await s;
-              column = adjust(column, first, 1, true);
+              // mcel remainder scans represent malformed bytes with code point zero.
+              column = adjust(column, first < 128 ? first : 0, 1, true);
               offset++;
               if (first === 32 || first === 9) lastBlank = offset - 1;
               continue;
@@ -75,7 +76,7 @@ export function createFoldCommand(limits: StreamInspectionLimits): CommandDefini
             const glyph = decodeFoldUnit(retained, offset, retained.length - offset, true)!;
             const s = session.step(glyph.length);
             if (s) await s;
-            column = adjust(column, glyph.cp, glyph.length, glyph.valid);
+            column = adjust(column, glyph.valid ? glyph.cp : 0, glyph.length, true);
             offset += glyph.length;
             if (glyph.valid && blank(glyph.cp)) lastBlank = offset - 1;
           }

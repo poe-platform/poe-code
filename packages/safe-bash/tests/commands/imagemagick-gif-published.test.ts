@@ -24,3 +24,18 @@ test("published imagemagick uses the first solid frame for GIF screen background
     assert.deepEqual([...bytes.subarray(offset, offset + 3)], rgb);
   }
 });
+
+test("published imagemagick restores the canvas across transient frame chains", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(imagemagickCommands());
+  t.after(() => shell.dispose());
+  const result = await shell.exec([
+    "magick '(' -size 2x1 -delay 1x24 -dispose None xc:red -repage 4x3+1+0 ')'",
+    "'(' -size 1x1 -delay 10 -dispose Previous xc:blue -repage 4x3+2+1 ')'",
+    "'(' -size 1x1 -delay 1x3 -dispose Previous xc:yellow -repage 4x3+0+2 ')'",
+    "'(' -size 1x1 -delay 5x50 -dispose None xc:white -repage 4x3+3+0 ')'",
+    "-loop 4 -background black -coalesce -layers OptimizeFrame -format '%s:%wx%h%O:%T:%D;' info:",
+  ].join(" "));
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, "0:4x3+0+0:1:None;1:1x1+2+1:10:Previous;2:1x1+0+2:1:Previous;3:1x1+3+0:5:Previous;");
+});

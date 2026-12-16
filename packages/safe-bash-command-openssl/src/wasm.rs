@@ -111,6 +111,29 @@ pub unsafe extern "C" fn certificate_prepare(
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn certificate_issue(request: *mut Request, field: u32) -> i32 {
+    let request = unsafe { &mut *request };
+    let result = (|| {
+        let document = request
+            .certificate
+            .as_mut()
+            .ok_or("certificate is not initialized")?;
+        document.issue(field, &request.buffers[1], &request.extensions)?;
+        document.signing_data()
+    })();
+    match result {
+        Ok(bytes) => {
+            request.buffers[4] = bytes;
+            1
+        }
+        Err(error) => {
+            request.buffers[4] = error.into_bytes();
+            -1
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn certificate_finish(request: *mut Request, ecdsa: bool) -> i32 {
     let request = unsafe { &mut *request };
     let result: Result<_, String> = (|| {

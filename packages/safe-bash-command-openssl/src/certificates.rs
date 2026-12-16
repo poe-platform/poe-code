@@ -103,7 +103,7 @@ impl CertificateDocument {
             parameters: rsa.then(Any::null),
         };
         let subject = parse_subject(parameters.subject)?;
-        let extensions = extensions::parse(parameters.extensions, &public_key)?;
+        let extensions = extensions::parse(parameters.extensions, &public_key, None)?;
         let signature = BitString::from_bytes(&[]).map_err(|error| error.to_string())?;
         if parameters.request {
             let mut attributes = Default::default();
@@ -171,6 +171,83 @@ impl CertificateDocument {
             signature_algorithm: algorithm,
             signature,
         })))
+    }
+
+    pub fn issue(&mut self, field: u32, bytes: &[u8], extensions: &[String]) -> Result<(), String> {
+        let Self::Certificate(certificate) = self else {
+            return Err("certificate required".into());
+        };
+        let tbs = &mut certificate.tbs_certificate;
+        match field {
+            0 => {
+                let issuer = Certificate::from_der(bytes).map_err(|error| error.to_string())?;
+                tbs.issuer = issuer.tbs_certificate.subject.clone();
+                tbs.extensions = Some(extensions::parse(
+                    extensions,
+                    &tbs.subject_public_key_info,
+                    Some(&issuer.tbs_certificate),
+                )?);
+            }
+            1 => {
+                let request = CertificateDocument::parse(bytes, true)?;
+                if !request.verify_request()? {
+                    return Err("Certificate request self-signature verify failure".into());
+                }
+                let Self::Request(request) = request else {
+                    unreachable!()
+                };
+                tbs.subject = request.info.subject;
+                tbs.issuer = tbs.subject.clone();
+                tbs.subject_public_key_info = request.info.public_key;
+                tbs.extensions = Some(extensions::parse(
+                    extensions,
+                    &tbs.subject_public_key_info,
+                    None,
+                )?);
+            }
+            2 => tbs.serial_number = SerialNumber::new(bytes).map_err(|error| error.to_string())?,
+            4 => {
+                tbs.subject =
+                    parse_subject(std::str::from_utf8(bytes).map_err(|error| error.to_string())?)?;
+                tbs.issuer = tbs.subject.clone();
+            }
+            6 => {
+                let original = Certificate::from_der(bytes).map_err(|error| error.to_string())?;
+                tbs.subject = original.tbs_certificate.subject;
+                tbs.issuer = tbs.subject.clone();
+                tbs.subject_public_key_info = original.tbs_certificate.subject_public_key_info;
+                tbs.extensions = original.tbs_certificate.extensions;
+            }
+            3 => {
+                let request = CertReq::from_der(bytes).map_err(|error| error.to_string())?;
+                let mut copied = Vec::new();
+                for attribute in request
+                    .info
+                    .attributes
+                    .iter()
+                    .filter(|attribute| attribute.oid.to_string() == "1.2.840.113549.1.9.14")
+                {
+                    for value in attribute.values.iter() {
+                        copied.extend(
+                            value
+                                .decode_as::<Vec<x509_cert::ext::Extension>>()
+                                .map_err(|error| error.to_string())?,
+                        );
+                    }
+                }
+                let extensions = tbs.extensions.get_or_insert_with(Vec::new);
+                for extension in copied {
+                    if !extensions
+                        .iter()
+                        .any(|existing| existing.extn_id == extension.extn_id)
+                    {
+                        extensions.push(extension);
+                    }
+                }
+            }
+            _ => return Err("unknown certificate field".into()),
+        }
+        Ok(())
     }
 
     pub fn signing_data(&self) -> Result<Vec<u8>, String> {

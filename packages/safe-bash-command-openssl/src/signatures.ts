@@ -17,6 +17,7 @@ interface Exports {
   pkey_run(request: number, operation: number): number;
   certificate_extension(request: number): number;
   certificate_prepare(request: number, timestamp: number, days: number, digest: number, csr: boolean): number;
+  certificate_issue(request: number, field: number): number;
   certificate_finish(request: number, ecdsa: boolean): number;
 }
 
@@ -50,6 +51,18 @@ export class RustCertificate {
     const bytes = new Uint8Array(runtime.memory.buffer, runtime.signature_data(this.pointer, 4), runtime.signature_length(this.pointer));
     if (status < 0) throw new Error(new TextDecoder().decode(bytes));
     return bytes.slice();
+  }
+
+  extensions(values: string[]): void {
+    for (const extension of values) {
+      this.input(new TextEncoder().encode(extension));
+      this.output(this.runtime.certificate_extension(this.pointer));
+    }
+  }
+
+  issue(field: number, bytes: Uint8Array): void {
+    this.input(bytes);
+    this.output(this.runtime.certificate_issue(this.pointer, field));
   }
 
   signingData(): Uint8Array<ArrayBuffer> {

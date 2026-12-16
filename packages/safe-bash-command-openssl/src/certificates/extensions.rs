@@ -7,7 +7,9 @@ use x509_cert::{
     ext::{
         Extension,
         pkix::{
-            ExtendedKeyUsage, KeyUsage, KeyUsages, SubjectAltName, SubjectKeyIdentifier,
+            AuthorityKeyIdentifier, CertificatePolicies, CrlDistributionPoints, ExtendedKeyUsage,
+            KeyUsage, KeyUsages, SubjectAltName, SubjectKeyIdentifier,
+            certpolicy::PolicyInformation, crl::dp::DistributionPoint, name::DistributionPointName,
             name::GeneralName,
         },
     },
@@ -58,15 +60,13 @@ const EXTENDED: &[(&str, &str, &str)] = &[
 pub(super) fn parse(
     values: &[String],
     public_key: &SubjectPublicKeyInfoOwned,
+    issuer: Option<&x509_cert::TbsCertificate>,
 ) -> Result<Vec<Extension>, String> {
     let mut seen = BTreeSet::new();
     let mut result = Vec::new();
     for value in values {
         let (name, raw) = value.split_once('=').ok_or("invalid extension")?;
         let name = name.trim();
-        if !seen.insert(name) {
-            return Err("duplicate extension".into());
-        }
         let mut parts: Vec<_> = raw.split(',').map(str::trim).collect();
         let critical = parts.first() == Some(&"critical");
         if critical {
@@ -186,8 +186,7 @@ pub(super) fn parse(
                     let oid = EXTENDED
                         .iter()
                         .find(|(name, _, _)| *name == value)
-                        .ok_or_else(|| format!("unsupported extended key usage: {value}"))?
-                        .1;
+                        .map_or(value, |(_, oid, _)| *oid);
                     oids.push(ObjectIdentifier::new(oid).map_err(|error| error.to_string())?);
                 }
                 ("2.5.29.37", ExtendedKeyUsage(oids).to_der())
@@ -206,10 +205,128 @@ pub(super) fn parse(
                     .to_der(),
                 )
             }
-            _ => return Err(format!("unsupported extension: {name}")),
+            "authorityKeyIdentifier" => {
+                if parts.iter().any(|part| {
+                    !matches!(*part, "keyid" | "keyid:always" | "issuer" | "issuer:always")
+                }) {
+                    return Err("invalid authority key identifier".into());
+                }
+                let mut value = AuthorityKeyIdentifier::default();
+                if parts.iter().any(|part| part.starts_with("keyid")) {
+                    value.key_identifier = if let Some(issuer) = issuer {
+                        issuer
+                            .extensions
+                            .as_ref()
+                            .and_then(|extensions| {
+                                extensions
+                                    .iter()
+                                    .find(|ext| ext.extn_id.to_string() == "2.5.29.14")
+                            })
+                            .map(|ext| {
+                                SubjectKeyIdentifier::from_der(ext.extn_value.as_bytes())
+                                    .map(|id| id.0)
+                            })
+                            .transpose()
+                            .map_err(|error| error.to_string())?
+                    } else {
+                        Some(
+                            OctetString::new(crate::message_digest(
+                                "sha1",
+                                public_key
+                                    .subject_public_key
+                                    .as_bytes()
+                                    .ok_or("invalid public key bits")?,
+                            )?)
+                            .map_err(|error| error.to_string())?,
+                        )
+                    };
+                    if value.key_identifier.is_none() && parts.contains(&"keyid:always") {
+                        return Err("issuer has no subject key identifier".into());
+                    }
+                }
+                if parts.contains(&"issuer:always")
+                    || value.key_identifier.is_none() && parts.contains(&"issuer")
+                {
+                    let issuer =
+                        issuer.ok_or("issuer certificate required for authority issuer")?;
+                    value.authority_cert_issuer =
+                        Some(vec![GeneralName::DirectoryName(issuer.issuer.clone())]);
+                    value.authority_cert_serial_number = Some(issuer.serial_number.clone());
+                }
+                ("2.5.29.35", value.to_der())
+            }
+            "certificatePolicies" => {
+                let policies = parts
+                    .iter()
+                    .map(|value| {
+                        Ok(PolicyInformation {
+                            policy_identifier: ObjectIdentifier::new(value)
+                                .map_err(|error| error.to_string())?,
+                            policy_qualifiers: None,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, String>>()?;
+                ("2.5.29.32", CertificatePolicies(policies).to_der())
+            }
+            "crlDistributionPoints" => {
+                let points = parts
+                    .iter()
+                    .map(|value| {
+                        Ok(DistributionPoint {
+                            distribution_point: Some(DistributionPointName::FullName(vec![
+                                GeneralName::UniformResourceIdentifier(
+                                    Ia5String::new(
+                                        value
+                                            .strip_prefix("URI:")
+                                            .ok_or("CRL distribution point must be a URI")?,
+                                    )
+                                    .map_err(|error| error.to_string())?,
+                                ),
+                            ])),
+                            reasons: None,
+                            crl_issuer: None,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, String>>()?;
+                ("2.5.29.31", CrlDistributionPoints(points).to_der())
+            }
+            _ => {
+                ObjectIdentifier::new(name)
+                    .map_err(|_| format!("unsupported extension: {name}"))?;
+                let raw = parts.join(",");
+                let value = if let Some(hex) = raw.strip_prefix("DER:") {
+                    let hex: String = hex
+                        .chars()
+                        .filter(|c| *c != ':' && !c.is_ascii_whitespace())
+                        .collect();
+                    if !hex.len().is_multiple_of(2) || !hex.is_ascii() {
+                        return Err("invalid extension DER".into());
+                    }
+                    (0..hex.len())
+                        .step_by(2)
+                        .map(|i| {
+                            u8::from_str_radix(&hex[i..i + 2], 16)
+                                .map_err(|_| "invalid extension DER".to_string())
+                        })
+                        .collect::<Result<Vec<_>, _>>()?
+                } else if let Some(value) = raw
+                    .strip_prefix("ASN1:UTF8String:")
+                    .or_else(|| raw.strip_prefix("ASN1:UTF8:"))
+                {
+                    value
+                        .to_owned()
+                        .to_der()
+                        .map_err(|error| error.to_string())?
+                } else {
+                    return Err("custom extension requires DER or ASN1:UTF8String".into());
+                };
+                (name, Ok(value))
+            }
         };
+        let extn_id = ObjectIdentifier::new(oid).map_err(|error| error.to_string())?;
+        if !seen.insert(extn_id) { return Err("duplicate extension".into()); }
         result.push(Extension {
-            extn_id: ObjectIdentifier::new(oid).map_err(|error| error.to_string())?,
+            extn_id,
             critical,
             extn_value: OctetString::new(bytes.map_err(|error| error.to_string())?)
                 .map_err(|error| error.to_string())?,

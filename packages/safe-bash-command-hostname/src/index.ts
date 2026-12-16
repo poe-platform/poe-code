@@ -1,4 +1,4 @@
-import { readFuseFile, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { getFuseRuntimeIdentity, readFuseFile, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { FsError, isFsError } from "safe-bash-contracts/errors";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import {
@@ -77,14 +77,15 @@ async function readHostnameFile(context: CommandContext, filePath: string, maxBy
 
 export function createHostnameCommand(options: HostnameCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
-  const sessionHostnames = new WeakMap<CommandContext["fs"], string>();
-  const sessionNisDomains = new WeakMap<CommandContext["fs"], string>();
+  const sessionHostnames = new WeakMap<object, string>();
+  const sessionNisDomains = new WeakMap<object, string>();
   return {
     name: "hostname",
     description: "Show or set the Sandbox VFS-ish/GNU hostname",
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
+      const filesystem = getFuseRuntimeIdentity(context.fs);
       let argBytes = 0;
       for (const arg of context.args) {
         argBytes += new TextEncoder().encode(arg).byteLength;
@@ -240,7 +241,7 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
           return { exitCode: 1 };
         }
         if (mode === "nis") {
-          sessionNisDomains.set(context.fs, newHost);
+          sessionNisDomains.set(filesystem, newHost);
           return { exitCode: 0 };
         }
         try {
@@ -250,12 +251,12 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
           context.signal.throwIfAborted();
           if (!isFsError(error, "EROFS") && !isFsError(error, "EACCES") && !isFsError(error, "EPERM")) throw error;
         }
-        sessionHostnames.set(context.fs, newHost);
+        sessionHostnames.set(filesystem, newHost);
         return { exitCode: 0 };
       }
 
       if (mode === "nis") {
-        await writeText(context.stdout, `${sessionNisDomains.get(context.fs) ?? "(none)"}\n`);
+        await writeText(context.stdout, `${sessionNisDomains.get(filesystem) ?? "(none)"}\n`);
         return { exitCode: 0 };
       }
 
@@ -271,7 +272,7 @@ export function createHostnameCommand(options: HostnameCommandsOptions = {}): Co
         if (!isFsError(error, "ENOENT")) throw error;
       }
 
-      const rawHost = sessionHostnames.get(context.fs) || vfsHost || context.env.HOSTNAME || options.hostname || "sandbox";
+      const rawHost = sessionHostnames.get(filesystem) || vfsHost || context.env.HOSTNAME || options.hostname || "sandbox";
       const dotIdx = rawHost.indexOf(".");
       const shortName = dotIdx >= 0 ? rawHost.slice(0, dotIdx) : rawHost;
       const domainName = dotIdx >= 0 ? rawHost.slice(dotIdx + 1) : (options.domain ?? "vfs.local");

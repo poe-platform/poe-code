@@ -1,4 +1,4 @@
-import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createDeviceFuseFileSystem, scopeFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
@@ -141,4 +141,17 @@ test("NIS setters preserve permission, input limits, and cancellation", async ()
   await assert.rejects(run(command, { ...ctx, args: ["-y", "example"], env: { UID: "0" }, signal: AbortSignal.abort(reason) }), error => error === reason);
   assert.equal((await run(command, { ...ctx, args: ["-y"] })).stdout, "(none)\n");
   assert.deepEqual(await run(command, { ...ctx, args: ["-y", "example"], env: { UID: "0" } }), { exitCode: 0, stdout: "", stderr: "" });
+});
+
+test("hostname and NIS state survive invocation filesystem views", async () => {
+  const command = createHostnameCommand({ allowSet: true });
+  const ctx = context();
+  const readonly = { ...ctx.fs, async access() { throw new FsError("EROFS"); }, async mkdir() { throw new FsError("EROFS"); } };
+  const view = () => scopeFuseFileSystem(createDeviceFuseFileSystem(readonly), () => {}, ctx.signal);
+  for (const args of [["node.dns.test"], ["-y", "example"]]) {
+    assert.deepEqual(await run(command, { ...ctx, fs: view(), args }), { exitCode: 0, stdout: "", stderr: "" });
+  }
+  assert.deepEqual(await run(command, { ...ctx, fs: view(), args: ["-y"] }), { exitCode: 0, stdout: "example\n", stderr: "" });
+  assert.deepEqual(await run(command, { ...ctx, fs: view(), args: [] }), { exitCode: 0, stdout: "node.dns.test\n", stderr: "" });
+  assert.equal((await run(command, context(["-y"]))).stdout, "(none)\n");
 });

@@ -37,7 +37,10 @@ try {
 | Adjust pixels                  | `.modulate()`, `.grayscale()`, `.blur()`, `.sharpen()` |
 | Encode an image                | Output-format methods such as `.png()`                 |
 
-Supported codecs include PNG, JPEG, WebP, GIF, Netpbm, BMP, and TIFF. HEIC,
+Supported codecs include PNG, JPEG, WebP, GIF, Netpbm, BMP, TIFF, and FITS.
+FITS primary images support 8/16/32/64-bit integers, 32/64-bit floats,
+`BSCALE`/`BZERO`, and one to four axes. Select a grayscale plane with `{ page }`;
+floating samples without a declared range use the plane’s finite extrema. HEIC,
 HEIF, and AVIF metadata can be inspected; pixel decoding supports the internal
 lossless payload and embedded JPEG/PNG previews. Unsupported HEVC/AV1 pixels
 fail explicitly. PDF and SVG rasterization use the PDF engine.

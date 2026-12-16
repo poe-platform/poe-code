@@ -120,7 +120,7 @@ it("rejects short source reads during raster decoding", async () => {
 
 it("rejects unsupported sample depths before allocating storage", async () => {
   const bytes = fits(1, 1217);
-  bytes.set(new TextEncoder().encode("BITPIX  =                   16".padEnd(80)), 80);
+  bytes.set(new TextEncoder().encode("BITPIX  =                   24".padEnd(80)), 80);
   const { fs, release, storage } = await fixture(1, 1217, bytes), signal = new AbortController().signal;
   await expect(withImageSource("/image.fits", fs, signal, source => decodeFitsToStorage(source, storage, signal))).rejects.toThrow("Unsupported FITS primary image layout");
   expect(storage.allocate).not.toHaveBeenCalled();

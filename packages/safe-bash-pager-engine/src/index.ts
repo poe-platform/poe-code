@@ -86,6 +86,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
       let squeezeBlank = false;
       let ignoreCase: false | "smart" | "always" = false;
       let startLine = 1;
+      let everyFile = false;
       let startSearch: string | undefined;
       const files: string[] = [];
       let endOfOptions = false;
@@ -97,7 +98,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
           continue;
         }
         if (!endOfOptions && (arg === "--help" || arg === "-?")) {
-          await writeText(context.stdout, `Usage: ${name} [-Ns] [+LINE] [+/PATTERN] [FILE...]\n`);
+          await writeText(context.stdout, `Usage: ${name} [-Ns] [+LINE|+G|+/PATTERN] [++COMMAND] [FILE...]\n`);
           return { exitCode: 0 };
         }
         if (!endOfOptions && (arg === "--version" || arg === "-V")) {
@@ -105,9 +106,14 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
           return { exitCode: 0 };
         }
         if (!endOfOptions && arg.startsWith("+")) {
-          const rest = arg.slice(1);
+          everyFile = arg.startsWith("++");
+          const rest = arg.slice(everyFile ? 2 : 1);
+          startLine = 1;
+          startSearch = undefined;
           if (rest.startsWith("/")) {
             startSearch = rest.slice(1);
+          } else if (rest === "G") {
+            startLine = Infinity;
           } else if (/^\d+$/.test(rest)) {
             startLine = Math.max(1, Number.parseInt(rest, 10));
           } else {
@@ -177,7 +183,6 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
 
       try {
         const passThrough = !lineNumbers && !squeezeBlank && startLine === 1 && !startSearch;
-        const texts: string[] = [];
         let exitCode = 0;
         const fileChunks = async function* (file: string): AsyncGenerator<Uint8Array> {
           try {
@@ -191,7 +196,9 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             exitCode = 1;
           }
         };
-        for (const file of files) {
+        for (let fileIndex = 0; fileIndex < files.length; fileIndex++) {
+          const file = files[fileIndex]!;
+          let text = "";
           if (passThrough) {
             let quantum = 0;
             let chunksRead = 0;
@@ -203,7 +210,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
               if (quantum >= 16384 || ++chunksRead >= 128) { quantum = 0; chunksRead = 0; await yieldTurn(context.signal); }
             }
           } else if (file === "-") {
-            texts.push(await readSourceText(context.stdin, context.signal, admit));
+            text = await readSourceText(context.stdin, context.signal, admit);
           } else {
             try {
               const targetPath = pathPosix.resolve(context.cwd, file);
@@ -214,54 +221,57 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
               });
               context.signal.throwIfAborted();
               admit(raw.byteLength);
-              texts.push(new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(raw));
+              text = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(raw);
             } catch (err) {
               context.signal.throwIfAborted();
               if (!(err instanceof FsError)) throw err;
               const msg = err instanceof Error ? err.message : String(err);
               await writeText(context.stderr, `${name}: ${file}: ${msg}\n`);
               exitCode = 1;
+              continue;
             }
           }
-        }
+          if (passThrough) continue;
+          const select = everyFile || fileIndex === 0;
+          const hasTrailingNewline = text.endsWith("\n");
+          const rawLines = text ? text.split("\n") : [];
+          if (hasTrailingNewline) rawLines.pop();
 
-        const combined = texts.join("");
-        if (!combined) return { exitCode };
-
-        const hasTrailingNewline = combined.endsWith("\n");
-        const rawLines = combined.split("\n");
-        if (hasTrailingNewline) rawLines.pop();
-
-        let startIdx = Math.max(0, startLine - 1);
-        if (startSearch) {
-          const pattern = new Pattern(startSearch, true,
-            ignoreCase === "always" || (ignoreCase === "smart" && startSearch === startSearch.toLowerCase()));
-          const budget = new Budget(context, { maxSteps: Infinity, maxBufferBytes: Infinity });
-          let found = -1;
-          for (let index = 0; index < rawLines.length; index++) {
-            context.signal.throwIfAborted();
-            if ((index & 127) === 0) await yieldTurn(context.signal);
-            if (await pattern.find(rawLines[index]!, budget) !== undefined) { found = index; break; }
+          let startIdx = select ? startLine === Infinity ? Math.max(0, rawLines.length - 1) : Math.max(0, startLine - 1) : 0;
+          if (select && startSearch) {
+            const pattern = new Pattern(startSearch, true,
+              ignoreCase === "always" || (ignoreCase === "smart" && startSearch === startSearch.toLowerCase()));
+            const budget = new Budget(context, { maxSteps: Infinity, maxBufferBytes: Infinity });
+            let found = -1;
+            for (let index = 0; index < rawLines.length; index++) {
+              context.signal.throwIfAborted();
+              if ((index & 127) === 0) await yieldTurn(context.signal);
+              if (await pattern.find(rawLines[index]!, budget) !== undefined) { found = index; break; }
+            }
+            if (found >= 0) startIdx = found;
+            else {
+              await writeText(context.stderr, `${name}: Pattern not found\n`);
+              exitCode = 1;
+            }
           }
-          if (found >= 0) startIdx = found;
-        }
 
-        let out = "";
-        let prevBlank = false;
-        for (let idx = startIdx; idx < rawLines.length; idx++) {
-          context.signal.throwIfAborted();
-          if ((idx & 127) === 0) await yieldTurn(context.signal);
-          const line = rawLines[idx]!;
-          const isBlank = line.length === 0;
-          if (squeezeBlank && isBlank && prevBlank) continue;
-          prevBlank = isBlank;
-          const prefix = lineNumbers ? `${String(idx + 1).padStart(6, " ")}  ` : "";
-          const isLast = idx === rawLines.length - 1;
-          out += prefix + line + (!isLast || hasTrailingNewline ? "\n" : "");
-        }
+          let out = "";
+          let prevBlank = false;
+          for (let idx = startIdx; idx < rawLines.length; idx++) {
+            context.signal.throwIfAborted();
+            if ((idx & 127) === 0) await yieldTurn(context.signal);
+            const line = rawLines[idx]!;
+            const isBlank = line.length === 0;
+            if (squeezeBlank && isBlank && prevBlank) continue;
+            prevBlank = isBlank;
+            const prefix = lineNumbers ? `${String(idx + 1).padStart(6, " ")}  ` : "";
+            const isLast = idx === rawLines.length - 1;
+            out += prefix + line + (!isLast || hasTrailingNewline ? "\n" : "");
+          }
 
-        if (out.length > 0) {
-          await writeText(context.stdout, out);
+          if (out.length > 0) {
+            await writeText(context.stdout, out);
+          }
         }
         return { exitCode };
       } catch (error) {
@@ -287,6 +297,7 @@ export function evalSyncLess(
   let lineNumbers = false;
   let squeezeBlank = false;
   let startLine = 1;
+  let everyFile = false;
   let startSearch: string | undefined;
   const files: string[] = [];
   let parsingFlags = true;
@@ -298,9 +309,14 @@ export function evalSyncLess(
       continue;
     }
     if (parsingFlags && arg.startsWith("+")) {
-      const rest = arg.slice(1);
+      everyFile = arg.startsWith("++");
+      const rest = arg.slice(everyFile ? 2 : 1);
+      startLine = 1;
+      startSearch = undefined;
       if (rest.startsWith("/")) {
         startSearch = rest.slice(1);
+      } else if (rest === "G") {
+        startLine = Infinity;
       } else if (/^\d+$/u.test(rest)) {
         startLine = Math.max(1, Number.parseInt(rest, 10));
       } else {
@@ -369,25 +385,26 @@ export function evalSyncLess(
       }
     }
   }
-  const combined = chunks.join("");
-  if (!combined) return "";
-  if (!lineNumbers && !squeezeBlank && startLine === 1 && !startSearch) {
-    return combined;
-  }
-  const hasTrailingNewline = combined.endsWith("\n");
-  const rawLines = combined.split("\n");
-  if (hasTrailingNewline) rawLines.pop();
-  const startIdx = Math.max(0, startLine - 1);
+  if (!lineNumbers && !squeezeBlank && startLine === 1) return chunks.join("");
   let out = "";
-  let prevBlank = false;
-  for (let idx = startIdx; idx < rawLines.length; idx++) {
-    const line = rawLines[idx]!;
-    const isBlank = line.length === 0;
-    if (squeezeBlank && isBlank && prevBlank) continue;
-    prevBlank = isBlank;
-    const prefix = lineNumbers ? `${String(idx + 1).padStart(6, " ")}  ` : "";
-    const isLast = idx === rawLines.length - 1;
-    out += prefix + line + (!isLast || hasTrailingNewline ? "\n" : "");
+  for (let fileIndex = 0; fileIndex < chunks.length; fileIndex++) {
+    const text = chunks[fileIndex]!;
+    if (!text) continue;
+    const hasTrailingNewline = text.endsWith("\n");
+    const rawLines = text.split("\n");
+    if (hasTrailingNewline) rawLines.pop();
+    const select = everyFile || fileIndex === 0;
+    const startIdx = select ? startLine === Infinity ? Math.max(0, rawLines.length - 1) : Math.max(0, startLine - 1) : 0;
+    let prevBlank = false;
+    for (let idx = startIdx; idx < rawLines.length; idx++) {
+      const line = rawLines[idx]!;
+      const isBlank = line.length === 0;
+      if (squeezeBlank && isBlank && prevBlank) continue;
+      prevBlank = isBlank;
+      const prefix = lineNumbers ? `${String(idx + 1).padStart(6, " ")}  ` : "";
+      const isLast = idx === rawLines.length - 1;
+      out += prefix + line + (!isLast || hasTrailingNewline ? "\n" : "");
+    }
   }
   return out;
 }

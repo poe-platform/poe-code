@@ -29,7 +29,7 @@ for (const [args, diagnostic] of [
   [["-NY"], "unsupported option: -Y"],
   [["--unknown"], "unsupported option: --unknown"],
   [["--unknown=value"], "unsupported option: --unknown=value"],
-  [["+G"], "unsupported command: +G"],
+  [["+q"], "unsupported command: +q"],
   [["+"], "unsupported command: +"],
   [["-t", "TAG"], "unsupported option: -t"],
   [["-tTAG"], "unsupported option: -t"],
@@ -50,7 +50,7 @@ for (const [args, diagnostic] of [
 }
 
 test("sync less defers invalid options before reading files", () => {
-  for (const args of [["-p"], ["-Np"], ["--pattern"], ["-Y"], ["--unknown"], ["+G"], ["-t", "TAG"], ["-o", "FILE"]]) {
+  for (const args of [["-p"], ["-Np"], ["--pattern"], ["-Y"], ["--unknown"], ["+q"], ["-t", "TAG"], ["-o", "FILE"]]) {
     assert.equal(evalSyncLess(new TextEncoder().encode("input\n"), args, () => {
       assert.fail("invalid options must not read operands");
     }), undefined, args.join(" "));

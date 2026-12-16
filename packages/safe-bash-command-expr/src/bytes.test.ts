@@ -28,3 +28,17 @@ test("expr admits raw byte lengths before copying active operands", async () => 
   assert.deepEqual(await run([first], { limits: { maxArgumentBytes: 1, maxStringBytes: 2 } }), { exitCode: 0, stdout: [255, 10], stderr: "" });
   assert.equal((await run([shellValueFromBytes(Uint8Array.of(255, 254))], { limits: { maxArgumentBytes: 1 } })).exitCode, 3);
 });
+
+test("expr matches and captures C locale bytes with its default provider", async () => {
+  for (const [values, stdout, exitCode] of [
+    [["abc", ":", "."], [49, 10], 0],
+    [["é", ":", "."], [49, 10], 0],
+    [["é", ":", "é"], [50, 10], 0],
+    [["match", "é", "\\(.\\)"], [195, 10], 0],
+    [[first, ":", first], [49, 10], 0],
+    [[first, ":", "\\(.\\)"], [255, 10], 0],
+    [[first, ":", second], [48, 10], 1],
+  ] as const) {
+    assert.deepEqual(await run(values), { exitCode, stdout, stderr: "" });
+  }
+});

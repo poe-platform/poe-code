@@ -1,5 +1,5 @@
 import { utf8ByteLength } from "safe-bash-byte-engine";
-import { registerDefaultExecutor } from "safe-bash-io-engine/internal";
+import { registerDefaultExecutor } from "safe-bash-contracts/command";
 import { writeBytes, type CommandDefinition } from "safe-bash-contracts";
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { escapeText } from "safe-bash-contracts/escaping";
@@ -11,7 +11,7 @@ import { evaluateExpression } from "./syntax.js";
 
 export type { ExprCommandsOptions, ExprLimits } from "./internal.js";
 
-const help = "Usage: expr EXPRESSION\nTokens: | & < <= = == != >= > + - * / % :\nPrefixes: + TOKEN, length STRING, index STRING CHARS, substr STRING POS LENGTH, match STRING REGEXP\nGroup with ( EXPRESSION ). Each token is a separate argument.\nMatching uses bounded provider-driven BRE.\nUTF-8 locales match Unicode scalars. C/POSIX matching: portable non-NUL ASCII; Node bytes.\n";
+const help = "Usage: expr EXPRESSION\nTokens: | & < <= = == != >= > + - * / % :\nPrefixes: + TOKEN, length STRING, index STRING CHARS, substr STRING POS LENGTH, match STRING REGEXP\nGroup with ( EXPRESSION ). Each token is a separate argument.\nMatching uses bounded provider-driven BRE.\nUTF-8 locales match Unicode scalars. C/POSIX matching counts bytes.\n";
 
 export function createExprCommandWithExecutor(executor: RegexExecutor, options: ExprCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);

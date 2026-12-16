@@ -83,8 +83,8 @@
   "artifacts": [
     {
       "path": "engine/quickjs.wasm",
-      "bytes": 1166607,
-      "sha256": "434ff4cc9da1d4b32f4eaecd08c70dff882d07f77ffaa5e98ae766de404e5823"
+      "bytes": 1187006,
+      "sha256": "cc59a3587921736ec6f2b6606cdf25a93ddc09669b614679eb21079d7e008732"
     },
     {
       "path": "engine/loader.mjs",

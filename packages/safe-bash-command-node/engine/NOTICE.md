@@ -48,3 +48,28 @@ An engine update requires new source hashes and artifact qualification, includin
 the Node unit suite, document integrations, ExcelJS regression and portable
 export-boundary checks. This is a partial Node compatibility layer; the engine
 version does not imply full Node or npm compatibility.
+
+The recipe disables LLVM and Binaryen inlining. Expanding interpreter and parser
+helpers makes Bun's optimizing WebAssembly compiler consume excessive host memory,
+independently of the guest heap limit. Keeping those helpers separate preserves
+fresh Asyncify instances and guest contexts for every invocation. On Linux x64
+Bun 1.4.2, twelve `node -e 0` calls with a 128 MiB guest limit peaked around
+1,100 MiB RSS before this change and 535–558 MiB afterwards; the version-only
+control used about 56 MiB. Fresh single invocations fell from about 514 MiB to
+358–381 MiB. Peaks depend on host compiler scheduling; these are measurements,
+not a process-memory guarantee.
+
+The standalone memory regression requires twelve no-ops to stay below 640 MiB,
+leaving at least 128 MiB below the reported 768 MiB shell limit. After building
+this package, run it from the repository root with the compiled Bun host:
+
+```sh
+mkdir -p out/node-memory
+bun build --compile --bytecode --bytecode-depth=1 --compile-exec-argv=--smol \
+  packages/safe-bash-command-node/src/host-memory.integration.ts \
+  --outfile out/node-memory/regression
+out/node-memory/regression
+```
+
+Run it with the default Bun environment, without disabling WASM optimization or
+forcing host garbage collection. Remove the temporary executable after checking.

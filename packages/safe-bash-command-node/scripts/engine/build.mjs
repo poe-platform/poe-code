@@ -58,7 +58,10 @@ const flags = [
   '-s', 'EXPORTED_RUNTIME_METHODS=@../../exportedRuntimeMethods.asyncify.json', '-s', 'ASYNCIFY=1',
   '-DQTS_ASYNCIFY=1', '-DQTS_ASYNCIFY_DEFAULT_STACK_SIZE=81920', '-s', 'ASYNCIFY_STACK_SIZE=81920',
   '-s', 'ASYNCIFY_REMOVE=@build/wrapper/asyncify-remove.json', '-s', 'ASYNCIFY_IMPORTS=@build/wrapper/asyncify-imports.json',
-  '-lasync.js', '-Oz', '-flto', '--closure', '1', '-s', 'FILESYSTEM=0',
+  // Keep the interpreter's WASM optimizer workload bounded on hosts such as Bun.
+  '-lasync.js', '-Oz', '-fno-inline-functions', '-flto',
+  '-s', 'BINARYEN_EXTRA_PASSES=--inline-max-combined-binary-size=0',
+  '--closure', '1', '-s', 'FILESYSTEM=0',
   '--pre-js', '../../templates/pre-extension.js', '--pre-js', '../../templates/pre-wasmMemory.js',
 ];
 run(compiler, [...flags, '-Wcast-function-type', '-c', '-o', 'build/wrapper/interface.o', '../../c/interface.c'], 'wrapper');

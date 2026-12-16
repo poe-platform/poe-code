@@ -57,7 +57,10 @@ export class PdftkStdin {
       while (true) {
         this.context.signal.throwIfAborted();
         if (this.offset === this.chunk.length) {
-          const next = await this.chunks.next();
+          const cursor = this.context.stdinInput;
+          const next = cursor
+            ? await (cursor.readAvailable?.(4096, this.context.signal) ?? cursor.read(1, this.context.signal))
+            : await this.chunks.next();
           if (next.done) {
             this.context.memoryBudget?.reserve(length * 2);
             return length ? new TextDecoder().decode(line.subarray(0, length)) : undefined;

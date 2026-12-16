@@ -63,3 +63,30 @@ it("propagates cancellation while waiting for an answer and closes stdin", async
     expect(await readFuseDirectory(context.fs, "/scratch")).toEqual([]);
   } finally { await context.fs.destroy(); }
 });
+
+it("leaves following stdin data available through the shell's shared cursor", async () => {
+  const bytes = new TextEncoder().encode("in.pdf\nKEEP\n");
+  let position = 0;
+  const { context, errors } = await fixture(["PROMPT", "output", "out.pdf"], (async function* () {
+    const rest = bytes.subarray(position); position = bytes.length; yield rest;
+  })());
+  const doc = PdfDocument.create(); doc.addPage();
+  try {
+    await writeFuseFile(context.fs, "/in.pdf", doc.save());
+    const result = await createPdftkCommand().execute({ ...context, stdinInput: {
+      get position() { return position; },
+      async read(maxBytes) {
+        const value = bytes.subarray(position, position + maxBytes); position += value.length;
+        return value.length ? { done: false, value } : { done: true, value: undefined };
+      },
+      async readAvailable(maxBytes) {
+        const newline = bytes.indexOf(10, position);
+        const end = Math.min(position + maxBytes, newline < 0 ? bytes.length : newline + 1);
+        const value = bytes.subarray(position, end); position = end;
+        return value.length ? { done: false, value } : { done: true, value: undefined };
+      },
+    } });
+    expect(result.exitCode, errors()).toBe(0);
+    expect(new TextDecoder().decode(bytes.subarray(position))).toBe("KEEP\n");
+  } finally { await context.fs.destroy(); }
+});

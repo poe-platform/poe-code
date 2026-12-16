@@ -90,7 +90,7 @@ export async function unwrapStoredPatch(document: IndexedDocument, budget: Budge
     while (start < input.length) {
       budget.step(); const pause = budget.checkpoint(); if (pause) await pause;
       const line = (await input.read(start, 128))!;
-      if (/^(?:--- |\*\*\* |diff )/u.test(line) || /^\d/u.test(line) && await input.normalCommand(start)) break;
+      if (line.startsWith("Prereq:") || /^(?:--- |\*\*\* |diff )/u.test(line) || /^\d/u.test(line) && await input.normalCommand(start)) break;
       if (/^(?:old mode |new mode |new file mode |deleted file mode |rename |copy |similarity index |dissimilarity index |GIT binary patch|Binary files |index |@@|[+\\])/u.test(line)) throw new ToolError("unsupported or malformed mail patch metadata");
       if (++start > budget.limits.maxLines) throw new ToolError("mail preamble limit exceeded");
     }

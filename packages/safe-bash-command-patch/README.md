@@ -32,6 +32,8 @@ console.log(result.stdout);
 
 Ed patches support the line edits and literal-dot quoting emitted by `diff -e`; they never execute shell commands or open an external editor. Like GNU patch, ed input ignores `-R` because it contains no original text.
 
+`Prereq:` checks for a whitespace-delimited version in the target before applying each file patch. A missing version aborts with status 2; `--force` warns and applies anyway. Safe Bash never prompts: reversed patches are skipped by default, `--batch` (`-t`) permits automatic reversal, and `--reverse` (`-R`) explicitly reverses a patch. `--forward` (`-N`) still skips already-applied patches in batch mode.
+
 Mutation requires a filesystem that supports guarded atomic publication. Memory filesystems support this; native host filesystems reject unsupported conditional publication before changing files. Git rename/copy operations refuse an existing destination; symlink and special-file modes remain unsupported. Patch content preserves arbitrary bytes; filename headers require valid UTF-8 without NUL.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

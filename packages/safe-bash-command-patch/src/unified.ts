@@ -21,6 +21,7 @@ export interface FilePatch<Lines = PatchLine[], Hunks = Hunk<Lines>[]> {
   readonly oldEpoch: boolean; readonly newEpoch: boolean; readonly hunks: Hunks;
   readonly oldHeader?: string; readonly newHeader?: string;
   readonly indexPath?: string;
+  readonly prerequisite?: string;
   readonly unlocated?: boolean;
   readonly format?: "unified" | "normal" | "context" | "ed";
 }

@@ -58,8 +58,9 @@ async function check(fixture: Fixture) {
   const reverse = fixture.args.includes("-R");
   const force = fixture.args.includes("-f");
   const dryRun = fixture.args.includes("--dry-run");
+  const skipped = !force && !fixture.args.includes("--batch");
   const declaredCreation = creation !== reverse;
-  const deletion = force ? !declaredCreation : declaredCreation;
+  const deletion = force || skipped ? !declaredCreation : declaredCreation;
   const rejectOption = fixture.args.indexOf("-r");
   const rejectName = rejectOption < 0 ? "a.rej" : fixture.args[rejectOption + 1]!;
   const saveReject = !dryRun && rejectName !== "-";
@@ -71,7 +72,7 @@ async function check(fixture: Fixture) {
   const args = ["-p0", ...fixture.args];
   const actual = await run("patch", args, { files, input });
   const final = { ...files };
-  if (!dryRun && !args.includes("--no-backup-if-mismatch")) final["a.orig"] = "wrong\n";
+  if (!dryRun && (!skipped || fixture.sequential) && !args.includes("--no-backup-if-mismatch")) final["a.orig"] = "wrong\n";
   if (saveReject) final[rejectName] = format[deletion ? "deletion" : "creation"]
     + (fixture.sequential ? reverse ? reverseSecond : second : "");
   assert.equal(actual.exitCode, 1, actual.stderr);
@@ -84,6 +85,11 @@ async function check(fixture: Fixture) {
   const summary = `1 out of 1 hunk FAILED${saveReject ? ` -- saving rejects to file ${rejectName}` : ""}\n`;
   const retained = deletion ? "Not deleting file a as content differs from patch\n" : "";
   const tail = fixture.sequential ? heading + failure + summary : "";
+  if (skipped) {
+    assert.equal(actual.stdout, heading + "Reversed (or previously applied) patch detected!  Skipping patch.\n"
+      + `1 out of 1 hunk ignored${saveReject ? ` -- saving rejects to file ${rejectName}` : ""}\n` + tail);
+    return;
+  }
   const virtualReversal = force ? "" : "Reversed (or previously applied) patch detected!  Assuming -R.\n";
   assert.equal(actual.stdout, heading + virtualReversal + failure + summary + retained + tail);
 }
@@ -107,7 +113,7 @@ for (const creation of [false, true]) for (const args of [
 for (const args of [[], ["-R"], ["-f"], ["-R", "-f"], ["--dry-run"]]) {
   test(`reject orientation atomic conflicts leave the full namespace unchanged: ${args.join(" ")}`, async () => {
     const files = { a: "wrong\n", "a.orig": "prior backup\n", "a.rej": "prior rejects\n", "sentinel": "untouched\n" };
-    const actual = await run("patch", ["--atomic", "-p0", ...args], { files, input: formats.unified.deletion });
+    const actual = await run("patch", ["--atomic", "--batch", "-p0", ...args], { files, input: formats.unified.deletion });
     assert.equal(actual.exitCode, 1);
     assert.equal(actual.stdout, "");
     assert.match(actual.stderr, /hunk 1 does not match a/u);

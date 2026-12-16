@@ -16,7 +16,7 @@ test("patch matching does not retain hunk outcomes in arrays", async t => {
       assert.fail("retained hunk outcome array");
     return push.apply(this, items);
   };
-  for (const [text, args, code] of [["old\n", [], 0], ["new\n", [], 0], ["other\n", ["--force"], 1],
+  for (const [text, args, code] of [["old\n", [], 0], ["new\n", ["--batch"], 0], ["other\n", ["--force"], 1],
     ["other\n", ["--merge=diff3"], 1]] as const) {
     const result = await run("patch", args, { input: replacement, files: { target: text } });
     assert.equal(result.exitCode, code, result.stderr);
@@ -31,7 +31,7 @@ test("patch parsing and reversal do not retain hunk descriptor arrays", async t 
       assert.fail("retained hunk descriptor array");
     return push.apply(this, items);
   };
-  for (const [text, args, code] of [["old\n", [], 0], ["new\n", [], 0], ["other\n", ["--force"], 1],
+  for (const [text, args, code] of [["old\n", [], 0], ["new\n", ["--batch"], 0], ["other\n", ["--force"], 1],
     ["other\n", ["--merge=diff3"], 1]] as const) {
     const result = await run("patch", args, { input: replacement, files: { target: text } });
     assert.equal(result.exitCode, code, result.stderr);

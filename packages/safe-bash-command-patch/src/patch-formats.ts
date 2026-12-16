@@ -240,9 +240,15 @@ export async function parsePatchWith<Lines, Hunks = Hunk<Lines>[]>(text: string 
   const patches: FilePatch<Lines, Hunks>[] = [];
   let convertedBytes = 0;
   let skippedText = false;
+  let prerequisite: string | undefined;
+  let indexPath: string | undefined;
   while ((await reader.peek(1)) !== undefined) {
     try {
       if ((await reader.peek(1)) === "") { await reader.take(); continue; }
+      if ((await reader.peek(7)) === "Prereq:") {
+        prerequisite = /^[ \t\r\v\f]*([^ \t\r\n\v\f]+)/u.exec((await reader.take()).slice(7))?.[1];
+        continue;
+      }
       if (!progress && patches.length && (await reader.peek(8))!.startsWith("-") && !(await reader.peek(8))!.startsWith("---")) {
         throw new ToolError("unexpected deletion outside a patch hunk");
       }
@@ -251,10 +257,10 @@ export async function parsePatchWith<Lines, Hunks = Hunk<Lines>[]>(text: string 
         skippedText = true;
         continue;
       }
-      let indexPath: string | undefined;
       if ((await reader.peek(8))?.startsWith("Index: ")) {
         indexPath = decodeHeaderPath((await reader.take()).slice(7));
         if ((await reader.peek(1)) === "=" && /^=+$/u.test((await reader.peek()) ?? "")) await reader.take();
+        continue;
       }
       const start = reader.index;
       while (/^diff /u.test((await reader.peek(8)) ?? "")) await reader.take();
@@ -263,6 +269,7 @@ export async function parsePatchWith<Lines, Hunks = Hunk<Lines>[]>(text: string 
       const ed = numeric && ["0a", "0c", "0d", "0,0a", "0,0c", "0,0d"].includes((await coordinateLine(reader.input, reader.index, budget)).shape);
       const detected: PatchFormat = first.startsWith("*** ") ? "context" : ed ? "ed" : numeric ? "normal" : "unified";
       if (format && detected !== format) throw new ToolError(`patch format is ${detected}, not requested ${format}`);
+      const firstPatch = patches.length;
       if (detected === "ed") {
         patches.push(...(await parsers.ed(reader, target ?? indexPath)).map(patch => ({ ...patch, ...(indexPath === undefined ? {} : { indexPath }) })));
       } else if (detected === "unified") {
@@ -281,6 +288,11 @@ export async function parsePatchWith<Lines, Hunks = Hunk<Lines>[]>(text: string 
           ...(indexPath === undefined ? {} : { indexPath }),
           ...(detected === "normal" && target === undefined && indexPath === undefined ? { unlocated: true } : {}) })));
       }
+      if (prerequisite !== undefined) {
+        for (let index = firstPatch; index < patches.length; index++) patches[index] = { ...patches[index]!, prerequisite };
+      }
+      prerequisite = undefined;
+      indexPath = undefined;
     } catch (error) {
       if (!progress || !(error instanceof ToolError) || /limit|budget|filename|path|escape/u.test(error.message)) throw error;
       progress.error = error;

@@ -91,6 +91,7 @@ export function evalSyncPatch(
   let headerNew: string | undefined;
   let idx = 0;
   while (idx < lines.length && !lines[idx]!.startsWith("@@ ")) {
+    if (lines[idx]!.startsWith("Prereq:")) return undefined;
     if (lines[idx]!.startsWith("--- ")) {
       if (headerOld !== undefined) return undefined;
       headerOld = lines[idx]!.slice(4).split("\t")[0]!.trim();

@@ -16,7 +16,7 @@ import { dirname,pathOf,pipeBytes,resolvePath,writeBytes,type CommandContext } f
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { Budget,ToolError,definition,inspect,integer,type DiffPatchOptions } from "safe-bash-diff-engine/shared";
 
-interface PatchFlags extends BackupOptions { binary?: boolean; strip?: number; input: string; reverse: boolean; dryRun: boolean; atomic: boolean; quiet: boolean; force: boolean; backup: boolean; alwaysBackup?: boolean; forward?: boolean; output?: string; directory?: string; reject?: string; fuzz: number; ignoreWhitespace: boolean; removeEmpty: boolean; format?: PatchFormat; target?: string; posix?: boolean; verbose?: boolean; ifdef?: string; merge?: "merge" | "diff3"; setTime?: "local" | "utc"; rejectFormat?: "unified" | "context"; readOnly?: "ignore" | "warn" | "fail"; quotingStyle?: string }
+interface PatchFlags extends BackupOptions { binary?: boolean; strip?: number; input: string; reverse: boolean; dryRun: boolean; atomic: boolean; quiet: boolean; force: boolean; batch?: boolean; backup: boolean; alwaysBackup?: boolean; forward?: boolean; output?: string; directory?: string; reject?: string; fuzz: number; ignoreWhitespace: boolean; removeEmpty: boolean; format?: PatchFormat; target?: string; posix?: boolean; verbose?: boolean; ifdef?: string; merge?: "merge" | "diff3"; setTime?: "local" | "utc"; rejectFormat?: "unified" | "context"; readOnly?: "ignore" | "warn" | "fail"; quotingStyle?: string }
 
 function flags(args: readonly string[]): PatchFlags {
   const result: PatchFlags = { input: "-", reverse: false, dryRun: false, atomic: false, quiet: false, force: false, backup: true, fuzz: 2, ignoreWhitespace: false, removeEmpty: false };
@@ -45,7 +45,7 @@ function flags(args: readonly string[]): PatchFlags {
     else if (arg === "--atomic") result.atomic = true;
     else if (arg === "--quiet" || arg === "--silent") { result.quiet = true; result.verbose = false; }
     else if (arg === "--force") result.force = true;
-    else if (arg === "--batch") continue;
+    else if (arg === "--batch") result.batch = true;
     else if (arg === "--binary") result.binary = true;
     else if (arg === "--posix") result.posix = true;
     else if (arg === "--verbose") { result.verbose = true; result.quiet = false; }
@@ -96,7 +96,7 @@ function flags(args: readonly string[]): PatchFlags {
       if (flag === "R") result.reverse = true;
       else if (flag === "s") { result.quiet = true; result.verbose = false; }
       else if (flag === "f") result.force = true;
-      else if (flag === "t") continue;
+      else if (flag === "t") result.batch = true;
       else if (flag === "T") result.setTime ??= "local";
       else if (flag === "Z") result.setTime = "utc";
       else if (flag === "b") result.alwaysBackup = true;
@@ -201,7 +201,7 @@ async function applyContent(sourcePatch: FilePatch, current: IndexedDocument, ex
     }
   }
   const deletion = patch.newPath === "/dev/null" || (patch.newEpoch && await emptySide("new"));
-  if (autoReversed && options.forward) {
+  if (autoReversed && (options.forward || !options.batch)) {
     await documents.release(result);
     return { result: current, outcomes: outcomeStore.create(patch), reversed, autoReversed, reverseMismatch, deletion: false, skipped: true };
   }
@@ -316,6 +316,10 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
         if (outputToStdout) return;
         const path = resolvePath(context.cwd, item.selected!);
         const current = preview.has(path) ? preview.get(path) : await inspect(budget, path) ? await documents.read(path) : undefined;
+        if (item.patch.prerequisite !== undefined && !options.force && !await hasPrerequisite(current ?? empty, item.patch.prerequisite, budget)) {
+          if (current && !preview.has(path)) await documents.release(current);
+          return;
+        }
         const applied = await applyContent(item.patch, current ?? empty, current !== undefined, options, budget, documents, outcomeStore);
         if (current && current !== applied?.result) await documents.release(current);
         if (!applied) return;
@@ -432,6 +436,10 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
         exitCode = 1;
         return;
       }
+      if (sourcePatch.prerequisite !== undefined && !await hasPrerequisite(current, sourcePatch.prerequisite, budget)) {
+        if (!options.force) throw new ToolError(`**** This file doesn't appear to be the ${sourcePatch.prerequisite} version -- aborting.`);
+        await status(`Warning: this file doesn't appear to be the ${sourcePatch.prerequisite} version -- patching anyway.\n`);
+      }
       const applied = await applyContent(sourcePatch, current, exists, options, budget, documents, outcomeStore);
       if (!applied) {
         if (options.atomic) throw new ToolError(`patch target does not exist: ${path}`, 1);
@@ -442,6 +450,7 @@ async function run(context: CommandContext, budget: Budget): Promise<number> {
       let { result, deletion } = applied;
       const { outcomes, reversed, autoReversed, reverseMismatch } = applied;
       if (applied.skipped) {
+        if (options.atomic && !options.forward) throw new ToolError(`reversed patch requires --batch or --reverse: ${name}`, 1);
         const destination = rejectName(outputToStdout ? "-" : name, paths);
         const rejectPath = options.dryRun || destination === undefined ? undefined : resolvePath(context.cwd, destination);
         if (rejectPath !== undefined) {
@@ -634,4 +643,23 @@ async function sameTarget(path: string, right: IndexedDocument, documents: Targe
     }
     return true;
   } finally { await documents.release(left); }
+}
+
+/** Match a complete whitespace-delimited version without materializing the target. */
+async function hasPrerequisite(document: IndexedDocument, prerequisite: string, budget: Budget): Promise<boolean> {
+  const expected = new TextEncoder().encode(prerequisite);
+  let matched = 0;
+  for await (const bytes of document.range(0, document.size)) {
+    budget.step(bytes.length);
+    const pause = budget.checkpoint(); if (pause) await pause;
+    for (const byte of bytes) {
+      if (byte === 32 || byte >= 9 && byte <= 13) {
+        if (matched === expected.length) return true;
+        matched = 0;
+      } else if (matched >= 0) {
+        matched = byte === expected[matched] ? matched + 1 : -1;
+      }
+    }
+  }
+  return matched === expected.length;
 }

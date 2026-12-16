@@ -6,7 +6,7 @@ import { FileOperation } from "safe-bash-compression-engine/file-operation";
 import { sourceBytes, type Operand } from "safe-bash-compression-engine/files";
 import { output } from "safe-bash-io-engine/internal";
 
-export async function gzipListEntry(context: CommandContext, plan: Operand) {
+export async function gzipListEntry(context: CommandContext, plan: Operand, restoreTime = false) {
   const operation = new FileOperation(context);
   try {
     return await operation.run(async () => {
@@ -27,7 +27,10 @@ export async function gzipListEntry(context: CommandContext, plan: Operand) {
         if (await byte() !== 8) throw new PublicDiagnostic("unknown compression method");
         const flags = await byte();
         if (flags & 0xe0) throw new PublicDiagnostic("invalid gzip header flags");
-        for (let i = 0; i < 6; i++) await byte();
+        let mtime = 0;
+        for (let i = 0; i < 4; i++) mtime += (await byte()) * 2 ** (8 * i);
+        await byte(); await byte(); // XFL and OS.
+        if (plan.sourceStat && (!restoreTime || !mtime)) mtime = Number((plan.sourceStat.mtimeNs ?? 0n) / 1000000000n);
         if (flags & 4) {
           const length = (await byte()) | ((await byte()) << 8);
           for (let i = 0; i < length; i++) await byte();
@@ -50,18 +53,32 @@ export async function gzipListEntry(context: CommandContext, plan: Operand) {
         }
         if (compressed < overhead + 2) throw new PublicDiagnostic("unexpected end of file");
         // Like GNU gzip, listing reads the last member's ISIZE (modulo 2^32).
-        const uncompressed = new DataView(trailer.buffer).getUint32(4, true);
-        return { compressed, uncompressed, overhead };
+        const view = new DataView(trailer.buffer);
+        return { compressed, uncompressed: view.getUint32(4, true), overhead, crc: view.getUint32(0, true), mtime };
       } finally { await reader.close(); }
     });
   } finally { await operation.close(); context.signal.throwIfAborted(); }
 }
 
 export async function printGzipListEntry(
-  context: CommandContext, entry: { compressed: number; uncompressed: number; overhead: number }, name: string,
+  context: CommandContext, entry: { compressed: number; uncompressed: number; overhead: number; crc?: number; mtime?: number }, name: string, verbose = false,
 ): Promise<void> {
-  const ratio = entry.uncompressed === 0 ? 0 : 100 * (1 - (entry.compressed - entry.overhead) / entry.uncompressed);
-  await output(context, `${String(entry.compressed).padStart(19)} ${String(entry.uncompressed).padStart(19)} ${ratio.toFixed(1).padStart(5)}% ${name}\n`);
+  let prefix = "";
+  if (verbose) {
+    prefix = " ".repeat(28);
+    if (entry.crc !== undefined && entry.mtime !== undefined) {
+      const date = new Date(entry.mtime * 1000);
+      const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][date.getUTCMonth()];
+      const time = `${month} ${String(date.getUTCDate()).padStart(2)} ${String(date.getUTCHours()).padStart(2, "0")}:${String(date.getUTCMinutes()).padStart(2, "0")}`;
+      prefix = `defla ${entry.crc.toString(16).padStart(8, "0")} ${time} `;
+    }
+  }
+  await output(context, `${prefix}${String(entry.compressed).padStart(19)} ${String(entry.uncompressed).padStart(19)} ${gzipRatio(entry.compressed, entry.uncompressed, entry.overhead)} ${name}\n`);
+}
+
+export function gzipRatio(compressed: number, uncompressed: number, overhead: number): string {
+  const ratio = uncompressed === 0 ? 0 : 100 * (1 - (compressed - overhead) / uncompressed);
+  return `${ratio.toFixed(1).padStart(5)}%`;
 }
 
 export function gzipListName(plan: Operand, suffix = ".gz"): string {

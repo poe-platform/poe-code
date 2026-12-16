@@ -129,8 +129,9 @@ export function neatoPositions(graph: GraphLayout, limits: GraphvizLimits) {
         y = 0,
         weight = 0;
       for (let j = 0; j < n; j++) {
-        const target = distances[i]![j]!;
-        if (i === j || !Number.isFinite(target)) continue;
+        if (i === j) continue;
+        // Separate disconnected components too, including coincident input positions.
+        const target = Number.isFinite(distances[i]![j]) ? distances[i]![j]! : radius * 2;
         const other = positions[j]!;
         let dx = p.x - other.x,
           dy = p.y - other.y;

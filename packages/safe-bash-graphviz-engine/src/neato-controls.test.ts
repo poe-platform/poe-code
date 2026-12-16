@@ -136,3 +136,9 @@ test("coincident starting nodes separate without non-finite output", async () =>
   const p = await positions('graph { node [pos="0,0"]; a -- b }');
   expect(distance(p)).toBeCloseTo(72, 1);
 });
+
+test("coincident disconnected input positions produce finite geometry", async () => {
+  const p = await positions('graph { node [pos="0,0"]; a; b; }');
+  expect(Object.values(p).flat().every(Number.isFinite)).toBe(true);
+  expect(distance(p)).toBeGreaterThan(0);
+});

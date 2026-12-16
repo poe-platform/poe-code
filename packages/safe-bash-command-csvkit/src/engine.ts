@@ -143,7 +143,7 @@ async function perform(descriptor: CommandDescriptor, parsed: Extract<ParseResul
       if (parsed.stderr) await runtime.write(parsed.stderr, "stderr");
       status = parsed.status;
     } else {
-      if (parsed.options.add_bom) await runtime.write("\ufeff");
+      if (parsed.options.add_bom) await runtime.writeBytes(Uint8Array.of(0xef, 0xbb, 0xbf));
       if (!descriptor.execute) throw new CsvkitBlocked(`${command} operation engine`);
       status = await descriptor.execute(runtime);
     }

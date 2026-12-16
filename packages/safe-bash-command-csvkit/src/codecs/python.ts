@@ -1,3 +1,4 @@
+import { registryCodec } from "./registry.js";
 import { PythonUtf16Decoder } from "safe-bash-csv-engine/python-utf16";
 import type { ByteSource, CodecProvider } from "../contracts.js";
 import { PythonException } from "../diagnostics/exception.js";
@@ -118,5 +119,6 @@ export const pythonCodecs: readonly CodecProvider[] = Object.freeze([
     { name: "ascii", width: 1, codepoints: pythonSingleByteCodepages.ascii! },
     { name: "iso8859-1", width: 1, codepoints: pythonSingleByteCodepages["iso8859-1"]! },
     { name: "cp1252", width: 1, codepoints: pythonSingleByteCodepages.cp1252! }
-  ] satisfies EncodingDescriptor[]).map(createCodec)
+  ] satisfies EncodingDescriptor[]).map(createCodec),
+  registryCodec
 ]);

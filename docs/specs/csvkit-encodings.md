@@ -3,8 +3,8 @@
 The reference is CPython 3.14.2, csvkit 2.2.0, Agate 1.14.2 and
 SQLAlchemy 2.0.54 with the existing C/UTC profile. Captures are byte-exact
 hexadecimal records in docs/csvkit/encoding-reference.json and
-codec-primitives-reference.json. This specification describes the qualified
-finite subset, rather than all CPython codecs or all stream configurations.
+codec-primitives-reference.json. This specification describes the text codec boundary; native buffering, signals
+and arbitrary stream reconfiguration remain outside the portable contract.
 
 ## Input
 
@@ -17,9 +17,12 @@ do not enter this environment. Codec aliases normalize with the frozen standard
 registry; unknown codecs report LookupError, and known codecs lacking an injected
 implementation remain status-78 capability blockers.
 
-pythonCodecs is an explicitly injected finite set covering UTF-8/sig, UTF-16
+pythonCodecs provides lightweight decoders for UTF-8/sig, UTF-16
 with mandatory TextIO signature, explicit UTF-16 little/big endian, ASCII,
-ISO-8859-1 and CP1252. It does not load codec plugins, iconv or Python.
+ISO-8859-1 and CP1252. Other standard text codecs use the packaged CPython 3.12
+WASI standard library in an isolated worker with a 256 MiB memory ceiling.
+No host Python, iconv, filesystem or codec plugin loading is used. Non-text
+transforms retain Python errors instead of masquerading as text codecs.
 CP1252's five undefined bytes are strict decode errors. Latin-1 preserves all
 byte values, including C1 controls, rather than applying a Windows codepage.
 UTF-16 rejects invalid surrogate sequences and odd final bytes. Explicit endian
@@ -41,23 +44,20 @@ sql2csv has its own UTF-8 query-input default, independent of this common input
 default. --encoding-xls belongs to the XLS workbook reader and does not replace
 the text input codec. Workbook reading itself remains an implementation blocker.
 
-## Output and explicit divergences
+## Output
 
--e does not select the Python source output stream's encoding. The current
-JavaScript engine writes UTF-8 stdout/stderr; therefore parity is qualified only
-against the frozen UTF-8 output profile. PYTHONIOENCODING-selected Python stdout
-in Latin-1, CP1252, UTF-16 or utf-8-sig is a measured divergence, including help,
-non-CSV modes and stderr. Five corresponding captured cases remain test TODOs,
-never parity passes. Output encoding failures, stderr backslash replacement,
-native buffering/signals and arbitrary stream reconfiguration remain blockers.
+-e does not select output encoding. PYTHONIOENCODING selects the stdout codec
+and optional error handler; stderr uses the same codec with backslash replacement.
+Absent an override, streams remain UTF-8. Stateful codecs retain their encoder
+across writes. Output budgets count encoded bytes. Side files retain their own
+UTF-8 contract. The five captured output profiles now run as byte-exact tests.
 
 Inherited --add-bom emits the raw UTF-8 signature at the common parsed-run
 boundary before command input acquisition, including names, counts and JSON.
 Errors after that boundary retain the signature. Help exits before that boundary;
-sql2csv suppresses the option. The current UTF-8 host stream emits one signature
-and does not add another through the input codec. In the *native* utf-8-sig stdout
-profile, --add-bom plus the stream encoder produces two signatures; that captured
-profile is an explicit divergence, not silently normalized into a parity pass.
+sql2csv suppresses the option. The utf-8-sig stdout profile emits its own signature,
+so --add-bom produces two signatures. UTF-16/32 pipe output follows Python stdout
+and does not prepend a stream signature.
 
 The codec encode API is separate from the output stream: successful strict
 str.encode observations are tested for the finite codec set. Strict encode

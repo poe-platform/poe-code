@@ -1,3 +1,4 @@
+import { openPythonCodec, codecBytes } from "./codecs/registry.js";
 import { RowStorage } from "./table/external.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { CsvkitContext, ByteSource } from "./contracts.js";
@@ -32,6 +33,8 @@ export class Runtime {
   #rows = 0;
   #writtenRows = 0;
   #sniffWarning = false;
+  readonly #usesPythonOutput: boolean;
+  readonly #outputCodecs = new Map<string, Awaited<ReturnType<typeof openPythonCodec>>>();
   #closed = false;
   #aborted = false;
   readonly #pollSignal: boolean;
@@ -42,6 +45,7 @@ export class Runtime {
   readonly #files = new Set<LazyInput>();
   readonly #abort = (): void => { this.#aborted = true; void this.close().catch(() => {}); };
   constructor(readonly context: Omit<CsvkitContext, "argv">, readonly descriptor: CommandDescriptor, readonly options: Settings, readonly matchFiles?: MatchFileScope) {
+    this.#usesPythonOutput = Boolean(context.env.PYTHONIOENCODING && context.env.PYTHONIOENCODING !== "utf-8");
     this.storage = context.fs.createReplayFile ? new RowStorage(() => context.fs.createReplayFile!({ signal: context.signal })) : undefined;
     context.registerCleanup(this.close, "invocation");
     this.#pollSignal = Boolean(
@@ -55,7 +59,12 @@ export class Runtime {
   readonly close = (): Promise<void> => {
     this.#closed = true;
     this.context.signal.removeEventListener("abort", this.#abort);
-    return this.#closing ??= Promise.allSettled([...(this.storage ? [this.storage.close()] : []), ...[...this.#files].map(file => file.close()).concat([...this.#iterators.values()].map(close => close()))]).then(results => {
+    return this.#closing ??= Promise.allSettled([
+      ...[...this.#outputCodecs.values()].map(codec => codec.close()),
+      ...(this.storage ? [this.storage.close()] : []),
+      ...[...this.#files].map(file => file.close()),
+      ...[...this.#iterators.values()].map(close => close())
+    ]).then(results => {
       const failures = results.flatMap(result => result.status === "rejected" ? [result.reason] : []);
       if (failures.length) throw new CsvkitCleanupError(failures, "CSV stream cleanup failed");
     });
@@ -294,6 +303,25 @@ export class Runtime {
   }
   async write(text: string, channel: "stdout" | "stderr" = "stdout"): Promise<void> {
     await this.checkpoint();
+    const [encoding, errors] = (this.context.env.PYTHONIOENCODING ?? "").split(":");
+    if (this.#usesPythonOutput) {
+      let codec = this.#outputCodecs.get(channel);
+      if (!codec) {
+        codec = await openPythonCodec(encoding || "utf-8", "encode", this.context.signal, channel === "stderr" ? "backslashreplace" : errors || "strict", true);
+        try { this.step(); }
+        catch (failure) { await codec.close(); throw failure; }
+        this.#outputCodecs.set(channel, codec);
+      }
+      for (let offset = 0; offset < text.length;) {
+        let end = Math.min(offset + 8192, text.length);
+        const last = text.charCodeAt(end - 1);
+        if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--;
+        const bytes = codecBytes(await codec.call(["data", text.slice(offset, end), false, false]));
+        await this.writeBytes(bytes, channel);
+        offset = end;
+      }
+      return;
+    }
     if (this.context.limits.maxOutputBytes === Infinity && this.context.limits.maxWork === Infinity) {
       this.step();
       this.#work += text.length;
@@ -387,16 +415,21 @@ export class Runtime {
     if (cells.length + (lineNumbers ? 1 : 0) > this.context.limits.maxColumns) throw new CsvkitBlocked("output column budget exceeded");
     const numbered = lineNumbers ? [this.#writtenRows === 0 ? "line_number" : this.#writtenRows, ...cells] : cells;
     const text = writeCsvRow(numbered, dialect, true, { step: this.step, admit: (bytes, codeUnits) => {
-      if (!Number.isSafeInteger(bytes) || bytes > this.context.limits.maxOutputBytes - this.#output) throw new CsvkitOutputBudgetError();
+      if (!this.#usesPythonOutput && (!Number.isSafeInteger(bytes) || bytes > this.context.limits.maxOutputBytes - this.#output)) throw new CsvkitOutputBudgetError();
       this.retain(codeUnits * 2);
-      this.#output += bytes;
+      if (!this.#usesPythonOutput) this.#output += bytes;
     } });
-    await this.context.stdout.write(sharedTextEncoder.encode(text));
+    if (this.#usesPythonOutput) await this.write(text);
+    else await this.context.stdout.write(sharedTextEncoder.encode(text));
     this.step();
     await this.checkpoint();
     this.#writtenRows++;
   }
   async rows(rowList: Iterable<readonly CsvWriteCell[]>, dialect: CsvDialect = {}, lineNumbers = Boolean(this.options.line_numbers)): Promise<void> {
+    if (this.#usesPythonOutput) {
+      for (const cells of rowList) await this.row(cells, dialect, lineNumbers);
+      return;
+    }
     let buf = "";
     const flush = async (): Promise<void> => {
       this.#assertOpen();

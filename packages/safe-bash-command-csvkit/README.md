@@ -32,6 +32,8 @@ console.log(result.exitCode, result.stdout);
 
 The family covers selection, filtering, sorting, joining, cleaning, statistics, JSON/GeoJSON output, and SQL conversion. Text inputs ending in `.gz`, `.bz2`, or `.xz` decompress automatically with the same input, inflated-byte, and member limits. Numeric inference uses frozen Babel grouping and decimal symbols for `--locale`, including French, German, and Indian formats. Input quoting modes 2, 4, and 5 preserve numeric and null cells; filtering applies string matching only to string cells. Sorting and joining spill through the caller filesystem; large inputs need retained reads and staging writes. In-memory filesystems retain spill data in RAM.
 
+Text input supports Python codec names and aliases, including Japanese, Chinese, Korean, legacy single-byte and UTF-32 encodings. `-e` selects input encoding; exported `PYTHONIOENCODING` also selects stdout encoding and its error handler. Stderr uses backslash replacement. Additional codecs load the packaged CPython/WASI runtime in a dedicated worker and require Node 22+ or browser workers with shared memory; UTF-8, UTF-16 and the existing single-byte decoders stay lightweight. Codec workers have a 256 MiB memory ceiling and bounded execution between stream transfers.
+
 SQLite uses a lazily loaded WASM runtime; `databases: []` disables it. `csvpy` uses packaged CPython/WASI in a dedicated worker and requires Node 22+ or browser workers with shared memory. It has a read-only guest filesystem and a 256 MiB guest-memory ceiling. Other database and interpreter integrations require explicit host providers.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

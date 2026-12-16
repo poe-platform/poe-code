@@ -17,12 +17,6 @@ function source(bytes: Uint8Array, fragmented: boolean): ByteSource {
 }
 
 for (const item of reference.cases) {
-  // Output stream encoding is a separate explicit host binding. These captures
-  // measure Python stream behavior, not UTF-8 product parity.
-  if (item.label === "environment utf-8-sig" || item.label.startsWith("output profile ")) {
-    test.todo(`profile divergence: ${item.label}; host stdout currently UTF-8`);
-    continue;
-  }
   for (const fragmented of [false, true]) test(`encoding reference: ${item.label} ${item.argv.join(" ")} ${fragmented ? "bytewise" : "bulk"}`, async () => {
     const stdout: number[] = [], stderr: number[] = [];
     const files = new Map(Object.entries(item.files).map(([path, hex]) => [`/${path}`, Uint8Array.from(Buffer.from(hex, "hex"))]));

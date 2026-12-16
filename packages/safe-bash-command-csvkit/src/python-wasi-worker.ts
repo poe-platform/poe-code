@@ -1,9 +1,10 @@
 import {unzipSync} from "fflate";
+import {codecLibrary} from "./python/codecs.js";
 import {rawReaderLibrary, readerLibrary} from "./python/readers.js";
 import {WASI, wasi as definitions, File, OpenFile, ConsoleStdout, PreopenDirectory, Directory, type Inode} from '@bjorn3/browser_wasi_shim';
 declare const PYTHON_WASM: string;
 declare const PYTHON_WHEELS: readonly string[];
-interface Start {shared: SharedArrayBuffer; payload: string; banner: string; workLimit: number}
+interface Start {shared: SharedArrayBuffer; payload: string; banner: string; workLimit: number; codec?: boolean}
 const decode = (text: string): Uint8Array<ArrayBuffer> => {
   const binary = atob(text);
   const bytes = new Uint8Array(binary.length);
@@ -18,6 +19,7 @@ async function run(start: Start, send: (message: unknown) => void): Promise<void
   const transfer = new Uint8Array(start.shared, 8);
   let work = 0;
   const exchange = (channel: 'stdin' | 'stdout' | 'stderr' | 'reader', size: number): number => {
+    if (start.codec && channel === 'stdin') work = 0;
     Atomics.store(state, 0, 0);
     send({type: 'io', channel, size, work});
     Atomics.wait(state, 0, 0);
@@ -40,7 +42,7 @@ async function run(start: Start, send: (message: unknown) => void): Promise<void
   try {
     const wasm = await inflate(PYTHON_WASM);
     const site = new Directory(new Map());
-    for (const wheel of PYTHON_WHEELS) for (const [path, data] of Object.entries(unzipSync(decode(wheel)))) {
+    for (const wheel of start.codec ? [] : PYTHON_WHEELS) for (const [path, data] of Object.entries(unzipSync(decode(wheel)))) {
       if (path.endsWith("/")) continue;
       const parts = path.split('/'); let directory = site;
       for (const name of parts.slice(0, -1)) {
@@ -53,7 +55,7 @@ async function run(start: Start, send: (message: unknown) => void): Promise<void
     }
     class ReaderFile extends File {override path_open() {return {ret: 0, fd_obj: new Input('reader')};}}
     const root = new Map<string, Inode>([['records', new ReaderFile([])], ['site', site], ['input.json', new File(new TextEncoder().encode(start.payload), {readonly: true})]]);
-    const source = `import sys,json,datetime,decimal,code
+    const source = start.codec ? codecLibrary : `import sys,json,datetime,decimal,code
 sys.path.insert(0,'/site')
 import agate
 with open('/input.json') as _input: _payload=json.load(_input)

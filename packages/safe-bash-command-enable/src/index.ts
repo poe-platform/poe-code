@@ -50,12 +50,36 @@ export function createEnableCommand(options: EnableCommandsOptions = {}): Comman
       const arg = context.args[index]!;
       if (arg === "--") { index++; break; }
       if (!arg.startsWith("-") || arg === "-") break;
+      if (arg === "--help") {
+        await emit("enable: enable [-a] [-dnps] [-f filename] [name ...]\n"
+          + "    Enable and disable shell builtins.\n    \n"
+          + "    Enables and disables builtin shell commands.  Disabling allows you to\n"
+          + "    execute a disk command which has the same name as a shell builtin\n"
+          + "    without using a full pathname.\n    \n"
+          + "    Options:\n"
+          + "      -a\tprint a list of builtins showing whether or not each is enabled\n"
+          + "      -n\tdisable each NAME or display a list of disabled builtins\n"
+          + "      -p\tprint the list of builtins in a reusable format\n"
+          + "      -s\tprint only the names of Posix `special' builtins\n    \n"
+          + "    Options controlling dynamic loading:\n"
+          + "      -f\tLoad builtin NAME from shared object FILENAME\n"
+          + "      -d\tRemove a builtin loaded with -f\n    \n"
+          + "    Without options, each NAME is enabled.\n    \n"
+          + "    To use the `test' found in $PATH instead of the shell builtin\n"
+          + "    version, type `enable -n test'.\n    \n"
+          + "    Exit Status:\n"
+          + "    Returns success unless NAME is not a shell builtin or an error occurs.\n");
+        return { exitCode: 2 };
+      }
       for (const flag of arg.slice(1)) {
         if (flag === "n") disable = true;
         else if (flag === "a") all = true;
         else if (flag === "p") print = true;
         else if (flag === "s") special = true;
-        else { await emit(`enable: -${flag}: invalid option\n`, true); return { exitCode: 2 }; }
+        else {
+          await emit(`enable: -${flag}: invalid option\nenable: usage: enable [-a] [-dnps] [-f filename] [name ...]\n`, true);
+          return { exitCode: 2 };
+        }
       }
     }
     if (print || index === context.args.length) {

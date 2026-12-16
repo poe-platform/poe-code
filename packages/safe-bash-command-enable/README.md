@@ -16,6 +16,7 @@ flowchart LR
 | List special builtins | `enable -s`  |
 | Disable a builtin | `enable -n echo` |
 | Restore it        | `enable echo`    |
+| Show builtin help | `enable --help`  |
 
 ## Use it in a shell
 
@@ -29,6 +30,6 @@ Run these in a Safe Bash session to inspect and change its builtin set. Custom c
 
 ## Behavior and limits
 
-Safe Bash supplies the builtin inventory and shell-local disabled set. A disabled builtin falls through to normal executable lookup; subshells inherit their own copy of the set. `-p` prints without changing state. `-s` filters listings to Bash special builtins and combines with `-a`, `-n`, and `-p`; `enable -sn` lists disabled special builtins. Native shared-library loading is unsupported. Custom hosts can supply inventory and limits through the command factories.
+Safe Bash supplies the builtin inventory and shell-local disabled set. A disabled builtin falls through to normal executable lookup; subshells inherit their own copy of the set. `-p` prints without changing state. `-s` filters listings to Bash special builtins and combines with `-a`, `-n`, and `-p`; `enable -sn` lists disabled special builtins. `--help` prints Bash builtin help to stdout and returns status 2, matching Bash. Invalid options print a diagnostic and usage to stderr. Native shared-library loading (`-f` and `-d` in the Bash help) remains unsupported. Custom hosts can supply inventory and limits through the command factories.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

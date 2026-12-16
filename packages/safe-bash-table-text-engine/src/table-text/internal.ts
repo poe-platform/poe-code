@@ -67,11 +67,16 @@ export function command(name: string, limits: TableTextLimits, handler: (context
   } };
 }
 
-export function compare(left: Uint8Array, right: Uint8Array, fold = false): number {
+export function compare(left: Uint8Array, right: Uint8Array, fold: boolean | Uint8Array = false): number {
   for (let offset = 0; offset < Math.min(left.length, right.length); offset++) {
     let first = left[offset]!, second = right[offset]!;
-    if (fold && first >= 65 && first <= 90) first += 32;
-    if (fold && second >= 65 && second <= 90) second += 32;
+    if (typeof fold !== "boolean") {
+      first = fold[first]!;
+      second = fold[second]!;
+    } else if (fold) {
+      if (first >= 65 && first <= 90) first += 32;
+      if (second >= 65 && second <= 90) second += 32;
+    }
     if (first !== second) return first - second;
   }
   return left.length - right.length;

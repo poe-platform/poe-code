@@ -99,3 +99,10 @@ it("accounts for ICC metadata in PNG output and memory limits before reading pix
     expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 });
+
+it("leaves transparent pixels untouched when OPM 1 paints no ink", () => {
+  const doc = PdfDocument.create(), page = doc.addPage([2, 2]);
+  dictSet(page.pageDict, "Resources", cosDict({ ExtGState: cosDict({ OP: cosDict({ op: cosBool(true), OPM: cosNumber(1) }) }) }));
+  page.setRawContentStream("/OP gs 0 0 0 0 k 0 0 2 2 re f");
+  expect(page.renderToBitmap({ scale: 1, transparent: true, overprint: true }).data).toEqual(new Uint8Array(16));
+});

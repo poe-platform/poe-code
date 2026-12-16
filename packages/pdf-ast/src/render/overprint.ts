@@ -23,9 +23,14 @@ export function compositeInks(rgba: Uint8Array, at: number, color: PdfRgbColor, 
     surface.valid[pixel] = 0;
     return false;
   }
+  const mask = color.overprintMask ?? 15;
+  if (mask === 0) return true;
+  const destinationAlpha = rgba[at + 3]! / 255;
+  const outputAlpha = alpha + destinationAlpha * (1 - alpha);
+  if (outputAlpha === 0) return true;
   const { inks, valid, transform } = surface;
   if (!valid[pixel]) {
-    const r = rgba[at]! / 255, g = rgba[at + 1]! / 255, b = rgba[at + 2]! / 255;
+    const r = destinationAlpha ? rgba[at]! / 255 : 1, g = destinationAlpha ? rgba[at + 1]! / 255 : 1, b = destinationAlpha ? rgba[at + 2]! / 255 : 1;
     const k = rgba[at + 3] ? 1 - Math.max(r, g, b) : 0;
     inks[at] = k === 1 ? 0 : Math.round((1 - r - k) / (1 - k) * 255);
     inks[at + 1] = k === 1 ? 0 : Math.round((1 - g - k) / (1 - k) * 255);
@@ -33,13 +38,12 @@ export function compositeInks(rgba: Uint8Array, at: number, color: PdfRgbColor, 
     inks[at + 3] = Math.round(k * 255);
     valid[pixel] = 1;
   }
-  const mask = color.overprintMask ?? 15;
   for (let channel = 0; channel < 4; channel++) {
-    if (mask & (1 << channel)) inks[at + channel] = Math.round((color.cmyk[channel] ?? 0) * 255 * alpha + inks[at + channel]! * (1 - alpha));
+    if (mask & (1 << channel)) inks[at + channel] = Math.round(((color.cmyk[channel] ?? 0) * 255 * alpha + inks[at + channel]! * destinationAlpha * (1 - alpha)) / outputAlpha);
   }
   const components = [inks[at]! / 255, inks[at + 1]! / 255, inks[at + 2]! / 255, inks[at + 3]! / 255];
   const rgb = transform ? transform(components).map(value => Math.round(value * 255)) : cmyk.getRgb(components, 0);
   rgba[at] = rgb[0]!; rgba[at + 1] = rgb[1]!; rgba[at + 2] = rgb[2]!;
-  rgba[at + 3] = Math.round((alpha + rgba[at + 3]! / 255 * (1 - alpha)) * 255);
+  rgba[at + 3] = Math.round(outputAlpha * 255);
   return true;
 }

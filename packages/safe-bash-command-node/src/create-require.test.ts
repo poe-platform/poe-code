@@ -47,7 +47,7 @@ test('createRequire resolves only configured bundles and virtual sources',async(
     }
   `,{libraries:[{example:async()=>({source:'module.exports={value:42};',names:['value']})}]});
   assert.equal(result.exitCode,0,result.stderr);
-  assert.equal(result.stdout,'42 true\nMODULE_NOT_FOUND\nMODULE_NOT_FOUND\nENOENT\n');
+  assert.equal(result.stdout,'42 true\nMODULE_NOT_FOUND\nMODULE_NOT_FOUND\nMODULE_NOT_FOUND\n');
 });
 
 test('createRequire rejects relative paths, foreign URLs and encoded path separators',async()=>{

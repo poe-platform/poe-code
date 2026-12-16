@@ -30,7 +30,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-The runtime uses QuickJS-NG with supported Node-style modules, not the host Node executable. `fs` accesses the shell filesystem, and child-process helpers invoke registered virtual commands. ES modules, CommonJS, async code, and streams use the supported compatibility surface.
+The runtime uses QuickJS-NG with supported Node-style modules, not the host Node executable. `fs` accesses the shell filesystem, and child-process helpers invoke registered virtual commands. ES modules, CommonJS, async code, and streams use the supported compatibility surface. CommonJS resolves virtual files with `.js`/`.json` extensions, directory entry points, and ancestor `node_modules`; `require.resolve()` and `require.cache` share canonical virtual filenames. Package `main`, `exports`, `imports`, and `type` select entry points and module formats. ES module imports require exact relative filenames; use `import` to load `.mjs` files and packages with `"type": "module"`.
 
 `fs` supports rename, copy, append and write flags, recursive directory reads, BigInt metadata, and promise file handles for reading, writing, metadata and closing. POSIX `path` includes normalization, parse/format and basename suffix removal. File handles remain owned by the current invocation; filesystem budgets and cancellation still apply. Copy-on-write cloning with `COPYFILE_FICLONE_FORCE` is unsupported.
 

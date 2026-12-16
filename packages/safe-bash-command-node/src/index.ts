@@ -4,6 +4,7 @@ import { collectBytes, readBytes, resolvePath, dirname, posixPath, isFsError, li
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
 import { bootstrap } from './runtime.js';
+import { createModuleResolver } from './module-resolution.js';
 import { callGuestFunction, executePendingJob, trackPromiseRejections } from './async-jobs.js';
 import { byteLength, decodeBytes, encodeBytes, isByteEncoding } from 'safe-bash-io-engine/byte-encoding';
 import { UsageError } from 'safe-bash-io-engine/internal';
@@ -201,6 +202,10 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       if (source) sourceBytes += bytes.length;
       return bytes;
     };
+    const builtinNames = new Set<string>();
+    const commonJsSources = new Map<string, string>();
+    const modules = createModuleResolver(fs, signal, async filename => decoder.decode(await read(filename, true)),
+      () => { check(); bound(++operations, limits.operations, 'operations'); }, libraries, builtinNames);
     const emit = async (value: string | Uint8Array, stderr: boolean) => {
       const bytes = typeof value === 'string' ? encoder.encode(value) : value; outputBytes += bytes.length; bound(outputBytes, limits.outputBytes, 'output');
       await (stderr ? context.stderr : context.stdout).write(bytes); check();
@@ -232,6 +237,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       if (filename[0] === '[') sourceBytes = encoder.encode(source).length;
       bound(sourceBytes, limits.sourceBytes, 'source');
       if (source.startsWith('#!')) { const end = source.indexOf('\n'); source = end < 0 ? '' : source.slice(end); }
+      const moduleMode = inputType === 'module' || filename.startsWith('/') && await modules.format(filename) === 'module';
       const env = await nodeEnvironment(selected.envFiles ?? [], context.env, context.cwd,
         async filename => decoder.decode(await read(filename, true)), signal, limits.sourceBytes - sourceBytes);
       check();
@@ -256,7 +262,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         vm.runtime.setModuleLoader(() => '');
         if (limits.cpuTimeMs !== undefined) cpuStarted = performance.now();
         vm.unwrapResult(await vm.evalCodeAsync(source, filename, { compileOnly: true,
-          ...(inputType === 'module' || filename.endsWith('.mjs') ? { type: 'module' } : {}) })).dispose();
+          ...(moduleMode ? { type: 'module' } : {}) })).dispose();
         check();
         return { exitCode: 0 };
       }
@@ -499,7 +505,15 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               if (typeof values[0] === 'number' && values[0] !== 0) throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
               value = Array.from(values[0] === 0 ? await readInput() : await read(values[0])); break;
             }
-            case 'source': value = decoder.decode(await read(values[0], true)); break;
+            case 'moduleResolve': value = await modules.resolve(String(values[1]), String(values[0]), 'require'); break;
+            case 'source': {
+              const filename = String(values[0]);
+              if (await modules.format(filename) === 'module') throw Object.assign(new Error(`require() of ES Module ${filename} is not supported`), { code: 'ERR_REQUIRE_ESM' });
+              if (filename.endsWith('.node')) throw Object.assign(new Error('Native modules are not supported'), { code: 'ERR_DLOPEN_FAILED' });
+              value = commonJsSources.get(filename) ?? decoder.decode(await read(filename, true));
+              commonJsSources.delete(filename);
+              break;
+            }
             case 'package': {
               value = (await loadLibrary(String(values[0]))).source;
               break;
@@ -723,13 +737,14 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         }
       });
       vm.setProp(vm.global, '__host', host); host.dispose();
-      const configuration = JSON.stringify({ cwd: context.cwd, env, argv: ['/virtual/bin/node', ...(filename === '[eval]' ? [] : [filename]), ...args], filename });
+      const configuration = JSON.stringify({ cwd: context.cwd, env, argv: ['/virtual/bin/node', ...(filename === '[eval]' ? [] : [filename]), ...args], filename, moduleMode });
       const { default: platformSource } = await import('#node-platform');
       if (limits.cpuTimeMs !== undefined) cpuStarted = performance.now();
       const setup = await vm.evalCodeAsync(`${bootstrap}(${configuration}, ${JSON.stringify(platformSource)});`, 'safe-bash-node');
       const setupValue = vm.unwrapResult(setup);
       const builtinExports = vm.dump(setupValue) as Record<string, string[]>;
       setupValue.dispose();
+      for (const name of Object.keys(builtinExports)) builtinNames.add(name);
       setupComplete = true;
       vm.runtime.setModuleLoader(async name => {
         check(); bound(++operations, limits.operations, 'operations');
@@ -740,24 +755,48 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             return commonJsModuleSource(builtin, builtinExports[builtin]);
           }
           if (name.startsWith('/')) {
-            if (name.endsWith('.cjs') || name.endsWith('.json')) return commonJsModuleSource(name);
-            return decoder.decode(await read(name, true));
+            const format = await modules.format(name);
+            if (format === 'commonjs' || format === 'json') return commonJsModuleSource(name);
+            const source = decoder.decode(await read(name, true));
+            if (format === 'module') return source;
+            // Preserve syntax-detected ESM when no package type selects a format.
+            // Compile only: probing must not execute CommonJS side effects.
+            if (limits.cpuTimeMs !== undefined) cpuStarted = performance.now();
+            const newline = source.indexOf('\n');
+            const body = source.startsWith('#!') ? newline < 0 ? '' : source.slice(newline) : source;
+            const parsed = contextVm.evalCode(`(function(exports, require, module, __filename, __dirname) {\n${body}\n})`, name, { type: 'global', compileOnly: true });
+            const esm = !!parsed.error;
+            parsed.dispose();
+            if (cpuStarted !== undefined) { cpuTime += performance.now() - cpuStarted; cpuStarted = undefined; }
+            if (esm) return source;
+            commonJsSources.set(name, source);
+            return commonJsModuleSource(name);
           }
-          const library = await loadLibrary(name);
-          const source = commonJsModuleSource(name, library.names);
+          const libraryName = name.slice('bundled:'.length);
+          const library = await loadLibrary(libraryName);
+          const source = commonJsModuleSource(libraryName, library.names);
           sourceBytes += encoder.encode(source).length;
           bound(sourceBytes, limits.sourceBytes, 'source');
           return source;
         } finally {
           if (limits.cpuTimeMs !== undefined) cpuStarted = performance.now();
         }
-      }, (base, name) => {
+      }, async (base, name) => {
         check();
-        if (name.startsWith('/') || name.startsWith('./') || name.startsWith('../')) return resolvePath(base.startsWith('/') ? dirname(base) : context.cwd, name);
-        const builtin = name.startsWith('node:') ? name.slice(5) : name;
-        return Object.hasOwn(builtinExports, builtin) ? 'builtin:' + builtin : name;
+        if (cpuStarted !== undefined) { cpuTime += performance.now() - cpuStarted; cpuStarted = undefined; }
+        try {
+          const resolved = await modules.resolve(name, base.startsWith('/') ? base : resolvePath(context.cwd, '[eval]'), 'import');
+          const builtin = resolved.startsWith('node:') ? resolved.slice(5) : resolved;
+          return builtinNames.has(builtin) ? 'builtin:' + builtin : resolved;
+        } catch (error) {
+          const failure = error as Error & { code?: string };
+          const handle = contextVm.newError(failure);
+          if (failure.code) { const code = contextVm.newString(failure.code); contextVm.setProp(handle, 'code', code); code.dispose(); }
+          return { error: handle };
+        } finally {
+          if (limits.cpuTimeMs !== undefined) cpuStarted = performance.now();
+        }
       });
-      const moduleMode = inputType === 'module' || filename.endsWith('.mjs');
       if (print && moduleMode) throw new Error('--print does not support module input');
       let turns = 0;
       // Drain one tick phase followed by microtasks. Ticks added by Promise
@@ -788,6 +827,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         moduleMode ? { type: 'module' } : inputType === 'commonjs' ? { type: 'global' } : {});
       const entry = vm.unwrapResult(result);
       try {
+        if (!moduleMode) vm.unwrapResult(await vm.evalCodeAsync('module.loaded = true;', '[module]')).dispose();
         let drainJobs = moduleMode;
         while (nextTicks.length > 0 || vm.runtime.hasPendingJob() || timers.size > 0) {
           check();

@@ -370,28 +370,44 @@ function __setup(config, platformSource) {
   ${fileStreamsSource}
   ${zlibSource}
   ${zlibStreamsSource}
-  const cache = new Map();
-  const load = base => name => {
-    if (typeof name !== 'string') throw new TypeError('Module name must be a string');
-    const builtin = name.startsWith('node:') ? name.slice(5) : name;
-    if (Object.hasOwn(builtins, builtin)) return builtins[builtin];
-    const local = name.startsWith('./') || name.startsWith('../') || name.startsWith('/');
-    const filename = local ? call('resolve', base, name) : 'bundled:' + name;
-    if (cache.has(filename)) return cache.get(filename).exports;
-    const source = local ? call('source', filename) : call('package', name);
-    const module = {exports:{}};
-    cache.set(filename, module);
-    try {
-      if (local && filename.endsWith('.json')) module.exports = JSON.parse(source);
-      else new Function('exports', 'require', 'module', '__filename', '__dirname', source)(module.exports, load(path.dirname(filename)), module, filename, path.dirname(filename));
-      return module.exports;
-    } catch (e) { cache.delete(filename); throw e; }
+  const cache = Object.create(null);
+  const load = parent => {
+    const resolve = name => {
+      if (typeof name !== 'string') throw new TypeError('Module name must be a string');
+      const builtin = name.startsWith('node:') ? name.slice(5) : name;
+      return Object.hasOwn(builtins, builtin) ? name : call('moduleResolve', parent.filename, name);
+    };
+    const require = name => {
+      const filename = resolve(name);
+      const builtin = filename.startsWith('node:') ? filename.slice(5) : filename;
+      if (Object.hasOwn(builtins, builtin)) return builtins[builtin];
+      if (Object.hasOwn(cache, filename)) return cache[filename].exports;
+      const bundled = filename.startsWith('bundled:');
+      let source = bundled ? call('package', filename.slice(8)) : call('source', filename);
+      if (source.charCodeAt(0) === 0xfeff) source = source.slice(1);
+      if (source.startsWith('#!')) { const end = source.indexOf('\n'); source = end < 0 ? '' : source.slice(end); }
+      const module = {id:filename, filename, exports:{}, loaded:false, parent, children:[]};
+      module.require = load(module);
+      cache[filename] = module;
+      parent.children.push(module);
+      try {
+        if (!bundled && filename.endsWith('.json')) module.exports = JSON.parse(source);
+        else new Function('exports', 'require', 'module', '__filename', '__dirname', source)(module.exports, module.require, module, filename, path.dirname(filename));
+        module.loaded = true;
+        return module.exports;
+      } catch (e) { delete cache[filename]; parent.children.splice(parent.children.indexOf(module), 1); throw e; }
+    };
+    require.resolve = resolve;
+    require.cache = cache;
+    require.main = main;
+    return require;
   };
+  const main = {id:'.', filename:config.filename.startsWith('/') ? config.filename : path.join(config.cwd, config.filename), exports:{}, loaded:false, parent:null, children:[]};
   builtins.module = {
     createRequire(filename) {
       if (filename instanceof URL || typeof filename === 'string' && filename.startsWith('file:')) filename = url.fileURLToPath(filename);
       if (typeof filename !== 'string' || !filename.startsWith('/')) throw new TypeError('createRequire expects an absolute virtual filename or file URL');
-      return load(filename.endsWith('/') ? filename : path.dirname(filename));
+      return load({filename:filename.endsWith('/') ? filename + '[require]' : filename, children:[]});
     },
   };
   process.getBuiltinModule = name => {
@@ -401,8 +417,10 @@ function __setup(config, platformSource) {
   };
   globalThis.__filename = config.filename;
   globalThis.__dirname = config.filename.startsWith('/') ? path.dirname(config.filename) : config.cwd;
-  globalThis.require = load(__dirname);
-  globalThis.module = {exports:{}};
+  main.require = load(main);
+  if (!config.moduleMode && config.filename.startsWith('/')) cache[config.filename] = main;
+  globalThis.require = main.require;
+  globalThis.module = main;
   globalThis.exports = module.exports;
   return Object.fromEntries(Object.entries(builtins).map(([name, value]) => [name, Object.keys(value)]));
 }

@@ -52,6 +52,10 @@ it("infers PDF output without --yes and rejects external engines before acquisit
   }
 });
 const cases: Record<string, string> = {
+  native: '[Para [Str "Owned",Space,Str "PDF",Space,Str "text"]]',
+  ipynb: JSON.stringify({nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{cell_type: "markdown", metadata: {}, source: ["Owned PDF text"]}]}),
+  org: "Owned PDF text", man: ".PP\nOwned PDF text", typst: "Owned PDF text",
+  jats: "<p>Owned PDF text</p>",
   md: "Owned PDF text", markdown_strict: "Owned PDF text", markdown_github: "Owned PDF text",
   markdown_mmd: "Owned PDF text", markdown_phpextra: "Owned PDF text", commonmark_x: "Owned PDF text",
   commonmark: "Owned PDF text", gfm: "Owned PDF text", markdown: "Owned PDF text", html: "<p>Owned PDF text</p>", html5: "<p>Owned PDF text</p>",

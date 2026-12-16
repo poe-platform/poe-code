@@ -2,8 +2,8 @@ export { parseCsvRecords, type CsvcutEngineOptions, type CsvcutByteSource } from
 export { cutCsv, type CsvcutOptions, type CsvcutRunOptions } from "./behavior.js";
 export {
   CsvBudget, CsvParser, CsvError, defaultCsvLimits, resolveColumns,
-  serializeRow, generatedHeaders,
-  type CsvLimits, type CsvDialect, type CsvRow, type CsvSelection
+  serializeRow, formatCsvCell, generatedHeaders,
+  type CsvCell, type CsvLimits, type CsvDialect, type CsvRow, type CsvSelection
 } from "safe-bash-csv-engine";
 
 export { csvcut, csvcutCommand, createCsvcutCommand, csvcutCommands, parseCsvcutArguments,

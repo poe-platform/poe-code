@@ -271,8 +271,13 @@ test("names preserves embedded text and expands beyond three display digits", as
   assert.equal(await run("\na,b\n"), "\n\n");
 });
 
+test("reversed ranges with negative endpoints select no columns", async () => {
+  assert.equal(await run(a, { include: "1--2" }), "\n\n\n");
+  assert.equal(await run(a, { exclude: "1--2" }), a);
+});
+
 test("large or malformed ranges fail without expansion or output", async () => {
-  for (const include of ["1:9999999999999999999999", "1:2-3", "1--2", "id:name"]) {
+  for (const include of ["1:9999999999999999999999", "1:2-3", "1---2", "id:name"]) {
     await assert.rejects(run(a, { include }), { code: "INPUT" });
     await assert.rejects(run(a, { exclude: include }), { code: "INPUT" });
   }

@@ -73,3 +73,17 @@ test('negative selector, grammar and explicit capability controls', async () => 
   const empty = await invoke(['-n'], '', 0);
   assert.equal(empty.status, 1); assert.equal(empty.output, '');
 });
+
+// Recorded csvkit 2.2.0 semantics: any(projected_row) runs before CSV writing.
+for (const quoting of [2, 4] as const) test(`numeric quoting ${quoting} filters zero after projection`, async () => {
+  const input = '"n","other"\n0,"keep"\n-0,"keep"\n1e-999,"keep"\n"0",""\n2,""\nnan,""\ninf,""\n,""\n';
+  for (const sdk of [false, true]) {
+    const result = await invoke(sdk ? [] : [`-u${quoting}`, '-xc1', '-l'], input, 17,
+      sdk ? { dialect: { quoting }, include: '1', deleteEmptyRows: true, lineNumbers: true } : undefined);
+    assert.deepEqual(result, { status: 0, output: 'line_number,n\n1,0\n2,2.0\n3,nan\n4,inf\n', error: '', acquired: 1 });
+  }
+  const retained = await invoke([`-u${quoting}`], '"n"\n0\n-0\n"0"\n', 2);
+  assert.deepEqual(retained, { status: 0, output: 'n\n0.0\n-0.0\n0\n', error: '', acquired: 1 });
+  const headerless = await invoke([`-u${quoting}`, '-Hx'], '0\n"0"\n٢\n', 8);
+  assert.deepEqual(headerless, { status: 0, output: 'a\n0\n2.0\n', error: '', acquired: 1 });
+});

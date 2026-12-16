@@ -1,7 +1,7 @@
 import { yieldTurn } from "safe-bash-contracts/yield";
 import {
-  CsvBudget, CsvError, CsvParser, generatedHeaders, resolveColumns, serializeRow,
-  type CsvDialect, type CsvLimits, type CsvRow, type CsvSelection
+  CsvBudget, CsvError, CsvParser, formatCsvCell, generatedHeaders, resolveColumns, serializeRow,
+  type CsvCell, type CsvDialect, type CsvLimits, type CsvRow, type CsvSelection
 } from "safe-bash-csv-engine";
 import type { CsvcutByteSource } from "./engine.js";
 
@@ -97,7 +97,7 @@ export function cutCsv(
       if (Number.isSafeInteger(dialect.skipLines) && dialect.skipLines! < 0) dialect.skipLines = 0;
       parser = new CsvParser(dialect, b);
       const utf8 = dialect.encoding === undefined || dialect.encoding === "utf-8" || dialect.encoding === "utf-8-sig";
-      const records = (async function* (): AsyncGenerator<CsvRow> {
+      const records = (async function* (): AsyncGenerator<CsvRow, undefined> {
         producer = source(signal)[Symbol.asyncIterator]();
         const next = producer.next;
         while (true) {
@@ -161,9 +161,11 @@ export function cutCsv(
           }
         }
       })();
-      const first = (await records.next()).value;
+      const first: CsvRow | undefined = (await records.next()).value;
       if (supplied.names && !first) throw new CsvError("INPUT", "StopIteration: ");
-      const headers = supplied.headerless ? generatedHeaders(first?.cells.length ?? 0, b) : first?.cells ?? [];
+      b.charge("retainedBytes", (first?.cells.length ?? 0) * 8);
+      const headers = supplied.headerless ? generatedHeaders(first?.cells.length ?? 0, b) :
+        first?.cells.map(cell => formatCsvCell(cell, b)) ?? [];
       if (supplied.names) {
         for (let i = 0; i < headers.length; i++) {
           await b.checkpoint();
@@ -173,8 +175,8 @@ export function cutCsv(
         }
       } else {
         const columns = headers.length ? resolveColumns(supplied, headers, b) : [];
-        const project = (cells: readonly string[]): string[] => {
-          const projected: string[] = [];
+        const project = (cells: readonly CsvCell[]): CsvCell[] => {
+          const projected: CsvCell[] = [];
           for (const index of columns) {
             b.charge("scannedCells", 1);
             b.charge("work", 1);
@@ -194,7 +196,7 @@ export function cutCsv(
           b.charge("work", 1);
           const cells = project(row.cells);
           let empty = true;
-          for (const cell of cells) { b.charge("work", 1); if (cell !== "") empty = false; }
+          for (const cell of cells) { b.charge("work", 1); if (cell !== "" && cell !== 0) empty = false; }
           if (!supplied.deleteEmptyRows || !empty) {
             if (supplied.lineNumbers) { b.charge("retainedBytes", 64); cells.unshift(String(++number)); }
             yield encode(serializeRow(cells, b));

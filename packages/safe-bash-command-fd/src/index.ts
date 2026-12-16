@@ -62,11 +62,8 @@ function compileSimpleFdMatcher(pattern: string, mode: "regex" | "glob" | "fixed
       return (s: string) => re.test(s);
     } catch { return undefined; }
   }
-  if (!/^[a-zA-Z0-9_.:;,=+*?^$\-[\]()|/]+$/u.test(pattern) || /\([^)]*[+*][^)]*\)[+*?]/u.test(pattern)) return undefined;
-  try {
-    const re = new RegExp(pattern, isSensitive ? "" : "i");
-    return (s: string) => re.test(s);
-  } catch { return undefined; }
+  // Regex syntax and Unicode folding belong to the shared Rust matcher.
+  return undefined;
 }
 
 export function evalSyncFd(

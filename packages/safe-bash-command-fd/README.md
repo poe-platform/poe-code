@@ -30,7 +30,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Hidden files and applicable ignore rules are skipped by default. Rules in `.fdignore`, `.ignore`, `.gitignore`, and `.git/info/exclude` take precedence in that order over `--ignore-file` rules and the global fd ignore file. The global file is read from `$XDG_CONFIG_HOME/fd/ignore` or `$HOME/.config/fd/ignore` inside the virtual filesystem; `--no-global-ignore-file` disables it. `-H` includes hidden entries; `-I` disables automatic ignore files. Patterns can be regular expressions, `-g` globs, or `-F` literals. `-x` and `-X` invoke registered virtual commands.
+Hidden files and applicable ignore rules are skipped by default. Rules in `.fdignore`, `.ignore`, `.gitignore`, and `.git/info/exclude` take precedence in that order over `--ignore-file` rules and the global fd ignore file. The global file is read from `$XDG_CONFIG_HOME/fd/ignore` or `$HOME/.config/fd/ignore` inside the virtual filesystem; `--no-global-ignore-file` disables it. `-H` includes hidden entries; `-I` disables automatic ignore files. Patterns can be Rust regular expressions, `-g` globs, or `-F` literals. Regular expressions support named captures and inline flags such as `(?x)`; lookarounds and backreferences are rejected. A dot matches newlines in filenames unless `(?-s)` disables that behavior. `-x` and `-X` invoke registered virtual commands.
 
 Name and ordinary type searches use directory entries without fetching metadata for each file. Size, age, executable and empty-file filters fetch the attributes they need; `-L` resolves symlink targets before filtering.
 

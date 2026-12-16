@@ -44,13 +44,9 @@ export function createFdMatcher(context: CommandContext, options: FdCommandOptio
         return glob(insensitive ? pattern.toLowerCase() : pattern, insensitive ? subject.toLowerCase() : subject, false, false, false);
       }
       if (mode === 'fixed') return (insensitive ? subject.toLowerCase() : subject).includes(insensitive ? source.toLowerCase() : source);
-      let effectiveSource = source;
-      let effectiveInsensitive = insensitive;
-      if (effectiveSource.startsWith('(?i)')) { effectiveSource = effectiveSource.slice(4); effectiveInsensitive = true; }
-      else if (effectiveSource.startsWith('(?-i)')) { effectiveSource = effectiveSource.slice(5); effectiveInsensitive = false; }
-      const key = `${effectiveInsensitive}:${effectiveSource}`;
+      const key = `${insensitive}:${source}`;
       let pattern = patterns.get(key);
-      if (!pattern) { pattern = new Pattern(effectiveSource, true, effectiveInsensitive, 'jq'); patterns.set(key, pattern); }
+      if (!pattern) { pattern = new Pattern('(?s)' + source, true, insensitive, 'rust-regex'); patterns.set(key, pattern); }
       return await pattern.find(subject, budget) !== undefined;
     },
     async ignores(contents) {

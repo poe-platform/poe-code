@@ -31,6 +31,6 @@ console.log(acceptsMimeType(["application/pdf"], type)); // true
 
 ## Behavior and limits
 
-Sniffing classifies supplied bytes; it does not validate a whole file or establish that the content is safe to render. Provide enough header bytes for the relevant format. Unknown content can resolve to `application/octet-stream`.
+Sniffing classifies supplied bytes; it does not validate a whole file or establish that the content is safe to render. Provide enough header bytes for the relevant format. Unknown content can resolve to `application/octet-stream`. Text recognition includes UTF-8, BOM-marked UTF-16/UTF-32 in either byte order, Latin-1, and IBM-037 EBCDIC with distinguishing control bytes. It recognizes C-family source signatures and shell, Python, Perl, Ruby, Node.js, PHP, Lua, awk, and Tcl shebangs within the supplied sample. Language recognition is heuristic; incomplete signatures and unknown languages remain plain text.
 
 See [file](../safe-bash-command-file/README.md) for command-line inspection.

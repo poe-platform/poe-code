@@ -1,3 +1,6 @@
+import { decodeEbcdic, isText } from "./ebcdic.js";
+import { sourceFormat } from "./source.js";
+
 export interface Classification {
   readonly description: string;
   readonly mime: string;
@@ -158,18 +161,8 @@ function csv(text: string, complete: boolean): boolean {
 }
 
 function textFormat(text: string, complete: boolean): readonly [string, string] | undefined {
-  const lineEnd = text.indexOf("\n");
-  if (text.startsWith("#!") && lineEnd >= 0) {
-    const words = text.slice(2, lineEnd).trim().replaceAll("\t", " ").split(" ").filter(Boolean);
-    const path = words[0] ?? "";
-    const name = path.slice(path.lastIndexOf("/") + 1);
-    const interpreter = name === "env" ? words[1] ?? "" : name;
-    if (["sh", "bash", "ash", "ksh", "zsh", "csh", "tcsh"].includes(interpreter)) return ["shell script", "text/x-shellscript"];
-    if (interpreter === "python" || (interpreter.startsWith("python") && interpreter.length > 6
-      && "0123456789".includes(interpreter[6]!) && [...interpreter.slice(6)].every(character => "0123456789.".includes(character)))) {
-      return ["Python script", "text/x-script.python"];
-    }
-  }
+  const source = sourceFormat(text);
+  if (source) return source;
   const lower = text.toLowerCase();
   const svg = text.startsWith("<?xml") ? text.indexOf("<svg", 5) : 0;
   if (svg >= 0 && text.startsWith("<svg", svg) && " \t\r\n/>".includes(text[svg + 4] ?? "\0")) return ["SVG image", "image/svg+xml"];
@@ -187,33 +180,53 @@ function textFormat(text: string, complete: boolean): readonly [string, string] 
 
 export function classify(bytes: Uint8Array, complete: boolean): Classification {
   if (!bytes.length) return complete ? result("empty", "inode/x-empty") : binary;
-  const recognized = magic(bytes);
-  if (recognized) return recognized;
-  if (matches(bytes, [255, 254, 0, 0]) || matches(bytes, [0, 0, 254, 255])) return binary;
   let encoding = "utf-8";
   let bom = 0;
-  if (matches(bytes, [239, 187, 191])) bom = 3;
+  if (matches(bytes, [255, 254, 0, 0])) { encoding = "utf-32le"; bom = 4; }
+  else if (matches(bytes, [0, 0, 254, 255])) { encoding = "utf-32be"; bom = 4; }
+  else if (matches(bytes, [239, 187, 191])) bom = 3;
   else if (matches(bytes, [255, 254])) { encoding = "utf-16le"; bom = 2; }
   else if (matches(bytes, [254, 255])) { encoding = "utf-16be"; bom = 2; }
-  let text: string;
-  try { text = new TextDecoder(encoding, { fatal: true }).decode(bytes, { stream: !complete }); }
-  catch {
-    if (bom) return binary;
-    // WHATWG TextDecoder maps Latin-1 labels to Windows-1252. Preserve the
-    // actual ISO-8859-1 code points so C1 bytes remain disallowed controls.
-    encoding = "iso-8859-1";
-    text = Array.from(bytes, value => String.fromCharCode(value)).join("");
+  // A Unicode BOM takes precedence over overlapping binary signatures.
+  if (!bom) {
+    const recognized = magic(bytes);
+    if (recognized) return recognized;
+  }
+  let text = "";
+  if (bom === 4) {
+    if (complete && bytes.length % 4 !== 0) return binary;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    for (let offset = 4; offset + 4 <= bytes.length; offset += 4) {
+      const code = view.getUint32(offset, encoding === "utf-32le");
+      if (code > 0x10ffff || code >= 0xd800 && code <= 0xdfff) return binary;
+      text += String.fromCodePoint(code);
+    }
+  } else {
+    try { text = new TextDecoder(encoding, { fatal: true }).decode(bytes, { stream: !complete }); }
+    catch {
+      if (bom) return binary;
+      // WHATWG TextDecoder maps Latin-1 labels to Windows-1252. Preserve the
+      // actual ISO-8859-1 code points so C1 bytes remain disallowed controls.
+      encoding = "iso-8859-1";
+      text = Array.from(bytes, value => String.fromCharCode(value)).join("");
+    }
   }
   if (!text.length && bytes.length > bom) return binary;
-  for (const character of text) {
-    const code = character.codePointAt(0)!;
-    if ((code < 32 && ![8, 9, 10, 12, 13, 27].includes(code)) || (code >= 127 && code <= 159)) return binary;
+  if (!isText(text)) {
+    const ebcdic = bom ? undefined : decodeEbcdic(bytes);
+    if (ebcdic === undefined) return binary;
+    text = ebcdic;
+    encoding = "ebcdic";
   }
   if (!bom && encoding === "utf-8" && bytes.every(value => value < 128)) encoding = "us-ascii";
   if (complete && /^[\x20\t\r\n]*(?:\{|\[)/u.test(text)) {
     try { JSON.parse(text); return result("JSON text data", "application/json", encoding); } catch { /* Preserve the primary failure. */ }
   }
-  const description = encoding === "us-ascii" ? "ASCII text" : encoding === "iso-8859-1" ? "ISO-8859 text" : encoding === "utf-8" ? "Unicode text, UTF-8" : `Unicode text, ${encoding === "utf-16le" ? "UTF-16, little-endian" : "UTF-16, big-endian"}`;
+  const description = encoding === "us-ascii" ? "ASCII text"
+    : encoding === "iso-8859-1" ? "ISO-8859 text"
+    : encoding === "ebcdic" ? `${[...text].some(character => character.charCodeAt(0) > 127) ? "International " : ""}EBCDIC text`
+    : encoding === "utf-8" ? "Unicode text, UTF-8"
+    : `Unicode text, ${encoding.startsWith("utf-32") ? "UTF-32" : "UTF-16"}, ${encoding.endsWith("le") ? "little" : "big"}-endian`;
   const format = textFormat(text, complete);
   return result(format ? `${format[0]}, ${description}` : description, format?.[1] ?? "text/plain", encoding);
 }

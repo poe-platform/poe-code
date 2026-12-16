@@ -46,22 +46,10 @@ Diagnose invalid or unportable file names.
 const PATHCHK_VERSION_TEXT = `pathchk (Sandbox VFS-ish/GNU coreutils) 9.7
 `;
 
-function resolveVfsPath(cwd: string, target: string): string {
-  const raw = target.startsWith("/") ? target : (cwd.endsWith("/") ? cwd + target : `${cwd}/${target}`);
-  const parts = raw.split("/");
-  const stack: string[] = [];
-  for (const part of parts) {
-    if (!part || part === ".") continue;
-    if (part === "..") stack.pop();
-    else stack.push(part);
-  }
-  return "/" + stack.join("/");
-}
-
 export function evalSyncPathchk(
   opArgs: readonly string[],
-  cwd = "/",
-  statTypeSync?: (path: string) => "file" | "directory" | "symlink" | "missing" | undefined,
+  _cwd = "/",
+  _statTypeSync?: (path: string) => "file" | "directory" | "symlink" | "missing" | undefined,
 ): string | undefined {
   let checkBasicPosix = false;
   let checkExtraPosix = false;
@@ -94,15 +82,13 @@ export function evalSyncPathchk(
     operands.push(arg);
   }
 
-  if (operands.length === 0) return undefined;
-
-  const pathMax = checkBasicPosix ? 256 : 4096;
-  const nameMax = checkBasicPosix ? 14 : 255;
+  // Filesystem checks need the provider and its limits, not cached metadata.
+  if (operands.length === 0 || !checkBasicPosix) return undefined;
 
   for (const name of operands) {
     if (name.length === 0) return undefined;
     const bytes = sharedUtf8Encoder.encode(name);
-    if (bytes.byteLength >= pathMax) return undefined;
+    if (bytes.byteLength >= 256) return undefined;
 
     const components = name.split("/").filter(Boolean);
     let byteOffset = 0;
@@ -113,22 +99,7 @@ export function evalSyncPathchk(
       const compBytes = byteOffset - componentStart;
       if (checkExtraPosix && comp.startsWith("-")) return undefined;
       if (checkBasicPosix && !PORTABLE_CHAR_RE.test(comp)) return undefined;
-      if (compBytes > nameMax) return undefined;
-    }
-
-    if (!checkBasicPosix) {
-      if (!statTypeSync) return undefined;
-      const full = name.startsWith("/") ? name : `${cwd}/${name}`;
-      const parts = full.split("/");
-      let current = "";
-      for (let k = 0; k < parts.length - 1; k++) {
-        if (!parts[k]) continue;
-        current += "/" + parts[k]!;
-        const st = statTypeSync(current);
-        if (st === undefined) return undefined;
-        if (st === "missing") break;
-        if (st !== "directory") return undefined;
-      }
+      if (compBytes > 14) return undefined;
     }
   }
 

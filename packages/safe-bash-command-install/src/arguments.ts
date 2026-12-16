@@ -3,7 +3,7 @@ import { getCommandArguments } from "safe-bash-contracts/command";
 import { InstallError, quote, type InstallCommandsOptions } from "./options.js";
 
 export interface InstallArguments {
-  files: string[];
+  files: Uint8Array[];
   directory: boolean;
   parents: boolean;
   compare: boolean;
@@ -14,13 +14,13 @@ export interface InstallArguments {
   verbose: boolean;
   debug: boolean;
   noTarget: boolean;
-  target?: string;
+  target?: Uint8Array;
   mode?: string;
   modeBytes?: Uint8Array;
   owner?: string;
   group?: string;
   backup: "none" | "simple" | "existing" | "numbered";
-  suffix: string;
+  suffix: Uint8Array;
   contextMode?: "default" | "preserve" | "explicit";
   contextLabel?: string;
   display?: "help" | "version";
@@ -28,7 +28,7 @@ export interface InstallArguments {
 
 export async function parseArguments(context: CommandContext, options: InstallCommandsOptions, warn: (message: string) => Promise<void>): Promise<InstallArguments> {
   const result: InstallArguments = { files: [], directory: false, parents: false, compare: false, preserve: false, strip: false,
-    stripProgram: "strip", stripProgramSpecified: false, verbose: false, debug: false, noTarget: false, backup: "none", suffix: context.env.SIMPLE_BACKUP_SUFFIX || "~" };
+    stripProgram: "strip", stripProgramSpecified: false, verbose: false, debug: false, noTarget: false, backup: "none", suffix: new TextEncoder().encode(context.env.SIMPLE_BACKUP_SUFFIX || "~") };
   const longOptions: Readonly<Record<string, string>> = { backup: "b", compare: "C", context: "Z", debug: "debug", directory: "d", group: "g", mode: "m", "no-target-directory": "T", owner: "o", "preserve-timestamps": "p", "preserve-context": "preserve-context", strip: "s", "strip-program": "strip-program", suffix: "S", "target-directory": "t", verbose: "v", help: "help", version: "version" };
   const supplied = getCommandArguments(context), args = supplied.args;
   let ended = false, makeBackups = false, control: string | undefined;
@@ -37,7 +37,7 @@ export async function parseArguments(context: CommandContext, options: InstallCo
     const argument = args[index]!;
     const argumentIndex = index;
     if (ended || argument === "-" || !argument.startsWith("-")) {
-      result.files.push(argument);
+      result.files.push(supplied.bytes(index)!);
       if (Object.hasOwn(context.env, "POSIXLY_CORRECT")) ended = true;
       continue;
     }
@@ -62,6 +62,12 @@ export async function parseArguments(context: CommandContext, options: InstallCo
         value = long ? equals >= 0 ? argument.slice(equals + 1) : args[++index] : keys.slice(offset + 1) || args[++index];
         if (value === undefined) throw new InstallError(long ? `option '--${name}' requires an argument` : `option requires an argument -- '${key}'`, true);
       } else if (optional && equals >= 0) value = argument.slice(equals + 1);
+      let valueBytes: Uint8Array | undefined;
+      if (key === "m" || key === "t" || key === "S") {
+        const attached = long ? equals >= 0 : keys.slice(offset + 1).length > 0;
+        const bytes = supplied.bytes(attached ? argumentIndex : index)!;
+        valueBytes = attached ? bytes.slice(long ? equals + 1 : offset + 2) : bytes;
+      }
       switch (key) {
         case "help": case "version": result.display = key; return result;
         case "b": makeBackups = true; if (value !== undefined) control = value; break;
@@ -74,17 +80,15 @@ export async function parseArguments(context: CommandContext, options: InstallCo
         case "v": result.verbose = true; break;
         case "debug": result.debug = result.verbose = true; break;
         case "T": result.noTarget = true; break;
-        case "t": if (result.target !== undefined) throw new InstallError("multiple target directories specified"); result.target = value!; break;
+        case "t": if (result.target !== undefined) throw new InstallError("multiple target directories specified"); result.target = valueBytes!; break;
         case "g": result.group = value!; break;
         case "o": result.owner = value!; break;
         case "m": {
           result.mode = value!;
-          const attached = long ? equals >= 0 : keys.slice(offset + 1).length > 0;
-          const bytes = supplied.bytes(attached ? argumentIndex : index)!;
-          result.modeBytes = attached ? bytes.slice(long ? equals + 1 : offset + 2) : bytes;
+          result.modeBytes = valueBytes!;
           break;
         }
-        case "S": makeBackups = true; result.suffix = value!; break;
+        case "S": makeBackups = true; result.suffix = valueBytes!; break;
         case "strip-program": result.stripProgram = value!; result.stripProgramSpecified = true; break;
         case "Z":
           if (options.securityContext?.enabled === false) { if (value !== undefined) await warn("warning: ignoring --context; it requires an SELinux-enabled kernel"); }
@@ -100,7 +104,7 @@ export async function parseArguments(context: CommandContext, options: InstallCo
   }
   if (result.directory && result.strip) throw new InstallError("the strip option may not be used when installing a directory");
   if (result.directory && result.target !== undefined) throw new InstallError("target directory not allowed when installing a directory");
-  if (!result.suffix || result.suffix.includes("/")) result.suffix = "~";
+  if (!result.suffix.length || result.suffix.includes(47)) result.suffix = Uint8Array.of(126);
   if (makeBackups) {
     const aliases = { none: "none", off: "none", simple: "simple", never: "simple", existing: "existing", nil: "existing", numbered: "numbered", t: "numbered" } as const;
     const requested = control || context.env.VERSION_CONTROL || "existing";

@@ -1,12 +1,14 @@
-import { FsError, basename, dirname, readBytes, writeBytes, type ByteSource, type CommandContext, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
-import { commandRuntimeIdentity } from "safe-bash-contracts/command";
+import { FsError, readBytes, writeBytes, type ByteSource, type CommandContext, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { commandRuntimeIdentity, isDefaultCommandOptions } from "safe-bash-contracts/command";
 import { scopeFuseFileSystem, resolveFusePath, statFusePath, accessFusePath, mkdirFusePath,
   renameFusePath, removeFusePath, setattrFusePath, readFuseFileStream, iterateFuseDirectory,
-  type FuseStat, type FuseInode, type ResolvedFusePath, type FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
+  type FusePath, type FuseStat, type FuseInode, type ResolvedFusePath, type FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
 import { openFileOutput } from "safe-bash-contracts/filesystem-output";
 import { openCommandFile, type CommandFileDescriptor } from "safe-bash-contracts/filesystem-descriptor";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { builtInDirectContextExecutors, isDefaultCommandOptions, codeOf, output, pathOf } from "safe-bash-io-engine/internal";
+import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-control";
+import { codeOf, concatenate } from "safe-bash-io-engine/internal";
+import { pathOf, basename, dirname } from "./path.js";
 import { helpText, parseArguments, type InstallArguments } from "./arguments.js";
 import { parseMode, type InstallMode } from "./mode.js";
 import { InstallError, quote, type InstallCommandsOptions, type InstallModeRequest } from "./options.js";
@@ -25,7 +27,7 @@ function failure(message: string, error: unknown): InstallError {
   return new InstallError(`${message}: ${code && errorMessages[code] || (error instanceof Error ? error.message : String(error))}`);
 }
 
-async function maybeStat(context: CommandContext, path: string, follow = false): Promise<FuseStat | undefined> {
+async function maybeStat(context: CommandContext, path: FusePath, follow = false): Promise<FuseStat | undefined> {
   try {
     const stat = await statFusePath(context.fs, path, { followFinal: follow, signal: context.signal });
     context.signal.throwIfAborted();
@@ -74,7 +76,7 @@ interface Operation {
   readonly maxFileBytes: number;
 }
 
-async function setPermissions(operation: Operation, path: string, display: string, mode: number, kind: InstallModeRequest["kind"], change: boolean, descriptor?: CommandFileDescriptor): Promise<void> {
+async function setPermissions(operation: Operation, path: FusePath, display: Uint8Array, mode: number, kind: InstallModeRequest["kind"], change: boolean, descriptor?: CommandFileDescriptor): Promise<void> {
   const { context, settings } = operation, fsOptions = { signal: context.signal };
   let directorySearchable = false;
   if (kind !== "file" && (mode & 0o2000) !== 0 && !settings.setMode) {
@@ -97,7 +99,7 @@ async function setPermissions(operation: Operation, path: string, display: strin
   if (actualMode !== mode && !(mayClearSetgid && actualMode === (mode & ~0o2000))) throw new InstallError(`cannot change permissions of ${quote(display)}: Operation not supported (backend did not retain requested mode)`);
 }
 
-async function attributes(operation: Operation, path: string, display: string, mode: number, source?: string, directoryStat?: FuseStat, createdDirectory = false, descriptor?: CommandFileDescriptor): Promise<void> {
+async function attributes(operation: Operation, path: FusePath, display: Uint8Array, mode: number, source?: FusePath, directoryStat?: FuseStat, createdDirectory = false, descriptor?: CommandFileDescriptor): Promise<void> {
   const { context, settings, uid, gid } = operation;
   if (directoryStat && directoryStat.mode === undefined) throw new FsError("ENOTSUP");
   const ownershipChanges = uid !== undefined && uid !== directoryStat?.uid || gid !== undefined && gid !== directoryStat?.gid;
@@ -110,7 +112,7 @@ async function attributes(operation: Operation, path: string, display: string, m
   await applyContext(operation, path, display, source);
 }
 
-async function applyContext(operation: Operation, path: string, display: string, source?: string): Promise<void> {
+async function applyContext(operation: Operation, path: FusePath, display: Uint8Array, source?: FusePath): Promise<void> {
   const { context, args, settings } = operation;
   if (settings.securityContext?.enabled && (args.contextMode !== "preserve" || source !== undefined)) {
     if (!settings.securityContext.apply) throw new InstallError(`cannot set context of ${quote(display)}: Operation not supported`);
@@ -119,15 +121,20 @@ async function applyContext(operation: Operation, path: string, display: string,
   }
 }
 
-async function directories(operation: Operation, display: string, final: boolean): Promise<void> {
+async function directories(operation: Operation, display: Uint8Array, final: boolean): Promise<void> {
   const { context, args, modes, uid, gid } = operation;
-  if (!display) throw failure(`cannot create directory ${quote(display)}`, new FsError("ENOENT"));
-  const parts = display.split("/");
-  let current = display.startsWith("/") ? "/" : "";
-  const components = parts.filter(Boolean);
-  if (!components.length) components.push(".");
+  if (!display.length) throw failure(`cannot create directory ${quote(display)}`, new FsError("ENOENT"));
+  const components: Uint8Array[] = [];
+  let start = 0;
+  for (let end = 0; end <= display.length; end++) {
+    if (end !== display.length && display[end] !== 47) continue;
+    if (end > start) components.push(display.slice(start, end));
+    start = end + 1;
+  }
+  let current: Uint8Array = display[0] === 47 ? Uint8Array.of(47) : new Uint8Array();
+  if (!components.length) components.push(Uint8Array.of(46));
   for (let index = 0; index < components.length; index++) {
-    current = current && current !== "/" ? `${current}/${components[index]}` : `${current}${components[index]}`;
+    current = concatenate([current, ...(current.length && current.at(-1) !== 47 ? [Uint8Array.of(47)] : []), components[index]!]);
     const path = pathOf(context, current), last = index === components.length - 1;
     try {
       const before = await maybeStat(context, path, true);
@@ -139,7 +146,7 @@ async function directories(operation: Operation, display: string, final: boolean
           else if ((modes.directoryMask & 0o6000) !== 0 || (modes.directory & 0o1000) !== 0) creationMode &= ~0o022;
         }
         await mkdirFusePath(context.fs, path, { mode: creationMode, signal: context.signal });
-        if (args.verbose) await output(context, `install: creating directory ${quote(current)}\n`);
+        if (args.verbose) await writeBytes(context.stdout, new TextEncoder().encode(`install: creating directory ${quote(current)}\n`), context.signal);
         if (!(final && last)) {
           const created = await statFusePath(context.fs, path, { signal: context.signal });
           if (created.mode === undefined) throw new FsError("ENOTSUP");
@@ -157,38 +164,37 @@ async function directories(operation: Operation, display: string, final: boolean
   }
 }
 
-async function backup(operation: Operation, destination: string, display: string, source: ResolvedFusePath, sourceDisplay: string): Promise<string> {
+async function backup(operation: Operation, display: Uint8Array, source: ResolvedFusePath, sourceDisplay: Uint8Array): Promise<Uint8Array> {
   const { context, args, settings } = operation;
   let numbered = args.backup === "numbered", highest = 0n;
   if (args.backup === "numbered" || args.backup === "existing") {
-    const prefix = `${basename(destination)}.~`;
-    for await (const entry of iterateFuseDirectory(context.fs, dirname(destination), { signal: context.signal })) {
-      const name = new TextDecoder().decode(entry.name);
-      if (!name.startsWith(prefix) || !name.endsWith("~")) continue;
+    const prefix = concatenate([basename(display), Uint8Array.of(46, 126)]);
+    for await (const entry of iterateFuseDirectory(context.fs, pathOf(context, dirname(display)), { signal: context.signal })) {
+      const name = entry.name;
+      if (name.length <= prefix.length || !prefix.every((byte, index) => name[index] === byte) || name.at(-1) !== 126) continue;
       const digits = name.slice(prefix.length, -1);
-      if (!digits || digits[0] === "0" || !Array.from(digits).every(character => character >= "0" && character <= "9")) continue;
-      const version = BigInt(digits);
+      if (!digits.length || digits[0] === 48 || !digits.every(byte => byte >= 48 && byte <= 57)) continue;
+      const version = BigInt(new TextDecoder().decode(digits));
       if (version > highest) highest = version;
     }
     numbered ||= highest > 0n;
   }
-  const suffix = numbered ? `.~${highest + 1n}~` : args.suffix;
-  const target = `${destination}${suffix}`, targetDisplay = `${display}${suffix}`;
+  const suffix = numbered ? new TextEncoder().encode(`.~${highest + 1n}~`) : args.suffix;
+  const targetDisplay = concatenate([display, suffix]), target = pathOf(context, targetDisplay);
   const sourceConflict = () => new InstallError(`backing up ${quote(display)} might destroy source;  ${quote(sourceDisplay)} not copied`);
-  if (target === destination) throw sourceConflict();
   if (await maybeStat(context, target)) {
     const previous = await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal });
     const left = previous.canonicalPath.bytes(), right = source.canonicalPath.bytes();
     if (previous.ino === source.ino && left.length === right.length && left.every((byte, index) => byte === right[index])) throw sourceConflict();
   }
   try {
-    if (numbered && settings.renameExclusive) await settings.renameExclusive(destination, target, context);
-    else await renameFusePath(context.fs, destination, target, { signal: context.signal, noReplace: numbered });
+    if (numbered && settings.renameExclusive) await settings.renameExclusive(pathOf(context, display), target, context);
+    else await renameFusePath(context.fs, pathOf(context, display), target, { signal: context.signal, noReplace: numbered });
   } catch (error) { throw failure(`cannot backup ${quote(display)}`, error); }
   return targetDisplay;
 }
 
-async function sameContent(operation: Operation, source: string, sourceStat: FuseStat, destination: string, destinationStat: FuseStat): Promise<boolean> {
+async function sameContent(operation: Operation, source: FusePath, sourceStat: FuseStat, destination: FusePath, destinationStat: FuseStat): Promise<boolean> {
   const { context, settings, modes, uid, gid, args, maxFileBytes } = operation;
   if (sourceStat.type !== "file" || destinationStat.type !== "file" || sourceStat.mode === undefined || destinationStat.mode === undefined || ((sourceStat.mode | destinationStat.mode | modes.file) & 0o7000)
     || sourceStat.size !== destinationStat.size || (destinationStat.mode & 0o7777) !== modes.file) return false;
@@ -234,17 +240,17 @@ async function sameContent(operation: Operation, source: string, sourceStat: Fus
   } catch (error) { context.signal.throwIfAborted(); if (codeOf(error) === "EFBIG") throw error; return false; }
 }
 
-async function installFile(operation: Operation, sourceDisplay: string, destinationDisplay: string): Promise<void> {
+async function installFile(operation: Operation, sourceDisplay: Uint8Array, destinationDisplay: Uint8Array): Promise<void> {
   const { context, args, modes, settings, maxFileBytes } = operation;
   const fsOptions = { signal: context.signal };
   if (args.parents) await directories(operation, dirname(destinationDisplay), false);
-  let source: string, destination: string;
+  let source: FusePath, destination: FusePath;
   let sourceEntry: ResolvedFusePath;
   try { source = pathOf(context, sourceDisplay); sourceEntry = await resolveFusePath(context.fs, source, fsOptions); }
   catch (error) { throw failure(`cannot stat ${quote(sourceDisplay)}`, error); }
   const sourceStat = sourceEntry.attr;
   if (sourceStat.type === "directory") throw new InstallError(`omitting directory ${quote(sourceDisplay)}`);
-  if (!destinationDisplay) throw new InstallError(`cannot overwrite directory ${quote(destinationDisplay)} with non-directory ${quote(sourceDisplay)}`);
+  if (!destinationDisplay.length) throw new InstallError(`cannot overwrite directory ${quote(destinationDisplay)} with non-directory ${quote(sourceDisplay)}`);
   try { destination = pathOf(context, destinationDisplay); }
   catch (error) { throw failure(`cannot create regular file ${quote(destinationDisplay)}`, error); }
   let target: FuseStat | undefined;
@@ -258,22 +264,22 @@ async function installFile(operation: Operation, sourceDisplay: string, destinat
     }
     if (args.compare && target && await sameContent(operation, source, sourceStat, destination, target)) return;
     if (!context.fs.create || !context.fs.write || !context.fs.setattr || target && !context.fs.unlink) throw new FsError("ENOTSUP");
-    if (args.strip && (await statFusePath(context.fs, dirname(destination), fsOptions)).treeCleanup !== true) throw new FsError("ENOTSUP");
+    if (args.strip && (await statFusePath(context.fs, pathOf(context, dirname(destinationDisplay)), fsOptions)).treeCleanup !== true) throw new FsError("ENOTSUP");
   } catch (error) {
     if (error instanceof InstallError || codeOf(error) === "ENOTSUP" || codeOf(error) === "EROFS") throw error;
     throw failure(`cannot create regular file ${quote(destinationDisplay)}`, error);
   }
   if (sourceStat.type === "file" && maxFileBytes !== Infinity && sourceStat.size > BigInt(maxFileBytes)) throw failure(`cannot copy ${quote(sourceDisplay)}`, new FsError("EFBIG"));
-  let backupDisplay: string | undefined;
+  let backupDisplay: Uint8Array | undefined;
   if (target) {
-    if (args.backup !== "none") backupDisplay = await backup(operation, destination, destinationDisplay, sourceEntry, sourceDisplay);
+    if (args.backup !== "none") backupDisplay = await backup(operation, destinationDisplay, sourceEntry, sourceDisplay);
     else {
       try { await removeFusePath(context.fs, destination, fsOptions); }
       catch (error) { throw failure(`cannot remove ${quote(destinationDisplay)}`, error); }
-      if (args.verbose) await output(context, `removed ${quote(destinationDisplay)}\n`);
+      if (args.verbose) await writeBytes(context.stdout, new TextEncoder().encode(`removed ${quote(destinationDisplay)}\n`), context.signal);
     }
   }
-  if (args.verbose) await output(context, `${quote(sourceDisplay)} -> ${quote(destinationDisplay)}${backupDisplay === undefined ? "" : ` (backup: ${quote(backupDisplay)})`}\n`);
+  if (args.verbose) await writeBytes(context.stdout, new TextEncoder().encode(`${quote(sourceDisplay)} -> ${quote(destinationDisplay)}${backupDisplay === undefined ? "" : ` (backup: ${quote(backupDisplay)})`}\n`), context.signal);
   let closed = false, createdOutput = false, completion: Promise<void> | undefined, cleanupFailure: { reason: unknown } | undefined;
   let opening: Promise<FuseFileHandle> | undefined, descriptorClose: Promise<void> | undefined, timestampStat = sourceStat;
   let iterator: AsyncIterator<Uint8Array> | undefined, returned: Promise<IteratorResult<Uint8Array>> | undefined;
@@ -350,7 +356,7 @@ async function installFile(operation: Operation, sourceDisplay: string, destinat
       for await (const bytes of contentStream) await targetOutput.sink.write(bytes);
       try { await close(); }
       catch (reason) { cleanupFailure = { reason }; throw reason; }
-      if (args.debug) await output(context, "copy offload: unsupported, reflink: unsupported, sparse detection: no\n");
+      if (args.debug) await writeBytes(context.stdout, new TextEncoder().encode("copy offload: unsupported, reflink: unsupported, sparse detection: no\n"), context.signal);
       if (args.strip) {
         await targetOutput.finish();
         try {
@@ -392,7 +398,7 @@ async function installFile(operation: Operation, sourceDisplay: string, destinat
       const backupPath = pathOf(context, backupDisplay);
       if (settings.renameExclusive) await settings.renameExclusive(backupPath, destination, context);
       else await renameFusePath(context.fs, backupPath, destination, { ...fsOptions, noReplace: true });
-      if (args.verbose) await output(context, `${quote(backupDisplay)} -> ${quote(destinationDisplay)} (unbackup)\n`);
+      if (args.verbose) await writeBytes(context.stdout, new TextEncoder().encode(`${quote(backupDisplay)} -> ${quote(destinationDisplay)} (unbackup)\n`), context.signal);
     }
     if (error instanceof InstallError) throw error;
     throw failure(["ENOSPC", "EFBIG"].includes(codeOf(error) ?? "") ? `error writing ${quote(destinationDisplay)}` : `cannot create regular file ${quote(destinationDisplay)}`, error);
@@ -425,7 +431,7 @@ export function createInstallCommand(options: InstallCommandsOptions = {}): Comm
     };
     try {
       const args = await parseArguments(context, settings, report);
-      if (args.display) { await output(context, args.display === "help" ? helpText : "install (safe-bash; GNU coreutils 9.7 target)\n"); return { exitCode: 0 }; }
+      if (args.display) { await writeBytes(context.stdout, new TextEncoder().encode(args.display === "help" ? helpText : "install (safe-bash; GNU coreutils 9.7 target)\n"), context.signal); return { exitCode: 0 }; }
       let targetDirectory = args.target;
       if (targetDirectory !== undefined) {
         try {
@@ -434,7 +440,7 @@ export function createInstallCommand(options: InstallCommandsOptions = {}): Comm
         } catch (error) { throw failure(`failed to access ${quote(targetDirectory)}`, error); }
       } else if (!args.directory && !args.noTarget) {
         const last = args.files.at(-1)!;
-        const target = last ? await maybeStat(context, pathOf(context, last), true).catch(error => {
+        const target = last.length ? await maybeStat(context, pathOf(context, last), true).catch(error => {
           context.signal.throwIfAborted();
           if (codeOf(error) === "ENOTDIR" || codeOf(error) === "ELOOP") return undefined;
           throw error;
@@ -466,16 +472,16 @@ export function createInstallCommand(options: InstallCommandsOptions = {}): Comm
         const sources = targetDirectory === undefined ? args.files.slice(0, 1) : args.files;
         const installed = new Map<string, FuseInode>();
         for (const source of sources) {
-          const destination = targetDirectory === undefined ? args.files[1]! : `${targetDirectory.endsWith("/") ? targetDirectory : `${targetDirectory}/`}${basename(source)}`;
+          const destination = targetDirectory === undefined ? args.files[1]! : concatenate([targetDirectory, ...(targetDirectory.at(-1) === 47 ? [] : [Uint8Array.of(47)]), basename(source)]);
           try {
-            const path = destination ? pathOf(context, destination) : "", previous = installed.get(path);
+            const path = destination.length ? pathOf(context, destination) : "", key = destination.join(","), previous = installed.get(key);
             if (previous && args.backup !== "numbered") {
               const current = await maybeStat(context, path);
               if (current && (await resolveFusePath(context.fs, path, { followFinal: false, signal: context.signal })).ino === previous) throw new InstallError(`will not overwrite just-created ${quote(destination)} with ${quote(source)}`);
             }
             await installFile(operation, source, destination);
             const stat = await maybeStat(context, path);
-            if (stat) installed.set(path, (await resolveFusePath(context.fs, path, { followFinal: false, signal: context.signal })).ino);
+            if (stat) installed.set(key, (await resolveFusePath(context.fs, path, { followFinal: false, signal: context.signal })).ino);
           }
           catch (error) { await report(error); exitCode = 1; }
         }

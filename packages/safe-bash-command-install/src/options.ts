@@ -1,14 +1,15 @@
+import type { FusePath } from "@poe-code/safe-fs/runtime-core";
 import type { CommandContext } from "safe-bash-contracts";
 
 export interface InstallContextRequest {
-  readonly path: string;
-  readonly source?: string;
+  readonly path: FusePath;
+  readonly source?: FusePath;
   readonly label?: string;
   readonly mode: "default" | "preserve" | "explicit";
 }
 
 export interface InstallModeRequest {
-  readonly path: string;
+  readonly path: FusePath;
   readonly mode: number;
   readonly kind: "file" | "new-directory" | "existing-directory";
 }
@@ -19,15 +20,15 @@ export interface InstallCommandsOptions {
   readonly identity?: { readonly uid: number; readonly gid: number };
   readonly resolveUser?: (name: string, context: CommandContext) => number | undefined | Promise<number | undefined>;
   readonly resolveGroup?: (name: string, context: CommandContext) => number | undefined | Promise<number | undefined>;
-  readonly chown?: (path: string, uid: number | undefined, gid: number | undefined, context: CommandContext) => void | Promise<void>;
+  readonly chown?: (path: FusePath, uid: number | undefined, gid: number | undefined, context: CommandContext) => void | Promise<void>;
   readonly setMode?: (request: InstallModeRequest, context: CommandContext) => void | Promise<void>;
-  readonly strip?: (path: string, program: string, context: CommandContext) => number | Promise<number>;
-  readonly renameExclusive?: (source: string, destination: string, context: CommandContext) => void | Promise<void>;
+  readonly strip?: (path: FusePath, program: string, context: CommandContext) => number | Promise<number>;
+  readonly renameExclusive?: (source: FusePath, destination: FusePath, context: CommandContext) => void | Promise<void>;
   readonly maxFileBytes?: number;
   readonly securityContext?: {
     readonly enabled: boolean;
     readonly apply?: (request: InstallContextRequest, context: CommandContext) => void | Promise<void>;
-    readonly matches?: (source: string, destination: string, context: CommandContext) => boolean | Promise<boolean>;
+    readonly matches?: (source: FusePath, destination: FusePath, context: CommandContext) => boolean | Promise<boolean>;
   };
 }
 
@@ -35,12 +36,13 @@ export class InstallError extends Error {
   constructor(message: string, readonly usage = false) { super(message); }
 }
 
-export function quote(value: string, numeric = false, rawBytes?: Uint8Array): string {
+export function quote(value: string | Uint8Array, numeric = false, rawBytes?: Uint8Array): string {
   const escapes = new Map([[7, "a"], [8, "b"], [9, "t"], [10, "n"], [11, "v"], [12, "f"], [13, "r"]]);
-  const bytes = rawBytes ?? new TextEncoder().encode(value);
+  const bytes = rawBytes ?? (typeof value === "string" ? new TextEncoder().encode(value) : value);
   if (!numeric && bytes.every(byte => byte >= 32 && byte < 127)) {
-    return value.includes("'") && !["\"", "$", "`", "\\"].some(character => value.includes(character))
-      ? `"${value}"` : `'${value.replaceAll("'", "'\\''")}'`;
+    const text = new TextDecoder().decode(bytes);
+    return text.includes("'") && !["\"", "$", "`", "\\"].some(character => text.includes(character))
+      ? `"${text}"` : `'${text.replaceAll("'", "'\\''")}'`;
   }
   let result = "'", escaped = false;
   for (const byte of bytes) {

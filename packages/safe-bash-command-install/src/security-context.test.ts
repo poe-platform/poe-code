@@ -16,8 +16,9 @@ for (const option of [undefined, "-Z", "--context=system_u:object_r:bin_t:s0"] a
         ...(option ? [option] : []), directory ? "-dv" : "-Dv", "-m700", "-o42",
         ...(!directory ? ["source"] : []), "existing/new/nested/target",
       ], fs, {
-        chown(path) { owners.push(path); },
+        chown(path) { assert.ok(typeof path === "string"); owners.push(path); },
         securityContext: { enabled: true, async apply(request, context) {
+          assert.ok(typeof request.path === "string");
           // Each ancestor is labeled before its child is created.
           if (request.path !== "/existing/new/nested/target") {
             await assert.rejects(statFusePath(context.fs, `${request.path}/${request.path.endsWith("new") ? "nested" : "target"}`), { code: "ENOENT" });

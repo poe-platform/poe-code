@@ -145,3 +145,9 @@ test("chmod information recognizes root controls, minus modes, and required refe
     }
   }
 });
+
+test("expand leaves ordered tab validation and information to its command", () => {
+  for (const args of [["--help"], ["--version"], ["--he"], ["-4", "--help"], ["-t", "bad", "--help"]]) {
+    assert.equal(gnuInformationSync("expand", args), undefined);
+  }
+});

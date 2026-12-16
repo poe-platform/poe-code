@@ -36,6 +36,10 @@ SSH-shaped URLs (`git@host:path` and `ssh://host/path`) can resolve to repositor
 
 Merge, stash, patch, archive, and other operations follow their supported virtual profiles. Unrelated histories require `--allow-unrelated-histories`; rejected multi-file `git apply` leaves the worktree unchanged. Patch application supports Git binary literals and deltas, copies, reverse application, and `--check`, `--index`, and `--cached`. Limits cover entries, bytes, depth, and HTTP requests/bytes.
 
+Use `git -c sequence.editor=: rebase -i --autosquash main` to fold fixup commits into their targets, or `--rebase-merges` to retain merge topology. Interactive todo editing uses scripts in the virtual filesystem through `sequence.editor` / `GIT_SEQUENCE_EDITOR`; message editing uses `core.editor` / `GIT_EDITOR`. The bounded hook interpreter supports commands such as `printf`, `cat`, and `git`, without starting a host editor. Root rebases, empty-commit policies, `--exec`, and continue/skip/abort/quit recovery are supported; other backends and strategy options are rejected.
+
+Set `git config rerere.enabled true` to record textual conflict resolutions and reuse them on later merges or rebases. Reused resolutions leave the index unmerged for review unless `rerere.autoupdate` is enabled. Use `git rerere forget <path>` to replace a recorded resolution; `clear` discards pending records while retaining completed ones.
+
 Hooks must be executable files in the virtual filesystem; non-executable hooks are ignored. Hook scripts run in the engine's limited shell evaluator. Their shebang does not launch another interpreter, so hooks requiring Python, Node, or a full shell are not supported.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -26,6 +26,7 @@ export class RegexExecutionError extends PublicDiagnostic {
 }
 
 export interface GrepDescriptor {
+  readonly unicode?: boolean;
   readonly kind: "grep";
   readonly patterns: readonly string[];
   readonly fixed: boolean;

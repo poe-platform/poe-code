@@ -206,7 +206,7 @@ const classes: Record<string, (character: string) => boolean> = {
 // glibc C.UTF-8 keeps digit/xdigit ASCII and excludes non-breaking spaces
 // from space/blank. Non-ASCII decimal digits count as alpha/alnum;
 // symbols, like punctuation, belong to punct.
-const unicodeClasses: Record<string, (character: string) => boolean> = {
+export const unicodeClasses: Record<string, (character: string) => boolean> = {
   ...classes,
   alpha: character => /^[\p{Alphabetic}\p{Nd}]$/u.test(character) && !classes.digit!(character),
   alnum: character => /^[\p{Alphabetic}\p{Nd}]$/u.test(character),

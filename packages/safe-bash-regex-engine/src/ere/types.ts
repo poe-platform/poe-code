@@ -40,6 +40,7 @@ export interface EreNoMatch {
 export type EreResult = EreMatch | EreNoMatch;
 
 export interface EreProgram {
+  readonly unicodeLocale?: boolean;
   readonly backreferences?: boolean;
   readonly ascii: boolean;
   readonly pattern: string;
@@ -56,7 +57,7 @@ export type EreNode = EreNodeBase & (
   | { readonly kind: "wordBoundary"; readonly assertion: "b" | "B" | "<" | ">" }
   | { readonly kind: "backreference"; readonly index: number; readonly insensitive: boolean }
   | { readonly kind: "literal"; readonly code: number; readonly insensitive: boolean }
-  | { readonly kind: "set"; readonly members: readonly boolean[]; readonly nonAscii: boolean }
+  | { readonly kind: "set"; readonly members: readonly boolean[]; readonly nonAscii: boolean; readonly unicode?: { readonly ranges: readonly (readonly [number, number])[]; readonly classes: readonly string[]; readonly negate: boolean; readonly insensitive: boolean } }
   | { readonly kind: "sequence" | "alternative"; readonly children: readonly EreNode[] }
   | { readonly kind: "group"; readonly index: number; readonly child: EreNode }
   | { readonly kind: "repeat"; readonly child: EreNode; readonly min: number; readonly max: number }

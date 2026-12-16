@@ -1,3 +1,5 @@
+import { unicodeClasses } from "../text/regex.js";
+import { simpleCaseFold } from "../text/rust-syntax.js";
 import { validateUtf8 } from "../utf8.js";
 import { foldAscii, isAsciiWord } from "../ascii.js";
 import { EreLedger } from "./limits.js";
@@ -1180,7 +1182,12 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
 async function runMatcher(program: EreProgram, subject: string, ledger: EreLedger, signal: AbortSignal | undefined, from: number, materialize: false, leftmostFirst?: boolean, word?: boolean): Promise<EreSpan | undefined>;
 async function runMatcher(program: EreProgram, subject: string, ledger: EreLedger, signal: AbortSignal | undefined, from: number, materialize: boolean, leftmostFirst = false, word = false): Promise<EreResult | EreSpan | undefined> {
   const root = resolveEreProgram(program, ledger);
-  const initial = await prepareInitialCharacters(root, ledger, signal);
+  const initial = program.unicodeLocale ? undefined : await prepareInitialCharacters(root, ledger, signal);
+  const isWord = (position: number): boolean => {
+    const code = subject.codePointAt(position);
+    return code !== undefined && (program.unicodeLocale ? code === 95 || unicodeClasses.alnum!(String.fromCodePoint(code)) : isAsciiWord(code));
+  };
+  const previous = (position: number): number => position > 1 && subject.codePointAt(position - 2)! > 65535 ? position - 2 : position - 1;
   const width = program.groups + 1;
   ledger.charge("work", width * 2, signal);
   ledger.charge("allocationUnits", width * 2 + 1, signal);
@@ -1220,7 +1227,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
       ledger.charge("work", 1, signal);
       const pendingCheck = ledger.checkpoint(signal);
       if (pendingCheck) await pendingCheck;
-      if (isAsciiWord(subject.charCodeAt(start - 1))) continue;
+      if (isWord(previous(start))) continue;
     }
     push(start, task(() => ({ kind: "node", node: root, next: null })), emptyCaptures, emptyHistories);
     let best: State | undefined;
@@ -1233,7 +1240,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
       if (current === null) {
         // Reject invalid ends before choosing the longest match, so shorter
         // alternatives and repetition endpoints remain eligible at this start.
-        if (word && isAsciiWord(subject.charCodeAt(state.position))) continue;
+        if (word && isWord(state.position)) continue;
         if (leftmostFirst) { best = state; break; }
         if (!best || (state.position !== best.position ? state.position > best.position : await preferred(state, best, ledger, signal))) best = state;
         continue;
@@ -1271,11 +1278,11 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
           while (cursor < span.end) {
             ledger.charge("work", 1, signal);
             { const c = ledger.checkpoint(signal); if (c) await c; }
-            const expected = subject.charCodeAt(cursor);
-            const actual = subject.charCodeAt(position);
-            if (node.insensitive ? foldAscii(expected) !== foldAscii(actual) : expected !== actual) break;
-            cursor++;
-            position++;
+            const expected = subject.codePointAt(cursor)!;
+            const actual = subject.codePointAt(position);
+            if (actual === undefined || (node.insensitive ? (program.unicodeLocale ? simpleCaseFold(String.fromCodePoint(expected)) !== simpleCaseFold(String.fromCodePoint(actual)) : foldAscii(expected) !== foldAscii(actual)) : expected !== actual)) break;
+            cursor += expected > 65535 ? 2 : 1;
+            position += actual > 65535 ? 2 : 1;
           }
           if (cursor === span.end) push(position, current.next, state.captures, state.histories);
           break;
@@ -1284,13 +1291,13 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
         case "start": if (state.position === 0) push(state.position, current.next, state.captures, state.histories); break;
         case "end": if (state.position === subject.length) push(state.position, current.next, state.captures, state.histories); break;
         case "wordBoundary":
-          if (matchesWordBoundary(node.assertion, isAsciiWord(subject.charCodeAt(state.position - 1)), isAsciiWord(subject.charCodeAt(state.position)))) push(state.position, current.next, state.captures, state.histories);
+          if (matchesWordBoundary(node.assertion, isWord(previous(state.position)), isWord(state.position))) push(state.position, current.next, state.captures, state.histories);
           break;
         case "dot":
         case "literal":
         case "set": {
           const code = subject.codePointAt(state.position)!;
-          if (state.position < subject.length && (node.kind === "dot" && (!leftmostFirst || code !== 10) || node.kind === "literal" && (node.insensitive ? foldAscii(node.code) === foldAscii(code) : node.code === code) || node.kind === "set" && (code < 128 ? node.members[code] : node.nonAscii))) {
+          if (state.position < subject.length && (node.kind === "dot" && (!leftmostFirst || code !== 10) || node.kind === "literal" && (node.insensitive ? (program.unicodeLocale ? simpleCaseFold(String.fromCodePoint(node.code)) === simpleCaseFold(String.fromCodePoint(code)) : foldAscii(node.code) === foldAscii(code)) : node.code === code) || node.kind === "set" && (node.unicode ? matchesUnicodeSet(node.unicode, code, ledger, signal) : code < 128 ? node.members[code] : node.nonAscii))) {
             push(state.position + (code > 65535 ? 2 : 1), current.next, state.captures, state.histories);
           }
           break;
@@ -1363,4 +1370,16 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
   if (!materialize) return undefined;
   ledger.charge("allocationUnits", 3, signal);
   return Object.freeze({ matched: false, captures: Object.freeze([] as const), values: Object.freeze([] as const) });
+}
+
+function matchesUnicodeSet(set: NonNullable<Extract<EreNode, { kind: "set" }>["unicode"]>, code: number, ledger: EreLedger, signal?: AbortSignal): boolean {
+  ledger.charge("work", set.ranges.length + set.classes.length + 1, signal);
+  ledger.charge("allocationUnits", 8, signal);
+  const character = String.fromCodePoint(code);
+  const folded = set.insensitive ? simpleCaseFold(character) : character;
+  const upper = folded.toUpperCase();
+  const candidates = set.insensitive ? [character, folded, ...(Array.from(upper).length === 1 && simpleCaseFold(upper) === folded ? [upper] : [])] : [character];
+  let matched = set.ranges.some(([lower, upper]) => set.insensitive && lower === upper && simpleCaseFold(String.fromCodePoint(lower)) === folded || candidates.some(value => value.codePointAt(0)! >= lower && value.codePointAt(0)! <= upper));
+  if (!matched) matched = set.classes.some(name => candidates.some(value => unicodeClasses[name]!(value)));
+  return matched !== set.negate;
 }

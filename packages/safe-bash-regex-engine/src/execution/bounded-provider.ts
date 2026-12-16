@@ -139,7 +139,8 @@ function descriptor(value: unknown, limits: Required<BoundedRegexProviderOptions
   }
   if (kind.value !== "grep" && kind.value !== "rg") fail("unsupported", "unsupported descriptor kind");
   const flags = kind.value === "grep" ? ["fixed", "extended", "insensitive", "whole", "word"] : ["fixed", "whole", "word", "nullData"];
-  record(value, ["kind", "patterns", ...flags, ...(kind.value === "rg" ? ["case"] : [])]);
+  record(value, ["kind", "patterns", ...flags, ...(kind.value === "rg" ? ["case"] : [])], kind.value === "grep" ? ["unicode"] : []);
+  if (Object.hasOwn(value, "unicode") && typeof value.unicode !== "boolean") fail("protocol", "invalid unicode flag");
   for (const flag of flags) if (typeof value[flag] !== "boolean") fail("protocol", `invalid ${flag} flag`);
   if (kind.value === "rg" && !["sensitive", "insensitive", "smart"].includes(value.case as string)) fail("protocol", "invalid case flag");
   array(value.patterns, limits.maxPatterns, "pattern");
@@ -220,7 +221,7 @@ function admit(input: RegexWorkerRequest, limits: Required<BoundedRegexProviderO
   const ownedDescriptor = selected.kind === "glob"
     ? { kind: "glob" as const, patterns, globOptions }
     : selected.kind === "grep"
-    ? { kind: "grep", patterns, fixed: selected.fixed, extended: selected.extended, insensitive: selected.insensitive, whole: selected.whole, word: selected.word }
+    ? { kind: "grep", patterns, fixed: selected.fixed, extended: selected.extended, insensitive: selected.insensitive, whole: selected.whole, word: selected.word, ...(selected.unicode === undefined ? {} : { unicode: selected.unicode }) }
     : { kind: "rg", patterns, fixed: selected.fixed, case: selected.case, whole: selected.whole, word: selected.word, nullData: selected.nullData };
   if (allTrustedRows) {
     return { id: input.id, descriptor: ownedDescriptor, rows: input.rows, ledger, limits } as OwnedRequest;
@@ -592,7 +593,7 @@ async function enumerate(input: OwnedRequest, row: Row, finders: readonly ((from
   const ranges: number[] = [];
   const byteEmpty = input.descriptor.kind === "rg" && !input.descriptor.whole
     && input.descriptor.patterns.length === 1 && input.descriptor.patterns[0] === "";
-  const byteCursor = input.descriptor.kind === "grep" && input.descriptor.word;
+  const byteCursor = input.descriptor.kind === "grep" && input.descriptor.word && !input.descriptor.unicode;
   let previousEnd = -1;
   for (let from = 0; from <= row.bytes.length;) {
     let best: Span | undefined;
@@ -1000,6 +1001,7 @@ function tryExecuteSync(input: OwnedRequest, signal: AbortSignal, cache: WorkerC
       }
     }
   }
+  if (selected.kind === "grep" && selected.unicode && (!literal || foldOrPromise || selected.word)) return undefined;
   if (!literal) return tryExecuteEreSync(input, signal, foldOrPromise, cache);
   return tryExecuteLiteralSync(input, signal, foldOrPromise, cache);
 }
@@ -1138,7 +1140,8 @@ async function execute(input: OwnedRequest, signal: AbortSignal, cache: WorkerCa
       for (const character of pattern) if ("\\.^$[]()|*+?{}".includes(character)) { literal = false; break patterns; }
     }
   }
-  if (literal) return executeLiteral(input, signal, fold, cache);
+  const unicode = selected.kind === "grep" && selected.unicode === true;
+  if (literal && (!unicode || !fold && !selected.word)) return executeLiteral(input, signal, fold, cache);
   const ereKey = ereCacheKeyFor(selected, fold);
   const snapBeforeEre = ledger.usage;
   const programs: EreProgram[] = [];
@@ -1149,7 +1152,7 @@ async function execute(input: OwnedRequest, signal: AbortSignal, cache: WorkerCa
       : source;
     if (selected.kind === "rg" && !selected.nullData && pattern.includes("\n")) fail("unsupported", "rg multiline matching is unsupported");
     ledger.charge("allocationUnits", (selected.whole ? 3 : 1) * 3 + 2, signal);
-    const fragments: EreFragment[] = selected.kind === "grep" && !selected.extended
+    const fragments: EreFragment[] = selected.fixed ? [{ text: pattern, literal: true }] : selected.kind === "grep" && !selected.extended
       ? await breFragments(pattern, ledger, signal)
       : [{ text: pattern, literal: false }];
     if (selected.whole) {
@@ -1158,7 +1161,7 @@ async function execute(input: OwnedRequest, signal: AbortSignal, cache: WorkerCa
       fragments.unshift({ text: "^(?:", literal: false });
       fragments.push({ text: ")$", literal: false });
     }
-    programs.push(await compileEre(fragments, ledger, signal, fold, undefined, true));
+    programs.push(await compileEre(fragments, ledger, signal, fold, { ranges: true, classes: true, unicode }, true));
   }
   const snapAfterEre = ereKey !== undefined ? ledger.usage : undefined;
   const unboundedLedger =
@@ -1215,7 +1218,7 @@ async function execute(input: OwnedRequest, signal: AbortSignal, cache: WorkerCa
       }
     }
     if (selected.kind === "rg" && selected.word && row.bytes.some(byte => byte >= 128)) fail("unsupported", "rg word matching supports ASCII subjects only");
-    const subject = await prepareUtf8EreSubject(row.bytes, ledger, signal, selected.kind === "rg", selected.word, programs.some(program => !program.ascii), selected.kind === "grep");
+    const subject = await prepareUtf8EreSubject(row.bytes, ledger, signal, selected.kind === "rg", selected.word, unicode || programs.some(program => !program.ascii), selected.kind === "grep");
     if (row.all) {
       ledger.charge("allocationUnits", programs.length + 1, signal);
       const finders: ((from: number) => Promise<Span | undefined>)[] = [];

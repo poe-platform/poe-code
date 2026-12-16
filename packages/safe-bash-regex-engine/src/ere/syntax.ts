@@ -115,7 +115,7 @@ class Parser {
   groups = 0;
   backreferences = false;
   readonly closed = new Set<number>();
-  constructor(readonly pattern: string, readonly quoted: readonly boolean[] | null, readonly ledger: EreLedger, readonly signal: AbortSignal | undefined, readonly insensitive: boolean, readonly localeProfile: { ranges: boolean; classes: boolean }) {}
+  constructor(readonly pattern: string, readonly quoted: readonly boolean[] | null, readonly ledger: EreLedger, readonly signal: AbortSignal | undefined, readonly insensitive: boolean, readonly localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean }) {}
 
   at(character: string, offset = this.offset): boolean { return !this.quoted?.[offset] && this.pattern[offset] === character; }
 
@@ -224,7 +224,7 @@ class Parser {
           { const c = this.ledger.checkpoint(this.signal); if (c) await c; }
           members[code] = (escaped === "s" || escaped === "S" ? classMember("space", code) : isAsciiWord(code)) !== negate;
         }
-        return this.node(() => ({ kind: "set", members: Object.freeze(members), nonAscii: negate, nullable: false, captured: false }));
+        return this.node(() => ({ kind: "set", members: Object.freeze(members), nonAscii: negate, ...(this.localeProfile.unicode ? { unicode: { ranges: escaped === "w" || escaped === "W" ? [[95, 95] as const] : [], classes: [escaped === "s" || escaped === "S" ? "space" : "alnum"], negate, insensitive: this.insensitive } } : {}), nullable: false, captured: false }));
       }
       if (escaped === "b" || escaped === "B" || escaped === "<" || escaped === ">") {
         return this.node(() => ({ kind: "wordBoundary", assertion: escaped, nullable: true, captured: false }));
@@ -250,20 +250,24 @@ class Parser {
     let code: number;
     if (this.at("[") && (this.at(".", this.offset + 1) || this.at("=", this.offset + 1))) {
       const marker = this.pattern[this.offset + 1]!;
-      code = this.pattern.charCodeAt(this.offset + 2);
-      if (!this.at(marker, this.offset + 3) || !this.at("]", this.offset + 4)) throw new EreSyntaxError("invalid collating element", begin);
-      this.offset += 5;
+      code = this.pattern.codePointAt(this.offset + 2)!;
+      const width = code > 65535 ? 2 : 1;
+      if (!this.at(marker, this.offset + 2 + width) || !this.at("]", this.offset + 3 + width)) throw new EreSyntaxError("invalid collating element", begin);
+      this.offset += 4 + width;
     } else {
       if (this.at("[") && this.at(":", this.offset + 1)) throw new EreSyntaxError("nonliteral range endpoint", begin);
-      code = this.pattern.charCodeAt(this.offset++);
+      code = this.pattern.codePointAt(this.offset)!;
+      this.offset += code > 65535 ? 2 : 1;
     }
-    if (code > 127) throw new EreUnsupportedError("non-ASCII bracket member", begin);
+    if (code > 127 && !this.localeProfile.unicode) throw new EreUnsupportedError("non-ASCII bracket member", begin);
     return code;
   }
 
   async set(begin: number): Promise<EreNode> {
     this.ledger.charge("allocationUnits", 128, this.signal);
     const members: boolean[] = new Array<boolean>(128).fill(false);
+    const ranges: [number, number][] = [];
+    const names: string[] = [];
     const negate = this.at("^");
     if (negate) this.offset++;
     let first = true;
@@ -282,7 +286,7 @@ class Parser {
           { const c = this.ledger.checkpoint(this.signal); if (c) await c; }
           members[code] = !members[code];
         }
-        return this.node(() => ({ kind: "set", members: Object.freeze(members), nonAscii: negate, nullable: false, captured: false }));
+        return this.node(() => ({ kind: "set", members: Object.freeze(members), nonAscii: negate, ...(this.localeProfile.unicode ? { unicode: { ranges, classes: names, negate, insensitive: this.insensitive } } : {}), nullable: false, captured: false }));
       }
       first = false;
       if (this.at("[") && this.at(":", this.offset + 1)) {
@@ -298,6 +302,7 @@ class Parser {
         }
         if (!this.at(":") || !this.at("]", this.offset + 1) || !classes.has(name)) throw new EreSyntaxError("unknown character class", classBegin);
         this.offset += 2;
+        if (this.localeProfile.unicode) { this.ledger.charge("allocationUnits", 1, this.signal); names.push(name); }
         for (let code = 1; code < 128; code++) {
           this.ledger.charge("work", 1, this.signal);
           { const c = this.ledger.checkpoint(this.signal); if (c) await c; }
@@ -311,19 +316,23 @@ class Parser {
           this.offset++;
           const upper = this.bracketMember();
           if (lower > upper) throw new EreSyntaxError("descending range", this.offset - 3);
-          for (let code = lower; code <= upper; code++) {
+          if (this.localeProfile.unicode) { this.ledger.charge("allocationUnits", 3, this.signal); ranges.push([lower, upper]); }
+          for (let code = lower; code <= Math.min(upper, 127); code++) {
             this.ledger.charge("work", 1, this.signal);
             { const c = this.ledger.checkpoint(this.signal); if (c) await c; }
             members[code] = true;
           }
-        } else members[lower] = true;
+        } else {
+          if (this.localeProfile.unicode) { this.ledger.charge("allocationUnits", 3, this.signal); ranges.push([lower, lower]); }
+          if (lower < 128) members[lower] = true;
+        }
       }
     }
     throw new EreSyntaxError("unclosed bracket expression", begin);
   }
 }
 
-function compilationCacheKey(input: string | readonly EreFragment[], asciiInsensitive: boolean, localeProfile: { ranges: boolean; classes: boolean }): string | undefined {
+function compilationCacheKey(input: string | readonly EreFragment[], asciiInsensitive: boolean, localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean }): string | undefined {
   const mode = `${asciiInsensitive ? 1 : 0}:${localeProfile.ranges ? 1 : 0}:${localeProfile.classes ? 1 : 0}`;
   if (typeof input === "string") return input.length <= 128 ? `S:${mode}:${input}` : undefined;
   if (!Array.isArray(input) || input.length === 0 || input.length > 128) return undefined;
@@ -341,11 +350,11 @@ function compilationCacheKey(input: string | readonly EreFragment[], asciiInsens
   return `M:${mode}:${JSON.stringify(fragments)}`;
 }
 
-export async function compileEre(input: string | readonly EreFragment[], ledger: EreLedger, signal?: AbortSignal, asciiInsensitive = false, localeProfile = { ranges: true, classes: true }, unicode = false): Promise<EreProgram> {
+export async function compileEre(input: string | readonly EreFragment[], ledger: EreLedger, signal?: AbortSignal, asciiInsensitive = false, localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean } = { ranges: true, classes: true }, unicode = false): Promise<EreProgram> {
   ledger.check(signal);
   if (typeof asciiInsensitive !== "boolean") throw new TypeError("ASCII case mode must be boolean");
   const baseKey = compilationCacheKey(input, asciiInsensitive, localeProfile);
-  const cacheKey = baseKey === undefined ? undefined : `${unicode ? 1 : 0}:${baseKey}`;
+  const cacheKey = baseKey === undefined ? undefined : `${unicode ? 1 : 0}:${localeProfile.unicode ? 1 : 0}:${baseKey}`;
   if (cacheKey !== undefined && ledger.charge === EreLedger.prototype.charge) {
     const cached = ereCompilationCache.get(cacheKey);
     if (
@@ -361,7 +370,7 @@ export async function compileEre(input: string | readonly EreFragment[], ledger:
       if (cached.allocationUnits > 0) ledger.charge("allocationUnits", cached.allocationUnits, signal);
       const c = ledger.checkpoint(signal);
       if (c) await c;
-      const program = Object.freeze({ pattern: cached.pattern, groups: cached.groups, ascii: cached.ascii, backreferences: cached.backreferences });
+      const program = Object.freeze({ pattern: cached.pattern, groups: cached.groups, ascii: cached.ascii, unicodeLocale: localeProfile.unicode ?? false, backreferences: cached.backreferences });
       programs.set(program, { root: cached.root, ledger });
       return program;
     }
@@ -372,14 +381,14 @@ export async function compileEre(input: string | readonly EreFragment[], ledger:
   const root = await parser.expression();
   if (parser.offset !== pattern.length) throw new EreSyntaxError("unmatched closing group", parser.offset);
   ledger.charge("allocationUnits", 4, signal);
-  const program = Object.freeze({ pattern, groups: parser.groups, ascii: parser.ascii, backreferences: parser.backreferences });
+  const program = Object.freeze({ pattern, groups: parser.groups, ascii: parser.ascii && !localeProfile.unicode, unicodeLocale: localeProfile.unicode ?? false, backreferences: parser.backreferences });
   programs.set(program, { root, ledger });
   if (cacheKey !== undefined && before !== undefined) {
     const after = ledger.usage;
     if (ereCompilationCache.size >= 256) ereCompilationCache.clear();
     ereCompilationCache.set(cacheKey, {
       backreferences: parser.backreferences,
-      ascii: parser.ascii,
+      ascii: parser.ascii && !localeProfile.unicode,
       pattern,
       groups: parser.groups,
       root,
@@ -397,10 +406,10 @@ export function tryCompileEreSync(
   ledger: EreLedger,
   signal?: AbortSignal,
   asciiInsensitive = false,
-  localeProfile: { ranges: boolean; classes: boolean } = { ranges: true, classes: true },
+  localeProfile: { ranges: boolean; classes: boolean; unicode?: boolean } = { ranges: true, classes: true },
 ): EreProgram | undefined {
   const baseKey = compilationCacheKey(input, asciiInsensitive, localeProfile);
-  const cacheKey = baseKey === undefined ? undefined : `0:${baseKey}`;
+  const cacheKey = baseKey === undefined ? undefined : `0:${localeProfile.unicode ? 1 : 0}:${baseKey}`;
   if (cacheKey === undefined) return undefined;
   const cached = ereCompilationCache.get(cacheKey);
   if (
@@ -417,7 +426,7 @@ export function tryCompileEreSync(
   if (cached.states > 0) ledger.charge("states", cached.states, signal);
   if (cached.allocationUnits > 0) ledger.charge("allocationUnits", cached.allocationUnits, signal);
   if (ledger.checkpoint(signal)) return undefined;
-  const program = Object.freeze({ pattern: cached.pattern, groups: cached.groups, ascii: cached.ascii, backreferences: cached.backreferences });
+  const program = Object.freeze({ pattern: cached.pattern, groups: cached.groups, ascii: cached.ascii, unicodeLocale: localeProfile.unicode ?? false, backreferences: cached.backreferences });
   programs.set(program, { root: cached.root, ledger });
   return program;
 }

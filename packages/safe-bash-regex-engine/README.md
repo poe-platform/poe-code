@@ -12,7 +12,7 @@ flowchart LR
     A --> B --> C
 ```
 
-- Unicode literals and UTF-8 byte offsets for supported command profiles.
+- Unicode literals and UTF-8 byte offsets for supported command profiles, including C.UTF-8 grep case folding, word boundaries, and character classes.
 - Query regex flags, Unicode properties, and capture substitutions.
 - Streaming existence checks for supported sed/awk patterns.
 - Stored-input matching for selected backreference patterns.

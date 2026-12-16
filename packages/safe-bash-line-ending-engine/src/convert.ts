@@ -69,12 +69,12 @@ export async function convert(direction: Direction, reader: Reader, writer: Writ
       return true;
     }
     if (high >= 0xd800 && high < 0xdc00 && (value < 0xdc00 || value >= 0xe000)) {
-      await diagnostic("error: Invalid surrogate pair. Missing low surrogate."); result.kind = "unicode"; return false;
+      if (!options.quiet) await diagnostic("error: Invalid surrogate pair. Missing low surrogate."); result.kind = "unicode"; return false;
     }
     if (value >= 0xd800 && value < 0xdc00) { high = value; return true; }
     if (value >= 0xdc00 && value < 0xe000) {
       if (!(high >= 0xd800 && high < 0xdc00)) {
-        await diagnostic("error: Invalid surrogate pair. Missing high surrogate."); result.kind = "unicode"; return false;
+        if (!options.quiet) await diagnostic("error: Invalid surrogate pair. Missing high surrogate."); result.kind = "unicode"; return false;
       }
       value = 0x10000 + (high & 1023) * 1024 + (value & 1023); high = 1;
     }
@@ -146,7 +146,7 @@ export async function convert(direction: Direction, reader: Reader, writer: Writ
     }
   }
   if (result.kind === "ok" && high >= 0xd800 && high < 0xdc00) {
-    await diagnostic("error: Invalid surrogate pair. Missing low surrogate.");
+    if (!options.quiet) await diagnostic("error: Invalid surrogate pair. Missing low surrogate.");
     result.kind = "unicode";
   }
   if (result.kind === "ok" && options.addEol && last !== -1 && last !== 10 && !(options.mac && last === 13)) {

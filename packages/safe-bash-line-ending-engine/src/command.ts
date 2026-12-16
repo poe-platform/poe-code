@@ -99,7 +99,7 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
               const writer = new Writer(active, bytes => active.stdout(bytes));
               try {
                 const result = await convert(direction, reader, writer, active, flags, name, true);
-                if (result.kind === "unicode") status ||= 1;
+                if (result.kind === "unicode" && !flags.quiet) status ||= 1;
                 if (result.kind === "ok") await converted(result, name, destination);
               } finally { writer.release(); }
             }
@@ -127,7 +127,7 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
           if (result?.kind === "ok") {
             await stage.publish(input.attr, flags);
             await converted(result, name, destination);
-          } else if (result?.kind === "unicode") status ||= 1;
+          } else if (result?.kind === "unicode" && !flags.quiet) status ||= 1;
           else if (result?.kind === "bom-error" && !flags.quiet) await diagnostic(`problems converting file ${name}${flags.newFile ? ` to file ${destination}` : ""}`);
         } catch (error) { failed = { reason: error }; }
         try { await reader.close(); await stage.cleanup(); }
@@ -142,7 +142,7 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
         if (information.flags.size) await information.print(direction, reader, flags, "");
         else {
           const result = await convert(direction, reader, writer, active, flags, "stdin", true);
-          if (result.kind === "unicode" || result.kind === "bom-error" || result.kind === "binary" && !flags.quiet) status ||= 1;
+          if (result.kind !== "ok" && !flags.quiet) status ||= 1;
         }
       };
       let paired = true, processOptions = true, sawFile = false, stop = false;

@@ -1,4 +1,6 @@
 import { CsvkitDiagnostic } from "./errors.js";
+import { pythonValueText } from "./csv.js";
+import { inputWriteCell } from "./operations/input-cells.js";
 import type { Runtime } from "./runtime.js";
 
 export { defaultHeaders } from "./table/headers.js";
@@ -11,7 +13,7 @@ export async function printNames(runtime: Runtime): Promise<number> {
     const first = await rows.next();
     if (first.done) throw new CsvkitDiagnostic("StopIteration: ");
     const offset = runtime.options.zero_based ? 0 : 1;
-    for (const [index, name] of first.value.cells.entries()) await runtime.write(`${String(index + offset).padStart(3)}: ${name}\n`);
+    for (const [index, name] of first.value.cells.entries()) await runtime.write(`${String(index + offset).padStart(3)}: ${name === null ? "None" : pythonValueText(inputWriteCell(name))}\n`);
     return 0;
   } finally { await rows.return(undefined); }
 }

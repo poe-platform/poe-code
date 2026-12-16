@@ -78,3 +78,48 @@ for (const mode of [2, 4, 5]) {
     expect(await invoke(command, input, argv)).toEqual({ stdout: command === "csvcut" ? "label\nChangedGamma\nChangedDelta\n" : mode === 5 ? "label,n\nChangedGamma,\nChangedDelta,\n" : "label,n\nChangedGamma,12.0\nChangedDelta,14.0\n", stderr: "", status: 0 });
   });
 }
+
+for (const mode of [2, 4, 5]) {
+  const input = '"a","b"\n2,\n';
+  for (const [command, args, stdout] of [
+    ["csvclean", ["--length-mismatch"], mode === 5 ? "a,b\n2,\n" : "a,b\n2.0,\n"],
+    ["csvstat", ["--count", "-y", "0"], "1\n"],
+    ["csvjson", ["--stream", "-I", "-y", "0"], mode === 2 ? '{"a": 2.0, "b": ""}\n' : mode === 4 ? '{"a": 2.0, "b": null}\n' : '{"a": "2", "b": null}\n'],
+  ] as const) test(`${command} quoting ${mode} accepts typed records on the common reader path`, async () => {
+    expect(await invoke(command, input, ["-u", String(mode), ...args])).toEqual({ stdout, stderr: "", status: 0 });
+  });
+}
+
+for (const mode of [4, 5]) test(`table quoting ${mode} retains nulls even with --blanks`, async () => {
+  expect(await invoke("csvjson", '"a","b"\n2,\n', ["-u", String(mode), "-I", "-y", "0", "--blanks"])).toEqual({
+    stdout: mode === 4 ? '[{"a": "2.0", "b": null}]' : '[{"a": "2", "b": null}]', stderr: "", status: 0
+  });
+});
+
+test("typed common-reader rows retain row limits and close input on failure", async () => {
+  let closed = 0;
+  const result = await invoke("csvgrep", "", ["-u", "4", "-c", "a", "-m", "keep"], {
+    limits: { ...defaultLimits, maxRows: 2 },
+    stdin: (async function* () {
+      try { yield new TextEncoder().encode('"a","b"\n"keep",2\n"keep",3\n'); }
+      finally { closed++; }
+    })()
+  });
+  expect(result.stdout).toBe("a,b\nkeep,2.0\n");
+  expect(result.status).toBe(78);
+  expect(result.stderr).toContain("row budget exceeded");
+  expect(closed).toBe(1);
+});
+
+test("typed column names print Python values", async () => {
+  expect(await invoke("csvgrep", '2,\n', ["-u", "4", "-n"])).toEqual({ stdout: "  1: 2.0\n  2: None\n", stderr: "", status: 0 });
+});
+
+test("csvclean preserves numeric header normalization and row-join errors", async () => {
+  expect(await invoke("csvclean", '2\n', ["-u", "2", "--header-normalize-space"])).toEqual({
+    stdout: "", stderr: "AttributeError: 'float' object has no attribute 'split'\n", status: 1
+  });
+  expect(await invoke("csvclean", '"a","b"\n2\n3\n', ["-u", "2", "--join-short-rows"])).toEqual({
+    stdout: "a,b\n2.0\n", stderr: "TypeError: unsupported operand type(s) for +=: 'float' and 'str'\n", status: 1
+  });
+});

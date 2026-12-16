@@ -150,3 +150,27 @@ test("csvgrep numbering counts multiline records physically before filtering", a
     stdout: "a,b,c\n2,keep,y\n", stderr: "", status: 0
   });
 });
+
+// csvkit 2.2.0 FilteringCSVReader preserves reader values through predicates.
+for (const quoting of [2, 4, 5]) {
+  test(`csvgrep quoting ${quoting} preserves unsearched numeric/null cells in argv and SDK`, async () => {
+    const input = '"name","n","empty"\n"keep",2,\n"drop",3,\n';
+    const expected = { stdout: quoting === 5 ? "name,n,empty\nkeep,2,\n" : "name,n,empty\nkeep,2.0,\n", stderr: "", status: 0 };
+    assert.deepEqual(await invoke(input, ["-u", String(quoting), "-c", "name", "-m", "keep"]), expected);
+    assert.deepEqual(await invoke(input, [], { quoting, columns: "name", pattern: "keep" }), expected);
+  });
+}
+for (const [quoting, cell, kind] of [[2, "2", "float"], [4, "2", "float"], [4, "", "NoneType"], [5, "", "NoneType"]] as const) {
+  test(`csvgrep quoting ${quoting} applies predicates to ${kind} cells`, async () => {
+    const input = '"n","v"\n"keep","x"\n' + cell + ',"x"\n';
+    assert.deepEqual(await invoke(input, ["-u", String(quoting), "-c", "1", "-m", "keep"]), {
+      stdout: "n,v\nkeep,x\n", stderr: `TypeError: argument of type '${kind}' is not iterable\n`, status: 1
+    });
+    assert.deepEqual(await invoke(input, ["-u", String(quoting), "-c", "1", "-r", "keep"]), {
+      stdout: "n,v\nkeep,x\n", stderr: `TypeError: expected string or bytes-like object, got '${kind}'\n`, status: 1
+    });
+    assert.deepEqual(await invoke(input, ["-u", String(quoting), "-c", "1", "-f", "matches", "-i"], undefined, ["keep"]), {
+      stdout: "n,v\n" + (cell ? "2.0,x\n" : ",x\n"), stderr: "", status: 0
+    });
+  });
+}

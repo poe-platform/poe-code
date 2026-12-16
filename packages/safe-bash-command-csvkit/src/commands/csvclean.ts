@@ -1,7 +1,8 @@
 // Grammar/help derived from csvkit 2.2.0; see LICENSE and docs/csvkit/reference-profile.json.
 import type { CommandDescriptor } from "../descriptor.js";
 import type { Runtime } from "../runtime.js";
-import { writeCsvRow } from "../csv.js";
+import { inputWriteCell } from "../operations/input-cells.js";
+import { writeCsvRow, pythonValueText, type CsvCell } from "../csv.js";
 import { CsvkitDiagnostic } from "../errors.js";
 import { integerWhitespace } from "../unicode-profile.js";
 import { repr } from "../cli/lexical.js";
@@ -457,7 +458,8 @@ export const csvclean = {
   ]
 } satisfies CommandDescriptor;
 
-function normalizedHeader(value: string): string {
+function normalizedHeader(value: CsvCell): string {
+  if (typeof value !== "string") throw new CsvkitDiagnostic(`AttributeError: '${value === null ? "NoneType" : "float"}' object has no attribute 'split'`);
   const words: string[] = [];
   let word = "";
   for (const char of value) {
@@ -471,7 +473,7 @@ function normalizedHeader(value: string): string {
   return words.join(" ");
 }
 
-interface RowError { line: number; row: (string | null)[]; message: string }
+interface RowError { line: number; row: CsvCell[]; message: string }
 
 async function clean(runtime: Runtime): Promise<number> {
   const o = runtime.options;
@@ -488,20 +490,20 @@ async function clean(runtime: Runtime): Promise<number> {
   let count = 0;
   for await (const record of runtime.records()) {
     if (headers === undefined) {
-      headers = record.cells.map(cell => o.header_normalize_space ? normalizedHeader(cell) : cell);
+      headers = record.cells.map(cell => o.header_normalize_space ? normalizedHeader(cell) : pythonValueText(inputWriteCell(cell)));
       empties = headers.map(() => 0);
       await runtime.row(headers);
       continue;
     }
     count++;
-    let row: (string | null)[] = [...record.cells];
+    let row: CsvCell[] = [...record.cells];
     const error: RowError = { line: record.line - 1, row, message: `Expected ${headers.length} columns, found ${row.length} columns` };
     let retained = false;
     if (o.fill_short_rows) while (row.length < headers.length) { runtime.step(); row.push(o.fillvalue as string | null); }
     else if (o.join_short_rows) {
       if (row.length >= headers.length) joinable = [];
       else {
-        runtime.retain(64 + row.reduce((size, cell) => size + (cell?.length ?? 0) * 2 + 16, 0));
+        runtime.retain(64 + row.reduce<number>((size, cell) => size + (typeof cell === "string" ? cell.length : 0) * 2 + 16, 0));
         retained = true;
         joinable.push(error);
         if (joinable.length > 1) {
@@ -510,7 +512,10 @@ async function clean(runtime: Runtime): Promise<number> {
             for (const next of joinable.slice(1)) {
               runtime.step();
               if (merged.length === 0) throw new CsvkitDiagnostic("IndexError: list index out of range");
-              merged[merged.length - 1] = String(merged.at(-1) ?? "") + String(o.separator) + (next.row[0] ?? "");
+              const left = merged.at(-1)!;
+              if (typeof left !== "string") throw new CsvkitDiagnostic(`TypeError: unsupported operand type(s) for +=: '${left === null ? "NoneType" : "float"}' and 'str'`);
+              const right = next.row.length ? next.row[0]! : "";
+              merged[merged.length - 1] = left + String(o.separator) + (right === null ? "None" : pythonValueText(inputWriteCell(right)));
               merged.push(...next.row.slice(1));
             }
             if (merged.length < headers.length) break;
@@ -530,11 +535,11 @@ async function clean(runtime: Runtime): Promise<number> {
       }
     }
     if (checkLength && row.length !== headers.length) {
-      if (!retained) runtime.retain(64 + error.row.reduce((size, cell) => size + (cell?.length ?? 0) * 2 + 16, 0));
+      if (!retained) runtime.retain(64 + error.row.reduce<number>((size, cell) => size + (typeof cell === "string" ? cell.length : 0) * 2 + 16, 0));
       errors.push(error);
     }
     if (checkEmpty) for (let index = 0; index < headers.length; index++) { runtime.step(); if (index >= row.length || row[index] === "") empties[index]!++; }
-    if (!o.omit_error_rows || row.length === headers.length) await runtime.row(row);
+    if (!o.omit_error_rows || row.length === headers.length) await runtime.row(row.map(inputWriteCell));
   }
   if (headers === undefined) { headers = []; await runtime.row([]); }
   const emptyColumns = count ? empties.flatMap((value, index) => value === count ? [index] : []) : [];
@@ -545,7 +550,7 @@ async function clean(runtime: Runtime): Promise<number> {
   const numbered = Boolean(o.line_numbers);
   await runtime.write(writeCsvRow(numbered ? ["line_number", ...errorHeaders] : errorHeaders), "stderr");
   for (const [index, error] of errors.entries()) {
-    const cells = [...(o.label ? [label] : []), error.line, error.message, ...error.row];
+    const cells = [...(o.label ? [label] : []), error.line, error.message, ...error.row.map(inputWriteCell)];
     await runtime.write(writeCsvRow(numbered ? [index + 1, ...cells] : cells), "stderr");
   }
   return 1;

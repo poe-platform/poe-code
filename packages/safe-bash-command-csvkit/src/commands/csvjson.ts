@@ -1,5 +1,7 @@
 // Grammar/help derived from csvkit 2.2.0; see LICENSE and docs/csvkit/reference-profile.json.
 import type { CommandDescriptor } from "../descriptor.js";
+import { pythonValueText } from "../csv.js";
+import { inputWriteCell } from "../operations/input-cells.js";
 import type { Runtime } from "../runtime.js";
 import { CsvkitBlocked, CsvkitDiagnostic } from "../errors.js";
 import { emit, jsonTable, type JsonValue } from "../operations/json-table.js";
@@ -54,7 +56,7 @@ async function json(runtime: Runtime): Promise<number> {
   let headers: readonly string[] | undefined;
   let generator: GeoJsonGenerator | undefined;
   for await (const record of runtime.records()) {
-    if (headers === undefined) { headers = record.cells; if (geo) generator = new GeoJsonGenerator(runtime, headers, false); continue; }
+    if (headers === undefined) { headers = record.cells.map(cell => pythonValueText(inputWriteCell(cell))); if (geo) generator = new GeoJsonGenerator(runtime, headers, false); continue; }
     let value: JsonValue;
     if (generator) value = generator.feature(record.cells);
     else {

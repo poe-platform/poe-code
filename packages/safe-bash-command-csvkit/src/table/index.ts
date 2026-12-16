@@ -8,25 +8,24 @@ import { inputWriteCell } from "../operations/input-cells.js";
 export { inferTable, columnTypeOrder, castValue } from "./types.js";
 export type { ColumnType, TableValue, TypedColumn, TypedTable, InferenceOptions } from "./types.js";
 
-export async function readTable(runtime: Runtime, path?: string, rowLimit?: number, normalize = false, lineNumbers = false, preserveCells = false): Promise<TypedTable> {
+export async function readTable(runtime: Runtime, path?: string, rowLimit?: number, normalize = false, lineNumbers = false): Promise<TypedTable> {
   const o = runtime.options;
   let headers: readonly string[] | undefined;
-  const rows: (readonly string[])[] = [];
+  const rows: (readonly (string | null)[])[] = [];
   const recordLimit = rowLimit === undefined ? undefined : rowLimit + (o.no_header_row ? 0 : 1);
   const file = runtime.input(path);
-  const records = preserveCells ? runtime.records(path, file, Number(o.skip_lines ?? 0), true, recordLimit, true) :
-    runtime.records(path, file, Number(o.skip_lines ?? 0), true, recordLimit);
+  const records = runtime.records(path, file, Number(o.skip_lines ?? 0), true, recordLimit);
   for await (const record of records) {
-    const values = record.cells.map(cell => pythonValueText(inputWriteCell(cell)));
+    const values = record.cells.map(cell => cell === null ? null : pythonValueText(inputWriteCell(cell)));
     const cells = lineNumbers ? [!o.no_header_row && record.line === 1 ? "line_numbers" : String(record.line - (o.no_header_row ? 0 : 1)), ...values] : values;
     if (cells.length > runtime.context.limits.maxColumns) throw new CsvkitBlocked("column budget exceeded");
     if (headers === undefined) {
-      headers = o.no_header_row ? defaultHeaders(cells.length) : cells;
+      headers = o.no_header_row ? defaultHeaders(cells.length) : cells.map(cell => cell ?? "");
       if (normalize) headers = await normalizeHeaders(headers, runtime);
       if (headers.some(name => !name) || new Set(headers).size !== headers.length) throw new CsvkitBlocked("Agate duplicate/unnamed column warning provenance");
       if (!o.no_header_row) { if (rowLimit === 0) break; continue; }
     }
-    runtime.retain(64 + values.length * 16 + values.reduce((size, value) => size + value.length * 16 + 32, 0));
+    runtime.retain(64 + values.length * 16 + values.reduce((size, value) => size + (value?.length ?? 0) * 16 + 32, 0));
     rows.push(cells);
     if (rowLimit !== undefined && rows.length >= rowLimit) break;
   }
@@ -60,24 +59,24 @@ export interface ReplayTable {
 }
 
 /** Infer in physical order, then cast on replay without retaining the table. */
-export async function readReplayTable(runtime: Runtime, path?: string, rowLimit?: number, normalize = false, lineNumbers = false, preserveCells = false): Promise<ReplayTable> {
+export async function readReplayTable(runtime: Runtime, path?: string, rowLimit?: number, normalize = false, lineNumbers = false): Promise<ReplayTable> {
   if (!runtime.storage) {
-    const table = await readTable(runtime, path, rowLimit, normalize, lineNumbers, preserveCells);
+    const table = await readTable(runtime, path, rowLimit, normalize, lineNumbers);
     return { ...table, count: table.rows.length, async *rows() { yield* table.rows; }, async close() {} };
   }
-  const raw = await runtime.storage.file<readonly string[]>();
+  const raw = await runtime.storage.file<readonly (string | null)[]>();
   const o = runtime.options;
   let headers: readonly string[] | undefined;
   let count = 0;
   const recordLimit = rowLimit === undefined ? undefined : rowLimit + (o.no_header_row ? 0 : 1);
   const file = runtime.input(path);
-  const records = preserveCells ? runtime.records(path, file, Number(o.skip_lines ?? 0), true, recordLimit, true) : runtime.records(path, file, Number(o.skip_lines ?? 0), true, recordLimit);
+  const records = runtime.records(path, file, Number(o.skip_lines ?? 0), true, recordLimit);
   for await (const record of records) {
-    const values = record.cells.map(cell => pythonValueText(inputWriteCell(cell)));
+    const values = record.cells.map(cell => cell === null ? null : pythonValueText(inputWriteCell(cell)));
     const cells = lineNumbers ? [!o.no_header_row && record.line === 1 ? "line_numbers" : String(record.line - (o.no_header_row ? 0 : 1)), ...values] : values;
     if (cells.length > runtime.context.limits.maxColumns) throw new CsvkitBlocked("column budget exceeded");
     if (headers === undefined) {
-      headers = o.no_header_row ? defaultHeaders(cells.length) : cells;
+      headers = o.no_header_row ? defaultHeaders(cells.length) : cells.map(cell => cell ?? "");
       if (normalize) headers = await normalizeHeaders(headers, runtime);
       if (headers.some(name => !name) || new Set(headers).size !== headers.length) throw new CsvkitBlocked("Agate duplicate/unnamed column warning provenance");
       if (!o.no_header_row) { if (rowLimit === 0) break; continue; }

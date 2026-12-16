@@ -1,4 +1,6 @@
 import { normalizeHeaders } from "./table/headers.js";
+import { pythonValueText } from "./csv.js";
+import { inputWriteCell } from "./operations/input-cells.js";
 import type { Runtime } from "./runtime.js";
 import { defaultHeaders } from "./columns.js";
 import { CsvkitBlocked, CsvkitDiagnostic } from "./errors.js";
@@ -19,7 +21,7 @@ export async function readTextTable(runtime: Runtime, path?: string, rowLimit?: 
   const rows: (string | null)[][] = [];
   for await (const record of runtime.records(path, runtime.input(path), Number(o.skip_lines ?? 0), true)) {
     if (headers === undefined) {
-      headers = o.no_header_row ? defaultHeaders(record.cells.length) : record.cells;
+      headers = o.no_header_row ? defaultHeaders(record.cells.length) : record.cells.map(cell => pythonValueText(inputWriteCell(cell)));
       headers = await normalizeHeaders(headers, runtime);
       if (!o.no_header_row) { if (rowLimit === 0) break; continue; }
     }
@@ -27,8 +29,9 @@ export async function readTextTable(runtime: Runtime, path?: string, rowLimit?: 
     runtime.retain(64 + headers.length * 16);
     rows.push(headers.map((_, index) => {
       runtime.step();
-      const value = record.cells[index] ?? null;
-      if (value === null) return null;
+      const cell = record.cells[index] ?? null;
+      if (cell === null) return null;
+      const value = pythonValueText(inputWriteCell(cell));
       runtime.retain(32 + value.length * 16);
       return nulls.has(lowerText(stripWhitespace(value))) ? null : value;
     }));

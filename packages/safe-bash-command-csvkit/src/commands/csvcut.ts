@@ -10,7 +10,7 @@ async function cut(runtime: Runtime): Promise<number> {
   await runtime.prompt();
   let headers: readonly string[] | undefined;
   let columns: number[] = [];
-  for await (const record of runtime.records(undefined, undefined, undefined, undefined, undefined, true)) {
+  for await (const record of runtime.records()) {
     if (headers === undefined) {
       const generated = Boolean(runtime.options.no_header_row);
       headers = generated ? defaultHeaders(record.cells.length) : record.cells.map(cell => pythonValueText(inputWriteCell(cell)));

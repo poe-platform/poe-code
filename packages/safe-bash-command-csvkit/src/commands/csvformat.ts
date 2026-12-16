@@ -20,13 +20,13 @@ async function format(runtime: Runtime): Promise<number> {
   // Writer validation precedes reading, including empty inputs.
   writeCsvRow([], dialect);
   if (o.out_quoting === 2) {
-    const table = await readReplayTable(runtime, undefined, undefined, true, false, true);
+    const table = await readReplayTable(runtime, undefined, undefined, true);
     if (!o.skip_header) await runtime.row(table.headers, dialect);
     for await (const row of table.rows()) await runtime.row(row, dialect);
     return 0;
   }
   let first = true;
-  for await (const record of runtime.records(undefined, undefined, undefined, undefined, undefined, true)) {
+  for await (const record of runtime.records()) {
     if (first) {
       first = false;
       if (o.no_header_row && !o.skip_header) await runtime.row(defaultHeaders(record.cells.length), dialect);

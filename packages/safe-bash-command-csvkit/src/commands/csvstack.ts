@@ -2,7 +2,8 @@
 import type { CommandDescriptor } from "../descriptor.js";
 import type { Runtime } from "../runtime.js";
 import { defaultHeaders } from "../columns.js";
-import { DictionaryWriter, type CsvWriteCell } from "../csv.js";
+import { DictionaryWriter, pythonValueText, type CsvCell, type CsvWriteCell } from "../csv.js";
+import { inputWriteCell } from "../operations/input-cells.js";
 import { CsvkitBlocked, CsvkitDiagnostic } from "../errors.js";
 
 /** Literal two-pass CSVStack flow: only the first file determines positional width. */
@@ -20,13 +21,13 @@ async function stack(runtime: Runtime): Promise<number> {
   const headers: string[] = [];
   const seen = new Set<string>();
   let stdinHeaders: readonly string[] = [];
-  let stdinFirst: readonly string[] = [];
+  let stdinFirst: readonly CsvCell[] = [];
   for (const path of paths) {
     const reader = runtime.records(path);
     let first;
     try { first = await reader.next(); } finally { await reader.return(undefined); }
     const row = first.done ? [] : first.value.cells;
-    const names = useFieldnames ? row : defaultHeaders(row.length);
+    const names = useFieldnames ? row.map(cell => pythonValueText(inputWriteCell(cell))) : defaultHeaders(row.length);
     for (const name of names) {
       runtime.step();
       if (!seen.has(name)) {
@@ -53,15 +54,15 @@ async function stack(runtime: Runtime): Promise<number> {
     let names: readonly string[] | undefined = path === "-" ? stdinHeaders : undefined;
     try {
       // This cached positional stdin row intentionally bypasses grouping, as in 2.2.0.
-      if (path === "-" && stdinFirst.length) await runtime.row(stdinFirst);
+      if (path === "-" && stdinFirst.length) await runtime.row(stdinFirst.map(inputWriteCell));
       for await (const record of runtime.records(path, file, path === "-" ? 0 : Number(o.skip_lines ?? 0))) {
-        const cells = record.cells;
+        const cells = record.cells.map(inputWriteCell);
         runtime.step();
         if (!useFieldnames) {
           await runtime.row(grouped ? [group, ...cells] : cells);
           continue;
         }
-        if (names === undefined) { names = cells; continue; }
+        if (names === undefined) { names = cells.map(pythonValueText); continue; }
         // DictReader skips empty records and stores surplus cells under the None key.
         if (!cells.length) continue;
         if (cells.length > names.length)

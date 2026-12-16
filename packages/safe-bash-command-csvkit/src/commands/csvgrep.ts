@@ -2,6 +2,9 @@
 import type { CommandDescriptor } from "../descriptor.js";
 import type { Runtime } from "../runtime.js";
 import { defaultHeaders, printNames, parseColumnIdentifiers } from "../columns.js";
+import { pythonValueText, type CsvCell, type CsvRecord } from "../csv.js";
+import { inputWriteCell } from "../operations/input-cells.js";
+import { CsvkitDiagnostic } from "../errors.js";
 import type { MatchFile } from "../match-files.js";
 import { compilePythonSearch, pythonWhitespace } from "../python-regex.js";
 
@@ -15,18 +18,24 @@ async function grep(runtime: Runtime): Promise<number> {
   try {
     const first = await rows.next();
     const numbered = Boolean(o.line_numbers);
-    const numberedRow = (record: { cells: readonly string[]; line: number }, header = false): string[] => {
+    const numberedRow = (record: CsvRecord<CsvCell>, header = false): CsvCell[] => {
       const row = [...record.cells];
       if (numbered) row.unshift(header ? "line_numbers" : String(record.line - (o.no_header_row ? 0 : 1)));
       return row;
     };
     const generated = Boolean(o.no_header_row);
     const firstRow = first.done ? [] : numberedRow(first.value, !generated);
-    const headers = generated ? defaultHeaders(firstRow.length) : firstRow;
+    const headers = generated ? defaultHeaders(firstRow.length) : firstRow.map(cell => pythonValueText(inputWriteCell(cell)));
     const columns = first.done ? [] : parseColumnIdentifiers(o.columns as string, headers,
       (o.zero_based ? 0 : 1) - (numbered ? 1 : 0), null, runtime.step, generated);
-    let predicate: ((value: string) => boolean) | undefined;
-    if (o.regex) predicate = compilePythonSearch(String(o.regex), runtime.step, runtime.context.limits.maxRegexWork, runtime.retain.bind(runtime));
+    let predicate: ((value: CsvCell) => boolean) | undefined;
+    if (o.regex) {
+      const search = compilePythonSearch(String(o.regex), runtime.step, runtime.context.limits.maxRegexWork, runtime.retain.bind(runtime));
+      predicate = value => {
+        if (typeof value !== "string") throw new CsvkitDiagnostic(`TypeError: expected string or bytes-like object, got '${value === null ? "NoneType" : "float"}'`);
+        return search(value);
+      };
+    }
     else if (o.matchfile) {
       const file = o.matchfile as MatchFile;
       const lines = new Set<string>();
@@ -39,18 +48,21 @@ async function grep(runtime: Runtime): Promise<number> {
         lines.add(value);
       }
       await runtime.matchFiles!.close(file);
-      predicate = value => lines.has(value);
-    } else if (o.pattern) predicate = value => value.includes(String(o.pattern));
+      predicate = value => typeof value === "string" && lines.has(value);
+    } else if (o.pattern) predicate = value => {
+      if (typeof value !== "string") throw new CsvkitDiagnostic(`TypeError: argument of type '${value === null ? "NoneType" : "float"}' is not iterable`);
+      return value.includes(String(o.pattern));
+    };
     // Dict standardization removes falsey strings and collapses repeated selectors.
     const selected = predicate ? [...new Set(columns)] : [];
-    const writeMatch = async (row: string[]): Promise<void> => {
+    const writeMatch = async (row: CsvCell[]): Promise<void> => {
       let matches = !o.any_match;
       for (const column of selected) {
         runtime.step();
-        const result = predicate!(row[column] ?? "");
+        const result = predicate!(row[column] === undefined ? "" : row[column]);
         if (o.any_match ? result : !result) { matches = result; break; }
       }
-      if (matches !== Boolean(o.inverse)) await runtime.row(row, {}, false);
+      if (matches !== Boolean(o.inverse)) await runtime.row(row.map(inputWriteCell), {}, false);
     };
     await runtime.row(headers, {}, false);
     if (!first.done && generated) await writeMatch(firstRow);

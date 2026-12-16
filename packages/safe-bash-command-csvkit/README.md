@@ -30,7 +30,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-The family covers selection, filtering, sorting, joining, cleaning, statistics, JSON/GeoJSON output, and SQL conversion. Numeric inference uses frozen Babel grouping and decimal symbols for `--locale`, including French, German, and Indian formats. Sorting and joining spill through the caller filesystem; large inputs need retained reads and staging writes. In-memory filesystems retain spill data in RAM.
+The family covers selection, filtering, sorting, joining, cleaning, statistics, JSON/GeoJSON output, and SQL conversion. Numeric inference uses frozen Babel grouping and decimal symbols for `--locale`, including French, German, and Indian formats. Input quoting modes 2, 4, and 5 preserve numeric and null cells; filtering applies string matching only to string cells. Sorting and joining spill through the caller filesystem; large inputs need retained reads and staging writes. In-memory filesystems retain spill data in RAM.
 
 SQLite uses a lazily loaded WASM runtime; `databases: []` disables it. `csvpy` uses packaged CPython/WASI in a dedicated worker and requires Node 22+ or browser workers with shared memory. It has a read-only guest filesystem and a 256 MiB guest-memory ceiling. Other database and interpreter integrations require explicit host providers.
 

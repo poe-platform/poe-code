@@ -202,9 +202,7 @@ export class Runtime {
     if (!path || path === "-") this.#stdinText = file;
     return file;
   }
-  records(path?: string | null, file?: LazyInput, skipped?: number, table?: boolean, recordLimit?: number): AsyncGenerator<CsvRecord>;
-  records(path: string | null | undefined, file: LazyInput | undefined, skipped: number | undefined, table: boolean | undefined, recordLimit: number | undefined, preserveCells: true): AsyncGenerator<CsvRecord<CsvCell>>;
-  async *records(path: string | null = this.options.input_path as string | null, file = this.input(path), skipped = Number(this.options.skip_lines ?? 0), table = false, recordLimit?: number, preserveCells = false): AsyncGenerator<CsvRecord<CsvCell>> {
+  async *records(path: string | null = this.options.input_path as string | null, file = this.input(path), skipped = Number(this.options.skip_lines ?? 0), table = false, recordLimit?: number): AsyncGenerator<CsvRecord<CsvCell>> {
     const options = this.options;
     let inferred: CsvDialect = {};
     // Applicability comes from the original executable's declared parser actions.
@@ -263,14 +261,10 @@ export class Runtime {
           await yieldTurn(this.context.signal);
           this.context.signal.throwIfAborted();
         }
-      // Parse first so upstream float conversion diagnostics remain observable.
-      // String-only operations must explicitly qualify primitive input cells.
-      const cells = record.cells;
-      if (!cells.every(cell => { this.step(); return preserveCells || typeof cell === "string"; }))
-        throw new CsvkitBlocked(`input quoting mode ${dialect.quoting} numeric/null operation cells`);
-      await this.checkpoint();
-      yield { cells, line: record.line };
-      if (recordLimit !== undefined && ++emitted >= recordLimit) return;
+        for (const ignoredCell of record.cells) this.step();
+        await this.checkpoint();
+        yield record;
+        if (recordLimit !== undefined && ++emitted >= recordLimit) return;
     } } catch (failure) { failed = true; throw failure; }
     finally { if (path && path !== "-") {
       if (failed) await file.close().catch(() => {});

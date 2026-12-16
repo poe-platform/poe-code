@@ -24,22 +24,23 @@ export class GeoJsonGenerator {
     this.id = o.key ? column("key") : null;
   }
 
-  private serialize(value: TableValue): JsonValue {
+  private serialize(value: TableValue | number): JsonValue {
     if (value === null || typeof value !== "object") return value;
     if (value.kind === "timedelta") throw new CsvkitBlocked("GeoJSON timedelta TypeError repr profile");
     return value.kind === "datetime" ? value.value.replace(" ", "T") : value.value;
   }
 
-  private truthy(value: TableValue): boolean {
+  private truthy(value: TableValue | number): boolean {
     if (value === null) return false;
     if (typeof value !== "object") return Boolean(value);
     if (value.kind === "decimal") return Decimal.parse(value.value).special !== undefined || Decimal.parse(value.value).coefficient !== 0n;
     return value.kind !== "timedelta" || value.microseconds !== 0n;
   }
 
-  private float(value: TableValue | undefined): number {
+  private float(value: TableValue | number | undefined): number {
     if (value === undefined) throw new CsvkitDiagnostic("IndexError: list index out of range");
     if (value === null) throw new CsvkitDiagnostic("TypeError: float() argument must be a string or a real number, not 'NoneType'");
+    if (typeof value === "number") return value;
     if (typeof value === "boolean") return Number(value);
     if (typeof value === "object" && value.kind !== "decimal") throw new CsvkitBlocked("GeoJSON nonnumeric coordinate TypeError profile");
     const text = typeof value === "object" ? value.value : value;
@@ -57,7 +58,7 @@ export class GeoJsonGenerator {
     return { token: BigInt(token).toString() };
   }
 
-  feature(row: readonly TableValue[]): Map<string, JsonValue> {
+  feature(row: readonly (TableValue | number)[]): Map<string, JsonValue> {
     const properties = new Map<string, JsonValue>();
     const feature = new Map<string, JsonValue>([["type", "Feature"], ["properties", properties]]);
     this.runtime.retain(128 + row.length * 64);
@@ -75,7 +76,7 @@ export class GeoJsonGenerator {
       const value = row[this.geometry];
       if (value === undefined) throw new CsvkitDiagnostic("IndexError: list index out of range");
       if (typeof value !== "string") {
-        const type = value === null ? "NoneType" : typeof value === "boolean" ? "bool" :
+        const type = value === null ? "NoneType" : typeof value === "number" ? "float" : typeof value === "boolean" ? "bool" :
           value.kind === "decimal" ? "Decimal" : value.kind === "timedelta" ? "timedelta" : value.kind;
         throw new CsvkitDiagnostic(`TypeError: the JSON object must be str, bytes or bytearray, not ${type}`);
       }

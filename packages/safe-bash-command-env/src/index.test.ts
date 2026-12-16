@@ -82,3 +82,29 @@ test("env help works through the standalone portable factory", async () => {
  assert.equal(result.exitCode, 0, output);
  assert.ok(output.length > 0);
 });
+
+test("env long-option prefixes match GNU output without mutating the caller environment", async () => {
+ // Recorded GNU env behavior: unique prefixes retain ordinary option semantics.
+ for (const [args, expected, status] of [
+  [["--ignore-env", "X=1"], "X=1\n", 0],
+  [["--un=HOME", "--nu"], "KEEP=yes\0", 0],
+  [["--unset", "HOME", "--null"], "KEEP=yes\0", 0],
+  [["--un"], "env: option '--un' requires an argument\n", 125],
+ ] as const) {
+  const values = createCommandArguments(args);
+  const env = { HOME: "/home/user", KEEP: "yes" };
+  let stdout = "";
+  let stderr = "";
+  const result = await createEnvCommand().execute({
+   command: "env", args: values.args, argumentValues: values, cwd: "/", env,
+   fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
+   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+   signal: new AbortController().signal,
+  });
+  assert.equal(result.exitCode, status);
+  assert.equal(stdout, status === 0 ? expected : "");
+  assert.equal(stderr, status === 0 ? "" : expected);
+  assert.deepEqual(env, { HOME: "/home/user", KEEP: "yes" });
+ }
+});

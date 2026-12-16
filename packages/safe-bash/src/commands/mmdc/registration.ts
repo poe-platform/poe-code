@@ -50,32 +50,24 @@ export function evalSyncMmdc(
     if (parsed.action === "version") return `${MMDC_VERSION}\n`;
     if (parsed.outputFormat !== "svg") return undefined;
     if (parsed.input.endsWith(".md") || parsed.input.endsWith(".markdown")) return undefined;
-    let cfgTheme: string | undefined;
-    let cfgWidth: number | undefined;
-    let cfgHeight: number | undefined;
-    let cfgSvgId: string | undefined;
-    let cfgBg: string | undefined;
+    let mermaidConfig: Record<string, unknown> | undefined;
     if (parsed.configFile !== undefined) {
       const cfgBytes = readFileSync?.(parsed.configFile);
       if (!cfgBytes || cfgBytes.includes(0)) return undefined;
       const cfg = JSON.parse(utf8Decoder.decode(cfgBytes)) as Record<string, unknown>;
       if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) return undefined;
-      const allowedKeys = new Set(["theme", "rankGap", "nodeGap", "padding", "width", "height", "scale", "backgroundColor", "flowchart", "themeVariables"]);
-      if (Object.keys(cfg).some(k => !allowedKeys.has(k))) return undefined;
-      if (typeof cfg.theme === "string") cfgTheme = cfg.theme;
-      if (typeof cfg.width === "number") cfgWidth = cfg.width;
-      if (typeof cfg.height === "number") cfgHeight = cfg.height;
-      if (typeof cfg.backgroundColor === "string") cfgBg = cfg.backgroundColor;
+      mermaidConfig = cfg;
     }
     const rawBytes = parsed.input === "-" ? inBytes : readFileSync?.(parsed.input);
     if (!rawBytes || rawBytes.byteLength > 262144 || rawBytes.includes(0)) return undefined;
     const sourceText = utf8Decoder.decode(rawBytes);
     const res = renderMermaidSvg(sourceText, {
-      theme: (parsed.theme ?? cfgTheme ?? "light") as "light",
-      width: parsed.width ?? cfgWidth,
-      height: parsed.height ?? cfgHeight,
-      svgId: parsed.svgId ?? cfgSvgId,
-      backgroundColor: parsed.backgroundColor ?? cfgBg,
+      theme: parsed.theme ?? "light",
+      mermaidConfig,
+      width: parsed.width,
+      height: parsed.height,
+      svgId: parsed.svgId,
+      backgroundColor: parsed.backgroundColor,
     });
     if (res.svg.includes("\0")) return undefined;
     if (parsed.output !== "-") {

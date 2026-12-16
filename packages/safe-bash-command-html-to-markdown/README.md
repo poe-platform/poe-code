@@ -33,6 +33,6 @@ console.log(result.exitCode, result.stdout);
 
 Parsing and rendering share one page cache sized by SafeFS `defaultStorageCacheBytes`, with additional bounded integer-table entries. Caches allocate lazily and spill through the injected filesystem; their budgets do not bound total process memory. Large workloads require retained positioned reads/writes and owned cleanup; a memory filesystem still keeps spill data in RAM. Configure `maxInputBytes`, `maxWorkUnits`, and other limits for accepted workloads.
 
-`Shell.exec` captures output by default. For large conversions, use `captureOutput: false` with a streaming stdout sink. Conversion does not fetch linked resources or execute page scripts.
+`Shell.exec` captures output by default. For large conversions, use `captureOutput: false` with a streaming stdout sink. HTML character references decode in text and attributes, including named accents, legacy references without semicolons, and numeric references such as `&#128;` → `€`. Ambiguous references in attributes remain literal. Conversion does not fetch linked resources or execute page scripts.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

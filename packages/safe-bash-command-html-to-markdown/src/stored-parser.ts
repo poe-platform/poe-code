@@ -121,7 +121,7 @@ export class StoredParser {
     const result = this.text.builder();
     let tail = "", bytes = 0;
     const append = async (part: string): Promise<void> => {
-      let output = await entities(part, this.budget);
+      let output = await entities(part, this.budget, !replaceNull);
       if (replaceNull) output = output.replaceAll("\0", "\ufffd");
       bytes += utf8ByteLength(output);
       this.budget.check(bytes, this.budget.limits.maxOutputBytes - this.budget.output, "rendered bytes");

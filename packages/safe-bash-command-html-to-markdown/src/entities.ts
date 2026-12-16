@@ -1,15 +1,8 @@
+import { DecodingMode, EntityDecoder, htmlDecodeTree } from "entities/decode";
 import { Builder, type Budget } from "./budget.js";
 import { htmlSpace } from "./text.js";
 
-const named: Readonly<Record<string, string>> = Object.freeze({
-  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0",
-  copy: "©", reg: "®", trade: "™", hellip: "…", ndash: "–", mdash: "—",
-  lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", bull: "•", middot: "·",
-  euro: "€", pound: "£", yen: "¥", cent: "¢", times: "×", divide: "÷",
-  colon: ":", Tab: "\t", NewLine: "\n",
-});
-
-export async function entities(text: string, budget: Budget): Promise<string> {
+export async function entities(text: string, budget: Budget, attribute = false): Promise<string> {
   if (text.length < 4096 && !text.includes("&")) {
     budget.work(text.length);
     const result = new Builder(budget);
@@ -18,6 +11,7 @@ export async function entities(text: string, budget: Budget): Promise<string> {
     return result.finish();
   }
   const result = new Builder(budget);
+  const decoder = new EntityDecoder(htmlDecodeTree, codePoint => result.append(String.fromCodePoint(codePoint)));
   for (let offset = 0; offset < text.length;) {
     if (text.length < 4096) {
       const nextAmp = text.indexOf("&", offset);
@@ -38,16 +32,23 @@ export async function entities(text: string, budget: Budget): Promise<string> {
     const candidateSize = text[offset] === "&" ? Math.min(34, text.length - offset) : 0;
     budget.work(candidateSize);
     const candidate = text.slice(offset, offset + candidateSize);
-    const match = candidate && /^&(#(?:[xX][0-9a-fA-F]{1,8}|[0-9]{1,10})|[A-Za-z][A-Za-z0-9]{0,31});/u.exec(candidate);
-    if (match) {
-      const name = match[1]!;
-      if (name[0] !== "#") result.append(Object.hasOwn(named, name) ? named[name]! : match[0]);
-      else {
-        const hexadecimal = name[1]?.toLowerCase() === "x";
-        const value = Number.parseInt(name.slice(hexadecimal ? 2 : 1), hexadecimal ? 16 : 10);
-        result.append(value === 0 || value > 0x10ffff || value >= 0xd800 && value <= 0xdfff ? "\ufffd" : String.fromCodePoint(value));
+    let consumed = 0;
+    if (candidate) {
+      decoder.startEntity(attribute ? DecodingMode.Attribute : DecodingMode.Legacy);
+      consumed = decoder.write(candidate, 1);
+      // Numeric references have no digit-count limit. Bound each scan and yield
+      // while accumulating them, including arbitrarily many leading zeros.
+      for (let cursor = offset + candidateSize; consumed < 0 && cursor < text.length;) {
+        const continuation = text.slice(cursor, cursor + 32);
+        budget.work(continuation.length);
+        consumed = decoder.write(continuation, 0);
+        cursor += continuation.length;
+        { const c = budget.checkpoint(); if (c) await c; }
       }
-      offset += match[0].length;
+      if (consumed < 0) consumed = decoder.end();
+    }
+    if (consumed > 0) {
+      offset += consumed;
     } else {
       const character = String.fromCodePoint(text.codePointAt(offset)!);
       result.append(character); offset += character.length;

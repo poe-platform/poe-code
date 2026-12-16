@@ -155,7 +155,7 @@ export class Parser {
         value = tail.slice(startValue, position);
         if (quote && tail[position] === quote) position++;
       }
-      if (!attributes.has(key)) attributes.set(key, await entities(value, this.budget));
+      if (!attributes.has(key)) attributes.set(key, await entities(value, this.budget, true));
     }
     if (name === "script" || name === "style") { this.mode = "raw"; this.rawName = name; this.rawText = "drop"; return; }
     if (name === "a") await this.pop("a");

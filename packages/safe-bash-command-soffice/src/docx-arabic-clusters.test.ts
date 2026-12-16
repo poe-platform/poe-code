@@ -115,7 +115,7 @@ test(`cluster metadata preserves glyph outlines, positions, colors and paint ord
   const outputs = [true, false].map(metadata => {
     const doc = PdfDocument.create(), page = doc.addPage([612, 792]);
     const glyphs = line.glyphs.map(glyph => {const copy = {...glyph}; if (!metadata) delete copy.cluster; return copy;});
-    drawDocxBidiLine(doc, page, {images: [], borders: line.borders, glyphs}, 54, 700, size);
+    drawDocxBidiLine(doc, page, {width: line.width, images: [], borders: line.borders, glyphs}, 54, 700, size);
     const pdf = PdfDocument.load(doc.save()), loaded = pdf.getPage(0);
     const forms = pdf.cos.resolveDict(dictGet(loaded.getResourcesDict(), "XObject"))!;
     const operators = forms.entries.flatMap(entry => {

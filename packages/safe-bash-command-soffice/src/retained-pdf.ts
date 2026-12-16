@@ -255,9 +255,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (style.strike) {
           const single = style.strike === "double" ? undefined : (typeof line !== "string" && line.fontStrike === false ? docxSingleStrike : docxFontStrike)(size, !!style.bold, !!style.italic, style.fontFamily, undefined, style.strike === "bold");
           const metrics = single ? {width: Math.round(single.width * 20) / 20, offsets: [Math.round(single.offset * 20) / 20]} : docxDoubleStrike(size, !!style.bold, !!style.italic, style.fontFamily);
-          for (const offset of metrics.offsets) {
+          const ranges = style.strikeWords ? wordUnderlineRanges(run.text, value => docxRunWidth(value, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning) * scale + value.length * spacing) : [[0, advance]];
+          for (const [start, end] of ranges) for (const offset of metrics.offsets) {
             const y = baseline + offset;
-            await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + run.x} ${y} m ${left + run.x + advance} ${y} l S\n`);
+            await pdf.append(`${rgb} RG\n${metrics.width} w\n${left + run.x + start!} ${y} m ${left + run.x + end!} ${y} l S\n`);
           }
         }
         await pdf.append(rotation ? "Q\nQ\n" : "Q\n");
@@ -879,7 +880,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
             runBox = undefined;
           };
-          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" | "bold" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number, turkishCase = false, position?: number, image?: RetainedImage) => {
+          const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" | "bold" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number, turkishCase = false, position?: number, image?: RetainedImage, strikeWords = false) => {
             const scale = horizontalScale / 100, originalSize = size;
             await pdf.append(`${horizontalScale} Tz\n`);
             let chunk = "";
@@ -990,7 +991,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const single = strike === "double" ? undefined : docxSingleStrike(size, bold, italic, family, undefined, strike === "bold");
                 const metrics = single ? {width: single.width, offsets: [single.offset]} : docxDoubleStrike(size, bold, italic, family);
                 await pdf.append(`ET\nq\n${matrix} cm\n${textPaint} RG\n${metrics.width} w\n`);
-                for (const offset of metrics.offsets) await pdf.append(`${startX} ${runY + rise + offset} m\n${runX} ${runY + rise + offset} l S\n`);
+                const ranges = strikeWords ? wordUnderlineRanges(chunk, value => docxRunWidth(value, size, bold, italic, family) * scale + docxTextTracking(value, spacing)) : [[0, runX - startX]];
+                for (const [left, right] of ranges) for (const offset of metrics.offsets) await pdf.append(`${startX + left!} ${runY + rise + offset} m\n${startX + right!} ${runY + rise + offset} l S\n`);
                 await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               }
               if (runBox) runBox.right = runX - docxCharacterSpacing(Math.max(0, characterSpacing), size);
@@ -1096,7 +1098,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               hasPageFields ||= !!active?.pageField;
               if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat));
               if (value) await pdf.append(`${active?.baselineRise ?? 0} Ts\n`);
-              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss, active?.imprint, active?.border, active?.smallCaps && !active.pageField, active?.escapementSize, active?.turkishCase, active?.position, active?.image);
+              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, active.pageFieldFormat ?? pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss, active?.imprint, active?.border, active?.smallCaps && !active.pageField, active?.escapementSize, active?.turkishCase, active?.position, active?.image, active?.strikeWords);
               offset += length; position += length;
             }
           }
@@ -2314,7 +2316,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await decorate({...active, strike: false}, x, next, rise, rgb);
             await finishSingleUnderline();
           }
-          if (active?.strike === "double" || (active?.strike && active.underline !== 3)) {
+          if (!active?.strikeWords && (active?.strike === "double" || (active?.strike && active.underline !== 3))) {
             const color = active.color;
             const rgb = color ? [0, 2, 4].map(start => parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
             await decorate({...active, underline: 0}, x, next, rise, rgb);
@@ -2761,6 +2763,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   }
                   // Positive tracking advances the next glyph, but stays outside the border.
                   if (runBox && part.text) runBox.right = x + layoutLoss - Math.max(0, tracking);
+                  if (active?.strike && active.strikeWords) {
+                    for (const [left, right] of wordUnderlineRanges(part.text, value => docxRunWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.autoKerning, 0, bodyPaint) * scale + value.length * tracking))
+                      await decorate({...active, size: part.size, underline: 0}, patternLeft + left, patternLeft + right, rise, paint);
+                  }
                   if (active?.underline === 3) {
                     const metrics = docxSingleUnderline(part.size, active.bold ?? heading, !!active.italic, active.fontFamily);
                     const linePaint = active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
@@ -2833,7 +2839,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // strike-through retains the original uncontracted origin.
               const underlineLeft = runLeft - underlineGap + (previousPaintedStyle === active && (active.underline === 1 && !active.outline || active.underline === 2)
                 ? Math.min(0, docxCharacterSpacing(active.characterSpacing, script.size)) : 0);
-              await decorate(active, runLeft, x, active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft, hardBlank, x - runLeft + layoutLoss - underlineLayoutLoss);
+              await decorate(active.strikeWords ? {...active, strike: false} : active, runLeft, x, active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft, hardBlank, x - runLeft + layoutLoss - underlineLayoutLoss);
             }
             if (active?.markerAdvance && end === active.start + active.length) {
               x += active.markerAdvance;
@@ -2906,7 +2912,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const tracking = Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize));
             const patternLeft = left + ((typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) ? tracking : 0);
             const underlineLeft = left + (paintedStyle === active && (active.underline === 1 || active.underline === 2) ? tracking : 0);
-            await decorate(active, patternLeft, left + width, rise, color, true, underlineLeft);
+            await decorate(active.strikeWords ? {...active, strike: false} : active, patternLeft, left + width, rise, color, true, underlineLeft);
           }
           if (runBox && sameRunBorder(runBox.border, active?.border) && physicalWidth > 0) {
             const spaceWidth = physicalWidth / (next - offset);

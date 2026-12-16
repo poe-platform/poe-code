@@ -189,3 +189,28 @@ test("bundled gh resolves workflow names and reruns jobs with debug logging", as
     await fs.destroy();
   }
 });
+
+test("bundled gh downloads HTTP attestations into the shell filesystem", async () => {
+  const { Shell, ghCommands } = await import("../src/index.js");
+  const fs = createMemoryFuseFileSystem();
+  const encoder = new TextEncoder();
+  const bundle = { dsseEnvelope: { payload: "recorded bundle" } };
+  const digest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+  const requests: import("safe-bash-command-gh").GhHttpRequest[] = [];
+  const shell = new Shell({ fs }).use(ghCommands({ http: async request => {
+    requests.push(request);
+    return { status: 200, headers: {}, body: encoder.encode(JSON.stringify({ attestations: [{ bundle }] })) };
+  } }));
+  await writeFuseFile(fs, "/artifact", new Uint8Array());
+  try {
+    const result = await shell.exec("gh attestation download /artifact -R acme/project");
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.ok(result.stdout.includes(`sha256:${digest}.jsonl`));
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/sha256:${digest}.jsonl`)), `${JSON.stringify(bundle)}\n`);
+    assert.equal(new URL(requests[0]!.url).pathname, `/repos/acme/project/attestations/sha256:${digest}`);
+  } finally {
+    await shell.dispose();
+    await fs.destroy();
+  }
+});

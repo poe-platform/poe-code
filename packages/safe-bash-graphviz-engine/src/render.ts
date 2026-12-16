@@ -5,6 +5,7 @@ import {
   renderSvg,
   graphOutputSize,
   type DotGraph,
+  type NodeRef,
   type Statement,
   type LayoutOptions,
   type GraphLayout
@@ -215,6 +216,14 @@ function plain(g: GraphLayout, invertY: boolean, ports: boolean): string {
   const y = (value: number) => (invertY ? value : g.height - value);
   const quote = (s: string) => JSON.stringify(s),
     inch = (n: number) => String(Number((n / 72).toFixed(5)));
+  const endpoint = (node: NodeRef, attribute: string | undefined) =>
+    quote(
+      ports
+        ? [node.id, [node.port, node.compass].filter(Boolean).join(":") || attribute]
+            .filter(Boolean)
+            .join(":")
+        : node.id
+    );
   return [
     `graph ${graphOutputSize(g).scale} ${inch(g.width)} ${inch(g.height)}`,
     ...g.nodes.map(
@@ -223,7 +232,7 @@ function plain(g: GraphLayout, invertY: boolean, ports: boolean): string {
     ),
     ...g.edges.map(
       (e) =>
-        `edge ${quote(ports ? [e.tail.id, e.tail.port, e.tail.compass].filter(Boolean).join(":") : e.tail.id)} ${quote(ports ? [e.head.id, e.head.port, e.head.compass].filter(Boolean).join(":") : e.head.id)} ${e.points.length} ${e.points.map((p) => `${inch(p.x)} ${inch(y(p.y))}`).join(" ")}${e.attributes.label ? ` ${quote(e.attributes.label)} ${inch(e.label.x)} ${inch(y(e.label.y))}` : ""} ${quote(e.attributes.style ?? "solid")} ${quote(e.attributes.color ?? "black")}`
+        `edge ${endpoint(e.tail, e.attributes.tailport)} ${endpoint(e.head, e.attributes.headport)} ${e.points.length} ${e.points.map((p) => `${inch(p.x)} ${inch(y(p.y))}`).join(" ")}${e.attributes.label ? ` ${quote(e.attributes.label)} ${inch(e.label.x)} ${inch(y(e.label.y))}` : ""} ${quote(e.attributes.style ?? "solid")} ${quote(e.attributes.color ?? "black")}`
     ),
     "stop",
     ""

@@ -204,18 +204,20 @@ test("inverts DOT and JSON node, edge, label and drawing coordinates", async () 
 });
 
 // https://graphviz.org/docs/outputs/plain/: plain-ext preserves edge port names.
-test("plain-ext retains ports while plain keeps bare node names", async () => {
-  const source =
-    'digraph { a [shape=record,label="<out> Out"]; b [shape=record,label="<in> In"]; a:out:e -> b:in:w }';
-  const result = await run(["-Tplain-ext:dot:core", "-o", "ports.txt"], {}, source);
-  expect(result.exitCode, result.stderr).toBe(0);
-  expect(result.stdout).toBe("");
-  expect(result.stderr).toBe("");
-  expect(await read(result, "ports.txt")).toContain('edge "a:out:e" "b:in:w" ');
-  const plain = await run(["-Tplain"], {}, source);
-  expect(plain.exitCode, plain.stderr).toBe(0);
-  expect(plain.stdout).toContain('edge "a" "b" ');
-});
+test.each(["a:out:e -> b:in:w", 'a -> b [tailport="out:e",headport="in:w"]'])(
+  "plain-ext retains ports while plain keeps bare node names: %s",
+  async (edge) => {
+    const source = `digraph { a [shape=record,label="<out> Out"]; b [shape=record,label="<in> In"]; ${edge} }`;
+    const result = await run(["-Tplain-ext:dot:core", "-o", "ports.txt"], {}, source);
+    expect(result.exitCode, result.stderr).toBe(0);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toBe("");
+    expect(await read(result, "ports.txt")).toContain('edge "a:out:e" "b:in:w" ');
+    const plain = await run(["-Tplain"], {}, source);
+    expect(plain.exitCode, plain.stderr).toBe(0);
+    expect(plain.stdout).toContain('edge "a" "b" ');
+  }
+);
 
 // https://graphviz.org/docs/outputs/xdot/: drawing strings are length-prefixed UTF-8.
 test("xdot emits geometry and drawing instructions, including Unicode labels", async () => {

@@ -587,12 +587,18 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
                 password = val;
             }
         }
-        else if (arg.startsWith("-") && arg !== "-") {
+        else if (arg === "-o" || arg === "-e" || arg === "-singlefile" ||
+            arg === "-cropbox" || arg === "-transp" || arg === "-forcenum" ||
+            arg === "-hide-annotations" || arg === "-overprint" || arg === "-progress" ||
+            arg === "-scale-dimension-before-rotation" || arg === "-ppm" || arg === "-jpegcmyk") {
             if (arg === "-o")
                 oddOnly = true;
             if (arg === "-e")
                 evenOnly = true;
             forwardedArgs.push(arg);
+        }
+        else if (arg.startsWith("-") && arg !== "-") {
+            return { exitCode: 99, stdout: "", stderr: `Unknown option '${arg}'\n` };
         }
         else {
             positionals.push(arg);
@@ -620,7 +626,7 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
         return { exitCode: 99, stdout: "", stderr: "Error: both -paperw and -paperh must be specified.\n" };
     }
     const inputPath = positionals[0] ?? (hasStdin ? "-" : undefined);
-    if (!inputPath) {
+    if (!inputPath || positionals.length > 2) {
         return { exitCode: 99, stdout: "", stderr: "Usage: pdftocairo [options] <PDF-file> [<output-file>]\n" };
     }
     // Cairo vector SVG uses the visible page, unlike its raster output default.

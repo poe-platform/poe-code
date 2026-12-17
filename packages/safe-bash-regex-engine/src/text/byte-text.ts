@@ -13,6 +13,8 @@ export function decodeByteText(input: string, budget?: { step(count: number): vo
   if (budget && (input.length + 1) * 6 > budget.maxBufferBytes) throw new ProgramError("text buffer limit exceeded");
   const offsets = new Uint32Array(input.length + 1);
   let text = "";
+  const pending: string[] = [];
+  let units = 0;
   for (let index = 0; index < input.length;) {
     const first = input.charCodeAt(index);
     let width = first < 128 ? 1 : first >= 0xc2 && first <= 0xdf ? 2
@@ -29,11 +31,17 @@ export function decodeByteText(input: string, budget?: { step(count: number): vo
     let code = width === 0 ? 0xdc00 + first : width === 1 ? first : first & (0x7f >> width);
     for (let next = 1; next < width; next++) code = code * 64 + (input.charCodeAt(index + next) & 63);
     const character = String.fromCodePoint(code);
-    if (character.length === 2) offsets[text.length + 1] = index;
+    if (character.length === 2) offsets[units + 1] = index;
     index += width || 1;
-    text += character;
-    offsets[text.length] = index;
+    pending.push(character);
+    units += character.length;
+    offsets[units] = index;
+    if (pending.length === 1024) {
+      text += pending.join("");
+      pending.length = 0;
+    }
   }
+  text += pending.join("");
   return { text, offsets: offsets.subarray(0, text.length + 1) };
 }
 

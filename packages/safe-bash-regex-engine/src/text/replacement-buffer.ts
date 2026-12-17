@@ -5,6 +5,7 @@ export class ReplacementBuffer {
   #size = 0;
   #allocated = 0;
   #unboundedText = "";
+  #pending: string[] | undefined;
 
   constructor(readonly budget: Budget) {}
 
@@ -24,7 +25,11 @@ export class ReplacementBuffer {
         const length = Math.min(end - offset, 1024);
         this.budget.step(length);
         this.budget.step();
-        this.#unboundedText += offset === 0 && length === source.length ? source : source.slice(offset, offset + length);
+        (this.#pending ??= []).push(offset === 0 && length === source.length ? source : source.slice(offset, offset + length));
+        if (this.#pending.length === 1024) {
+          this.#unboundedText += this.#pending.join("");
+          this.#pending.length = 0;
+        }
         this.#size += length;
         offset += length;
       }
@@ -63,7 +68,7 @@ export class ReplacementBuffer {
     await this.budget.checkpoint();
     this.budget.step(0);
     if (this.budget.maxBufferBytes === Infinity) {
-      const text = this.#unboundedText;
+      const text = this.#unboundedText + (this.#pending?.join("") ?? "");
       this.clear();
       return text;
     }
@@ -94,5 +99,6 @@ export class ReplacementBuffer {
     this.#size = 0;
     this.#allocated = 0;
     this.#unboundedText = "";
+    this.#pending = undefined;
   }
 }

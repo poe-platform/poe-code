@@ -143,6 +143,13 @@ export function createRealpathCommand(configuration: RealpathCommandsOptions = {
       try {
         base = baseOperand === undefined ? undefined : await canonical(baseOperand);
         to = toOperand === undefined ? undefined : await canonical(toOperand);
+        if (mode === "e") {
+          for (const directory of new Set([base, to])) {
+            if (directory !== undefined && (await statFusePath(context.fs, directory, { signal: context.signal })).type !== "directory") {
+              throw new FsError("ENOTDIR", { path: directory });
+            }
+          }
+        }
       } catch (error) {
         context.signal.throwIfAborted();
         if (!parsed.flags.has("q")) await diagnostic(context, error);

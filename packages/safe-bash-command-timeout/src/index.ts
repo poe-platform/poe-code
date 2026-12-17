@@ -58,6 +58,7 @@ const records = Object.freeze({
   invalidOption: encoder.encode("timeout: invalid option\n"),
   invalidSignal: encoder.encode("timeout: invalid signal\n"),
   invokeUnavailable: encoder.encode("timeout: command invocation is unavailable\n"),
+  signalsUnavailable: encoder.encode("timeout: signal delivery and foreground control are unavailable on this host\n"),
   escalationUnavailable: encoder.encode("timeout: hard escalation is unavailable on this host\n"),
   timerSetupFailed: encoder.encode("timeout: timer setup failed\n"),
   help: encoder.encode("Usage: timeout [OPTION] DURATION COMMAND [ARG]...\nRun a virtual-bash command with a cooperative time limit.\n"),
@@ -165,6 +166,7 @@ function definition(configuration: Settings): CommandDefinition {
       let verbose = false;
       let foreground = false;
       let signalNumber = 15;
+      let explicitSignal = false;
       let killAfterMilliseconds: number | undefined;
       while (offset < originalArgs.length) {
         const token = expandLongOption(originalArgs[offset]!);
@@ -194,6 +196,7 @@ function definition(configuration: Settings): CommandDefinition {
           const parsedSignal = parseSignal(signalToken);
           if (parsedSignal === undefined) return status(configuration, context, records.invalidSignal, 125);
           signalNumber = parsedSignal;
+          explicitSignal = true;
           offset++;
           continue;
         }
@@ -219,6 +222,7 @@ function definition(configuration: Settings): CommandDefinition {
               const parsedSignal = parseSignal(signalToken);
               if (parsedSignal === undefined) return status(configuration, context, records.invalidSignal, 125);
               signalNumber = parsedSignal;
+              explicitSignal = true;
               break;
             }
             return status(configuration, context, records.invalidOption, 125);
@@ -278,6 +282,9 @@ function definition(configuration: Settings): CommandDefinition {
         return result;
       }
 
+      // Cancellation cannot implement signal dispositions or process-group
+      // targeting. Only the trusted policy above can admit those requests.
+      if (foreground || explicitSignal && signalNumber !== 0) return status(configuration, context, records.signalsUnavailable, 125);
       if (selected === undefined) return status(configuration, context, records.invokeUnavailable, 125);
 
       context.signal.throwIfAborted();
@@ -319,9 +326,9 @@ function definition(configuration: Settings): CommandDefinition {
       if (verbose && deadline.expired) {
         await status(configuration, context, encoder.encode(`timeout: cooperative deadline expired for command ‘${command}’\n`), 0);
       }
-      if (!returned && invocationFailure === deadline.deadlineReason) return { exitCode: signalNumber === 9 || preserveStatus ? 128 + signalNumber : 124 };
+      if (!returned && invocationFailure === deadline.deadlineReason) return { exitCode: preserveStatus ? 143 : 124 };
       if (deadline.signal.aborted && deadline.signal.reason === deadline.timerFailureReason) return status(configuration, context, records.timerSetupFailed, 125);
-      if (deadline.expired && (!preserveStatus || signalNumber === 9)) return { exitCode: signalNumber === 9 ? 137 : 124 };
+      if (deadline.expired && !preserveStatus) return { exitCode: 124 };
       return result!;
     },
   });
@@ -352,13 +359,7 @@ export function evalSyncTimeout(args: readonly string[]): string | undefined {
     const a = expandLongOption(args[i]!);
     if (a === "--") { i++; break; }
     if (a === "-" || !a.startsWith("-")) break;
-    if (a === "--preserve-status" || a === "--foreground" || a === "-v" || a === "--verbose") { i++; continue; }
-    if (a === "--signal" || a.startsWith("--signal=")) {
-      const sigTok = a === "--signal" ? args[++i] : a.slice(9);
-      if (sigTok === undefined || parseSignal(sigTok) === undefined) return undefined;
-      i++;
-      continue;
-    }
+    if (a === "--preserve-status" || a === "-v" || a === "--verbose") { i++; continue; }
     if (a === "--kill-after" || a.startsWith("--kill-after=")) {
       const kaTok = a === "--kill-after" ? args[++i] : a.slice(13);
       if (kaTok === undefined) return undefined;
@@ -373,12 +374,7 @@ export function evalSyncTimeout(args: readonly string[]): string | undefined {
       let ok = true;
       while (pos < a.length) {
         const ch = a[pos]!;
-        if (ch === "v" || ch === "f" || ch === "p") { pos++; continue; }
-        if (ch === "s") {
-          const sigTok = a.slice(pos + 1) || args[++i];
-          if (sigTok === undefined || parseSignal(sigTok) === undefined) { ok = false; break; }
-          break;
-        }
+        if (ch === "v" || ch === "p") { pos++; continue; }
         if (ch === "k") {
           const kaTok = a.slice(pos + 1) || args[++i];
           if (kaTok === undefined) { ok = false; break; }

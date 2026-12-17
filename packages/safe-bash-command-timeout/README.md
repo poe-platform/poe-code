@@ -31,7 +31,9 @@ The example also needs the `sleep` command registered in the shell.
 
 ## Behavior and limits
 
-Timeout is cooperative and does not itself provide native process termination. Expiry normally returns 124; a zero duration disables the deadline. Nonzero `--kill-after` requires a trusted host policy. Register the child command separately.
+Timeout is cooperative: the portable path requests cancellation through `AbortSignal`, without delivering virtual or native process signals or running signal traps. Expiry normally returns 124; `--preserve-status` retains the child's result, or returns 143 when the child throws the deadline cancellation. A zero or infinite duration disables the deadline. `--signal=0` records expiry without cancelling the child.
+
+For an active deadline, explicit nonzero `--signal` (including TERM, ignored signals and STOP), `--foreground`, and nonzero `--kill-after` require a trusted host `killAfterPolicy`. Without that policy, timeout returns 125 before starting the child. The policy owns signal delivery, dispositions, foreground targeting, escalation and cleanup; these are not emulated by cancellation. Disabled deadlines run the child without requiring these capabilities. Register the child command separately.
 
 Long options accept unambiguous prefixes, such as `--preserve` and `--sig=TERM`; `--ver` is ambiguous between `--verbose` and `--version`.
 

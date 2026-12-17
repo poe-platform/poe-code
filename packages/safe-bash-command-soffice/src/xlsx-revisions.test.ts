@@ -31,7 +31,7 @@ for (const variant of ["", "-edited", "-removed"]) {
       if ("stderr" in result) stderr = result.stderr;
       const output = route === "command" ? (await readFuseDirectory(fs, "/out")).some(entry => new TextDecoder().decode(entry.name) === `input.${format}`) ? await readFuseFile(fs, destination) : undefined : files.get(destination);
       assert.deepEqual(route === "command" ? await readFuseFile(fs, "/input.xlsx") : files.get("/input.xlsx"), input);
-      if (route === "sync" && ["xlsx", "pdf"].includes(format) || format === "xlsx" && variant !== "-removed") {
+      if (route === "sync" && ["xlsx", "pdf"].includes(format)) {
         assert.equal(result.exitCode, 1, stderr);
         assert.ok(stderr.includes(route === "sync" ? "asynchronous" : "tracked-change history"), stderr);
         assert.deepEqual(output, existing ? previous : undefined);

@@ -163,6 +163,7 @@ export const calcPdf: Codec = {
     const conditional = await xlsxConditionalSheets({ ...book, sheets: xlsxTableSheets({ ...book, sheets: datedSheets }, context) }, context);
     let materialized = conditional.sheets.reduce((total, sheet) => total + sheet.cells.length, 0);
     for (let sheet of conditional.sheets) {
+      if (sheet.visibility && sheet.visibility !== "visible") continue;
       if (sheet.view?.xlsxDefaultStyle) {
         const defaultStyle = odfObject(sheet.view.xlsxDefaultStyle);
         const style = cellPrintStyle({ gnumeric: node("Style", {}, odfChildren(defaultStyle?.gnumeric)

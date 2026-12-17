@@ -17,7 +17,7 @@ function elements(node: Node, tag: string): DefaultTreeAdapterMap["element"][] {
 }
 function text(node: Node): string { return "value" in node ? node.value : "childNodes" in node ? node.childNodes.map(text).join("") : ""; }
 for (const route of ["async", "command"]) for (const chart of [true, false]) {
-  it(`ODS HTML ${chart ? "rejects a placed chart" : "exports the chart-free control"} (${route})`, async () => {
+  it(`ODS HTML ${chart ? "exports a placed chart" : "exports the chart-free control"} (${route})`, async () => {
     const entries = readZipArchiveEntries(original);
     if (!chart) {
       const xml = new TextDecoder().decode(entries.get("content.xml"));
@@ -41,16 +41,14 @@ for (const route of ["async", "command"]) for (const chart of [true, false]) {
       });
       const output = route === "async" ? files.get("/input.html") : await readFuseFile(fs, "/input.html").catch(() => undefined);
       const error = "stderr" in result ? result.stderr : stderr;
-      if (chart) {
-        assert.notEqual(result.exitCode, 0);
-        assert.ok(error.includes("ODS HTML export would lose worksheet drawings"), error);
-        assert.deepEqual(output, existing ? saved : undefined);
-      } else {
+      {
         assert.equal(result.exitCode, 0, error);
         const html = new TextDecoder().decode(output);
         assert.ok(html.includes("Mo_példa_06_a"));
         assert.ok(html.includes('colspan="6"'));
         assert.ok(html.includes("Ft"));
+        assert.equal(elements(parse(html), "img").length, chart ? 1 : 0);
+        if (chart) assert.ok(elements(parse(html), "img")[0]!.attrs.some(a => a.name === "src" && a.value.startsWith("data:image/png;base64,")));
         const rows = elements(parse(html), "tr");
         const values = rows.map(row => elements(row, "td").map(text));
         assert.equal(values.length, 14);
@@ -94,7 +92,34 @@ for (const hidden of [false, true]) it(`checks sheet-level drawing frames only o
     assert.ok(html.includes("Visible"));
     assert.ok(!html.includes("Chart"));
   } else {
-    assert.ok(result.stderr.includes("ODS HTML export would lose worksheet drawings"));
+    assert.ok(result.stderr.includes("Missing Calc chart data"));
     assert.ok(!files.has("/input.html"));
   }
+});
+
+it("embeds the original worksheet photo in HTML without external resources", async () => {
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/worksheet-photo.ods", import.meta.url)));
+  const files = new Map([["/input.ods", input]]);
+  const result = await runSofficeCli(["--convert-to", "html", "/input.ods"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const images = elements(parse(new TextDecoder().decode(files.get("/input.html"))), "img");
+  assert.equal(images.length, 1);
+  const src = images[0]!.attrs.find(a => a.name === "src")!.value;
+  const original = [...readZipArchiveEntries(input)].find(([name]) => name.startsWith("Pictures/"))![1];
+  assert.deepEqual(Buffer.from(src.slice(src.indexOf(",") + 1), "base64"), Buffer.from(original));
+  assert.deepEqual(files.get("/input.ods"), input);
+});
+
+it("keeps an existing HTML destination when drawing output exceeds the command budget", async () => {
+  const fs = createMemoryFuseFileSystem(), saved = encode("keep HTML");
+  await writeFuseFile(fs, "/input.ods", original);
+  await writeFuseFile(fs, "/input.html", saved);
+  await assert.rejects(async () => createSofficeCommand({ limits: { maxOutputBytes: 64 } }).execute({
+    command: "soffice", cwd: "/", env: {}, fs,
+    ...createCommandArguments(["--convert-to", "html", "/input.ods"]),
+    signal: new AbortController().signal, stdin: toByteSource(""),
+    stdout: { async write() {} }, stderr: { async write() {} }
+  }), /Output byte limit exceeded/);
+  assert.deepEqual(await readFuseFile(fs, "/input.html"), saved);
+  assert.deepEqual(await readFuseFile(fs, "/input.ods"), original);
 });

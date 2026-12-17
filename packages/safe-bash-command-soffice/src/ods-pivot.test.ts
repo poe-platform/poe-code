@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeCli } from "./index.js";
+import { createSofficeCommand, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
 // LibreOffice core (MPL-2.0), sc/qa/unit/data/ods/tdf123225_pivotTable_row_col_items.ods,
 // revision 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573.
@@ -16,7 +16,7 @@ const decoder = new TextDecoder();
 
 for (const route of ["map", "command"]) {
   const input = original;
-  for (const existing of [false, true]) test(`ODS pivot refuses editable export (${route}, existing=${existing})`, async () => {
+  for (const existing of [false, true]) test(`ODS pivot exports its current values (${route}, existing=${existing})`, async () => {
     const saved = new TextEncoder().encode("existing output");
     const files = new Map<string, Uint8Array>([["/input.ods", input]]), fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input.ods", input);
@@ -30,12 +30,12 @@ for (const route of ["map", "command"]) {
       stdout: { async write(bytes) { stdout += decoder.decode(bytes); } },
       stderr: { async write(bytes) { stderr += decoder.decode(bytes); } }
     });
-    assert.equal(result.exitCode, 1);
-    assert.ok(("stderr" in result ? result.stderr : stderr).includes("Unsupported OpenDocument pivot"));
-    assert.equal("stdout" in result ? result.stdout : stdout, "");
-    if (existing) assert.deepEqual(route === "map" ? files.get("/out/input.xlsx") : await readFuseFile(fs, "/out/input.xlsx"), saved);
-    else if (route === "map") assert.equal(files.has("/out/input.xlsx"), false);
-    else assert.deepEqual(await readFuseDirectory(fs, "/out"), []);
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    assert.ok(("stdout" in result ? result.stdout : stdout).includes("input.xlsx"));
+    const output = route === "map" ? files.get("/out/input.xlsx")! : await readFuseFile(fs, "/out/input.xlsx");
+    const sheets = readZipArchiveEntries(output);
+    const pivot = decoder.decode(sheets.get("xl/worksheets/sheet2.xml"));
+    for (const total of [1711, 2663, 3243, 3657, 11274]) assert.ok(pivot.includes(`<v>${total}</v>`), String(total));
     assert.deepEqual(route === "map" ? files.get("/input.ods") : await readFuseFile(fs, "/input.ods"), input);
   });
 }

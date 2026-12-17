@@ -3,9 +3,10 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
+import { readXlsx } from "@poe-code/spreadsheet-format-xlsx/xlsx";
 import { readCfb } from "@poe-code/spreadsheet-format-xls/biff-binary";
 import { writeCfb } from "@poe-code/spreadsheet-format-xls/biff-write-binary";
-import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeCliSync } from "./index.js";
 
@@ -58,6 +59,21 @@ for (const route of ["sdk", "command"]) for (const chartTab of [true, false]) fo
       }
       const result = await execute();
       const error = "stderr" in result ? result.stderr : stderr;
+      if (selector === "xlsx" || selector === "html") {
+        assert.equal(result.exitCode, 0, error);
+        const outputBytes = route === "sdk" ? files.get(output)! : await readFuseFile(fs, output);
+        if (selector === "xlsx") {
+          const book = await readXlsx(outputBytes, context);
+          assert.deepEqual(book.sheets.map(sheet => sheet.name), chartTab ? ["Sheet1", "Chart1"] : ["Sheet1"]);
+          assert.deepEqual(book.sheets[0]!.cells.find(cell => cell.row === 1 && cell.column === 1)?.value,
+            { kind: "number", value: edited ? 2.5 : 0.5 });
+        } else {
+          const html = new TextDecoder().decode(outputBytes);
+          assert.ok(html.includes("Sheet1") && html.includes(edited ? "2.5" : "0.5"));
+        }
+        assert.deepEqual(route === "sdk" ? files.get("/input.xls") : await readFuseFile(fs, "/input.xls"), input);
+        return;
+      }
       const missing = selector === "3" || selector === "2" && !chartTab;
       const success = csv && !missing;
       if (success) assert.equal(result.exitCode, 0, error);
@@ -76,7 +92,7 @@ for (const route of ["sdk", "command"]) for (const chartTab of [true, false]) fo
 }
 
 for (const route of ["sdk", "command", "sync"]) for (const existing of [false, true]) {
-  test(`chart tab HTML refuses without publishing (${route}, existing=${existing})`, async () => {
+  test(`chart tab HTML exports current values on asynchronous routes (${route}, existing=${existing})`, async () => {
     const saved = new TextEncoder().encode("existing destination");
     const files = new Map<string, Uint8Array>([["/input.xls", original]]), fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input.xls", original);
@@ -88,10 +104,15 @@ for (const route of ["sdk", "command", "sync"]) for (const existing of [false, t
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write() {} }
       });
+    if (route !== "sync") {
+      assert.equal(result.exitCode, 0);
+      const output = route === "sdk" ? files.get("/out/input.html")! : await readFuseFile(fs, "/out/input.html");
+      const html = new TextDecoder().decode(output);
+      assert.ok(html.includes("Sheet1") && html.includes("0.5"));
+      return;
+    }
     assert.equal(result.exitCode, 1);
-    if (route !== "command") assert.deepEqual(files.get("/out/input.html"), existing ? saved : undefined);
-    else if (existing) assert.deepEqual(await readFuseFile(fs, "/out/input.html"), saved);
-    else assert.deepEqual(await readFuseDirectory(fs, "/out"), []);
+    assert.deepEqual(files.get("/out/input.html"), existing ? saved : undefined);
   });
 }
 

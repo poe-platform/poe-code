@@ -9,7 +9,8 @@ import { xlsxMetadata } from "./xlsx-parts.js";
 
 const ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 function workbook(showValue: boolean, variant = "3Arrows", threshold = "num"): Uint8Array {
-  const rule = (column: string, gte: number) => `<conditionalFormatting sqref="${column}1:${column}4"><cfRule type="iconSet" priority="1"><iconSet iconSet="${variant}" showValue="${Number(showValue)}"><cfvo type="percent" val="0"/><cfvo type="${threshold}" val="0"/><cfvo type="${threshold}" val="3" gte="${gte}"/></iconSet></cfRule></conditionalFormatting>`;
+  const count = Number(variant[0]) || 3;
+  const rule = (column: string, gte: number) => `<conditionalFormatting sqref="${column}1:${column}4"><cfRule type="iconSet" priority="1"><iconSet iconSet="${variant}" showValue="${Number(showValue)}"><cfvo type="percent" val="0"/>${Array.from({ length: count - 1 }, (_, i) => `<cfvo type="${threshold}" val="${threshold === "formula" ? `$${column}$${i === count - 2 ? 1 : 4}` : i * 3 / (count - 2)}" gte="${i === count - 2 ? gte : 1}"/>`).join("")}</iconSet></cfRule></conditionalFormatting>`;
   return createStoredZipArchive(Object.fromEntries(Object.entries({ ...xlsxMetadata("Sheet1"),
     "xl/worksheets/sheet1.xml": `<worksheet xmlns="${ns}"><sheetData>${[3, 4, -1, 0].map((value, i) => `<row r="${i + 1}"><c r="A${i + 1}"><v>${value}</v></c><c r="B${i + 1}"><v>${value}</v></c></row>`).join("")}</sheetData>${rule("A", 0)}${rule("B", 1)}</worksheet>`
   }).map(([name, value]) => [name, new TextEncoder().encode(value)])));
@@ -64,7 +65,7 @@ for (const showValue of [true, false]) it(`prints strict/inclusive three-arrow b
   assert.equal(new TextDecoder().decode(files.get("/input.csv")), "3,3\n4,4\n-1,-1\n0,0\n");
 });
 
-for (const [variant, threshold] of [["4Arrows", "num"], ["3Arrows", "formula"]]) it(`refuses unsupported icon set ${variant}/${threshold} without replacing output`, async () => {
+for (const [variant, threshold] of [["Unknown", "num"], ["3Arrows", "invalid"]]) it(`refuses unsupported icon set ${variant}/${threshold} without replacing output`, async () => {
   const sentinel = new TextEncoder().encode("keep");
   const files = new Map([["/input.xlsx", workbook(true, variant, threshold)], ["/input.pdf", sentinel]]);
   const result = await runSofficeCli(["--convert-to", "pdf", "/input.xlsx"], files);
@@ -82,12 +83,12 @@ it("selects reversed icons from cached numbers, ignores text, and checks flags b
     { row: 0, column: 0, value: { kind: "blank" }, cachedResult: { kind: "number", value: 4 }, formula: "=2+2" },
     { row: 1, column: 0, value: { kind: "string", value: "4" } }
   ];
-  assert.deepEqual([...xlsxIconSets(rule, cells, () => {}).values()], [{ direction: "down", showValue: false }]);
+  assert.deepEqual([...(await xlsxIconSets(rule, cells, () => {}, async value => Number(value))).values()], [{ direction: "down", showValue: false }]);
   set.attributes.reverse = "invalid";
-  assert.throws(() => xlsxIconSets(rule, [], () => {}), /Unsupported XLSX icon set/u);
+  await assert.rejects(xlsxIconSets(rule, [], () => {}, async value => Number(value)), /Unsupported XLSX icon set/u);
   set.attributes.reverse = "false";
   const reason = new Error("cancelled");
-  assert.throws(() => xlsxIconSets(rule, cells, () => { throw reason; }), error => error === reason);
+  await assert.rejects(xlsxIconSets(rule, cells, () => { throw reason; }, async value => Number(value)), error => error === reason);
 });
 
 // LibreOffice core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0),
@@ -102,4 +103,54 @@ it("prints all eight icons in the original Excel workbook", async () => {
   assert.equal(arrows.length, 8);
   assert.equal(arrows.filter(path => path.fillColor!.g > path.fillColor!.r).length, 1);
   assert.deepEqual(files.get("/input.xlsx"), input);
+});
+
+for (const threshold of ["percent", "percentile", "formula"]) it(`prints three-arrow ${threshold} thresholds`, async () => {
+  const files = new Map([["/input.xlsx", workbook(true, "3Arrows", threshold)]]);
+  const result = await runSofficeCli(["--convert-to", "pdf", "/input.xlsx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const display = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList();
+  assert.equal(display.paths.filter(path => path.fillColor).length, 8);
+});
+
+it("resolves the standard icon families and reverse ordering", async () => {
+  const { xlsxIconSets } = await import("./xlsx-icon-sets.js");
+  const node = (name: string, attributes: Record<string, string> = {}, children: import("@poe-code/spreadsheet-engine/codecs/xlsx-write-support").MetadataNode[] = []) => ({ name, namespace: ns, attributes, children, text: "" });
+  const cells: import("@poe-code/spreadsheet-engine").Cell[] = [0, 25, 50, 75, 100].map((value, row) => ({ row, column: 0, value: { kind: "number", value } }));
+  for (const name of ["3ArrowsGray", "4Arrows", "4ArrowsGray", "5Arrows", "5ArrowsGray", "3Flags", "3TrafficLights1", "3TrafficLights2", "3Signs", "3Symbols", "3Symbols2", "4RedToBlack", "4Rating", "4TrafficLights", "5Rating", "5Quarters", "3Stars", "3Triangles", "5Boxes"]) {
+    const count = Number(name[0]);
+    const set = node("iconSet", { iconSet: name, showValue: "0" }, Array.from({ length: count }, (_, i) => node("cfvo", { type: "percent", val: String(i * 100 / count) })));
+    const rule = node("cfRule", { type: "iconSet" }, [set]);
+    const icons = [...(await xlsxIconSets(rule, cells, () => {}, async value => Number(value))).values()];
+    assert.equal(icons.length, cells.length, name);
+    assert.ok(icons.every(icon => !icon.showValue && icon.paths?.length), name);
+    assert.notDeepEqual(icons[0], icons.at(-1), name);
+    set.attributes.reverse = "1";
+    const reversed = [...(await xlsxIconSets(rule, cells, () => {}, async value => Number(value))).values()];
+    assert.deepEqual(reversed[0], icons.at(-1), name);
+  }
+});
+
+for (const [name, count] of [["4Arrows", 8], ["5Arrows", 8], ["3Flags", 16], ["3TrafficLights1", 8], ["5Rating", 32]] as const)
+  it(`paints ${name} on the PDF command path`, async () => {
+    const files = new Map([["/input.xlsx", workbook(true, name)]]);
+    const result = await runSofficeCli(["--convert-to", "pdf", "/input.xlsx"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(files.get("/input.pdf")!);
+    assert.equal(pdf.getPage(0).evaluateDisplayList().paths.filter(path => path.fillColor).length, count);
+    assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "3344-1-100");
+  });
+
+it("supports custom icon replacements including an empty band", async () => {
+  const { xlsxIconSets } = await import("./xlsx-icon-sets.js");
+  const node = (name: string, attributes: Record<string, string> = {}, children: import("@poe-code/spreadsheet-engine/codecs/xlsx-write-support").MetadataNode[] = []) => ({ name, namespace: ns, attributes, children, text: "" });
+  const rule = node("cfRule", {}, [node("iconSet", { iconSet: "3Arrows", custom: "1" }, [
+    ...[0, 1, 2].map(val => node("cfvo", { type: "num", val: String(val) })),
+    node("cfIcon", { iconSet: "NoIcons", iconId: "0" }), node("cfIcon", { iconSet: "3Flags", iconId: "1" }), node("cfIcon", { iconSet: "3Arrows", iconId: "2" })
+  ])]);
+  const cells: import("@poe-code/spreadsheet-engine").Cell[] = [0, 1, 2].map((value, row) => ({ row, column: 0, value: { kind: "number", value } }));
+  const icons = [...(await xlsxIconSets(rule, cells, () => {}, async value => Number(value))).values()];
+  assert.deepEqual(icons[0], { paths: [], showValue: true });
+  assert.equal(icons[1]!.paths!.length, 2);
+  assert.deepEqual(icons[2], { direction: "up", showValue: true });
 });

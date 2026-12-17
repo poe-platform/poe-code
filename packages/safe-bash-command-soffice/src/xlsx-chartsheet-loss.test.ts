@@ -1,3 +1,4 @@
+import { PdfDocument } from "@poe-code/pdf-ast";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -14,8 +15,11 @@ for (const chartOnly of [true, false]) for (const [route, format, existing] of [
   ["command", "xlsx", true],
   ["sdk", "pdf", chartOnly],
 ] as const) {
-  test(`rejects unsupported chartsheet without output loss (${chartOnly}, ${route}, ${format}, existing=${existing})`, async () => {
+  test(`retains chart sheets for PDF and editable export (${chartOnly}, ${route}, ${format}, existing=${existing})`, async () => {
     const entries = readZipArchiveEntries(original);
+    // Keep the recorded chart's first four observations; the renderer reads live cells.
+    entries.set("xl/charts/chart1.xml", new TextEncoder().encode(
+      new TextDecoder().decode(entries.get("xl/charts/chart1.xml")).split("$721").join("$5")));
     if (!chartOnly) entries.set("xl/workbook.xml", new TextEncoder().encode(
       new TextDecoder().decode(entries.get("xl/workbook.xml")).split('state="hidden"').join('state="visible"')));
     const input = createStoredZipArchive(Object.fromEntries(entries));
@@ -31,16 +35,25 @@ for (const chartOnly of [true, false]) for (const [route, format, existing] of [
       stdin: toByteSource(""), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
+    if (format !== "html") {
+      assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+      const output = route === "sdk" ? files.get(path)! : await readFuseFile(fs, path);
+      if (format === "pdf") {
+        const pdf = PdfDocument.load(output);
+        assert.ok(pdf.getPages().some(page => page.evaluateDisplayList().images.length > 0));
+      } else {
+        const exported = readZipArchiveEntries(output);
+        assert.ok([...exported.keys()].some(name => name.startsWith("xl/chartsheets/") && name.endsWith(".xml")));
+        assert.ok([...exported].some(([name, bytes]) => name.startsWith("xl/charts/") && new TextDecoder().decode(bytes).includes("barChart")));
+      }
+      assert.deepEqual(route === "sdk" ? files.get("/input.xlsx") : await readFuseFile(fs, "/input.xlsx"), input);
+      return;
+    }
     assert.equal(result.exitCode, 1);
     assert.match("stderr" in result ? result.stderr : stderr, /chart sheets|worksheet drawing/i);
     assert.equal("stdout" in result ? result.stdout : stdout, "");
-    if (route === "sdk") {
-      assert.deepEqual(files.get(path), existing ? previous : undefined);
-      assert.deepEqual(files.get("/input.xlsx"), input);
-    } else {
-      if (existing) assert.deepEqual(await readFuseFile(fs, path), previous);
-      else await assert.rejects(readFuseFile(fs, path));
-      assert.deepEqual(await readFuseFile(fs, "/input.xlsx"), input);
-    }
+    if (existing) assert.deepEqual(await readFuseFile(fs, path), previous);
+    else await assert.rejects(readFuseFile(fs, path));
+    assert.deepEqual(await readFuseFile(fs, "/input.xlsx"), input);
   });
 }

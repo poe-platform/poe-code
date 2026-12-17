@@ -28,7 +28,6 @@ for (const variant of ["original", "moved", "range", "noimage", "xlsx"]) {
       : variant === "original" ? original : createStoredZipArchive(Object.fromEntries(entries));
     const snapshot = Uint8Array.from(input), extension = variant === "xlsx" ? "xlsx" : "ods";
     const previous = new TextEncoder().encode("existing PDF");
-    let expectedError: string | undefined;
     for (const route of ["buffered", "command"]) for (const existing of [false, true]) {
       const files = new Map<string, Uint8Array>([[`/input.${extension}`, input]]), fs = createMemoryFuseFileSystem();
       await writeFuseFile(fs, `/input.${extension}`, input);
@@ -46,26 +45,12 @@ for (const variant of ["original", "moved", "range", "noimage", "xlsx"]) {
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       const error = "stderr" in result ? result.stderr : stderr;
-      assert.equal(result.exitCode, ["noimage", "xlsx"].includes(variant) ? 0 : 1, error);
-      if (["noimage", "xlsx"].includes(variant)) {
-        assert.equal(error, "");
-        const output = route === "buffered" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
-        const pdf = PdfDocument.load(output);
-        assert.equal(pdf.pageCount, 1);
-        assert.equal(pdf.getPage(0).evaluateDisplayList().images.length, variant === "xlsx" ? 1 : 0);
-      } else {
-        assert.ok(error.includes(`Unsupported ${extension.toUpperCase()} worksheet photo`), error);
-        assert.ok(error.includes("Sheet1") && error.includes("PDF export would lose images"), error);
-        expectedError ??= error;
-        assert.equal(error, expectedError);
-        if (existing) {
-          assert.deepEqual(files.get("/input.pdf"), previous);
-          assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
-        } else {
-          assert.equal(files.has("/input.pdf"), false);
-          await assert.rejects(readFuseFile(fs, "/input.pdf"));
-        }
-      }
+      assert.equal(result.exitCode, 0, error);
+      assert.equal(error, "");
+      const output = route === "buffered" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
+      const pdf = PdfDocument.load(output);
+      assert.equal(pdf.pageCount, 1);
+      assert.equal(pdf.getPage(0).evaluateDisplayList().images.length, variant === "noimage" ? 0 : 1);
       assert.deepEqual(Uint8Array.from(files.get(`/input.${extension}`)!), snapshot);
       assert.deepEqual(Uint8Array.from(await readFuseFile(fs, `/input.${extension}`)), snapshot);
     }

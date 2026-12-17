@@ -6,7 +6,7 @@ import { calcOdsFormat } from "./ods-formulas.js";
 import { calcPdf } from "./calc-pdf.js";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import type { FormulaNode, FormulaParseOptions } from "@poe-code/spreadsheet-engine/formulas/ast";
-import type { EngineConfig, Cell } from "@poe-code/spreadsheet-engine";
+import type { EngineConfig, Cell, RangeSource, CapabilityContext } from "@poe-code/spreadsheet-engine";
 import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/recalculation";
 import { createFormattingCapability, type FormattingCapability } from "@poe-code/spreadsheet-engine/formatting";
 import { fixedNumber } from "@poe-code/spreadsheet-engine/formatting/number-format";
@@ -259,6 +259,19 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
   const xlsInput = "filename" in input && !!input.filename?.toLowerCase().endsWith(".xls");
   const engine = createEngine({ formats: [calcOdsFormat, { ...xlsxFormat,
       services: xlsxFormat.services.map(service => target === "pdf" && service.direction === "read" ? { ...service,
+        async probeSource(source, context) {
+          const reader = await service.probeSource!(source, context);
+          if (typeof reader === "boolean") return reader;
+          return {
+            async readSource(source: RangeSource, context: CapabilityContext) { return retainXlsxPhotos(await reader.readSource(source, context), source, context); },
+            async readWorkbookSource(source: RangeSource, context: CapabilityContext) {
+              const book = reader.readWorkbookSource ? await reader.readWorkbookSource(source, context) : await reader.readSource(source, context);
+              if (!book) return book;
+              return "metadata" in book ? { ...book, metadata: await retainXlsxPhotos(book.metadata, source, context) }
+                : retainXlsxPhotos(book, source, context);
+            }
+          };
+        },
         async read(bytes, context) { return retainXlsxPhotos(await service.read!(bytes, context), bytes, context); },
         async readSource(source, context) { return retainXlsxPhotos(await service.readSource!(source, context), source, context); },
         async readWorkbookSource(source, context) {
@@ -267,10 +280,10 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
           return "metadata" in book ? { ...book, metadata: await retainXlsxPhotos(book.metadata, source, context) }
             : retainXlsxPhotos(book, source, context);
         }
-      } : !xlsInput || !cellOnly || !service.writeStream ? service : { ...service,
+      } : !xlsInput || !cellOnly && target !== "xlsx" || !service.writeStream ? service : { ...service,
         async *writeStream(book, options, context) {
-          // This XLSX is only a cell-export intermediate. Keep every sheet in
-          // order, but do not require preserving BIFF chart-tab presentation.
+          // Keep BIFF tabs and current cells when a chart has no XLSX representation.
+          // The reader records this as an editable-conversion loss warning.
           yield* service.writeStream!({ ...book, unsupportedRecords: (book.unsupportedRecords ?? []).filter(record =>
             record.source !== "biff" || record.kind !== "non-worksheet") }, options, context);
         }
@@ -292,11 +305,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
   const operation = { signal, async diagnostic(diagnostic: Diagnostic) {
     if (["pdf", "xlsx"].includes(target) && diagnostic.code === "odf-text-position-loss")
       throw new SsconvertError("unsupported-feature", diagnostic.message);
-    if (!cellOnly && ["biff-chart-loss", "biff-activex-loss", "biff-picture-loss"].includes(diagnostic.code))
-      throw new SsconvertError("unsupported-feature", diagnostic.message);
-    if (!cellOnly && target === "xlsx" && ["biff-pivot-loss", "odf-pivot-loss"].includes(diagnostic.code))
-      throw new SsconvertError("unsupported-feature", diagnostic.message);
-    if (target === "xlsx" && ["odf-conditional-loss", "xlsx-conditional-loss", "xlsx-revision-loss"].includes(diagnostic.code))
+    if (!cellOnly && (["biff-activex-loss", "biff-picture-loss"].includes(diagnostic.code) || ["pdf", "html"].includes(target) && diagnostic.code === "biff-chart-loss"))
       throw new SsconvertError("unsupported-feature", diagnostic.message);
   } };
   let failed = true;

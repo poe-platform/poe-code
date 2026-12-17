@@ -22,7 +22,7 @@ const node = (name: string, attributes: Record<string, string>, children: Import
   ({ name, namespace, attributes: Object.entries(attributes).map(([name, value]) => ({ name, value, namespace: "" })), children, text });
 
 /** Keep worksheet photos and ODS ellipses in the positioned, clipped chart picture path. */
-export async function calcShapes(book: Workbook, sheet: Sheet, context: CapabilityContext): Promise<NonNullable<Sheet["unsupportedRecords"]>> {
+export async function calcShapes(book: Workbook, sheet: Sheet, context: CapabilityContext, format: "pdf" | "html" = "pdf"): Promise<NonNullable<Sheet["unsupportedRecords"]>> {
   const tick = printWork(context), styles = new Map<string, ImportedValue>(), gradients = new Map<string, ImportedValue>();
   let defaults: ImportedValue | undefined;
   const is = (value: ImportedValue | undefined, namespace: string, name: string) => odfObject(value)?.namespace === odfNamespaces[namespace] && odfObject(value)?.name === name;
@@ -125,7 +125,7 @@ export async function calcShapes(book: Workbook, sheet: Sheet, context: Capabili
         for (const child of odfChildren(value)) { tick(); pending.push(child); }
       }
     }
-    if (record.source !== "Gnumeric_OpenCalc:openoffice") continue;
+    if (record.source !== "Gnumeric_OpenCalc:openoffice" || ["table", "table-cell"].includes(record.kind)) continue;
     const root = odfObject(record.data)?.xml;
     const pending = [root];
     while (pending.length) {
@@ -133,12 +133,40 @@ export async function calcShapes(book: Workbook, sheet: Sheet, context: Capabili
       const value = pending.pop();
       if (is(value, "table", "detective"))
         throw new SsconvertError("unsupported-feature", "ODS PDF export would lose formula-tracing arrows and range markers");
-      if (is(value, "draw", "frame") && odfChildren(value).some(child => is(child, "draw", "image")) &&
-        !odfChildren(value).some(child => is(child, "draw", "object")))
-        throw new Error(`Unsupported ODS worksheet photo in '${sheet.name}': PDF export would lose images`);
-      if (is(value, "draw", "polygon"))
+      if (is(value, "draw", "frame") && !odfChildren(value).some(child => is(child, "draw", "object"))) {
+        const image = odfChildren(value).find(child => is(child, "draw", "image"));
+        if (image) {
+          const href = odfAttributes(image, odfNamespaces.xlink).href;
+          const path = href && decodeURIComponent(href).split("/").filter(part => part !== ".").join("/");
+          if (!path || path.startsWith("/") || path.includes(":") || path.includes("\\") || path.split("/").includes(".."))
+            throw new Error("Invalid ODS worksheet photo target");
+          const resource = odfObject(book.unsupportedRecords?.find(record => record.kind === "embedded-resource" && odfObject(record.data)?.path === path)?.data);
+          if (resource?.encoding !== "hex" || typeof resource.bytes !== "string") throw new Error("Missing ODS worksheet photo resource");
+          tick(resource.bytes.length);
+          let binary = "";
+          for (let i = 0; i < resource.bytes.length; i += 2) binary += String.fromCharCode(Number.parseInt(resource.bytes.slice(i, i + 2), 16));
+          if (!binary.startsWith("\x89PNG") && !binary.startsWith("\xff\xd8")) throw new Error("Unsupported ODS worksheet photo format");
+          const svg = odfAttributes(value, odfNamespaces.svg), anchor = odfObject(record.data);
+          const axis = (kind: "row" | "column", index: number) => {
+            const fallback = kind === "row" ? 12.75 : 48;
+            let position = index * fallback;
+            for (const entry of (kind === "row" ? sheet.rows : sheet.columns) ?? []) {
+              tick();
+              if (entry.index < index) position += Math.min(index - entry.index, entry.repetitions ?? 1) * ((entry.hidden ? 0 : entry.sizePoints ?? fallback) - fallback);
+            }
+            return position;
+          };
+          const x = axis("column", Number(anchor?.column ?? 0)) + length(svg.x), y = axis("row", Number(anchor?.row ?? 0)) + length(svg.y);
+          const width = length(svg.width), height = length(svg.height);
+          if (!(width > 0 && height > 0)) throw new Error("Invalid ODS worksheet photo dimensions");
+          output.push({ source: "Gnumeric_XmlIO:sax", kind: "Objects", disposition: "retained", data: node("Objects", {}, [node("SheetObjectImage", {
+            ObjectOffset: `${x} ${y} ${width} ${height}`, AnchorMode: "2"
+          }, [node("Content", {}, [], btoa(binary), "")])]) });
+        }
+      }
+      if (format === "pdf" && is(value, "draw", "polygon"))
         throw new Error(`Unsupported ODS polygon in '${sheet.name}': PDF export would lose shapes`);
-      if (is(value, "draw", "control"))
+      if (format === "pdf" && is(value, "draw", "control"))
         throw new Error(`Unsupported ODS worksheet control in '${sheet.name}': PDF export would lose controls or captions`);
       for (const child of odfChildren(value)) { tick(); pending.push(child); }
     }
@@ -148,7 +176,7 @@ export async function calcShapes(book: Workbook, sheet: Sheet, context: Capabili
     for (const ellipse of ellipses) {
       tick();
       const draw = odfAttributes(ellipse, odfNamespaces.draw), svg = odfAttributes(ellipse, odfNamespaces.svg);
-      if (draw.display === "none" || draw.display === "screen") continue;
+      if (draw.display === "none" || draw.display === (format === "pdf" ? "screen" : "printer")) continue;
       let style = styles.get(draw["style-name"] ?? ""), paint: Record<string, string> = {};
       const seen = new Set<ImportedValue>();
       while (style) {
@@ -159,7 +187,7 @@ export async function calcShapes(book: Workbook, sheet: Sheet, context: Capabili
         style = styles.get(odfAttributes(style, odfNamespaces.style)["parent-style-name"] ?? "");
       }
       paint = { ...properties(defaults), ...paint };
-      if (paint["print-content"] === "false") continue;
+      if (format === "pdf" && paint["print-content"] === "false") continue;
       const x = length(svg.x), y = length(svg.y), width = length(svg.width), height = length(svg.height);
       const stroke = paint.stroke !== "none", strokeWidth = stroke ? length(paint["stroke-width"], 0.75) : 0;
       if (!(width > 0 && height > 0 && strokeWidth >= 0)) throw new Error("Invalid Calc shape dimensions");

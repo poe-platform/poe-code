@@ -5,6 +5,8 @@ import { cellValueFormat } from "@poe-code/spreadsheet-engine/workbook/value-for
 import { createPrintBlankStyles } from "@poe-code/spreadsheet-engine/rendering/print/blank-styles";
 import type { Codec } from "@poe-code/spreadsheet-engine/codecs/types";
 import { odfAttributes, odfChildren, odfObject, odfNamespaces } from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
+import { calcCharts } from "./calc-charts.js";
+import { calcShapes } from "./calc-shapes.js";
 import { escapeHtmlText } from "./html.js";
 
 /** Render the used grid from A1; the ODS reader keeps repeated trailing blanks sparse. */
@@ -41,8 +43,6 @@ export const odsHtml: Codec = {
           const node = pending.pop();
           if (odfObject(node)?.name === "detective" && odfObject(node)?.namespace === odfNamespaces.table)
             throw new SsconvertError("unsupported-feature", "ODS HTML export would lose formula-tracing arrows and range markers");
-          if (odfObject(node)?.name === "frame" && [odfNamespaces.draw, "http://openoffice.org/2000/drawing"].includes(String(odfObject(node)?.namespace)))
-            throw new SsconvertError("unsupported-feature", "ODS HTML export would lose worksheet drawings (including embedded charts and images)");
           if (record.kind === "p" && odfObject(node)?.name === "a" && [odfNamespaces.text, "http://openoffice.org/2000/text"].includes(String(odfObject(node)?.namespace))) {
             const href = odfAttributes(node, odfNamespaces.xlink).href;
             if (href) links.push({ row: Number(data?.row), column: Number(data?.column),
@@ -51,6 +51,18 @@ export const odsHtml: Codec = {
           pending.push(...odfChildren(node));
         }
       }
+      const pictures = [...await calcCharts(book, sheet, context), ...await calcShapes(book, sheet, context, "html")]
+        .flatMap(record => odfChildren(record.data)).map(picture => {
+          tick();
+          const [x = 0, y = 0, width = 0, height = 0] = odfAttributes(picture).ObjectOffset!.split(" ").map(Number);
+          const content = String(odfObject(odfChildren(picture).find(child => odfObject(child)?.name === "Content"))?.text ?? "");
+          return { x, y, width, height, content };
+        });
+      let drawingWidth = 0, drawingHeight = 0;
+      for (const picture of pictures) {
+        tick(); drawingWidth = Math.max(drawingWidth, picture.x + picture.width); drawingHeight = Math.max(drawingHeight, picture.y + picture.height);
+      }
+      put(`<div style="position:relative;min-width:${drawingWidth}pt;min-height:${drawingHeight}pt">`);
       const cells = new Map<string, Cell>();
       const blankStyles = createPrintBlankStyles(sheet, () => [], tick);
       let lastRow = -1, lastColumn = -1;
@@ -180,6 +192,10 @@ export const odsHtml: Codec = {
         await new Promise<void>(resolve => setTimeout(resolve, 0));
       }
       put("</table>\n");
+      for (const picture of pictures) {
+        put(`<img alt="" src="data:image/${picture.content.startsWith("/9j/") ? "jpeg" : "png"};base64,${picture.content}" style="position:absolute;left:${picture.x}pt;top:${picture.y}pt;width:${picture.width}pt;height:${picture.height}pt">`);
+      }
+      put("</div>\n");
     }
     put("</body></html>\n");
     return new TextEncoder().encode(chunks.join(""));

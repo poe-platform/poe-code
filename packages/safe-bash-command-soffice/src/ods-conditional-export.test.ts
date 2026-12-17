@@ -33,7 +33,7 @@ for (const route of ["bytes", "file"]) {
     for (const glyph of ones) assert.match(glyph.fontName ?? "", /Bold.*(Italic|Oblique)/);
     assert.ok(display.paths.length >= 2, "both numeric ones retain their underlines");
   });
-  it(`reports unsupported ODS conditional rules without replacing the XLSX destination (${route})`, async () => {
+  it(`exports cell values when a conditional rule has no XLSX equivalent (${route})`, async () => {
     const input = await control(true), saved = new TextEncoder().encode("saved workbook");
     const files = new Map([["/control.ods", input], ["/control.xlsx", saved]]), filesystem = createMemoryFuseFileSystem();
     await writeFuseFile(filesystem, "/control.ods", input); await writeFuseFile(filesystem, "/control.xlsx", saved);
@@ -42,8 +42,10 @@ for (const route of ["bytes", "file"]) {
       : await runSofficeFileCli(["--convert-to", "xlsx", "/control.ods"], {
         filesystem:filesystem, stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
-    assert.equal(result.exitCode, 1);
-    assert.match("stderr" in result ? result.stderr : stderr, /conditional formatting/);
-    assert.deepEqual(route === "bytes" ? files.get("/control.xlsx") : await readFuseFile(filesystem, "/control.xlsx"), saved);
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    const output = route === "bytes" ? files.get("/control.xlsx")! : await readFuseFile(filesystem, "/control.xlsx");
+    const entries = readZipArchiveEntries(output);
+    assert.ok(new TextDecoder().decode(entries.get("xl/worksheets/sheet1.xml")).includes("<v>1</v>"));
+    assert.deepEqual(route === "bytes" ? files.get("/control.ods") : await readFuseFile(filesystem, "/control.ods"), input);
   });
 }

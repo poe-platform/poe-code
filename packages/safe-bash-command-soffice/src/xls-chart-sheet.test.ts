@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeCli } from "./index.js";
+import { createSofficeCommand, readZipArchiveEntries, runSofficeCli } from "./index.js";
 
 // Apache POI (Apache-2.0), test-data/spreadsheet/44010-SingleChart.xls,
 // revision 52401ba0d834014c098a60873f24022ee401df3f.
@@ -13,7 +13,7 @@ assert.equal(createHash("sha256").update(original).digest("hex"), "ada058980e702
 
 for (const route of ["buffered", "command"]) for (const hidden of [false, true]) {
   for (const format of ["pdf", "xlsx"]) for (const existing of [false, true]) {
-    test(`XLS chart sheet fails without losing output (${route}, ${hidden ? "hidden" : "visible"}, ${format}, existing=${existing})`, async () => {
+    test(`XLS chart sheet preserves editable cells or rejects unsupported PDF (${route}, ${hidden ? "hidden" : "visible"}, ${format}, existing=${existing})`, async () => {
       const input = new Uint8Array(original);
       // Change the line-chart record to an unsupported pie chart.
       assert.equal(input[13155], 0x18);
@@ -33,6 +33,15 @@ for (const route of ["buffered", "command"]) for (const hidden of [false, true])
         signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
+      if (format === "xlsx") {
+        assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+        const bytes = route === "buffered" ? files.get(output)! : await readFuseFile(fs, output);
+        const entries = readZipArchiveEntries(bytes);
+        assert.ok(new TextDecoder().decode(entries.get("xl/workbook.xml")).includes('name="Graph2"'));
+        assert.ok(new TextDecoder().decode(entries.get("xl/worksheets/sheet1.xml")).includes("<v>"));
+        assert.deepEqual(route === "buffered" ? files.get("/input.xls") : await readFuseFile(fs, "/input.xls"), input);
+        return;
+      }
       assert.equal(result.exitCode, 1);
       assert.ok(("stderr" in result ? result.stderr : stderr).includes("Unsupported BIFF chart"));
       if (existing) assert.deepEqual(route === "buffered" ? files.get(output) : await readFuseFile(fs, output), saved);

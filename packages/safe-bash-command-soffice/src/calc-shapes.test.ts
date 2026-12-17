@@ -66,3 +66,22 @@ for (const [display, print, visible] of [["always", true, true], ["printer", tru
     }
   });
 }
+
+it("preserves positioned ODS shapes in HTML", async () => {
+  const input = fixture(), files = new Map([["/input.ods", input]]);
+  const result = await runSofficeCli(["--convert-to", "html", "/input.ods"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const html = new TextDecoder().decode(files.get("/input.html"));
+  assert.ok(html.includes("Retained cell"));
+  assert.ok(html.includes('src="data:image/png;base64,'));
+  assert.ok(html.includes("left:0pt;top:26.725pt;width:62.795pt;height:57.24pt"), html.slice(-250));
+});
+
+it("uses screen visibility for HTML drawings independently of print visibility", async () => {
+  for (const [display, visible] of [["screen", true], ["printer", false], ["none", false]] as const) {
+    const files = new Map([["/input.ods", fixture(display, false)]]);
+    const result = await runSofficeCli(["--convert-to", "html", "/input.ods"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(new TextDecoder().decode(files.get("/input.html")).includes("data:image/png;base64,"), visible);
+  }
+});

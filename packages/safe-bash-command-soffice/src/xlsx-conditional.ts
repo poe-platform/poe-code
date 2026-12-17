@@ -56,6 +56,25 @@ function statisticalRule(rule: MetadataNode, cells: readonly Cell[], tick: () =>
   };
 }
 
+async function thresholdFormula(expression: string, book: Workbook, sheet: Sheet, base: { row: number; column: number },
+  context: CapabilityContext, tick: () => void): Promise<number> {
+  const parsed = parseExpression(expression.startsWith("=") ? expression : "=" + expression,
+    { grammar: excelGrammar, workbook: book, position: { sheet: sheet.id, ...base }, signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth });
+  if (!parsed.ok) throw new SsconvertError("unsupported-feature", "Invalid XLSX conditional threshold formula");
+  // Append a temporary sheet with the formula explicitly bound to the source sheet.
+  let helper = "__Calc_xlsx_scale";
+  while (book.sheets.some(sheet => sheet.id === helper || sheet.name === helper)) { tick(); helper += "_"; }
+  const position = { sheet: sheet.id, ...base };
+  const formula = serializeExpression(parsed.document, gnumericGrammar, false, false, {
+    reference: ref => serializeReference({ ...ref.first, sheetRelative: false, sheet: ref.first.sheet ?? sheet.name },
+      ref.last ? { ...ref.last, sheetRelative: false, sheet: ref.last.sheet ?? ref.first.sheet ?? sheet.name } : undefined, gnumericGrammar, position)
+  });
+  const calculated = await recalculateWorkbook({ ...book, sheets: [...book.sheets,
+    { id: helper, name: helper, cells: [{ ...base, value: { kind: "blank" }, formula, formulaDirty: true }] }] }, context);
+  const result = calculated.sheets.at(-1)!.cells[0]!.value;
+  return result.kind === "number" ? result.value : NaN;
+}
+
 /** Resolve scale thresholds once for the whole (possibly disjoint) numeric population. */
 async function colorScale(rule: MetadataNode, cells: readonly Cell[], theme: MetadataNode | undefined,
   book: Workbook, sheet: Sheet, base: { row: number; column: number }, context: CapabilityContext, tick: () => void
@@ -86,21 +105,7 @@ async function colorScale(rule: MetadataNode, cells: readonly Cell[], theme: Met
       value = values[lower]! + (rank - lower) * ((values[lower + 1] ?? values[lower]!) - values[lower]!);
     } else if (type === "formula") {
       const expression = threshold.attributes.val ?? threshold.children.find(node => node.name === "f" && node.namespace === excel)?.text ?? "";
-      const parsed = parseExpression(expression.startsWith("=") ? expression : "=" + expression,
-        { grammar: excelGrammar, workbook: book, position: { sheet: sheet.id, ...base }, signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth });
-      if (!parsed.ok) throw unsupported();
-      // Append a temporary sheet with the formula explicitly bound to the source sheet.
-      let helper = "__Calc_xlsx_scale";
-      while (book.sheets.some(sheet => sheet.id === helper || sheet.name === helper)) { tick(); helper += "_"; }
-      const position = { sheet: sheet.id, ...base };
-      const formula = serializeExpression(parsed.document, gnumericGrammar, false, false, {
-        reference: ref => serializeReference({ ...ref.first, sheetRelative: false, sheet: ref.first.sheet ?? sheet.name },
-          ref.last ? { ...ref.last, sheetRelative: false, sheet: ref.last.sheet ?? ref.first.sheet ?? sheet.name } : undefined, gnumericGrammar, position)
-      });
-      const calculated = await recalculateWorkbook({ ...book, sheets: [...book.sheets,
-        { id: helper, name: helper, cells: [{ ...base, value: { kind: "blank" }, formula, formulaDirty: true }] }] }, context);
-      const result = calculated.sheets.at(-1)!.cells[0]!.value;
-      value = result.kind === "number" ? result.value : NaN;
+      value = await thresholdFormula(expression, book, sheet, base, context, tick);
     } else if (type !== "num") throw unsupported();
     const color = xlsxConditionalColor(colors[index], theme);
     if (!Number.isFinite(value) || !color) throw unsupported();
@@ -184,7 +189,7 @@ export async function xlsxConditionalSheets(book: Workbook, context: CapabilityC
         });
       });
       if (type === "iconSet") {
-        for (const [cell, icon] of xlsxIconSets(rule, cells, tick)) {
+        for (const [cell, icon] of await xlsxIconSets(rule, cells, tick, expression => thresholdFormula(expression, book, sheet, ranges[0]!.first, context, tick))) {
           evaluations.push({ row: evaluations.length, column: 0, value: { kind: "boolean", value: true } });
           pending.push({ sheet: sheet.id, cell, rule, icon, overlay: {}, format: undefined, font: undefined });
         }

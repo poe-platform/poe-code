@@ -1124,7 +1124,12 @@ export async function prepareUtf8EreSubject(bytes: Uint8Array, ledger: EreLedger
   const owned = new Uint8Array(bytes);
   if (!binary) await validateUtf8(owned, ledger, signal);
   const characters: string[] = [];
-  const offsets: number[] = [];
+  // Long subjects use compact storage; unused capacity is not part of cursor search.
+  const offsets: number[] | Uint32Array = owned.length > 4096 && owned.length < 0xffffffff
+    ? new Uint32Array(owned.length + 1) : [];
+  let positions = 0;
+  let count = 0;
+  let subject = "";
   for (let offset = 0; offset < owned.length;) {
     const first = owned[offset]!;
     let width = word && !unicode || first < 0x80 ? 1 : first >= 0xc2 && first <= 0xdf ? 2
@@ -1139,29 +1144,34 @@ export async function prepareUtf8EreSubject(bytes: Uint8Array, ledger: EreLedger
     }
     ledger.charge("work", width || 1, signal);
     { const c = ledger.checkpoint(signal); if (c) await c; }
-    offsets.push(offset);
+    offsets[positions++] = offset;
     if (unicode || !word) {
       // Surrogate escapes keep malformed bytes distinct from valid Unicode.
       let code = width === 0 ? 0xdc00 + first : width === 1 ? first : first & (0x7f >> width);
       for (let index = 1; index < width; index++) code = (code << 6) | (owned[offset + index]! & 0x3f);
       characters.push(String.fromCodePoint(code));
       // Match cursors use UTF-16 positions; both halves belong to one scalar.
-      if (code > 65535) offsets.push(offset);
+      if (code > 65535) offsets[positions++] = offset;
     } else {
       characters.push(String.fromCharCode(first));
     }
+    count++;
+    if (characters.length === 4096) {
+      subject += characters.join("");
+      characters.length = 0;
+    }
     offset += width || 1;
   }
-  offsets.push(owned.length);
-  ledger.charge("work", characters.length, signal);
+  offsets[positions] = owned.length;
+  ledger.charge("work", count, signal);
   { const c = ledger.checkpoint(signal); if (c) await c; }
-  const subject = characters.join("");
+  subject += characters.join("");
   return program => {
     resolveEreProgram(program, ledger);
     ledger.charge("allocationUnits", 2, signal);
     return async start => {
       if (!Number.isSafeInteger(start) || start < 0 || start > owned.length) throw new RangeError("Invalid UTF-8 ERE search cursor");
-      let lower = 0, upper = offsets.length - 1;
+      let lower = 0, upper = positions;
       while (lower < upper) {
         ledger.charge("work", 1, signal);
         { const c = ledger.checkpoint(signal); if (c) await c; }

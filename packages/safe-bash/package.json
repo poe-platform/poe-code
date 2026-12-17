@@ -1679,17 +1679,16 @@
           "portable": true
         },
         "safe-bash-command-printenv": {
-          "version": "0.0.15",
+          "version": "0.0.16",
           "dependencies": {
-            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.11",
-            "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.16",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
+            "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.31",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32"
           },
           "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.11",
-            "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.16",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz",
+            "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
+            "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.31",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32"
           },
           "portable": true
         },
@@ -5065,7 +5064,7 @@
     "safe-bash-command-stat": "npm:@poe-platform/safe-bash-command-stat@0.0.15",
     "safe-bash-command-mktemp": "npm:@poe-platform/safe-bash-command-mktemp@0.0.26",
     "safe-bash-command-imagemagick": "npm:@poe-platform/safe-bash-command-imagemagick@0.0.70",
-    "safe-bash-command-printenv": "npm:@poe-platform/safe-bash-command-printenv@0.0.15",
+    "safe-bash-command-printenv": "npm:@poe-platform/safe-bash-command-printenv@0.0.16",
     "safe-bash-media-engine": "npm:@poe-platform/safe-bash-media-engine@0.0.23",
     "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.26",
     "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.23",

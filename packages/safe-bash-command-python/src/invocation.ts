@@ -15,7 +15,7 @@ export function parsePythonInvocation(args: readonly string[], env: Readonly<Rec
   scan: for (let index = 0; index < args.length; index++) {
     const option = args[index]!;
     if (option === '--' || option === '-' || !option.startsWith('-')) break;
-    if (option === '--help') { informational = true; break; }
+    if (['--help', '--help-all', '--help-env', '--help-xoptions'].includes(option)) { informational = true; break; }
     if (option === '--version') { informational = true; continue; }
     if (option.startsWith('--')) throw new PythonInvocationError('unsupported option ' + option);
     for (let offset = 1; offset < option.length; offset++) {
@@ -27,30 +27,19 @@ export function parsePythonInvocation(args: readonly string[], env: Readonly<Rec
         if (operand === undefined) throw new PythonInvocationError('argument expected for -' + flag);
         if (flag === 'm' && !informational) module = {name: operand, args: args.slice(index + 1)};
         if (flag === 'c' || flag === 'm') break scan;
-        if (flag === 'X') {
-          const separator = operand.indexOf('=');
-          const name = separator < 0 ? operand : operand.slice(0, separator);
-          const value = separator < 0 ? undefined : operand.slice(separator + 1);
-          let decimal = value ?? '';
-          while (decimal.length && ' \t\n\r\v\f'.includes(decimal[0]!)) decimal = decimal.slice(1);
-          if (decimal[0] === '+' || decimal[0] === '-') decimal = decimal.slice(1);
-          const digits = decimal.length > 0 && [...decimal].every(character => character >= '0' && character <= '9');
-          const supported = (name === 'utf8' && (value === undefined || value === '0' || value === '1'))
-            || ((name === 'dev' || name === 'warn_default_encoding') && value === undefined)
-            || (name === 'int_max_str_digits' && digits && Number.isSafeInteger(Number(value)) && Number(value) <= 2147483647 && (Number(value) === 0 || Number(value) >= 640));
-          if (!supported) throw new PythonInvocationError('unsupported -X option ' + operand);
-          startupArgs.push('-X', operand);
-        }
+        // CPython owns -X names, values, and build-specific support.
+        if (flag === 'X') startupArgs.push('-X', operand);
         // Warning-as-error can prevent Pyodide bootstrap; apply -W after bootstrap.
         break;
       }
+      // -x applies to guest input, never the bootstrap command.
+      if (flag === 'x') continue;
       if (!'BEPOusISbdvqR'.includes(flag)) throw new PythonInvocationError('unsupported option -' + flag);
       startupArgs.push('-' + flag);
     }
   }
   if (!informational && !startupArgs.includes('-E') && !startupArgs.includes('-I')) {
     if (env.PYTHONINSPECT) throw new PythonInvocationError('PYTHONINSPECT requires an interactive terminal, which the shell does not expose');
-    if (env.PYTHONHOME) throw new PythonInvocationError('PYTHONHOME cannot replace the configured Pyodide runtime');
   }
   const runtimeEnv = { ...env };
   // These paths belong to the canonical filesystem, mounted after bootstrap.

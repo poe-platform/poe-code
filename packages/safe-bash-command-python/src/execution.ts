@@ -25,6 +25,7 @@ def _safe_system_exit(_error):
 def _safe_launch():
  args = list(_safe_args)
  unbuffered = False
+ skip_first_line = False
  ignore_env = bool(sys.flags.ignore_environment)
  safe_path = bool(sys.flags.safe_path)
  native_warning_options = list(sys.warnoptions)
@@ -39,13 +40,34 @@ def _safe_launch():
   if option == '--':
    options_terminated = True
    break
-  if option in ('--help', '-h', '-?'):
-   print('usage: python [-uBEPOsSIbdvqR] [-W filter] [-X option] [-c code | -m module | file | -] [args ...]')
-   print('Dedicated Pyodide interpreter; stdin is noninteractive.')
-   print('-u: unbuffered binary output; -B: disable bytecode writes; -E: ignore PYTHON* settings')
-   print('-P: omit automatic unsafe sys.path entry; -W: Python warning filter')
-   print('-O/-OO, -S/-s/-I, -b/-bb, -d/-v/-q/-R: CPython startup flags')
-   print('-X: utf8, dev, warn_default_encoding, int_max_str_digits; interactive flags are unsupported.')
+  if option in ('--help', '-h', '-?', '--help-env', '--help-xoptions', '--help-all'):
+   if option in ('--help', '-h', '-?', '--help-all'):
+    print('usage: python [-uBEPOsSIbdvqRx] [-W filter] [-X option] [-c code | -m module | file | -] [args ...]')
+    print('Dedicated Pyodide interpreter; stdin is noninteractive.')
+    print('-u: unbuffered binary output; -B: disable bytecode writes; -E: ignore PYTHON* settings')
+    print('-P: omit automatic unsafe sys.path entry; -W: Python warning filter')
+    print('-O/-OO, -S/-s/-I, -b/-bb, -d/-v/-q/-R: CPython startup flags')
+    print('-x: skip the first line of a script or standard input')
+    print('--help-env: environment variables; --help-xoptions: -X options; --help-all: all help')
+   if option in ('--help-env', '--help-all'):
+    print('Python environment variables (ignored with -E or -I):')
+    print('PYTHONHOME: virtual standard-library prefix, or prefix:exec_prefix')
+    print('PYTHONPATH: additional module search paths separated by colons')
+    print('PYTHONUNBUFFERED: unbuffered output; PYTHONDONTWRITEBYTECODE: disable bytecode writes')
+    print('PYTHONWARNINGS: comma-separated warning filters; PYTHONIOENCODING: encoding[:errors]')
+    print('PYTHONSAFEPATH: omit unsafe sys.path entry; PYTHONNOUSERSITE: disable user site')
+    print('PYTHONOPTIMIZE, PYTHONVERBOSE, PYTHONDEBUG: optimization, import and parser diagnostics')
+    print('PYTHONUTF8, PYTHONDEVMODE, PYTHONWARNDEFAULTENCODING: native interpreter modes')
+    print('PYTHONTRACEMALLOC, PYTHONPROFILEIMPORTTIME, PYTHONPYCACHEPREFIX: tracing and bytecode cache')
+    print('PYTHONHASHSEED, PYTHONINTMAXSTRDIGITS, PYTHONMALLOC: native initialization settings')
+    print('PYTHONINSPECT: interactive terminals are unavailable')
+   if option in ('--help-xoptions', '--help-all'):
+    print('-X options are applied by the configured CPython runtime:')
+    print('tracemalloc[=N]: trace allocations with N frames (default 1)')
+    print('importtime[=2]: report import timings; pycache_prefix=PATH: bytecode cache directory')
+    print('utf8[=0|1], dev, warn_default_encoding, int_max_str_digits=N: interpreter modes')
+    print('faulthandler, no_debug_ranges, frozen_modules=on|off: runtime diagnostics and imports')
+    print('Other -X options and their availability follow the configured CPython build.')
    return
   if option == '--version':
    version_count += 1
@@ -73,6 +95,8 @@ def _safe_launch():
     break
    elif flag in ('O', 'S', 's', 'I', 'b', 'd', 'v', 'q', 'R'):
     pass # Applied by CPython startup configuration before bootstrap.
+   elif flag == 'x':
+    skip_first_line = True
    elif flag == 'u':
     unbuffered = True
    elif flag == 'B':
@@ -90,12 +114,29 @@ def _safe_launch():
   print('Python ' + (sys.version if version_count > 1 else sys.version.split()[0]))
   return
  if not ignore_env:
+  home = os.environ.get('PYTHONHOME')
+  if home:
+   # Bootstrap stays interpreter-owned; application paths resolve only after
+   # canonical storage is mounted. Match CPython's POSIX home search layout.
+   prefix, separator, exec_prefix = home.partition(os.pathsep)
+   sys.prefix = sys.base_prefix = os.path.abspath(prefix)
+   sys.exec_prefix = sys.base_exec_prefix = os.path.abspath(exec_prefix if separator else prefix)
+   version = str(sys.version_info.major) + '.' + str(sys.version_info.minor)
+   library = os.path.join(sys.prefix, sys.platlibdir)
+   sys.path[:] = [os.path.join(library, 'python' + version.replace('.', '') + '.zip'),
+                 os.path.join(library, 'python' + version),
+                 os.path.join(sys.exec_prefix, sys.platlibdir, 'python' + version, 'lib-dynload')]
+   sys.path_importer_cache.clear()
+   import site
+   site.PREFIXES = [sys.prefix, sys.exec_prefix]
   unbuffered = unbuffered or bool(os.environ.get('PYTHONUNBUFFERED'))
   sys.dont_write_bytecode = sys.dont_write_bytecode or bool(os.environ.get('PYTHONDONTWRITEBYTECODE'))
   safe_path = safe_path or bool(os.environ.get('PYTHONSAFEPATH'))
   path = os.environ.get('PYTHONPATH')
   if path:
    sys.path[0:0] = [os.path.abspath(entry) for entry in path.split(os.pathsep)]
+  if home and __import__('importlib.machinery', fromlist=['PathFinder']).PathFinder.find_spec('encodings', sys.path) is None:
+   raise ModuleNotFoundError("No module named 'encodings'")
   if os.environ.get('PYTHONWARNINGS'):
    warning_options[0:0] = os.environ['PYTHONWARNINGS'].split(',')
   encoding = os.environ.get('PYTHONIOENCODING')
@@ -126,7 +167,7 @@ def _safe_launch():
  if not sys.flags.no_site:
   sys.argv = [args[0]] + args[2:] if not options_terminated and args and args[0] in ('-c', '-m') else args or ['']
   import site
-  site.addsitepackages(site.addusersitepackages(None), list(dict.fromkeys([_safe_runtime_mount, sys.prefix])))
+  site.addsitepackages(site.addusersitepackages(None), list(dict.fromkeys([sys.prefix, sys.exec_prefix])))
  if not options_terminated and args and args[0] == '-c':
   sys.argv = ['-c'] + args[2:]
   if not safe_path: sys.path.insert(0, '')
@@ -143,7 +184,9 @@ def _safe_launch():
   sys.argv = (['-'] + args[1:]) if args else ['']
   if not safe_path: sys.path.insert(0, '')
   main.__file__ = '<stdin>'
-  exec(compile(sys.stdin.buffer.read(), '<stdin>', 'exec'), main.__dict__)
+  if skip_first_line: sys.stdin.buffer.readline()
+  source = (b'\\n' if skip_first_line else b'') + sys.stdin.buffer.read()
+  exec(compile(source, '<stdin>', 'exec'), main.__dict__)
  else:
   sys.argv = args
   # CPython makes __file__ absolute without collapsing ./ or ../ components.
@@ -156,7 +199,8 @@ def _safe_launch():
    if not safe_path: sys.path.insert(0, os.path.dirname(os.path.realpath(path)))
    try:
     with open(path, 'rb') as source:
-     code = source.read()
+     if skip_first_line: source.readline()
+     code = (b'\\n' if skip_first_line else b'') + source.read()
    except OSError as error:
     print("python: can't open file " + repr(path) + ': [Errno ' + str(error.errno) + '] ' + error.strerror, file=sys.stderr)
     return 2

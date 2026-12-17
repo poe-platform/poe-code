@@ -46,6 +46,8 @@ shell.use(pythonExecutorCommands({ createExecutor }));
 
 `createExecutor` is a trusted factory supplied by your application. Select this registration instead of the default plugin. JSPI, worker, and Docker profiles have distinct prerequisites; runtime assets, package provisioning, and host services stay application-controlled. Dispose owned execution environments to release retained resources.
 
+Configured executors accept `--help-env`, `--help-xoptions`, and `--help-all`. Use `-x` to skip a script’s first line, and `-X` for options supported by the selected CPython build, including `tracemalloc`. `PYTHONHOME` selects standard-library and site-package paths in the virtual filesystem, using `prefix` or `prefix:exec_prefix`; the interpreter’s bootstrap remains bundled. `-E` and `-I` ignore Python environment settings. Interactive terminals remain unavailable.
+
 The companion [Python libraries](../safe-bash-python-libraries/README.md) package supplies selectable document-library bundles for a matching configured executor; it does not add libraries to the minimal default interpreter.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

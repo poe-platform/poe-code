@@ -15,14 +15,14 @@ for (const [args, expected] of [
   });
 }
 
-for (const option of ['utf8', 'utf8=0', 'utf8=1', 'dev', 'warn_default_encoding', 'int_max_str_digits=0', 'int_max_str_digits=640']) {
+for (const option of ['utf8', 'utf8=0', 'utf8=1', 'dev', 'warn_default_encoding', 'int_max_str_digits=0', 'int_max_str_digits=640', 'tracemalloc', 'tracemalloc=5', 'importtime', 'pycache_prefix=/cache', 'no_debug_ranges', 'unknown', 'utf8=2', 'dev=no']) {
   test(`explicit -X setting ${option} reaches native startup`, () => {
     assert.deepEqual(parsePythonInvocation(['-X', option, '-c', 'pass'], {}).startupArgs, ['-X', option, '-c', '']);
     assert.deepEqual(parsePythonInvocation(['-X' + option, '-c', 'pass'], {}).startupArgs, ['-X', option, '-c', '']);
   });
 }
 
-for (const args of [['-i'], ['-t'], ['-x'], ['-z'], ['--bad'], ['-X', 'unknown'], ['-X', 'utf8=2'], ['-X', 'dev=no'], ['-X', 'int_max_str_digits=12'], ['-X', 'int_max_str_digits=xyz'], ['-X', 'int_max_str_digits=2147483648'], ['-W'], ['-X'], ['-c'], ['-m']]) {
+for (const args of [['-i'], ['-t'], ['-z'], ['--bad'], ['-W'], ['-X'], ['-c'], ['-m']]) {
   test(`unsupported or incomplete invocation fails explicitly: ${JSON.stringify(args)}`, () => {
     assert.throws(() => parsePythonInvocation(args, {}), PythonInvocationError);
   });
@@ -39,7 +39,7 @@ test('canonical path environment is deferred until the filesystem is mounted', (
   assert.deepEqual(parsePythonInvocation([], {PYTHONPATH:'/work', PYTHONWARNINGS:'error', OTHER:'yes'}).env, {OTHER:'yes', PYTHONINSPECT:''});
 });
 
-for (const variable of ['PYTHONINSPECT', 'PYTHONHOME']) {
+for (const variable of ['PYTHONINSPECT']) {
   test(`${variable} fails explicitly unless native environment handling is disabled`, () => {
     assert.throws(() => parsePythonInvocation(['-c', 'pass'], { [variable]: 'enabled' }), PythonInvocationError);
     assert.doesNotThrow(() => parsePythonInvocation(['-E', '-c', 'pass'], { [variable]: 'enabled' }));
@@ -65,7 +65,7 @@ test('version flags continue option validation and preserve subsequent startup f
   assert.deepEqual(parsePythonInvocation(['-VqV', '-O'], {}).startupArgs, ['-q', '-O', '-c', '']);
 });
 
-for (const args of [['--help'], ['-BhOi'], ['--version'], ['-VV'], ['-V', '-c', 'pass']]) {
+for (const args of [['--help'], ['--help-all'], ['--help-env'], ['--help-xoptions'], ['-BhOi'], ['--version'], ['-VV'], ['-V', '-c', 'pass']]) {
   test(`informational invocation ignores execution-only environment restrictions: ${JSON.stringify(args)}`, () => {
     const parsed = parsePythonInvocation(args, { PYTHONHOME: '/unavailable', PYTHONINSPECT: '1' });
     assert.equal(parsed.env.PYTHONHOME, undefined);
@@ -87,4 +87,16 @@ test('module dispatch shares native option boundaries and suppresses information
     assert.equal(parsePythonInvocation(args, {}).module, undefined);
   }
   assert.deepEqual(parsePythonInvocation(['-m', 'other', '-m', 'pip'], {}).module, {name:'other',args:['-m','pip']});
+});
+
+for (const args of [['-x', 'script.py'], ['-Bx', '-'], ['-x', '-c', 'pass']]) {
+  test(`first-line skipping reaches the guest launcher: ${JSON.stringify(args)}`, () => {
+    assert.deepEqual(parsePythonInvocation(args, {}).startupArgs, args.includes('-Bx') ? ['-B', '-c', ''] : ['-c', '']);
+  });
+}
+
+test('PYTHONHOME is deferred until canonical storage is mounted', () => {
+  const env = { PYTHONHOME: '/virtual/prefix:/virtual/exec-prefix' };
+  assert.deepEqual(parsePythonInvocation(['-c', 'pass'], env).env, { PYTHONINSPECT: '' });
+  assert.equal(env.PYTHONHOME, '/virtual/prefix:/virtual/exec-prefix');
 });

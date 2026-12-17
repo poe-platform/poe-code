@@ -32,7 +32,7 @@ console.log(result.stdout);
 
 This plugin registers `sips` only; use the ImageMagick plugin for `identify`. Large operations use caller-backed scratch storage. Configure cumulative input and output limits for image workloads.
 
-Input and output cover the supported PNG, JPEG, WebP, TIFF, GIF, BMP, Netpbm and SVG operations. Property queries can avoid unrelated pixel data. Mutations need a filesystem with the required staging and identity guarantees; unsupported publication capabilities are reported explicitly.
+Input and output cover the supported PNG, JPEG, WebP, TIFF, GIF, BMP, Netpbm and SVG operations. HEIC, HEIF and AVIF conversions decode and encode compressed pixels; use `sips -s format png photo.heic --out photo.png` to convert a photo. `--formats` lists writable formats. Legacy output names `jp2`, `pict`, `qtif`, `psd`, `sgi` and `tga` are rejected, as they are by macOS 15.7.7 sips. Property queries can avoid unrelated pixel data. Mutations need a filesystem with the required staging and identity guarantees; unsupported publication capabilities are reported explicitly.
 
 ICC color management is unsupported: matching, embedding, extracting, verifying or repairing profiles, editing profile tags, setting or deleting the `profile` property, and color-management cleanup or optimization return a nonzero status with an explicit diagnostic. These requests leave images and profile destinations unchanged.
 

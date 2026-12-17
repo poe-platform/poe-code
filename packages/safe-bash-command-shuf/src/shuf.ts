@@ -9,7 +9,8 @@ import { FileInput, ownedBytes, virtualPath } from "./input.js";
 import { settings, type ShufCommandsOptions } from "./options.js";
 import { RandomIntegers } from "./random.js";
 import { IntegerTable, ShufStorage } from "./storage.js";
-import { RecordTable, packedStorageBytes, storedRecords, type StoredRecord } from "./stored-records.js";
+import { RecordTable, packedStorageBytes, type StoredRecord } from "./stored-records.js";
+import { reservoirRecords } from "./reservoir-records.js";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 
 import { textOutputRequirements } from "safe-bash-io-engine/portable-requirements";
@@ -36,7 +37,7 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
       const budget = new InputByteBudget(Infinity, context.inputBudget);
       let random: RandomIntegers | undefined;
       let output: FileOutput | undefined;
-      let source: AsyncGenerator<StoredRecord> | undefined;
+      let source: AsyncGenerator<StoredRecord, void, StoredRecord | undefined> | undefined;
       const storage = new ShufStorage(context);
       const lines = new RecordTable(storage);
       let releaseDense: (() => void) | undefined;
@@ -109,7 +110,7 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
           }
           diagnostic = "read error";
           reservoir = !parsed.repeat && parsed.count < countMax && inputSize > 8 * 1024 * 1024;
-          if (reservoir) source = storedRecords(inputSource!, parsed.delimiter, limits.maxInputBytes, context.signal, storage);
+          if (reservoir) source = reservoirRecords(inputSource!, parsed.delimiter, limits.maxInputBytes, inputSignal, storage);
           else {
             await lines.read(inputSource!, parsed.delimiter, limits, inputSignal, inputSize, context.memoryBudget);
             size = BigInt(lines.length);
@@ -135,15 +136,18 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
             seen++;
           }
           if (seen === parsed.count) {
+            let reuse: StoredRecord | undefined;
             while (true) {
               diagnostic = randomDiagnostic;
               const chosen = await random.choose(seen + 1n);
               diagnostic = "read error";
-              const next = await source!.next();
+              const next = await source!.next(reuse);
               if (next.done) break;
+              reuse = next.value;
               if (chosen < parsed.count) {
                 const index = Number(chosen);
-                totalBytes += next.value.length - (await lines.get(index)).length;
+                reuse = await lines.get(index);
+                totalBytes += next.value.length - reuse.length;
                 if (totalBytes > limits.maxInputBytes) throw new Diagnostic("shuf: maxInputBytes limit exceeded\n");
                 await lines.set(index, next.value);
               }

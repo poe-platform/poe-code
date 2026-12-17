@@ -97,8 +97,10 @@ export class RecordTable {
     const view = new DataView(bytes.buffer);
     view.setBigUint64(0, BigInt(record.position), true);
     view.setBigUint64(8, BigInt(record.length), true);
-    const position = await this.storage.append(bytes);
-    await this.index.set(BigInt(index), BigInt(position));
+    const position = await this.index.get(BigInt(index));
+    if (position === undefined) {
+      await this.index.set(BigInt(index), BigInt(await this.storage.append(bytes)));
+    } else await this.storage.write(Number(position), bytes);
   }
 
   async get(index: number): Promise<StoredRecord> {

@@ -276,12 +276,17 @@ jobs:
           compression-level: 0
           retention-days: 30
       - name: Prepare publication manifest
-        if: steps.publication.outputs.publish == 'true'
+        if: steps.publication.outputs.publish == 'true' && inputs.package != 'safe-bash-command-sqlite3'
         run: node scripts/isolated-package.mjs pack "$PACKAGE"
       - name: Publish to GitHub Packages
         if: steps.publication.outputs.publish == 'true'
         run: |-
-          npm publish "./packages/$PACKAGE" --ignore-scripts --registry=https://npm.pkg.github.com
+          if [ "$PACKAGE" = safe-bash-command-sqlite3 ]; then
+            archive=$(node -p 'JSON.parse(require("node:fs").readFileSync("out/sqlite-standalone-release/pack.json", "utf8"))[0].filename')
+            npm publish "./out/sqlite-standalone-release/$archive" --ignore-scripts --registry=https://npm.pkg.github.com
+          else
+            npm publish "./packages/$PACKAGE" --ignore-scripts --registry=https://npm.pkg.github.com
+          fi
       - name: Verify published version
         if: steps.publication.outputs.publish == 'true'
         run: |
@@ -290,7 +295,9 @@ jobs:
           import { readFileSync } from 'node:fs';
           import { spawnSync } from 'node:child_process';
           import { setTimeout } from 'node:timers/promises';
-          const manifest = JSON.parse(readFileSync(`packages/${process.env.PACKAGE}/package.json`, 'utf8'));
+          const standalone = process.env.PACKAGE === 'safe-bash-command-sqlite3'
+            ? JSON.parse(readFileSync('out/sqlite-standalone-release/pack.json', 'utf8'))[0] : undefined;
+          const manifest = standalone ?? JSON.parse(readFileSync(`packages/${process.env.PACKAGE}/package.json`, 'utf8'));
           for (let attempt = 0; ; attempt++) {
             const result = spawnSync('npm', ['view', `${manifest.name}@${manifest.version}`, 'name', 'version', 'dist', 'dependencies', 'devDependencies', '--json', '--registry=https://npm.pkg.github.com'], { encoding: 'utf8' });
             if (result.error) throw result.error;
@@ -298,6 +305,7 @@ jobs:
             if (result.status === 0) {
               assert.equal(response.version, manifest.version);
               assert.ok(response.dist?.tarball && response.dist?.integrity, 'Published package must have a tarball receipt');
+              if (standalone) assert.equal(response.dist.integrity, standalone.integrity, 'Published SQLite archive differs from the verified archive');
               console.log(JSON.stringify(response));
               break;
             }

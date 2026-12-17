@@ -1,3 +1,4 @@
+import { headlessFormats, inputFormat } from "./input-formats.js";
 import { resolvePath } from "safe-bash-contracts/path";
 import { Budget, XanError } from "./budget.js";
 import { boundedSort } from "./sort.js";
@@ -57,9 +58,11 @@ export function checkedAdd(left: bigint, right: bigint): bigint {
   return value;
 }
 export function inferDelimiter(path: string): number {
-  if (/\.(tsv|tab)$/u.test(path)) return 9;
-  if (/\.(ssv|scsv)$/u.test(path)) return 59;
-  if (/\.psv$/u.test(path)) return 124;
+  const format = inputFormat(path);
+  if (["tsv", "tab", "ndjson", "jsonl", "vcf", "gtf", "gff2", "sam", "bed"].includes(format)) return 9;
+  if (["ssv", "scsv"].includes(format)) return 59;
+  if (format === "psv") return 124;
+  if (format === "cdx" || format === "mtx") return 32;
   return 44;
 }
 const shortOptions: Record<string, string> = { B: "byte-offset", S: "start-condition", E: "end-condition", H: "human-readable", c: "check-alignment", a: "approx", p: "parallel", t: "threads", h: "help", o: "output", d: "delimiter", n: "no-headers", j: "just-names", s: "start", e: "end", l: "len", i: "index", I: "indices", L: "last" };
@@ -68,7 +71,7 @@ const extraShort: Partial<Record<Subcommand, Record<string, string>>> = {
   top: { l: "limit", R: "reverse" },
   table: { s: "select" },
   dedup: { s: "select", l: "keep-last", S: "sorted" }, enum: { c: "column-name", S: "start" },
-  from: { f: "format" }, cat: { p: "pad" }, split: { S: "size", O: "out-dir", f: "filename", c: "chunks" },
+  from: { f: "format", D: "output-delimiter", c: "column", n: "nth-table", s: "select" }, to: { s: "select", l: "limit" }, cat: { p: "pad" }, split: { S: "size", O: "out-dir", f: "filename", c: "chunks" },
   head: { l: "limit" }, tail: { l: "limit" },
   sort: { s: "select", N: "numeric", R: "reverse", u: "uniq" },
   search: { s: "select", e: "exact", i: "ignore-case", v: "invert-match", l: "limit", r: "regex", E: "empty", N: "non-empty", u: "url-prefix", L: "levenshtein", D: "damerau-levenshtein", P: "add-pattern", f: "flag", c: "count", R: "replace", H: "highlight", B: "before-context", A: "after-context", k: "keep-unmatched", x: "pattern-file", b: "breakdown", U: "unique-matches" },
@@ -78,7 +81,7 @@ const extraShort: Partial<Record<Subcommand, Record<string, string>>> = {
   stats: { s: "select", g: "groupby", c: "cardinality", q: "quartiles", A: "all", R: "report" }, freq: { s: "select", l: "limit", A: "all", N: "no-extra" },
   join: { i: "ignore-case" },
 };
-for (const name of ["cardinality", "quartiles", "report", "keep-last", "sorted", "keep-duplicates", "pad", "sort-keys", "single-object", "omit", "numeric", "reverse", "uniq", "exact", "ignore-case", "invert-match", "every-column", "all", "no-extra", "inner", "left", "right", "full", "semi", "anti", "cross", "nulls"]) switches.add(name);
+for (const name of ["cardinality", "quartiles", "report", "keep-last", "sorted", "keep-duplicates", "pad", "sort-keys", "list-sheets", "single-object", "omit", "numeric", "reverse", "uniq", "exact", "ignore-case", "invert-match", "every-column", "all", "no-extra", "inner", "left", "right", "full", "semi", "anti", "cross", "nulls"]) switches.add(name);
 for (const name of ["regex", "empty", "non-empty", "url-prefix", "highlight", "keep-unmatched", "overlapping", "breakdown"]) switches.add(name);
 const common = ["help", "output", "delimiter"];
 const allowed: Record<Subcommand, Set<string>> = {
@@ -89,8 +92,8 @@ const allowed: Record<Subcommand, Set<string>> = {
   enum: new Set([...common, "no-headers", "column-name", "start"]),
   transpose: new Set(common),
   agg: new Set([...common, "no-headers", "along-rows", "along-cols", "along-matrix", "evaluate-file"]), groupby: new Set([...common, "no-headers", "evaluate-file"]),
-  to: new Set([...common, "no-headers", "nulls", "omit"]),
-  from: new Set([...common, "format", "sort-keys", "single-object", "column-name"]),
+  to: new Set([...common, "no-headers", "nulls", "omit", "sample-size", "strings", "dtype", "select", "limit", "caption"]),
+  from: new Set([...common, "format", "sort-keys", "single-object", "column-name", "column", "output-delimiter", "sheet-index", "sheet-name", "list-sheets", "sample-size", "key-column", "value-column", "root", "model", "nth-table", "select", "row-group-index", "parallel", "threads", "chunk-size"]),
   cat: new Set([...common, "no-headers", "pad"]),
   split: new Set(["help", "delimiter", "no-headers", "size", "out-dir", "filename", "chunks"]),
   head: new Set([...common, "no-headers", "limit"]),
@@ -222,12 +225,11 @@ export async function parseArguments(args: readonly string[], cwd: string, budge
   if (operands.filter(path => path === "-").length > 1) throw new XanError("stdin may appear only once");
   if (!operands.length) operands.push("-");
   budget.bound("maxInputFiles", operands.length);
-  const path = (value: string, input = false): string => {
+  const path = (value: string): string => {
     if (!value || value.includes("\0")) throw new XanError("invalid path");
-    if (input && command !== "from" && /\.(gz|zst|cdx|ndjson|jsonl|vcf|gtf|gff2|sam|bed)$/u.test(value)) throw new XanError(`unsupported in bounded CSV profile: format ${value}`);
     return value === "-" ? value : resolvePath(cwd, value);
   };
-  for (const operand of operands) path(operand, true);
+  for (const operand of operands) path(operand);
   const output = values.get("output");
   if (output !== undefined) path(output);
   let delimiter: number | undefined;
@@ -282,7 +284,7 @@ export async function parseArguments(args: readonly string[], cwd: string, budge
   if (command === "head") end = await unsigned(values.get("limit") ?? "10", "--limit", budget);
   if (command === "tail") { last = Number(await unsigned(values.get("limit") ?? "10", "--limit", budget)); budget.bound("maxLastRows", last); }
   return { command: command === "head" || command === "tail" ? "slice" : command,
-    ...(command === "search" ? { patterns } : {}), options: values, ...(operand !== undefined ? { operand } : {}), ...(rightSelection !== undefined ? { rightSelection } : {}), raw: values.has("raw"), ...(byteOffset !== undefined ? { byteOffset } : {}), ...(endByte !== undefined ? { endByte } : {}), ...(values.has("start-condition") ? { startCondition: values.get("start-condition")! } : {}), ...(values.has("end-condition") ? { endCondition: values.get("end-condition")! } : {}), humanReadable: values.has("human-readable"), checkAlignment: values.has("check-alignment"), parallel, inputs: operands, noHeaders: values.has("no-headers"), justNames: values.has("just-names"), csv: values.has("csv"), help, selection: selection ?? "", start,
+    ...(command === "search" ? { patterns } : {}), options: values, ...(operand !== undefined ? { operand } : {}), ...(rightSelection !== undefined ? { rightSelection } : {}), raw: values.has("raw"), ...(byteOffset !== undefined ? { byteOffset } : {}), ...(endByte !== undefined ? { endByte } : {}), ...(values.has("start-condition") ? { startCondition: values.get("start-condition")! } : {}), ...(values.has("end-condition") ? { endCondition: values.get("end-condition")! } : {}), humanReadable: values.has("human-readable"), checkAlignment: values.has("check-alignment"), parallel, inputs: operands, noHeaders: values.has("no-headers") || command !== "from" && headlessFormats.has(inputFormat(operands[0]!)), justNames: values.has("just-names"), csv: values.has("csv"), help, selection: selection ?? "", start,
     evaluate: values.has("evaluate"), evaluateFile: values.has("evaluate-file"),
     ...(output !== undefined && output !== "-" ? { output: path(output) } : {}),
     ...(delimiter !== undefined ? { delimiter } : {}), ...(end !== undefined ? { end } : {}), ...(indices !== undefined ? { indices } : {}), ...(last !== undefined ? { last } : {}),

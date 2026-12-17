@@ -37,7 +37,10 @@ async function execute(context: CommandContext, limits: XanLimits): Promise<Comm
       : undefined;
     if (selection && args.command === "drop") selection.complement = !selection.complement;
     const destination = args.help ? undefined : await preflight(context, args, budget);
-    const writer = new Writer(inferDelimiter(args.output ?? "-"), budget);
+    const outputDelimiter = args.options?.get("output-delimiter");
+    const delimiter = outputDelimiter === "\\t" ? 9 : outputDelimiter?.charCodeAt(0);
+    if (outputDelimiter !== undefined && (outputDelimiter !== "\\t" && outputDelimiter.length !== 1 || delimiter! < 1 || delimiter! > 127 || [10, 13, 34].includes(delimiter!))) throw new XanError("invalid output delimiter");
+    const writer = new Writer(delimiter ?? inferDelimiter(args.output ?? "-"), budget);
     source = managedOutput(await prepareRows(args, selection, scope, budget, writer), scope, budget);
     if (args.parallel && !args.help) {
       const stderr = createOutputOperation(context, context.stderr);

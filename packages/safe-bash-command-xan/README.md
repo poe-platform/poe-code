@@ -45,6 +45,10 @@ For example, `xan filter 'abs(score) > threshold and name in ["alice", "bob"]'` 
 
 String equality uses `eq`; numeric `==` casts numeric cells, so `"02" == 2` is true while `"02" eq "2"` is false. Conversion requires valid UTF-8. Command limits bound data and expression processing; the agent command collection already includes xan.
 
+Read gzip and Zstandard CSV files directly, including TSV, CDX, JSON Lines, VCF, GTF/GFF2, SAM, BED and Matrix Market inputs.
+
+Convert XLS/XLSB/XLSX/ODS workbooks, Parquet, JSON, TOML, Markdown tables, NPY matrices, tar text entries and plain text with `xan from`. Choose workbook sheets with `--sheet-name`, select nested JSON with `--root` and `--model`, or control header inference with `--sample-size`. `xan to` exports JSON/JSON Lines, HTML, Markdown, LaTeX, XLSX, NPY and text; `--strings` preserves selected JSON columns as strings. Text conversion expects UTF-8, binary formats stay binary, and archive entries are read without extracting files.
+
 Also available: row counts and slices, numeric sorting, frequency tables, deduplication, joins, transpose, aggregation, row/column concatenation, and split output. The expression language is a supported subset rather than arbitrary JavaScript; nesting is limited to 128.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

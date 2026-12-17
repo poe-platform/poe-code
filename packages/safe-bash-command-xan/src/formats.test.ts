@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { gzipSync } from 'fflate';
+import * as XLSX from '@e965/xlsx';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
+import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { createCommandArguments, toByteSource } from 'safe-bash-contracts';
+import { createXanCommand, type XanLimits } from './index.js';
+
+const encoder = new TextEncoder();
+async function run(args: string[], input: string | Uint8Array = '', files: Record<string, string | Uint8Array> = {}, limits: Partial<XanLimits> = {}) {
+  const fs = createMemoryFuseFileSystem();
+  for (const [path, data] of Object.entries(files)) await writeFuseFile(fs, path, typeof data === 'string' ? encoder.encode(data) : data);
+  const values = createCommandArguments(args), chunks: Uint8Array[] = [];
+  let stderr = '';
+  const result = await createXanCommand({ limits }).execute({
+    command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {}, fs,
+    stdin: toByteSource(input), signal: new AbortController().signal,
+    stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  const bytes = new Uint8Array(chunks.reduce((n, chunk) => n + chunk.length, 0));
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+  return { ...result, bytes, stdout: new TextDecoder().decode(bytes), stderr, fs };
+}
+async function output(args: string[], input: string | Uint8Array, expected: string, files: Record<string, string | Uint8Array> = {}) {
+  const result = await run(args, input, files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.equal(result.stdout, expected);
+}
+
+// Contracts documented by medialab/xan 807eac771c03d94fb27811d6bd9837e5dc69543e.
+test('compressed CSV retains delimiter inference and ordinary CSV behavior', async () => {
+  await output(['select', 'name', '/data.tsv.gz'], '', 'name\nAda\n', { '/data.tsv.gz': gzipSync(encoder.encode('name\tn\nAda\t2\n')) });
+  await output(['select', 'name'], 'name,n\nAda,2\n', 'name\nAda\n');
+  const failed = await run(['count', '/data.csv.gz'], '', { '/data.csv.gz': gzipSync(encoder.encode('a\n' + '1\n'.repeat(100))) }, { maxInputBytes: 50 });
+  assert.equal(failed.exitCode, 1);
+  assert.match(failed.stderr, /maxInputBytes/);
+});
+
+for (const [extension, input, expected] of [
+  ['cdx', ' CDX N b a\nurl 2020 original\n', 'N,b,a\nurl,2020,original\n'],
+  ['vcf', '##fileformat=VCFv4.2\n#CHROM\tPOS\n1\t42\n', '#CHROM,POS\n1,42\n'],
+  ['gtf', '# metadata\nchr1\tgene\n', 'chr1,gene\n'],
+  ['gff2', '# metadata\nchr1\tgene\n', 'chr1,gene\n'],
+  ['sam', '@HD\tVN:1.6\nr1\t0\n', 'r1,0\n'],
+  ['bed', 'track name=x\nbrowser position chr1\nchr1\t0\t10\n', 'chr1,0,10\n'],
+  ['mtx', '%%MatrixMarket matrix coordinate real general\n% comment\n2 2 1\n1 2 3\n', '2,2,1\n1,2,3\n'],
+  ['jsonl', '{"a":1}\n{"a":2}\n', '"{""a"":1}"\n"{""a"":2}"\n'],
+] as const) test(`CSV-adjacent ${extension} input`, async () => {
+  await output(['select', '*', `/data.${extension}`], '', expected, { [`/data.${extension}`]: input });
+});
+
+test('JSON root, nested model, sampling and map column names', async () => {
+  await output(['from', '-f', 'json', '--root', '_.data[0].rows', '--model', '{"name":"username","data":{"age":"age"}}'], '{"data":[{"rows":[{"name":"Ada","data":{"age":34}}]}]}', 'username,age\nAda,34\n');
+  await output(['from', '-f', 'json', '--sample-size', '1'], '[{"a":1},{"b":2}]', 'a\n1\n""\n');
+  await output(['from', '-f', 'json', '--sample-size', '-1'], '[{"a":1},{"b":2}]', 'a,b\n1,\n,2\n');
+  await output(['from', '-f', 'json', '--key-column', 'name', '--value-column', 'n'], '{"a":1}', 'name,n\na,1\n');
+  await output(['to', 'json', '--strings', 'id'], 'id,n\n001,2\n', '[{"id":"001","n":2}]\n');
+});
+
+test('TOML, Markdown and text inputs use their documented options', async () => {
+  await output(['from', '-f', 'toml', '--root', 'people'], '[[people]]\nname="Ada"\nn=2\n', 'name,n\nAda,2\n');
+  await output(['from', '-f', 'md', '--nth-table', '-1', '-D', ';'], '| old |\n| --- |\n| x |\n\n| name | n |\n| --- | --- |\n| Ada | 2 |\n', 'name;n\nAda;2\n');
+  await output(['from', '-f', 'txt', '-c', 'name'], 'Ada\nBob\n', 'name\nAda\nBob\n');
+  await output(['to', 'txt', '-s', 'name'], 'name,n\nAda,2\n', 'Ada\n');
+});
+
+for (const bookType of ['xls', 'xlsb', 'xlsx', 'ods'] as const) test(`spreadsheet ${bookType} input and sheet selection`, async () => {
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['other'], ['x']]), 'First');
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([['name', 'n'], ['Ada', 2]]), 'Data');
+  const bytes = new Uint8Array(XLSX.write(book, { type: 'array', bookType }));
+  await output(['from', '-f', bookType, '--sheet-name', 'Data'], bytes, 'name,n\nAda,2\n');
+  await output(['from', '-f', bookType, '--list-sheets'], bytes, 'First\nData\n');
+});
+
+test('NPY matrix and XLSX export are binary and round-trip through virtual files', async () => {
+  for (const format of ['npy', 'xlsx']) {
+    const result = await run(['to', format, '-o', `/result.${format}`], 'a,b\n1,2\n3,4\n');
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, '');
+    const bytes = await readFuseFile(result.fs, `/result.${format}`);
+    await output(['from', '-f', format], bytes, format === 'npy' ? 'dim_0,dim_1\n1,2\n3,4\n' : 'a,b\n1,2\n3,4\n');
+  }
+});
+
+test('HTML, Markdown and LaTeX tables escape cells', async () => {
+  const html = await run(['to', 'html'], 'name,n\na&<b>,2\n');
+  assert.equal(html.exitCode, 0, html.stderr);
+  assert.match(html.stdout, /<td>a&amp;&lt;b&gt;<\/td>/);
+  await output(['to', 'md'], 'name,n\nAda,2\n', '| name | n   |\n| ---- | --: |\n| Ada  | 2   |\n');
+  const latex = await run(['to', 'latex', '--caption', 'People'], 'name,n\na_b,2\n');
+  assert.equal(latex.exitCode, 0, latex.stderr);
+  assert.ok(latex.stdout.includes('a\\_b'));
+  assert.ok(latex.stdout.includes('\\caption{People}'));
+});
+
+test('Zstandard frames and compressed JSON use the underlying extension', async () => {
+  // Zstandard single-segment frame containing the raw block "a\n1\n".
+  const zstd = Uint8Array.of(40, 181, 47, 253, 32, 4, 33, 0, 0, 97, 10, 49, 10);
+  await output(['count', '/a.csv.zst'], '', '1\n', { '/a.csv.zst': zstd });
+  await output(['from', '/rows.json.gz'], '', 'a\n1\n', { '/rows.json.gz': gzipSync(encoder.encode('[{"a":1}]')) });
+  const invalid = await run(['count', '/bad.csv.gz'], '', { '/bad.csv.gz': Uint8Array.of(1, 2, 3) });
+  assert.equal(invalid.exitCode, 1);
+  assert.match(invalid.stderr, /compressed input/);
+  const corrupt = gzipSync(encoder.encode('a\n1\n'));
+  corrupt[corrupt.length - 8] = corrupt[corrupt.length - 8]! ^ 1;
+  assert.equal((await run(['count', '/bad.csv.gz'], '', { '/bad.csv.gz': corrupt })).exitCode, 1);
+});
+
+test('conversion cancellation preserves the caller reason and borrowed stdin ownership', async () => {
+  const controller = new AbortController(), reason = new Error('cancel conversion');
+  let closed = false;
+  const values = createCommandArguments(['from', '-f', 'json']);
+  const stdin = (async function* () {
+    try { yield encoder.encode('[{"a":1}'); controller.abort(reason); yield encoder.encode(']'); }
+    finally { closed = true; }
+  })();
+  await assert.rejects(createXanCommand().execute({
+    command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {},
+    fs: createMemoryFuseFileSystem(), signal: controller.signal,
+    stdin,
+    stdout: { async write() {} }, stderr: { async write() {} },
+  }), error => error === reason);
+  assert.equal(closed, false);
+  await stdin.return();
+  assert.equal(closed, true);
+});
+
+test('tar lists text entries without extracting paths into the filesystem', async () => {
+  const archive = new Uint8Array(2048);
+  const field = (offset: number, value: string) => archive.set(encoder.encode(value), offset);
+  field(0, '../outside.txt'); field(100, '0000644\0'); field(108, '0000000\0'); field(116, '0000000\0');
+  field(124, '00000000002\0'); field(136, '00000000000\0'); field(148, '        '); field(156, '0'); field(257, 'ustar\0');
+  field(148, archive.subarray(0, 512).reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, '0') + '\0 ');
+  field(512, 'Hi');
+  await output(['from', '-f', 'tar'], archive, 'path,size,content\n../outside.txt,2,Hi\n');
+  const result = await run(['from', '-f', 'tar'], archive);
+  await assert.rejects(readFuseFile(result.fs, '/outside.txt'));
+});
+
+test('conversion budgets and invalid options fail without altering input files', async () => {
+  for (const [args, input, limits] of [
+    [['from', '-f', 'json', '--model', '{"a":1}'], '[{"a":1}]', {}],
+    [['from', '-f', 'json', '--root', 'missing'], '[{"a":1}]', {}],
+    [['from', '-f', 'json', '--sample-size', '0'], '[{"a":1}]', {}],
+    [['to', 'npy', '--dtype', 'i32'], 'a\n1\n', {}],
+    [['to', 'txt'], 'a,b\n1,2\n', {}],
+    [['to', 'json'], 'a\n1\n', { maxRetainedBytes: 64 }],
+    [['from', '-f', 'json'], '[{"a":"long"}]', { maxCellBytes: 2 }],
+    [['from', '-f', 'parquet'], parquet, { maxRecords: 2 }],
+  ] as [string[], string | Uint8Array, Partial<XanLimits>][]) {
+    const result = await run(args, input, {}, limits);
+    assert.equal(result.exitCode, 1, args.join(' '));
+  }
+  const result = await run(['from', '/input.json', '-o', '/input.json'], '', { '/input.json': '[{"a":1}]' });
+  assert.equal(result.exitCode, 1);
+  assert.equal(new TextDecoder().decode(await readFuseFile(result.fs, '/input.json')), '[{"a":1}]');
+});
+
+test('JSON sampling preserves late text, big integers, and nested extraction', async () => {
+  await output(['to', 'json', '--sample-size', '1'], 'n\n2\ntext\n', '[{"n":2},{"n":"text"}]\n');
+  await output(['to', 'json'], 'id\n9007199254740993\n', '[{"id":"9007199254740993"}]\n');
+  await output(['from', '-f', 'ndjson', '--root', '["data"]', '--sort-keys'], '{"data":{"b":2,"nested":{"a":1}}}\n', 'b,nested.a\n2,1\n');
+});
+
+// Apache parquet-testing/data/alltypes_plain.parquet (Apache-2.0), eight rows.
+const parquet = Uint8Array.from(atob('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'), ch => ch.charCodeAt(0));
+test('Parquet decodes selected columns and validates row groups', async () => {
+  await output(['from', '-f', 'parquet', '-s', 'id,string_col'], parquet, 'id,string_col\n4,0\n5,1\n6,0\n7,1\n2,0\n3,1\n0,0\n1,1\n');
+  const failed = await run(['from', '-f', 'parquet', '--row-group-index', '1'], parquet);
+  assert.equal(failed.exitCode, 1);
+  assert.match(failed.stderr, /row-group-index/);
+});

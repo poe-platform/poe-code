@@ -1,3 +1,4 @@
+import { inputFormat } from "./input-formats.js";
 const syncXanDecoder = new TextDecoder("utf-8", { fatal: true });
 
 function parseSyncCsvRows(text: string, delim: string): string[][] | undefined {
@@ -213,6 +214,7 @@ export function evalSyncXan(
     if (positionals.length === 1) inputPath = positionals[0]!;
   }
 
+  if (inputPath !== "-" && !["csv", "tsv", "tab"].includes(inputFormat(inputPath)) || inputPath.endsWith(".gz") || inputPath.endsWith(".zst")) return undefined;
   const bytes = inputPath === "-" ? stdinBytes : (readFile ? readFile(inputPath) : undefined);
   if (!bytes || bytes.byteLength > 262144 || bytes.includes(0)) return undefined;
   const effectiveDelim = delim ?? (inputPath.endsWith(".tsv") || inputPath.endsWith(".tab") ? "\t" : ",");

@@ -1,3 +1,4 @@
+import { fromFormat, toFormat } from "./conversion.js";
 import { aggregateRows } from "./aggregation.js";
 import { mkdirFusePath } from "safe-bash-contracts/filesystem";
 import type { ByteSource } from 'safe-bash-contracts/io';
@@ -5,7 +6,7 @@ import { resolvePath } from 'safe-bash-contracts/path';
 import type { Arguments } from './argv.js';
 import { unsigned } from './argv.js';
 import { Budget, XanError } from './budget.js';
-import { cellText, decimalNumber, emitted, textRow } from './cells.js';
+import { emitted, textRow } from './cells.js';
 import type { RecordRow } from './csv.js';
 import { InputScope, observe, outputOperation, preflight, publish } from './io.js';
 import { parseSelection, resolveSelection } from './selector.js';
@@ -71,7 +72,7 @@ export async function aggregates(text: string, header: RecordRow | undefined, ar
 }
 
 export async function* extendedRows(args: Arguments, scope: InputScope, budget: Budget, writer: Writer): ByteSource {
-  if (args.command === 'from') { yield* from(args, scope, budget, writer); return; }
+  if (args.command === 'from') { yield* fromFormat(args, scope, budget, writer); return; }
   if (args.command === 'cat') { yield* concatenate(args, scope, budget, writer); return; }
   const scanner = scope.open(args.inputs[0]!, args);
   const header = await scanner.next();
@@ -139,73 +140,7 @@ export async function* extendedRows(args: Arguments, scope: InputScope, budget: 
       try { await publish(scope.context, destination, chunks(), operation, budget); } finally { await operation.close(); }
     }
   } else if (args.command === 'to') {
-    const format = args.operand!;
-    if (!['json', 'jsonl', 'ndjson', 'txt'].includes(format)) throw new XanError(`unsupported output format: ${format}`);
-    const names = header?.cells.map((cell, index) => args.noHeaders ? String(index) : cellText(cell.decoded.view(), budget)) ?? [];
-    const numeric = names.map((_, column) => retained.every(row => { const text = cellText(row.cells[column]!.decoded.view(), budget); return !text || decimalNumber(text, budget) !== undefined; }));
-    if (format === 'json') yield* emitted(await writer.text('['), budget);
-    for (let i = 0; i < retained.length; i++) {
-      const row = retained[i]!;
-      const temporary = row.cells.reduce((n, cell) => n + cell.decoded.length * 12 + 64, 0);
-      budget.hold(temporary);
-      try {
-        const values = row.cells.map(cell => cellText(cell.decoded.view(), budget));
-        if (format === 'txt') { yield* emitted(await writer.text(values.join('\n') + '\n'), budget); continue; }
-        const record = Object.fromEntries(values.flatMap((value, column) => !value && args.options!.has('omit') ? [] : [[names[column]!, !value ? args.options!.has('nulls') ? null : '' : numeric[column] ? Number(value) : value]]));
-        yield* emitted(await writer.text((format === 'json' && i ? ',' : '') + JSON.stringify(record) + (format === 'json' ? '' : '\n')), budget);
-      } finally { budget.release(temporary); }
-    }
-    if (format === 'json') yield* emitted(await writer.text(']\n'), budget);
-  }
-}
-
-async function* from(args: Arguments, scope: InputScope, budget: Budget, writer: Writer): ByteSource {
-  const path = args.inputs[0]!, format = args.options!.get('format') ?? path.slice(path.lastIndexOf('.') + 1);
-  if (!['json', 'jsonl', 'ndjson', 'txt', 'text', 'lines', 'raw'].includes(format)) throw new XanError(`unsupported input format: ${format}`);
-  const scanner = scope.open(path, args), chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of scanner.raw(false)) { budget.hold(chunk.length + 32); chunks.push(chunk.slice()); size += chunk.length; }
-  // Admit decoded text and the JSON object graph before parsing.
-  budget.hold(size * 64);
-  const bytes = new Uint8Array(size); let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; budget.work(chunk.length); const cp = budget.checkpoint(); if (cp) await cp; }
-  const text = cellText(bytes, budget);
-  if (['raw', 'txt', 'text', 'lines'].includes(format)) {
-    yield* textRow([args.options!.get('column-name') ?? 'text'], writer, budget);
-    const lines = format === 'raw' ? [text] : text.split('\n');
-    if (format !== 'raw' && lines.at(-1) === '') lines.pop();
-    for (const line of lines) {
-      budget.add('maxRecords', 1);
-      const value = line.endsWith('\r') && format !== 'raw' ? line.slice(0, -1) : line;
-      const bytes = await budget.textSize(value);
-      budget.bound('maxCellBytes', bytes); budget.bound('maxRecordBytes', bytes);
-      yield* textRow([value], writer, budget);
-    }
-    return;
-  }
-  let data: unknown;
-  try { data = format === 'json' ? JSON.parse(text) : text.split('\n').filter(line => line.trim()).map(line => JSON.parse(line)); }
-  catch { throw new XanError('invalid JSON input'); }
-  const rows = Array.isArray(data) ? data : args.options!.has('single-object') ? [data] : typeof data === 'object' && data !== null ? Object.entries(data).map(([key, value]) => ({ key, value })) : [];
-  const names = new Set<string>();
-  for (const row of rows) {
-    budget.add('maxRecords', 1);
-    if (!row || typeof row !== 'object' || Array.isArray(row)) throw new XanError('JSON records must be objects');
-    for (const name of Object.keys(row)) { budget.work(); names.add(name); budget.bound('maxColumns', names.size); }
-  }
-  const columns = [...names]; if (args.options!.has('sort-keys')) columns.sort();
-  if (columns.length) yield* textRow(columns, writer, budget);
-  for (const row of rows) {
-    const values: string[] = [];
-    let recordBytes = 0;
-    for (const name of columns) {
-      const value = (row as Record<string, unknown>)[name];
-      const text = value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
-      const bytes = await budget.textSize(text);
-      budget.bound('maxCellBytes', bytes); recordBytes += bytes; budget.bound('maxRecordBytes', recordBytes);
-      values.push(text);
-    }
-    yield* textRow(values, writer, budget);
+    yield* toFormat(args, header, retained, budget, writer);
   }
 }
 

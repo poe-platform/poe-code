@@ -17,7 +17,7 @@ export class Scanner {
   private count = 0;
   private finished = false;
   private closePromise?: Promise<void>;
-  constructor(source: ByteSource, readonly delimiter: number, readonly dialect: Subcommand, readonly budget: Budget, readonly signal: AbortSignal = budget.signal) {
+  constructor(source: ByteSource, readonly delimiter: number, readonly dialect: Subcommand, readonly budget: Budget, readonly signal: AbortSignal = budget.signal, readonly quote = 34) {
     this.iterator = readBytes(source, signal)[Symbol.asyncIterator]();
   }
   close(): Promise<void> {
@@ -105,7 +105,7 @@ export class Scanner {
     const cell = (): void => {
       this.budget.bound("maxColumns", ++width);
       if (!countOnly) {
-        this.budget.hold(32); cells.push({ decoded, raw, faithful });
+        this.budget.hold(32); cells.push({ decoded, raw, faithful: faithful && this.quote === 34 });
         raw = new Bytes(this.budget); decoded = new Bytes(this.budget);
       }
       cellBytes = 0; state = "start"; faithful = true;
@@ -119,16 +119,16 @@ export class Scanner {
       active = true;
       if (byte === this.delimiter && state !== "quoted") this.budget.bound("maxColumns", width + 2);
       if (countOnly) {
-        if (byte === 34) { const p = account(byte); state = state === "quoted" ? "plain" : "quoted"; return p; }
+        if (byte === this.quote) { const p = account(byte); state = state === "quoted" ? "plain" : "quoted"; return p; }
         if (byte === this.delimiter && state !== "quoted") { const p = account(byte, true); return p ? p.then(cell) : cell(); }
         const p = account(byte); if (state !== "quoted") state = "plain"; return p;
       }
       if (state === "quoted") {
         const p = account(byte);
-        if (byte === 34) { state = "closed"; return p; }
+        if (byte === this.quote) { state = "closed"; return p; }
         return chain(p, () => decoded.push(byte));
       }
-      if (state === "closed" && byte === 34) {
+      if (state === "closed" && byte === this.quote) {
         state = "quoted";
         return chain(account(byte), () => decoded.push(byte));
       }
@@ -136,11 +136,11 @@ export class Scanner {
         const p = account(byte, true);
         return p ? p.then(cell) : cell();
       }
-      if (byte === 34 && state === "start") {
+      if (byte === this.quote && state === "start") {
         state = "quoted";
         return account(byte);
       }
-      if (this.dialect !== "headers" && (byte === 34 || state === "closed")) throw new XanError("unsupported malformed CSV quoting");
+      if (this.dialect !== "headers" && (byte === this.quote || state === "closed")) throw new XanError("unsupported malformed CSV quoting");
       state = "plain";
       return chain(account(byte), () => decoded.push(byte));
     };

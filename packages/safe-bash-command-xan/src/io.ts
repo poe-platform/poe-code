@@ -9,6 +9,7 @@ import { compareObservedEntries } from "safe-bash-contracts/filesystem-identity"
 import type { Arguments } from "./argv.js";
 import { inferDelimiter } from "./argv.js";
 import { Budget, Bytes, XanError } from "./budget.js";
+import { adjacentInput, decompress, inputFormat } from "./input-formats.js";
 import { Scanner } from "./csv.js";
 
 export class EscapingFailure { constructor(readonly reason: unknown) {} }
@@ -89,8 +90,10 @@ export class InputScope {
     } else {
       source = this.manage(readFuseFileStream(this.context.fs, resolvePath(this.context.cwd, path), { signal: this.signal }));
     }
+    source = decompress(source, path, this.budget);
+    if (args.command !== "from") source = adjacentInput(source, inputFormat(path), this.budget);
     this.budget.hold(32);
-    const scanner = new Scanner(source, args.delimiter ?? inferDelimiter(path), args.command, this.budget, this.signal);
+    const scanner = new Scanner(source, args.delimiter ?? inferDelimiter(path), args.command, this.budget, this.signal, args.command !== "from" && ["cdx", "jsonl", "ndjson"].includes(inputFormat(path)) ? 0 : 34);
     this.scanners.add(scanner);
     this.own(() => { this.budget.release(32); });
     return scanner;

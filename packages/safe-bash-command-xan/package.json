@@ -85,12 +85,24 @@
     "test": "node --import tsx --test src/*.test.ts",
     "test:unit": "node --import tsx --test src/*.test.ts"
   },
-  "dependencies": {},
+  "dependencies": {
+    "@e965/xlsx": "https://registry.npmjs.org/@e965/xlsx/-/xlsx-0.20.3.tgz",
+    "fflate": "https://registry.npmjs.org/fflate/-/fflate-0.8.4.tgz",
+    "hyparquet": "https://registry.npmjs.org/hyparquet/-/hyparquet-1.35.2.tgz",
+    "hyparquet-compressors": "https://registry.npmjs.org/hyparquet-compressors/-/hyparquet-compressors-1.1.5.tgz",
+    "marked": "https://registry.npmjs.org/marked/-/marked-18.4.2.tgz",
+    "smol-toml": "https://registry.npmjs.org/smol-toml/-/smol-toml-1.9.1.tgz"
+  },
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.48",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
     "safe-bash-command-column": "npm:@poe-platform/safe-bash-command-column@0.0.15",
-    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.53"
+    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.53",
+    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.37"
+  },
+  "overrides": {
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.48",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz"
   }
 }

@@ -15,6 +15,7 @@ flowchart LR
 | Compress to stdout | `zstd -c data.txt`     |
 | Decode to stdout   | `zstdcat data.txt.zst` |
 | Check integrity    | `zstd -t data.txt.zst` |
+| Benchmark levels | `zstd -b3 -e5 -i1 data.txt` |
 | Compress a directory | `zstd -r data --output-dir-mirror=compressed` |
 | Read a list of paths | `zstd --filelist=files.txt --output-dir-flat=compressed` |
 | Use a dictionary   | `zstd -D dictionary -dc data.zst` |
@@ -53,5 +54,9 @@ The portable codec runs on one thread. `-T0`, `-T1`, and `--single-thread` use t
 Compression produces Zstandard frames only (`--format=zstd`). Decoding also accepts gzip, XZ, and LZMA streams. LZ4 and legacy Zstandard frames from before v0.8.0 are unsupported. Recognized LZ4 frames fail even with plaintext pass-through enabled. Upstream [Zstandard build options](https://github.com/facebook/zstd/blob/v1.5.7/programs/README.md#compilation-variables) make alternative formats and legacy decoding optional. Use the `gzip` or `xz` commands to create those formats in Safe Bash.
 
 `-v` reports compression/decompression summaries on stderr; `-lv` shows frame counts, dictionary ID, window, sizes, ratio, and checksum details. `-V`/`--version` reports the codec version; `-H` shows help. `ZSTD_CLEVEL` and `ZSTD_NBTHREADS` supply defaults that explicit options override. Invalid environment values produce warnings and use defaults; thread counts above one remain unsupported.
+
+Benchmark the portable codec with `zstd -b3 -e5 -i1 -B64K data.txt`: measure levels 3–5, using independent 64 KiB blocks and at least one second per compression and decompression stage. Results go to stderr and no files are written or removed. `-S` reports each input separately; otherwise inputs share a report. `-d` benchmarks compressed input, and `-D` supplies a dictionary. With no files, compression uses deterministic synthetic data. `-i0` performs one pass per stage; the default is three seconds. Timings measure this portable implementation, including its streaming overhead, and vary by runtime.
+
+Benchmarks retain at most 32 MiB of input, 64 MiB of compressed data, and 65,536 blocks per group. Cancellation and cumulative decoded-byte limits apply to repeated iterations. Host real-time priority (`--priority=rt`) is unavailable in the sandbox.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

@@ -10,6 +10,7 @@ import { DecodedBudget, type CompressionCommandOptions } from "safe-bash-compres
 import { formatZstdListing, formatZstdVerboseListing, inspectZstd, type ZstdListing } from "./list.js";
 
 import { loadZstdDictionary, trainDictionary } from "./dictionary.js";
+import { benchmark } from "./benchmark.js";
 
 export type { CompressionCommandOptions } from "safe-bash-compression-engine/stream";
 export interface ZstdLimits { readonly maxDecodedBytes: number; }
@@ -30,7 +31,7 @@ export function createZstdCommand(config: ZstdCommandsOptions = {}, name: typeof
     const options = parseZstdOptions(name, context.args, context.env);
     if (options.zstdVersion) { await output(context, version); return { exitCode: 0 }; }
     if (options.help) {
-      await output(context, `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-r, --recursive\n--filelist FILE\n--output-dir-flat DIR\n--output-dir-mirror DIR\n-o FILE (use - for stdout)\n-D FILE (compression/decompression dictionary)\n--patch-from=FILE (reference file for a patch)\n--train [--maxdict=BYTES] [--dictID=ID] (write dictionary, or -o FILE)\n-k, --keep\n-f, --force\n-t, --test\n-l, --list (frame and size information; named files only)\n--content-size, --no-content-size (include or omit known frame size)\n--stream-size=BYTES (pledged size for stdin)\n-1..-19, --best (level 9)\n--ultra enables levels 20..22\n--fast[=NUM] selects faster compression (default acceleration: 1)\n-q, --quiet (repeat to suppress errors)\nDefault compression level: ${options.level}.\n-v, --verbose\n-V, --version\n-h, -H, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`);
+      await output(context, `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-r, --recursive\n--filelist FILE\n--output-dir-flat DIR\n--output-dir-mirror DIR\n-o FILE (use - for stdout)\n-D FILE (compression/decompression dictionary)\n--patch-from=FILE (reference file for a patch)\n--train [--maxdict=BYTES] [--dictID=ID] (write dictionary, or -o FILE)\n-k, --keep\n-f, --force\n-t, --test\n-l, --list (frame and size information; named files only)\n-b[LEVEL] (benchmark, default level 3)\n-eLEVEL (benchmark through LEVEL)\n-iSECONDS (minimum time per stage, default 3; 0 runs once)\n-BBYTES (independent benchmark blocks)\n-S (benchmark each file separately)\n--content-size, --no-content-size (include or omit known frame size)\n--stream-size=BYTES (pledged size for stdin)\n-1..-19, --best (level 9)\n--ultra enables levels 20..22\n--fast[=NUM] selects faster compression (default acceleration: 1)\n-q, --quiet (repeat to suppress errors)\nDefault compression level: ${options.level}.\n-v, --verbose\n-V, --version\n-h, -H, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`);
       return { exitCode: 0 };
     }
     for (const warning of options.zstdWarnings ?? []) await writeDiagnostic(context.stderr, warning, context.signal);
@@ -46,7 +47,7 @@ export function createZstdCommand(config: ZstdCommandsOptions = {}, name: typeof
         return { exitCode: 0 };
       }
       dictionaryPlans = await loadZstdDictionary(context, options);
-      plans = await planOperands(context, options, async error => {
+      plans = await planOperands(context, options.zstdBenchmark ? { ...options, stdout: true, keep: true } : options, async error => {
         planningFailed = true;
         if (options.quiet < 2) await diagnostic(context, error);
       });
@@ -58,6 +59,10 @@ export function createZstdCommand(config: ZstdCommandsOptions = {}, name: typeof
       return { exitCode: 1 };
     }
     const decodedBudget = new DecodedBudget(maxDecodedBytes);
+    if (options.zstdBenchmark) {
+      await benchmark(context, options, plans, decodedBudget);
+      return { exitCode: planningFailed ? 1 : 0 };
+    }
     let exitCode = planningFailed ? 1 : 0;
     let testedFiles = 0;
     let testedBytes = 0;

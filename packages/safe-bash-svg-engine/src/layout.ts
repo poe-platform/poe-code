@@ -1,0 +1,62 @@
+export interface SvgRenderOptions {
+  readonly signal?: AbortSignal;
+  readonly maxNodes?: number;
+  readonly maxPixels?: number;
+  readonly dpi?: number;
+  readonly dpiX?: number;
+  readonly dpiY?: number;
+  readonly width?: string;
+  readonly height?: string;
+  readonly zoom?: number;
+  readonly xZoom?: number;
+  readonly yZoom?: number;
+  readonly keepAspectRatio?: boolean;
+  readonly pageWidth?: string;
+  readonly pageHeight?: string;
+  readonly left?: string;
+  readonly top?: string;
+  readonly backgroundColor?: string;
+}
+
+export function svgLength(value: string | undefined, fallback: number, dpi = 96, relative?: number): number {
+  if (value === undefined) return fallback;
+  value = value.trim();
+  const units: Record<string, number> = { px: 1, pt: dpi / 72, in: dpi, cm: dpi / 2.54, mm: dpi / 25.4, pc: dpi / 6 };
+  const scale = units[value.slice(-2)];
+  const percent = value.endsWith("%");
+  const number = Number(scale !== undefined ? value.slice(0, -2) : percent ? value.slice(0, -1) : value);
+  if (!value || !Number.isFinite(number) || percent && relative === undefined) throw new SyntaxError(`Unsupported SVG length ${value}`);
+  return number * (scale ?? (percent ? relative! / 100 : 1));
+}
+
+export function svgLayout(naturalWidth: number, naturalHeight: number, options: SvgRenderOptions) {
+  const dpiX = options.dpiX ?? options.dpi ?? 96, dpiY = options.dpiY ?? options.dpi ?? 96;
+  const zoomX = options.zoom ?? options.xZoom ?? 1, zoomY = options.zoom ?? options.yZoom ?? 1;
+  if (![dpiX, dpiY, zoomX, zoomY, naturalWidth, naturalHeight].every(value => Number.isFinite(value) && value > 0)) throw new RangeError("Invalid SVG dimensions, DPI or zoom");
+  if (options.zoom !== undefined && (options.xZoom !== undefined || options.yZoom !== undefined)) throw new SyntaxError("zoom cannot be combined with x-zoom or y-zoom");
+  if ((options.pageWidth === undefined) !== (options.pageHeight === undefined)) throw new SyntaxError("Specify both page-width and page-height");
+  const requestedWidth = options.width === undefined ? undefined : svgLength(options.width, 0, dpiX);
+  const requestedHeight = options.height === undefined ? undefined : svgLength(options.height, 0, dpiY);
+  for (const value of [requestedWidth, requestedHeight]) if (value !== undefined && !(value > 0)) throw new RangeError("SVG dimensions must be positive");
+  let width = naturalWidth * zoomX, height = naturalHeight * zoomY;
+  if (zoomX === 1 && zoomY === 1) {
+    width = requestedWidth ?? (requestedHeight === undefined ? naturalWidth : naturalWidth * requestedHeight / naturalHeight);
+    height = requestedHeight ?? (requestedWidth === undefined ? naturalHeight : naturalHeight * requestedWidth / naturalWidth);
+  } else if (requestedWidth !== undefined && width > requestedWidth || requestedHeight !== undefined && height > requestedHeight) {
+    width = requestedWidth ?? width;
+    height = requestedHeight ?? height;
+  }
+  if (options.keepAspectRatio) {
+    const scale = Math.min(width / naturalWidth, height / naturalHeight);
+    width = naturalWidth * scale;
+    height = naturalHeight * scale;
+  }
+  const pageWidth = svgLength(options.pageWidth, width, dpiX), pageHeight = svgLength(options.pageHeight, height, dpiY);
+  const left = svgLength(options.left, 0, dpiX), top = svgLength(options.top, 0, dpiY);
+  const maxPixels = options.maxPixels ?? 16_000_000;
+  for (const [w, h] of [[width, height], [pageWidth, pageHeight]]) {
+    const pixels = Math.ceil(w!) * Math.ceil(h!);
+    if (!(w! > 0 && h! > 0) || !Number.isFinite(pixels) || pixels > maxPixels) throw new RangeError("SVG pixel limit exceeded");
+  }
+  return { width, height, pageWidth, pageHeight, left, top, dpiX, dpiY, backgroundColor: options.backgroundColor, scaleX: width / naturalWidth, scaleY: height / naturalHeight };
+}

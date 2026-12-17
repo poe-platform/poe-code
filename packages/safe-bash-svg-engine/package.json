@@ -19,7 +19,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && tsc && esbuild src/index.ts --bundle --platform=browser --conditions=workerd --format=esm --target=es2022 --packages=external --outfile=dist/index.js",
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-renderer.mjs && tsc && esbuild src/index.ts --bundle --platform=browser --format=esm --target=es2022 --packages=external --external:#svg-wasm --outfile=dist/index.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "cd ../.. && vitest run packages/safe-bash-svg-engine",
@@ -34,7 +34,16 @@
     "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.7",
     "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.2",
-    "@types/css-tree": "https://registry.npmjs.org/@types/css-tree/-/css-tree-3.2.0.tgz"
+    "@types/css-tree": "https://registry.npmjs.org/@types/css-tree/-/css-tree-3.2.0.tgz",
+    "@resvg/resvg-wasm": "https://registry.npmjs.org/@resvg/resvg-wasm/-/resvg-wasm-2.6.2.tgz",
+    "binaryen": "https://registry.npmjs.org/binaryen/-/binaryen-123.0.0.tgz"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "imports": {
+    "#svg-wasm": {
+      "types": "./dist/module.d.ts",
+      "workerd": "./dist/module.workerd.js",
+      "default": "./dist/module.js"
+    }
+  }
 }

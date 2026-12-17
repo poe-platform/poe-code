@@ -44,10 +44,9 @@ test("fits textLength by spacing or by scaling glyphs", async () => {
   }
 });
 
-test("preserves text stroke paint and rejects unsupported effects on spans", async () => {
+test("preserves text stroke paint", async () => {
   const result = await glyphs('<text x="10" y="30" fill="blue" stroke="red" stroke-width="2">A</text>');
   expect(result[0]!.outline).toMatchObject({ fillColor: { r: 0, g: 0, b: 1 }, strokeColor: { r: 1, g: 0, b: 0 } });
-  await expect(glyphs('<text><tspan opacity="0.5">A</tspan></text>')).rejects.toThrow("opacity");
 });
 
 test("collapses whitespace across spans, preserves xml:space, and advances hidden spans", async () => {

@@ -1,0 +1,5 @@
+resvg-wasm 2.6.2 — https://github.com/yisibl/resvg-js/tree/v2.6.2
+Copyright (c) 2021-present Yisibl and resvg-js contributors. MPL-2.0.
+The build adds execution metering and a memory ceiling to the WASM module,
+and scopes the JavaScript bindings to each render. The modifications are in
+scripts/build-renderer.mjs in https://github.com/poe-platform/poe-code.

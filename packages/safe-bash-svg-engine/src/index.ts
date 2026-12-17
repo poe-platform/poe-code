@@ -1,13 +1,15 @@
 import { length } from "./length.js";
 import { attributes, inheritedStyle, svgStyles, validateStyle } from "./style.js";
 import { layoutSvgText } from "./text.js";
+import { measureArtwork, needsArtwork, renderArtwork } from "./artwork.js";
 import { parseXmlSteps, type XmlElement } from "@poe-code/xml-ast";
 import { namedColors } from "./named-colors.js";
 import { parseColor } from "@poe-code/image-ast";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, dictGet, dictSet, renderDisplayListToPngSteps, type PdfContentNode, type PdfPathSegment } from "@poe-code/pdf-ast";
 import { drainCooperativeSteps, yieldTurn } from "safe-bash-contracts/yield";
 
-export interface SvgRenderOptions { readonly signal?: AbortSignal; readonly maxNodes?: number; readonly maxPixels?: number; readonly dpi?: number }
+import { svgLayout, svgLength, type SvgRenderOptions } from "./layout.js";
+export type { SvgRenderOptions } from "./layout.js";
 
 function tokens(source: string): (string | number)[] {
   const result: (string | number)[] = [];
@@ -98,8 +100,7 @@ function transforms(source: string): PdfContentNode[] {
   return result;
 }
 
-
-/** Converts vector primitives without host fonts, network, or rasterizing PDF output. */
+/** Converts SVG without host fonts or network access; simple PDFs retain vectors. */
 export async function renderSvgDocument(source: string, format: "pdf" | "png", options: SvgRenderOptions = {}): Promise<Uint8Array> {
   const signal = options.signal ?? new AbortController().signal;
   const parser = parseXmlSteps(source, { maxNodes: options.maxNodes ?? 10_000, maxDepth: 128, retainContent: true });
@@ -109,14 +110,26 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
   if (root.localName !== "svg") throw new SyntaxError("Expected SVG document");
   const style = svgStyles(root);
   const rootAttrs = attributes(root);
-  if (rootAttrs.preserveAspectRatio && rootAttrs.preserveAspectRatio !== "xMidYMid meet" && rootAttrs.preserveAspectRatio !== "xMidYMid") throw new SyntaxError("Unsupported SVG preserveAspectRatio");
   const box = rootAttrs.viewBox ? numbers(rootAttrs.viewBox) : undefined;
   if (box && (box.length !== 4 || box[2]! <= 0 || box[3]! <= 0)) throw new SyntaxError("Invalid SVG viewBox");
-  const width = length(rootAttrs.width, box?.[2] ?? 300); const height = length(rootAttrs.height, box?.[3] ?? 150);
-  const dpi = options.dpi ?? 96;
-  const pixels = Math.ceil(width * dpi / 96) * Math.ceil(height * dpi / 96);
-  if (!(width > 0 && height > 0 && dpi > 0) || !Number.isFinite(pixels) || pixels > (options.maxPixels ?? 16_000_000)) throw new RangeError("SVG pixel limit exceeded");
-  const doc = PdfDocument.create(); const page = doc.addPage([width * 0.75, height * 0.75]);
+  const dpiX = options.dpiX ?? options.dpi ?? 96, dpiY = options.dpiY ?? options.dpi ?? 96;
+  if (![dpiX, dpiY].every(value => Number.isFinite(value) && value > 0)) throw new RangeError("Invalid SVG DPI");
+  const artwork = await needsArtwork(root, signal, style);
+  const intrinsicWidth = rootAttrs.width === undefined || rootAttrs.width.endsWith("%") ? undefined : svgLength(rootAttrs.width, 0, dpiX);
+  const intrinsicHeight = rootAttrs.height === undefined || rootAttrs.height.endsWith("%") ? undefined : svgLength(rootAttrs.height, 0, dpiY);
+  const bounds = !box && (intrinsicWidth === undefined || intrinsicHeight === undefined) ? await measureArtwork(root, dpiX, dpiY, signal) : undefined;
+  const width = intrinsicWidth ?? (box ? intrinsicHeight === undefined ? box[2]! : intrinsicHeight * box[2]! / box[3]! : bounds!.width);
+  const height = intrinsicHeight ?? (box ? intrinsicWidth === undefined ? box[3]! : intrinsicWidth * box[3]! / box[2]! : bounds!.height);
+  const layout = svgLayout(width, height, options);
+  const unitX = format === "pdf" ? 72 / dpiX : 1, unitY = format === "pdf" ? 72 / dpiY : 1;
+  const doc = PdfDocument.create(); const page = doc.addPage([format === "png" ? Math.ceil(layout.pageWidth) : layout.pageWidth * unitX, format === "png" ? Math.ceil(layout.pageHeight) : layout.pageHeight * unitY]);
+  if (artwork) {
+    const png = await renderArtwork(root, width, height, layout, options.maxPixels ?? 16_000_000, signal, bounds);
+    if (format === "png") return png;
+    page.drawImage(doc.embedPng(png), { x: 0, y: 0, width: page.width, height: page.height });
+    signal.throwIfAborted();
+    return doc.save();
+  }
   const color = (value: string, current = "black") => {
     if (value.trim().toLowerCase() === "currentcolor") value = current;
     const c = parseColor(Object.hasOwn(namedColors, value.trim().toLowerCase()) ? namedColors[value.trim().toLowerCase()]! : value);
@@ -144,7 +157,7 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
       let dash = numbers(a["stroke-dasharray"]);
       if (!dash.length || dash.some(value => value < 0)) throw new SyntaxError("Invalid SVG dash array");
       if (dash.length % 2) dash = [...dash, ...dash];
-      ops.push({ kind: "state-op", operator: "d", operands: [cosArray(dash.map(value => cosNumber(value))), cosNumber(length(a["stroke-dashoffset"], 0))] });
+      ops.push({ kind: "state-op", operator: "d", operands: [cosArray(dash.map(value => cosNumber(value))), cosNumber(svgLength(a["stroke-dashoffset"], 0, dpiX))] });
     }
     for (const [attribute, operator, choices] of [["stroke-linecap", "J", ["butt", "round", "square"]], ["stroke-linejoin", "j", ["miter", "round", "bevel"]]] as const) {
       if (a[attribute]) {
@@ -153,7 +166,10 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
         ops.push({ kind: "state-op", operator, operands: [cosNumber(value)] });
       }
     }
-    const n = (key: string, fallback = 0) => length(a[key], fallback);
+    const n = (key: string, fallback = 0) => {
+      const vertical = ["y", "y1", "y2", "cy", "ry", "height"].includes(key);
+      return svgLength(a[key], fallback, vertical ? dpiY : dpiX, vertical ? box?.[3] ?? height : box?.[2] ?? width);
+    };
     let segments: PdfPathSegment[] | undefined;
     switch (node.localName) {
       case "svg": case "g": case "a": case "switch": break;
@@ -242,14 +258,27 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
     } else if (node.localName !== "text") for (const child of node.children) ops.push(...await visit(child, styles));
     return [{ kind: "graphics-group", ops }];
   };
+  const background: PdfContentNode[] = [];
+  if (options.backgroundColor && options.backgroundColor !== "none") {
+    const fill = color(options.backgroundColor);
+    page.setContentAst([]);
+    page.drawPath([{ kind: "rect", x: 0, y: 0, width: page.width, height: page.height }], { fill });
+    background.push({ kind: "graphics-group", ops: [...paintAlpha(fill.alpha), ...page.getContentAst()] });
+  }
   const ops = await visit(root, {});
   const view: PdfContentNode[] = [];
   if (box) {
     const scale = Math.min(width / box[2]!, height / box[3]!);
     view.push(matrix([scale, 0, 0, scale, (width - box[2]! * scale) / 2 - box[0]! * scale, (height - box[3]! * scale) / 2 - box[1]! * scale]));
   }
-  page.setContentAst([{ kind: "graphics-group", ops: [matrix([0.75, 0, 0, -0.75, 0, height * 0.75]), ...view, ...ops] }]);
+  page.setContentAst([...background, { kind: "graphics-group", ops: [
+    matrix([unitX, 0, 0, -unitY, 0, page.height]),
+    matrix([layout.scaleX, 0, 0, layout.scaleY, layout.left, layout.top]),
+    { kind: "path-op", segments: [{ kind: "rect", x: 0, y: 0, width, height }], paint: "n", clip: "W" },
+    ...(bounds ? [matrix([1, 0, 0, 1, -bounds.x, -bounds.y])] : []),
+    ...view, ...ops
+  ] }]);
   signal.throwIfAborted();
   if (format === "pdf") return doc.save();
-  return drainCooperativeSteps(renderDisplayListToPngSteps(page.evaluateDisplayList(), { scale: dpi / 72, transparent: true }), signal);
+  return drainCooperativeSteps(renderDisplayListToPngSteps(page.evaluateDisplayList(), { scale: 1, transparent: true }), signal);
 }

@@ -33,8 +33,6 @@ test("resolves inherited currentColor for icon fill and stroke", async () => {
 });
 
 test.each([
-  '<svg><rect width="10" height="10" opacity="0.5"/></svg>',
-  '<svg><rect width="10" height="10" clip-path="url(#clip)"/></svg>',
   '<svg><path d="L1 2"/></svg>',
   '<svg><rect width="-1" height="2"/></svg>',
 ])("rejects invalid or unsupported visible content: %s", async source => {
@@ -48,7 +46,7 @@ test("enforces pixel, node and cancellation bounds", async () => {
 });
 
 test("does not paint text with fill none", async () => {
-  const page = PdfDocument.load(await renderSvgDocument('<svg><text fill="none">Hidden</text></svg>', "pdf")).getPage(0);
+  const page = PdfDocument.load(await renderSvgDocument('<svg width="10" height="10"><text fill="none">Hidden</text></svg>', "pdf")).getPage(0);
   expect(page.extractPage().blocks).toEqual([]);
 });
 

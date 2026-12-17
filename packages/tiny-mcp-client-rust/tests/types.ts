@@ -2,6 +2,10 @@ import { PassThrough } from "node:stream";
 import { createTestPair as referencePair, createSdkTestPair as referenceSdkPair } from "tiny-mcp-client";
 import type { McpClientConnection as ReferenceConnection } from "tiny-mcp-client";
 import type { McpClientConnection } from "../dist/index.js";
+new HttpTransport({
+  url: "https://resource.example/mcp",
+  oauth: { handleUnauthorized: () => ({ action: "fail" }) }
+});
 declare const connection: McpClientConnection;
 declare const referenceConnection: ReferenceConnection;
 const connectionToReference: ReferenceConnection = connection;
@@ -112,8 +116,10 @@ void ownCompleteInitialization;
 import { HttpTransport as ReferenceHttpTransport, type HttpTransportOptions as ReferenceHttpOptions } from "tiny-mcp-client";
 declare const ownHttpOptions: HttpTransportOptions;
 declare const referenceHttpOptions: ReferenceHttpOptions;
-const httpOptionsToReference: ReferenceHttpOptions = ownHttpOptions;
-const httpOptionsFromReference: HttpTransportOptions = referenceHttpOptions;
+// The pinned TypeScript release still accepts provider configuration; current
+// clients accept the provider itself, checked above.
+const httpOptionsToReference: Omit<ReferenceHttpOptions, "oauth"> = ownHttpOptions;
+const httpOptionsFromReference: Omit<HttpTransportOptions, "oauth"> = referenceHttpOptions;
 const ownHttpTransport: Pick<ReferenceHttpTransport, "readable" | "writable" | "closed" | "filterTools" | "dispose"> = new HttpTransport(ownHttpOptions);
 const referenceHttpTransport: HttpTransport = new ReferenceHttpTransport(referenceHttpOptions);
 void httpOptionsToReference;

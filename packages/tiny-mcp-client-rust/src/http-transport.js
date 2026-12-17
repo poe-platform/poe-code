@@ -2,7 +2,6 @@ import { createRequire } from "node:module";
 import { PassThrough } from "node:stream";
 import { readLines } from "./layer.js";
 import { OAuthMetadataDiscovery, parseBearerWwwAuthenticateHeader } from "./oauth-discovery.js";
-import { createOAuthClientProvider } from "./oauth/provider.js";
 import { OAuthError } from "./oauth/tokens.js";
 import { fetchMcpResponse, readBoundedResponseText } from "./oauth/http.js";
 const { NativeHttpTransport, NativeSseParser, httpResponseKind, assertHttpJsonBudget, validateRequestTimeout } = createRequire(import.meta.url)("./tiny-mcp-client-rust.node");
@@ -58,7 +57,7 @@ export class HttpTransport {
     this.#mode = mode;
     this.#fetch = fetch;
     this.#warning = onWarning;
-    this.#provider = oauth === undefined ? undefined : createOAuthClientProvider(oauth);
+    this.#provider = oauth;
     this.#discovery = oauth === undefined ? undefined : new OAuthMetadataDiscovery({ fetch: this.#fetchWithAbort.bind(this), cache: oauthDiscoveryCache });
     this.readable = this.#read;
     this.writable = this.#write;

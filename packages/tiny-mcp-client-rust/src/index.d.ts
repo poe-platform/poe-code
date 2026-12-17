@@ -415,7 +415,7 @@ export declare class StdioTransport implements McpTransport {
   getStderrOutput(): string;
   dispose(reason?: Error): void;
 }
-import type { OAuthClientProviderOptions } from "./oauth/index.js";
+import type { OAuthClientProvider } from "./oauth/index.js";
 export type { OAuthClientProvider, OAuthClientProviderOptions, OAuthSessionStore, StoredOAuthSession } from "./oauth/index.js";
 export type HttpTransportFetch = (input: string | URL, init?: RequestInit) => Promise<Response>;
 export declare class HttpTransportError extends Error {
@@ -429,7 +429,7 @@ export interface HttpTransportOptions {
   mode?: "streamable-http" | "sse";
   headers?: RequestInit["headers"];
   fetch?: HttpTransportFetch;
-  oauth?: OAuthClientProviderOptions;
+  oauth?: OAuthClientProvider;
   oauthDiscoveryCache?: OAuthDiscoveryCache;
   onWarning?: (message: string) => void;
   maxResponseBytes?: number;

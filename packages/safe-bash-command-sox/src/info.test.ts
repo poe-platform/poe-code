@@ -18,6 +18,11 @@ async function run(args: string[], limits?: Partial<SoxLimits>) {
   for (const ext of ["aiff", "au"]) {
     await writeFuseFile(fs, `/a.${ext}`, readFileSync(new URL(`./fixtures/info/a.${ext}`, import.meta.url)));
   }
+  for (const [name, encoding] of [["mulaw", 1], ["alaw", 27]] as const) {
+    const bytes = readFileSync(new URL("./fixtures/info/a.au", import.meta.url));
+    bytes.writeUInt32BE(encoding, 12);
+    await writeFuseFile(fs, `/${name}.au`, bytes);
+  }
   let stdout = "", stderr = "";
   const result = await createSoxCommand(limits ? { limits } : {}).execute({
     args: ["--i", ...args], cwd: "/", env: {}, fs, signal: new AbortController().signal,
@@ -42,4 +47,22 @@ it.each([
   expect(result.exitCode).toBe(1);
   expect(result.stdout).toBe("");
   expect(result.stderr).toContain(message);
+});
+
+it("suppresses file diagnostics at verbosity zero while preserving failure status", async () => {
+  expect(await run(["-V0", "missing.wav"])).toEqual({ exitCode: 1, stdout: "", stderr: "" });
+  const audible = await run(["-V0", "-V", "missing.wav"]);
+  expect(audible.exitCode).toBe(1);
+  expect(audible.stderr).toContain("ENOENT");
+});
+it.each(["-V-1", "-V1.5", "-V2x", "-Vx", "-VV"])("rejects invalid verbosity: %s", async (option) => {
+  const result = await run([option, "a.wav"]);
+  expect(result.exitCode).toBe(1);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toContain("not a non-negative integer");
+});
+it("does not consume the following operand as an optional verbosity argument", async () => {
+  const result = await run(["-V", "2", "a.wav"]);
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain("ENOENT");
 });

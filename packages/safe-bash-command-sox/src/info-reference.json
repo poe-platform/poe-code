@@ -1,5 +1,5 @@
 {
-  "reference": "SoX 14.4.2; mono 16-bit silence: a=800 frames at 8000 Hz, b=800 frames at 16000 Hz; AIFF/AU converted from a.wav",
+  "reference": "SoX 14.4.2; mono 16-bit silence: a=800 frames at 8000 Hz, b=800 frames at 16000 Hz; AIFF/AU converted from a.wav; precision and verbosity expectations from tagged src/sox.c and src/formats.c; G.711 AU uses encoding headers 1/27",
   "cases": [
     {
       "args": [
@@ -222,6 +222,111 @@
       ],
       "exitCode": 0,
       "stdout": "\nInput File     : 'a.wav'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.10 = 800 samples ~ 7.5 CDDA sectors\nFile Size      : 1.64k\nBit Rate       : 132k\nSample Encoding: 16-bit Signed Integer PCM\n\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-p",
+        "a.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "16\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-p",
+        "u8.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "8\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-p",
+        "f32.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "25\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-p",
+        "f64.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "54\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-V0",
+        "-e",
+        "a.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "Signed Integer PCM\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-V",
+        "-V2",
+        "-p",
+        "a.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "16\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-pV1",
+        "a.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "16\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-V2",
+        "-TD",
+        "a.wav",
+        "b.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "0.150000\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-pp",
+        "--",
+        "a.wav"
+      ],
+      "exitCode": 0,
+      "stdout": "16\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-p",
+        "mulaw.au"
+      ],
+      "exitCode": 0,
+      "stdout": "14\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-p",
+        "alaw.au"
+      ],
+      "exitCode": 0,
+      "stdout": "13\n",
       "stderr": ""
     }
   ]

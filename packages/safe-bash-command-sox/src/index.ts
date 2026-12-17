@@ -77,71 +77,124 @@ export async function audioInfo(
   context: CommandContext,
   args: readonly string[],
   limits: SoxLimits
-): Promise<void> {
+): Promise<number> {
   let flag: string | undefined;
   let totals = false;
+  let verbosity = 2;
   let index = 0;
   for (; index < args.length; index++) {
     const arg = args[index]!;
-    if (arg === "--") { index++; break; }
+    if (arg === "--") {
+      index++;
+      break;
+    }
     if (!arg.startsWith("-") || arg === "-") break;
-    for (const option of arg.slice(1)) {
+    for (let offset = 1; offset < arg.length; offset++) {
+      const option = arg[offset]!;
       if (option === "T") totals = true;
-      else if ("trcsdDbeBa".includes(option)) flag = option;
+      else if (option === "V") {
+        const value = arg.slice(offset + 1).trim();
+        if (offset + 1 === arg.length) verbosity++;
+        else {
+          const digits = value.startsWith("+") || value.startsWith("-") ? value.slice(1) : value;
+          if (!digits || [...digits].some((digit) => digit < "0" || digit > "9") ||
+              !Number.isSafeInteger(Number(value)) || Number(value) < 0)
+            throw new Error(`Verbosity value '${value}' is not a non-negative integer`);
+          verbosity = Number(value);
+        }
+        break;
+      }
+      else if ("trcsdDbBpea".includes(option)) flag = option;
       else throw new Error(`Unsupported info option -${option}`);
     }
   }
-  const files = args.slice(index);
-  if (!files.length || files.length > limits.maxFiles)
-    throw new Error("Expected bounded input files");
-  if (totals && flag && !["s", "d", "D"].includes(flag)) {
-    await writeText(context.stderr, "soxi: ignoring -T; n/a with other given option");
-    totals = false;
-  }
-  let totalBytes = 0, totalSamples = 0, totalDuration = 0;
-  let text = "";
-  for (const file of files) {
-    const data = await readAudio(context, file, limits.maxInputBytes - totalBytes);
-    totalBytes += data.length;
-    context.inputBudget?.check(totalBytes);
-    const audio = probeAudio(data, { maxAtomDepth: 64 }), s = audio.streams[0];
-    if (!s) throw new Error("No audio stream");
-    totalSamples += s.samples;
-    totalDuration += s.duration;
-    const duration = infoDuration(s.duration);
-    const encoding = s.codec === "pcm"
-      ? audio.format === "wav" && s.bitsPerSample === 8 ? "Unsigned Integer PCM" : "Signed Integer PCM"
-      : ({ pcm_float: "Floating Point PCM", pcm_mulaw: "u-law", pcm_alaw: "A-law",
-          mp3: "MPEG audio (layer I, II or III)", flac: "FLAC", vorbis: "Vorbis", opus: "Opus" } as Record<string, string>)[s.codec] ?? s.codec;
-    const values: Record<string, string> = {
-      t: audio.format,
-      r: String(s.sampleRate),
-      c: String(s.channels),
-      s: String(s.samples),
-      d: duration,
-      D: s.duration.toFixed(6),
-      b: String(s.bitsPerSample ?? 0),
-      B: infoMetric(audio.bitrate),
-      e: encoding,
-      a: Object.entries(audio.tags).map(([k, v]) => k + "=" + v).join("\n")
-    };
-    if (flag) {
-      if (!totals) text += values[flag] + "\n";
-    } else {
-      const bits = s.bitsPerSample ?? 0;
-      const precision = s.codec === "pcm_float" ? bits === 64 ? 54 : 25 : bits;
-      const sampleBits = bits ? `${bits}-bit ` : "";
-      const comments = Object.entries(audio.tags).map(([key, value]) => key === "comment" ? value : `${key}=${value}`).join("\n");
-      text += `\nInput File     : '${file}'\nChannels       : ${s.channels}\nSample Rate    : ${s.sampleRate}\nPrecision      : ${precision}-bit\nDuration       : ${duration} = ${s.samples} samples ~ ${Number((s.duration * 75).toPrecision(6))} CDDA sectors\nFile Size      : ${infoMetric(data.length)}\nBit Rate       : ${values.B}\nSample Encoding: ${sampleBits}${encoding}\n${comments ? `Comment        : '${comments}'\n` : ""}\n`;
+  try {
+    const files = args.slice(index);
+    if (!files.length || files.length > limits.maxFiles)
+      throw new Error("Expected bounded input files");
+    if (totals && flag && !["s", "d", "D"].includes(flag)) {
+      await writeText(context.stderr, "soxi: ignoring -T; n/a with other given option");
+      totals = false;
     }
+    let totalBytes = 0,
+      totalSamples = 0,
+      totalDuration = 0;
+    let text = "";
+    for (const file of files) {
+      const data = await readAudio(context, file, limits.maxInputBytes - totalBytes);
+      totalBytes += data.length;
+      context.inputBudget?.check(totalBytes);
+      const audio = probeAudio(data, { maxAtomDepth: 64 }),
+        s = audio.streams[0];
+      if (!s) throw new Error("No audio stream");
+      totalSamples += s.samples;
+      totalDuration += s.duration;
+      const duration = infoDuration(s.duration);
+      const encoding =
+        s.codec === "pcm"
+          ? audio.format === "wav" && s.bitsPerSample === 8
+            ? "Unsigned Integer PCM"
+            : "Signed Integer PCM"
+          : ((
+              {
+                pcm_float: "Floating Point PCM",
+                pcm_mulaw: "u-law",
+                pcm_alaw: "A-law",
+                mp3: "MPEG audio (layer I, II or III)",
+                flac: "FLAC",
+                vorbis: "Vorbis",
+                opus: "Opus"
+              } as Record<string, string>
+            )[s.codec] ?? s.codec);
+      const bits = s.bitsPerSample ?? 0;
+      const precision = s.codec === "pcm_float" ? bits === 64 ? 54 : bits === 32 ? 25 : 0
+        : s.codec === "pcm_mulaw" ? 14 : s.codec === "pcm_alaw" ? 13
+        : ["vorbis", "opus", "mp3"].includes(s.codec) ? 16 : bits;
+      const values: Record<string, string> = {
+        t: audio.format,
+        r: String(s.sampleRate),
+        c: String(s.channels),
+        s: String(s.samples),
+        d: duration,
+        D: s.duration.toFixed(6),
+        b: String(bits),
+        p: String(precision),
+        B: infoMetric(audio.bitrate),
+        e: encoding,
+        a: Object.entries(audio.tags)
+          .map(([k, v]) => k + "=" + v)
+          .join("\n")
+      };
+      if (flag) {
+        if (!totals) text += values[flag] + "\n";
+      } else {
+        const sampleBits = bits ? `${bits}-bit ` : "";
+        const comments = Object.entries(audio.tags)
+          .map(([key, value]) => (key === "comment" ? value : `${key}=${value}`))
+          .join("\n");
+        text += `\nInput File     : '${file}'\nChannels       : ${s.channels}\nSample Rate    : ${s.sampleRate}\nPrecision      : ${precision}-bit\nDuration       : ${duration} = ${s.samples} samples ~ ${Number((s.duration * 75).toPrecision(6))} CDDA sectors\nFile Size      : ${infoMetric(data.length)}\nBit Rate       : ${values.B}\nSample Encoding: ${sampleBits}${encoding}\n${comments ? `Comment        : '${comments}'\n` : ""}\n`;
+      }
+      if (new TextEncoder().encode(text).length > limits.maxOutputBytes)
+        throw new Error("Output byte limit exceeded");
+    }
+    if (totals && flag)
+      text +=
+        (flag === "s"
+          ? totalSamples.toFixed(6)
+          : flag === "D"
+            ? totalDuration.toFixed(6)
+            : infoDuration(totalDuration)) + "\n";
+    else if (!flag && files.length > 1)
+      text += `Total Duration of ${files.length} files: ${infoDuration(totalDuration)}\n`;
     if (new TextEncoder().encode(text).length > limits.maxOutputBytes)
       throw new Error("Output byte limit exceeded");
+    await writeText(context.stdout, text);
+    return 0;
+  } catch (error) {
+    context.signal.throwIfAborted();
+    if (verbosity !== 0) throw error;
+    return 1;
   }
-  if (totals && flag) text += (flag === "s" ? totalSamples.toFixed(6) : flag === "D" ? totalDuration.toFixed(6) : infoDuration(totalDuration)) + "\n";
-  else if (!flag && files.length > 1) text += `Total Duration of ${files.length} files: ${infoDuration(totalDuration)}\n`;
-  if (new TextEncoder().encode(text).length > limits.maxOutputBytes)
-    throw new Error("Output byte limit exceeded");
-  await writeText(context.stdout, text);
 }
 export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefinition {
   const limits = audioLimits(options);
@@ -155,13 +208,12 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (args[0] === "--help" || args[0] === "-h") {
           await writeText(
             context.stdout,
-            "Usage: sox [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --i [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-e|-a] FILE...\nFORMAT: -t TYPE -r RATE -c CHANNELS -b BITS -e ENCODING -L|-B\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  trim pad norm gain rate channels remix fade reverse\n  equalizer highpass lowpass tempo pitch silence reverb compand\n  stat stats synth\n"
+            "Usage: sox [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --i [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\nFORMAT: -t TYPE -r RATE -c CHANNELS -b BITS -e ENCODING -L|-B\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  trim pad norm gain rate channels remix fade reverse\n  equalizer highpass lowpass tempo pitch silence reverb compand\n  stat stats synth\n"
           );
           return { exitCode: 0 };
         }
         if (args[0] === "--i") {
-          await audioInfo(context, args.slice(1), limits);
-          return { exitCode: 0 };
+          return { exitCode: await audioInfo(context, args.slice(1), limits) };
         }
         const files: { name: string; options: FormatOptions }[] = [];
         let pending: FormatOptions = {};

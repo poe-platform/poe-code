@@ -27,7 +27,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
   const explicitFilter = colon < 0 ? "" : convertSpec.slice(colon + 1, nextColon < 0 ? undefined : nextColon);
   if (["xls", "fods", "pptx", "odp", "doc"].includes(format) || explicitFilter === "Text (encoded)" ||
       inputs.some(input => input.toLowerCase().endsWith(".fods") ||
-        format === "odt" && !isWordPackage(input) || format === "ods" && !input.toLowerCase().endsWith(".xlsx"))) return undefined;
+        format === "odt" && !isWordPackage(input) && !input.toLowerCase().endsWith(".doc") || format === "ods" && !input.toLowerCase().endsWith(".xlsx"))) return undefined;
   const structured = [".xls", ".pdf", ".docx", ".dotx", ".docm", ".odt", ".ods", ".odp", ".xlsx", ".pptx", ".html", ".htm", ".csv"];
   const pptxConversion = (input: string) => input.toLowerCase().endsWith(".pptx");
   const plainTableConversion = (input: string) => ![...structured, ".rtf"].some(extension => input.toLowerCase().endsWith(extension)) && ["csv", "xlsx"].includes(format);
@@ -47,10 +47,11 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
     let stderr = "";
     for (const input of inputs) {
       signal.throwIfAborted();
-      const source = sources.get(resolvePath(cwd, input));
-      if (!source) { stderr = `Error: source file could not be loaded: ${input}\n`; break; }
+      const inputSource = sources.get(resolvePath(cwd, input));
+      if (!inputSource) { stderr = `Error: source file could not be loaded: ${input}\n`; break; }
+      let source = inputSource;
       const binaryWord = isBinaryWordInput(await storage.read(source.position, Math.min(8, source.size)));
-      if (binaryWord && !["txt", "pdf"].includes(format)) {
+      if (binaryWord && !["txt", "pdf", "docx", "html", "rtf", "odt"].includes(format)) {
         stderr = "Error: Unsupported binary Word input; save as DOCX or RTF before converting\n";
         break;
       }
@@ -90,23 +91,16 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         }
         continue;
       }
+      const wordPackage = isWordPackage(input) || binaryWord && format !== "txt";
       if (binaryWord) {
-        try {
-          const document = format === "pdf" ? new (await import("./retained-office-blocks.js")).RetainedOfficeBlocks(storage, signal) : undefined;
-          output = await (await import("./retained-word97.js")).retainWord97Text(storage, source, context, document);
-          if (document) {
-            const pdf = await (await import("./retained-pdf.js")).retainTextPdf(storage, document, document.snapshot(), stem, context, filterOptions);
-            const position = storage.allocate(pdf.size);
-            let size = 0;
-            for await (const bytes of pdf.read()) {
-              signal.throwIfAborted(); await storage.write(position + size, bytes); size += bytes.length;
-            }
-            output = {position, size};
-          }
-        } catch (error) {
+        try { source = await (await import("./retained-word97.js")).retainWord97Text(storage, source, context, format !== "txt"); output = source; }
+        catch (error) {
           signal.throwIfAborted(); stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
           messages.length = 0; break;
         }
+      }
+      if (binaryWord && (format === "txt" || format === "docx")) {
+        output = source;
       } else if (plainTableConversion(input) || input.toLowerCase().endsWith(".csv") || (input.toLowerCase().endsWith(".xlsx") && !["xlsx", "ods", "pdf"].includes(format) && !spreadsheetTextConversion(input))) {
         try { output = await (await import("./retained-spreadsheet-conversion.js")).retainSpreadsheetConversion(storage, source, context, format, stem, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1), plainTableConversion(input) ? input.toLowerCase().endsWith(".md") ? "markdown" : "text" : input.toLowerCase().endsWith(".csv") ? "csv" : "xlsx"); }
         catch (error) {
@@ -128,7 +122,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
           messages.length = 0; break;
         }
-      } else if (pptxConversion(input) || isWordPackage(input) || openDocumentConversion(input) || spreadsheetTextConversion(input)) {
+      } else if (pptxConversion(input) || wordPackage || openDocumentConversion(input) || spreadsheetTextConversion(input)) {
         const document = (format === "pdf" || format === "odt") && !pptxConversion(input) ? new (await import("./retained-office-blocks.js")).RetainedOfficeBlocks(storage, signal) : undefined;
         if (document) {
           document.preserveTextCase = format === "odt";
@@ -137,7 +131,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         }
         const docx = format === "docx" && openDocumentConversion(input) ? new (await import("./retained-odt-docx-parts.js")).OdtDocxParts(storage, signal) : undefined;
         let text: SofficeSnapshot;
-        try { text = pptxConversion(input) ? await (await import("./retained-pptx.js")).retainPptxText(storage, source, context, { format, title: stem, filterOptions: nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1) }) : isWordPackage(input) ? await (await import("./retained-docx-text.js")).retainDocxText(storage, source, context, format === "txt" ? "\n" : "\n\n", format === "html" || format === "docx" ? { format, title: stem } : undefined, document, format === "odt" ? "all" : format === "pdf" ? "inline" : undefined, undefined, format === "odt" ? 12 : 0, format === "pdf") : spreadsheetTextConversion(input) ? await (await import("./retained-xlsx.js")).retainXlsxText(storage, source, context) : await (await import("./retained-odt.js")).retainOdtText(storage, source, context, document ? { blocks: document, filterOptions: format === "pdf" && nextColon >= 0 ? convertSpec.slice(nextColon + 1) : undefined } : docx ? { docx } : format === "html" ? { htmlTitle: stem } : { paragraphSeparator: format === "txt" ? "\n" : "\n\n", plainText: format === "txt" }); }
+        try { text = pptxConversion(input) ? await (await import("./retained-pptx.js")).retainPptxText(storage, source, context, { format, title: stem, filterOptions: nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1) }) : wordPackage ? await (await import("./retained-docx-text.js")).retainDocxText(storage, source, context, format === "txt" ? "\n" : "\n\n", format === "html" || format === "docx" ? { format, title: stem } : undefined, document, format === "odt" ? "all" : format === "pdf" ? "inline" : undefined, undefined, format === "odt" ? 12 : 0, format === "pdf") : spreadsheetTextConversion(input) ? await (await import("./retained-xlsx.js")).retainXlsxText(storage, source, context) : await (await import("./retained-odt.js")).retainOdtText(storage, source, context, document ? { blocks: document, filterOptions: format === "pdf" && nextColon >= 0 ? convertSpec.slice(nextColon + 1) : undefined } : docx ? { docx } : format === "html" ? { htmlTitle: stem } : { paragraphSeparator: format === "txt" ? "\n" : "\n\n", plainText: format === "txt" }); }
         catch (error) {
           signal.throwIfAborted();
           stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;

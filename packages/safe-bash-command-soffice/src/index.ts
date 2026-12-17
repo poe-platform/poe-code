@@ -4678,7 +4678,7 @@ export async function runSofficeCli(
   signal.throwIfAborted();
   const parsed = parseSofficeArguments(argv, cwd);
   if (!("exitCode" in parsed) && parsed.inputs.length && parsed.inputs.some(input => isWordPackage(input) ||
-      !input.toLowerCase().endsWith(".xls") && ["txt", "pdf"].includes(parsed.convertSpec?.split(":")[0]?.toLowerCase() ?? "") &&
+      !input.toLowerCase().endsWith(".xls") && ["txt", "pdf", "docx", "html", "rtf", "odt"].includes(parsed.convertSpec?.split(":")[0]?.toLowerCase() ?? "") &&
         isBinaryWordInput(files.get(input) ?? files.get(resolvePath(cwd, input)) ?? new Uint8Array()) ||
       input.toLowerCase().endsWith(".odt") && ["docx", "pdf", "txt"].includes(parsed.convertSpec?.split(":")[0]?.toLowerCase() ?? "") ||
       input.toLowerCase().endsWith(".pptx") && parsed.convertSpec?.split(":")[0]?.toLowerCase() === "pdf") &&

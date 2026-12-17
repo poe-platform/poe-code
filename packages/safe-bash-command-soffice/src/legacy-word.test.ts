@@ -37,10 +37,13 @@ for (const route of ["command", "async", "sync"] as const)
             files.set(path, await readFuseFile(fs, path));
           }
         } else result = await (route === "async" ? runSofficeCli : runSofficeCliSync)(args, files);
-        if (name === "simple.doc" && route !== "sync" && ["txt", "pdf"].includes(format)) {
+        if (name === "simple.doc" && route !== "sync" && ["txt", "pdf", "docx"].includes(format)) {
           assert.equal(result.exitCode, 0, result.stderr);
           const converted = files.get(output)!;
-          assert.equal((format === "pdf" ? PdfDocument.load(converted).extractText() : decoder.decode(converted)).trim(), sentence);
+          if (format === "docx") {
+            const xml = decoder.decode(readZipArchiveEntries(converted).get("word/document.xml"));
+            parseXml(xml); assert.ok(xml.includes(sentence), xml);
+          } else assert.equal((format === "pdf" ? PdfDocument.load(converted).extractText() : decoder.decode(converted)).trim(), sentence);
           assert.deepEqual(files.get(`/${name}`), bytes);
           return;
         }

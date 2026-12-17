@@ -4,6 +4,7 @@ import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { commandRuntimeIdentity, FsError, getCommandArguments, writeBytes, type CommandContext, type CommandDefinition, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
 import { openCommandFile, type CommandFileDescriptor } from "safe-bash-contracts/filesystem-descriptor";
 import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -13,8 +14,8 @@ import { argumentBytes, TruncateError, helpText } from "./arguments.js";
 export interface TruncateLimits { readonly maxArgumentBytes: number; readonly maxArguments: number; readonly maxOutputBytes: number; readonly maxEntries: number; }
 export interface TruncateCommandsOptions {
  readonly replace?: boolean; readonly umask?: number; readonly limits?: { readonly [K in keyof TruncateLimits]?: TruncateLimits[K] | undefined };
- readonly ioBlockSize?: (path: string, stat: FuseStat, context: CommandContext) => bigint | Promise<bigint>;
- readonly seekEnd?: (path: string, stat: FuseStat, context: CommandContext) => bigint | Promise<bigint>;
+ readonly ioBlockSize?: (path: string | BytePath, stat: FuseStat, context: CommandContext) => bigint | Promise<bigint>;
+ readonly seekEnd?: (path: string | BytePath, stat: FuseStat, context: CommandContext) => bigint | Promise<bigint>;
 }
 function settings(options: TruncateCommandsOptions) {
  const limits: TruncateLimits = { maxArgumentBytes: Infinity, maxArguments: Infinity, maxOutputBytes: Infinity, maxEntries: Infinity,
@@ -130,10 +131,19 @@ function parse(context: CommandContext, argumentLimit: number, maximumArguments:
   return settings;
 }
 
-function filePath(context: CommandContext, name: string): string {
+function filePath(context: CommandContext, name: string): string | BytePath {
+  const bytes = argumentBytes(name);
   let decoded: string;
-  try { decoded = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(name, character => character.charCodeAt(0))); }
-  catch (error) { if (error instanceof TypeError) throw new FsError("ENOTSUP"); throw error; }
+  try { decoded = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); }
+  catch (error) {
+    if (!(error instanceof TypeError)) throw error;
+    const cwd = new TextEncoder().encode(pathOf(context, ".").slice(0, -1));
+    if (bytes[0] === 47) return new BytePath(bytes);
+    const absolute = new Uint8Array(cwd.length + bytes.length);
+    absolute.set(cwd);
+    absolute.set(bytes, cwd.length);
+    return new BytePath(absolute);
+  }
   return pathOf(context, decoded);
 }
 
@@ -223,7 +233,7 @@ function createDefinition(shellDialect: boolean, options: TruncateCommandsOption
         let reference: bigint | undefined;
         if (settings.reference !== undefined) {
           const label = quote(settings.reference, true, unicode);
-          let path: string;
+          let path: string | BytePath;
           let stat: FuseStat;
           try { path = filePath(context, settings.reference); stat = await root.acquire(signal => statFusePath(context.fs, path, { signal }), () => {}); }
           catch (error) { signal.throwIfAborted(); throw ioError(error, `cannot stat ${label}`); }
@@ -254,7 +264,7 @@ function createDefinition(shellDialect: boolean, options: TruncateCommandsOption
           try {
             if (!context.fs.setattr) throw new FsError("ENOTSUP");
             const path = filePath(context, name);
-            if (!settings.noCreate && path.endsWith("/")) throw new FsError("EISDIR");
+            if (!settings.noCreate && name.endsWith("/")) throw new FsError("EISDIR");
             handle = await openCommandFile({ ...context, signal, registerCleanup: root.registerCleanup }, path, {
               flag: settings.noCreate ? "r" : "a", access: "write", mode: creationMode(context),
             });

@@ -34,4 +34,6 @@ Records are newline-delimited by default. Use `-0` or `--zero` for NUL-delimited
 
 UTF-8 characters are reversed by default. Locale precedence is `LC_ALL`, `LC_CTYPE`, then `LANG`; C and POSIX locales reverse raw bytes.
 
+UTF-8 decoding errors stop the command before emitting the malformed record or opening later files; earlier complete records remain in the output.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

@@ -1,7 +1,7 @@
 import { parseXmlSteps, type XmlElement } from "@poe-code/xml-ast";
 import { namedColors } from "./named-colors.js";
 import { parseColor } from "@poe-code/image-ast";
-import { PdfDocument, cosArray, cosNumber, renderDisplayListToPngSteps, type PdfContentNode, type PdfPathSegment } from "@poe-code/pdf-ast";
+import { PdfDocument, cosArray, cosDict, cosName, cosNumber, dictGet, dictSet, renderDisplayListToPngSteps, type PdfContentNode, type PdfPathSegment } from "@poe-code/pdf-ast";
 import { drainCooperativeSteps, yieldTurn } from "safe-bash-contracts/yield";
 
 export interface SvgRenderOptions { readonly signal?: AbortSignal; readonly maxNodes?: number; readonly maxPixels?: number; readonly dpi?: number }
@@ -125,7 +125,17 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
   const color = (value: string, current = "black") => {
     if (value.trim().toLowerCase() === "currentcolor") value = current;
     const c = parseColor(Object.hasOwn(namedColors, value.trim().toLowerCase()) ? namedColors[value.trim().toLowerCase()]! : value);
-    return { r: c.r / 255, g: c.g / 255, b: c.b / 255 };
+    return { r: c.r / 255, g: c.g / 255, b: c.b / 255, alpha: c.a / 255 };
+  };
+  const alphaStates = cosDict({});
+  const paintAlpha = (fill = 1, stroke = 1): PdfContentNode[] => {
+    if (fill === 1 && stroke === 1) return [];
+    const name = `Alpha${fill}:${stroke}`;
+    if (!dictGet(alphaStates, name)) dictSet(alphaStates, name, cosDict({
+      Type: cosName("ExtGState"), ca: cosNumber(fill), CA: cosNumber(stroke)
+    }));
+    dictSet(page.getResourcesDict(), "ExtGState", alphaStates);
+    return [{ kind: "state-op", operator: "gs", operands: [cosName(name)] }];
   };
   const visit = async (node: XmlElement, inherited: Record<string, string>): Promise<PdfContentNode[]> => {
     await yieldTurn(signal);
@@ -206,8 +216,9 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
         const size = n("font-size", 16); const font = doc.embedStandardFont("Helvetica");
         const anchor = a["text-anchor"]; const advance = font.widthOfTextAtSize(node.text, size);
         const x = n("x") - (anchor === "middle" ? advance / 2 : anchor === "end" ? advance : 0);
-        page.setContentAst([]); page.drawText(node.text, { x, y: -n("y"), size, font, color: color(a.fill ?? "black", a.color) });
-        ops.push({ kind: "graphics-group", ops: [matrix([1, 0, 0, -1, 0, 0]), ...page.getContentAst()] });
+        const fill = color(a.fill ?? "black", a.color);
+        page.setContentAst([]); page.drawText(node.text, { x, y: -n("y"), size, font, color: fill });
+        ops.push({ kind: "graphics-group", ops: [matrix([1, 0, 0, -1, 0, 0]), ...paintAlpha(fill.alpha), ...page.getContentAst()] });
         break;
       }
       default: throw new SyntaxError(`Unsupported SVG element ${node.localName}`);
@@ -217,7 +228,7 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
       const stroke = !a.stroke || a.stroke === "none" ? undefined : color(a.stroke, a.color);
       if (fill || stroke) {
         page.setContentAst([]); page.drawPath(segments, { fill, stroke, strokeWidth: n("stroke-width", 1), fillRule: a["fill-rule"] === "evenodd" ? "evenodd" : "nonzero" });
-        ops.push(...page.getContentAst());
+        ops.push(...paintAlpha(fill?.alpha, stroke?.alpha), ...page.getContentAst());
       }
     }
     const styles: Record<string, string> = {};

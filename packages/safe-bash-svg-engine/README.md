@@ -15,7 +15,7 @@ flowchart LR
 | Feature  | Support                                                                    |
 | -------- | -------------------------------------------------------------------------- |
 | Geometry | Rectangles, circles, ellipses, lines, polygons, polylines, supported paths |
-| Styling  | Solid colors, strokes, dashes, caps, joins                                 |
+| Styling  | Solid colors with alpha, strokes, dashes, caps, joins                                 |
 | Layout   | Groups, transforms, centered view boxes                                    |
 | Text     | Plain text with start/middle/end anchoring and Helvetica metrics           |
 
@@ -35,6 +35,6 @@ const png = await renderSvgDocument(svg, "png", { maxPixels: 1_000_000 });
 
 ## Behavior and limits
 
-This is a diagram renderer, not a browser layout engine. Filters, clipping, masks, markers, opacity, nested viewports, text spans, elliptical arcs, external resources, and full CSS are unsupported. Unsupported elements and selected unsupported properties fail explicitly. Defaults are 10,000 nodes, 16 million pixels, and 96 DPI; `signal` supports cancellation.
+This is a diagram renderer, not a browser layout engine. Filters, clipping, masks, markers, opacity attributes, nested viewports, text spans, elliptical arcs, external resources, and full CSS are unsupported. Unsupported elements and selected unsupported properties fail explicitly. Defaults are 10,000 nodes, 16 million pixels, and 96 DPI; `signal` supports cancellation.
 
 See [rsvg-convert](../safe-bash-command-rsvg-convert/README.md) for shell conversion.

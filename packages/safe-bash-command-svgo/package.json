@@ -21,11 +21,13 @@
     "README.md"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && tsc && esbuild src/index.ts --bundle --platform=browser --conditions=workerd --format=esm --target=es2022 --external:safe-bash-contracts --external:safe-bash-contracts/* --outfile=dist/index.js --external:safe-bash-checksum-engine --external:safe-bash-checksum-engine/* --external:safe-bash-byte-codec-engine --external:safe-bash-compression-engine/* --external:safe-bash-graphviz-engine --external:@poe-code/graphviz-ast --external:safe-bash-regex-engine --external:safe-bash-regex-engine/*",
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-runtime.mjs && tsc && esbuild src/index.ts --bundle --platform=browser --conditions=workerd --format=esm --target=es2022 --external:safe-bash-contracts --external:safe-bash-contracts/* --outfile=dist/index.js --external:safe-bash-checksum-engine --external:safe-bash-checksum-engine/* --external:safe-bash-byte-codec-engine --external:safe-bash-compression-engine/* --external:safe-bash-graphviz-engine --external:safe-bash-command-node --external:safe-bash-regex-engine --external:safe-bash-regex-engine/*",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "cd ../.. && vitest run packages/safe-bash-command-svgo",
-    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-svgo"
+    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-svgo",
+    "pretest:unit": "node scripts/build-runtime.mjs",
+    "pretest": "node scripts/build-runtime.mjs"
   },
   "dependencies": {
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
@@ -35,12 +37,20 @@
   },
   "devDependencies": {
     "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.16",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
-    "@poe-code/graphviz-ast": "npm:@poe-platform/graphviz-ast@0.0.30",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+    "svgo": "https://registry.npmjs.org/svgo/-/svgo-4.0.0.tgz",
+    "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.34"
   },
   "sideEffects": false,
   "overrides": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+    "@poe-code/safe-js": {
+      "@poe-platform/safe-fs@1.0.71": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz"
+    }
+  },
+  "imports": {
+    "#svgo-runtime": "./dist/runtime.js"
   }
 }

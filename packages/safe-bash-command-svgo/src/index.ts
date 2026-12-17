@@ -2,7 +2,7 @@ import { createOutputOperation } from "safe-bash-contracts/output";
 import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import { collectInputs, isDirectory } from "./inputs.js";
 import { ProgramError } from "safe-bash-regex-engine/text/budget";
-import { optimizeSvg } from "@poe-code/graphviz-ast";
+import { optimize } from "./optimize.js";
 import {
   basename,
   dirname,
@@ -55,10 +55,12 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
         let literal: string | undefined,
           folder: string | undefined,
           recursive = false,
-          precision = 3,
-          indent = 2,
-          pretty = false,
-          multipass = false,
+          config: string | undefined,
+          precision: number | undefined,
+          indent: number | undefined,
+          pretty: boolean | undefined,
+          multipass: boolean | undefined,
+          showPlugins = false,
           end = false;
         for (let i = 0; i < args.length; i++) {
           let arg = args[i]!;
@@ -75,9 +77,13 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
           if (!end && (arg === "--help" || arg === "-h")) {
             await writeText(
               context.stdout,
-              "Usage: svgo [INPUT...] [-i INPUT...] [-s STRING] [-o OUTPUT...]\n            [-f FOLDER] [-r|--recursive] [--exclude PATTERN...]\n            [--multipass] [-p PRECISION] [--pretty] [--indent N] [-q|--quiet]\nFile input is optimized in place unless -o is supplied. Stdin and strings default to stdout.\n"
+              "Usage: svgo [INPUT...] [-i INPUT...] [-s STRING] [-o OUTPUT...]\n            [-f FOLDER] [-r|--recursive] [--exclude PATTERN...]\n            [--config FILE] [--show-plugins]\n            [--multipass] [-p PRECISION] [--pretty] [--indent N] [-q|--quiet]\nFile input is optimized in place unless -o is supplied.\nStdin and strings default to stdout.\n"
             );
             return { exitCode: 0 };
+          }
+          if (!end && arg === "--show-plugins") {
+            showPlugins = true;
+            continue;
           }
           if (
             !end &&
@@ -107,7 +113,8 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
                 "--output",
                 "-p",
                 "--precision",
-                "--indent"
+                "--indent",
+                "--config"
               ].includes(arg)
             )
               throw new UsageError(`unknown option: ${arg}`);
@@ -130,6 +137,9 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
             else if (arg === "-s" || arg === "--string") {
               if (literal !== undefined) throw new UsageError("multiple strings");
               literal = value;
+            } else if (arg === "--config") {
+              if (!value) throw new UsageError("missing value for --config");
+              config = value;
             } else {
               const n = Number(value);
               if (
@@ -145,6 +155,11 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
           } else {
             operands.push(arg);
           }
+        }
+        if (showPlugins) {
+          const result = await optimize(context, limits, "", { showPlugins: true });
+          await output(context, new TextEncoder().encode(result), "-", limits);
+          return { exitCode: 0 };
         }
         const selectedInputs = inputs.length ? inputs : operands;
         if (selectedInputs.length && literal !== undefined)
@@ -165,14 +180,15 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
         for (const job of jobs) {
           const source = await read(job.input, job.input === "-" ? literal : undefined);
           await yieldTurn(context.signal);
-          let result = source;
-          for (let pass = 0; pass < (multipass ? 10 : 1); pass++) {
-            await yieldTurn(context.signal);
-            const next = optimizeSvg(result, { precision });
-            if (next === result) break;
-            result = next;
-          }
-          if (pretty) result = optimizeSvg(result, { precision, pretty, indent });
+          const result = await optimize(context, limits, source, {
+            ...(config !== undefined && { config }),
+            ...(precision !== undefined && { precision }),
+            ...(indent !== undefined && { indent }),
+            ...(pretty !== undefined && { pretty }),
+            ...(multipass !== undefined && { multipass }),
+            ...(job.input !== "-" && { path: job.input }),
+            showPlugins: false
+          });
           const bytes = new TextEncoder().encode(result);
           outputBytes += bytes.length;
           if (outputBytes > limits.maxOutputBytes)

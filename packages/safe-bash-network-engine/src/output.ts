@@ -1,5 +1,6 @@
 import { FsError,readBytes,writeBytes,type ByteSource,type CommandContext } from "safe-bash-contracts";
 import { openFileOutput } from "safe-bash-contracts/filesystem-output";
+import { yieldTurn } from "safe-bash-contracts/yield";
 import { outputFailure } from "safe-bash-contracts/io";
 import { byteLength,encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { pathOf } from "safe-bash-io-engine/internal";
@@ -21,7 +22,7 @@ export function responseHeaders(response: HttpResponse, maxBytes: number): Uint8
   return new Uint8Array(encodeBytes(`${text}\r\n`, "latin1"));
 }
 
-export async function writeOutput(context: CommandContext, path: string | undefined, source: ByteSource, signal: AbortSignal, append = false, preserveEmpty = false): Promise<void> {
+export async function writeOutput(context: CommandContext, path: string | undefined, source: ByteSource, signal: AbortSignal, flag: "w" | "a" | "wx" = "w", preserveEmpty = false): Promise<void> {
   if (path === undefined || path === "-") {
     try {
       for await (const chunk of readBytes(source, signal)) {
@@ -35,11 +36,23 @@ export async function writeOutput(context: CommandContext, path: string | undefi
     return;
   }
   try {
-    let target = preserveEmpty ? undefined : await openFileOutput({ ...context, signal, outputBudget: "independent" }, pathOf(context, path), { flag: append ? "a" : "w" });
+    const open = async () => {
+      for (let copy = 0; ; copy++) {
+        await yieldTurn(signal);
+        try {
+          return await openFileOutput({ ...context, signal, outputBudget: "independent" },
+            pathOf(context, copy ? `${path}.${copy}` : path), { flag });
+        } catch (error) {
+          signal.throwIfAborted();
+          if (flag !== "wx" || !(error instanceof FsError) || error.code !== "EEXIST") throw error;
+        }
+      }
+    };
+    let target = preserveEmpty ? undefined : await open();
     try {
       for await (const chunk of readBytes(source, target?.signal ?? signal)) {
         if (preserveEmpty && chunk.length === 0) continue;
-        target ??= await openFileOutput({ ...context, signal, outputBudget: "independent" }, pathOf(context, path), { flag: append ? "a" : "w" });
+        target ??= await open();
         await target.sink.write(chunk);
       }
       await target?.finish();

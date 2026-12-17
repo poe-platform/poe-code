@@ -195,7 +195,7 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
       started = Math.min(started, executions.get(scope) ?? started);
       executions.set(scope, started);
       let exitCode = 0;
-      const states = new Map<CurlArguments, { header: { dumped: boolean }; cookie: { cookies?: Cookie[] }; ready?: Promise<void> }>();
+      const states = new Map<CurlArguments, { header: { dumped: boolean }; cookie: { cookies?: Cookie[] }; ready?: Promise<boolean> }>();
       for (const item of expanded) if (!states.has(item.args)) states.set(item.args, { header: { dumped: false }, cookie: {} });
       const cancellation = new AbortController();
       const signal = AbortSignal.any([context.signal, cancellation.signal]);
@@ -220,8 +220,17 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
               nextStart = performance.now() + args.rateIntervalMs;
             }
             context.signal.throwIfAborted();
-            state.ready ??= readCookies(context, item.args, limits, signal).then(cookies => { state.cookie.cookies = cookies; });
-            await state.ready;
+            state.ready ??= (async () => {
+              state.cookie.cookies = await readCookies(context, item.args, limits, signal);
+              const { download, output } = item.args;
+              if (download && !download.spider && !download.resume && output && output !== "-") {
+                if (download.noClobber && await existingSize(context, output, signal) !== undefined) return false;
+                await mkdirFusePath(context.fs, posix.dirname(pathOf(context, output)), { recursive: true, signal });
+                await writeOutput(context, output, toByteSource(""), signal);
+              }
+              return true;
+            })();
+            if (!await state.ready) continue;
             const transferArgs = { ...item.args };
             if (item.upload !== undefined) transferArgs.upload = item.upload;
             if (item.destination) {
@@ -404,6 +413,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
     }
     if (initial.search !== initialSearch) initialTarget += initial.search.slice(initialSearch.length);
     let output = args.remoteName ? args.directoryIndex && initial.pathname.endsWith("/") ? args.directoryIndex : remoteFilename(initial) : args.output;
+    if (args.download && args.remoteName) output += initial.search.split("/").join("%2F");
     if (args.outputDirectory !== undefined && output !== undefined && output !== "-" && (!args.download || args.remoteName)) {
       output = `${args.outputDirectory}/${output}`;
     }
@@ -415,7 +425,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         : args.continueAt;
     }
     if (args.download && !args.download.spider && output && output !== "-") {
-      if (args.download.noClobber && !args.download.contentDisposition && await existingSize(context, output, signal) !== undefined) return 0;
+      if (args.remoteName && args.download.noClobber && !args.download.contentDisposition && await existingSize(context, output, signal) !== undefined) return 0;
       if (args.download.resume) resumeOffset = await existingSize(context, output, signal) ?? 0;
     }
     if (output && output !== "-" && args.dumpHeader && args.dumpHeader !== "-" &&
@@ -576,8 +586,8 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
           if (filename && filename !== "." && filename !== ".." && !filename.includes("\0")) output = args.outputDirectory === undefined ? filename : `${args.outputDirectory}/${filename}`;
         }
       }
-      if (args.download?.noClobber && output && output !== "-" && await existingSize(context, output, signal) !== undefined) return 0;
-      let append = false;
+      if (args.download?.noClobber && args.remoteName && output && output !== "-" && await existingSize(context, output, signal) !== undefined) return 0;
+      let append = !!args.download && !args.remoteName && !args.download.resume;
       if (resumeOffset && response.status === 206) {
         const range = header(response.headers, "content-range") ?? "";
         if (!range.startsWith(`bytes ${resumeOffset}-`)) throw new CurlError(args.continueAt === undefined ? 56 : 33, "Invalid resume Content-Range");
@@ -645,7 +655,8 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
             }
           }
         })();
-        try { await writeOutput(writing ? { ...context, stdout: writing.output } : context, output, source, bodySignal, append, args.failWithBody && failure !== undefined); }
+        const flag = args.download && args.remoteName && !args.download.resume && !args.download.noClobber ? "wx" : append ? "a" : "w";
+        try { await writeOutput(writing ? { ...context, stdout: writing.output } : context, output, source, bodySignal, flag, args.failWithBody && failure !== undefined); }
         catch (error) {
           context.signal.throwIfAborted();
           if (!pipeClosed(error)) throw error;

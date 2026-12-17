@@ -13,8 +13,8 @@ it("converts XLSB values, dates, hyperlinks and formulas through ssconvert while
   const volume = new Volume();
   const engine = createEngine({ formats: [xlsxFormat, xlsFormat, csvFormat],
     filesystem: createResourceIO({ cwd: "/", filesystem: {
-      async read(path) { return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
-      async write(path, bytes) { volume.writeFileSync(path, bytes); }
+      async read(path: string) { return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
+      async write(path: string, bytes) { volume.writeFileSync(path, bytes); }
     } })
   });
   async function command(args: string[]) {

@@ -16,8 +16,8 @@ it("owns graph filenames from emitted object identity and a global zero-based in
     environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 100, outputBytes: 100, cells: 10, sheets: 10, operations: 10 },
     filesystem: createResourceIO({ cwd: "/", filesystem: {
-      async read(path) { return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
-      async write(path, bytes) { volume.writeFileSync(path, bytes); }
+      async read(path: string) { return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
+      async write(path: string, bytes) { volume.writeFileSync(path, bytes); }
     } }),
     rendering: { async *exportGraphs() {
       yield { uri: "/wrong", sheet: "a", objectName: "図 #%", bytes: new Uint8Array([1]), mediaType: "image/svg+xml" };

@@ -107,7 +107,7 @@ describe("shared ssconvert engine contracts", () => {
     volume.writeFileSync("/\ufffd.fixture", "keep");
     const reads: string[] = [];
     const engine = createEngine({ ...config, filesystem: {
-      async read(uri, signal) { reads.push(uri); return config.filesystem!.read(uri, signal); },
+      async read(uri) { reads.push(uri); return [encode("raw")]; },
       write: config.filesystem!.write
     } });
     const errors: string[] = [];
@@ -117,10 +117,10 @@ describe("shared ssconvert engine contracts", () => {
       signal: new AbortController().signal, stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(decode(bytes)); } }
     });
-    expect(result).toEqual({ exitCode: 1 });
-    expect(errors).toEqual(["Unsupported ssconvert feature: non-UTF-8 resource name\n"]);
-    expect(reads).toEqual([]);
-    expect(volume.toJSON()).toEqual({ "/input.fixture": "original", "/\ufffd.fixture": "keep" });
+    expect(result.exitCode).toBe(0);
+    expect(errors).toEqual([]);
+    expect(reads).toEqual(["file:///%FF.fixture"]);
+    expect(volume.toJSON()).toEqual({ "/input.fixture": "original", "/\ufffd.fixture": "keep", "/output.fixture": "raw" });
   });
   it("dispatches goal seek, solver, analysis and recalculation in source order", async () => {
     const { config } = fixture();

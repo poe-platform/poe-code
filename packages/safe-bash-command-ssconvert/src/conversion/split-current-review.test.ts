@@ -11,8 +11,8 @@ function fixture() {
   ] };
   const writes: string[] = [];
   const filesystem = createResourceIO({ cwd: "/", filesystem: {
-    async read(path) { return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
-    async write(path, bytes) { writes.push(path); volume.writeFileSync(path, bytes); }
+    async read(path: string) { return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
+    async write(path: string, bytes) { writes.push(path); volume.writeFileSync(path, bytes); }
   } });
   const engine = createEngine({
     codecs: [{ id: "review", description: "Independent URI review", extensions: ["csv"], saveScope: "sheet",

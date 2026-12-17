@@ -15,8 +15,8 @@ function fixture() {
     codecs: [codec], environment: { env: { PWD: "/" }, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 100, outputBytes: 200, cells: 10, sheets: 10, operations: 10 },
     filesystem: createResourceIO({ cwd: "/", filesystem: {
-      async read(uri) { events.push("read"); return [new Uint8Array(volume.readFileSync(uri) as Uint8Array)]; },
-      async write(uri, bytes) { events.push("publish"); volume.writeFileSync(uri, bytes); }
+      async read(uri: string) { events.push("read"); return [new Uint8Array(volume.readFileSync(uri) as Uint8Array)]; },
+      async write(uri: string, bytes) { events.push("publish"); volume.writeFileSync(uri, bytes); }
     } }),
     formulas: { async recalculate(book) { events.push("recalc"); return book; } },
     rendering: { async *exportGraphs() { events.push("render"); yield* []; } }

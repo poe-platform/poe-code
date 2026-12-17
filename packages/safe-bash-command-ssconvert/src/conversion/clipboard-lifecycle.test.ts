@@ -7,8 +7,8 @@ function fixture() {
   const engine = createEngine({ codecs: [], environment: { env: { PWD: "/" }, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 10000, outputBytes: 10000, cells: 100, sheets: 10, operations: 100 },
     filesystem: createResourceIO({ cwd: "/", filesystem: {
-      async read(path) { return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
-      async write(path, bytes) { volume.writeFileSync(path, bytes); }
+      async read(path: string) { return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
+      async write(path: string, bytes) { volume.writeFileSync(path, bytes); }
     } }) });
   async function cli(args: readonly string[]) {
     const stderr: string[] = [];

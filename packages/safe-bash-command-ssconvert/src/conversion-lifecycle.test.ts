@@ -23,8 +23,8 @@ function fixture() {
     codecs: [codec], environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 100, outputBytes: 1000, cells: 10, sheets: 10, operations: 30 },
     filesystem: {
-      async read(uri) { events.push("read"); return [new Uint8Array(volume.readFileSync(uri) as Uint8Array)]; },
-      async write(uri, bytes) { events.push("publish"); volume.writeFileSync(uri, bytes); }
+      async read(uri: string) { events.push("read"); return [new Uint8Array(volume.readFileSync(uri) as Uint8Array)]; },
+      async write(uri: string, bytes) { events.push("publish"); volume.writeFileSync(uri, bytes); }
     }
   };
   return { volume, events, config };
@@ -206,7 +206,7 @@ describe("Gnumeric conversion lifecycle source order", () => {
     };
     const engine = createEngine({ ...config, codecs: [codec], filesystem: createResourceIO({ cwd: "/", filesystem: {
       read: config.filesystem!.read,
-      async write(uri, bytes, signal) {
+      async write(uri: string, bytes, signal) {
         if (uri === "/split.1") throw Object.assign(new Error("original failure"), { code: "EACCES" });
         await config.filesystem!.write(uri, bytes, signal);
       }

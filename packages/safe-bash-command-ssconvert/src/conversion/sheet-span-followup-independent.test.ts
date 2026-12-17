@@ -46,8 +46,8 @@ function fixture(options: { outputBytes?: number; cancelOnWrite?: boolean; workb
     limits: { inputBytes: 100, outputBytes: options.outputBytes ?? 1000, cells: 10, sheets: 10, operations: 100 },
     cellText: { async setText(value, range, text) { updates.push({ range, text }); return value; } },
     filesystem: createResourceIO({ cwd: "/", filesystem: {
-      async read(path) { events.push("read"); return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
-      async write(path, bytes) { events.push("publish"); volume.writeFileSync(path, bytes); }
+      async read(path: string) { events.push("read"); return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
+      async write(path: string, bytes) { events.push("publish"); volume.writeFileSync(path, bytes); }
     } })
   });
   const request = { input: { kind: "resource" as const, uri: "/in" },

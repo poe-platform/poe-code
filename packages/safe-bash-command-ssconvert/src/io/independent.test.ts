@@ -80,7 +80,7 @@ it("waits for descriptor sink backpressure and preserves an abort reason after s
 it("keeps empty fd input distinct from a literal dash filename", async () => {
   const names: string[] = [];
   const io = createResourceIO({ cwd: "/work", descriptors: { 0: { source: [] } }, filesystem: {
-    async read(name) { names.push(name); return [new Uint8Array([45])]; },
+    async read(name: string) { names.push(name); return [new Uint8Array([45])]; },
     async write() {}
   } });
   const signal = new AbortController().signal;
@@ -94,7 +94,7 @@ it("keeps empty fd input distinct from a literal dash filename", async () => {
 it("uses native file URI authority and query rules without decoding encoded separators", async () => {
   const names: string[] = [];
   const io = createResourceIO({ cwd: "/work", filesystem: {
-    async read(name) { names.push(name); return []; }, async write() {}
+    async read(name: string) { names.push(name); return []; }, async write() {}
   } });
   const signal = new AbortController().signal;
   for (const uri of ["file://foreign/work/a?ignored.csv", "FILE:///work/a#fragment", "file:/work/a"])
@@ -112,7 +112,7 @@ it("uses native file URI authority and query rules without decoding encoded sepa
 it("reports decoded native VFS paths while preserving opaque failures", async () => {
   const opaque = { failed: true };
   const io = createResourceIO({ cwd: "/work", filesystem: {
-    async read(name) { if (name === "/work/opaque") throw opaque; throw { code: "ENOENT" }; },
+    async read(name: string) { if (name === "/work/opaque") throw opaque; throw { code: "ENOENT" }; },
     async write() { throw { code: "EACCES" }; }
   } });
   const signal = new AbortController().signal;

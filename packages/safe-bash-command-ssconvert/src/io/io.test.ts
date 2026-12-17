@@ -5,8 +5,8 @@ import { createResourceIO } from "./index.js";
 it("resolves escaped file URIs and literal dash through injected VFS", async () => {
   const volume = Volume.fromJSON({ "/work/a #%.csv": "bytes", "/work/-": "dash" });
   const io = createResourceIO({ cwd: "/work", filesystem: {
-    async read(path) { return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
-    async write(path, bytes) { volume.writeFileSync(path, bytes); }
+    async read(path: string) { return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
+    async write(path: string, bytes) { volume.writeFileSync(path, bytes); }
   } });
   const signal = new AbortController().signal;
   const read = async (name: string) => {
@@ -65,8 +65,8 @@ it("keeps capability-disabled HTTP a safety divergence and permits explicit VFS 
   await expect(denied.read("http://example.test/input", signal)).rejects.toMatchObject({ code: "capability-denied" });
   expect(events).toEqual([]);
   const allowed = createResourceIO({ cwd: "/", filesystem, adapters: { custom: {
-    async read(uri) { events.push(uri); return [new Uint8Array([0, 255])]; },
-    async write(uri, bytes) { events.push(`${uri}:${[...bytes].join(",")}`); }
+    async read(uri: string) { events.push(uri); return [new Uint8Array([0, 255])]; },
+    async write(uri: string, bytes) { events.push(`${uri}:${[...bytes].join(",")}`); }
   } } });
   for await (const bytes of await allowed.read("custom://host/input", signal)) expect([...bytes]).toEqual([0, 255]);
   await allowed.write("custom://host/output", new Uint8Array([0, 255]), signal);

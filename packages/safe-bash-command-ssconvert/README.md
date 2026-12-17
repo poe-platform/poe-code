@@ -18,7 +18,7 @@ flowchart LR
 
 ## Use in Safe Bash
 
-Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem. Raw filename bytes are preserved, including non-UTF-8 names on byte-capable filesystems:
 
 ```ts
 import { ssconvertCommands } from "@poe-platform/safe-bash/commands/ssconvert";

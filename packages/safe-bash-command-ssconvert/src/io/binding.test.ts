@@ -21,8 +21,8 @@ it("uses the resource binding cwd for engine identities without changing GETENV 
     environment: { env: { PWD: "/foreign" }, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 100, outputBytes: 100, cells: 10, sheets: 2, operations: 10 },
     filesystem: createResourceIO({ cwd: "/actual", filesystem: {
-      async read(path) { return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
-      async write(path, bytes) { volume.writeFileSync(path, bytes); }
+      async read(path: string) { return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
+      async write(path: string, bytes) { volume.writeFileSync(path, bytes); }
     } })
   });
   try {

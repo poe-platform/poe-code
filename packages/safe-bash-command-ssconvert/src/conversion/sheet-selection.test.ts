@@ -31,8 +31,8 @@ function fixture(id = "Gnumeric_stf:stf_csv", metadata: Partial<Codec> = {}) {
     environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 1000, outputBytes: 10000, cells: 100, sheets: 30, operations: 40 },
     filesystem: createResourceIO({ cwd: "/", filesystem: {
-      async read(path) { events.push("read"); return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
-      async write(path, bytes) { events.push("publish"); volume.writeFileSync(path, bytes); }
+      async read(path: string) { events.push("read"); return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
+      async write(path: string, bytes) { events.push("publish"); volume.writeFileSync(path, bytes); }
     } })
   });
   const request = { input: { kind: "resource" as const, uri: "/input" },

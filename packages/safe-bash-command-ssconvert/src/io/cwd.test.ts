@@ -70,8 +70,8 @@ it("binds SDK reads, writes and diagnostics to the verified alias without alteri
   const engine = createEngine({ codecs: [codec], environment: { env: { PWD: pwd }, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 100, outputBytes: 1000, cells: 10, sheets: 2, operations: 10 },
     filesystem: createResourceIO({ cwd, filesystem: {
-      async read(path) { paths.push(path); return [await readFuseFile(volume, path)]; },
-      async write(path, bytes) { paths.push(path); await writeFuseFile(volume, path, bytes); }
+      async read(path: string) { paths.push(path); return [await readFuseFile(volume, path)]; },
+      async write(path: string, bytes) { paths.push(path); await writeFuseFile(volume, path, bytes); }
     } }) });
   try {
     await engine.convert({ input: { kind: "resource", uri: "input.fixture" }, destination: { kind: "resource", uri: "output.fixture" } }, { signal });

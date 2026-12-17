@@ -11,6 +11,7 @@ export { parseCommand } from "./cli/parser.js";
 export type { ParsedCommand, CommandOperation, CommandProfile, CommandArgument } from "./cli/parser.js";
 import { parseCommand, type CommandArgument, type CommandProfile } from "./cli/parser.js";
 import { compareServiceIds } from "./codecs/ordering.js";
+import { resourceUri } from "./resource-uri.js";
 import { imageFormats } from "./rendering/images/formats.js";
 
 export async function runCommand(
@@ -126,18 +127,14 @@ export async function runCommand(
       );
     for (const name of Object.keys(parsed.arrays).filter((name) => name !== "set" && name !== "goal-seek" && name !== "tool-test" && name !== "gtk-module"))
       throw new SsconvertError("unsupported-feature", `Unsupported ssconvert feature: --${name}`);
-    if (parsed.operandBytes) {
-      const filenameDecoder = new TextDecoder("utf8", { fatal: true, ignoreBOM: true });
-      for (const bytes of parsed.operandBytes) {
-        try { filenameDecoder.decode(bytes); }
-        catch {
-          throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: non-UTF-8 resource name");
-        }
-      }
-    }
-    const output = parsed.action === "merge" ? parsed.scalars["merge-to"] : parsed.operands[1];
+    const filenameDecoder = new TextDecoder("utf8", { fatal: true, ignoreBOM: true });
+    const operands = parsed.operandBytes?.map(bytes => {
+      try { return filenameDecoder.decode(bytes); }
+      catch { return resourceUri(bytes, engine.cwd); }
+    }) ?? parsed.operands;
+    const output = parsed.action === "merge" ? parsed.scalars["merge-to"] : operands[1];
     const request: ConversionRequest = {
-      input: { kind: "resource", uri: parsed.operands[0]! },
+      input: { kind: "resource", uri: operands[0]! },
       ...(output === undefined ? {} : { destination: output === "fd://1" && parsed.scalars["export-type"] !== undefined
         ? { kind: "stream", sink: operation.stdout }
         : { kind: "resource", uri: output } }),
@@ -176,7 +173,7 @@ export async function runCommand(
       }
     };
     const result = parsed.action === "merge" ? await engine.merge({
-      ...request, inputs: parsed.operands.map((uri) => ({ kind: "resource" as const, uri }))
+      ...request, inputs: operands.map((uri) => ({ kind: "resource" as const, uri }))
     }, diagnosticOperation) : await engine.convert(request, diagnosticOperation);
     for (const diagnostic of result.diagnostics) {
       if (emitted.has(diagnostic)) continue;

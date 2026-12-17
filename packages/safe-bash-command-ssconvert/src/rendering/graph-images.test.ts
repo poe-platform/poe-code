@@ -14,8 +14,8 @@ function fixture() {
     environment: { env: {}, locale: "C", timezone: "UTC" },
     limits: { inputBytes: 10000, outputBytes: 100000, cells: 100, sheets: 10, operations: 100, workbookWork: 100000 },
     filesystem: createResourceIO({ cwd: "/", filesystem: {
-      async read(path) { return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
-      async write(path, bytes) { volume.writeFileSync(path, bytes); }
+      async read(path: string) { return [new Uint8Array(volume.readFileSync(path) as Uint8Array)]; },
+      async write(path: string, bytes) { volume.writeFileSync(path, bytes); }
     } })
   });
   const stderr: string[] = [];

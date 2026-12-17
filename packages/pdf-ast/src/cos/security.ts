@@ -17,6 +17,7 @@ import {
   cosDict,
   cosHexString,
   cosName,
+  cosString,
   cosNumber,
   cosRef,
   dictGet,
@@ -180,6 +181,10 @@ export function derivePdfEncryptionKey(
     // Match qpdf rather than PDF.js's tolerance for nonstandard short V4 keys.
     if (dict.get("V") === 4) dict.set("Length", 128);
     const revision = dict.get("R");
+    if (typeof password === "string" && typeof revision === "number" && revision < 5) {
+      const encoded = cosString(password).bytes;
+      if (encoded.length === password.length) password = encoded;
+    }
     let factory: CipherTransformFactory;
     try {
       factory = new CipherTransformFactory(dict, bytesToString(documentId0), password, options.encryptionKey);

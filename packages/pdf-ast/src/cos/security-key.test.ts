@@ -16,3 +16,9 @@ it("uses byte passwords verbatim for AES-256", () => {
   expect(PdfDocument.load(bytes, { password }).getPageCount()).toBe(1);
   expect(() => PdfDocument.load(bytes, { password: "reader" })).toThrow();
 });
+
+it("reads legacy PDFDocEncoding passwords from Unicode", () => {
+  const doc = PdfDocument.create(); doc.addPage();
+  const bytes = doc.save({ encrypt: { revision: 3, userPassword: new Uint8Array([0xa0]) } });
+  expect(PdfDocument.load(bytes, { password: "€" }).getPageCount()).toBe(1);
+});

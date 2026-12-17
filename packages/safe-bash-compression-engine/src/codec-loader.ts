@@ -2,7 +2,7 @@ import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import { scheduleTurn } from "safe-bash-contracts/yield";
 import type { BoundedCodec, BoundedCodecOptions } from "./bounded-codec.js";
 import type { RawCodecFactory } from "./native/types.js";
-import { formats } from "./options.js";
+import { formats, zstdDictionaryLimit } from "./options.js";
 import { CompressedDataError, UnrecognizedCompressionFormatError } from "./errors.js";
 
 function unavailable(): never { throw new Error("codec attempted an unavailable host operation"); }
@@ -52,10 +52,10 @@ export async function createCodec(
   if (options.extreme && options.format !== "xz") throw new RangeError("extreme preset requires XZ");
   if (options.zstd) {
     const value = options.zstd;
+    if (value.dictionary !== undefined && (!(value.dictionary instanceof Uint8Array) || value.dictionary.length > zstdDictionaryLimit)) throw new PublicDiagnostic("Zstandard dictionary exceeds 32 MiB limit");
     if (options.format !== "zstd" || typeof value.check !== "boolean" || ![0, 1, 2].includes(value.literals) || ![0, 1, 2].includes(value.row)
       || !Number.isInteger(value.window) || value.window !== 0 && (value.window < 10 || value.window > 30)
       || !Number.isInteger(value.sizeHint) || value.sizeHint < 0 || value.sizeHint > 0x7fffffff
-      || value.contentSize !== undefined && typeof value.contentSize !== "boolean"
       || value.streamSize !== undefined && (!Number.isSafeInteger(value.streamSize) || value.streamSize < 0)) throw new RangeError("invalid Zstandard codec parameters");
   }
   for (const memory of [options.xzDecompressMemory, options.xzCompressMemory]) {
@@ -167,7 +167,16 @@ export async function createCodec(
     if (options.zstd) {
       const value = options.zstd;
       const size = value.streamSize ?? 0;
-      if (module.bridge_zstd_config?.(Number(value.check), value.literals, value.row, value.window, size >>> 0, Math.floor(size / 0x100000000), Number(value.streamSize !== undefined), value.sizeHint, Number(value.contentSize === false)) !== 0) throw new PublicDiagnostic("unsupported Zstandard codec parameters");
+      if (module.bridge_zstd_config?.(Number(value.check), value.literals, value.row, value.window, size >>> 0, Math.floor(size / 0x100000000), Number(value.streamSize !== undefined), value.sizeHint) !== 0) throw new PublicDiagnostic("unsupported Zstandard codec parameters");
+    }
+    if (options.zstd?.dictionary !== undefined || options.zstd?.noDictID) {
+      const dictionary = options.zstd.dictionary ?? new Uint8Array();
+      const pointer = module.bridge_zstd_alloc?.(dictionary.length);
+      if (!pointer) throw new PublicDiagnostic("dictionary exceeds codec memory limit");
+      try {
+        new Uint8Array(module.memory.buffer, pointer, dictionary.length).set(dictionary);
+        if (module.bridge_zstd_dictionary?.(pointer, dictionary.length, Number(options.zstd.patch === true), Number(options.zstd.noDictID === true)) !== 0) throw new PublicDiagnostic("invalid Zstandard dictionary or codec memory limit exceeded");
+      } finally { module.bridge_zstd_free!(pointer); }
     }
     const inputPointer = module.bridge_input();
     const outputPointer = module.bridge_output();
@@ -205,5 +214,45 @@ export async function createCodec(
   } catch (error) {
     try { close(); } catch { /* Preserve the acquisition failure. */ }
     throw error;
+  }
+}
+
+/** Train a standard dictionary with the pinned, single-threaded Zstandard trainer. */
+export async function trainZstdDictionary(samples: readonly Uint8Array[], capacity: number, id: number, signal: AbortSignal): Promise<Uint8Array> {
+  signal.throwIfAborted();
+  const size = samples.reduce((sum, sample) => sum + sample.length, 0);
+  if (!Number.isSafeInteger(capacity) || capacity < 256 || capacity > zstdDictionaryLimit || size > zstdDictionaryLimit || samples.length > 65536) throw new PublicDiagnostic("Zstandard training exceeds dictionary or sample limit (32 MiB, 65536 samples)");
+  if (!Number.isInteger(id) || id < 0 || id > 0xffffffff) throw new RangeError("invalid dictionary ID");
+  const factory = await loadRawCodecFactory("zstd");
+  signal.throwIfAborted();
+  const module = factory(wasi);
+  const allocations: number[] = [];
+  try {
+    module._initialize?.();
+    if (module.bridge_create(0, 3, 0, 30) !== 0) throw new PublicDiagnostic("dictionary trainer initialization failed");
+    const allocate = (bytes: number): number => {
+      const pointer = module.bridge_zstd_alloc?.(bytes);
+      if (!pointer) throw new PublicDiagnostic("dictionary training memory limit exceeded");
+      allocations.push(pointer);
+      return pointer;
+    };
+    const dictionary = allocate(capacity);
+    const input = allocate(size);
+    const sizes = allocate(samples.length * 4);
+    let offset = input;
+    for (let index = 0; index < samples.length; index++) {
+      signal.throwIfAborted();
+      const sample = samples[index]!;
+      new Uint8Array(module.memory.buffer, offset, sample.length).set(sample);
+      new DataView(module.memory.buffer).setUint32(sizes + index * 4, sample.length, true);
+      offset += sample.length;
+    }
+    const length = module.bridge_zstd_train?.(dictionary, capacity, input, sizes, samples.length, id);
+    signal.throwIfAborted();
+    if (length === undefined || length < 0) throw new PublicDiagnostic("dictionary training failed: provide enough representative samples");
+    return new Uint8Array(module.memory.buffer, dictionary, length).slice();
+  } finally {
+    for (const pointer of allocations) module.bridge_zstd_free!(pointer);
+    module.bridge_destroy();
   }
 }

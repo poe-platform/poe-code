@@ -23,7 +23,18 @@ const temporary = await mkdtemp(join(directory, '../../../../out/safe-bash-codec
 const artifacts = [];
 try {
   for (const [name, codec] of Object.entries(manifest.codecs)) {
-    const root = join(sourceRoot, 'third_party', name);
+    let root = join(sourceRoot, 'third_party', name);
+    if (codec.archive) {
+      const response = await fetch(codec.archive.url);
+      if (!response.ok) throw new Error('Codec source download failed: ' + name);
+      const archive = Buffer.from(await response.arrayBuffer());
+      if (createHash('sha256').update(archive).digest('hex') !== codec.archive.sha256) throw new Error('Codec archive mismatch: ' + name);
+      const archivePath = join(temporary, name + '.tar.gz');
+      await writeFile(archivePath, archive);
+      root = join(temporary, name);
+      await mkdir(root);
+      execFileSync('tar', ['-xzf', archivePath, '--strip-components=1', '-C', root]);
+    }
     const files = [];
     async function visit(relative) {
       for (const entry of await readdir(join(root, relative), { withFileTypes: true })) {
@@ -33,15 +44,15 @@ try {
         else throw new Error('Nonregular codec source');
       }
     }
-    await visit('');
+    if (codec.tree_sha256) await visit('');
     const hash = createHash('sha256');
     for (const file of files.sort()) hash.update(file).update(await readFile(join(root, file)));
-    if (hash.digest('hex') !== codec.tree_sha256) throw new Error('Codec source tree mismatch: ' + name);
+    if (codec.tree_sha256 && hash.digest('hex') !== codec.tree_sha256) throw new Error('Codec source tree mismatch: ' + name);
     const wasm = join(temporary, name + '.wasm');
     const js = join(temporary, name + '.mjs');
     const exports = ['create', 'destroy', 'step', 'consumed', 'produced', 'input', 'output', 'used', 'peak'];
     if (name === 'xz') exports.push('xz_info', 'create_lzma', 'xz_adjusted_dictionary', 'create_filters', 'index_memusage', 'validate_filters', 'xz_block', 'xz_filters');
-    if (name === 'zstd') exports.push('zstd_config');
+    if (name === 'zstd') exports.push('zstd_config', 'zstd_alloc', 'zstd_free', 'zstd_dictionary', 'zstd_train');
     execFileSync(zig, ['cc', '-target', 'wasm32-wasi', '-mexec-model=reactor', '-O2', '-fno-sanitize=all', '-Wl,-z,stack-size=1048576', ...exports.map(value => '-Wl,--export=bridge_' + value), '-D' + ({ xz: 'XZ', zstd: 'ZS' })[name], ...codec.defines.map(value => '-D' + value), ...codec.include_dirs.map(value => '-I' + join(root, value)), join(directory, 'bridge.c'), ...codec.sources.map(value => join(root, value)), '-o', wasm], { stdio: 'inherit' });
     execFileSync(process.execPath, [wasm2js, wasm, '-O2', '-o', js], { stdio: 'inherit' });
     const source = await readFile(js, 'utf8');

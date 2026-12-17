@@ -9,6 +9,10 @@
 #define ZSTD_STATIC_LINKING_ONLY
 #include "zstd.h"
 #include "zstd_errors.h"
+#include "zdict.h"
+#include <time.h>
+/* Training progress is disabled; its unused refresh timer needs no host clock. */
+clock_t clock(void) { return 0; }
 #endif
 #define API __attribute__((visibility("default")))
 #define CHUNK 65536
@@ -80,11 +84,29 @@ API int bridge_create(int decode,int level,uint32_t memory_low,uint32_t window_l
  if(!ok){bridge_destroy();return -2;}return 0;
 }
 #if !defined(XZ)
-API int bridge_zstd_config(int check,int literals,int row,int window,uint32_t size_low,uint32_t size_high,int size_known,int hint,int no_content_size) {
- if(!active||(check!=0&&check!=1)||literals<0||literals>2||row<0||row>2||(window!=0&&(window<10||window>30))||(size_known!=0&&size_known!=1)||hint<0||(no_content_size!=0&&no_content_size!=1))return -1;
+API void *bridge_zstd_alloc(uint32_t size) { return active ? allocate(NULL,size) : NULL; }
+API void bridge_zstd_free(void *pointer) { release(NULL,pointer); }
+API int bridge_zstd_dictionary(const void *dictionary,uint32_t size,int patch,int no_id) {
+ if(!active)return -1;
+ /* Copy into the context: the caller may release its transfer buffer. Raw
+  * content preserves patch bases even when their bytes resemble a dictionary. */
+ ZSTD_dictContentType_e type=patch?ZSTD_dct_rawContent:ZSTD_dct_auto;
+ if(decompressing)return ZSTD_isError(ZSTD_DCtx_loadDictionary_advanced(dec,dictionary,size,ZSTD_dlm_byCopy,type))?-1:0;
+ if(ZSTD_isError(ZSTD_CCtx_setParameter(enc,ZSTD_c_dictIDFlag,!no_id)))return -1;
+ if(patch&&ZSTD_isError(ZSTD_CCtx_setParameter(enc,ZSTD_c_enableLongDistanceMatching,1)))return -1;
+ return ZSTD_isError(ZSTD_CCtx_loadDictionary_advanced(enc,dictionary,size,ZSTD_dlm_byCopy,type))?-1:0;
+}
+API int bridge_zstd_train(void *dictionary,uint32_t capacity,const void *samples,const size_t *sizes,uint32_t count,uint32_t id) {
+ if(!active||decompressing)return -1;
+ size_t result=ZDICT_trainFromBuffer(dictionary,capacity,samples,sizes,count);
+ if(ZDICT_isError(result))return -1;
+ if(id){uint8_t *p=(uint8_t*)dictionary+4;for(int i=0;i<4;i++)p[i]=(uint8_t)(id>>(8*i));}
+ return (int)result;
+}
+API int bridge_zstd_config(int check,int literals,int row,int window,uint32_t size_low,uint32_t size_high,int size_known,int hint) {
+ if(!active||(check!=0&&check!=1)||literals<0||literals>2||row<0||row>2||(window!=0&&(window<10||window>30))||(size_known!=0&&size_known!=1)||hint<0)return -1;
  if(decompressing)return ZSTD_isError(ZSTD_DCtx_setParameter(dec,ZSTD_d_forceIgnoreChecksum,check?ZSTD_d_validateChecksum:ZSTD_d_ignoreChecksum))?-1:0;
  if(ZSTD_isError(ZSTD_CCtx_setParameter(enc,ZSTD_c_checksumFlag,check))||ZSTD_isError(ZSTD_CCtx_setParameter(enc,ZSTD_c_literalCompressionMode,literals))||ZSTD_isError(ZSTD_CCtx_setParameter(enc,ZSTD_c_useRowMatchFinder,row))||ZSTD_isError(ZSTD_CCtx_setParameter(enc,ZSTD_c_srcSizeHint,hint)))return -1;
- if(ZSTD_isError(ZSTD_CCtx_setParameter(enc,ZSTD_c_contentSizeFlag,!no_content_size)))return -1;
  if(window&&(ZSTD_isError(ZSTD_CCtx_setParameter(enc,ZSTD_c_enableLongDistanceMatching,1))||ZSTD_isError(ZSTD_CCtx_setParameter(enc,ZSTD_c_windowLog,window))))return -1;
  if(size_known&&ZSTD_isError(ZSTD_CCtx_setPledgedSrcSize(enc,((uint64_t)size_high<<32)|size_low)))return -1;
  return 0;

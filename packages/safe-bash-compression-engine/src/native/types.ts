@@ -13,7 +13,11 @@ export interface RawCodecModule {
   bridge_step(input: number, inputLength: number, output: number, outputLength: number, finish: number): number;
   diagnostics?: () => string;
   bridge_destroy(): void;
-  bridge_zstd_config?(check: number, literals: number, row: number, window: number, sizeLow: number, sizeHigh: number, sizeKnown: number, sizeHint: number, noContentSize?: number): number;
+  bridge_zstd_config?(check: number, literals: number, row: number, window: number, sizeLow: number, sizeHigh: number, sizeKnown: number, sizeHint: number): number;
+  bridge_zstd_alloc?(size: number): number;
+  bridge_zstd_free?(pointer: number): void;
+  bridge_zstd_dictionary?(pointer: number, size: number, patch: number, noId: number): number;
+  bridge_zstd_train?(dictionary: number, capacity: number, samples: number, sizes: number, count: number, id: number): number;
   bridge_input(): number;
   bridge_output(): number;
   bridge_consumed(): number;

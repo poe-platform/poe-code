@@ -185,11 +185,18 @@
         "lib/decompress/huf_decompress.c",
         "lib/decompress/zstd_ddict.c",
         "lib/decompress/zstd_decompress.c",
-        "lib/decompress/zstd_decompress_block.c"
+        "lib/decompress/zstd_decompress_block.c",
+        "lib/dictBuilder/cover.c",
+        "lib/dictBuilder/divsufsort.c",
+        "lib/dictBuilder/fastcover.c",
+        "lib/dictBuilder/zdict.c"
       ],
       "tag": "v1.5.7",
-      "tree_sha256": "59d256f4d9b9c95ceab2048768d58a85c2aeaed5114160a6d2ad2a8d1474f9ed",
-      "url": "https://github.com/facebook/zstd.git"
+      "url": "https://github.com/facebook/zstd.git",
+      "archive": {
+        "url": "https://codeload.github.com/facebook/zstd/tar.gz/refs/tags/v1.5.7",
+        "sha256": "37d7284556b20954e56e1ca85b80226768902e2edabd3b649e9e72c0c9012ee3"
+      }
     }
   },
   "artifacts": [
@@ -200,8 +207,8 @@
     },
     {
       "path": "generated/zstd.mjs",
-      "bytes": 1192410,
-      "sha256": "3733b489866c6b79d9ecef90126d08d5c7d279da09aaaa74a3585fab99c669e1"
+      "bytes": 1267248,
+      "sha256": "f0336e4c0fab8b76ac279c1302642a90b95a31a932cbe9d95c9693c5185e4e25"
     }
   ],
   "profile": {

@@ -22,6 +22,11 @@ export interface CompressionOptions {
   zstdFileLists?: string[];
   zstdOutputDirectory?: { path: string; mirror: boolean };
   zstdLevelWarning?: string;
+  zstdDictionary?: string;
+  zstdPatchFrom?: string;
+  zstdTrain?: boolean;
+  zstdDictSize?: number;
+  zstdDictID?: number;
   xzRobot?: boolean;
   xzVerbose?: number;
   bzip2Verbose?: number;
@@ -56,13 +61,17 @@ export interface CompressionOptions {
 
 export type XzBlock = number | { size: number; filter: number };
 
+export const zstdDictionaryLimit = 32 * 1024 * 1024;
+
 export interface ZstdOptions {
+  dictionary?: Uint8Array;
+  patch?: boolean;
+  noDictID?: boolean;
   check: boolean;
   literals: number;
   row: number;
   window: number;
   streamSize?: number;
-  contentSize?: boolean;
   sizeHint: number;
 }
 
@@ -130,6 +139,21 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         else result.zstdOutputDirectory = { path: supplied, mirror: name === "output-dir-mirror" };
         continue;
       }
+      if (name === "patch-from") {
+        const supplied = value ?? args[++index];
+        if (!supplied) throw new UsageError("--patch-from requires a file");
+        result.zstdPatchFrom = supplied;
+        continue;
+      }
+      if (name === "maxdict" || name === "dictID") {
+        const supplied = value ?? args[++index];
+        if (!supplied || ![...supplied].every(character => character >= "0" && character <= "9")) throw new UsageError(`invalid --${name} value`);
+        const number = Number(supplied);
+        if (!Number.isSafeInteger(number) || number > 0xffffffff || (name === "maxdict" && number < 256)) throw new UsageError(`invalid --${name} value`);
+        if (name === "maxdict") result.zstdDictSize = number;
+        else result.zstdDictID = number;
+        continue;
+      }
       if (["threads", "format", "stream-size", "size-hint", "long", "auto-threads"].includes(name)) {
         const supplied = value ?? (name === "long" ? "27" : args[++index]);
         if (name === "format") {
@@ -154,9 +178,10 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
       }
       if (value === undefined) {
         if (name === "ultra") { zstdUltra = true; continue; }
-        if (["no-progress", "single-thread", "no-dictID", "no-sparse"].includes(name)) continue;
+        if (name === "train") { result.zstdTrain = true; continue; }
+        if (name === "no-dictID") { result.zstd.noDictID = true; continue; }
+        if (["no-progress", "single-thread", "no-sparse"].includes(name)) continue;
         if (name === "asyncio" || name === "no-asyncio") { result.asyncIO = name === "asyncio"; continue; }
-        if (name === "content-size" || name === "no-content-size") { result.zstd.contentSize = name === "content-size"; continue; }
         if (name === "check" || name === "no-check") { result.zstd.check = name === "check"; continue; }
         if (name === "pass-through" || name === "no-pass-through") { result.passthrough = name === "pass-through"; continue; }
         if (name === "compress-literals" || name === "no-compress-literals") { result.zstd.literals = name === "compress-literals" ? 1 : 2; continue; }
@@ -312,6 +337,14 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
           if (profile.format !== "bzip2") throw new UsageError(`invalid option -- '${flag}'`);
           result.bzip2License = true;
           return result;
+        case "D": {
+          if (profile.format !== "zstd") throw new UsageError(`invalid option -- '${flag}'`);
+          const dictionary = flags.slice(offset + 1) || args[++index];
+          if (!dictionary) throw new UsageError("option '-D' requires a file");
+          result.zstdDictionary = dictionary;
+          offset = flags.length;
+          break;
+        }
         case "o": {
           if (profile.format !== "zstd") throw new UsageError(`invalid option -- '${flag}'`);
           const output = flags.slice(offset + 1) || args[++index];
@@ -426,6 +459,9 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
     result.level = zstdUltra ? 22 : 19;
     result.zstdLevelWarning = `Warning : compression level higher than max, reduced to ${result.level} \n`;
   }
+  if (result.zstdDictionary !== undefined && result.zstdPatchFrom !== undefined) throw new UsageError("-D and --patch-from cannot be combined");
+  if (result.zstdTrain && (result.decompress || result.test || result.zstdList || result.zstdDictionary !== undefined || result.zstdPatchFrom !== undefined)) throw new UsageError("dictionary training cannot be combined with decoding, listing, or dictionary input");
+  if (result.zstdPatchFrom !== undefined && result.operands.length > 1) throw new UsageError("--patch-from accepts one input file");
   if (result.suffix === "" && !result.decompress) throw new UsageError("invalid suffix ''");
   if (result.small && !result.decompress) result.level = Math.min(result.level, 2);
   if (result.xzFormat === "lzip" && !result.decompress && !result.xzList) throw new UsageError("compression of lzip files is not supported");

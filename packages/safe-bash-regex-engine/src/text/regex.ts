@@ -473,7 +473,10 @@ export class Pattern {
   private trailingNewlineAnchor = false;
   private fastPrefixInfo: { readonly anchoredStart: boolean; readonly anchoredEnd: boolean; readonly prefix: string } | undefined;
 
+  private readonly recordSeparator: string;
+
   constructor(source: string, extended = true, private readonly ignoreCase = false, private readonly dialect: "sed" | "awk" | "jq" | "rust" | "rust-regex" | "yq" = "sed", private readonly modifiers = "", limits: PatternLimits = {}, unicode = false, collate?: string) {
+    this.recordSeparator = dialect === "sed" && modifiers.includes("z") ? "\0" : "\n";
     const rustRegex = dialect === "rust-regex";
     if (rustRegex) this.dialect = dialect = "rust";
     this.sourceLength = source.length;
@@ -636,7 +639,7 @@ export class Pattern {
       if (source[offset++] !== "]") throw new ProgramError("unterminated bracket expression");
       const node: Node = { type: "character", accepts: character => {
         const accepted = tests.some(test => test(character) || fold && dialect !== "jq" && (test(character.toLowerCase()) || test(character.toUpperCase())));
-        return negate ? !(dialect === "sed" && multiline && character === "\n") && !accepted : accepted;
+        return negate ? !(dialect === "sed" && multiline && character === this.recordSeparator) && !accepted : accepted;
       } };
       return expansions.length ? { type: "alternate", nodes: [node, ...expansions] } : node;
     };
@@ -676,7 +679,7 @@ export class Pattern {
         }
         return characterNode(escaped());
       }
-      if (token === ".") { const all = dotAll; return { type: "character", accepts: character => all || character !== "\n" }; }
+      if (token === ".") { const all = dotAll; return { type: "character", accepts: character => all || character !== this.recordSeparator }; }
       if (token === "^") return extended || atStart ? { type: "begin", multiline } : characterNode(token);
       if (token === "$") return extended || offset === source.length || source[offset] === ")" || source[offset] === "|" ? { type: "end", multiline } : characterNode(token);
       if (token === "*" && !extended && (atStart || afterBegin)) return characterNode(token);
@@ -1039,7 +1042,7 @@ export class Pattern {
         }
         else if (instruction.kind === "continue") { if (position === continuation) push(state.pc + 1); }
         else if (instruction.kind === "captureSet") { if (captures[instruction.index * 2] !== undefined) push(state.pc + 1); }
-        else if (instruction.kind === "begin") { if (position === 0 || instruction.multiline && text[position - 1] === "\n") push(state.pc + 1); }
+        else if (instruction.kind === "begin") { if (position === 0 || instruction.multiline && text[position - 1] === this.recordSeparator) push(state.pc + 1); }
         else if (instruction.kind === "end") { if (position === text.length || instruction.trailingNewlines && position >= trailingStart || (instruction.multiline || !instruction.strict && position === text.length - 1) && text[position] === "\n") push(state.pc + 1); }
         else if (instruction.kind === "boundary") {
           const previous = position > 1 && text.codePointAt(position - 2)! > 0xffff ? text.slice(position - 2, position) : text.slice(position - 1, position);
@@ -1621,7 +1624,7 @@ export class Pattern {
             const character = String.fromCodePoint(text.codePointAt(position)!);
             if (!instruction.accepts(character)) break;
             position += character.length;
-          } else if (instruction.kind === "begin" && position !== 0 && !(instruction.multiline && text[position - 1] === "\n") || instruction.kind === "end" && position !== text.length && !(instruction.multiline && text[position] === "\n")) break;
+          } else if (instruction.kind === "begin" && position !== 0 && !(instruction.multiline && text[position - 1] === this.recordSeparator) || instruction.kind === "end" && position !== text.length && !(instruction.multiline && text[position] === this.recordSeparator)) break;
           else if (instruction.kind === "match") {
             if (position - start > budget.maxBufferBytes) throw new ProgramError("text buffer limit exceeded");
             const copied = work(position - start);
@@ -1782,7 +1785,7 @@ export class Pattern {
               enqueue(position, thread.pc + 1, thread.start, thread.captures, instruction.slot, instruction.clearUntil);
             } else if (instruction.kind === "boundary") {
               if (matchesBoundary(instruction, text, position)) enqueue(position, thread.pc + 1, thread.start, thread.captures);
-            } else if (instruction.kind === "begin" ? position === 0 || instruction.multiline && text[position - 1] === "\n" : instruction.kind === "end" && (position === text.length || instruction.multiline && text[position] === "\n")) enqueue(position, thread.pc + 1, thread.start, thread.captures);
+            } else if (instruction.kind === "begin" ? position === 0 || instruction.multiline && text[position - 1] === this.recordSeparator : instruction.kind === "end" && (position === text.length || instruction.multiline && text[position] === this.recordSeparator)) enqueue(position, thread.pc + 1, thread.start, thread.captures);
           } finally { storage.release(thread.bytes); }
         }
         visited.clear();

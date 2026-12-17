@@ -24,3 +24,18 @@ for (const [source, modifiers, expected] of [
   await pattern.prepare(budget);
   assert.equal((await trySubstituteSync("a\nb", pattern, "X", budget, true)).text, expected);
 });
+
+for (const [source, input, expected] of [
+  ["^b", "a\0b", "a\0X"],
+  ["a$", "a\0b", "X\0b"],
+  [".", "a\0b", "X\0X"],
+  ["[^x]", "a\0b", "X\0X"],
+  ["^b", "a\nb", "a\nb"],
+  [".", "a\nb", "XXX"],
+  ["^b(.*)", "a\0b", "a\0X"],
+] as const) test(`sed zero-delimited multiline ${source} ${JSON.stringify(input)}`, async () => {
+  const budget = new Budget({ signal: new AbortController().signal } as CommandContext, {});
+  const pattern = new BytePattern(source, true, false, "sed", "mz");
+  await pattern.prepare(budget);
+  assert.equal((await trySubstituteSync(input, pattern, "X", budget, true)).text, expected);
+});

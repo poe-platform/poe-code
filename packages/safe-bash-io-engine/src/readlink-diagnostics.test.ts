@@ -49,7 +49,7 @@ for (const [code, message] of [
 test("readlink usage errors append the GNU help hint without changing other commands", async () => {
   assert.equal(await render(new UsageError("missing operand")),
     "readlink: missing operand\nTry 'readlink --help' for more information.\n");
-  assert.equal(await render(new UsageError("missing operand"), {}, "realpath"), "realpath: missing operand\n");
+  assert.equal(await render(new UsageError("missing operand"), {}, "basename"), "basename: missing operand\n");
   const limit = new FsError("EFBIG", { message: "argument byte limit exceeded" });
   assert.equal(await render(limit), `readlink: ${limit.message}\n`);
 });
@@ -65,7 +65,14 @@ test("readlink help describes every supported diagnostic flag", () => {
   assert.ok(help.includes("POSIXLY_CORRECT"));
 });
 
-async function render(error: unknown, env: Record<string, string> = {}, command = "readlink") {
+test("realpath shares GNU path and usage diagnostics", async () => {
+  assert.equal(await render(new FsError("ENOENT", { path: "/resolved/missing" }), {}, "realpath", "./missing name"),
+    "realpath: './missing name': No such file or directory\n");
+  assert.equal(await render(new UsageError("missing operand"), {}, "realpath"),
+    "realpath: missing operand\nTry 'realpath --help' for more information.\n");
+});
+
+async function render(error: unknown, env: Record<string, string> = {}, command = "readlink", operand?: string) {
   const fs = createMemoryFuseFileSystem();
   let stderr = "";
   const context: CommandContext = {
@@ -74,6 +81,6 @@ async function render(error: unknown, env: Record<string, string> = {}, command 
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
   };
-  try { await diagnostic(context, error); return stderr; }
+  try { await diagnostic(context, error, operand); return stderr; }
   finally { await fs.destroy(); }
 }

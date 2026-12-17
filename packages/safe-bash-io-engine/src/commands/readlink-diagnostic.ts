@@ -19,8 +19,7 @@ const messages: Readonly<Record<FsError["code"], string>> = {
   ESTALE: "Stale file handle", ETIMEDOUT: "Connection timed out", EXDEV: "Invalid cross-device link",
 };
 
-export function readlinkDiagnostic(error: FsError, env: Readonly<Record<string, string>>): string {
-  const operand = error.path!;
+export function readlinkDiagnostic(error: FsError, env: Readonly<Record<string, string>>, operand: string): string {
   const locale = (env.LC_ALL || env.LC_CTYPE || env.LANG || "C").toLowerCase();
   const quoted = quoteShellOperand(operand, locale.endsWith(".utf-8") || locale.endsWith(".utf8"));
   // quotef uses shell-escape quoting, with colons quoted for diagnostics.

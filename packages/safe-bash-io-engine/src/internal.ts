@@ -197,13 +197,14 @@ export function output(context: CommandContext, text: string | Uint8Array): Prom
 
 export async function diagnostic(context: CommandContext, error: unknown, operand?: string): Promise<void> {
   context.signal.throwIfAborted();
-  if (context.command === "readlink") {
-    if (error instanceof FsError && error.path !== undefined) {
-      await writeDiagnostic(context.stderr, `readlink: ${readlinkDiagnostic(error, context.env)}\n`, context.signal);
+  if (context.command === "readlink" || context.command === "realpath") {
+    const path = operand ?? (error instanceof FsError ? error.path : undefined);
+    if (error instanceof FsError && path !== undefined) {
+      await writeDiagnostic(context.stderr, `${context.command}: ${readlinkDiagnostic(error, context.env, path)}\n`, context.signal);
       return;
     }
     if (error instanceof UsageError) {
-      await writeDiagnostic(context.stderr, `readlink: ${error.message}\nTry 'readlink --help' for more information.\n`, context.signal);
+      await writeDiagnostic(context.stderr, `${context.command}: ${error.message}\nTry '${context.command} --help' for more information.\n`, context.signal);
       return;
     }
   }

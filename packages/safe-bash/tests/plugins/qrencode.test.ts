@@ -30,9 +30,11 @@ test("QR pipelines, virtual script files and binary redirection", async () => {
     assert.equal(structured.stderr, "");
     assert.equal(createHash("sha256").update(await readFuseFile(fs, "/qr-03.xpm")).digest("hex"),
       "a19c0271acebde8bda1a9fe59c7219251e5ea09334bfec095b36e31830396b54");
-    await writeFuseFile(fs, "/generate.sh", new TextEncoder().encode("printf 'HELLO' | qrencode -t PNG32 -o - > /qr.png\n"));
+    await writeFuseFile(fs, "/generate.sh", new TextEncoder().encode("printf 'HELLO' | qrencode -t PNG32 > /qr.png\n"));
     const script = await shell.exec("sh /generate.sh");
     assert.equal(script.exitCode, 0, script.stderr);
+    assert.equal(script.stdout, "");
+    assert.equal(script.stderr, "");
     assert.deepEqual(
       [...(await readFuseFile(fs, "/qr.png")).slice(0, 8)],
       [137, 80, 78, 71, 13, 10, 26, 10]

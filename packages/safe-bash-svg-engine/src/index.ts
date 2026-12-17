@@ -1,3 +1,4 @@
+import { prepareSvg } from "./document-options.js";
 import { length } from "./length.js";
 import { attributes, inheritedStyle, svgStyles, validateStyle } from "./style.js";
 import { layoutSvgText } from "./text.js";
@@ -5,7 +6,7 @@ import { measureArtwork, needsArtwork, renderArtwork } from "./artwork.js";
 import { parseXmlSteps, type XmlElement } from "@poe-code/xml-ast";
 import { namedColors } from "./named-colors.js";
 import { parseColor } from "@poe-code/image-ast";
-import { PdfDocument, cosArray, cosDict, cosName, cosNumber, dictGet, dictSet, renderDisplayListToPngSteps, renderDisplayListToSvgSteps, renderDisplayListToBitmapSteps, canEncodePostscriptPaintSteps, encodePostscriptPaintSteps, type PdfContentNode, type PdfPathSegment } from "@poe-code/pdf-ast";
+import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, cosStream, dictDelete, dictGet, dictSet, renderDisplayListToPngSteps, renderDisplayListToSvgSteps, renderDisplayListToBitmapSteps, canEncodePostscriptPaintSteps, encodePostscriptPaintSteps, type PdfContentNode, type PdfPathSegment } from "@poe-code/pdf-ast";
 import { drainCooperativeSteps, yieldTurn } from "safe-bash-contracts/yield";
 
 import { svgLayout, svgLength, type SvgRenderOptions } from "./layout.js";
@@ -106,23 +107,24 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
   const parser = parseXmlSteps(source, { maxNodes: options.maxNodes ?? 10_000, maxDepth: 128, retainContent: true });
   let parsed = parser.next();
   while (!parsed.done) { await yieldTurn(signal); parsed = parser.next(); }
-  const root = parsed.value;
+  const root = await prepareSvg(parsed.value, options, signal);
   if (root.localName !== "svg") throw new SyntaxError("Expected SVG document");
   const style = svgStyles(root);
   const rootAttrs = attributes(root);
-  const box = rootAttrs.viewBox ? numbers(rootAttrs.viewBox) : undefined;
+  const box = options.exportId === undefined && rootAttrs.viewBox ? numbers(rootAttrs.viewBox) : undefined;
   if (box && (box.length !== 4 || box[2]! <= 0 || box[3]! <= 0)) throw new SyntaxError("Invalid SVG viewBox");
   const dpiX = options.dpiX ?? options.dpi ?? 96, dpiY = options.dpiY ?? options.dpi ?? 96;
   if (![dpiX, dpiY].every(value => Number.isFinite(value) && value > 0)) throw new RangeError("Invalid SVG DPI");
-  const artwork = await needsArtwork(root, signal, options.maxPixels ?? 16_000_000, style);
+  const artwork = await needsArtwork(root, signal, options.maxPixels ?? 16_000_000, style, format === "pdf" && options.keepImageData !== false);
   const intrinsicWidth = rootAttrs.width === undefined || rootAttrs.width.endsWith("%") ? undefined : svgLength(rootAttrs.width, 0, dpiX);
   const intrinsicHeight = rootAttrs.height === undefined || rootAttrs.height.endsWith("%") ? undefined : svgLength(rootAttrs.height, 0, dpiY);
-  const bounds = !box && (intrinsicWidth === undefined || intrinsicHeight === undefined) ? await measureArtwork(root, dpiX, dpiY, signal) : undefined;
+  const bounds = options.exportId !== undefined || !box && (intrinsicWidth === undefined || intrinsicHeight === undefined) ? await measureArtwork(root, dpiX, dpiY, signal) : undefined;
   const width = bounds?.width ?? intrinsicWidth ?? (box ? intrinsicHeight === undefined ? box[2]! : intrinsicHeight * box[2]! / box[3]! : bounds!.width);
   const height = bounds?.height ?? intrinsicHeight ?? (box ? intrinsicWidth === undefined ? box[3]! : intrinsicWidth * box[3]! / box[2]! : bounds!.height);
   const layout = svgLayout(width, height, options);
   const unitX = format === "pdf" ? 72 / dpiX : 1, unitY = format === "pdf" ? 72 / dpiY : 1;
   const page = doc.addPage([format === "png" ? Math.ceil(layout.pageWidth) : layout.pageWidth * unitX, format === "png" ? Math.ceil(layout.pageHeight) : layout.pageHeight * unitY]);
+
   if (artwork) {
     const png = await renderArtwork(root, width, height, layout, options.maxPixels ?? 16_000_000, signal, bounds);
     if (format === "png") return png;
@@ -212,6 +214,20 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
           { kind: "cubic", x1: x - rx, y1: y - ry * k, x2: x - rx * k, y2: y - ry, x, y: y - ry },
           { kind: "cubic", x1: x + rx * k, y1: y - ry, x2: x + rx, y2: y - ry * k, x: x + rx, y }, { kind: "close" }]; break;
       }
+      case "image": {
+        if (a.visibility === "hidden" || a.visibility === "collapse") break;
+        const data = Uint8Array.from(atob(a.href!.slice(a.href!.indexOf(",") + 1)), character => character.charCodeAt(0));
+        const image = a.href!.startsWith("data:image/jpeg;") ? doc.embedJpeg(data) : doc.embedPng(data);
+        const width = n("width"), height = n("height"), x = n("x"), y = n("y");
+        if (width < 0 || height < 0) throw new SyntaxError("Negative SVG image size");
+        if (!width || !height) break;
+        const scale = Math.min(width / image.width, height / image.height);
+        const drawnWidth = image.width * scale, drawnHeight = image.height * scale;
+        page.setContentAst([]);
+        page.drawImage(image, { x: x + (width - drawnWidth) / 2, y: 0, width: drawnWidth, height: drawnHeight });
+        ops.push({ kind: "graphics-group", ops: [matrix([1, 0, 0, -1, 0, y + (height + drawnHeight) / 2]), ...page.getContentAst()] });
+        break;
+      }
       case "text": {
         const glyphs = await layoutSvgText(node, a, style, doc, signal);
         for (const glyph of glyphs) {
@@ -249,13 +265,7 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
       }
     }
     const styles = inheritedStyle(a);
-    if (node.localName === "switch") {
-      const child = node.children.find(child => {
-        const a = attributes(child);
-        return !a.requiredExtensions && !a.requiredFeatures && (!a.systemLanguage || a.systemLanguage.split(",").some(language => language.trim().toLowerCase() === "en" || language.trim().toLowerCase() === "en-us"));
-      });
-      if (child) ops.push(...await visit(child, styles));
-    } else if (node.localName !== "text") for (const child of node.children) ops.push(...await visit(child, styles));
+    if (node.localName !== "text") for (const child of node.children) ops.push(...await visit(child, styles));
     return [{ kind: "graphics-group", ops }];
   };
   const background: PdfContentNode[] = [];
@@ -290,11 +300,30 @@ export async function renderSvgDocument(source: string | readonly string[], form
   if (sources.length > 1 && (format === "png" || format === "svg")) throw new SyntaxError(`Multiple inputs are not supported for ${format}`);
   const signal = options.signal ?? new AbortController().signal;
   const doc = PdfDocument.create();
+  if (format === "pdf" && options.sourceDateEpoch !== undefined) {
+    const epoch = options.sourceDateEpoch;
+    const date = new Date(Number(epoch) * 1000);
+    if (!epoch || [...epoch].some(char => !"0123456789".includes(char)) || !Number.isFinite(date.getTime()) || date.getUTCFullYear() > 9999) throw new SyntaxError("Invalid SOURCE_DATE_EPOCH");
+    const stamp = [date.getUTCFullYear().toString().padStart(4, "0"), ...[date.getUTCMonth() + 1, date.getUTCDate(), date.getUTCHours(), date.getUTCMinutes(), date.getUTCSeconds()].map(value => value.toString().padStart(2, "0"))].join("");
+    doc.cos.infoRef = doc.cos.allocateObject(cosDict({ CreationDate: cosString(`D:${stamp}Z`) }));
+  }
   for (const input of sources) {
     const png = await renderSvgPage(input, format === "png" ? "png" : "pdf", { ...options, signal }, doc);
     if (png) return png;
   }
-  if (format === "pdf") return doc.save();
+  if (format === "pdf") {
+    if (options.keepImageData === false) for (const [number, object] of doc.cos.objects) {
+      await yieldTurn(signal);
+      const stream = object.value;
+      if (stream.kind !== "stream") continue;
+      const subtype = dictGet(stream.dict, "Subtype");
+      if (subtype?.kind !== "name" || subtype.decoded !== "Image") continue;
+      const pixels = doc.cos.decodeStream(stream);
+      dictDelete(stream.dict, "Filter"); dictDelete(stream.dict, "DecodeParms");
+      doc.cos.setObject(number, cosStream(pixels, { dict: stream.dict, compress: false }));
+    }
+    return doc.save();
+  }
   const encoder = new TextEncoder();
   if (format === "svg") return encoder.encode(await drainCooperativeSteps(renderDisplayListToSvgSteps(doc.getPage(0).evaluateDisplayList(), { dimensionUnit: "pt", transparent: true }), signal));
   const pages = doc.getPages();

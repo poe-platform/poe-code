@@ -8,32 +8,34 @@ export function inheritedStyle(style: Record<string, string>): Record<string, st
   return Object.fromEntries(inheritedProperties.filter(key => style[key] !== undefined).map(key => [key, style[key]!]));
 }
 
-export function svgStyles(root: XmlElement): (node: XmlElement, inherited: Record<string, string>) => Record<string, string> {
+export function svgStyles(root: XmlElement, stylesheet?: string): (node: XmlElement, inherited: Record<string, string>) => Record<string, string> {
   const parents = new Map<XmlElement, XmlElement>();
-  const rules: { selector: CssNode[]; specificity: number[]; declarations: Declaration[] }[] = [];
+  const rules: { selector: CssNode[]; specificity: number[]; declarations: Declaration[]; user: boolean }[] = [];
   const declarations = (nodes: CssNode[]) => nodes.filter((node): node is Declaration => node.type === "Declaration");
-  const collect = (node: XmlElement) => {
-    if (node.localName === "style") {
-      const sheet = parse(node.text);
-      if (sheet.type === "StyleSheet") for (const rule of sheet.children) {
-        if (rule.type !== "Rule" || rule.prelude.type !== "SelectorList") throw new SyntaxError("Unsupported SVG CSS rule");
-        for (const selector of rule.prelude.children) {
-          if (selector.type !== "Selector") continue;
-          const parts = selector.children.toArray();
-          const specificity = [0, 0, 0];
-          for (const part of parts) {
-            if (part.type === "IdSelector") specificity[0]!++;
-            else if (part.type === "ClassSelector") specificity[1]!++;
-            else if (part.type === "TypeSelector") { if (part.name !== "*") specificity[2]!++; }
-            else if (part.type !== "Combinator" || ![" ", ">"].includes(part.name)) throw new SyntaxError("Unsupported SVG CSS selector");
-          }
-          rules.push({ selector: parts, specificity, declarations: declarations(rule.block.children.toArray()) });
+  const collectRules = (source: string, user: boolean) => {
+    const sheet = parse(source);
+    if (sheet.type === "StyleSheet") for (const rule of sheet.children) {
+      if (rule.type !== "Rule" || rule.prelude.type !== "SelectorList") throw new SyntaxError("Unsupported SVG CSS rule");
+      for (const selector of rule.prelude.children) {
+        if (selector.type !== "Selector") continue;
+        const parts = selector.children.toArray();
+        const specificity = [0, 0, 0];
+        for (const part of parts) {
+          if (part.type === "IdSelector") specificity[0]!++;
+          else if (part.type === "ClassSelector") specificity[1]!++;
+          else if (part.type === "TypeSelector") { if (part.name !== "*") specificity[2]!++; }
+          else if (part.type !== "Combinator" || ![" ", ">"].includes(part.name)) throw new SyntaxError("Unsupported SVG CSS selector");
         }
+        rules.push({ selector: parts, specificity, declarations: declarations(rule.block.children.toArray()), user });
       }
     }
+  };
+  const collect = (node: XmlElement) => {
+    if (node.localName === "style") collectRules(node.text, false);
     for (const child of node.children) { parents.set(child, node); collect(child); }
   };
   collect(root);
+  if (stylesheet !== undefined) collectRules(stylesheet, true);
   const matches = (node: XmlElement | undefined, parts: CssNode[], end = parts.length - 1): boolean => {
     if (!node) return false;
     const a = attributes(node);
@@ -55,15 +57,15 @@ export function svgStyles(root: XmlElement): (node: XmlElement, inherited: Recor
     const own = attributes(node);
     const result = { ...inherited, ...own };
     const winners = new Map<string, { rank: number[]; value: string }>();
-    const apply = (entries: Declaration[], specificity: number[]) => {
+    const apply = (entries: Declaration[], specificity: number[], user = false) => {
       for (const entry of entries) {
-        const rank = [Number(entry.important), ...specificity];
+        const rank = [Number(entry.important), Number(user), ...specificity];
         const previous = winners.get(entry.property);
         const comparison = previous ? rank.findIndex((value, i) => value !== previous.rank[i]) : -1;
         if (!previous || comparison === -1 || rank[comparison]! > previous.rank[comparison]!) winners.set(entry.property, { rank, value: generate(entry.value) });
       }
     };
-    for (const rule of rules) if (matches(node, rule.selector)) apply(rule.declarations, [0, ...rule.specificity]);
+    for (const rule of rules) if (matches(node, rule.selector)) apply(rule.declarations, [0, ...rule.specificity], rule.user);
     if (own.style) {
       const inline = parse(own.style, { context: "declarationList" });
       if (inline.type === "DeclarationList") apply(declarations(inline.children.toArray()), [1, 0, 0, 0]);

@@ -1,5 +1,10 @@
 export interface SvgRenderOptions {
   readonly signal?: AbortSignal;
+  readonly exportId?: string;
+  readonly stylesheet?: string;
+  readonly acceptLanguage?: string;
+  readonly sourceDateEpoch?: string;
+  readonly keepImageData?: boolean;
   readonly maxNodes?: number;
   readonly maxPixels?: number;
   readonly dpi?: number;

@@ -36,4 +36,8 @@ Registers `xz`, `unxz`, `xzcat`, `lzma`, `unlzma`, and `lzcat`. Compression defa
 
 Custom chains support Delta, LZMA1/LZMA2, and the x86, ARM, ARM Thumb, ARM64, PowerPC, IA-64, SPARC, and RISC-V branch filters. Use individual filter options or `--filters='riscv lzma2:dict=1MiB'`. Define `--filters1` through `--filters9` for `--block-list` selections; chain `0` is the default. An empty list entry repeats the previous entry, and a final size of `0` consumes the remaining input. All selected chains respect compression memory limits.
 
+`XZ_DEFAULTS` and `XZ_OPT` supply whitespace-separated options before the command line; command-line options take precedence. `--files[=FILE]` reads newline-delimited filenames and `--files0[=FILE]` reads NUL-delimited filenames, using stdin when FILE is omitted. Empty entries are ignored, every name needs its delimiter, and a listed `-` names a real file. Lists and payloads share the host input budget.
+
+Use `-v` for compression/decompression size statistics and `-vv` for the encoder's filter and memory details. `--long-help`, `--filters-help`, and `--version` describe the available options and compiled liblzma. `--info-memory` reports configured limits without inspecting host RAM; its robot output uses zero for unavailable hardware memory and unused threaded limits, and one for the serial runtime's thread count.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

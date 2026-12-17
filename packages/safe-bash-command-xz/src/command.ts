@@ -1,10 +1,12 @@
 import { realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { PublicDiagnostic, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
-import { FsError, withInputByteBudget, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
+import { FsError, writeBytes, withInputByteBudget, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { codeOf, diagnostic, output, pathOf } from "safe-bash-compression-engine/internal";
 import { UsageError } from "safe-bash-contracts/diagnostics";
 import { runOperand } from "safe-bash-compression-engine/operand";
 import { planOperands, verifyOperandDestinations } from "safe-bash-compression-engine/files";
+import { filenames } from "./filename-list.js";
+import { information, filterDiagnostics, progress } from "./information.js";
 import { parseOptions, xzProfile, lzmaProfile } from "./options.js";
 import { DecodedBudget, type CompressionCommandOptions } from "safe-bash-compression-engine/stream";
 import { inspectXz, listingRatio, listingChecks, humanListing, verboseListing, listingSummary, humanListingSummary, type XzListing } from "./xz-list.js";
@@ -38,17 +40,28 @@ export function createXzCommand(config: XzCommandsOptions = {}, name = "xz"): Co
   return { name, execute: withInputByteBudget(async (context) => {
     context.signal.throwIfAborted();
     try {
-      const options = parseOptions(name, context.args);
+      const options = parseOptions(name, context.args, context.env);
       options.onXzAdjust = async dictionary => {
         if (!options.quiet) await diagnostic(context, new PublicDiagnostic(`Adjusted LZMA${options.xzFormat === "lzma" ? "1" : "2"} dictionary size to ${dictionary / 1024 ** 2} MiB to not exceed the memory usage limit`));
       };
-      if (options.help) {
-        await output(context, `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-k, --keep\n-f, --force\n-t, --test\n-1..-9, --fast, --best\nDefault compression level: ${options.level}.\n-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`);
+      if (options.help || options.xzMessage) {
+        await output(context, await information(context, options));
         return { exitCode: 0 };
       }
+      if ((options.xzVerbose ?? 0) > 1 && !options.xzList && !options.decompress) await filterDiagnostics(context, options);
+      if (options.xzFiles?.name === undefined && options.xzFiles && options.operands.includes("-")) throw new PublicDiagnostic("Cannot read filenames and data from standard input at the same time");
       let plans: Awaited<ReturnType<typeof planOperands>> = [];
     try {
       let planningFailed = false;
+      if (options.xzFiles) {
+        try {
+          for await (const name of filenames(context, options.xzFiles)) options.operands.push(name);
+        } catch (error) {
+          context.signal.throwIfAborted();
+          planningFailed = true;
+          if (options.quiet < 2) await diagnostic(context, error);
+        }
+      }
       const listingNames: string[] = [];
       try {
         if (options.xzList || options.operands.length > 1) {
@@ -101,7 +114,9 @@ export function createXzCommand(config: XzCommandsOptions = {}, name = "xz"): Co
             listed++;
             continue;
           }
+          if (verbosity) options.statistics = { inputBytes: 0, outputBytes: 0 };
           const warned = await runOperand(context, plan, options, decodedBudget);
+          if (verbosity) await writeBytes(context.stderr, new TextEncoder().encode(progress(listingNames[plans.indexOf(plan)] ?? options.operands[0] ?? plan.source, options)), context.signal);
           if (warned) {
             if (!options.quiet) await diagnostic(context, new PublicDiagnostic(`${plan.source}: decompression OK, trailing garbage ignored`));
             if (exitCode === 0) exitCode = 2;

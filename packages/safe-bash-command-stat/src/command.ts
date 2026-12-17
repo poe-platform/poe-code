@@ -135,6 +135,27 @@ function epoch(nanoseconds: bigint, precision: number): string {
   return `${nanoseconds < 0n ? "-" : ""}${seconds}${suffix}`;
 }
 
+// GNU/Linux dev_t stores 32-bit major and minor numbers in a 64-bit value.
+function deviceField(stat: FuseStat, code: string): bigint | undefined {
+  if (code === "Hd" || code === "Ld") {
+    const dev = stat.dev;
+    if (dev === undefined) return undefined;
+    if (dev < 0n || dev > 0xffffffffffffffffn) throw new FsError("EIO", { message: "invalid device number" });
+    return code === "Hd" ? ((dev >> 8n) & 0xfffn) | ((dev >> 32n) & 0xfffff000n)
+      : (dev & 0xffn) | ((dev >> 12n) & 0xffffff00n);
+  }
+  const major = stat.rdevMajor ?? (stat.type === "character" ? undefined : 0n);
+  const minor = stat.rdevMinor ?? (stat.type === "character" ? undefined : 0n);
+  for (const value of [major, minor]) {
+    if (value !== undefined && (value < 0n || value > 0xffffffffn)) throw new FsError("EIO", { message: "invalid device component" });
+  }
+  if (code === "Hr") return major;
+  if (code === "Lr") return minor;
+  if (major === undefined || minor === undefined) return undefined;
+  return ((major & 0xfffn) << 8n) | ((major & 0xfffff000n) << 32n)
+    | (minor & 0xffn) | ((minor & 0xffffff00n) << 12n);
+}
+
 function directive(format: string, start: number, bsd: boolean) {
   let index = start + 1;
   const flagsStart = index;
@@ -158,6 +179,9 @@ function directive(format: string, start: number, bsd: boolean) {
     code = mapping[key]!;
     index += key.length - 1;
   }
+  if (!bsd && (code === "H" || code === "L") && (format[index + 1] === "d" || format[index + 1] === "r")) {
+    code += format[++index];
+  }
   if (code === undefined) throw new UsageError("invalid stat format directive");
   const codePoint = code.charCodeAt(0);
   if (code !== "%" && !(codePoint >= 65 && codePoint <= 90) && !(codePoint >= 97 && codePoint <= 122)) {
@@ -170,7 +194,7 @@ function formatField(text: string, code: string, flags: string, width: number, p
   if (numeric) {
     const nonzero = !/^0+$/u.test(text);
     if (!epoch && precision !== undefined) text = precision === 0 && !nonzero ? "" : text.padStart(precision, "0");
-    if (flags.includes("#")) text = code === "a" ? (text.startsWith("0") ? text : `0${text}`) : (code === "f" || code === "D") && nonzero ? `0x${text}` : text;
+    if (flags.includes("#")) text = code === "a" ? (text.startsWith("0") ? text : `0${text}`) : (code === "f" || code === "D" || code === "R") && nonzero ? `0x${text}` : text;
     if (signed && !text.startsWith("-") && (flags.includes("+") || flags.includes(" "))) text = `${flags.includes("+") ? "+" : " "}${text}`;
   }
   if (epoch && precision) {
@@ -192,8 +216,9 @@ function formatField(text: string, code: string, flags: string, width: number, p
   return concatBytes([allocSpaces(padding), bytes]);
 }
 
-async function render(context: CommandContext, path: string, name: string, stat: FuseStat, format: string, escapes: boolean, limit: number, filesystem: StatFileSystem | undefined, terse: boolean, bsd: boolean): Promise<Uint8Array> {
+async function render(context: CommandContext, path: string, name: string, stat: FuseStat, format: string, escapes: boolean, limit: number, filesystem: StatFileSystem | undefined, terse: boolean, bsd: boolean) {
   const chunks: Uint8Array[] = [];
+  let exitCode = 0;
   let bytes = 0;
   const append = (text: string | Uint8Array) => {
     const chunk = typeof text === "string" ? new TextEncoder().encode(text) : text;
@@ -306,6 +331,14 @@ async function render(context: CommandContext, path: string, name: string, stat:
     else if (code === "U") text = available(stat.uid, "u") === 0 ? "root" : String(stat.uid);
     else if (code === "G") text = available(stat.gid, "g") === 0 ? "root" : String(stat.gid);
     else if (code === "m") text = "/";
+    else if (code === "C") {
+      text = "?";
+      await diagnostic(context, new FsError("ENOTSUP", { path: name, message: "filesystem does not expose a security context" }));
+      exitCode = 1;
+    } else if (["r", "R", "Hd", "Ld", "Hr", "Lr"].includes(code)) {
+      text = available(deviceField(stat, code), code).toString(code === "R" ? 16 : 10);
+      numeric = true;
+    }
     else if (code === "F") text = {
       directory: "directory", symlink: "symbolic link", character: "character special file",
       fifo: "fifo", socket: "socket", file: stat.size === 0n ? "regular empty file" : "regular file",
@@ -328,7 +361,7 @@ async function render(context: CommandContext, path: string, name: string, stat:
       append(formatField(linkText, code, flags, width, precision, false, false));
     }
   }
-  return concatBytes(chunks);
+  return { bytes: concatBytes(chunks), exitCode };
 }
 
 export function createStatCommand(configuration: StatCommandsOptions = {}) {
@@ -358,7 +391,8 @@ export function createStatCommand(configuration: StatCommandsOptions = {}) {
           ? "%n %s %b %f %u %g %D %i %h %t %T %X %Y %Z %W %o"
           : "  File: %N\n  Size: %s\tType: %F\n  Mode: %a (%A)\nAccess: %x\nModify: %y\nChange: %z\n Birth: %w");
         const text = await render(context, path, name, stat, format, parsed.printf, configured.limits.maxOutputBytes, filesystem, terse, parsed.bsd);
-        await budget.output(parsed.printf ? text : concatBytes([text, Uint8Array.of(10)]));
+        await budget.output(parsed.printf ? text.bytes : concatBytes([text.bytes, Uint8Array.of(10)]));
+        if (text.exitCode) exitCode = text.exitCode;
       } catch (error) {
         context.signal.throwIfAborted();
         if (codeOf(error) === "EFBIG") throw error;

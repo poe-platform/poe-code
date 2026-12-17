@@ -43,7 +43,7 @@ Within `--pages`, a source’s `--password=...` may appear before or after its r
 
 Repeated `--rotate=angle:range` options keep the last angle for each range string, then apply distinct range strings in lexical order. Repeated pages within one range still accumulate relative rotations: `--rotate=+90:1,1` turns page 1 by 180 degrees.
 
-`--split-pages` rejects documents with a `/StructTreeRoot` before writing any split files. Splitting cannot currently preserve tagged PDF structure and its page and annotation relationships, including when a group contains the entire document.
+`--split-pages` accepts tagged PDFs and drops document-level structure tags, including when a group contains the entire document. Page content and annotations are retained; the split files do not preserve the input’s accessibility structure.
 
 Use `-` for PDF stdin/stdout, `@args.txt` for one argument per line, and `--show-object` with raw or filtered stream output to inspect bytes. `--copy-encryption` and `--encryption-file-password` are unsupported and fail before processing. Caller-backed staging reduces large-buffer requirements but does not eliminate all parser memory.
 

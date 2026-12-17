@@ -3060,10 +3060,6 @@ function* executeQpdfCli(
 
   // Split pages if requested (--split-pages[=n])
   if (splitPagesGroup !== undefined) {
-    const catalog = workingDoc.cos.resolveDict(workingDoc.cos.rootRef);
-    if (catalog && dictGet(catalog, "StructTreeRoot")) {
-      return { exitCode: 2, stdout: "", stderr: "qpdf: --split-pages cannot preserve tagged PDF structure; splitting documents with /StructTreeRoot is unsupported\n" };
-    }
     const total = workingDoc.getPageCount();
     const wMeta = workingDoc.getMetadata();
     for (let startIdx = 0; startIdx < total; startIdx += splitPagesGroup) {

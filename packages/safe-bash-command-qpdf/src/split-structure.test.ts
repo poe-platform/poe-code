@@ -10,7 +10,7 @@ function taggedInput(): Uint8Array {
   const root = doc.cos.allocateObject(cosDict({ Type: cosName("StructTreeRoot") }));
   const tags = [], parents = [];
   for (let index = 0; index < 3; index++) {
-    const page = doc.addPage();
+    const page = doc.addPage([100 + index, 200]);
     dictSet(page.dict, "Contents", doc.cos.allocateObject(cosStream(new TextEncoder().encode("/Link <</MCID 0>> BDC 0 0 10 10 re f EMC"), { compress: false })));
     dictSet(page.dict, "StructParents", cosNumber(index * 2));
     const annotation = doc.cos.allocateObject(cosDict({ Type: cosName("Annot"), Subtype: cosName("Link"),
@@ -27,7 +27,7 @@ function taggedInput(): Uint8Array {
   dictSet(structure, "ParentTreeNextKey", cosNumber(6));
   dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "StructTreeRoot", root);
   dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "MarkInfo", cosDict({ Marked: cosBool(true) }));
-  // Independently establish the relationships that splitting must not discard.
+  // Establish that the input has real page and annotation structure relationships.
   for (const [index, tag] of tags.entries()) {
     const element = doc.cos.resolveDict(tag)!;
     assert.deepEqual(dictGet(element, "Pg"), doc.getPage(index).ref);
@@ -44,7 +44,7 @@ function taggedInput(): Uint8Array {
 }
 
 for (const route of ["buffered", "sync", "retained"] as const) for (const group of [1, 2, 3, 4]) {
-  for (const encrypted of [false, true]) it(`${route}: refuses tagged split group ${group}, encrypted=${encrypted}, before publication`, async () => {
+  for (const encrypted of [false, true]) it(`${route}: splits tagged group ${group}, encrypted=${encrypted}, without document-level structure`, async () => {
     const files = new Map([["in.pdf", taggedInput()]]);
     if (encrypted) {
       const result = await runQpdfCli(["in.pdf", "encrypted.pdf", "--encrypt", "reader", "owner", "256", "--"], files);
@@ -53,9 +53,11 @@ for (const route of ["buffered", "sync", "retained"] as const) for (const group 
     }
     const sentinel = new TextEncoder().encode("existing destination");
     files.set(group === 1 ? "out-1.pdf" : `out-1-${Math.min(group, 3)}.pdf`, sentinel);
-    const before = new Map(files);
+    const input = files.get("in.pdf")!;
+    files.set("out.pdf", sentinel);
     const args = ["in.pdf", ...(encrypted ? ["--password=reader"] : []), `--split-pages=${group}`, "out.pdf"];
-    const expected = "qpdf: --split-pages cannot preserve tagged PDF structure; splitting documents with /StructTreeRoot is unsupported\n";
+    // qpdf 11.9.1 documents that --split-pages does not preserve document-level
+    // features. This also applies when one group contains the entire input.
     if (route === "retained") {
       const fs = createMemoryFuseFileSystem();
       try {
@@ -66,8 +68,8 @@ for (const route of ["buffered", "sync", "retained"] as const) for (const group 
           cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { async write() { assert.fail("unexpected stdout"); } },
           stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
-        assert.equal(result.exitCode, 2);
-        assert.equal(Buffer.concat(errors).toString(), expected);
+        assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
+        assert.equal(Buffer.concat(errors).toString(), "");
         files.clear();
         for (const entry of await readFuseDirectory(fs, "/")) {
           const name = new TextDecoder().decode(entry.name);
@@ -77,8 +79,34 @@ for (const route of ["buffered", "sync", "retained"] as const) for (const group 
       } finally { await fs.destroy(); }
     } else {
       const result = await (route === "sync" ? runQpdfCliSync : runQpdfCli)(args, files);
-      assert.deepEqual(result, { exitCode: 2, stdout: "", stderr: expected });
+      assert.deepEqual(result, { exitCode: 0, stdout: "", stderr: "" });
     }
-    assert.deepEqual(files, before);
+    assert.deepEqual(files.get("in.pdf"), input);
+    assert.deepEqual(files.get("out.pdf"), sentinel);
+    assert.equal(files.size, 2 + Math.ceil(3 / group));
+    for (let start = 0; start < 3; start += group) {
+      const end = Math.min(start + group, 3);
+      const name = group === 1 ? `out-${start + 1}.pdf` : `out-${start + 1}-${end}.pdf`;
+      const bytes = files.get(name);
+      assert.ok(bytes, name);
+      if (encrypted) assert.throws(() => PdfDocument.load(bytes));
+      const output = PdfDocument.load(bytes, encrypted ? { password: "reader" } : {});
+      assert.equal(Boolean(output.cos.encryption), encrypted);
+      assert.equal(output.getPageCount(), end - start);
+      const catalog = output.cos.resolveDict(output.cos.rootRef)!;
+      assert.equal(dictGet(catalog, "StructTreeRoot"), undefined);
+      assert.equal(dictGet(catalog, "MarkInfo"), undefined);
+      for (let index = start; index < end; index++) {
+        const page = output.getPage(index - start);
+        assert.equal(page.getSize().width, 100 + index);
+        assert.equal(new TextDecoder().decode(page.getRawContentStream()), "/Link <</MCID 0>> BDC 0 0 10 10 re f EMC");
+        const annotations = output.cos.resolveArray(dictGet(page.dict, "Annots"))!;
+        assert.equal(annotations.items.length, 1);
+        const annotation = output.cos.resolveDict(annotations.items[0])!;
+        const subtype = dictGet(annotation, "Subtype");
+        assert.equal(subtype?.kind === "name" && subtype.decoded, "Link");
+        assert.equal(output.cos.resolveDict(dictGet(annotation, "P")), page.dict);
+      }
+    }
   });
 }

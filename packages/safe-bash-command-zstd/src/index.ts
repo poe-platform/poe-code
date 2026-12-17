@@ -7,7 +7,7 @@ import { planOperands, verifyOperandDestinations } from "safe-bash-compression-e
 import { createOptionsParser, formats } from "safe-bash-compression-engine/options";
 import { runOperand } from "safe-bash-compression-engine/operand";
 import { DecodedBudget, type CompressionCommandOptions } from "safe-bash-compression-engine/stream";
-import { formatZstdListing, inspectZstd, type ZstdListing } from "./list.js";
+import { formatZstdListing, formatZstdVerboseListing, inspectZstd, type ZstdListing } from "./list.js";
 
 import { loadZstdDictionary, trainDictionary } from "./dictionary.js";
 
@@ -17,6 +17,7 @@ export interface ZstdCommandsOptions extends CompressionCommandOptions {
   readonly limits?: Partial<ZstdLimits> | undefined;
   readonly replace?: boolean | undefined;
 }
+const version = "*** Zstandard CLI (32-bit) v1.5.7, by Yann Collet ***\n";
 const names = ["zstd", "unzstd", "zstdcat"] as const;
 const parseZstdOptions = createOptionsParser([{ ...formats.zstd, format: "zstd", names }]);
 
@@ -26,11 +27,14 @@ export function createZstdCommand(config: ZstdCommandsOptions = {}, name: typeof
     throw new RangeError("maxDecodedBytes must be a nonnegative safe integer or Infinity");
   }
   const command = define(name, async (context) => {
-    const options = parseZstdOptions(name, context.args);
+    const options = parseZstdOptions(name, context.args, context.env);
+    if (options.zstdVersion) { await output(context, version); return { exitCode: 0 }; }
     if (options.help) {
-      await output(context, `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-r, --recursive\n--filelist FILE\n--output-dir-flat DIR\n--output-dir-mirror DIR\n-o FILE (use - for stdout)\n-D FILE (compression/decompression dictionary)\n--patch-from=FILE (reference file for a patch)\n--train [--maxdict=BYTES] [--dictID=ID] (write dictionary, or -o FILE)\n-k, --keep\n-f, --force\n-t, --test\n-l, --list (frame and size information; named files only)\n--content-size, --no-content-size (include or omit known frame size)\n--stream-size=BYTES (pledged size for stdin)\n-1..-19, --best (level 9)\n--ultra enables levels 20..22\n--fast[=NUM] selects faster compression (default acceleration: 1)\n-q, --quiet (repeat to suppress errors)\nDefault compression level: ${options.level}.\n-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`);
+      await output(context, `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-r, --recursive\n--filelist FILE\n--output-dir-flat DIR\n--output-dir-mirror DIR\n-o FILE (use - for stdout)\n-D FILE (compression/decompression dictionary)\n--patch-from=FILE (reference file for a patch)\n--train [--maxdict=BYTES] [--dictID=ID] (write dictionary, or -o FILE)\n-k, --keep\n-f, --force\n-t, --test\n-l, --list (frame and size information; named files only)\n--content-size, --no-content-size (include or omit known frame size)\n--stream-size=BYTES (pledged size for stdin)\n-1..-19, --best (level 9)\n--ultra enables levels 20..22\n--fast[=NUM] selects faster compression (default acceleration: 1)\n-q, --quiet (repeat to suppress errors)\nDefault compression level: ${options.level}.\n-v, --verbose\n-V, --version\n-h, -H, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`);
       return { exitCode: 0 };
     }
+    for (const warning of options.zstdWarnings ?? []) await writeDiagnostic(context.stderr, warning, context.signal);
+    if (options.zstdVerbose) await writeDiagnostic(context.stderr, version, context.signal);
     if (options.zstdLevelWarning && !options.quiet) await writeDiagnostic(context.stderr, options.zstdLevelWarning, context.signal);
     let plans: Awaited<ReturnType<typeof planOperands>> = [];
     let dictionaryPlans: typeof plans = [];
@@ -62,14 +66,14 @@ export function createZstdCommand(config: ZstdCommandsOptions = {}, name: typeof
     const totals: ZstdListing = { frames: 0, skips: 0, compressed: 0, uncompressed: 0n, knownSize: true, checksummed: true };
     const listingOutput = options.zstdList ? createBufferedOutput(context.stdout, context.signal) : undefined;
     const listingContext = listingOutput ? { ...context, stdout: listingOutput } : context;
-    if (options.zstdList && plans.some(plan => plan.source !== "-")) {
+    if (options.zstdList && !options.zstdVerbose && plans.some(plan => plan.source !== "-")) {
       await output(listingContext, "Frames  Skips  Compressed  Uncompressed  Ratio  Check  Filename\n");
     }
     for (const plan of plans) {
       try {
         if (options.zstdList) {
           const listing = await inspectZstd(context, plan);
-          await output(listingContext, formatZstdListing(listing, plan.name ?? plan.source));
+          await output(listingContext, (options.zstdVerbose ? formatZstdVerboseListing : formatZstdListing)(listing, plan.name ?? plan.source));
           totals.frames += listing.frames;
           totals.skips += listing.skips;
           totals.compressed += listing.compressed;
@@ -80,7 +84,15 @@ export function createZstdCommand(config: ZstdCommandsOptions = {}, name: typeof
           continue;
         }
         const before = decodedBudget.size;
-        const warned = await runOperand(context, plan, options, decodedBudget);
+        const statistics = { inputBytes: 0, outputBytes: 0 };
+        const warned = await runOperand(context, plan, { ...options, statistics }, decodedBudget);
+        if (options.zstdVerbose && !options.test && !warned) {
+          const source = plan.source === "-" ? "/*stdin*\\" : plan.name ?? plan.source;
+          const destination = plan.destination ?? "/*stdout*\\";
+          const summary = options.decompress ? ` ${statistics.outputBytes} bytes \n`
+            : `${(statistics.inputBytes ? statistics.outputBytes / statistics.inputBytes * 100 : 0).toFixed(2)}%   (${String(statistics.inputBytes).padStart(6)} B => ${String(statistics.outputBytes).padStart(6)} B, ${destination}) \n`;
+          await writeDiagnostic(context.stderr, `${source.padEnd(20)} :${summary}`, context.signal);
+        }
         if (options.test && !warned) {
           testedFiles++;
           testedBytes += decodedBudget.size - before;
@@ -102,7 +114,7 @@ export function createZstdCommand(config: ZstdCommandsOptions = {}, name: typeof
         if (decodedBudget.exceeded) break;
       }
     }
-    if (options.zstdList && multipleFiles && listedFiles > 0) {
+    if (options.zstdList && !options.zstdVerbose && multipleFiles && listedFiles > 0) {
       await output(listingContext, "----------------------------------------------------------------- \n" + formatZstdListing(totals, `${listedFiles} files`, totals.checksummed));
     }
     await listingOutput?.flush();

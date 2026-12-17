@@ -12,6 +12,9 @@ export interface ZstdListing {
   uncompressed: bigint;
   knownSize: boolean;
   checksummed: boolean;
+  window?: bigint;
+  dictionary?: number;
+  checksum?: number;
 }
 
 /** Read frame/block headers without decoding or retaining compressed payloads. */
@@ -55,15 +58,25 @@ export async function inspectZstd(context: CommandContext, plan: Operand): Promi
       const singleSegment = (descriptor & 32) !== 0;
       const checksum = (descriptor & 4) !== 0;
       listing.checksummed ||= checksum;
-      if (!singleSegment) await consume(1);
-      await consume([0, 1, 2, 4][descriptor & 3]!);
+      if (!singleSegment) {
+        await consume(1, header);
+        const base = 1n << BigInt(10 + (header[0]! >>> 3));
+        const window = base + (base / 8n) * BigInt(header[0]! & 7);
+        if (window > (listing.window ?? 0n)) listing.window = window;
+      }
+      const dictionaryBytes = [0, 1, 2, 4][descriptor & 3]!;
+      header.fill(0);
+      await consume(dictionaryBytes, header);
+      listing.dictionary = view.getUint32(0, true);
       const sizeBytes = [singleSegment ? 1 : 0, 2, 4, 8][descriptor >>> 6]!;
       if (!sizeBytes) listing.knownSize = false;
       else {
         await consume(sizeBytes, header);
         let size = 0n;
         for (let index = sizeBytes - 1; index >= 0; index--) size = (size << 8n) | BigInt(header[index]!);
-        listing.uncompressed += size + (sizeBytes === 2 ? 256n : 0n);
+        size += sizeBytes === 2 ? 256n : 0n;
+        listing.uncompressed += size;
+        if (singleSegment && size > (listing.window ?? 0n)) listing.window = size;
       }
       let blocks = 0;
       for (;;) {
@@ -76,7 +89,7 @@ export async function inspectZstd(context: CommandContext, plan: Operand): Promi
         await consume(type === 1 ? 1 : size);
         if (block & 1) break;
       }
-      if (checksum) await consume(4);
+      if (checksum) { await consume(4, header); listing.checksum = view.getUint32(0, true); }
     }
     if (!listing.frames) throw new PublicDiagnostic("not compressed by zstd");
     return listing;
@@ -95,4 +108,15 @@ export function formatZstdListing(listing: ZstdListing, name: string, showCheck 
   const ratio = listing.knownSize ? (Number(listing.uncompressed) / listing.compressed).toFixed(3).padStart(5) : " ".repeat(5);
   const check = showCheck ? listing.checksummed && listing.frames > listing.skips ? "XXH64" : " None" : "     ";
   return `${String(listing.frames).padStart(6)} ${String(listing.skips).padStart(6)} ${sizeText(listing.compressed)} ${size}  ${ratio}  ${check}  ${escapeText(name, "display")}\n`;
+}
+
+export function formatZstdVerboseListing(listing: ZstdListing, name: string): string {
+  const size = (bytes: bigint | number) => `${sizeText(Number(bytes)).trim().split(" ").filter(Boolean).join(" ")} (${bytes} B)`;
+  let text = `${escapeText(name, "display")} \n# Zstandard Frames: ${listing.frames - listing.skips}\n`;
+  if (listing.skips) text += `# Skippable Frames: ${listing.skips}\n`;
+  text += `DictID: ${listing.dictionary ?? 0}\nWindow Size: ${size(listing.window ?? 0n)}\nCompressed Size: ${size(listing.compressed)}\n`;
+  if (listing.knownSize) text += `Decompressed Size: ${size(listing.uncompressed)}\nRatio: ${(Number(listing.uncompressed) / listing.compressed).toFixed(4)}\n`;
+  text += `Check: ${listing.checksummed ? "XXH64" : "None"}`;
+  if (listing.frames === 1 && listing.checksum !== undefined) text += ` ${listing.checksum.toString(16).padStart(8, "0")}`;
+  return text + "\n\n";
 }

@@ -52,4 +52,6 @@ The portable codec runs on one thread. `-T0`, `-T1`, and `--single-thread` use t
 
 Compression produces Zstandard frames only (`--format=zstd`). Decoding also accepts gzip, XZ, and LZMA streams. LZ4 and legacy Zstandard frames from before v0.8.0 are unsupported. Recognized LZ4 frames fail even with plaintext pass-through enabled. Upstream [Zstandard build options](https://github.com/facebook/zstd/blob/v1.5.7/programs/README.md#compilation-variables) make alternative formats and legacy decoding optional. Use the `gzip` or `xz` commands to create those formats in Safe Bash.
 
+`-v` reports compression/decompression summaries on stderr; `-lv` shows frame counts, dictionary ID, window, sizes, ratio, and checksum details. `-V`/`--version` reports the codec version; `-H` shows help. `ZSTD_CLEVEL` and `ZSTD_NBTHREADS` supply defaults that explicit options override. Invalid environment values produce warnings and use defaults; thread counts above one remain unsupported.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

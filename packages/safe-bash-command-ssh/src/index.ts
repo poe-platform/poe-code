@@ -452,6 +452,25 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
         }
 
         if (yAction !== undefined) {
+          if (yAction === "match-principals") {
+            if (!fileArg || !signerIdentity) {
+              throw new PublicDiagnostic("allowed signers file and signer identity are required for matching principals");
+            }
+            const allowed = textDecoder.decode(await readLimitedFile(context, pathPosix.resolve(context.cwd, fileArg), maxBytes));
+            let matched = false;
+            let lines = 0;
+            for (const line of allowed.split("\n")) {
+              if (++lines % 128 === 0) await yieldTurn(context.signal);
+              const entry = parseAllowedSigner(line);
+              if (entry && matchesPatterns(signerIdentity, entry.principals)) {
+                await writeText(context.stdout, `${entry.principals}\n`);
+                matched = true;
+              }
+            }
+            if (!matched) await writeText(context.stderr, "No principal matched.\n");
+            return { exitCode: matched ? 0 : 1 };
+          }
+
           if (yAction === "sign") {
             const keyPath = pathPosix.resolve(context.cwd, fileArg ?? "/home/user/.ssh/id_ed25519");
             const keyPem = textDecoder.decode(await readLimitedFile(context, keyPath, maxBytes));
@@ -530,6 +549,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
             );
             return { exitCode: 0 };
           }
+          throw new PublicDiagnostic(`unsupported operation for -Y: "${yAction}"`);
         }
 
         if (derivePub) {

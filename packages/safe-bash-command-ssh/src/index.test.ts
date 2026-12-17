@@ -74,6 +74,57 @@ test("ssh-keygen rejects unsupported and incomplete options without creating key
   }
 });
 
+test("ssh-keygen rejects unknown signature actions without creating directories or keys", async () => {
+  for (const action of ["unknown", "", "SIGN"]) {
+    const fs = createMemoryFuseFileSystem();
+    const result = await runCmd(createSshKeygenCommand(), fs, ["-Y", action, "-f", "/new/key"]);
+    assert.deepEqual(result, {
+      exitCode: 1, stdout: "", stderr: `ssh-keygen: unsupported operation for -Y: "${action}"\n`,
+    });
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
+  }
+});
+
+test("ssh-keygen matches allowed principals without a signature or filesystem writes", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const { publicKey } = JSON.parse(readFileSync(new URL("../tests/fixtures/sshsig.json", import.meta.url), "utf8"));
+  const allowed = new TextEncoder().encode([
+    `# alice@example.com ${publicKey}`,
+    `alice@example.com ${publicKey}`,
+    `bob,?lice@*.com namespaces="file" ${publicKey}`,
+    `*,!alice@example.com ${publicKey}`,
+  ].join("\n") + "\n");
+  await writeFuseFile(fs, "/allowed", allowed);
+  const before = await readFuseDirectory(fs, "/");
+  const command = createSshKeygenCommand();
+  // Recorded OpenSSH output: matching principal lists, in file order; no namespace is required.
+  assert.deepEqual(await runCmd(command, fs, ["-Y", "match-principals", "-I", "alice@example.com", "-f", "/allowed"]), {
+    exitCode: 0, stdout: "alice@example.com\nbob,?lice@*.com\n", stderr: "",
+  });
+  await writeFuseFile(fs, "/allowed", new TextEncoder().encode(`bob ${publicKey}\n`));
+  const unmatched = await runCmd(command, fs, ["-Y", "match-principals", "-I", "alice", "-f", "/allowed"]);
+  assert.deepEqual(unmatched, { exitCode: 1, stdout: "", stderr: "No principal matched.\n" });
+  await writeFuseFile(fs, "/allowed", allowed);
+  for (const args of [
+    ["-Y", "match-principals"],
+    ["-Y", "match-principals", "-I", "alice"],
+    ["-Y", "match-principals", "-f", "/allowed"],
+    ["-Y", "match-principals", "-I", "alice", "-f", "/new/allowed"],
+  ]) {
+    const result = await runCmd(command, fs, args);
+    assert.equal(result.exitCode, 1, args.join(" "));
+    assert.equal(result.stdout, "");
+    assert.notEqual(result.stderr, "");
+  }
+  const bounded = await runCmd(createSshKeygenCommand({ maxBufferedBytes: 16 }), fs,
+    ["-Y", "match-principals", "-I", "alice", "-f", "/allowed"]);
+  assert.deepEqual(bounded, {
+    exitCode: 1, stdout: "", stderr: "ssh-keygen: input exceeds maximum buffered size of 16 bytes\n",
+  });
+  assert.deepEqual(await readFuseDirectory(fs, "/"), before);
+  assert.deepEqual(await readFuseFile(fs, "/allowed"), allowed);
+});
+
 test("ssh-keygen generates Rust Ed25519 keys compatible with public keys, fingerprints and SSHSIG", async t => {
   for (const method of ["generateKey", "exportKey"] as const) {
     t.mock.method(crypto.subtle, method, () => { throw new Error("WebCrypto key generation unavailable"); });

@@ -117,7 +117,7 @@ function attributes(entry: ReadEntry, options: TarOptions, permissions: boolean 
     return (BigInt(whole!) * 1_000_000_000n + BigInt(fraction.padEnd(9, "0"))) * (seconds < 0 ? -1n : 1n);
   };
   return {
-    ...(entry.type === "2" || permissions === false ? {} : { mode: entry.mode & (options.metadata.permissions === false ? 0o755 : 0o777) }),
+    ...(entry.type === "2" || permissions === false ? {} : { mode: entry.mode & (options.metadata.permissions === true ? 0o7777 : options.metadata.permissions === false ? 0o755 : 0o777) }),
     ...(options.metadata.touch ? {} : {
       ...(entry.atime === undefined && (entry.atimeDeleted || entry.mtime === undefined) ? {} : { atimeNs: nanoseconds(entry.atime ?? entry.mtime!) }),
       ...(entry.mtime === undefined ? {} : { mtimeNs: nanoseconds(entry.mtime) }),
@@ -131,7 +131,10 @@ async function metadata(context: CommandContext, ancestors: FuseAncestorBinding[
   const ino = ancestors.at(-1)?.ino ?? fs.root;
   const expected = await fs.getattr(ino, undefined, { signal });
   if (!expected.revision) fail("extraction requires conditional metadata");
-  await fs.setattr(ino, attributes(entry, options, expected.permissions), undefined, { signal, expected: expected.revision, ancestors });
+  await fs.setattr(ino, { ...attributes(entry, options, expected.permissions),
+    ...(options.metadata.sameOwner && entry.uid !== undefined && entry.uid !== expected.uid ? { uid: entry.uid } : {}),
+    ...(options.metadata.sameOwner && entry.gid !== undefined && entry.gid !== expected.gid ? { gid: entry.gid } : {}),
+  }, undefined, { signal, expected: expected.revision, ancestors });
 }
 
 async function stageEntry(context: CommandContext, path: string, source: ByteSource, existing: FuseStat | undefined, entry: ReadEntry, options: TarOptions, budget: Budget, ancestors: FuseAncestorBinding[]): Promise<FuseEntry> {
@@ -143,7 +146,9 @@ async function stageEntry(context: CommandContext, path: string, source: ByteSou
   const settings = { signal, expected: existing?.revision ?? null, ancestors, ...attributes(entry, options, parentStat.permissions), maxBytes: budget.limits.maxEntryBytes };
   if (entry.type === "2") {
     if (!fs.publishSymlink) fail("filesystem does not support atomic symlink publication");
-    return fs.publishSymlink(parent, name, new TextEncoder().encode(entry.linkname), settings);
+    const published = await fs.publishSymlink(parent, name, new TextEncoder().encode(entry.linkname), settings);
+    if (options.metadata.sameOwner) await metadata(context, [...ancestors, { parent, name, ino: published.ino }], entry, options);
+    return published;
   }
   if (!fs.publish) fail("filesystem does not support atomic file publication");
   const counted = async function* (): ByteSource {
@@ -152,7 +157,9 @@ async function stageEntry(context: CommandContext, path: string, source: ByteSou
       yield bytes;
     }
   };
-  return fs.publish(parent, name, counted(), settings);
+  const published = await fs.publish(parent, name, counted(), settings);
+  if (options.metadata.sameOwner) await metadata(context, [...ancestors, { parent, name, ino: published.ino }], entry, options);
+  return published;
 }
 
 function verbose(entry: ReadEntry, options: TarOptions): string {
@@ -174,7 +181,7 @@ function verbose(entry: ReadEntry, options: TarOptions): string {
       if (fraction) timestamp += `.${fraction}`;
     }
   }
-  const owner = `${entry.uid ?? "-"}/${entry.gid ?? "-"}`;
+  const owner = `${!options.metadata.numericOwner && entry.uname ? quoteName(entry.uname, options.quotingStyle) : entry.uid ?? "-"}/${!options.metadata.numericOwner && entry.gname ? quoteName(entry.gname, options.quotingStyle) : entry.gid ?? "-"}`;
   const displaySize = entry.device ? `${entry.device.major},${entry.device.minor}` : entry.sparse?.size ?? entry.size;
   const size = options.utc ? String(displaySize).padStart(Math.max(1, 18 - owner.length)) : displaySize;
   return `${type}${permissions} ${owner} ${size} ${timestamp} ${quoteName(entry.name, options.quotingStyle)}${suffix}\n`;

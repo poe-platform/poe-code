@@ -8,7 +8,7 @@ import { createTarCommand } from "./index.js";
 async function run(fs: FuseFileSystem, args: string[], registerCleanup?: CommandContext["registerCleanup"]) {
   const values = createCommandArguments(args);
   let stderr = "";
-  const result = await createTarCommand().execute({
+  const result = await createTarCommand({ limits: { maxBufferedFileBytes: 1 } }).execute({
     command: "tar", args: values.args, argumentValues: values, cwd: "/", env: {}, fs,
     stdin: toByteSource(""), stdout: { async write() {} },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -88,7 +88,7 @@ test("tar cleanup drains the input-budget scope before its backing scope", async
   const entered = deferred();
   const released = deferred();
   const callbacks: Array<() => void | Promise<void>> = [];
-  const command = createTarCommand().execute({
+  const command = createTarCommand({ limits: { maxBufferedFileBytes: 1 } }).execute({
     command: "tar", args: ["-cf", "-", "a"], cwd: "/", env: {}, fs,
     stdin: toByteSource(""),
     stdout: { async write() { entered.resolve(); await released.promise; } },

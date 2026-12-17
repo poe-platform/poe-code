@@ -9,6 +9,8 @@ export interface Entry {
   linkname: string;
   size: number;
   mode: number;
+  uname?: string;
+  gname?: string;
   uid: number;
   gid: number;
   mtime: number;
@@ -113,6 +115,11 @@ export function headerBytes(entry: Entry, format: "ustar" | "gnu" | "v7" = "usta
   header.set(encodeBytes(entry.linkname), 157);
   if (format !== "v7") {
     header.set(encodeBytes(format === "gnu" ? "ustar  \0" : "ustar\0" + "00"), 257);
+    for (const [key, offset] of [["uname", 265], ["gname", 297]] as const) {
+      const value = entry[key] ?? "";
+      if (byteLength(value) > 32 || value.includes("\0")) fail(`name does not fit USTAR ${key} field`);
+      header.set(encodeBytes(value), offset);
+    }
     octal(header, 329, 8, 0);
     octal(header, 337, 8, 0);
   }
@@ -163,6 +170,12 @@ export function encodeEntry(entry: Entry, limits: ArchiveLimits, format: "pax" |
       records.push(paxRecord(key, key === "mtime" ? decimalTime(value) : String(value))); base[key] = 0;
     }
   }
+  for (const key of ["uname", "gname"] as const) {
+    const value = base[key];
+    if (value !== undefined && (byteLength(value) > 32 || [...value].some(character => character.charCodeAt(0) > 127))) {
+      records.push(paxRecord(key, value)); base[key] = "";
+    }
+  }
   if (entry.atime !== undefined) {
     if (!Number.isFinite(entry.atime) || Math.abs(entry.atime * 1000) > 8.64e15) fail("invalid source atime");
     records.push(paxRecord("atime", decimalTime(entry.atime)));
@@ -181,7 +194,7 @@ function decimalTime(value: number): string {
 const supportedKeywords = new Set(["path", "linkpath", "size", "uid", "gid", "mtime", "atime", "ctime", "uname", "gname", "comment", "charset", "hdrcharset"]);
 const unsupportedKeywords = new Set(["SCHILY.realsize", "SCHILY.filetype", "SCHILY.offset", "SCHILY.dev", "SCHILY.ino", "SCHILY.nlink", "SUN.holesdata", "LIBARCHIVE.symlinktype"]);
 const sparseKeywords = new Set(["GNU.sparse.size", "GNU.sparse.realsize", "GNU.sparse.numblocks", "GNU.sparse.offset", "GNU.sparse.numbytes", "GNU.sparse.map", "GNU.sparse.name", "GNU.sparse.major", "GNU.sparse.minor"]);
-const unsupportedKeywordPrefixes = ["GNU.sparse.", "GNU.volume."];
+const unsupportedKeywordPrefixes = ["GNU.sparse.", "GNU.volume.", "SCHILY.acl.", "SCHILY.xattr.", "LIBARCHIVE.xattr."];
 
 export function parsePax(payload: Uint8Array): Map<string, string> {
   const result = new Map<string, string>();
@@ -245,6 +258,8 @@ export function applyPax(header: Header, global: ReadonlyMap<string, string>, lo
   if (size === undefined) fail("missing effective size");
   return {
     name, linkname, size, type: header.type, mode: header.mode,
+    uname: merged.get("uname") ?? (header.bytes[257] === 0 ? "" : stringField(header.bytes, 265, 32)),
+    gname: merged.get("gname") ?? (header.bytes[257] === 0 ? "" : stringField(header.bytes, 297, 32)),
     uid: numeric("uid", () => numberField(header.bytes, 108, 8)),
     gid: numeric("gid", () => numberField(header.bytes, 116, 8)),
     mtime: numeric("mtime", () => numberField(header.bytes, 136, 12, true)),

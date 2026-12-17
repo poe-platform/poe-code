@@ -71,9 +71,11 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
       name: stat.type === "directory" && !transformedName.endsWith("/") ? `${transformedName}/` : transformedName,
       type: stat.type === "directory" ? "5" : stat.type === "symlink" ? "2" : "0",
       linkname: "", size: stat.type === "file" ? Number(stat.size) : 0,
-      mode: options.metadata.mode ?? ((stat.mode ?? (stat.type === "directory" ? 0o755 : 0o644)) & 0o7777), uid: options.metadata.uid ?? stat.uid ?? 0, gid: options.metadata.gid ?? stat.gid ?? 0,
+      mode: options.metadata.mode?.({ type: stat.type, mode: stat.mode ?? (stat.type === "directory" ? 0o755 : 0o644) }) ?? ((stat.mode ?? (stat.type === "directory" ? 0o755 : 0o644)) & 0o7777), uid: options.metadata.uid ?? stat.uid ?? 0, gid: options.metadata.gid ?? stat.gid ?? 0,
       mtime: options.format !== "pax" ? Math.floor(options.metadata.mtime ?? (Number(stat.mtimeNs! / 1_000_000_000n) + Number(stat.mtimeNs! % 1_000_000_000n) / 1e9)) : options.metadata.mtime ?? (Number(stat.mtimeNs! / 1_000_000_000n) + Number(stat.mtimeNs! % 1_000_000_000n) / 1e9),
     };
+    if (options.metadata.uname !== undefined) entry.uname = options.metadata.uname;
+    if (options.metadata.gname !== undefined) entry.gname = options.metadata.gname;
     if (options.format === "pax" && stat.atimeNs !== undefined) entry.atime = (Number(stat.atimeNs / 1_000_000_000n) + Number(stat.atimeNs % 1_000_000_000n) / 1e9);
     let sourceLink: string | undefined;
     if (stat.type === "symlink") {

@@ -164,14 +164,15 @@ Create, read or modify USTAR/PAX archives in the virtual filesystem.
       --show-transformed-names Display transformed names in archive listings
       --format=FORMAT     Create pax (default), posix or ustar archives
       --mtime=DATE        Override creation mtime (@seconds or ISO/RFC date)
-      --owner=ID          Override numeric creation owner
-      --group=ID          Override numeric creation group
-      --mode=OCTAL        Override creation permission bits
+      --owner=NAME:ID     Override creation owner (or numeric ID)
+      --group=NAME:ID     Override creation group (or numeric ID)
+      --mode=MODE         Override creation permissions (octal or symbolic)
       --numeric-owner     Use numeric ownership IDs
       --full-time         Show full UTC timestamps in verbose listings
   -m, --touch              Retain current extraction timestamps
-  -p, --same-permissions   Restore ordinary archive permission bits
+  -p, --same-permissions   Restore all archive permission bits
       --no-same-permissions Apply virtual 022 mask to ordinary permissions
+      --same-owner        Restore numeric ownership when supported
       --no-same-owner     Retain filesystem-assigned ownership
       --atime-preserve[=replace] Restore source access times after creation
       --delay-directory-restore Restore directory metadata at archive end

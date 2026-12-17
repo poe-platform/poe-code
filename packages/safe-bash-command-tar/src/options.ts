@@ -1,3 +1,4 @@
+import { modeChange } from "safe-bash-io-engine/commands/mode-change";
 import { realpathFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { parseDate, TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { ownEnvironment } from "safe-bash-calendar-engine/time-env/shared";
@@ -35,7 +36,7 @@ export interface TarOptions {
   recursion: boolean;
   wildcards: boolean;
   occurrence?: number;
-  metadata: { mtime?: number; uid?: number; gid?: number; mode?: number; touch?: boolean; permissions?: boolean; fullTime?: boolean; delayDirectories?: boolean; preserveAtime?: boolean };
+  metadata: { mtime?: number; uid?: number; gid?: number; mode?: ReturnType<typeof modeChange>; uname?: string; gname?: string; sameOwner?: boolean; numericOwner?: boolean; touch?: boolean; permissions?: boolean; fullTime?: boolean; delayDirectories?: boolean; preserveAtime?: boolean };
   overwrite: "replace" | "keep" | "skip";
 }
 
@@ -188,22 +189,25 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
       metadata.preserveAtime = true;
     }
     else if (flag === "full-time") metadata.fullTime = true;
-    else if (flag === "numeric-owner" || flag === "no-same-owner") { /* IDs are numeric; extraction retains filesystem ownership. */ }
-    else if (flag === "same-owner") fail("filesystem does not support restoring archive ownership");
+    else if (flag === "numeric-owner") metadata.numericOwner = true;
+    else if (flag === "no-same-owner") metadata.sameOwner = false;
+    else if (flag === "same-owner") metadata.sameOwner = true;
     else if (flag === "m" || flag === "touch") metadata.touch = true;
     else if (flag === "p" || flag === "same-permissions" || flag === "preserve-permissions") metadata.permissions = true;
     else if (flag === "no-same-permissions") metadata.permissions = false;
     else if (flag === "delay-directory-restore") metadata.delayDirectories = true;
     else if (flag === "no-delay-directory-restore") metadata.delayDirectories = false;
-    else if (flag === "owner" || flag === "group" || flag === "mode") {
-      const radix = flag === "mode" ? 8 : 10;
-      const digits = radix === 8 ? "01234567" : "0123456789";
-      if (!value || ![...value].every(character => digits.includes(character))) fail(`invalid numeric ${flag}: ${value}`);
-      const number = parseInt(value, radix);
-      if (!Number.isSafeInteger(number) || (flag === "mode" && number > 0o7777)) fail(`invalid numeric ${flag}: ${value}`);
-      if (flag === "owner") metadata.uid = number;
-      else if (flag === "group") metadata.gid = number;
-      else metadata.mode = number;
+    else if (flag === "mode") metadata.mode = modeChange(value!, 0);
+    else if (flag === "owner" || flag === "group") {
+      const parts = value!.split(":");
+      const id = parts.at(-1)!;
+      if (parts.length > 2 || !id || ![...id].every(character => "0123456789".includes(character))) fail(`invalid ${flag}: ${value}; use ID or NAME:ID (account lookup is unavailable)`);
+      const number = Number(id);
+      if (!Number.isSafeInteger(number)) fail(`invalid numeric ${flag}: ${value}`);
+      const name = parts.length === 2 ? parts[0]! : "";
+      if (name.includes("\0")) fail(`invalid ${flag} name`);
+      if (flag === "owner") { metadata.uid = number; metadata.uname = name; }
+      else { metadata.gid = number; metadata.gname = name; }
     } else if (flag === "mtime") {
       if (!value?.trim()) fail(`invalid mtime: ${value}`);
       let seconds: number;

@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem, createS3FuseFileSystem, MockS3Client, creat
 import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, removeFusePath, renameFusePath, setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource, type CommandDefinition, type FuseFileSystem } from "safe-bash-contracts";
 import { createTarCommand, createTarCommands, tarCommands } from "./index.js";
-import { headerBytes, paxRecord, parseHeader } from "./format.js";
+import { headerBytes, paxRecord, parseHeader, parsePax, applyPax } from "./format.js";
 
 test("tar preserves an existing archive's permissions when replacing its inode", async () => {
   const fs = createMemoryFuseFileSystem();
@@ -663,7 +663,7 @@ for (const mode of ["-rf", "-uf", "--delete", "-Af"]) test(`tar mutation ${mode}
     return typeof value === "function" ? value.bind(target) : value;
   } });
   const args = mode === "--delete" ? [mode, "-f", "/archive.tar", "a"] : [mode, "/archive.tar", mode === "-Af" ? "/other.tar" : "b"];
-  const result = await run(createTarCommand(), args, "", view);
+  const result = await run(createTarCommand({ limits: { maxBufferedFileBytes: 1 } }), args, "", view);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok(reads > 0);
   assert.ok(writes > 0);
@@ -716,4 +716,80 @@ for (const date of ["", " ", "@", "not-a-date"]) test(`tar rejects invalid mtime
   const result = await run(createTarCommand(), ["cf", "t.tar", `--mtime=${date}`, "a"]);
   assert.equal(result.exitCode, 2);
   assert.ok(result.stderr.includes("invalid mtime:"));
+});
+
+for (const [flags, expected] of [[[], 0o755], [["-p"], 0o6755], [["--no-same-permissions"], 0o755]] as const) test(`tar restores permissions ${flags}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/archive", Buffer.concat([headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o6755, uid: 0, gid: 0, mtime: 0 }), new Uint8Array(1024)]));
+    assert.deepEqual(await run(createTarCommand(), ["xf", "archive", ...flags], "", fs), { exitCode: 0, stdout: "", stderr: "" });
+    assert.equal((await statFusePath(fs, "/file")).mode! & 0o7777, expected);
+  } finally { await fs.destroy(); }
+});
+
+for (const owner of ["alice", "a".repeat(40), "élise"]) test(`tar supports owner ${owner} and symbolic creation modes`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/file", new Uint8Array());
+    assert.deepEqual(await run(createTarCommand(), ["cf", "archive", `--owner=${owner}:123`, "--group=staff:456", "--mode=u=rw,go=r", "file"], "", fs), { exitCode: 0, stdout: "", stderr: "" });
+    const listed = await run(createTarCommand(), ["tvf", "archive"], "", fs);
+    assert.equal(listed.exitCode, 0, listed.stderr);
+    assert.ok(listed.stdout.startsWith(`-rw-r--r-- ${owner}/staff `), listed.stdout);
+    const numeric = await run(createTarCommand(), ["tvf", "archive", "--numeric-owner"], "", fs);
+    assert.ok(numeric.stdout.startsWith("-rw-r--r-- 123/456 "), numeric.stdout);
+  } finally { await fs.destroy(); }
+});
+
+test("tar --same-owner retains matching ownership without requiring chown", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/archive", Buffer.concat([headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtime: 0 }), new Uint8Array(1024)]));
+    assert.deepEqual(await run(createTarCommand(), ["xf", "archive", "--same-owner"], "", fs), { exitCode: 0, stdout: "", stderr: "" });
+    assert.equal((await statFusePath(fs, "/file")).mode! & 0o7777, 0o644);
+  } finally { await fs.destroy(); }
+});
+
+for (const keyword of ["SCHILY.acl.access", "SCHILY.xattr.user.test", "LIBARCHIVE.xattr.user.test"]) test(`tar refuses unsupported restoration metadata ${keyword}`, () => {
+  assert.throws(() => parsePax(paxRecord(keyword, "value")), /unsupported PAX keyword/);
+});
+
+test("tar retains PAX owner names and honors local deletion", () => {
+  const header = parseHeader(headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 12, gid: 34, mtime: 0 }));
+  const global = new Map([["uname", "global"], ["gname", "staff"]]);
+  assert.equal(applyPax(header, global, new Map([["uname", "local"]])).uname, "local");
+  assert.equal(applyPax(header, global, new Map([["uname", ""]])).uname, "");
+  assert.equal(applyPax(header, global, new Map()).gname, "staff");
+});
+
+for (const sameOwner of [false, true]) test(`tar ownership restoration respects backend support (${sameOwner})`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/archive", Buffer.concat([headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 123, gid: 456, mtime: 0 }), new Uint8Array(1024)]));
+    const result = await run(createTarCommand(), ["xf", "archive", sameOwner ? "--same-owner" : "--no-same-owner"], "", fs);
+    assert.equal(result.exitCode, sameOwner ? 2 : 0, result.stderr);
+    if (sameOwner) assert.match(result.stderr, /ENOTSUP|not supported/);
+    const stat = await statFusePath(fs, "/file");
+    assert.equal(stat.uid, 0);
+    assert.equal(stat.gid, 0);
+  } finally { await fs.destroy(); }
+});
+
+for (const type of ["0", "5", "2"]) test(`tar restores ownership through guarded metadata for type ${type}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/archive", Buffer.concat([headerBytes({ name: "member", type, linkname: type === "2" ? "target" : "", size: 0, mode: 0o755, uid: 123, gid: 456, mtime: 0 }), new Uint8Array(1024)]));
+    const setattr = fs.setattr!.bind(fs);
+    const owners: number[][] = [];
+    fs.setattr = async (ino, changes, fh, options) => {
+      const { uid, gid, ...rest } = changes;
+      if (uid !== undefined || gid !== undefined) {
+        assert.ok(options?.expected);
+        assert.equal(options.ancestors?.at(-1)?.ino, ino);
+        owners.push([uid!, gid!]);
+      }
+      return setattr(ino, rest, fh, options);
+    };
+    assert.deepEqual(await run(createTarCommand(), ["xf", "archive", "--same-owner"], "", fs), { exitCode: 0, stdout: "", stderr: "" });
+    assert.deepEqual(owners, [[123, 456]]);
+  } finally { await fs.destroy(); }
 });

@@ -1,4 +1,4 @@
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
@@ -206,15 +206,15 @@ for (const backend of writableAdapters) {
         success(edited, "");
         assert.deepEqual(await snapshotTree(fs), { ...before, "/work/old.txt": new TextEncoder().encode(revised) }, "in-place sed changes only its target");
       } else {
-        refusal(edited, profile.sedInPlaceError, 1);
+        refusal(edited, profile.sedInPlaceError, 4);
         assert.deepEqual(await snapshotTree(fs), before, "unsupported in-place editing preserves all namespace entries and bytes");
         success(await exec("sed 's/beta/BETA/' old.txt > edited.txt"), "");
         assert.deepEqual(await snapshotTree(fs), { ...before, "/work/edited.txt": new TextEncoder().encode(revised) }, "streaming sed can write a separate file without replacing the source");
       }
       const beforePatch = await snapshotTree(fs);
       if (!profile.patchPublication) {
-        for (const source of ["cat change.diff | patch", "patch -R -i change.diff", "patch -i change.diff"]) {
-          refusal(await exec(source), patchError, 2, source === "patch -R -i change.diff" ? reverseStatus : patchStatus);
+        for (const source of ["cat change.diff | patch", "patch --batch -R -i change.diff", "patch -i change.diff"]) {
+          refusal(await exec(source), patchError, 2, source === "patch --batch -R -i change.diff" ? reverseStatus : patchStatus);
           assert.deepEqual(await snapshotTree(fs), beforePatch);
         }
       }
@@ -223,7 +223,7 @@ for (const backend of writableAdapters) {
       else {
         refusal(patched, patchError);
         assert.deepEqual(await snapshotTree(fs), { ...beforePatch, "/work/patch.log": new TextEncoder().encode(patchStatus) });
-        refusal(await exec("patch -R -i change.diff > reverse.log"), patchError);
+        refusal(await exec("patch --batch -R -i change.diff > reverse.log"), patchError);
         assert.deepEqual(await snapshotTree(fs), { ...beforePatch, "/work/patch.log": new TextEncoder().encode(patchStatus), "/work/reverse.log": new TextEncoder().encode(reverseStatus) });
         success(await exec("cat target.txt"), original);
       }
@@ -245,14 +245,16 @@ for (const backend of writableAdapters) {
     await withFixture(backend, async ({ exec, fs }) => {
       const before = await snapshotTree(fs);
       const edited = await exec("sed -i.bak 's/beta/BETA/' old.txt");
-      if (profile.sedInPlaceError === null) {
+      // Backups retain the original inode; overlay cannot move a lower-only inode.
+      const backupError = backend === "overlay" ? sedMutationError : profile.sedInPlaceError;
+      if (backupError === null) {
         success(edited, "");
         assert.deepEqual(await snapshotTree(fs), {
           ...before, "/work/old.txt": new TextEncoder().encode(revised),
           "/work/old.txt.bak": new TextEncoder().encode(original),
         }, "successful editing preserves the complete original in its backup");
       } else {
-        refusal(edited, profile.sedInPlaceError, 1);
+        refusal(edited, backupError, 4);
         assert.deepEqual(await snapshotTree(fs), before, "refused editing cannot create a backup or modify any file");
       }
     });
@@ -331,6 +333,28 @@ test("readonly: all six aggregate families can inspect without mutation", option
   });
 });
 
+test("overlay: in-place backup retains an upper-layer inode and preserves the lower layer", options, async () => {
+  await withFixture("overlay", async ({ exec, fs, lower }) => {
+    assert.ok(lower);
+    const lowerBefore = await snapshotTree(lower);
+    success(await exec("cp old.txt upper.txt"), "");
+    const before = await snapshotTree(fs);
+    const originalEntry = await resolveFusePath(fs, "/work/upper.txt");
+    try {
+      success(await exec("sed -i.bak 's/beta/BETA/' upper.txt"), "");
+      const backup = await resolveFusePath(fs, "/work/upper.txt.bak");
+      try {
+        assert.equal(backup.ino, originalEntry.ino, "backup keeps the original inode");
+      } finally { await backup.forget(); }
+      assert.deepEqual(await snapshotTree(fs), {
+        ...before, "/work/upper.txt": new TextEncoder().encode(revised),
+        "/work/upper.txt.bak": new TextEncoder().encode(original),
+      });
+      assert.deepEqual(await snapshotTree(lower), lowerBefore);
+    } finally { await originalEntry.forget(); }
+  });
+});
+
 test("structured capability gap: raw slurped text can be split into lines", options, async () => {
   await withFixture("memory", async ({ exec }) => {
     const result = await exec("jq -R -s 'split(\"\\n\") | map(select(length > 0))'", { stdin: "alpha\nbeta\n" });
@@ -359,7 +383,7 @@ for (const source of [
         assert.equal(result.stdout, "");
         assert.equal(result.stderr, "shell: line 1: target.txt: Read-only file system\n");
       } else if (source === "sed -i 's/beta/BETA/' target.txt") {
-        refusal(result, "sed: EROFS: read-only file system\n", 1);
+        refusal(result, "sed: EROFS: read-only file system\n", 4);
       } else if (source === "patch -i change.diff") {
         refusal(result, "patch: EROFS: read-only file system, access\n");
       } else {

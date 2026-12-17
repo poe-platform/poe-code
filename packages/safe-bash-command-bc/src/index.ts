@@ -309,7 +309,7 @@ interface Token {
   name?: string;
 }
 
-function tokenizeBc(source: string, standard: boolean): Token[] {
+function* tokenizeBc(source: string, standard: boolean, tokens: Token[]): Generator<void> {
   // A continued line joins tokens and comments, but belongs to a quoted string until print interprets it.
   const continuations: number[] = [];
   let removed = 0;
@@ -321,12 +321,16 @@ function tokenizeBc(source: string, standard: boolean): Token[] {
           return "";
         }))
     : source;
-  const tokens: Token[] = [];
+  let nextBatch = 1024;
   let i = 0;
   let scanned = 0;
   let continued = 0;
   let line = 1;
   while (i < clean.length) {
+    if (tokens.length >= nextBatch) {
+      yield;
+      nextBatch = tokens.length + 1024;
+    }
     for (; scanned < i; scanned++) if (clean[scanned] === "\n") line++;
     while (continued < continuations.length && continuations[continued]! <= i) { line++; continued++; }
     const ch = clean[i]!;
@@ -415,7 +419,6 @@ function tokenizeBc(source: string, standard: boolean): Token[] {
     tokens.push({ line, type: "error", value: `illegal character: ${ch}` });
     i++;
   }
-  return tokens;
 }
 
 type Expr =
@@ -461,12 +464,17 @@ class BcParser {
   private diagnostics: Diagnostic[] = [];
   private expressionDepth = 0;
   private comparisons = 0;
+  private readonly tokens: Token[] = [];
+  private readonly source: Generator<void>;
+
   constructor(
-    private readonly tokens: readonly Token[],
+    source: string,
     private readonly standard: boolean,
     private readonly warn: boolean,
     private readonly information: (name: "limits" | "warranty") => void,
-  ) {}
+  ) {
+    this.source = tokenizeBc(source, standard, this.tokens);
+  }
 
   private extension(message: string, line = this.errorLine): void {
     if (!this.standard && !this.warn) return;
@@ -474,8 +482,16 @@ class BcParser {
     this.diagnostics.push({ kind: "diagnostic", line, message: `${this.standard ? "Error:" : "(Warning)"} ${message}` });
   }
 
+  private at(index: number): Token | undefined {
+    while (index >= this.tokens.length) {
+      const next = this.source.next();
+      if (next.done) break;
+    }
+    return this.tokens[index];
+  }
+
   private peek(): Token | undefined {
-    const token = this.tokens[this.pos];
+    const token = this.at(this.pos);
     if (token) this.errorLine = token.line;
     return token;
   }
@@ -518,9 +534,14 @@ class BcParser {
 
   *parseProgram(): Generator<Stmt[] | Diagnostic> {
     let pending: Stmt[] = [];
-    while (this.pos < this.tokens.length) {
+    while (this.at(this.pos)) {
       while (this.matchPunct(";")) { /* Consume statement separators. */ }
-      if (this.pos >= this.tokens.length) break;
+      if (!this.at(this.pos)) break;
+      // Recovery can rewind to the start of this statement, never an earlier one.
+      if (this.pos >= 1024) {
+        this.tokens.splice(0, this.pos);
+        this.pos = 0;
+      }
       const start = this.pos;
       try {
         pending.push(this.parseStmt());
@@ -533,7 +554,7 @@ class BcParser {
         let braces = 0;
         const lexicalErrors: Diagnostic[] = [];
         // Skip the failed line and any enclosing block, including a consumed newline.
-        while (this.pos < this.tokens.length) {
+        while (this.at(this.pos)) {
           const token = this.tokens[this.pos++]!;
           if (token.type === "error") {
             lexicalErrors.push({ kind: "diagnostic", line: token.line, message: token.value! });
@@ -577,7 +598,7 @@ class BcParser {
     }
     if (this.matchPunct("{")) {
       const stmts: Stmt[] = [];
-      while (this.pos < this.tokens.length && !this.matchPunct("}")) {
+      while (this.at(this.pos) && !this.matchPunct("}")) {
         while (this.matchPunct(";")) { /* Consume statement separators. */ }
         if (this.matchPunct("}")) break;
         stmts.push(this.parseStmt());
@@ -607,7 +628,7 @@ class BcParser {
       }
       if (this.peek()?.newline) this.extension("End of line not allowed");
       while (this.matchPunct(";")) { /* Consume statement separators. */ }
-      if (this.peek()?.value === "{" && !this.tokens[this.pos + 1]?.newline) this.extension("End of line required");
+      if (this.peek()?.value === "{" && !this.at(this.pos + 1)?.newline) this.extension("End of line required");
       const previousVoid = this.voidFunction;
       this.voidFunction = isVoid;
       try {
@@ -1365,7 +1386,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
     };
 
     const executeProgram = async (program: string, sourceName = "(standard_in)"): Promise<void> => {
-      for (const s of new BcParser(tokenizeBc(program, standard), standard, warn, name => {
+      for (const s of new BcParser(program, standard, warn, name => {
         appendOutput(name === "warranty" ? warranty :
           `BC_BASE_MAX     = ${limits.maxObase}\nBC_DIM_MAX      = Infinity\nBC_SCALE_MAX    = ${maxScale}\nBC_STRING_MAX   = ${maxInputBytes}\nMAX Exponent    = ${limits.maxExponent}\nNumber of vars  = Infinity\n`);
       }).parseProgram()) {

@@ -614,11 +614,15 @@ export function layoutGraph(graph: DotGraph, options: LayoutOptions = {}): Graph
     : attributes.label
       ? numeric(attributes.fontsize, 14) * 1.2 + 12
       : 0;
-  let width = Math.max(
-    1,
-    maxX - minX + (mx + px) * 144,
-    (graphLabel?.width ?? 0) + (mx + px) * 144
-  );
+  const labelWidth =
+    graphLabel?.width ??
+    Math.max(
+      ...labelLines(attributes.label ?? "").map((line) =>
+        textWidth(line, numeric(attributes.fontsize, 14, 1), attributes.fontname)
+      ),
+      0
+    );
+  let width = Math.max(1, maxX - minX + (mx + px) * 144, labelWidth + (mx + px) * 144);
   let height = Math.max(1, maxExtentY - minY + (my + py) * 144 + labelHeight);
   const [sizeX, sizeY] = pair(attributes.size?.split("!")[0], 0);
   const ratio =

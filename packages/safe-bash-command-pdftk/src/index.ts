@@ -1405,6 +1405,7 @@ function* executePdftkCliSteps(options: PdftkArguments, files: Map<string, Uint8
                     const raw = singleDoc.cos.decodeStream(obj.value);
                     dictDelete(obj.value.dict, "Filter");
                     dictDelete(obj.value.dict, "DecodeParms");
+                    dictDelete(obj.value.dict, "Length");
                     singleDoc.cos.objects.set(obj.objectNumber, {
                         ...obj,
                         value: cosStream(raw, {
@@ -1747,6 +1748,7 @@ function* executePdftkCliSteps(options: PdftkArguments, files: Map<string, Uint8
             const raw = resultDoc.cos.decodeStream(obj.value);
             dictDelete(obj.value.dict, "Filter");
             dictDelete(obj.value.dict, "DecodeParms");
+            dictDelete(obj.value.dict, "Length");
             resultDoc.cos.objects.set(obj.objectNumber, {
                 ...obj,
                 value: cosStream(raw, {

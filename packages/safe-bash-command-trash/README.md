@@ -14,7 +14,7 @@ flowchart LR
 | --------------------- | --------------------- |
 | Move a file to trash  | `trash-put draft.txt` |
 | List saved items      | `trash-list`          |
-| Restore a listed item | `trash-restore ITEM`  |
+| Restore a saved item | `trash-restore ITEM`  |
 
 ## Use in Safe Bash
 
@@ -30,6 +30,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Replace `ITEM` with an ID from `trash-list`. The filesystem must implement trash operations or the host must provide a backend. Unsupported providers fail without deleting data. `--trash-dir=DIR` passes an absolute directory to the supplied backend as the optional third argument to `put(path, context, trashDirectory)` or second argument to `list(context, trashDirectory)`. The backend must honor that directory or reject it. Repeat the option with `trash-list` to list multiple directories; `trash-put` uses the last directory. The default filesystem capability cannot select a trash directory and rejects this option before any operation. Ordinary `rm` is unchanged; this package does not install a purge or retention policy.
+`trash-list` prints one `YYYY-MM-DD HH:MM:SS /original/path` line per entry, preserving the recorded local time. Replace `ITEM` with a saved item ID supplied by the filesystem provider or backend; listing output does not include internal IDs. The filesystem must implement trash operations or the host must provide a backend. Unsupported providers fail without deleting data. `--trash-dir=DIR` passes an absolute directory to the supplied backend as the optional third argument to `put(path, context, trashDirectory)` or second argument to `list(context, trashDirectory)`. The backend must honor that directory or reject it. Repeat the option with `trash-list` to list multiple directories; `trash-put` uses the last directory. The default filesystem capability cannot select a trash directory and rejects this option before any operation. Ordinary `rm` is unchanged; this package does not install a purge or retention policy.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

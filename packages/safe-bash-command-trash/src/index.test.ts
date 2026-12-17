@@ -27,7 +27,7 @@ test("trash commands route through the atomic backend and report failures", asyn
   assert.equal((await run("trash-put",["/denied"])).exitCode,1);
   assert.equal((await run("trash-restore",["../id"])).exitCode,1);
   assert.equal((await run("trash-restore",["id"])).exitCode,0);
-  assert.equal((await run("trash-list",[])).stdout,"id\t2026-11-25T10:00:00\t/a\n");
+  assert.deepEqual(await run("trash-list",[]), {exitCode:0,stdout:"2026-11-25 10:00:00 /a\n",stderr:""});
   assert.equal(createTrashCommands({backend}).length,3);
   const registered:string[]=[];
   assert.throws(()=>trashCommands({backend}).setup({commands:{has:(name:string)=>name==="trash-list",register:(command:{name:string})=>registered.push(command.name)}} as never));
@@ -50,7 +50,7 @@ test("default trash backend uses retained directory authority and releases looku
       assert.equal(parent, directory.ino); calls.push(new TextDecoder().decode(name));
     },
     async trashList(parent: typeof directory.ino) {
-      assert.equal(parent, directory.ino); return [{ item: "id", path: "/work/a", deletionDate: "2026-11-25" }];
+      assert.equal(parent, directory.ino); return [{ item: "id", path: "/work/a", deletionDate: "2026-11-25T10:00:00" }];
     },
     async trashRestore(parent: typeof directory.ino, item: string) { assert.equal(parent, directory.ino); calls.push(item); },
   };
@@ -63,7 +63,7 @@ test("default trash backend uses retained directory authority and releases looku
     assert.equal(result.exitCode, 0);
   }
   assert.deepEqual(calls, ["a", "id"]);
-  assert.equal(output, "id\t2026-11-25\t/work/a\n");
+  assert.equal(output, "2026-11-25 10:00:00 /work/a\n");
   assert.equal(forgotten, lookups);
   assert.deepEqual(await readFuseFile(backing, "/work/a"), Uint8Array.of(1));
   await core.forget(directory.ino, 1);

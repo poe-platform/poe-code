@@ -14,7 +14,7 @@ function recordingBackend() {
     },
     async list(_context, directory) {
       lists.push(directory);
-      return [{ item: "id", path: directory ?? "/file", deletionDate: "2026-12-15" }];
+      return [{ item: "id", path: directory ?? "/file", deletionDate: "2026-12-15T09:08:07" }];
     },
     async restore() { assert.fail("unexpected restore"); },
   };
@@ -123,7 +123,7 @@ test("trash-list accepts repeated trash directories and rejects operands and put
   const { run, lists } = recordingBackend();
   const result = await run("trash-list", ["--trash-dir=one", "--trash-dir", "/two"]);
   assert.equal(result.exitCode, 0);
-  assert.equal(result.stdout, "id\t2026-12-15\t/work/one\nid\t2026-12-15\t/two\n");
+  assert.equal(result.stdout, "2026-12-15 09:08:07 /work/one\n2026-12-15 09:08:07 /two\n");
   assert.deepEqual(lists, ["/work/one", "/two"]);
   for (const args of [["-f"], ["-v"], ["--", "--help"], ["file"]]) {
     assert.equal((await run("trash-list", args)).exitCode, 1);

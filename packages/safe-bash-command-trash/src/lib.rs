@@ -40,8 +40,8 @@ pub fn run(
             let mut output = String::new();
             for item in list(cwd)? {
                 output.push_str(&format!(
-                    "{}\t{}\t{}\n",
-                    item.name, item.deletion_date, item.path
+                    "{} {}\n",
+                    item.deletion_date.replacen('T', " ", 1), item.path
                 ));
                 if output.len() > 16 * 1024 * 1024 {
                     return Err("trash listing exceeds output limit".into());
@@ -117,7 +117,7 @@ mod tests {
         assert!(
             command("trash-list", &[], "/")
                 .unwrap()
-                .starts_with("item\t2026-11-25T10:00:00\t/a\n")
+                .eq("2026-11-25 10:00:00 /a\n")
         );
         command("trash-restore", &["item".into()], "/").unwrap();
         assert_eq!(*requests.borrow(), ["/work/note", "/folder", "item"]);

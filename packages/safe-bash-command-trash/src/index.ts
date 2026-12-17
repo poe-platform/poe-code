@@ -123,7 +123,7 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
           if (count > limits.maxItems) throw new Error("trash listing exceeds item limit");
           for (const item of items) {
             context.signal.throwIfAborted();
-            const line = `${item.item}\t${item.deletionDate}\t${item.path}\n`;
+            const line = `${item.deletionDate.replace("T", " ")} ${item.path}\n`;
             bytes += new TextEncoder().encode(line).length;
             if (bytes > limits.maxOutputBytes) throw new Error("trash listing exceeds output limit");
             await writeText(context.stdout, line);

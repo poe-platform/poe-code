@@ -89,11 +89,11 @@ export function createSafeJsCommands<Budget = unknown>(options: SafeJsCommandsOp
     try { parsed = dialect.invocation(context.args); }
     catch (error) { await diagnose(publicDiagnosticMessage(error, context.onInternalError)); return { exitCode: 2 }; }
     context.signal.throwIfAborted();
-    if (parsed.output !== undefined) {
-      if (byteLength(parsed.output) > limits.maxOutputBytes) { await diagnose("SafeJS command limit exceeded: maxOutputBytes"); return { exitCode: 124 }; }
-      await writeBytes(context.stdout, encodeBytes(parsed.output), context.signal); return { exitCode: 0 };
+    const informationalOutput = parsed.output ?? (parsed.help ? dialect.help : undefined);
+    if (informationalOutput !== undefined) {
+      if (byteLength(informationalOutput) > limits.maxOutputBytes) { await diagnose("SafeJS command limit exceeded: maxOutputBytes"); return { exitCode: 124 }; }
+      await writeBytes(context.stdout, encodeBytes(informationalOutput), context.signal); return { exitCode: 0 };
     }
-    if (parsed.help) { await writeBytes(context.stdout, encodeBytes(dialect.help), context.signal); return { exitCode: 0 }; }
     if (!runtime) { await diagnose("runtime not installed; inject run, createBudget, makeFsModule and declareHostOperation"); return { exitCode: 127 }; }
     const controller = new AbortController();
     const signal = AbortSignal.any([context.signal, controller.signal]);

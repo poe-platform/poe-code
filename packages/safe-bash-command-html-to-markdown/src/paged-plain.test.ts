@@ -19,14 +19,13 @@ test("paged replay handles split wrappers and whole groups of empty blocks", asy
 });
 
 for (const tail of [
-  "<p>fish &amp; chips</p>",
   "<p>unfinished",
   "<p><b>bold</b></p>",
   "</body><p>outside</p>",
   "<html><body><p>nested wrapper</p></body></html>",
   "<p>interior\ufeffBOM</p>",
 ]) test(`unsupported paged tail replays source once without provisional writes: ${tail}`, async t => {
-  const html = `<html><body>${body}${tail}</body></html>`;
+  const html = `<html><body>${body}<p>fish &amp; chips!</p>${tail}</body></html>`;
   const expected = await convert(html, { limits: {} });
   const stores = new Set<PagedStorage>();
   const allocate = PagedStorage.prototype.allocate;
@@ -129,4 +128,30 @@ test("paged conversion observes cancellation during replay", async t => {
   let writes = 0;
   await assert.rejects(convert(body, {}, { signal: controller.signal, stdout: { async write() { writes++; } } }), error => error === reason);
   assert.equal(writes, 0);
+});
+
+test("late entities and punctuation stay paged across input and replay boundaries", async t => {
+  const create = t.mock.method(StoredTree.prototype, "create");
+  const prefix = "<html><body>" + Array.from({ length: 16999 }, (_, i) => `<p>alice ${i}</p>`).join("");
+  const html = prefix + "<p>fish &amp; chips</p><h2>1. foo  &amp;  bar!</h2></body></html>";
+  const result = await convert({ async *[Symbol.asyncIterator]() {
+    yield* byteChunks(prefix + "<p>fish &am", 16384);
+    yield Buffer.from("p; chips</p><h2>1. foo  &amp;  bar!</h2></body></html>");
+  } });
+  assert.ok(html.length > 256 * 1024);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, Array.from({ length: 16999 }, (_, i) => `alice ${i}`).join("\n\n") + "\n\nfish \\& chips\n\n## 1\\. foo \\& bar\\!\n");
+  assert.equal(create.mock.callCount(), 0);
+});
+
+test("entity split across a replay page stays on the plain path", async t => {
+  const create = t.mock.method(StoredTree.prototype, "create");
+  const prefix = "<p>" + "a".repeat(4070) + "</p>";
+  const html = prefix.repeat(4) + "<p>" + "b".repeat(16384 - prefix.length * 4 - 5) + "&amp;</p>" + body;
+  const expected = await convert(html, { limits: {} });
+  create.mock.resetCalls();
+  const result = await convert(byteChunks(html, 4093));
+  assert.equal(result.stdout, expected.stdout);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(create.mock.callCount(), 0);
 });

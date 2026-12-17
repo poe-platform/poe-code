@@ -103,3 +103,32 @@ for (const wrapped of [false, true]) test(`paged plain blocks avoid tree allocat
   assert.equal(result.stdout, (`${"東京 café 🍍 ".repeat(300)}end\n\n###### Next\n\n`).repeat(90).slice(0, -1));
   assert.equal(create.mock.callCount(), 0, "plain input must not allocate a stored tree after 256 KiB");
 });
+
+test("text-only entities, punctuation and fallback edges match stored rendering", async () => {
+  const values = [
+    "foo  &amp;  bar", "a  b.", "1. 2)", "fish &amp; chips", "&#65; &#x1f600;",
+    "&unknown; &amp;lt;", "&lt;x&gt;", "a&#32;&#32;b", "a&nbsp;b",
+    "&#0; &#xD800;", "a&#9;b", "a&#10;b", "a&#127;b", "&#32;edge",
+    "edge&#32;", "&#32;", "", " ", " leading", "trailing ", "a\tb",
+    "a\nb", "a\u0000b", "a\u0085b", "a\ufeffb", "café 東京 😀",
+    "\\![]#_+-={}", "&#96;&#42;&#126;", "***", "<b>nested</b>",
+    "x".repeat(4096), "x".repeat(4097), "a" + " ".repeat(4000) + "&amp;b",
+    "&#" + "0".repeat(100) + "65;", "&amp".repeat(30),
+  ];
+  for (const tag of ["p", "h1", "h6"]) for (const value of values) {
+    const html = `<${tag}>${value}</${tag}>`;
+    const expected = await convert(html, { limits: {} });
+    const actual = await convert(byteChunks(html, 17));
+    assert.equal(actual.exitCode, expected.exitCode, html);
+    assert.equal(actual.stdout, expected.stdout, html);
+    assert.equal(actual.stderr, expected.stderr, html);
+  }
+});
+
+test("entity expansion respects tight configured budgets without output", async () => {
+  for (const limit of ["maxTokens", "maxNodes", "maxWorkUnits", "maxOutputBytes"] as const) {
+    const result = await convert("<p>first</p><h2>fish &amp; chips!</h2>", { limits: { [limit]: 1 } });
+    assert.equal(result.exitCode, 1, limit);
+    assert.equal(result.stdout, "", limit);
+  }
+});

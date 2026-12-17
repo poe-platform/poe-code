@@ -4,6 +4,7 @@ import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { createOutputOperation, writeBytes, type CommandDefinition, type OutputOperation, type VirtualShellPlugin } from "safe-bash-contracts";
 import { escapeText } from "safe-bash-contracts/escaping";
 import { Budget } from "./budget.js";
+import { entities, escapeText as escapeMarkdownText } from "./entities.js";
 import { Inputs } from "./input.js";
 import { argumentsFor, HtmlUsageError, settings, type HtmlToMarkdownCommandsOptions } from "./options.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
@@ -190,14 +191,19 @@ function convertSimpleInlineHtmlSync(html: string): string | undefined {
 async function renderPlainDocument(html: string, budget: Budget): Promise<string | undefined> {
   let source = html.replace(/^[ \t\r\n\f]+|[ \t\r\n\f]+$/g, "");
   if (source.startsWith("<html><body>") && source.endsWith("</body></html>")) source = source.slice(12, -14);
-  const block = /[ \t\r\n\f]*<(p|h[1-6])>([^<&>]{0,4096})<\/\1>[ \t\r\n\f]*/gy;
+  const block = /[ \t\r\n\f]*<(p|h[1-6])>([^<>]{0,4096})<\/\1>[ \t\r\n\f]*/gy;
   const blocks: string[] = [];
   let offset = 0;
   while (offset < source.length) {
     const match = block.exec(source);
     if (!match || /[^\S ]|[`*~]/u.test(match[2]!) || match[2]!.startsWith(" ") || match[2]!.endsWith(" ")) return undefined;
-    const inner = convertSimpleInlineHtmlSync(match[2]!);
-    if (inner === undefined || (match[1] !== "p" && !inner)) return undefined;
+    let inner = convertSimpleInlineHtmlSync(match[2]!);
+    if (inner === undefined) {
+      const decoded = await entities(match[2]!, budget);
+      if (!decoded || /[^\S ]|[\x00-\x1f\x7f-\x9f]/u.test(decoded) || decoded.startsWith(" ") || decoded.endsWith(" ")) return undefined;
+      inner = await escapeMarkdownText(decoded.replace(/  +/g, " "), budget);
+    }
+    if (match[1] !== "p" && !inner) return undefined;
     if (inner) blocks.push(match[1] === "p" ? inner : "#".repeat(Number(match[1]![1])) + " " + inner);
     offset = block.lastIndex;
     budget.work(match[0].length);

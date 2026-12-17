@@ -28,7 +28,7 @@ export function volumeName(archive: string, disk: number, disks: number): string
   return disk === disks - 1 ? archive : `${archive.slice(0, -4)}.z${String(disk + 1).padStart(2, "0")}`;
 }
 
-export function zipEndOffset(bytes: Uint8Array): number {
+export function zipEndOffset(bytes: Uint8Array, required = true): number {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let found = -1;
   for (let offset = bytes.length - 22; offset >= Math.max(0, bytes.length - 65557); offset--) {
@@ -37,7 +37,7 @@ export function zipEndOffset(bytes: Uint8Array): number {
       found = offset;
     }
   }
-  if (found < 0) fail("ZIP missing end record");
+  if (found < 0 && required) fail("ZIP missing end record");
   return found;
 }
 
@@ -392,7 +392,7 @@ export async function publishZipVolumes(scope: ZipScope, publication: ZipPublica
 }
 
 /** Resolve retained volumes without assembling their payloads in memory. */
-export async function openZipVolumes(scope: Pick<ZipScope, "context" | "limits" | "operation">, archive: string, host?: ZipHost) {
+export async function openZipVolumes(scope: Pick<ZipScope, "context" | "limits" | "operation">, archive: string, host?: ZipHost, recovery = false) {
   const final = await openZipSource(scope, archive);
   const retained = [final];
   const close = async () => {
@@ -403,7 +403,8 @@ export async function openZipVolumes(scope: Pick<ZipScope, "context" | "limits" 
   try {
     const ranges = new ZipRanges(final.source, scope.context.signal, Math.min(scope.limits.chunkSize, 65536));
     const tail = await ranges.subarray(Math.max(0, final.source.size - 65577));
-    const end = zipEndOffset(tail);
+    const end = zipEndOffset(tail, !recovery);
+    if (end < 0) return { source: final.source, paths: [archive], volumes: [{ path: archive, stat: final.stat }], close };
     const view = new DataView(tail.buffer, tail.byteOffset, tail.length);
     const disk = view.getUint16(end + 4, true);
     const count = end >= 20 && view.getUint32(end - 20, true) === 0x07064b50 ? view.getUint32(end - 4, true) : disk + 1;

@@ -9,7 +9,7 @@ import { concatBytes } from "safe-bash-io-engine/byte-encoding";
 import { fail,type ArchiveLimits } from "safe-bash-io-engine/commands/archive/internal";
 import { decodeZipEntry,readZipArchive,readZipIndexedArchive,type ZipIndexedArchive,type ZipArchive,type ZipEntry } from "../zip-format.js";
 import { ZipFailure } from "./options.js";
-import { stripZip64,zip64Fields,zipEnd } from "./zip64.js";
+import { stripZip64,zip64Fields,zipEnd,type ZipDisks } from "./zip64.js";
 
 function zip64Payload(bytes: Uint8Array): Uint8Array | undefined {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -30,15 +30,18 @@ function zip64Payload(bytes: Uint8Array): Uint8Array | undefined {
 /** Recovery is opt-in. Signatures nominate records; the normal reader and
  * codecs validate metadata, descriptors, names, sizes and CRC before retention. */
 export function repairZip(input: Uint8Array | ZipReadSource, mode: "F" | "FF", limits: ArchiveLimits, signal: AbortSignal, password?: Uint8Array): Promise<{ archive: ZipArchive; partial: boolean }>;
-export function repairZip(input: Uint8Array | ZipReadSource, mode: "F" | "FF", limits: ArchiveLimits, signal: AbortSignal, password: Uint8Array | undefined, factory: ZipMetadataFactory): Promise<{ archive: ZipIndexedArchive; partial: boolean }>;
-export function repairZip(input: Uint8Array | ZipReadSource, mode: "F" | "FF", limits: ArchiveLimits, signal: AbortSignal, password: Uint8Array | undefined, factory: ZipMetadataFactory | undefined): Promise<{ archive: ZipArchive | ZipIndexedArchive; partial: boolean }>;
-export async function repairZip(input: Uint8Array | ZipReadSource, mode: "F" | "FF", limits: ArchiveLimits, signal: AbortSignal, password?: Uint8Array, factory?: ZipMetadataFactory): Promise<{ archive: ZipArchive | ZipIndexedArchive; partial: boolean }> {
+export function repairZip(input: Uint8Array | ZipReadSource, mode: "F" | "FF", limits: ArchiveLimits, signal: AbortSignal, password: Uint8Array | undefined, factory: ZipMetadataFactory, disks?: ZipDisks): Promise<{ archive: ZipIndexedArchive; partial: boolean }>;
+export function repairZip(input: Uint8Array | ZipReadSource, mode: "F" | "FF", limits: ArchiveLimits, signal: AbortSignal, password: Uint8Array | undefined, factory: ZipMetadataFactory | undefined, disks?: ZipDisks): Promise<{ archive: ZipArchive | ZipIndexedArchive; partial: boolean }>;
+export async function repairZip(input: Uint8Array | ZipReadSource, mode: "F" | "FF", limits: ArchiveLimits, signal: AbortSignal, password?: Uint8Array, factory?: ZipMetadataFactory, disks?: ZipDisks): Promise<{ archive: ZipArchive | ZipIndexedArchive; partial: boolean }> {
   signal.throwIfAborted();
   const source: ZipReadSource = input instanceof Uint8Array ? { size: input.length, read: async (offset, length) => input.slice(offset, offset + length) } : input;
   const bytes = new ZipRanges(source, signal, Math.min(limits.chunkSize, 65536));
   if (bytes.length > limits.maxArchiveBytes) fail("ZIP archive byte limit exceeded");
   const view = bytes;
-  const read = (source: ZipReadSource, prefix = false) => factory ? readZipIndexedArchive(source, limits, signal, factory, { prefix }) : readZipArchive(source, limits, signal, { prefix });
+  const read = (source: ZipReadSource, prefix = false, volumes?: ZipDisks) => {
+    const profile = { prefix, ...(volumes ? { disks: volumes } : {}) };
+    return factory ? readZipIndexedArchive(source, limits, signal, factory, profile) : readZipArchive(source, limits, signal, profile);
+  };
   let work = 0, candidates = 0, decoded = 0;
   const charge = (amount: number) => {
     signal.throwIfAborted();
@@ -89,7 +92,7 @@ export async function repairZip(input: Uint8Array | ZipReadSource, mode: "F" | "
   };
   charge(bytes.length);
   let complete: ZipArchive | ZipIndexedArchive | undefined;
-  try { complete = await read(source, true); }
+  try { complete = await read(source, !disks, disks); }
   catch (error) { signal.throwIfAborted(); if (factory && !(error instanceof PublicDiagnostic)) throw error; }
   try {
   if (complete && (complete.prefixSize ?? ("prefix" in complete ? complete.prefix?.length : undefined))) {

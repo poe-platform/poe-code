@@ -187,3 +187,15 @@ test.each(["stdin", "stdout"])("reports a failing %s stream", async stream => {
   expect(stdout).toBe("");
   expect(stderr).toBe(`rsvg-convert: ${failure.message}\n`);
 });
+
+test("restores a visible child of a hidden group through the pinned engine", async () => {
+  const source = '<svg width="12" height="4"><g visibility="hidden"><rect width="4" height="4"/><rect x="4" width="4" height="4" visibility="visible" fill="red"/></g><g display="none"><rect x="8" width="4" height="4" visibility="visible"/></g></svg>';
+  const result = await run(source, ["-o", "visible.png", "--", "-drawing.svg"]);
+  expect(result).toMatchObject({ exitCode: 0, chunks: [], stderr: "" });
+  const image = decodePng(await readFuseFile(result.fs, "/visible.png"));
+  expect([image.width, image.height]).toEqual([12, 4]);
+  expect([...image.data.slice(4, 8)]).toEqual([0, 0, 0, 0]);
+  expect([...image.data.slice(20, 24)]).toEqual([255, 0, 0, 255]);
+  expect([...image.data.slice(36, 40)]).toEqual([0, 0, 0, 0]);
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/-drawing.svg"))).toBe(source);
+});

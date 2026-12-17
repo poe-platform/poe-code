@@ -20,3 +20,5 @@ export { resolveFuseParent, mkdirFusePath, rmdirFusePath, removeFusePath, rename
 export { createMountFuseFileSystem } from "./fs/mount/fuse.js";
 
 export { rootFuseFileSystem } from "./fs/fuse-rooted.js";
+
+export { readFuseTree, type FuseTreeNode } from "./fs/fuse-tree.js";

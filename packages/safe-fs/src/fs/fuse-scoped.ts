@@ -498,7 +498,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     scanTree: (ino, maxEntries, maxDepth, settings) => invoke(settings, controls => onInode(ino, () => {
       assertInode(ino);
       if (!fuse.scanTree) throw new FsError("ENOTSUP");
-      return dispatch(fuse.scanTree, controls, ino, maxEntries, maxDepth, { ...controls, ...(settings?.exclude === undefined ? {} : { exclude: settings.exclude }) });
+      return dispatch(fuse.scanTree, controls, ino, maxEntries, maxDepth, { ...controls, ...(settings?.exclude === undefined ? {} : { exclude: settings.exclude }), ...(settings?.stat === undefined ? {} : { stat: settings.stat }) });
     })),
     readAll: (ino, maxBytes, settings) => invoke(settings, controls => onInode(ino, () => {
       assertInode(ino);

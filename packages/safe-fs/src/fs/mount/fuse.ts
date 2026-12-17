@@ -1003,7 +1003,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
             const slash = entry.path.indexOf(47);
             return !hidden.has(key(entry.path.subarray(0, slash < 0 ? entry.path.length : slash)));
           });
-          return [...visible, ...routes.map(route => ({ path: route.name.slice(), type: "directory" as const, fallback: true }))];
+          return [...visible.map(entry => entry.attr === undefined ? entry : { ...entry, attr: mountStat(node.mount, undefined, entry.attr) }), ...routes.map(route => ({ path: route.name.slice(), type: "directory" as const, fallback: true }))];
         }, node);
       });
     },

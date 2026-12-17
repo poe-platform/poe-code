@@ -1,9 +1,10 @@
-import type { FuseFileSystem } from "../src/contracts/fuse.js";
+import type { FuseFileSystem, FuseTreeEntry } from "../src/contracts/fuse.js";
 import { expect, test, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
 import { createQuotaFuseFileSystem } from "../src/fs/quota/fuse.js";
 import { mkdirFusePath } from "../src/fs/fuse-path-mutations.js";
+import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { resolveFusePath } from "../src/fs/fuse-runtime.js";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
@@ -73,4 +74,45 @@ test("quota destruction drains an admitted tree scan before closing its scope", 
   await closing;
   expect(closed).toBe(true);
   await backing.destroy();
+});
+
+test("metadata scans preserve scoped options and qualify read-only mount attributes", async () => {
+  const backing = createMemoryFuseFileSystem();
+  const attr = await backing.getattr(backing.root);
+  backing.scanTree = vi.fn(async (_ino, _entries, _depth, options) => {
+    expect(Reflect.get(options!, "stat")).toBe(true);
+    return [{ path: bytes("child"), type: "directory" as const, attr }];
+  });
+  const mounted = createMountFuseFileSystem([{ path: "/", core: backing, readOnly: true }]);
+  const quota = createQuotaFuseFileSystem(mounted, { maxOpenFiles: 4 });
+  const fs = scopeFuseFileSystem(quota, () => {}, new AbortController().signal);
+  try {
+    const rows = await fs.scanTree!(fs.root, 4096, Infinity, { stat: true });
+    expect(Reflect.get(rows[0]!, "attr")).toMatchObject({ type: "directory", atomicPublication: false, treeCleanup: false });
+    expect(backing.scanTree).toHaveBeenCalledTimes(1);
+  } finally {
+    await fs.destroy();
+    await mounted.destroy();
+    await backing.destroy();
+  }
+});
+
+test("validated metadata trees reject partial metadata and preserve mount boundaries", async () => {
+  const { readFuseTree } = await import("../src/fs/fuse-tree.js");
+  const fs = createMemoryFuseFileSystem();
+  const attr = await fs.getattr(fs.root);
+  let rows: FuseTreeEntry[] = [
+    { path: bytes("z/leaf"), type: "file" as const, attr: { type: "file" as const, size: 12n } },
+    { path: bytes("z"), type: "directory" as const, attr },
+    { path: bytes("a"), type: "directory" as const, fallback: true },
+  ];
+  fs.scanTree = async () => rows;
+  try {
+    const tree = await readFuseTree(fs, fs.root, "/", Infinity, { stat: true });
+    expect(tree?.children.map(child => new TextDecoder().decode(child.name))).toEqual(["a", "z"]);
+    expect(tree?.children[1]?.children[0]?.attr?.size).toBe(12n);
+    rows = [{ path: bytes("z"), type: "directory" as const, fallback: false }];
+    expect(await readFuseTree(fs, fs.root, "/", Infinity, { stat: true })).toBeUndefined();
+    expect(await readFuseTree(fs, fs.root, "/", Infinity)).toBeDefined();
+  } finally { await fs.destroy(); }
 });

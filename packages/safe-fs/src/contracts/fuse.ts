@@ -258,6 +258,8 @@ export interface FuseDirectoryEntry {
 
 /** One relative descendant in a bounded, non-following metadata scan. */
 export interface FuseTreeEntry {
+  /** Present when stat was requested, except at ordinary-traversal boundaries. */
+  readonly attr?: FuseStat;
   readonly path: Uint8Array;
   readonly type: ObjectFileType;
   /** A view boundary that the caller must visit through ordinary traversal. */
@@ -388,11 +390,12 @@ export interface FuseFileSystem {
   /** Complete descendants, without following links or acquiring references.
    * maxDepth is relative to ino; zero returns no descendants. Excluded immediate
    * child names and their subtrees are omitted. Enforce the same metadata/search
-   * authority as ordinary traversal. Unsupported cases or capacity overflow
+   * authority as ordinary traversal. stat requests complete attributes except at
+   * fallback boundaries. Unsupported cases or capacity overflow
    * reject ENOTSUP before returning any entries; never silently truncate.
    */
   scanTree?(ino: FuseInode, maxEntries: number, maxDepth: number,
-    options?: FsOptions & { readonly exclude?: readonly Uint8Array[] }): Promise<readonly FuseTreeEntry[]>;
+    options?: FsOptions & { readonly exclude?: readonly Uint8Array[]; readonly stat?: boolean }): Promise<readonly FuseTreeEntry[]>;
   /** Read one complete regular-file child of a retained directory without
    * acquiring a leaf inode or handle. Enforce parent search and child read
    * authority and the readAll byte bounds before fetching content. Never follow symlinks;

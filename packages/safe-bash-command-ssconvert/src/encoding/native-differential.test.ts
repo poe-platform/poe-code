@@ -2,6 +2,8 @@
 // Generic UTF-16/UTF-32 expectations use the big-endian default; the original
 // Linux oracle emitted little-endian bytes for these platform-dependent names.
 // Output expectations are hexadecimal bytes, never decoded-string comparisons.
+// German export cases use the bundled locale contract: the original oracle
+// kept C numeric formatting when its de_DE.UTF-8 selection failed.
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { createEngine, runCommand } from "../index.js";
@@ -515,7 +517,7 @@ const cases: readonly Case[] = [
     "env": {},
     "exportLocale": "de_DE.UTF-8",
     "inputHex": "22c3a920c39f20e282ac20e6bca220f09f9880222c312e320a",
-    "outputHex": "223f20737320455552203f203f222c312e320a",
+    "outputHex": "223f20737320455552203f203f222c22312c32220a",
     "status": 0,
     "stderr": ""
   },
@@ -570,7 +572,7 @@ const cases: readonly Case[] = [
     "env": {},
     "exportLocale": "de_DE.UTF-8",
     "inputHex": "22c3a920c39f20e282ac20e6bca220f09f9880222c312e320a",
-    "outputHex": "226520737320455552203f203a2d44222c312e320a",
+    "outputHex": "226520737320455552203f203a2d44222c22312c32220a",
     "status": 0,
     "stderr": ""
   },
@@ -2071,7 +2073,7 @@ it.each(cases.flatMap((c, index) => {
   const modes = c.importEncoding !== undefined || c.charset === "ASCII" && c.mode === "escape"
     ? ["buffered", "range"] : ["buffered"];
   return modes.map(mode => [mode, index, c] as const);
-}))("matches native encoding/locale bytes, diagnostics and status via %s, case %s", async (mode, _index, c) => {
+}))("matches encoding/locale bytes, diagnostics and status via %s, case %s", async (mode, _index, c) => {
   const fs = Volume.fromJSON({ "/input.csv": Buffer.from(bytes(c.inputHex)) });
   const errors: Uint8Array[] = [];
   const engine = createEngine({ codecs: [],

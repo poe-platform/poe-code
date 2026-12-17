@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 import { type ByteSource } from "safe-bash-contracts";
-import { contractRuntime, deferred, execute, operation } from "./test-helpers.js";
+import { contractRuntime, deferred, engineDialect, execute, operation } from "./test-helpers.js";
 
 
 for (const mode of ["inline", "stdin"]) test(`source byte limit precedes interpreter effects: ${mode}`, async () => {
@@ -186,4 +186,57 @@ test("console formatting is bounded string/JSON joining, not Node percent interp
   const result = await execute(["-p", "-e", "contract"], { runtime });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout.toString(), '%s é {"value":1}\n{"array":[null]}\n');
+});
+
+for (const cancellation of ["timeout", "parent"] as const) test(`pending preparation is interrupted by ${cancellation}`, { timeout: 1000 }, async () => {
+  const entered = deferred();
+  const blocked = deferred<never>();
+  const controller = new AbortController();
+  const reason = new Error("cancel preparation");
+  let ran = false;
+  let preparationSignal: AbortSignal | undefined;
+  const runtime = contractRuntime(async () => { ran = true; });
+  const task = execute(["-e", "contract"], { runtime, limits: { timeoutMs: cancellation === "timeout" ? 15 : 500 } }, "", { signal: controller.signal }, {
+    ...engineDialect,
+    prepare(_source, _selected, _modules, lifecycle) {
+      preparationSignal = lifecycle.signal;
+      entered.resolve();
+      return blocked.promise;
+    },
+  });
+  const result = cancellation === "parent" ? assert.rejects(task, error => error === reason) : task;
+  await entered.promise;
+  if (cancellation === "parent") controller.abort(reason);
+  try {
+    const actual = await result;
+    if (actual) {
+      assert.equal(actual.exitCode, 124);
+      assert.equal(actual.stderr, "safejs: SafeJS command limit exceeded: timeoutMs\n");
+      assert.equal(actual.stdout.length, 0);
+    }
+    assert.equal(preparationSignal?.aborted, true);
+    assert.equal(ran, false);
+  } finally {
+    blocked.reject(new Error("late preparation rejection"));
+    await delay(0);
+  }
+});
+
+for (const asynchronous of [false, true]) test(`successful preparation reaches the runner: async=${asynchronous}`, async () => {
+  const bindings = { prepared: true };
+  const runtime = contractRuntime(async (source, options) => {
+    assert.equal(source, "prepared source");
+    assert.equal(options.bindings, bindings);
+    await operation(options, "stdio", "write")("prepared output");
+  });
+  const actual = await execute(["-e", "contract"], { runtime }, "", {}, {
+    ...engineDialect,
+    prepare() {
+      const prepared = { source: "prepared source", bindings };
+      return asynchronous ? Promise.resolve(prepared) : prepared;
+    },
+  });
+  assert.equal(actual.exitCode, 0);
+  assert.equal(actual.stdout.toString(), "prepared output");
+  assert.equal(actual.stderr, "");
 });

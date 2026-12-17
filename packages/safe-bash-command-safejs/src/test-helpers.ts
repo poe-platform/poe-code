@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { toByteSource, type ByteSource, type CommandContext } from "safe-bash-contracts";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { mkdirFusePath } from "@poe-code/safe-fs";
-import { createSafeJsCommands } from "./runtime.js";
+import { createSafeJsCommands, type SafeJsCommandDialect } from "./runtime.js";
 import { invocation } from "./options.js";
 import type { SafeJsCommandsOptions, SafeJsRunOptions, SafeJsRuntime } from "./types.js";
 
@@ -17,7 +17,7 @@ export function contractRuntime(run: (source: string, options: SafeJsRunOptions<
   };
 }
 
-export async function execute<Budget>(args: readonly string[], options: SafeJsCommandsOptions<Budget> = {}, input: string | Uint8Array | ByteSource = "", overrides: Partial<CommandContext> = {}) {
+export async function execute<Budget>(args: readonly string[], options: SafeJsCommandsOptions<Budget> = {}, input: string | Uint8Array | ByteSource = "", overrides: Partial<CommandContext> = {}, dialect: SafeJsCommandDialect = engineDialect) {
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/work");
   const stdout: Uint8Array[] = [];
@@ -30,7 +30,7 @@ export async function execute<Budget>(args: readonly string[], options: SafeJsCo
     stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
     ...overrides,
   };
-  const definition = createSafeJsCommands(options, engineDialect)[0];
+  const definition = createSafeJsCommands(options, dialect)[0];
   assert(definition);
   const result = await definition.execute(context);
   return { ...result, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString(), context };

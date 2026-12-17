@@ -165,13 +165,13 @@ export function createSafeJsCommands<Budget = unknown>(options: SafeJsCommandsOp
         if (Number.isFinite(deadline)) budgetOptions.deadline = deadline;
         const budget = runtime.createBudget(budgetOptions);
         const modules = { fs: runtime.makeFsModule({ adapter: context.fs, cwd: context.cwd, signal }), stdio, command };
-        const prepared = await dialect.prepare?.(source, { ...parsed, file: filename }, modules, { fs: context.fs, signal, fail, sourceBytes,
+        const prepared = await withSignal(signal, async () => dialect.prepare?.(source, { ...parsed, file: filename }, modules, { fs: context.fs, signal, fail, sourceBytes,
           async readSource(path, maxBytes = limits.maxSourceBytes) {
             const reader = new GuestInput(readFuseFileStream(context.fs, path, { signal, chunkSize: 65536 }),
               maxBytes, signal, fail, "maxSourceBytes");
             try { return await reader.readText(); } finally { await reader.close(); }
           },
-        });
+        }));
         let rawResult: unknown;
         try {
           rawResult = await withSignal(signal, () => runtime.run(prepared?.source ?? source, {

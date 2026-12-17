@@ -5,6 +5,8 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { createRgCommand } from "./index.js";
 import { Matcher } from "./matcher.js";
+import { Printer } from "./output.js";
+import type { Line } from "./shared.js";
 
 async function search(flags: readonly string[], input: string, options: Parameters<typeof createRgCommand>[0] = {}, signal = new AbortController().signal) {
   const values = createCommandArguments(["-U", ...flags, "-"]);
@@ -139,3 +141,60 @@ for (const [delimiter, flags, pattern] of [
     });
   });
 }
+
+test("ordinary multiline output reuses consumed lines after delayed printing", async t => {
+  const lines = new Set<Line>();
+  const original = Printer.prototype.record;
+  t.mock.method(Printer.prototype, "record", async function (this: Printer, ...args: Parameters<typeof original>) {
+    const line = args[1];
+    lines.add(line);
+    const before = [line.number, line.offset, ...line.content];
+    await new Promise<void>(resolve => setImmediate(resolve));
+    await original.apply(this, args);
+    assert.deepEqual([line.number, line.offset, ...line.content], before);
+  });
+  const input = "x\n".repeat(32768) + "b\na\n".repeat(256);
+  const expected = Array.from({ length: 512 }, (_, i) => `${32769 + i}:${65536 + 2 * i}:${i % 2 ? "a" : "b"}\n`).join("");
+  assert.deepEqual(await search(["-nb", "b\\na"], input), { stdout: expected, stderr: "", exitCode: 0 });
+  assert.equal(lines.size, 128, "keep one batch of line objects for all output records");
+  const previous = new Set(lines);
+  lines.clear();
+  assert.deepEqual(await search(["-nb", "b\\na"], input), { stdout: expected, stderr: "", exitCode: 0 });
+  assert.equal(lines.size, 128);
+  for (const line of lines) assert.ok(!previous.has(line), "do not share input between invocations");
+});
+
+test("multiline before-context can retain more than one consumed batch", async () => {
+  const prefix = "x\n".repeat(32768);
+  const context = Array.from({ length: 257 }, (_, i) => `context-${i}\n`).join("");
+  assert.deepEqual(await search(["-B", "257", "b\\na"], prefix + context + "b\na\n"), {
+    stdout: context + "b\na\n", stderr: "", exitCode: 0,
+  });
+});
+
+
+test("reused batches preserve overlapping and empty match spans", async t => {
+  const prefix = "x\n".repeat(32895);
+  const start = prefix.length;
+  t.mock.method(Matcher.prototype, "matchBuffer", () => [
+    { start, end: start + 9 },
+    { start: start + 1, end: start + 1 },
+    { start: start + 2, end: start + 3 },
+    { start: start + 4, end: start + 5 },
+    { start: start + 9, end: start + 9 },
+  ]);
+  const result = await search(["--json", "a\\nb"], prefix + "a\nb\nc\nd\nz");
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "");
+  const events = result.stdout.trim().split("\n").map(line => JSON.parse(line));
+  assert.deepEqual(events.filter(event => event.type === "match").map(event => [
+    event.data.line_number, event.data.absolute_offset, event.data.lines.text,
+    event.data.submatches.map((match: { start: number; end: number }) => [match.start, match.end]),
+  ]), [
+    [32896, start, "a\n", [[0, 1], [1, 1]]],
+    [32897, start + 2, "b\n", [[0, 1], [0, 1]]],
+    [32898, start + 4, "c\n", [[0, 1], [0, 1]]],
+    [32899, start + 6, "d\n", [[0, 1]]],
+    [32900, start + 8, "z", [[0, 1], [1, 1]]],
+  ]);
+});

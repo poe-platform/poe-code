@@ -243,7 +243,7 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
       if (syncIdx >= syncBatches.length) break;
       batch = syncBatches[syncIdx++]!;
     } else {
-      asyncIter ??= lineBatches(source, limits, state, binary, args.nullData, batchSize, needAll, args.crlf)[Symbol.asyncIterator]();
+      asyncIter ??= lineBatches(source, limits, state, binary, args.nullData, batchSize, needAll, args.crlf, crossLineMatches !== undefined && args.before === 0)[Symbol.asyncIterator]();
       const next = await asyncIter.next();
       if (next.done) { asyncIter = undefined; break; }
       batch = next.value;

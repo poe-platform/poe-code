@@ -689,7 +689,10 @@ export async function* lineBatches(
   maxRecords: () => number,
   needAll = false,
   crlf = false,
+  reusePool = false,
 ): AsyncGenerator<Line[]> {
+  // The caller must finish using every line before requesting the next batch.
+  const pool: SlicedLine[] | undefined = reusePool ? [] : undefined;
   let pending: Uint8Array = emptyBuffer;
   let offset = 0;
   let number = 0;
@@ -715,30 +718,20 @@ export async function* lineBatches(
     let start = 0;
     let next = extraDelimiter === -1
       ? chunk.indexOf(delimiter, 0)
-      : (() => {
-          for (let scan = 0; scan < chunk.length; scan++) {
-            if (chunk[scan] === delimiter || chunk[scan] === extraDelimiter) return scan;
-          }
-          return -1;
-        })();
+      : findDualDelimiter(chunk, 0, delimiter, extraDelimiter);
     while (next >= 0) {
       const end = next;
       if (pending.length + end - start > limits.maxLineBytes) throw new SearchError("line byte limit exceeded");
       if (pending.length === 0) {
         const searchEnd = crlf && end > start && chunk[end - 1] === 13 ? end - 1 : end;
         const isNormalDelimiter = chunk[end] === delimiter;
-        const line = new SlicedLine(
-          chunk,
-          start,
-          end,
-          isNormalDelimiter ? end + 1 : end,
-          isNormalDelimiter ? undefined : delimiterBuffer,
-          searchEnd,
-          needAll,
-          true,
-          ++number,
-          offset,
-        );
+        const rawEnd = isNormalDelimiter ? end + 1 : end;
+        const delimBuf = isNormalDelimiter ? undefined : delimiterBuffer;
+        const slot = pool?.[batch.length];
+        const line = slot
+          ? slot.reset(chunk, start, end, rawEnd, delimBuf, searchEnd, needAll, true, ++number, offset)
+          : new SlicedLine(chunk, start, end, rawEnd, delimBuf, searchEnd, needAll, true, ++number, offset);
+        if (pool && !slot) pool[batch.length] = line;
         state.bytesSearched = offset + line.rawLength;
         batch.push(line);
         batchBytes += end - start;
@@ -766,12 +759,7 @@ export async function* lineBatches(
       start = end + 1;
       next = extraDelimiter === -1
         ? chunk.indexOf(delimiter, start)
-        : (() => {
-            for (let scan = start; scan < chunk.length; scan++) {
-              if (chunk[scan] === delimiter || chunk[scan] === extraDelimiter) return scan;
-            }
-            return -1;
-          })();
+        : findDualDelimiter(chunk, start, delimiter, extraDelimiter);
       if (
         batch.length >= maxRecords() ||
         batchBytes >= 64 * 1024 ||
@@ -780,7 +768,8 @@ export async function* lineBatches(
         next - start > limits.maxLineBytes
       ) {
         yield batch;
-        batch = [];
+        if (reusePool) batch.length = 0;
+        else batch = [];
         batchBytes = 0;
       }
     }

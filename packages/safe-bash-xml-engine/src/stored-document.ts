@@ -1,4 +1,4 @@
-import { parseStoredXml } from "./recovery.js";
+import { parseStoredXmlEvents, type XmlEvent as XmlStreamEvent } from "./recovery.js";
 import { type XmlSourceSpan, type XmlName, type XmlAttribute, type XmlContent, type XmlElement } from "@poe-code/safe-fs/core";
 import { PagedStorage, type PagedStorageContext } from "@poe-code/safe-fs/storage";
 import { StoredStringMap as StoredNamespaces } from "./stored-map.js";
@@ -14,7 +14,6 @@ const textFlag = 1, preserveSpaceFlag = 2;
 
 export type StoredAttribute = XmlAttribute & { readonly valueReference?: number; readonly namespaceValueReference?: number };
 export type StoredXmlAttribute = { kind: "attribute"; value: XmlAttribute; namespaceNode?: boolean };
-type XmlStreamEvent = Parameters<NonNullable<Parameters<typeof parseStoredXml>[4]>>[0];
 type Metadata = StoredXmlAttribute | Exclude<XmlContent, XmlElement> | {
   kind: "element"; name: string; localName: string; namespace: string; namespaceReference?: number; nameReference?: number; localNameReference?: number; prefix?: string;
   declaration?: string;
@@ -38,7 +37,18 @@ export class StoredXmlDocument {
 
   static async parse(source: AsyncIterable<string> | Iterable<string>, context: PagedStorageContext & { readonly registerCleanup?: (cleanup: () => Promise<void>) => void },
     budget: XmlBudget, pages?: number, recover?: (message: string) => void): Promise<StoredXmlDocument> {
+    const parser = StoredXmlDocument.parseItems(source, context, budget, 0, pages, recover);
+    const result = await parser.next();
+    if (!result.done) throw new TypeError("Whole-document parsing yielded an item");
+    return result.value;
+  }
+
+  /** Positive depths yield completed subtrees and own their backing until iteration ends.
+   * Depth zero returns the complete document, whose caller owns its backing. */
+  static async *parseItems(source: AsyncIterable<string> | Iterable<string>, context: PagedStorageContext & { readonly registerCleanup?: (cleanup: () => Promise<void>) => void },
+    budget: XmlBudget, itemDepth: number, pages?: number, recover?: (message: string) => void): AsyncGenerator<{ document: StoredXmlDocument; reference: number }, StoredXmlDocument> {
     const document = new StoredXmlDocument(context, budget, pages);
+    let completed = false;
     try {
       context.registerCleanup?.(document.close.bind(document));
       document.documentReference = await document.storage.append(new Uint8Array(headerBytes));
@@ -116,12 +126,23 @@ export class StoredXmlDocument {
             parent = reference;
           }
       };
-      await parseStoredXml(source, context, budget, recover, consume, { deferNamespaces: true, deferContentNames: true, deferElementNames: true, deferAttributeNames: true });
+      let depth = 0;
+      for await (const { event, namespaceParts, sourceParts } of parseStoredXmlEvents(source, context, budget, recover,
+        { deferNamespaces: true, deferContentNames: true, deferElementNames: true, deferAttributeNames: true })) {
+        const reference = parent;
+        await consume(event, namespaceParts, sourceParts);
+        if (event.type === "open") depth++;
+        else if (event.type === "close") {
+          if (depth === itemDepth) yield { document, reference };
+          depth--;
+        }
+      }
+      completed = true;
       return document;
-    } catch (error) {
-      try { await document.close(); }
-      catch { /* Preserve the original parser, source or cancellation failure. */ }
-      throw error;
+    } finally {
+      if (itemDepth > 0 || !completed) {
+        await document.close().catch(error => { if (completed) throw error; });
+      }
     }
   }
 

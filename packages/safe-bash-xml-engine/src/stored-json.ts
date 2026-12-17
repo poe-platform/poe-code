@@ -21,7 +21,8 @@ async function* quoted(parts: Iterable<string> | AsyncIterable<string>): AsyncGe
 
 /** xmltodict grouping and traversal use caller-backed records. Only the current
  * node's metadata, shared page cache and two table caches are resident; jq owns its input values. */
-export async function* storedXmlToJson(document: StoredXmlDocument, budget: XmlBudget): AsyncGenerator<Uint8Array> {
+export async function* storedXmlToJson(document: StoredXmlDocument, budget: XmlBudget, forceList: readonly string[] = [], item?: number): AsyncGenerator<Uint8Array> {
+  const rootReference = item ?? document.root;
   const storage = document.storage;
   const parents = new IntegerTable(storage), hashes = new IntegerTable(storage);
   const encoder = new TextEncoder();
@@ -56,8 +57,8 @@ export async function* storedXmlToJson(document: StoredXmlDocument, budget: XmlB
   }
   // Group: parent, representative node, first/last member, previous/next
   // sibling group, hash-collision chain, member count. Member: node, next.
-  for await (const entry of document.walk(document.root)) {
-    if (entry.closing || entry.reference === document.root) continue;
+  for await (const entry of document.walk(rootReference)) {
+    if (entry.closing || entry.reference === rootReference) continue;
     const current = await document.metadata(entry.reference);
     if (current.kind !== "element") continue;
     const parent = await document.parent(entry.reference), key = await hash(parent, current);
@@ -106,10 +107,18 @@ export async function* storedXmlToJson(document: StoredXmlDocument, budget: XmlB
     const reference = head, value = await fields(reference, 2); head = value[0]!;
     return JSON.parse(new TextDecoder().decode(await storage.read(reference + 16, value[1]!))) as Task;
   }
+  async function forced(element: XmlElement): Promise<boolean> {
+    for (const name of forceList) if (await document.nameEquals(element, name)) return true;
+    return false;
+  }
   async function* output(): AsyncGenerator<string> {
-    const root = await node(document.root);
-    yield "{"; yield* quoted(document.nameText(root)); yield ":";
-    await push({ kind: "literal", value: "}" }); await push({ kind: "element", reference: document.root });
+    const root = await node(rootReference);
+    if (item === undefined) {
+      yield "{"; yield* quoted(document.nameText(root)); yield ":";
+      await push({ kind: "literal", value: "}" });
+      if (await forced(root)) { yield "["; await push({ kind: "literal", value: "]" }); }
+    }
+    await push({ kind: "element", reference: rootReference });
     while (true) {
       const checkpoint = budget.tick(); if (checkpoint) await checkpoint;
       const task = await pop(); if (!task) break;
@@ -120,7 +129,13 @@ export async function* storedXmlToJson(document: StoredXmlDocument, budget: XmlB
         const attribute = value.value;
         yield* quoted((async function* () { yield "@"; yield* document.nameText(attribute); })()); yield ":"; yield* quoted(document.text(task.reference)); continue;
       }
-      if (task.kind === "text") { yield* quoted(directText(task.reference, task.first, task.last)); continue; }
+      if (task.kind === "text") {
+        const forced = forceList.includes("#text");
+        if (forced) yield "[";
+        yield* quoted(directText(task.reference, task.first, task.last));
+        if (forced) yield "]";
+        continue;
+      }
       if (task.kind === "members") {
         const member = await fields(task.reference, 2);
         if (member[1]) { await push({ kind: "members", reference: member[1] }); await push({ kind: "literal", value: "," }); }
@@ -129,7 +144,7 @@ export async function* storedXmlToJson(document: StoredXmlDocument, budget: XmlB
       if (task.kind === "group") {
         const group = await fields(task.reference, 8);
         yield* quoted(document.nameText(await node(group[1]!))); yield ":";
-        if (group[7] === 1) await push({ kind: "element", reference: group[1]! });
+        if (group[7] === 1 && !await forced(await node(group[1]!))) await push({ kind: "element", reference: group[1]! });
         else { yield "["; await push({ kind: "literal", value: "]" }); await push({ kind: "members", reference: group[2]! }); }
         continue;
       }
@@ -142,11 +157,14 @@ export async function* storedXmlToJson(document: StoredXmlDocument, budget: XmlB
       }
       const owner = Number(await parents.get(BigInt(task.reference)) ?? 0n);
       if (!owner && !hasAttributes) {
-        if (first < 0) yield "null"; else yield* quoted(directText(task.reference, first, last));
+        // xmltodict calls item_callback before trimming the selected item's text.
+        if (task.reference === item) {
+          if (offset === 0) yield "null"; else yield* quoted(directText(task.reference));
+        } else if (first < 0) yield "null"; else yield* quoted(directText(task.reference, first, last));
         continue;
       }
       yield "{"; await push({ kind: "literal", value: "}" });
-      if (first >= 0) {
+      if (first >= 0 && task.reference !== item) {
         await push({ kind: "text", reference: task.reference, first, last });
         await push({ kind: "literal", value: ',"#text":' });
       }

@@ -16,7 +16,7 @@ flowchart LR
 - Namespace-aware matching and the built-in `xml:` prefix.
 - Formatting and canonicalization through streamed serialization.
 - Caller-backed node indexes and large text values.
-- XML-to-JSON conversion through stored or materialized APIs.
+- XML-to-JSON conversion through stored or materialized APIs, with forced lists and incremental items at a selected XML depth.
 
 ## Use it
 
@@ -30,6 +30,6 @@ xmllint --xpath "//item/@id" catalog.xml
 
 ## Behavior and limits
 
-Quotas default to `Infinity`; configure byte, depth, node, attribute, namespace, work, and result limits as needed. Document and parser caches inherit SafeFS’s `defaultStorageCacheBytes`; parsing can retain both caches at once. Index tables have separate entry-count limits. Individual tokens and namespace scopes still have memory costs. A memory filesystem keeps its backing bytes in RAM. `storedXmlToJson` streams output; the convenience `xmlToJson` API returns a complete value.
+Quotas default to `Infinity`; configure byte, depth, node, attribute, namespace, work, and result limits as needed. Document and parser caches inherit SafeFS’s `defaultStorageCacheBytes`; parsing can retain both caches at once. Index tables have separate entry-count limits. Individual tokens and namespace scopes still have memory costs. A memory filesystem keeps its backing bytes in RAM. `StoredXmlDocument.parseItems` yields completed subtrees at a positive XML depth before reading the document tail. Pass their references and optional forced-list names to `storedXmlToJson`; iteration owns and closes the stored document. The convenience `xmlToJson` API returns a complete value.
 
 See [xmllint](../safe-bash-command-xmllint/README.md) and [xq](../safe-bash-command-xq/README.md) for command profiles.

@@ -5,7 +5,7 @@ import { normalizeXmlChunks, parseXmlSourceSteps, type XmlElement, type XmlAttri
 import { PagedStorage, PagedStorageCache, type PagedStorageContext } from "@poe-code/safe-fs/storage";
 import { XmlBudget } from "./limits.js";
 
-type XmlEvent = Parameters<NonNullable<NonNullable<Parameters<typeof parseXmlSourceSteps>[1]>["events"]>>[0]
+export type XmlEvent = Parameters<NonNullable<NonNullable<Parameters<typeof parseXmlSourceSteps>[1]>["events"]>>[0]
   | { type: "attribute"; attribute: XmlAttribute; element: XmlElement; continuation?: boolean };
 
 /** Parse lazy input, or prevalidated recovery input, through one shared source/frame cache.
@@ -18,6 +18,30 @@ export async function parseStoredXml(
   consume?: (event: XmlEvent, namespaceParts: (reference: number) => AsyncIterable<string>, sourceParts: (span: XmlSourceSpan) => AsyncIterable<string>) => Promise<void>,
   options: { deferNamespaces?: boolean; deferContentNames?: boolean; deferElementNames?: boolean; deferAttributeNames?: boolean } = {},
 ): Promise<XmlElement> {
+  const events = parseStoredXmlEvents(source, context, budget, recover, options, consume !== undefined);
+  let step = await events.next();
+  try {
+    while (!step.done) {
+      const { event, namespaceParts, sourceParts } = step.value;
+      await consume?.(event, namespaceParts, sourceParts);
+      step = await events.next();
+    }
+    return step.value;
+  } finally { if (!step.done) await events.return(undefined as never); }
+}
+
+export async function* parseStoredXmlEvents(
+  source: AsyncIterable<string> | Iterable<string>,
+  context: PagedStorageContext & { readonly registerCleanup?: (cleanup: () => Promise<void>) => void },
+  budget: XmlBudget,
+  recover?: (message: string) => void,
+  options: { deferNamespaces?: boolean; deferContentNames?: boolean; deferElementNames?: boolean; deferAttributeNames?: boolean } = {},
+  emitEvents = true,
+): AsyncGenerator<{
+  event: XmlEvent;
+  namespaceParts: (reference: number) => AsyncIterable<string>;
+  sourceParts: (span: XmlSourceSpan) => AsyncIterable<string>;
+}, XmlElement> {
   const cache = new PagedStorageCache();
   const storage = new PagedStorage(context, undefined, cache);
   const frameStorage = recover ? storage : new PagedStorage(context, undefined, cache);
@@ -67,12 +91,12 @@ export async function parseStoredXml(
     const attributes = new StoredParserAttributes(frameStorage, budget, sourceParts);
     const parser = parseXmlSourceSteps(recover ? length : undefined, {
       ...budget.limits, ...options, maxContentNodes: budget.limits.maxNodes, get expectedEncoding() { return budget.inputEncoding; }, retainTree: false, storeFrames: true, storeNamespaces: true, storeAttributes: true, fragmentAttributes: true, fragmentContent: true, compactDeclaration: true,
-      ...(recover ? { recover } : {}), ...(consume ? { events: (event: XmlEvent) => { queued.push(event); }, onAttribute: (attribute: XmlAttribute, element: XmlElement, continuation = false) => { queued.push({ type: "attribute", attribute, element, continuation }); } } : {}),
+      ...(recover ? { recover } : {}), ...(emitEvents ? { events: (event: XmlEvent) => { queued.push(event); }, onAttribute: (attribute: XmlAttribute, element: XmlElement, continuation = false) => { queued.push({ type: "attribute", attribute, element, continuation }); } } : {}),
     });
     let step = parser.next();
     try {
       while (true) {
-        for (const event of queued) await consume!(event, reference => new StoredNamespaces(frameStorage, budget).valueParts(reference), sourceParts);
+        for (const event of queued) yield { event, namespaceParts: reference => new StoredNamespaces(frameStorage, budget).valueParts(reference), sourceParts };
         queued.length = 0;
         if (step.done) { await frameStorage.close(); await storage.close(); return step.value; }
         if (typeof step.value === "number") {
@@ -114,14 +138,13 @@ export async function parseStoredXml(
         step = parser.next();
       }
     } finally { if (!step.done) parser.return(undefined as never); }
-  } catch (error) {
+  } finally {
     try { if (!sourceDone) await input.return(undefined); }
     catch { /* Preserve the parser, input or cancellation failure. */ }
     try { await frameStorage.close(); }
     catch { /* Close the source even if frame retirement fails. */ }
     try { await storage.close(); }
     catch { /* Preserve the parser, input or cancellation failure. */ }
-    throw error;
   }
 }
 

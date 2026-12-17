@@ -1,5 +1,5 @@
 import { commandRuntimeIdentity, getCommandArguments, withInputByteBudget, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
-import { define, UsageError } from "safe-bash-io-engine/internal";
+import { define, pathOf, UsageError } from "safe-bash-io-engine/internal";
 import { type GzipHelperOptions } from "safe-bash-compression-engine/decoded-input";
 import { createCmpCommand } from "safe-bash-command-cmp";
 import { decodedContext } from "safe-bash-compression-engine/decoded-input";
@@ -21,15 +21,12 @@ export function createZcmpCommand(options: ZcmpCommandsOptions = {}): CommandDef
       const args = carrier.concat(carrier.withValues([file.slice(0, -suffix.length)]));
       context = { ...context, args: args.args, argumentValues: args };
     }
-    const decoded = decodedContext(context, options);
-    try {
-      const result = await utility.execute(decoded);
-      if (result.exitCode === 0 && files.length === 2 && files.every(file => file === "-")) {
-        // cmp skips shared stdin; gzip must still validate it and enforce its budget.
-        for await (const ignoredChunk of decoded.stdin) { /* discard validated bytes */ }
-      }
-      return result;
-    }
+    const compressed = new Set(files.filter(file => file === "-" || file.includes(".gz") || file.includes("-gz")
+      || [".z", "-z", ".Z", "-Z", ".tgz", ".taz"].some(suffix => file.endsWith(suffix)))
+      .map(file => file === "-" ? file : pathOf(context, file)));
+    const decoded = decodedContext(context, options, name => compressed.has(name)
+      ? files.length === 1 ? "strict" : "auto" : "raw");
+    try { return await utility.execute(decoded); }
     finally { await decoded.fs.destroy(); }
   }, 2);
   return { ...command, runtimeIdentity: commandRuntimeIdentity, execute: withInputByteBudget(async context => command.execute(context)) };

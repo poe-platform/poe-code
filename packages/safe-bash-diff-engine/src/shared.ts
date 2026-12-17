@@ -160,7 +160,7 @@ export class Budget {
     return encoding === "latin1" ? decodeBytes(bytes, "latin1") : this.text(bytes);
   }
 
-  /** Owned blocks from an identity-checked retained file; consumers must close the iterator. */
+  /** Owned blocks from a revision-guarded retained file; consumers must consume and close the iterator. */
   async *diffSource(path: string | BytePath): AsyncGenerator<Uint8Array> {
     const { fs, signal } = this.context;
     const key = diffPathKey(path);
@@ -182,14 +182,12 @@ export class Budget {
     const handle = await openFuseFile(fs, path, { flag: "r", signal });
     try {
       signal.throwIfAborted();
-      let exactGuardUnsupported = false;
-      const stat = await fs.getattr(handle.ino, handle.fh, { ...(expected.attr.revision ? { expected: expected.attr.revision } : {}), signal }).catch(error => {
+      const revision = expected.attr.revision;
+      if (!revision) throw new ToolError("diff input requires revision guards");
+      const stat = await fs.getattr(handle.ino, handle.fh, { expected: revision, signal }).catch(error => {
         signal.throwIfAborted();
         if (isFsError(error) && error.code === "EAGAIN") throw new ToolError("diff input changed while opening");
-        if (expected.attr.revision && isFsError(error) && error.code === "ENOTSUP") {
-          exactGuardUnsupported = true;
-          return fs.getattr(handle.ino, handle.fh, { signal });
-        }
+        if (isFsError(error) && error.code === "ENOTSUP") throw new ToolError("diff input requires revision guards");
         throw error;
       });
       signal.throwIfAborted();
@@ -212,11 +210,10 @@ export class Budget {
         position += BigInt(chunk.length);
         yield new Uint8Array(chunk);
       }
-      const after = await fs.getattr(handle.ino, handle.fh, { ...(expected.attr.revision ? { expected: expected.attr.revision } : {}), signal }).catch(error => {
+      const after = await fs.getattr(handle.ino, handle.fh, { expected: revision, signal }).catch(error => {
         signal.throwIfAborted();
         if (isFsError(error) && error.code === "EAGAIN") throw new ToolError("diff input changed while reading");
-        if (exactGuardUnsupported && isFsError(error) && error.code === "ENOTSUP")
-          return fs.getattr(handle.ino, handle.fh, { signal });
+        if (isFsError(error) && error.code === "ENOTSUP") throw new ToolError("diff input requires revision guards");
         throw error;
       });
       signal.throwIfAborted();

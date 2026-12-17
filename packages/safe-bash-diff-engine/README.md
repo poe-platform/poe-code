@@ -28,6 +28,8 @@ Internal consumers use `IndexedDocument` from `safe-bash-diff-engine/document` a
 
 ## Behavior and limits
 
+Retained regular-file reads require a revision token and backend support for exact revision guards. Inputs without these guarantees fail before reading bytes; changes during reading fail before comparison output. Inode and size alone cannot establish a coherent byte snapshot.
+
 Range replay emits blocks of at most 16 KiB, including long lines. Storage uses the injected filesystem under `TMPDIR` or the working directory. Call `close()` on each indexed document on every outcome. A memory filesystem keeps spilled data in RAM; use an external backend for large files.
 
 Unspecified page capacities inherit SafeFS’s `defaultStorageCacheBytes`. Without a shared cache, each document owns two storage caches plus comparison payloads, line records, and working buffers. A shared `PagedStorageCache` caps aggregate page payload across documents; it is not a process memory cap.

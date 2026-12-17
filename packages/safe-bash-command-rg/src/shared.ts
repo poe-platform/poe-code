@@ -694,6 +694,7 @@ export async function* lineBatches(
   // The caller must finish using every line before requesting the next batch.
   const pool: SlicedLine[] | undefined = reusePool ? [] : undefined;
   let pending: Uint8Array = emptyBuffer;
+  let used = 0;
   let offset = 0;
   let number = 0;
   let batch: Line[] = [];
@@ -721,8 +722,8 @@ export async function* lineBatches(
       : findDualDelimiter(chunk, 0, delimiter, extraDelimiter);
     while (next >= 0) {
       const end = next;
-      if (pending.length + end - start > limits.maxLineBytes) throw new SearchError("line byte limit exceeded");
-      if (pending.length === 0) {
+      if (used + end - start > limits.maxLineBytes) throw new SearchError("line byte limit exceeded");
+      if (used === 0) {
         const searchEnd = crlf && end > start && chunk[end - 1] === 13 ? end - 1 : end;
         const isNormalDelimiter = chunk[end] === delimiter;
         const rawEnd = isNormalDelimiter ? end + 1 : end;
@@ -737,7 +738,7 @@ export async function* lineBatches(
         batchBytes += end - start;
         offset += line.rawLength;
       } else {
-        const content = concatBytes([pending, chunk.subarray(start, end)]);
+        const content = concatBytes([pending.subarray(0, used), chunk.subarray(start, end)]);
         const rawBytes = concatBytes([content, delimiterBuffer]);
         const searchBytes = crlf && content.length > 0 && content[content.length - 1] === 13 ? content.subarray(0, content.length - 1) : content;
         const line: Line = {
@@ -755,6 +756,7 @@ export async function* lineBatches(
         batchBytes += content.length;
         offset += rawBytes.length;
         pending = emptyBuffer;
+        used = 0;
       }
       start = end + 1;
       next = extraDelimiter === -1
@@ -773,20 +775,28 @@ export async function* lineBatches(
         batchBytes = 0;
       }
     }
-    if (pending.length + chunk.length - start > limits.maxLineBytes) throw new SearchError("line byte limit exceeded");
+    if (used + chunk.length - start > limits.maxLineBytes) throw new SearchError("line byte limit exceeded");
     if (start < chunk.length) {
       const tail = chunk.subarray(start);
-      pending = pending.length === 0 ? bytesFrom(tail) : concatBytes([pending, tail]);
+      if (used + tail.length > pending.length) {
+        const capacity = Math.min(limits.maxFileBytes, limits.maxLineBytes, Math.max(used + tail.length, pending.length * 2));
+        const grown = new Uint8Array(capacity);
+        if (used) grown.set(pending.subarray(0, used));
+        pending = grown;
+      }
+      pending.set(tail, used);
+      used += tail.length;
     }
   }
-  if (pending.length) {
-    state.bytesSearched = offset + pending.length;
-    const searchBytes = crlf && pending.length > 0 && pending[pending.length - 1] === 13 ? pending.subarray(0, pending.length - 1) : pending;
+  if (used) {
+    pending = pending.subarray(0, used);
+    state.bytesSearched = offset + used;
+    const searchBytes = crlf && used > 0 && pending[used - 1] === 13 ? pending.subarray(0, used - 1) : pending;
     batch.push({
       bytes: searchBytes,
       content: pending,
       rawBytes: pending,
-      rawLength: pending.length,
+      rawLength: used,
       all: needAll,
       terminated: false,
       number: ++number,

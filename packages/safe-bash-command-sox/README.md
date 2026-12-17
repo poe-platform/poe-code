@@ -1,12 +1,12 @@
 # sox
 
-Prepare a WAV recording for the next audio step. `sox` can trim an excerpt, resample it, change gain, or combine recordings, so a script can produce the required clip without a manual audio-editing session.
+Prepare an audio recording for the next audio step. `sox` can trim an excerpt, resample it, change gain, or combine recordings, so a script can produce the required clip without a manual audio-editing session.
 
 Use it for sample preparation, equalization, tempo and pitch changes, silence removal, compression, reverberation, channel adjustments, and generated tones within the virtual workspace.
 
 ```mermaid
 flowchart LR
-    Need["WAV recording needing an edit"] --> Action["sox: trim, resample, or combine"]
+    Need["Recording needing an edit"] --> Action["sox: trim, resample, or combine"]
     Action --> Result["Audio prepared for the next step"]
 ```
 
@@ -41,7 +41,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Audio effects operate on WAV PCM. WAV output retains the first input’s tags, bit depth, and integer or floating-point encoding unless output `-b` or `-e` options override the format. Inspection also supports AIFF/AIFC, AU, MP3, FLAC, Vorbis/Opus Ogg and M4A, but compressed transcoding is unsupported. `sox --i -e` reports sample encoding; `-T` totals `-s`, `-d`, or `-D` across files. The last information flag selects the value. Default reports include file size and sample encoding. Defaults bound input/output to 32 MiB each and interleaved samples to 4,194,304.
+Audio effects decode WAV (PCM, IEEE float, G.711, IMA/MS ADPCM), raw PCM, AIFF/AIFC, AU, FLAC, MP3, and Ogg Vorbis. Output supports WAV, raw PCM, AIFF, AU, FLAC, MP3, and Ogg Vorbis; the filename extension or `-t` selects the container. Raw input requires `-r`; `-c`, `-b`, and `-e` describe its layout (mono signed 16-bit by default), and `-L`/`-B` select byte order. For example, `sox -t raw -r 8000 -b 16 -e signed-integer input.raw output.flac`. WAV output retains the first input’s tags, bit depth, and integer or floating-point encoding unless output `-b` or `-e` options override the format. Inspection also supports AIFF/AIFC, AU, MP3, FLAC, Vorbis/Opus Ogg and M4A, while effects support the codecs listed above. Lossy MP3/Vorbis conversion can introduce encoder delay and quantization differences. `sox --i -e` reports sample encoding; `-T` totals `-s`, `-d`, or `-D` across files. The last information flag selects the value. Default reports include file size and sample encoding. Defaults bound input/output to 32 MiB each and interleaved samples to 4,194,304.
 
 Effect syntax follows SoX 14.4.2. `rate` supports `-q`, `-l`, `-m`, `-h` (default), and `-v`; quick mode uses cubic interpolation, and the other modes use a linear-phase FIR with increasing bandwidth or rejection. Pitch and resampling can have small filter-edge differences from native SoX. `tempo` supports quick search (`-q`), music/speech/linear profiles (`-m`/`-s`/`-l`), and segment/search/overlap durations. `gain` accepts a dB adjustment or `-n` normalization. Filters accept frequency suffix `k` and widths in Q, Hz (`h`/`k`), or octaves (`o`); highpass and lowpass support one or two poles.
 

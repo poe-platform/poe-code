@@ -1,0 +1,219 @@
+import {
+  allMediaAsts,
+  MediaBudgetTracker,
+  decodeMp3Track,
+  decodeVorbisFrames,
+  type MediaDocument,
+  type MediaAudioData
+} from "@poe-code/mp4-ast";
+import type { PcmAudio } from "@poe-code/audio-ast";
+import type { FormatOptions } from "./process.js";
+
+const formats = allMediaAsts();
+export const formatNames = [
+  "wav",
+  "raw",
+  "aiff",
+  "aif",
+  "aifc",
+  "au",
+  "snd",
+  "flac",
+  "mp3",
+  "ogg",
+  "vorbis"
+];
+
+function formatId(options: FormatOptions): string | undefined {
+  if (options.type !== "raw")
+    return (
+      ({ aif: "aiff", aifc: "aiff", snd: "au", vorbis: "ogg" } as Record<string, string>)[
+        options.type ?? ""
+      ] ?? options.type
+    );
+  const encoding = options.encoding ?? "signed-integer";
+  if (encoding === "mu-law") return "mulaw";
+  if (encoding === "a-law") return "alaw";
+  const prefix = (
+    { "signed-integer": "s", "unsigned-integer": "u", "floating-point": "f" } as Record<
+      string,
+      string
+    >
+  )[encoding];
+  if (!prefix) throw new Error("Unsupported raw encoding");
+  const bits = options.bits ?? 16;
+  return prefix + bits + (bits === 8 ? "" : (options.endian ?? "le"));
+}
+
+export function readFormat(
+  data: Uint8Array,
+  options: FormatOptions,
+  maxSamples: number,
+  charge: (samples: number) => void
+) {
+  if (options.type === "raw" && options.rate === undefined)
+    throw new Error("Raw input requires a sample rate (-r)");
+  const id = formatId(options);
+  const format = id
+    ? formats.find((format) => format.id === id)
+    : formats.find(
+        (format) =>
+          ["wav", "aiff", "au", "flac", "mp3", "ogg"].includes(format.id) && format.detect(data)
+      );
+  if (!format) throw new Error("Unsupported audio format");
+  const budget = new MediaBudgetTracker({
+    maxMemoryBytes: maxSamples * 16 + 64 * 65536 * 8 + data.length * 4,
+    maxSamplesPerTrack: maxSamples,
+    maxStreams: 1,
+    maxBoxDepth: 64
+  });
+  const parseOptions = { budget, sampleRate: options.rate, channels: options.channels };
+  const doc = format.parse(data, { ...parseOptions, decodeAudio: false });
+  const track = doc.tracks.find((track) => track.type === "audio");
+  const description = track?.codecDescriptions[0];
+  if (!track || !description) throw new Error("No audio stream");
+  const channels = description.channels!,
+    sampleRate = description.sampleRate!;
+  const bound = (frames: number) => {
+    if (
+      !Number.isSafeInteger(frames) ||
+      frames < 0 ||
+      !Number.isSafeInteger(channels) ||
+      channels < 1 ||
+      channels > 64 ||
+      frames * channels > maxSamples
+    )
+      throw new Error("Audio sample limit exceeded");
+  };
+  const frames = Math.round((track.duration * sampleRate) / track.timescale);
+  bound(frames);
+  charge(frames * channels);
+  let audio: MediaAudioData | undefined;
+  if (description.codecName === "mp3") audio = decodeMp3Track(track);
+  else if (description.codecName === "vorbis") {
+    const chunks = [];
+    let count = 0;
+    for (const frame of decodeVorbisFrames(track)) {
+      count += frame.channelData[0]!.length;
+      bound(count);
+      if (count > frames) charge(frame.channelData[0]!.length * channels);
+      chunks.push(frame.channelData);
+    }
+    const channelData = Array.from({ length: channels }, () => new Float64Array(count));
+    let offset = 0;
+    for (const chunk of chunks) {
+      for (let channel = 0; channel < channels; channel++)
+        channelData[channel]!.set(chunk[channel]!, offset);
+      offset += chunk[0]!.length;
+    }
+    audio = { sampleRate, channels, channelData };
+  } else
+    audio = format
+      .parse(data, parseOptions)
+      .tracks.find((track) => track.type === "audio")?.decodedAudio;
+  if (!audio) throw new Error("Unsupported audio encoding");
+  bound(audio.channelData[0]!.length);
+  const codec = description.codecName;
+  const encoding = codec.startsWith("pcm_f")
+    ? "floating-point"
+    : codec.startsWith("pcm_u") && codec !== "pcm_mulaw"
+      ? "unsigned-integer"
+      : codec === "pcm_mulaw"
+        ? "mu-law"
+        : codec === "pcm_alaw"
+          ? "a-law"
+          : codec.startsWith("pcm_s")
+            ? "signed-integer"
+            : undefined;
+  if (options.type !== "raw" && options.encoding && options.encoding !== encoding)
+    throw new Error("Input encoding override disagrees with audio header");
+  if (options.channels !== undefined && options.channels !== channels)
+    throw new Error("Input channel override disagrees with audio header");
+  if (options.bits !== undefined && options.bits !== description.bitsPerSample)
+    throw new Error("Input precision override disagrees with audio header");
+  return {
+    pcm: {
+      sampleRate: options.rate ?? sampleRate,
+      channels: audio.channelData.map((channel) => Float64Array.from(channel))
+    },
+    tags: Object.fromEntries(
+      Object.entries({ ...doc.metadata, ...doc.metadata.custom }).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string"
+      )
+    ),
+    bits: encoding && !["mu-law", "a-law"].includes(encoding) ? description.bitsPerSample : 16,
+    floating: encoding === "floating-point"
+  };
+}
+
+export function writeFormat(
+  pcm: PcmAudio,
+  options: FormatOptions,
+  tags: MediaDocument["metadata"],
+  bits: number,
+  floating: boolean
+): Uint8Array {
+  const type = options.type ?? "wav";
+  const id = formatId({
+    ...options,
+    type,
+    bits,
+    encoding: options.encoding ?? (floating ? "floating-point" : "signed-integer")
+  });
+  const format = formats.find((format) => format.id === id);
+  if (!format) throw new Error("Unsupported audio output format");
+  const codec =
+    (
+      {
+        "mu-law": "pcm_mulaw",
+        "a-law": "pcm_alaw",
+        "ima-adpcm": "adpcm_ima_wav",
+        "ms-adpcm": "adpcm_ms"
+      } as Record<string, string>
+    )[options.encoding ?? ""] ??
+    (type === "ogg" || type === "vorbis"
+      ? "vorbis"
+      : type === "flac" || type === "mp3"
+        ? type
+        : type === "raw"
+          ? "pcm_" + id
+          : "pcm_" +
+            (floating ? "f" : bits === 8 && type === "wav" ? "u" : "s") +
+            bits +
+            (bits === 8 ? "" : type === "wav" ? "le" : "be"));
+  const duration = pcm.channels[0]!.length;
+  const doc: MediaDocument = {
+    containerFormat: type,
+    timescale: pcm.sampleRate,
+    duration,
+    durationSeconds: duration / pcm.sampleRate,
+    metadata: tags,
+    tracks: [
+      {
+        id: 1,
+        type: "audio",
+        handlerType: "soun",
+        timescale: pcm.sampleRate,
+        duration,
+        language: "und",
+        enabled: true,
+        codecDescriptions: [
+          {
+            formatFourCC: codec,
+            codecName: codec,
+            sampleRate: pcm.sampleRate,
+            channels: pcm.channels.length,
+            bitsPerSample: bits
+          }
+        ],
+        samples: [],
+        decodedAudio: {
+          sampleRate: pcm.sampleRate,
+          channels: pcm.channels.length,
+          channelData: pcm.channels
+        }
+      }
+    ]
+  };
+  return format.serialize(doc, { audioCodec: codec, sampleFormat: bits > 16 ? "s32" : "s16" });
+}

@@ -1,3 +1,4 @@
+import { readFormat, writeFormat } from "./formats.js";
 import { synthAudio } from "./synth.js";
 import { statAudio, statsAudio } from "./statistics.js";
 import { tempoAudio } from "./tempo.js";
@@ -9,8 +10,6 @@ export { numeric } from "./parameters.js";
 import { filterAudio } from "./filter.js";
 import { trimAudio, remixMatrix } from "./selection.js";
 import {
-  probeAudio,
-  decodePcm,
   encodeWav,
   trim,
   pad,
@@ -25,7 +24,8 @@ export interface FormatOptions {
   channels?: number;
   bits?: number;
   encoding?: string;
-  type?: "wav";
+  type?: string;
+  endian?: "le" | "be";
 }
 export const effects = new Set([
   "equalizer",
@@ -74,34 +74,13 @@ export function processAudio(
       throw new Error("Audio work limit exceeded");
   };
   let total = 0;
-  let firstInput: ReturnType<typeof probeAudio> | undefined;
+  let firstInput: ReturnType<typeof readFormat> | undefined;
   const buffers = inputs.map((data, index) => {
-    const metadata = probeAudio(data, { maxAtomDepth: 64 }),
-      stream = metadata.streams[0];
-    if (!stream) throw new Error("No audio stream");
-    if (index === 0) firstInput = metadata;
-    bound(stream.samples, stream.channels);
-    charge(stream.samples * stream.channels);
-    total += stream.samples * stream.channels;
+    const input = readFormat(data, inputOptions[index] ?? {}, limits.maxSamples - total, charge);
+    if (index === 0) firstInput = input;
+    total += input.pcm.channels[0]!.length * input.pcm.channels.length;
     bound(total, 1);
-    const pcm = decodePcm(data),
-      options = inputOptions[index];
-    if (options?.encoding) {
-      const encoding =
-        stream.codec === "pcm_float"
-          ? "floating-point"
-          : stream.bitsPerSample === 8
-            ? "unsigned-integer"
-            : "signed-integer";
-      if (options.encoding !== encoding)
-        throw new Error("Input encoding override disagrees with WAV header");
-    }
-    if (options?.rate) pcm.sampleRate = options.rate;
-    if (options?.channels !== undefined && options.channels !== pcm.channels.length)
-      throw new Error("Input channel override disagrees with WAV header");
-    if (options?.bits !== undefined && options.bits !== stream.bitsPerSample)
-      throw new Error("Input precision override disagrees with WAV header");
-    return pcm;
+    return input.pcm;
   });
   let pcm: PcmAudio = buffers.length
     ? concat(buffers)
@@ -229,7 +208,7 @@ export function processAudio(
       const options = effectArgs();
       stderr +=
         effect === "stat"
-          ? statAudio(pcm, options, firstInput?.streams[0]?.bitsPerSample === 8)
+          ? statAudio(pcm, options, firstInput?.bits === 8)
           : statsAudio(pcm, options);
     } else throw new Error(`Unsupported effect ${effect}`);
     check();
@@ -255,20 +234,24 @@ export function processAudio(
     check(frames(), finalChannels);
     pcm = remix(pcm, finalChannels);
   }
-  const inputStream = firstInput?.streams[0];
   const floating =
     output.encoding === "floating-point" ||
     (output.encoding === undefined &&
-      inputStream?.codec === "pcm_float" &&
+      firstInput?.floating === true &&
       (output.bits === undefined || output.bits === 32 || output.bits === 64));
-  const inputBits = inputStream?.bitsPerSample;
+  const inputBits = firstInput?.bits;
   const canInheritBits =
     inputBits !== undefined &&
     (floating
       ? inputBits === 32 || inputBits === 64
       : output.encoding === "unsigned-integer"
         ? inputBits === 8
-        : inputBits !== 64 && !(output.encoding === "signed-integer" && inputBits === 8));
+        : inputBits !== 64 &&
+          !(
+            (output.type === undefined || output.type === "wav") &&
+            output.encoding === "signed-integer" &&
+            inputBits === 8
+          ));
   const bits =
     output.bits ??
     (canInheritBits ? inputBits : floating ? 32 : output.encoding === "unsigned-integer" ? 8 : 16);
@@ -280,20 +263,33 @@ export function processAudio(
     throw new Error("Unsupported WAV precision");
   if (
     output.encoding &&
-    !["signed-integer", "unsigned-integer", "floating-point"].includes(output.encoding)
+    ![
+      "signed-integer",
+      "unsigned-integer",
+      "floating-point",
+      "mu-law",
+      "a-law",
+      "ima-adpcm",
+      "ms-adpcm"
+    ].includes(output.encoding)
   )
     throw new Error("Unsupported encoding");
   if (
-    (output.encoding === "unsigned-integer" && bits !== 8) ||
-    (output.encoding === "signed-integer" && bits === 8)
+    (output.type === undefined || output.type === "wav") &&
+    ((output.encoding === "unsigned-integer" && bits !== 8) ||
+      (output.encoding === "signed-integer" && bits === 8))
   )
     throw new Error("WAV uses unsigned 8-bit and signed 16/24/32-bit PCM");
   return {
-    bytes: encodeWav(pcm, {
-      bitsPerSample: bits as WavOptions["bitsPerSample"] & number,
-      float: floating,
-      ...(firstInput && { tags: firstInput.tags })
-    }),
+    bytes:
+      (output.type && output.type !== "wav") ||
+      ["mu-law", "a-law", "ima-adpcm", "ms-adpcm"].includes(output.encoding ?? "")
+        ? writeFormat(pcm, output, firstInput?.tags ?? {}, bits, floating)
+        : encodeWav(pcm, {
+            bitsPerSample: bits as WavOptions["bitsPerSample"] & number,
+            float: floating,
+            ...(firstInput && { tags: firstInput.tags })
+          }),
     stderr
   };
 }

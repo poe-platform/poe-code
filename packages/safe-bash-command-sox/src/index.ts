@@ -1,3 +1,4 @@
+import { formatNames } from "./formats.js";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { probeAudio } from "@poe-code/audio-ast";
 import {
@@ -146,7 +147,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
   const limits = audioLimits(options);
   return {
     name: "sox",
-    description: "Transform WAV audio in the virtual filesystem",
+    description: "Transform audio in the virtual filesystem",
     async execute(context) {
       context.signal.throwIfAborted();
       const args = getCommandArguments(context).args;
@@ -154,7 +155,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (args[0] === "--help" || args[0] === "-h") {
           await writeText(
             context.stdout,
-            "Usage: sox [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --i [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-e|-a] FILE...\nFORMAT: -r RATE -c CHANNELS -b BITS -e ENCODING\n        -n is the null device. PCM processing reads and writes WAV.\nEffects:\n  trim pad norm gain rate channels remix fade reverse\n  equalizer highpass lowpass tempo pitch silence reverb compand\n  stat stats synth\n"
+            "Usage: sox [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --i [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-e|-a] FILE...\nFORMAT: -t TYPE -r RATE -c CHANNELS -b BITS -e ENCODING -L|-B\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  trim pad norm gain rate channels remix fade reverse\n  equalizer highpass lowpass tempo pitch silence reverb compand\n  stat stats synth\n"
           );
           return { exitCode: 0 };
         }
@@ -171,10 +172,10 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           if (["-r", "-c", "-b", "-e", "-t"].includes(arg)) {
             const value = args[++index];
             if (value === undefined) throw new Error(`Missing ${arg}`);
-            if (arg === "-e") pending.encoding = value;
+            if (arg === "-e") pending.encoding = ({ signed: "signed-integer", unsigned: "unsigned-integer", float: "floating-point" } as Record<string, string>)[value] ?? value;
             else if (arg === "-t") {
-              if (value !== "wav") throw new Error("Only WAV PCM format is supported");
-              pending.type = "wav";
+              if (!formatNames.includes(value)) throw new Error("Unsupported audio format");
+              pending.type = value;
             } else {
               const number = numeric(value, arg);
               if (!Number.isInteger(number) || number < 1) throw new Error(`Invalid ${arg}`);
@@ -184,6 +185,8 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
                 pending.channels = number;
               } else pending.bits = number;
             }
+          } else if (arg === "-L" || arg === "-B") {
+            pending.endian = arg === "-L" ? "le" : "be";
           } else {
             if (arg.startsWith("-") && arg !== "-" && arg !== "-n")
               throw new Error(`Unknown option ${arg}`);
@@ -195,6 +198,12 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (files.length < 2 || files.length > limits.maxFiles + 1)
           throw new Error("Expected input and output files");
         const output = files.pop()!;
+        for (const file of [...files, output]) {
+          const extension = file.name.slice(file.name.lastIndexOf(".") + 1).toLowerCase();
+          if (!file.options.type && formatNames.includes(extension)) file.options.type = extension;
+        }
+        if (!output.options.type && output.name !== "-" && output.name !== "-n")
+          throw new Error("Unknown output format; specify -t TYPE");
         const inputs: Uint8Array[] = [];
         const inputOptions: FormatOptions[] = [];
         let total = 0;
@@ -221,8 +230,6 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           throw new Error("Output byte limit exceeded");
         if (output.name === "-") await writeBytes(context.stdout, result.bytes, context.signal);
         else if (output.name !== "-n") {
-          if (output.options.type !== "wav" && !output.name.toLowerCase().endsWith(".wav"))
-            throw new Error("Output must be WAV (.wav)");
           const path = output.name.startsWith("/") ? output.name : context.cwd + "/" + output.name;
           await writeFileOutput(context, result.bytes, (data) =>
             writeFuseFile(context.fs, path, data, { signal: context.signal })

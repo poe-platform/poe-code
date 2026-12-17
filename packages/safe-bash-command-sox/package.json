@@ -18,7 +18,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && tsc && esbuild src/index.ts --bundle --platform=browser --conditions=workerd --format=esm --target=es2022 --external:safe-bash-contracts --external:safe-bash-contracts/* --outfile=dist/index.js --external:safe-bash-checksum-engine/*",
+    "build": "node ../../scripts/guard-package-dist.mjs && tsc && esbuild src/index.ts --bundle --platform=browser --conditions=workerd --format=esm --target=es2022 --external:safe-bash-contracts --external:safe-bash-contracts/* --outfile=dist/index.js --external:safe-bash-checksum-engine/* --external:@poe-code/mp4-ast",
     "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json",
     "test": "cd ../.. && vitest run packages/safe-bash-command-sox/",
     "test:unit": "cd ../.. && vitest run packages/safe-bash-command-sox/"
@@ -29,7 +29,8 @@
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
     "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.20",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+    "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.33"
   },
   "sideEffects": false
 }

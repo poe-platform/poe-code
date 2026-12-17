@@ -30,6 +30,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+Help and diagnostics are in English; UTF-8 locales select Unicode quotation marks. `--version` identifies the virtual-bash GNU coreutils 9.7 compatibility profile.
+
 Large operations spill through the caller filesystem. `TMPDIR`, or the current virtual directory when unset, must support the required scratch operations. Configure `maxInputBytes` and `maxSampleSize`; backing a filesystem with memory still retains its files in RAM.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

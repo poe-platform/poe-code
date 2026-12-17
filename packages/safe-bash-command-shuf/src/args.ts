@@ -23,7 +23,7 @@ function rawQuote(text: string, unicode: boolean): string {
   return Array.from(quoteBytes(Uint8Array.from(text, character => character.charCodeAt(0)), false, unicode), byte => String.fromCharCode(byte)).join("");
 }
 
-function decimal(text: string, count: boolean, unicode: boolean): bigint {
+function decimal(text: string, count: boolean, unicode: boolean, argument = text): bigint {
   let offset = 0;
   while (text.charCodeAt(offset) === 32 || text.charCodeAt(offset) >= 9 && text.charCodeAt(offset) <= 13) offset++;
   if (text[offset] === "+") offset++;
@@ -34,7 +34,7 @@ function decimal(text: string, count: boolean, unicode: boolean): bigint {
     offset++;
   }
   if (offset === start || offset !== text.length || !count && value > unsignedMaximum) {
-    throw new ShufDiagnostic(`invalid ${count ? "line count" : "input range"}: ${rawQuote(text, unicode)}${!count && offset === text.length && value > unsignedMaximum ? ": Value too large for defined data type" : ""}`);
+    throw new ShufDiagnostic(`invalid ${count ? "line count" : "input range"}: ${rawQuote(argument, unicode)}${!count && offset === text.length && value > unsignedMaximum ? ": Value too large for defined data type" : ""}`);
   }
   return value;
 }
@@ -67,8 +67,8 @@ function parseSettings(context: CommandContext): Settings {
     else if (key === "i") {
       if (settings.range) throw new ShufDiagnostic("multiple -i options specified");
       const dash = value.indexOf("-");
-      const low = dash < 0 ? unsignedMaximum : decimal(value.slice(0, dash), false, unicode);
-      const high = decimal(value.slice(dash + 1), false, unicode);
+      const low = dash < 0 ? unsignedMaximum : decimal(value.slice(0, dash), false, unicode, value);
+      const high = decimal(value.slice(dash + 1), false, unicode, value);
       const length = high - low + 1n;
       if (dash < 0 || length < 0n || length > unsignedMaximum) throw new ShufDiagnostic(`invalid input range: ${rawQuote(value, unicode)}`);
       settings.range = { low, length };

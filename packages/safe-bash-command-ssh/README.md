@@ -12,6 +12,8 @@ flowchart LR
 
 | Task                    | Command                                                           |
 | ----------------------- | ----------------------------------------------------------------- |
+| Inspect connection settings | `ssh -G -F config -o User=alice alias` |
+| List key algorithms | `ssh -Q key` |
 | Generate an Ed25519 key | `ssh-keygen -t ed25519 -N "" -f id_ed25519 -C "user@example.org"` |
 | Encrypt or change a passphrase | `ssh-keygen -p -P old -N new -f id_ed25519` |
 | Change a key comment | `ssh-keygen -c -P password -C "new comment" -f id_ed25519` |
@@ -46,6 +48,12 @@ console.log(result.stdout);
 `ssh-keygen` performs the supported key and signature operations. The `ssh` command reports connection settings and the intended command; it does not open an SSH connection. Generate RSA (`-t rsa -b 3072`), ECDSA (`-t ecdsa -b 256`) or Ed25519 keys in OpenSSH format. `-N` encrypts private keys with bcrypt and AES-256-CTR; `-P` unlocks imported OpenSSH keys for public-key extraction, signing, passphrase changes and comment changes. `-p -N ""` removes encryption. `-A` creates missing RSA, ECDSA and Ed25519 host keys below `/etc/ssh`, or below the prefix supplied with `-f`, and preserves existing identities.
 
 Short flags may be bundled and values attached, for example `ssh-keygen -qted25519 -fkey -N ""`. `-q` suppresses generation and signing progress while preserving public-key and signature output. Default key and known-host paths use the virtual shell's `HOME`, as do quoted `~/` paths. Default key comments use `USER` (or `LOGNAME`) and `HOSTNAME`. When those values are absent, the sandbox defaults remain `/home/user` and `user@safe-bash`; no host identity or credentials are read. Explicit `-f` and `-C` values take precedence.
+
+`ssh -G` resolves command-line settings, `$HOME/.ssh/config`, and `/etc/ssh/ssh_config` inside the virtual filesystem. `-F path` replaces the default files; `-F none` disables them. Settings use the first matching value, with command-line values taking priority; identity and certificate files accumulate. `Host` supports `*`, `?` and negated patterns. `Include` accepts paths and `*`/`?` globs, relative to the user or system SSH directory. `Match` supports `all`, `host`, `originalhost`, `user` and `localuser`.
+
+The configuration dump includes authentication, forwarding, keepalive, timeout, proxy, algorithm and host-checking settings. `HostName` expands `%h` and `%%`. `-Q` lists keys, certificates, signatures, ciphers, MACs, key exchanges, compression and protocol versions; `-Q help` lists query names. Configuration-dependent commands always read the virtual files, including inside shell loops and substitutions. The virtual `USER`/`LOGNAME` and `HOME` supply local defaults, with `git` and `/home/user` as fallbacks; the default identity remains `$HOME/.ssh/id_ed25519`.
+
+Proxy and local commands are reported as configuration data and never executed. `Match exec`, unsupported directives and malformed values fail instead of being silently ignored. DNS canonicalization, host agents, devices and network connections are unavailable. Configuration reads share the byte budget across includes, with at most 16 include levels and 1,024 files; configuration and query output also respect the buffer limit.
 
 RSA generation accepts 2048–4096 bits; ECDSA accepts 256, 384 or 521 bits. Bcrypt work is bounded to 1–64 rounds (`-a`, default 16), including imported encrypted keys. Private keys require a filesystem with permission support and are written with mode 0600; updates also require atomic publication. Generation refuses to replace existing key files. Passphrases are supplied explicitly; there are no interactive password prompts.
 

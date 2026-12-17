@@ -1,3 +1,4 @@
+import {configLine, matchesSshPattern as matchesGlob, querySsh, resolveSshConfig, setSshOption, type SshConfig} from "./config.js";
 import {inspectKeys} from "./key-inspection.js";
 import { parseAllowedSigner, verificationTime } from "./allowed-signers.js";
 import { fingerprint, publicKeys } from "./key-material.js";
@@ -72,21 +73,6 @@ const pathPosix = {
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
-
-function matchesGlob(value: string, pattern: string): boolean {
-  let v = 0;
-  let p = 0;
-  let star = -1;
-  let retry = 0;
-  while (v < value.length) {
-    if (pattern[p] === "?" || pattern[p] === value[v]) { v++; p++; }
-    else if (pattern[p] === "*") { star = p++; retry = v; }
-    else if (star >= 0) { p = star + 1; v = ++retry; }
-    else return false;
-  }
-  while (pattern[p] === "*") p++;
-  return p === pattern.length;
-}
 
 // ssh-keygen prints raw records for -F, but escapes non-printable fingerprint labels.
 function fingerprintLabel(bytes: Uint8Array, utf8: boolean): string {
@@ -745,11 +731,20 @@ function sshConfigPort(body: Uint8Array): { bytes: Uint8Array; extra: boolean } 
   return bytes.length ? { bytes: Uint8Array.from(bytes), extra: count > 1 } : "Missing argument.";
 }
 
-function* parseSsh(args: readonly string[], argv?: ReturnType<typeof getCommandArguments>): Generator<string, string | { status: number; stderr: string } | { badPort: number; offset: number }, number> {
+interface SshInvocation {
+  config: SshConfig;
+  destination: string;
+  configFile: string | undefined;
+  dumpConfig: boolean;
+  command: readonly string[];
+}
+
+function* parseSsh(args: readonly string[], argv?: ReturnType<typeof getCommandArguments>): Generator<string, string | SshInvocation | { status: number; stderr: string } | { badPort: number; offset: number }, number> {
   let dumpConfig = false;
   let port = 0;
-  let user = "git";
-  let identityFile = "/home/user/.ssh/id_ed25519";
+  const settings: SshConfig = new Map();
+  let configFile: string | undefined;
+  let command: readonly string[] = [];
   let destination: string | undefined;
   let options = true;
   for (let i = 0; i < args.length; i++) {
@@ -761,7 +756,19 @@ function* parseSsh(args: readonly string[], argv?: ReturnType<typeof getCommandA
         if (flag === "V") return { status: 0, stderr: "OpenSSH_9.8p1, OpenSSL 3.3.2 3 Sep 2024\n" };
         if (flag === "G") dumpConfig = true;
         if (flag === "1") return { status: 255, stderr: "SSH protocol v.1 is no longer supported\r\n" };
-        if ("246AaCfGgKkMNnqsTtVvXxYy".includes(flag)) continue;
+        const switches: Record<string, readonly [string, string]> = {
+          "4": ["addressfamily", "inet"], "6": ["addressfamily", "inet6"],
+          A: ["forwardagent", "yes"], a: ["forwardagent", "no"], C: ["compression", "yes"],
+          n: ["stdinnull", "yes"], f: ["forkafterauthentication", "yes"],
+          N: ["sessiontype", "none"], s: ["sessiontype", "subsystem"],
+          T: ["requesttty", "no"], t: ["requesttty", "yes"],
+          X: ["forwardx11", "yes"], x: ["forwardx11", "no"], Y: ["forwardx11trusted", "yes"],
+          q: ["loglevel", "QUIET"], v: ["loglevel", "DEBUG"], g: ["gatewayports", "yes"],
+          M: ["controlmaster", "true"],
+        };
+        const setting = switches[flag];
+        if (setting) { settings.set(setting[0], [setting[1]]); continue; }
+        if ("2G".includes(flag)) continue;
         if (!"BbcDEeFIiJLlmOoPpQRSWw".includes(flag)) {
           const byte = argv?.bytes(i)?.[j] ?? textEncoder.encode(arg.slice(j))[0]!;
           const label = sshVis(byte);
@@ -770,6 +777,10 @@ function* parseSsh(args: readonly string[], argv?: ReturnType<typeof getCommandA
         const offset = j + 1 < arg.length ? j + 1 : 0;
         const value = offset ? arg.slice(offset) : args[++i];
         if (value === undefined) return { status: 255, stderr: `option requires an argument -- ${flag}\r\n${sshUsage}` };
+        if (flag === "Q") {
+          const output = querySsh(value);
+          return output ?? {status: 255, stderr: `Unsupported query "${value}"\r\n`};
+        }
         const keyword = flag === "o" && /^[ \t\r\n]*port(?=[ \t\r\n=]|\f[ \t\r\n\f]*$|$)[ \t\r\n]*=?[ \t\r\n]*/i.exec(value);
         const config = keyword ? sshConfigPort((argv?.bytes(i)?.subarray(offset) ?? textEncoder.encode(value)).subarray(keyword[0].length)) : undefined;
         if (typeof config === "string") return { status: 255, stderr: `command-line line 0: ${config}\r\n` };
@@ -789,27 +800,59 @@ function* parseSsh(args: readonly string[], argv?: ReturnType<typeof getCommandA
           }
           if (config?.extra) return { status: 255, stderr: "command-line line 0: keyword port extra arguments at end of line\r\n" };
           port ||= parsed;
-        } else if (flag === "l") user = value;
-        else if (flag === "i") identityFile = value;
+          setSshOption(settings, "port", [String(port)]);
+        } else if (flag === "F") configFile = value;
+        else if (flag === "o") {
+          try {
+            const entry = configLine(value);
+            if (!entry) throw new PublicDiagnostic("missing configuration option");
+            setSshOption(settings, entry.key, entry.values);
+          } catch (error) {
+            return {status: 255, stderr: `command-line line 0: ${error instanceof Error ? error.message : String(error)}\r\n`};
+          }
+        } else if (flag !== "p") {
+          const keywords: Record<string, string> = {c: "ciphers", m: "macs", l: "user", i: "identityfile", J: "proxyjump", B: "bindinterface", b: "bindaddress", S: "controlpath", P: "tag", e: "escapechar", L: "localforward", R: "remoteforward", D: "dynamicforward"};
+          const key = keywords[flag];
+          if (!key) return {status: 255, stderr: `ssh: unsupported option in sandbox: -${flag}\n`};
+          setSshOption(settings, key, [value]);
+        }
         break;
       }
     } else if (destination === undefined) {
       const at = arg.lastIndexOf("@");
-      if (at > 0) user = arg.slice(0, at);
+      if (at > 0) setSshOption(settings, "user", [arg.slice(0, at)]);
       destination = arg.slice(at + 1);
     } else {
-      if (!dumpConfig) return `ssh:${user}@${destination}:${port || 22} ${args.slice(i).join(" ")}\n`;
+      command = args.slice(i);
       break;
     }
   }
   if (destination === undefined) return { status: 255, stderr: sshUsage };
-  if (dumpConfig) return `user ${user}\nhostname ${destination}\nport ${port || 22}\nidentityfile ${identityFile}\n`;
-  return { status: 1, stderr: `Hi ${user}! You've successfully authenticated, but ${destination} does not provide interactive shell access.\n` };
+  return {config: settings, configFile, destination, dumpConfig, command};
 }
 
 export function evalSyncSsh(args: readonly string[]): string | undefined {
-  const result = parseSsh(args).next();
-  return result.done && typeof result.value === "string" ? result.value : undefined;
+  try {
+    const result = parseSsh(args).next();
+    return result.done && typeof result.value === "string" ? result.value : undefined;
+  } catch { return undefined; }
+}
+
+async function servicePort(context: CommandContext, service: string, maxBytes: number): Promise<number> {
+  let port = 0;
+  try {
+    const bytes = await readLimitedFile(context, "/etc/services", maxBytes);
+    for (const line of textDecoder.decode(bytes).split("\n")) {
+      const [name, socket, ...aliases] = line.split("#", 1)[0]!.trim().split(/[ \t]+/u);
+      if (name !== service && !aliases.includes(service)) continue;
+      if (!socket || !/^[0-9]+\/tcp$/u.test(socket)) continue;
+      const number = Number(socket.slice(0, -4));
+      if (number > 0 && number <= 65535) { port = number; break; }
+    }
+  } catch (error) {
+    if (!(error instanceof FsError && (error.code === "ENOENT" || error.code === "EACCES"))) throw error;
+  }
+  return port;
 }
 
 export function createSshCommand(options: SshCommandsOptions = {}): CommandDefinition {
@@ -821,36 +864,52 @@ export function createSshCommand(options: SshCommandsOptions = {}): CommandDefin
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
       const argv = getCommandArguments(context);
-      const parser = parseSsh(argv.args, argv);
-      let result = parser.next();
-      while (!result.done) {
-        let port = 0;
-        try {
-          const bytes = await readLimitedFile(context, "/etc/services", limits.maxBufferedBytes);
-          for (const line of textDecoder.decode(bytes).split("\n")) {
-            const [name, socket, ...aliases] = line.split("#", 1)[0]!.trim().split(/[ \t]+/u);
-            if (name !== result.value && !aliases.includes(result.value)) continue;
-            if (!socket || !/^[0-9]+\/tcp$/u.test(socket)) continue;
-            const number = Number(socket.slice(0, -4));
-            if (number > 0 && number <= 65535) { port = number; break; }
-          }
-        } catch (error) {
-          if (!(error instanceof FsError && (error.code === "ENOENT" || error.code === "EACCES"))) throw error;
+      try {
+        const parser = parseSsh(argv.args, argv);
+        let result = parser.next();
+        while (!result.done) {
+          const port = await servicePort(context, result.value, limits.maxBufferedBytes);
+          result = parser.next(port);
         }
-        result = parser.next(port);
+        if (typeof result.value === "string") {
+          if (textEncoder.encode(result.value).byteLength > limits.maxBufferedBytes) throw new PublicDiagnostic(`output exceeds maximum buffered size of ${limits.maxBufferedBytes} bytes`);
+          await writeText(context.stdout, result.value);
+          return { exitCode: 0 };
+        }
+        if ("badPort" in result.value) {
+          await writeText(context.stderr, "Bad port '");
+          await writeBytes(context.stderr, argv.bytes(result.value.badPort)!.subarray(result.value.offset), context.signal);
+          await writeText(context.stderr, "'\n");
+          return { exitCode: 255 };
+        }
+        if ("status" in result.value) {
+          await writeText(context.stderr, result.value.stderr);
+          return {exitCode: result.value.status};
+        }
+        const {config, configFile, destination, dumpConfig, command} = result.value;
+        await resolveSshConfig(context, config, destination, configFile, limits.maxBufferedBytes);
+        const portValue = config.get("port")![0]!;
+        const numeric = /^[\t-\r ]*\+?[0-9]+$/u.exec(portValue);
+        let port = numeric?.[0] === portValue ? Number(portValue) : 0;
+        if (!(port > 0 && port <= 65535)) port = await servicePort(context, portValue, limits.maxBufferedBytes);
+        if (!port) throw new PublicDiagnostic(`Bad port '${portValue}'.`);
+        config.set("port", [String(port)]);
+        const user = config.get("user")![0]!, hostname = config.get("hostname")![0]!;
+        let output: string;
+        if (dumpConfig) output = `host ${destination}\n` + [...config].flatMap(([key, values]) => values.map(value => `${key} ${value}\n`)).join("");
+        else if (command.length || config.has("remotecommand")) output = `ssh:${user}@${hostname}:${port} ${command.length ? command.join(" ") : config.get("remotecommand")![0]}\n`;
+        else {
+          await writeText(context.stderr, `Hi ${user}! You've successfully authenticated, but ${hostname} does not provide interactive shell access.\n`);
+          return {exitCode: 1};
+        }
+        if (textEncoder.encode(output).byteLength > limits.maxBufferedBytes) throw new PublicDiagnostic(`output exceeds maximum buffered size of ${limits.maxBufferedBytes} bytes`);
+        await writeText(context.stdout, output);
+        return {exitCode: 0};
+      } catch (error) {
+        context.signal.throwIfAborted();
+        await writeText(context.stderr, `ssh: ${error instanceof Error ? error.message : String(error)}\n`);
+        return {exitCode: 255};
       }
-      if (typeof result.value === "string") {
-        await writeText(context.stdout, result.value);
-        return { exitCode: 0 };
-      }
-      if ("badPort" in result.value) {
-        await writeText(context.stderr, "Bad port '");
-        await writeBytes(context.stderr, argv.bytes(result.value.badPort)!.subarray(result.value.offset), context.signal);
-        await writeText(context.stderr, "'\n");
-        return { exitCode: 255 };
-      }
-      await writeText(context.stderr, result.value.stderr);
-      return { exitCode: result.value.status };
     },
   };
 }

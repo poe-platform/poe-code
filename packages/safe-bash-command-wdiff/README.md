@@ -14,6 +14,10 @@ flowchart LR
 | ------------------------- | ----------------------- |
 | Compare documents         | `wdiff old.txt new.txt` |
 | Compare stdin with a file | `wdiff - revised.txt`   |
+| Hide deleted words | `wdiff -1 old.txt new.txt` |
+| Show only changes | `wdiff -3 old.txt new.txt` |
+| Customize inserted text | `wdiff -y "<ins>" -z "</ins>" old.txt new.txt` |
+| Keep markers on each line | `wdiff -n old.txt new.txt` |
 
 ## Use in Safe Bash
 
@@ -29,6 +33,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Removed words appear as `[-old-]` and added words as `{+new+}`. Whitespace alone is not a difference. Status is 0 for equal words and 1 for differences. Defaults permit 8 MiB cumulative input and 4,000,000 comparison cells; GNU formatting and statistics flags are not implemented.
+Removed words appear as `[-old-]` and added words as `{+new+}`. Whitespace alone is not a difference. Status is 0 for equal words and 1 for differences. Defaults permit 8 MiB cumulative input and 4,000,000 comparison cells; output selection (`-1`/`-2`/`-3`), custom markers (`-w`/`-x`/`-y`/`-z`), line wrapping (`-n`), printer overstrikes (`-p`), and less overstrikes (`-l`) support their GNU long names and combined short flags. Suppression keeps the comparison status and uses separator lines when common words or both changed sides are hidden.
+
+`-t` / `--terminal` and its compatibility alias `-K` use ANSI underline/standout for `TERM=ansi`, `vt100`, `xterm`, `screen`, or `tmux` (including xterm/screen/tmux suffixes). `TERM=dumb` keeps text markers; missing or unsupported terminals return status 2. This portable runtime does not consult the host termcap database. `-a` / `--auto-pager` keeps output streamed: it does not launch a pager or execute `PAGER`. Statistics flags are not implemented.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

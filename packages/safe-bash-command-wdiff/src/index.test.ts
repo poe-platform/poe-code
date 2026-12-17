@@ -5,7 +5,7 @@ import { createCommandArguments, type ByteSource } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { createWdiffCommand, type WdiffCommandsOptions } from "./index.js";
 
-async function compare(old: string | Uint8Array, next: string | Uint8Array, options: WdiffCommandsOptions = {}, args = ["old", "new"], stdin: ByteSource = (async function* () {})(), signal = new AbortController().signal) {
+async function compare(old: string | Uint8Array, next: string | Uint8Array, options: WdiffCommandsOptions = {}, args = ["old", "new"], stdin: ByteSource = (async function* () {})(), signal = new AbortController().signal, env: Record<string, string> = {}) {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/old", typeof old === "string" ? new TextEncoder().encode(old) : old);
   await writeFuseFile(fs, "/new", typeof next === "string" ? new TextEncoder().encode(next) : next);
@@ -13,7 +13,7 @@ async function compare(old: string | Uint8Array, next: string | Uint8Array, opti
   let stderr = "";
   const result = await createWdiffCommand(options).execute({
     command: "wdiff", args: createCommandArguments(args).args,
-    cwd: "/", env: {}, fs, signal, stdin,
+    cwd: "/", env, fs, signal, stdin,
     stdout: { async write(chunk) { bytes.push(...chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
   });
@@ -23,7 +23,7 @@ async function compare(old: string | Uint8Array, next: string | Uint8Array, opti
 test("compares and preserves distinct non-UTF-8 words", async () => {
   const result = await compare(Uint8Array.of(0xff), Uint8Array.of(0xfe));
   expect(result.code).toBe(1);
-  expect(result.bytes).toEqual([91, 45, 255, 45, 93, 32, 123, 43, 254, 43, 125]);
+  expect(result.bytes).toEqual([91, 45, 255, 45, 93, 123, 43, 254, 43, 125]);
 });
 
 test("preserves unchanged invalid bytes and embedded NUL", async () => {
@@ -39,7 +39,7 @@ test.each([
   ["one two", "", "[-one two-]", 1],
   [" a\t b\n", "\ta  b\r\n", "\ta  b\r\n", 0],
   ["", " \n", " \n", 0],
-  ["a\u00a0b", "a b", "[-a\u00a0b-] {+a b+}", 1],
+  ["a\u00a0b", "a b", "[-a\u00a0b-]{+a b+}", 1],
 ])("handles word edits and whitespace: %j to %j", async (old, next, stdout, code) => {
   expect(await compare(old, next)).toMatchObject({ stdout, code });
 });
@@ -89,4 +89,74 @@ test("marks changed words and preserves unchanged prose", async () => {
   });
   expect(result.exitCode).toBe(1);
   expect(stdout).toBe("The [-old-] {+new+} contract ends [-today.-] {+tomorrow.+}\n");
+});
+
+// GNU wdiff 1.2.2 output selection and formatting contract.
+const separator = "\n" + "=".repeat(70) + "\n";
+test.each([
+  [["-1"], "a {+new+} z\n"],
+  [["--no-inserted"], "a [-old-] z\n"],
+  [["-12"], "a" + separator + " z\n"],
+  [["-3"], separator + " [-old-] {+new+}" + separator],
+  [["-13"], separator + " new" + separator],
+  [["-23"], separator + " old" + separator],
+  [["-123"], ""],
+  [["-w", "<del>", "-x</del>", "--start-insert=<ins>", "--end-insert", "</ins>"], "a <del>old</del> <ins>new</ins> z\n"],
+  [["-p"], "a _\bo_\bl_\bd n\bne\bew\bw z\n"],
+  [["--less-mode"], "a _\bo_\bl_\bd n\bne\bew\bw z\n"],
+  [["--auto-pager"], "a [-old-] {+new+} z\n"],
+])("supports output options %j", async (flags, stdout) => {
+  expect(await compare("a old z\n", "a new z\n", {}, [...flags, "old", "new"])).toMatchObject({ code: 1, stdout, stderr: "" });
+});
+
+test("closes and reopens markers at newlines", async () => {
+  expect(await compare("a\nb", "c\nd", {}, ["-n", "old", "new"])).toMatchObject({ code: 1, stdout: "[-a-]\n[-b-]{+c+}\n{+d+}" });
+});
+
+test("uses old whitespace when inserted words are hidden", async () => {
+  expect(await compare("a\told\nz\n", "a new z ", {}, ["-2", "old", "new"])).toMatchObject({ code: 1, stdout: "a\t[-old-]\nz\n" });
+});
+
+test("less mode overstrikes internal whitespace but not newlines", async () => {
+  expect(await compare("_ a\nb", "x y\nz", {}, ["-l", "old", "new"])).toMatchObject({ code: 1, stdout: "__\b _\ba\n_\bbx\bx \b y\by\nz\bz" });
+});
+
+test("encodes custom Unicode markers without changing input bytes", async () => {
+  const result = await compare(Uint8Array.of(255), "", {}, ["-w", "«", "-x»,", "old", "new"]);
+  expect(result.bytes).toEqual([194, 171, 255, 194, 187, 44]);
+});
+
+test.each(["--unknown", "-w", "--printer=yes", "--toString"])("rejects invalid options %j", async flags => {
+  expect(await compare("a", "b", {}, [flags])).toMatchObject({ code: 2, stdout: "" });
+});
+
+
+test.each(["-t", "--terminal", "-K"])("renders terminal emphasis with %s", async flag => {
+  expect(await compare("old", "new", {}, [flag, "old", "new"], undefined, undefined, { TERM: "xterm-256color" }))
+    .toMatchObject({ code: 1, stdout: "\x1b[4mold\x1b[24m\x1b[7mnew\x1b[27m", stderr: "" });
+});
+
+test("terminal rendering resets at newlines and surrounds custom markers", async () => {
+  expect(await compare("a\nb", "", {}, ["-t", "-w<", "-x>", "old", "new"], undefined, undefined, { TERM: "xterm" }))
+    .toMatchObject({ code: 1, stdout: "\x1b[4m<a\x1b[24m\n\x1b[4mb>\x1b[24m" });
+});
+
+test("dumb terminals retain markers and unsupported terminals fail before output", async () => {
+  expect(await compare("old", "new", {}, ["-t", "old", "new"], undefined, undefined, { TERM: "dumb" }))
+    .toMatchObject({ code: 1, stdout: "[-old-]{+new+}" });
+  for (const env of [{}, { TERM: "unknown" }]) {
+    expect(await compare("old", "new", {}, ["-K", "old", "new"], undefined, undefined, env))
+      .toMatchObject({ code: 2, stdout: "" });
+  }
+});
+
+test("less mode suppresses subsequent terminal selection", async () => {
+  expect(await compare("a", "b", {}, ["-lt", "old", "new"]))
+    .toMatchObject({ code: 1, stdout: "_\bab\bb" });
+});
+
+test("suppression retains the difference status even with no output", async () => {
+  expect(await compare("a", "a", {}, ["-123", "old", "new"])).toMatchObject({ code: 0, stdout: "" });
+  expect(await compare("a", "a", {}, ["-3", "old", "new"])).toMatchObject({ code: 0, stdout: separator });
+  expect(await compare("a", "a", {}, ["old", "--no-deleted", "new"])).toMatchObject({ code: 0, stdout: "a" });
 });

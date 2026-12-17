@@ -45,11 +45,88 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
     async execute(context) {
       return new InputByteBudget(maxInputBytes, context.inputBudget).run(context, async context => {
         const args = getCommandArguments(context).args;
-        if (args.length === 1 && args[0] === "--help") {
-          await writeBytes(context.stdout, new TextEncoder().encode("Usage: wdiff OLD NEW\nCompare whitespace-delimited words; [-deleted-] and {+inserted+}.\n"), context.signal);
+        const operands: string[] = [];
+        const hidden = new Set<string>();
+        const markers: Record<string, string> = {};
+        let printer = false; let less = false; let avoidWraps = false;
+        let terminal: boolean | undefined;
+        let help = false; let optionsEnded = false; let error = "";
+        const longOptions: Record<string, string> = {
+          "no-deleted": "1", "no-inserted": "2", "no-common": "3",
+          "start-delete": "w", "end-delete": "x", "start-insert": "y", "end-insert": "z",
+          "avoid-wraps": "n", printer: "p", "less-mode": "l", terminal: "t", "auto-pager": "a", help: "h",
+        };
+        for (let index = 0; index < args.length; index++) {
+          const arg = args[index]!;
+          if (optionsEnded || arg === "-" || !arg.startsWith("-")) { operands.push(arg); continue; }
+          if (arg === "--") { optionsEnded = true; continue; }
+          const equals = arg.indexOf("=");
+          const long = arg.startsWith("--");
+          const name = arg.slice(2, equals < 0 ? undefined : equals);
+          const flags = long ? (Object.hasOwn(longOptions, name) ? longOptions[name]! : "?") : arg.slice(1);
+          for (let offset = 0; offset < flags.length; offset++) {
+            const flag = flags[offset]!;
+            if ("wxyz".includes(flag)) {
+              const value = long ? (equals < 0 ? args[++index] : arg.slice(equals + 1))
+                : (flags.slice(offset + 1) || args[++index]);
+              if (value === undefined) error = `option requires an argument: ${arg}`;
+              else {
+                // Match the byte-preserving representation used for file contents.
+                markers[flag] = "";
+                const bytes = new TextEncoder().encode(value);
+                for (let start = 0; start < bytes.length; start += 16384) {
+                  markers[flag] += String.fromCharCode(...bytes.subarray(start, start + 16384));
+                  await yieldTurn(context.signal);
+                }
+              }
+              break;
+            }
+            if (long && equals >= 0) { error = `option does not take an argument: ${arg}`; break; }
+            if ("123".includes(flag)) hidden.add(flag);
+            else if (flag === "n") avoidWraps = true;
+            else if (flag === "p") printer = true;
+            else if (flag === "l") { printer = true; less = true; terminal ??= false; }
+            else if (flag === "t" || flag === "K") terminal ??= true;
+            else if (flag === "h") help = true;
+            // Command output is a stream, so auto-pager never launches a host process.
+            else if (flag !== "a") error = `unrecognized option: ${arg}`;
+          }
+        }
+        if (error) {
+          await writeBytes(context.stderr, new TextEncoder().encode(`wdiff: ${error}\n`), context.signal);
+          return { exitCode: 2 };
+        }
+        if (help) {
+          await writeBytes(context.stdout, new TextEncoder().encode(
+            "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words.\n" +
+            "  -1, --no-deleted    -2, --no-inserted    -3, --no-common\n" +
+            "  -w, --start-delete STR    -x, --end-delete STR\n" +
+            "  -y, --start-insert STR    -z, --end-insert STR\n" +
+            "  -n, --avoid-wraps    -p, --printer    -l, --less-mode\n" +
+            "  -t, --terminal (-K)    -a, --auto-pager (streamed output)\n"), context.signal);
           return { exitCode: 0 };
         }
-        const operands = args[0] === "--" ? args.slice(1) : args;
+        // No host termcap database is available in the portable command runtime.
+        // ANSI terminals use underline/standout; dumb terminals retain text markers.
+        let termStartDelete = ""; let termEndDelete = ""; let termStartInsert = ""; let termEndInsert = "";
+        if (terminal) {
+          const term = context.env.TERM;
+          if (term !== "dumb" && term !== "ansi" && term !== "vt100" &&
+              !["xterm", "screen", "tmux"].some(name => term === name || term?.startsWith(name + "-"))) {
+            await writeBytes(context.stderr, new TextEncoder().encode(term
+              ? `wdiff: unsupported terminal type: ${term}\n`
+              : "wdiff: select a terminal through the TERM environment variable\n"), context.signal);
+            return { exitCode: 2 };
+          }
+          if (term !== "dumb") {
+            termStartDelete = "\x1b[4m"; termEndDelete = "\x1b[24m";
+            termStartInsert = "\x1b[7m"; termEndInsert = "\x1b[27m";
+          }
+        }
+        const deleteStart = markers.w ?? (printer || termStartDelete ? "" : "[-");
+        const deleteEnd = markers.x ?? (printer || termEndDelete ? "" : "-]");
+        const insertStart = markers.y ?? (printer || termStartInsert ? "" : "{+");
+        const insertEnd = markers.z ?? (printer || termEndInsert ? "" : "+}");
         if (operands.length !== 2 || operands.filter(name => name === "-").length > 1) {
           await writeBytes(context.stderr, new TextEncoder().encode("wdiff: expected two files (at most one stdin operand)\n"), context.signal);
           return { exitCode: 2 };
@@ -75,11 +152,40 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
           }
           if (i % 32 === 0) await yieldTurn(context.signal);
         }
-        let output = ""; let i = 0; let j = 0; let changed = false;
+        let output = "";
+        const separator = "\n" + "=".repeat(70) + "\n";
+        const emphasis = !(hidden.has("3") && (hidden.has("1") || hidden.has("2")));
+        const appendChange = async (group: Word[], deleted: boolean): Promise<void> => {
+          if (!group.length) return;
+          const start = emphasis ? (deleted ? deleteStart : insertStart) : "";
+          const end = emphasis ? (deleted ? deleteEnd : insertEnd) : "";
+          const termStart = emphasis ? (deleted ? termStartDelete : termStartInsert) : "";
+          const termEnd = emphasis ? (deleted ? termEndDelete : termEndInsert) : "";
+          output += group[0]!.space + termStart + start;
+          for (let index = 0; index < group.length; index++) {
+            const word = group[index]!;
+            for (const [text, whitespace] of [[index ? word.space : "", true], [word.text, false]] as const) {
+              for (let offset = 0; offset < text.length; offset++) {
+                const char = text[offset]!;
+                if (char === "\n") output += (avoidWraps ? end : "") + termEnd + char + termStart + (avoidWraps ? start : "");
+                else if (emphasis && printer && (!whitespace || less)) {
+                  output += deleted ? (char === "_" && !whitespace ? "_" : "_\b" + char) : char + "\b" + char;
+                } else output += char;
+                if (++operations % 16384 === 0) await yieldTurn(context.signal);
+              }
+            }
+          }
+          output += end + termEnd;
+        };
+        let i = 0; let j = 0; let changed = false;
         while (i < a.length || j < b.length) {
           if (++operations % 16384 === 0) await yieldTurn(context.signal);
           if (i < a.length && j < b.length && a[i]!.text === b[j]!.text) {
-            output += b[j]!.space + b[j]!.text; i++; j++; continue;
+            if (!hidden.has("3")) {
+              const word = hidden.has("2") && !hidden.has("1") ? a[i]! : b[j]!;
+              output += word.space + word.text;
+            }
+            i++; j++; continue;
           }
           changed = true;
           const removed: Word[] = []; const added: Word[] = [];
@@ -88,15 +194,18 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
             if (i < a.length && (j === b.length || matrix[(i + 1) * width + j]! >= matrix[i * width + j + 1]!)) removed.push(a[i++]!);
             else added.push(b[j++]!);
           }
-          if (removed.length) output += removed[0]!.space + "[-" + removed.map((word, index) => (index ? word.space : "") + word.text).join("") + "-]";
-          if (added.length) output += (removed.length ? " " : added[0]!.space) + "{+" + added.map((word, index) => (index ? word.space : "") + word.text).join("") + "+}";
+          if (hidden.has("3") ? !(hidden.has("1") && hidden.has("2")) : hidden.has("1") && hidden.has("2")) output += separator;
+          if (!hidden.has("1")) await appendChange(removed, true);
+          if (!hidden.has("2")) await appendChange(added, false);
           await yieldTurn(context.signal);
         }
-        output += next.trailing;
+        if (hidden.has("3")) {
+          if (!hidden.has("1") || !hidden.has("2")) output += separator;
+        } else output += hidden.has("2") && !hidden.has("1") ? old.trailing : next.trailing;
         const outputBytes = new Uint8Array(output.length);
         for (let offset = 0; offset < output.length; offset++) {
           outputBytes[offset] = output.charCodeAt(offset);
-          if (offset % 16384 === 0) await yieldTurn(context.signal);
+          if (++operations % 16384 === 0) await yieldTurn(context.signal);
         }
         await writeBytes(context.stdout, outputBytes, context.signal);
         return { exitCode: changed ? 1 : 0 };

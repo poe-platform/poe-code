@@ -6,6 +6,7 @@ import { FsError, isFsError, collectBytes, getCommandArguments, writeBytes, type
 import { Budget, Cursor } from "./io.js";
 import { Names } from "./names.js";
 import { Outputs } from "./outputs.js";
+import { roundRobin } from "./round-robin.js";
 import { parseArguments, settings, type SplitArguments, type SplitLimits } from "./options.js";
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { builtInDirectContextExecutors, syncCommandEvaluators } from "safe-bash-io-engine/internal";
@@ -80,6 +81,10 @@ async function run(context: CommandContext, limits: SplitLimits): Promise<number
   let cursor: Cursor | undefined;
   try {
     const input = await outputs.prepareInput(args.input);
+    cursor = new Cursor(context, args.input, budget, input);
+    if (args.mode === "chunks" && args.chunkMode === "round-robin") {
+      return await roundRobin(context, args, cursor, outputs, names, controller);
+    }
     let name = args.selectedChunk ? "" : names.next();
     let initial: Awaited<ReturnType<Outputs["prepare"]>> | undefined;
     let initialDirectoryError: FsError | undefined;
@@ -91,7 +96,6 @@ async function run(context: CommandContext, limits: SplitLimits): Promise<number
         initialDirectoryError = error;
       }
     }
-    cursor = new Cursor(context, args.input, budget, input);
     const window = args.mode === "line-bytes" ? new LineBytes(cursor, Number(args.size), args.separator) : undefined;
     let chunkInput: Uint8Array | undefined;
     if (args.mode === "chunks") {
@@ -106,20 +110,6 @@ async function run(context: CommandContext, limits: SplitLimits): Promise<number
       chunkInput = await collectBytes(source, { signal, ...(Number.isFinite(limits.maxBufferBytes) ? { maxBytes: limits.maxBufferBytes } : {})});
     }
     const size = Number(args.size);
-    const records = new Map<number, [number, number][]>();
-    if (chunkInput && args.chunkMode === "round-robin") {
-      let start = 0, record = 0;
-      for (let offset = 0; offset < chunkInput.length; offset++) {
-        { const s = budget.step(1); if (s) await s; }
-        if (chunkInput[offset] !== args.separator && offset + 1 !== chunkInput.length) continue;
-        const index = record++ % size;
-        if (args.selectedChunk && index !== args.selectedChunk - 1) { start = offset + 1; continue; }
-        const ranges = records.get(index) ?? [];
-        ranges.push([start, offset + 1]);
-        records.set(index, ranges);
-        start = offset + 1;
-      }
-    }
     let files = 0;
     let chunkIndex = args.selectedChunk ? args.selectedChunk - 1 : 0;
     let chunkOffset = chunkInput ? chunkBoundary(chunkInput.length, size, chunkIndex) : 0;
@@ -135,14 +125,8 @@ async function run(context: CommandContext, limits: SplitLimits): Promise<number
     while (true) {
       if (chunkInput && chunkIndex === size) break;
       if (chunkInput && args.elideEmpty && !args.selectedChunk &&
-        (args.chunkMode === "round-robin" ? chunkIndex === records.size : chunkOffset === chunkInput.length)) break;
+        chunkOffset === chunkInput.length) break;
       const chunks = chunkInput ? (async function* (): AsyncGenerator<Uint8Array> {
-        if (args.chunkMode === "round-robin") {
-          for (const [start, end] of records.get(chunkIndex) ?? []) {
-            for (let offset = start; offset < end; offset += limits.maxChunkBytes) yield chunkInput.subarray(offset, Math.min(end, offset + limits.maxChunkBytes));
-          }
-          return;
-        }
         let end = chunkBoundary(chunkInput.length, size, chunkIndex + 1);
         if (args.chunkMode === "lines") end = await lineBoundary(chunkInput, Math.max(end, chunkOffset));
         while (chunkOffset < end) {

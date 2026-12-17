@@ -1,4 +1,4 @@
-import { FsError, type ByteSource, type CommandContext, type FuseEntry } from "safe-bash-contracts";
+import { FsError, type ByteSink, type ByteSource, type CommandContext, type FuseEntry } from "safe-bash-contracts";
 import { resolveFusePath, resolveFusePublicationTarget, type FusePublicationTarget } from "@poe-code/safe-fs/runtime-core";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
@@ -31,7 +31,7 @@ export class Outputs {
     return target;
   }
 
-  async write(target: FusePublicationTarget, source: ByteSource): Promise<void> {
+  async open(target: FusePublicationTarget): Promise<ByteSink & { close(): Promise<void> }> {
     const { fs } = this.context;
     const signal = this.budget.signal;
     if (!fs.write || !fs.create || !fs.setattr) throw new FsError("ENOTSUP");
@@ -48,17 +48,32 @@ export class Outputs {
     try {
       signal.throwIfAborted();
       if (target.entry) await fs.setattr(entry.ino, { size: 0n }, fh, { signal });
-      let position = 0n;
-      for await (const chunk of source) await writeFileOutput(this.context, chunk, async bytes => {
+    } catch (error) {
+      await fs.release(entry.ino, fh);
+      throw error;
+    }
+    this.published.push(entry);
+    let position = 0n;
+    return {
+      write: chunk => writeFileOutput(this.context, chunk, async bytes => {
         for (let offset = 0; offset < bytes.length;) {
           signal.throwIfAborted();
           const count = await fs.write!(entry.ino, fh, position, bytes.subarray(offset, offset + 65536), { signal });
           if (!Number.isSafeInteger(count) || count <= 0 || count > Math.min(65536, bytes.length - offset)) throw new FsError("EIO");
           offset += count; position += BigInt(count);
         }
-      });
-      await fs.flush?.(entry.ino, fh, { signal });
-      this.published.push(entry);
-    } finally { await fs.release(entry.ino, fh); }
+      }),
+      async close() {
+        try { await fs.flush?.(entry.ino, fh, { signal }); }
+        finally { await fs.release(entry.ino, fh); }
+      },
+    };
+  }
+
+  async write(target: FusePublicationTarget, source: ByteSource): Promise<void> {
+    const destination = await this.open(target);
+    try {
+      for await (const chunk of source) await destination.write(chunk);
+    } finally { await destination.close(); }
   }
 }

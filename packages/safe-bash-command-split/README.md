@@ -14,6 +14,7 @@ flowchart LR
 | ----------------------- | --------------------------------- |
 | Split every 1,000 lines | `split -l 1000 data.txt part-`    |
 | Split by byte size      | `split -b 1M archive.bin part-`   |
+| Stream alternating records | `split -u -n r/2 data.txt part-` |
 | Use numeric suffixes    | `split -d -l 1000 data.txt part-` |
 
 ## Use in Safe Bash
@@ -29,6 +30,8 @@ console.log(result.stdout);
 ```
 
 ## Behavior and limits
+
+Round-robin (`-n r/N`, including selected `r/K/N` chunks) sends record fragments directly to files, stdout, or concurrent virtual filters before EOF. Writes are unbuffered, so `-u` needs no additional staging. Byte-balanced and line-balanced `-n` modes need the total input size and collect it first.
 
 Limits default to unlimited; configure file count, input/output bytes and buffering for bounded jobs. A destination that aliases the input or an earlier piece is rejected before overwriting it; already completed pieces remain.
 

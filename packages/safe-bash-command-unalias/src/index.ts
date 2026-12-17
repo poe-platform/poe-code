@@ -30,8 +30,13 @@ export function createUnaliasCommand(options: UnaliasCommandsOptions = {}): Comm
           + "    Return success unless a NAME is not an existing alias.\n");
         return { exitCode: 2 };
       }
-      if ([...arg.slice(1)].every(flag => flag === "a")) all = true;
-      else { await writeText(context.stderr, `unalias: ${arg}: invalid option\n`); return { exitCode: 2 }; }
+      for (const flag of arg.slice(1)) {
+        if (flag === "a") all = true;
+        else {
+          await writeText(context.stderr, `unalias: -${flag}: invalid option\nunalias: usage: unalias [-a] name [name ...]\n`);
+          return { exitCode: 2 };
+        }
+      }
     }
     if (all) { aliases.clear(); return { exitCode: 0 }; }
     if (index === context.args.length) {

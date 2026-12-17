@@ -61,7 +61,7 @@ for (const extension of ["ods", "odp"]) {
 it("accepts single/double dash value flags and equals forms", async () => {
   for (const dash of ["-", "--"]) {
     for (const equals of [false, true]) {
-      const argv = ["convert-to=txt", "outdir=/out", "infilter=Text", "pidfile=/pid", "language=en-US"].flatMap(spec => {
+      const argv = ["convert-to=txt", "outdir=/out"].flatMap(spec => {
         const [key, value] = spec.split("=");
         return equals ? [`${dash}${spec}`] : [`${dash}${key}`, value!];
       });

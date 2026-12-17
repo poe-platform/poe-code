@@ -40,13 +40,13 @@ it("reads only source operands and charges their bytes once across normalized al
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/work");
   await writeFuseFile(fs, "/work/data.csv", encode("a,b"));
-  for (const name of ["txt", "Text", "en-US", "pid", "data.txt"]) await writeFuseFile(fs, `/work/${name}`, encode("not an input"));
+  for (const name of ["txt", "data.txt"]) await writeFuseFile(fs, `/work/${name}`, encode("not an input"));
   const reads: string[] = [];
   const core=fs,paths=new Map<FuseInode,string>(),lookup=core.lookup.bind(core),openSnapshot=core.openSnapshot!.bind(core);
     core.lookup=async(parent,name,options)=>{const entry=await lookup(parent,name,options);const directory=new TextDecoder().decode((await core.getpath!(parent)).bytes());paths.set(entry.ino,(directory==="/"?"":directory)+"/"+new TextDecoder().decode(name));return entry;};
     core.openSnapshot=async(...args)=>{reads.push(paths.get(args[0])!);return openSnapshot(...args);};
   const totals: number[] = [];
-  const result = await createSofficeCommand().execute(invocation(fs, ["--convert-to", "txt", "--infilter", "Text", "--language", "en-US", "--pidfile", "pid", "--outdir", ".", "data.csv", "./data.csv"], bytes => totals.push(bytes)));
+  const result = await createSofficeCommand().execute(invocation(fs, ["--convert-to", "txt", "--outdir", ".", "data.csv", "./data.csv"], bytes => totals.push(bytes)));
   assert.equal(result.exitCode, 0);
   assert.deepEqual(reads, ["/work/data.csv"]);
   assert.deepEqual(totals, [3]);

@@ -64,6 +64,9 @@ export function parseSofficeArguments(argv: readonly string[], cwd: string): Sof
       if (!value || (equals < 0 && value.startsWith("-"))) {
         return { exitCode: 1, stdout: "", stderr: `Error: ${arg} requires a value\n` };
       }
+      if (["infilter", "pidfile", "language"].includes(name)) {
+        return { exitCode: 1, stdout: "", stderr: `Error: --${name} is not supported\n` };
+      }
       if (name === "convert-to") convertSpec = value;
       if (name === "outdir") outdir = value;
     } else if (equals < 0 && ["headless", "invisible", "nologo", "nodefault", "nolockcheck", "norestore", "nofirststartwizard"].includes(name)) {

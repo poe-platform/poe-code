@@ -275,7 +275,7 @@ impl Evaluator<'_, '_> {
                 }
             }
         }
-        if result.issues.len() > 10_000 {
+        if result.issues.len() > 262_144 {
             return Err("Schema issue limit exceeded".into());
         }
         Ok(result)

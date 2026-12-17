@@ -691,15 +691,15 @@
           "portable": true
         },
         "safe-bash-command-sleep": {
-          "version": "0.0.15",
+          "version": "0.0.16",
           "dependencies": {
-            "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.16",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
+            "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.37",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32"
           },
           "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.16",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz",
+            "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.37",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32"
           },
           "portable": true
         },
@@ -5161,7 +5161,7 @@
     "safe-bash-command-git": "npm:@poe-platform/safe-bash-command-git@0.0.36",
     "safe-bash-command-join": "npm:@poe-platform/safe-bash-command-join@0.0.18",
     "safe-bash-command-csvcut": "npm:@poe-platform/safe-bash-command-csvcut@0.0.28",
-    "safe-bash-command-sleep": "npm:@poe-platform/safe-bash-command-sleep@0.0.15",
+    "safe-bash-command-sleep": "npm:@poe-platform/safe-bash-command-sleep@0.0.16",
     "safe-bash-command-seq": "npm:@poe-platform/safe-bash-command-seq@0.0.19",
     "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.37",
     "safe-bash-command-apply-patch": "npm:@poe-platform/safe-bash-command-apply-patch@0.0.29",

@@ -17,6 +17,8 @@ flowchart LR
 - Text, tables, shapes, images, charts, and notes.
 - Themes, layouts, masters, transitions, and supported animation edits.
 - Retained inspection and extraction of media and opaque objects.
+- Legacy and modern comment edits, including thread and reply selection.
+- Equation inspection, insertion, replacement, and removal.
 - Semantic validation and staged package rewrites.
 
 ## Use it
@@ -35,6 +37,6 @@ See the [presentation usage guide](../../docs/pptx/usage.md) for SDK creation, s
 
 ## Behavior and limits
 
-The engine edits packages; it does not render slides or fetch external links. Limits are unlimited unless configured. Retained readers require `close()` and caller-owned storage; omitted cache sizes inherit SafeFS’s `defaultStorageCacheBytes`. This is a per-store allowance; simultaneous stores each add their own cache and working data. Memory filesystems retain backing data in RAM. Validation checks supported semantic rules, not XML schemas or complete PowerPoint conformance. Atomic output and multi-file publication require suitable host capabilities.
+The engine edits packages; it does not render slides or fetch external links. New comments on slides with modern comments reuse an existing author identity. Equation replacement and removal select a single equation in one text body; replacement accepts the same bounded OMML as insertion and rejects nonempty cached fallbacks. Removal deletes the selected equation and its fallback. Limits are unlimited unless configured. Retained readers require `close()` and caller-owned storage; omitted cache sizes inherit SafeFS’s `defaultStorageCacheBytes`. This is a per-store allowance; simultaneous stores each add their own cache and working data. Memory filesystems retain backing data in RAM. Validation checks supported semantic rules, not XML schemas or complete PowerPoint conformance. Atomic output and multi-file publication require suitable host capabilities.
 
 See [pptx](../safe-bash-command-pptx/README.md) and [the exported presentation API](src/index.ts).

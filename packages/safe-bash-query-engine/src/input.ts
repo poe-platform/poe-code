@@ -23,9 +23,10 @@ export function decodeUtf8(bytes: string, budget: Budget, fatal: boolean | "surr
   }
   if (ascii) { if (points) for (let i = 0; i < bytes.length; i++) points.push(bytes.charCodeAt(i)); return bytes; }
   const blocks: string[] = [];
-  let block = "";
+  const block: number[] = [];
+  let nextCheck = 0;
   for (let offset = 0; offset < bytes.length;) {
-    if (offset % 1024 === 0) { budget.signal.throwIfAborted(); blocks.push(block); block = ""; }
+    if (offset >= nextCheck) { budget.signal.throwIfAborted(); nextCheck += 1024; }
     const first = bytes.charCodeAt(offset);
     let length = first < 0x80 ? 1 : first >= 0xc2 && first <= 0xdf ? 2 : first >= 0xe0 && first <= 0xef ? 3 : first >= 0xf0 && first <= 0xf4 ? 4 : 1;
     let point = first < 0x80 ? first : -1;
@@ -41,10 +42,12 @@ export function decodeUtf8(bytes: string, budget: Budget, fatal: boolean | "surr
     }
     if (fatal && point < 0) throw new TypeError("Invalid UTF-8 JSON code point");
     points?.push(point < 0 ? 0xfffd : point);
-    block += String.fromCodePoint(point < 0 ? 0xfffd : point);
+    block.push(point < 0 ? 0xfffd : point);
+    if (block.length === 1024) { blocks.push(String.fromCodePoint(...block)); block.length = 0; }
     offset += length;
   }
-  return blocks.join("") + block;
+  if (block.length) blocks.push(String.fromCodePoint(...block));
+  return blocks.join("");
 }
 const SHORT_JSON_STRINGS = new Array<string>(512);
 function matchAsciiBytes(bytes: Uint8Array, start: number, expected: string): boolean {

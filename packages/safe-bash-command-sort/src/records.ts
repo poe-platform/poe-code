@@ -27,8 +27,9 @@ export class SortStorage {
   private closing: Promise<void> | undefined;
   private inputBytes = 0;
   private inputRecords = 0;
+  private nextDirectory = 0;
 
-  constructor(context: CommandContext, readonly limits: SortLimits, readonly work = new SortWork(context.signal)) {
+  constructor(context: CommandContext, readonly limits: SortLimits, readonly work = new SortWork(context.signal), private readonly directories: readonly string[] = []) {
     this.context = Object.create(context, { signal: { value: AbortSignal.any([context.signal, this.controller.signal]) } }) as CommandContext;
     // The inherited cache gets half the default working budget; explicit budgets
     // retain their quarter-cache allocation. All live stores share that allocation.
@@ -41,7 +42,11 @@ export class SortStorage {
 
   acquire(pages = this.cachePages): PagedStorage {
     this.context.signal.throwIfAborted();
-    const store = new PagedStorage(this.context, pages, this.cache);
+    const directory = this.directories.length ? this.directories[this.nextDirectory++ % this.directories.length] : undefined;
+    const context = directory === undefined ? this.context : Object.create(this.context, {
+      env: { value: { ...this.context.env, TMPDIR: directory } },
+    }) as CommandContext;
+    const store = new PagedStorage(context, pages, this.cache);
     this.stores.add(store);
     return store;
   }

@@ -489,6 +489,7 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
       })
     : context.args;
   const parsed = options(args, "hngMRVdimrfbuszt:k:o:cCS:T:", SORT_LONG_OPTIONS);
+  if (value(parsed, "compress-program") !== undefined) throw new UsageError("--compress-program is not supported by random-access spill storage");
   if (parsed.flags.has("c") && parsed.flags.has("C")) throw new UsageError("options '-cC' are incompatible");
   const checking = parsed.flags.has("c") || parsed.flags.has("C");
   const debug = parsed.flags.has("debug");
@@ -593,7 +594,7 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
         }
         return 0;
       };
-  const resources = new SortStorage(context, limits, work);
+  const resources = new SortStorage(context, limits, work, (parsed.values.get("T") ?? []).map(directory => pathOf(context, directory)));
   const active = resources.context;
   const delimiter = parsed.flags.has("z") ? 0 : 10;
   const operands = parsed.operands.length ? parsed.operands : ["-"];

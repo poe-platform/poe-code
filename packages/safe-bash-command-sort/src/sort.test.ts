@@ -1,4 +1,4 @@
-import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath, linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
@@ -45,10 +45,8 @@ for (const row of native.observations) test(`sort GNU9.7 byte equality: ${row.na
 for (const [args, stdin, stdout] of [
   [["-n", "-T", "/tmp"], "3\n1\n2\n", "1\n2\n3\n"],
   [["--temporary-directory=/tmp"], "b\na\n", "a\nb\n"],
-  [["--compress-program=gzip"], "b\na\n", "a\nb\n"],
   [["-T/scratch"], "b\na\n", "a\nb\n"],
   [["--temporary-directory", "/scratch"], "b\na\n", "a\nb\n"],
-  [["--compress-program", "gzip"], "b\na\n", "a\nb\n"],
 ] as const) {
   test(`accepts GNU scratch options: ${args.join(" ")}`, async () => {
     const ctx = await context(args);
@@ -66,6 +64,75 @@ for (const option of ["-T", "--temporary-directory", "--compress-program"]) {
     assert.equal(result.exitCode, 2);
     assert.equal(Buffer.concat(ctx.output).toString(), "");
     assert.match(Buffer.concat(ctx.errors).toString(), /requires an argument/);
+  });
+}
+
+for (const args of [["-T", "/scratch"], ["--temporary-directory=scratch"], []]) {
+  test(`spill directory honors option or TMPDIR: ${args.join(" ")}`, async t => {
+    const ctx = await context(args);
+    await mkdirFusePath(ctx.fs, "/scratch");
+    await mkdirFusePath(ctx.fs, "/work/scratch");
+    ctx.env.TMPDIR = args.length ? "/work" : "/scratch";
+    const directory = args[0]?.includes("=scratch") ? "/work/scratch" : "/scratch";
+    const parent = await resolveFusePath(ctx.fs, directory);
+    t.after(() => parent.forget());
+    const create = ctx.fs.createAnonymous!;
+    let opened = 0;
+    ctx.fs.createAnonymous = t.mock.fn(async (...parameters: Parameters<typeof create>) => {
+      assert.equal(await ctx.fs.sameInode!(parameters[0], parent.ino), true);
+      opened++;
+      return create(...parameters);
+    });
+    const stdin = "b".repeat(300_000) + "\na\n";
+    const result = await createSortCommand({ limits: { memoryBytes: 1024 * 1024 } }).execute({ ...ctx, stdin: toByteSource(stdin) });
+    assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
+    assert.equal(Buffer.concat(ctx.output).toString(), "a\n" + "b".repeat(300_000) + "\n");
+    assert.ok(opened > 0);
+    assert.deepEqual(await readFuseDirectory(ctx.fs, directory), []);
+    assert.equal(ctx.env.TMPDIR, args.length ? "/work" : "/scratch");
+  });
+}
+
+test("repeated scratch directories rotate across stores and release handles", async t => {
+  const ctx = await context();
+  await mkdirFusePath(ctx.fs, "/scratch");
+  const parents = await Promise.all(["/scratch", "/work"].map(directory => resolveFusePath(ctx.fs, directory)));
+  t.after(async () => { for (const parent of parents) await parent.forget(); });
+  const create = ctx.fs.createAnonymous!;
+  let opened = 0;
+  ctx.fs.createAnonymous = t.mock.fn(async (...parameters: Parameters<typeof create>) => {
+    assert.equal(await ctx.fs.sameInode!(parameters[0], parents[opened++ % 2]!.ino), true);
+    return create(...parameters);
+  });
+  const storage = new SortStorage(ctx, defaultSortLimits, undefined, ["/scratch", "/work"]);
+  try { for (let i = 0; i < 3; i++) await storage.acquire().prepare(); }
+  finally { await storage.close(); }
+  assert.equal(opened, 3);
+  for (const directory of ["/scratch", "/work"]) assert.deepEqual(await readFuseDirectory(ctx.fs, directory), []);
+});
+
+test("invalid scratch directories fail only when storage spills and preserve output", async () => {
+  for (const directory of ["/missing", "/work/result"]) {
+    const ctx = await context(["-T", directory, "-o", "result", "-S", "1M"]);
+    await writeFuseFile(ctx.fs, "/work/result", new TextEncoder().encode("retained"));
+    const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource("b".repeat(300_000) + "\na\n") });
+    assert.equal(result.exitCode, 2);
+    assert.equal(Buffer.concat(ctx.output).toString(), "");
+    assert.ok(Buffer.concat(ctx.errors).length > 0);
+    assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/work/result")), "retained");
+  }
+});
+
+for (const args of [["--compress-program=gzip"], ["--compress-program", "false"]]) {
+  test(`rejects unsupported spill compression before side effects: ${args.join(" ")}`, async () => {
+    const ctx = await context([...args, "-o", "result"]);
+    await writeFuseFile(ctx.fs, "/work/result", new TextEncoder().encode("retained"));
+    const stdin = (async function* () { throw new Error("must not read input"); yield new Uint8Array(); })();
+    const result = await createSortCommand().execute({ ...ctx, stdin });
+    assert.equal(result.exitCode, 2);
+    assert.equal(Buffer.concat(ctx.output).toString(), "");
+    assert.match(Buffer.concat(ctx.errors).toString(), /--compress-program is not supported/);
+    assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/work/result")), "retained");
   });
 }
 

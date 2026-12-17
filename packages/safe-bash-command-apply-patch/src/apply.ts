@@ -304,6 +304,16 @@ class Invocation {
         const parent = await this.parents(file.path);
         await this.write(file.path, output!, parent, original?.stat);
       }
+      // No later plan reads these snapshots. Overlapping paths are preflighted again.
+      for (const document of [original?.document, destination?.document, output]) {
+        if (!document || !this.documents.has(document)) continue;
+        try {
+          await document.close();
+          this.documents.delete(document);
+        } catch {
+          // close() caches the rejection. Leave it for final cleanup to report.
+        }
+      }
     }
   }
 

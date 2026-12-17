@@ -290,11 +290,11 @@ of those failures preceded its source correction.
 The reviewed parser now consumes the owned argument carrier rather than treating
 its lossy text view as byte identity. Its internal argument strings represent one
 character per byte. GNU diagnostics quote those bytes, and invalid short options
-report the first offending byte. Before a pathname reaches a string-based VFS,
-strict UTF-8 decoding preserves valid byte sequences, including a leading BOM.
-Non-UTF-8 paths fail explicitly with operation-not-supported: they must not
-truncate a different, valid replacement-character filename. This is an honest
-namespace limitation, not native arbitrary-byte filename support.
+report the first offending byte. The async command preserves valid UTF-8 paths
+as strings, including a leading BOM, and passes non-UTF-8 paths as `BytePath`.
+Relative paths retain the UTF-8 working directory and the operand's exact bytes.
+The filesystem provider decides whether it supports those names; a provider
+rejection never redirects the operation to a replacement-character filename.
 
 Invocation cleanup is registered before filesystem work starts. Overlapping
 cleanup calls share completion, locally stop new admission without cancelling

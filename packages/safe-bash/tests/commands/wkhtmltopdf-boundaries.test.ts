@@ -90,3 +90,16 @@ test("bundled renderer honors input options and preserves output for unsupported
     assert.equal(new TextDecoder().decode((await readFuseFile(fs, "/output.pdf")).subarray(0, 5)), "%PDF-");
   } finally { await shell.dispose(); }
 });
+
+test("Shell rejects unsupported report images without replacing the output", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.html", encoder.encode('<p>Report</p><img src="logo.jpg">'));
+  await writeFuseFile(fs, "/output.pdf", encoder.encode("old"));
+  const shell = new Shell({ fs }).use(wkhtmltopdfCommands());
+  try {
+    const result = await shell.exec("wkhtmltopdf /input.html /output.pdf");
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes("UNSUPPORTED_CAPABILITY"), result.stderr);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output.pdf")), "old");
+  } finally { await shell.dispose(); }
+});

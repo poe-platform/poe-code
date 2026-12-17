@@ -81,13 +81,14 @@ export class Budget {
   }
 }
 
+const empty = new Uint8Array(0);
 export class Bytes {
-  private storage = new Uint8Array(0);
+  private storage = empty;
   length = 0;
   constructor(readonly budget: Budget) {}
   get capacity(): number { return this.storage.byteLength; }
   at(index: number): number | undefined { return this.storage[index]; }
-  view(): Uint8Array { return this.storage.subarray(0, this.length); }
+  view(): Uint8Array { return this.storage === empty ? new Uint8Array(0) : this.storage.subarray(0, this.length); }
   push(value: number): void | Promise<void> {
     if (this.length === this.storage.length) {
       if (this.length <= 4096) {
@@ -127,5 +128,5 @@ export class Bytes {
     this.budget.work(); this.storage[this.length++] = value;
   }
   pop(): void { if (this.length) this.length--; }
-  free(): void { this.budget.release(this.storage.length); this.storage = new Uint8Array(0); this.length = 0; }
+  free(): void { this.budget.release(this.storage.length); this.storage = empty; this.length = 0; }
 }

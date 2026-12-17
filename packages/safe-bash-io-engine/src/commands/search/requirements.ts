@@ -1,3 +1,5 @@
+import { readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
+import { yieldTurn } from "safe-bash-contracts/yield";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { FsError } from "safe-bash-contracts/errors";
 import { readBytes, type ByteSource } from "safe-bash-contracts/io";
@@ -73,12 +75,20 @@ export async function* requiredFileInput(
   context: CommandContext, requirements: readonly CommandFileSystemRequirement[], mode: string, file: string, maxBytes: number,
 ): ByteSource {
   assertCommandRequirements(context, requirements, [mode]);
-  let bytes = 0;
-  for await (const chunk of readBytes(input(context, file), context.signal)) {
+  const stream = file === "-" ? undefined : readFuseFileStream(context.fs, pathOf(context, file), { signal: context.signal });
+  if (stream) context.registerCleanup?.(async () => { await stream.return(undefined); });
+  let bytes = 0, bytesSinceYield = 0;
+  for await (const chunk of readBytes(stream ?? input(context, file), context.signal)) {
+    if (stream) context.inputBudget?.check(bytes + chunk.byteLength);
     if (chunk.byteLength > maxBytes - bytes) throw new FsError("EFBIG", {
       syscall: "read", path: pathOf(context, file), message: "input file byte limit exceeded",
     });
     bytes += chunk.byteLength;
     yield chunk;
+    bytesSinceYield += chunk.byteLength;
+    if (bytesSinceYield >= 4 * 1024 * 1024) {
+      await yieldTurn(context.signal);
+      bytesSinceYield = 0;
+    }
   }
 }

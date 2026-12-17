@@ -9,7 +9,7 @@ async function run(command: CommandDefinition, fs: ReturnType<typeof createMemor
   const values = createCommandArguments(args);
   let stdout = "", stderr = "", charges = 0;
   const core = fs;
-  const counted = { ...core, async open(...args: Parameters<typeof core.open>) { charges++; return core.open(...args); } };
+  const counted = { ...core, async read(...args: Parameters<typeof core.read>) { charges++; return core.read(...args); } };
   const result = await command.execute({
     command: command.name, args: values.args, argumentValues: values, cwd: "/", env, fs: counted,
     _fastMemoryBackingFs: fs, _hasInfiniteFsOpsLimit: true,

@@ -8,7 +8,7 @@ const messages: Readonly<Record<FsError["code"], string>> = {
   ECANCELED: "Operation canceled", EEXIST: "File exists", EFBIG: "File too large",
   EILSEQ: "Invalid or incomplete multibyte or wide character", EINTR: "Interrupted system call",
   EINVAL: "Invalid argument", EIO: "Input/output error", EISDIR: "Is a directory",
-  ELOOP: "Too many levels of symbolic links", EMFILE: "Too many open files",
+  ELOOP: "Too many levels of symbolic links", EMFILE: "Too many open files", EMLINK: "Too many links",
   ENAMETOOLONG: "File name too long",
   ENFILE: "Too many open files in system", ENOENT: "No such file or directory",
   ENOMEM: "Cannot allocate memory", ENOSPC: "No space left on device",

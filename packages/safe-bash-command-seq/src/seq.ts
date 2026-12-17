@@ -319,6 +319,11 @@ export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefini
       const widthFinish = discarded >= finishDigits ? 0n : finish / 10n ** BigInt(discarded);
       width = Math.max(firstText.length, last.width === 0 ? 0 : ((last.negativeZero ? "-" : "") + fixed(widthFinish, precision, precision)).length, first.width + (precision ? precision + 1 : 0), last.width + (precision ? precision + 1 : 0));
     }
+    if (precision > 0) {
+      // GNU's default decimal format uses the same long-double arithmetic as -f.
+      await floatingSequence(first, increment, last, { prefix: "", suffix: "", flags: equalWidth ? "0" : "", width, precision, kind: "f", grouping: false }, separator, session);
+      return;
+    }
     const canBatch = limits.maxOutputBytes === Infinity && limits.maxChunkBytes >= 16384 && limits.maxSteps === Infinity;
     let batch = "";
     let written = false;

@@ -76,16 +76,16 @@ for (const failure of ["index", "index-cleanup", "abort", "limit", "return", "wr
       ...(failure === "limit" ? { maxOutputBytes: 1 } : {}) });
     const set = PdfMutableObjectStore.prototype.set;
     let writes = 0;
-    let failingStore: PdfMutableObjectStore | undefined;
+    const failingStores = new Set<PdfMutableObjectStore>();
     const failing = failure.startsWith("index") ? vi.spyOn(PdfMutableObjectStore.prototype, "set").mockImplementation(async function(this: PdfMutableObjectStore, object) {
       const type = object.value.kind === "dict" ? dictGet(object.value, "Type") : undefined;
-      if (type?.kind === "name" && type.decoded === "Page" && ++writes === 2) { failingStore = this; throw reason; }
+      if (type?.kind === "name" && type.decoded === "Page" && ++writes === 2) { failingStores.add(this); throw reason; }
       return set.call(this, object);
     }) : undefined;
     const close = PdfMutableObjectStore.prototype.close;
     const cleanup = failure === "index-cleanup" ? vi.spyOn(PdfMutableObjectStore.prototype, "close").mockImplementation(async function(this: PdfMutableObjectStore) {
       await close.call(this);
-      if (this === failingStore) throw new Error("secondary cleanup failure");
+      if (failingStores.has(this)) throw new Error("secondary cleanup failure");
     }) : undefined;
     try {
       if (failure.startsWith("index")) await expect(split.next()).rejects.toBe(reason);

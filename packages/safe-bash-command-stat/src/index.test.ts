@@ -109,3 +109,85 @@ for (const sign of [1n, -1n]) for (const offset of [0n, 1n, 1_000_000n]) test(`s
   else assert.ok(result.stdout.startsWith(sign === 1n ? "prefix+275760-09-13" : "prefix-271821-04-20"));
   await core.destroy();
 });
+
+// GNU stat(1): %W is seconds since Epoch, or 0 if birth time is unknown;
+// %w is a human-readable birth time, or "-" if unknown.
+for (const birthtimeNs of [undefined, 0n, 1_234_000_000n]) test(`stat renders birth time ${birthtimeNs}`, async () => {
+  const memory = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(memory, "/file", new TextEncoder().encode("hello"));
+    const before = await statFusePath(memory, "/file");
+    const fs: FuseFileSystem = { ...memory, async lookup(...args) {
+      const entry = await memory.lookup(...args);
+      const attr = { ...entry.attr };
+      if (birthtimeNs === undefined) delete attr.birthtimeNs;
+      else attr.birthtimeNs = birthtimeNs;
+      return { ...entry, attr };
+    } };
+    const human = birthtimeNs === undefined ? "-" : birthtimeNs === 0n
+      ? "1970-01-01 00:00:00.000000000 +0000" : "1970-01-01 00:00:01.234000000 +0000";
+    const seconds = birthtimeNs ? "1" : "0";
+    const precise = birthtimeNs ? "1.234000000" : "0.000000000";
+    assert.deepEqual(await run(["-c", "%W|%.9W|%w|%s", "/file"], fs), {
+      exitCode: 0, stdout: `${seconds}|${precise}|${human}|5\n`, stderr: "",
+    });
+    assert.deepEqual(await statFusePath(memory, "/file"), before);
+  } finally { await memory.destroy(); }
+});
+
+test("terse stat uses zero for unknown birth time and keeps other unknown fields", async () => {
+  const memory = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(memory, "/file", new TextEncoder().encode("hello"));
+    const before = await statFusePath(memory, "/file");
+    const fs: FuseFileSystem = { ...memory, async lookup(...args) {
+      const entry = await memory.lookup(...args);
+      const attr = { ...entry.attr };
+      delete attr.birthtimeNs;
+      delete attr.atimeNs;
+      delete attr.ioBlockSize;
+      return { ...entry, attr };
+    } };
+    const result = await run(["-t", "/file"], fs);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(result.stdout.trimEnd().split(" ").slice(-5), [
+      "?", String(before.mtimeNs! / 1_000_000_000n), String(before.ctimeNs! / 1_000_000_000n), "0", "?",
+    ]);
+    const missingAccess = await run(["-c", "%X", "/file"], fs);
+    assert.equal(missingAccess.exitCode, 1);
+    assert.equal(missingAccess.stdout, "");
+    assert.match(missingAccess.stderr, /ENOTSUP/);
+    assert.deepEqual(await statFusePath(memory, "/file"), before);
+  } finally { await memory.destroy(); }
+});
+
+// GNU %F and BSD %HT names for the file types in the SafeFS contract.
+for (const [type, gnu, bsd] of [
+  ["fifo", "fifo", "Fifo"],
+  ["socket", "socket", "Socket"],
+  ["character", "character special file", "Character Device"],
+  ["directory", "directory", "Directory"],
+  ["symlink", "symbolic link", "Symbolic Link"],
+  ["file", "regular file", "Regular File"],
+] as const) test(`stat describes ${type} metadata in GNU and BSD formats`, async () => {
+  const memory = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(memory, "/file", new TextEncoder().encode("hello"));
+    const before = await statFusePath(memory, "/file");
+    for (const size of [0n, 5n]) {
+      const fs: FuseFileSystem = { ...memory, async lookup(...args) {
+        const entry = await memory.lookup(...args);
+        return { ...entry, attr: { ...entry.attr, type, size } };
+      } };
+      assert.deepEqual([
+        await run(["-c", "%F", "/file"], fs),
+        await run(["-f", "%HT", "/file"], fs),
+      ], [
+        { exitCode: 0, stdout: `${type === "file" && size === 0n ? "regular empty file" : gnu}\n`, stderr: "" },
+        { exitCode: 0, stdout: `${bsd}\n`, stderr: "" },
+      ]);
+    }
+    assert.deepEqual(await statFusePath(memory, "/file"), before);
+  } finally { await memory.destroy(); }
+});

@@ -33,7 +33,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Metadata availability follows the filesystem provider. A `-f` format containing `%` followed by a path selects BSD formatting; other `-f` usage retains GNU filesystem behavior.
+Metadata availability follows the filesystem provider. Unknown birth times print `0` with GNU `%W` (including terse output) and `-` with `%w`. GNU `%F` and BSD `%HT` distinguish regular files, directories, symbolic links, character devices, FIFOs, and sockets. A `-f` format containing `%` followed by a path selects BSD formatting; other `-f` usage retains GNU filesystem behavior.
 
 GNU filesystem mode supports `%a` (available blocks), `%b` (total blocks), `%c` (total inodes), `%d` (free inodes), `%f` (free blocks), `%i` (hex filesystem ID), `%l` (filename limit), `%n` (operand), `%s` (transfer block size), `%S` (fundamental block size), `%t` (hex filesystem type), and `%T` (type name). Default and terse output include the filesystem counters. Unavailable fields print `?`; a missing operand or a failed statistics query still fails.
 

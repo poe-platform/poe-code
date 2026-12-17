@@ -280,8 +280,15 @@ async function render(context: CommandContext, path: string, name: string, stat:
     let numeric = false;
     if (["a", "A", "f"].includes(code)) available(stat.mode, "mode");
     const times: Record<string, bigint | undefined> = { X: stat.atimeNs, Y: stat.mtimeNs, Z: stat.ctimeNs, W: stat.birthtimeNs };
-    if (Object.hasOwn(times, code)) { text = terse && times[code] === undefined ? "?" : epoch(available(times[code], code), precision ?? 0); numeric = text !== "?"; }
-    else if (code === "bsdType") text = stat.type === "directory" ? "Directory" : stat.type === "symlink" ? "Symbolic Link" : stat.type === "character" ? "Character Device" : "Regular File";
+    if (Object.hasOwn(times, code)) {
+      const value = times[code] ?? (code === "W" ? 0n : undefined);
+      text = terse && value === undefined ? "?" : epoch(available(value, code), precision ?? 0);
+      numeric = text !== "?";
+    }
+    else if (code === "bsdType") text = {
+      directory: "Directory", symlink: "Symbolic Link", character: "Character Device",
+      fifo: "Fifo", socket: "Socket", file: "Regular File",
+    }[stat.type];
     else if (code === "n") text = name;
     else if (code === "bsdTarget") {
       text = "";
@@ -299,7 +306,10 @@ async function render(context: CommandContext, path: string, name: string, stat:
     else if (code === "U") text = available(stat.uid, "u") === 0 ? "root" : String(stat.uid);
     else if (code === "G") text = available(stat.gid, "g") === 0 ? "root" : String(stat.gid);
     else if (code === "m") text = "/";
-    else if (code === "F") text = stat.type === "directory" ? "directory" : stat.type === "symlink" ? "symbolic link" : stat.type === "character" ? "character special file" : stat.size === 0n ? "regular empty file" : "regular file";
+    else if (code === "F") text = {
+      directory: "directory", symlink: "symbolic link", character: "character special file",
+      fifo: "fifo", socket: "socket", file: stat.size === 0n ? "regular empty file" : "regular file",
+    }[stat.type];
     else if (["x", "y", "z", "w"].includes(code)) {
       const value = times[code.toUpperCase()];
       text = code === "w" && value === undefined ? "-" : timestamp(available(value, code));

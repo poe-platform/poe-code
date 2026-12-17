@@ -19,8 +19,8 @@ async function matches(document: IndexedDocument, index: number, expected: Patch
   return equalText({ document, start: bounds.start, end: bounds.end }, expected, pass, work);
 }
 
-/** Scan a bounded exact context, normalizing only the document's line separators. */
-async function exactLines(document: IndexedDocument, pattern: { readonly length: number } & (Iterable<PatchText> | AsyncIterable<PatchText>), start: number, work: Work): Promise<number | undefined> {
+/** Scan exact context first, then each relaxed pass in priority order. */
+async function boundedLines(document: IndexedDocument, pattern: { readonly length: number } & (Iterable<PatchText> | AsyncIterable<PatchText>), start: number, work: Work): Promise<number | "stream" | undefined> {
   const needle = new Uint8Array(4096);
   needle[0] = 10;
   let length = 1;
@@ -54,7 +54,60 @@ async function exactLines(document: IndexedDocument, pattern: { readonly length:
     }
   }
   // The last unterminated line still has an implicit record boundary.
-  return line < document.length && matched === length - 1 ? line + 1 - pattern.length : -1;
+  if (line < document.length && matched === length - 1) return line + 1 - pattern.length;
+  const parts = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(needle.subarray(1, length - 1)).split("\n");
+  for (let pass = 1; pass < 4; pass++) {
+    const result = await relaxedLines(document, start, parts, pass, work);
+    if (result === undefined) return "stream";
+    if (result >= 0) return result;
+  }
+  return -1;
+}
+
+// Reuse prefix links at line granularity. Finish each pass before trying a
+// weaker normalization. Long records return to the streaming comparator.
+async function relaxedLines(document: IndexedDocument, start: number, parts: string[], pass: number, work: Work): Promise<number | undefined> {
+  const lines: string[] = [];
+  for (const part of parts) lines.push(await normalized(part, pass, work));
+  const prefix = new Uint16Array(lines.length);
+  let matched = 0;
+  const advance = (value: string) => {
+    while (matched && lines[matched] !== value) matched = prefix[matched - 1]!;
+    if (lines[matched] === value) matched++;
+  };
+  for (let i = 1; i < lines.length; i++) {
+    advance(lines[i]!);
+    prefix[i] = matched;
+  }
+  matched = 0;
+  let line = start, pending = "", carriageReturn = false, ascii = true;
+  const range = { document, start: (await document.line(start)).start, end: document.size };
+  for await (const chunk of textChunks(range)) {
+    await work.charge(chunk.length + 1);
+    let offset = 0;
+    for (let i = 0; i < chunk.length; i++) {
+      const code = chunk.charCodeAt(i);
+      if (code > 127) ascii = false;
+      if (carriageReturn && code === 10) { offset = i + 1; carriageReturn = false; continue; }
+      carriageReturn = code === 13;
+      if (!carriageReturn && code !== 10) continue;
+      if (pending.length + i - offset > 4096) return;
+      const value = pending + chunk.slice(offset, i);
+      advance(pass === 1 ? value.trimEnd() : pass === 2 || ascii ? value.trim() : await normalized(value, pass, work));
+      line++;
+      if (matched === lines.length) return line - lines.length;
+      pending = "";
+      ascii = true;
+      offset = i + 1;
+    }
+    if (pending.length + chunk.length - offset > 4096) return;
+    pending += chunk.slice(offset);
+  }
+  if (pending) {
+    advance(await normalized(pending, pass, work));
+    if (matched === lines.length) return line + 1 - lines.length;
+  }
+  return -1;
 }
 
 // Exact matching has already failed. Keep pass priority across the whole range
@@ -101,9 +154,9 @@ async function find(document: IndexedDocument, pattern: { readonly length: numbe
   if (first < start || first > last) return -1;
   let pass = 0;
   if (!eof && pattern.length > 1 && pattern.length < 4096 && work.limits.maxWork === Infinity && document.validUtf8) {
-    const result = await exactLines(document, pattern, start, work);
+    const result = await boundedLines(document, pattern, start, work);
     if (result !== undefined) {
-      if (result >= 0) return result;
+      if (result !== "stream") return result;
       pass = 1;
     }
   }

@@ -16,7 +16,8 @@
   },
   "files": [
     "dist",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE"
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",

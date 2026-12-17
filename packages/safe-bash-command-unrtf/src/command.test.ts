@@ -290,3 +290,28 @@ test('invalid RTF headers emit no HTML, including fragmented input', async () =>
     }
   }
 });
+
+test('legacy text conversion exposes matching CLI/SDK output and failure status without file access', async () => {
+  for (const [input, output, exitCode] of [
+    ['{\\rtf1{\\fonttbl{\\f0 Symbol;}}\\f0 Ab}', 'Αβ', 0],
+    ["{\\rtf1\\ansicpg1361\\'88\\'61}", '가', 0],
+    ["{\\rtf1\\ansicpg1361 A\\'88}", 'A', 1],
+  ] as const) {
+    for (const cli of [true, false]) {
+      const f = await fixture(['--text', '-']);
+      let closed = false;
+      Object.assign(f.context, {stdin:(async function* () {
+        try { yield new TextEncoder().encode(input); } finally { closed = true; }
+      })()});
+      const result = cli ? await createUnrtfCommand().execute(f.context)
+        : await unrtf(f.context, {format:'text', file:'-'});
+      assert.equal(result.exitCode, exitCode);
+      assert.equal(new TextDecoder().decode(Uint8Array.from(f.stdout)), output);
+      assert.deepEqual(f.opened, []);
+      assert.equal(closed, true);
+      if (exitCode) assert.match(new TextDecoder().decode(Uint8Array.from(f.stderr)), /E_ENCODING/);
+      else assert.deepEqual(f.stderr, []);
+      await Promise.all(f.cleanups.map(callback => callback()));
+    }
+  }
+});

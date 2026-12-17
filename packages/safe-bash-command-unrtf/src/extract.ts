@@ -1,9 +1,15 @@
 import { Budget, UnrtfError, type RtfToken, type UnrtfOptions } from './contracts.js';
 import { createRtfTokenizer } from './tokenizer.js';
+import { legacyCodePages } from './legacy-codepages.js';
+import { LegacyDecoder } from './legacy-decoder.js';
 
-/** Explicit inventory. Availability is checked in the current JS realm; no
- * ambient iconv, locale, charmap files or fallback codecs are consulted. */
+/** Explicit inventory of bundled legacy tables and realm TextDecoder codecs.
+ * No ambient iconv, locale or charmap files are consulted. */
 export const codecLabels: Readonly<Record<number, string>> = Object.freeze({
+  42:'symbol', 1361:'johab',
+  10001:'x-mac-japanese', 10002:'x-mac-chinesetrad', 10003:'x-mac-korean',
+  10004:'x-mac-arabic', 10005:'x-mac-hebrew', 10006:'x-mac-greek', 10007:'x-mac-cyrillic',
+  10008:'x-mac-chinesesimp', 10021:'x-mac-thai', 10029:'x-mac-ce', 10081:'x-mac-turkish',
   437:'ibm437', 850:'ibm850', 874:'windows-874', 932:'shift_jis', 936:'gbk', 949:'euc-kr', 950:'big5',
   1250:'windows-1250', 1251:'windows-1251', 1252:'windows-1252', 1253:'windows-1253',
   1254:'windows-1254', 1255:'windows-1255', 1256:'windows-1256', 1257:'windows-1257',
@@ -25,7 +31,7 @@ export type RtfEvent =
   | {kind:'skipped'; destination:string; offset:number};
 interface FontDeclaration {
   id:number; name:string; page:number | undefined; charset:number | undefined;
-  decoder?:InstanceType<typeof TextDecoder>; activePage?:number; fallback:number; high?:number; ended:boolean;
+  decoder?:TextDecoder | LegacyDecoder; activePage?:number; fallback:number; high?:number; ended:boolean;
 }
 interface State {
   uc:number; page:number; font:number | undefined; destination:string; skip:boolean; starred:boolean;
@@ -49,12 +55,14 @@ export function createRtfExtractor(source: AsyncIterable<Uint8Array> | Uint8Arra
   let colorIndex = 0, color: {red?:number;green?:number;blue?:number} = {};
   let defaultFont:number | undefined;
   let retainedDeclarations = 0;
-  let decoder: InstanceType<typeof TextDecoder> | undefined, activePage:number | undefined, decoderPending = false, fallback = 0, high:number | undefined, lastSpace = false;
+  let decoder: TextDecoder | LegacyDecoder | undefined, activePage:number | undefined, decoderPending = false, fallback = 0, high:number | undefined, lastSpace = false;
   let closed = false;
   const singleByte = new Uint8Array(1);
   const queued: RtfEvent[] = [];
   let queueIndex = 0;
-  const codec = (page:number, offset:number): InstanceType<typeof TextDecoder> => {
+  const codec = (page:number, offset:number): TextDecoder | LegacyDecoder => {
+    const rows = legacyCodePages[page];
+    if (rows) return new LegacyDecoder(rows);
     const label = codecLabels[page];
     if (!label) throw new UnrtfError('E_CODEC', `Code page ${page} is unavailable`, offset);
     try { return new TextDecoder(label, {fatal:true, ignoreBOM:true}); }
@@ -317,7 +325,7 @@ export function createRtfExtractor(source: AsyncIterable<Uint8Array> | Uint8Arra
         decoder = undefined; activePage = page;
       }
       let decoded:string;
-      if (byte < 0x80 && !decoderPending) {
+      if (byte < 0x80 && !decoderPending && !legacyCodePages[page]) {
         decoded = String.fromCharCode(byte);
       } else {
         decoder ??= codec(page,token.offset);

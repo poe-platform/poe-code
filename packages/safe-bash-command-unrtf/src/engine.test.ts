@@ -69,8 +69,8 @@ test('incomplete encoding emits valid prefix then structured error', async () =>
   }, (e: unknown) => e instanceof UnrtfError && e.code === 'E_ENCODING');
   assert.equal(prefix, 'A');
 });
-test('unknown codecs and symbol fonts are explicit capabilities', async () => {
-  for (const input of ['{\\rtf1\\ansicpg99999 X}', '{\\rtf1{\\fonttbl{\\f0 Symbol;}}\\f0 X}']) {
+test('unknown codecs remain explicit failures', async () => {
+  for (const input of ['{\\rtf1\\ansicpg99999 X}']) {
     await assert.rejects(() => text(input), (e: unknown) => e instanceof UnrtfError && e.code === 'E_CODEC');
   }
 });
@@ -137,7 +137,7 @@ test('six observed code pages reconstruct complete hex runs', async () => {
     assert.equal(await text('{\\rtf1\\ansicpg' + page + " \\'41" + escaped + '}',1), 'A'+expected);
   }
 });
-test('source charset inventory selects admitted codecs or reports unavailable pages', async () => {
+test('standard charset inventory selects admitted codecs', async () => {
   for (const [charset,page,hex,expected] of [
     [0,1252,'80','€'],[1,0,'80','€'],[77,10000,'80','Ä'],[128,932,'82a0','あ'],
     [129,949,'b0a1','가'],[134,936,'d6d0','中'],[136,950,'a4a4','中'],
@@ -148,12 +148,6 @@ test('source charset inventory selects admitted codecs or reports unavailable pa
     let escaped = '';
     for (let i = 0; i < hex.length; i += 2) escaped += "\\'" + hex.slice(i,i+2);
     assert.equal(await text('{\\rtf1\\deff0{\\fonttbl{\\f0\\fcharset'+charset+' Font;}}'+escaped+'}',1),expected, 'charset '+charset+' / page '+page);
-  }
-  for (const [charset,page] of [[2,42],[78,10001],[79,10003],[80,10008],[81,10002],
-    [83,10005],[84,10004],[85,10006],[86,10081],[87,10021],[88,10029],[89,10007],
-    [130,1361],[254,437]] as const) {
-    await assert.rejects(() => text('{\\rtf1\\deff0{\\fonttbl{\\f0\\fcharset'+charset+' Font;}}X}'),
-      (e:unknown) => e instanceof UnrtfError && e.code === 'E_CODEC' && e.message.includes(page === 437 ? 'ibm437' : String(page)));
   }
 });
 test('cancellation of a pending pull requests source cleanup', async () => {
@@ -174,7 +168,7 @@ test('large pulls yield so scheduled cancellation is observable', async () => {
 });
 test('document encoding controls are admitted explicitly', async () => {
   assert.equal(await text("{\\rtf1\\mac\\'8e}"),'é');
-  for (const control of ['pc','pca']) await assert.rejects(() => text('{\\rtf1\\'+control+' X}'), (e:unknown) => e instanceof UnrtfError && e.code === 'E_CODEC');
+  for (const control of ['pc','pca']) assert.equal(await text('{\\rtf1\\'+control+' X}'), 'X');
 });
 test('color tables and document lists do not leak declaration text', async () => {
   assert.equal(await text('{\\rtf1{\\colortbl;\\red255\\green0\\blue0;}{\\*\\listtable HIDDEN}BODY}'),'BODY');

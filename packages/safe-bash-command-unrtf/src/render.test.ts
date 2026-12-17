@@ -105,7 +105,7 @@ test('retained declaration and style reservations are released on success, retur
 });
 test('literal replacement codepoint is content, unsupported pages are codec failures', async () => {
   assert.equal(await render("{\\rtf1\\ansicpg65001\\'ef\\'bf\\'bd}",'text'), '�');
-  await assert.rejects(() => render('{\\rtf1\\ansicpg1361 X}','text'), (e:unknown) => e instanceof UnrtfError && e.code === 'E_CODEC');
+  await assert.rejects(() => render('{\\rtf1\\ansicpg99999 X}','text'), (e:unknown) => e instanceof UnrtfError && e.code === 'E_CODEC');
 });
 test('additional admitted realm codecs have concrete Unicode byte fixtures', async () => {
   for (const [page,hex,expected] of [[874,'a1','ก'],[1250,'a5','Ą'],[1253,'c1','Α'],[1254,'d0','Ğ'],[1255,'e0','א'],[1256,'c7','ا'],[1257,'c0','Ą'],[1258,'d0','Đ'],[10000,'80','Ä']] as const)

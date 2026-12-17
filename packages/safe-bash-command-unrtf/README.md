@@ -32,6 +32,6 @@ console.log(result.stdout);
 
 Strict extraction is the default. GNU output personality support is scoped and does not promise full parser parity. Quotas are unlimited unless set. Conversion can emit a prefix before failure; redirection is not atomic and must not target the input file.
 
-An explicit `gnu-0.21.10` profile provides scoped GNU text, HTML and LaTeX personality templates and character aliases under GPL-3.0-or-later; see the package [NOTICE](NOTICE). Strict extraction still applies. Unsupported codecs fail explicitly; nested or merged tables, picture export and arbitrary GNU configuration are not implemented.
+An explicit `gnu-0.21.10` profile provides scoped GNU text, HTML and LaTeX personality templates and character aliases under GPL-3.0-or-later; see the package [NOTICE](NOTICE). Strict extraction still applies. Symbol, DOS CP437/850, Macintosh font charsets, and Johab text decode with bundled tables, including fragmented multibyte input. Unknown codecs and malformed byte sequences fail explicitly; nested or merged tables, picture export and arbitrary GNU configuration are not implemented.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

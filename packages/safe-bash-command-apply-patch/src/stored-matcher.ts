@@ -76,7 +76,10 @@ async function* records(file: PatchFile<PatchText>, original: IndexedDocument | 
     }
     if (start < 0) throw new PatchError(`expected context not found: ${file.label}`);
     if (start < emitted) throw new PatchError("overlapping update hunks");
-    while (emitted < start) yield await record(old, emitted++);
+    if (emitted < start) {
+      const first = await old.line(emitted);
+      yield { ...await record(old, start - 1), start: first.start };
+    }
     let matched = start, replaced = 0;
     for await (const line of hunk.lines) {
       await work.charge(1);
@@ -88,7 +91,10 @@ async function* records(file: PatchFile<PatchText>, original: IndexedDocument | 
     }
     cursor = emitted = start + pattern.length;
   }
-  while (emitted < old.length) yield await record(old, emitted++);
+  if (emitted < old.length) {
+    const first = await old.line(emitted);
+    yield { ...await record(old, old.length - 1), start: first.start };
+  }
   // Replay append-only hunks after contextual edits without retaining their metadata.
   if (appends) for await (const hunk of file.hunks) {
     let insertionOnly = true;
@@ -120,7 +126,18 @@ export async function storedContents(file: PatchFile<PatchText>, original: Index
   }
   const encoder = new TextEncoder();
   async function* emit(line: Record): ByteSource {
-    if (line.text === undefined) yield* original!.range(line.start, line.end);
+    if (line.text === undefined) {
+      for (let position = line.start; position < line.end; position += 16384) {
+        const bytes = await original!.data.read(8 + position, Math.min(16384, line.end - position));
+        // Internal separators were not charged by the former per-line ranges.
+        let contentBytes = 0;
+        for (const byte of bytes) if (byte !== 10 && byte !== 13) contentBytes++;
+        work.step(contentBytes);
+        await work.checkpoint();
+        yield bytes;
+      }
+      await work.checkpoint();
+    }
     else if (typeof line.text !== "string") yield* line.text.document.range(line.text.start, line.text.end);
     else {
       await work.utf8(line.text, work.limits.maxFileBytes);

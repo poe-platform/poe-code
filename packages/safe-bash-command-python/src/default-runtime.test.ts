@@ -23,6 +23,50 @@ async function fixture(args: string[], overrides: Partial<CommandContext> = {}) 
   } };
 }
 
+test('default command and stdin use the clean actual main module', async () => {
+  const source = `assert sorted(name for name in globals() if not name.startswith('__')) == []
+import __main__, sys
+assert globals() is vars(__main__)
+assert sys.argv[1:] == ['argument']
+print('clean')`;
+  for (const args of [['-c', source, 'argument'], ['-', 'argument']]) {
+    const f = await fixture(args, { stdin: toByteSource(source), stdinIsDefault: false });
+    const result = await f.run();
+    assert.deepEqual(result, { exitCode: 0, stdout: 'clean\n', stderr: '' });
+  }
+});
+
+test('default missing script uses the CPython launcher diagnostic', async () => {
+  const result = await (await fixture(['missing.py'])).run();
+  assert.deepEqual(result, { exitCode: 2, stdout: '', stderr: "python3: can't open file '/work/missing.py': [Errno 44] No such file or directory\n" });
+});
+
+test('default script traceback contains only guest frames', async () => {
+  const f = await fixture(['failure.py']);
+  await writeFuseFile(f.fs, '/work/failure.py', encoder.encode('def fail():\n    raise ValueError("guest")\nfail()\n'));
+  const result = await f.run();
+  assert.deepEqual(result, { exitCode: 1, stdout: '', stderr: 'Traceback (most recent call last):\n  File "/work/failure.py", line 3, in <module>\n    fail()\n  File "/work/failure.py", line 2, in fail\n    raise ValueError("guest")\nValueError: guest\n' });
+});
+
+test('default command and stdin tracebacks omit launcher frames', async () => {
+  for (const [args, filename] of [[['-c', 'raise ValueError("guest")'], '<string>'], [['-'], '<stdin>']] as const) {
+    const f = await fixture([...args], { stdin: toByteSource('raise ValueError("guest")'), stdinIsDefault: false });
+    assert.deepEqual(await f.run(), { exitCode: 1, stdout: '', stderr: `Traceback (most recent call last):\n  File "${filename}", line 1, in <module>\nValueError: guest\n` });
+  }
+});
+
+test('default script compilation errors omit launcher and runpy frames', async () => {
+  const f = await fixture(['syntax.py']);
+  await writeFuseFile(f.fs, '/work/syntax.py', encoder.encode('if True\n'));
+  assert.deepEqual(await f.run(), { exitCode: 1, stdout: '', stderr: '  File "/work/syntax.py", line 1\n    if True\n           ^\nSyntaxError: expected \':\'\n' });
+});
+
+test('default launcher preserves guest exception hooks and SystemExit', async () => {
+  const hook = await fixture(['-c', 'import sys\ndef hook(kind, error, tb):\n print(kind.__name__, str(error), tb.tb_frame.f_code.co_filename, tb.tb_next)\nsys.excepthook = hook\nraise ValueError("guest")']);
+  assert.deepEqual(await hook.run(), { exitCode: 1, stdout: 'ValueError guest <string> None\n', stderr: '' });
+  assert.deepEqual(await (await fixture(['-c', 'raise SystemExit(7)'])).run(), { exitCode: 7, stdout: '', stderr: '' });
+});
+
 for (const name of ['emit_event.py', 'inspect_presentation_package_integrity.py', 'inspect_presentation_layout_geometry.py', 'render_docx.py', 'render_slides.py', 'render_and_diff.py']) {
   test(`default Python evaluates actual source in ${name}`, async () => {
     const f = await fixture([name]);

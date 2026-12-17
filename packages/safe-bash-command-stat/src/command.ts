@@ -1,4 +1,4 @@
-import { statFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { statFusePath, readlinkFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 const syncStatEncoder = new TextEncoder();
 function concatBytes(chunks: readonly Uint8Array[]): Uint8Array {
   if (chunks.length === 0) return new Uint8Array(0);
@@ -22,6 +22,27 @@ function allocSpaces(length: number): Uint8Array {
 import { FsError, writeBytes, type CommandContext, type FuseStat } from "safe-bash-contracts";
 import { codeOf, diagnostic, pathOf, requireOperands, UsageError } from "safe-bash-io-engine/internal";
 import { MetadataBudget, metadataCommand, permissionString, settings, type MetadataCommandsOptions } from "safe-bash-metadata-engine";
+
+/** Filesystem counters use statfs units: blocks are measured in frsize bytes. */
+export interface StatFileSystem {
+  readonly bavail?: number | bigint;
+  readonly blocks?: number | bigint;
+  readonly files?: number | bigint;
+  readonly ffree?: number | bigint;
+  readonly bfree?: number | bigint;
+  readonly fsid?: number | bigint;
+  readonly namelen?: number | bigint;
+  readonly bsize?: number | bigint;
+  readonly frsize?: number | bigint;
+  readonly type?: number | bigint;
+  readonly typeName?: string;
+}
+
+export interface StatCommandsOptions extends MetadataCommandsOptions {
+  /** Read statistics for a validated, symlink-resolved path in context.fs.
+   * Omitted counters are unknown; this hook must not infer host filesystem access. */
+  readonly statfs?: (path: string, context: CommandContext) => StatFileSystem | Promise<StatFileSystem>;
+}
 
 function parse(args: readonly string[]) {
   let follow = false;
@@ -145,12 +166,12 @@ function directive(format: string, start: number, bsd: boolean) {
   return { code, flags, length: index + 1 - start, precision, width };
 }
 
-function formatField(text: string, code: string, flags: string, width: number, precision: number | undefined, numeric: boolean, epoch: boolean): Uint8Array {
+function formatField(text: string, code: string, flags: string, width: number, precision: number | undefined, numeric: boolean, epoch: boolean, signed = epoch): Uint8Array {
   if (numeric) {
     const nonzero = !/^0+$/u.test(text);
     if (!epoch && precision !== undefined) text = precision === 0 && !nonzero ? "" : text.padStart(precision, "0");
     if (flags.includes("#")) text = code === "a" ? (text.startsWith("0") ? text : `0${text}`) : (code === "f" || code === "D") && nonzero ? `0x${text}` : text;
-    if (epoch && !text.startsWith("-") && (flags.includes("+") || flags.includes(" "))) text = `${flags.includes("+") ? "+" : " "}${text}`;
+    if (signed && !text.startsWith("-") && (flags.includes("+") || flags.includes(" "))) text = `${flags.includes("+") ? "+" : " "}${text}`;
   }
   if (epoch && precision) {
     const decimal = text.indexOf(".");
@@ -171,7 +192,7 @@ function formatField(text: string, code: string, flags: string, width: number, p
   return concatBytes([allocSpaces(padding), bytes]);
 }
 
-async function render(context: CommandContext, path: string, name: string, stat: FuseStat, format: string, escapes: boolean, limit: number, filesystem: boolean, terse: boolean, bsd: boolean): Promise<Uint8Array> {
+async function render(context: CommandContext, path: string, name: string, stat: FuseStat, format: string, escapes: boolean, limit: number, filesystem: StatFileSystem | undefined, terse: boolean, bsd: boolean): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   let bytes = 0;
   const append = (text: string | Uint8Array) => {
@@ -231,14 +252,27 @@ async function render(context: CommandContext, path: string, name: string, stat:
     if (code === "%" && parsed.length !== 2) throw new UsageError("invalid stat format directive");
     if (filesystem) {
       let text: string;
+      let numeric = false;
+      const hexadecimal = code === "i" || code === "t";
       if (code === "n") text = name;
       else if (code === "%") text = "%";
       else if (code === "T") {
-        if (stat.filesystemType === undefined) throw new FsError("ENOTSUP", { syscall: "stat", message: "filesystem does not expose its type" });
-        if (typeof stat.filesystemType !== "string" || stat.filesystemType.length === 0) throw new FsError("EIO", { syscall: "stat", message: "invalid filesystem type" });
-        text = stat.filesystemType;
-      } else throw new FsError("ENOTSUP", { message: `unsupported filesystem stat format: %${code}` });
-      append(formatField(text, code, flags, width, precision, false, false));
+        const type = filesystem.typeName ?? stat.filesystemType;
+        if (type !== undefined && (typeof type !== "string" || type.length === 0)) throw new FsError("EIO", { syscall: "stat", message: "invalid filesystem type" });
+        text = type ?? "?";
+      } else {
+        const fields: Record<string, number | bigint | undefined> = {
+          a: filesystem.bavail, b: filesystem.blocks, c: filesystem.files, d: filesystem.ffree,
+          f: filesystem.bfree, i: filesystem.fsid, l: filesystem.namelen, s: filesystem.bsize,
+          S: filesystem.frsize, t: filesystem.type,
+        };
+        if (!Object.hasOwn(fields, code)) throw new FsError("ENOTSUP", { message: `unsupported filesystem stat format: %${code}` });
+        const value = fields[code];
+        if (value !== undefined && typeof value !== "bigint" && !Number.isSafeInteger(value)) throw new FsError("EIO", { syscall: "stat", message: `invalid filesystem stat field: %${code}` });
+        text = value === undefined ? "?" : value.toString(hexadecimal ? 16 : 10);
+        numeric = value !== undefined;
+      }
+      append(formatField(text, hexadecimal ? "D" : "", flags, width, precision, numeric, false, !hexadecimal));
       continue;
     }
     let text: string;
@@ -287,7 +321,7 @@ async function render(context: CommandContext, path: string, name: string, stat:
   return concatBytes(chunks);
 }
 
-export function createStatCommand(configuration: MetadataCommandsOptions = {}) {
+export function createStatCommand(configuration: StatCommandsOptions = {}) {
   const configured = settings(configuration);
   return metadataCommand("stat", async context => {
     const budget = new MetadataBudget(context, configured.limits);
@@ -297,13 +331,23 @@ export function createStatCommand(configuration: MetadataCommandsOptions = {}) {
       await budget.step();
       try {
         const path = pathOf(context, name);
-        const stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: parsed.follow || parsed.filesystem });
+        let stat: FuseStat;
+        let filesystem: StatFileSystem | undefined = parsed.filesystem ? {} : undefined;
+        if (parsed.filesystem && configuration.statfs) {
+          const entry = await resolveFusePath(context.fs, path, { signal: context.signal, followFinal: true });
+          try {
+            stat = entry.attr;
+            filesystem = await configuration.statfs(new TextDecoder("utf-8", { fatal: true }).decode(entry.canonicalPath.bytes()), context);
+            context.signal.throwIfAborted();
+          } finally { await entry.forget(); }
+        } else stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: parsed.follow || parsed.filesystem });
         const terse = parsed.terse && parsed.format === undefined;
-        if (terse && parsed.filesystem) throw new FsError("ENOTSUP", { message: "filesystem terse stat is unsupported" });
-        const format = parsed.format ?? (parsed.filesystem ? "  File: %n\n  Type: %T" : terse
+        const format = parsed.format ?? (parsed.filesystem ? (terse
+          ? "%n %i %l %t %s %S %b %f %a %c %d"
+          : '  File: "%n"\n    ID: %-8i Namelen: %-7l Type: %T\nBlock size: %-10s Fundamental block size: %S\nBlocks: Total: %-10b Free: %-10f Available: %a\nInodes: Total: %-10c Free: %d') : terse
           ? "%n %s %b %f %u %g %D %i %h %t %T %X %Y %Z %W %o"
           : "  File: %N\n  Size: %s\tType: %F\n  Mode: %a (%A)\nAccess: %x\nModify: %y\nChange: %z\n Birth: %w");
-        const text = await render(context, path, name, stat, format, parsed.printf, configured.limits.maxOutputBytes, parsed.filesystem, terse, parsed.bsd);
+        const text = await render(context, path, name, stat, format, parsed.printf, configured.limits.maxOutputBytes, filesystem, terse, parsed.bsd);
         await budget.output(parsed.printf ? text : concatBytes([text, Uint8Array.of(10)]));
       } catch (error) {
         context.signal.throwIfAborted();

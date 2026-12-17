@@ -15,6 +15,9 @@ flowchart LR
 | Inspect a file      | `stat report.txt`            |
 | Print size and name | `stat -c '%s %n' report.txt` |
 | Use BSD formatting  | `stat -f "%z %N" report.txt` |
+| Inspect a filesystem | `stat -f report.txt` |
+| Print filesystem counters | `stat -f -c '%b %f %a %c %d' report.txt` |
+| Print terse filesystem metadata | `stat -ft report.txt` |
 
 ## Use in Safe Bash
 
@@ -31,5 +34,17 @@ console.log(result.stdout);
 ## Behavior and limits
 
 Metadata availability follows the filesystem provider. A `-f` format containing `%` followed by a path selects BSD formatting; other `-f` usage retains GNU filesystem behavior.
+
+GNU filesystem mode supports `%a` (available blocks), `%b` (total blocks), `%c` (total inodes), `%d` (free inodes), `%f` (free blocks), `%i` (hex filesystem ID), `%l` (filename limit), `%n` (operand), `%s` (transfer block size), `%S` (fundamental block size), `%t` (hex filesystem type), and `%T` (type name). Default and terse output include the filesystem counters. Unavailable fields print `?`; a missing operand or a failed statistics query still fails.
+
+SafeFS file metadata does not expose filesystem capacity. Supply your sandbox's accounting through `statfs` in `createStatCommand`, `createStatCommands`, or `statCommands`:
+
+```ts
+shell.use(statCommands({
+  statfs: (path, context) => sandboxStatistics(path, context.signal),
+}));
+```
+
+The callback receives an existing, symlink-resolved absolute path in `context.fs`. Return `bavail`, `blocks`, `files`, `ffree`, `bfree`, `fsid`, `namelen`, `bsize`, `frsize`, `type`, and `typeName` as available. Numeric fields accept safe integers or bigints; block counts use `frsize` bytes. Omit unknown values. `%T` falls back to the file provider's `filesystemType`. The command does not inspect the host disk or invent capacity, and ordinary file/BSD mode never invokes this callback. Existing metadata argument, entry, and output limits apply.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

@@ -53,12 +53,7 @@ fn html_block_direction_preserves_paragraphs_lists_and_nested_resets() {
     let body = xml(&d);
     assert!(body.contains("<w:bidi"), "{body}");
     assert!(body.contains("ABC 123."));
-    assert!(
-        document::write_pdf(&d)
-            .unwrap_err()
-            .to_lowercase()
-            .contains("direction")
-    );
+    document::write_pdf(&d).unwrap();
 }
 
 #[test]
@@ -90,7 +85,7 @@ fn html_isolates_and_override_keep_logical_content_and_whitespace() {
     let body = xml(&d);
     assert!(body.contains("w:bdo"), "{body}");
     assert!(body.contains(" ABC 123"));
-    assert!(document::write_pdf(&d).is_err());
+    document::write_pdf(&d).unwrap();
 }
 
 #[test]
@@ -155,7 +150,7 @@ fn unsupported_html_direction_is_explicit_and_css_subset_is_preserved() {
         "<p><span style='direction:rtl;unicode-bidi:isolate'>Text</span></p>",
     ] {
         let d = document::from_html(html).unwrap();
-        assert!(document::write_pdf(&d).is_err(), "rendered {html}");
+        document::write_pdf(&d).unwrap_or_else(|error| panic!("{html}: {error}"));
         assert!(xml(&d).contains("Text"));
     }
     let plain = document::from_html("<p>Text <b>bold</b>.</p>").unwrap();

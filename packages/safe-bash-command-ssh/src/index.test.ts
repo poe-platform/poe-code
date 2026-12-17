@@ -257,7 +257,7 @@ test("ssh-keygen bounds every file input without modifying oversized known_hosts
   const large = new Uint8Array(65).fill(65);
   await writeFuseFile(fs, "/large", large);
   const cmd = createSshKeygenCommand({ limits: { maxBufferedBytes: 64 } });
-  for (const args of [["-y", "-f", "/large"], ["-l", "-f", "/large"], ["-F", "host", "-f", "/large"], ["-R", "host", "-f", "/large"], ["-Y", "sign", "-f", "/large"], ["-Y", "verify", "-s", "/large"], ["-Y", "find-principals", "-s", "/large"]]) {
+  for (const args of [["-y", "-f", "/large"], ["-l", "-f", "/large"], ["-F", "host", "-f", "/large"], ["-R", "host", "-f", "/large"], ["-Y", "sign", "-n", "file", "-f", "/large"], ["-Y", "verify", "-s", "/large"], ["-Y", "find-principals", "-s", "/large"]]) {
     const result = await runCmd(cmd, fs, args);
     assert.notEqual(result.exitCode, 0);
     assert.ok(result.stderr.includes("maximum buffered size of 64 bytes"), result.stderr);

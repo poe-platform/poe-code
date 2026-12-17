@@ -25,6 +25,8 @@ flowchart LR
 | Create or query a revocation list | `ssh-keygen -k -f revoked.krl id_ed25519.pub` / `ssh-keygen -Q -f revoked.krl id_ed25519.pub` |
 | Find a known host       | `ssh-keygen -F example.org -f known_hosts`                        |
 | Hash known hostnames    | `ssh-keygen -H -f known_hosts`                                   |
+| Sign multiple files | `ssh-keygen -Y sign -f id_ed25519 -n file -O hashalg=sha256 first.txt second.txt` |
+| Verify a signature | `ssh-keygen -Y verify -f allowed_signers -I user@example.org -n file -s first.txt.sig -r revoked_keys < first.txt` |
 | Match signer identities | `ssh-keygen -Y match-principals -I user@example.org -f allowed_signers` |
 
 ## Use in Safe Bash
@@ -45,7 +47,11 @@ console.log(result.stdout);
 
 RSA generation accepts 2048–4096 bits; ECDSA accepts 256, 384 or 521 bits. Bcrypt work is bounded to 1–64 rounds (`-a`, default 16), including imported encrypted keys. Private keys require a filesystem with permission support and are written with mode 0600; updates also require atomic publication. Generation refuses to replace existing key files. Passphrases are supplied explicitly; there are no interactive password prompts.
 
-Hardware-backed `ed25519-sk` and `ecdsa-sk` generation is intentionally unavailable: the sandbox exposes no FIDO authenticator, host device or agent access. Legacy PEM private-key conversion and DSA generation are outside this OpenSSH-format software-key interface. `-Y match-principals` prints matching principal lists from supported Ed25519 allowed-signer entries, including wildcard and negated patterns, without reading a signature or creating keys. Entries with unsupported certificate or validity options are ignored. Unknown `-Y` operations fail.
+Hardware-backed `ed25519-sk` and `ecdsa-sk` generation is intentionally unavailable: the sandbox exposes no FIDO authenticator, host device or agent access. Legacy PEM private-key conversion and DSA generation are outside this OpenSSH-format software-key interface. `-Y match-principals` prints matching principal lists from allowed-signer entries, including wildcard and negated patterns, without reading a signature or creating keys. Unknown `-Y` operations fail.
+
+SSHSIG signing requires a key (`-f`) and nonempty namespace (`-n`). It signs every file in order, writes each `.sig`, and stops at the first failure while retaining earlier signatures. Omit file operands or use `-` to sign stdin; stdin cannot be mixed with paths. Progress goes to stderr and `-q` suppresses it. Existing signature files are preserved. Choose SHA-256 or SHA-512 with `-O hashalg=sha256` or `-O hashalg=sha512` (default). RSA, ECDSA and Ed25519 software keys and matching certificate files are supported.
+
+Verification enforces signer identities, namespace restrictions, `valid-after`/`valid-before` windows and `cert-authority` entries, including certificate signatures, principals and validity. Use `-O verify-time=YYYYMMDDHHMMSSZ` to check at a specified time. `-r` accepts an OpenSSH KRL or a text list of revoked public keys. Unknown signer options and malformed revocation lists fail closed.
 
 Fingerprint inspection scans public-key and known-host files containing RSA, DSA, ECDSA, Ed25519, security-key and certificate records. Use `-B` for bubblebabble fingerprints. Public-key import/export supports RFC4716, RSA PKCS#1 PEM, and RSA/ECDSA PKCS#8 public keys. Certificate signing uses an unencrypted Ed25519 CA; `-h`, `-n`, `-V`, `-z` and `-O` control host/user certificates, principals, validity, serials and restrictions. KRLs support keys, SHA1/SHA256 hashes, certificate serials and key IDs, with `-u` updates and `-Q -l` inspection. All files stay in the supplied filesystem and respect configured byte limits.
 

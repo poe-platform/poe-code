@@ -66,6 +66,11 @@ fn execute(input: &[u8]) -> Result<Value, Box<dyn std::error::Error>> {
     let mut rng = ChaCha20Rng::from_seed(seed);
     let request: Request = serde_json::from_slice(&input[32..])?;
     if !(1..=64).contains(&request.rounds) { return Err("bcrypt rounds must be between 1 and 64".into()); }
+    if request.action == "certificate" {
+        let certificate = ssh_key::Certificate::from_openssh(&request.key)?;
+        certificate.verify_signature()?;
+        return public_result(&PublicKey::from(certificate.public_key().clone()));
+    }
     if request.action == "signature" || request.action == "verify" {
         let signature = ssh_key::SshSig::from_pem(&request.key)?;
         let public_key = PublicKey::from(signature.public_key().clone());

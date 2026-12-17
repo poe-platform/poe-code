@@ -20,7 +20,7 @@ interface KeyRuntime {
 }
 let runtime: KeyRuntime | undefined;
 export function sshKey(request: {
-  action: "generate" | "public" | "fingerprint" | "rewrite" | "sign" | "signature" | "verify";
+  action: "generate" | "public" | "fingerprint" | "rewrite" | "sign" | "signature" | "verify" | "certificate";
   key?: string;
   keyType?: string;
   bits?: number;

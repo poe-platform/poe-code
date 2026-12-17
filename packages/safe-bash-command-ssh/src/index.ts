@@ -1,10 +1,11 @@
-import {sshKey} from "./keys.js";
-import { fingerprint, publicKeys } from "./key-material.js";
 import {inspectKeys} from "./key-inspection.js";
+import { parseAllowedSigner, verificationTime } from "./allowed-signers.js";
+import { fingerprint, publicKeys } from "./key-material.js";
+import { decodeSignature, encodeSignature, isRevoked } from "./signature.js";
+import {sshKey} from "./keys.js";
 import { resolveFuseParent, resolveFusePath, type FuseRevision } from "safe-bash-contracts/filesystem";
-import { readFuseFile, statFusePath, writeFuseFile, removeFusePath, mkdirFusePath } from "safe-bash-contracts/filesystem";
-import { sshEd25519PubkeyBlob, parseOpenSshEd25519PublicKey } from "safe-bash-byte-codec-engine/ssh";
-import { RustHash, hmac } from "safe-bash-checksum-engine/hash";
+import { readFuseFile, statFusePath, writeFuseFile, mkdirFusePath } from "safe-bash-contracts/filesystem";
+import { hmac } from "safe-bash-checksum-engine/hash";
 import { decodeBase64 as base64ToBytes, encodeBase64 } from "safe-bash-byte-codec-engine";
 import {
   FsError,
@@ -175,43 +176,6 @@ function matchesPatterns(value: string, patterns: string): boolean {
   return matched;
 }
 
-function parseAllowedSigner(line: string): { principals: string; namespaces?: string; fingerprint: string } | undefined {
-  const text = line.trim();
-  if (!text || text.startsWith("#")) return undefined;
-  const fields: string[] = [];
-  let field = "";
-  let quoted = false;
-  for (const char of text) {
-    if (char === '"') quoted = !quoted;
-    if (!quoted && (char === " " || char === "\t")) {
-      if (field) { fields.push(field); field = ""; }
-    } else field += char;
-  }
-  if (quoted) return undefined;
-  if (field) fields.push(field);
-  const principals = fields[0];
-  let index = 1;
-  let namespaces: string | undefined;
-  if (!fields[index]?.startsWith("ssh-") && !fields[index]?.startsWith("ecdsa-")) {
-    const options = fields[index++];
-    // Fail closed for certificate and validity options that this implementation cannot enforce.
-    if (!options?.startsWith('namespaces="') || !options.endsWith('"')) return undefined;
-    namespaces = options.slice(12, -1);
-    if (!namespaces || namespaces.includes('"')) return undefined;
-  }
-  if (!principals || !fields[index + 1]) return undefined;
-  try {
-    const key = sshKey({action: "fingerprint", key: `${fields[index]} ${fields[index + 1]}`});
-    return {principals, ...(namespaces === undefined ? {} : {namespaces}), fingerprint: key.fingerprint};
-  } catch { return undefined; }
-}
-
-function computeFingerprintSha256(pubKey: Uint8Array): string {
-  const blob = sshEd25519PubkeyBlob(pubKey);
-  const digest = new RustHash("sha256").update(blob).digest();
-  return `SHA256:${encodeBase64(digest).replace(/=+$/g, "")}`;
-}
-
 async function collectSourceBytes(source: ByteSource, maxBytes: number, signal: AbortSignal): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -288,11 +252,13 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
       let findHost: Uint8Array<ArrayBuffer> | undefined;
       let removing = false, finding = false, hashing = false;
       let yAction: string | undefined;
-      let namespace = "file";
+      let namespace = "";
+      const signatureOptions: string[] = [];
       let namespaceProvided = false;
       let allowedSignersFile: string | undefined;
       let signerIdentity: string | undefined;
       let signatureFile: string | undefined;
+      let revocationFile: string | undefined;
       const positionalFiles: string[] = [];
 
       for (let i = 0; i < args.length; i++) {
@@ -316,8 +282,11 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
         else if (a === "-n" && i + 1 < args.length) { namespace = args[++i]!; namespaceProvided = true; }
         else if (a === "-I" && i + 1 < args.length) signerIdentity = args[++i];
         else if (a === "-s" && i + 1 < args.length) signatureFile = args[++i];
+        else if (a === "-r" && i + 1 < args.length) revocationFile = args[++i];
+        else if (a === "-O" && i + 1 < args.length) signatureOptions.push(args[++i]!);
         else if (a === "-q") quiet = true;
-        else if (!a.startsWith("-")) positionalFiles.push(a);
+        else if (a === "--") { positionalFiles.push(...args.slice(i + 1)); break; }
+        else if (a === "-" || !a.startsWith("-")) positionalFiles.push(a);
         else {
           await writeText(context.stderr, `ssh-keygen: unsupported option: ${a}\n`);
           return { exitCode: 1 };
@@ -539,27 +508,73 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
           }
 
           if (yAction === "sign") {
-            const keyPath = pathPosix.resolve(context.cwd, fileArg ?? "/home/user/.ssh/id_ed25519");
-            const keyPem = textDecoder.decode(await readLimitedFile(context, keyPath, maxBytes));
-            const targetFile = positionalFiles[0];
-            const payload = targetFile
-              ? await readLimitedFile(context, pathPosix.resolve(context.cwd, targetFile), maxBytes)
-              : await collectSourceBytes(context.stdin, maxBytes, context.signal);
-            const {signature: armor} = sshKey({action: "sign", key: keyPem, password, namespace, payload: Array.from(payload)});
-            context.signal.throwIfAborted();
-            if (targetFile) {
-              const sigOutPath = `${pathPosix.resolve(context.cwd, targetFile)}.sig`;
-              await writeFileOutput(context, textEncoder.encode(armor), data => writeFuseFile(context.fs, sigOutPath, data, {signal: context.signal}));
-              await writeText(context.stdout, `Signing file ${targetFile}\nWrite signature to ${targetFile}.sig\n`);
-            } else await writeText(context.stdout, armor);
+            if (!namespace || !fileArg) {
+              await writeText(context.stderr, `Too few arguments for sign: missing ${!namespace ? "namespace" : "key"}\n`);
+              return { exitCode: 1 };
+            }
+            if (positionalFiles.includes("-") && positionalFiles.length > 1) {
+              await writeText(context.stderr, "Cannot sign mix of paths and standard input\n");
+              return { exitCode: 255 };
+            }
+            let hashName: "sha256" | "sha512" = "sha512";
+            for (const option of signatureOptions) {
+              if (option === "hashalg=sha256" || option === "hashalg=sha512") hashName = option.slice(8) as typeof hashName;
+              else {
+                await writeText(context.stderr, `Invalid option "${option}"\n`);
+                return { exitCode: 255 };
+              }
+            }
+            const keyPath = pathPosix.resolve(context.cwd, fileArg);
+            let keyPem = textDecoder.decode(await readLimitedFile(context, keyPath, maxBytes));
+            const signingPublicKey = keyPem.trimStart().startsWith("-----") ? undefined : publicKeys(keyPem).next().value;
+            if (signingPublicKey) {
+              const privatePath = keyPath.endsWith("-cert.pub") ? keyPath.slice(0, -9) : keyPath.endsWith(".pub") ? keyPath.slice(0, -4) : keyPath;
+              if (privatePath === keyPath) throw new PublicDiagnostic("signing requires a private key file");
+              keyPem = textDecoder.decode(await readLimitedFile(context, privatePath, maxBytes));
+              const privateKey = sshKey({action: "public", key: keyPem, password});
+              if (privateKey.fingerprint !== fingerprint(signingPublicKey)) throw new PublicDiagnostic("public and private signing keys do not match");
+            }
+            for (const targetFile of positionalFiles.length ? positionalFiles : ["-"]) {
+              await yieldTurn(context.signal);
+              let payload: Uint8Array;
+              if (targetFile === "-") payload = await collectSourceBytes(context.stdin, maxBytes, context.signal);
+              else {
+                try { payload = await readLimitedFile(context, pathPosix.resolve(context.cwd, targetFile), maxBytes); }
+                catch (error) {
+                  context.signal.throwIfAborted();
+                  if (!(error instanceof FsError) || (error.code !== "ENOENT" && error.code !== "ENOTDIR")) throw error;
+                  await writeText(context.stderr, `Cannot open ${targetFile} for signing: ${error.code === "ENOENT" ? "No such file or directory" : "Not a directory"}\n`);
+                  return { exitCode: 255 };
+                }
+              }
+              if (!quiet) await writeText(context.stderr, targetFile === "-" ? "Signing data on standard input\n" : `Signing file ${targetFile}\n`);
+              let {signature: armor} = sshKey({action: "sign", key: keyPem, password, namespace, hash: hashName, payload: Array.from(payload)});
+              if (signingPublicKey?.cert) armor = encodeSignature(signingPublicKey.blob, decodeSignature(armor).tail);
+              context.signal.throwIfAborted();
+              if (targetFile !== "-") {
+                const sigOutPath = `${pathPosix.resolve(context.cwd, targetFile)}.sig`;
+                await writeFileOutput(context, textEncoder.encode(armor), data =>
+                  writeFuseFile(context.fs, sigOutPath, data, {flag: "wx", signal: context.signal}),
+                );
+                if (!quiet) await writeText(context.stderr, `Write signature to ${targetFile}.sig\n`);
+              } else await writeText(context.stdout, armor);
+            }
             return {exitCode: 0};
           }
 
           if (yAction === "verify" || yAction === "check-novalidate" || yAction === "find-principals") {
+            let verifyTime = Math.floor(Date.now() / 1000);
+            for (const option of signatureOptions) {
+              if (option.startsWith("verify-time=")) verifyTime = verificationTime(option.slice(12));
+              else throw new PublicDiagnostic(`unsupported signature option: ${option}`);
+            }
             const sigPath = pathPosix.resolve(context.cwd, signatureFile ?? positionalFiles[0] ?? "");
-            const sigText = textDecoder.decode(await readLimitedFile(context, sigPath, maxBytes));
-            const sigPem = "-----BEGIN SSH SIGNATURE-----\n" + encodeBase64(base64ToBytes(sigText.split("\n").filter(line => !line.startsWith("-----")).join("")), 70) + "\n-----END SSH SIGNATURE-----\n";
-            const signature = sshKey({action: "signature", key: sigPem});
+            const envelope = decodeSignature(textDecoder.decode(await readLimitedFile(context, sigPath, maxBytes)));
+            const plainSignature = encodeSignature(envelope.key.plain, envelope.tail);
+            const signature = sshKey({action: "signature", key: plainSignature});
+            if (revocationFile && isRevoked(await readLimitedFile(context, pathPosix.resolve(context.cwd, revocationFile), maxBytes), envelope.key)) {
+              throw new PublicDiagnostic("signing key is revoked");
+            }
 
             if (yAction !== "find-principals" && (!namespaceProvided || signature.namespace !== namespace)) {
               throw new PublicDiagnostic("signature namespace does not match requested namespace");
@@ -571,7 +586,19 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
               }
               const asText = textDecoder.decode(await readLimitedFile(context, pathPosix.resolve(context.cwd, allowedSignersFile), maxBytes));
               const entries = asText.split("\n").map(parseAllowedSigner).filter(entry => entry !== undefined);
-              const matching = entries.filter(entry => entry.fingerprint === signature.fingerprint
+              const certificate = envelope.key.cert;
+              if (certificate) {
+                sshKey({action: "certificate", key: `${envelope.key.type} ${encodeBase64(envelope.key.blob)}`});
+                if (certificate.kind !== 1 || certificate.critical.size || BigInt(verifyTime) < certificate.after || BigInt(verifyTime) >= certificate.before) {
+                  throw new PublicDiagnostic("signing certificate is not valid");
+                }
+              }
+              const matching = entries.filter(entry =>
+                (entry.certificateAuthority
+                  ? certificate && fingerprint(entry.key) === fingerprint(certificate.ca)
+                    && certificate.principals.some(principal => matchesPatterns(principal, entry.principals) && (yAction === "find-principals" || principal === signerIdentity))
+                  : fingerprint(entry.key) === signature.fingerprint)
+                && verifyTime >= (entry.validAfter ?? 0) && verifyTime <= (entry.validBefore ?? Infinity)
                 && (yAction === "find-principals" || matchesPatterns(namespace, entry.namespaces ?? "*")));
               if (yAction === "find-principals") {
                 if (matching.length === 0) return { exitCode: 1 };
@@ -584,7 +611,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
             }
 
             const payload = await collectSourceBytes(context.stdin, maxBytes, context.signal);
-            sshKey({action: "verify", key: sigPem, namespace, payload: Array.from(payload)});
+            sshKey({action: "verify", key: plainSignature, namespace, payload: Array.from(payload)});
             context.signal.throwIfAborted();
             await writeText(context.stdout, `Good "${signature.namespace}" signature for ${signerIdentity ?? "principal"} with ${signature.algorithm} key ${signature.fingerprint}\n`);
             return { exitCode: 0 };

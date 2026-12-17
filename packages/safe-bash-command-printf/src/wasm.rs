@@ -1,13 +1,15 @@
+use crate::float_parser::FloatParser;
 use crate::quote::{QuoteStyle, Quoter};
 use crate::wide::WideScanner;
-use crate::{NumericLocale, format_float, format_integer, integer::IntegerParser};
+use crate::{NumericLocale, format_float_value, format_integer, integer::IntegerParser};
 
 pub struct Request {
-    // Up to 4096 UTF-16 units encoded as UTF-8, one trailing blank, and flags.
+    // Fixed-size transfer buffer; numeric operands are parsed in chunks.
     input: [u8; 12300],
     output: String,
     locale: NumericLocale,
     integer: IntegerParser,
+    float: FloatParser,
     quoter: Quoter,
     wide: WideScanner,
 }
@@ -19,6 +21,7 @@ pub extern "C" fn printf_new() -> *mut Request {
         output: String::new(),
         locale: NumericLocale::default(),
         integer: IntegerParser::new(false),
+        float: FloatParser::new("."),
         quoter: Quoter::new(true, QuoteStyle::Backslash),
         wide: WideScanner::new(0, false, None),
     }))
@@ -45,37 +48,47 @@ pub unsafe extern "C" fn printf_length(request: *const Request) -> usize {
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn printf_float_push(request: *mut Request, length: usize) {
+    let request = unsafe { &mut *request };
+    request.float.push(&request.input[..length]);
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn printf_format(
     request: *mut Request,
-    length: usize,
     flags: usize,
     conversion: u32,
     precision: i32,
     width: usize,
 ) -> u32 {
     let request = unsafe { &mut *request };
-    let operand = std::str::from_utf8(&request.input[..length]).unwrap();
-    let flags = std::str::from_utf8(&request.input[length..length + flags]).unwrap();
-    match format_float(
-        operand,
+    if width > 1_000_000 || precision > 100 {
+        request.output = if precision > 100 {
+            "floating-point precision is too large"
+        } else {
+            "format width or precision is too large"
+        }
+        .into();
+        return 3;
+    }
+    let flags = std::str::from_utf8(&request.input[..flags]).unwrap();
+    let parser = std::mem::replace(
+        &mut request.float,
+        FloatParser::new(&request.locale.decimal),
+    );
+    let (value, error) = parser.finish();
+    request.output = format_float_value(
+        &value,
         char::from_u32(conversion).unwrap(),
         (precision >= 0).then_some(precision as usize),
         flags,
         width,
         &request.locale,
-    ) {
-        Ok(result) => {
-            request.output = result.text;
-            match result.error {
-                None => 0,
-                Some("Numerical result out of range") => 2,
-                Some(_) => 1,
-            }
-        }
-        Err(message) => {
-            request.output = message.into();
-            3
-        }
+    );
+    match error {
+        None => 0,
+        Some("Numerical result out of range") => 2,
+        Some(_) => 1,
     }
 }
 
@@ -225,4 +238,5 @@ pub unsafe extern "C" fn printf_locale(
             .into(),
         groups: [primary.max(1), secondary.max(1)],
     };
+    request.float = FloatParser::new(&request.locale.decimal);
 }

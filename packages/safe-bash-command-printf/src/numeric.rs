@@ -15,6 +15,18 @@ pub enum Float {
 }
 
 pub fn parse_float(operand: &str, decimal: &str) -> (Float, Option<&'static str>) {
+    let mut parser = crate::float_parser::FloatParser::new(decimal);
+    parser.push(operand.as_bytes());
+    parser.finish()
+}
+
+pub(crate) fn float_value(
+    digits: &[u8],
+    hex: bool,
+    negative: bool,
+    exponent: i64,
+    invalid_suffix: bool,
+) -> (Float, Option<&'static str>) {
     let invalid = Some("invalid number");
     let range = Some("Numerical result out of range");
     let zero = |negative| {
@@ -22,108 +34,15 @@ pub fn parse_float(operand: &str, decimal: &str) -> (Float, Option<&'static str>
         value.negative_zero = negative;
         Float::Number(value)
     };
-    let trimmed = operand.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
-    let token = trimmed.trim_end_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
-    if token.encode_utf16().take(4097).count() > 4096 {
-        return (zero(false), invalid);
-    }
-    let token = token.to_ascii_lowercase();
-    let negative = token.starts_with('-');
-    let magnitude = token.strip_prefix(['-', '+']).unwrap_or(&token);
-    let suffix_error = |end| end < magnitude.len() || trimmed.len() > token.len();
-    if magnitude.starts_with("inf") {
-        let end = if magnitude.starts_with("infinity") {
-            8
-        } else {
-            3
-        };
-        return (
-            Float::Special("inf", negative),
-            suffix_error(end).then_some("invalid number"),
-        );
-    }
-    if magnitude.starts_with("nan") {
-        let mut end = 3;
-        if let Some(payload) = magnitude.strip_prefix("nan(") {
-            let length = payload
-                .bytes()
-                .take_while(|c| c.is_ascii_alphanumeric() || *c == b'_')
-                .count();
-            if payload.as_bytes().get(length) == Some(&b')') {
-                end = length + 5;
-            }
-        }
-        return (
-            Float::Special("nan", negative),
-            suffix_error(end).then_some("invalid number"),
-        );
-    }
-    let bytes = magnitude.as_bytes();
-    let hex = magnitude.starts_with("0x")
-        && (bytes.get(2).is_some_and(u8::is_ascii_hexdigit)
-            || magnitude[2..].starts_with(decimal)
-                && bytes
-                    .get(2 + decimal.len())
-                    .is_some_and(u8::is_ascii_hexdigit));
-    let radix = if hex { 16 } else { 10 };
-    let mut offset = if hex { 2 } else { 0 };
-    let mut digits = Vec::new();
-    let mut fraction = 0;
-    let mut point = false;
-    while let Some(&c) = bytes.get(offset) {
-        if if hex {
-            c.is_ascii_hexdigit()
-        } else {
-            c.is_ascii_digit()
-        } {
-            digits.push(c);
-            if point {
-                fraction += 1;
-            }
-        } else if !point && bytes[offset..].starts_with(decimal.as_bytes()) {
-            point = true;
-            offset += decimal.len();
-            continue;
-        } else {
-            break;
-        }
-        offset += 1;
-    }
-    if digits.is_empty() {
-        return (zero(false), invalid);
-    }
-    let mut exponent = 0_i32;
-    if bytes.get(offset) == Some(&if hex { b'p' } else { b'e' }) {
-        let start = offset;
-        offset += 1;
-        let minus = bytes.get(offset) == Some(&b'-');
-        if minus || bytes.get(offset) == Some(&b'+') {
-            offset += 1;
-        }
-        let first = offset;
-        while let Some(&c) = bytes.get(offset).filter(|c| c.is_ascii_digit()) {
-            exponent = exponent
-                .saturating_mul(10)
-                .saturating_add(i32::from(c - b'0'));
-            offset += 1;
-        }
-        if first == offset {
-            offset = start;
-        } else if minus {
-            exponent = -exponent;
-        }
-    }
-    let significand = BigInt::parse_bytes(&digits, radix).unwrap();
-    let invalid_suffix = suffix_error(offset);
+    let significand = BigInt::parse_bytes(digits, if hex { 16 } else { 10 }).unwrap_or_default();
     if significand.is_zero() {
         return (zero(negative), invalid_suffix.then_some("invalid number"));
     }
     let base = if hex { 2 } else { 10 };
-    let exponent = exponent.saturating_sub(fraction * if hex { 4 } else { 1 });
     let order = (if hex {
-        significand.bits() as i32
+        significand.bits() as i64
     } else {
-        significand.to_string().len() as i32
+        digits.len() as i64
     })
     .saturating_sub(1)
     .saturating_add(exponent);
@@ -136,6 +55,7 @@ pub fn parse_float(operand: &str, decimal: &str) -> (Float, Option<&'static str>
     if order < if hex { -16446 } else { -4951 } {
         return (zero(negative), if invalid_suffix { invalid } else { range });
     }
+    let exponent = exponent as i32;
     let numerator = significand * BigInt::from(base).pow(exponent.max(0) as u32);
     let denominator = BigInt::from(base).pow((-exponent).max(0) as u32);
     let mut value = binary(numerator.clone(), denominator.clone(), 0);

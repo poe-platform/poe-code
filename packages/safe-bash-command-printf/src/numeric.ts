@@ -25,7 +25,8 @@ interface Exports {
   printf_wide_end(request: number): number;
   printf_wide_characters(request: number): number;
   printf_format_integer(request: number, value: bigint, flags: number, conversion: number, precision: number, width: number): number;
-  printf_format(request: number, length: number, flags: number, conversion: number, precision: number, width: number): number;
+  printf_float_push(request: number, length: number): void;
+  printf_format(request: number, flags: number, conversion: number, precision: number, width: number): number;
 }
 
 let runtime: Exports | undefined;
@@ -147,20 +148,19 @@ export function formatFloat(operand: string, conversion: string, precision: numb
   // Reject before Wasm's i32 coercion can wrap a large JavaScript number.
   if (!Number.isSafeInteger(width) || width < 0 || width > 1_000_000) throw new UsageError("format width or precision is too large");
   if (precision !== undefined && (!Number.isSafeInteger(precision) || precision < 0 || precision > 100)) throw new UsageError("floating-point precision is too large");
-  let start = 0, end = operand.length;
-  while (start < end && " \t\n\r\v\f".includes(operand[start]!)) start++;
-  while (end > start && " \t\n\r\v\f".includes(operand[end - 1]!)) end--;
-  const token = end - start > 4096 ? "" : operand.slice(start, end) + (end < operand.length ? " " : "");
-  const bytes = encoder.encode(token);
   const flagBytes = encoder.encode(flags);
   const wasm = runtime ??= new WebAssembly.Instance(loadWasm()).exports as unknown as Exports;
   const request = wasm.printf_new();
   try {
     if (locale) setLocale(wasm, request, locale);
-    const input = new Uint8Array(wasm.memory.buffer, wasm.printf_input(request), 12300);
-    input.set(bytes);
-    input.set(flagBytes, bytes.length);
-    const status = wasm.printf_format(request, bytes.length, flagBytes.length, conversion.charCodeAt(0), precision ?? -1, width);
+    for (let offset = 0; offset < operand.length;) {
+      const input = new Uint8Array(wasm.memory.buffer, wasm.printf_input(request), 12300);
+      const {read, written} = encoder.encodeInto(operand.slice(offset), input);
+      offset += read;
+      wasm.printf_float_push(request, written);
+    }
+    new Uint8Array(wasm.memory.buffer, wasm.printf_input(request), 12300).set(flagBytes);
+    const status = wasm.printf_format(request, flagBytes.length, conversion.charCodeAt(0), precision ?? -1, width);
     const text = decoder.decode(new Uint8Array(wasm.memory.buffer, wasm.printf_data(request), wasm.printf_length(request)));
     if (status === 3) throw new UsageError(text);
     return { text, ...(status ? { error: status === 2 ? "Numerical result out of range" : "invalid number" } : {}) };

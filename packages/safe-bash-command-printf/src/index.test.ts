@@ -106,3 +106,14 @@ test("numeric locale precedence is independent of the character locale", async (
   assert.deepEqual(await run(createPrintfCommand(), ["%.1f", "1.5"], { LC_ALL: "C", LC_NUMERIC: "de_DE.UTF-8" }),
     { exitCode: 0, stdout: "1.5", stderr: "" });
 });
+
+// Recorded Bash/glibc results; numeric operand length does not change its value.
+test("long floating operands preserve output, status, and invalid suffix diagnostics", async () => {
+  for (const zeros of [4095, 4096, 20000]) {
+    const operand = "0".repeat(zeros) + "1";
+    assert.deepEqual(await run(createPrintfCommand(), ["%.1f|%g", operand, "1"]),
+      {exitCode: 0, stdout: "1.0|1", stderr: ""});
+    assert.deepEqual(await run(createPrintfCommand(), ["%g", operand + "x"]),
+      {exitCode: 1, stdout: "1", stderr: `printf: '${operand}x': invalid number\n`});
+  }
+});

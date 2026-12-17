@@ -35,9 +35,9 @@ test("Wasm retains extended precision, hexadecimal values, and formatting flags"
   }
 });
 
-test("operand transfer preserves numeric prefixes and diagnoses oversized input", () => {
+test("operand transfer preserves numeric prefixes and range diagnostics", () => {
   assert.deepEqual(formatFloat("1" + "é".repeat(3000), "g", undefined, "", 0), {text: "1", error: "invalid number"});
-  assert.deepEqual(formatFloat("1".repeat(4097), "g", undefined, "", 0), {text: "0", error: "invalid number"});
+  assert.deepEqual(formatFloat("1".repeat(4097), "g", undefined, "", 0), {text: "1.11111e+4096"});
   assert.deepEqual(formatFloat(" ".repeat(10000) + "1.5 ", "g", undefined, "", 0), {text: "1.5", error: "invalid number"});
   assert.deepEqual(formatFloat("-1e-5000", "g", undefined, "", 0), {text: "-0", error: "Numerical result out of range"});
 });
@@ -48,4 +48,25 @@ test("formatting failure releases the request and permits the next conversion", 
   assert.throws(() => formatFloat("1", "f", 2 ** 32, "", 0), /floating-point precision is too large/);
   assert.throws(() => formatFloat("1", "f", 0, "", 2 ** 32), /format width or precision is too large/);
   assert.deepEqual(formatFloat("-0", "f", 2, "+", 0), {text: "-0.00"});
+});
+
+test("streamed operands preserve exponent, locale, special values, and rounding", () => {
+  for (const [operand, expected, error] of [
+    ["1".repeat(20000), "inf", "Numerical result out of range"],
+    ["1e-" + "9".repeat(20000), "0", "Numerical result out of range"],
+    ["-0." + "0".repeat(20000), "-0", undefined],
+    ["0x" + "0".repeat(20000) + "1p0", "1", undefined],
+    ["0." + "0".repeat(20000) + "1e20001", "1", undefined],
+    ["1e+" + "0".repeat(20000), "1", undefined],
+    ["nan(" + "a".repeat(20000) + ")", "nan", undefined],
+    ["1" + "é".repeat(20000), "1", "invalid number"],
+    ["0".repeat(20000) + "1e+", "1", "invalid number"],
+  ] as const) {
+    assert.deepEqual(formatFloat(operand, "g", undefined, "", 0), {text: expected, ...(error ? {error} : {})});
+  }
+  const midpoint = "1.0000000000000000000542101086242752217003726400434970855712890625" + "0".repeat(20000);
+  assert.deepEqual(formatFloat(midpoint, "a", undefined, "", 0), {text: "0x8p-3"});
+  assert.deepEqual(formatFloat(midpoint + "1", "a", undefined, "", 0), {text: "0x8.000000000000001p-3"});
+  assert.deepEqual(formatFloat("0".repeat(12299) + "1,5", "f", 1, "+", 0,
+    {decimal: ",", thousands: ".", groups: [3, 3]}), {text: "+1,5"});
 });

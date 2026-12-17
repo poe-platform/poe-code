@@ -2,6 +2,7 @@ mod locale;
 pub use locale::NumericLocale;
 mod integer;
 pub use integer::{format_integer, parse_integer};
+mod float_parser;
 mod multibyte;
 mod numeric;
 pub use multibyte::quoted_number;

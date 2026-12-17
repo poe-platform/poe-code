@@ -12,6 +12,7 @@ import {printfTime} from "./packages/safe-bash-command-printf/src/printf-time.ts
 import {encodeLocale, legacyQuote, legacyWide} from "./packages/safe-bash-command-printf/src/character-locale.ts";
 export async function run() {
   return [
+    formatFloat("0".repeat(20000) + "1", "g", undefined, "", 0),
     formatFloat("1,5", "f", 1, "", 0, numericLocale("de_DE.UTF-8")),
     {text: formatInteger(1234567n, "d", undefined, "'", 0, numericLocale("fr_FR.UTF-8"))},
     formatFloat("9007199254740993", "f", 0, "", 0),
@@ -54,7 +55,7 @@ it.each(["browser", "workerd"] as const)("shares printf extended precision in %s
     try {results = await (await runtime.dispatchFetch("https://printf.test")).json();}
     finally {await runtime.dispose();}
   }
-  expect(results).toEqual([{text: "1,5"}, {text: "1\u202f234\u202f567"}, {text: "9007199254740993"}, {text: "0xcp-3"}, {text: "+2.0e+00"}, {text: "2."}, {text: "-0", error: "Numerical result out of range"}, {text: "-5"}, {text: "18446744073709551615"}, {text: "0XFFFFFFFFFFFFFFFF"}, {text: "-0042   "}, {text: "$'é\\377'"},
+  expect(results).toEqual([{text: "1"}, {text: "1,5"}, {text: "1\u202f234\u202f567"}, {text: "9007199254740993"}, {text: "0xcp-3"}, {text: "+2.0e+00"}, {text: "2."}, {text: "-0", error: "Numerical result out of range"}, {text: "-5"}, {text: "18446744073709551615"}, {text: "0XFFFFFFFFFFFFFFFF"}, {text: "-0042   "}, {text: "$'é\\377'"},
     {bytes: [252, 132, 128, 128, 128, 128], characters: 1}, {bytes: [], characters: 1}, {text: "67108864"}, {text: "令和06年|五"}, {bytes: [164, 162]},
     {bytes: [36, 39, 164, 162, 92, 51, 55, 55, 39]}, {bytes: [164, 162], characters: 1}]);
 });

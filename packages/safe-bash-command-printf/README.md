@@ -32,7 +32,7 @@ console.log(result.stdout);
 
 Shell variable assignment with `printf -v name` and `%n` is supported when running through Safe Bash’s shell. The standalone `createPrintfCommand()` factory has no shell variable store: it reports an error for `-v` or a named `%n` assignment and leaves the environment unchanged. Hosts calling `formatPrintf()` directly must supply its `assignCount` callback for named `%n` assignments. A `%n` without a destination consumes no output and makes no assignment.
 
-Width defaults to at most 1,000,000 characters; floating precision is capped at 100 digits and other precision at 1,000. `limits.maxWidth` and `limits.maxPrecision` can lower these bounds. Ordinary string precision counts bytes; wide formats count characters in the selected character encoding.
+Width defaults to at most 1,000,000 characters; floating precision is capped at 100 digits and other precision at 1,000. `limits.maxWidth` and `limits.maxPrecision` can lower these bounds. Floating operands are scanned in bounded chunks, so leading zeroes and long significands do not impose an operand-length cutoff. Ordinary string precision counts bytes; wide formats count characters in the selected character encoding.
 
 `LC_ALL`, then `LC_NUMERIC`, then `LANG` select decimal separators and apostrophe (`'`) digit grouping from the runtime’s locale data. For example, `LC_NUMERIC=de_DE.UTF-8 printf "%'d %.1f\n" 1234567 1,5` prints `1.234.567 1,5`. C/POSIX and unsupported locales use a period without grouping. Group separators are not accepted in numeric operands.
 

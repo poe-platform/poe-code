@@ -1,3 +1,4 @@
+use num_traits::Pow;
 use safe_bash_command_printf::NumericLocale;
 use safe_bash_command_printf::format_float;
 
@@ -83,7 +84,7 @@ fn rejects_excessive_width_and_precision_before_allocation() {
 }
 
 #[test]
-fn bounds_operand_length_in_utf16_units_without_losing_numeric_prefixes() {
+fn preserves_long_numeric_prefixes() {
     let result = format_float(
         &format!("1{}", "é".repeat(3000)),
         'g',
@@ -95,19 +96,6 @@ fn bounds_operand_length_in_utf16_units_without_losing_numeric_prefixes() {
     .unwrap();
     assert_eq!(result.text, "1");
     assert_eq!(result.error, Some("invalid number"));
-    assert_eq!(
-        format_float(
-            &"1".repeat(4097),
-            'g',
-            None,
-            "",
-            0,
-            &NumericLocale::default()
-        )
-        .unwrap()
-        .text,
-        "0"
-    );
 }
 
 #[test]
@@ -136,5 +124,60 @@ fn detects_tininess_after_rounding_the_full_significand() {
         let result = format_float(operand, 'a', None, "", 0, &NumericLocale::default()).unwrap();
         assert_eq!(result.text, "0x8p-16385");
         assert_eq!(result.error, error, "{operand}");
+    }
+}
+
+#[test]
+fn parses_long_float_operands_without_changing_their_value() {
+    for zeros in [4094, 4095, 4096, 20000] {
+        for operand in [
+            format!("{}1", "0".repeat(zeros)),
+            format!("1.{}", "0".repeat(zeros)),
+            format!("1{}e-{zeros}", "0".repeat(zeros)),
+            format!("0.{}1e{}", "0".repeat(zeros), zeros + 1),
+            format!("0x{}1p0", "0".repeat(zeros)),
+            format!("1e+{}0", "0".repeat(zeros)),
+        ] {
+            let result =
+                format_float(&operand, 'g', None, "", 0, &NumericLocale::default()).unwrap();
+            assert_eq!(result.text, "1", "length {}", operand.len());
+            assert_eq!(result.error, None);
+        }
+    }
+}
+
+#[test]
+fn long_significands_preserve_exact_ties_and_nonzero_tails() {
+    // 1 + 2^-64 is exactly halfway between extended floats at 1.
+    for midpoint in [
+        "1.0000000000000000000542101086242752217003726400434970855712890625",
+        "0x1.0000000000000001",
+    ] {
+        let exact = format!("{midpoint}{}", "0".repeat(20000));
+        for (operand, expected) in [
+            (exact.clone(), "0x8p-3"),
+            (exact + "1", "0x8.000000000000001p-3"),
+        ] {
+            let result =
+                format_float(&operand, 'a', None, "", 0, &NumericLocale::default()).unwrap();
+            assert_eq!(result.text, expected);
+            assert_eq!(result.error, None);
+        }
+    }
+    // The smallest midpoint is 2^-16446, exactly 5^16446 * 10^-16446.
+    let digits = num_bigint_dig::BigInt::from(5).pow(16446_u32).to_string();
+    let midpoint = format!(
+        "0.{}{}{}",
+        "0".repeat(16446 - digits.len()),
+        digits,
+        "0".repeat(20000)
+    );
+    for (operand, expected) in [
+        (midpoint.clone(), "0x0p+0"),
+        (midpoint + "1", "0x0.000000000000001p-16385"),
+    ] {
+        let result = format_float(&operand, 'a', None, "", 0, &NumericLocale::default()).unwrap();
+        assert_eq!(result.text, expected);
+        assert_eq!(result.error, Some("Numerical result out of range"));
     }
 }

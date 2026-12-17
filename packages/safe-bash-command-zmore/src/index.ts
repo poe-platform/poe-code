@@ -9,7 +9,7 @@ export type ZmoreCommandsOptions = GzipHelperOptions;
 
 export function createZmoreCommand(options: ZmoreCommandsOptions = {}): CommandDefinition {
   const command = define("zmore", async context => {
-    const decode = decodedInput(context, options);
+    const decode = decodedInput(context, options, undefined, [".gz", ".z", ".Z"]);
     return createPagerCommand("more", {}, async function* (file) {
       try { yield* decode(file); }
       catch (error) {

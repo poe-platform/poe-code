@@ -28,6 +28,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Accepts the underlying pager options. Decoded text is retained when a file is corrupt or truncated; gzip diagnostics appear in the pager output, and later files are still displayed. A cumulative `maxDecodedBytes` limit bounds decompression; source files remain unchanged.
+Accepts the underlying pager options. When a named file is missing, it tries the same name with `.gz`, `.z`, then `.Z` appended. Decoded text is retained when a file is corrupt or truncated; gzip diagnostics appear in the pager output, and later files are still displayed. A cumulative `maxDecodedBytes` limit bounds decompression; source files remain unchanged.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

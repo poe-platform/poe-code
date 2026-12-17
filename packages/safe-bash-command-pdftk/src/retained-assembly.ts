@@ -13,7 +13,7 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
   const backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const rotations = new PdfMutableObjectStore(storage, { signal }), attachments = new PdfMutableObjectStore(storage, { signal });
   const names = new PdfNameIndex(storage, Infinity, signal);
-  const states = new Map<Input, { layers: IntegerTable; resources: IntegerTable; occurrences: IntegerTable; forms: Map<number, Occurrence> }>();
+  const states = new Map<Input, { images: IntegerTable; layers: IntegerTable; resources: IntegerTable; occurrences: IntegerTable; forms: Map<number, Occurrence> }>();
   const destinations = new Map<Input, IntegerTable>();
   const used = new Set<Input>(), rangeHandles = new Map([...handles].map(([handle, input]) => [handle, { pageCount: counts.get(input)! }]));
   const groups: Occurrence[] = [];
@@ -41,14 +41,14 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
       await checkpoint();
       const input = handles.get(selection.handle) ?? options.inputs[0]!, source = await document(input);
       let record = states.get(input);
-      if (!record) { record = { layers: new IntegerTable(backing), resources: new IntegerTable(backing), occurrences: new IntegerTable(backing), forms: new Map() }; states.set(input, record); }
+      if (!record) { record = { images: new IntegerTable(backing), layers: new IntegerTable(backing), resources: new IntegerTable(backing), occurrences: new IntegerTable(backing), forms: new Map() }; states.set(input, record); }
       used.add(input);
       const occurrence = Number(await record.occurrences.get(BigInt(selection.pageNumber)) ?? 0n);
       await record.occurrences.set(BigInt(selection.pageNumber), BigInt(occurrence + 1));
       let group = record.forms.get(occurrence);
       if (!group) { group = { input, fields: new IntegerTable(backing), pages: new IntegerTable(backing) }; record.forms.set(occurrence, group); groups.push(group); }
       await group.pages.set(BigInt(selection.pageNumber - 1), BigInt(pageIndex + 1));
-      yield { document: source, formState: group.fields, layerState: record.layers, indices: [selection.pageNumber - 1], pageDestination: async (index: number) => { const position = await destinations.get(input)?.get(BigInt(index)); return position === undefined ? undefined : Number(position); }, resourceState: { has: async (index: number) => Boolean(await record.resources.get(BigInt(index))), add: async (index: number) => { await record.resources.set(BigInt(index), 1n); } } };
+      yield { document: source, formState: group.fields, imageState: record.images, layerState: record.layers, indices: [selection.pageNumber - 1], pageDestination: async (index: number) => { const position = await destinations.get(input)?.get(BigInt(index)); return position === undefined ? undefined : Number(position); }, resourceState: { has: async (index: number) => Boolean(await record.resources.get(BigInt(index))), add: async (index: number) => { await record.resources.set(BigInt(index), 1n); } } };
       if (selection.rotation) await rotations.allocate(cosArray([cosNumber(pageIndex), cosNumber(selection.rotation.degrees), cosNumber(selection.rotation.kind === "relative" ? 1 : 0)]));
       pageIndex++;
     }

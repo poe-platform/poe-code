@@ -1,3 +1,4 @@
+import { sharedImageSteps } from "./edit/shared-image.js";
 import { mergeNamesSteps } from "./edit/merge-names.js";
 import { mergeOutputIntentsSteps, type OutputIntentMergeMode, type PdfOutputIntentWarning } from "./edit/merge-output-intents.js";
 import { mergeOptionalContentSteps } from "./edit/merge-optional-content.js";
@@ -278,6 +279,8 @@ export class PdfDocument {
     formState?: Map<number, PdfCosRef>;
     /** Source layer identities across batches; key zero marks its imported registry. */
     layerState?: Map<number, PdfCosRef>;
+    /** Immutable source image identities shared across selection batches. */
+    imageState?: Map<number, PdfCosRef>;
     /** Copy source catalog and application trailer entries using the selected page identities. */
     copyCatalog?: boolean;
     /** Preserve the complete source Info dictionary, including indirect values. */
@@ -406,7 +409,7 @@ export class PdfDocument {
         if (options.pageDestination && sourcePageObjNums.has(node.objectNumber)) {
           return options.pageDestination(sourcePageObjNums.get(node.objectNumber)!) ?? { kind: "null" };
         }
-        const existing = memo.get(node.objectNumber) ?? options.layerState?.get(node.objectNumber);
+        const existing = memo.get(node.objectNumber) ?? options.layerState?.get(node.objectNumber) ?? options.imageState?.get(node.objectNumber);
         if (existing) return existing;
         if (sourcePageObjNums.has(node.objectNumber)) {
           return { kind: "null" };
@@ -429,6 +432,10 @@ export class PdfDocument {
         }
         const clonedTarget = (yield* cloneNode(target));
         this.cos.setObject(placeholderRef.objectNumber, clonedTarget, 0);
+        if (options.imageState && target.kind === "stream" && (yield* sharedImageSteps(target.dict))) {
+          this.cos.memory?.retain(64);
+          options.imageState.set(node.objectNumber, placeholderRef);
+        }
         return placeholderRef;
       }
       if (node.kind === "array") {

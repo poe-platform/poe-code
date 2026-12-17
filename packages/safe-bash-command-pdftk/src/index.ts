@@ -1565,7 +1565,7 @@ function* executePdftkCliSteps(options: PdftkArguments, files: Map<string, Uint8
         };
         type Occurrence = { source: PdfDocument; fields: Map<number, ReturnType<typeof cosRef>>; pages: Map<number, number> };
         const groups: Occurrence[] = [];
-        const fieldCopies = new Map<PdfDocument, { layers: Map<number, PdfCosRef>; occurrences: Map<number, number>; forms: Map<number, Occurrence> }>();
+        const fieldCopies = new Map<PdfDocument, { images: Map<number, PdfCosRef>; layers: Map<number, PdfCosRef>; occurrences: Map<number, number>; forms: Map<number, Occurrence> }>();
         for (let sIdx = 0; sIdx < selections.length; sIdx++) {
             if (++cooperativeWork % 64 === 0)
                 yield;
@@ -1595,13 +1595,13 @@ function* executePdftkCliSteps(options: PdftkArguments, files: Map<string, Uint8
                 pageLabels.push(cosNumber(sIdx), label);
             }
             let state = fieldCopies.get(srcDoc);
-            if (!state) { state = { layers: new Map(), occurrences: new Map(), forms: new Map() }; fieldCopies.set(srcDoc, state); }
+            if (!state) { state = { images: new Map(), layers: new Map(), occurrences: new Map(), forms: new Map() }; fieldCopies.set(srcDoc, state); }
             const occurrence = state.occurrences.get(sel.pageNumber) ?? 0;
             state.occurrences.set(sel.pageNumber, occurrence + 1);
             let group = state.forms.get(occurrence);
             if (!group) { group = { source: srcDoc, fields: new Map(), pages: new Map() }; state.forms.set(occurrence, group); groups.push(group); }
             group.pages.set(sel.pageNumber, sIdx + 1);
-            const copyOptions = { formState: group.fields, layerState: state.layers, pageReferences: [pageReference(sIdx)], pageDestination: (index: number) => { const position = destinations.get(srcDoc)!.get(index); return position === undefined ? undefined : pageReference(position); } };
+            const copyOptions = { formState: group.fields, imageState: state.images, layerState: state.layers, pageReferences: [pageReference(sIdx)], pageDestination: (index: number) => { const position = destinations.get(srcDoc)!.get(index); return position === undefined ? undefined : pageReference(position); } };
             const copy = resultDoc.copyPagesFromSteps(srcDoc, [sel.pageNumber - 1], copyOptions);
             let step;
             try {

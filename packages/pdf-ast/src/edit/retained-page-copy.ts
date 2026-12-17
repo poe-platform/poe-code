@@ -1,3 +1,4 @@
+import { sharedImageSteps } from "./shared-image.js";
 import { mergeNamesSteps } from "./merge-names.js";
 import { mergeOutputIntentsSteps, type OutputIntentMergeMode, type PdfOutputIntentWarning } from "./merge-output-intents.js";
 import { mergeOptionalContentSteps } from "./merge-optional-content.js";
@@ -96,6 +97,8 @@ export interface PdfRetainedPageSelection {
   readonly formState?: Pick<IntegerTable, "get" | "set">;
   /** Source layer identities across batches; key zero marks its imported registry. */
   readonly layerState?: Pick<IntegerTable, "get" | "set">;
+  /** Immutable source image identities shared across selection batches. */
+  readonly imageState?: Pick<IntegerTable, "get" | "set">;
   /** Resolve source pages to zero-based output positions across selection batches. */
   readonly pageDestination?: (index: number) => number | undefined | Promise<number | undefined>;
   /** Caller-owned membership for resource materialization across batches of
@@ -255,7 +258,7 @@ async function createPageCopy(sources: Iterable<PdfRetainedPageSelection> | Asyn
       position = view.getFloat64(0); yield cosRef(view.getFloat64(8));
     }
   }
-  async function append(document: PdfRetainedDocument, pageIndices: PdfRetainedPageIndices, resourceState?: PdfRetainedPageSelection["resourceState"], pageDestination?: PdfRetainedPageSelection["pageDestination"], pageMap?: PdfRetainedPageSelection["pageMap"], copyCatalog = false, formState?: PdfRetainedPageSelection["formState"], layerState?: PdfRetainedPageSelection["layerState"]) {
+  async function append(document: PdfRetainedDocument, pageIndices: PdfRetainedPageIndices, resourceState?: PdfRetainedPageSelection["resourceState"], pageDestination?: PdfRetainedPageSelection["pageDestination"], pageMap?: PdfRetainedPageSelection["pageMap"], copyCatalog = false, formState?: PdfRetainedPageSelection["formState"], layerState?: PdfRetainedPageSelection["layerState"], imageState?: PdfRetainedPageSelection["imageState"]) {
     const backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
     const sourcePages = new PdfMutableObjectStore(storage, { maxRecursionDepth: maximumDepth, signal });
     const fieldNames = new PdfNameIndex(storage, Infinity, signal);
@@ -311,7 +314,7 @@ async function createPageCopy(sources: Iterable<PdfRetainedPageSelection> | Asyn
         const entry = await document.crossReference.index.get(node.objectNumber, signal);
         if (!entry || entry.type === "free" || (entry.generationNumber ?? 0) !== node.generationNumber) return { kind: "null" };
         const sourceIndex = copyCatalog ? undefined : await indexed?.indices.get(BigInt(node.objectNumber));
-        const found = await memo.get(BigInt(node.objectNumber)) ?? await layerState?.get(BigInt(node.objectNumber)) ??
+        const found = await memo.get(BigInt(node.objectNumber)) ?? await layerState?.get(BigInt(node.objectNumber)) ?? await imageState?.get(BigInt(node.objectNumber)) ??
           (copyCatalog || sourceIndex !== undefined ? await pageMap?.get(BigInt(node.objectNumber)) : undefined) ??
           (sourceIndex === undefined ? undefined : 0n);
         if (found !== undefined) {
@@ -388,6 +391,12 @@ async function createPageCopy(sources: Iterable<PdfRetainedPageSelection> | Asyn
           catch (error) { streamFailed = true; throw error; }
           finally { await source?.close().catch(error => { if (!streamFailed) throw error; }); }
         } else await store.set({ objectNumber: reference.objectNumber, generationNumber: 0, value });
+        if (imageState && original.stream && original.value.kind === "dict") {
+          const sharing = sharedImageSteps(original.value);
+          let step = sharing.next();
+          while (!step.done) { await checkpoint(); step = sharing.next(); }
+          if (step.value) await imageState.set(BigInt(node.objectNumber), BigInt(reference.objectNumber));
+        }
         return reference;
       }
       if (node.kind === "array") { const items = []; for (const item of node.items) items.push(await clone(item, depth + 1, content)); return cosArray(items); }
@@ -949,7 +958,7 @@ async function createPageCopy(sources: Iterable<PdfRetainedPageSelection> | Asyn
       await attachments?.append(source.document);
       if (options.includePageLabels) await labels?.append(source.document, pageCount);
       await outlines?.append(source.document, pageCount);
-      await append(source.document, source.indices, source.resourceState, source.pageDestination, source.pageMap, source.copyCatalog, source.formState, source.layerState);
+      await append(source.document, source.indices, source.resourceState, source.pageDestination, source.pageMap, source.copyCatalog, source.formState, source.layerState, source.imageState);
     }
     await closeIndex();
     const articleMemory = new PdfMemoryArena(storage.memoryBudget);

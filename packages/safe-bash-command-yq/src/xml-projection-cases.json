@@ -1,0 +1,281 @@
+{
+  "reference": "Mike Farah yq v4.53.3",
+  "cases": [
+    {
+      "name": "declaration and document instructions",
+      "args": [
+        "-pxml",
+        "-ojson",
+        "-I0",
+        "."
+      ],
+      "input": "<?xml version=\"1.0\"?><?before ready?><r><?first one?><a>1</a><?last two?></r><?after done?>",
+      "exitCode": 0,
+      "stdout": "{\"+p_xml\":\"version=\\\"1.0\\\"\",\"+p_before\":\"ready\",\"r\":{\"+p_first\":\"one\",\"a\":\"1\",\"+p_last\":\"two\"},\"+p_after\":\"done\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "mixed text and CDATA",
+      "args": [
+        "-pxml",
+        "-ojson",
+        "-I0",
+        "."
+      ],
+      "input": "<r id=\"a\"> before <a>1</a> between <![CDATA[ raw ]]><?step run?> after </r>",
+      "exitCode": 0,
+      "stdout": "{\"r\":{\"+content\":[\"before\",\"between\",\"raw\",\"after\"],\"+@id\":\"a\",\"a\":\"1\",\"+p_step\":\"run\"}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "repeated instruction and text values",
+      "args": [
+        "-pxml",
+        "-ojson",
+        "-I0",
+        "."
+      ],
+      "input": "<r><?go one?><a>1</a><?go two?>a<!-- separator -->b<![CDATA[c]]></r>",
+      "exitCode": 0,
+      "stdout": "{\"r\":{\"+content\":[\"a\",\"b\",\"c\"],\"+p_go\":[\"one\",\"two\"],\"a\":\"1\"}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "attributes and repeated children",
+      "args": [
+        "-pxml",
+        "-ojson",
+        "-I0",
+        "."
+      ],
+      "input": "<r id=\"x\"><a>1</a><a>2</a><empty/></r>",
+      "exitCode": 0,
+      "stdout": "{\"r\":{\"+@id\":\"x\",\"a\":[\"1\",\"2\"],\"empty\":null}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "custom XML names",
+      "args": [
+        "-pxml",
+        "-ojson",
+        "-I0",
+        "--xml-attribute-prefix=@",
+        "--xml-content-name=text",
+        "--xml-proc-inst-prefix=pi_",
+        "."
+      ],
+      "input": "<?xml version=\"1.0\"?><r id=\"x\">hello<?go ok?></r>",
+      "exitCode": 0,
+      "stdout": "{\"pi_xml\":\"version=\\\"1.0\\\"\",\"r\":{\"text\":\"hello\",\"@id\":\"x\",\"pi_go\":\"ok\"}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "skip processing instructions",
+      "args": [
+        "-pxml",
+        "-ojson",
+        "-I0",
+        "--xml-skip-proc-inst",
+        "."
+      ],
+      "input": "<?xml version=\"1.0\"?><r><?go ok?>hello</r><?end done?>",
+      "exitCode": 0,
+      "stdout": "{\"r\":\"hello\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "keep namespace prefixes",
+      "args": [
+        "-pxml",
+        "-ojson",
+        "-I0",
+        "."
+      ],
+      "input": "<r xmlns=\"urn:r\" xmlns:n=\"urn:n\"><n:x n:id=\"1\">ok</n:x></r>",
+      "exitCode": 0,
+      "stdout": "{\"r\":{\"+@xmlns\":\"urn:r\",\"+@xmlns:n\":\"urn:n\",\"n:x\":{\"+content\":\"ok\",\"+@n:id\":\"1\"}}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "drop namespace prefixes",
+      "args": [
+        "-pxml",
+        "-ojson",
+        "-I0",
+        "--xml-keep-namespace=false",
+        "."
+      ],
+      "input": "<r xmlns=\"urn:r\" xmlns:n=\"urn:n\"><n:x n:id=\"1\">ok</n:x></r>",
+      "exitCode": 0,
+      "stdout": "{\"r\":{\"+@xmlns\":\"urn:r\",\"+@n\":\"urn:n\",\"x\":{\"+content\":\"ok\",\"+@id\":\"1\"}}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "resolve namespace names",
+      "args": [
+        "-pxml",
+        "-ojson",
+        "-I0",
+        "--xml-raw-token=false",
+        "."
+      ],
+      "input": "<r xmlns=\"urn:r\" xmlns:n=\"urn:n\"><n:x n:id=\"1\">ok</n:x></r>",
+      "exitCode": 0,
+      "stdout": "{\"urn:r:r\":{\"+@xmlns\":\"urn:r\",\"+@xmlns:n\":\"urn:n\",\"urn:n:x\":{\"+content\":\"ok\",\"+@urn:n:id\":\"1\"}}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty and whitespace content",
+      "args": [
+        "-pxml",
+        "-ojson",
+        "-I0",
+        "."
+      ],
+      "input": "<r><empty/><spaces> \n </spaces><text> a &amp; b </text></r>",
+      "exitCode": 0,
+      "stdout": "{\"r\":{\"empty\":null,\"spaces\":null,\"text\":\"a & b\"}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "text before attributes",
+      "args": [
+        "-pxml",
+        "-ojson",
+        "-I0",
+        "."
+      ],
+      "input": "<r id=\"x\">a</r>",
+      "exitCode": 0,
+      "stdout": "{\"r\":{\"+content\":\"a\",\"+@id\":\"x\"}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "comments and instruction order",
+      "args": [
+        "-pxml",
+        "-ojson",
+        "-I0",
+        "-oyaml",
+        "-I2",
+        "."
+      ],
+      "input": "<!--before--><r><!--first--><?go ok?><a>text<!--inline--></a><!--last--></r><!--after-->",
+      "exitCode": 0,
+      "stdout": "# before\nr:\n  # first\n  +p_go: ok\n  a: text # inline\n  # last\n# after\n",
+      "stderr": ""
+    },
+    {
+      "name": "separated content comments",
+      "args": [
+        "-pxml",
+        "-ojson",
+        "-I0",
+        "-oyaml",
+        "-I2",
+        "."
+      ],
+      "input": "<r>a<!--mid-->b</r>",
+      "exitCode": 0,
+      "stdout": "r:\n  # mid\n  - a\n  - b\n",
+      "stderr": ""
+    },
+    {
+      "name": "instruction XML output",
+      "args": [
+        "-pxml",
+        "-ojson",
+        "-I0",
+        "-oxml",
+        "."
+      ],
+      "input": "<?xml version=\"1.0\"?><?before ready?><r><?go ok?><a>1</a></r><?after done?>",
+      "exitCode": 0,
+      "stdout": "<?xml version=\"1.0\"?>\n<?before ready?>\n<r><?go ok?><a>1</a></r><?after done?>\n\n",
+      "stderr": ""
+    },
+    {
+      "name": "custom XML output",
+      "args": [
+        "-pxml",
+        "-ojson",
+        "-I0",
+        "--xml-attribute-prefix=@",
+        "--xml-content-name=text",
+        "--xml-proc-inst-prefix=pi_",
+        "-oxml",
+        "."
+      ],
+      "input": "<?xml version=\"1.0\"?><r id=\"x\">hello<?go ok?></r>",
+      "exitCode": 0,
+      "stdout": "<?xml version=\"1.0\"?>\n<r id=\"x\">hello<?go ok?></r>\n",
+      "stderr": ""
+    },
+    {
+      "name": "from_xml uses XML preferences",
+      "args": [
+        "-ojson",
+        "-I0",
+        "--xml-skip-proc-inst",
+        "from_xml"
+      ],
+      "input": "\"<?xml version=\\\"1.0\\\"?><r id=\\\"x\\\">hello<?go ok?></r>\"",
+      "exitCode": 0,
+      "stdout": "{\"r\":{\"+content\":\"hello\",\"+@id\":\"x\"}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "to_xml uses custom names",
+      "args": [
+        "-r",
+        "--xml-attribute-prefix=@",
+        "--xml-content-name=text",
+        "--xml-proc-inst-prefix=pi_",
+        "to_xml(0)"
+      ],
+      "input": "{\"pi_xml\":\"version=\\\"1.0\\\"\",\"r\":{\"@id\":\"x\",\"text\":\"hello\",\"pi_go\":\"ok\"}}",
+      "exitCode": 0,
+      "stdout": "<?xml version=\"1.0\"?>\n<r id=\"x\">hello<?go ok?></r>\n\n",
+      "stderr": ""
+    },
+    {
+      "name": "XML output retains text before elements",
+      "args": [
+        "-pxml",
+        "-oxml",
+        "-I0",
+        "."
+      ],
+      "input": "<r id=\"x\">before<a>ok</a></r>",
+      "exitCode": 0,
+      "stdout": "<r id=\"x\">before<a>ok</a></r>\n",
+      "stderr": ""
+    },
+    {
+      "name": "XML indentation with repeated children",
+      "args": [
+        "-pxml",
+        "-oxml",
+        "-I2",
+        "."
+      ],
+      "input": "<r><a>1</a><a>2</a><b><c>3</c></b></r>",
+      "exitCode": 0,
+      "stdout": "<r>\n  <a>1</a>\n  <a>2</a>\n  <b>\n    <c>3</c>\n  </b>\n</r>\n",
+      "stderr": ""
+    },
+    {
+      "name": "safe neighboring attributes and children",
+      "args": [
+        "-pxml",
+        "-ojson",
+        "-I0",
+        "."
+      ],
+      "input": "<r id=\"x\"><a>1</a><a>2</a></r>",
+      "exitCode": 0,
+      "stdout": "{\"r\":{\"+@id\":\"x\",\"a\":[\"1\",\"2\"]}}\n",
+      "stderr": ""
+    }
+  ]
+}

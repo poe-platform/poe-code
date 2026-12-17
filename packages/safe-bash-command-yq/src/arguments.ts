@@ -1,3 +1,4 @@
+import { xmlDefaults, type XmlPreferences } from "./xml.js";
 import type { MikeFormat } from "./formats.js";
 import { getCommandArguments, type CommandContext } from "safe-bash-contracts";
 import { MikeError } from "./native-work.js";
@@ -25,6 +26,12 @@ const mikeFlags = `      --debug-node-info                   debug node info
   -r, --unwrapScalar                      unwrap scalar, print the value with no quotes, colours or comments. Defaults to true for yaml (default true)
   -v, --verbose                           verbose mode
   -V, --version                           Print version information and quit
+      --xml-attribute-prefix string      prefix for XML attributes (default "+@")
+      --xml-content-name string          name for XML text content (default "+content")
+      --xml-keep-namespace               retain namespace names (default true)
+      --xml-proc-inst-prefix string      prefix for processing instructions (default "+p_")
+      --xml-raw-token                    keep namespace prefixes instead of resolving URIs (default true)
+      --xml-skip-proc-inst               skip XML declarations and processing instructions
   -c, --yaml-compact-seq-indent           Use compact sequence indentation where '- ' is considered part of the indentation.
       --yaml-fix-merge-anchor-to-spec     Fix merge anchor to match YAML spec. (default false)
 `;
@@ -133,7 +140,7 @@ ${mikeFlags}`;
 
 export const mikeUsage = mikeHelp.slice(mikeHelp.indexOf("Usage:")) + "\n";
 
-export interface MikeArguments {
+export interface MikeArguments extends XmlPreferences {
   verbose: boolean;
   debugNodeInfo: boolean;
   all: boolean;
@@ -163,6 +170,7 @@ export interface MikeArguments {
 }
 
 const booleans: Readonly<Record<string, keyof MikeArguments>> = {
+  "xml-keep-namespace": "xmlKeepNamespace", "xml-raw-token": "xmlRawToken", "xml-skip-proc-inst": "xmlSkipProcInst",
   v: "verbose", verbose: "verbose", "debug-node-info": "debugNodeInfo",
   "header-preprocess": "headerPreprocess",
   n: "nullInput", "null-input": "nullInput", i: "inplace", inplace: "inplace",
@@ -172,7 +180,8 @@ const booleans: Readonly<Record<string, keyof MikeArguments>> = {
   "0": "nulOutput", "nul-output": "nulOutput", P: "prettyPrint", prettyPrint: "prettyPrint",
   "security-disable-env-ops": "disableEnvOps", "security-disable-file-ops": "disableFileOps",
 };
-const values: Readonly<Record<string, "input" | "output" | "indent" | "expression" | "fromFile" | "frontMatter" | "splitExpression" | "splitFile">> = {
+const values: Readonly<Record<string, "input" | "output" | "indent" | "expression" | "fromFile" | "frontMatter" | "splitExpression" | "splitFile" | "xmlAttributePrefix" | "xmlContentName" | "xmlProcInstPrefix">> = {
+  "xml-attribute-prefix": "xmlAttributePrefix", "xml-content-name": "xmlContentName", "xml-proc-inst-prefix": "xmlProcInstPrefix",
   "from-file": "fromFile", f: "frontMatter", "front-matter": "frontMatter",
   s: "splitExpression", "split-exp": "splitExpression", "split-exp-file": "splitFile",
   p: "input", "input-format": "input", o: "output", "output-format": "output", I: "indent", indent: "indent", expression: "expression",
@@ -236,7 +245,7 @@ export function parseMikeArguments(context: CommandContext): MikeArguments {
     try { new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(carrier.bytes(index)); }
     catch { throw new MikeError("yq filename/expression bytes must be valid UTF-8"); }
   }
-  const result: MikeArguments = { verbose: false, debugNodeInfo: false, all: false, help: false, version: false, nullInput: false, inplace: false,
+  const result: MikeArguments = { ...xmlDefaults, verbose: false, debugNodeInfo: false, all: false, help: false, version: false, nullInput: false, inplace: false,
     exitStatus: false, input: "auto", output: "auto", indent: 2, unwrap: undefined, noDoc: false,
     compactSequence: false, mergeSpec: false, disableEnvOps: false, disableFileOps: false, nulOutput: false, prettyPrint: false, expression: undefined, fromFile: undefined, frontMatter: undefined, splitExpression: undefined, splitFile: undefined, headerPreprocess: true, operands: [] };
   let ended = false;

@@ -99,7 +99,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
     const splitProgram = splitExpression !== undefined ? compileExpression(splitExpression, expressionOptions) : undefined;
     const yaml = await work.track(loadYaml());
     work.assertOpen();
-    const evaluator = new Evaluator(yaml, work, options.mergeSpec, options.indent, options.compactSequence);
+    const evaluator = new Evaluator(yaml, work, options.mergeSpec, options.indent, options.compactSequence, options);
     let results: InPlaceOutput | undefined;
     let qualified = false;
     let splitIndex = 0;
@@ -124,7 +124,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
           const outputCandidate = options.debugNodeInfo || output === "yaml" ? candidate
             : output === "json" ? { ...candidate, node: await evaluator.explode(candidate) }
             : dereference(candidate, yaml, work);
-          let encoded = options.debugNodeInfo ? await encodeNodeInfo(candidate, yaml, work) : output !== "yaml" && output !== "json" ? await encodeFormat(outputCandidate, output, yaml, work, options.indent) : await encodeNative(outputCandidate, { format: output, indent: options.indent, unwrap: options.unwrap ?? output === "yaml", compactSequence: options.compactSequence, preserveDocumentStart: options.headerPreprocess && !options.noDoc && !separator }, yaml, work);
+          let encoded = options.debugNodeInfo ? await encodeNodeInfo(candidate, yaml, work) : output !== "yaml" && output !== "json" ? await encodeFormat(outputCandidate, output, yaml, work, options.indent, options) : await encodeNative(outputCandidate, { format: output, indent: options.indent, unwrap: options.unwrap ?? output === "yaml", compactSequence: options.compactSequence, preserveDocumentStart: options.headerPreprocess && !options.noDoc && !separator }, yaml, work);
           if (options.verbose) await writeVerbose(`Selected node from ${candidate.document.filename || "stdin"}, document ${candidate.document.documentIndex}: ${await encodeNodeInfo(candidate, yaml, work)}`, work);
           if (options.nulOutput) {
             if (encoded.endsWith("\r\n")) encoded = encoded.slice(0, -2);
@@ -224,7 +224,7 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
             end = newline < 0 ? text.length : newline + 1;
           }
         }
-        await decodeFormat(text, filename, fileIndex, options.frontMatter !== undefined && fileIndex === 0 ? "yaml" : format, yaml, work, accept);
+        await decodeFormat(text, filename, fileIndex, options.frontMatter !== undefined && fileIndex === 0 ? "yaml" : format, yaml, work, accept, options);
       }
       if (format === "json" && !hasDocument) {
         work.document();

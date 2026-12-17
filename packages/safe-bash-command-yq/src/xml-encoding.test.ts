@@ -40,7 +40,7 @@ for (const declaration of ["", '<?xml version="1.0" encoding="utf-8"?>', '<?xml 
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       });
-      assert.deepEqual({ exitCode: result.exitCode, stdout, stderr }, { exitCode: 0, stdout: '{"r":"é😀"}\n', stderr: "" });
+      assert.deepEqual({ exitCode: result.exitCode, stdout, stderr }, { exitCode: 0, stdout: JSON.stringify({ ...(declaration ? { "+p_xml": declaration.slice(6, -2) } : {}), r: "é😀" }) + "\n", stderr: "" });
     } finally { await fs.destroy(); }
   });
 }

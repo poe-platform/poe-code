@@ -1,3 +1,4 @@
+import { xmlDefaults, type XmlPreferences } from "./xml.js";
 import { utf8ByteLength, utf8Encoder, compareBytes } from "safe-bash-query-engine/bytes";
 import type { Node, Pair, YAMLMap, YAMLSeq } from "yaml";
 import type { Expression } from "./expression.js";
@@ -43,7 +44,7 @@ export class Evaluator {
   #warnedMerge = false;
   #dateLayout: string | undefined;
   #splitDocument = 0;
-  constructor(readonly yaml: YamlModule, readonly work: NativeWork, readonly mergeSpec = false, readonly indent = 2, readonly compactSequence = false) {}
+  constructor(readonly yaml: YamlModule, readonly work: NativeWork, readonly mergeSpec = false, readonly indent = 2, readonly compactSequence = false, readonly xml: XmlPreferences = xmlDefaults) {}
 
   async substitute(text: string, pattern: Pattern, replacement: string): Promise<string> {
     const budget = new Budget({ ...this.work.context, signal: this.work.signal }, {
@@ -1606,7 +1607,7 @@ export class Evaluator {
           if (name === "load_str") output.push(this.child(scalar(yaml, this.work, text), input));
           else await decodeFormat(text, path, input.document.fileIndex, name === "load" ? "yaml" : name.slice(5) as MikeFormat, yaml, this.work, async document => {
             output.push({ ...this.child(document.doc.contents!, input), document: { ...input.document, doc: document.doc } });
-          });
+          }, this.xml);
         }
         continue;
       }
@@ -1615,7 +1616,7 @@ export class Evaluator {
         const format = name === "@base64d" ? "base64" : name === "@urid" ? "uri" : name.slice(5) as MikeFormat;
         await decodeFormat(base.node.value, input.document.filename, input.document.fileIndex, format, yaml, this.work, async document => {
           output.push({ ...this.child(document.doc.contents!, input), document: { ...input.document, doc: document.doc } });
-        });
+        }, this.xml);
         continue;
       }
       if (["to_yaml", "@yaml", "to_xml", "@xml", "to_props", "@props", "to_csv", "@csv", "to_tsv", "@tsv", "@base64", "@uri", "@sh"].includes(name)) {
@@ -1638,7 +1639,7 @@ export class Evaluator {
           }
           if (quoted) parts.push("'");
           text = parts.join("");
-        } else text = await encodeFormat(base, format as MikeFormat, yaml, this.work, indent);
+        } else text = await encodeFormat(base, format as MikeFormat, yaml, this.work, indent, this.xml);
         if ((format === "csv" || format === "tsv") && text.endsWith("\n")) text = text.slice(0, -1);
         output.push(this.child(scalar(yaml, this.work, text), input)); continue;
       }

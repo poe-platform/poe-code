@@ -1,5 +1,5 @@
 import { utf8ByteLength, utf8Encoder, encodeBase64, decodeBase64 } from "safe-bash-query-engine/bytes";
-import { parseXmlSteps, type XmlElement } from "@poe-code/safe-fs/core";
+import { decodeXml, xmlDefaults, type XmlPreferences } from "./xml.js";
 import { decodeDocuments, inspectNode, type Candidate, type NativeDocument, type YamlModule } from "./nodes.js";
 import { encodeNative } from "./native-encoder.js";
 import { MikeError, type NativeWork } from "./native-work.js";
@@ -102,22 +102,7 @@ async function table(text: string, delimiter: string, yaml: YamlModule, work: Na
   return result;
 }
 
-async function xmlValue(element: XmlElement, work: NativeWork, depth = 0): Promise<Value> {
-  { const t = work.tick(); if (t) await t; } work.depth(depth);
-  const result: { [key: string]: Value } = Object.create(null);
-  for (const attribute of element.attributes) result[`+@${attribute.name}`] = attribute.value;
-  for (const child of element.children) {
-    const value = await xmlValue(child, work, depth + 1);
-    if (Object.hasOwn(result, child.name)) { const previous = result[child.name]!; result[child.name] = Array.isArray(previous) ? [...previous, value] : [previous, value]; }
-    else result[child.name] = value;
-  }
-  const text = element.text.trim();
-  if (!Object.keys(result).length) return text;
-  if (text) result["+content"] = text;
-  return result;
-}
-
-export async function decodeFormat(text: string, filename: string, fileIndex: number, format: MikeFormat, yaml: YamlModule, work: NativeWork, accept: (document: NativeDocument) => Promise<void>): Promise<void> {
+export async function decodeFormat(text: string, filename: string, fileIndex: number, format: MikeFormat, yaml: YamlModule, work: NativeWork, accept: (document: NativeDocument) => Promise<void>, xml: XmlPreferences = xmlDefaults): Promise<void> {
   if (format === "yaml" || format === "json" || format === "kyaml") { await decodeDocuments(text, filename, fileIndex, format === "kyaml" ? "yaml" : format, yaml, work, accept); return; }
   if (utf8ByteLength(text) > work.limits.maxDocumentBytes) throw new MikeError("yq limit exceeded: maxDocumentBytes");
   let value!: Value;
@@ -139,10 +124,10 @@ export async function decodeFormat(text: string, filename: string, fileIndex: nu
       value = new TextDecoder("utf-8", { fatal: true }).decode(data);
     } else if (format === "uri") value = decodeURIComponent(text.split("+").join(" "));
     else if (format === "xml") {
-      const parser = parseXmlSteps(text, { expectedEncoding: "UTF-8", maxDepth: work.limits.maxDepth, maxNodes: work.limits.maxParserNodes, maxTextLength: work.limits.maxScalarBytes });
-      let step = parser.next();
-      while (!step.done) { { const t = work.tick(step.value); if (t) await t; } step = parser.next(); }
-      value = { [step.value.name]: await xmlValue(step.value, work) };
+      const doc = new yaml.Document(await decodeXml(text, yaml, work, xml));
+      await inspectNode(doc.contents!, yaml, work, true);
+      work.document();
+      document = { doc, filename, fileIndex, documentIndex: 0, format: "yaml" };
     } else if (format === "toml") {
       const parsed = await parseTomlDocument(text, { charge: async units => { const t = work.tick(units); if (t) await t; }, assertOpen: () => work.assertOpen() }, new YqLedger(), utf8ByteLength(text));
       const doc = new yaml.Document(parsed, (_key, item: unknown) => {
@@ -178,7 +163,7 @@ export async function decodeFormat(text: string, filename: string, fileIndex: nu
   else await decodeDocuments(JSON.stringify(value), filename, fileIndex, "json", yaml, work, accept);
 }
 
-export async function encodeFormat(candidate: Candidate, format: MikeFormat, yaml: YamlModule, work: NativeWork, indent = 2): Promise<string> {
+export async function encodeFormat(candidate: Candidate, format: MikeFormat, yaml: YamlModule, work: NativeWork, indent = 2, xml: XmlPreferences = xmlDefaults): Promise<string> {
   if (format === "hcl" || format === "kyaml") return encodeConfig(candidate, format, yaml, work, indent);
   const encoded = await encodeNative(candidate, { format: "json", indent: 0, unwrap: false, compactSequence: false }, yaml, work);
   const value = JSON.parse(encoded, (_key: string, item: Value, context?: { source: string }) => {
@@ -229,22 +214,54 @@ export async function encodeFormat(candidate: Candidate, format: MikeFormat, yam
     const escape = (text: string) => text.split("&").join("&amp;").split("<").join("&lt;").split(">").join("&gt;").split('"').join("&quot;");
     const write = async (name: string, item: Value, depth: number): Promise<void> => {
       { const t = work.tick(); if (t) await t; } work.depth(depth);
+      if (name.startsWith(xml.xmlProcInstPrefix)) {
+        const target = name.slice(xml.xmlProcInstPrefix.length);
+        const body = primitive(item);
+        if (!target || Array.from(target).some(char => " <>/\t\r\n=\"'?".includes(char)) || body.includes("?>")) throw new MikeError("invalid XML processing instruction");
+        append(`<?${target}${body ? ` ${body}` : ""}?>${depth === 0 ? "\n" : ""}`);
+        return;
+      }
       if (!name || Array.from(name).some(char => " <>/\t\r\n=\"'".includes(char))) throw new MikeError("invalid XML element name");
-      if (Array.isArray(item)) { for (const child of item) await write(name, child, depth); return; }
+      if (Array.isArray(item)) {
+        for (const [index, child] of item.entries()) {
+          if (index && indent) append("\n" + " ".repeat(depth * indent));
+          await write(name, child, depth);
+        }
+        return;
+      }
       append(`<${name}`);
-      if (mapping(item)) for (const [key, child] of Object.entries(item)) if (key.startsWith("+@")) append(` ${key.slice(2)}="${escape(primitive(child))}"`);
+      if (mapping(item)) for (const [key, child] of Object.entries(item)) if (key.startsWith(xml.xmlAttributePrefix) && key !== xml.xmlContentName && !key.startsWith(xml.xmlProcInstPrefix)) append(` ${key.slice(xml.xmlAttributePrefix.length)}="${escape(primitive(child))}"`);
       append(">");
       if (mapping(item)) {
-        const children = Object.entries(item).filter(([key]) => !key.startsWith("+@") && key !== "+content");
-        if (children.length && indent) append("\n");
-        for (const [key, child] of children) { append(" ".repeat((depth + 1) * indent)); await write(key, child, depth + 1); }
-        if (item["+content"] !== undefined) append(escape(primitive(item["+content"])));
-        if (children.length) append(" ".repeat(depth * indent));
+        const children = Object.entries(item).filter(([key]) => key === xml.xmlContentName || key.startsWith(xml.xmlProcInstPrefix) || !key.startsWith(xml.xmlAttributePrefix));
+        let childElement = false;
+        for (const [key, child] of children) {
+          if (key === xml.xmlContentName) append(escape(Array.isArray(child) || mapping(child) ? "" : primitive(child)));
+          else {
+            if (!key.startsWith(xml.xmlProcInstPrefix)) {
+              if (indent) append("\n" + " ".repeat((depth + 1) * indent));
+              childElement = true;
+            }
+            await write(key, child, depth + 1);
+          }
+        }
+        if (childElement && indent) append("\n" + " ".repeat(depth * indent));
       } else append(escape(primitive(item)));
-      append(`</${name}>${indent || depth === 0 ? "\n" : ""}`);
+      append(`</${name}>`);
     };
     if (!mapping(value)) throw new MikeError("XML encoding requires a map");
-    for (const [key, item] of Object.entries(value)) await write(key, item, 0);
+    const declaration = xml.xmlProcInstPrefix + "xml";
+    if (Object.hasOwn(value, declaration)) await write(declaration, value[declaration]!, 0);
+    let element = false;
+    for (const [key, item] of Object.entries(value)) {
+      if (key === declaration) continue;
+      if (!key.startsWith(xml.xmlProcInstPrefix)) {
+        if (element && indent) append("\n");
+        element = true;
+      }
+      await write(key, item, 0);
+    }
+    append("\n");
   } else {
     if (!mapping(value)) throw new MikeError(`${format} encoding requires a map`);
     const flattened: [string, Value][] = [];

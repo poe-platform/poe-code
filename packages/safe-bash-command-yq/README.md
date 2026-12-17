@@ -6,8 +6,13 @@ Use JSON output for a consumer that needs it, or edit the source in place when t
 
 Use `--help`, `eval --help`, or `eval-all --help` for the options supported by this
 bounded profile. Upstream color output, CSV/TSV parsing controls, the interpolation
-toggle, and XML/Lua/properties customization flags are unavailable. External command
-execution is unavailable.
+toggle, and Lua/properties customization flags are unavailable. XML supports
+attribute/content/instruction names, namespace handling, and skipping processing
+instructions. Declarations and processing instructions appear as `+p_*` keys;
+separate text and CDATA segments remain ordered values under `+content`. Repeated
+elements and instructions are grouped under their first key, as in upstream yq.
+XML parsing remains strict UTF-8: DTDs, entity declarations, and recovery/directive
+preferences are unavailable. External command execution is unavailable.
 
 ```mermaid
 flowchart LR

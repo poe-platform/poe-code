@@ -16,7 +16,14 @@ for (const artifact of engine.artifacts) {
 const wasm = await readFile(new URL('../engine/quickjs.wasm', import.meta.url));
 await writeFile(new URL('node.wasm', directory), wasm);
 await writeFile(new URL('engine.mjs', directory), await readFile(new URL('../engine/loader.mjs', import.meta.url)));
-await writeFile(new URL('wasm.js', directory), `export default new WebAssembly.Module(Uint8Array.from(atob(${JSON.stringify(wasm.toString('base64'))}), char => char.charCodeAt(0)));\n`);
+await writeFile(new URL('wasm.js', directory), `function decodeAsset(text) {
+  if (typeof Uint8Array.fromBase64 === "function") return Uint8Array.fromBase64(text);
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+export default new WebAssembly.Module(decodeAsset(${JSON.stringify(wasm.toString('base64'))}));\n`);
 await writeFile(new URL('wasm.workerd.js', directory), `export { default } from './node.wasm';\n`);
 const result = await build({
   stdin: {

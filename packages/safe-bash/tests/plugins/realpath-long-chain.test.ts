@@ -20,5 +20,5 @@ test("bundled realpath -e resolves long chains and reports cycles through the sh
   const failure = await shell.exec("realpath -e /cycle");
   assert.equal(failure.exitCode, 1);
   assert.equal(failure.stdout, "");
-  assert.ok(failure.stderr.includes("ELOOP"), failure.stderr);
+  assert.equal(failure.stderr, "realpath: /cycle: Too many levels of symbolic links\n");
 });

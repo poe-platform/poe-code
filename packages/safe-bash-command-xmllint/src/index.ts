@@ -51,6 +51,8 @@ async function argumentsFor(
   noblanks?: boolean;
   nocdata?: boolean;
   recover?: boolean;
+  schemas: { flag: string; file: string }[];
+  xinclude: boolean;
 }> {
   const carrier = getCommandArguments(context);
   const args = carrier.args;
@@ -75,6 +77,8 @@ async function argumentsFor(
     if (decoded !== text) throw new XmlQueryError("XPath and filenames require lossless UTF-8", 2);
     return decoded;
   }
+  const schemas: { flag: string; file: string }[] = [];
+  let xinclude = false;
   let index = 0;
   let mode: DocumentMode | undefined;
   let noout = false;
@@ -85,7 +89,13 @@ async function argumentsFor(
   while (index < args.length) {
     const flag = args[index]!;
     { const p = budget.tick(flag.length + 1); if (p) await p; }
-    if (flag === "--noout") {
+    if (["--schema", "--relaxng", "--schematron"].includes(flag)) {
+      index++;
+      if (args[index] === undefined) throw new XmlQueryError(`expected value after ${flag}`, 2);
+      schemas.push({ flag, file: await admitted(index++, "maxInputBytes") });
+    } else if (flag === "--xinclude") {
+      xinclude = true; index++;
+    } else if (flag === "--noout") {
       noout = true;
       index++;
     } else if (flag === "--format") {
@@ -130,13 +140,13 @@ async function argumentsFor(
   if (xpathIndex !== undefined) {
     const query = await parseQuery(await admitted(xpathIndex, "maxSourceBytes"), budget);
     return {
-      query, output, encoding, noblanks, nocdata, recover,
+      query, output, encoding, noblanks, nocdata, recover, schemas, xinclude,
       files
     };
   }
   mode ??= "format";
   return {
-    mode, output, encoding, noblanks, nocdata, recover,
+    mode, output, encoding, noblanks, nocdata, recover, schemas, xinclude,
     format,
     noout,
     files
@@ -157,10 +167,15 @@ async function executeDocument(
   let completed = false;
   const memory: (() => void)[] = [];
   try {
+    const validation = options.xinclude || options.schemas.length
+      ? await (await import("./validation.js")).validateXml(context, budget, runtime, options.schemas, options.xinclude, file) : undefined;
+    if (validation) memory.push(validation.release);
+    const input = validation
+      ? (async function* () { yield validation.text; })()
+      : readXmlChunks(context, file, budget, runtime);
     const recoveryMessages = new Set<string>();
     let parsedRoot: XmlElement | undefined;
     if (options.query || !options.noout) {
-      const input = readXmlChunks(context, file, budget, runtime);
       let source: AsyncIterable<string> = input;
       try {
         if (options.query && !options.recover && !options.noblanks && !options.nocdata) {
@@ -233,7 +248,7 @@ async function executeDocument(
         parsedRoot = await stored.metadata(stored.root) as XmlElement;
       }
     } else {
-      parsedRoot = await parseStoredXml(readXmlChunks(context, file, budget, runtime), context, budget,
+      parsedRoot = await parseStoredXml(input, context, budget,
         options.recover ? message => { recoveryMessages.add(message); } : undefined);
     }
     if (!parsedRoot) throw new SyntaxError("Invalid XML: missing root element");
@@ -330,7 +345,7 @@ async function executeDocument(
       }
       await finish();
       completed = true;
-      return { exitCode: 0 };
+      return { exitCode: validation?.exitCode ?? 0 };
     }
     if (!isNodeSetQuery(options.query)) {
       // CLI XPath only has the predefined xml binding, before any element declarations.
@@ -339,7 +354,7 @@ async function executeDocument(
       await write("\n");
       await finish();
       completed = true;
-      return { exitCode: 0 };
+      return { exitCode: validation?.exitCode ?? 0 };
     }
     const selection = stored ? await new StoredXPath(stored, budget, stored.document).select(options.query) : await evaluate(options.query, root, budget);
     const nodes = Array.isArray(selection) ? selection : selection.nodes();
@@ -365,7 +380,7 @@ async function executeDocument(
     if (pendingText.length > 0) await write(pendingText);
     await finish();
     completed = true;
-    return { exitCode: 0 };
+    return { exitCode: validation?.exitCode ?? 0 };
   } catch (error) {
     return reportError(context, runtime, error, outputFailed);
   } finally {

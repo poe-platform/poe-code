@@ -13,7 +13,8 @@
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.21",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
     "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.31",
-    "safe-bash-command-xq": "npm:@poe-platform/safe-bash-command-xq@0.0.16"
+    "safe-bash-command-xq": "npm:@poe-platform/safe-bash-command-xq@0.0.16",
+    "binaryen": "https://registry.npmjs.org/binaryen/-/binaryen-123.0.0.tgz"
   },
   "exports": {
     ".": {
@@ -25,9 +26,9 @@
   },
   "name": "safe-bash-command-xmllint",
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && tsc",
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-validation.mjs && tsc",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "lint": "eslint src && npm run typecheck",
+    "lint": "eslint src scripts && npm run typecheck",
     "test": "node --import tsx --test src/*.test.ts",
     "test:unit": "node --import tsx --test src/*.test.ts"
   },
@@ -36,5 +37,11 @@
   "overrides": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.45",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz"
+  },
+  "imports": {
+    "#validation-wasm": {
+      "workerd": "./dist/validation.workerd.js",
+      "default": "./dist/validation.module.js"
+    }
   }
 }

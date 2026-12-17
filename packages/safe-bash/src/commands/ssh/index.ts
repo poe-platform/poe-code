@@ -1,6 +1,5 @@
-import { formatSshSignature, sshSignaturePayload, sshEd25519PubkeyBlob, parseOpenSshEd25519PrivateKey, parseOpenSshEd25519PublicKey } from "safe-bash-byte-codec-engine/ssh";
+import { formatSshSignature, sshSignaturePayload, sshEd25519PubkeyBlob, parseOpenSshEd25519PrivateKey } from "safe-bash-byte-codec-engine/ssh";
 import { createHasher } from "safe-bash-checksum-engine";
-import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { deriveEd25519PublicKey, signEd25519 } from "safe-bash-checksum-engine/ed25519";
 import { encodeBase64 } from "safe-bash-byte-codec-engine";
 const sha512 = /* @__PURE__ */ createHasher("sha512");
@@ -60,12 +59,6 @@ export function sshCommands(options: SshCommandsOptions = {}): VirtualShellPlugi
 const syncSshEncoder = new TextEncoder();
 const syncSshDecoder = new TextDecoder();
 
-function computeFingerprintSha256Sync(pubKey: Uint8Array): string {
-  const blob = sshEd25519PubkeyBlob(pubKey);
-  const digest = sha256(blob);
-  return `SHA256:${encodeBase64(digest).replace(/=+$/g, "")}`;
-}
-
 export function evalSyncSshKeygen(
   inBytes: Uint8Array | undefined,
   opArgs: readonly string[],
@@ -76,7 +69,6 @@ export function evalSyncSshKeygen(
   try {
     let fileArg: string | undefined;
     let derivePub = false;
-    let showFingerprint = false;
     let yAction: string | undefined;
     let namespace = "file";
     const positionalFiles: string[] = [];
@@ -88,7 +80,7 @@ export function evalSyncSshKeygen(
       else if (a === "-N" && i + 1 < opArgs.length) i++;
       else if (a === "-t" && i + 1 < opArgs.length) i++;
       else if (a === "-y") derivePub = true;
-      else if (a === "-l") showFingerprint = true;
+      else if (a === "-l") return undefined;
       else if (a === "-F" || a === "-R") return undefined;
       else if (a === "-Y" && i + 1 < opArgs.length) yAction = opArgs[++i];
       else if (a === "-n" && i + 1 < opArgs.length) namespace = opArgs[++i]!;
@@ -133,17 +125,6 @@ export function evalSyncSshKeygen(
       return `ssh-ed25519 ${encodeBase64(sshEd25519PubkeyBlob(parsed.pubKey))} ${parsed.comment}\n`;
     }
 
-    if (showFingerprint) {
-      const keyPath = fileArg ?? "/home/user/.ssh/id_ed25519.pub";
-      const keyBytes = readFileSync?.(keyPath);
-      if (!keyBytes) return undefined;
-      const content = syncSshDecoder.decode(keyBytes);
-      const privParsed = parseOpenSshEd25519PrivateKey(content);
-      const pubParsed = privParsed ?? parseOpenSshEd25519PublicKey(content);
-      if (!pubParsed) return undefined;
-      const fp = computeFingerprintSha256Sync(pubParsed.pubKey);
-      return `256 ${fp} ${pubParsed.comment || keyPath} (ED25519)\n`;
-    }
 
     return undefined;
   } catch {

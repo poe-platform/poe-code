@@ -32,4 +32,6 @@ console.log(result.stdout);
 
 Tab-stop settings determine which spaces can be replaced without changing visual alignment. Input and output remain within virtual files or shell streams. When `POSIXLY_CORRECT` is set (even to an empty value), options must precede the first file operand; later arguments are filenames.
 
+Blank classification is byte based: only ASCII space and tab are converted or accepted as blank separators in tab-stop lists. Locale variables do not change this classification. Non-ASCII input bytes are preserved, not interpreted as Unicode whitespace or display widths. Host locale databases and additional single-byte blanks from legacy locale encodings are outside this command's scope.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

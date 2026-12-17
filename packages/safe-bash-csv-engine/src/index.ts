@@ -253,7 +253,13 @@ export class CsvParser {
   }
   /** Consume a borrowed producer chunk in bounded units before its next pull. */
   async *pushAsync(bytes: Uint8Array): AsyncGenerator<CsvRow> {
-    for (let offset = 0; offset < bytes.byteLength; offset += 4096) {
+    let byteLength: number;
+    try {
+      byteLength = typedArrayByteLength.call(bytes) as number;
+    } catch {
+      throw new CsvError("INPUT", "Invalid CSV byte chunk");
+    }
+    for (let offset = 0; offset < byteLength; offset += 4096) {
       await yieldTurn(this.budget.signal);
       this.budget.signal.throwIfAborted();
       yield* this.push(bytes.subarray(offset, offset + 4096));

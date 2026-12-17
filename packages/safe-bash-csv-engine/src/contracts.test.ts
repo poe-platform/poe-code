@@ -33,6 +33,36 @@ test("byte admission uses actual storage length without invoking producer access
   }
 });
 
+test("async byte admission matches synchronous rows and quotas without reading producer accessors", async () => {
+  for (const shadow of ["none", "value", "accessor"]) {
+    const bytes = Uint8Array.of(97, 10);
+    let reads = 0;
+    if (shadow !== "none")
+      Object.defineProperty(bytes, "byteLength", shadow === "accessor"
+        ? { get() { reads++; return 0; } }
+        : { value: 0 });
+    const syncBudget = budget();
+    const sync = new CsvParser({}, syncBudget);
+    const expected = [...sync.push(bytes), ...sync.end()];
+    const asyncBudget = budget();
+    const parser = new CsvParser({}, asyncBudget);
+    const rows = [];
+    for await (const row of parser.pushAsync(bytes)) rows.push(row);
+    rows.push(...parser.end());
+    assert.deepEqual(rows, expected);
+    assert.deepEqual(rows, [{ cells: ["a"], line: 1 }]);
+    assert.deepEqual(asyncBudget.accounting, syncBudget.accounting);
+    const limitedBudget = new CsvBudget({ inputBytes: 1 }, new AbortController().signal);
+    const limited = new CsvParser({}, limitedBudget);
+    await assert.rejects(async () => {
+      for await (const row of limited.pushAsync(bytes)) assert.fail(JSON.stringify(row));
+    }, { code: "LIMIT" });
+    assert.equal(limitedBudget.accounting.inputBytes, 0);
+    assert.equal(limitedBudget.accounting.retainedBytes, 0);
+    assert.equal(reads, 0);
+  }
+});
+
 test("dialect characters are Unicode scalars, including split supplementary bytes", () => {
   const bytes = enc.encode('a💠b\r\n🟢x\ny🟢💠🟢a🟢🟢b🟢\r\nx🔑💠y💠z\n');
   for (let split = 0; split <= bytes.length; split++) {

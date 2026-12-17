@@ -1,12 +1,11 @@
-import { readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import type { CommandDefinition } from "safe-bash-contracts";
 import { FsError } from "safe-bash-contracts";
 import { define, diagnostic, options, output, pathOf, requireOperands } from "safe-bash-io-engine/internal";
 import { admitFilesystemModes } from "safe-bash-io-engine/commands/filesystem-requirements";
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import { canonicalizeReadlinkMissing } from "safe-bash-io-engine/commands/readlink-missing";
-import { canonicalizeExistingParent } from "safe-bash-io-engine/commands/canonicalize-existing-parent";
+import { canonicalizePath, readlinkBytes } from "safe-bash-io-engine/commands/canonicalize-existing-parent";
 import type { VirtualShellPlugin } from "safe-bash-contracts";
 export interface ReadlinkLimits { readonly maxArgumentBytes: number; }
 export interface ReadlinkCommandsOptions { readonly replace?: boolean; readonly limits?: Partial<ReadlinkLimits>; }
@@ -56,32 +55,37 @@ export function createReadlinkCommand(configuration: ReadlinkCommandsOptions = {
         ? context
         : { ...context, stderr: { async write() {} } };
       let operandIndex = 0;
-      const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
       let exitCode = 0;
-      for (let operand of parsed.operands) {
+      for (const operand of parsed.operands) {
         context.signal.throwIfAborted();
-        let result: string;
+        let result: Uint8Array;
         try {
           const value = arguments_.values[operandIndices[operandIndex++]!]!;
-          if (typeof value !== "string") {
-            // A string-only filesystem cannot address malformed UTF-8 without changing its identity.
-            try { operand = decoder.decode(shellValueBytes(value)); }
-            catch { throw new FsError("ENOENT", { path: operand, syscall: "readlink" }); }
-          }
-          const path = pathOf(context, operand);
+          const bytes = shellValueBytes(value);
+          if (!bytes.length) throw new FsError("ENOENT", { path: operand });
+          // Validate cwd without decoding or normalizing the operand's identity.
+          const prefix = bytes[0] === 47 ? new Uint8Array() : new TextEncoder().encode(pathOf(context, ".").slice(0, -1));
+          const absolute = new Uint8Array(prefix.length + bytes.length);
+          absolute.set(prefix);
+          absolute.set(bytes, prefix.length);
+          const path = new BytePath(absolute);
           admitFilesystemModes(context, "readlink", [mode === "link" ? "link" : "canonical"]);
-          if (mode === "m") result = await canonicalizeReadlinkMissing(context, path);
-          else if (mode === "e" || mode === "f") result = await canonicalizeExistingParent(context, path, mode === "e");
-          else result = await readlinkFusePath(context.fs, path, { signal: context.signal });
+          result = mode === "m" || mode === "e" || mode === "f"
+            ? await canonicalizePath(context, path, mode)
+            : await readlinkBytes(context, path);
         } catch (error) {
           context.signal.throwIfAborted();
-          await diagnostic(operandContext, error instanceof FsError && error.path === undefined
+          await diagnostic(operandContext, error instanceof FsError
             ? new FsError(error.code, { path: operand, syscall: "readlink", cause: error })
             : error);
           exitCode = 1;
           continue;
         }
-        await output(context, result + (parsed.flags.has("n") && parsed.operands.length === 1 ? "" : parsed.flags.has("z") ? "\0" : "\n"));
+        const terminated = !(parsed.flags.has("n") && parsed.operands.length === 1);
+        const bytes = new Uint8Array(result.length + (terminated ? 1 : 0));
+        bytes.set(result);
+        if (terminated) bytes[result.length] = parsed.flags.has("z") ? 0 : 10;
+        await output(context, bytes);
       }
       return { exitCode };
     }, 1, 1);

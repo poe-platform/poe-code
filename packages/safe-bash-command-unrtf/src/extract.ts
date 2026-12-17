@@ -28,16 +28,24 @@ export type RtfEvent =
   | {kind:'control'; name:string; parameter:number | undefined; offset:number}
   | {kind:'font'; font:RtfFont; offset:number}
   | {kind:'color'; index:number; rgb:string | undefined; offset:number}
+  | {kind:'metadata'; name:string; text:string; offset:number}
+  | {kind:'picture'; name:string; data:Uint8Array; offset:number}
   | {kind:'skipped'; destination:string; offset:number};
+interface Metadata { name:string; text:string }
+interface Picture { extension:string | undefined; bytes:number[]; high:number | undefined }
+const pictureFormats:Readonly<Record<string,string>> = {pngblip:'png',jpegblip:'jpg',emfblip:'emf',wmetafile:'wmf',dibitmap:'dib',wbitmap:'bmp',macpict:'pict',pmmetafile:'pmm'};
+const metadataNames = new Set(['title','subject','author','manager','company','operator','category','keywords','comment','doccomm','hlinkbase','creatim','revtim','printim','buptim']);
+const metadataNumbers = new Set(['version','vern','edmins','nofpages','nofwords','nofchars','nofcharsws','id']);
+const dateParts = new Set(['yr','mo','dy','hr','min','sec']);
 interface FontDeclaration {
   id:number; name:string; page:number | undefined; charset:number | undefined;
   decoder?:TextDecoder | LegacyDecoder; activePage?:number; fallback:number; high?:number; ended:boolean;
 }
 interface State {
   uc:number; page:number; font:number | undefined; destination:string; skip:boolean; starred:boolean;
-  declaration: FontDeclaration | undefined;
+  declaration: FontDeclaration | undefined; metadata?:Metadata; picture?:Picture;
 }
-const inert = new Set(['object','objdata','pict','fldinst','filetbl','datastore','datafield','themedata','info','stylesheet','header','footer']);
+const inert = new Set(['object','objdata','fldinst','filetbl','datastore','datafield','themedata','stylesheet','header','headerl','headerr','headerf','footer','footerl','footerr','footerf']);
 const documentPage: Readonly<Record<string,number>> = Object.freeze({ansi:1252,mac:10000,pc:437,pca:850});
 const controlChars: Readonly<Record<string,string>> = Object.freeze({par:'\n',line:'\n',tab:'\t',emdash:'—',endash:'–',bullet:'•',lquote:'‘',rquote:'’',ldblquote:'“',rdblquote:'”'});
 
@@ -49,7 +57,11 @@ export interface RtfExtractor {
 /** Standards-correct extraction, not GNU 0.21.10 personality rendering.
  * Unknown controls are exposed for a renderer to admit or reject explicitly. */
 export function createRtfExtractor(source: AsyncIterable<Uint8Array> | Uint8Array, options: UnrtfOptions, budget = new Budget(options), accountOutput = true): RtfExtractor {
-  const tokenizer = createRtfTokenizer(source, options, budget);
+  const tokenizer = createRtfTokenizer(source, options, budget, (length,offset) => {
+    if (!state.picture) return false;
+    budget.charge('imageBytes',length,offset);
+    return !state.skip && !options.nopict;
+  });
   const fonts = new Map<number,RtfFont>(), stack: State[] = [];
   let state: State = {uc:1,page:1252,font:undefined,destination:'',skip:false,starred:false,declaration:undefined};
   let colorIndex = 0, color: {red?:number;green?:number;blue?:number} = {};
@@ -118,6 +130,8 @@ export function createRtfExtractor(source: AsyncIterable<Uint8Array> | Uint8Arra
     }
     budget.charge('decodedBytes', bytes, offset); if (accountOutput) budget.charge('outputBytes', bytes, offset);
     lastSpace = text.charCodeAt(text.length - 1) === 32;
+    if (state.metadata) { appendMetadata(text,offset); return; }
+    if (state.destination === 'info') return;
     return {kind:'text', text, offset};
   };
   const unicode = (unit:number, offset:number): string => {
@@ -131,6 +145,17 @@ export function createRtfExtractor(source: AsyncIterable<Uint8Array> | Uint8Arra
     }
     if (high !== undefined) throw new UnrtfError('E_ENCODING', 'Unpaired high surrogate', offset);
     return String.fromCharCode(unit);
+  };
+  let pictureNumber = 0, destinationRetained = 0, deliveredRetained = 0;
+  const appendMetadata = (text:string, offset:number):void => {
+    budget.charge('retainedBytes',text.length * 2,offset); destinationRetained += text.length * 2;
+    state.metadata!.text += text;
+  };
+  const pictureByte = (byte:number, offset:number):void => {
+    if (!options.nopict) {
+      budget.charge('retainedBytes',8,offset); destinationRetained += 8;
+      state.picture!.bytes.push(byte);
+    }
   };
   let pendingRoot: RtfEvent | undefined;
   const processToken = (token: RtfToken): void => {
@@ -152,6 +177,21 @@ export function createRtfExtractor(source: AsyncIterable<Uint8Array> | Uint8Arra
           if (state.declaration && !state.declaration.ended) {
             queued.push(finishFont(state.declaration,token.offset));
           }
+          const parent = stack[stack.length - 1]!;
+          if (state.metadata && state.metadata !== parent.metadata) {
+            queued.push({kind:'metadata',...state.metadata,offset:token.offset});
+            deliveredRetained += state.metadata.text.length * 2;
+          }
+          if (state.picture && state.picture !== parent.picture) {
+            const picture = state.picture;
+            if (picture.high !== undefined) throw new UnrtfError('E_PARSE','Odd picture hex digit count',token.offset);
+            if (!options.nopict && picture.extension && picture.bytes.length) {
+              budget.charge('retainedBytes',picture.bytes.length,token.offset);
+              destinationRetained += picture.bytes.length; deliveredRetained += picture.bytes.length;
+              queued.push({kind:'picture',name:'pict'+String(++pictureNumber).padStart(3,'0')+'.'+picture.extension,data:Uint8Array.from(picture.bytes),offset:token.offset});
+            }
+            budget.release('retainedBytes',picture.bytes.length * 8); destinationRetained -= picture.bytes.length * 8;
+          }
           state = stack.pop()!;
         }
         if (token.kind === 'open' && stack.length === 1) pendingRoot = {kind:'open',offset:token.offset};
@@ -161,10 +201,28 @@ export function createRtfExtractor(source: AsyncIterable<Uint8Array> | Uint8Arra
       if (token.kind === 'control') {
         const {name,parameter,offset} = token;
         if (state.skip) return;
+        if (state.starred && state.destination === 'info' && metadataNames.has(name)) state.starred = false;
         if (state.starred || inert.has(name)) {
-          if (name === 'pict') budget.charge('images',1,offset);
           state.starred = false; state.skip = true; state.destination = name;
           queued.push({kind:'skipped',destination:name,offset}); return;
+        }
+        if (state.picture) {
+          const extension = pictureFormats[name];
+          if (extension) state.picture.extension = extension;
+          return;
+        }
+        if (name === 'pict') {
+          budget.charge('images',1,offset);
+          state.destination = name; state.picture = {extension:undefined,bytes:[],high:undefined}; return;
+        }
+        if (name === 'info') { state.destination = name; return; }
+        if (state.destination === 'info' && !state.metadata) {
+          if (metadataNames.has(name)) state.metadata = {name,text:''};
+          else if (metadataNumbers.has(name) && parameter !== undefined) queued.push({kind:'metadata',name,text:String(parameter),offset});
+          return;
+        }
+        if (state.metadata && dateParts.has(name) && parameter !== undefined) {
+          appendMetadata((state.metadata.text ? ' ' : '') + name + '=' + parameter,offset); return;
         }
         if (name === 'fonttbl' || name === 'colortbl') { state.destination = name; return; }
         if (state.destination === 'colortbl') {
@@ -226,7 +284,7 @@ export function createRtfExtractor(source: AsyncIterable<Uint8Array> | Uint8Arra
           state.font = defaultFont;
           const page = (defaultFont === undefined ? undefined : fonts.get(defaultFont)?.codePage) || state.page;
           codec(page,offset);
-          queued.push({kind:'control',name,parameter,offset}); return;
+          if (!state.metadata) queued.push({kind:'control',name,parameter,offset}); return;
         }
         if (documentPage[name] !== undefined) {
           const event = output(flush(offset),offset); if (event) queued.push(event);
@@ -241,7 +299,7 @@ export function createRtfExtractor(source: AsyncIterable<Uint8Array> | Uint8Arra
             const font = fonts.get(parameter);
             if (!font && name === 'f') throw new UnrtfError('E_PARSE','Undeclared font',offset);
             if (font?.codePage) codec(font.codePage,offset);
-            queued.push({kind:'control',name,parameter,offset});
+            if (!state.metadata) queued.push({kind:'control',name,parameter,offset});
           } else { codec(parameter,offset); state.page = parameter; }
           return;
         }
@@ -250,14 +308,25 @@ export function createRtfExtractor(source: AsyncIterable<Uint8Array> | Uint8Arra
           const prior = output(flush(offset),offset); if (prior) queued.push(prior);
           if (controlChars[name]) {
             const event = output(controlChars[name]!,offset); if (event) { if (name === 'par' || name === 'line') event.boundary = name; queued.push(event); }
-          } else { lastSpace = false; queued.push({kind:'control',name,parameter,offset}); }
-        } else queued.push({kind:'control',name,parameter,offset});
+          } else { lastSpace = false; if (!state.metadata) queued.push({kind:'control',name,parameter,offset}); }
+        } else if (!state.metadata) queued.push({kind:'control',name,parameter,offset});
         return;
       }
       if (token.kind === 'symbol' && token.name === '*') { state.starred = true; return; }
-      if (state.destination === 'pict') {
-        if (token.kind === 'binary') budget.charge('imageBytes',token.length,token.offset);
-        else if (token.kind === 'byte') budget.charge('imageBytes',1,token.offset);
+      if (state.picture) {
+        if (token.kind === 'binary') {
+          if (state.picture.high !== undefined) throw new UnrtfError('E_PARSE','Binary picture after incomplete hex byte',token.offset);
+          if (token.data && !state.skip) for (const byte of token.data) pictureByte(byte,token.offset);
+        } else if (token.kind === 'byte') {
+          const byte = token.byte;
+          if (byte === 32 || byte === 9 || byte === 10 || byte === 13) return;
+          const digit = byte >= 48 && byte <= 57 ? byte - 48 : byte >= 65 && byte <= 70 ? byte - 55 : byte >= 97 && byte <= 102 ? byte - 87 : -1;
+          if (state.skip) { budget.charge('imageBytes',1,token.offset); return; }
+          if (digit < 0) throw new UnrtfError('E_PARSE','Invalid picture hex digit',token.offset);
+          if (state.picture.high === undefined) state.picture.high = digit;
+          else { budget.charge('imageBytes',1,token.offset); pictureByte(state.picture.high * 16 + digit,token.offset); state.picture.high = undefined; }
+        }
+        return;
       }
       if (state.skip) return;
       if (token.kind === 'binary') {
@@ -357,6 +426,7 @@ export function createRtfExtractor(source: AsyncIterable<Uint8Array> | Uint8Arra
   return {
     next(): RtfEvent | null | Promise<RtfEvent | null> {
       if (queueIndex < queued.length) return queued[queueIndex++]!;
+      budget.release('retainedBytes',deliveredRetained); destinationRetained -= deliveredRetained; deliveredRetained = 0;
       queued.length = 0; queueIndex = 0;
       for (;;) {
         const rt = tokenizer.next();
@@ -372,7 +442,7 @@ export function createRtfExtractor(source: AsyncIterable<Uint8Array> | Uint8Arra
     async close(failed: boolean): Promise<void> {
       if (closed) return;
       closed = true;
-      budget.release('retainedBytes',retainedDeclarations);
+      budget.release('retainedBytes',retainedDeclarations + destinationRetained);
       decoder = undefined; fonts.clear(); stack.length = 0;
       await tokenizer.close(failed);
     }

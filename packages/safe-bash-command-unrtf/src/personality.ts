@@ -19,6 +19,7 @@ export class PersonalityRenderer {
   private readonly alignments:(string | undefined)[] = [];
   private defaultFont:number | undefined;
   private started = false;
+  private body = false;
   private styled = false;
   private table = false;
   private row = false;
@@ -74,8 +75,15 @@ export class PersonalityRenderer {
     this.aligned = false;
   }
 
+  private beginBody(offset:number):void {
+    if (this.body) return;
+    if (!this.options.inline) { this.template('header_end',offset); this.template('body_begin',offset); }
+    this.body = true;
+  }
+
   private beginStyles(offset:number):void {
-    if (this.styled || this.table && !this.cell) return;
+    if (this.styled || this.table && !this.cell || !this.body && !this.alignment && !this.active.length) return;
+    if (this.alignment || this.active.length) this.beginBody(offset);
     if (this.alignment && !this.aligned) { this.template(this.alignment+'_begin',offset); this.aligned = true; }
     for (const attr of this.active) this.template(attr.name+'_begin',offset,attr.value);
     this.styled = true;
@@ -104,6 +112,7 @@ export class PersonalityRenderer {
         if (this.row) throw new UnrtfError('E_PARSE','Unterminated table row',offset);
         this.endStyles(offset); this.endAlignment(offset);
         if (this.table) this.template('table_end',offset);
+        if (this.started) this.beginBody(offset);
         if (this.started && !this.options.inline) { this.template('body_end',offset); this.template('document_end',offset); }
         return this.output;
       }
@@ -114,7 +123,6 @@ export class PersonalityRenderer {
           this.append(' Translation from RTF performed by UnRTF, version 0.21.10 ',offset);
           this.template('comment_end',offset);
         }
-        if (!this.options.inline) { this.template('header_end',offset); this.template('body_begin',offset); }
         this.started = true;
       }
       if (event.kind === 'open') {
@@ -132,7 +140,30 @@ export class PersonalityRenderer {
         if (!present) { this.budget.charge('retainedBytes',32,offset); this.retainedDeclarations += 32; }
         if (event.kind === 'font') this.fonts.set(event.font.id,event.font.name);
         else this.colors.set(event.index,event.rgb);
+      } else if (event.kind === 'metadata') {
+        if (this.options.inline) return this.output;
+        const name = 'document_'+event.name;
+        if (this.personality[name+'_begin'] !== undefined) {
+          this.template(name+'_begin',offset);
+          for (const char of event.text) this.append(this.alias(char),offset);
+          this.template(name+'_end',offset);
+        } else if (this.options.format === 'html') {
+          this.append('<meta name="rtf-'+event.name+'" content="',offset);
+          for (const char of event.text) this.append(this.alias(char),offset);
+          this.append('">\n',offset);
+        } else {
+          // Preserve metadata without inserting untrusted values into comments.
+          for (const char of event.name.toUpperCase()+': '+event.text) this.append(this.alias(char),offset);
+          this.template('line_break',offset);
+        }
+      } else if (event.kind === 'picture' && this.options.writePicture) {
+        this.beginBody(offset);
+        if (this.table && !this.row) { this.template('table_end',offset); this.table = false; }
+        if (this.row && !this.cell) { this.template('table_cell_begin',offset); this.cell = true; }
+        this.beginStyles(offset);
+        this.template('imagelink_begin',offset); this.append(event.name,offset); this.template('imagelink_end',offset);
       } else if (event.kind === 'text') {
+        this.beginBody(offset);
         if (this.table && !this.row) { this.template('table_end',offset); this.table = false; }
         if (this.row && !this.cell) { this.template('table_cell_begin',offset); this.cell = true; }
         const font = this.defaultFont === undefined ? undefined : this.fonts.get(this.defaultFont);
@@ -182,7 +213,7 @@ export class PersonalityRenderer {
           this.setStyle(kind,color === undefined ? undefined : kind,color ?? '',offset);
         } else if (name === 'trowd') {
           if (this.row) throw new UnrtfError('E_PARSE','Nested or unterminated table row',offset);
-          this.endStyles(offset); this.endAlignment(offset);
+          this.endStyles(offset); this.endAlignment(offset); this.beginBody(offset);
           if (!this.table) this.template('table_begin',offset);
           this.template('table_row_begin',offset);
           this.table = true; this.row = true;

@@ -1,8 +1,9 @@
 import { Budget, UnrtfError, type UnrtfOptions } from './contracts.js';
 import { createRtfExtractor, extractRtf } from './extract.js';
 import { PersonalityRenderer } from './personality.js';
+import { renderMetadata } from './metadata.js';
 
-export interface UnrtfRenderOptions extends UnrtfOptions { format: string; quiet?:boolean; noremap?:boolean; inline?:boolean; simple?:boolean; personality?:Readonly<Record<string,string>> }
+export interface UnrtfRenderOptions extends UnrtfOptions { format: string; quiet?:boolean; noremap?:boolean; inline?:boolean; simple?:boolean; personality?:Readonly<Record<string,string>>; writePicture?:(name:string,data:Uint8Array) => void | Promise<void> }
 interface Style { bold:boolean; italic:boolean; underline:boolean; strike:boolean; font?:number; size?:number; color?:string; script?:'super'|'sub'|undefined; alignment?:'left'|'right'|'center'|'justify'|undefined }
 const normal: Style = {bold:false,italic:false,underline:false,strike:false};
 
@@ -124,6 +125,18 @@ export async function* renderRtf(source:AsyncIterable<Uint8Array>, options:Unrtf
         budget.charge('retainedBytes',48,event.offset); stack.push(style); style = {...style};
       } else if (event.kind === 'close') {
         style = stack.pop()!; budget.release('retainedBytes',48);
+      } else if (event.kind === 'metadata') {
+        if (textBuf) yield flushTextBuf();
+        const bytes = flush(); if (bytes) yield bytes;
+        if (html) yield emit(endParagraph(),event.offset);
+        budget.bound('retainedBytes',event.text.length * 12,event.offset);
+        yield emit(renderMetadata(event,html),event.offset);
+      } else if (event.kind === 'picture' && options.writePicture) {
+        if (textBuf) yield flushTextBuf();
+        const bytes = flush(); if (bytes) yield bytes;
+        budget.charge('outputBytes',event.data.length,event.offset);
+        await options.writePicture(event.name,event.data); budget.check(event.offset);
+        yield emit(html ? beginText() + '<img src="'+event.name+'">' : event.name,event.offset);
       } else if (event.kind === 'font') {
         fonts.set(event.font.id,event.font.name);
       } else if (event.kind === 'color') {
@@ -222,6 +235,10 @@ async function* renderPersonality(source:AsyncIterable<Uint8Array>, options:Unrt
   const renderer = new PersonalityRenderer(options,budget), encoder = new TextEncoder();
   try {
     for await (const event of extractRtf(source,options,budget,false)) {
+      if (event.kind === 'picture' && options.writePicture) {
+        budget.charge('outputBytes',event.data.length,event.offset);
+        await options.writePicture(event.name,event.data); budget.check(event.offset);
+      }
       const text = renderer.render(event);
       if (text) yield encoder.encode(text);
     }
@@ -239,6 +256,11 @@ export function renderRtfSync(source: Uint8Array, options: UnrtfRenderOptions, b
       for (;;) {
         const event = extractor.next();
         if (event instanceof Promise) throw new UnrtfError("E_PARSE", "Unexpected async event", 0);
+        if (event?.kind === 'picture' && options.writePicture) {
+          budget.charge('outputBytes',event.data.length,event.offset);
+          const result = options.writePicture(event.name,event.data);
+          if (result instanceof Promise) { result.catch(() => {}); throw new UnrtfError('E_PROFILE','Synchronous rendering requires a synchronous picture writer',event.offset); }
+        }
         const text = renderer.render(event);
         budget.charge('retainedBytes',text.length * 2,event?.offset ?? 0);
         out += text;
@@ -316,6 +338,17 @@ export function renderRtfSync(source: Uint8Array, options: UnrtfRenderOptions, b
         stack.push(style); style = { ...style };
       } else if (event.kind === "close") {
         style = stack.pop()!; budget.release('retainedBytes',48);
+      } else if (event.kind === "metadata") {
+        flush();
+        if (html) append(endParagraph(),event.offset);
+        budget.bound('retainedBytes',event.text.length * 12,event.offset);
+        append(renderMetadata(event,html),event.offset);
+      } else if (event.kind === "picture" && options.writePicture) {
+        flush();
+        budget.charge('outputBytes',event.data.length,event.offset);
+        const result = options.writePicture(event.name,event.data);
+        if (result instanceof Promise) { result.catch(() => {}); throw new UnrtfError('E_PROFILE','Synchronous rendering requires a synchronous picture writer',event.offset); }
+        append(html ? beginText() + '<img src="'+event.name+'">' : event.name,event.offset);
       } else if (event.kind === "font") {
         fonts.set(event.font.id, event.font.name);
       } else if (event.kind === "color") {

@@ -120,6 +120,13 @@ export const personalities: Readonly<Record<string, Readonly<Record<string,strin
   "unisymbol_print": "\\u%\\'3f"
 },
   "text": {
+    "document_title_begin": "\nTITLE: ",
+    "document_title_end": "\n",
+    "document_author_begin": "\nAUTHOR: ",
+    "document_author_end": "\n",
+    "document_changedate_begin": "\nDATE: ",
+    "document_changedate_end": "\n",
+
     "comment_begin": "### ",
     "comment_end": "\n",
     "body_begin": "\n-----------------\n",
@@ -135,6 +142,15 @@ export const personalities: Readonly<Record<string, Readonly<Record<string,strin
     "table_cell_end": ""
   },
   "html": {
+    "imagelink_begin": "<img src=\"",
+    "imagelink_end": "\">",
+    "document_title_begin": "<title>",
+    "document_title_end": "</title>\n",
+    "document_author_begin": "<meta name=\"author\" content=\"",
+    "document_author_end": "\">\n",
+    "document_changedate_begin": "<!-- changed:",
+    "document_changedate_end": "-->\n",
+
     "background_begin": "<span style=\"background:%\">",
     "background_end": "</span>",
     "comment_begin": "<!--",
@@ -618,6 +634,13 @@ export const personalities: Readonly<Record<string, Readonly<Record<string,strin
     "fontsize24_end": "</font>"
   },
   "latex": {
+    "document_title_begin": "\\title{",
+    "document_title_end": "}\n",
+    "document_author_begin": "\\author{",
+    "document_author_end": "}\n",
+    "document_changedate_begin": "\\date{",
+    "document_changedate_end": "}\n",
+
     "comment_begin": "\\% ",
     "comment_end": "\n",
     "document_begin": "\\documentclass[11pt]{article}\n\\title{}\n",

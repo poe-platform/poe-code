@@ -1,4 +1,4 @@
-import { readFuseFileStream } from "safe-bash-contracts/filesystem";
+import { readFuseFileStream, writeFuseFile } from "safe-bash-contracts/filesystem";
 import { resolvePath } from '@poe-code/safe-fs/core';
 import { commandRuntimeIdentity, getCommandArguments, type CommandContext, type CommandDefinition } from 'safe-bash-contracts/command';
 import { FsError } from 'safe-bash-contracts/errors';
@@ -11,7 +11,7 @@ import { loadPersonality } from './configuration.js';
 
 export interface UnrtfCommandOptions {
   format?:string; file?:string; limits?:Partial<UnrtfLimits>; quiet?:boolean; noremap?:boolean;
-  profile?:UnrtfOptions['profile']; replace?:boolean;
+  profile?:UnrtfOptions['profile']; replace?:boolean; nopict?:boolean;
   inline?:boolean; simple?:boolean; searchPath?:string; help?:boolean; version?:boolean;
 }
 export interface UnrtfResult { readonly exitCode:0|1|10|253 }
@@ -22,6 +22,7 @@ async function executeUnrtf(context:CommandContext, configuration:UnrtfCommandOp
   const limits = {...defaultUnrtfLimits,...configuration.limits};
   let format = configuration.format ?? 'html', file = configuration.file;
   let profile = configuration.profile, quiet = configuration.quiet, noremap = configuration.noremap;
+  let nopict = configuration.nopict;
   let failed = false;
   let exitCode:UnrtfResult['exitCode'] = 0, diagnostic:string | undefined;
   let inline = configuration.inline, simple = configuration.simple, searchPath = configuration.searchPath;
@@ -91,7 +92,7 @@ async function executeUnrtf(context:CommandContext, configuration:UnrtfCommandOp
         else if (arg === '--simple') simple = true;
         else if (arg === '--quiet') quiet = true;
         else if (arg === '--noremap') noremap = true;
-        else if (arg === '--nopict' || arg === '-n') { /* No profile exports pictures. */ }
+        else if (arg === '--nopict' || arg === '-n') nopict = true;
         else if (arg.startsWith('--')) { format = arg.slice(2); selections.push({name:format,path:searchPath}); }
         else if (arg.startsWith('-') && arg !== '-') { diagnostic = usage; exitCode = 253; throw new UnrtfError('E_PARSE','Unknown option',0); }
         else { if (file !== undefined) throw new UnrtfError('E_PARSE','Only one input file is supported',0); file = arg; }
@@ -149,7 +150,9 @@ async function executeUnrtf(context:CommandContext, configuration:UnrtfCommandOp
         }
       }
     }
-    for await (const bytes of renderRtf(source(),{format,limits,signal,...(personality === undefined ? {} : {personality}),...(inline === undefined ? {} : {inline}),...(simple === undefined ? {} : {simple}),...(quiet === undefined ? {} : {quiet}),...(noremap === undefined ? {} : {noremap}),...(profile === undefined ? {} : {profile})},budget))
+    for await (const bytes of renderRtf(source(),{format,limits,signal,...(nopict === undefined ? {} : {nopict}),writePicture:async (name,data) => {
+      await writeFuseFile(context.fs,resolvePath(context.cwd,name),data,{flag:'wx',signal});
+    },...(personality === undefined ? {} : {personality}),...(inline === undefined ? {} : {inline}),...(simple === undefined ? {} : {simple}),...(quiet === undefined ? {} : {quiet}),...(noremap === undefined ? {} : {noremap}),...(profile === undefined ? {} : {profile})},budget))
       await writeBytes(stdout.output,bytes,stdout.signal);
   });
   try { await pending; return {exitCode}; }

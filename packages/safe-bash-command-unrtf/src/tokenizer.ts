@@ -12,14 +12,15 @@ export interface RtfTokenizer {
   close(failed: boolean): Promise<void>;
 }
 
-/** Flat tokens retain no tree or binary payload. Source chunks are borrowed only
+/** Flat tokens retain no tree. Only the extractor can request binary payloads,
+ * borrowed until the next token. Source chunks are borrowed only
  * until exhausted; callers must not mutate them while an invocation is active. */
-export function createRtfTokenizer(source: AsyncIterable<Uint8Array> | Uint8Array, options: UnrtfOptions, budget = new Budget(options)): RtfTokenizer {
+export function createRtfTokenizer(source: AsyncIterable<Uint8Array> | Uint8Array, options: UnrtfOptions, budget = new Budget(options), captureBinary = (_length:number, _offset:number):boolean => false): RtfTokenizer {
   options = budget.options;
   const isSyncBytes = source instanceof Uint8Array;
   const iterator = isSyncBytes ? undefined : source[Symbol.asyncIterator]();
   let chunk: Uint8Array = isSyncBytes ? source : new Uint8Array(), index = 0, offset = 0, pending: number | undefined;
-  let depth = 0, roots = 0, header = false, tokenRetained = 0, closed = false;
+  let depth = 0, roots = 0, header = false, tokenRetained = 0, closed = false, binaryRetained = 0;
   if (isSyncBytes) {
     budget.charge("inputBytes", source.length, 0);
     budget.charge("retainedBytes", source.length, 0);
@@ -139,11 +140,17 @@ export function createRtfTokenizer(source: AsyncIterable<Uint8Array> | Uint8Arra
     if (name === 'bin') {
       if (parameter === undefined || parameter < 0) throw new UnrtfError('E_PARSE', 'Invalid binary count', at);
       budget.charge('binaryBytes', parameter, at);
-      for (let i = 0; i < parameter; i++) {
-        const rb = readFast(true);
-        if ((typeof rb === 'number' ? rb : yield rb) < 0) fail('Truncated binary payload', at);
+      let data:Uint8Array | undefined;
+      if (captureBinary(parameter,at)) {
+        budget.charge('retainedBytes',parameter,at); binaryRetained = parameter;
+        data = new Uint8Array(parameter);
       }
-      return emit({kind:'binary', length:parameter, offset:at});
+      for (let i = 0; i < parameter; i++) {
+        const rb = readFast(true), byte = typeof rb === 'number' ? rb : yield rb;
+        if (byte < 0) fail('Truncated binary payload', at);
+        if (data) data[i] = byte;
+      }
+      return emit({kind:'binary', length:parameter, offset:at,...(data ? {data} : {})});
     }
     return emit({kind:'control', name, parameter, offset:at});
   };
@@ -198,6 +205,7 @@ export function createRtfTokenizer(source: AsyncIterable<Uint8Array> | Uint8Arra
 
   return {
     next(): RtfToken | null | Promise<RtfToken | null> {
+      budget.release('retainedBytes',binaryRetained); binaryRetained = 0;
       for (;;) {
         const r0 = readFast();
         if (typeof r0 !== 'number') return nextAsync(r0);
@@ -209,7 +217,7 @@ export function createRtfTokenizer(source: AsyncIterable<Uint8Array> | Uint8Arra
     async close(failed: boolean): Promise<void> {
       if (closed) return;
       closed = true;
-      budget.release('retainedBytes', chunk.length + depth * 128 + tokenRetained);
+      budget.release('retainedBytes', chunk.length + depth * 128 + tokenRetained + binaryRetained);
       chunk = new Uint8Array(); pending = undefined;
       if (iterator) {
         if (failed) {

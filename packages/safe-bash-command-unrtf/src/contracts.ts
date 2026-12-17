@@ -12,7 +12,7 @@ export interface UnrtfLimits {
   work: number;
 }
 export const defaultUnrtfLimits: UnrtfLimits = Object.freeze({inputBytes: Infinity, retainedBytes: Infinity, binaryBytes: Infinity, images: Infinity, imageBytes: Infinity, tokenBytes: Infinity, tokens: Infinity, depth: Infinity, decodedBytes: Infinity, outputBytes: Infinity, work: Infinity});
-export interface UnrtfOptions { limits?: Partial<UnrtfLimits>; signal: AbortSignal; profile?: 'standards-strict' | 'gnu-0.21.10' | 'native-legacy' | 'recovery' }
+export interface UnrtfOptions { limits?: Partial<UnrtfLimits>; signal: AbortSignal; nopict?: boolean; profile?: 'standards-strict' | 'gnu-0.21.10' | 'native-legacy' | 'recovery' }
 export const unrtfBaseline = Object.freeze({
   version: '0.21.10', archiveSha256: 'b49f20211fa69fff97d42d6e782a62d7e2da670b064951f14bbff968c93734ae',
   profile: 'standards-strict', nativePersonalityCompatible: false,
@@ -29,7 +29,7 @@ export type RtfToken =
   | { kind: 'byte'; byte: number; escaped: boolean; offset: number }
   | { kind: 'control'; name: string; parameter: number | undefined; offset: number }
   | { kind: 'symbol'; name: string; offset: number }
-  | { kind: 'binary'; length: number; offset: number };
+  | { kind: 'binary'; length: number; offset: number; data?: Uint8Array };
 export class Budget {
   private readonly counts: Partial<Record<keyof UnrtfLimits, number>> = {};
   readonly options: UnrtfOptions & { limits: UnrtfLimits };

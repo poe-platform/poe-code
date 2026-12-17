@@ -221,6 +221,8 @@ test("BSD timestamps use time formats and fractional output without altering GNU
   for (const args of [["-t", "%Y-%m-%d %T", "-f", "%Sm|%.6Fm"], ["-f", "%Sm|%.6Fm", "-t", "%Y-%m-%d %T"]]) {
     assert.deepEqual(await run([...args, "/file"], fs, { TZ: "UTC" }), { exitCode: 0, stdout: "2023-11-14 22:13:20|1700000000.123456\n", stderr: "" });
   }
+  assert.deepEqual(await run(["-f", "%Sm", "/file", "-t", "%F"], fs), { exitCode: 0, stdout: "2023-11-14\n", stderr: "" });
+  assert.deepEqual(await run(["/file", "-f", "literal"], fs), { exitCode: 0, stdout: "literal\n", stderr: "" });
   assert.equal((await run(["-t", "/file"], fs)).stdout, (await run(["--terse", "/file"], fs)).stdout);
 });
 

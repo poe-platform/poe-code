@@ -100,7 +100,7 @@ function parse(args: readonly string[]) {
         else if (argument[offset] === "f") {
           const next = args[index + 1];
           const formatOption = next?.startsWith("-");
-          if (offset === argument.length - 1 && next !== undefined && !formatOption && index + 2 < args.length) {
+          if (offset === argument.length - 1 && next !== undefined && !formatOption && (index + 2 < args.length || paths.length > 0)) {
             format = args[++index];
             bsd = true;
             filesystem = false;
@@ -119,7 +119,7 @@ function parse(args: readonly string[]) {
         else if (argument[offset] === "t") {
           const attached = argument.slice(offset + 1);
           const next = args[index + 1];
-          if (attached || (!filesystem && next !== undefined && !next.startsWith("-") && index + 2 < args.length)) {
+          if (attached || (!filesystem && next !== undefined && !next.startsWith("-") && (index + 2 < args.length || paths.length > 0))) {
             timeFormat = attached || args[++index];
             break;
           }

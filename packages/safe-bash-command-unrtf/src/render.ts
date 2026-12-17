@@ -239,11 +239,16 @@ export function renderRtfSync(source: Uint8Array, options: UnrtfRenderOptions, b
       for (;;) {
         const event = extractor.next();
         if (event instanceof Promise) throw new UnrtfError("E_PARSE", "Unexpected async event", 0);
-        out += renderer.render(event);
+        const text = renderer.render(event);
+        budget.charge('retainedBytes',text.length * 2,event?.offset ?? 0);
+        out += text;
         if (!event) return out;
       }
     } catch (error) { failed = true; throw error; }
-    finally { renderer.close(); void extractor.close(failed); }
+    finally {
+      budget.release('retainedBytes',out.length * 2);
+      renderer.close(); void extractor.close(failed);
+    }
   }
   const html = options.format === "html";
   if (!html && options.format !== "text") throw new UnrtfError("E_PROFILE", "Unsupported output format", 0);
@@ -263,6 +268,8 @@ export function renderRtfSync(source: Uint8Array, options: UnrtfRenderOptions, b
     const fontId = st.font ?? defaultFont;
     const font = fontId === undefined ? undefined : fonts.get(fontId);
     if (font !== undefined) {
+      budget.charge('work',font.length * 2,0);
+      budget.bound('retainedBytes',font.length * 16,0);
       let name = "";
       for (const char of font) {
         const code = char.codePointAt(0)!;
@@ -275,100 +282,119 @@ export function renderRtfSync(source: Uint8Array, options: UnrtfRenderOptions, b
     if (css.length) { start += `<span style="${css.join(";")}">`; end = "</span>" + end; }
     return start + text + end;
   };
-  let run = "", runStyle: Style = { ...normal };
-  const flush = (): string => {
-    if (!run) return "";
-    const res = beginText(runStyle.alignment) + styled(run, runStyle);
-    run = "";
-    return res;
+  let out = "", run = "", runStyle: Style = { ...normal }, runOffset = 0;
+  const append = (text: string, offset: number): void => {
+    budget.charge('work',text.length,offset);
+    let bytes = 0;
+    for (const char of text) {
+      const code = char.codePointAt(0)!;
+      bytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
+    }
+    budget.charge('outputBytes',bytes,offset);
+    budget.charge('retainedBytes',text.length * 2,offset);
+    out += text;
+  };
+  const flush = (): void => {
+    if (!run) return;
+    try { append(beginText(runStyle.alignment) + styled(run, runStyle),runOffset); }
+    finally { budget.release('retainedBytes',run.length * 2); run = ""; }
   };
   const sameStyle = (): boolean => runStyle.bold === style.bold && runStyle.italic === style.italic &&
     runStyle.underline === style.underline && runStyle.strike === style.strike && runStyle.script === style.script && runStyle.alignment === style.alignment &&
     runStyle.font === (style.font ?? defaultFont) && runStyle.size === style.size && runStyle.color === style.color;
-  let out = "";
-  let hasEvent = false;
   const extractor = createRtfExtractor(source, options, budget, false);
-  for (;;) {
-    const event = extractor.next();
-    if (event instanceof Promise) throw new UnrtfError("E_PARSE", "Unexpected async event", 0);
-    if (!event) break;
-    if (!hasEvent) {
-      hasEvent = true;
-      if (html) out += "<!DOCTYPE html><html><body>";
-    }
-    if (event.kind === "open") {
-      stack.push(style); style = { ...style };
-    } else if (event.kind === "close") {
-      style = stack.pop()!;
-    } else if (event.kind === "font") {
-      fonts.set(event.font.id, event.font.name);
-    } else if (event.kind === "color") {
-      colors.set(event.index, event.rgb);
-    } else if (event.kind === "text") {
-      if (!html) {
-        out += event.text;
-        continue;
-      }
-      if (table && !row) {
-        out += flush() + "</tbody></table>";
-        table = false;
-      }
-      for (const char of event.text) {
-        if (char === "\n") {
-          out += flush() + (table || event.boundary === "line" ? beginText() + "<br>" : paragraph ? endParagraph() : beginText() + endParagraph());
-        } else {
-          if (run && !sameStyle()) out += flush();
-          if (!run) {
-            runStyle = { ...style };
-            const font = style.font ?? defaultFont;
-            if (font !== undefined) runStyle.font = font;
+  let failed = false;
+  try {
+    if (html) append("<!DOCTYPE html><html><body>",0);
+    for (;;) {
+      const event = extractor.next();
+      if (event instanceof Promise) throw new UnrtfError("E_PARSE", "Unexpected async event", 0);
+      if (!event) break;
+      budget.charge('work',1,event.offset);
+      if (event.kind === "open") {
+        budget.charge('retainedBytes',48,event.offset);
+        stack.push(style); style = { ...style };
+      } else if (event.kind === "close") {
+        style = stack.pop()!; budget.release('retainedBytes',48);
+      } else if (event.kind === "font") {
+        fonts.set(event.font.id, event.font.name);
+      } else if (event.kind === "color") {
+        colors.set(event.index, event.rgb);
+      } else if (event.kind === "text") {
+        if (!html) {
+          append(event.text,event.offset);
+          continue;
+        }
+        if (table && !row) {
+          flush(); append("</tbody></table>",event.offset);
+          table = false;
+        }
+        for (const char of event.text) {
+          if (char === "\n") {
+            flush();
+            append(table || event.boundary === "line" ? beginText() + "<br>" : paragraph ? endParagraph() : beginText() + endParagraph(),event.offset);
+          } else {
+            if (run && !sameStyle()) flush();
+            if (!run) {
+              runOffset = event.offset;
+              runStyle = { ...style };
+              const font = style.font ?? defaultFont;
+              if (font !== undefined) runStyle.font = font;
+            }
+            const escaped = char === "&" ? "&amp;" : char === "<" ? "&lt;" : char === ">" ? "&gt;" : char === "\t" ? "&#9;" : char;
+            budget.charge('retainedBytes',escaped.length * 2,event.offset);
+            run += escaped;
           }
-          run += char === "&" ? "&amp;" : char === "<" ? "&lt;" : char === ">" ? "&gt;" : char === "\t" ? "&#9;" : char;
         }
-      }
-    } else if (event.kind === "control") {
-      const { name, parameter, offset } = event;
-      if (html && (name === "trowd" || name === "cell" || name === "row")) out += flush();
-      if (name === "plain") style = { ...normal, alignment:style.alignment };
-      else if (name === "super" || name === "sub" || name === "nosupersub") style.script = name === "nosupersub" || parameter === 0 ? undefined : name;
-      else if (name === "qc" || name === "ql" || name === "qr" || name === "qj" || name === "pard") {
-        if (html) out += flush() + endParagraph();
-        style.alignment = name === "qc" ? "center" : name === "ql" ? "left" : name === "qr" ? "right" : name === "qj" ? "justify" : undefined;
-      }
-      else if (name === "f" || name === "deff") {
-        if (parameter !== undefined) {
-          if (name === "deff") defaultFont = parameter;
-          style.font = parameter;
+      } else if (event.kind === "control") {
+        const { name, parameter, offset } = event;
+        if (html && (name === "trowd" || name === "cell" || name === "row")) flush();
+        if (name === "plain") style = { ...normal, alignment:style.alignment };
+        else if (name === "super" || name === "sub" || name === "nosupersub") style.script = name === "nosupersub" || parameter === 0 ? undefined : name;
+        else if (name === "qc" || name === "ql" || name === "qr" || name === "qj" || name === "pard") {
+          if (html) { flush(); append(endParagraph(),offset); }
+          style.alignment = name === "qc" ? "center" : name === "ql" ? "left" : name === "qr" ? "right" : name === "qj" ? "justify" : undefined;
         }
-      } else if (name === "fs") {
-        if (parameter === undefined || parameter <= 0 || parameter > 32767) throw new UnrtfError("E_PARSE", "Invalid font size", offset);
-        style.size = parameter;
-      } else if (name === "cf") {
-        if (parameter === undefined || !colors.has(parameter)) throw new UnrtfError("E_PARSE", "Undeclared color", offset);
-        const color = colors.get(parameter);
-        if (color === undefined) delete style.color; else style.color = color;
-      } else if (name === "b") style.bold = parameter !== 0;
-      else if (name === "i") style.italic = parameter !== 0;
-      else if (name === "ul" || name === "ulnone") style.underline = name === "ul" && parameter !== 0;
-      else if (name === "strike") style.strike = parameter !== 0;
-      else if (name === "trowd") {
-        if (row) throw new UnrtfError("E_PARSE", "Nested or unterminated table row", offset);
-        if (html) { out += endParagraph() + (table ? "" : "<table><tbody>") + "<tr>"; table = true; }
-        row = true;
-      } else if (name === "cell") {
-        if (!row) throw new UnrtfError("E_PARSE", "Cell outside table row", offset);
-        if (html) { out += cell ? "</td>" : "<td></td>"; cell = false; }
-        else out += "\t";
-      } else if (name === "row") {
-        if (!row) throw new UnrtfError("E_PARSE", "Row end outside table", offset);
-        if (html) { out += (cell ? "</td>" : "") + "</tr>"; cell = false; }
-        else out += "\n";
-        row = false;
+        else if (name === "f" || name === "deff") {
+          if (parameter !== undefined) {
+            if (name === "deff") defaultFont = parameter;
+            style.font = parameter;
+          }
+        } else if (name === "fs") {
+          if (parameter === undefined || parameter <= 0 || parameter > 32767) throw new UnrtfError("E_PARSE", "Invalid font size", offset);
+          style.size = parameter;
+        } else if (name === "cf") {
+          if (parameter === undefined || !colors.has(parameter)) throw new UnrtfError("E_PARSE", "Undeclared color", offset);
+          const color = colors.get(parameter);
+          if (color === undefined) delete style.color; else style.color = color;
+        } else if (name === "b") style.bold = parameter !== 0;
+        else if (name === "i") style.italic = parameter !== 0;
+        else if (name === "ul" || name === "ulnone") style.underline = name === "ul" && parameter !== 0;
+        else if (name === "strike") style.strike = parameter !== 0;
+        else if (name === "trowd") {
+          if (row) throw new UnrtfError("E_PARSE", "Nested or unterminated table row", offset);
+          if (html) { append(endParagraph() + (table ? "" : "<table><tbody>") + "<tr>",offset); table = true; }
+          row = true;
+        } else if (name === "cell") {
+          if (!row) throw new UnrtfError("E_PARSE", "Cell outside table row", offset);
+          if (html) { append(cell ? "</td>" : "<td></td>",offset); cell = false; }
+          else append("\t",offset);
+        } else if (name === "row") {
+          if (!row) throw new UnrtfError("E_PARSE", "Row end outside table", offset);
+          if (html) { append((cell ? "</td>" : "") + "</tr>",offset); cell = false; }
+          else append("\n",offset);
+          row = false;
+        }
       }
     }
+    flush();
+    if (row) throw new UnrtfError("E_PARSE", "Unterminated table row", 0);
+    if (html) append(endParagraph() + (table ? "</tbody></table>" : "") + "</body></html>",0);
+    return out;
+  } catch (error) { failed = true; throw error; }
+  finally {
+    budget.release('retainedBytes',(out.length + run.length) * 2 + stack.length * 48);
+    stack.length = 0; fonts.clear(); colors.clear();
+    void extractor.close(failed);
   }
-  out += flush();
-  if (row) throw new UnrtfError("E_PARSE", "Unterminated table row", 0);
-  if (html && hasEvent) out += endParagraph() + (table ? "</tbody></table>" : "") + "</body></html>";
-  return out;
 }

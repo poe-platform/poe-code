@@ -31,6 +31,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+Durations are summed as floating-point seconds and passed to the scheduler without rounding up to whole milliseconds. Values below floating-point range become zero. Actual wakeup precision depends on the host timer.
+
 Positive infinity (`inf` or `infinity`) and overflowing durations wait until cancelled. Long waits use bounded timer intervals. Waiting participates in the command’s cancellation signal. It does not launch a host sleep process.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

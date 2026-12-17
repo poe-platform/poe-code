@@ -75,3 +75,40 @@ for (const args of [["0"], ["0.001"], ["inf", "bad"], ["1e999", "--", "-1"], ["N
   assert.deepEqual(steps, args[0] === "0.001" ? [1] : []);
  });
 }
+
+// GNU coreutils 9.7 documents summing floating-point seconds before waiting.
+// Record scheduler requests instead of depending on host timer precision.
+for (const [args, expected] of [
+ [["1234e-3", "567.89e-6"], [1234.5678899999998]],
+ [["1e-1000000"], []],
+ [["0.0001"], [0.1]],
+ [["1e-324"], []],
+ [["2.0625"], [2000, 62.5]],
+ [["0x1p1"], [2000]],
+ [["0x1p-12"], [0.244140625]],
+ [["0x1p-1000000"], []],
+ [["0.00001m"], [0.6000000000000001]],
+ [["0.001"], [1]],
+ [["0"], []],
+] as const) {
+ test(`sleep preserves floating-point duration: ${args.join(" ")}`, async () => {
+  const values = createCommandArguments(args);
+  let stdout = "", stderr = "";
+  const steps: number[] = [];
+  const result = await createSleepCommand({ maxTimerMilliseconds: 2000, scheduler: {
+   now: () => 0,
+   setTimeout(fn, ms) { steps.push(ms); queueMicrotask(fn); return fn; },
+   clearTimeout() {},
+  } }).execute({
+   command: "sleep", args: values.args, argumentValues: values, cwd: "/", env: {},
+   fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
+   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+   signal: new AbortController().signal,
+  });
+  assert.equal(result.exitCode, 0);
+  assert.equal(stdout, "");
+  assert.equal(stderr, "");
+  assert.deepEqual(steps, expected);
+ });
+}

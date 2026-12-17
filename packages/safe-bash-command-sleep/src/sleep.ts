@@ -3,17 +3,15 @@ import { command, CommandFailure, defaultSleepScheduler, emit, type Settings } f
 
 function duration(arguments_: readonly string[]): number {
   if (!arguments_.length) throw new CommandFailure("missing operand");
-  const base = 1000000000n;
-  let infinite = false;
-  const columns = new Map<bigint, bigint>();
+  let seconds = 0;
   for (const value of arguments_) {
     const infinity = value.trimStart();
     const unsuffixed = ["s", "m", "h", "d"].includes(infinity.at(-1) ?? "") ? infinity.slice(0, -1) : infinity;
-    if (["inf", "+inf", "infinity", "+infinity"].includes(unsuffixed.toLowerCase())) { infinite = true; continue; }
+    if (["inf", "+inf", "infinity", "+infinity"].includes(unsuffixed.toLowerCase())) { seconds = Infinity; continue; }
     const match = /^[ \t\n\r\v\f]*([+-]?)((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|0[xX](?:[\da-fA-F]+(?:\.[\da-fA-F]*)?|\.[\da-fA-F]+)(?:[pP][+-]?\d+)?)([smhd]?)$/.exec(value);
     if (!match) throw new CommandFailure(`invalid time interval: ${value}`);
     const hexadecimal = /^0[xX]([\da-fA-F]*)(?:\.([\da-fA-F]*))?(?:[pP]([+-]?\d+))?$/.exec(match[2]!);
-    let digits: string, scale: bigint;
+    let operand: number;
     if (hexadecimal) {
       const fraction = hexadecimal[2] ?? "";
       let coefficient = BigInt(`0x${hexadecimal[1]}${fraction}`);
@@ -21,56 +19,22 @@ function duration(arguments_: readonly string[]): number {
       if (match[1] === "-") throw new CommandFailure(`invalid time interval: ${value}`);
       const exponent = BigInt(hexadecimal[3] ?? "0") - 4n * BigInt(fraction.length);
       const bits = BigInt(coefficient.toString(2).length);
-      if (bits + exponent > 1024n) { infinite = true; continue; }
-      // C floating-point hexadecimal operands below the subnormal range become zero.
+      // Bound expansion for arbitrarily large exponents before converting to double.
+      if (bits + exponent > 1024n) { seconds = Infinity; continue; }
       if (bits + exponent < -1074n) continue;
-      if (exponent >= 0n) { coefficient <<= exponent; scale = 3n; }
-      else { coefficient *= 5n ** -exponent; scale = exponent + 3n; }
-      digits = coefficient.toString();
+      if (exponent >= 0n) operand = Number(coefficient << exponent);
+      else {
+        coefficient *= 5n ** -exponent;
+        operand = Number(`${coefficient}e${exponent}`);
+      }
     } else {
-      const parts = /^(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(match[2]!)!;
-      const fraction = parts[2] ?? "";
-      digits = `${parts[1]}${fraction}`.replace(/^0+/, "");
-      scale = BigInt(parts[3] ?? "0") - BigInt(fraction.length) + 3n;
+      operand = Number(match[2]);
     }
-    if (!digits) continue;
-    if (match[1] === "-") throw new CommandFailure(`invalid time interval: ${value}`);
-    const multiplier = match[3] === "d" ? 86400n : match[3] === "h" ? 3600n : match[3] === "m" ? 60n : 1n;
-    const coefficient = (BigInt(digits) * multiplier).toString();
-    // Bound exponent expansion even for operands with arbitrarily large exponents.
-    if (BigInt(coefficient.length) + scale > 312n) { infinite = true; continue; }
-    const shift = (scale % 9n + 9n) % 9n;
-    let position = (scale - shift) / 9n;
-    const aligned = coefficient + "0".repeat(Number(shift));
-    for (let end = aligned.length; end > 0; end -= 9, position++) {
-      const column = BigInt(aligned.slice(Math.max(0, end - 9), end));
-      if (column) columns.set(position, (columns.get(position) ?? 0n) + column);
-    }
+    if (operand && match[1] === "-") throw new CommandFailure(`invalid time interval: ${value}`);
+    const multiplier = match[3] === "d" ? 86400 : match[3] === "h" ? 3600 : match[3] === "m" ? 60 : 1;
+    seconds += operand * multiplier;
   }
-  let whole = 0n, fractional = false, carry = 0n, carryPosition = 0n;
-  const collect = (value: bigint, position: bigint): void => {
-    if (position < 0n) fractional ||= value !== 0n;
-    else if (value) {
-      whole += value * base ** position;
-    }
-  };
-  const ordered = [...columns].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
-  for (const [position, value] of ordered) {
-    while (carry && carryPosition < position) {
-      collect(carry % base, carryPosition++);
-      carry /= base;
-    }
-    const combined = value + carry;
-    collect(combined % base, position);
-    carry = combined / base;
-    carryPosition = position + 1n;
-  }
-  while (carry) {
-    collect(carry % base, carryPosition++);
-    carry /= base;
-  }
-  const rounded = whole + BigInt(fractional);
-  return infinite ? Infinity : Number(rounded);
+  return seconds * 1000;
 }
 
 function delay(milliseconds: number, signal: AbortSignal, configuration: Settings): Promise<void> {
@@ -109,7 +73,7 @@ function delay(milliseconds: number, signal: AbortSignal, configuration: Setting
         }
         previous = now;
         if (remaining <= 0) { finish(false); return; }
-        step = Math.min(2147483647, configuration.maxTimerMilliseconds, Math.max(1, Math.ceil(remaining)));
+        step = Math.min(2147483647, configuration.maxTimerMilliseconds, remaining);
         const timer = scheduler.setTimeout(() => { armed = false; schedule(); }, step);
         if (settled) scheduler.clearTimeout(timer);
         else { handle = timer; armed = true; }

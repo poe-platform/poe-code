@@ -1,3 +1,4 @@
+import "./pdf-font-embedding.wasm.test.mjs";
 import "./qpdf-rotation-inheritance.wasm.test.mjs";
 import "./wc-bytes.wasm.test.mjs";
 import "./tail-suffix.wasm.test.mjs";

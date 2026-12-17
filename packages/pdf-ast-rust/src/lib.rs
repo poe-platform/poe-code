@@ -23,7 +23,8 @@ use terminal_png_rust::font::Font;
 
 /// Shared document faces: sans regular/bold/italic/bold-italic, then mono in
 /// the same order, followed by symbol, serif and CJK fallback faces and serif styles.
-pub const FONT_DATA: [&[u8]; 15] = [
+// Static storage prevents each consumer from embedding its own copy of the font bytes.
+pub static FONT_DATA: [&[u8]; 15] = [
     include_bytes!("fonts/LiberationSans-Regular.ttf"),
     include_bytes!("fonts/LiberationSans-Bold.ttf"),
     include_bytes!("fonts/LiberationSans-Italic.ttf"),

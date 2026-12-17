@@ -2,6 +2,22 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gnuInformationSync } from "./gnu-information.js";
 
+test("checksum information accepts unique GNU long-option prefixes", () => {
+  // GNU coreutils 9.5 digest.c: getopt_long accepts unique prefixes.
+  for (const name of ["md5sum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum"]) {
+    for (const [prefix, full] of [["--he", "--help"], ["--ver", "--version"]] as const) {
+      const expected = gnuInformationSync(name, [full]);
+      assert.ok(expected);
+      for (const preceding of [[], ["--bin"], ["--che"]]) {
+        assert.equal(gnuInformationSync(name, [...preceding, prefix]), expected);
+      }
+      for (const preceding of [["--"], ["--t"], ["--unknown"], ["--bin=yes"]]) {
+        assert.equal(gnuInformationSync(name, [...preceding, prefix]), undefined);
+      }
+    }
+  }
+});
+
 test("mktemp information accepts the supported -t flag without consuming an argument", () => {
   // GNU coreutils 9.5: -t --help and -t --version exit successfully.
   for (const option of ["--help", "--version"]) {

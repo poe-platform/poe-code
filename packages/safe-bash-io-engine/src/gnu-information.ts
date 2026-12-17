@@ -7,13 +7,13 @@ const checksumInfo: PackedInfo = ["Compute or verify file digests.", "-b, --bina
 const sharedEncoder = new TextEncoder();
 
 export function gnuInformationSync(name: string, args: readonly string[], externalInvocation = false, posixlyCorrect = false): string | undefined {
+  const raw = information[name] ?? (["md5sum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum"].includes(name) ? checksumInfo : undefined);
   const baseEncoding = ["base64", "base32", "basenc"].includes(name);
-  const abbreviations = ["seq", "realpath", "nl", "mktemp", "chmod", "join", "paste", "comm", "basename", "dirname", "base64", "base32", "basenc"].includes(name);
+  const abbreviations = raw === checksumInfo || ["seq", "realpath", "nl", "mktemp", "chmod", "join", "paste", "comm", "basename", "dirname", "base64", "base32", "basenc"].includes(name);
   if (!args.some(arg => arg === "--help" || arg === "--version" ||
     (name === "mktemp" && arg.startsWith("-") && !arg.startsWith("--") && arg.includes("V")) ||
     (abbreviations && arg.startsWith("--") && arg.length > 2 && ("--help".startsWith(arg) || "--version".startsWith(arg))))) return undefined;
   if ((name === "true" || name === "false" || name === "echo" || name === "[" || name === "pwd") && (args.length !== 1 || !externalInvocation)) return undefined;
-  const raw = information[name] ?? (["md5sum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum"].includes(name) ? checksumInfo : undefined);
   if (!raw) return undefined;
   const [description, optsRaw, usageRaw, bitFlags = 0] = raw;
   const usage = usageRaw || "[OPTION]... [FILE]...";

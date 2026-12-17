@@ -213,7 +213,7 @@ const { pathToFileURL } = require('node:url');
     '  try: file = open(path, "rb")',
     '  except IsADirectoryError: file = None',
     '  except OSError as error:',
-    '   print("python3: can\'t open file \'" + path + "\': [Errno " + str(error.errno) + "] " + error.strerror, file=sys.stderr)',
+    '   print(sys.orig_argv[0] + ": can\'t open file \'" + path + "\': [Errno " + str(error.errno) + "] " + error.strerror, file=sys.stderr)',
     '   sys.exit(2)',
     '  if file is not None: file.close()',
     '  importer = pkgutil.get_importer(path)',

@@ -37,8 +37,10 @@ print('clean')`;
 });
 
 test('default missing script uses the CPython launcher diagnostic', async () => {
-  const result = await (await fixture(['missing.py'])).run();
-  assert.deepEqual(result, { exitCode: 2, stdout: '', stderr: "python3: can't open file '/work/missing.py': [Errno 44] No such file or directory\n" });
+  for (const command of ['python', 'python3']) {
+    const result = await (await fixture(['missing.py'], { command })).run();
+    assert.deepEqual(result, { exitCode: 2, stdout: '', stderr: `${command}: can't open file '/work/missing.py': [Errno 44] No such file or directory\n` });
+  }
 });
 
 test('default script traceback contains only guest frames', async () => {

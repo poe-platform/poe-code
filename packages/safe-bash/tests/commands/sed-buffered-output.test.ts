@@ -11,8 +11,9 @@ for (const program of ["w /output", "s/./&/w /output"]) for (const limit of [0, 
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input", Buffer.from("one\ntwo\ntri\n"));
     const handles = new Set<FuseFileHandle>();
-    const open = fs.open.bind(fs), create = fs.create!.bind(fs), release = fs.release.bind(fs);
+    const open = fs.open.bind(fs), snapshot = fs.openSnapshot!.bind(fs), create = fs.create!.bind(fs), release = fs.release.bind(fs);
     fs.open = async (...args) => { const handle = await open(...args); handles.add(handle); return handle; };
+    fs.openSnapshot = async (...args) => { const handle = await snapshot(...args); handles.add(handle); return handle; };
     fs.create = async (...args) => { const entry = await create(...args); handles.add(entry.fh); return entry; };
     fs.release = async (...args) => { assert.ok(handles.delete(args[1])); await release(...args); };
     const shell = new Shell({ fs, commands: new CommandRegistry([createSedCommand()]), limits: { maxOutputBytes: limit } });
@@ -20,7 +21,7 @@ for (const program of ["w /output", "s/./&/w /output"]) for (const limit of [0, 
       if (limit < 12) await assert.rejects(shell.exec(`sed -n '${program}' /input`), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
       else assert.equal((await shell.exec(`sed -n '${program}' /input`)).exitCode, 0);
       assert.equal(handles.size, 0);
-      fs.open = open; fs.create = create; fs.release = release;
+      fs.open = open; fs.openSnapshot = snapshot; fs.create = create; fs.release = release;
       assert.equal(Buffer.from(await readFuseFile(fs, "/output")).toString(), "one\ntwo\ntri\n".slice(0, Math.floor(limit / 4) * 4));
     } finally { await shell.dispose(); await fs.destroy(); }
   });

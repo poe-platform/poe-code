@@ -1,3 +1,4 @@
+import { audioAnnotations } from "./annotations.js";
 import { formatNames } from "./formats.js";
 import { playlistFiles, playlistType } from "./playlist.js";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
@@ -220,13 +221,13 @@ export async function audioInfo(
         b: String(bits),
         p: String(precision),
         B: infoMetric(audio.bitrate),
-        e: encoding,
-        a: Object.entries(audio.tags)
-          .map(([k, v]) => k + "=" + v)
-          .join("\n")
+        e: encoding
       };
       if (flag) {
-        if (!totals) text += values[flag] + "\n";
+        if (flag === "a") {
+          const comments = await audioAnnotations(audio, context.signal);
+          text = comments.map(comment => comment + "\n").join("");
+        } else if (!totals) text += values[flag] + "\n";
       } else {
         const sampleBits = bits ? `${bits}-bit ` : "";
         const comments = Object.entries(audio.tags)

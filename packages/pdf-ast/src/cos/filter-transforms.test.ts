@@ -66,3 +66,19 @@ it("buffered DCT decoding retains samples and honors the decoded byte limit", as
   expect(() => decodeStreamObject(stream, 4, undefined, false, undefined, true)).toThrow("budget");
   expect(decodeStreamObject(stream)).toEqual(bytes);
 });
+
+it("page copies preserve malformed generalized streams when compression cannot decode them", async () => {
+  const doc = PdfDocument.create(), bytes = cosStream(Uint8Array.of(113, 10, 81, 10), { compress: true }).rawBytes;
+  dictSet(doc.addPage().pageDict, "Contents", doc.cos.allocateObject(cosStream(bytes, { dict: cosDict({ Filter: cosName("LZWDecode") }) })));
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
+  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), retained = await PdfRetainedDocument.open(source, storage);
+  try {
+    const chunks = [];
+    for await (const chunk of copyRetainedPagesChunks(retained, [0], storage, { compressStreams: true, decodeLevel: "generalized" })) chunks.push(chunk);
+    const output = PdfDocument.load(new Uint8Array(Buffer.concat(chunks)));
+    const stream = output.cos.resolve(dictGet(output.getPages()[0]!.pageDict, "Contents"));
+    expect(stream?.kind).toBe("stream"); if (stream?.kind !== "stream") throw Error("Missing stream");
+    expect(dictGet(stream.dict, "Filter")).toMatchObject({ kind: "name", decoded: "LZWDecode" }); expect(stream.rawBytes).toEqual(bytes);
+  } finally { await retained.close(); await source.close(); }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); await fs.destroy();
+});

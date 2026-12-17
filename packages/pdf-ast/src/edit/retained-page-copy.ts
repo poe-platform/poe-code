@@ -356,14 +356,22 @@ async function createPageCopy(sources: Iterable<PdfRetainedPageSelection> | Asyn
           const uncompress = options.uncompressStreams && decodable;
           const normalize = options.normalizeContent && !filters.some(item => item?.kind === "name" &&
             ["RunLengthDecode", "RL"].includes(item.decoded) && (options.decodeLevel === "none" || options.decodeLevel === "generalized"));
-          const compress = options.compressStreams && !options.normalizeContent && value.kind === "dict" &&
+          let compress = options.compressStreams && !options.normalizeContent && value.kind === "dict" &&
             (!filter || decodable && !filters.some(item => item?.kind === "name" && ["FlateDecode", "Fl"].includes(item.decoded)));
-          const decode = compress || uncompress || (normalize && (original.decoded || content));
-          const input = document.objects.decodeStream(original.objectNumber, original.generationNumber, { raw: !decode, ...(options.decodeLevel === "all" ? { jpegStorage: storage } : {}) });
+          let decode = compress || uncompress || (normalize && (original.decoded || content));
+          let input = document.objects.decodeStream(original.objectNumber, original.generationNumber, { raw: !decode, ...(options.decodeLevel === "all" ? { jpegStorage: storage } : {}) });
           // Only transformed streams need staging to discover their length.
           // Unchanged encoded bytes flow straight into the owned output store.
-          const source = compress ? await stageDeflatedPdf(input, storage, signal, undefined, options.compressionLevel)
-            : document.encryption || decode ? await PdfFileSource.fromStream(storage.fs, storage.directory, normalize && content ? normalizeContentChunks(input, storage, signal) : input, { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal }) : undefined;
+          let source: PdfFileSource | undefined;
+          if (compress) {
+            try { source = await stageDeflatedPdf(input, storage, signal, undefined, options.compressionLevel); }
+            catch (error) {
+              if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
+              compress = decode = false;
+              input = document.objects.decodeStream(original.objectNumber, original.generationNumber, { raw: true });
+            }
+          }
+          if (!compress && (document.encryption || decode)) source = await PdfFileSource.fromStream(storage.fs, storage.directory, normalize && content ? normalizeContentChunks(input, storage, signal) : input, { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal });
           const length = source?.size ?? original.stream.end - original.stream.start;
           let streamFailed = false;
           try {

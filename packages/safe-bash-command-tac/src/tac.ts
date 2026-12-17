@@ -40,6 +40,8 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
       if (reversed[index] === reversed[matched]) matched++;
       prefix[index] = matched;
     }
+    const locale = (session.context.env.LC_ALL || session.context.env.LC_CTYPE || session.context.env.LANG || "C").toUpperCase().split("@")[0]!;
+    const utf8 = locale.endsWith("UTF-8") || locale.endsWith("UTF8");
     let inputBytes = 0;
     const charge = (count: number): void => {
       inputBytes += count;
@@ -119,8 +121,14 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
       try {
         const start = storage.allocate(0);
         let size = 0;
+        let ascii = utf8 && parsed.flags.has("r");
         for await (const chunk of source) {
           charge(chunk.length);
+          if (ascii) for (const byte of chunk) {
+            const step = session.step();
+            if (step) await step;
+            if (byte >= 0x80) { ascii = false; break; }
+          }
           await storage.append(chunk);
           size += chunk.length;
         }
@@ -134,12 +142,10 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
         };
         let end = size;
         if (parsed.flags.has("r")) {
-          const locale = (session.context.env.LC_ALL || session.context.env.LC_CTYPE || session.context.env.LANG || "C").toUpperCase().split("@")[0]!;
-          const utf8 = locale.endsWith("UTF-8") || locale.endsWith("UTF8");
           const matches = reverseEmacsSteps({ kind: "bre-search", pattern: separator, profile: utf8 ? "utf8-scalar" : "byte",
             collate: session.context.env.LC_ALL || session.context.env.LC_COLLATE || session.context.env.LANG || "C", limits: {
             ...exprMatchCeilings, maxSubjectBytes: limits.maxInputBytes, maxSteps: Math.min(limits.maxSteps, exprMatchCeilings.maxSteps),
-          } }, await regexInput(session, storage, start, size, utf8));
+          } }, await regexInput(session, storage, start, size, utf8 && !ascii));
           try {
             for (const match of matches) {
               const s = session.step();

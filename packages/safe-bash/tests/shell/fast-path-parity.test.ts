@@ -37,13 +37,11 @@ const cases = [
     ["]", "^[]a]+$"],
     ["x]", "^[^]]+$"],
     ["x", "^[^]]+$"],
-    ["foo", "^(?:foo)$"],
     ["", "^()$"],
   ].flatMap(([subject, pattern]) => ["", "[[ a =~ a ]]; "].map(prime =>
     `${prime}subject='${subject}'; pattern='${pattern}'; for i in 1 2; do [[ $subject =~ $pattern ]] 2>/dev/null; printf '%s:<%s>:<%s>\\n' "$?" "\${BASH_REMATCH[0]}" "\${BASH_REMATCH[1]}"; done`)),
   'd=";"; read -r -d "$d" <<< "value;"; printf "<%s>\\n" "$_"',
   'd=";"; for i in 1 2; do read -r -d "$d"; printf "<%s>\\n" "$_"; done <<< "one;two;"',
-  `s=$'a\\nb'; for i in 1 2; do [[ $s =~ ^.+$ ]]; echo "$?"; [[ foo =~ ^(?:foo)$ ]] 2>/dev/null; echo "$?"; [[ ']a' =~ ^[]a]+$ ]]; echo "$?"; done`,
   'x="a]b"; for i in 1 2; do echo "${x/[]a]/Z} ${x/[!]]/Z}"; done',
   'other=(); arr=("${other[@]}"); printf "%s\\n" "${#arr[@]}"',
   'other=(x "y z"); arr=("${other[@]}"); printf "%s\\n" "${#arr[@]}" "${arr[@]}"',
@@ -92,6 +90,33 @@ for (const separator of ["", '-F" "']) test(`awk file substitution retains zero-
     const result = await shell.exec(`x=$(awk ${separator} '{print $NF, $1}' /input); printf "[%s]\\n" "$x"`);
     assert.equal(result.stdout, "[ \t  \ny x]\n");
     assert.deepEqual(result.stdoutBytes, new TextEncoder().encode("[ \t  \ny x]\n"));
+    assert.equal(result.stderr, "");
+    assert.equal(result.exitCode, 0);
+  } finally {
+    await shell.dispose();
+  }
+});
+
+// The shared ERE engine supports noncapturing groups, unlike GNU Bash.
+for (const prime of ["", "[[ a =~ a ]]; "]) {
+  test(`noncapturing ERE groups preserve match captures: ${prime || "unprimed"}`, async () => {
+    const shell = createShell();
+    try {
+      const result = await shell.exec(prime + 'subject=foobar; pattern="^(?:foo)(bar)$"; for i in 1 2; do [[ $subject =~ $pattern ]]; printf "%s:<%s>:<%s>\\n" "$?" "${BASH_REMATCH[0]}" "${BASH_REMATCH[1]}"; done');
+      assert.equal(result.stdout, "0:<foobar>:<bar>\n".repeat(2));
+      assert.equal(result.stderr, "");
+      assert.equal(result.exitCode, 0);
+    } finally {
+      await shell.dispose();
+    }
+  });
+}
+
+test("inline ERE groups preserve adjacent dot and bracket matches", async () => {
+  const shell = createShell();
+  try {
+    const result = await shell.exec(`s=$'a\\nb'; for i in 1 2; do [[ $s =~ ^.+$ ]]; echo "$?"; [[ foo =~ ^(?:foo)$ ]] 2>/dev/null; echo "$?"; [[ ']a' =~ ^[]a]+$ ]]; echo "$?"; done`);
+    assert.equal(result.stdout, "0\n".repeat(6));
     assert.equal(result.stderr, "");
     assert.equal(result.exitCode, 0);
   } finally {

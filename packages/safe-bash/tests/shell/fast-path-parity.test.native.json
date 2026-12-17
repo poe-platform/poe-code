@@ -139,16 +139,6 @@
     "stderr": "",
     "status": 0
   },
-  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"subject='foo'; pattern='^(?:foo)$'; for i in 1 2; do [[ $subject =~ $pattern ]] 2>/dev/null; printf '%s:<%s>:<%s>\\\\n' \\\"$?\\\" \\\"${BASH_REMATCH[0]}\\\" \\\"${BASH_REMATCH[1]}\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
-    "stdout": "Mjo8Pjo8PgoyOjw+Ojw+Cg==",
-    "stderr": "",
-    "status": 0
-  },
-  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"[[ a =~ a ]]; subject='foo'; pattern='^(?:foo)$'; for i in 1 2; do [[ $subject =~ $pattern ]] 2>/dev/null; printf '%s:<%s>:<%s>\\\\n' \\\"$?\\\" \\\"${BASH_REMATCH[0]}\\\" \\\"${BASH_REMATCH[1]}\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
-    "stdout": "Mjo8YT46PD4KMjo8YT46PD4K",
-    "stderr": "",
-    "status": 0
-  },
   "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"subject=''; pattern='^()$'; for i in 1 2; do [[ $subject =~ $pattern ]] 2>/dev/null; printf '%s:<%s>:<%s>\\\\n' \\\"$?\\\" \\\"${BASH_REMATCH[0]}\\\" \\\"${BASH_REMATCH[1]}\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
     "stdout": "MDo8Pjo8PgowOjw+Ojw+Cg==",
     "stderr": "",
@@ -166,11 +156,6 @@
   },
   "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"d=\\\";\\\"; for i in 1 2; do read -r -d \\\"$d\\\"; printf \\\"<%s>\\\\n\\\" \\\"$_\\\"; done <<< \\\"one;two;\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
     "stdout": "PDs+Cjw7Pgo=",
-    "stderr": "",
-    "status": 0
-  },
-  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=$'a\\\\nb'; for i in 1 2; do [[ $s =~ ^.+$ ]]; echo \\\"$?\\\"; [[ foo =~ ^(?:foo)$ ]] 2>/dev/null; echo \\\"$?\\\"; [[ ']a' =~ ^[]a]+$ ]]; echo \\\"$?\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
-    "stdout": "MAoyCjAKMAoyCjAK",
     "stderr": "",
     "status": 0
   },

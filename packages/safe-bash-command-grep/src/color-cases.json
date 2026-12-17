@@ -1,0 +1,231 @@
+[
+  {
+    "name": "custom matches",
+    "args": [
+      "--color=always",
+      "a"
+    ],
+    "stdin": "a b a\nnone\n",
+    "colors": "mt=32:ne",
+    "stdout": "\u001b[32ma\u001b[m b \u001b[32ma\u001b[m\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "custom prefixes",
+    "args": [
+      "--color=always",
+      "-Hnb",
+      "a"
+    ],
+    "stdin": "a b a\n",
+    "colors": "mt=32:fn=34:ln=35:bn=36:se=37",
+    "stdout": "\u001b[34m\u001b[K(standard input)\u001b[m\u001b[K\u001b[37m\u001b[K:\u001b[m\u001b[K\u001b[35m\u001b[K1\u001b[m\u001b[K\u001b[37m\u001b[K:\u001b[m\u001b[K\u001b[36m\u001b[K0\u001b[m\u001b[K\u001b[37m\u001b[K:\u001b[m\u001b[K\u001b[32m\u001b[Ka\u001b[m\u001b[K b \u001b[32m\u001b[Ka\u001b[m\u001b[K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "selected and context",
+    "args": [
+      "--color=always",
+      "-nC1",
+      "a"
+    ],
+    "stdin": "none\na end\nnext\nskip\nskip\na\n",
+    "colors": "ms=32:mc=33:sl=44:cx=45:fn=34:ln=35:bn=36:se=37",
+    "stdout": "\u001b[35m\u001b[K1\u001b[m\u001b[K\u001b[37m\u001b[K-\u001b[m\u001b[K\u001b[45m\u001b[Knone\u001b[m\u001b[K\n\u001b[35m\u001b[K2\u001b[m\u001b[K\u001b[37m\u001b[K:\u001b[m\u001b[K\u001b[44m\u001b[K\u001b[32m\u001b[Ka\u001b[m\u001b[K\u001b[44m\u001b[K end\u001b[m\u001b[K\n\u001b[35m\u001b[K3\u001b[m\u001b[K\u001b[37m\u001b[K-\u001b[m\u001b[K\u001b[45m\u001b[Knext\u001b[m\u001b[K\n\u001b[37m\u001b[K--\u001b[m\u001b[K\n\u001b[35m\u001b[K5\u001b[m\u001b[K\u001b[37m\u001b[K-\u001b[m\u001b[K\u001b[45m\u001b[Kskip\u001b[m\u001b[K\n\u001b[35m\u001b[K6\u001b[m\u001b[K\u001b[37m\u001b[K:\u001b[m\u001b[K\u001b[44m\u001b[K\u001b[32m\u001b[Ka\u001b[m\u001b[K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "inverted context",
+    "args": [
+      "--color=always",
+      "-vnC1",
+      "a"
+    ],
+    "stdin": "a b a\nnone\na\n",
+    "colors": "ms=32:mc=33:sl=44:cx=45:fn=34:ln=35:bn=36:se=37:ne",
+    "stdout": "\u001b[35m1\u001b[m\u001b[37m-\u001b[m\u001b[45m\u001b[33ma\u001b[m\u001b[45m b \u001b[33ma\u001b[m\n\u001b[35m2\u001b[m\u001b[37m:\u001b[m\u001b[44mnone\u001b[m\n\u001b[35m3\u001b[m\u001b[37m-\u001b[m\u001b[45m\u001b[33ma\u001b[m\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "reverse inverted line colors",
+    "args": [
+      "--color=always",
+      "-vC1",
+      "a"
+    ],
+    "stdin": "a b a\nnone\na\n",
+    "colors": "ms=32:mc=33:sl=44:cx=45:fn=34:ln=35:bn=36:se=37:rv:ne",
+    "stdout": "\u001b[44m\u001b[33ma\u001b[m\u001b[44m b \u001b[33ma\u001b[m\n\u001b[45mnone\u001b[m\n\u001b[44m\u001b[33ma\u001b[m\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "only matching",
+    "args": [
+      "--color=always",
+      "-onb",
+      "a"
+    ],
+    "stdin": "a b a\n",
+    "colors": "ms=32:mc=33:sl=44:cx=45:fn=34:ln=35:bn=36:se=37:ne",
+    "stdout": "\u001b[35m1\u001b[m\u001b[37m:\u001b[m\u001b[36m0\u001b[m\u001b[37m:\u001b[m\u001b[32ma\u001b[m\n\u001b[35m1\u001b[m\u001b[37m:\u001b[m\u001b[36m4\u001b[m\u001b[37m:\u001b[m\u001b[32ma\u001b[m\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "disabled capabilities",
+    "args": [
+      "--color=always",
+      "-Hnb",
+      "a"
+    ],
+    "stdin": "a b a\n",
+    "colors": "mt=:fn=:ln=:bn=:se=",
+    "stdout": "(standard input):1:0:a b a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "line without match colors",
+    "args": [
+      "--color=always",
+      "a"
+    ],
+    "stdin": "a b a\n",
+    "colors": "sl=44:mt=:ne",
+    "stdout": "\u001b[44ma b a\u001b[m\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "empty selected line",
+    "args": [
+      "--color=always",
+      "-v",
+      "a"
+    ],
+    "stdin": "\na\n",
+    "colors": "sl=44:ne",
+    "stdout": "\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "ordered overrides",
+    "args": [
+      "--color=always",
+      "a"
+    ],
+    "stdin": "a\n",
+    "colors": "ms=31:mt=32:ms=34:ne",
+    "stdout": "\u001b[34ma\u001b[m\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "invalid capability stops parsing",
+    "args": [
+      "--color=always",
+      "-Hn",
+      "a"
+    ],
+    "stdin": "a\n",
+    "colors": "mt=32:ln=oops:fn=31",
+    "stdout": "\u001b[35m\u001b[K(standard input)\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[32m\u001b[K1\u001b[m\u001b[K\u001b[36m\u001b[K:\u001b[m\u001b[K\u001b[32m\u001b[Ka\u001b[m\u001b[K\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "unknown valid capability",
+    "args": [
+      "--color=always",
+      "-H",
+      "a"
+    ],
+    "stdin": "a\n",
+    "colors": "unknown=33::mt:mt=32:fn=31:ne=0",
+    "stdout": "\u001b[31m(standard input)\u001b[m\u001b[36m:\u001b[m\u001b[32ma\u001b[m\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "auto plain",
+    "args": [
+      "--color=auto",
+      "-n",
+      "a"
+    ],
+    "stdin": "a\n",
+    "colors": "ms=32:mc=33:sl=44:cx=45:fn=34:ln=35:bn=36:se=37",
+    "stdout": "1:a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "never plain",
+    "args": [
+      "--colour=never",
+      "a"
+    ],
+    "stdin": "a\n",
+    "colors": "ms=32:mc=33:sl=44:cx=45:fn=34:ln=35:bn=36:se=37",
+    "stdout": "a\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "count",
+    "args": [
+      "--color=always",
+      "-Hc",
+      "a"
+    ],
+    "stdin": "a\n",
+    "colors": "ms=32:mc=33:sl=44:cx=45:fn=34:ln=35:bn=36:se=37:ne",
+    "stdout": "\u001b[34m(standard input)\u001b[m\u001b[37m:\u001b[m1\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "filenames",
+    "args": [
+      "--color=always",
+      "-HlZ",
+      "a"
+    ],
+    "stdin": "a\n",
+    "colors": "ms=32:mc=33:sl=44:cx=45:fn=34:ln=35:bn=36:se=37:ne",
+    "stdout": "\u001b[34m(standard input)\u001b[m\u0000",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "null records",
+    "args": [
+      "--color=always",
+      "-z",
+      "a"
+    ],
+    "stdin": "a\u0000b\u0000",
+    "colors": "mt=32:ne",
+    "stdout": "\u001b[32ma\u001b[m\u0000",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "name": "no match",
+    "args": [
+      "--color=always",
+      "z"
+    ],
+    "stdin": "a\n",
+    "colors": "ms=32:mc=33:sl=44:cx=45:fn=34:ln=35:bn=36:se=37",
+    "stdout": "",
+    "stderr": "",
+    "exitCode": 1
+  }
+]

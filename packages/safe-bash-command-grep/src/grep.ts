@@ -509,7 +509,24 @@ inspect the resulting state before repeating the action.
       const color = value(parsed, "color");
       if (color !== undefined && color !== "never" && color !== "auto" && color !== "always") throw new UsageError(`unsupported color mode '${color}'; use never, auto or always`);
       const colorize = color === "always";
-      const paint = (text: string, code: string) => colorize && text ? `\x1b[${code}m\x1b[K${text}\x1b[m\x1b[K` : text;
+      const colors = { ms: "01;31", mc: "01;31", sl: "", cx: "", fn: "35", ln: "32", bn: "32", se: "36" };
+      let erase = "\x1b[K", reverse = false;
+      if (colorize) for (const capability of (context.env.GREP_COLORS ?? "").split(":")) {
+        const equals = capability.indexOf("=");
+        const key = equals < 0 ? capability : capability.slice(0, equals);
+        const code = equals < 0 ? undefined : capability.slice(equals + 1);
+        // GNU stops at malformed SGR values, retaining earlier capabilities.
+        if (code !== undefined && [...code].some(char => char !== ";" && (char < "0" || char > "9"))) break;
+        if (key === "ne") erase = "";
+        else if (key === "rv") reverse = true;
+        else if (code !== undefined) {
+          if (key === "mt") colors.ms = colors.mc = code;
+          else if (Object.hasOwn(colors, key)) colors[key as keyof typeof colors] = code;
+        }
+      }
+      const sgr = (code: string) => `\x1b[${code}m${erase}`;
+      const reset = sgr("");
+      const paint = (text: string, code: string) => colorize && code && text ? sgr(code) + text + reset : text;
       if (!parsed.flags.has("e") && !parsed.flags.has("f")) {
         if (!parsed.operands.length) throw new UsageError("missing pattern");
         positionalPattern = parsed.operands.shift()!;
@@ -705,26 +722,31 @@ inspect the resulting state before repeating the action.
         const numberWidth = parsed.flags.has("T") ? size === undefined ? 19 : String(size).length : 0;
         const delimiterByte = delimiterBytes[0]!;
         const prefix = (lineNumber = false, position = number, separator = ":", offset = byteOffset) => {
-          const sep = paint(separator, "36");
-          return `${showFilename ? paint(named, "35") + (parsed.flags.has("Z") ? "\0" : sep) : ""}${lineNumber && parsed.flags.has("n") ? paint(String(position).padStart(numberWidth), "32") + sep : ""}${lineNumber && parsed.flags.has("b") ? paint(String(offset).padStart(numberWidth), "32") + sep : ""}${lineNumber && parsed.flags.has("T") && hasLinePrefix ? "\t" : ""}`;
+          const sep = paint(separator, colors.se);
+          return `${showFilename ? paint(named, colors.fn) + (parsed.flags.has("Z") ? "\0" : sep) : ""}${lineNumber && parsed.flags.has("n") ? paint(String(position).padStart(numberWidth), colors.ln) + sep : ""}${lineNumber && parsed.flags.has("b") ? paint(String(offset).padStart(numberWidth), colors.bn) + sep : ""}${lineNumber && parsed.flags.has("T") && hasLinePrefix ? "\t" : ""}`;
         };
-        const writeLine = async (bytes: Uint8Array, matches: readonly { start: number; end: number }[] = []) => {
+        const writeLine = async (bytes: Uint8Array, matches: readonly { start: number; end: number }[] = [], selected = true) => {
+          const lineColor = colorize ? colors[selected !== (reverse && parsed.flags.has("v")) ? "sl" : "cx"] : "";
+          const matchColor = colorize ? colors[selected ? "ms" : "mc"] : "";
           let end = 0;
-          if (colorize) for (const match of matches) {
+          if (lineColor && bytes.length) await writeOut(sgr(lineColor));
+          if (matchColor) for (const match of matches) {
             if (match.start === match.end || match.start < end) continue;
             await writeOut(bytes.subarray(end, match.start));
-            await writeOut("\x1b[01;31m\x1b[K");
+            await writeOut(sgr(matchColor));
             await writeOut(bytes.subarray(match.start, match.end));
-            await writeOut("\x1b[m\x1b[K");
+            await writeOut(reset);
             end = match.end;
+            if (lineColor && end < bytes.length) await writeOut(sgr(lineColor));
           }
           await writeOut(bytes.subarray(end));
+          if (lineColor && end < bytes.length) await writeOut(reset);
           await writeOut(delimiterBytes);
         };
         const emitContext = async (line: Line, position: number, offset = byteOffset, matches?: readonly { start: number; end: number }[]) => {
           if (!parsed.flags.has("o")) {
             await writeOut(prefix(true, position, "-", offset));
-            await writeLine(line.bytes, matches);
+            await writeLine(line.bytes, matches, false);
           }
           lastCovered = position;
         };
@@ -794,7 +816,7 @@ inspect the resulting state before repeating the action.
                 }
                 if (withContext) {
                   const first = pending!.keys().next().value ?? number;
-                  if (!parsed.flags.has("no-group-separator") && emittedGroup && (lastCovered === 0 || first > lastCovered + 1)) await writeOut(paint(value(parsed, "group-separator") ?? "--", "36") + delimiter);
+                  if (!parsed.flags.has("no-group-separator") && emittedGroup && (lastCovered === 0 || first > lastCovered + 1)) await writeOut(paint(value(parsed, "group-separator") ?? "--", colors.se) + delimiter);
                   for (const [position, previous] of pending!) await emitContext(previous, position, previous.offset, previous.matches);
                   pending!.clear();
                   pendingBytes = 0;
@@ -808,9 +830,9 @@ inspect the resulting state before repeating the action.
                     for (const match of found) {
                       if (match.start === match.end || match.start < end) continue;
                       await writeOut(prefix(true, number, ":", byteOffset + match.start));
-                      if (colorize) await writeOut("\x1b[01;31m\x1b[K");
+                      if (colorize && colors.ms) await writeOut(sgr(colors.ms));
                       await writeOut(line.bytes.subarray(match.start, match.end));
-                      if (colorize) await writeOut("\x1b[m\x1b[K");
+                      if (colorize && colors.ms) await writeOut(reset);
                       await writeOut(delimiterBytes);
                       end = match.end;
                     }
@@ -895,7 +917,7 @@ inspect the resulting state before repeating the action.
           if (finalFlush) await finalFlush;
           if (parsed.flags.has("q")) continue;
           if (parsed.flags.has("l") && count > 0 || parsed.flags.has("L") && count === 0) {
-            await output(context, paint(named, "35") + (parsed.flags.has("Z") ? "\0" : "\n"));
+            await output(context, paint(named, colors.fn) + (parsed.flags.has("Z") ? "\0" : "\n"));
           } else if (maxCount > 0 && parsed.flags.has("c") && !parsed.flags.has("l") && !parsed.flags.has("L")) await output(context, prefix() + count + delimiter);
         } catch (error) {
           await flushOut();

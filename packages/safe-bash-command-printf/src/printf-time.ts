@@ -4,10 +4,9 @@ import { CommandFailure, settings } from "safe-bash-calendar-engine/time-env/sha
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { UsageError } from "safe-bash-io-engine/internal";
 
-/** Bash strftime with deterministic C and en_US locale formats. */
+/** Bash strftime using the shared glibc locale data. */
 export async function printfTime(format: string, seconds: bigint, env: Readonly<Record<string, string>>, signal: AbortSignal): Promise<string> {
   const locale = env.LC_ALL || env.LC_TIME || env.LANG || "C";
-  const us = locale.split(".")[0] === "en_US";
   const parts: string[] = [];
   let size = 0;
   const append = (part: string): void => {
@@ -29,20 +28,17 @@ export async function printfTime(format: string, seconds: bigint, env: Readonly<
       if (offset % 1024 === 0) await yieldTurn(signal);
     }
     const flags = format.slice(flagsStart, offset);
-    if (format[offset] === "E" || format[offset] === "O") offset++;
+    const modifier = format[offset] === "E" || format[offset] === "O" ? format[offset++]! : "";
     const code = format[offset++];
     if (code === undefined || code === "%") append("%%");
     else if (code === "+") append("%a %b %e %H:%M:%S %Z %Y");
     else if (code === "v") append("%e-%b-%Y");
-    else if (us && code === "x") append("%m/%d/%Y");
-    else if (us && code === "X") append("%r");
-    else if (us && code === "c") append("%a %d %b %Y %r %Z");
-    else if ("aAbBcCdeDFgGhHIjklmMnpPrRsStTuUVwWxXyYzZ".includes(code)) append(`%${flags}${code}`);
+    else if ("aAbBcCdeDFgGhHIjklmMnpPrRsStTuUVwWxXyYzZ".includes(code)) append(`%${flags}${modifier}${code}`);
     else append(code);
   }
   try {
     const value = formatDate(parts.join(""), seconds * 1_000_000_000n, new TimeZone(env.TZ ?? "UTC"),
-      settings({ limits: { maxOutputBytes: 1_000_000, maxFormatWidth: 1_000_000 } }).limits);
+      settings({ limits: { maxOutputBytes: 1_000_000, maxFormatWidth: 1_000_000 } }).limits, locale);
     return value.slice(0, -1);
   } catch (error) {
     if (error instanceof CommandFailure) throw new UsageError(error.message);

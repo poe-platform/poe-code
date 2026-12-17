@@ -10,8 +10,8 @@ import { parsePrintfDirective } from "./printf-format.js";
 import { quotePrintf } from "./printf-quote.js";
 import { widePrintf } from "./printf-wide.js";
 import { printfTime } from "./printf-time.js";
-
-const utf8Encoder = new TextEncoder();
+import { characterEncoding, encodeLocale, legacyEscapes, legacyQuote, legacyWide } from "./character-locale.js";
+import { decode } from "safe-bash-command-iconv/codec";
 
 export interface PrintfLimits {
   readonly maxWidth: number;
@@ -41,10 +41,16 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
   let stopped = false;
   const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C.UTF-8";
   const numeric = numericLocale(context.env.LC_ALL || context.env.LC_NUMERIC || context.env.LANG || "C");
+  const codec = characterEncoding(locale);
+  const legacy = codec !== "ascii" && codec !== "utf8";
   const escapeErrors: string[] = [];
-  const unicode = { utf8: locale !== "C" && locale !== "POSIX", missingDigit: (escape: string) => { escapeErrors.push(escape); } };
+  const unicode = { utf8: codec === "utf8", missingDigit: (escape: string) => { escapeErrors.push(escape); } };
   const quotedOperand = (index: number): number => {
     const bytes = arguments_.bytes(index)?.subarray(1) ?? new Uint8Array();
+    if (legacy && bytes.length) {
+      const unit = decode(bytes, 0, codec, false);
+      return "error" in unit ? bytes[0]! : unit.value;
+    }
     return quotedNumber(bytes, unicode.utf8);
   };
   const original = context;
@@ -99,7 +105,7 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
           const end = rawFormat ? rawFormat.indexOf(37, offset) : format.indexOf("%", offset);
           const limit = end < 0 ? formatLength : end;
           const literal = rawFormat ? rawFormat.subarray(offset, limit) : format.slice(offset, limit);
-          const escaped = escapeBytes(literal, false, false, unicode, true);
+          const escaped = escapeBytes(legacy ? await legacyEscapes(literal, codec, context.signal) : literal, false, false, unicode, true);
           for (const escape of escapeErrors.splice(0)) await writeDiagnostic(context.stderr, `printf: missing ${escape === "x" ? "hex" : "unicode"} digit for \\${escape}\n`, context.signal);
           await output(context, escaped.bytes);
           stopped = escaped.stop;
@@ -134,7 +140,7 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
           continue;
         }
         if (width > limits.maxWidth || (precision ?? 0) > limits.maxPrecision) throw new UsageError("format width or precision is too large");
-        const specifier = unicode.utf8 && directive.wide && (directive.specifier === "s" || directive.specifier === "c")
+        const specifier = codec !== "ascii" && directive.wide && (directive.specifier === "s" || directive.specifier === "c")
           ? directive.specifier.toUpperCase() : directive.specifier;
         if (/[fFeEgGaA]/u.test(specifier) && (precision ?? 0) > 100) throw new UsageError("floating-point precision is too large");
         const suppliedIndex = argument++;
@@ -177,7 +183,8 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
           const seconds = parsed.value === -1n ? BigInt(Math.floor(Date.now() / 1000))
             : parsed.value === -2n ? BigInt(Math.floor(shellStartedAt / 1000)) : parsed.value;
           const formatted = await printfTime(directive.timeFormat || "%X", seconds, context.env, context.signal);
-          const bytes = utf8Encoder.encode(formatted).subarray(0, precision);
+          const timeCodec = characterEncoding(context.env.LC_ALL || context.env.LC_TIME || context.env.LANG || "C");
+          const bytes = (await encodeLocale(formatted, timeCodec, context.signal)).subarray(0, precision);
           const padding = " ".repeat(Math.max(0, width - bytes.length));
           if (!flags.includes("-")) await output(context, padding);
           await output(context, bytes);
@@ -186,10 +193,11 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
         }
         if (specifier === "S" || specifier === "C") {
           const suppliedBytes = arguments_.bytes(suppliedIndex) ?? new Uint8Array();
-          const wide = unicode.utf8 ? await widePrintf(suppliedBytes, specifier === "C", precision, context.signal)
+          const wide = legacy ? await legacyWide(suppliedBytes, codec, specifier === "C", precision, context.signal)
+            : unicode.utf8 ? await widePrintf(suppliedBytes, specifier === "C", precision, context.signal)
             : specifier === "C" ? { bytes: suppliedBytes.length ? suppliedBytes.subarray(0, 1) : Uint8Array.of(0), characters: 1 }
             : { bytes: suppliedBytes.subarray(0, precision), characters: Math.min(suppliedBytes.length, precision ?? suppliedBytes.length) };
-          if (!unicode.utf8 && wide.bytes.some(byte => byte >= 128)) {
+          if (codec === "ascii" && wide.bytes.some(byte => byte >= 128)) {
             await writeDiagnostic(context.stderr, "printf: Invalid or incomplete multibyte or wide character\n", context.signal);
             return { exitCode: 1 };
           }
@@ -202,7 +210,7 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
         if (specifier === "b" || specifier === "s") {
           const suppliedValue = arguments_.values[suppliedIndex] ?? "";
           const raw = specifier === "b" && typeof suppliedValue === "string" ? suppliedValue : arguments_.bytes(suppliedIndex) ?? new Uint8Array();
-          const escaped = specifier === "b" ? escapeBytes(raw, true, true, unicode) : { bytes: raw as Uint8Array, stop: false };
+          const escaped = specifier === "b" ? escapeBytes(legacy ? await legacyEscapes(raw, codec, context.signal) : raw, true, true, unicode) : { bytes: raw as Uint8Array, stop: false };
           for (const escape of escapeErrors.splice(0)) await writeDiagnostic(context.stderr, `printf: missing ${escape === "x" ? "hex" : "unicode"} digit for \\${escape}\n`, context.signal);
           const bytes = escaped.bytes.subarray(0, precision);
           const padding = " ".repeat(Math.max(0, width - bytes.length));
@@ -222,8 +230,9 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
         }
         if (specifier === "q" || specifier === "Q") {
           const suppliedBytes = arguments_.bytes(suppliedIndex) ?? new Uint8Array();
-          const quoted = await quotePrintf(specifier === "Q" ? suppliedBytes.subarray(0, precision) : suppliedBytes,
-            unicode.utf8, context.signal, flags.includes("#"));
+          const selected = specifier === "Q" ? suppliedBytes.subarray(0, precision) : suppliedBytes;
+          const quoted = legacy ? await legacyQuote(selected, codec, context.signal, flags.includes("#"))
+            : await quotePrintf(selected, unicode.utf8, context.signal, flags.includes("#"));
           const bytes = specifier === "Q" ? quoted : quoted.subarray(0, precision);
           const padding = " ".repeat(Math.max(0, width - bytes.length));
           if (!flags.includes("-")) await output(context, padding);

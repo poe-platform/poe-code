@@ -32,9 +32,13 @@ console.log(result.stdout);
 
 Shell variable assignment with `printf -v name` and `%n` is supported when running through Safe Bash’s shell. The standalone `createPrintfCommand()` factory has no shell variable store: it reports an error for `-v` or a named `%n` assignment and leaves the environment unchanged. Hosts calling `formatPrintf()` directly must supply its `assignCount` callback for named `%n` assignments. A `%n` without a destination consumes no output and makes no assignment.
 
-Width defaults to at most 1,000,000 characters; floating precision is capped at 100 digits and other precision at 1,000. `limits.maxWidth` and `limits.maxPrecision` can lower these bounds. Ordinary string precision counts bytes; wide formats count characters in UTF-8 locales.
+Width defaults to at most 1,000,000 characters; floating precision is capped at 100 digits and other precision at 1,000. `limits.maxWidth` and `limits.maxPrecision` can lower these bounds. Ordinary string precision counts bytes; wide formats count characters in the selected character encoding.
 
 `LC_ALL`, then `LC_NUMERIC`, then `LANG` select decimal separators and apostrophe (`'`) digit grouping from the runtime’s locale data. For example, `LC_NUMERIC=de_DE.UTF-8 printf "%'d %.1f\n" 1234567 1,5` prints `1.234.567 1,5`. C/POSIX and unsupported locales use a period without grouping. Group separators are not accepted in numeric operands.
+
+`LC_ALL`, then `LC_TIME`, then `LANG` select timestamp names, composite formats, eras (`%E`) and alternative digits (`%O`) from the shared glibc locale data. For example, `LC_TIME=fr_FR.UTF-8 printf '%(%A %B)T\n' 1704450030` prints `vendredi janvier` in UTC.
+
+Character conversion uses `LC_ALL`, then `LC_CTYPE`, then `LANG`. C/POSIX use ASCII; locales without a codeset retain the UTF-8 default. Explicit codesets support UTF-8, ASCII, ISO-8859-1/2/15, Windows-1252, EUC-JP and Shift_JIS; other codesets report an error. Unicode escapes, quoted numeric operands, shell quoting and wide formats use that encoding while `%s` preserves operand bytes. Timestamp output uses the independent `LC_TIME` codeset. Supply legacy operands as bytes; JavaScript strings enter the shell as UTF-8.
 
 Repeated formats batch adjacent output into chunks of at most 16 KiB. Diagnostics, count assignments, parent output limits, and pipes retain their output boundaries.
 

@@ -8,6 +8,8 @@ import {workerdBundle} from "./workerd-bundle.fixture.js";
 const source = `
 import {formatFloat, formatInteger, printfInteger, quotedNumber, quotePrintf, widePrintf} from "./packages/safe-bash-command-printf/src/numeric.ts";
 import {numericLocale} from "./packages/safe-bash-command-printf/src/locale.ts";
+import {printfTime} from "./packages/safe-bash-command-printf/src/printf-time.ts";
+import {encodeLocale, legacyQuote, legacyWide} from "./packages/safe-bash-command-printf/src/character-locale.ts";
 export async function run() {
   return [
     formatFloat("1,5", "f", 1, "", 0, numericLocale("de_DE.UTF-8")),
@@ -26,7 +28,12 @@ export async function run() {
       .then(result => ({bytes: Array.from(result.bytes), characters: result.characters})),
     await widePrintf(new Uint8Array([195, 169, 255]), false, 1, new AbortController().signal)
       .then(result => ({bytes: Array.from(result.bytes), characters: result.characters})),
-    {text: String(quotedNumber(new Uint8Array([252, 132, 128, 128, 128, 128]), true))}
+    {text: String(quotedNumber(new Uint8Array([252, 132, 128, 128, 128, 128]), true))},
+    {text: await printfTime("%EY|%Od", 1704450030n, {LC_TIME: "ja_JP.UTF-8", TZ: "UTC0"}, new AbortController().signal)},
+    {bytes: Array.from(await encodeLocale("あ", "eucjp", new AbortController().signal))},
+    {bytes: Array.from(await legacyQuote(new Uint8Array([164, 162, 255]), "eucjp", new AbortController().signal, false))},
+    await legacyWide(new Uint8Array([164, 162, 120]), "eucjp", false, 1, new AbortController().signal)
+      .then(result => ({bytes: Array.from(result.bytes), characters: result.characters}))
   ];
 }`;
 
@@ -37,7 +44,7 @@ it.each(["browser", "workerd"] as const)("shares printf extended precision in %s
     ...(condition === "browser" ? {globalName: "printf"} : {})});
   let results: unknown;
   if (condition === "browser") {
-    const context = {AbortSignal, AbortController, TextEncoder, TextDecoder, Uint8Array, WebAssembly, atob,
+    const context = {AbortSignal, AbortController, TextEncoder, TextDecoder, Uint8Array, WebAssembly, atob, setTimeout, clearTimeout,
       printf: undefined as {run(): unknown} | undefined};
     runInNewContext(bundle.outputFiles![0]!.text, context);
     results = JSON.parse(JSON.stringify(await context.printf!.run()));
@@ -48,7 +55,8 @@ it.each(["browser", "workerd"] as const)("shares printf extended precision in %s
     finally {await runtime.dispose();}
   }
   expect(results).toEqual([{text: "1,5"}, {text: "1\u202f234\u202f567"}, {text: "9007199254740993"}, {text: "0xcp-3"}, {text: "+2.0e+00"}, {text: "2."}, {text: "-0", error: "Numerical result out of range"}, {text: "-5"}, {text: "18446744073709551615"}, {text: "0XFFFFFFFFFFFFFFFF"}, {text: "-0042   "}, {text: "$'é\\377'"},
-    {bytes: [252, 132, 128, 128, 128, 128], characters: 1}, {bytes: [], characters: 1}, {text: "67108864"}]);
+    {bytes: [252, 132, 128, 128, 128, 128], characters: 1}, {bytes: [], characters: 1}, {text: "67108864"}, {text: "令和06年|五"}, {bytes: [164, 162]},
+    {bytes: [36, 39, 164, 162, 92, 51, 55, 55, 39]}, {bytes: [164, 162], characters: 1}]);
 });
 
 it("keeps the printf Wasm loader conditional in the command package", async () => {

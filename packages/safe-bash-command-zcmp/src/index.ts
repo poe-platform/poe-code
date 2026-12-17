@@ -13,6 +13,7 @@ export function createZcmpCommand(options: ZcmpCommandsOptions = {}): CommandDef
   const command = define("zcmp", async context => {
     if (context.args.includes("--help") || context.args.includes("--version")) return utility.execute(context);
     const files = parseOptions(context.args, "bcli:n:sv", { "print-bytes": "b", "print-chars": "c", "ignore-initial": "i", verbose: "l", bytes: "n", silent: "s", quiet: "s", version: "v", help: false }).operands;
+    if (files.length > 2) throw new UsageError(`extra operand '${files[2]}'`);
     if (files.length === 1) {
       const file = files[0]!;
       const suffix = [".gz", "-gz", ".z", "-z", ".Z", "-Z", ".tgz", ".taz"].find(suffix => file.endsWith(suffix));

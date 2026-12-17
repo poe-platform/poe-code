@@ -28,6 +28,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Underlying comparison options are accepted. With two operands, only stdin and names matching GNU gzip’s compressed suffix patterns are decoded; other files are compared as raw bytes, even if they contain gzip data. Plain data passes through for the selected inputs. With one archive, decompression is strict and its inferred counterpart is always read raw. `maxDecodedBytes` bounds cumulative decoded and raw input bytes. The source files remain unchanged.
+Underlying comparison options are accepted. Pass one or two file operands; extra operands report an error with status 2. Use `-i` or `--ignore-initial` for byte offsets instead of positional skips. Comparisons always use the built-in sandboxed `cmp`; the `CMP` environment variable does not select another program. With two operands, only stdin and names matching GNU gzip’s compressed suffix patterns are decoded; other files are compared as raw bytes, even if they contain gzip data. Plain data passes through for the selected inputs. With one archive, decompression is strict and its inferred counterpart is always read raw. `maxDecodedBytes` bounds cumulative decoded and raw input bytes. The source files remain unchanged.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

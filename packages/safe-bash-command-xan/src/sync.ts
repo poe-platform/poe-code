@@ -6,10 +6,12 @@ function parseSyncCsvRows(text: string, delim: string): string[][] | undefined {
   let row: string[] = [];
   let field = "";
   let inQuotes = false;
+  let active = false;
   let i = 0;
   const n = text.length;
   while (i < n) {
     const ch = text[i]!;
+    if (ch !== "\r" && ch !== "\n") active = true;
     if (inQuotes) {
       if (ch === "\"") {
         if (i + 1 < n && text[i + 1] === "\"") {
@@ -44,9 +46,12 @@ function parseSyncCsvRows(text: string, delim: string): string[][] | undefined {
     }
     if (ch === "\r" || ch === "\n") {
       if (ch === "\r" && i + 1 < n && text[i + 1] === "\n") i++;
-      row.push(field);
+      if (active) {
+        row.push(field);
+        rows.push(row);
+      }
+      active = false;
       field = "";
-      rows.push(row);
       row = [];
       i++;
       continue;
@@ -55,7 +60,7 @@ function parseSyncCsvRows(text: string, delim: string): string[][] | undefined {
     i++;
   }
   if (inQuotes) return undefined;
-  if (field.length > 0 || row.length > 0) {
+  if (active) {
     row.push(field);
     rows.push(row);
   }
@@ -225,7 +230,8 @@ export function evalSyncXan(
     return undefined;
   }
   const rows = parseSyncCsvRows(text, effectiveDelim);
-  if (!rows || rows.length === 0) return undefined;
+  if (!rows) return undefined;
+  if (rows.length === 0) return sub === "count" ? "0\n" : undefined;
   if ((sub === "count" && checkAlignment) || sub === "select" || sub === "slice") {
     const expectedWidth = rows[0]!.length;
     for (let rIdx = 1; rIdx < rows.length; rIdx++) {

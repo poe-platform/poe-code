@@ -93,7 +93,6 @@ export class Scanner {
     let recordBytes = 0;
     let cellBytes = 0;
     let width = 0;
-    let pendingCR = false;
     let offset = this.absolute - this.prefix.length;
     let faithful = true;
     let rowHeld = false;
@@ -149,21 +148,14 @@ export class Scanner {
         const nb = this.nextByte();
         const byte = typeof nb === "number" || nb === undefined ? nb : await nb;
         if (byte === undefined) {
-          if (pendingCR && this.dialect !== "slice") { const p = content(13); if (p) await p; }
           if (!active) return undefined;
           if (quoted()) faithful = false;
           cell(); break;
         }
         if (this.skipLF) { this.skipLF = false; if (byte === 10) { offset = this.absolute; continue; } }
-        if (pendingCR) {
-          pendingCR = false;
-          if (byte === 10) { cell(); break; }
-          const p = content(13); if (p) await p;
-        }
         if (!quoted()) {
           if (!active && (byte === 10 || byte === 13)) { offset = this.absolute; continue; }
-          if (byte === 10 || (byte === 13 && this.dialect === "headers")) { if (byte === 13) this.skipLF = true; cell(); break; }
-          if (byte === 13) { pendingCR = true; continue; }
+          if (byte === 10 || byte === 13) { if (byte === 13) this.skipLF = true; cell(); break; }
         }
         const p = content(byte);
         if (p) await p;

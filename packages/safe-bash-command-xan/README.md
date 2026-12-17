@@ -33,6 +33,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+CSV input accepts LF, CRLF, and CR record endings and skips blank lines. Quoted empty fields are records, and line endings inside quoted fields remain cell content.
+
 Search supports literal, exact, regex, empty/non-empty, URL-prefix, and fuzzy matching; pattern files; replacement and highlighting; match counts, flags, per-pattern breakdowns and unique matches; and before/after context. Regex work, fuzzy comparisons, pattern inputs and buffered context share the command limits. Fuzzy distances range from 1 to 5.
 
 Aggregations accept arithmetic and nested scalar calls, such as `sum(a+b)` and `round(mean(abs(score)), 2)`. Use `agg -R a,b 'sum(_) as total'` to append a total to each row, `agg -C a,b 'sum(_)'` for separate column totals, or `agg -M a,b 'sum(_)'` for a matrix total. `groupby` accepts the same aggregate expressions.

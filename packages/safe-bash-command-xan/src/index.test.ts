@@ -6,6 +6,7 @@ import { Budget } from "./budget.js";
 import { defaultLimits } from "./options.js";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { evalSyncXan } from "./sync.js";
 import { createXanCommand } from "./index.js";
 
 test("xan help works through the standalone portable factory", async () => {
@@ -221,3 +222,41 @@ for (const options of [[], ['-s', 'name'], ['-n'], ['--help']]) {
   assert.deepEqual(await run(['view', ...options]), expected);
  });
 }
+
+// CSV records ignore blank lines; quoted empty fields still form records.
+for (const [name, input, count] of [
+ ['blank LF line', 'a\n\n1\n', 1],
+ ['CR records', 'a\r1\r', 1],
+ ['CRLF records', 'a\r\n1\r\n', 1],
+ ['quoted CR', 'a\n"1\r2"\n', 1],
+ ['quoted empty final field', 'a\n""', 1],
+ ['only blank lines', '\r\n\n\r', 0],
+ ['quoted and blank records', '\na\n""\n\n1\n', 2],
+] as const) {
+ test(`sync count: ${name}`, () => {
+  assert.equal(evalSyncXan(new TextEncoder().encode(input), ['count']), `${count}\n`);
+ });
+ test(`streaming count: ${name}`, async () => {
+  assert.deepEqual(await run(['count'], input), { exitCode: 0, stdout: `${count}\n`, stderr: '' });
+ });
+}
+
+test('CSV record endings survive byte boundaries and preserve quoted cell content', async () => {
+ const input = '\r\na\r\n\r1\r""\r"x\ry"\r';
+ const args = ['select', 'a'];
+ const expected = 'a\n1\n""\n"x\ry"\n';
+ assert.equal(evalSyncXan(new TextEncoder().encode(input), args), expected);
+ const values = createCommandArguments(args);
+ let stdout = '', stderr = '';
+ const result = await createXanCommand().execute({
+  command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {},
+  fs: createMemoryFuseFileSystem(),
+  stdin: { async *[Symbol.asyncIterator]() {
+   for (const byte of new TextEncoder().encode(input)) yield new Uint8Array([byte]);
+  } },
+  signal: new AbortController().signal,
+  stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+  stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+ });
+ assert.deepEqual({ ...result, stdout, stderr }, { exitCode: 0, stdout: expected, stderr: '' });
+});

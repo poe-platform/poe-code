@@ -18,6 +18,9 @@ flowchart LR
 | Authenticate      | `wget --user alice --password secret https://example.com/private` |
 | Save a session    | `wget --save-cookies cookies.txt --keep-session-cookies https://example.com/login` |
 | Reuse a session   | `wget --load-cookies cookies.txt https://example.com/private` |
+| Mirror a site for offline use | `wget -m -p -k https://example.com/docs/` |
+| Limit crawling | `wget -r -l 2 -np https://example.com/docs/` |
+| Archive HTTP responses | `wget --warc-file=capture https://example.com` |
 
 ## Use in Safe Bash
 
@@ -38,7 +41,11 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Requests are denied until an `authorize` callback allows them, including every redirect. Fetch is the default transport; hosts may supply another. Recursive mirroring is unsupported. Downloads use virtual files and cancellation waits for response cleanup.
+Requests are denied until an `authorize` callback allows them, including every redirect. Fetch is the default transport; hosts may supply another. Recursive downloads preserve host and path directories, stay on the initial host by default, and visit each discovered URL once. `-l` controls link depth (default 5; 0 means unlimited); `-m` enables unlimited recursion and conditional downloads using server timestamps. `-p` follows HTML and CSS assets without following page navigation. `-k` rewrites downloaded links to local files and leaves unfetched links absolute. `-H`, domain lists, filename accept/reject lists, directory lists, and `-np` restrict traversal; none bypass host authorization.
+
+`--warc-file` writes WARC 1.0 response records, including redirects and HTTP errors, to a gzip archive. Use `--no-warc-compression` for plain `.warc` output and `--warc-header` for capture metadata. Archives contain the supplied transport's HTTP representation, not a raw socket recording. Recursive mode requires GET and separate URL files; output-document, spider, request bodies, and content-disposition naming cannot be combined with it. WARC capture requires complete responses and cannot use resume, spider, or no-clobber.
+
+Host URL and buffer limits cover the whole traversal queue; response sizes, redirects, retries, and authorization remain enforced by the shared HTTP engine. The aggregate deadline includes discovery, archival, and link conversion. Downloads use virtual files and cancellation waits for response cleanup.
 
 Ordinary downloads retain the URL query in the filename and save numbered copies (`file.1`, `file.2`, …) when a name already exists. `-O FILE` truncates the file once and concatenates all URL responses in order. `-nc` preserves existing downloads; `-c` resumes them.
 
@@ -50,7 +57,7 @@ Cookies are enabled by default and scoped to the server domain, path, expiry, an
 
 Downloads default to 20 total attempts and at most 20 redirects. `-t COUNT` or `--tries=COUNT` sets the total attempt count; zero allows unlimited attempts. Host retry and redirect limits always take precedence.
 
-`-T SECONDS` / `--timeout=SECONDS` sets a whole-attempt deadline in the shared transport, rather than separate DNS, connection and read-idle timeouts. Host time limits also bound retries and waits; without an explicit timeout or host limit, time is unbounded. Timestamping, wait/rate controls and additional GNU Wget retry-tuning flags are unsupported.
+`-T SECONDS` / `--timeout=SECONDS` sets a whole-attempt deadline in the shared transport, rather than separate DNS, connection and read-idle timeouts. Host time limits also bound retries and waits; without an explicit timeout or host limit, time is unbounded. Wait/rate controls and additional GNU Wget retry-tuning flags are unsupported.
 
 Exit statuses distinguish file I/O (3), network failures (4), certificate verification (5), authentication (6), malformed HTTP replies (7), and server errors (8). When multiple URLs fail, the lowest nonzero status takes precedence. Successful downloads are still saved.
 

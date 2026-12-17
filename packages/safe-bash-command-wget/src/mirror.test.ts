@@ -1,0 +1,230 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import type { NetworkCommandsOptions } from "safe-bash-network-engine/types";
+import { gunzipSync } from "node:zlib";
+import { createWgetCommand } from "./index.js";
+
+// GNU Wget's documented recursive contract: preserve host/path, depth counts
+// hyperlinks, page requisites do not traverse navigation, -k localizes saved links.
+async function capture(args: string[], limits = {}, overrides: NetworkCommandsOptions = {}) {
+  const pages: Record<string, [string, string]> = {
+    "https://example.test/docs/": ["text/html", '<a href="next.html">next</a><img src="icon.png"><a href="https://other.test/">outside</a>'],
+    "https://example.test/docs/next.html": ["text/html", '<a href="deep.html">deep</a><a href="./">home</a>'],
+    "https://example.test/docs/deep.html": ["text/html", "deep"],
+    "https://example.test/docs/icon.png": ["image/png", "image"],
+    "https://other.test/": ["text/html", "outside"],
+  };
+  const fs = createMemoryFuseFileSystem();
+  const requests: string[] = [];
+  const authorized: string[] = [];
+  let stdout = "", stderr = "";
+  const command = createWgetCommand({ limits, authorize: request => { authorized.push(request.url); return overrides.authorize ? overrides.authorize(request) : true; }, transport: async (request) => {
+    const { url } = request;
+    requests.push(url);
+    if (overrides.transport) return overrides.transport(request);
+    const page = pages[url];
+    return { status: page ? 200 : 404, statusText: page ? "OK" : "Not Found", headers: [["Content-Type", page?.[0] ?? "text/plain"]], body: toByteSource(page?.[1] ?? "missing"), dispose: async () => {} };
+  } });
+  const values = createCommandArguments([...args, "https://example.test/docs/"]);
+  const result = await command.execute({ command: "wget", args: values.args, argumentValues: values, fs, cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+  return { ...result, stdout, stderr, requests, authorized, bytes: (path: string) => readFuseFile(fs, path), read: async (path: string) => new TextDecoder().decode(await readFuseFile(fs, path)) };
+}
+
+test("recursive wget saves a bounded same-host tree and converts saved links", async () => {
+  const result = await capture(["-r", "-l", "1", "-k"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/docs/next.html", "https://example.test/docs/icon.png"]);
+  assert.deepEqual(result.authorized, result.requests);
+  assert.equal(await result.read("/example.test/docs/icon.png"), "image");
+  assert.ok((await result.read("/example.test/docs/next.html")).includes('href="index.html"'));
+  assert.ok((await result.read("/example.test/docs/next.html")).includes('href="https://example.test/docs/deep.html"'));
+});
+
+test("page requisites fetch images without following navigation", async () => {
+  const result = await capture(["--page-requisites"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/docs/icon.png"]);
+});
+
+test("mirror traverses cycles once and supports explicit domain restrictions", async () => {
+  const result = await capture(["-m", "-H", "--domains=example.test"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.requests.length, 4);
+  assert.equal(new Set(result.requests).size, 4);
+});
+
+test("recursive discoveries share the host URL quota", async () => {
+  const result = await capture(["-r"], { maxUrls: 2 });
+  assert.notEqual(result.exitCode, 0);
+  assert.ok(result.requests.length <= 2);
+  assert.ok(result.stderr.includes("limit"));
+});
+
+test("WARC capture saves a response record alongside the ordinary download", async () => {
+  const result = await capture(["--warc-file=archive", "--no-warc-compression"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const warc = await result.read("/archive.warc");
+  assert.ok(warc.startsWith("WARC/1.0\r\n"));
+  assert.ok(warc.includes("WARC-Type: response\r\n"));
+  assert.ok(warc.includes("WARC-Target-URI: https://example.test/docs/\r\n"));
+  assert.ok(warc.includes("HTTP/1.1 200 OK\r\n"));
+  assert.ok((await result.read("/index.html")).includes("next.html"));
+});
+
+test("ordinary download remains a single file", async () => {
+  const result = await capture([]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.requests.length, 1);
+  assert.ok((await result.read("/index.html")).includes("next.html"));
+});
+
+
+test("denied discovered resources are never transported", async () => {
+  const result = await capture(["-r"], {}, { authorize: ({ url }) => url.endsWith("/docs/") });
+  assert.equal(result.exitCode, 4);
+  assert.deepEqual(result.requests, ["https://example.test/docs/"]);
+  assert.equal(result.authorized.length, 3);
+});
+
+test("CSS imports and relative assets resolve against the redirected page and base", async () => {
+  const result = await capture(["-pk"], {}, { transport: async ({ url }) => {
+    const pages: Record<string, [string, string]> = {
+      "https://example.test/site/page": ["text/html", '<base href="/assets/"><link rel="stylesheet" href="main.css"><a href="elsewhere">next</a>'],
+      "https://example.test/assets/main.css": ["text/css", '@import "more.css"; div { background: url(icon.png) }'],
+      "https://example.test/assets/more.css": ["text/css", 'div { color: red }'],
+      "https://example.test/assets/icon.png": ["image/png", "image"],
+    };
+    if (url.endsWith("/docs/")) return { status: 302, statusText: "Found", headers: [["Location", "/site/page"]], body: toByteSource(""), dispose: async () => {} };
+    const page = pages[url];
+    assert.ok(page, url);
+    return { status: 200, statusText: "OK", headers: [["Content-Type", page[0]]], body: toByteSource(page[1]), dispose: async () => {} };
+  } });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.requests.length, 5);
+  assert.deepEqual(result.authorized, result.requests);
+  const page = await result.read("/example.test/docs/index.html");
+  assert.ok(page.includes('href="../assets/main.css"'));
+  assert.ok(page.includes('href="https://example.test/assets/elsewhere"'));
+  assert.ok(!page.includes('<base href='));
+});
+
+test("accept and reject filters restrict discovered filenames", async () => {
+  const accepted = await capture(["-r", "-A", "*.html", "-R", "deep.html"]);
+  assert.equal(accepted.exitCode, 0, accepted.stderr);
+  assert.deepEqual(accepted.requests, ["https://example.test/docs/", "https://example.test/docs/next.html"]);
+  const excluded = await capture(["-r", "--exclude-directories=/docs"]);
+  assert.equal(excluded.exitCode, 0, excluded.stderr);
+  assert.equal(excluded.requests.length, 1);
+});
+
+test("WARC gzip records decompress to complete byte-counted response records", async () => {
+  const result = await capture(["--warc-file=archive", "--warc-header=operator: offline"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const bytes = gunzipSync(await result.bytes("/archive.warc.gz"));
+  const text = bytes.toString("utf8");
+  assert.ok(text.includes("operator: offline\r\n"));
+  let offset = 0;
+  let records = 0;
+  while (offset < bytes.length) {
+    const end = bytes.indexOf("\r\n\r\n", offset);
+    const headers = bytes.subarray(offset, end).toString("utf8").split("\r\n");
+    assert.equal(headers[0], "WARC/1.0");
+    const length = Number(headers.find(line => line.startsWith("Content-Length: "))!.slice(16));
+    offset = end + 4 + length;
+    assert.equal(bytes.subarray(offset, offset + 4).toString(), "\r\n\r\n");
+    offset += 4;
+    records++;
+  }
+  assert.equal(records, 2);
+});
+
+test("WARC buffering rejects oversized responses and disposes the transport", async () => {
+  let disposed = false;
+  const result = await capture(["--warc-file=archive"], { maxBufferBytes: 1024 }, { transport: async () => ({
+    status: 200, statusText: "OK", headers: [], body: toByteSource("x".repeat(2048)), dispose: async () => { disposed = true; },
+  }) });
+  assert.notEqual(result.exitCode, 0);
+  assert.equal(disposed, true);
+});
+
+test("mirror retains server timestamps and traverses cached HTML after a 304", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const modified = "Wed, 01 Jan 2025 00:00:00 GMT";
+  const requests: string[] = [];
+  const command = createWgetCommand({ authorize: () => true, transport: async ({ url, headers }) => {
+    requests.push(url);
+    const cached = headers.some(([name, value]) => name === "If-Modified-Since" && value === modified);
+    return { status: cached ? 304 : 200, statusText: "OK", headers: cached ? [] : [["Content-Type", "text/html"], ["Last-Modified", modified]],
+      body: toByteSource(cached ? "" : url.endsWith("/docs/") ? '<a href="next.html">next</a>' : "next"), dispose: async () => {} };
+  } });
+  const args = createCommandArguments(["-m", "https://example.test/docs/"]);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await command.execute({ command: "wget", args: args.args, argumentValues: args, fs, cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
+      stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
+    assert.equal(result.exitCode, 0);
+  }
+  assert.deepEqual(requests, ["https://example.test/docs/", "https://example.test/docs/next.html", "https://example.test/docs/", "https://example.test/docs/next.html"]);
+  const { statFusePath } = await import("safe-bash-contracts/filesystem");
+  assert.equal((await statFusePath(fs, "/example.test/docs/index.html")).mtimeNs, BigInt(Date.parse(modified)) * 1_000_000n);
+});
+
+test("cross-host traversal strips credentials and no-parent limits discovery", async () => {
+  const options: NetworkCommandsOptions = { transport: async ({ url, headers }) => {
+    if (url.startsWith("https://other.test/")) assert.ok(!headers.some(([name]) => name.toLowerCase() === "authorization"));
+    return { status: 200, statusText: "OK", headers: [["Content-Type", "text/html"]],
+      body: toByteSource(url.endsWith("/docs/") ? '<a href="/elsewhere">up</a><a href="https://other.test/">other</a>' : "done"), dispose: async () => {} };
+  } };
+  const crossed = await capture(["-rH", "--header=Authorization: test"], {}, options);
+  assert.equal(crossed.exitCode, 0, crossed.stderr);
+  assert.equal(crossed.requests.length, 3);
+  const confined = await capture(["-rHnp"], {}, options);
+  assert.equal(confined.exitCode, 0, confined.stderr);
+  assert.equal(confined.requests.length, 1);
+});
+
+test("link conversion alone preserves the single-file output layout", async () => {
+  const result = await capture(["-k"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.requests.length, 1);
+  assert.ok((await result.read("/index.html")).includes('href="https://example.test/docs/next.html"'));
+});
+
+test("recursive cancellation preserves the reason and releases the response", async () => {
+  const controller = new AbortController();
+  const reason = new Error("cancel capture");
+  let disposed = false;
+  const command = createWgetCommand({ authorize: () => true, transport: async () => ({ status: 200, statusText: "OK", headers: [["Content-Type", "text/html"]],
+    body: (async function* () { controller.abort(reason); yield new TextEncoder().encode("page"); })(), dispose: async () => { disposed = true; } }) });
+  const values = createCommandArguments(["-r", "https://example.test/"]);
+  await assert.rejects(async () => command.execute({ command: "wget", args: values.args, argumentValues: values, fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, stdin: toByteSource(""), signal: controller.signal,
+    stdout: { async write() {} }, stderr: { async write() {} } }), error => error === reason);
+  assert.equal(disposed, true);
+});
+
+test("recursive pages share the scoped cookie session", async () => {
+  const result = await capture(["-r"], {}, { transport: async ({ url, headers }) => {
+    const first = url.endsWith("/docs/");
+    if (!first) assert.ok(headers.some(([name, value]) => name === "Cookie" && value === "session=yes"));
+    return { status: 200, statusText: "OK", headers: [["Content-Type", "text/html"], ...(first ? [["Set-Cookie", "session=yes; Path=/"] as const] : [])],
+      body: toByteSource(first ? '<a href="next.html">next</a>' : "next"), dispose: async () => {} };
+  } });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.requests.length, 2);
+});
+
+test("query path separators cannot escape the mirror directory", async () => {
+  const result = await capture(["-r", "-P", "capture"], {}, { transport: async ({ url }) => ({ status: 200, statusText: "OK", headers: [["Content-Type", "text/html"]],
+    body: toByteSource(url.endsWith("/docs/") ? '<a href="page?q=../../outside">query</a>' : "query"), dispose: async () => {} }) });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(await result.read("/capture/example.test/docs/page?q=..%2F..%2Foutside"), "query");
+});
+
+test("recursive roots retain the ordinary URL scheme inference", async () => {
+  const result = await capture(["-r", "example.test/start"], {}, { transport: async () => ({ status: 200, statusText: "OK", headers: [], body: toByteSource("page"), dispose: async () => {} }) });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(result.requests, ["http://example.test/start", "https://example.test/docs/"]);
+});

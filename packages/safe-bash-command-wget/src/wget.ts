@@ -1,15 +1,15 @@
 import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { createTransferCommand } from "safe-bash-network-engine/transfer";
+import { executeWget, type WgetArguments } from "./mirror.js";
 import { getCommandArguments,type CommandContext,type CommandDefinition } from "safe-bash-contracts";
 import { shellValueByteLength,shellValueBytes } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { pathOf } from "safe-bash-io-engine/internal";
-import { validateRequestHeader,type CurlArguments } from "safe-bash-network-engine/args";
+import { validateRequestHeader } from "safe-bash-network-engine/args";
 import { validateHeaderName } from "safe-bash-network-engine/platform-portable";
 import { collectNetworkBytes as collectBytes } from "safe-bash-network-engine/shared";
 import { CurlError,type NetworkCommandsOptions,type NetworkLimits } from "safe-bash-network-engine/types";
 
-async function parseWget(context: CommandContext, limits: NetworkLimits): Promise<CurlArguments> {
+async function parseWget(context: CommandContext, limits: NetworkLimits): Promise<WgetArguments> {
   const carrier = getCommandArguments(context);
   let argumentBytes = 0;
   for (const value of carrier.values) {
@@ -39,7 +39,7 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
       }
     }
   }
-  const result: CurlArguments = {
+  const result: WgetArguments = {
     urls: [], data: [], headers: [], include: false, head: false, get: false, location: true,
     remoteName: true, fail: true, failWithBody: false, silent: false, showError: false,
     verbose: false, globoff: true, help: false, version: false,
@@ -102,11 +102,24 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
         else if (flag === "n" && argument[position + 1] === "c") { result.download!.noClobber = true; position++; }
         else if (flag === "n" && argument[position + 1] === "v") position++;
         else if (flag === "h") result.help = true;
-        else if (flag === "r") throw new CurlError(2, "Recursive mirroring is unsupported");
-        else if (["O", "P", "i", "T", "t"].includes(flag!)) {
+        else if (flag === "r") result.recursive = true;
+        else if (flag === "m") { result.recursive = true; result.depth = Infinity; result.timestamping = true; }
+        else if (flag === "p") result.requisites = true;
+        else if (flag === "k") result.convertLinks = true;
+        else if (flag === "H") result.spanHosts = true;
+        else if (flag === "N") result.timestamping = true;
+        else if (flag === "n" && argument[position + 1] === "p") { result.noParent = true; position++; }
+        else if (flag === "n" && argument[position + 1] === "H") { result.noHost = true; position++; }
+        else if (["O", "P", "i", "T", "t", "l", "D", "A", "R", "I", "X"].includes(flag!)) {
           const output = position + 1 < argument.length ? argument.slice(position + 1) : context.args[++index];
           if (!output) throw new CurlError(2, `-${flag} requires a nonempty argument`);
-          if (flag === "O") { result.output = output; result.remoteName = false; }
+          if (flag === "l") { const depth = number(output, true); result.depth = depth === 0 ? Infinity : depth; }
+          else if (flag === "D") result.domains = output.split(",");
+          else if (flag === "A") result.accept = output.split(",");
+          else if (flag === "R") result.reject = output.split(",");
+          else if (flag === "I") result.includeDirectories = output.split(",");
+          else if (flag === "X") result.excludeDirectories = output.split(",");
+          else if (flag === "O") { result.output = output; result.remoteName = false; }
           else if (flag === "P") result.outputDirectory = output;
           else if (flag === "i") inputFile = output;
           else if (flag === "T") { const seconds = number(output, false); result.maxTimeMs = Math.min(seconds === 0 ? Infinity : seconds * 1000, limits.maxTimeMs); }
@@ -127,15 +140,37 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
     if (argument === "--no-cookies") { cookies = false; continue; }
     if (argument === "--keep-session-cookies") { result.keepSessionCookies = true; continue; }
     if (argument === "--auth-no-challenge") { result.authChallenge = false; continue; }
-    if (argument === "--recursive") throw new CurlError(2, "Recursive mirroring is unsupported");
+    if (argument === "--recursive") { result.recursive = true; continue; }
+    if (argument === "--mirror") { result.recursive = true; result.depth = Infinity; result.timestamping = true; continue; }
+    if (argument === "--page-requisites") { result.requisites = true; continue; }
+    if (argument === "--convert-links") { result.convertLinks = true; continue; }
+    if (argument === "--span-hosts") { result.spanHosts = true; continue; }
+    if (argument === "--no-parent") { result.noParent = true; continue; }
+    if (argument === "--no-host-directories") { result.noHost = true; continue; }
+    if (argument === "--timestamping") { result.timestamping = true; continue; }
+    if (argument === "--no-warc-compression") { result.warcCompression = false; continue; }
     const equal = argument.indexOf("=");
     const flag = equal < 0 ? argument : argument.slice(0, equal);
     let operand: string | undefined;
-    if (["--directory-prefix", "--input-file", "--output-document", "--timeout", "--tries", "--method", "--post-data", "--post-file", "--body-data", "--body-file", "--header", "--user-agent", "--referer", "--load-cookies", "--save-cookies", "--user", "--password", "--http-user", "--http-password"].includes(flag)) {
+    if (["--level", "--domains", "--exclude-domains", "--accept", "--reject", "--include-directories", "--exclude-directories", "--warc-file", "--warc-header", "--directory-prefix", "--input-file", "--output-document", "--timeout", "--tries", "--method", "--post-data", "--post-file", "--body-data", "--body-file", "--header", "--user-agent", "--referer", "--load-cookies", "--save-cookies", "--user", "--password", "--http-user", "--http-password"].includes(flag)) {
       operand = equal < 0 ? context.args[++index] : argument.slice(equal + 1);
     } else throw new CurlError(2, `Unsupported option: ${argument}`);
     if (operand === undefined) throw new CurlError(2, `${flag} requires an argument`);
-    if (flag === "--output-document") { if (!operand) throw new CurlError(2, "Output filename must not be empty"); result.output = operand; result.remoteName = false; }
+    if (flag === "--level") { const depth = number(operand, true); result.depth = depth === 0 ? Infinity : depth; }
+    else if (flag === "--domains") result.domains = operand.split(",");
+    else if (flag === "--exclude-domains") result.excludeDomains = operand.split(",");
+    else if (flag === "--accept") result.accept = operand.split(",");
+    else if (flag === "--reject") result.reject = operand.split(",");
+    else if (flag === "--include-directories") result.includeDirectories = operand.split(",");
+    else if (flag === "--exclude-directories") result.excludeDirectories = operand.split(",");
+    else if (flag === "--warc-file") { if (!operand) throw new CurlError(2, "WARC filename must not be empty"); result.warcFile = operand; }
+    else if (flag === "--warc-header") {
+      const colon = operand.indexOf(":");
+      if (colon < 1) throw new CurlError(2, "Invalid WARC header");
+      validateRequestHeader(operand.slice(0, colon), operand.slice(colon + 1));
+      (result.warcHeaders ??= []).push(operand);
+    }
+    else if (flag === "--output-document") { if (!operand) throw new CurlError(2, "Output filename must not be empty"); result.output = operand; result.remoteName = false; }
     else if (flag === "--directory-prefix") result.outputDirectory = operand;
     else if (flag === "--input-file") inputFile = operand;
     else if (flag === "--timeout") { const seconds = number(operand, false); result.maxTimeMs = Math.min(seconds === 0 ? Infinity : seconds * 1000, limits.maxTimeMs); }
@@ -217,6 +252,11 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
     }
     if (!result.urls.length) throw new CurlError(2, "An HTTP(S) URL is required");
     if (result.urls.length > limits.maxUrls) throw new CurlError(2, "URL count exceeds host limit");
+    if ((result.recursive || result.requisites) && (result.output !== undefined || result.download!.contentDisposition || result.download!.spider || result.data.length || result.method !== undefined)) {
+      throw new CurlError(2, "Recursive downloads require separate URL files and GET responses");
+    }
+    if ((result.convertLinks || result.timestamping) && (result.output !== undefined || result.download!.spider)) throw new CurlError(2, "Link conversion and timestamping require named download files");
+    if (result.warcFile && (result.download!.resume || result.download!.spider || result.download!.noClobber)) throw new CurlError(2, "WARC capture requires complete response downloads");
     if (result.download!.resume && result.download!.noClobber) throw new CurlError(2, "Continue and no-clobber are incompatible");
     if (result.output === "-" && (result.download!.resume || result.download!.noClobber)) throw new CurlError(2, "Download controls require a file output");
   }
@@ -224,9 +264,30 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
 }
 
 export function createWgetCommand(options: NetworkCommandsOptions = {}): CommandDefinition {
-  return createTransferCommand(options, {
+  return executeWget(options, {
     name: "wget", parse: parseWget,
-    help: "Usage: wget [-O FILE|-] [-q|-nv] [-T SECONDS] [-t COUNT] [URL ...]\nDownloads: --spider | -c/--continue | -nc/--no-clobber | -P/--directory-prefix DIR | --content-disposition\nInput: -i/--input-file FILE (VFS URL list; '-' reads stdin)\nRequest headers: --header 'NAME: VALUE' | --user-agent AGENT | --referer URL\nSessions: --load-cookies FILE | --save-cookies FILE [--keep-session-cookies] | --no-cookies\nHTTP Basic authentication: --user USER --password PASS (or --http-user/--http-password) | --auth-no-challenge\nRequest bodies: --post-data DATA | --post-file FILE | --method METHOD [--body-data DATA | --body-file FILE]\nBody files are read from the VFS. Downloads require explicit host authorization. Recursive mirroring is unsupported.\nTimeout (--timeout) is aggregate and host-capped; --tries=0 remains host-capped.\n",
+    help: [
+      "Usage: wget [OPTIONS] URL ...",
+      "Downloads: -O FILE|- | -P DIR | -q | --spider | -c | -nc",
+      "Input: -i FILE (VFS URL list; '-' reads stdin)",
+      "Requests: --header 'NAME: VALUE' | --user-agent AGENT | --referer URL",
+      "Sessions: --load-cookies FILE | --save-cookies FILE",
+      "          --keep-session-cookies | --no-cookies",
+      "HTTP Basic: --user USER --password PASS | --auth-no-challenge",
+      "            --http-user USER --http-password PASS",
+      "Bodies: --post-data DATA | --post-file FILE",
+      "        --method METHOD [--body-data DATA | --body-file FILE]",
+      "Mirroring: -r/--recursive | -m/--mirror | -p/--page-requisites",
+      "           -k/--convert-links | -l/--level DEPTH | -np/--no-parent",
+      "Hosts: -H/--span-hosts | -D/--domains LIST | --exclude-domains LIST",
+      "Filters: -A/--accept LIST | -R/--reject LIST",
+      "         -I/--include-directories LIST | -X/--exclude-directories LIST",
+      "Archives: --warc-file PREFIX [--no-warc-compression]",
+      "          --warc-header 'FIELD: VALUE'",
+      "Timeout: -T/--timeout SECONDS | -t/--tries COUNT (host-capped)",
+      "Files use the VFS. Every request requires host authorization.",
+      "",
+    ].join("\n"),
     version: "virtual-bash wget 0.0 (bounded HTTP HTTPS)\n",
     status: code => code === 0 ? 0 : [1, 2, 3].includes(code) ? 2 : [23, 26].includes(code) ? 3 : code === 60 ? 5 : code === 67 ? 6 : code === 8 ? 7 : code === 22 ? 8 : 4,
   });

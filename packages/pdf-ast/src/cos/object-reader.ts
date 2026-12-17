@@ -417,7 +417,8 @@ export class PdfObjectReader {
 }
 
 export interface OpenPdfObjectReaderOptions extends Omit<PdfObjectReaderOptions, "encryption" | "encryptionObjectNumber"> {
-  readonly password?: string;
+  readonly encryptionKey?: Uint8Array | undefined;
+  readonly password?: string | Uint8Array;
   readonly xref?: PdfCrossReferenceOptions;
 }
 export interface PdfOpenedObjectReader {
@@ -507,7 +508,7 @@ export async function openPdfObjectReader(source: PdfFileSource, storage: PdfInd
       if (dict?.kind !== "dict") throw new PdfError("E_PARSE", "Missing /Encrypt dictionary object");
       const id = crossReference.idArray?.items[0];
       encryption = derivePdfEncryptionKey(dict, id?.kind === "string" ? id.bytes : new Uint8Array(16), options.password ?? "",
-        { resolve: node => node.kind === "ref" ? nodes.get(key(node)) : node, maxRecursionDepth: depthLimit });
+        { resolve: node => node.kind === "ref" ? nodes.get(key(node)) : node, maxRecursionDepth: depthLimit, encryptionKey: options.encryptionKey });
       options.signal?.throwIfAborted();
       await reader.close();
       reader = new PdfObjectReader(source, crossReference.index, storage,

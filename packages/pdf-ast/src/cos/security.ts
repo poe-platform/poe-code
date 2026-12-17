@@ -53,8 +53,8 @@ export function rc4Transform(key: Uint8Array, data: Uint8Array, state?: { s?: Ui
   } finally { if (!state) cipher.s.fill(0); }
 }
 
-function padPassword32(password: string): Uint8Array {
-  const bytes = stringToBytes(password);
+function padPassword32(password: string | Uint8Array): Uint8Array {
+  const bytes = typeof password === "string" ? stringToBytes(password) : password;
   const out = new Uint8Array(32);
   const copyLen = Math.min(32, bytes.length);
   out.set(bytes.subarray(0, copyLen), 0);
@@ -130,8 +130,9 @@ export class PdfPasswordError extends PdfError {
 export function derivePdfEncryptionKey(
   encryptDict: PdfCosDict,
   documentId0: Uint8Array,
-  password = "",
+  password: string | Uint8Array = "",
   options: {
+    encryptionKey?: Uint8Array | undefined;
     resolve?: (node: PdfCosNode) => PdfCosNode | undefined;
     maxRecursionDepth?: number | undefined;
   } = {}
@@ -181,11 +182,11 @@ export function derivePdfEncryptionKey(
     const revision = dict.get("R");
     let factory: CipherTransformFactory;
     try {
-      factory = new CipherTransformFactory(dict, bytesToString(documentId0), password);
+      factory = new CipherTransformFactory(dict, bytesToString(documentId0), password, options.encryptionKey);
     } catch (error) {
       // pypdf applies SASLprep to R5 too. Keep raw UTF-8 compatibility first,
       // then try the standard prepared candidate when authentication fails.
-      const prepared = revision === 5 ? saslPrep(password) : password;
+      const prepared = revision === 5 && typeof password === "string" ? saslPrep(password) : password;
       if (!(error instanceof Error) || error.name !== "PasswordException" || prepared === password) throw error;
       factory = new CipherTransformFactory(dict, bytesToString(documentId0), prepared);
     }
@@ -598,8 +599,8 @@ export function* transformNodeStringsAndStreamsSteps(
 export interface EncryptPdfOptions {
   /** Reuse authenticated input passwords, permissions, crypt filters and file key. */
   readonly encryption?: PdfEncryptionState | undefined;
-  readonly userPassword?: string | undefined;
-  readonly ownerPassword?: string | undefined;
+  readonly userPassword?: string | Uint8Array | undefined;
+  readonly ownerPassword?: string | Uint8Array | undefined;
   readonly revision?: 2 | 3 | 6 | undefined;
   readonly encryptMetadata?: boolean | undefined;
   readonly permissions?: Partial<PdfPermissions> | undefined;
@@ -607,7 +608,7 @@ export interface EncryptPdfOptions {
 
 // Algorithms 2–5 and 3.8–3.10 follow pypdf 6.19.0 _encryption.py.
 // See THIRD_PARTY_NOTICES.md for provenance and modifications.
-function createRc4Encryption(userPassword: string, ownerPassword: string, pMask: number, id: Uint8Array, revision: 2 | 3) {
+function createRc4Encryption(userPassword: string | Uint8Array, ownerPassword: string | Uint8Array, pMask: number, id: Uint8Array, revision: 2 | 3) {
   const length = revision === 2 ? 5 : 16;
   const rounds = revision === 2 ? 1 : 20;
   let ownerKey = md5Bytes([padPassword32(ownerPassword)]);
@@ -633,12 +634,12 @@ function createRc4Encryption(userPassword: string, ownerPassword: string, pMask:
   }) };
 }
 
-function createR6Encryption(userPassword: string, ownerPassword: string, pMask: number, encryptMetadata: boolean) {
+function createR6Encryption(userPassword: string | Uint8Array, ownerPassword: string | Uint8Array, pMask: number, encryptMetadata: boolean) {
   const fileKey = globalThis.crypto.getRandomValues(new Uint8Array(32));
   const userSalt = globalThis.crypto.getRandomValues(new Uint8Array(16));
   const ownerSalt = globalThis.crypto.getRandomValues(new Uint8Array(16));
-  const userBytes = new TextEncoder().encode(saslPrep(userPassword)).subarray(0, 127);
-  const ownerBytes = new TextEncoder().encode(saslPrep(ownerPassword)).subarray(0, 127);
+  const userBytes = (typeof userPassword === "string" ? new TextEncoder().encode(saslPrep(userPassword)) : userPassword).subarray(0, 127);
+  const ownerBytes = (typeof ownerPassword === "string" ? new TextEncoder().encode(saslPrep(ownerPassword)) : ownerPassword).subarray(0, 127);
   const uFull = new Uint8Array(48);
   uFull.set(computeR5R6Hash(userBytes, userSalt.subarray(0, 8), new Uint8Array(0), 6));
   uFull.set(userSalt, 32);

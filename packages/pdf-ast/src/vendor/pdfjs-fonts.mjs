@@ -13349,7 +13349,7 @@ var CipherTransformFactory = class _CipherTransformFactory {
     const hash = calculateMD5(key, 0, i);
     return hash.subarray(0, Math.min(n + 5, 16));
   }
-  constructor(dict, fileId, password) {
+  constructor(dict, fileId, password, encryptionKeyOverride) {
     const filter = dict.get("Filter");
     if (!isName(filter, "Standard")) {
       throw new FormatError("unknown encryption method");
@@ -13406,9 +13406,16 @@ var CipherTransformFactory = class _CipherTransformFactory {
     const revision = dict.get("R");
     const encryptMetadata = (algorithm === 4 || algorithm === 5) && dict.get("EncryptMetadata") !== false;
     this.encryptMetadata = encryptMetadata;
+    if (encryptionKeyOverride) {
+      if (encryptionKeyOverride.length * 8 !== keyLength) throw new FormatError("invalid encryption key length");
+      this.encryptionKey = new Uint8Array(encryptionKeyOverride);
+      return;
+    }
     const fileIdBytes = stringToBytes(fileId);
     let passwordBytes, rawPasswordBytes;
-    if (password) {
+    if (password instanceof Uint8Array) {
+      passwordBytes = password;
+    } else if (password) {
       if (revision === 6) {
         const preppedPassword = saslPrep(password);
         passwordBytes = utf8PasswordToBytes(preppedPassword);

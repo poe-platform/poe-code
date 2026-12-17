@@ -31,7 +31,8 @@ export interface ParseCosOptions {
   readonly xrefMode?: "qpdf";
   /** Report tolerated syntax damage without changing recovery behavior. */
   readonly onWarning?: ((message: string) => void) | undefined;
-  readonly password?: string | undefined;
+  readonly encryptionKey?: Uint8Array | undefined;
+  readonly password?: string | Uint8Array | undefined;
   readonly recovery?: "strict" | "repair" | undefined;
   readonly maxObjects?: number | undefined;
   readonly maxDecompressedBytes?: number | undefined;
@@ -914,6 +915,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
     const encState = authenticateStandardEncryption(encryptDict, idFirstBytes, options.password ?? "", {
       resolve: node => node.kind === "ref" ? doc.getObject(node.objectNumber) : node,
       maxRecursionDepth,
+      encryptionKey: options.encryptionKey,
     });
     doc.encryption = encState;
     yield* decryptCosDocumentSteps(doc, encState);

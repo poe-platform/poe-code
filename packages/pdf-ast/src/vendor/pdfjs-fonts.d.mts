@@ -167,7 +167,7 @@ export class CipherTransformFactory {
   readonly stmf: Name;
   readonly strf: Name;
   readonly eff: Name;
-  constructor(dict: Dict, fileId: string, password?: string);
+  constructor(dict: Dict, fileId: string, password?: string | Uint8Array, encryptionKey?: Uint8Array);
   readonly encryptionKey: Uint8Array | null;
   readonly encryptMetadata: boolean;
   readonly algorithm: number;

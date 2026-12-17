@@ -414,4 +414,23 @@ for (const [before, after] of encryptionInspectionPatches) {
   if (!bundled.includes(before)) throw new Error("PDF.js encryption inspection source marker changed");
   bundled = bundled.replace(before, after);
 }
+// Accept explicit password bytes and file keys for qpdf-compatible callers.
+const encryptionInputPatches = [
+  [
+    "constructor(dict, fileId, password) {",
+    "constructor(dict, fileId, password, encryptionKeyOverride) {"
+  ],
+  [
+    "    const fileIdBytes = stringToBytes(fileId);\n    let passwordBytes, rawPasswordBytes;",
+    "    if (encryptionKeyOverride) {\n      if (encryptionKeyOverride.length * 8 !== keyLength) throw new FormatError(\"invalid encryption key length\");\n      this.encryptionKey = new Uint8Array(encryptionKeyOverride);\n      return;\n    }\n    const fileIdBytes = stringToBytes(fileId);\n    let passwordBytes, rawPasswordBytes;"
+  ],
+  [
+    "    if (password) {\n      if (revision === 6) {",
+    "    if (password instanceof Uint8Array) {\n      passwordBytes = password;\n    } else if (password) {\n      if (revision === 6) {"
+  ]
+];
+for (const [before, after] of encryptionInputPatches) {
+  if (!bundled.includes(before)) throw new Error("PDF.js encryption input source marker changed");
+  bundled = bundled.replace(before, after);
+}
 writeFileSync(output, bundled.split("\n").filter(line => !line.trimStart().startsWith("// eslint-")).join("\n"));

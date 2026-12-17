@@ -181,6 +181,7 @@ on:
       - "!packages/safe-bash-command-timeout/**"
       - "!packages/safe-bash-command-touch/**"
       - "!packages/safe-bash-command-trash/**"
+      - "!packages/safe-bash-command-versions/**"
       - "!packages/safe-bash-command-tree/**"
       - "!packages/safe-bash-command-truncate/**"
       - "!packages/safe-bash-command-tsort/**"

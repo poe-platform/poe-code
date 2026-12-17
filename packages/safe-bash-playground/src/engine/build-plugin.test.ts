@@ -1,11 +1,20 @@
 import { findPackageJSON } from "node:module";
-import { dirname, resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { expect, it, vi } from "vitest";
 import { buildBrowserEngine, safeBashBrowserPlugin } from "./build-plugin.mjs";
-import { build as esbuild } from "esbuild";
+import { build as esbuild, type BuildOptions } from "esbuild";
+
+const kernelFiles = [
+  { name: "safe-bash-kernel.js", text: 'export { Shell } from "./chunk-SHARED123.js"; export const load = () => import("./runtime-LAZY1234.js");' },
+  { name: "chunk-SHARED123.js", text: "export class Shell {}" },
+  { name: "runtime-LAZY1234.js", text: 'import { Shell } from "./chunk-SHARED123.js"; export default Shell;' }
+].map(({ name, text }) => ({ path: resolve("assets", name), text, contents: new TextEncoder().encode(text) }));
 
 vi.mock("esbuild", () => ({
-  build: vi.fn(async () => ({ outputFiles: [{ text: "" }], metafile: { inputs: {} } }))
+  build: vi.fn(async (options: BuildOptions) => ({
+    outputFiles: options.stdin?.contents?.includes("virtual:safe-bash-kernel") ? kernelFiles : [{ text: "" }],
+    metafile: { inputs: {} }
+  }))
 }));
 
 vi.mock("node:fs/promises", async importOriginal => {
@@ -35,16 +44,25 @@ vi.mock("vite", () => ({
     const plugins = [...config.plugins, ...config.worker.plugins()];
     for (const plugin of plugins) plugin.configResolved({ command: "build" });
     await Promise.all(plugins.map(async plugin => {
-      const assets: { fileName: string; source: string }[] = [];
-      await plugin.generateBundle.call({ emitFile: (asset: { fileName: string; source: string }) => assets.push(asset) });
-      expect(assets.some(asset => asset.fileName === "assets/safe-bash-kernel.js")).toBe(true);
+      const assets: { type: string; fileName: string; source: string | Uint8Array }[] = [];
+      await plugin.generateBundle.call({ emitFile: (asset: typeof assets[number]) => assets.push(asset) });
+      expect(assets.filter(asset => asset.fileName.startsWith("assets/"))).toEqual(kernelFiles.map(file => ({
+        type: "asset",
+        fileName: `assets/${basename(file.path)}`,
+        source: file.contents
+      })));
+      expect(assets.filter(asset => asset.fileName.endsWith(".LICENSE.txt"))).toHaveLength(3);
     }));
   }
 }));
 
-it("compiles the production kernel once for the page and execution worker", async () => {
+it("emits every production kernel chunk with intact imports from one shared compilation", async () => {
   vi.mocked(esbuild).mockClear();
   await import("../../scripts/build.mjs");
   const kernels = vi.mocked(esbuild).mock.calls.filter(([options]) => options.stdin?.contents.includes("virtual:safe-bash-kernel"));
   expect(kernels).toHaveLength(1);
+  expect(kernels[0]![0]).toMatchObject({ splitting: true, outdir: "assets", entryNames: "safe-bash-kernel", write: false, format: "esm" });
+  const workers = vi.mocked(esbuild).mock.calls.filter(([options]) => options.format === "iife");
+  expect(workers).toHaveLength(2);
+  for (const [options] of workers) expect(options.splitting).toBeUndefined();
 });

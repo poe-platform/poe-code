@@ -2,7 +2,7 @@ import { build } from "esbuild";
 import { existsSync } from "node:fs";
 import { createRequire, findPackageJSON } from "node:module";
 import { readFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { instrumentRootState } from "./root-state-adapter.mjs";
 import { selectBrowserWorker } from "./worker-source-adapter.mjs";
@@ -119,11 +119,13 @@ export async function buildBrowserEngine(options = {}) {
       ? { stdin: { contents: 'export * from "virtual:safe-bash-kernel"; export { Worker, browserWorkerRuntime } from "./workers.mjs";', resolveDir: directory } }
       : { entryPoints: [resolve(directory, "index.ts")] }),
     format: "esm",
+    ...(options.kernelOnly ? { splitting: true, outdir: "assets", entryNames: "safe-bash-kernel" } : {}),
     plugins: [browserPlugin()]
   });
   if (result) for (const input of Object.keys(result.metafile.inputs)) inputs.add(input);
   return {
     code: result?.outputFiles[0].text ?? "",
+    outputFiles: result?.outputFiles ?? [],
     bash,
     filesystem,
     polyfillsRoot,
@@ -203,7 +205,9 @@ export function safeBashBrowserPlugin() {
     async generateBundle() {
       if (production) {
         const result = await prepare();
-        this.emitFile({ type: "asset", fileName: "assets/safe-bash-kernel.js", source: result.code });
+        for (const file of result.outputFiles) {
+          this.emitFile({ type: "asset", fileName: `assets/${relative(resolve("assets"), file.path)}`, source: file.contents });
+        }
       }
       if (compiled) {
         const result = await compiled;

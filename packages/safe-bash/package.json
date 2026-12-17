@@ -2337,12 +2337,13 @@
           "portable": true
         },
         "safe-bash-command-tar": {
-          "version": "0.0.25",
+          "version": "0.0.26",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.17",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.17",
             "safe-bash-command-xz": "npm:@poe-platform/safe-bash-command-xz@0.0.16",
-            "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.16",
+            "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.35",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.21",
             "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.17"
@@ -2350,8 +2351,9 @@
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.17",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.17",
             "safe-bash-command-xz": "npm:@poe-platform/safe-bash-command-xz@0.0.16",
-            "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.16",
+            "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.35",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.21",
             "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.17"
@@ -5234,7 +5236,7 @@
     "safe-bash-command-diff": "npm:@poe-platform/safe-bash-command-diff@0.0.26",
     "safe-bash-command-patch": "npm:@poe-platform/safe-bash-command-patch@0.0.37",
     "safe-bash-diff-engine": "npm:@poe-platform/safe-bash-diff-engine@0.0.32",
-    "safe-bash-command-tar": "npm:@poe-platform/safe-bash-command-tar@0.0.25",
+    "safe-bash-command-tar": "npm:@poe-platform/safe-bash-command-tar@0.0.26",
     "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.25",
     "safe-bash-command-unzip": "npm:@poe-platform/safe-bash-command-unzip@0.0.17",
     "safe-bash-command-zip": "npm:@poe-platform/safe-bash-command-zip@0.0.20",

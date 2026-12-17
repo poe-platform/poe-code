@@ -1,5 +1,3 @@
-const maximumFiniteDuration = BigInt(Number.MAX_VALUE);
-
 export type DurationResult =
   | { readonly kind: "value"; readonly milliseconds: number }
   | { readonly kind: "invalid" }
@@ -13,7 +11,17 @@ function multiplier(code: number): number | undefined {
   return undefined;
 }
 
-export function parseDuration(token: string): DurationResult {
+export function parseDuration(token: string, locale = "C"): DurationResult {
+  const language = locale.split(".")[0]!.split("@")[0]!.replaceAll("_", "-");
+  if (language !== "C" && language !== "POSIX") {
+    try {
+      if (Intl.NumberFormat.supportedLocalesOf(language).length) {
+        const decimal = new Intl.NumberFormat(language, { numberingSystem: "latn" })
+          .formatToParts(1.5).find(part => part.type === "decimal")!.value;
+        token = token.replace(decimal, ".");
+      }
+    } catch { /* Invalid or unsupported locales retain the C decimal point. */ }
+  }
   const end = token.length;
   let index = 0;
   while (index < end && (token[index] === " " || (token.charCodeAt(index) >= 9 && token.charCodeAt(index) <= 13))) index++;
@@ -64,21 +72,23 @@ export function parseDuration(token: string): DurationResult {
   }
   const suffixMultiplier = multiplier(token.charCodeAt(index));
   if (index !== end && (suffixMultiplier === undefined || index + 1 !== end)) return { kind: "invalid" };
-  const significand = BigInt(hexadecimal ? "0x" + digits : digits);
-  if (significand === 0n) return { kind: "value", milliseconds: 0 };
-  if (negative) return { kind: "invalid" };
   const scale = exponent - fractionalDigits * (hexadecimal ? 4 : 1);
-  const base = hexadecimal ? 2n : 10n;
-  let numerator = significand;
-  let denominator = 1n;
-  if (scale >= 0) numerator *= base ** BigInt(scale);
-  else denominator = base ** BigInt(-scale);
-  // IEEE double conversion rounds this boundary to positive infinity in seconds.
-  const infinityThreshold = (1n << 1024n) - (1n << 970n);
-  if (numerator >= infinityThreshold * denominator) return { kind: "value", milliseconds: Infinity };
-  numerator *= BigInt(suffixMultiplier ?? 1000);
-  const milliseconds = (numerator + denominator - 1n) / denominator;
-  // Unit conversion can exceed the floating-point range even for a finite
-  // operand. Saturate it; the scheduler still arms only bounded timer chunks.
-  return { kind: "value", milliseconds: Number(milliseconds > maximumFiniteDuration ? maximumFiniteDuration : milliseconds) };
+  let seconds: number;
+  if (hexadecimal) {
+    const significand = BigInt("0x" + digits);
+    const bits = significand.toString(2).length;
+    if (significand === 0n || bits + scale < -1074) seconds = 0;
+    else if (bits + scale > 1024) seconds = Infinity;
+    else if (scale >= 0) seconds = Number(significand << BigInt(scale));
+    // Exact decimal expansion lets Number round once, including subnormals.
+    else seconds = Number(`${significand * 5n ** BigInt(-scale)}e${scale}`);
+  } else {
+    seconds = Number(`${digits}e${scale}`);
+  }
+  if (seconds === 0) return { kind: "value", milliseconds: 0 };
+  if (negative) return { kind: "invalid" };
+  if (seconds === Infinity) return { kind: "value", milliseconds: Infinity };
+  // Preserve fractional milliseconds. Finite operands still use bounded timer
+  // chunks when unit conversion exceeds the floating-point range.
+  return { kind: "value", milliseconds: Math.min(Number.MAX_VALUE, seconds * (suffixMultiplier ?? 1000)) };
 }

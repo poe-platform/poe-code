@@ -49,9 +49,9 @@ test('unrtf cannot fall back to host paths, executables, credentials or network'
   const denied = t.mock.method(globalThis, 'fetch', () => { throw new Error('Network denied'); });
   for (const operand of ['/etc/passwd', '/usr/bin/unrtf', 'https://example.invalid/secret']) {
     const result = await shell.exec(`unrtf --text '${operand}'`);
-    assert.equal(result.exitCode, 1);
+    assert.equal(result.exitCode, 10);
     assert.equal(result.stdout, '');
-    assert.match(result.stderr, /ENOENT/);
+    assert.equal(result.stderr, 'Error (line 0): Cannot open input file\n');
   }
   assert.deepEqual(await shell.exec('/usr/bin/unrtf --text /etc/passwd'), await shell.exec('unrtf --text /etc/passwd'));
   assert.equal((await shell.exec('/usr/local/bin/unrtf')).exitCode, 127);
@@ -75,4 +75,31 @@ test('bundled unrtf decodes Symbol and Johab through pipelines and redirection',
   assert.equal(result.stdout, 'Αβ가');
   assert.deepEqual(await readFuseFile(fs, '/decoded'), encoder.encode('Αβ가'));
   assert.deepEqual(await readFuseFile(fs, '/legacy.rtf'), input);
+});
+
+
+test('bundled unrtf exposes GNU controls, VFS personalities and diagnostic statuses', async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({fs}).use(agentCommands());
+  t.after(() => shell.dispose());
+  await writeFuseFile(fs,'/document.rtf',encoder.encode(String.raw`{\rtf1 A{\b B}\par C}`));
+  await writeFuseFile(fs,'/custom.conf',encoder.encode('body_begin\n\t[\nbody_end\n\t]\nline_break\n\t|\n'));
+  for (const [args,expected] of [
+    ['--rtf --quiet','{\\rtf\\ansi\n{A{\\b B}\\par C}\n}'],
+    ['--vt --quiet','\n-----------------\nA033[7mB033[m\nC'],
+    ['--html --inline --simple --quiet','A<b>B</b><br>\nC'],
+    ['-P / -t custom --quiet','[AB|C]'],
+  ]) {
+    const result = await shell.exec('cat /document.rtf | unrtf '+args+' > /converted; cat /converted');
+    assert.equal(result.exitCode,0,result.stderr);
+    assert.equal(result.stdout,expected);
+    assert.equal(result.stderr,'');
+    assert.deepEqual(await readFuseFile(fs,'/converted'),encoder.encode(expected!));
+  }
+  const help = await shell.exec('unrtf --help');
+  assert.equal(help.exitCode,253); assert.equal(help.stdout,''); assert.match(help.stderr,/^Usage: unrtf /);
+  const version = await shell.exec('unrtf --version');
+  assert.equal(version.exitCode,0); assert.equal(version.stdout,''); assert.equal(version.stderr,'0.21.10\nsearch path is: builtin\n');
+  const missing = await shell.exec('unrtf -P / -t missing');
+  assert.equal(missing.exitCode,1); assert.equal(missing.stdout,''); assert.equal(missing.stderr,'failed to find missing.conf in search path dirs\n');
 });

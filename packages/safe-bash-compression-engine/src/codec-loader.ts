@@ -47,7 +47,7 @@ export async function createCodec(
 ): Promise<BoundedCodec> {
   signal.throwIfAborted();
   const minimumLevel = formats[options.format].minimumLevel;
-  if (!Number.isInteger(options.level) || options.level < minimumLevel || options.level > 9) throw new RangeError("invalid codec level");
+  if (!Number.isInteger(options.level) || options.level < minimumLevel || options.level > (options.format === "zstd" ? 22 : 9)) throw new RangeError("invalid codec level");
   if (options.bzip2Verbose !== undefined && (options.format !== "bzip2" || !Number.isInteger(options.bzip2Verbose) || options.bzip2Verbose < 0 || options.bzip2Verbose > 4)) throw new RangeError("invalid bzip2 verbosity");
   if (options.extreme && options.format !== "xz") throw new RangeError("extreme preset requires XZ");
   if (options.zstd) {

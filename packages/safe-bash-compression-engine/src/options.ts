@@ -19,6 +19,7 @@ export interface CompressionOptions {
   gzipName?: boolean;
   gzipHeader?: import("./gunzip.js").GzipHeader;
   zstdList?: boolean;
+  zstdLevelWarning?: string;
   xzRobot?: boolean;
   xzVerbose?: number;
   bzip2Verbose?: number;
@@ -66,7 +67,7 @@ export const formats = {
   gzip: { suffix: ".gz", level: 6, minimumLevel: 1, keep: false },
   bzip2: { suffix: ".bz2", level: 9, minimumLevel: 1, keep: false },
   xz: { suffix: ".xz", level: 6, minimumLevel: 0, keep: false },
-  zstd: { suffix: ".zst", level: 3, minimumLevel: 1, keep: true },
+  zstd: { suffix: ".zst", level: 3, minimumLevel: -131072, keep: true },
 } as const;
 
 export type CompressionFormat = keyof typeof formats;
@@ -103,6 +104,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
     ...(command === "zstdcat" ? { passthrough: true } : {}),
     ...(profile.format === "zstd" ? { zstd: { check: true, literals: 0, row: 0, window: 0, sizeHint: 0 } } : {}),
   };
+  let zstdUltra = false;
   const groups = profile.format === "xz"
     ? [environmentArgs(env.XZ_DEFAULTS), environmentArgs(env.XZ_OPT), commandArgs] : [commandArgs];
   for (const args of groups) {
@@ -141,7 +143,8 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         continue;
       }
       if (value === undefined) {
-        if (["no-progress", "single-thread", "no-dictID", "no-sparse", "ultra"].includes(name)) continue;
+        if (name === "ultra") { zstdUltra = true; continue; }
+        if (["no-progress", "single-thread", "no-dictID", "no-sparse"].includes(name)) continue;
         if (name === "asyncio" || name === "no-asyncio") { result.asyncIO = name === "asyncio"; continue; }
         if (name === "check" || name === "no-check") { result.zstd.check = name === "check"; continue; }
         if (name === "pass-through" || name === "no-pass-through") { result.passthrough = name === "pass-through"; continue; }
@@ -155,10 +158,10 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
     if (profile.format === "zstd" && (argument === "--fast" || argument.startsWith("--fast="))) {
       const acceleration = argument === "--fast" ? "1" : argument.slice("--fast=".length);
       if (!acceleration || ![...acceleration].every(character => character >= "0" && character <= "9")
-        || !Number.isSafeInteger(Number(acceleration)) || Number(acceleration) < 1) {
+        || !Number.isSafeInteger(Number(acceleration)) || Number(acceleration) < 1 || Number(acceleration) > 0xffffffff) {
         throw new UsageError(`invalid fast acceleration '${acceleration}'`);
       }
-      result.level = -Number(acceleration);
+      result.level = Math.max(formats.zstd.minimumLevel, -Number(acceleration));
       continue;
     }
     if (profile.format === "xz") {
@@ -281,7 +284,8 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         let end = offset + 1;
         while (end < flags.length && flags[end]! >= "0" && flags[end]! <= "9") end++;
         result.level = Number(flags.slice(offset, end));
-        if (result.level === 0) throw new UsageError("invalid option -- '0'");
+        if (!Number.isSafeInteger(result.level) || result.level > 0x7fffffff) throw new UsageError("invalid compression level");
+        if (result.level === 0) result.level = formats.zstd.level;
         offset = end - 1;
         continue;
       }
@@ -407,8 +411,9 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
     }
   }
   }
-  if (profile.format === "zstd" && (!Number.isSafeInteger(result.level) || result.level < 1 || result.level > 9)) {
-    throw new UsageError(`unsupported compression level ${result.level}; the bounded Zstandard codec supports only levels 1 through 9 (fast mode is unsupported)`);
+  if (profile.format === "zstd" && result.level > (zstdUltra ? 22 : 19)) {
+    result.level = zstdUltra ? 22 : 19;
+    result.zstdLevelWarning = `Warning : compression level higher than max, reduced to ${result.level} \n`;
   }
   if (result.suffix === "" && !result.decompress) throw new UsageError("invalid suffix ''");
   if (result.small && !result.decompress) result.level = Math.min(result.level, 2);

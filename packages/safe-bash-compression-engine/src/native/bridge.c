@@ -52,9 +52,9 @@ API int bridge_create(int decode,int level,uint32_t memory_low,uint32_t window_l
 #if defined(XZ)
  if(((uint32_t)level & ~LZMA_PRESET_EXTREME)>9||!lzma_check_is_supported(check)||(ignore_check!=0&&ignore_check!=1)||(alone!=0&&alone!=1)||(no_adjust!=0&&no_adjust!=1))return -1;
 #else
- if(level<1)return -1;
+ if(level<ZSTD_minCLevel()||level>ZSTD_maxCLevel())return -1;
 #endif
- if(active||(memory_limit!=0&&memory_limit<1024)||level>9||window_log<10||window_log>30)return -1;
+ if(active||(memory_limit!=0&&memory_limit<1024)||window_log<10||window_log>30)return -1;
  limit=memory_limit>SIZE_MAX?SIZE_MAX:(size_t)memory_limit;peak=used=0;taken=made=0;decompressing=!!decode;active=1;int ok=0;
 #if defined(XZ)
  s=(lzma_stream)LZMA_STREAM_INIT;s.allocator=&allocator;

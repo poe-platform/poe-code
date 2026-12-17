@@ -140,10 +140,10 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
   // Large multiline subjects are already buffered; retain only the current batch
   // of records unless replacement grouping or finite line limits need a full scan.
   let syncBatches = source instanceof Uint8Array && !(source.length > 64 * 1024
-    && crossLineMatches !== undefined && args.replacement === undefined && limits.maxLineBytes === Infinity)
+    && crossLineMatches !== undefined && (args.replacement === undefined || crossLineMatches.length === 0) && limits.maxLineBytes === Infinity)
     ? trySyncLineBatches(source, limits, state, binary, args.nullData, batchSize, needAll, args.crlf) : undefined;
   let replacementGroups: Map<Line, { matches: Match[]; lines: number; blocks: number }> | undefined;
-  if (crossLineMatches && args.replacement !== undefined && args.mode === "lines" && !args.invert && source instanceof Uint8Array) {
+  if (crossLineMatches?.length && args.replacement !== undefined && args.mode === "lines" && !args.invert && source instanceof Uint8Array) {
     const records = syncBatches?.flat() ?? [];
     if (syncBatches === undefined) {
       for await (const batch of lineBatches(source, limits, state, binary, args.nullData, batchSize, needAll, args.crlf)) records.push(...batch);

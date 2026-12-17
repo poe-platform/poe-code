@@ -18,8 +18,8 @@ async function search(flags: readonly string[], input: string, options: Paramete
   return { stdout, stderr, exitCode: result.exitCode };
 }
 
-for (const tail of ["b\na\n", "a\na\n"]) {
-  test(`large multiline record scanning can cancel before splitting the entire input: ${JSON.stringify(tail)}`, async t => {
+for (const [tail, flags] of [["b\na\n", []], ["a\na\n", []], ["a\na\n", ["-r", "z"]]] as const) {
+  test(`large multiline record scanning can cancel before splitting the entire input: ${JSON.stringify(tail)}, ${flags.join(" ")}`, async t => {
     const input = "a\n".repeat(32768) + tail;
     const controller = new AbortController();
     const reason = new Error("stop record scanning");
@@ -38,7 +38,7 @@ for (const tail of ["b\na\n", "a\na\n"]) {
     registerYieldCheckpoint(controller.signal, () => {
       if (matchingComplete && ++checkpoints === 8) controller.abort(reason);
     });
-    await assert.rejects(search(["--text", "b\\na"], input, {}, controller.signal), error => error === reason);
+    await assert.rejects(search(["--text", ...flags, "b\\na"], input, {}, controller.signal), error => error === reason);
     assert.ok(scans > 0 && scans <= 256, `expected one bounded batch before cancellation, scanned ${scans} records`);
   });
 }

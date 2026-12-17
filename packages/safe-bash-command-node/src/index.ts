@@ -364,7 +364,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         check();
       });
       vm.setProp(vm.global, '__hashUpdate', updateHash); updateHash.dispose();
-      const host = contextVm.newAsyncifiedFunction('__host', async (operation, payload, binary) => {
+      const host = contextVm.newAsyncifiedFunction('__host', async (operation, payload, binary, length) => {
         check();
         // Asyncify suspends the guest until this trusted callback settles.
         if (cpuStarted !== undefined) { cpuTime += performance.now() - cpuStarted; cpuStarted = undefined; }
@@ -683,10 +683,25 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               const bytes = encodeBytes(String(values[0]), encoding);
               return contextVm.newArrayBuffer(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
             }
-            case 'decode': {
-              const bytes = values[0] as number[];
-              bound(bytes.length, limits.fileBytes, 'encoding');
-              value = decodeBytes(new Uint8Array(bytes), values[1] == null || values[1] === '' ? 'utf8' : String(values[1])); break;
+            case 'decode':
+            case 'decodeText': {
+              const count = contextVm.getNumber(length);
+              if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('Invalid decode length');
+              bound(count, limits.fileBytes, 'encoding');
+              const decode = (bytes: Uint8Array) => {
+                if (bytes.length !== count) throw new RangeError('Invalid decode length');
+                if (op === 'decode') return decodeBytes(bytes, values[0] == null || values[0] === '' ? 'utf8' : String(values[0]));
+                return textDecoders.get(Number(values[0]))!.decode(bytes, { stream: values[1] === true });
+              };
+              if (count === 0) value = decode(new Uint8Array());
+              else {
+                // Release the temporary WASM copy before allocating the guest result,
+                // including when decoding throws (invalid encoding or fatal input).
+                const transfer = contextVm.getArrayBuffer(binary);
+                try { value = decode(transfer.value); }
+                finally { transfer.dispose(); }
+              }
+              break;
             }
             case 'isEncoding': value = typeof values[0] === 'string' && isByteEncoding(values[0]); break;
             case 'byteLength': value = byteLength(String(values[0]), typeof values[1] === 'string' ? values[1] : 'utf8'); break;
@@ -702,11 +717,6 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               const id = textDecoders.size + 1;
               textDecoders.set(id, decoder);
               value = { id, encoding: decoder.encoding }; break;
-            }
-            case 'decodeText': {
-              const bytes = values[1] as number[];
-              bound(bytes.length, limits.fileBytes, 'encoding');
-              value = textDecoders.get(Number(values[0]))!.decode(new Uint8Array(bytes), { stream: values[2] === true }); break;
             }
             case 'resolve': value = resolvePath(String(values[0]), String(values[1])); break;
             case 'dirname': value = dirname(String(values[0])); break;

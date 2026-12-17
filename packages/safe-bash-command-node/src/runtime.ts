@@ -49,15 +49,19 @@ globalThis.queueMicrotask = callback => {
 const errno = Object.freeze({ENOENT:2, EBADF:9});
 const byteSet = Function.prototype.call.bind(Uint8Array.prototype.set);
 const call = (op, ...args) => {
-  let binary;
+  let binary, length;
   if (op === 'fileWrite') {
     const bytes = args[1];
     args[1] = bufferLength(bytes);
     const chunk = new bufferBytes(Math.min(args[1], 65536));
     byteSet(chunk, new bufferBytes(bufferStorage(bytes), bufferByteOffset(bytes), bufferLength(chunk)));
     binary = bufferStorage(chunk);
+  } else if (op === 'decode' || op === 'decodeText') {
+    const bytes = new bufferBytes(args.shift());
+    binary = bufferStorage(bytes);
+    length = bufferLength(bytes);
   }
-  const response = bridge(op, JSON.stringify(args), binary);
+  const response = bridge(op, JSON.stringify(args), binary, length);
   // Copy external bridge storage into guest-owned memory so retained reads count
   // against the QuickJS heap limit. Typed-array construction avoids numeric JSON.
   if (typeof response !== 'string') return new Buffer(new bufferBytes(response));
@@ -77,7 +81,7 @@ const encoding = value => {
 const __safeBashBuffer = {
   equals: bufferEquals,
   encode: (value, encoding) => call('encode', value, encoding),
-  decode: (value, encoding) => call('decode', value, encoding),
+  decodeView: (view, encoding) => call('decode', view, encoding),
   isEncoding: value => call('isEncoding', value),
   byteLength: (value, encoding) => call('byteLength', value, encoding),
 };
@@ -110,7 +114,7 @@ globalThis.TextDecoder = class TextDecoder {
     if (input instanceof ArrayBuffer) input = new Uint8Array(input);
     else if (ArrayBuffer.isView(input)) input = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
     else throw new TypeError('Expected an ArrayBuffer or view');
-    return call('decodeText', this.#id, Array.from(input), !!options.stream);
+    return call('decodeText', input, this.#id, !!options.stream);
   }
 };
 ${webPlatformSource}

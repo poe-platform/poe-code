@@ -48,7 +48,8 @@ class Buffer extends Uint8Array {
   toString(encoding, start = 0, end = this.length) {
     start = Math.min(this.length, Math.max(0, Math.trunc(start) || 0));
     end = Math.min(this.length, Math.max(0, Math.trunc(end) || 0));
-    return __safeBashBuffer.decode(Array.from(super.subarray(start, Math.max(start, end))), encoding);
+    const view = super.subarray(start, Math.max(start, end));
+    return __safeBashBuffer.decodeView ? __safeBashBuffer.decodeView(view, encoding) : __safeBashBuffer.decode(Array.from(view), encoding);
   }
   subarray(start, end) {
     const view = super.subarray(start, end);

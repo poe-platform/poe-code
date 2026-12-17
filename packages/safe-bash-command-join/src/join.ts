@@ -192,9 +192,14 @@ function split(bytes: Uint8Array, options: Options, budget: Budget): readonly Ui
   if (bytes.length === 0) return [];
   if (options.whole) return [bytes];
   const fields: Uint8Array[] = [];
+  let single: (Uint8Array | undefined)[] | undefined;
   const add = (start: number, end: number): void => {
     budget.check(fields.length + 1, budget.limits.maxFields, "field");
-    fields.push(bytes.subarray(start, end));
+    // Wide rows often repeat single-byte fields; reuse views only within this row.
+    if (fields.length >= 256 && end - start === 1) {
+      single ??= [];
+      fields.push(single[bytes[start]!] ??= bytes.subarray(start, end));
+    } else fields.push(bytes.subarray(start, end));
   };
   if (options.delimiter !== undefined) {
     const delimiter = options.delimiter;

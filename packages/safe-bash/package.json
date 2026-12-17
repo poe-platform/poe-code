@@ -3130,7 +3130,7 @@
           "portable": true
         },
         "safe-bash-command-ast-grep": {
-          "version": "0.0.30",
+          "version": "0.0.33",
           "dependencies": {
             "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.27",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
@@ -5285,7 +5285,7 @@
     "safe-bash-command-audio": "npm:@poe-platform/safe-bash-command-audio@0.0.23",
     "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.27",
     "safe-bash-command-rgrep": "npm:@poe-platform/safe-bash-command-rgrep@0.0.17",
-    "safe-bash-command-ast-grep": "npm:@poe-platform/safe-bash-command-ast-grep@0.0.30",
+    "safe-bash-command-ast-grep": "npm:@poe-platform/safe-bash-command-ast-grep@0.0.33",
     "@poe-code/ts-ast": "npm:@poe-platform/ts-ast@0.0.27",
     "safe-bash-command-sort": "npm:@poe-platform/safe-bash-command-sort@0.0.36",
     "safe-bash-command-tesseract": "npm:@poe-platform/safe-bash-command-tesseract@0.0.32",
@@ -5364,6 +5364,15 @@
     "#truncate-wasm": {
       "workerd": "./dist/truncate/module.workerd.js",
       "default": "./dist/truncate/module.js"
+    },
+    "#safe-bash-extra-agent-commands": {
+      "types": "./dist/plugins/extra-agent-commands.d.ts",
+      "poe-code-source": {
+        "bun": "./src/plugins/extra-agent-commands.bun.ts",
+        "default": "./src/plugins/extra-agent-commands.ts"
+      },
+      "bun": "./dist/plugins/extra-agent-commands.bun.js",
+      "default": "./dist/plugins/extra-agent-commands.js"
     }
   },
   "name": "@poe-platform/safe-bash",

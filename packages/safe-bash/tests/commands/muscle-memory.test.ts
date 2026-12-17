@@ -180,16 +180,17 @@ test("muscleMemoryCommands plugin and agentCommands({ muscleMemory: true }) regi
   }
 });
 
-for (const muscleMemory of [false, true]) for (const route of ["factory", "plugin"] as const) {
+for (const muscleMemory of [undefined, false, true]) for (const route of ["factory", "plugin"] as const) {
   test(`agent ${route} selects one command implementation with muscleMemory=${muscleMemory}`, async () => {
-    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(route === "factory" ? createAgentCommands({ muscleMemory }) : []) });
+    const options = muscleMemory === undefined ? {} : { muscleMemory };
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(route === "factory" ? createAgentCommands(options) : []) });
     try {
-      if (route === "plugin") shell.use(agentCommands({ muscleMemory }));
+      if (route === "plugin") shell.use(agentCommands(options));
       await shell.exec("");
       for (const name of ["shuf", "numfmt"]) {
         assert.equal(shell.commands.list().filter(command => command.name === name).length, 1);
       }
-      assert.equal(shell.commands.list().filter(command => command.name === "yes").length, muscleMemory ? 1 : 0);
+      assert.equal(shell.commands.list().filter(command => command.name === "yes").length, muscleMemory === false ? 0 : 1);
       const version = "shuf (virtual-bash, GNU coreutils 9.7 profile)\n";
       for (const script of ["shuf --version", "env shuf --version"]) {
         const result = await shell.exec(script);
@@ -254,3 +255,17 @@ test("fd -q, -S, -C, --strip-cwd-prefix, --and, and bc -e / less -p parity", asy
   assert.equal(lessRes.exitCode, 0);
   assert.equal(lessRes.stdout, "beta_marker\ngamma\n");
 });
+
+for (const [family, options] of [
+  ["bc", { maxInputBytes: -1 }],
+  ["sponge", { maxBufferedBytes: -1 }],
+  ["fd", { maxEntries: -1 }],
+  ["less", { maxInputBytes: -1 }],
+] as const) {
+  test(`optional ${family} limits are validated only when the family is enabled`, () => {
+    for (const enabled of [{}, { muscleMemory: true }]) {
+      assert.throws(() => createAgentCommands({ ...enabled, [family]: options }), Error);
+    }
+    assert.doesNotThrow(() => createAgentCommands({ muscleMemory: false, [family]: options }));
+  });
+}

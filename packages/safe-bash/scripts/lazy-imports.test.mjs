@@ -8,6 +8,12 @@ test("root import cannot statically evaluate optional spreadsheet, PDF, media or
   const result = await build({
     absWorkingDir: root,
     entryPoints: ["packages/safe-bash/src/core.ts"],
+    plugins: [{
+      name: "eager-imports",
+      setup(build) {
+        build.onResolve({ filter: /.*/ }, args => args.kind === "dynamic-import" ? { path: args.path, external: true } : undefined);
+      }
+    }],
     tsconfig: "packages/safe-bash/tsconfig.json",
     bundle: true,
     splitting: true,
@@ -70,5 +76,35 @@ test("base command registration does not link unrelated optional families", asyn
       !["spreadsheet-engine/", "pdf-ast/", "mp4-ast/", "safe-bash-command-pandoc/", "safe-bash-command-soffice/", "safe-bash-command-ffmpeg/"].some(owner => path.includes("/" + owner)),
       `Default command registration links unrelated optional engine: ${path}`
     );
+  }
+});
+
+for (const runtime of ["node", "bun"]) test(`${runtime} selects the optional command factory loading boundary`, async () => {
+  const result = await build({
+    absWorkingDir: root,
+    entryPoints: ["packages/safe-bash/src/registry-entry.ts"],
+    tsconfig: "packages/safe-bash/tsconfig.json",
+    conditions: ["poe-code-source", runtime],
+    bundle: true,
+    splitting: true,
+    format: "esm",
+    platform: "node",
+    outdir: "out/lazy-extra-graph",
+    write: false,
+    metafile: true,
+    loader: { ".wasm": "copy" },
+    logLevel: "silent"
+  });
+  const eager = new Set();
+  function visit(name) {
+    if (eager.has(name)) return;
+    eager.add(name);
+    for (const edge of result.metafile.inputs[name]?.imports ?? []) {
+      if (!edge.external && edge.kind === "import-statement") visit(edge.path);
+    }
+  }
+  visit("packages/safe-bash/src/registry-entry.ts");
+  for (const command of ["bc", "sponge", "openssl", "ssh", "gpg", "fd", "less"]) {
+    assert.equal(eager.has(`packages/safe-bash/src/commands/${command}/index.ts`), runtime === "node", `${runtime}: ${command}`);
   }
 });

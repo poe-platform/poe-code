@@ -11,10 +11,10 @@ export interface ZgrepLimits { readonly maxDecodedBytes: number; }
 export interface ZgrepCommandsOptions extends GzipHelperOptions, GrepCommandsOptions {}
 
 // gzip checks pattern sources in order, deferring regular files and regexes to grep.
-async function informationOption(args: readonly string[], patternFile: (file: string) => Promise<void>): Promise<"--help" | "--version" | undefined> {
+async function informationOption(args: readonly string[], stopAtOperand: boolean, patternFile: (file: string) => Promise<void>): Promise<"--help" | "--version" | undefined> {
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]!;
-    if (arg === "--") break;
+    if (arg === "--" || stopAtOperand && (!arg.startsWith("-") || arg === "-")) break;
     if (arg.startsWith("--")) {
       const name = arg.slice(2);
       if (name && "help".startsWith(name)) return "--help";
@@ -47,8 +47,9 @@ export function createZgrepCommand(options: ZgrepCommandsOptions = {}): CommandD
   const grep = createGrepCommand(options);
   const command = define("zgrep", async context => {
     const carrier = getCommandArguments(context);
+    const stopAtOperand = context.env.POSIXLY_CORRECT !== undefined;
     let stdinPatterns: Uint8Array | undefined;
-    const information = await informationOption(context.args, async file => {
+    const information = await informationOption(context.args, stopAtOperand, async file => {
       if (file === "-") {
         stdinPatterns ??= await collect(input(context), context.signal, options.maxPatternBytes);
       } else if ((await statFusePath(context.fs, pathOf(context, file), {signal: context.signal})).type !== "file") {
@@ -99,9 +100,9 @@ Regular expression support depends on the configured regex executor.
       return {...result, exitCode: result.exitCode || informationExitCode};
     }
     const operands: number[] = [];
-    const parsed = parseOptions(normalizeGrepArguments(context.args), GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS, false, index => operands.push(index));
+    const parsed = parseOptions(normalizeGrepArguments(context.args), GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS, stopAtOperand, index => operands.push(index));
     if (parsed.flags.has("help") || parsed.flags.has("V")) return grep.execute(context);
-    for (const flag of ["r", "R", "d", "D", "Z"]) if (parsed.flags.has(flag)) throw new UsageError(`option -${flag} is not supported by zgrep`);
+    for (const flag of ["r", "R", "d", "Z"]) if (parsed.flags.has(flag)) throw new UsageError(`option -${flag} is not supported by zgrep`);
     if (!parsed.flags.has("e") && !parsed.flags.has("f")) {
       if (!operands.length) throw new UsageError("missing pattern");
       operands.shift();

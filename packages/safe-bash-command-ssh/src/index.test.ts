@@ -1,4 +1,4 @@
-import { readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {createHash, createHmac, createPrivateKey, createPublicKey, verify} from "node:crypto";
@@ -456,3 +456,112 @@ for (const corruption of ["future version", "public key algorithm", "signature a
     assert.equal(result.stdout, "");
   });
 }
+
+// OpenSSH key lifecycle contract: -p preserves identity, -c updates both comments,
+// -y accepts -P, and -A creates only missing host keys below the supplied prefix.
+test("ssh-keygen supports encrypted software keys and their lifecycle", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const cmd = createSshKeygenCommand();
+  for (const [type, bits] of [["ed25519", "256"], ["ecdsa", "256"], ["rsa", "2048"]]) {
+    const file = `/id_${type}`;
+    const generated = await runCmd(cmd, fs, ["-a", "1", "-q", "-t", type!, "-b", bits!, "-N", "first", "-C", "before", "-f", file]);
+    assert.deepEqual(generated, {exitCode: 0, stdout: "", stderr: ""});
+    const original = await readFuseFile(fs, file);
+    const signed = await runCmd(cmd, fs, ["-Y", "sign", "-P", "first", "-f", file, "-n", "file"], "payload");
+    assert.equal(signed.exitCode, 0, signed.stderr);
+    await writeFuseFile(fs, "/signature", new TextEncoder().encode(signed.stdout));
+    assert.equal((await runCmd(cmd, fs, ["-Y", "check-novalidate", "-n", "file", "-s", "/signature"], "payload")).exitCode, 0);
+    const pub = new TextDecoder().decode(await readFuseFile(fs, file + ".pub"));
+    assert.equal((await statFusePath(fs, file)).mode! & 0o777, 0o600);
+    assert.equal((await runCmd(cmd, fs, ["-y", "-P", "wrong", "-f", file])).exitCode, 1);
+    assert.equal((await runCmd(cmd, fs, ["-y", "-P", "first", "-f", file])).stdout, pub);
+    const rejected = await runCmd(cmd, fs, ["-a", "1", "-p", "-P", "wrong", "-N", "second", "-f", file]);
+    assert.equal(rejected.exitCode, 1);
+    assert.deepEqual(await readFuseFile(fs, file), original);
+    assert.equal((await runCmd(cmd, fs, ["-a", "1", "-p", "-P", "first", "-N", "second", "-f", file])).exitCode, 0);
+    assert.equal((await runCmd(cmd, fs, ["-a", "1", "-c", "-P", "second", "-C", "after", "-f", file])).exitCode, 0);
+    assert.equal((await runCmd(cmd, fs, ["-y", "-P", "second", "-f", file])).stdout, pub.replace("before", "after"));
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, file + ".pub")), pub.replace("before", "after"));
+    assert.equal((await runCmd(cmd, fs, ["-a", "1", "-p", "-P", "second", "-N", "", "-f", file])).exitCode, 0);
+    assert.equal((await runCmd(cmd, fs, ["-y", "-f", file])).stdout, pub.replace("before", "after"));
+    assert.equal((await runCmd(cmd, fs, ["-l", "-f", file + ".pub"])).exitCode, 0);
+  }
+});
+
+test("ssh-keygen creates missing host keys without replacing existing identities", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const cmd = createSshKeygenCommand();
+  // RSA generation is covered above; reuse a recorded identity here to keep
+  // this host-path/skip test independent of probabilistic prime search.
+  const rsa = importedKeys.cases.find(key => key.type === "rsa")!;
+  await mkdirFusePath(fs, "/prefix/etc/ssh", {recursive: true});
+  await writeFuseFile(fs, "/prefix/etc/ssh/ssh_host_rsa_key", new TextEncoder().encode(rsa.privateKey));
+  await writeFuseFile(fs, "/prefix/etc/ssh/ssh_host_rsa_key.pub", new TextEncoder().encode(rsa.publicKey));
+  assert.equal((await runCmd(cmd, fs, ["-p", "-P", importedKeys.password, "-N", "", "-f", "/prefix/etc/ssh/ssh_host_rsa_key"])).exitCode, 0);
+  const result = await runCmd(cmd, fs, ["-A", "-f", "/prefix"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  for (const type of ["rsa", "ecdsa", "ed25519"]) {
+    const path = `/prefix/etc/ssh/ssh_host_${type}_key`;
+    const before = await readFuseFile(fs, path);
+    assert.equal((await runCmd(cmd, fs, ["-A", "-f", "/prefix"])).exitCode, 0);
+    assert.deepEqual(await readFuseFile(fs, path), before);
+    assert.equal((await runCmd(cmd, fs, ["-y", "-f", path])).stdout, new TextDecoder().decode(await readFuseFile(fs, path + ".pub")));
+  }
+});
+
+const importedKeys: {password: string; cases: {type: string; privateKey: string; publicKey: string; fingerprint: string}[]} = JSON.parse(readFileSync(new URL("../tests/fixtures/key-lifecycle.json", import.meta.url), "utf8"));
+test("ssh-keygen reads and signs with recorded encrypted OpenSSH identities", async () => {
+  const fs = createMemoryFuseFileSystem(), cmd = createSshKeygenCommand();
+  for (const key of importedKeys.cases) {
+    await writeFuseFile(fs, "/imported", new TextEncoder().encode(key.privateKey));
+    const derived = await runCmd(cmd, fs, ["-y", "-P", importedKeys.password, "-f", "/imported"]);
+    assert.deepEqual(derived, {exitCode: 0, stdout: key.publicKey, stderr: ""});
+    await writeFuseFile(fs, "/imported.pub", new TextEncoder().encode(key.publicKey));
+    assert.equal((await runCmd(cmd, fs, ["-l", "-f", "/imported.pub"])).stdout, key.fingerprint);
+    const signed = await runCmd(cmd, fs, ["-Y", "sign", "-P", importedKeys.password, "-n", "file", "-f", "/imported"], "payload");
+    assert.equal(signed.exitCode, 0, signed.stderr);
+    await writeFuseFile(fs, "/signature", new TextEncoder().encode(signed.stdout));
+    await writeFuseFile(fs, "/allowed", new TextEncoder().encode("alice " + key.publicKey));
+    assert.equal((await runCmd(cmd, fs, ["-Y", "verify", "-n", "file", "-I", "alice", "-f", "/allowed", "-s", "/signature"], "payload")).exitCode, 0);
+  }
+});
+
+test("ssh-keygen rejects hardware keys, excessive work and overwrite attempts before side effects", async () => {
+  const fs = createMemoryFuseFileSystem(), cmd = createSshKeygenCommand();
+  for (const args of [["-t", "ed25519-sk"], ["-t", "ecdsa-sk"], ["-t", "rsa", "-b", "8192"], ["-t", "ecdsa", "-b", "123"], ["-a", "65"], ["-a", "0"]]) {
+    const result = await runCmd(cmd, fs, [...args, "-f", "/key"]);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
+  }
+  await writeFuseFile(fs, "/key.pub", new TextEncoder().encode("preserve"));
+  assert.equal((await runCmd(cmd, fs, ["-q", "-f", "/key"])).exitCode, 1);
+  await assert.rejects(readFuseFile(fs, "/key"));
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/key.pub")), "preserve");
+});
+
+test("ssh-keygen bounds imported bcrypt work before changing the key", async () => {
+  const key = importedKeys.cases[0]!;
+  const raw = Buffer.from(key.privateKey.split("\n").filter(line => !line.startsWith("-----")).join(""), "base64");
+  let position = 15;
+  for (let i = 0; i < 2; i++) position += 4 + raw.readUInt32BE(position);
+  const length = raw.readUInt32BE(position);
+  raw.writeUInt32BE(65, position + length);
+  const armor = "-----BEGIN OPENSSH PRIVATE KEY-----\n" + raw.toString("base64").match(/.{1,70}/g)!.join("\n") + "\n-----END OPENSSH PRIVATE KEY-----\n";
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/key", new TextEncoder().encode(armor));
+  const result = await runCmd(createSshKeygenCommand(), fs, ["-p", "-P", importedKeys.password, "-N", "new", "-f", "/key"]);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("bcrypt limit of 64 rounds"), result.stderr);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/key")), armor);
+});
+
+
+test("ssh-keygen comment changes preserve unencrypted keys despite an unnecessary -P", async () => {
+  const fs = createMemoryFuseFileSystem(), cmd = createSshKeygenCommand();
+  assert.equal((await runCmd(cmd, fs, ["-f", "/key", "-N", ""])).exitCode, 0);
+  assert.equal((await runCmd(cmd, fs, ["-c", "-P", "unused", "-C", "updated", "-f", "/key"])).exitCode, 0);
+  const result = await runCmd(cmd, fs, ["-y", "-f", "/key"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok(result.stdout.endsWith(" updated\n"));
+});

@@ -1,0 +1,24 @@
+{
+  "reference": "OpenSSH_9.6p1 Ubuntu-3ubuntu13.20, OpenSSL 3.0.13 30 Jan 2024",
+  "password": "fixture-password",
+  "cases": [
+    {
+      "type": "ed25519",
+      "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAGAAAABBlj1Mujb\nyoP9O8HwXYINCVAAAAAQAAAAEAAAAzAAAAC3NzaC1lZDI1NTE5AAAAILiizqhiSqblT1WN\naDksg7K3Tmrxv8vihibfZ337MdIDAAAAoH2iwqEzfND+uv6MydOAgXtKTeaitOZq/AJuLP\nPAM+PptMFCnJG2uYJxRmM/bWcT708y6funA9+GJ6G3D3iI4P/hOdp5Pfb4dGWnzzMRqqvx\nfFyl5v76DngkwA2uvBhXjMHhTbMyoWlBQcnh/rlvl4zP4hULIaqXvGpWHkeFIc4LVQHGA5\nbE8Lkl5KVoLFeFzxww4AOfDsS4cnbQU/WArEM=\n-----END OPENSSH PRIVATE KEY-----\n",
+      "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILiizqhiSqblT1WNaDksg7K3Tmrxv8vihibfZ337MdID imported@example.test\n",
+      "fingerprint": "256 SHA256:i17JWhil+oopu1AarEZSUsF7LjD8JRFwTiE3QnOZ+cU imported@example.test (ED25519)\n"
+    },
+    {
+      "type": "ecdsa",
+      "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAGAAAABCp9eAOuW\nefPmUxPA3vmj7cAAAAAQAAAAEAAACIAAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlz\ndHAzODQAAABhBLOf1W7yRWcNve5H9vUGNesxW4Vzcb2uwc5hwTkr5iA9E0yAUHJmUff6nV\n+c5MpBBjuGsMqZ3S+98wKTUGr6Y4x6IFGpQR+rb6es3GP3PfkKZpEJ+C0+YjigRVgNTWNu\noQAAAODBgrCkPyNstjgIvpLzd92zDZmhmbqZszby74VtCJ1QXPtVrVkOH/me5iRrV3wfGO\nLyuZFn3uX/phwKgccCFlH2IQWWlJgZmLZa7zgM3PqbrUkxUkwo3jKPoDwtdz6Ytgq6udSj\nZmXjfWdQHClD6IgN+neWAJlFR+zNPGyT/aQ2h2Kkfj1Zyn9XlMaTQo6NHZuS+w83oTFezp\npkg11snIlNO5eRJpl9NCvu1WeA8/HwA1YgLlozuj6WFinKTsF+vEoKygxNC3r+x99o54L1\nELLvav0vaUjsUypuayTSuRtsqg==\n-----END OPENSSH PRIVATE KEY-----\n",
+      "publicKey": "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBLOf1W7yRWcNve5H9vUGNesxW4Vzcb2uwc5hwTkr5iA9E0yAUHJmUff6nV+c5MpBBjuGsMqZ3S+98wKTUGr6Y4x6IFGpQR+rb6es3GP3PfkKZpEJ+C0+YjigRVgNTWNuoQ== imported@example.test\n",
+      "fingerprint": "384 SHA256:Acm/rVI4sbP0ssueo/P5TqXodMCorq+Evc8XN9RWHhA imported@example.test (ECDSA)\n"
+    },
+    {
+      "type": "rsa",
+      "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAGAAAABD59ggAeH\n/073KFfuc0C91eAAAAAQAAAAEAAAEXAAAAB3NzaC1yc2EAAAADAQABAAABAQDEtSa5GeLK\nH4oXwfaduF3sVZoBym3RhbW0AOd1a0DhkbjfEvgifZ3tKcJS90FWxx3/tG6LW2vtIzKMGM\nwha/yDiJeYwjamOr7wVFlMjVYNE8bN2a9jRJP8K0rKmvBGruacZrN8ygO+dpBToV2y1TQB\n72aRoiHVyks4CtktWnUYDOS6WCPdGnjLrdG6Lhudz+pOt8+iTzt2VYNqyDCaAEQyrwdXdi\n4Edt+dYIIIgR3mi8DAiY45ELJBN4aYrP1QLq7okYRGi1RmCwPy53J3xYtSmrVbpEaYzFFL\nXUDaCRuuR+gP+fwLy1OtV5wUZoHntJW/j1KgMC/spwJBGeAq10ApAAAD0FO5+Pp86ITKPW\nM1dHKzMu1ASJLyyaNvJjqeIv/PQ5VgfHLWmQ9Cru0x/HbrweDluM3QDffgdn6kQdzSWZyS\nU85IEN2PlkhJDVDQfPJBsKBAPemOHoM/YSAnFd7uBGNjPeDYV5h/2K9KQPZF+N0FgHKP4w\nORwt19B7MxyDbvtTLWwzXZJi9LwWJPI1Re3RrduZ/kJrcAJ0cGAVr2onvtzud/KrbfBdP5\nHh6drH1A/kF/fjpl/wca0YwXKF9z4d2iprBcyP3JiptnfziBRDa/xP8jfl+vDsvrLIPOo3\nWNpOt1+G370BubD558Fad5kszhvHgHx+k6+fDjhBeYPKg6ULxo6xZhWopej1L+1Na6Tqxr\nLc+fAaC6hUkLHPkhMWHhxizKKu/V1OEDNqJqSDbp+gVDsdESWDVJdOK9lnS1XZc8FLi14w\nt2NJ/ZzHbACvcIh2PuFHXkEEOZXqAeTvGWKbo7CW0lNRqUxYNtb04T2wVivLv+PO4xWQyk\ntxgQuuzAzzK7BlYTnDVT5H5d+1zMHkxKDDRT9R1acruwQQbSJoS5o6vqC83CgAgrf1j/2B\ndbA07ZOddP0DAi2Uc2ZtW20ZSHVrdo8zYtEJg0vd5RTVFVoaDL8Yhapu42SmmGMHRjN05E\nvu5lxBg3Ysc4khCfBrVla8udbucDCqyn5bhSdpMFERNyfl3ADDx+3jnngMG1akEOT+/XlP\nyv0BT0UC8OoC9E92R1BsNjPnZT8CpjM4sxQoLVvq1BCjtDDO1bH8lXhSr8jOiYqdorNZVU\npAb84siDytlvna50vby3p21dTY+leiyxkjBbgq9NG3bK6XK3kHH/3Lnn5AMkm3qgIQDWB+\nS9HaGoUidPdA9NzObqw7JQ4knRAB/zYlQU57cATZAV+uuxIGvjgKjNRY7DbPtVsn0C62a9\nVNsrKwXSaiiXLrTNzV6GMFKeu96mMi5jkWck+7GmhK0zTShEdS6E5qg4XZWZPamI4wCuXo\nqNiNavrUK+cPZGRuQC0nXcmo60FdswS5/v0nfbrEoCG5eW3j+8NWpdQQFpo2JvjupMjgIw\npEyaPxIyhq1YI4VmagcluYANuQ/Ij6rxArRSlZF1WlmEwCiwo4u6rVzmOsW4h/sF2zKGvN\nu/WBoPz5KaE1s2MD9BvGxhk7ZU4xCCT1eje1HXywIIr0FA6OQ4Q/zRoFZhG08KzXGb6XU8\n7EojgH5HISnAiULs2q1EAmunUNto02/PHMQ11/HjHBJvxpR1aCYJ7WJyU65oiTSGpsKiEY\n44XF0p4+u7iuUa4OZDW2eepxIjGUs=\n-----END OPENSSH PRIVATE KEY-----\n",
+      "publicKey": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDEtSa5GeLKH4oXwfaduF3sVZoBym3RhbW0AOd1a0DhkbjfEvgifZ3tKcJS90FWxx3/tG6LW2vtIzKMGMwha/yDiJeYwjamOr7wVFlMjVYNE8bN2a9jRJP8K0rKmvBGruacZrN8ygO+dpBToV2y1TQB72aRoiHVyks4CtktWnUYDOS6WCPdGnjLrdG6Lhudz+pOt8+iTzt2VYNqyDCaAEQyrwdXdi4Edt+dYIIIgR3mi8DAiY45ELJBN4aYrP1QLq7okYRGi1RmCwPy53J3xYtSmrVbpEaYzFFLXUDaCRuuR+gP+fwLy1OtV5wUZoHntJW/j1KgMC/spwJBGeAq10Ap imported@example.test\n",
+      "fingerprint": "2048 SHA256:e+SSw9KGrgTjoEtdr9/Q22XWXgGbCfMpxp1yeuPKmGg imported@example.test (RSA)\n"
+    }
+  ]
+}

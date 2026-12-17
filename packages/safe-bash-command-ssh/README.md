@@ -1,6 +1,6 @@
 # ssh
 
-Handle SSH key material as part of a file workflow. This package generates Ed25519 keys, inspects fingerprints and known-host entries, and signs or verifies SSHSIG payloads, so scripts can prepare identities and check signatures within the virtual workspace.
+Handle SSH key material as part of a file workflow. This package generates RSA, ECDSA and Ed25519 keys, inspects fingerprints and known-host entries, and signs or verifies SSHSIG payloads, so scripts can prepare identities and check signatures within the virtual workspace.
 
 Use it for key and signature operations. It does not establish remote SSH connections.
 
@@ -13,6 +13,9 @@ flowchart LR
 | Task                    | Command                                                           |
 | ----------------------- | ----------------------------------------------------------------- |
 | Generate an Ed25519 key | `ssh-keygen -t ed25519 -N "" -f id_ed25519 -C "user@example.org"` |
+| Encrypt or change a passphrase | `ssh-keygen -p -P old -N new -f id_ed25519` |
+| Change a key comment | `ssh-keygen -c -P password -C "new comment" -f id_ed25519` |
+| Create missing host keys | `ssh-keygen -A -f /prefix` |
 | Inspect a fingerprint   | `ssh-keygen -l -f id_ed25519.pub`                                 |
 | Inspect all keys with MD5 or randomart | `ssh-keygen -l -E md5 -v -f authorized_keys` |
 | Convert a public key | `ssh-keygen -e -m RFC4716 -f id_ed25519.pub` |
@@ -38,7 +41,11 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-`ssh-keygen` performs the supported key and signature operations. The `ssh` command reports connection settings and the intended command; it does not open an SSH connection. Generation supports unencrypted Ed25519 keys at new paths; nonempty passphrases and replacement of existing files are rejected. `-Y match-principals` prints matching principal lists from supported Ed25519 allowed-signer entries, including wildcard and negated patterns, without reading a signature or creating keys. Entries with unsupported certificate or validity options are ignored. Unknown `-Y` operations fail.
+`ssh-keygen` performs the supported key and signature operations. The `ssh` command reports connection settings and the intended command; it does not open an SSH connection. Generate RSA (`-t rsa -b 3072`), ECDSA (`-t ecdsa -b 256`) or Ed25519 keys in OpenSSH format. `-N` encrypts private keys with bcrypt and AES-256-CTR; `-P` unlocks imported OpenSSH keys for public-key extraction, signing, passphrase changes and comment changes. `-p -N ""` removes encryption. `-A` creates missing RSA, ECDSA and Ed25519 host keys below `/etc/ssh`, or below the prefix supplied with `-f`, and preserves existing identities.
+
+RSA generation accepts 2048–4096 bits; ECDSA accepts 256, 384 or 521 bits. Bcrypt work is bounded to 1–64 rounds (`-a`, default 16), including imported encrypted keys. Private keys require a filesystem with permission support and are written with mode 0600; updates also require atomic publication. Generation refuses to replace existing key files. Passphrases are supplied explicitly; there are no interactive password prompts.
+
+Hardware-backed `ed25519-sk` and `ecdsa-sk` generation is intentionally unavailable: the sandbox exposes no FIDO authenticator, host device or agent access. Legacy PEM private-key conversion and DSA generation are outside this OpenSSH-format software-key interface. `-Y match-principals` prints matching principal lists from supported Ed25519 allowed-signer entries, including wildcard and negated patterns, without reading a signature or creating keys. Entries with unsupported certificate or validity options are ignored. Unknown `-Y` operations fail.
 
 Fingerprint inspection scans public-key and known-host files containing RSA, DSA, ECDSA, Ed25519, security-key and certificate records. Use `-B` for bubblebabble fingerprints. Public-key import/export supports RFC4716, RSA PKCS#1 PEM, and RSA/ECDSA PKCS#8 public keys. Certificate signing uses an unencrypted Ed25519 CA; `-h`, `-n`, `-V`, `-z` and `-O` control host/user certificates, principals, validity, serials and restrictions. KRLs support keys, SHA1/SHA256 hashes, certificate serials and key IDs, with `-u` updates and `-Q -l` inspection. All files stay in the supplied filesystem and respect configured byte limits.
 

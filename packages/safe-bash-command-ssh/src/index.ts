@@ -1,10 +1,10 @@
+import {sshKey} from "./keys.js";
 import { fingerprint, publicKeys } from "./key-material.js";
 import {inspectKeys} from "./key-inspection.js";
 import { resolveFuseParent, resolveFusePath, type FuseRevision } from "safe-bash-contracts/filesystem";
 import { readFuseFile, statFusePath, writeFuseFile, removeFusePath, mkdirFusePath } from "safe-bash-contracts/filesystem";
-import { formatSshSignature, sshSignaturePayload, parseSshSignature, sshEd25519PubkeyBlob, parseOpenSshEd25519PrivateKey, parseOpenSshEd25519PublicKey, formatOpenSshEd25519PrivateKey } from "safe-bash-byte-codec-engine/ssh";
+import { sshEd25519PubkeyBlob, parseOpenSshEd25519PublicKey } from "safe-bash-byte-codec-engine/ssh";
 import { RustHash, hmac } from "safe-bash-checksum-engine/hash";
-import { deriveEd25519PublicKey, signEd25519, verifyEd25519 } from "safe-bash-checksum-engine/ed25519";
 import { decodeBase64 as base64ToBytes, encodeBase64 } from "safe-bash-byte-codec-engine";
 import {
   FsError,
@@ -175,7 +175,7 @@ function matchesPatterns(value: string, patterns: string): boolean {
   return matched;
 }
 
-function parseAllowedSigner(line: string): { principals: string; namespaces?: string; pubKey: Uint8Array } | undefined {
+function parseAllowedSigner(line: string): { principals: string; namespaces?: string; fingerprint: string } | undefined {
   const text = line.trim();
   if (!text || text.startsWith("#")) return undefined;
   const fields: string[] = [];
@@ -192,16 +192,18 @@ function parseAllowedSigner(line: string): { principals: string; namespaces?: st
   const principals = fields[0];
   let index = 1;
   let namespaces: string | undefined;
-  if (fields[index] !== "ssh-ed25519") {
+  if (!fields[index]?.startsWith("ssh-") && !fields[index]?.startsWith("ecdsa-")) {
     const options = fields[index++];
     // Fail closed for certificate and validity options that this implementation cannot enforce.
     if (!options?.startsWith('namespaces="') || !options.endsWith('"')) return undefined;
     namespaces = options.slice(12, -1);
     if (!namespaces || namespaces.includes('"')) return undefined;
   }
-  if (!principals || fields[index] !== "ssh-ed25519" || !fields[index + 1]) return undefined;
-  const key = parseOpenSshEd25519PublicKey(`${fields[index]} ${fields[index + 1]}`);
-  return key ? { principals, ...(namespaces === undefined ? {} : { namespaces }), pubKey: key.pubKey } : undefined;
+  if (!principals || !fields[index + 1]) return undefined;
+  try {
+    const key = sshKey({action: "fingerprint", key: `${fields[index]} ${fields[index + 1]}`});
+    return {principals, ...(namespaces === undefined ? {} : {namespaces}), fingerprint: key.fingerprint};
+  } catch { return undefined; }
 }
 
 function computeFingerprintSha256(pubKey: Uint8Array): string {
@@ -277,7 +279,11 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
       let derivePub = false;
       let quiet = false;
       let showFingerprint = false;
-      let encrypt = false;
+      let password = "";
+      let newPassword: string | undefined;
+      let bits = 0, rounds = 16;
+      let changePassphrase = false, changeComment = false, hostKeys = false;
+      let commentProvided = false;
       let keyType = "ed25519";
       let findHost: Uint8Array<ArrayBuffer> | undefined;
       let removing = false, finding = false, hashing = false;
@@ -292,8 +298,14 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
       for (let i = 0; i < args.length; i++) {
         const a = args[i]!;
         if (a === "-f" && i + 1 < args.length) fileArg = args[++i];
-        else if (a === "-C" && i + 1 < args.length) comment = args[++i]!;
-        else if (a === "-N" && i + 1 < args.length) encrypt = args[++i] !== "";
+        else if (a === "-C" && i + 1 < args.length) { comment = args[++i]!; commentProvided = true; }
+        else if (a === "-N" && i + 1 < args.length) newPassword = args[++i]!;
+        else if (a === "-P" && i + 1 < args.length) password = args[++i]!;
+        else if (a === "-b" && i + 1 < args.length) bits = Number(args[++i]);
+        else if (a === "-a" && i + 1 < args.length) rounds = Number(args[++i]);
+        else if (a === "-p") changePassphrase = true;
+        else if (a === "-c") changeComment = true;
+        else if (a === "-A") hostKeys = true;
         else if (a === "-t" && i + 1 < args.length) keyType = args[++i]!;
         else if (a === "-y") derivePub = true;
         else if (a === "-l") showFingerprint = true;
@@ -529,44 +541,27 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
           if (yAction === "sign") {
             const keyPath = pathPosix.resolve(context.cwd, fileArg ?? "/home/user/.ssh/id_ed25519");
             const keyPem = textDecoder.decode(await readLimitedFile(context, keyPath, maxBytes));
-            const parsed = parseOpenSshEd25519PrivateKey(keyPem);
-            if (!parsed) throw new PublicDiagnostic(`invalid OpenSSH Ed25519 key: ${keyPath}`);
-            try {
-              const publicKey = deriveEd25519PublicKey(parsed.seed);
-              if (parsed.pubKey.length !== publicKey.length || !publicKey.every((byte, i) => byte === parsed.pubKey[i])) {
-                throw new PublicDiagnostic(`invalid OpenSSH Ed25519 key: ${keyPath}`);
-              }
-
-              const targetFile = positionalFiles[0];
-              const payload = targetFile
-                ? await readLimitedFile(context, pathPosix.resolve(context.cwd, targetFile), maxBytes)
-                : await collectSourceBytes(context.stdin, maxBytes, context.signal);
-              const msgHash = new RustHash("sha512").update(payload).digest();
-
-              const namespaceBytes = textEncoder.encode(namespace), hashAlgorithm = textEncoder.encode("sha512");
-              const rawSig = signEd25519(sshSignaturePayload(namespaceBytes, hashAlgorithm, msgHash), parsed.seed);
-              const armor = formatSshSignature(parsed.pubKey, namespaceBytes, hashAlgorithm, rawSig);
-              if (targetFile) {
-                const sigOutPath = `${pathPosix.resolve(context.cwd, targetFile)}.sig`;
-                await writeFileOutput(context, textEncoder.encode(armor), data =>
-                  writeFuseFile(context.fs, sigOutPath, data, { signal: context.signal }),
-                );
-                await writeText(context.stdout, `Signing file ${targetFile}\nWrite signature to ${targetFile}.sig\n`);
-              } else {
-                await writeText(context.stdout, armor);
-              }
-              return { exitCode: 0 };
-            } finally {
-              parsed.seed.fill(0);
-            }
+            const targetFile = positionalFiles[0];
+            const payload = targetFile
+              ? await readLimitedFile(context, pathPosix.resolve(context.cwd, targetFile), maxBytes)
+              : await collectSourceBytes(context.stdin, maxBytes, context.signal);
+            const {signature: armor} = sshKey({action: "sign", key: keyPem, password, namespace, payload: Array.from(payload)});
+            context.signal.throwIfAborted();
+            if (targetFile) {
+              const sigOutPath = `${pathPosix.resolve(context.cwd, targetFile)}.sig`;
+              await writeFileOutput(context, textEncoder.encode(armor), data => writeFuseFile(context.fs, sigOutPath, data, {signal: context.signal}));
+              await writeText(context.stdout, `Signing file ${targetFile}\nWrite signature to ${targetFile}.sig\n`);
+            } else await writeText(context.stdout, armor);
+            return {exitCode: 0};
           }
 
           if (yAction === "verify" || yAction === "check-novalidate" || yAction === "find-principals") {
             const sigPath = pathPosix.resolve(context.cwd, signatureFile ?? positionalFiles[0] ?? "");
-            const sigPem = textDecoder.decode(await readLimitedFile(context, sigPath, maxBytes));
-            const {pubKey, namespace: sigNs, hashAlgorithm: hashAlg, signature: rawSig} = parseSshSignature(sigPem);
+            const sigText = textDecoder.decode(await readLimitedFile(context, sigPath, maxBytes));
+            const sigPem = "-----BEGIN SSH SIGNATURE-----\n" + encodeBase64(base64ToBytes(sigText.split("\n").filter(line => !line.startsWith("-----")).join("")), 70) + "\n-----END SSH SIGNATURE-----\n";
+            const signature = sshKey({action: "signature", key: sigPem});
 
-            if (yAction !== "find-principals" && (!namespaceProvided || textDecoder.decode(sigNs) !== namespace)) {
+            if (yAction !== "find-principals" && (!namespaceProvided || signature.namespace !== namespace)) {
               throw new PublicDiagnostic("signature namespace does not match requested namespace");
             }
             if (yAction === "verify" || yAction === "find-principals") {
@@ -576,7 +571,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
               }
               const asText = textDecoder.decode(await readLimitedFile(context, pathPosix.resolve(context.cwd, allowedSignersFile), maxBytes));
               const entries = asText.split("\n").map(parseAllowedSigner).filter(entry => entry !== undefined);
-              const matching = entries.filter(entry => entry.pubKey.every((byte, index) => byte === pubKey[index])
+              const matching = entries.filter(entry => entry.fingerprint === signature.fingerprint
                 && (yAction === "find-principals" || matchesPatterns(namespace, entry.namespaces ?? "*")));
               if (yAction === "find-principals") {
                 if (matching.length === 0) return { exitCode: 1 };
@@ -588,75 +583,74 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
               }
             }
 
-            const hashName = textDecoder.decode(hashAlg);
-            if (hashName !== "sha256" && hashName !== "sha512") throw new PublicDiagnostic("unsupported SSHSIG hash algorithm");
             const payload = await collectSourceBytes(context.stdin, maxBytes, context.signal);
-            const msgHash = new RustHash(hashName).update(payload).digest();
-            const valid = verifyEd25519(rawSig, sshSignaturePayload(sigNs, hashAlg, msgHash), pubKey);
-            if (!valid) {
-              await writeText(context.stderr, "Signature verification failed\n");
-              return { exitCode: 1 };
-            }
-            const fp = computeFingerprintSha256(pubKey);
-            await writeText(
-              context.stdout,
-              `Good "${textDecoder.decode(sigNs)}" signature for ${signerIdentity ?? "principal"} with ED25519 key ${fp}\n`,
-            );
+            sshKey({action: "verify", key: sigPem, namespace, payload: Array.from(payload)});
+            context.signal.throwIfAborted();
+            await writeText(context.stdout, `Good "${signature.namespace}" signature for ${signerIdentity ?? "principal"} with ${signature.algorithm} key ${signature.fingerprint}\n`);
             return { exitCode: 0 };
           }
           throw new PublicDiagnostic(`unsupported operation for -Y: "${yAction}"`);
         }
 
-        if (derivePub) {
+        if (!Number.isSafeInteger(bits) || bits < 0 || !Number.isSafeInteger(rounds) || rounds < 1 || rounds > 64) {
+          throw new PublicDiagnostic("invalid key size or bcrypt rounds (1–64)");
+        }
+        if (derivePub || showFingerprint || changePassphrase || changeComment) {
           const keyPath = pathPosix.resolve(context.cwd, fileArg ?? "/home/user/.ssh/id_ed25519");
-          const pem = textDecoder.decode(await readLimitedFile(context, keyPath, maxBytes));
-          const parsed = parseOpenSshEd25519PrivateKey(pem);
-          if (!parsed) throw new PublicDiagnostic(`invalid OpenSSH private key: ${keyPath}`);
-          const pubLine = `ssh-ed25519 ${encodeBase64(sshEd25519PubkeyBlob(parsed.pubKey))} ${parsed.comment}\n`;
-          await writeText(context.stdout, pubLine);
-          return { exitCode: 0 };
-        }
-
-        if (showFingerprint) {
-          const keyPath = pathPosix.resolve(context.cwd, fileArg ?? "/home/user/.ssh/id_ed25519.pub");
+          const original = changePassphrase || changeComment ? await statFusePath(context.fs, keyPath, {signal: context.signal}) : undefined;
           const content = textDecoder.decode(await readLimitedFile(context, keyPath, maxBytes));
-          const privParsed = parseOpenSshEd25519PrivateKey(content);
-          const pubParsed = privParsed ?? parseOpenSshEd25519PublicKey(content);
-          if (!pubParsed) throw new PublicDiagnostic(`not a public key file: ${keyPath}`);
-          const fp = computeFingerprintSha256(pubParsed.pubKey);
-          await writeText(context.stdout, `256 ${fp} ${pubParsed.comment || keyPath} (ED25519)\n`);
-          return { exitCode: 0 };
+          const key = sshKey({action: showFingerprint ? "fingerprint" : derivePub ? "public" : "rewrite", key: content, password, rounds,
+            ...(changePassphrase ? {newPassword: newPassword ?? ""} : {}),
+            ...(changeComment && commentProvided ? {comment} : {}),
+          });
+          context.signal.throwIfAborted();
+          if (derivePub) await writeText(context.stdout, key.publicKey);
+          else if (showFingerprint) await writeText(context.stdout, `${key.bits} ${key.fingerprint} ${key.comment || keyPath} (${key.algorithm})\n`);
+          else {
+            if (changeComment && !commentProvided) throw new PublicDiagnostic("comment change requires -C");
+            if (changePassphrase && newPassword === undefined) throw new PublicDiagnostic("passphrase change requires -N");
+            const parent = await resolveFuseParent(context.fs, keyPath, {signal: context.signal});
+            try {
+              if (parent.attr.permissions !== true || !context.fs.publish) throw new PublicDiagnostic("private key update requires permission support and atomic publication");
+              const existing = await resolveFusePath(context.fs, keyPath.slice(keyPath.lastIndexOf("/") + 1), {root: parent.ino, followFinal: false, signal: context.signal});
+              try {
+                if (existing.attr.type !== "file" || !original?.revision) throw new PublicDiagnostic("private key update requires a regular versioned file");
+                await writeFileOutput(context, textEncoder.encode(key.privateKey), async data => {
+                  const published = await context.fs.publish!(parent.ino, parent.name, toByteSource(data), {mode: 0o600, expected: original.revision!, ancestors: parent.ancestors, signal: context.signal});
+                  await context.fs.forget(published.ino, 1);
+                });
+              } finally { await existing.forget(); }
+              if (changeComment) await writeFileOutput(context, textEncoder.encode(key.publicKey), data => writeFuseFile(context.fs, keyPath + ".pub", data, {mode: 0o644, signal: context.signal}));
+            } finally { await parent.forget(); }
+            if (!quiet) await writeText(context.stdout, changeComment ? "The comment in your key file has been changed.\n" : "Your identification has been saved with the new passphrase.\n");
+          }
+          return {exitCode: 0};
         }
-
-        if (encrypt) throw new PublicDiagnostic("encrypted private key generation is unsupported");
-        if (keyType !== "ed25519") throw new PublicDiagnostic("only Ed25519 key generation is supported");
-        const outPath = pathPosix.resolve(context.cwd, fileArg ?? "/home/user/.ssh/id_ed25519");
-        const dirPath = pathPosix.dirname(outPath);
-        await mkdirFusePath(context.fs, dirPath, { recursive: true, signal: context.signal });
-        const parent = await resolveFuseParent(context.fs, outPath, { signal: context.signal });
-        try {
-        if (parent.attr.permissions !== true) throw new PublicDiagnostic("private key creation requires permission support");
-        const seed = new Uint8Array(32);
-        let pubKey: Uint8Array, privPem: string;
-        try {
-          globalThis.crypto.getRandomValues(seed);
-          pubKey = deriveEd25519PublicKey(seed);
-          privPem = formatOpenSshEd25519PrivateKey(seed, pubKey, comment, globalThis.crypto.getRandomValues(new Uint32Array(1))[0]!);
-        } finally { seed.fill(0); }
-        const pubLine = `ssh-ed25519 ${encodeBase64(sshEd25519PubkeyBlob(pubKey))} ${comment}\n`;
-        await writeFileOutput(context, textEncoder.encode(privPem), data =>
-          writeFuseFile(context.fs, outPath.slice(outPath.lastIndexOf("/") + 1), data, { root: parent.ino, mode: 0o600, flag: "wx", signal: context.signal }),
-        );
-        await writeFileOutput(context, textEncoder.encode(pubLine), data =>
-          writeFuseFile(context.fs, `${outPath.slice(outPath.lastIndexOf("/") + 1)}.pub`, data, { root: parent.ino, mode: 0o644, flag: "wx", signal: context.signal }),
-        );
-        const fp = computeFingerprintSha256(pubKey);
-        await writeText(
-          context.stdout,
-          `Generating public/private ed25519 key pair.\nYour identification has been saved in ${outPath}\nYour public key has been saved in ${outPath}.pub\nThe key fingerprint is:\n${fp} ${comment}\n`,
-        );
-        return { exitCode: 0 };
-        } finally { await parent.forget(); }
+        const types = hostKeys ? ["rsa", "ecdsa", "ed25519"] : [keyType];
+        for (const type of types) {
+          const outPath = pathPosix.resolve(context.cwd, hostKeys ? `${fileArg ?? ""}/etc/ssh/ssh_host_${type}_key` : fileArg ?? `/home/user/.ssh/id_${type}`);
+          if (hostKeys) {
+            try { await statFusePath(context.fs, outPath, {signal: context.signal}); continue; }
+            catch (error) { if (!(error instanceof FsError && error.code === "ENOENT")) throw error; }
+          }
+          await yieldTurn(context.signal);
+          const key = sshKey({action: "generate", keyType: type, bits: hostKeys ? 0 : bits, rounds, comment, newPassword: hostKeys ? "" : newPassword ?? ""});
+          context.signal.throwIfAborted();
+          await mkdirFusePath(context.fs, pathPosix.dirname(outPath), {recursive: true, signal: context.signal});
+          const parent = await resolveFuseParent(context.fs, outPath, {signal: context.signal});
+          try {
+            if (parent.attr.permissions !== true) throw new PublicDiagnostic("private key creation requires permission support");
+            for (const path of [outPath, outPath + ".pub"]) {
+              try { await statFusePath(context.fs, path, {signal: context.signal}); }
+              catch (error) { if (error instanceof FsError && error.code === "ENOENT") continue; throw error; }
+              throw new PublicDiagnostic(`refusing to replace existing file: ${path}`);
+            }
+            await writeFileOutput(context, textEncoder.encode(key.privateKey), data => writeFuseFile(context.fs, outPath.slice(outPath.lastIndexOf("/") + 1), data, {root: parent.ino, mode: 0o600, flag: "wx", signal: context.signal}));
+            await writeFileOutput(context, textEncoder.encode(key.publicKey), data => writeFuseFile(context.fs, outPath + ".pub", data, {mode: 0o644, flag: "wx", signal: context.signal}));
+            if (!quiet) await writeText(context.stdout, `Generating public/private ${type} key pair.\nYour identification has been saved in ${outPath}\nYour public key has been saved in ${outPath}.pub\nThe key fingerprint is:\n${key.fingerprint} ${comment}\n`);
+          } finally { await parent.forget(); }
+        }
+        return {exitCode: 0};
       } catch (err) {
         context.signal.throwIfAborted();
         const msg = err instanceof Error ? err.message : String(err);

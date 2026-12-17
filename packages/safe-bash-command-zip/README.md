@@ -30,6 +30,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+Updating, copying, and deleting members preserves untouched compressed bytes, including methods and strong encryption that cannot be extracted. Archive structure, safe paths, and resource limits are still checked.
+
 Inputs use retained identity-checked reads and output uses atomic publication. Large jobs need backing storage with anonymous scratch and publication capabilities. A memory filesystem stores its archive contents in RAM; `-X` omits timestamp and ownership extra fields. DOS timestamps use the command environment’s `TZ`, defaulting to UTC.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

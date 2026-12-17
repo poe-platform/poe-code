@@ -745,7 +745,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
       if (partial) progress.push("\tzip warning: partial recovery; some entries were not recovered\n");
       return { kind: "staged-source" as const, inputSplit, inputPaths, publication: { ...publication, ...(parsed.test ? { validate: (path: ZipSpool) => testZipCommand(scope, parsed.testCommand, path, budget, parsed.archive, parsed.quiet, parsed.password) } : {}) }, source, scratch, progress, exitCode: 0, moveBacking, moves: [] };
     }
-    archive = parsed.junkSfx ? await readZipSfx(retained.source, limits, context.signal, parsed.password, scratch) : scratch ? await readZipIndexedArchive(retained.source, limits, context.signal, scratch, { grow: parsed.grow, ...(resolved.disks ? { disks: resolved.disks } : {}) }) : await readZipArchive(retained.source, limits, context.signal, { grow: parsed.grow, ...(resolved.disks ? { disks: resolved.disks } : {}) });
+    archive = parsed.junkSfx ? await readZipSfx(retained.source, limits, context.signal, parsed.password, scratch) : scratch ? await readZipIndexedArchive(retained.source, limits, context.signal, scratch, { retain: true, grow: parsed.grow, ...(resolved.disks ? { disks: resolved.disks } : {}) }) : await readZipArchive(retained.source, limits, context.signal, { retain: true, grow: parsed.grow, ...(resolved.disks ? { disks: resolved.disks } : {}) });
     const current = await scope.stat(input);
     try {
       if (!current || !unchanged(existing, current)) fail("archive changed while reading");

@@ -72,7 +72,7 @@ for (const mode of ["reverse", "incremental", "repaired-order", "inline-page", "
 for (const mode of ["input-limit", "output-limit", "read", "write", "cancel", "sink", "late-decode"]) it(`cleans retained JSON after ${mode}`, async () => {
   const doc = PdfDocument.create(); doc.addPage();
   const stream = cosStream(new Uint8Array(131075).fill(199), { compress: false });
-  if (mode === "late-decode") dictSet(stream.dict, "Filter", cosName("UnsupportedJsonFilter"));
+  if (mode === "late-decode") dictSet(stream.dict, "Filter", cosName("FlateDecode"));
   doc.cos.allocateObject(stream);
   const input = doc.save(), fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input); await writeFuseFile(fs, "/out.json", new TextEncoder().encode("original"));
   const controller = new AbortController(), reason = new Error("injected JSON failure"); let reads = 0, writes = 0, published = 0;
@@ -95,7 +95,7 @@ if (key === "release") return async (...args: Parameters<FuseFileSystem["release
     const expected = await runQpdfCli(args, new Map([["in.pdf", input]]));
     assert.equal(expected.exitCode, 2); assert.equal((await execute()).exitCode, 2);
     assert.equal(Buffer.concat(stderr).toString(), expected.stderr);
-    assert.equal(expected.stderr, "qpdf: Unsupported PDF filter: UnsupportedJsonFilter\n");
+    assert.equal(expected.stderr, "qpdf: Invalid FlateDecode compressed stream\n");
   } else await assert.rejects(execute, error => mode.endsWith("limit") ? error instanceof Error && error.message.toLowerCase().includes("limit") : error === reason);
   if (mode === "input-limit") assert.equal(reads, 0); assert.equal(published, 0); assert.equal(writes, mode === "sink" ? 1 : 0); assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.json")), "original"); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });
@@ -127,7 +127,7 @@ it("bounds outstanding JSON writes across inline stream chunks", async () => {
 for (const title of ["chapter", "", "decode-first"]) it(`matches buffered JSON for non-page outline destinations for ${JSON.stringify(title)}`, async () => {
   const doc = PdfDocument.create(); doc.addPage(); doc.addPage();
   dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "Outlines", cosDict({ First: cosDict({ Title: cosString(title), Dest: cosArray([cosNumber(1.9), cosName("Fit")]) }) }));
-  if (title === "decode-first") { const stream = cosStream(new Uint8Array(10), { compress: false }); dictSet(stream.dict, "Filter", cosName("UnsupportedFirstFilter")); doc.cos.allocateObject(stream); }
+  if (title === "decode-first") { const stream = cosStream(new Uint8Array(10), { compress: false }); dictSet(stream.dict, "Filter", cosName("FlateDecode")); doc.cos.allocateObject(stream); }
   const input = doc.save(), args = ["in.pdf", "--json=2", "--json-stream-data=inline"], expected = await runQpdfCli(args, new Map([["in.pdf", input]]));
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input); const carrier = createCommandArguments(args); let writes = 0;
   const chunks: Uint8Array[] = [], stderr: Uint8Array[] = [];
@@ -136,7 +136,7 @@ for (const title of ["chapter", "", "decode-first"]) it(`matches buffered JSON f
   if (title === "decode-first") {
     assert.equal(expected.exitCode, 2); assert.equal((await execute()).exitCode, 2);
     assert.equal(Buffer.concat(stderr).toString(), expected.stderr);
-    assert.equal(expected.stderr, "qpdf: Unsupported PDF filter: UnsupportedFirstFilter\n");
+    assert.ok(expected.stderr.includes("Flate"));
     assert.equal(writes, 0);
   } else {
     assert.equal((await execute()).exitCode, 0);

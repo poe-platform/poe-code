@@ -42,6 +42,8 @@ Within `--pages`, a source’s `--password=...` may appear before or after its r
 
 `--replace-input` keeps the exact original bytes in `<input>.~qpdf-orig` when a rewrite succeeds with warnings, replacing any older backup. `--no-warn` and `--warning-exit-0` still preserve and announce that backup. Clean rewrites leave existing backups unchanged; failed rewrites preserve the input and backup.
 
+`--json-output[=2]` exports a roundtrip JSON document with inline encoded streams; import it with `--json-input`. Explicit `--decode-level` and `--json-stream-data` options override the preset. `--json-help[=1|2|latest]` describes the JSON format without opening a PDF. JSON stream export follows the same decode levels as PDF rewriting.
+
 Default compression converts supported LZW and ASCII filters to Flate. `--decode-level=specialized` also converts RunLength, and `--decode-level=all` includes JPEG; combine with `--stream-data=uncompress` to write decoded samples without compression. Unsupported image codecs remain encoded.
 
 `--recompress-flate` intentionally decodes and recompresses existing Flate streams when stream compression is enabled. It preserves decoded data and respects `--decode-level`; `--decode-level=none` and `--stream-data=preserve` keep those streams encoded as supplied.

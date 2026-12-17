@@ -1,0 +1,75 @@
+[
+  [
+    [
+      "hist",
+      "--cols",
+      "30",
+      "--color",
+      "never"
+    ],
+    "value,count\na,2\nb,1\n",
+    "\nHistogram for unknown (bars: 2, sum: 3, max: 2):\n\na |2  66.67%|■■■■■■■■■■■■■■■■|\nb |1  33.33%|■■■■■■■■        |\n\n"
+  ],
+  [
+    [
+      "hist",
+      "--cols",
+      "40",
+      "--color",
+      "never",
+      "-P",
+      "-B",
+      "large"
+    ],
+    "field,value,count\nn,apples,3\nn,pears,1\n",
+    "\nHistogram for n (bars: 2, sum: 4, max: 3):\n\napples |3|█████████████████████████████|\npears  |1|█████████▋                   |\n\n"
+  ],
+  [
+    [
+      "heatmap",
+      "-A"
+    ],
+    "label,a,b\nx,0,1\ny,2,3\n",
+    "  a b \nx ░░▒▒\ny ▓▓██\n\n"
+  ],
+  [
+    [
+      "heatmap",
+      "-A"
+    ],
+    "label,a,b\nx,2,2\n",
+    "  a b \nx ▓▓▓▓\n\n"
+  ],
+  [
+    [
+      "plot",
+      "x",
+      "y",
+      "--cols",
+      "30",
+      "--rows",
+      "10",
+      "--color",
+      "never",
+      "-M",
+      "dot"
+    ],
+    "x,y\n0,0\n1,1\n2,0\n",
+    "  1┼y            •            \n   │                          \n   │                          \n0.5┼                          \n   │                          \n   │                          \n  0┼•                        •\n   └─────┼──────┼─────┼──────┼\n  0     0.5     1    1.5     2\n"
+  ],
+  [
+    [
+      "plot",
+      "x",
+      "y",
+      "--cols",
+      "20",
+      "--rows",
+      "8",
+      "--color",
+      "never"
+    ],
+    "x,y\n0,0\n1,1\n",
+    "  1┼y              ⠈\n   │                \n0.5┼                \n   │                \n  0┼⡀              x\n   └───────┼───────┼\n  0       0.5      1\n"
+  ]
+]

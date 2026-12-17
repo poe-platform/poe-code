@@ -3,7 +3,7 @@ import { resolvePath } from "safe-bash-contracts/path";
 import { Budget, XanError } from "./budget.js";
 import { boundedSort } from "./sort.js";
 
-export type Subcommand = "headers" | "count" | "select" | "slice" | "head" | "tail" | "sort" | "search" | "filter" | "reverse" | "rename" | "drop" | "stats" | "freq" | "join" | "dedup" | "enum" | "transpose" | "agg" | "groupby" | "to" | "from" | "cat" | "split" | "map" | "top" | "table";
+export type Subcommand = "hist" | "heatmap" | "plot" | "tokenize" | "vocab" | "matrix" | "network" | "sample" | "shuffle" | "bisect" | "window" | "eval" | "run" | "fill" | "transform" | "explode" | "implode" | "pivot" | "unpivot" | "headers" | "count" | "select" | "slice" | "head" | "tail" | "sort" | "search" | "filter" | "reverse" | "rename" | "drop" | "stats" | "freq" | "join" | "dedup" | "enum" | "transpose" | "agg" | "groupby" | "to" | "from" | "cat" | "split" | "map" | "top" | "table";
 export interface Arguments {
   command: Subcommand;
   options?: ReadonlyMap<string, string>;
@@ -66,8 +66,25 @@ export function inferDelimiter(path: string): number {
   return 44;
 }
 const shortOptions: Record<string, string> = { B: "byte-offset", S: "start-condition", E: "end-condition", H: "human-readable", c: "check-alignment", a: "approx", p: "parallel", t: "threads", h: "help", o: "output", d: "delimiter", n: "no-headers", j: "just-names", s: "start", e: "end", l: "len", i: "index", I: "indices", L: "last" };
-const switches = new Set(["help", "no-headers", "just-names", "csv", "human-readable", "check-alignment", "approx", "parallel", "raw", "evaluate", "evaluate-file"]);
+const switches = new Set(["ascii", "hide-percent", "line", "lower", "simple", "aerated", "keep-text", "implode", "undirected", "fill-diagonal", "degrees", "minify", "search", "exclude", "overwrite", "help", "no-headers", "just-names", "csv", "human-readable", "check-alignment", "approx", "parallel", "raw", "evaluate", "evaluate-file"]);
 const extraShort: Partial<Record<Subcommand, Record<string, string>>> = {
+  hist: { f: "field", l: "label", v: "value", B: "bar-size", P: "hide-percent", m: "domain-max", u: "unit" },
+  heatmap: { A: "ascii", l: "label", v: "values", S: "size", W: "width", m: "min", M: "max" },
+  plot: { M: "marker", L: "line" },
+  tokenize: { c: "column", L: "lower", u: "uniq", S: "simple", A: "aerated" },
+  vocab: { T: "token", D: "doc" },
+  matrix: { w: "weight", U: "undirected", s: "select", D: "fill-diagonal" },
+  network: { f: "format", D: "degrees", U: "undirected", S: "simple" },
+  bisect: { S: "search", R: "reverse", N: "numeric", E: "exclude" },
+  window: { g: "groupby", S: "sorted", O: "overwrite" },
+  eval: { H: "headers", R: "row" },
+  run: { f: "file" },
+  fill: { s: "select", v: "value" },
+  transform: { r: "rename", f: "evaluate-file" },
+  explode: { r: "rename", k: "keep", D: "drop-empty" },
+  implode: { r: "rename" },
+  pivot: { g: "groupby" },
+  unpivot: { N: "name-column", V: "value-column" },
   top: { l: "limit", R: "reverse" },
   table: { s: "select" },
   dedup: { s: "select", l: "keep-last", S: "sorted" }, enum: { c: "column-name", S: "start" },
@@ -81,10 +98,29 @@ const extraShort: Partial<Record<Subcommand, Record<string, string>>> = {
   stats: { s: "select", g: "groupby", c: "cardinality", q: "quartiles", A: "all", R: "report" }, freq: { s: "select", l: "limit", A: "all", N: "no-extra" },
   join: { i: "ignore-case" },
 };
-for (const name of ["cardinality", "quartiles", "report", "keep-last", "sorted", "keep-duplicates", "pad", "sort-keys", "list-sheets", "single-object", "omit", "numeric", "reverse", "uniq", "exact", "ignore-case", "invert-match", "every-column", "all", "no-extra", "inner", "left", "right", "full", "semi", "anti", "cross", "nulls"]) switches.add(name);
+for (const name of ["cardinality", "quartiles", "report", "file", "list-sheets", "keep", "drop-empty", "keep-last", "sorted", "keep-duplicates", "pad", "sort-keys", "single-object", "omit", "numeric", "reverse", "uniq", "exact", "ignore-case", "invert-match", "every-column", "all", "no-extra", "inner", "left", "right", "full", "semi", "anti", "cross", "nulls"]) switches.add(name);
 for (const name of ["regex", "empty", "non-empty", "url-prefix", "highlight", "keep-unmatched", "overlapping", "breakdown"]) switches.add(name);
 const common = ["help", "output", "delimiter"];
 const allowed: Record<Subcommand, Set<string>> = {
+  hist: new Set([...common, "no-headers", "cols", "color", "name", "field", "label", "value", "bar-size", "hide-percent", "domain-max", "unit"]),
+  heatmap: new Set([...common, "no-headers", "color", "ascii", "label", "values", "size", "width", "min", "max", "normalize"]),
+  plot: new Set([...common, "no-headers", "color", "cols", "rows", "marker", "line", "x-ticks", "y-ticks", "x-min", "x-max", "y-min", "y-max"]),
+  tokenize: new Set([...common, "no-headers", "column", "lower", "uniq", "simple", "aerated", "keep-text", "sep"]),
+  vocab: new Set([...common, "no-headers", "token", "doc", "implode", "sep"]),
+  matrix: new Set([...common, "no-headers", "select", "weight", "undirected", "fill-diagonal"]),
+  network: new Set([...common, "no-headers", "format", "degrees", "undirected", "simple", "minify"]),
+  sample: new Set([...common, "no-headers"]),
+  shuffle: new Set([...common, "no-headers"]),
+  bisect: new Set([...common, "no-headers", "search", "reverse", "numeric", "exclude"]),
+  window: new Set([...common, "no-headers", "groupby", "sorted", "overwrite"]),
+  eval: new Set(["help", "headers", "row"]),
+  run: new Set(["help", "file"]),
+  fill: new Set([...common, "no-headers", "select", "value"]),
+  transform: new Set([...common, "no-headers", "rename", "evaluate-file"]),
+  explode: new Set([...common, "no-headers", "sep", "rename", "keep", "drop-empty", "pad"]),
+  implode: new Set([...common, "no-headers", "sep", "rename", "cmp"]),
+  pivot: new Set([...common, "groupby", "column-sep"]),
+  unpivot: new Set([...common, "name-column", "value-column"]),
   map: new Set([...common, "no-headers"]),
   top: new Set([...common, "no-headers", "limit", "reverse"]),
   table: new Set([...common, "no-headers", "select"]),
@@ -115,7 +151,7 @@ const allowed: Record<Subcommand, Set<string>> = {
 export async function parseArguments(args: readonly string[], cwd: string, budget: Budget): Promise<Arguments> {
   budget.bound("maxArgs", args.length);
   for (const arg of args) { const size = await budget.textSize(arg); budget.add("maxArgumentBytes", size); }
-  const first = args[0] === "h" ? "headers" : args[0] === "frequency" ? "freq" : args[0] === "view" ? "table" : args[0];
+  const first = args[0] === "pivot-wider" ? "pivot" : args[0] === "pivot-longer" ? "unpivot" : args[0] === "h" ? "headers" : args[0] === "frequency" ? "freq" : args[0] === "view" ? "table" : args[0];
   if (first === "--help" || first === "-h") {
     if (args.length !== 1) throw new XanError("unexpected argument after help");
     return { command: "headers", inputs: [], noHeaders: false, justNames: false, csv: false, help: true, selection: "", start: 0n };
@@ -197,12 +233,26 @@ export async function parseArguments(args: readonly string[], cwd: string, budge
     if ((!operand || !rightSelection) && !help) throw new XanError("map requires an expression and a new column name");
   }
   if (command === "groupby") rightSelection = operands.shift();
-  if (["filter", "rename", "agg", "groupby", "to", "cat"].includes(command) || command === "search" && !["empty", "non-empty", "patterns", "pattern-file"].some(name => values.has(name))) {
+  if (["tokenize", "vocab", "matrix", "network", "sample", "window", "eval", "run", "filter", "rename", "agg", "groupby", "to", "cat"].includes(command) || command === "search" && !["empty", "non-empty", "patterns", "pattern-file"].some(name => values.has(name))) {
     operand = operands.shift();
     if (operand === undefined && !help) throw new XanError(`${command} requires an argument`);
   }
   if (command === "search" && (values.has("patterns") || values.has("pattern-file")) && operands.length > 1) operand = operands.shift();
   let selection = command === "select" || command === "drop" ? operands.shift() : values.get("select") ?? "";
+  if (["bisect", "transform", "explode", "implode", "unpivot"].includes(command) || command === "pivot" && operands.length >= 2) {
+    selection = operands.shift();
+    if (command === "transform" || command === "pivot" || command === "bisect") {
+      operand = operands.shift();
+      if (operand === undefined && !help) throw new XanError(`${command} requires an expression`);
+    }
+  }
+  if (command === "plot" || command === "tokenize" || command === "network" || command === "matrix" && operand !== "corr") {
+    selection = operands.shift();
+    if (command === "plot" || command === "matrix" || command === "network" && operand !== "nodelist") {
+      rightSelection = operands.shift();
+      if (!rightSelection && !help) throw new XanError(`${command} requires two columns`);
+    }
+  }
   if (command === "top") {
     selection = operands.shift();
     if (!selection && !help) throw new XanError("top requires a column selection");
@@ -219,6 +269,11 @@ export async function parseArguments(args: readonly string[], cwd: string, budge
     }
     if (values.has("drop-key") && !["none", "left", "right", "both"].includes(values.get("drop-key")!)) throw new XanError("invalid --drop-key mode");
   }
+  if (command === "bisect" && !help) {
+    if (operands.length !== 1 || operands[0] === "-") throw new XanError("bisect requires an input file");
+    if (values.has("search") && values.has("exclude")) throw new XanError("search and exclude cannot be combined");
+  }
+  if (command === "eval" && operands.length) throw new XanError("eval does not take an input file");
   if (values.has("limit")) await unsigned(values.get("limit")!, "--limit", budget);
   if (selection === undefined && !help) throw new UsageError("Usage:\n    xan select [options] [--] <selection> [<input>]\n    xan select --help\n\nInvalid subcommand or arguments! Use the -h/--help flag for more information.");
   if (command !== "headers" && command !== "join" && command !== "cat" && operands.length > 1) throw new XanError("too many input files");

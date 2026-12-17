@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { Shell, createMemoryFuseFileSystem } from '../../src/index.js';
+import { evalSyncUnrtf, unrtfCommands } from '../../src/commands/unrtf/index.js';
+
+test('published unrtf preserves GNU table presentation in the shell and synchronous evaluator', async t => {
+  const input = new TextEncoder().encode('{\\rtf1{\\fonttbl{\\f0 Arial;}}{\\colortbl;\\red255;}\\trowd\\f0\\fs24\\cf1 A\\cell B\\cell\\row}');
+  const args = ['--profile=gnu-0.21.10','--html','--quiet'];
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({fs}).use(unrtfCommands());
+  t.after(() => shell.dispose());
+  await writeFuseFile(fs,'/input.rtf',input);
+  const result = await shell.exec('unrtf '+args.join(' ')+' /input.rtf');
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.stderr,'');
+  assert.ok(result.stdout.includes('<table border="2">\n<tr><td><font face="Arial"><font size="3"><font color="#ff0000">A</font></font></font></td>\n<td><font face="Arial"><font size="3"><font color="#ff0000">B</font></font></font></td>\n</tr>\n</table>\n'));
+  assert.equal(evalSyncUnrtf(input,args),result.stdout);
+  assert.deepEqual(await readFuseFile(fs,'/input.rtf'),input);
+});

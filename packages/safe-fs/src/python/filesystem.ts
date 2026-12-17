@@ -21,7 +21,7 @@ export type PythonFsRequest =
   | { readonly op: "directoryNext" | "directoryRewind" | "fstat" | "close" | "position" | "fileInfo"; readonly args: readonly [number] }
   | { readonly op: "directoryLookup"; readonly args: readonly [number, string] }
   | { readonly op: "ftruncate"; readonly args: readonly [number, number] }
-  | { readonly op: "sync"; readonly args: readonly [number, boolean] }
+  | { readonly op: "sync" | "setAppend"; readonly args: readonly [number, boolean] }
   | { readonly op: "directoryOpen" | "stat" | "lstat" | "readdir" | "realpath" | "readlink" | "rm" | "rmdir" | "rmtree" | "rmtreeSupported"; readonly args: readonly [string] }
   | { readonly op: "rename" | "symlink" | "link"; readonly args: readonly [string, string] }
   | { readonly op: "mkdir"; readonly args: readonly [string, MkdirOptions?] }
@@ -195,6 +195,11 @@ export class PythonFileSystem {
         if (directory instanceof PythonDirectory) return directory.stat();
         const handle = this.#handle(request.args[0]);
         return this.#run(handle, async () => ({ ino: handle.ino, attr: await fs.getattr(handle.ino, handle.fh, options) }));
+      }
+      case "setAppend": {
+        const [id, append] = request.args;
+        const handle = this.#handle(id);
+        return this.#run(handle, () => { handle.append = append; });
       }
       case "position": {
         const handle = this.#handle(request.args[0]);

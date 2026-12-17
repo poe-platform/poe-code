@@ -14,6 +14,9 @@ wraps descriptor writes for shell-owned output accounting. Acquisition and
 capability admission use the shared FUSE runtime. The service does not advertise
 the backing filesystem's capabilities as its own supported RPC surface.
 
+`setAppend` changes append mode on the retained file descriptor, queued with its
+I/O. It preserves the cursor and access rights and never reopens the pathname.
+
 Transfers, simultaneous descriptors and directory listing entries are unlimited
 unless configured. `maxTransferBytes`, `maxOpenFiles`, and `maxDirectoryEntries`
 accept `Infinity` to disable their admission bounds. Concrete read lengths and

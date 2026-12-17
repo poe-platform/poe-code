@@ -394,3 +394,29 @@ it("preserves readonly mutation precedence over descriptor capability refusal", 
   }
   expect(await readFuseFile(fs, "/file")).toEqual(bytes("safe"));
 });
+
+it('changes append mode on the retained descriptor without changing access or position', async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/file', bytes('abc'));
+  const service = new PythonFileSystem(fs, { cwd: '/', maxTransferBytes: 3 });
+  try {
+    const fd = await service.dispatch({ op: 'open', args: ['/file', 2 | 1024] });
+    await service.dispatch({ op: 'rename', args: ['/file', '/moved'] });
+    await service.dispatch({ op: 'setAppend', args: [fd, false] });
+    expect(await service.dispatch({ op: 'write', args: [fd, bytes('X'), null] })).toBe(1);
+    await service.dispatch({ op: 'setAppend', args: [fd, true] });
+    expect(await service.dispatch({ op: 'position', args: [fd] })).toBe(1);
+    expect(await service.dispatch({ op: 'write', args: [fd, bytes('Y'), null] })).toBe(1);
+    expect(await service.dispatch({ op: 'position', args: [fd] })).toBe(4);
+    await service.dispatch({ op: 'setAppend', args: [fd, false] });
+    expect(await service.dispatch({ op: 'write', args: [fd, bytes('Z'), 1] })).toBe(1);
+    expect(await readFuseFile(fs, '/moved')).toEqual(bytes('XZcY'));
+    await expect(service.dispatch({ op: 'write', args: [fd, bytes('long'), 0] })).rejects.toMatchObject({ code: 'EFBIG' });
+    await expect(service.dispatch({ op: 'setAppend', args: [fd, 1] })).rejects.toMatchObject({ code: 'EINVAL' });
+    const readOnly = await service.dispatch({ op: 'open', args: ['/moved', 0] });
+    await service.dispatch({ op: 'setAppend', args: [readOnly, true] });
+    await expect(service.dispatch({ op: 'write', args: [readOnly, bytes('!'), null] })).rejects.toMatchObject({ code: 'EBADF' });
+    await service.dispatch({ op: 'close', args: [fd] });
+    await expect(service.dispatch({ op: 'setAppend', args: [fd, true] })).rejects.toMatchObject({ code: 'EBADF' });
+  } finally { await service.close(); await fs.destroy(); }
+});

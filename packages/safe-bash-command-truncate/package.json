@@ -43,7 +43,7 @@
   "dependencies": {},
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.47",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.21",
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.12",
     "esbuild": "0.28.1",
@@ -63,6 +63,6 @@
   },
   "overrides": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.47",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.203.tgz"
   }
 }

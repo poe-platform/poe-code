@@ -2,48 +2,12 @@ import { accessFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { escapeText } from "safe-bash-contracts/escaping";
 import {
   ACCESS_MODES, isAbsolutePath, isFsError, validatePath, writeBytes,
-  type ByteSink, type CommandContext, type CommandDefinition, type CommandResult, type ErrnoCode,
+  type ByteSink, type CommandContext, type CommandDefinition, type CommandResult,
 } from "safe-bash-contracts";
 import { settings, type WhichCommandsOptions, type WhichLimits } from "./options.js";
 
 const USAGE = "usage: which [-as] program ...\n";
 const encoder = new TextEncoder();
-const descriptions: Readonly<Record<ErrnoCode, string>> = {
-  EACCES: "permission denied",
-  EAGAIN: "resource temporarily unavailable",
-  EBADF: "bad file descriptor",
-  EBUSY: "resource busy or locked",
-  ECANCELED: "operation canceled",
-  EEXIST: "file already exists",
-  EFBIG: "file too large",
-  EILSEQ: "invalid or incomplete multibyte or wide character",
-  EINTR: "interrupted system call",
-  EINVAL: "invalid argument",
-  EIO: "input/output error",
-  EISDIR: "illegal operation on a directory",
-  ELOOP: "too many symbolic links encountered",
-  EMFILE: "too many open files",
-  ENAMETOOLONG: "name too long",
-  ENFILE: "file table overflow",
-  ENOENT: "no such file or directory",
-  ENOMEM: "not enough memory",
-  ENOSPC: "no space left on device",
-  ENOSYS: "function not implemented",
-  ENOTDIR: "not a directory",
-  ENOTEMPTY: "directory not empty",
-  ENOTSUP: "operation not supported",
-  EOPNOTSUPP: "operation not supported",
-  EPERM: "operation not permitted",
-  EPIPE: "broken pipe",
-  EROFS: "read-only file system",
-  ESPIPE: "invalid seek",
-  ESTALE: "stale file handle",
-  ETIMEDOUT: "operation timed out",
-  EXDEV: "cross-device link not permitted",
-};
-const misses: ReadonlySet<ErrnoCode> = new Set([
-  "ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP", "ENAMETOOLONG",
-]);
 
 class Diagnostic extends Error {}
 
@@ -166,9 +130,8 @@ class Invocation {
         this.check();
       } catch (error) {
         this.check();
-        if (isFsError(error) && misses.has(error.code)) return false;
-        const description = isFsError(error) ? descriptions[error.code] : "filesystem operation failed";
-        throw new Diagnostic(`which: ${display}: ${description}\n`);
+        if (isFsError(error)) return false;
+        throw new Diagnostic(`which: ${display}: filesystem operation failed\n`);
       }
     }
     this.check();

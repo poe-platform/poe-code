@@ -30,7 +30,7 @@ test("preserves switch groups when optimizing a virtual file in place", async ()
   let stderr = "";
   const result = await createSvgoCommand().execute({
     command: "svgo",
-    args: createCommandArguments(["drawing.svg", "--multipass"]).args,
+    args: createCommandArguments(["drawing.svg", "--multipass", "--quiet"]).args,
     cwd: "/",
     env: {},
     fs,

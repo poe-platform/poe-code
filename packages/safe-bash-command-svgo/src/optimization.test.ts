@@ -48,7 +48,7 @@ test("the pinned optimizer applies default optimizations to stdin and files", as
   const expected =
     '<svg xmlns="http://www.w3.org/2000/svg"><path fill="red" d="M0 0h100v50H0z"/></svg>';
   expect(await run(source)).toEqual({ exitCode: 0, stdout: expected, stderr: "", file: source });
-  expect(await run(source, ["input.svg", "--multipass"])).toEqual({
+  expect(await run(source, ["input.svg", "--multipass", "--quiet"])).toEqual({
     exitCode: 0,
     stdout: "",
     stderr: "",

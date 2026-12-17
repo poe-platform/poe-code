@@ -32,7 +32,7 @@ async function run(
     stderr = "";
   const result = await createSvgoCommand(options).execute({
     command: "svgo",
-    args: createCommandArguments(args).args,
+    args: createCommandArguments(["--quiet", ...args]).args,
     cwd: "/",
     env: {},
     fs,

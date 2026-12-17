@@ -13,27 +13,52 @@ export async function optimize(
     pretty?: boolean;
     indent?: number;
     multipass?: boolean;
+    datauri?: string;
+    eol?: string;
+    finalNewline?: boolean;
+    quiet?: boolean;
+    stringInput?: boolean;
     path?: string;
     showPlugins: boolean;
   }
-): Promise<string> {
+): Promise<{ data: string; info: string }> {
+  // JSON can escape each output byte as six characters, plus small status metadata.
+  const transportBytes = limits.maxOutputBytes * 6 + 4096;
   const node = createNodeCommand({
     limits: {
       memoryBytes: 64 * 1024 * 1024,
       cpuTimeMs: 1000,
       timeoutMs: 5000,
       fileBytes: Math.max(1, limits.maxInputBytes),
-      outputBytes: Math.max(4096, limits.maxOutputBytes)
+      outputBytes: transportBytes
     },
-    libraries: [{ svgo: async () => ({ source: runtime, names: ["optimize", "builtinPlugins"] }) }]
+    libraries: [
+      {
+        svgo: async () => ({
+          source: runtime,
+          names: ["optimize", "builtinPlugins", "decodeSVGDatauri", "encodeSVGDatauri"]
+        })
+      }
+    ]
   });
   const script = `
-    import { optimize, builtinPlugins } from "svgo";
+    import { optimize, builtinPlugins, decodeSVGDatauri, encodeSVGDatauri } from "svgo";
     import fs from "node:fs";
     import path from "node:path";
     const options = ${JSON.stringify(options)};
+    function emit(result) {
+      const text = JSON.stringify(result);
+      // Stdio encoding shares the guest file-byte bound. Chunk the transport
+      // without enlarging config-file access or splitting surrogate pairs.
+      for (let offset = 0; offset < text.length;) {
+        let end = Math.min(text.length, offset + ${Math.max(2, Math.floor(limits.maxInputBytes / 3))});
+        if (end < text.length && text.charCodeAt(end - 1) >= 0xd800 && text.charCodeAt(end - 1) <= 0xdbff) end--;
+        process.stdout.write(text.slice(offset, end));
+        offset = end;
+      }
+    }
     if (options.showPlugins) {
-      console.log("Currently available plugins:\\n" + builtinPlugins.map(plugin => " [ " + plugin.name + " ] " + (plugin.description ?? "default optimization preset")).join("\\n"));
+      emit({info: "", data: "Currently available plugins:\\n" + builtinPlugins.map(plugin => " [ " + plugin.name + " ] " + (plugin.description ?? "default optimization preset")).join("\\n") + "\\n"});
     } else {
       let file = options.config && path.resolve(options.config);
       if (!file) {
@@ -51,9 +76,10 @@ export async function optimize(
       const config = file ? (await import(file)).default : {};
       if (config == null || typeof config !== "object" || Array.isArray(config)) throw new Error("Invalid config file " + file);
       const settings = {...config, js2svg: {...config.js2svg}};
-      for (const key of ["multipass", "path"]) if (options[key] !== undefined) settings[key] = options[key];
+      for (const key of ["multipass", "path", "datauri", "quiet"]) if (options[key] !== undefined) settings[key] = options[key];
       if (options.precision !== undefined) settings.floatPrecision = options.precision;
-      for (const key of ["pretty", "indent"]) if (options[key] !== undefined) settings.js2svg[key] = options[key];
+      for (const key of ["pretty", "indent", "eol", "finalNewline"]) if (options[key] !== undefined) settings.js2svg[key] = options[key];
+      if (typeof settings.js2svg.indent === "number" && settings.js2svg.indent > ${limits.maxOutputBytes}) throw new Error("output byte limit exceeded");
       const guard = {name: "safe-svg-limits", fn(root) {
         const pending = root.children.map(node => [node, 1]);
         while (pending.length) {
@@ -66,7 +92,21 @@ export async function optimize(
         }
       }};
       settings.plugins = [guard, ...(settings.plugins ?? ["preset-default"])];
-      process.stdout.write(optimize(${JSON.stringify(source)}, settings).data);
+      let source = ${JSON.stringify(source)};
+      if (options.stringInput) source = decodeSVGDatauri(source);
+      const start = Date.now();
+      let {data} = optimize(source, settings);
+      // SVGO 4 CLI applies its data-URI option once more after optimize().
+      if (settings.datauri) data = encodeSVGDatauri(data, settings.datauri);
+      const elapsed = Date.now() - start;
+      const inputBytes = Buffer.byteLength(source);
+      const outputBytes = Buffer.byteLength(data);
+      if (outputBytes > ${limits.maxOutputBytes}) throw new Error("output byte limit exceeded");
+      const profit = 100 - outputBytes * 100 / inputBytes;
+      const info = settings.quiet ? "" : "Done in " + elapsed + " ms!\\n" +
+        Math.round(inputBytes / 1024 * 1000) / 1000 + " KiB " + (profit < 0 ? "+" : "-") + " " +
+        Math.abs(Math.round(profit * 10) / 10) + "% = " + Math.round(outputBytes / 1024 * 1000) / 1000 + " KiB\\n";
+      emit({data, info});
     }
   `;
   let result = "",
@@ -81,7 +121,7 @@ export async function optimize(
     stdout: {
       async write(chunk) {
         bytes += chunk.length;
-        if (bytes > limits.maxOutputBytes) throw new UsageError("output byte limit exceeded");
+        if (bytes > transportBytes) throw new UsageError("output byte limit exceeded");
         result += decoder.decode(chunk, { stream: true });
       }
     },
@@ -93,5 +133,5 @@ export async function optimize(
   });
   if (status.exitCode !== 0) throw new UsageError(error.trim() || "optimizer failed");
   if (error) await writeText(context.stderr, error);
-  return result + decoder.decode();
+  return JSON.parse(result + decoder.decode());
 }

@@ -3,6 +3,7 @@ import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import { collectInputs, isDirectory } from "./inputs.js";
 import { ProgramError } from "safe-bash-regex-engine/text/budget";
 import { optimize } from "./optimize.js";
+import { version } from "#svgo-runtime";
 import {
   basename,
   dirname,
@@ -60,6 +61,10 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
           indent: number | undefined,
           pretty: boolean | undefined,
           multipass: boolean | undefined,
+          datauri: string | undefined,
+          eol: string | undefined,
+          finalNewline: boolean | undefined,
+          quiet: boolean | undefined,
           showPlugins = false,
           end = false;
         for (let i = 0; i < args.length; i++) {
@@ -74,10 +79,14 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
             end = true;
             continue;
           }
+          if (!end && (arg === "--version" || arg === "-v")) {
+            await output(context, new TextEncoder().encode(version + "\n"), "-", limits);
+            return { exitCode: 0 };
+          }
           if (!end && (arg === "--help" || arg === "-h")) {
             await writeText(
               context.stdout,
-              "Usage: svgo [INPUT...] [-i INPUT...] [-s STRING] [-o OUTPUT...]\n            [-f FOLDER] [-r|--recursive] [--exclude PATTERN...]\n            [--config FILE] [--show-plugins]\n            [--multipass] [-p PRECISION] [--pretty] [--indent N] [-q|--quiet]\nFile input is optimized in place unless -o is supplied.\nStdin and strings default to stdout.\n"
+              "Usage: svgo [INPUT...] [-i INPUT...] [-s STRING] [-o OUTPUT...]\n            [-f FOLDER] [-r|--recursive] [--exclude PATTERN...]\n            [--config FILE] [--show-plugins] [-v|--version]\n            [--multipass] [-p PRECISION] [--pretty] [--indent N] [-q|--quiet]\n            [--datauri base64|enc|unenc] [--eol lf|crlf]\n            [--final-newline] [--no-color]\nFile input is optimized in place unless -o is supplied.\nStdin and strings default to stdout.\n"
             );
             return { exitCode: 0 };
           }
@@ -89,6 +98,8 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
             !end &&
             (arg === "--multipass" ||
               arg === "--pretty" ||
+              arg === "--final-newline" ||
+              arg === "--no-color" ||
               arg === "-q" ||
               arg === "--quiet" ||
               arg === "-r" ||
@@ -97,6 +108,8 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
             if (arg === "-r" || arg === "--recursive") recursive = true;
             if (arg === "--multipass") multipass = true;
             if (arg === "--pretty") pretty = true;
+            if (arg === "--final-newline") finalNewline = true;
+            if (arg === "-q" || arg === "--quiet") quiet = true;
             continue;
           }
           if (!end && arg !== "-" && arg.startsWith("-")) {
@@ -114,7 +127,9 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
                 "-p",
                 "--precision",
                 "--indent",
-                "--config"
+                "--config",
+                "--datauri",
+                "--eol"
               ].includes(arg)
             )
               throw new UsageError(`unknown option: ${arg}`);
@@ -128,10 +143,7 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
                     ? inputs
                     : outputs;
               values.push(value);
-              while (
-                i + 1 < args.length &&
-                (args[i + 1] === "-" || !args[i + 1]!.startsWith("-"))
-              )
+              while (i + 1 < args.length && (args[i + 1] === "-" || !args[i + 1]!.startsWith("-")))
                 values.push(args[++i]!);
             } else if (arg === "-f" || arg === "--folder") folder = value;
             else if (arg === "-s" || arg === "--string") {
@@ -140,17 +152,18 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
             } else if (arg === "--config") {
               if (!value) throw new UsageError("missing value for --config");
               config = value;
+            } else if (arg === "--datauri") {
+              if (!["base64", "enc", "unenc"].includes(value))
+                throw new UsageError("invalid --datauri");
+              datauri = value;
+            } else if (arg === "--eol") {
+              if (value !== "lf" && value !== "crlf") throw new UsageError("invalid --eol");
+              eol = value;
             } else {
-              const n = Number(value);
-              if (
-                !value.trim() ||
-                !Number.isInteger(n) ||
-                n < 0 ||
-                n > (arg === "--indent" ? 16 : 15)
-              )
-                throw new UsageError(`invalid ${arg}`);
+              const n = Number.parseInt(value, 10);
+              if (!Number.isFinite(n)) throw new UsageError(`invalid ${arg}`);
               if (arg === "--indent") indent = n;
-              else precision = n;
+              else precision = Math.min(Math.max(0, n), 20);
             }
           } else {
             operands.push(arg);
@@ -158,7 +171,7 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
         }
         if (showPlugins) {
           const result = await optimize(context, limits, "", { showPlugins: true });
-          await output(context, new TextEncoder().encode(result), "-", limits);
+          await output(context, new TextEncoder().encode(result.data), "-", limits);
           return { exitCode: 0 };
         }
         const selectedInputs = inputs.length ? inputs : operands;
@@ -186,10 +199,15 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
             ...(indent !== undefined && { indent }),
             ...(pretty !== undefined && { pretty }),
             ...(multipass !== undefined && { multipass }),
+            ...(datauri !== undefined && { datauri }),
+            ...(eol !== undefined && { eol }),
+            ...(finalNewline !== undefined && { finalNewline }),
+            ...(quiet !== undefined && { quiet }),
+            stringInput: literal !== undefined,
             ...(job.input !== "-" && { path: job.input }),
             showPlugins: false
           });
-          const bytes = new TextEncoder().encode(result);
+          const bytes = new TextEncoder().encode(result.data);
           outputBytes += bytes.length;
           if (outputBytes > limits.maxOutputBytes)
             throw new UsageError("output byte limit exceeded");
@@ -202,7 +220,15 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
               recursive: true
             });
           }
+          const info =
+            target !== "-" && result.info
+              ? (job.input !== "-" ? `\n${basename(job.input)}:\n` : "") + result.info
+              : "";
+          outputBytes += new TextEncoder().encode(info).length;
+          if (outputBytes > limits.maxOutputBytes)
+            throw new UsageError("output byte limit exceeded");
           await output(context, bytes, target, limits);
+          if (info) await writeText(context.stdout, info);
         }
         return { exitCode: 0 };
       } catch (error) {

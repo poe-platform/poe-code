@@ -15,6 +15,10 @@ flowchart LR
 | Write a smaller file   | `svgo diagram.svg -o small.svg --multipass -p 2`    |
 | Load a config          | `svgo diagram.svg --config svgo.config.mjs`         |
 | List plugins           | `svgo --show-plugins`                               |
+| Encode a data URI      | `svgo -s '<svg/>' --datauri enc`                   |
+| Choose line endings    | `svgo diagram.svg --eol crlf --final-newline`       |
+| Suppress file statistics | `svgo diagram.svg --quiet`                       |
+| Show SVGO version      | `svgo --version`                                   |
 | Pretty-print output    | `svgo diagram.svg -o readable.svg --pretty`         |
 | Optimize several files | `svgo a.svg b.svg -o optimized/`                    |
 | Optimize a folder tree | `svgo -f assets -r --exclude '^draft' -o optimized` |
@@ -45,8 +49,8 @@ export default {
 };
 ```
 
-Files are optimized in place unless outputs are selected; stdin and string inputs write to stdout. Multiple `-i` inputs pair with multiple `-o` outputs, with remaining inputs optimized in place. A single output directory (existing or ending in `/`) receives each input's basename. Folder inputs select `.svg` files case-insensitively; `-r` includes subfolders and preserves their paths in the output folder. `--exclude` accepts bounded regular-expression patterns matched against filenames, not directory paths. Directory symlinks are not traversed.
+Files are optimized in place unless outputs are selected; stdin and string inputs write to stdout. `-s` also decodes SVG data URIs (base64, URI-encoded, or unencoded). `--datauri base64|enc|unenc` matches SVGO 4.0.0 CLI output, including its double data-URI wrapping. `--eol lf|crlf` selects line endings and `--final-newline` appends a missing final line break. Successful file writes report elapsed time and byte savings; `-q`/`--quiet` suppresses these messages without suppressing SVG output or errors. Output is plain text; `--no-color` is accepted. Multiple `-i` inputs pair with multiple `-o` outputs, with remaining inputs optimized in place. A single output directory (existing or ending in `/`) receives each input's basename. Folder inputs select `.svg` files case-insensitively; `-r` includes subfolders and preserves their paths in the output folder. `--exclude` accepts bounded regular-expression patterns matched against filenames, not directory paths. Directory symlinks are not traversed.
 
-Input and output byte limits cover the entire batch. `limits.maxEntries` defaults to 10,000 and bounds explicit inputs and scanned directory entries; exclusion matching shares `maxLayoutCost`. Folder discovery finishes before writes begin. Processing stops on the first error, retaining any files already optimized. Configs and plugins run in QuickJS with the shell’s virtual filesystem, never the host filesystem. Each SVG optimization is limited to 64 MiB of guest memory, one second of active CPU time, and five seconds elapsed. Config modules respect the input file byte limit; output respects the configured output byte limit. XML nesting remains limited to 256 elements, and internal DTD subsets are rejected. It is not a sanitizer. Precision accepts 0–15 and multipass runs at most ten passes.
+Input and output byte limits cover the entire batch. `limits.maxEntries` defaults to 10,000 and bounds explicit inputs and scanned directory entries; exclusion matching shares `maxLayoutCost`. Folder discovery finishes before writes begin. Processing stops on the first error, retaining any files already optimized. Configs and plugins run in QuickJS with the shell’s virtual filesystem, never the host filesystem. Each SVG optimization is limited to 64 MiB of guest memory, one second of active CPU time, and five seconds elapsed. Config modules respect the input file byte limit; output respects the configured output byte limit. XML nesting remains limited to 256 elements, and internal DTD subsets are rejected. It is not a sanitizer. CLI precision is clamped to 0–20. Indentation accepts integers (negative values use tabs), subject to the output and guest-memory limits, and multipass runs at most ten passes.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

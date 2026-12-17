@@ -203,3 +203,34 @@ test("published qpdf rotates widget appearances with the page through Shell", as
     await fs.destroy();
   }
 });
+
+test("published qpdf splits tagged PDFs through Shell, including a group containing every page", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(qpdfCommands());
+  try {
+    const input = PdfDocument.create();
+    for (const text of ["First", "Second"]) input.addPage().drawText(text, { x: 20, y: 30 });
+    dictSet(input.cos.resolveDict(input.cos.rootRef)!, "StructTreeRoot",
+      input.cos.allocateObject(cosDict({ Type: cosName("StructTreeRoot"), K: cosArray([]) })));
+    const bytes = input.save();
+    await writeFuseFile(fs, "/tagged.pdf", bytes);
+    for (const group of [1, 2]) {
+      const result = await shell.exec(`qpdf /tagged.pdf --split-pages=${group} /split.pdf`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, "");
+      assert.equal(result.stderr, "");
+      const names = group === 1 ? ["/split-1.pdf", "/split-2.pdf"] : ["/split-1-2.pdf"];
+      for (const [index, name] of names.entries()) {
+        const output = PdfDocument.load(await readFuseFile(fs, name));
+        assert.equal(output.getPageCount(), group);
+        const labels = ["First", "Second"];
+        assert.deepEqual(output.getPages().map(page => page.extractText().trim()), group === 1 ? labels.slice(index, index + 1) : labels);
+        assert.equal(dictGet(output.cos.resolveDict(output.cos.rootRef)!, "StructTreeRoot"), undefined);
+      }
+    }
+    assert.deepEqual(await readFuseFile(fs, "/tagged.pdf"), bytes);
+  } finally {
+    await shell.dispose();
+    await fs.destroy();
+  }
+});

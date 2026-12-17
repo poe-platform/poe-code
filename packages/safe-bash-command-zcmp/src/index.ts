@@ -1,5 +1,5 @@
 import { commandRuntimeIdentity, getCommandArguments, withInputByteBudget, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
-import { define } from "safe-bash-io-engine/internal";
+import { define, UsageError } from "safe-bash-io-engine/internal";
 import { type GzipHelperOptions } from "safe-bash-compression-engine/decoded-input";
 import { createCmpCommand } from "safe-bash-command-cmp";
 import { decodedContext } from "safe-bash-compression-engine/decoded-input";
@@ -13,9 +13,12 @@ export function createZcmpCommand(options: ZcmpCommandsOptions = {}): CommandDef
   const command = define("zcmp", async context => {
     if (context.args.includes("--help") || context.args.includes("--version")) return utility.execute(context);
     const files = parseOptions(context.args, "bcli:n:sv", { "print-bytes": "b", "print-chars": "c", "ignore-initial": "i", verbose: "l", bytes: "n", silent: "s", quiet: "s", version: "v", help: false }).operands;
-    if (files.length === 1 && files[0]!.endsWith(".gz")) {
+    if (files.length === 1) {
+      const file = files[0]!;
+      const suffix = [".gz", "-gz", ".z", "-z", ".Z", "-Z", ".tgz", ".taz"].find(suffix => file.endsWith(suffix));
+      if (!suffix) throw new UsageError(`${file}: unknown compressed file extension`);
       const carrier = getCommandArguments(context);
-      const args = carrier.concat(carrier.withValues([files[0]!.slice(0, -3)]));
+      const args = carrier.concat(carrier.withValues([file.slice(0, -suffix.length)]));
       context = { ...context, args: args.args, argumentValues: args };
     }
     const decoded = decodedContext(context, options);

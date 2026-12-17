@@ -2,7 +2,7 @@
 
 Check whether two gzip archives represent the same bytes even when their compressed files differ. `zcmp` compares decoded contents, saving a verification script from creating and managing temporary extracted copies.
 
-Plain inputs work too, so the same check can compare an archive against its uncompressed counterpart.
+Plain inputs work too, so the same check can compare an archive against its uncompressed counterpart. With one file, `zcmp` removes `.gz`, `-gz`, `.z`, `-z`, `.Z`, `-Z`, `.tgz`, or `.taz` to find that counterpart; for example, `zcmp archive.tgz` compares with `archive`. A single plain filename or `-` reports an unknown compressed extension. Pass two operands to compare against stdin explicitly.
 
 ```mermaid
 flowchart LR

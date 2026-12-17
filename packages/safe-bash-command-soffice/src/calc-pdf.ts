@@ -65,7 +65,10 @@ function numberSectionStyle(style: Cell["style"], sectionColor: string | undefin
 /** Project Calc presentation, charts and shapes onto the shared spreadsheet PDF painter. */
 export const calcPdf: Codec = {
   id: "soffice:calc-pdf", description: "Calc PDF export", extensions: ["pdf"],
+  exportOptionRules: {"single-page-sheets": {kind: "boolean"}},
   async write(book, options, context) {
+    const singlePageSheets = options.includes("single-page-sheets=true");
+    options = options.filter(option => option !== "single-page-sheets=true");
     if (book.unsupportedRecords?.some(record => {
       const visibility = odfObject(record.data)?.visibility;
       return record.kind === "non-worksheet" && record.disposition === "dropped" && visibility !== "hidden" && visibility !== "veryHidden";
@@ -163,7 +166,7 @@ export const calcPdf: Codec = {
     const conditional = await xlsxConditionalSheets({ ...book, sheets: xlsxTableSheets({ ...book, sheets: datedSheets }, context) }, context);
     let materialized = conditional.sheets.reduce((total, sheet) => total + sheet.cells.length, 0);
     for (let sheet of conditional.sheets) {
-      if (sheet.visibility && sheet.visibility !== "visible") continue;
+      if (!singlePageSheets && sheet.visibility && sheet.visibility !== "visible") continue;
       if (sheet.view?.xlsxDefaultStyle) {
         const defaultStyle = odfObject(sheet.view.xlsxDefaultStyle);
         const style = cellPrintStyle({ gnumeric: node("Style", {}, odfChildren(defaultStyle?.gnumeric)
@@ -319,7 +322,7 @@ export const calcPdf: Codec = {
         }
       }
       const printAreas: { firstRow: number; lastRow: number; firstColumn: number; lastColumn: number }[] = [];
-      for (const name of book.names ?? []) {
+      for (const name of singlePageSheets ? [] : book.names ?? []) {
         tick();
         if (name.name !== "Print_Area" || name.sheet !== undefined && name.sheet !== sheet.id) continue;
         const position = name.position ?? { sheet: sheet.id, row: 0, column: 0 };
@@ -585,6 +588,7 @@ export const calcPdf: Codec = {
     }
     const firstVisible = sheets.find(sheet => !sheet.visibility || sheet.visibility === "visible");
     const printableSheets = sheets.filter(sheet => {
+      if (singlePageSheets) return true;
       tick();
       if (sheet.visibility && sheet.visibility !== "visible") return false;
       // ODS paint and ranges affect rendering, but only cell content or drawings
@@ -676,6 +680,6 @@ export const calcPdf: Codec = {
     }) }));
     const laidOutSheets: Sheet[] = [];
     for (const sheet of paintedSheets) laidOutSheets.push(await calcRowHeights(sheet, context));
-    return writePdf({ ...book, sheets: laidOutSheets }, options, context, { skipEmptyPages: true, dataBars: conditional.dataBars, icons: conditional.icons, shrinkToFit: true, alignVerticalOverflow: true, unicodeMinus: false, ignoreTrailingSpaces: true, fractionalGlyphs: true, cellPadding: 2, threeSpaceIndent: true });
+    return writePdf({ ...book, sheets: laidOutSheets }, options, context, { singlePageSheets, skipEmptyPages: !singlePageSheets, dataBars: conditional.dataBars, icons: conditional.icons, shrinkToFit: true, alignVerticalOverflow: true, unicodeMinus: false, ignoreTrailingSpaces: true, fractionalGlyphs: true, cellPadding: 2, threeSpaceIndent: true });
   }
 };

@@ -1,3 +1,4 @@
+import { singlePageSheets } from "./pdf-single-page-sheets.js";
 import { flatSpreadsheet, packagedSpreadsheet } from "./flat-spreadsheet.js";
 import { encodedText } from "./encoded-text.js";
 import { readOdpSlides, writeEditableSlides } from "./editable-presentation.js";
@@ -4447,7 +4448,7 @@ function* runSofficeSteps(
             throw new Error("Editable presentation export supports text slides; embedded objects are unsupported");
           outBytes = (yield () => writeEditableSlides(slides, targetExt, signal))!;
         }
-      } else if ((lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "ods" || targetExt === "pdf"))) {
+      } else if ((lowerIn.endsWith(".csv") && targetExt === "pdf" && singlePageSheets(filterOpts)) || (lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "ods" || targetExt === "pdf"))) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if (isWordPackage(lowerIn) || [".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
         const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf") : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html") : undefined;

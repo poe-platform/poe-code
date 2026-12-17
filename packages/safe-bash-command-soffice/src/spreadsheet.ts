@@ -4,6 +4,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { odsHtml } from "./ods-html.js";
 import { calcOdsFormat } from "./ods-formulas.js";
 import { calcPdf } from "./calc-pdf.js";
+import { singlePageSheets } from "./pdf-single-page-sheets.js";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import type { FormulaNode, FormulaParseOptions } from "@poe-code/spreadsheet-engine/formulas/ast";
 import type { EngineConfig, Cell, RangeSource, CapabilityContext } from "@poe-code/spreadsheet-engine";
@@ -321,6 +322,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
       async write(bytes) { await destination.sink.write(encoder.encode(decoder.decode(bytes, { stream: true }))); }
     } } : destination,
       exportType: target === "csv" ? "Gnumeric_stf:stf_assistant" : target === "pdf" ? "soffice:calc-pdf" : target === "html" ? "soffice:ods-html" : target === "ods" ? "Gnumeric_OpenCalc:openoffice" : target === "xls" ? "Gnumeric_Excel:excel_biff8" : "Gnumeric_Excel:xlsx2",
+      ...(target === "pdf" && singlePageSheets(filterOptions) ? {exportOptions: ["single-page-sheets=true"]} : {}),
       ...(target === "csv" ? { exportOptions: [
         "separator=" + quotedOption(csv.separator), "quote=" + quotedOption(csv.quote),
         "quoting-mode=" + (csv.quoteAll ? "text" : "auto"), "eol=unix", "format=preserve", "quoting-on-whitespace=false", "active-sheet="

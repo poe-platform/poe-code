@@ -1,8 +1,9 @@
 import { readFuseFileStream, statFusePath, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import { FsError, type ByteSource } from "safe-bash-contracts";
 import { filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
 import type { OutputOperation } from "safe-bash-contracts/output";
-import { Budget, TsortError, bytes, fileQuote, pathText } from "./internal.js";
+import { Budget, TsortError, bytes, fileQuote, raw } from "./internal.js";
 
 export class Lifecycle {
   private readonly pending = new Set<Promise<unknown>>();
@@ -111,18 +112,18 @@ export class Reader {
     try {
       await this.lifecycle.operation(async () => {
         let source: ByteSource;
-                if (this.name === "-") source = budget.context.stdin;
+        if (this.name === "-") source = budget.context.stdin;
         else {
-          const operand = pathText(this.name);
-          if (operand === "") throw new FsError("ENOENT", { path: operand });
-          const path = operand.startsWith("/") ? operand : `${budget.context.cwd}/${operand}`;
+          if (this.name === "") throw new FsError("ENOENT", { path: this.name });
+          const path = new BytePath(bytes(this.name.startsWith("/") ? this.name
+            : `${raw(new TextEncoder().encode(budget.context.cwd))}/${this.name}`));
           const fs = scopeFuseFileSystem(budget.context.fs, () => this.lifecycle.assertOpen(), budget.signal);
           this.lifecycle.cleanup(() => fs.destroy());
           this.lifecycle.assertOpen();
           const stat = await statFusePath(fs, path, { signal: budget.signal });
           this.lifecycle.assertOpen();
           if (stat.type === "directory") throw new TsortError(`${fileQuote(this.name, budget.context.env)}: read error: Is a directory`);
-          if (stat.type !== "file" && stat.type !== "character") throw new FsError("ENOTSUP", { path });
+          if (stat.type !== "file" && stat.type !== "character") throw new FsError("ENOTSUP", { path: this.name });
           source = readFuseFileStream(fs, path, { signal: budget.signal, chunkSize: 16384, maxBytes: budget.remainingInputBytes });
         }
         this.lifecycle.assertOpen();

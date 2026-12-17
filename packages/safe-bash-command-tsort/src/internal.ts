@@ -53,11 +53,6 @@ export function bytes(value: string): Uint8Array {
   return out;
 }
 
-export function pathText(value: string): string {
-  try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes(value)); }
-  catch { throw new TsortError("filesystem paths must be valid UTF-8"); }
-}
-
 export function quote(value: string, env: CommandContext["env"]): string {
   const locale = (env.LC_ALL || env.LC_CTYPE || env.LANG || "C").toUpperCase().split("@")[0]!;
   const utf8 = locale.endsWith("UTF-8") || locale.endsWith("UTF8");
@@ -90,31 +85,42 @@ export function fileQuote(value: string, env: CommandContext["env"]): string {
   const locale = (env.LC_ALL || env.LC_CTYPE || env.LANG || "C").toUpperCase().split("@")[0]!;
   const utf8 = locale.endsWith("UTF-8") || locale.endsWith("UTF8");
   const latin1 = ["ISO-8859-1", "ISO8859-1", "LATIN1"].includes(locale.split(".")[1] ?? "");
-  const text = utf8 ? pathText(value) : value;
   const nonprinting = utf8 ? /[\p{Cc}\p{Cs}\p{Cn}\p{Zl}\p{Zp}]/u : latin1 ? /[^\x20-\x7e\xa0-\xff]/ : /[^\x20-\x7e]/;
   let safe = value.length > 0 && !"#~".includes(value[0]!) && value !== "{" && value !== "}";
   let escaped = false;
-  for (const character of text) {
-    if (" !\"$&'()*:;<=>?[\\^`|".includes(character)) safe = false;
-    if (nonprinting.test(character)) { safe = false; escaped = true; }
-  }
-  if (safe) return value;
-  if (!escaped) {
-    if (value.includes("'") && !["$", "`", "\\", '"'].some(character => value.includes(character))) return `"${value}"`;
-    return `'${value.split("'").join("'\\''")}'`;
-  }
   const escapes: Readonly<Record<string, string>> = { "\x07": "\\a", "\b": "\\b", "\f": "\\f", "\n": "\\n", "\r": "\\r", "\t": "\\t", "\v": "\\v" };
-  const encoder = new TextEncoder();
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   let result = "'", inEscape = false;
-  for (const character of text) {
-    const octets = utf8 ? raw(encoder.encode(character)) : character;
-    if (nonprinting.test(character)) {
+  for (let index = 0; index < value.length; index++) {
+    let octets = value[index]!;
+    let character = octets;
+    const code = octets.charCodeAt(0);
+    let invalid = utf8 && code >= 128;
+    if (utf8 && code >= 0xc2 && code <= 0xf4) {
+      const width = code < 0xe0 ? 2 : code < 0xf0 ? 3 : 4;
+      const candidate = value.slice(index, index + width);
+      try {
+        character = decoder.decode(bytes(candidate));
+        octets = candidate;
+        index += width - 1;
+        invalid = false;
+      } catch { /* Escape invalid bytes without replacing them or hiding valid neighbors. */ }
+    }
+    if (" !\"$&'()*:;<=>?[\\^`|".includes(character)) safe = false;
+    if (invalid || nonprinting.test(character)) {
+      safe = false;
+      escaped = true;
       if (!inEscape) { result += "'$'"; inEscape = true; }
       for (const octet of octets) result += escapes[octet] ?? `\\${octet.charCodeAt(0).toString(8).padStart(3, "0")}`;
     } else {
       if (inEscape) { if (character !== "'") result += "''"; inEscape = false; }
       result += character === "'" ? "'\\''" : octets;
     }
+  }
+  if (safe) return value;
+  if (!escaped) {
+    if (value.includes("'") && !["$", "`", "\\", '"'].some(character => value.includes(character))) return `"${value}"`;
+    return `'${value.split("'").join("'\\''")}'`;
   }
   return `${result}'`;
 }

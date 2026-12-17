@@ -31,6 +31,8 @@ console.log(result.stdout);
 
 Input is a whitespace-separated sequence of pairs. Cycles are reported as errors; a graph can have multiple valid orders. Configure the command’s graph and output limits for large inputs.
 
+File operands preserve Unix filename bytes, including non-UTF-8 names, when the filesystem provider supports them.
+
 Diagnostic quoting follows `LC_ALL`, then `LC_CTYPE`, then `LANG`. UTF-8 and ISO-8859-1 (also `ISO8859-1` or `latin1`) retain printable bytes; C/POSIX and unsupported character encodings escape non-ASCII bytes. Messages stay in English: `LC_MESSAGES` and `LANGUAGE` do not load host GNU translation catalogs. File paths remain UTF-8, and graph ordering always uses the original bytes.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

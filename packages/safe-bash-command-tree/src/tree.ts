@@ -1,7 +1,7 @@
 import { statFusePath, readFuseDirectory, readlinkFusePath } from "safe-bash-contracts/filesystem";
 import { readFuseTree, resolveFusePath, type FuseTreeNode, statFuseChildren } from "@poe-code/safe-fs/runtime-core";
-import { FsError, resolvePath, type CommandDefinition, type FuseStat } from "safe-bash-contracts";
-import { pathOf } from "safe-bash-io-engine/internal";
+import { FsError, resolvePath, withInputByteBudget, type ByteSink, type CommandDefinition, type FuseStat } from "safe-bash-contracts";
+import { input, pathOf } from "safe-bash-io-engine/internal";
 import { compareObservedEntries } from "safe-bash-contracts/filesystem-identity";
 import { parse, help, type Arguments } from "./arguments.js";
 import { escaped, escapedName, message, TreeLimitError, UsageError, WalkBudget } from "./io.js";
@@ -9,7 +9,9 @@ import { settings, type TreeCommandsOptions } from "./options.js";
 import { matches } from "./pattern.js";
 import { metadata, metadataText, sizeText, type Fields } from "./metadata.js";
 import { collationLocale, nameComparator, compareVersions } from "./sort.js";
-
+import { openFileOutput } from "safe-bash-contracts/filesystem-output";
+import { readListing, type InputEntry } from "./input.js";
+import { colorCode, colors, filename, indicator, markup, urlPath } from "./display.js";
 import { readMetadata, ignoreRules, ignored, infoComments, type IgnoreRule, type InfoComment } from "./filters.js";
 
 interface Entry {
@@ -21,6 +23,8 @@ interface Entry {
   comments: readonly InfoComment[];
   info?: readonly string[];
   stat?: FuseStat;
+  input?: InputEntry;
+  page?: boolean;
   children?: Entry[];
   size?: bigint;
   tree?: FuseTreeNode;
@@ -31,7 +35,11 @@ interface Entry {
   limited?: string;
 }
 
-function directory(entry: Entry): boolean { return (entry.followed ?? entry.stat)?.type === "directory"; }
+function type(entry: Entry): FuseStat["type"] | undefined {
+  return entry.input ? entry.target !== undefined ? "symlink" : entry.input.directory ? "directory" : "file" : entry.stat?.type;
+}
+
+function directory(entry: Entry): boolean { return (entry.followed?.type ?? type(entry)) === "directory"; }
 
 function serialized(value: Readonly<Fields>, budget: WalkBudget): string {
   let size = 2;
@@ -59,15 +67,20 @@ function serialized(value: Readonly<Fields>, budget: WalkBudget): string {
 }
 
 class Walker {
-  private readonly observedDirectories: Entry[] = [];
   private directories = 0;
   private files = 0;
   private size = 0n;
   private failed = false;
   private readonly explicitIgnores: IgnoreRule[] = [];
   private readonly explicitComments: InfoComment[] = [];
+  private output: ByteSink;
+  private readonly palette: Map<string, string>;
+  private rootDisplay = "";
+  private baseDepth = 0;
   private readonly compareNames: (left: string, right: string) => number;
-  constructor(private readonly budget: WalkBudget, private readonly args: Arguments) {
+  constructor(private readonly budget: WalkBudget, private readonly args: Arguments, private readonly observedDirectories: Entry[] = []) {
+    this.output = budget.context.stdout;
+    this.palette = args.color ? colors(budget) : new Map();
     const locale = collationLocale(budget.context.env);
     budget.text(locale);
     budget.step(locale.length + 1);
@@ -119,6 +132,25 @@ class Walker {
 
   async children(entry: Entry, ancestors: readonly Entry[], depth: number): Promise<Entry[]> {
     const { context, limits } = this.budget;
+    const matchedDirectory = this.args.matchdirs && entry.relative !== "" && this.args.include.some(pattern =>
+      matches(pattern, new TextEncoder().encode(entry.relative), this.budget, true, this.args.ignoreCase));
+    if (entry.input) {
+      if (depth === this.args.level || !directory(entry)) return [];
+      const children: Entry[] = [];
+      for (const child of entry.input.children.values()) {
+        this.budget.step();
+        if (!this.args.all && child.name.startsWith(".")) continue;
+        const bytes = new TextEncoder().encode(child.name);
+        if (this.args.exclude.some(pattern => matches(pattern, bytes, this.budget, child.directory, this.args.ignoreCase))) continue;
+        if (this.args.directories && !child.directory) continue;
+        if (!child.directory && !matchedDirectory && this.args.include.length && !this.args.include.some(pattern => matches(pattern, bytes, this.budget, child.directory, this.args.ignoreCase))) continue;
+        this.budget.text(`${entry.path}/${child.name}`);
+        this.budget.text(`${entry.display}/${child.name}`);
+        children.push({ path: `${entry.path}/${child.name}`, display: `${entry.display}/${child.name}`, name: child.name,
+          relative: entry.relative ? `${entry.relative}/${child.name}` : child.name, ignores: [], comments: [], input: child, ...(child.target === undefined ? {} : { target: child.target }) });
+      }
+      return this.limitAndOrder(entry, children);
+    }
     if (entry.error || !directory(entry) || (entry.stat?.type === "symlink" && !this.args.follow)) return [];
     let listing;
     const maxEntries = Math.min(limits.maxDirectoryEntries, this.budget.remainingEntries);
@@ -128,9 +160,9 @@ class Walker {
         const same = await this.budget.fs(() => compareObservedEntries(context.fs, entry.path, context.fs, ancestor.path, { signal: context.signal }));
         if (same === "same") { entry.cycle = true; return []; }
       }
-      if (this.args.follow) this.observedDirectories.push(entry);
       if (depth === this.args.level) return [];
-      this.budget.check(depth + 1, limits.maxDepth, "depth");
+      if (this.args.follow) this.observedDirectories.push(entry);
+      this.budget.check(this.baseDepth + depth + 1, limits.maxDepth, "depth");
       await this.filters(entry, depth === 0);
       if (!entry.tree && !this.args.follow && this.args.sort !== "none" && context.fs.scanTree) {
         const retained = await this.budget.fs(() => resolveFusePath(context.fs, entry.path, { signal: context.signal, followFinal: false }));
@@ -155,7 +187,7 @@ class Walker {
     for (const item of listing) {
       this.budget.step();
       this.budget.text(item.name);
-      if (item.name === "." || item.name === "..") continue;
+      if (item.name === "." || item.name === ".." || (this.args.rerun && this.args.level && item.name === "00Tree.html")) continue;
       if (!item.name || item.name.includes("/") || item.name.includes("\0") || /[\ud800-\udfff]/u.test(item.name) || names.has(item.name)) {
         entry.error = "invalid or duplicate directory entry"; return [];
       }
@@ -169,9 +201,6 @@ class Walker {
     const stats = entry.tree ? [] : await this.budget.fs(() => statFuseChildren(context.fs, entry.path, candidates.map(item => item.name), { signal: context.signal }))
       .catch(() => { context.signal.throwIfAborted(); return []; });
     const children: Entry[] = [];
-    const matchedDirectory = this.args.matchdirs && entry.relative !== "" && this.args.include.some(pattern =>
-      matches(pattern, new TextEncoder().encode(entry.relative), this.budget, true, this.args.ignoreCase));
-
     for (const [index, item] of candidates.entries()) {
       const node = observed.get(item.name);
       const child = await this.inspect(resolvePath(entry.path, item.name), `${entry.display.replace(/\/$/u, "")}/${item.name}`, item.name, node?.attr ?? stats[index]);
@@ -195,6 +224,10 @@ class Walker {
       }
       children.push(child);
     }
+    return this.limitAndOrder(entry, children);
+  }
+
+  private limitAndOrder(entry: Entry, children: Entry[]): Entry[] {
     if (this.args.filelimit > 0 && children.length > this.args.filelimit) {
       entry.limited = `${children.length} entries exceeds filelimit, not opening dir`;
       return [];
@@ -240,8 +273,25 @@ class Walker {
 
   async visit(entry: Entry, ancestors: readonly Entry[], prefix: string, last: boolean, depth: number): Promise<void> {
     const children = entry.children ?? await this.children(entry, ancestors, depth);
+    if (this.args.rerun && depth === this.args.level && !entry.input && directory(entry) && !entry.error && !entry.cycle &&
+      (type(entry) !== "symlink" || this.args.follow)) {
+      const page = { ...entry };
+      delete page.tree;
+      delete page.children;
+      try {
+        const walker = new Walker(this.budget, this.args, this.observedDirectories);
+        walker.rootDisplay = this.rootDisplay;
+        const status = await walker.run(resolvePath(entry.path, "00Tree.html"), page, ancestors);
+        if (status) this.failed = true;
+        entry.page = true;
+      } catch (error) {
+        this.budget.context.signal.throwIfAborted();
+        if (!(error instanceof FsError) || error.code === "EFBIG") throw error;
+        entry.error = message(error, this.budget);
+      }
+    }
     if (directory(entry)) { if (depth > 0 || children.length || entry.limited) this.directories++; }
-    else if (entry.stat) this.files++;
+    else if (type(entry)) this.files++;
     if (entry.error) {
       this.budget.text(entry.error);
       this.failed = true;
@@ -250,8 +300,8 @@ class Walker {
     const name = depth === 0 || this.args.full ? entry.display : entry.name;
     const annotation = entry.error ?? (entry.cycle ? "recursive, not followed" : undefined);
     const details = metadata(entry.stat, this.args.du ? entry.size : entry.stat?.size, this.args, this.budget);
-    if (this.args.json) {
-      const fields = { type: entry.stat?.type === "symlink" ? "link" : entry.stat?.type ?? "unknown", name,
+    if (this.args.format === "json") {
+      const fields = { type: type(entry) === "symlink" ? "link" : type(entry) ?? "unknown", name,
         ...(entry.info === undefined ? {} : { info: entry.info.join("\n") }),
         ...(entry.target === undefined ? {} : { target: entry.target }), ...(entry.error === undefined ? {} : { error: entry.error }), ...details };
       await this.write(`${this.padding(depth + 1)}${serialized(fields, this.budget).slice(0, -1)}`);
@@ -266,31 +316,94 @@ class Walker {
         await this.write(`${this.newline()}${this.padding(depth + 1)}]`);
       }
       await this.write("}");
+    } else if (this.args.format === "xml") {
+      const ascii = this.args.charset === "ASCII";
+      const tag = type(entry) === "symlink" ? "link" : type(entry) ?? "unknown";
+      await this.write(`${this.padding(depth + 1)}<${tag} name="${markup(name, this.budget, ascii)}"${entry.info === undefined ? "" : ` info="${markup(entry.info.join("\n"), this.budget)}"`}${entry.target === undefined ? "" : ` target="${markup(entry.target, this.budget, ascii)}"`}>`);
+      if (annotation ?? entry.limited) await this.write(`<error>${markup((annotation ?? entry.limited)!, this.budget, ascii)}</error>`);
+      if (children.length) {
+        await this.write("\n");
+        for (const child of children) await this.visit(child, [...ancestors, entry], "", true, depth + 1);
+        await this.write(this.padding(depth + 1));
+      }
+      await this.write(`</${tag}>${this.newline()}`);
     } else {
       const utf8 = this.args.charset === "UTF-8";
-      const branch = this.args.indent && depth > 0 ? prefix + (last ? (utf8 ? "└── " : "`-- ") : (utf8 ? "├── " : "|-- ")) : "";
+      const ansi = this.args.graphics === "ansi" && this.args.format === "text";
+      let branch = this.args.indent && depth > 0 ? prefix + (last ? (utf8 ? "└── " : "`-- ") : (utf8 ? "├── " : "|-- ")) : "";
+      if (ansi && branch) branch = `\x1b(0${prefix}${last ? "m" : "t"}qq \x1b(B`;
       const textAnnotation = annotation ?? entry.limited;
-      const info = metadataText(details, this.args, this.budget);
-      await this.write(`${this.args.metafirst ? info + branch : branch + info}${escapedName(name, this.budget)}${entry.target === undefined ? "" : ` -> ${escapedName(entry.target, this.budget)}`}${textAnnotation === undefined ? "" : `  [${escaped(textAnnotation, this.budget)}]`}\n`);
-      if (entry.info) {
+      if (this.args.format === "html") {
+        const href = this.htmlHref(entry);
+        const label = markup(name, this.budget) + (this.args.classify ? indicator((entry.followed ?? entry.stat)?.type ?? type(entry), entry.stat?.mode) : "");
+        const css = this.args.color ? ` class="${type(entry) === "symlink" ? "LINK" : directory(entry) ? "DIR" : (entry.stat?.mode ?? 0) & 0o111 ? "EXEC" : "NORM"}"` : "";
+        await this.write(`\t${markup(branch, this.budget).replaceAll(" ", "&nbsp;")}${this.args.nolinks ? label : `<a${css}${entry.info === undefined ? "" : ` title="${markup(entry.info.join("\n"), this.budget)}"`} href="${markup(href, this.budget)}">${label}</a>`}${textAnnotation === undefined ? "" : ` [${markup(textAnnotation, this.budget)}]`}<br>\n`);
+      } else {
+        if (this.args.metafirst) await this.write(metadataText(details, this.args, this.budget));
+        if (this.args.charset === "IBM437" && !ansi) {
+          const bytes = Uint8Array.from(branch, character => character === "`" ? 0xc0 : character === "-" ? 0xc4 : character.charCodeAt(0));
+          for (let index = 0; index < branch.length; index++) if (branch[index] === "|") bytes[index] = branch[index + 1] === "-" ? 0xc3 : 0xb3;
+          await this.budget.emitBytes(this.output, bytes);
+        } else await this.write(branch);
+        if (!this.args.metafirst) await this.write(metadataText(details, this.args, this.budget));
+        await this.write(this.textName(entry, name, false, depth === 0));
+        if (entry.target !== undefined) await this.write(` -> ${this.textName(entry, entry.target, true, false)}`);
+        if (textAnnotation !== undefined) await this.write(`  [${escaped(textAnnotation, this.budget)}]`);
+        await this.write("\n");
+      }
+      const childPrefix = depth === 0 ? "" : prefix + (last ? "    " : ansi ? "x   " : utf8 ? "│   " : "|   ");
+      if (entry.info && this.args.format === "text") {
         for (const [index, line] of entry.info.entries()) {
           const marker = !utf8 ? "[" : entry.info.length === 1 ? "{" : index === 0 ? "⎧" : index === entry.info.length - 1 ? "⎩" : index === 1 ? "⎨" : "⎪";
-          await this.write(`${depth === 0 ? "" : prefix + (last ? "    " : utf8 ? "│   " : "|   ")} ${marker} ${escaped(line, this.budget)}\n`);
+          await this.write(`${childPrefix} ${marker} ${escaped(line, this.budget)}\n`);
         }
       }
-      const childPrefix = depth === 0 ? "" : prefix + (last ? "    " : utf8 ? "│   " : "|   ");
       for (let index = 0; index < children.length; index++) {
         await this.visit(children[index]!, [...ancestors, entry], childPrefix, index === children.length - 1, depth + 1);
       }
     }
   }
 
+  private textName(entry: Entry, name: string, target: boolean, root: boolean): string {
+    const stat = target ? entry.followed : entry.stat;
+    const kind = target ? entry.followed?.type : type(entry);
+    let text = filename(name, this.args, this.budget);
+    if (this.args.color) text = `\x1b[${colorCode(kind, stat?.mode ?? 0, name, this.palette)}m${text}\x1b[0m`;
+    if (this.args.hyperlink) {
+      const uri = `${this.args.scheme}${this.args.authority}${urlPath(entry.path)}${root && directory(entry) ? "/" : ""}`;
+      // Encode controls in caller-supplied URL components before emitting terminal delimiters.
+      const safe = [...uri].map(character => character.codePointAt(0)! < 32 || character.codePointAt(0)! === 127 ? encodeURIComponent(character) : character).join("");
+      text = `\x1b]8;;${safe}\x1b\\${text}\x1b]8;;\x1b\\`;
+    }
+    if (this.args.classify && (target || entry.target === undefined)) text += indicator(kind, stat?.mode);
+    this.budget.outputText(text);
+    return text;
+  }
+
+  private htmlHref(entry: Entry): string {
+    const strip = this.args.href.startsWith("-");
+    const base = strip ? this.args.href.slice(1) : this.args.href;
+    let path = entry.display;
+    if (strip) path = path.slice(this.rootDisplay.length).replace(/^\//u, "");
+    else if (path === ".") path = "";
+    else if (path.startsWith("./")) path = path.slice(2);
+    return `${base}${urlPath(path)}${directory(entry) && !`${base}${path}`.endsWith("/") ? "/" : ""}${entry.page ? "00Tree.html" : ""}`;
+  }
+
   private newline(): string { return this.args.indent ? "\n" : ""; }
   private padding(depth: number): string { return this.args.indent ? "  ".repeat(depth) : ""; }
-  private write(value: string): Promise<void> { return this.budget.emit(this.budget.context.stdout, value); }
+  private write(value: string): Promise<void> { return this.budget.emit(this.output, value); }
 
-  async run(): Promise<number> {
-    this.budget.text(this.budget.context.cwd);
+  private async customHtml(path: string): Promise<void> {
+    this.budget.text(path);
+    for await (const chunk of input(this.budget.context, path)) {
+      this.budget.step(chunk.length + 1);
+      await this.budget.emitBytes(this.output, chunk);
+    }
+  }
+
+  async run(output?: string, root?: Entry, ancestors: readonly Entry[] = []): Promise<number> {
+    if (!root) {
       for (const [paths, label] of [[this.args.gitfiles, "gitignore"], [this.args.infofiles, "info"]] as const) {
         for (const path of paths) {
           const text = await readMetadata(pathOf(this.budget.context, path), this.budget);
@@ -304,35 +417,86 @@ class Walker {
         const text = await readMetadata(resolvePath(pathOf(this.budget.context, gitdir), "info/exclude"), this.budget);
         if (text !== undefined) this.explicitIgnores.push(...ignoreRules(text, "", this.budget));
       }
+    }
+    if (output !== undefined) { this.budget.text(pathOf(this.budget.context, output)); this.budget.step(); }
+    const file = output === undefined ? undefined : await openFileOutput(this.budget.context, pathOf(this.budget.context, output), { flag: "w" });
+    if (file) this.output = file.sink;
+    try {
+      const status = await this.document(root, ancestors);
+      await file?.finish();
+      return status;
+    } catch (error) {
+      await file?.abort(error);
+      throw error;
+    }
+  }
 
-    if (this.args.json) await this.write(`[${this.newline()}`);
-    for (let index = 0; index < this.args.operands.length; index++) {
-      const operand = this.args.operands[index]!;
+  private async document(root?: Entry, ancestors: readonly Entry[] = []): Promise<number> {
+    this.baseDepth = ancestors.length;
+    this.budget.text(this.budget.context.cwd);
+    if (this.args.format === "json") await this.write(`[${this.newline()}`);
+    if (this.args.format === "xml") await this.write(`<?xml version="1.0" encoding="${this.args.charset === "IBM437" ? "UTF-8" : this.args.charset}"?>${this.newline()}<tree>${this.newline()}`);
+    if (this.args.format === "html") {
+      if (this.args.intro !== undefined) await this.customHtml(this.args.intro);
+      else {
+        const title = markup(this.args.title, this.budget);
+        await this.write(`<!DOCTYPE html>\n<html>\n<head>\n<meta charset="UTF-8">\n<title>${title}</title>\n<style>body{font-family:monospace}a{text-decoration:none}a:hover{text-decoration:underline}.NORM{color:black}.DIR{color:blue}.LINK{color:teal}.EXEC{color:green}</style>\n</head>\n<body>\n<h1>${title}</h1>\n`);
+      }
+    }
+    const operands = root ? [root.display] : this.args.operands;
+    for (let index = 0; index < operands.length; index++) {
+      const operand = operands[index]!;
+      if (!root) this.rootDisplay = operand;
       this.budget.text(operand);
       this.budget.entry();
-      if (this.args.json && index) await this.write(`,${this.newline()}`);
-      const entry = await this.inspect(pathOf(this.budget.context, operand), operand, operand);
-      const base = resolvePath(entry.path, ".");
-      entry.ignores = this.explicitIgnores.map(rule => ({ ...rule, base }));
-      entry.comments = this.explicitComments.map(comment => ({ ...comment, base }));
-      this.observedDirectories.length = 0;
-      if (this.args.du || this.args.prune) this.size += await this.collect(entry, [], 0);
-      await this.visit(entry, [], "", true, 0);
+      if (this.args.format === "json" && index) await this.write(`,${this.newline()}`);
+      let entry: Entry;
+      if (root) entry = root;
+      else if (this.args.input !== "filesystem") {
+        entry = { path: pathOf(this.budget.context, operand), display: operand, name: operand, relative: "", ignores: [], comments: [] };
+        try { entry.input = await readListing(operand, this.args, this.budget); }
+        catch (error) {
+          this.budget.context.signal.throwIfAborted();
+          if (error instanceof TreeLimitError) throw error;
+          entry.error = message(error, this.budget);
+        }
+      } else entry = await this.inspect(pathOf(this.budget.context, operand), operand, operand);
+      if (!entry.input && !root) {
+        const base = resolvePath(entry.path, ".");
+        entry.ignores = this.explicitIgnores.map(rule => ({ ...rule, base }));
+        entry.comments = this.explicitComments.map(comment => ({ ...comment, base }));
+      }
+      if (!root) this.observedDirectories.length = 0;
+      if (this.args.du || this.args.prune) await this.collect(entry, ancestors, 0);
+      if (this.args.du) this.size += entry.size ?? 0n;
+      await this.visit(entry, ancestors, "", true, 0);
     }
     if (this.args.report) {
-      if (this.args.json) {
+      if (this.args.format === "json") {
         await this.write(`,${this.newline()}${this.padding(1)}${serialized({ type: "report", ...(this.args.du ? { size: this.size } : {}), directories: this.directories,
           ...(this.args.directories ? {} : { files: this.files }) }, this.budget)}`);
-      } else await this.write(`\n${this.args.du ? ` ${sizeText(this.size, this.args)}${this.args.human ? "" : " bytes"} used in ` : ""}${this.directories} ${this.directories === 1 ? "directory" : "directories"}${this.args.directories ? "" : `, ${this.files} ${this.files === 1 ? "file" : "files"}`}\n`);
+      } else if (this.args.format === "xml") {
+        await this.write(`${this.padding(1)}<report>${this.newline()}${this.padding(2)}<directories>${this.directories}</directories>${this.newline()}`);
+        if (!this.args.directories) await this.write(`${this.padding(2)}<files>${this.files}</files>${this.newline()}`);
+        await this.write(`${this.padding(1)}</report>${this.newline()}`);
+      } else {
+        const report = `${this.args.du ? ` ${sizeText(this.size, this.args)}${this.args.human ? "" : " bytes"} used in ` : ""}${this.directories} ${this.directories === 1 ? "directory" : "directories"}${this.args.directories ? "" : `, ${this.files} ${this.files === 1 ? "file" : "files"}`}`;
+        await this.write(this.args.format === "html" ? `<p>${report}</p>\n` : `\n${report}\n`);
+      }
     }
-    if (this.args.json) await this.write(`${this.newline()}]\n`);
+    if (this.args.format === "json") await this.write(`${this.newline()}]\n`);
+    if (this.args.format === "xml") await this.write("</tree>\n");
+    if (this.args.format === "html") {
+      if (this.args.outro !== undefined) await this.customHtml(this.args.outro);
+      else await this.write("</body>\n</html>\n");
+    }
     return this.failed ? 1 : 0;
   }
 }
 
 export function createTreeCommand(options: TreeCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
-  return { name: "tree", description: "List a bounded virtual directory tree", async execute(context) {
+  return { name: "tree", description: "List a bounded virtual directory tree", execute: withInputByteBudget(async context => {
     const budget = new WalkBudget(context, limits);
     let args: Arguments;
     try { args = parse(context.args, budget); }
@@ -346,12 +510,12 @@ export function createTreeCommand(options: TreeCommandsOptions = {}): CommandDef
       await budget.emit(context.stdout, args.help ? help : "tree (virtual-bash bounded profile) 1\n");
       return { exitCode: 0 };
     }
-    try { return { exitCode: await new Walker(budget, args).run() }; }
+    try { return { exitCode: await new Walker(budget, args).run(args.output) }; }
     catch (error) {
       context.signal.throwIfAborted();
       if (!(error instanceof FsError) || error.code === "EFBIG") throw error;
       await budget.emit(context.stderr, `tree: ${escaped(message(error, budget), budget)}\n`);
       return { exitCode: 1 };
     }
-  } };
+  }) };
 }

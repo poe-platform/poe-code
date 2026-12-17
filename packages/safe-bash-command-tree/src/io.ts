@@ -109,9 +109,13 @@ export class WalkBudget {
   }
 
   async emit(sink: ByteSink, value: string): Promise<void> {
-    const size = this.outputText(value);
-    this.output += size;
-    const bytes = treeUtf8Encoder.encode(value);
+    this.outputText(value);
+    await this.emitBytes(sink, treeUtf8Encoder.encode(value));
+  }
+
+  async emitBytes(sink: ByteSink, bytes: Uint8Array): Promise<void> {
+    this.checkOutput(bytes.length);
+    this.output += bytes.length;
     for (let offset = 0; offset < bytes.length; offset += 16384) {
       await writeBytes(sink, bytes.slice(offset, offset + 16384), this.context.signal);
       this.context.signal.throwIfAborted();

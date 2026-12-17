@@ -1,12 +1,13 @@
 import { UsageError, type WalkBudget } from "./io.js";
 
-export type Charset = "ASCII" | "UTF-8";
+export type Charset = "ASCII" | "UTF-8" | "IBM437";
 
 export function explicitCharset(value: string): Charset {
   const normalized = value.toUpperCase();
   if (normalized === "UTF-8" || normalized === "UTF8") return "UTF-8";
   if (normalized === "ASCII" || normalized === "US-ASCII") return "ASCII";
-  throw new UsageError("supported charsets: ASCII, US-ASCII, UTF-8, UTF8");
+  if (normalized === "IBM437") return "IBM437";
+  throw new UsageError("supported charsets: ASCII, US-ASCII, UTF-8, UTF8, IBM437");
 }
 
 export function environmentCharset(budget: WalkBudget, branches = true): Charset {

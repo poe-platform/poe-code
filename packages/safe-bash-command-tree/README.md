@@ -18,6 +18,11 @@ flowchart LR
 | Show directories only     | `tree -d /work`   |
 | Include hidden entries    | `tree -a /work`   |
 | Produce structured output | `tree -J /work`   |
+| Export XML | `tree -X /work` |
+| Build a linked HTML inventory | `tree -H /files -T 'Workspace' -o /index.html /work` |
+| Read a path list | `find /work -type f | tree --fromfile` |
+| Read tab-indented names | `tree --fromtabfile /listing.txt` |
+| Quote and classify names | `tree -QF /work` |
 | Show matching source files | `tree --prune -P '*.ts' /work` |
 | Match patterns without case | `tree --ignore-case -P '*.TXT' /work` |
 | Include a matching directory's files | `tree --matchdirs --prune -P 'src/' /work` |

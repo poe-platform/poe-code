@@ -28,7 +28,24 @@ export interface Arguments {
   follow: boolean;
   full: boolean;
   indent: boolean;
-  json: boolean;
+  format: "text" | "json" | "xml" | "html";
+  input: "filesystem" | "paths" | "tabs";
+  fflinks: boolean;
+  output?: string;
+  rerun: boolean;
+  href: string;
+  title: string;
+  intro?: string;
+  outro?: string;
+  nolinks: boolean;
+  hyperlink: boolean;
+  scheme: string;
+  authority: string;
+  color: boolean;
+  graphics: "normal" | "ansi";
+  names: "escaped" | "question" | "literal";
+  quote: boolean;
+  classify: boolean;
   report: boolean;
   reverse: boolean;
   dirsFirst: boolean;
@@ -56,7 +73,9 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
   const result: Arguments = { permissions: false, user: false, group: false, size: false, human: false,
     si: false, du: false, date: false, timefmt: undefined, inodes: false, device: false, metafirst: false, all: false, ignoreCase: false, matchdirs: false, prune: false, gitignore: false,
     gitfiles: [], info: false, infofiles: [], directories: false, follow: false, full: false, indent: true,
-    json: false, report: true, reverse: false, dirsFirst: false, filesFirst: false, charset: "ASCII", level: undefined,
+    format: "text", input: "filesystem", fflinks: false, rerun: false, href: "", title: "Directory Tree",
+    nolinks: false, hyperlink: false, scheme: "file://", authority: "", color: false, graphics: "normal",
+    names: "escaped", quote: false, classify: false, report: true, reverse: false, dirsFirst: false, filesFirst: false, charset: "ASCII", level: undefined,
     sort: "name", filelimit: 0, include: [], exclude: [], operands: [], help: false, version: false };
   let ended = false;
   let explicit = false;
@@ -90,6 +109,20 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
     if (arg === "--infofile" || arg.startsWith("--infofile=")) {
       result.infofiles.push(value("--infofile", arg.startsWith("--infofile=") ? arg.slice(11) : undefined));
       result.info = true; continue;
+    }
+    if (arg === "--fromfile") { result.input = "paths"; continue; }
+    if (arg === "--fromtabfile") { result.input = "tabs"; continue; }
+    if (arg === "--fflinks") { result.fflinks = true; continue; }
+    if (arg === "--nolinks") { result.nolinks = true; continue; }
+    if (arg === "--hyperlink") { result.hyperlink = true; continue; }
+    const longName = arg.split("=", 1)[0]!;
+    if (["--hintro", "--houtro", "--scheme", "--authority"].includes(longName)) {
+      const setting = value(longName, arg.includes("=") ? arg.slice(arg.indexOf("=") + 1) : undefined);
+      if (longName === "--hintro") result.intro = setting;
+      if (longName === "--houtro") result.outro = setting;
+      if (longName === "--scheme") result.scheme = setting.includes(":") ? setting : `${setting}://`;
+      if (longName === "--authority") result.authority = setting === "." ? "" : setting;
+      continue;
     }
     if (arg === "--noreport") { result.report = false; continue; }
     if (arg === "--dirsfirst") { result.dirsFirst = true; result.filesFirst = false; continue; }
@@ -128,14 +161,23 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
         case "l": result.follow = true; break;
         case "f": result.full = true; break;
         case "i": result.indent = false; break;
-        case "J": result.json = true; break;
+        case "J": result.format = "json"; break;
+        case "X": result.format = "xml"; break;
+        case "R": result.rerun = true; break;
+        case "C": result.color = true; break;
+        case "A": result.graphics = "ansi"; break;
+        case "S": result.charset = "IBM437"; explicit = true; break;
+        case "q": result.names = "question"; break;
+        case "N": result.names = "literal"; break;
+        case "Q": result.quote = true; break;
+        case "F": result.classify = true; break;
         case "r": result.reverse = true; break;
         case "v": result.sort = "version"; break;
         case "t": result.sort = "mtime"; break;
         case "c": result.sort = "ctime"; break;
         case "U": result.sort = "none"; break;
         case "n": break;
-        case "L": case "P": case "I": {
+        case "L": case "P": case "I": case "H": case "T": case "o": {
           const argument = value(`-${flag}`, offset + 1 < arg.length ? arg.slice(offset + 1) : undefined);
           if (flag === "L") {
             const level = Number(argument);
@@ -143,6 +185,11 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
               throw new UsageError(`-L must be between 1 and ${budget.limits.maxDepth}`);
             }
             result.level = level;
+          } else if (flag === "H") { result.format = "html"; result.href = argument; }
+          else if (flag === "T") result.title = argument;
+          else if (flag === "o") {
+            if (!argument) throw new UsageError("-o requires a nonempty filename");
+            result.output = argument;
           } else (flag === "P" ? result.include : result.exclude).push(compile(argument, budget));
           offset = arg.length; break;
         }
@@ -156,11 +203,11 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
   return result;
 }
 
-export const help = `Usage: tree [-adlfirnJvUpugshD] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]
+export const help = `Usage: tree [-adlfirnJXvUpugshDRCASqNQF] [-H baseHREF] [-T title] [-o filename] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]
             [--si] [--du] [--timefmt=format] [--inodes] [--device] [--metafirst]
             [--ignore-case] [--matchdirs] [--prune] [--gitignore] [--gitfile=file]
             [--info] [--infofile=file] [--sort=name|version|size|mtime|ctime|none] [--filelimit=number]
-            [--charset=ASCII|US-ASCII|UTF-8|UTF8] [--noreport] [--] [path ...]
+            [--charset=ASCII|US-ASCII|UTF-8|UTF8|IBM437] [--noreport] [--] [path ...]
 Virtual filesystem tree; no native processes or implicit host access.
 Default: visible entries, no symlink traversal, locale-aware name order,
 escaped filenames. Branch charset: --charset, TREE_CHARSET, virtual locale,
@@ -174,7 +221,14 @@ a trailing / selects directories. -P/-I match basenames; --matchdirs also
 matches relative directory paths and includes their immediate contents.
 --prune removes empty filtered branches. --gitignore/--gitfile read virtual
 ignore files; --info/--infofile display scoped virtual file comments.
--J emits JSON; -i removes text branches or JSON formatting whitespace.
+-J emits JSON; -X XML; -H HTML. -i removes branches/formatting whitespace.
+--fromfile reads path lists; --fromtabfile reads tab-indented lists. A dot operand
+reads stdin. --fflinks parses " -> " link targets. -o writes a virtual file.
+-R with -L generates 00Tree.html pages at each depth boundary.
+--hintro/--houtro read custom HTML; --nolinks omits HTML links.
+--hyperlink emits OSC 8 links; --scheme/--authority customize their URLs.
+-C forces colors; -A ANSI branches; -S CP437 branches. -q replaces unprintable
+characters; -N preserves them; -Q quotes names; -F appends file type indicators.
 -p/-u/-g show permissions and virtual owners; -s/-h/--si show sizes.
 -D/--timefmt show modification times using virtual TZ/locale (default UTC/C).
 --du totals the selected tree within depth/filter limits, including directories.

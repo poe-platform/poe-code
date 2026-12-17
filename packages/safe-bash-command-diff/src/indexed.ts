@@ -142,8 +142,9 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
     await load(old, sources.left);
     await load(next, sources.right);
     let commonLines = 0;
-    // Ordinary identical inputs need no per-line comparison or edit groups.
-    if (options.format === "normal" && !options.reportSame && old.size === next.size) {
+    // Reuse raw equality and complete prefix lines without changing finite work accounting.
+    if (old.size === next.size && (options.format === "normal" && !options.reportSame
+      || budget.limits.maxWork === Infinity && (options.format === "normal" || options.format === "unified" || options.format === "context"))) {
       let same = true;
       for (let position = 0; same && position < old.size; position += 16384) {
         const length = Math.min(16384, old.size - position);
@@ -157,7 +158,10 @@ export async function indexedDiff(budget: Budget, options: DiffFlags, left: stri
         const checkpoint = budget.checkpoint();
         if (checkpoint) await checkpoint;
       }
-      if (same) return { different: false, trouble };
+      if (same) {
+        if (options.reportSame) await text(diffMessage`Files ${options.labels[0] ?? left} and ${options.labels[1] ?? right} are identical\n`);
+        return { different: false, trouble };
+      }
     }
     if (!options.text && (old.binary || next.binary)) {
       let same = old.size === next.size && old.length === next.length;

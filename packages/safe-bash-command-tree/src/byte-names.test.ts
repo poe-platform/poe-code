@@ -138,3 +138,12 @@ test("tree keeps valid UTF-8 beside malformed sequences within one filename", as
   assert.equal(result.stderr, "");
   assert.ok(result.stdout.toString().includes("é\\377\\303(\nchild\n"));
 });
+
+test("tree keeps scoped filter paths relative to roots with trailing slashes", async t => {
+  const fs = await fixture();
+  t.after(() => fs.destroy());
+  await writeFuseFile(fs, "/work/.gitignore", Buffer.from("/normal\n"));
+  const result = await run(fs, ["--gitignore", "-i", "--noreport", "/work//"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok(!result.stdout.toString().includes("normal"));
+});

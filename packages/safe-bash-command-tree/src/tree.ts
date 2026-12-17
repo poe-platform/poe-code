@@ -123,6 +123,7 @@ class Walker {
     for (const [filename, enabled] of [[".gitignore", this.args.gitignore], [".info", this.args.info]] as const) {
       if (!enabled) continue;
       let base = entry.path.bytes();
+      while (base.length > 1 && base.at(-1) === 47) base = base.subarray(0, -1);
       while (true) {
         const text = await readMetadata(new BytePath(joinName(base, filename)), this.budget);
         if (text !== undefined) {
@@ -492,7 +493,8 @@ class Walker {
         }
       } else entry = await this.inspect(new BytePath(bytesFrom(pathOf(this.budget.context, this.args.operands[index]!))), operand, operand);
       if (!entry.input && !root) {
-        const base = entry.path.bytes();
+        let base = entry.path.bytes();
+        while (base.length > 1 && base.at(-1) === 47) base = base.subarray(0, -1);
         entry.ignores = this.explicitIgnores.map(rule => ({ ...rule, base }));
         entry.comments = this.explicitComments.map(comment => ({ ...comment, base }));
       }

@@ -14,4 +14,3 @@ export function namePart(point = -1): boolean {
     || (point >= 48 && point <= 57) || (point >= 0x300 && point <= 0x36f)
     || (point >= 0x203f && point <= 0x2040);
 }
-

@@ -7,7 +7,9 @@ export function evalSyncTruncate(
 ): string | undefined {
   try {
     const args = parseArguments(opArgs, false);
-    if (args.display || args.ioBlocks || !writeFileSync || args.files.length === 0) return undefined;
+    // A later operand can fail after a write; declining then would replay that write.
+    // The asynchronous executor owns multi-file effects and per-file diagnostics.
+    if (args.display || args.ioBlocks || !writeFileSync || args.files.length !== 1) return undefined;
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     let refSize: bigint | undefined;
     if (args.reference !== undefined) {

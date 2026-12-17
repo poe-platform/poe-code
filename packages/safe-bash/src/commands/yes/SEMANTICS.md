@@ -105,11 +105,15 @@ single-operand byte behavior and asserts these dialect differences explicitly.
 
 | Option | Default | Accepted values |
 | --- | --- | --- |
-| `maxRecordBytes` | 1048576 | integer 1 through 16777216 |
+| `maxRecordBytes` | Infinity | positive safe integer or Infinity |
 | `chunkBytes` | 16384 | integer 1 through 16777216 |
 | plugin `replace` | false | boolean |
 
 Explicit `undefined` uses defaults; null or nonnumeric byte limits are invalid.
+`maxRecordBytes` has no command-level ceiling by default. Finite values may
+range from 1 through `Number.MAX_SAFE_INTEGER` (9007199254740991), including
+values above 16 MiB; actual record allocation remains subject to runtime and
+available-memory limits. Set a finite `maxRecordBytes` to bound record memory.
 The record admission check includes raw operand bytes, separators, and newline
 before allocating the record or copying argument bytes. Oversize records fail
 with status 1 and no stdout. A raw operand used in an option-error diagnostic
@@ -119,6 +123,7 @@ fixed help/version text do not count against the record limit.
 There is one reusable record, optionally replaced by a batch of whole records
 for small inputs. Each stdout write contains at most `chunkBytes`; a large
 record is split across writes without introducing extra separators/newlines.
+`chunkBytes` bounds each write, not the allocation of the full record.
 Views may share a record-sized backing buffer. Temporary argument copies and
 small-record batching use bounded additional memory; this is not an RSS or
 upstream argv-allocation guarantee. No output history or total-output cap is

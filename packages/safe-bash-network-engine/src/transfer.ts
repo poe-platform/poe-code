@@ -452,8 +452,8 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
       normalizePath(pathOf(context, output)) === normalizePath(pathOf(context, args.dumpHeader))) {
       throw new CurlError(23, "Body and header output files must differ");
     }
-    const initialRequestMethod = args.head || args.download?.spider ? "HEAD" : args.get ? "GET" : args.upload !== undefined ? "PUT" : body ? "POST" : "GET";
-    const initialMethod = args.method ?? initialRequestMethod;
+    let initialRequestMethod = args.head || args.download?.spider ? "HEAD" : args.get ? "GET" : args.upload !== undefined ? "PUT" : body ? "POST" : "GET";
+    let initialMethod = args.method ?? initialRequestMethod;
     requestHeaders(args, body?.contentType, args.user ?? parsed.user, true, limits.maxHeaderBytes);
     const retryRemaining = () => (args.retryMaxTimeMs ?? Infinity) - (performance.now() - start);
     attempts: for (let attempt = 0; attempt <= args.retries; attempt++) {
@@ -693,8 +693,10 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
           closedOutput = true;
         } finally { await writing?.close(); }
       }
-      if ((retryStatuses.has(response.status) || args.retryAllErrors && failure) && attempt < args.retries && retryRemaining() > 0) {
-        if (failure && (!args.silent || args.showError)) await deadlineDiagnostic(context, new CurlError(status(failure.exitCode), failure.message), remaining());
+      const retrySpiderWithGet = args.download?.spider && args.method === undefined && method === "HEAD" &&
+        (response.status === 500 || response.status === 501);
+      if ((retrySpiderWithGet || retryStatuses.has(response.status) || args.retryAllErrors && failure) && attempt < args.retries && retryRemaining() > 0) {
+        if (!retrySpiderWithGet && failure && (!args.silent || args.showError)) await deadlineDiagnostic(context, new CurlError(status(failure.exitCode), failure.message), remaining());
         const after = header(response.headers, "retry-after");
         let wait = args.retryDelayMs || Math.min(1000 * 2 ** attempt, 600_000);
         if (after !== undefined) {
@@ -702,6 +704,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
           if (Number.isFinite(parsed)) wait = Math.max(wait, parsed);
         }
         if (wait >= retryRemaining()) break;
+        if (retrySpiderWithGet) initialMethod = initialRequestMethod = "GET";
         await stop(response, signal); response = undefined;
         if (published && output !== undefined && output !== "-" && !args.download?.resume) await writeOutput(context, output, toByteSource(""), signal);
         await attemptOperation.close();

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { toByteSource } from "safe-bash-contracts";
 import type { CurlArguments } from "./args.js";
 import { createTransferCommand } from "./transfer.js";
@@ -115,4 +116,59 @@ for (const existing of [false, true]) test(`explicit no-clobber output ${existin
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(new TextDecoder().decode(await readFuseFile(result.fs, "/combined")), existing ? "local" : "body1body2");
   assert.equal(result.requests.length, existing ? 0 : 2);
+});
+
+// Recorded with GNU Wget 1.21.4 --spider --tries=2 --waitretry=0:
+// HEAD 500/501 then GET 200 succeeds; HEAD 200 needs no GET; HEAD 404/405
+// fails without GET. --tries=1 prevents fallback. Bodies are never saved.
+for (const scenario of [
+  { name: "500 falls back to GET", head: 500, methods: ["HEAD", "GET"], code: 0 },
+  { name: "501 falls back to GET", head: 501, methods: ["HEAD", "GET"], code: 0 },
+  { name: "successful HEAD needs no fallback", head: 200, methods: ["HEAD"], code: 0 },
+  { name: "missing URL remains missing", head: 404, methods: ["HEAD"], code: 22 },
+  { name: "405 remains an HTTP error", head: 405, methods: ["HEAD"], code: 22 },
+  { name: "failed GET remains an HTTP error", head: 501, get: 404, methods: ["HEAD", "GET"], code: 22 },
+  { name: "fallback consumes a retry", head: 501, retries: 0, methods: ["HEAD"], code: 22 },
+  { name: "fallback requires GET authorization", head: 501, denyGet: true, methods: ["HEAD"], code: 7 },
+  { name: "fallback redirects still require authorization", head: 501, redirect: true, methods: ["HEAD", "GET"], code: 7 },
+]) test(`spider ${scenario.name}`, async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const methods: string[] = [];
+  const authorized: string[] = [];
+  let disposed = 0, settled = false;
+  const pending = run({ download: { ...download, spider: true }, retries: scenario.retries ?? 1 }, {}, {
+    authorize: request => {
+      authorized.push(`${request.attempt} ${request.method} ${request.url}`);
+      return !(scenario.denyGet && request.method === "GET") && request.url === "https://example.test/file";
+    },
+    transport: async request => {
+      assert.equal(disposed, methods.length, "dispose each response before the next request");
+      methods.push(request.method);
+      assert.equal(request.responseBodyMode, "omit");
+      return {
+        status: request.method === "HEAD" ? scenario.head : scenario.redirect ? 302 : scenario.get ?? 200,
+        statusText: "", headers: scenario.redirect && request.method === "GET" ? [["Location", "https://other.test/file"]] : [],
+        body: { async *[Symbol.asyncIterator]() { yield assert.fail("spider must not read response bodies"); } },
+        async dispose() { disposed++; },
+      };
+    },
+  }).finally(() => { settled = true; });
+  for (let turn = 0; turn < 100 && !settled; turn++) {
+    await setImmediate();
+    t.mock.timers.tick(1000);
+  }
+  assert.equal(settled, true, "spider must finish within bounded simulated time");
+  const result = await pending;
+  assert.equal(result.exitCode, scenario.code, result.stderr);
+  assert.deepEqual(methods, scenario.methods);
+  assert.equal(disposed, methods.length);
+  assert.deepEqual(authorized, [
+    "0 HEAD https://example.test/file",
+    ...(scenario.methods.length > 1 || scenario.denyGet ? ["1 GET https://example.test/file"] : []),
+    ...(scenario.redirect ? ["1 GET https://other.test/file"] : []),
+  ]);
+  assert.equal(result.stdout, "");
+  assert.deepEqual(await readFuseDirectory(result.fs, "/"), []);
+  if (scenario.code === 0) assert.equal(result.stderr, "");
+  else assert.ok(result.stderr.includes(scenario.code === 7 ? "Network access denied by host policy" : "HTTP response status"), result.stderr);
 });

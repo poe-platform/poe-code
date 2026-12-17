@@ -131,7 +131,7 @@ for (const kind of ["bytes", "index"] as const) for (const overflow of [false, t
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     }, {});
     const document = new IndexedDocument(budget);
-    const length = (kind === "bytes" ? defaultStorageCacheBytes - 8 : Math.floor((defaultStorageCacheBytes - 8) / 24)) + Number(overflow);
+    const length = (kind === "bytes" ? defaultStorageCacheBytes - 8 : Math.floor((defaultStorageCacheBytes - 8) / 12)) + Number(overflow);
     try {
       assert.equal(opened.mock.callCount(), 0, "storage is allocated lazily");
       await document.load(toByteSource((kind === "bytes" ? "x" : "\n").repeat(length)));
@@ -180,5 +180,63 @@ for (const pages of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
     }, {});
     try { assert.throws(() => new IndexedDocument(budget, pages), RangeError); }
     finally { await budget.close(); }
+  });
+}
+
+for (const count of [1023, 1024, 1025, 4097]) test(`mixed line records survive buffer and page boundaries: ${count}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const budget = new Budget({ command: "diff", args: [], cwd: "/", env: {}, fs,
+    signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
+  }, { maxWork: 100_000 });
+  const document = new IndexedDocument(budget, 1);
+  const records = Array.from({ length: count }, (_, i) => Buffer.from("é".repeat(i % 6) + "z" +
+    (i === count - 1 ? "" : ["\r", "\r\n", "\n"][i % 3])));
+  const bytes = Buffer.concat(records);
+  try {
+    await document.load((async function* () {
+      for (let offset = 0; offset < bytes.length; offset += 1021) yield bytes.subarray(offset, offset + 1021);
+    })(), "universal");
+    assert.equal(document.length, count);
+    assert.equal(budget.remainingWork, 100_000 - bytes.length);
+    let end = bytes.length;
+    for (let i = count - 1; i >= 0; i--) {
+      const record = records[i]!;
+      let hash = 2166136261;
+      for (const byte of record) hash = Math.imul(hash ^ byte, 16777619) >>> 0;
+      assert.deepEqual(await document.line(i), { start: end - record.length, end, hash });
+      end -= record.length;
+    }
+    assert.equal((await document.line(count - 1)).end, bytes.length, "evicted tail records remain readable");
+    assert.equal((await document.line(0)).start, 0);
+  } finally { await document.close(); await budget.close(); }
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
+});
+
+for (const ending of ["\n", "\r", ""]) for (const cancel of [false, true]) {
+  test(`document retires a failed index flush: ending=${JSON.stringify(ending)}, cancel=${cancel}`, async t => {
+    const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+    const opened = t.mock.fn(fs.createAnonymous!), released = t.mock.method(fs, "release");
+    fs.createAnonymous = opened;
+    const reason = new Error("index flush failed");
+    fs.write = t.mock.fn(async () => {
+      await Promise.resolve();
+      if (cancel) controller.abort(reason);
+      throw reason;
+    });
+    const budget = new Budget({ command: "diff", args: [], cwd: "/", env: {}, fs,
+      signal: controller.signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
+    }, {});
+    const document = new IndexedDocument(budget, 1);
+    let returned = false;
+    try {
+      await assert.rejects(document.load((async function* () {
+        try { yield Buffer.from("x\n".repeat(2047) + "tail" + ending + (ending === "\r" ? "next" : "")); }
+        finally { returned = true; }
+      })(), "universal"), error => error === reason);
+      assert.equal(returned, true);
+      assert.equal(opened.mock.callCount(), 1, "the index spills before the short source data");
+    } finally { await document.close(); await budget.close(); }
+    assert.equal(released.mock.callCount(), opened.mock.callCount());
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   });
 }

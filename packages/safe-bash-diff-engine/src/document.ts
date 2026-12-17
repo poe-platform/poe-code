@@ -40,19 +40,18 @@ export class IndexedDocument {
     if (this.loaded) throw new Error("Document is already loaded");
     this.loaded = true;
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-    const records = new Uint8Array(24 * 512);
+    const records = new Uint8Array(12 * 1024);
     const view = new DataView(records.buffer);
     let used = 0, start = 0, hash = 2166136261;
     let carriageReturn = false;
-    const record = async (end: number) => {
-      view.setFloat64(used, start, true);
-      view.setFloat64(used + 8, end, true);
-      view.setUint32(used + 16, hash, true);
-      used += 24;
+    const record = (end: number) => {
+      view.setFloat64(used, end, true);
+      view.setUint32(used + 8, hash, true);
+      used += 12;
       this.length++;
       start = end;
       hash = 2166136261;
-      if (used === records.length) { await this.index.append(records); used = 0; }
+      if (used === records.length) { used = 0; return this.index.append(records); }
     };
     for await (const bytes of readBytes(source, this.budget.context.signal)) {
       for (let offset = 0; offset < bytes.length; offset += 16384) {
@@ -64,11 +63,11 @@ export class IndexedDocument {
         }
         for (let i = 0; i < block.length; i++) {
           const byte = block[i]!;
-          if (carriageReturn && byte !== 10) await record(this.size + i);
+          if (carriageReturn && byte !== 10) { const flush = record(this.size + i); if (flush) await flush; }
           carriageReturn = lineEndings === "universal" && byte === 13;
           this.binary ||= byte === 0;
           hash = Math.imul(hash ^ byte, 16777619) >>> 0;
-          if (byte === 10) await record(this.size + i + 1);
+          if (byte === 10) { const flush = record(this.size + i + 1); if (flush) await flush; }
         }
         this.size += block.length;
         this.budget.step(block.length);
@@ -79,7 +78,7 @@ export class IndexedDocument {
     if (this.validUtf8) {
       try { decoder.decode(); } catch { this.validUtf8 = false; }
     }
-    if (start < this.size) await record(this.size);
+    if (start < this.size) { const flush = record(this.size); if (flush) await flush; }
     if (used) await this.index.append(records.subarray(0, used));
   }
 
@@ -87,9 +86,11 @@ export class IndexedDocument {
     if (!Number.isSafeInteger(position) || position < 0 || position >= this.length) throw new RangeError("Invalid document line");
     const cached = this.cache.get(position);
     if (cached) return cached;
-    const bytes = await this.index.read(8 + position * 24, 24);
+    // Each start is the preceding line's end; read both records together.
+    const bytes = await this.index.read(8 + Math.max(0, position - 1) * 12, position === 0 ? 12 : 24);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const line = { start: view.getFloat64(0, true), end: view.getFloat64(8, true), hash: view.getUint32(16, true) };
+    const line = { start: position === 0 ? 0 : view.getFloat64(0, true),
+      end: view.getFloat64(bytes.length - 12, true), hash: view.getUint32(bytes.length - 4, true) };
     if (!this.budget.documentCache) {
       if (this.cache.size === 256) this.cache.delete(this.cache.keys().next().value!);
       this.cache.set(position, line);

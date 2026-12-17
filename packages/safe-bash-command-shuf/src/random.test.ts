@@ -70,3 +70,58 @@ test("entropy failure never exposes partial bytes on retry", async t => {
   }
   await random.close();
 });
+
+for (const size of [0, 1, 2, 10, 255, 256, 257, 65535, 65536, 65537]) {
+  test(`dense permutation matches seeded BigInt draws at size ${size}`, async () => {
+    const ctx = context();
+    const bytes = new Uint8Array(200000);
+    let seed = 123456789;
+    for (let i = 0; i < bytes.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      bytes[i] = seed >>> 24;
+    }
+    await writeFuseFile(ctx.fs, "/entropy", bytes);
+    const reference = new RandomIntegers(ctx, "/entropy");
+    const random = new RandomIntegers(ctx, "/entropy");
+    await reference.open();
+    await random.open();
+    const count = size;
+    const expected = Uint32Array.from({ length: size }, (_, i) => i);
+    for (let i = 0; i < count; i++) {
+      const chosen = i + Number(await reference.choose(BigInt(size - i)));
+      [expected[i], expected[chosen]] = [expected[chosen]!, expected[i]!];
+    }
+    const actual = new Uint32Array(size);
+    await random.fillDense(actual, count);
+    assert.deepEqual(actual.subarray(0, count), expected.subarray(0, count));
+    await reference.close();
+    await random.close();
+  });
+}
+
+test("dense permutation preserves rejection and depletion diagnostics", async () => {
+  const ctx = context();
+  await writeFuseFile(ctx.fs, "/entropy", Uint8Array.of(255, 7));
+  const random = new RandomIntegers(ctx, "/entropy");
+  await random.open();
+  const ids = new Uint32Array(10);
+  await assert.rejects(random.fillDense(ids, 10), /shuf: .*entropy.*: end of file/);
+  assert.equal(ids[0], 7);
+  await random.close();
+});
+
+for (const rejection of [false, true]) test(`dense permutation yields for cancellation (${rejection ? "rejections" : "draws"})`, async () => {
+  const controller = new AbortController();
+  const ctx = { ...context(), signal: controller.signal };
+  await writeFuseFile(ctx.fs, "/entropy", new Uint8Array(65536).fill(rejection ? 255 : 0));
+  const random = new RandomIntegers(ctx, "/entropy");
+  await random.open();
+  const reason = new Error("cancel dense permutation");
+  const timer = setTimeout(() => controller.abort(reason), 0);
+  try {
+    await assert.rejects(random.fillDense(new Uint32Array(rejection ? 10 : 10000), rejection ? 10 : 10000), error => error === reason);
+  } finally {
+    clearTimeout(timer);
+    await random.close();
+  }
+});

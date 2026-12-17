@@ -120,7 +120,8 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
         diagnostic = fileQuote(parsed.random ?? "getrandom", unicode);
         if (reservoir && parsed.count > 0n || parsed.repeat || count > 0n) await random.open();
         if (parsed.repeat && parsed.random === undefined) random.seed();
-        diagnostic = parsed.random === undefined ? "getrandom" : `${quote(parsed.random, unicode)}: read error`;
+        const randomDiagnostic = parsed.random === undefined ? "getrandom" : `${quote(parsed.random, unicode)}: read error`;
+        diagnostic = randomDiagnostic;
         if (reservoir) {
           let seen = 0n;
           while (seen < parsed.count) {
@@ -135,7 +136,7 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
           }
           if (seen === parsed.count) {
             while (true) {
-              diagnostic = parsed.random === undefined ? "getrandom" : `${quote(parsed.random, unicode)}: read error`;
+              diagnostic = randomDiagnostic;
               const chosen = await random.choose(seen + 1n);
               diagnostic = "read error";
               const next = await source!.next();
@@ -171,9 +172,11 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
           denseSwaps = new Uint32Array(Number(size));
           if (!streamDirect) densePermutation = denseSwaps;
         }
-        diagnostic = parsed.random === undefined ? "getrandom" : `${quote(parsed.random, unicode)}: read error`;
+        diagnostic = randomDiagnostic;
         const useSyncRandom = parsed.random === undefined;
-        if (!parsed.repeat && !streamDirect) {
+        if (densePermutation && !reservoir && !useSyncRandom) {
+          await random.fillDense(densePermutation, Number(ahead));
+        } else if (!parsed.repeat && !streamDirect) {
           for (let index = 0n; index < ahead; index++) {
             const chosen = index + (useSyncRandom ? random.chooseSync(size - index) : await random.choose(size - index));
             if (denseSwaps && densePermutation) {
@@ -200,7 +203,7 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
         const sink = createBufferedOutput(output?.sink ?? context.stdout, context.signal);
         for (let index = 0n; index < ahead; index++) {
           context.signal.throwIfAborted();
-          diagnostic = parsed.random === undefined ? "getrandom" : `${quote(parsed.random, unicode)}: read error`;
+          diagnostic = randomDiagnostic;
           let chosen: bigint;
           if (parsed.repeat) {
             chosen = useSyncRandom ? random.chooseSync(size) : await random.choose(size);

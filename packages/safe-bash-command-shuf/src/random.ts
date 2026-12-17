@@ -109,6 +109,42 @@ export class RandomIntegers {
     }
   }
 
+  /** Fill a fresh dense table in one pass; no further draws use this sampler. */
+  async fillDense(ids: Uint32Array, count: number): Promise<void> {
+    let maximum = 0;
+    let value = 0;
+    for (let index = 0; index < count; index++) {
+      const size = ids.length - index;
+      const target = size - 1;
+      let attempts = 0;
+      while (true) {
+        this.signal.throwIfAborted();
+        if (++attempts % 256 === 0) await yieldTurn(this.signal);
+        // Before refill maximum < size - 1; each byte keeps arithmetic below 2^40.
+        while (maximum < target) {
+          const byte = this.offset < this.bytes.length ? this.bytes[this.offset++]! : await this.byte();
+          value = value * 256 + byte;
+          maximum = maximum * 256 + 255;
+        }
+        const excess = maximum - target;
+        const unusable = excess % size;
+        const remainder = value % size;
+        if (value <= maximum - unusable) {
+          value = Math.floor(value / size);
+          maximum = Math.floor(excess / size);
+          const chosen = index + remainder;
+          const picked = (ids[chosen] || chosen + 1) - 1;
+          if (chosen !== index) ids[chosen] = ids[index] || index + 1;
+          ids[index] = picked;
+          break;
+        }
+        value = remainder;
+        maximum = unusable - 1;
+      }
+      if (index % 1024 === 1023) await yieldTurn(this.signal);
+    }
+  }
+
   async choose(size: bigint): Promise<bigint> {
     if (size < 1n || size > wordMax) throw new RangeError("shuf choice size out of range");
     const target = size - 1n;

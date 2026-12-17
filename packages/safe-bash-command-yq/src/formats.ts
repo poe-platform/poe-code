@@ -9,7 +9,7 @@ import { Decimal, numberText } from "safe-bash-query-engine/numbers";
 
 export type MikeFormat = "yaml" | "json" | "csv" | "tsv" | "props" | "xml" | "ini" | "toml" | "base64" | "uri" | "shell" | "lua";
 
-type Value = null | boolean | number | string | Value[] | { [key: string]: Value };
+type Value = null | boolean | number | bigint | string | Value[] | { [key: string]: Value };
 function mapping(value: Value): value is { [key: string]: Value } { return value !== null && typeof value === "object" && !Array.isArray(value); }
 
 async function properties(text: string, work: NativeWork): Promise<Value> {
@@ -171,11 +171,21 @@ export async function decodeFormat(text: string, filename: string, fileIndex: nu
 
 export async function encodeFormat(candidate: Candidate, format: MikeFormat, yaml: YamlModule, work: NativeWork): Promise<string> {
   const encoded = await encodeNative(candidate, { format: "json", indent: 0, unwrap: false, compactSequence: false }, yaml, work);
-  const value = JSON.parse(encoded) as Value;
+  const value = JSON.parse(encoded, (_key: string, item: Value, context?: { source: string }) => {
+    if (typeof item !== "number" || Number.isSafeInteger(item)) return item;
+    const source = context!.source;
+    return source.includes(".") || source.includes("e") || source.includes("E") ? item : BigInt(source);
+  }) as Value;
+  const json = (item: Value): string => {
+    if (typeof item === "bigint") return String(item);
+    if (Array.isArray(item)) return `[${item.map(json).join(",")}]`;
+    if (mapping(item)) return `{${Object.entries(item).map(([key, child]) => `${JSON.stringify(key)}:${json(child)}`).join(",")}}`;
+    return JSON.stringify(item);
+  };
   const chunks: string[] = [];
   let size = 0;
   const append = (text: string) => { const bytes = utf8ByteLength(text); if (bytes > work.limits.maxOutputBytes - size) throw new MikeError("yq limit exceeded: maxOutputBytes"); size += bytes; chunks.push(text); };
-  const primitive = (item: Value) => item === null ? "" : typeof item === "object" ? JSON.stringify(item) : String(item);
+  const primitive = (item: Value) => item === null ? "" : typeof item === "object" ? json(item) : String(item);
   if (format === "base64" || format === "uri") {
     if (typeof value !== "string") throw new MikeError(`${format} encoding requires a string`);
     append(format === "base64" ? encodeBase64(utf8Encoder.encode(value)) : encodeURIComponent(value).split("%20").join("+").split("!").join("%21").split("'").join("%27").split("(").join("%28").split(")").join("%29").split("*").join("%2A"));
@@ -190,7 +200,7 @@ export async function encodeFormat(candidate: Candidate, format: MikeFormat, yam
     const write = async (item: Value, depth: number): Promise<void> => {
       { const t = work.tick(); if (t) await t; } work.depth(depth);
       if (item === null) { append("nil"); return; }
-      if (typeof item !== "object") { append(JSON.stringify(item)); return; }
+      if (typeof item !== "object") { append(json(item)); return; }
       append("{\n");
       for (const [key, child] of Object.entries(item)) { append("\t".repeat(depth + 1)); if (!Array.isArray(item)) append(`[${JSON.stringify(key)}] = `); await write(child, depth + 1); append(";\n"); }
       append("\t".repeat(depth) + "}");
@@ -239,7 +249,7 @@ export async function encodeFormat(candidate: Candidate, format: MikeFormat, yam
           for (const [key, child] of Object.entries(item)) entries.push(`${tomlKey(key)} = ${await tomlValue(child, depth + 1)}`);
           return `{ ${entries.join(", ")} }`;
         }
-        return JSON.stringify(item);
+        return json(item);
       };
       const write = async (item: { [key: string]: Value }, path: string[], depth: number): Promise<void> => {
         { const t = work.tick(); if (t) await t; } work.depth(depth);

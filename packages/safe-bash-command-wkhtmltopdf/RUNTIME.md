@@ -112,8 +112,11 @@ command subsequently rejects conversion.
 
 Semantics are source-derived from wkhtmltopdf commit
 `024b2b2bb459dd904d15b911d04c6df4ff2c9031`. No patched-Qt binary profile has been
-qualified. A `static` switch disposition means parser admission, not renderer
-support. Resource, harness and excluded switches fail explicitly; no capabilities
+qualified. A `static` switch disposition means parser admission. The parser also retains
+explicit canonical switch names in `requestedOptions`, bounded by argument limits.
+The built-in renderer rejects its unsupported explicit options before rendering,
+including requests equal to parser defaults; trusted renderers receive the parsed
+settings unchanged. See [the flag reference](FLAGS.md). Resource, harness and excluded switches fail explicitly; no capabilities
 can be enabled through these APIs. Default JavaScript settings are recorded as
 source settings only and never execute scripts.
 

@@ -2,6 +2,7 @@ import { Parser, type DefaultTreeAdapterMap } from "parse5";
 import { collectCss, type CssBox, type CssTextStyle, type CssStyle } from "./css.js";
 import { layoutTextLines, type TextRun } from "./text-layout.js";
 import { WkhtmltopdfError } from "./errors.js";
+import { PAGE_SIZES_PT } from "./page-sizes.js";
 import { drainCooperativeSteps } from "safe-bash-contracts/yield";
 import {
   PdfDocument,
@@ -51,18 +52,11 @@ export const pdfAstRendererProfile: RendererProfile = Object.freeze({
   ] as const),
 });
 
-const PAGE_SIZES_PT: Record<string, [number, number]> = {
-  A3: [841.89, 1190.55],
-  A4: [595.28, 841.89],
-  A5: [419.53, 595.28],
-  B4: [708.66, 1000.63],
-  B5: [498.9, 708.66],
-  Letter: [612, 792],
-  Legal: [612, 1008],
-  Executive: [522, 756],
-  Tabloid: [792, 1224],
-  Ledger: [792, 1224],
-};
+const unsupportedRendererOptions = new Set([
+  "--zoom", "--minimum-font-size", "--disable-smart-shrinking", "--enable-smart-shrinking",
+  "--viewport-size", "--print-media-type", "--no-print-media-type", "--image-quality",
+  "--image-dpi", "--no-pdf-compression", "--enable-forms",
+]);
 
 function decodeBase64(b64: string): Uint8Array {
   const clean = b64.replace(/[^A-Za-z0-9+/=]/g, "");
@@ -111,7 +105,8 @@ function resolvePageBox(global: GlobalSettings): {
   marginLeft: number;
   marginRight: number;
 } {
-  const base = PAGE_SIZES_PT[global.pageSize] ?? PAGE_SIZES_PT.A4!;
+  const base = PAGE_SIZES_PT[global.pageSize];
+  if (!base) throw new WkhtmltopdfError("INVALID_VALUE", "Unknown page size", "--page-size");
   let width = global.pageWidth.value > 0 ? lengthToPoints(global.pageWidth, global.dpi, base[0]) : base[0];
   let height = global.pageHeight.value > 0 ? lengthToPoints(global.pageHeight, global.dpi, base[1]) : base[1];
   if (global.orientation === "Landscape") {
@@ -227,11 +222,12 @@ function nodeText(node: HtmlNode): string {
   return blockTags.has(node.nodeName) ? "\n" + text + "\n" : text;
 }
 
-function* tableCellContent(node: HtmlNode, memoryBudget?: PdfMemoryBudget): Generator<string | PngImage> {
+function* tableCellContent(node: HtmlNode, loadImages: boolean, memoryBudget?: PdfMemoryBudget): Generator<string | PngImage> {
   if (node.nodeName === "#text") { yield (node as DefaultTreeAdapterMap["textNode"]).value; return; }
   if (hiddenTags.has(node.nodeName)) return;
   if (node.nodeName === "br") { yield "\n"; return; }
   if ("tagName" in node && node.tagName === "img") {
+    if (!loadImages) return;
     const image = readPngImage(node, undefined, memoryBudget);
     if (!image || !Number.isFinite(image.displayWidth) || image.displayWidth <= 0
       || !Number.isFinite(image.displayHeight) || image.displayHeight <= 0) {
@@ -244,7 +240,7 @@ function* tableCellContent(node: HtmlNode, memoryBudget?: PdfMemoryBudget): Gene
     throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "SVG content inside table cells is unsupported");
   }
   if (blockTags.has(node.nodeName)) yield "\n";
-  for (const child of children(node)) yield* tableCellContent(child, memoryBudget);
+  for (const child of children(node)) yield* tableCellContent(child, loadImages, memoryBudget);
   if (node.nodeName === "td" || node.nodeName === "th") yield "\t";
   if (blockTags.has(node.nodeName)) yield "\n";
 }
@@ -292,9 +288,9 @@ function replaceText(text: string, key: string, value: string, memoryBudget?: Pd
   return text.split(key).join(value);
 }
 
-function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string, string][], signal: AbortSignal, memoryBudget?: PdfMemoryBudget): Generator<void, { title: string; blocks: HtmlBlock[] }, void> {
+function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal: AbortSignal, memoryBudget?: PdfMemoryBudget): Generator<void, { title: string; blocks: HtmlBlock[] }, void> {
   let html = rawHtml;
-  for (const [key, value] of replacements) {
+  for (const [key, value] of settings.replacements) {
     signal.throwIfAborted();
     html = replaceText(html, key, value, memoryBudget);
   }
@@ -383,6 +379,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
       if (hiddenTags.has(node.nodeName) || node.nodeName === "#comment") continue;
       if (!("tagName" in node)) { inline.push(node); continue; }
       const tag = node.tagName;
+      if (tag === "img" && !settings.web.loadImages) continue;
       const css = styles.get(node)?.box;
       const textStyle = textStyles.get(node) ?? inherited;
       if (!blockTags.has(tag) && !css) {
@@ -476,7 +473,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
                 if (lines) content.push(lines);
                 text = "";
               };
-              for (const part of tableCellContent(cell, memoryBudget)) {
+              for (const part of tableCellContent(cell, settings.web.loadImages, memoryBudget)) {
                 signal.throwIfAborted();
                 yield;
                 if (typeof part === "string") text += part;
@@ -1020,6 +1017,11 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
     let cooperativeWork = 0;
     request.signal.throwIfAborted();
     const { job, inputs, signal, limits } = request;
+    for (const option of job.requestedOptions) {
+      if (unsupportedRendererOptions.has(option)) {
+        throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "The static renderer does not support this option", option);
+      }
+    }
     let font: PdfFontHandle | undefined;
     if (job.global.fontFile && !request.font) {
       throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "The requested font resource was not supplied");
@@ -1041,7 +1043,6 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
       yield;
       signal.throwIfAborted();
     }
-    const decoder = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true });
     const box = resolvePageBox(job.global);
     const grayscale = job.global.colorMode === "grayscale";
     const laidOutPerObject: LaidOutPageSpec[][] = [];
@@ -1056,10 +1057,16 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
             yield;
         signal.throwIfAborted();
         const obj = job.objects[i]!;
+        let decoder: TextDecoder;
+        try {
+          decoder = new TextDecoder(obj.settings.web.defaultEncoding || "utf-8", { fatal: false, ignoreBOM: true });
+        } catch {
+          throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "The static renderer does not support this encoding", "--encoding");
+        }
         const htmlBytes = inputs[i] ?? new Uint8Array(0);
         memoryBudget?.reserve(htmlBytes.byteLength * 2);
         const htmlText = decoder.decode(htmlBytes);
-        const parsed = (yield* parseHtmlDocumentSteps(htmlText, obj.settings.replacements, signal, memoryBudget));
+        const parsed = (yield* parseHtmlDocumentSteps(htmlText, obj.settings, signal, memoryBudget));
         if (!inferredDocumentTitle && parsed.title) {
             inferredDocumentTitle = parsed.title;
         }

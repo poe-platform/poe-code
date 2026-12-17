@@ -10,6 +10,8 @@ export interface DocumentObject {
 }
 export interface ParsedInvocation {
   readonly mode: "conversion" | "batch" | "information";
+  /** Explicit canonical switch names, bounded by the argument limit. */
+  readonly requestedOptions: readonly string[];
   readonly global: GlobalSettings;
   readonly pageDefaults: PageSettings;
   readonly objects: readonly DocumentObject[];
@@ -28,6 +30,7 @@ export function parseInvocation(argv: readonly string[], options: ParseOptions):
   const global = createGlobalSettings();
   const defaults = createPageSettings();
   const objects: DocumentObject[] = [];
+  const requestedOptions: string[] = [];
   let index = 0;
   let literal = false;
 
@@ -67,14 +70,15 @@ export function parseInvocation(argv: readonly string[], options: ParseOptions):
           if (error instanceof WkhtmltopdfError) throw new WkhtmltopdfError(error.code, error.message, entry.name);
           throw error;
         }
+        requestedOptions.push(entry.name);
         if (global.action) return;
       }
     }
   };
 
   parseOptions(defaults, "leading");
-  if (global.action) return { mode: "information", global, pageDefaults: defaults, objects, output: null };
-  if (global.readArgsFromStdin && !options.batchJob) return { mode: "batch", global, pageDefaults: defaults, objects, output: null };
+  if (global.action) return { mode: "information", global, requestedOptions, pageDefaults: defaults, objects, output: null };
+  if (global.readArgsFromStdin && !options.batchJob) return { mode: "batch", global, requestedOptions, pageDefaults: defaults, objects, output: null };
   while (index < argv.length - 1) {
     budget.admitObject(defaults.replacements.length);
     const settings = clonePageSettings(defaults);
@@ -106,7 +110,7 @@ export function parseInvocation(argv: readonly string[], options: ParseOptions):
   if (margins.some(margin => margin.unit !== global.marginLeft.unit)) {
     throw new WkhtmltopdfError("MARGIN_UNITS", "All margins must use the same normalized unit");
   }
-  return { mode: "conversion", global, pageDefaults: defaults, objects, output: argv[index]! };
+  return { mode: "conversion", global, requestedOptions, pageDefaults: defaults, objects, output: argv[index]! };
 }
 
 /** Pinned batch state tokenizer; no shell evaluation, expansion or quote errors. */

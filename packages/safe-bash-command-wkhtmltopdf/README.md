@@ -10,11 +10,11 @@ flowchart LR
     Action --> Result["PDF ready to distribute"]
 ```
 
-| Task                 | Command                                                           |
-| -------------------- | ----------------------------------------------------------------- |
-| Convert an HTML file | `wkhtmltopdf report.html report.pdf`                              |
+| Task                 | Command                                             |
+| -------------------- | --------------------------------------------------- |
+| Convert an HTML file | `wkhtmltopdf report.html report.pdf`                |
 | Supply a CJK font    | `wkhtmltopdf --font-file fonts/report.ttf report.html report.pdf` |
-| Choose page size     | `wkhtmltopdf --page-size A4 report.html report.pdf`               |
+| Choose page size     | `wkhtmltopdf --page-size A4 report.html report.pdf` |
 
 ## Use in Safe Bash
 
@@ -30,13 +30,16 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-The default renderer handles static content and a limited CSS profile; it is not a browser. Unsupported layout features fail explicitly. Registration is opt-in, and `limits.maxPages` can cap the final page count. Flowing paragraphs paginate with supported font sizes, text colors, and links; tables can include embedded PNG images. Ordered lists preserve `start`, `reversed`, and item `value` attributes, including nested lists. Integer attributes follow HTML decimal-prefix parsing and fallback rules; counters outside the safe integer range fail before replacing an existing output. Built-in fonts cover selectable WinAnsi text.
+The default renderer handles static content and a limited CSS profile; it is not a browser. Unsupported layout features fail explicitly. Registration is opt-in, and `limits.maxPages` can cap the final page count. Flowing paragraphs paginate with supported font sizes, text colors, and links; tables can include embedded PNG images. Ordered lists preserve `start`, `reversed`, and item `value` attributes, including nested lists. Integer attributes follow HTML decimal-prefix parsing and fallback rules; counters outside the safe integer range fail before replacing an existing output. Built-in fonts cover selectable WinAnsi text. `--encoding` selects a runtime-supported TextDecoder encoding for each input (UTF-8 by default). `--no-images` skips embedded images, including table images, without decoding their bytes; `--images` re-enables them.
 
 TOC conversion, HTML headers/footers (`--header-html`, `--footer-html`), custom TOC stylesheets (`--xsl-style-sheet`), and outline file output (`--dump-outline`) are unsupported, including with a trusted renderer. They fail with `UNSUPPORTED_CAPABILITY` before renderer invocation and preserve existing output files. Heading outlines and `--dump-default-toc-xsl` do not provide TOC conversion. See the [flag reference](FLAGS.md) for admission limits.
 
 Inline styles and `<style>` rules support type, class, ID, universal, descendant, and child selectors, with specificity, source order, and `!important`. Supported declarations cover font size, text color, static/relative/absolute block positioning, top/left offsets, margins, padding, width, height, and explicit page breaks. Lengths use `pt`, `px`, `in`, `cm`, `mm`, `pc`, or unitless zero. Font size and text color inherit through inline content.
 
 CSS font-family/weight/style, text alignment, backgrounds, borders, `display:none`, relative units such as `%` and `em`, attribute/pseudo/sibling selectors, at-rules (including `@media` and `@font-face`), and external stylesheets are outside this profile. Unsupported matched declarations, selectors, and stylesheet sources fail with `UNSUPPORTED_CAPABILITY` before replacing the output; they do not silently degrade. Use a trusted renderer binding when a document needs these features or browser print layout.
+
+The built-in renderer rejects explicit zoom, minimum-font-size, smart-shrinking, viewport, print-media, image quality/DPI, PDF-compression, and form-enabling requests with `UNSUPPORTED_CAPABILITY`, preserving existing output. These switches remain available as parsed settings for trusted injected renderers. `--disable-forms` retains static output without interactive fields.
+
 
 The adapter extension `--font-file path.ttf` embeds a caller-supplied TrueType font from the shell filesystem. It supports searchable Simplified Chinese such as `中文` alongside ASCII when the font covers every character. The single supplied face is used for text, headings, tables, and page furniture, including text measurements; it does not provide CSS font selection, style variants, script shaping, or universal fallback. Missing glyphs fail explicitly before publication. Failed rendering preserves existing output files.
 

@@ -29,6 +29,7 @@ export function createPrCommand(options: PrCommandsOptions = {}): CommandDefinit
         const timeLocale = context.env.LC_ALL || context.env.LC_TIME || context.env.LANG || "C";
         let sampled: number | undefined;
         const date = (reader: Reader | undefined): string => {
+          if (!parsed.extremities || parsed.length <= 10) return "";
           let milliseconds: number;
           if (reader?.stat) {
             if (reader.stat.mtimeNs === undefined) throw new PrError("invalid header timestamp");
@@ -37,24 +38,18 @@ export function createPrCommand(options: PrCommandsOptions = {}): CommandDefinit
           else milliseconds = sampled ??= (options.clock ?? Date.now)();
           const value = new Date(milliseconds);
           if (!Number.isFinite(milliseconds) || Number.isNaN(value.getTime())) throw new PrError("invalid header timestamp");
-          if (parsed.dateFormat !== undefined) {
-            try {
-              return formatDate(parsed.dateFormat, BigInt(Math.trunc(milliseconds)) * 1_000_000n, new TimeZone("UTC"), {
-                maxArguments: limits.maxArguments, maxArgumentBytes: limits.maxArgumentBytes,
-                maxOutputBytes: Math.min(limits.maxBufferedBytes, limits.maxOutputBytes),
-                maxEnvironmentEntries: 1, maxFormatWidth: limits.maxPageWidth,
-              }, timeLocale).slice(0, -1);
-            } catch (error) {
-              if (error instanceof CommandFailure || error instanceof FsError) throw new PrError(error.message);
-              throw error;
-            }
+          const pattern = parsed.dateFormat ?? (context.env.POSIXLY_CORRECT !== undefined && (timeLocale === "C" || timeLocale === "POSIX")
+            ? "%b %e %H:%M %Y" : "%Y-%m-%d %H:%M");
+          try {
+            return formatDate(pattern, BigInt(Math.trunc(milliseconds)) * 1_000_000n, new TimeZone(context.env.TZ ?? "UTC"), {
+              maxArguments: limits.maxArguments, maxArgumentBytes: limits.maxArgumentBytes,
+              maxOutputBytes: Math.min(limits.maxBufferedBytes, limits.maxOutputBytes),
+              maxEnvironmentEntries: 1, maxFormatWidth: limits.maxPageWidth,
+            }, timeLocale).slice(0, -1);
+          } catch (error) {
+            if (error instanceof CommandFailure || error instanceof FsError) throw new PrError(error.message);
+            throw error;
           }
-          const year = String(value.getUTCFullYear()).padStart(4, "0");
-          const month = String(value.getUTCMonth() + 1).padStart(2, "0");
-          const day = String(value.getUTCDate()).padStart(2, "0");
-          const time = `${String(value.getUTCHours()).padStart(2, "0")}:${String(value.getUTCMinutes()).padStart(2, "0")}`;
-          if (context.env.POSIXLY_CORRECT !== undefined && (timeLocale === "C" || timeLocale === "POSIX")) return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][value.getUTCMonth()]} ${String(value.getUTCDate()).padStart(2, " ")} ${time} ${year}`;
-          return `${year}-${month}-${day} ${time}`;
         };
         let stdin: Reader | undefined;
         const open = async (name: string): Promise<Reader | undefined> => {

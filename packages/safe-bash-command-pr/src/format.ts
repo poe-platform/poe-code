@@ -1,4 +1,5 @@
-import { Budget, PrError, PrReadError } from "./internal.js";
+import { decodeFoldUnit, portableWidth } from "safe-bash-command-fold";
+import { Budget, PrError, PrReadError, bytes } from "./internal.js";
 import { Lifecycle, Reader } from "./io.js";
 import type { Options } from "./options.js";
 
@@ -221,19 +222,27 @@ export class Formatter {
   }
   private header(date: string, name: string): void {
     const { env } = this.budget.context;
-    if (![undefined, "", "UTC", "UTC0", ":UTC", "GMT", "GMT0"].includes(env.TZ)) throw new PrError("only UTC timezones are supported for headers");
     const ctype = env.LC_ALL || env.LC_CTYPE || env.LANG || "C";
-    if (ctype === "C.UTF-8" || ctype === "C.utf8") {
-      for (const character of name) if (character.charCodeAt(0) >= 128) throw new PrError("non-ASCII headers require the C locale");
-    }
     this.outputPosition = 0;
     this.pad(this.options.margin);
     this.white();
     const width = (text: string): number => {
       this.budget.charge(text.length);
       let result = 0;
-      for (const character of text) if (character >= " " && character !== "\x7f") result++;
-      return result;
+      if (ctype === "C" || ctype === "POSIX") {
+        for (const character of text) if (character >= " " && character !== "\x7f") result++;
+        return result;
+      }
+      this.budget.retain(text.length);
+      try {
+        const encoded = bytes(text);
+        for (let offset = 0; offset < encoded.length;) {
+          const unit = decodeFoldUnit(encoded, offset, encoded.length - offset, true)!;
+          result += unit.valid ? Math.max(0, portableWidth(unit.cp)) : 1;
+          offset += unit.length;
+        }
+        return result;
+      } finally { this.budget.retain(-text.length); }
     };
     const page = `Page ${this.pageNumber}`;
     const available = Math.max(0, this.options.width - width(date) - width(name) - width(page));

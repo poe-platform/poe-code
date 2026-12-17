@@ -32,6 +32,6 @@ console.log(result.stdout);
 
 All input comes from the shell filesystem or stdin. Configure command limits for output and processing work when formatting untrusted or large text.
 
-Locale environment variables do not prevent processing. Custom header dates (`-D`) use `LC_ALL`, then `LC_TIME`, then `LANG`; the bundled calendar locale data supplies translated names and date formats, with C formatting for unknown locales. Header dates use UTC. Column balancing and custom padding can retain additional data, so set finite layout and buffering quotas for large reports.
+Locale environment variables do not prevent processing. Custom header dates (`-D`) use `LC_ALL`, then `LC_TIME`, then `LANG`; the bundled calendar locale data supplies translated names and date formats, with C formatting for unknown locales. Header dates follow `TZ` (UTC by default), including IANA zones and POSIX timezone rules. UTF-8 header titles and filenames align by display width. Column balancing and custom padding can retain additional data, so set finite layout and buffering quotas for large reports.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

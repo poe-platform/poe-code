@@ -155,3 +155,31 @@ test("stream chunks remain owned when the filesystem reuses its read buffer", as
   assert.ok(chunks[1]!.every(byte => byte === 66));
   assert.equal(f.counts.releases, 1);
 });
+
+for (const name of ["less", "more"] as const) {
+  test(`${name} cancels while scanning a long formatted line`, async t => {
+    const f = await fixture(t, new Uint8Array(1024 * 1024).fill(65));
+    const reason = new Error("cancelled during line scan");
+    const result = createPagerCommand(name).execute({
+      ...f.context, command: name, args: ["-s", "-"],
+      stdin: (async function* () {
+        yield new Uint8Array(1024 * 1024).fill(65);
+        setTimeout(() => f.controller.abort(reason), 0);
+      })(),
+    });
+    await assert.rejects(async () => result, error => error === reason);
+    assert.equal(f.stdout.length, 0);
+    assert.equal(f.stderr.length, 0);
+  });
+
+  test(`${name} resets squeezed blank runs across formatted files`, async t => {
+    const f = await fixture(t, Buffer.from("one\n\n\n"));
+    await writeFuseFile(f.memory, "/second", Buffer.from("\n\ntwo"));
+    const result = await createPagerCommand(name).execute({
+      ...f.context, command: name, args: ["-s", "/input", "/second"],
+    });
+    const banner = (file: string) => name === "more" ? `::::::::::::::\n${file}\n::::::::::::::\n` : "";
+    assert.equal(result.exitCode, 0);
+    assert.equal(Buffer.concat(f.stdout).toString(), `${banner("/input")}one\n\n${banner("/second")}\ntwo`);
+  });
+}

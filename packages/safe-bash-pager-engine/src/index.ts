@@ -269,30 +269,36 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
           }
           if (banner) await writeText(context.stdout, banner);
           const select = name === "more" || everyFile || fileIndex === 0;
-          const lineStarts = bytes.length ? [0] : [];
+          let lines = bytes.length ? 1 : 0;
+          let start = 0;
           for (let index = 0; index < bytes.length - 1; index++) {
             if ((index & 16383) === 0) await yieldTurn(context.signal);
-            if (bytes[index] === 10) lineStarts.push(index + 1);
+            if (bytes[index] === 10) {
+              lines++;
+              if (select && (startLine === Infinity || lines === startLine)) start = index + 1;
+            }
           }
 
-          let startIdx = select ? startLine === Infinity ? Math.max(0, lineStarts.length - 1) : Math.max(0, startLine - 1) : 0;
+          let startIdx = select ? startLine === Infinity ? Math.max(0, lines - 1) : Math.max(0, startLine - 1) : 0;
           if (select && startSearch) {
             const pattern = new Pattern(startSearch, name === "less",
               ignoreCase === "always" || (ignoreCase === "smart" && startSearch === startSearch.toLowerCase()));
             const budget = new Budget(context, { maxSteps: Infinity, maxBufferBytes: Infinity });
             let found = -1;
-            for (let index = 0; index < lineStarts.length; index++) {
+            let offset = 0;
+            for (let index = 0; index < lines; index++) {
               context.signal.throwIfAborted();
               if ((index & 127) === 0) await yieldTurn(context.signal);
-              const end = lineStarts[index + 1] ?? bytes.length;
-              const line = bytes.subarray(lineStarts[index]!, bytes[end - 1] === 10 ? end - 1 : end);
+              const end = index + 1 < lines ? bytes.indexOf(10, offset) + 1 : bytes.length;
+              const line = bytes.subarray(offset, bytes[end - 1] === 10 ? end - 1 : end);
               let text = "";
               if (decoder) text = decoder.decode(line);
               else for (let i = 0; i < line.length; i++) {
                 if ((i & 16383) === 0) await yieldTurn(context.signal);
                 text += String.fromCharCode(line[i]!);
               }
-              if (await pattern.find(text, budget) !== undefined) { found = index; break; }
+              if (await pattern.find(text, budget) !== undefined) { found = index; start = offset; break; }
+              offset = end;
             }
             if (found >= 0) startIdx = found;
             else {
@@ -302,10 +308,12 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
           }
 
           let prevBlank = false;
-          for (let idx = startIdx; idx < lineStarts.length; idx++) {
+          for (let idx = startIdx; idx < lines; idx++) {
             context.signal.throwIfAborted();
             if ((idx & 127) === 0) await yieldTurn(context.signal);
-            const line = bytes.subarray(lineStarts[idx]!, lineStarts[idx + 1] ?? bytes.length);
+            const end = idx + 1 < lines ? bytes.indexOf(10, start) + 1 : bytes.length;
+            const line = bytes.subarray(start, end);
+            start = end;
             const isBlank = line.length === 1 && line[0] === 10;
             if (squeezeBlank && isBlank && prevBlank) continue;
             prevBlank = isBlank;

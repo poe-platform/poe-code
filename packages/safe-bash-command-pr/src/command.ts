@@ -2,7 +2,7 @@ import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-contr
 import { FsError, type CommandDefinition } from "safe-bash-contracts";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
-import { Budget, PrError, fileQuote, quote, settings, type PrCommandsOptions } from "./internal.js";
+import { Budget, PrError, fileQuote, settings, type PrCommandsOptions } from "./internal.js";
 import { Lifecycle, Reader, fsDetail } from "./io.js";
 import { parseOptions } from "./options.js";
 import { Formatter } from "./format.js";
@@ -26,9 +26,7 @@ export function createPrCommand(options: PrCommandsOptions = {}): CommandDefinit
         await lifecycle.write(parsed.information === "version" ? "pr (virtual-bash)\n" : "Usage: pr [OPTION]... [FILE]...\nPaginate or columnate files for printing.\nOptions: -COLUMNS -h HEADER -l LENGTH -w WIDTH -t -n[SEP[DIGITS]] -m -s[SEP]\n  -D, --date-format=FORMAT  format the header date\n");
         await lifecycle.flush();
       } else {
-        const ctype = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C";
         const timeLocale = context.env.LC_ALL || context.env.LC_TIME || context.env.LANG || "C";
-        for (const locale of [ctype, timeLocale]) if (!["C", "POSIX", "C.UTF-8", "C.utf8"].includes(locale)) throw new PrError(`unsupported locale ${quote(locale)}`);
         let sampled: number | undefined;
         const date = (reader: Reader | undefined): string => {
           let milliseconds: number;
@@ -45,7 +43,7 @@ export function createPrCommand(options: PrCommandsOptions = {}): CommandDefinit
                 maxArguments: limits.maxArguments, maxArgumentBytes: limits.maxArgumentBytes,
                 maxOutputBytes: Math.min(limits.maxBufferedBytes, limits.maxOutputBytes),
                 maxEnvironmentEntries: 1, maxFormatWidth: limits.maxPageWidth,
-              }).slice(0, -1);
+              }, timeLocale).slice(0, -1);
             } catch (error) {
               if (error instanceof CommandFailure || error instanceof FsError) throw new PrError(error.message);
               throw error;

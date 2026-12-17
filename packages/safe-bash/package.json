@@ -2450,7 +2450,7 @@
           "portable": true
         },
         "safe-bash-command-wget": {
-          "version": "0.0.24",
+          "version": "0.0.25",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "css-tree": "https://registry.npmjs.org/css-tree/-/css-tree-3.2.1.tgz",
@@ -5250,7 +5250,7 @@
     "safe-bash-command-zip": "npm:@poe-platform/safe-bash-command-zip@0.0.20",
     "safe-bash-network-engine": "npm:@poe-platform/safe-bash-network-engine@0.0.44",
     "safe-bash-command-curl": "npm:@poe-platform/safe-bash-command-curl@0.0.30",
-    "safe-bash-command-wget": "npm:@poe-platform/safe-bash-command-wget@0.0.24",
+    "safe-bash-command-wget": "npm:@poe-platform/safe-bash-command-wget@0.0.25",
     "safe-bash-command-find": "npm:@poe-platform/safe-bash-command-find@0.0.31",
     "safe-bash-command-gzip": "npm:@poe-platform/safe-bash-command-gzip@0.0.21",
     "safe-bash-command-alias": "npm:@poe-platform/safe-bash-command-alias@0.0.23",

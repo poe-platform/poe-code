@@ -12,6 +12,7 @@ flowchart LR
     A --> B --> C
 ```
 
+- Shrink, implode, Deflate64, STORE, DEFLATE, BZIP2, and LZMA member decoding.
 - Retained inode handles and bounded range reads for inputs.
 - Anonymous backing files for working metadata.
 - Destination revision receipts for publication.

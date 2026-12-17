@@ -15,6 +15,7 @@ import { crc32 } from "safe-bash-checksum-engine/crc32";
 export { crc32 } from "safe-bash-checksum-engine/crc32";
 import { decryptZipPayload,encryptZipPayload,type ZipEncryption } from "./zip/crypto.js";
 import { zipGrowRecords } from "./zip/grow.js";
+import { zipLegacy } from "./zip/legacy.js";
 import { zipLzma } from "./zip/lzma.js";
 import { stripZip64,zip64RangeDirectory,zip64Extra,zip64Fields,zip64Member,zipDescriptor,zipDiskOffset,zipDiskRecord,zipEnd,type ZipDisks } from "./zip/zip64.js";
 
@@ -188,15 +189,15 @@ function format(method: number, flags: number, version: number): void {
     if (!(flags & 1) || flags & ~0x80f || version !== 51) fail("ZIP invalid AES flags or extraction version");
     return;
   }
-  if (method === 14 ? flags & ~0x80b : flags & ~0x80f || method !== 8 && flags & 6) fail("ZIP unsupported general purpose flags");
+  if (method === 14 ? flags & ~0x80b : flags & ~0x80f || method !== 6 && method !== 8 && method !== 9 && flags & 6) fail("ZIP unsupported general purpose flags");
   if (method === 14) {
     if (version !== 63) fail("ZIP unsupported LZMA extraction version");
     return;
   }
-  if (method !== 0 && method !== 8 && method !== 12) fail("ZIP unsupported compression method");
+  if (method !== 0 && method !== 1 && method !== 6 && method !== 8 && method !== 9 && method !== 12) fail("ZIP unsupported compression method");
   // Info-ZIP uses 1.0 for STORE with descriptors; Android writers also label
   // DEFLATE as 1.0. Admit the known codec while still checking its flags and data.
-  if (version < (method === 12 ? 46 : 10) || version > 20 && version !== 45 && version !== 46) fail("ZIP unsupported extraction version (including ZIP64)");
+  if (version < (method === 12 ? 46 : method === 9 ? 21 : 10) || version > 20 && version !== 21 && version !== 45 && version !== 46) fail("ZIP unsupported extraction version (including ZIP64)");
 }
 
 function dosModified(date: number, time: number): Date {
@@ -226,7 +227,7 @@ function entryBounds(entry: ZipEntry, limits: ArchiveLimits): void {
   number(entry.data.length, limits.maxArchiveBytes, "compressed byte");
   number(entry.crc32, 0xffffffff, "CRC32");
   number(entry.mode, 0xffff, "mode");
-  format(entry.method, entry.flags ?? 0x800, entry.method === 14 ? 63 : entry.method === 99 ? 51 : entry.method === 12 ? 46 : entry.method === 8 || (entry.flags ?? 0) & 9 ? 20 : 10);
+  format(entry.method, entry.flags ?? 0x800, entry.method === 14 ? 63 : entry.method === 99 ? 51 : entry.method === 12 ? 46 : entry.method === 9 ? 21 : entry.method === 8 || (entry.flags ?? 0) & 9 ? 20 : 10);
   if (entry.method === 99 && !entry.aes || entry.method !== 99 && entry.aes) fail("ZIP inconsistent AES metadata");
   if (entry.aes) {
     aesParameters(entry.aes);
@@ -535,7 +536,7 @@ async function* decodeZipContent(entry: ZipEntry, limits: ArchiveLimits, signal:
   let length = 0;
   let checksum = 0;
   const method = entry.aes?.method ?? entry.method;
-  const source = method === 14 ? zipLzma(reader, signal, { decode: true, level: 1, eos: Boolean(entry.flags! & 2), size: entry.size }) : method === 12 ? boundedCodec(reader, { format: "bzip2", decompress: true, level: 9, singleMember: true }, signal) : method === 8 ? codec(reader, { mode: "inflate-raw", chunkSize }, signal) : (async function* () {
+  const source = method === 1 || method === 6 || method === 9 ? zipLegacy(reader, method, entry.flags ?? 0, entry.size, limits, signal) : method === 14 ? zipLzma(reader, signal, { decode: true, level: 1, eos: Boolean(entry.flags! & 2), size: entry.size }) : method === 12 ? boundedCodec(reader, { format: "bzip2", decompress: true, level: 9, singleMember: true }, signal) : method === 8 ? codec(reader, { mode: "inflate-raw", chunkSize }, signal) : (async function* () {
     for (;;) {
       const chunk = await reader.chunk();
       if (chunk === undefined) break;
@@ -845,6 +846,7 @@ export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArc
     else signal.throwIfAborted();
     entryBounds(entry, limits);
     if (!entry.source && entry.method === 0 && compressedLength(entry) !== entry.size + (entry.flags! & 1 ? 12 : 0)) fail("ZIP stored size mismatch");
+    if (entry.source && (entry.method === 1 || entry.method === 6 || entry.method === 9)) fail("ZIP legacy compression requires retained payloads");
     if (entry.source && (entry.data.length || entry.compressedSource || entry.directory || entry.symlink)) fail("ZIP invalid live source profile");
     if (entry.expectedSize !== undefined) number(entry.expectedSize, Math.min(limits.maxEntryBytes, limits.maxTotalBytes), "expected input byte");
     if (entry.source) number(entry.level ?? 6, 9, "compression level");
@@ -966,7 +968,7 @@ export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArc
     const offset = 0;
     const bytes = new Uint8Array(30 + rawName.length + localExtra.length);
     const view = new DataView(bytes.buffer);
-    const version = entry.method === 14 ? 63 : entry.method === 99 ? 51 : entry.method === 12 ? 46 : wide || item.offset >= 0xffffffff ? 45 : entry.method === 8 || flags & 1 ? 20 : 10;
+    const version = entry.method === 14 ? 63 : entry.method === 99 ? 51 : entry.method === 12 ? 46 : wide || item.offset >= 0xffffffff ? 45 : entry.method === 9 ? 21 : entry.method === 8 || flags & 1 ? 20 : 10;
     view.setUint32(offset, 0x04034b50, true);
     view.setUint16(offset + 4, version, true);
     view.setUint16(offset + 6, flags, true);
@@ -1090,7 +1092,7 @@ export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArc
     else signal.throwIfAborted();
     const { entry, rawName, wide, flags, centralExtra, comment, date, time, offset } = item;
     const member = zip64Member(entry.size, item.compressedSize, offset, forceZip64 || entry.zip64 === true, allowZip64 && (forceZip64 || entry.zip64 !== false), wide && Boolean(flags & 8));
-    const version = item.growVersion ?? (entry.method === 14 ? 63 : entry.method === 99 ? 51 : entry.method === 12 ? 46 : wide || member.wide ? 45 : entry.method === 8 || flags & 1 ? 20 : 10);
+    const version = item.growVersion ?? (entry.method === 14 ? 63 : entry.method === 99 ? 51 : entry.method === 12 ? 46 : wide || member.wide ? 45 : entry.method === 9 ? 21 : entry.method === 8 || flags & 1 ? 20 : 10);
     const central = 0;
     const bytes = new Uint8Array(46 + rawName.length + centralExtra.length + comment.length);
     const view = new DataView(bytes.buffer);

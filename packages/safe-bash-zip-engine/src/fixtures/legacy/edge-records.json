@@ -1,0 +1,83 @@
+[
+  {
+    "name": "shrink repeated code",
+    "method": 1,
+    "flags": 0,
+    "data": "41020a04",
+    "text": "AA",
+    "size": 6,
+    "crc": 2854018686
+  },
+  {
+    "name": "shrink partial clear",
+    "method": 1,
+    "flags": 0,
+    "data": "4184040128404840",
+    "text": "AB",
+    "size": 6,
+    "crc": 1995656013
+  },
+  {
+    "name": "shrink width increase",
+    "method": 1,
+    "flags": 0,
+    "data": "410006102220",
+    "text": "AB",
+    "size": 4,
+    "crc": 4384530
+  },
+  {
+    "name": "implode flags 0",
+    "method": 6,
+    "flags": 0,
+    "data": "03f5f5f5f503f5f5f5f5830a097e0000",
+    "text": "AB",
+    "size": 67,
+    "crc": 794274636
+  },
+  {
+    "name": "implode flags 2",
+    "method": 6,
+    "flags": 2,
+    "data": "03f5f5f5f503f5f5f5f5830a09fc0000",
+    "text": "AB",
+    "size": 67,
+    "crc": 794274636
+  },
+  {
+    "name": "implode flags 4",
+    "method": 6,
+    "flags": 4,
+    "data": "0ff7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f703f5f5f5f503f5f5f5f5fbf60a7e0000",
+    "text": "AB",
+    "size": 68,
+    "crc": 898995489
+  },
+  {
+    "name": "implode flags 6",
+    "method": 6,
+    "flags": 6,
+    "data": "0ff7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f703f5f5f5f503f5f5f5f5fbf60afc0000",
+    "text": "AB",
+    "size": 68,
+    "crc": 898995489
+  },
+  {
+    "name": "Deflate64 long length and distance",
+    "method": 9,
+    "flags": 0,
+    "data": "731cfdff07c0ffff0300",
+    "text": "AA",
+    "size": 65542,
+    "crc": 2295661763
+  },
+  {
+    "name": "Deflate64 stored block",
+    "method": 9,
+    "flags": 0,
+    "data": "010400fbff41424142",
+    "text": "AB",
+    "size": 4,
+    "crc": 4384530
+  }
+]

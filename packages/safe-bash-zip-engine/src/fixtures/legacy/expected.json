@@ -1,0 +1,18 @@
+[
+  {
+    "archive": "SHRUNK.ZIP",
+    "sha256": "05b88bd521d13d4583e20e723d61d08bd3d4b70feaa5335aed2ad07c88696d1e"
+  },
+  {
+    "archive": "imploding-8Kdict-3trees.zip",
+    "sha256": "3ddf9be5c28fe27dad143a5dc76eea25222ad1dd68934a047064e56ed2fa40c5"
+  },
+  {
+    "archive": "imploding-4Kdict-2trees.zip",
+    "sha256": "fdb715b10947e98f8bfb104194f9be0cda1b809391a8dc2100d78a25c06c7812"
+  },
+  {
+    "archive": "COMPRESS-380.zip",
+    "sha256": "232ac641bd1b38108e7625d65b69286ccaac1b42c743d079656d613e641217dc"
+  }
+]

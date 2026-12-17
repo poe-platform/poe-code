@@ -2,6 +2,22 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gnuInformationSync } from "./gnu-information.js";
 
+test("checksum information respects POSIX operand boundaries", () => {
+  // GNU coreutils 9.5 digest.c/getopt_long stops at the first operand in POSIX mode.
+  for (const name of ["md5sum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum"]) {
+    for (const option of ["--help", "--he", "--version", "--ver"]) {
+      const information = gnuInformationSync(name, [option]);
+      assert.ok(information);
+      for (const operand of ["file", "-"]) {
+        assert.equal(gnuInformationSync(name, [operand, option], false, true), undefined);
+        assert.equal(gnuInformationSync(name, [operand, option]), information);
+        assert.equal(gnuInformationSync(name, ["--", operand, option]), undefined);
+      }
+      assert.equal(gnuInformationSync(name, ["--bin", option, "file"], false, true), information);
+    }
+  }
+});
+
 test("checksum information accepts unique GNU long-option prefixes", () => {
   // GNU coreutils 9.5 digest.c: getopt_long accepts unique prefixes.
   for (const name of ["md5sum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum"]) {

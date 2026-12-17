@@ -19,6 +19,7 @@ export interface CompressionOptions {
   gzipName?: boolean;
   gzipHeader?: import("./gunzip.js").GzipHeader;
   zstdList?: boolean;
+  zstdBenchmark?: { end?: number; seconds?: number; blockSize?: number; separate?: boolean };
   zstdVerbose?: number;
   zstdVersion?: boolean;
   zstdWarnings?: string[];
@@ -143,6 +144,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
     ...(profile.format === "zstd" ? { zstd: { check: true, literals: 0, row: 0, window: 0, sizeHint: 0 } } : {}),
   };
   let zstdUltra = false;
+  let zstdBenchmark = false;
   let zstdThreads = 0;
   if (result.zstd) {
     for (const name of ["ZSTD_CLEVEL", "ZSTD_NBTHREADS"] as const) {
@@ -374,6 +376,22 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
     if (!flags) throw new UsageError(`unrecognized option '${argument}'`);
     for (let offset = 0; offset < flags.length; offset++) {
       const flag = flags[offset]!;
+      if (profile.format === "zstd" && ["b", "e", "i", "B", "S"].includes(flag)) {
+        const benchmark = result.zstdBenchmark ??= {};
+        if (flag === "S") { benchmark.separate = true; continue; }
+        let end = offset + 1;
+        while (end < flags.length && flags[end]! >= "0" && flags[end]! <= "9") end++;
+        if (flag === "B") while (end < flags.length && "KMiB".includes(flags[end]!)) end++;
+        const supplied = flags.slice(offset + 1, end);
+        const value = supplied ? parseZstdSize(supplied, 0x7fffffff) : flag === "b" ? 3 : undefined;
+        if (value === undefined || flag === "B" && value === 0) throw new UsageError(`invalid -${flag} value`);
+        if (flag === "b") { result.level = value || 3; zstdBenchmark = true; }
+        else if (flag === "e") benchmark.end = value || 3;
+        else if (flag === "i") benchmark.seconds = value;
+        else benchmark.blockSize = value;
+        offset = end - 1;
+        continue;
+      }
       if (profile.format === "zstd" && flag >= "0" && flag <= "9") {
         let end = offset + 1;
         while (end < flags.length && flags[end]! >= "0" && flags[end]! <= "9") end++;
@@ -533,8 +551,11 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
     result.level = zstdUltra ? 22 : 19;
     result.zstdLevelWarning = `Warning : compression level higher than max, reduced to ${result.level} \n`;
   }
+  if (!zstdBenchmark) delete result.zstdBenchmark;
+  if (result.zstdBenchmark?.end !== undefined) result.zstdBenchmark.end = Math.min(result.zstdBenchmark.end, zstdUltra ? 22 : 19);
+  if (result.zstdBenchmark && (result.test || result.zstdList || result.zstdPatchFrom)) throw new UsageError("benchmarking cannot be combined with testing, listing, or patch input");
   if (result.zstdDictionary !== undefined && result.zstdPatchFrom !== undefined) throw new UsageError("-D and --patch-from cannot be combined");
-  if (result.zstdTrain && (result.decompress || result.test || result.zstdList || result.zstdDictionary !== undefined || result.zstdPatchFrom !== undefined)) throw new UsageError("dictionary training cannot be combined with decoding, listing, or dictionary input");
+  if (result.zstdTrain && (result.zstdBenchmark || result.decompress || result.test || result.zstdList || result.zstdDictionary !== undefined || result.zstdPatchFrom !== undefined)) throw new UsageError("dictionary training cannot be combined with benchmarking, decoding, listing, or dictionary input");
   if (result.zstdPatchFrom !== undefined && result.operands.length > 1) throw new UsageError("--patch-from accepts one input file");
   if (result.suffix === "" && !result.decompress) throw new UsageError("invalid suffix ''");
   if (result.small && !result.decompress) result.level = Math.min(result.level, 2);
@@ -542,7 +563,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
   if (result.xzFormat === "lzma" && !result.decompress && result.xzCheck !== undefined && result.xzCheck !== 0) {
     throw new UsageError("the LZMA format supports only --check=none");
   }
-  if (!result.operands.length && !result.xzFiles && !result.zstdFileLists) result.operands.push("-");
+  if (!result.operands.length && !result.xzFiles && !result.zstdFileLists && !result.zstdBenchmark) result.operands.push("-");
   if (result.xzList || result.zstdList || command === profile.names[2] && !(profile.format === "bzip2" && result.test)) result.stdout = true;
   if (result.xzList && result.xzFormat !== undefined && result.xzFormat !== "auto" && result.xzFormat !== "xz") throw new UsageError("--list works only on .xz files (--format=xz or --format=auto)");
   if (result.xzRobot && !result.xzList) throw new UsageError("robot mode is only supported for --list");

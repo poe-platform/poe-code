@@ -62,3 +62,7 @@ test("synchronous XZ defers hard memory limits instead of bypassing them", () =>
     assert.equal(evalSyncCompression("xz", encoded, ["-dc", ...args]), undefined);
   }
 });
+
+test("synchronous compression defers benchmarks to the asynchronous command", () => {
+  assert.equal(evalSyncCompression("zstd", new Uint8Array([97]), ["-b3i0", "-c", "-"]), undefined);
+});

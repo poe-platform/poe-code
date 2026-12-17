@@ -1,3 +1,23 @@
+import { compareBytes } from "safe-bash-byte-engine";
+
+export function collationLocale(env: Readonly<Record<string, string | undefined>>): string {
+  for (const key of ["LC_ALL", "LC_COLLATE", "LANG"]) {
+    if (Object.hasOwn(env, key) && env[key]) return env[key]!;
+  }
+  return "C";
+}
+
+export function nameComparator(locale: string): (left: string, right: string) => number {
+  const language = locale.split(".")[0]!.split("@")[0]!.replaceAll("_", "-");
+  if (language !== "C" && language !== "POSIX") {
+    try {
+      if (Intl.Collator.supportedLocalesOf(language).length) return new Intl.Collator(language).compare;
+    } catch { /* Invalid or unavailable locales retain C ordering, as with failed setlocale. */ }
+  }
+  const encoder = new TextEncoder();
+  return (left, right) => compareBytes(encoder.encode(left), encoder.encode(right));
+}
+
 /** C-locale version ordering, without converting digit runs to numbers. */
 export function compareVersions(left: Uint8Array, right: Uint8Array): number {
   const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;

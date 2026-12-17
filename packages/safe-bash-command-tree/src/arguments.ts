@@ -25,7 +25,8 @@ export interface Arguments {
   report: boolean;
   reverse: boolean;
   dirsFirst: boolean;
-  sort: "name" | "version" | "none";
+  filesFirst: boolean;
+  sort: "name" | "version" | "size" | "mtime" | "ctime" | "none";
   filelimit: number;
   charset: Charset;
   level: number | undefined;
@@ -47,7 +48,7 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
   }
   const result: Arguments = { permissions: false, user: false, group: false, size: false, human: false,
     si: false, du: false, date: false, timefmt: undefined, inodes: false, device: false, metafirst: false, all: false, directories: false, follow: false, full: false, indent: true,
-    json: false, report: true, reverse: false, dirsFirst: false, charset: "ASCII", level: undefined,
+    json: false, report: true, reverse: false, dirsFirst: false, filesFirst: false, charset: "ASCII", level: undefined,
     sort: "name", filelimit: 0, include: [], exclude: [], operands: [], help: false, version: false };
   let ended = false;
   let explicit = false;
@@ -70,12 +71,13 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
       result.date = true; continue;
     }
     if (arg === "--noreport") { result.report = false; continue; }
-    if (arg === "--dirsfirst") { result.dirsFirst = true; continue; }
+    if (arg === "--dirsfirst") { result.dirsFirst = true; result.filesFirst = false; continue; }
+    if (arg === "--filesfirst") { result.filesFirst = true; result.dirsFirst = false; continue; }
     if (arg === "--help") { result.help = true; continue; }
     if (arg === "--version") { result.version = true; continue; }
     if (arg === "--sort" || arg.startsWith("--sort=")) {
       const mode = value("--sort", arg.startsWith("--sort=") ? arg.slice(7) : undefined);
-      if (mode !== "name" && mode !== "version" && mode !== "none") throw new UsageError(`unsupported sort: ${mode}`);
+      if (mode !== "name" && mode !== "version" && mode !== "size" && mode !== "mtime" && mode !== "ctime" && mode !== "none") throw new UsageError(`unsupported sort: ${mode}`);
       result.sort = mode; continue;
     }
     if (arg === "--filelimit" || arg.startsWith("--filelimit=")) {
@@ -108,6 +110,8 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
         case "J": result.json = true; break;
         case "r": result.reverse = true; break;
         case "v": result.sort = "version"; break;
+        case "t": result.sort = "mtime"; break;
+        case "c": result.sort = "ctime"; break;
         case "U": result.sort = "none"; break;
         case "n": break;
         case "L": case "P": case "I": {
@@ -131,14 +135,17 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
   return result;
 }
 
-export const help = `Usage: tree [-adlfirnJvUpugshD] [-L depth] [-P pattern] [-I pattern] [--dirsfirst]
+export const help = `Usage: tree [-adlfirnJvUpugshD] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]
             [--si] [--du] [--timefmt=format] [--inodes] [--device] [--metafirst]
-            [--sort=name|version|none] [--filelimit=number]
+            [--sort=name|version|size|mtime|ctime|none] [--filelimit=number]
             [--charset=ASCII|US-ASCII|UTF-8|UTF8] [--noreport] [--] [path ...]
 Virtual filesystem tree; no native processes or implicit host access.
-Default: visible entries, no symlink traversal, C/UTF-8-byte name order,
+Default: visible entries, no symlink traversal, locale-aware name order,
 escaped filenames. Branch charset: --charset, TREE_CHARSET, virtual locale,
-then ASCII; UTF-8 changes branches only. -l follows directory links; ancestor
+then ASCII; UTF-8 changes branches only. Sorting uses LC_ALL, LC_COLLATE,
+then LANG (C byte order by default). -t/-c sort oldest first; --sort=size
+sorts largest first. --filesfirst groups files first; -U disables grouping.
+-l follows directory links; ancestor
 cycles are skipped. -P includes files; -I excludes files and directories.
 Basename patterns: *, ?, bracket ranges, | alternatives, backslash literals.
 -J emits JSON; -i removes text branches or JSON formatting whitespace.

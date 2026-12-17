@@ -66,6 +66,8 @@ Metadata comes from the virtual filesystem: `-p` shows permissions, `-u`/`-g` sh
 
 UTF-8 locales selected by `LC_ALL`, `LC_CTYPE`, or `LANG` use Unicode branches. `--charset` and `TREE_CHARSET` override locale selection. Spaces in filenames and symlink targets remain unchanged.
 
+Sort names using the virtual `LC_ALL`, `LC_COLLATE`, then `LANG` locale. C, POSIX, and unavailable locales use UTF-8 byte order; supported locales use the runtime's Unicode collation. `--charset` affects branches independently. Use `-v` for version order, `-t` or `--sort=mtime` for oldest modification first, `-c` or `--sort=ctime` for oldest status change first, and `--sort=size` for largest files first. Equal metadata values use name order; unavailable metadata sorts as zero. `-r` reverses the chosen order. `--dirsfirst` and `--filesfirst` group entries independently of reversal; the last grouping option wins. `-U` or `--sort=none` preserves filesystem order and disables grouping and reversal.
+
 The module also exports `createTreeCommand`, `createTreeCommands`, `TreeCommandsOptions`, and `TreeLimits` for custom command registries. Registration rejects an existing `tree` command unless you explicitly pass `replace: true`.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup and filesystem choices.

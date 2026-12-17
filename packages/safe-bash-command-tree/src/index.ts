@@ -1,5 +1,5 @@
 import { registerDefaultExecutor } from "safe-bash-io-engine/internal";
-import { compareVersions } from "./sort.js";
+import { collationLocale, nameComparator, compareVersions } from "./sort.js";
 import type { CommandDefinition, VirtualShellPlugin } from "safe-bash-contracts";
 import { createTreeCommand } from "./tree.js";
 import type { TreeCommandsOptions } from "./options.js";
@@ -49,11 +49,12 @@ export function evalSyncTree(
   let showAll = false;
   let dirsOnly = false;
   let dirsFirst = false;
+  let filesFirst = false;
   let fullPath = false;
   let noIndent = false;
   let noReport = false;
   let reverseSort = false;
-  let sortMode: "name" | "version" | "none" = "name";
+  let sortMode: "name" | "version" | "size" | "none" = "name";
   let jsonOut = false;
   let fileLimit = 0;
   let explicitAscii: boolean | undefined;
@@ -86,9 +87,10 @@ export function evalSyncTree(
     if (!endOpts && a === "--") { endOpts = true; continue; }
     if (!endOpts && a.startsWith("--") && a.length > 2) {
       if (a === "--noreport") noReport = true;
-      else if (a === "--dirsfirst") dirsFirst = true;
-      else if (a === "--sort=name" || a === "--sort=version" || a === "--sort=none") sortMode = a.slice(7) as "name" | "version" | "none";
-      else if (a === "--sort" && i + 1 < args.length && (args[i + 1] === "name" || args[i + 1] === "version" || args[i + 1] === "none")) { sortMode = args[++i] as "name" | "version" | "none"; }
+      else if (a === "--dirsfirst") { dirsFirst = true; filesFirst = false; }
+      else if (a === "--filesfirst") { filesFirst = true; dirsFirst = false; }
+      else if (a === "--sort=name" || a === "--sort=version" || a === "--sort=size" || a === "--sort=none") sortMode = a.slice(7) as "name" | "version" | "size" | "none";
+      else if (a === "--sort" && i + 1 < args.length && (args[i + 1] === "name" || args[i + 1] === "version" || args[i + 1] === "size" || args[i + 1] === "none")) { sortMode = args[++i] as "name" | "version" | "size" | "none"; }
       else if (a.startsWith("--filelimit=")) {
         const v = a.slice(12);
         if (!/^\d+$/.test(v)) return undefined;
@@ -187,7 +189,8 @@ export function evalSyncTree(
     return false;
   };
 
-  const filterAndSort = <T extends { readonly name: string; readonly type: "file" | "directory" | "symlink"; readonly target?: string }>(absDir: string, children: readonly T[], depth: number): T[] => {
+  const compareNames = nameComparator(collationLocale(env ?? {}));
+  const filterAndSort = <T extends { readonly name: string; readonly size: number; readonly type: "file" | "directory" | "symlink"; readonly target?: string }>(absDir: string, children: readonly T[], depth: number): T[] => {
     if (depth > maxLevel) return [];
     const candidates = children.filter(c => {
       if (!showAll && c.name.startsWith(".")) return false;
@@ -196,7 +199,8 @@ export function evalSyncTree(
     });
     if (sortMode !== "none") {
       candidates.sort((x, y) => {
-        const cmp = sortMode === "version" ? compareVersions(new TextEncoder().encode(x.name), new TextEncoder().encode(y.name)) : (x.name < y.name ? -1 : x.name > y.name ? 1 : 0);
+        const cmp = sortMode === "version" ? compareVersions(new TextEncoder().encode(x.name), new TextEncoder().encode(y.name))
+          : (sortMode === "size" && x.size !== y.size ? (x.size > y.size ? -1 : 1) : compareNames(x.name, y.name));
         return reverseSort ? -cmp : cmp;
       });
     }
@@ -206,8 +210,8 @@ export function evalSyncTree(
       if (includePatterns.length > 0 && c.type !== "directory" && !includePatterns.some(re => re.test(c.name))) return false;
       return true;
     });
-    if (dirsFirst) {
-      selected.sort((x, y) => Number(isEntryDirectory(absDir, y)) - Number(isEntryDirectory(absDir, x)));
+    if (sortMode !== "none" && (dirsFirst || filesFirst)) {
+      selected.sort((x, y) => (Number(isEntryDirectory(absDir, y)) - Number(isEntryDirectory(absDir, x))) * (filesFirst ? -1 : 1));
     }
     return selected;
   };

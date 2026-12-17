@@ -1,6 +1,5 @@
 import { statFusePath, readFuseDirectory, readlinkFusePath } from "safe-bash-contracts/filesystem";
 import { readFuseTree, resolveFusePath, type FuseTreeNode, statFuseChildren } from "@poe-code/safe-fs/runtime-core";
-import { compareBytes } from "safe-bash-byte-engine";
 import { FsError, resolvePath, type CommandDefinition, type FuseStat } from "safe-bash-contracts";
 import { pathOf } from "safe-bash-io-engine/internal";
 import { compareObservedEntries } from "safe-bash-contracts/filesystem-identity";
@@ -9,7 +8,7 @@ import { escaped, escapedName, message, TreeLimitError, UsageError, WalkBudget }
 import { settings, type TreeCommandsOptions } from "./options.js";
 import { matches } from "./pattern.js";
 import { metadata, metadataText, sizeText, type Fields } from "./metadata.js";
-import { compareVersions } from "./sort.js";
+import { collationLocale, nameComparator, compareVersions } from "./sort.js";
 
 interface Entry {
   readonly path: string;
@@ -59,7 +58,13 @@ class Walker {
   private files = 0;
   private size = 0n;
   private failed = false;
-  constructor(private readonly budget: WalkBudget, private readonly args: Arguments) {}
+  private readonly compareNames: (left: string, right: string) => number;
+  constructor(private readonly budget: WalkBudget, private readonly args: Arguments) {
+    const locale = collationLocale(budget.context.env);
+    budget.text(locale);
+    budget.step(locale.length + 1);
+    this.compareNames = nameComparator(locale);
+  }
 
   async inspect(path: string, display: string, name: string, known?: FuseStat): Promise<Entry> {
     const { context } = this.budget;
@@ -134,10 +139,6 @@ class Walker {
       if (this.args.exclude.some(pattern => matches(pattern, bytes, this.budget))) continue;
       candidates.push({ name: item.name, bytes });
     }
-    if (this.args.sort !== "none") candidates.sort((left, right) => {
-      this.budget.step(1 + left.bytes.length + right.bytes.length);
-      return (this.args.sort === "version" ? compareVersions(left.bytes, right.bytes) : compareBytes(left.bytes, right.bytes)) * (this.args.reverse ? -1 : 1);
-    });
     // Children whose batch fails are inspected one by one, which reports their own errors.
     const observed = new Map(entry.tree?.children.map(item => [new TextDecoder("utf-8", { fatal: true }).decode(item.name), item]));
     const stats = entry.tree ? [] : await this.budget.fs(() => statFuseChildren(context.fs, entry.path, candidates.map(item => item.name), { signal: context.signal }))
@@ -158,9 +159,25 @@ class Walker {
       entry.limited = `${children.length} entries exceeds filelimit, not opening dir`;
       return [];
     }
-    if (this.args.dirsFirst) children.sort((left, right) => {
-      this.budget.step();
-      return Number(directory(right)) - Number(directory(left));
+    if (this.args.sort !== "none") children.sort((left, right) => {
+      this.budget.step(1 + left.name.length * 4 + right.name.length * 4);
+      if (this.args.dirsFirst || this.args.filesFirst) {
+        const grouping = Number(directory(right)) - Number(directory(left));
+        if (grouping) return this.args.filesFirst ? -grouping : grouping;
+      }
+      let comparison = 0;
+      if (this.args.sort === "version") {
+        comparison = compareVersions(new TextEncoder().encode(left.name), new TextEncoder().encode(right.name));
+      } else {
+        const field = this.args.sort === "size" ? "size" : this.args.sort === "mtime" ? "mtimeNs" : this.args.sort === "ctime" ? "ctimeNs" : undefined;
+        if (field) {
+          const a = left.stat?.[field] ?? 0n, b = right.stat?.[field] ?? 0n;
+          comparison = a < b ? -1 : a > b ? 1 : 0;
+          if (field === "size") comparison = -comparison;
+        }
+        if (!comparison) comparison = this.compareNames(left.name, right.name);
+      }
+      return this.args.reverse ? -comparison : comparison;
     });
     return children;
   }

@@ -135,6 +135,8 @@ export async function renderGraph(
     if (bytes.length > limits.maxOutputBytes) throw new UsageError("output byte limit exceeded");
     return bytes;
   };
+  if (layout !== "dot" && layout !== "neato")
+    throw new UsageError(`unsupported layout: ${layout} (choose dot or neato)`);
   const ast =
     typeof source === "string"
       ? parseDot(source)

@@ -68,7 +68,12 @@ export function inputReader(
       bytes.set(chunk, offset);
       offset += chunk.length;
     }
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch (error) {
+      if (error instanceof TypeError) throw new UsageError("input is not valid UTF-8");
+      throw error;
+    }
   };
 }
 export async function output(

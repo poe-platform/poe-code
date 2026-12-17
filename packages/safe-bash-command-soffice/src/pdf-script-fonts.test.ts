@@ -31,13 +31,15 @@ test(`Word PDF embeds drawable selectable Unicode: ${text} ${properties}`, async
   const run = await convert(text, properties);
   assert.equal((await run.execute()).exitCode, 0, run.errors());
   const pdf = PdfDocument.load(await readFuseFile(run.fs, "/input.pdf"));
-  assert.equal(pdf.extractText().trim(), text);
+  // Writer paints body nonbreaking hyphens with the ordinary hyphen glyph.
+  const painted = text.replaceAll("‑", "-");
+  assert.equal(pdf.extractText().trim(), painted);
   const page = pdf.getPage(0), resources = pdf.cos.resolve(dictGet(page.pageDict, "Resources"));
   assert.equal(resources?.kind, "dict");
   const fonts = resolvePageFonts(pdf.cos, resources?.kind === "dict" ? resources : undefined);
   const embedded = [...fonts.values()].filter(font => font.embeddedTrueType);
   assert.ok(embedded.length, "non-WinAnsi letters require an embedded font, not the Japanese CID fallback");
-  for (const character of text) {
+  for (const character of painted) {
     if (character.codePointAt(0)! < 256 || character === "€") continue;
     assert.ok(embedded.some(font => font.embeddedTrueType!.getGlyphOutline(character.codePointAt(0)!).length > 0), `missing outline for ${character}`);
   }

@@ -117,8 +117,22 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
     // of the Western face. Noto keeps its primary metrics and its separate space face.
     const complexFamily = style?.fontFamilyCs === "DejaVu Sans" || style?.fontFamilyCs === "Noto Sans" ? "DejaVu Sans" : style?.fontFamily;
     const simple = attached?.font ?? (isLatinMark(cp) ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : complex && char === " " && style?.fontFamilyCs === "Noto Sans" ? docxEmbeddedFont("Regular", "Noto Sans") : complex || control(cp) ? docxEmbeddedFont(hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", complexFamily) : docxPdfFont(display, bold, italic, style?.fontFamily));
-    const font = typeof simple !== "string" ? simple : simple === "standard"
+    let font = typeof simple !== "string" ? simple : simple === "standard"
       ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : docxEmbeddedFont("Unicode", style?.fontFamily);
+    if (isLatinMark(cp) && !font.getGlyphId(cp)) {
+      const fallback = docxEmbeddedFont(bold ? italic ? "UnicodeBoldItalic" : "UnicodeBold" : italic ? "UnicodeItalic" : "Unicode");
+      // A mark needs the base and any preceding marks in the same font for
+      // positioning. Keep real formatting boundaries and per-run paint intact.
+      let start = rendered.length;
+      if (attached) {
+        start--;
+        while (start > 0 && selected[start]!.attached) start--;
+      }
+      if (fallback.getGlyphId(cp) && [...rendered.slice(start)].every(char => fallback.getGlyphId(char.codePointAt(0)!))) {
+        font = fallback;
+        for (let j = start; j < rendered.length; j++) selected[j]!.font = fallback;
+      }
+    }
     for (const character of display) {
       const codePoint = character.codePointAt(0)!;
       if (!control(codePoint) && !font.getGlyphId(codePoint) && character.trim()) throw new PdfError("E_CAPABILITY", `Word PDF has no supported font for U+${codePoint.toString(16).toUpperCase()}`);

@@ -1,9 +1,11 @@
+import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { bytesFrom } from "safe-bash-byte-engine";
 import { FsError, getCommandArguments, type ByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { options, UsageError } from "safe-bash-io-engine/internal";
 import { command, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
 import { reverseEmacsSteps } from "safe-bash-regex-engine/bre-engine";
 import { reverseFile } from "./reverse-file.js";
+import { regexInput } from "./regex-input.js";
 import { ExprMatchError, exprMatchCeilings } from "safe-bash-regex-engine/execution/protocol";
 
 // These option names have distinct initials, so every nonempty prefix is unique.
@@ -44,7 +46,7 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
       session.check(inputBytes, limits.maxInputBytes, "input");
       session.context.inputBudget?.check(inputBytes);
     };
-    const literal = async (blocks: ByteSource): Promise<void> => {
+    const literal = async (blocks: ByteSource, stored?: { range(start: number, end: number): ByteSource; size: number }): Promise<void> => {
       const outChunkMax = Math.min(16384, limits.maxChunkBytes);
       const outBuf = new Uint8Array(outChunkMax);
       let outLen = 0;
@@ -63,19 +65,21 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
       };
       // Grow from the right so a record spanning many windows is copied only
       // geometrically, rather than concatenating the entire suffix each time.
-      let record = new Uint8Array(Math.min(1024, limits.maxRecordBytes + separator.length));
+      let record = stored ? undefined : new Uint8Array(Math.min(1024, limits.maxRecordBytes + separator.length));
+      let end = stored?.size ?? 0;
       let size = 0, matched = 0;
       const before = parsed.flags.has("b");
       for await (const block of blocks) {
         for (let index = block.length - 1; index >= 0; index--) {
           const s1 = session.step();
           if (s1) await s1;
-          if (size === record.length) {
+          if (record && size === record.length) {
             const grown = new Uint8Array(Math.min(record.length * 2, limits.maxRecordBytes + separator.length));
             grown.set(record, grown.length - size);
             record = grown;
           }
-          record[record.length - ++size] = block[index]!;
+          size++;
+          if (record) record[record.length - size] = block[index]!;
           while (matched && block[index] !== reversed[matched]) {
             matched = prefix[matched - 1]!;
             const s2 = session.step();
@@ -85,16 +89,22 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
           if (matched === reversed.length) {
             const retained = before ? 0 : separator.length;
             session.check(size - retained, limits.maxRecordBytes, "record");
-            await emitSlice(record.subarray(record.length - size + retained));
+            if (stored) {
+              const boundary = end - size + retained;
+              for await (const bytes of stored.range(boundary, end)) await emitSlice(bytes);
+              end = boundary;
+            } else await emitSlice(record!.subarray(record!.length - size + retained));
             size = retained;
-            if (retained) record.set(separator, record.length - retained);
+            if (retained && record) record.set(separator, record.length - retained);
             matched = 0;
           }
           session.check(size - (before ? 0 : matched), limits.maxRecordBytes, "record");
         }
       }
       session.check(size, limits.maxRecordBytes, "record");
-      await emitSlice(record.subarray(record.length - size));
+      if (stored) {
+        for await (const bytes of stored.range(0, end)) await emitSlice(bytes);
+      } else await emitSlice(record!.subarray(record!.length - size));
       if (outLen > 0) await session.output(outBuf.subarray(0, outLen));
     };
     await session.files(session.names(parsed.operands), async (source, name) => {
@@ -105,46 +115,62 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
         }
         await literal(blocks);
       }, charge)) return;
-      let bytes = new Uint8Array(Math.min(65536, limits.maxInputBytes));
-      let size = 0;
-      for await (const chunk of source) {
-        charge(chunk.length);
-        if (size + chunk.length > bytes.length) {
-          const grown = new Uint8Array(Math.min(limits.maxInputBytes, Math.max(size + chunk.length, bytes.length * 2)));
-          grown.set(bytes.subarray(0, size)); bytes = grown;
+      const storage = new PagedStorage({ ...session.context, signal: session.signal });
+      try {
+        const start = storage.allocate(0);
+        let size = 0;
+        for await (const chunk of source) {
+          charge(chunk.length);
+          await storage.append(chunk);
+          size += chunk.length;
         }
-        bytes.set(chunk, size); size += chunk.length;
-      }
-      let end = size;
-      if (parsed.flags.has("r")) {
-        const locale = (session.context.env.LC_ALL || session.context.env.LC_CTYPE || session.context.env.LANG || "C").toUpperCase().split("@")[0]!;
-        const utf8 = locale.endsWith("UTF-8") || locale.endsWith("UTF8");
-        const matches = reverseEmacsSteps({ kind: "bre-search", pattern: separator, profile: utf8 ? "utf8-scalar" : "byte",
-          collate: session.context.env.LC_ALL || session.context.env.LC_COLLATE || session.context.env.LANG || "C", limits: {
-          ...exprMatchCeilings, maxSubjectBytes: limits.maxInputBytes, maxSteps: Math.min(limits.maxSteps, exprMatchCeilings.maxSteps),
-        } }, bytes.subarray(0, size));
-        try {
-          for (const match of matches) {
-            const s = session.step();
-            if (s) await s;
-            if (!match) continue;
-            const boundary = parsed.flags.has("b") ? match.start : match.end;
-            session.check(end - boundary, limits.maxRecordBytes, "record");
-            await session.output(bytes.subarray(boundary, end));
-            end = boundary;
+        const range = async function* (begin: number, end: number): ByteSource {
+          for (let offset = begin; offset < end;) {
+            await session.step();
+            const bytes = await storage.read(start + offset, Math.min(16384, end - offset));
+            offset += bytes.length;
+            yield bytes;
           }
-        } catch (error) {
-          if (error instanceof ExprMatchError) {
-            if (error.category === "limit") throw new FsError("EFBIG", { message: error.message });
-            throw new UsageError(error.message);
+        };
+        let end = size;
+        if (parsed.flags.has("r")) {
+          const locale = (session.context.env.LC_ALL || session.context.env.LC_CTYPE || session.context.env.LANG || "C").toUpperCase().split("@")[0]!;
+          const utf8 = locale.endsWith("UTF-8") || locale.endsWith("UTF8");
+          const matches = reverseEmacsSteps({ kind: "bre-search", pattern: separator, profile: utf8 ? "utf8-scalar" : "byte",
+            collate: session.context.env.LC_ALL || session.context.env.LC_COLLATE || session.context.env.LANG || "C", limits: {
+            ...exprMatchCeilings, maxSubjectBytes: limits.maxInputBytes, maxSteps: Math.min(limits.maxSteps, exprMatchCeilings.maxSteps),
+          } }, await regexInput(session, storage, start, size, utf8));
+          try {
+            for (const match of matches) {
+              const s = session.step();
+              if (s) await s;
+              if (match instanceof Promise) { await match; continue; }
+              if (!match) continue;
+              const boundary = parsed.flags.has("b") ? match.start : match.end;
+              session.check(end - boundary, limits.maxRecordBytes, "record");
+              for await (const bytes of range(boundary, end)) await session.output(bytes);
+              end = boundary;
+            }
+          } catch (error) {
+            if (error instanceof ExprMatchError) {
+              if (error.category === "limit") throw new FsError("EFBIG", { message: error.message });
+              throw new UsageError(error.message);
+            }
+            throw error;
           }
-          throw error;
+          session.check(end, limits.maxRecordBytes, "record");
+          for await (const bytes of range(0, end)) await session.output(bytes);
+          return;
         }
-        session.check(end, limits.maxRecordBytes, "record");
-        await session.output(bytes.subarray(0, end));
-        return;
-      }
-      await literal((async function* () { yield bytes.subarray(0, size); })());
+        await literal((async function* () {
+          for (let position = size; position > 0;) {
+            await session.step();
+            const length = Math.min(16384, position);
+            position -= length;
+            yield await storage.read(start + position, length);
+          }
+        })(), { range, size });
+      } finally { await storage.close(); }
     });
   });
 }

@@ -29,7 +29,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-For named regular files with a stable, seekable snapshot, literal separators are scanned backward in bounded windows. Pipelines such as `tac log.txt | head -n 1` can stop after reading the final records; longer records require more windows. Stdin, regex separators, and filesystems without snapshot support retain full-input buffering.
+For named regular files with a stable, seekable snapshot, literal separators are scanned backward in bounded windows. Pipelines such as `tac log.txt | head -n 1` can stop after reading the final records; longer records require more windows. Stdin, regex separators, and filesystems without snapshot support use a bounded page cache and spill larger inputs to anonymous files in the supplied filesystem (`TMPDIR`, or the working directory). Regex symbol indexes and long fallback records are paged too. Spilled input needs a filesystem with anonymous-file and write support; use an external backing provider for workloads larger than RAM. Temporary storage is released on success, errors, and cancellation.
 
 Input limits still admit the whole named file before output, and record, output, chunk, and work limits remain enforced.
 

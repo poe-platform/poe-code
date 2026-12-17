@@ -190,7 +190,37 @@ async function exponent(view: View, start: number, trim = false): Promise<bigint
   return negative ? -value : value;
 }
 
-async function generalNumeric(view: View): Promise<{ rank: number; value: number }> {
+interface GeneralNumeric { rank: number; value: bigint }
+
+/** Round to the x86 GNU long-double format: 64 significant bits, ties to even.
+ * Finite values are stored in units of its smallest subnormal (2^-16445), so
+ * comparison needs no floating-point conversion. All integers stay bounded. */
+function extendedNumeric(mantissa: string, power: bigint, hex: boolean, negative: boolean, sticky: boolean): GeneralNumeric {
+  const infinity = { rank: negative ? 2 : 4, value: 0n };
+  const zero = { rank: 3, value: 0n };
+  const bound = hex ? 20_000n : 5_000n;
+  if (power > bound) return infinity;
+  if (power < -bound) return zero;
+  let numerator = BigInt(hex ? `0x${mantissa}` : mantissa), denominator = 1n;
+  const scale = power - BigInt((mantissa.length - 1) * (hex ? 4 : 1));
+  const base = hex ? 2n : 10n;
+  if (scale >= 0n) numerator *= base ** scale;
+  else denominator = base ** -scale;
+  let exponent = numerator.toString(2).length - denominator.toString(2).length;
+  if (exponent >= 0 ? numerator < denominator << BigInt(exponent) : numerator << BigInt(-exponent) < denominator) exponent--;
+  if (exponent > 16383) return infinity;
+  const shift = Math.max(exponent - 63, -16445);
+  if (shift >= 0) denominator <<= BigInt(shift);
+  else numerator <<= BigInt(-shift);
+  let significand = numerator / denominator;
+  const remainder = numerator % denominator * 2n;
+  if (remainder > denominator || remainder === denominator && (sticky || (significand & 1n) !== 0n)) significand++;
+  if (shift === 16320 && significand === 1n << 64n) return infinity;
+  const value = significand << BigInt(shift + 16445);
+  return { rank: 3, value: negative ? -value : value };
+}
+
+async function generalNumeric(view: View): Promise<GeneralNumeric> {
   let offset = 0;
   while (true) { const byte = await view.at(offset); if (byte === 32 || byte !== undefined && byte >= 9 && byte <= 13) offset++; else break; }
   const decimalStart = offset;
@@ -199,61 +229,47 @@ async function generalNumeric(view: View): Promise<{ rank: number; value: number
   if (first === 45 || first === 43) offset++;
   let token = "";
   for (let i = 0; i < 3; i++) token += String.fromCharCode(await view.at(offset + i) ?? 0).toLowerCase();
-  if (token === "nan") return { rank: 1, value: 0 };
-  if (token === "inf") return { rank: 2, value: negative ? -Infinity : Infinity };
-  if (token.startsWith("0x")) {
-    let index = offset + 2, value = 0, scale = 1, fractional = false, digits = 0;
-    while (index < view.length) {
-      const byte = await view.at(index);
-      if (byte === 46 && !fractional) { fractional = true; index++; continue; }
-      const digit = "0123456789abcdef".indexOf(String.fromCharCode(byte!).toLowerCase());
-      if (digit < 0) break;
-      digits++;
-      if (fractional) { scale /= 16; value += digit * scale; } else value = value * 16 + digit;
-      index++;
+  if (token === "nan") return { rank: 1, value: 0n };
+  if (token === "inf") return { rank: negative ? 2 : 4, value: 0n };
+  const hex = token.startsWith("0x");
+  if (hex) offset += 2;
+  else {
+    // Preserve the decimal fallback's Latin-1 whitespace grammar.
+    offset = decimalStart;
+    while (true) {
+      const byte = await view.at(offset);
+      if (byte === 32 || byte === 160 || byte !== undefined && byte >= 9 && byte <= 13) offset++;
+      else break;
     }
-    if (digits) {
-      const byte = await view.at(index);
-      if (byte === 112 || byte === 80) { const power = await exponent(view, index + 1, true); if (power !== undefined && value !== 0) value *= 2 ** Number(power); }
-      return { rank: 2, value: negative ? -value : value };
-    }
+    const sign = await view.at(offset); negative = sign === 45;
+    if (sign === 43 || sign === 45) offset++;
+    let infinity = "";
+    for (let i = 0; i < 8; i++) infinity += String.fromCharCode(await view.at(offset + i) ?? 0);
+    if (infinity === "Infinity") return { rank: negative ? 2 : 4, value: 0n };
   }
-  // The legacy hexadecimal/NaN/inf grammar trims ASCII whitespace first;
-  // Number.parseFloat's decimal fallback additionally trims Latin-1 NBSP.
-  offset = decimalStart;
-  while (true) {
-    const byte = await view.at(offset);
-    if (byte === 32 || byte === 160 || byte !== undefined && byte >= 9 && byte <= 13) offset++;
-    else break;
-  }
-  const sign = await view.at(offset); negative = sign === 45;
-  if (sign === 43 || sign === 45) offset++;
-  let infinity = "";
-  for (let i = 0; i < 8; i++) infinity += String.fromCharCode(await view.at(offset + i) ?? 0);
-  if (infinity === "Infinity") return { rank: 2, value: negative ? -Infinity : Infinity };
   let count = 0, whole = 0, firstNonzero = -1, mantissa = "", sticky = false, dot = false;
+  // Binary80 decimal midpoints have fewer than 12,000 significant digits.
+  // Hex needs at most 17 digits; retain one extra plus a sticky discarded tail.
+  const retained = hex ? 18 : 12_000;
   while (offset < view.length) {
     const byte = await view.at(offset);
     if (byte === 46 && !dot) { dot = true; offset++; continue; }
-    if (!digit(byte)) break;
+    const character = String.fromCharCode(byte!).toLowerCase();
+    if (hex ? !"0123456789abcdef".includes(character) : !digit(byte)) break;
     if (!dot) whole++;
     if (firstNonzero < 0 && byte !== 48) firstNonzero = count;
     if (firstNonzero >= 0) {
-      if (mantissa.length < 800) mantissa += String.fromCharCode(byte!);
+      if (mantissa.length < retained) mantissa += character;
       else if (byte !== 48) sticky = true;
     }
     count++; offset++;
   }
-  if (!count) return { rank: 0, value: 0 };
-  if (firstNonzero < 0) return { rank: 2, value: negative ? -0 : 0 };
-  let power = BigInt(whole - firstNonzero - 1);
+  if (!count && !hex) return { rank: 0, value: 0n };
+  if (firstNonzero < 0) return { rank: 3, value: 0n };
+  let power = BigInt(whole - firstNonzero - 1) * (hex ? 4n : 1n);
   const marker = await view.at(offset);
-  if (marker === 69 || marker === 101) power += await exponent(view, offset + 1) ?? 0n;
-  // Every binary64 midpoint has fewer than 800 significant decimal digits.
-  // A nonzero discarded suffix distinguishes an exact midpoint from above it.
-  if (sticky) mantissa += "1";
-  const value = Number(`${negative ? "-" : ""}${mantissa[0]}.${mantissa.slice(1)}e${power}`);
-  return { rank: 2, value };
+  if (hex ? marker === 80 || marker === 112 : marker === 69 || marker === 101) power += await exponent(view, offset + 1, hex) ?? 0n;
+  return extendedNumeric(mantissa, power, hex, negative, sticky);
 }
 
 async function month(view: View): Promise<number> {

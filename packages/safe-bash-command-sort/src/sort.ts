@@ -227,45 +227,6 @@ async function filterSortBytes(bytes: Uint8Array, dictionary: boolean, work: Sor
   return filtered.subarray(0, size);
 }
 
-async function generalNumericValue(bytes: Uint8Array, work: SortWork): Promise<{ rank: number; value: number }> {
-  await work.charge(bytes.length);
-  let start = 0;
-  while (bytes[start] === 32 || bytes[start] !== undefined && bytes[start]! >= 9 && bytes[start]! <= 13) {
-    const checkpoint = work.charge();
-    if (checkpoint) await checkpoint;
-    start++;
-  }
-  const text = decodeBytes(encodeBytes(bytes.subarray(start)), "latin1");
-  const lower = text.toLowerCase();
-  const unsigned = lower[0] === "+" || lower[0] === "-" ? lower.slice(1) : lower;
-  if (unsigned.startsWith("nan")) return { rank: 1, value: 0 };
-  if (unsigned.startsWith("inf")) return { rank: 2, value: lower[0] === "-" ? -Infinity : Infinity };
-  if (unsigned.startsWith("0x")) {
-    let offset = 2, value = 0, scale = 1, fractional = false, digits = 0;
-    while (offset < unsigned.length) {
-      const checkpoint = work.charge();
-      if (checkpoint) await checkpoint;
-      const character = unsigned[offset]!;
-      if (character === "." && !fractional) { fractional = true; offset++; continue; }
-      const digit = "0123456789abcdef".indexOf(character);
-      if (digit < 0) break;
-      digits++;
-      if (fractional) { scale /= 16; value += digit * scale; }
-      else value = value * 16 + digit;
-      offset++;
-    }
-    if (digits) {
-      if (unsigned[offset] === "p") {
-        const exponent = Number.parseInt(unsigned.slice(offset + 1), 10);
-        if (!Number.isNaN(exponent) && value !== 0) value *= 2 ** exponent;
-      }
-      return { rank: 2, value: lower[0] === "-" ? -value : value };
-    }
-  }
-  const value = Number.parseFloat(text);
-  return { rank: Number.isNaN(value) ? 0 : 2, value: Number.isNaN(value) ? 0 : value };
-}
-
 async function monthValue(bytes: Uint8Array, work: SortWork): Promise<number> {
   let offset = 0;
   while (bytes[offset] === 9 || bytes[offset] === 32) {
@@ -525,6 +486,7 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
   }
   const limits = resolveSortLimits(settings.limits, parsed);
   const simple = !keys.length && !["b", "f", "h", "n", "g", "M", "R", "V", "d", "i"].some(flag => parsed.flags.has(flag));
+  const generalNumeric = parsed.flags.has("g") || keys.some(key => key.flags.has("g"));
   let randomSeed = 0;
   const direction = parsed.flags.has("r") ? -1 : 1;
   const work = new SortWork(context.signal);
@@ -584,9 +546,6 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
           if (flags.has("R")) {
             result = await randomSortHash([first], randomSeed, work) - await randomSortHash([second], randomSeed, work)
               || await compareSortBytes(first, second, work);
-          } else if (flags.has("g")) {
-            const a = await generalNumericValue(first, work), b = await generalNumericValue(second, work);
-            result = a.rank - b.rank || (a.value < b.value ? -1 : a.value > b.value ? 1 : 0);
           } else if (flags.has("M")) result = await monthValue(first, work) - await monthValue(second, work);
           else if (flags.has("V")) result = await compareVersions(first, second, work);
           else result = flags.has("n") || flags.has("h") ? await compareNumericValues(await parseNumeric(first, work, flags.has("h")), await parseNumeric(second, work, flags.has("h")), work) : await compareSortBytes(first, second, work);
@@ -603,7 +562,7 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
   const keyCompare = async (left: SortRecord, right: SortRecord): Promise<number> => {
     active.signal.throwIfAborted();
     if (simple) return (await compareRecordBytes(left, right, work)) * direction;
-    if (left.length > resources.recordBytes || right.length > resources.recordBytes) {
+    if (generalNumeric || left.length > resources.recordBytes || right.length > resources.recordBytes) {
       return compareLargeKeys(left, right, keys, parsed.flags, separator, work, resources, randomSeed);
     }
     return keyBytesCompare(await left.materialize(), await right.materialize());

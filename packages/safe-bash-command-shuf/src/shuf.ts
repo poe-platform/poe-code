@@ -88,8 +88,8 @@ export function createShufCommand(options: ShufCommandsOptions = {}): CommandDef
             await lines.push({ position, length: bytes.length + 1 });
           }
           size = BigInt(lines.length);
-        } else if (!parsed.range && !parsed.echo && (parsed.count !== 0n || parsed.repeat)) {
-          const name = parsed.count === 0n || !parsed.operands.length ? "-" : Array.from(getCommandArguments(context).bytes(parsed.operands[0]!)!, byte => String.fromCharCode(byte)).join("");
+        } else if (!parsed.range && !parsed.echo && parsed.count !== 0n) {
+          const name = !parsed.operands.length ? "-" : Array.from(getCommandArguments(context).bytes(parsed.operands[0]!)!, byte => String.fromCharCode(byte)).join("");
           let inputSize = Infinity;
           {
             inputSignal.throwIfAborted();

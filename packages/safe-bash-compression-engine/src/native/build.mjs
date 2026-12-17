@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile, writeFile, readdir, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, writeFile, readdir, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -18,6 +18,7 @@ if (execFileSync(zig, ['version'], { encoding: 'utf8' }).trim() !== manifest.too
 const binaryenVersion = execFileSync(process.execPath, [wasm2js, '--version'], { encoding: 'utf8' }).trim();
 if (binaryenVersion !== 'wasm2js version 132 (version_132)') throw new Error('Binaryen version mismatch');
 if (esbuildVersion !== manifest.tools.esbuild || ts.version !== manifest.tools.typescript) throw new Error('JavaScript build tool version mismatch');
+await mkdir(join(directory, '../../../../out'), { recursive: true });
 const temporary = await mkdtemp(join(directory, '../../../../out/safe-bash-codecs-'));
 const artifacts = [];
 try {

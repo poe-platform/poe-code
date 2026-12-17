@@ -3,13 +3,14 @@ import { readFuseFile, scopeFuseFileSystem } from "@poe-code/safe-fs/core";
 import { collectBytes, createCommandArguments, getCommandArguments, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { builtInDirectContextExecutors } from "safe-bash-contracts/runtime-control";
 import { isDefaultCommandOptions } from "safe-bash-contracts/command";
+import { decodeInput, transformInput } from "./input.js";
 import { Matcher, type Match } from "./matcher.js";
 import { parse, SearchError, type Arguments, type SearchOptions } from "./options.js";
 import { data, elapsed, Printer, stats, type Stats } from "./output.js";
 import { diagnostic, Limits, lineBatches, trySyncLineBatches, OutputClosed, pathFor, type Line, type ReadState } from "./shared.js";
 import { defaultFileTypes } from "./file-types.js";
 import { Walker, type FileTarget } from "./walk.js";
-import { RegexExecutor, RegexExecutionError, withRegexSession } from "safe-bash-regex-engine/execution/portable";
+import { RegexExecutor, RegexExecutionError, withRegexSession, type RegexSession } from "safe-bash-regex-engine/execution/portable";
 import { inProcessRegexProviders } from "safe-bash-regex-engine/execution/protocol";
 import { assertPathRequirements, requiredFileInput, searchRequirements } from "safe-bash-io-engine/commands/search/requirements";
 
@@ -52,7 +53,7 @@ function relativeMatch(match: Match, offset: number): Match {
   };
 }
 
-async function searchFile(context: CommandContext, args: Arguments, limits: Limits, matcher: Matcher, printer: Printer, target: FileTarget, stdin: ByteSource, filename: boolean): Promise<{ found: boolean; stats: Stats }> {
+async function searchFile(context: CommandContext, args: Arguments, limits: Limits, matcher: Matcher, printer: Printer, target: FileTarget, stdin: ByteSource, filename: boolean, session: RegexSession): Promise<{ found: boolean; stats: Stats }> {
   const totals = stats(); totals.searches = 1;
   if (!args.hasInfiniteMaxCount && args.maxCount === 0) return { found: false, stats: totals };
   const state: ReadState = { bytesRead: 0, bytesSearched: 0, binaryOffset: null, skipped: false };
@@ -60,6 +61,7 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
   let source: ByteSource | Uint8Array = target.path === "-"
     ? stdin
     : requiredFileInput(context, searchRequirements, "file", target.path, limits.maxFileBytes);
+  source = decodeInput(await transformInput(source, target.path, context, args, limits, session), args.encoding, limits);
   let crossLineMatches: Match[] | undefined;
   if (matcher.crossLine) {
     const rawBytes = source instanceof Uint8Array
@@ -340,6 +342,11 @@ Default input depends on shell configuration.
 
   -e, --regexp=PATTERN     Add a pattern (repeatable)
   -f, --file=FILE          Read patterns from FILE
+  -E, --encoding=ENCODING  Decode input (default: auto BOM detection)
+      --no-encoding       Restore automatic BOM detection
+  -z, --search-zip         Search compressed files using virtual decoders
+      --pre=COMMAND       Search output of a registered virtual command
+      --pre-glob=GLOB     Select files to preprocess
   -r, --replace=TEXT       Replace matches with text and capture references
       --trim              Trim leading ASCII whitespace
   -F, --fixed-strings      Use fixed strings
@@ -460,7 +467,7 @@ Unicode case selection and extended regex syntax require a configured executor.
           const getRunTargetSlow = () => (runTargetSlow ??= async (target: FileTarget, showFilename: boolean): Promise<boolean> => {
             const snapshotTarget: FileTarget = { path: target.path, label: target.label, explicit: target.explicit, recursive: target.recursive };
             try {
-              const result = await searchFile(context, args!, limits!, matcher, printer, snapshotTarget, context.stdin, showFilename);
+              const result = await searchFile(context, args!, limits!, matcher, printer, snapshotTarget, context.stdin, showFilename, session);
               found ||= result.found;
               totals.searches += result.stats.searches;
               totals.searches_with_match += result.stats.searches_with_match;

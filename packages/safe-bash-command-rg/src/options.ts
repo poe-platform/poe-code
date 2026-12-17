@@ -18,6 +18,10 @@ export interface SearchOptions {
 
 
 export interface Arguments {
+  encoding: string;
+  pre: string;
+  preGlobs: string[];
+  searchZip: boolean;
   noConfig?: boolean;
   help?: boolean | undefined;
   version?: "short" | "long" | undefined;
@@ -98,6 +102,10 @@ const EMPTY_GLOB_RULES: { source: string; insensitive: boolean }[] = [];
 const EMPTY_TYPE_RULES: { name: string; include: boolean }[] = [];
 
 export class ParsedArguments implements Arguments {
+  declare encoding: string;
+  declare pre: string;
+  declare preGlobs: string[];
+  declare searchZip: boolean;
   declare noConfig: boolean;
   declare help?: boolean | undefined;
   declare version?: "short" | "long" | undefined;
@@ -161,6 +169,10 @@ export class ParsedArguments implements Arguments {
   reset(): void {
     this.sort = "none";
     this.sortReverse = false;
+    this.encoding = "auto";
+    this.pre = "";
+    this.preGlobs = EMPTY_STRINGS;
+    this.searchZip = false;
     this.noConfig = false;
     this.help = undefined;
     this.version = undefined;
@@ -228,6 +240,10 @@ export class ParsedArguments implements Arguments {
     Object.assign(ParsedArguments.prototype, {
       sort: "none",
       sortReverse: false,
+      encoding: "auto",
+      pre: "",
+      preGlobs: EMPTY_STRINGS,
+      searchZip: false,
       noConfig: false,
       patternFiles: EMPTY_STRINGS,
       explicitPatterns: false,
@@ -355,6 +371,21 @@ export function parse(args: readonly string[], target?: ParsedArguments): Argume
         case "V": result.version = "short"; break;
         case "version": result.version = "long"; break;
         case "e": case "regexp": result.explicitPatterns = true; patterns[patLen++] = ((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : (!long && position + 1 < flagsLen ? ((_tmpVal = flags!.slice(position + 1).join("")), (position = flagsLen), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal))); break;
+        case "E": case "encoding": {
+          const encoding = ((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : (!long && position + 1 < flagsLen ? ((_tmpVal = flags!.slice(position + 1).join("")), (position = flagsLen), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal))).trim().toLowerCase();
+          if (encoding === "auto" || encoding === "none") result.encoding = encoding;
+          else {
+            try { result.encoding = new TextDecoder(encoding).encoding; }
+            catch { throw new SearchError(`unknown encoding: ${encoding}`); }
+          }
+          break;
+        }
+        case "no-encoding": result.encoding = "auto"; break;
+        case "pre": result.pre = ((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : (!long && position + 1 < flagsLen ? ((_tmpVal = flags!.slice(position + 1).join("")), (position = flagsLen), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal))); break;
+        case "no-pre": result.pre = ""; break;
+        case "pre-glob": if (result.preGlobs === EMPTY_STRINGS) result.preGlobs = []; result.preGlobs.push(((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : (!long && position + 1 < flagsLen ? ((_tmpVal = flags!.slice(position + 1).join("")), (position = flagsLen), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal)))); break;
+        case "z": case "search-zip": result.searchZip = true; break;
+        case "no-search-zip": result.searchZip = false; break;
         case "f": case "file": result.explicitPatterns = true; if (result.patternFiles === EMPTY_STRINGS) result.patternFiles = []; result.patternFiles.push(((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : (!long && position + 1 < flagsLen ? ((_tmpVal = flags!.slice(position + 1).join("")), (position = flagsLen), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal)))); break;
         case "g": case "glob": if (result.globs === EMPTY_GLOB_RULES) result.globs = []; result.globs.push({ source: ((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : (!long && position + 1 < flagsLen ? ((_tmpVal = flags!.slice(position + 1).join("")), (position = flagsLen), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal))), insensitive: false }); break;
         case "iglob": if (result.globs === EMPTY_GLOB_RULES) result.globs = []; result.globs.push({ source: ((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : (!long && position + 1 < flagsLen ? ((_tmpVal = flags!.slice(position + 1).join("")), (position = flagsLen), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal))), insensitive: true }); break;

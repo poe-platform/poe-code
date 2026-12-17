@@ -15,6 +15,8 @@ flowchart LR
 | Compress to stdout | `zstd -c data.txt`     |
 | Decode to stdout   | `zstdcat data.txt.zst` |
 | Check integrity    | `zstd -t data.txt.zst` |
+| Compress a directory | `zstd -r data --output-dir-mirror=compressed` |
+| Read a list of paths | `zstd --filelist=files.txt --output-dir-flat=compressed` |
 
 ## Use in Safe Bash
 
@@ -31,5 +33,7 @@ console.log(result.stdout);
 ## Behavior and limits
 
 Registers `zstd`, `unzstd`, and `zstdcat`. Choose levels `-1` through `-19`, enable `-20` through `-22` with `--ultra`, or use `--fast[=NUM]` for faster compression. The codec also supports the documented frame/window controls. Files are retained by default; `--rm` removes the compressed source after decompression. Decoded-byte limits are opt-in.
+
+`--filelist` reads one path per line, relative to the shell’s current directory; repeat it to read multiple lists. `--output-dir-flat` requires an existing directory. `--output-dir-mirror` creates directories and preserves input hierarchy, rejecting paths containing `..`. Recursive traversal skips symlinks. Batch outputs retain the sandbox’s collision protection: overlapping sources or duplicate destinations fail before file publication, including with `-f`.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

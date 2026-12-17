@@ -41,6 +41,19 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     cellEvaluation?.tick?.();
     if (++work > maximumWork) throw new SsconvertError("resource-limit", "ssconvert workbook work limit exceeded");
   };
+  if (!cellEvaluation && input.fullPrecision !== false &&
+    [...input.sheets, ...input.detachedSheets ?? []].every(sheet => !sheet.formulaGroups?.length && !sheet.cells.some(cell => cell.formula))) {
+    // Retain the expression/graph scans' charges, then calculation's polling
+    // and yield points, without allocating formula indexes for literal cells.
+    for (let pass = 0; pass < 2; pass++) for (const sheet of input.sheets)
+      for (let index = 0; index < sheet.cells.length; index++) tick();
+    for (const sheet of input.sheets) for (let index = 0; index < sheet.cells.length; index++) {
+      context.signal.throwIfAborted();
+      tick();
+      if (work - checkpoint >= WORK_QUANTUM) { checkpoint = work; yield; }
+    }
+    return input;
+  }
   // Imported groups can describe cells absent from sparse storage. Admit before allocation.
   let cellCount = input.sheets.reduce((sum, sheet) => sum + sheet.cells.length, 0);
   const originals = new Map(input.sheets.map(sheet => [sheet.id, new Map(sheet.cells.map(cell => [`${cell.row}:${cell.column}`, cell]))]));

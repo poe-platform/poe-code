@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createTruncateCommand, truncateCommand } from "./index.js";
+import { helpText } from "./arguments.js";
 
 for (const [profile, factory] of [["portable", createTruncateCommand], ["retained", truncateCommand]] as const) {
  test(`truncate ${profile} treats explicit undefined quotas as omitted`, () => {
@@ -31,16 +32,25 @@ for (const [profile, factory] of [["portable", createTruncateCommand], ["retaine
  });
 }
 
-test("truncate help works through the standalone portable factory", async () => {
- const values = createCommandArguments(["--help"]);
- let output = "";
- const result = await createTruncateCommand().execute({
-  command: "truncate", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
-  stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
-  stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
-  signal: new AbortController().signal,
- });
- assert.equal(result.exitCode, 0, output);
- assert.ok(output.length > 0);
-});
+for (const [profile, factory] of [["portable", createTruncateCommand], ["retained", truncateCommand]] as const) {
+ for (const option of ["--help", "--version"]) {
+  test(`truncate ${profile} ${option} has complete help and identifies Safe Bash`, async () => {
+   const values = createCommandArguments([option]);
+   let stdout = "", stderr = "";
+   const result = await factory().execute({
+    command: "truncate", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: "C" },
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    signal: new AbortController().signal,
+   });
+   assert.equal(result.exitCode, 0);
+   assert.equal(stderr, "");
+   if (option === "--help") {
+    assert.equal(stdout, helpText);
+    assert.ok(stdout.includes("Units are K,M,G,T,P,E,Z,Y,R,Q (powers of 1024) or KB,MB,... (powers of 1000).\n"));
+    assert.ok(stdout.includes("Binary prefixes can be used, too: KiB=K, MiB=M, and so on.\n"));
+   } else assert.equal(stdout, "truncate (safe-bash; GNU coreutils 9.7 semantics)\n");
+  });
+ }
+}

@@ -32,6 +32,8 @@ console.log(result.stdout);
 
 Growing a file adds zero-filled space; shrinking removes trailing bytes. The operation uses the supplied filesystem and its write permissions.
 
+Help documents GNU coreutils 9.7 size syntax, including R/Q and binary prefixes. `--version` identifies the Safe Bash implementation. Help and diagnostics are English; locale settings select diagnostic quoting, without loading GNU gettext translations.
+
 The portable factories use filesystem resize and creation operations. The shell’s default command requires retained resize handles or atomic resize so the operation keeps the admitted file identity.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

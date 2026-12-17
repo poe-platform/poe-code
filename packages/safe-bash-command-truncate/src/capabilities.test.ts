@@ -33,6 +33,34 @@ test("block multiplication and relative extension overflow keep per-file effects
   assert.equal((await statFusePath(fs, "/file")).size, 1n);
 });
 
+// GNU coreutils 9.7 C-locale diagnostic; a virtual seek avoids a huge file.
+for (const size of ["%2", "+1"]) {
+  test(`signed-size overflow ${size} reports extension failure without resizing`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/ref");
+    await writeFuseFile(fs, "/file", Uint8Array.of(1, 2, 3));
+    const host = wrapped(fs, {
+      async setattr() { assert.fail("overflow must not resize a file"); },
+    });
+    assert.deepEqual(await run(["-rref", `-s${size}`, "file", "new"], host, { seekEnd: () => (1n << 63n) - 1n }), {
+      exitCode: 1, stdout: "",
+      stderr: "truncate: overflow extending size of file 'file'\ntruncate: overflow extending size of file 'new'\n",
+    });
+    assert.deepEqual(await readFuseFile(fs, "/file"), Uint8Array.of(1, 2, 3));
+    assert.equal((await statFusePath(fs, "/new")).size, 0n);
+    assert.equal((await statFusePath(fs, "/ref")).type, "directory");
+  });
+}
+
+test("rounding up extends with zero bytes and preserves exact multiples", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Uint8Array.of(1, 2, 3));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.deepEqual(await run(["-s%2", "file"], fs), { exitCode: 0, stdout: "", stderr: "" });
+    assert.deepEqual(await readFuseFile(fs, "/file"), Uint8Array.of(1, 2, 3, 0));
+  }
+});
+
 test("exact signed arithmetic can clamp huge negative sizes without allocating", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/file", Uint8Array.of(1));

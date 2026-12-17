@@ -9,7 +9,7 @@ import { shellValueByteLength } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { PublicDiagnostic, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { registerDefaultExecutor, pathOf, codeOf } from "safe-bash-io-engine/internal";
-import { argumentBytes, TruncateError, helpText as standaloneHelp } from "./arguments.js";
+import { argumentBytes, TruncateError, helpText } from "./arguments.js";
 export interface TruncateLimits { readonly maxArgumentBytes: number; readonly maxArguments: number; readonly maxOutputBytes: number; readonly maxEntries: number; }
 export interface TruncateCommandsOptions {
  readonly replace?: boolean; readonly umask?: number; readonly limits?: { readonly [K in keyof TruncateLimits]?: TruncateLimits[K] | undefined };
@@ -27,7 +27,6 @@ function settings(options: TruncateCommandsOptions) {
 
 const signedMaximum = (1n << 63n) - 1n;
 const signedMinimum = -signedMaximum - 1n;
-const helpText = "Usage: truncate OPTION... FILE...\nShrink or extend the size of each FILE to the specified size\n\nA FILE argument that does not exist is created.\n\nIf a FILE is larger than the specified size, the extra data is lost.\nIf a FILE is shorter, it is extended and the extended part (hole)\nreads as zero bytes.\n\nMandatory arguments to long options are mandatory for short options too.\n  -c, --no-create        do not create any files\n  -o, --io-blocks        treat SIZE as number of IO blocks instead of bytes\n  -r, --reference=RFILE  base size on RFILE\n  -s, --size=SIZE        set or adjust the file size by SIZE bytes\n      --help     display this help and exit\n      --version  output version information and exit\n\nThe SIZE argument is an integer and optional unit (example: 10K is 10*1024).\nUnits are K,M,G,T,P,E,Z,Y (powers of 1024) or KB,MB,... (powers of 1000).\n\nSIZE may also be prefixed by one of the following modifying characters:\n'+' extend by, '-' reduce by, '<' at most, '>' at least,\n'/' round down to multiple of, '%' round up to multiple of.\n\nGNU coreutils online help: <https://www.gnu.org/software/coreutils/>\nReport truncate translation bugs to <https://translationproject.org/team/>\nFull documentation at: <https://www.gnu.org/software/coreutils/truncate>\nor available locally via: info '(coreutils) truncate invocation'\n";
 
 
 class TruncateDiagnostic extends Error {
@@ -218,7 +217,7 @@ function createDefinition(shellDialect: boolean, options: TruncateCommandsOption
       const settings = parse(context, argumentLimit, configured.limits.maxArguments, shellDialect);
       const unicode = unicodeLocale(context);
       if (settings.information) {
-        await emit(settings.information === "help" ? shellDialect ? helpText : standaloneHelp : shellDialect ? "truncate (virtual-bash)\n" : "truncate (safe-bash; GNU coreutils 9.7 semantics)\n", false);
+        await emit(settings.information === "help" ? helpText : "truncate (safe-bash; GNU coreutils 9.7 semantics)\n", false);
         outcome = { exitCode: 0 };
       } else {
         let reference: bigint | undefined;
@@ -288,7 +287,7 @@ function createDefinition(shellDialect: boolean, options: TruncateCommandsOption
               else if (settings.modifier === "down") size = base / size * size;
               else if (settings.modifier === "up") {
                 size = (base + size - 1n) / size * size;
-                if (size > signedMaximum) throw new TruncateDiagnostic(`overflow rounding up size of file ${label}`);
+                if (size > signedMaximum) throw new TruncateDiagnostic(`overflow extending size of file ${label}`);
               } else {
                 if (size > signedMaximum - base) throw new TruncateDiagnostic(`overflow extending size of file ${label}`);
                 size += base;

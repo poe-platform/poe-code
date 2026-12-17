@@ -40,7 +40,7 @@ test("patch input dot segments do not hide a symlink ancestor", async () => {
 
 for (const transport of ["plain", "mail", "crlf"]) test(`patch stages ${transport} input without a whole-file loader or line array`, async t => {
   storageBudget(t, 2);
-  const count = 800;
+  const count = 1600;
   const fs = await filesystem({ target: "old\n".repeat(count) });
   t.mock.method(Budget.prototype, "read", () => { assert.fail("whole-file patch read"); });
   t.mock.method(Budget.prototype, "split", () => { assert.fail("whole-file patch split"); });

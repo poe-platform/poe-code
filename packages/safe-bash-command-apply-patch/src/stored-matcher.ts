@@ -18,12 +18,35 @@ async function matches(document: IndexedDocument, index: number, expected: Patch
   return equalText({ document, start: bounds.start, end: bounds.end }, expected, pass, work);
 }
 
-async function find(document: IndexedDocument, pattern: { readonly length: number } & (Iterable<PatchText> | AsyncIterable<PatchText>), start: number, eof: boolean, work: Work): Promise<number> {
+async function find(document: IndexedDocument, pattern: { readonly length: number; readonly first?: PatchText | undefined } & (Iterable<PatchText> | AsyncIterable<PatchText>), start: number, eof: boolean, work: Work): Promise<number> {
   if (!pattern.length) return start;
   const last = document.length - pattern.length;
   const first = eof ? last : start;
-  if (first < start) return -1;
-  for (let pass = 0; pass < 4; pass++) for (let candidate = first; candidate <= last; candidate++) {
+  if (first < start || first > last) return -1;
+  let pass = 0;
+  const target = pattern.first;
+  if (!eof && pattern.length === 1 && target !== undefined && typeof target !== "string"
+    && target.end - target.start <= 4096 && work.limits.maxWork === Infinity
+    && document.validUtf8 && target.document.validUtf8) {
+    const expected = await target.document.data.read(8 + target.start, target.end - target.start);
+    let line = start, matched = 0, carriageReturn = false;
+    for await (const bytes of document.range((await document.line(start)).start, document.size)) {
+      work.check();
+      for (const byte of bytes) {
+        if (carriageReturn && byte === 10) { carriageReturn = false; continue; }
+        carriageReturn = byte === 13;
+        if (byte === 10 || carriageReturn) {
+          if (matched === expected.length) return line;
+          line++; matched = 0;
+        } else if (matched >= 0) {
+          matched = matched < expected.length && byte === expected[matched] ? matched + 1 : -1;
+        }
+      }
+    }
+    if (line <= last && matched === expected.length) return line;
+    pass = 1;
+  }
+  for (; pass < 4; pass++) for (let candidate = first; candidate <= last; candidate++) {
     await work.charge(1);
     let equal = true;
     let offset = 0;
@@ -59,7 +82,7 @@ async function* records(file: PatchFile<PatchText>, original: IndexedDocument | 
       if (line.kind !== "-") { replacementLength++; lastReplacement = line.text; }
     }
     if (!patternLength) { appends = true; continue; }
-    const pattern = { length: patternLength, async *[Symbol.asyncIterator]() {
+    const pattern = { length: patternLength, first, async *[Symbol.asyncIterator]() {
       let offset = 0;
       for await (const line of hunk.lines) {
         await work.charge(1);

@@ -288,7 +288,9 @@ async function* stdinRange(context: CommandContext, skip: number, count: number,
     while (remaining > 0) {
       context.signal.throwIfAborted();
       const maximum = Math.min(blockSize, remaining);
-      const result = await input.read(maximum, context.signal);
+      const result = input.readAvailable
+        ? await input.readAvailable(maximum, context.signal)
+        : await input.read(maximum, context.signal);
       context.signal.throwIfAborted();
       if (result.done) break;
       const chunk = result.value;

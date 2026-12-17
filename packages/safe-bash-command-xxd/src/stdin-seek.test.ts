@@ -113,3 +113,21 @@ test("seekable stdin preserves the shared input budget and cancellation", async 
   input.seek = async () => { controller.abort(); };
   await assert.rejects(run(["-s", "0"], Infinity, { signal: controller.signal }), { name: "AbortError" });
 });
+
+test("descriptor stdin publishes available rows before requesting another fragment", async () => {
+  const { input, run } = await fixture(false);
+  const read = input.read.bind(input);
+  let output = "", calls = 0;
+  input.readAvailable = async (maximum, signal) => {
+    if (calls++ > 0) assert.equal(output, "65666768696a\n");
+    return read(maximum, signal);
+  };
+  input.read = async () => { assert.fail("must not wait to fill a buffer when a fragment is available"); };
+  const result = await run(["-p", "-c", "6"], Infinity, {
+    stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
+  });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(output, "65666768696a\n");
+  assert.equal(calls, 2);
+});

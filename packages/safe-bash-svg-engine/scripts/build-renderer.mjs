@@ -45,7 +45,15 @@ const wasm = Buffer.from(module.emitBinary());
 module.dispose();
 await mkdir(new URL("dist/", root), { recursive: true });
 await writeFile(new URL("dist/renderer.wasm", root), wasm);
-await writeFile(new URL("dist/module.js", root), `let module;\nexport async function loadWasm() { return module ??= WebAssembly.compile(Uint8Array.from(atob(${JSON.stringify(wasm.toString("base64"))}), c => c.charCodeAt(0))); }\n`);
+const decoder = `function decodeAsset(text) {
+  if (typeof Uint8Array.fromBase64 === "function") return Uint8Array.fromBase64(text);
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+`;
+await writeFile(new URL("dist/module.js", root), `${decoder}let module;\nexport async function loadWasm() { return module ??= WebAssembly.compile(decodeAsset(${JSON.stringify(wasm.toString("base64"))})); }\n`);
 await writeFile(new URL("dist/module.workerd.js", root), 'import module from "./renderer.wasm";\nexport async function loadWasm() { return module; }\n');
 const glue = await readFile(new URL("index.mjs", new URL("file://" + require.resolve("@resvg/resvg-wasm"))), "utf8");
 const parsed = ts.createSourceFile("resvg.mjs", glue, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
@@ -65,6 +73,6 @@ await writeFile(new URL("dist/renderer.d.ts", root), `export declare function cr
 }>;\n`);
 await writeFile(new URL("dist/module.d.ts", root), "export declare function loadWasm(): Promise<WebAssembly.Module>;\n");
 const font = await readFile(new URL("assets/LiberationSans-Regular.ttf", root));
-await writeFile(new URL("dist/font.js", root), `export const font = Uint8Array.from(atob(${JSON.stringify(font.toString("base64"))}), c => c.charCodeAt(0));\n`);
+await writeFile(new URL("dist/font.js", root), `${decoder}export const font = decodeAsset(${JSON.stringify(font.toString("base64"))});\n`);
 await writeFile(new URL("dist/font.d.ts", root), "export declare const font: Uint8Array;\n");
 for (const name of ["LICENSE.Liberation", "LICENSE.resvg", "NOTICE.resvg"]) await copyFile(new URL("assets/" + name, root), new URL("dist/" + name, root));

@@ -185,7 +185,8 @@ pub(super) fn run(
                     let Some(value) = value else {
                         return fail("option requires an argument -- 'l'");
                     };
-                    let trimmed = value.trim_start_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
+                    let trimmed =
+                        value.trim_start_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
                     let digits = trimmed.strip_prefix('+').unwrap_or(trimmed);
                     let Ok(lines) = digits.parse::<u32>() else {
                         return fail("bad -l argument");
@@ -383,7 +384,8 @@ pub(super) fn run(
     let read = stdin.read_stdin(|chunk| {
         input_bytes = input_bytes.saturating_add(chunk.len());
         if input_bytes > input_limit {
-            result = Err(budget.record_exceeded(ShellLimits::limit_error("maxInputBytes", input_limit)));
+            result =
+                Err(budget.record_exceeded(ShellLimits::limit_error("maxInputBytes", input_limit)));
             return false;
         }
         pending.extend_from_slice(chunk);
@@ -411,6 +413,9 @@ pub(super) fn run(
     }) {
         outcome.stderr.push_str(&format!("col: {error}\n"));
         outcome.exit_code = 1;
+        return outcome;
+    }
+    if max_motion == 0 && column == 0 {
         return outcome;
     }
     last_line = last_line.max(buffer.first_line + i64::from(input_bytes > 0));

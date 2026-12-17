@@ -123,8 +123,12 @@ def _safe_launch():
    sys.exec_prefix = sys.base_exec_prefix = os.path.abspath(exec_prefix if separator else prefix)
    version = str(sys.version_info.major) + '.' + str(sys.version_info.minor)
    library = os.path.join(sys.prefix, sys.platlibdir)
+   sys._stdlib_dir = os.path.join(library, 'python' + version)
+   if 'sysconfig' in sys.modules:
+    sys.modules['sysconfig']._BASE_PREFIX = sys.base_prefix
+    sys.modules['sysconfig']._BASE_EXEC_PREFIX = sys.base_exec_prefix
    sys.path[:] = [os.path.join(library, 'python' + version.replace('.', '') + '.zip'),
-                 os.path.join(library, 'python' + version),
+                 sys._stdlib_dir,
                  os.path.join(sys.exec_prefix, sys.platlibdir, 'python' + version, 'lib-dynload')]
    sys.path_importer_cache.clear()
    import site

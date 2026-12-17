@@ -10,7 +10,7 @@ function execute(args: string[], options: {env?: Record<string, string>; stdin?:
   const env = options.env ?? {};
   const configuration = parsePythonInvocation(args, env);
   const result = spawnSync(process.env.LLM_TEST_PYTHON ?? 'python3', ['-B', '-S', ...configuration.startupArgs.slice(0, -2), '-c', String.raw`
-import sys, json, io, builtins, pkgutil, linecache, importlib.machinery
+import sys, json, io, builtins, pkgutil, linecache, importlib.machinery, sysconfig
 from unittest.mock import patch
 payload = json.load(sys.stdin)
 files = {name.replace('pythonVERSION', 'python' + str(sys.version_info.major) + '.' + str(sys.version_info.minor)): value for name, value in payload['files'].items()}
@@ -113,4 +113,13 @@ test('an unavailable PYTHONHOME fails before guest code executes', () => {
   assert.equal(result.status, 1);
   assert.equal(result.stdout, '');
   assert.match(result.stderr, /No module named 'encodings'/);
+});
+
+
+test('PYTHONHOME updates preloaded installation metadata', () => {
+  const result = execute(['-c', 'import sys,sysconfig; print(sys._stdlib_dir == sys.prefix + "/lib/python" + sysconfig.get_python_version(), sysconfig._BASE_PREFIX == sys.prefix, sysconfig._BASE_EXEC_PREFIX == sys.exec_prefix)'], {
+    env: {PYTHONHOME: '/virtual/python:/virtual/native'},
+    files: {'/virtual/python/lib/pythonVERSION/encodings/__init__.py': ''},
+  });
+  assert.deepEqual(result, {status: 0, stdout: 'True True True\n', stderr: ''});
 });

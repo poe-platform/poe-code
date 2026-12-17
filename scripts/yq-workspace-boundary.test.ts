@@ -93,3 +93,22 @@ it("executes composition operators in the built browser package", async () => {
   });
   expect({ exitCode: outcome.exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: '["cat",[1,2,[3]],"hello",1675301929]\n', stderr: "" });
 });
+
+it("qualifies the built package's runtime dependencies for publication", async () => {
+  const { readdirSync } = await import("node:fs");
+  const { rewriteModuleSpecifiers } = await import("./module-specifiers.mjs");
+  const { publicationManifest } = await import("./isolated-package.mjs");
+  const directory = path.resolve("packages/safe-bash-command-yq");
+  const manifest = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
+  const imports: string[] = [];
+  for (const entry of readdirSync(path.join(directory, "dist"), { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".js")) continue;
+    const filename = path.join(entry.parentPath, entry.name);
+    rewriteModuleSpecifiers(filename, readFileSync(filename, "utf8"), (specifier, kind) => {
+      if (kind === "module") imports.push(specifier);
+      return specifier;
+    });
+  }
+  const published = publicationManifest({ directory: "safe-bash-command-yq", manifest }, new Map(), imports);
+  expect(Object.keys(published.dependencies).sort()).toEqual(["@poe-code/safe-fs", "safe-bash-contracts", "safe-bash-query-engine", "safe-bash-regex-engine"]);
+});

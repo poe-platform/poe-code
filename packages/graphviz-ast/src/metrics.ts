@@ -51,17 +51,30 @@ export function labelLines(label: string, id = ""): string[] {
     }
     return decodeEntities(text).trim().split("\n");
   }
-  return label
-    .split("\\N")
-    .join(id)
-    .split("\\n")
-    .join("\n")
-    .split("\\l")
-    .join("\n")
-    .split("\\r")
-    .join("\n")
-    .split("\n");
+  return labelTextLines(label, id).map((line) => line.text);
 }
+export function labelTextLines(label: string, id = ""): { text: string; anchor: string }[] {
+  const lines: { text: string; anchor: string }[] = [];
+  let text = "";
+  for (let i = 0; i < label.length; i++) {
+    let terminator = label[i] === "\n" ? "n" : "";
+    if (label[i] === "\\" && i + 1 < label.length) {
+      const escaped = label[++i]!;
+      if (escaped === "n" || escaped === "l" || escaped === "r") terminator = escaped;
+      else text += escaped === "N" ? id : "\\" + escaped;
+    } else if (!terminator) text += label[i];
+    if (terminator) {
+      lines.push({
+        text,
+        anchor: terminator === "l" ? "start" : terminator === "r" ? "end" : "middle"
+      });
+      text = "";
+    }
+  }
+  if (text || !lines.length) lines.push({ text, anchor: "middle" });
+  return lines;
+}
+
 export function decodeEntities(text: string): string {
   let result = "";
   for (let i = 0; i < text.length; i++) {

@@ -5,7 +5,7 @@ import { htmlLabel } from "./html-label.js";
 import { polygonVertices } from "./polygons.js";
 import { escapeXml as escape, hyperlink } from "./xml.js";
 import type { GraphLayout, LayoutNode, Point } from "./layout.js";
-import { labelLines, numeric, recordFields, textWidth, type RecordField } from "./metrics.js";
+import { labelTextLines, numeric, recordFields, textWidth, type RecordField } from "./metrics.js";
 const f = (n: number) => String(Math.round(n * 1000) / 1000);
 function style(a: Attributes, filled = false): string {
   const parts = [
@@ -23,11 +23,12 @@ function text(label: string, x: number, y: number, a: Attributes, id = ""): stri
     return box.render(x - box.width / 2, y - box.height / 2);
   }
   const size = numeric(a.fontsize, 14, 1);
-  const lines = labelLines(label, id);
+  const lines = labelTextLines(label, id);
+  const width = Math.max(...lines.map((line) => textWidth(line.text, size, a.fontname)));
   return lines
     .map(
       (line, i) =>
-        `<text xml:space="preserve" textLength="${f(textWidth(line, size, a.fontname))}" lengthAdjust="spacingAndGlyphs" text-anchor="middle" x="${f(x)}" y="${f(y + (i - (lines.length - 1) / 2) * size * 1.2 + size * 0.35)}" font-family="${escape(a.fontname ?? "Times,serif")}" font-size="${f(size)}" fill="${escape(a.fontcolor ?? "black")}">${escape(line)}</text>`
+        `<text xml:space="preserve" textLength="${f(textWidth(line.text, size, a.fontname))}" lengthAdjust="spacingAndGlyphs" text-anchor="${line.anchor}" x="${f(x + (line.anchor === "start" ? -width / 2 : line.anchor === "end" ? width / 2 : 0))}" y="${f(y + (i - (lines.length - 1) / 2) * size * 1.2 + size * 0.35)}" font-family="${escape(a.fontname ?? "Times,serif")}" font-size="${f(size)}" fill="${escape(a.fontcolor ?? "black")}">${escape(line.text)}</text>`
     )
     .join("");
 }

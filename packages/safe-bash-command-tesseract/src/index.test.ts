@@ -94,3 +94,15 @@ test('combined stdout renderers stay on the supplied stream and config failures 
     await fs.destroy();
   }
 });
+
+test('processed images remain virtual files when recognized text uses stdout', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    let stdout = '', stderr = '';
+    const result = await createTesseractCommand().execute({ command: 'tesseract', args: ['stdin', 'stdout', 'get.images'], fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(await readFile(new URL('../../tesseract-rust/tests/fixtures/english.png', import.meta.url))), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    assert.equal(result.exitCode, 0, stderr);
+    assert.match(stdout, /HELLO WORLD/);
+    assert.equal(new TextDecoder().decode((await readFuseFile(fs, '/stdout.processed.tif')).subarray(0, 2)), 'II');
+    await assert.rejects(statFusePath(fs, '/stdout.txt'));
+  } finally { await fs.destroy(); }
+});

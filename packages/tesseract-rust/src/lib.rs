@@ -330,7 +330,7 @@ pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, Str
                     data: result.text.as_bytes().to_vec(),
                 }],
                 2 => Vec::new(),
-                _ => renderers.finish()?,
+                _ => renderers.finish(result.text.len() + result.tsv.len() + result.hocr.len())?,
             };
             remaining_time(options, started)?;
             return Ok(result);

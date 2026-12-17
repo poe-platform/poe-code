@@ -81,3 +81,29 @@ fn page_xml_accepts_memory_images_without_a_host_filename() {
     assert!(xml.contains("HELLO WORLD"), "{xml}");
     assert!(xml.ends_with("</Page>\n</PcGts>\n"), "{xml}");
 }
+
+#[test]
+fn artifacts_and_legacy_result_fields_share_one_output_budget() {
+    let image = include_bytes!("fixtures/english.png");
+    let result = recognize(image, &Options::default()).unwrap();
+    let total = result.text.len()
+        + result.tsv.len()
+        + result.hocr.len()
+        + result
+            .artifacts
+            .iter()
+            .map(|item| item.data.len())
+            .sum::<usize>();
+    let options = Options {
+        limits: poe_tesseract::Limits {
+            max_output_bytes: total - 1,
+            ..Default::default()
+        },
+        ..Options::default()
+    };
+    assert!(
+        recognize(image, &options)
+            .unwrap_err()
+            .contains("output byte limit")
+    );
+}

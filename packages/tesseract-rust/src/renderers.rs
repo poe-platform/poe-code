@@ -195,7 +195,11 @@ impl Renderers {
         Ok(())
     }
 
-    pub(crate) fn finish(mut self) -> Result<Vec<Artifact>, String> {
+    pub(crate) fn finish(mut self, legacy_bytes: usize) -> Result<Vec<Artifact>, String> {
+        self.remaining = self
+            .remaining
+            .checked_sub(legacy_bytes)
+            .ok_or("OCR output byte limit exceeded")?;
         for (index, extension, suffix) in [
             (1, "hocr", " </body>\n</html>\n"),
             (2, "xml", "</Layout></alto>\n"),

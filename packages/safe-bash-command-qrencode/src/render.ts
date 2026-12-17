@@ -5,6 +5,7 @@ export const outputTypes = [
   "PNG32",
   "SVG",
   "EPS",
+  "XPM",
   "ASCII",
   "ASCIIi",
   "UTF8",
@@ -36,11 +37,13 @@ export async function renderQr(
     vector = type === "SVG" || type === "EPS";
   const estimate = raster
     ? pixels * pixels * 24 + 1_048_576
-    : vector
-      ? n * n * 240 + 4096
-      : width * width * 48 + 4096;
+    : type === "XPM"
+      ? (pixels + 4) * pixels * 6 + 4096
+      : vector
+        ? n * n * 240 + 4096
+        : width * width * 48 + 4096;
   if (
-    ((raster || vector) && (!Number.isSafeInteger(pixels) || pixels > 0x7fffffff)) ||
+    ((raster || vector || type === "XPM") && (!Number.isSafeInteger(pixels) || pixels > 0x7fffffff)) ||
     !Number.isSafeInteger(estimate) ||
     estimate > maxMemoryBytes
   )
@@ -83,7 +86,21 @@ export async function renderQr(
     ).data;
   }
   let text = "";
-  if (type === "SVG") {
+  if (type === "XPM") {
+    const hex = (color: readonly number[]): string =>
+      color.slice(0, 3).map(value => value.toString(16).padStart(2, "0")).join("");
+    text = `/* XPM */\nstatic const char *const qrcode_xpm[] = {\n/* width height ncolors chars_per_pixel */\n"${pixels} ${pixels} 2 1",\n/* colors */\n"F c #${hex(fg)}",\n"B c #${hex(bg)}",\n/* pixels */\n`;
+    for (let y = 0; y < width; y++) {
+      let row = "";
+      for (let x = 0; x < width; x++) row += (dark(x, y) ? "F" : "B").repeat(size);
+      for (let repeat = 0; repeat < size; repeat++) {
+        // qrencode 4.1.1 closes each bottom-margin row starting at size - 1,
+        // and emits no closing brace when the margin is zero.
+        const close = y >= width - margin && (y - width + margin) * size + repeat >= size - 1;
+        text += `"${row}"${close ? "};" : ","}\n`;
+      }
+    }
+  } else if (type === "SVG") {
     const color = (c: readonly number[]): string => `rgb(${c[0]},${c[1]},${c[2]})`;
     text = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${pixels}" height="${pixels}" viewBox="0 0 ${width} ${width}" shape-rendering="crispEdges">\n<rect width="${width}" height="${width}" fill="${color(bg)}" fill-opacity="${bg[3]! / 255}"/>\n<path fill="${color(fg)}" fill-opacity="${fg[3]! / 255}" d="`;
     for (let y = 0; y < n; y++)

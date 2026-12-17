@@ -35,7 +35,7 @@ test("loads image codecs only for admitted PNG output and reuses them", async ()
     assert.equal(loads, 0, "registration must not load image codecs");
     for (const args of [
       ["--help"], ["--version"],
-      ...["ASCII", "ASCIIi", "UTF8", "UTF8i", "ANSI", "ANSI256", "ANSIUTF8", "ANSIUTF8i", "ANSI256UTF8", "SVG", "EPS"].map(type => ["-t", type, "hello"])
+      ...["ASCII", "ASCIIi", "UTF8", "UTF8i", "ANSI", "ANSI256", "ANSIUTF8", "ANSIUTF8i", "ANSI256UTF8", "SVG", "EPS", "XPM"].map(type => ["-t", type, "hello"])
     ]) {
       const result = await run(args);
       assert.equal(result.exitCode, 0, result.stderr);

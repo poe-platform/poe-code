@@ -43,7 +43,7 @@ const help = `Usage: qrencode [OPTION]... [STRING]
 Generate QR codes from a string, stdin, or a virtual file.
   -o, --output FILE       Virtual output file (- for stdout)
   -r, --read-from FILE    Read input from a virtual file
-  -t, --type TYPE         PNG, PNG32, SVG, EPS, ASCII, ASCIIi,
+  -t, --type TYPE         PNG, PNG32, SVG, EPS, XPM, ASCII, ASCIIi,
                          UTF8, UTF8i, ANSI, ANSI256, ANSIUTF8, ANSIUTF8i, ANSI256UTF8
   -s, --size N            Module pixel size (default 3)
   -m, --margin N          Quiet zone (default 4, Micro QR 2)
@@ -384,7 +384,7 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
           if (parsed.output !== undefined && (parsed.structured || parsed.output !== "-")) {
             let name = parsed.output;
             if (parsed.structured) {
-              const ext = type === "PNG" || type === "SVG" || type === "EPS" ? "." + type.toLowerCase() : ".txt";
+              const ext = type === "PNG" || type === "SVG" || type === "EPS" || type === "XPM" ? "." + type.toLowerCase() : ".txt";
               const dot = name.length > ext.length && name.toLowerCase().endsWith(ext) ? name.length - ext.length : name.length;
               name = name.slice(0, dot) + "-" + String(i + 1).padStart(2, "0") + name.slice(dot);
             }

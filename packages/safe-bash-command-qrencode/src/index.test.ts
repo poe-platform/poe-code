@@ -217,3 +217,55 @@ test("cancellation during encoding preserves the reason", async () => {
   setImmediate(() => controller.abort(reason));
   await assert.rejects(execution, (e) => e === reason);
 });
+
+// Exact bytes recorded with qrencode/libqrencode 4.1.1; no native tools run in tests.
+test("XPM single symbols match recorded native output", async () => {
+  for (const [args, hash] of [
+    [["--micro", "-s", "1", "-m", "1", "12345"], "8254b6e8858c661bbc57bfe77963c11397333461e079358440fe34cfc1922465"],
+    [["hello"], "341562cf8a5fb162e45fbf9521a81467acf8b763949341fe5296eebbc721b521"],
+    [["-s", "2", "-m", "1", "--foreground=A1B2C300", "--background=12345680", "hello"], "63035b98433e8505d4bdfb1405186f3c7ce5477e6e916c03c0cedf2650790fd9"],
+    [["--micro", "-s", "1", "-m", "0", "12345"], "7d774198d9ba7688d5974d2ca0528bc11ab6af8480e9342295687247fb1c960c"]
+  ] as const) {
+    const result = await run(["-t", "xpm", ...args]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(createHash("sha256").update(result.stdout).digest("hex"), hash, args.join(" "));
+  }
+});
+
+test("XPM writes single and numbered structured files", async () => {
+  const single = await run(["-t", "XPM", "-o", "/qr.xpm", "hello"]);
+  assert.equal(single.exitCode, 0, single.stderr);
+  assert.equal(single.stderr, "");
+  assert.equal(single.stdout.length, 0);
+  assert.equal(createHash("sha256").update(await readFuseFile(single.fs, "/qr.xpm")).digest("hex"),
+    "341562cf8a5fb162e45fbf9521a81467acf8b763949341fe5296eebbc721b521");
+  const structured = await run(["-t", "XPM", "-S", "-v", "1", "-8", "-s", "1", "-m", "1", "-o", "/qr.xpm"], "x".repeat(40));
+  assert.equal(structured.exitCode, 0, structured.stderr);
+  assert.equal(structured.stderr, "");
+  assert.equal(structured.stdout.length, 0);
+  const hashes = [
+    "3ce0f69ee8146a2fe2a2059104e3ceb47379fde8eabcb7740ae02ec22de127ed",
+    "867765164a8d1581b61a9914e9d419a2b65c38b889b635156d83ca4a2947e90d",
+    "a19c0271acebde8bda1a9fe59c7219251e5ea09334bfec095b36e31830396b54"
+  ];
+  for (let i = 0; i < hashes.length; i++)
+    assert.equal(createHash("sha256").update(await readFuseFile(structured.fs, `/qr-0${i + 1}.xpm`)).digest("hex"), hashes[i]);
+  await assert.rejects(readFuseFile(structured.fs, "/qr.xpm"), { code: "ENOENT" });
+  await assert.rejects(readFuseFile(structured.fs, "/qr-04.xpm"), { code: "ENOENT" });
+});
+
+test("XPM enforces memory and byte limits before writing output", async () => {
+  for (const [args, limits, message] of [
+    [["-s", "1000000"], {}, "memory budget"],
+    [["-m", "2147483647"], {}, "memory budget"],
+    [["-s", "30"], { maxMemoryBytes: 3 * 1024 * 1024 }, "memory budget"],
+    [[], { maxOutputBytes: 100 }, "byte limit"]
+  ] as const) {
+    const result = await run(["-t", "XPM", "-o", "/qr.xpm", ...args, "hello"], "", {}, limits);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stderr, `qrencode: QR output exceeds ${message}\n`);
+    assert.equal(result.stdout.length, 0);
+    await assert.rejects(readFuseFile(result.fs, "/qr.xpm"), { code: "ENOENT" });
+  }
+});

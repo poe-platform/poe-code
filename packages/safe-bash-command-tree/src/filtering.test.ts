@@ -193,6 +193,17 @@ test("tree globstar directory alternatives retain their directory-only suffix", 
   });
 });
 
+test("tree info comments remain escaped in XML attributes and HTML tooltips", async t => {
+  const { fs, run } = await fixture(t);
+  await writeFuseFile(fs, "/work/.info", new TextEncoder().encode('a.ts\n\tSource <file> & "entry"\n'));
+  const xml = await run(["--info", "--prune", "-P", "a.ts", "-Xi", "--noreport"]);
+  assert.equal(xml.exitCode, 0, xml.stderr);
+  assert.ok(xml.stdout.includes('info="Source &lt;file&gt; &amp; &quot;entry&quot;"'), xml.stdout);
+  const html = await run(["--info", "--prune", "-P", "a.ts", "-H", "https://example.test", "--noreport"]);
+  assert.equal(html.exitCode, 0, html.stderr);
+  assert.ok(html.stdout.includes('title="Source &lt;file&gt; &amp; &quot;entry&quot;"'), html.stdout);
+});
+
 test("tree explicit files anchor path rules at each normalized operand", async t => {
   const { fs, run } = await fixture(t);
   await writeFuseFile(fs, "/rules", new TextEncoder().encode("/src/**/*.ts\n"));

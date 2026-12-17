@@ -396,58 +396,7 @@ export class SafeBashE2EHarness {
   async snapshotTree(
     rootDir = "/workspace",
   ): Promise<Record<string, TreeSnapshotEntry>> {
-    const normalizedRoot = sb.normalizePath(rootDir);
-    const out: Record<string, TreeSnapshotEntry> = {};
-
-    const walk = async (currentPath: string): Promise<void> => {
-      const rawEntries = await readFuseDirectory(this.fs, currentPath);
-      const entries = rawEntries
-        .map((entry) => Buffer.from(entry.name).toString("utf8"))
-        .sort();
-      for (const name of entries) {
-        const fullPath =
-          currentPath === "/" ? `/${name}` : `${currentPath}/${name}`;
-        const relPath = fullPath.startsWith(normalizedRoot + "/")
-          ? fullPath.slice(normalizedRoot.length + 1)
-          : fullPath;
-        const st = await this.lstat(fullPath);
-        if (st.type === "symlink") {
-          const target = await readlinkFusePath(this.fs, fullPath);
-          out[relPath] = {
-            kind: "symlink",
-            size: Number(st.size),
-            mode: st.mode! & 0o777,
-            target,
-          };
-        } else if (st.type === "directory") {
-          out[relPath] = {
-            kind: "directory",
-            size: 0,
-            mode: st.mode! & 0o777,
-          };
-          await walk(fullPath);
-        } else if (st.type === "file") {
-          const bytes = await readFuseFile(this.fs, fullPath);
-          const sha256 = createHash("sha256").update(bytes).digest("hex");
-          const text =
-            bytes.byteLength <= 4096 && !bytes.includes(0)
-              ? utf8Decoder.decode(bytes)
-              : undefined;
-          out[relPath] = {
-            kind: "file",
-            size: bytes.byteLength,
-            mode: st.mode! & 0o777,
-            sha256,
-            ...(text !== undefined ? { text } : {}),
-          };
-        }
-      }
-    };
-
-    if (await pathExists(this.fs, normalizedRoot)) {
-      await walk(normalizedRoot);
-    }
-    return out;
+    return snapshotFsTree(this.fs, rootDir);
   }
 
   async dispose(): Promise<void> {
@@ -507,10 +456,56 @@ export async function snapshotFsTree(
   fs: FuseFileSystem,
   rootDir = "/workspace",
 ): Promise<Record<string, TreeSnapshotEntry>> {
-  const h = await SafeBashE2EHarness.create({ fs, cwd: rootDir });
-  try {
-    return await h.snapshotTree(rootDir);
-  } finally {
-    await h.dispose();
+  const normalizedRoot = sb.normalizePath(rootDir);
+  const out: Record<string, TreeSnapshotEntry> = {};
+
+  const walk = async (currentPath: string): Promise<void> => {
+    const rawEntries = await readFuseDirectory(fs, currentPath);
+    const entries = rawEntries
+      .map((entry) => Buffer.from(entry.name).toString("utf8"))
+      .sort();
+    for (const name of entries) {
+      const fullPath =
+        currentPath === "/" ? `/${name}` : `${currentPath}/${name}`;
+      const relPath = fullPath.startsWith(normalizedRoot + "/")
+        ? fullPath.slice(normalizedRoot.length + 1)
+        : fullPath;
+      const st = await statFusePath(fs, fullPath, { followFinal: false });
+      if (st.type === "symlink") {
+        const target = await readlinkFusePath(fs, fullPath);
+        out[relPath] = {
+          kind: "symlink",
+          size: Number(st.size),
+          mode: st.mode! & 0o777,
+          target,
+        };
+      } else if (st.type === "directory") {
+        out[relPath] = {
+          kind: "directory",
+          size: 0,
+          mode: st.mode! & 0o777,
+        };
+        await walk(fullPath);
+      } else if (st.type === "file") {
+        const bytes = await readFuseFile(fs, fullPath);
+        const sha256 = createHash("sha256").update(bytes).digest("hex");
+        const text =
+          bytes.byteLength <= 4096 && !bytes.includes(0)
+            ? utf8Decoder.decode(bytes)
+            : undefined;
+        out[relPath] = {
+          kind: "file",
+          size: bytes.byteLength,
+          mode: st.mode! & 0o777,
+          sha256,
+          ...(text !== undefined ? { text } : {}),
+        };
+      }
+    }
+  };
+
+  if (await pathExists(fs, normalizedRoot)) {
+    await walk(normalizedRoot);
   }
+  return out;
 }

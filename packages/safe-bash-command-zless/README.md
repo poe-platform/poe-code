@@ -1,6 +1,6 @@
 # zless
 
-Read a rotated log without first extracting it into the workspace. `zless` accepts gzip or plain files through the virtual pager interface, so a diagnostic workflow can keep the same reading command for either form.
+Read a rotated log without first extracting it into the workspace. `zless` accepts gzip, legacy pack and SCO LZH streams, or plain files through the virtual pager interface, so a diagnostic workflow can keep the same reading command for these formats.
 
 The source stays unchanged while decoded chunks reach the pager. If a gzip file is damaged, `zless` reports the error, keeps the text decoded before the error, and continues with later files.
 

@@ -1,3 +1,4 @@
+import { addModernComment, editModernComment } from "./modern-comment-editing.js";
 import { requireLegacyCommentRemapping } from "./comment-import.js";
 import {
   modernCommentRecords,
@@ -310,7 +311,6 @@ export function validateCommentsOptions(
     invalid("Comment selection is required.");
   for (const key of ["id", "text", "author", "authorId", "initials", "timestamp"] as const)
     if (options[key] !== undefined) text(options[key]);
-  if (options.authorId !== undefined) uint(options.authorId);
   if (options.timestamp !== undefined) {
     const t = options.timestamp;
     const parsed = new Date(t);
@@ -466,8 +466,10 @@ export async function mutateComments(
   validateCommentsOptions(action, options);
   const s = await loadShared(input, context);
   let slides: typeof s.index.slides;
+  let location: Location | undefined;
   try {
     const resolved = resolveSelection(s, options.selection);
+    location = resolved.location;
     if (action === "add" && resolved.location) throw new SelectionError("invalid-selection");
     slides = s.index.select({ ...resolved.selection, kind: resolved.selection.kind ?? "slide" });
   } catch (e) {
@@ -477,22 +479,18 @@ export async function mutateComments(
   }
   if (slides.some((n) => n.kind !== "slide")) throw new SelectionError("invalid-selection");
   const modern = modernCommentRecords(s, slides);
-  const modernIds = modern.flatMap((row) => [row.id, ...row.replies.map((reply) => reply.id)]);
-  const targetId =
-    options.id ??
-    (options.selection.token ? decodeSelectionToken(options.selection.token).objectId : undefined);
-  if (modern.length && (action === "add" || targetId === undefined || modernIds.includes(targetId)))
-    throw new OfficeError(
-      "unsupported-edit",
-      "Modern comments are preserved and cannot be edited.",
-      "validate-intent"
-    );
+  const flatten = (rows: readonly ModernCommentRecord[]): ModernCommentRecord[] =>
+    rows.flatMap((row) => [row, ...flatten(row.replies)]);
+  const modernMatches = location || options.id !== undefined ? flatten(modern) : modern;
   const matches =
     action === "add" || !slides.length
       ? []
-      : records(s, options.selection).filter(
-          (r) => options.id === undefined || r.id === options.id
-        );
+      : [
+          ...records(s, options.selection),
+          ...modernMatches.filter(
+            (row) => !location || (row.part === location.owner && row.id === location.objectId)
+          )
+        ].filter((row) => options.id === undefined || row.id === options.id);
   const count = action === "add" ? slides.length : matches.length;
   if (!count) {
     if (!options.allowEmpty) throw new SelectionError("missing-selection");
@@ -505,7 +503,7 @@ export async function mutateComments(
           .filter(
             (e) =>
               slides.some((slide) => slide.part === e.owner) &&
-              e.type === `${s.r}/comments` &&
+              [`${s.r}/comments`, modernCommentsRelationship].includes(e.type) &&
               !e.external
           )
           .map((e) => e.targetPart!)
@@ -514,7 +512,7 @@ export async function mutateComments(
     const incoming = s.index.inventory.relationships.filter((e) => e.targetPart === part);
     if (
       incoming.length !== 1 ||
-      incoming[0]!.type !== `${s.r}/comments` ||
+      ![`${s.r}/comments`, modernCommentsRelationship].includes(incoming[0]!.type) ||
       !slides.some((slide) => slide.part === incoming[0]!.owner)
     )
       throw new OfficeError(
@@ -527,8 +525,18 @@ export async function mutateComments(
   const changedAuthors = new Set<string>();
   const locations: Location[] = [];
   if (action === "add") {
-    const authorId = authorFor(s, options, context);
     for (const slide of slides) {
+      const modernParts = s.index.inventory.relationships.filter(
+        (edge) =>
+          edge.owner === slide.part && edge.type === modernCommentsRelationship && !edge.external
+      );
+      if (modernParts.length > 1) throw new SelectionError("ambiguous-selection");
+      if (modernParts[0]) {
+        addModernComment(s, modernParts[0].targetPart!, options);
+        locations.push(slide.location);
+        continue;
+      }
+      const authorId = authorFor(s, options, context);
       let part = s.index.inventory.relationships.find(
         (e) => e.owner === slide.part && e.type === `${s.r}/comments` && !e.external
       )?.targetPart;
@@ -554,6 +562,11 @@ export async function mutateComments(
     }
   } else
     for (const record of matches) {
+      if ("format" in record) {
+        editModernComment(s, record, action, options);
+        locations.push(record.location);
+        continue;
+      }
       let doc = s.doc(record.part);
       const find = () =>
         doc.root.children.find(

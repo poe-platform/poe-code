@@ -122,7 +122,13 @@ export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDef
       ports = new MessageChannel();
       const dispatch = async (request: { op: string; args: any[] }): Promise<unknown> => {
         signal.throwIfAborted();
-        const { op, args } = request;
+        const { op } = request;
+        const directories: { directory?: number; targetDirectory?: number } = {};
+        const args = request.args.map((value, index) => {
+          if (!value || typeof value !== 'object' || !('directory' in value)) return value;
+          directories[index === 1 && (op === 'rename' || op === 'link') ? 'targetDirectory' : 'directory'] = value.directory;
+          return value.path;
+        });
         if (op === 'stdin') {
           const length = args[0] as number;
           if (!Number.isSafeInteger(length) || length < 0 || length > 65536) throw new TypeError('Invalid Ruby input request');
@@ -150,7 +156,9 @@ export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDef
         if (op === 'setTimes') {
           const [target, changes, followFinal] = args;
           if (typeof target === 'string') {
-            await setattrFusePath(context.fs, target, changes, { signal, followFinal });
+            const root = directories.directory === undefined ? undefined
+              : (await service!.dispatch({ op: 'fstat', args: [directories.directory] }) as FuseEntry).ino;
+            await setattrFusePath(context.fs, target, changes, { signal, followFinal, ...(root === undefined ? {} : { root }) });
             return;
           }
           const entry = await service!.dispatch({ op: 'fstat', args: [target] }) as FuseEntry;
@@ -165,7 +173,7 @@ export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDef
           if (position + BigInt(size) > BigInt(limits.fileBytes)) charge(Infinity, limits.fileBytes, 'file size');
           fileBytes += size; charge(fileBytes, limits.fileBytes, 'file');
         }
-        const value = await service!.dispatch(request);
+        const value = await service!.dispatch({ op, args, ...directories });
         if (op === 'read') { fileBytes += (value as Uint8Array).length; charge(fileBytes, limits.fileBytes, 'file'); }
         if (op === 'stat' || op === 'lstat' || op === 'fstat') {
           const entry = value as FuseEntry;

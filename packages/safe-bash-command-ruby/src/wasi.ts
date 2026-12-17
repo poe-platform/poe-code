@@ -102,7 +102,10 @@ class HostDirectory extends Fd {
   previous: wasi.Dirent | null = null;
   handle: number | undefined;
   constructor(readonly call: RubyCall, readonly path: string, readonly preopen = false) { super(); }
-  resolve(path: string) { return path.startsWith('/') ? path : this.path + (this.path.endsWith('/') ? '' : '/') + path; }
+  resolve(path: string) {
+    if (path.startsWith('/')) return path;
+    return this.handle === undefined ? this.path + (this.path.endsWith('/') ? '' : '/') + path : { directory: this.handle, path };
+  }
   fd_prestat_get() { return { ret: this.preopen ? 0 : wasi.ERRNO_BADF, prestat: this.preopen ? wasi.Prestat.dir(this.path) : null }; }
   fd_fdstat_get() {
     const fdstat = new wasi.Fdstat(3, 0);
@@ -142,7 +145,7 @@ class HostDirectory extends Fd {
       if (oflags & (wasi.OFLAGS_CREAT | wasi.OFLAGS_EXCL | wasi.OFLAGS_TRUNC)) return { ret: wasi.ERRNO_INVAL, fd_obj: null };
       const entry = this.call(dirflags & 1 ? 'stat' : 'lstat', resolved);
       if (entry.attr.type !== 'directory') return { ret: wasi.ERRNO_NOTDIR, fd_obj: null };
-      const directory = new HostDirectory(this.call, resolved);
+      const directory = new HostDirectory(this.call, path);
       directory.handle = this.call('directoryOpen', resolved);
       return { ret: 0, fd_obj: directory };
     }

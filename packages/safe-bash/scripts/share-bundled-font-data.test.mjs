@@ -21,9 +21,9 @@ function fixture(source) {
   return memory;
 }
 
-function evaluate(source, blocks) {
+function evaluate(source, blocks, requireModule) {
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2023 } });
-  const context = { exports: {}, require: () => ({ CJK_FONT_BLOCKS: blocks }) };
+  const context = { exports: {}, require: requireModule ?? (() => ({ CJK_FONT_BLOCKS: blocks })) };
   vm.runInNewContext(outputText, context);
   return context.exports;
 }
@@ -98,4 +98,65 @@ ${serialized}`;
   assert.equal(JSON.stringify(after.blocks), JSON.stringify(before.blocks));
   assert.equal(JSON.stringify(after.worker()), JSON.stringify(before.worker()));
   assert.equal(after.worker.toString(), before.worker.toString());
+});
+
+const pdfRoot = root + "/dist/node_modules/@poe-code/pdf-ast";
+const pdfTarget = pdfRoot + "/dist/index.js";
+
+for (const initializer of [false, true]) test(`defers PDF CJK tables until fallback (module initializer: ${initializer})`, () => {
+  const original = initializer
+    ? `const __esm = f => () => f[Object.keys(f)[0]](); let minified;
+       const init = __esm({ "fonts"() { minified = {12: ${row}}; } }); init();`
+    : `const minified = {12: ${row}};`;
+  const worker = `export function worker() { const minified = {12: ${row}}; return minified[12]; }`;
+  const source = original + `
+    export function outline(code, vertical = false) {
+      if (code === 65) return ["Latin"];
+      const data = minified[Math.floor(code / 256)];
+      return data && [data[0], data[1], vertical ? data[2][42] : 42];
+    }
+    ${worker}`;
+  const memory = fixture("");
+  memory.writeFileSync(pdfTarget, source);
+  const manifest = { type: "module", imports: { "#existing": "./existing.js" }, exports: { ".": "./dist/index.js" } };
+  memory.writeFileSync(pdfRoot + "/package.json", JSON.stringify(manifest));
+  shareBundledFontData(root);
+  const output = memory.readFileSync(pdfTarget, "utf8");
+  let loads = 0, reads = 0;
+  const blocks = { 12: [123, encoded, { 42: 17 }] };
+  Object.defineProperty(blocks[12], 1, { get() { reads++; return encoded; } });
+  const after = evaluate(output, undefined, specifier => {
+    if (specifier === "#pdf-cjk-blocks") return { getCjkFontBlocks() { loads++; return blocks; } };
+    loads++;
+    return { CJK_FONT_BLOCKS: blocks };
+  });
+  assert.equal(loads, 0, "import must not load canonical CJK data");
+  assert.deepEqual(Array.from(after.outline(65)), ["Latin"]);
+  assert.equal(loads, 0, "Latin must not load canonical CJK data");
+  const before = evaluate(source);
+  for (const vertical of [true, false]) {
+    assert.equal(JSON.stringify(after.outline(12 * 256, vertical)), JSON.stringify(before.outline(12 * 256, vertical)));
+    assert.equal(after.outline(0x10ffff, vertical), undefined);
+  }
+  assert.equal(loads, 1, "fallback reuses its table");
+  assert.equal(reads, 1, "encoded strings are read only once");
+  assert.equal(after.worker.toString(), before.worker.toString());
+  const updated = JSON.parse(memory.readFileSync(pdfRoot + "/package.json", "utf8"));
+  const mapping = updated.imports["#pdf-cjk-blocks"];
+  assert.deepEqual(updated, { ...manifest, imports: { ...manifest.imports, "#pdf-cjk-blocks": {
+    bun: "./dist/cjk-blocks.bun.js", default: "./dist/cjk-blocks.js"
+  } } });
+  for (const condition of ["bun", "default"]) {
+    let required = 0;
+    const loader = evaluate(memory.readFileSync(pdfRoot + "/" + mapping[condition], "utf8"), undefined, specifier => {
+      assert.equal(specifier, "./fonts/cjk-font-data.js");
+      required++;
+      return { CJK_FONT_BLOCKS: blocks };
+    });
+    assert.equal(required, condition === "bun" ? 0 : 1);
+    assert.equal(loader.getCjkFontBlocks(), blocks);
+    assert.equal(required, 1);
+  }
+  shareBundledFontData(root);
+  assert.equal(memory.readFileSync(pdfTarget, "utf8"), output);
 });

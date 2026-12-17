@@ -5,6 +5,7 @@ import ts from "typescript";
 
 // Keep the existing tables and glyph maps independent; only their immutable
 // encoded strings are shared with the already shipped canonical font module.
+// PDF fallback constructs its table on demand; Bun also defers loading the data.
 export function shareBundledFontData(packageDir) {
   const modules = path.join(packageDir, "dist/node_modules");
   const canonical = path.join(modules, "@poe-code/pdf-ast/dist/fonts/cjk-font-data.js");
@@ -32,11 +33,12 @@ export function shareBundledFontData(packageDir) {
     const text = fs.readFileSync(filename, "utf8");
     const source = ts.createSourceFile(filename, text, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
     assert.equal(source.parseDiagnostics.length, 0, "Invalid bundled font consumer: " + owner);
-    const pending = [source], edits = [];
+    const pending = [source], edits = [], tables = new Set();
+    const lazyPdf = owner === "@poe-code/pdf-ast";
     let aliasUsed = false;
     while (pending.length) {
       const node = pending.pop();
-      if (ts.isIdentifier(node) && node.text === "__sharedCjkFontBlocks") aliasUsed = true;
+      if (ts.isIdentifier(node) && ["__sharedCjkFontBlocks", "__loadPdfCjkBlocks", "__cachedPdfCjkBlocks"].includes(node.text)) aliasUsed = true;
       if (ts.isStringLiteralLike(node) && strings.has(node.text)) {
         const row = node.parent, property = row.parent;
         if (ts.isArrayLiteralExpression(row) && row.elements[1] === node
@@ -51,8 +53,11 @@ export function shareBundledFontData(packageDir) {
               || !call || !ts.isCallExpression(call) || call.expression.getText(source) !== "__esm"
               || !ts.isVariableDeclaration(call.parent)) allowed = false;
           }
-          if (allowed) edits.push({ start: node.getStart(source), end: node.end,
-            replacement: `__sharedCjkFontBlocks[${JSON.stringify(strings.get(node.text))}][1]` });
+          if (allowed) {
+            tables.add(property.parent);
+            edits.push({ start: node.getStart(source), end: node.end,
+              replacement: `__sharedCjkFontBlocks[${JSON.stringify(strings.get(node.text))}][1]` });
+          }
         }
       }
       // Ancestors are linked before their descendants, avoiding a separate parent-fixup traversal.
@@ -60,6 +65,49 @@ export function shareBundledFontData(packageDir) {
     }
     if (!edits.length) continue;
     assert.ok(!aliasUsed, "CJK font import alias is already in use: " + owner);
+    if (lazyPdf) {
+      assert.equal(tables.size, 1, "Expected one PDF standard-font CJK table");
+      const [table] = tables;
+      const parent = table.parent;
+      const binding = ts.isVariableDeclaration(parent) ? parent.name
+        : ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken ? parent.left : undefined;
+      assert.ok(binding && ts.isIdentifier(binding), "Expected a bound PDF CJK table");
+      // Resolve the binding, not a minified name: worker-local copies can use
+      // the same identifier and must keep their self-contained source.
+      const options = { allowJs: true, noLib: true, noResolve: true };
+      const program = ts.createProgram([filename], options, {
+        ...ts.createCompilerHost(options),
+        getSourceFile: file => file === filename ? source : undefined
+      });
+      const checker = program.getTypeChecker(), symbol = checker.getSymbolAtLocation(binding);
+      assert.ok(symbol, "Missing PDF CJK table binding");
+      const references = [source];
+      while (references.length) {
+        const node = references.pop();
+        if (ts.isIdentifier(node) && node !== binding && checker.getSymbolAtLocation(node) === symbol) {
+          if (!(ts.isVariableDeclaration(node.parent) && node.parent.name === node)) {
+            assert.ok(ts.isElementAccessExpression(node.parent) && node.parent.expression === node,
+              "Unexpected PDF CJK table use");
+            edits.push({ start: node.end, end: node.end, replacement: "()" });
+          }
+        }
+        ts.forEachChild(node, child => { references.push(child); });
+      }
+      edits.push({ start: table.getStart(source), end: table.getStart(source),
+        replacement: "() => { if (__cachedPdfCjkBlocks) return __cachedPdfCjkBlocks; const __sharedCjkFontBlocks = __loadPdfCjkBlocks(); return __cachedPdfCjkBlocks = " },
+      { start: table.end, end: table.end, replacement: "; }" });
+      const manifestPath = path.join(modules, owner, "package.json");
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+      assert.ok(!manifest.imports?.["#pdf-cjk-blocks"], "PDF CJK loader import is already in use");
+      manifest.imports = { ...manifest.imports, "#pdf-cjk-blocks": {
+        bun: "./dist/cjk-blocks.bun.js", default: "./dist/cjk-blocks.js"
+      } };
+      fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+      fs.writeFileSync(path.join(path.dirname(filename), "cjk-blocks.bun.js"),
+        'export function getCjkFontBlocks() { return require("./fonts/cjk-font-data.js").CJK_FONT_BLOCKS; }\n');
+      fs.writeFileSync(path.join(path.dirname(filename), "cjk-blocks.js"),
+        'import { CJK_FONT_BLOCKS } from "./fonts/cjk-font-data.js";\nexport function getCjkFontBlocks() { return CJK_FONT_BLOCKS; }\n');
+    }
     const chunks = [];
     let previous = 0;
     for (const edit of edits.sort((a, b) => a.start - b.start)) {
@@ -70,6 +118,9 @@ export function shareBundledFontData(packageDir) {
     const output = chunks.join("");
     let relative = path.relative(path.dirname(filename), canonical).split(path.sep).join("/");
     if (!relative.startsWith(".")) relative = "./" + relative;
-    fs.writeFileSync(filename, `import { CJK_FONT_BLOCKS as __sharedCjkFontBlocks } from ${JSON.stringify(relative)};\n` + output);
+    const prefix = lazyPdf
+      ? 'import { getCjkFontBlocks as __loadPdfCjkBlocks } from "#pdf-cjk-blocks";\nlet __cachedPdfCjkBlocks;\n'
+      : `import { CJK_FONT_BLOCKS as __sharedCjkFontBlocks } from ${JSON.stringify(relative)};\n`;
+    fs.writeFileSync(filename, prefix + output);
   }
 }

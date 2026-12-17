@@ -8,6 +8,7 @@ on:
       - .github/workflows/ci-github-safe-bash-command-zstd.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - packages/safe-bash/scripts/pack-dependencies.mjs
   pull_request:
     paths:
       - packages/safe-bash-command-zstd/**
@@ -15,6 +16,7 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - packages/safe-bash/scripts/pack-dependencies.mjs
   workflow_dispatch: {}
 permissions:
   contents: read

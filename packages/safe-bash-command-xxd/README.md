@@ -37,6 +37,8 @@ console.log(result.stdout);
 
 `-s OFFSET -l LENGTH` reads only the selected bytes of named files when the filesystem supports range or positioned reads. Negative offsets count from EOF. Seekable stdin supports absolute `-s N`, current-position-relative `-s +N` (including `+-N`), and EOF-relative `-s -N`; bounded reads leave the remaining input on the shared cursor. Stream inputs skip sequentially; skipped stream bytes count toward the input limit.
 
+`-o OFFSET` shifts displayed addresses without changing which bytes are read. Signed decimal, octal, and hexadecimal offsets are supported; negative addresses wrap as unsigned 64-bit values. Numeric options require complete safe integers. `-c` accepts up to 256 columns for normal, binary, and little-endian dumps, including reverse mode; plain hex and C include output allow wider rows.
+
 `-i -b` emits six binary literals per row by default. `-i -t` appends a zero at EOF without including it in the reported array length; reaching `-l LENGTH` suppresses the terminator.
 
 `xxd` colors hexadecimal and binary dumps on terminals by default. A nonempty `NO_COLOR` disables the default; `-R auto`, `-R always`, or `-R never` explicitly selects the policy. Plain hex, C literals, and automatic output to files stay uncolored.

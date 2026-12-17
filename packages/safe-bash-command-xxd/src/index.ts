@@ -599,12 +599,6 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
       (parsed.operands[1] === undefined || parsed.operands[1] === "-") && context.shellPredicates?.terminal(1) === true);
     let fileOutput: FileOutput | undefined;
     try {
-      if (!parsed.flags.has("r") && parsed.operands[1] !== undefined && parsed.operands[1] !== "-") {
-        try {
-          fileOutput = await openFileOutput(context, pathOf(context, parsed.operands[1]), { flag: "w" });
-        } catch (error) { throw new OutputError(error); }
-        context = { ...context, stdout: fileOutput.sink };
-      }
     const files = parsed.operands.slice(0, 1);
     const plain = parsed.flags.has("p");
     const reverse = parsed.flags.has("r");
@@ -625,6 +619,9 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
       },
       plain ? 30 : binary ? 6 : include ? 12 : 16,
     );
+    if (!plain && !include && columns > 256) {
+      throw new PublicDiagnostic("invalid number of columns (max. 256).");
+    }
     const group = validatedOption(
       parsed,
       "g",
@@ -642,10 +639,19 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
       return relative.startsWith("-") ? -numeric(relative.slice(1)) : numeric(relative);
     }, 0);
     const count = validatedOption(parsed, "l", numeric, Infinity);
-    const displacement = validatedOption(parsed, "o", numeric, 0);
+    const displacement = validatedOption(parsed, "o", text => {
+      const relative = text.startsWith("+") ? text.slice(1) : text;
+      return relative.startsWith("-") ? -numeric(relative.slice(1)) : numeric(relative);
+    }, 0);
     if (reverse && ["l", "o", "d"].some(flag => parsed.flags.has(flag))) {
       throw new UsageError("reverse does not support seek, length, displacement, or decimal addresses");
     }
+      if (!parsed.flags.has("r") && parsed.operands[1] !== undefined && parsed.operands[1] !== "-") {
+        try {
+          fileOutput = await openFileOutput(context, pathOf(context, parsed.operands[1]), { flag: "w" });
+        } catch (error) { throw new OutputError(error); }
+        context = { ...context, stdout: fileOutput.sink };
+      }
     if (reverse) {
       const outfile = parsed.operands[1];
       let opened;
@@ -827,7 +833,9 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
           }
           if (plain) outBuf += data + (columns ? "\n" : "");
           else {
-            const address = offset.toString(decimalAddress ? 10 : 16).padStart(8, "0");
+            // Upstream prints negative displacements as unsigned 64-bit addresses.
+            const address = (offset < 0 ? BigInt.asUintN(64, BigInt(offset)) : offset)
+              .toString(decimalAddress ? 10 : 16).padStart(8, "0");
             // Each colored byte adds an 11-character ANSI prefix/reset pair.
             const formatted = `${address}: ${data.padEnd(width + (color ? row.length * 11 : 0))}  ${ascii}\n`;
             if (parsed.flags.has("a") && row.length === columns && row.every(byte => byte === 0)) {

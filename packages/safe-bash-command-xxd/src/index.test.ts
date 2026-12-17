@@ -206,9 +206,10 @@ test("xxd reverse ignores trailing nonhex text", async () => {
  assert.deepEqual(result, { exitCode: 0, stdout: "abcd", stderr: "" });
 });
 
-test("xxd reverses rows larger than its output buffer", async () => {
-  const input = new TextEncoder().encode("00000000: " + "41".repeat(9000) + "\n");
-  assert.equal(await runParity(["-r", "-c", "9000"], input), "A".repeat(9000));
+test("xxd reverses more than its output buffer across maximum-width rows", async () => {
+  const input = new TextEncoder().encode(Array.from({ length: 36 }, (_, row) =>
+    `${(row * 256).toString(16)}: ${"41".repeat(256)}\n`).join(""));
+  assert.equal(await runParity(["-r", "-c", "256"], input), "A".repeat(36 * 256));
 });
 
 test("xxd forced color preserves dump content and validates WHEN", async () => {

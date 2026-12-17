@@ -1,5 +1,5 @@
 import { statFusePath, readFuseDirectory, readlinkFusePath } from "safe-bash-contracts/filesystem";
-import { statFuseChildren } from "@poe-code/safe-fs/runtime-core";
+import { readFuseTree, resolveFusePath, type FuseTreeNode, statFuseChildren } from "@poe-code/safe-fs/runtime-core";
 import { compareBytes } from "safe-bash-byte-engine";
 import { FsError, resolvePath, type CommandDefinition, type FuseStat } from "safe-bash-contracts";
 import { pathOf } from "safe-bash-io-engine/internal";
@@ -15,6 +15,7 @@ interface Entry {
   readonly display: string;
   readonly name: string;
   stat?: FuseStat;
+  tree?: FuseTreeNode;
   followed?: FuseStat;
   target?: string;
   error?: string;
@@ -97,8 +98,16 @@ class Walker {
       if (this.args.follow) this.observedDirectories.push(entry);
       if (depth === this.args.level) return [];
       this.budget.check(depth + 1, limits.maxDepth, "depth");
-      listing = await this.budget.fs(() => readFuseDirectory(context.fs, entry.path, { signal: context.signal,
-        ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) })).then(entries => entries.map(item => ({ ...item, name: new TextDecoder("utf-8", { fatal: true }).decode(item.name) })));
+      if (!entry.tree && !this.args.follow && this.args.sort !== "none" && context.fs.scanTree) {
+        const retained = await this.budget.fs(() => resolveFusePath(context.fs, entry.path, { signal: context.signal, followFinal: false }));
+        try {
+          const tree = await this.budget.fs(() => readFuseTree(context.fs, retained.ino, entry.path, (this.args.level ?? Infinity) - depth,
+            { signal: context.signal, stat: true, maxDirectoryEntries: limits.maxDirectoryEntries }));
+          if (tree) entry.tree = tree;
+        } finally { await retained.forget(); }
+      }
+      listing = (entry.tree?.children ?? await this.budget.fs(() => readFuseDirectory(context.fs, entry.path, { signal: context.signal,
+        ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) }))).map(item => ({ ...item, name: new TextDecoder("utf-8", { fatal: true }).decode(item.name) }));
     } catch (error) {
       context.signal.throwIfAborted();
       if (error instanceof TreeLimitError) throw error;
@@ -127,11 +136,14 @@ class Walker {
       return (this.args.sort === "version" ? compareVersions(left.bytes, right.bytes) : compareBytes(left.bytes, right.bytes)) * (this.args.reverse ? -1 : 1);
     });
     // Children whose batch fails are inspected one by one, which reports their own errors.
-    const stats = await this.budget.fs(() => statFuseChildren(context.fs, entry.path, candidates.map(item => item.name), { signal: context.signal }))
+    const observed = new Map(entry.tree?.children.map(item => [new TextDecoder("utf-8", { fatal: true }).decode(item.name), item]));
+    const stats = entry.tree ? [] : await this.budget.fs(() => statFuseChildren(context.fs, entry.path, candidates.map(item => item.name), { signal: context.signal }))
       .catch(() => { context.signal.throwIfAborted(); return []; });
     const children: Entry[] = [];
     for (const [index, item] of candidates.entries()) {
-      const child = await this.inspect(resolvePath(entry.path, item.name), `${entry.display.replace(/\/$/u, "")}/${item.name}`, item.name, stats[index]);
+      const node = observed.get(item.name);
+      const child = await this.inspect(resolvePath(entry.path, item.name), `${entry.display.replace(/\/$/u, "")}/${item.name}`, item.name, node?.attr ?? stats[index]);
+      if (node && !node.fallback) child.tree = node;
       if (!child.error) {
         if (this.args.directories && !directory(child)) continue;
         const includeDirectory = child.stat?.type === "directory" || (this.args.follow && directory(child));

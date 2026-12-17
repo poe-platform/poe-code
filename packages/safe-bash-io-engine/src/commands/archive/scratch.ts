@@ -1,7 +1,7 @@
 import { FsError, resolveFusePath, type FuseCreatedEntry, type ResolvedFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { CommandContext } from "safe-bash-contracts";
 import { archiveStorageContext, fail, type ArchiveLimits } from "./internal.js";
-import type { ArchiveMetadataFactory, ArchiveMetadataSpool, ArchiveReadSource } from "./metadata-types.js";
+import { metadataKeyCacheSignals, type ArchiveMetadataFactory, type ArchiveMetadataSpool, type ArchiveReadSource } from "./metadata-types.js";
 
 export interface ArchiveScratchScope {
   readonly context: CommandContext;
@@ -164,5 +164,14 @@ export function createArchiveScratchFactory(scope: ArchiveScratchScope, parentPa
       close: retire,
     };
   };
+  // The shell's owning frame survives input-budget context copies. Unknown
+  // hosts keep normal reads, as do finite work, memory and filesystem budgets.
+  const runtime = scope.context as CommandContext & {
+    readonly _self?: { readonly _hasInfiniteFsOpsLimit?: boolean };
+    readonly _hasInfiniteFsOpsLimit?: boolean;
+  };
+  if ((runtime._self ?? runtime)._hasInfiniteFsOpsLimit === true && !context.memoryBudget
+    && scope.limits.maxPatternSteps === Infinity && scope.limits.maxInputMemoryBytes === Infinity
+    && scope.limits.maxBufferedFileBytes === Infinity) metadataKeyCacheSignals.set(create, factorySignal);
   return Object.assign(create, { close, initialize });
 }

@@ -1,4 +1,4 @@
-import type { ArchiveMetadataFactory, ArchiveMetadataSpool, ArchiveReadSource } from "./metadata-types.js";
+import { metadataKeyCacheSignals, type ArchiveMetadataFactory, type ArchiveMetadataSpool, type ArchiveReadSource } from "./metadata-types.js";
 export type { ArchiveMetadataFactory, ArchiveMetadataSpool, ArchiveReadSource } from "./metadata-types.js";
 import { fail } from "./internal.js";
 
@@ -46,6 +46,7 @@ function unpack(value: unknown): unknown {
 interface RecordValue<T> { key: string; value?: T | undefined; deleted: boolean }
 interface Run<T> {
   count: number;
+  keys: Map<number, string> | undefined;
   data: ArchiveReadSource;
   index: ArchiveReadSource;
   close(): Promise<void>;
@@ -67,9 +68,13 @@ class Records<T> {
       let low = 0, high = run.count;
       while (low < high) {
         const middle = Math.floor((low + high) / 2);
-        const item = await run.get(middle);
-        if (item.key === key) return item;
-        if (item.key < key) low = middle + 1;
+        const cached = run.keys?.get(middle);
+        if (cached !== undefined) metadataKeyCacheSignals.get(this.factory)!.throwIfAborted();
+        const item = cached === undefined ? await run.get(middle) : undefined;
+        const candidate = cached ?? item!.key;
+        if (cached === undefined && run.keys && run.keys.size < 256 && candidate.length <= 64) run.keys.set(middle, candidate);
+        if (candidate === key) return item ?? await run.get(middle);
+        if (candidate < key) low = middle + 1;
         else high = middle;
       }
     }
@@ -89,8 +94,9 @@ class Records<T> {
   }
   private async run(records: AsyncIterable<RecordValue<T>>): Promise<Run<T>> {
     const owned: ArchiveMetadataSpool[] = [];
+    const keys = metadataKeyCacheSignals.has(this.factory) ? new Map<number, string>() : undefined;
     let closing: Promise<void> | undefined;
-    const close = () => closing ??= Promise.all(owned.map(spool => spool.close())).then(() => {});
+    const close = () => { keys?.clear(); return closing ??= Promise.all(owned.map(spool => spool.close())).then(() => {}); };
     try {
       const dataSpool = await this.factory(); owned.push(dataSpool);
       const indexSpool = await this.factory(); owned.push(indexSpool);
@@ -108,7 +114,7 @@ class Records<T> {
         if (!Number.isSafeInteger(size) || !Number.isSafeInteger(count)) fail("ZIP metadata index overflow");
       }
       const data = await dataSpool.finish(), index = await indexSpool.finish();
-      return { count, data, index, close, get: async ordinal => {
+      return { count, keys, data, index, close, get: async ordinal => {
         this.signal.throwIfAborted();
         if (!Number.isSafeInteger(ordinal) || ordinal < 0 || ordinal >= count) fail("ZIP metadata ordinal out of range");
         const bytes = await exact(index, ordinal * 16, 16);

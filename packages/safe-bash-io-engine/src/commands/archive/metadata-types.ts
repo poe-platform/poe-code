@@ -10,3 +10,6 @@ export interface ArchiveMetadataSpool {
   close(): Promise<void>;
 }
 export type ArchiveMetadataFactory = () => Promise<ArchiveMetadataSpool>;
+
+/** Internal scratch admission; unknown factories keep their original read accounting. */
+export const metadataKeyCacheSignals = new WeakMap<ArchiveMetadataFactory, AbortSignal>();

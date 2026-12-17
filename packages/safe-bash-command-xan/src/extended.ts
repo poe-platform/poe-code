@@ -1,3 +1,4 @@
+import { aggregateRows } from "./aggregation.js";
 import { mkdirFusePath } from "safe-bash-contracts/filesystem";
 import type { ByteSource } from 'safe-bash-contracts/io';
 import { resolvePath } from 'safe-bash-contracts/path';
@@ -28,7 +29,7 @@ async function key(row: RecordRow, selected: number[], budget: Budget): Promise<
 }
 
 interface Aggregate { name: string; field?: number; label: string }
-async function aggregates(text: string, header: RecordRow | undefined, args: Arguments, budget: Budget): Promise<Aggregate[]> {
+export async function aggregates(text: string, header: RecordRow | undefined, args: Arguments, budget: Budget): Promise<Aggregate[]> {
   const result: Aggregate[] = [];
   let at = 0;
   const whitespace = (): void => { while (at < text.length && ' \n\r\t'.includes(text[at]!)) at++; };
@@ -109,58 +110,7 @@ export async function* extendedRows(args: Arguments, scope: InputScope, budget: 
     return;
   }
   if (args.command === 'agg' || args.command === 'groupby') {
-    const selected = args.command === 'groupby' ? await select(args.rightSelection ?? '', header, args, budget) : [];
-    const specs = await aggregates(args.operand!, header, args, budget);
-    interface State { count: number; sum: number; min: number; max: number; values: number[]; first?: Uint8Array; last?: Uint8Array }
-    const groups = new Map<string, { keys: Uint8Array[]; states: State[] }>();
-    const make = (row?: RecordRow): { keys: Uint8Array[]; states: State[] } => {
-      budget.hold(specs.length * 128 + selected.length * 32 + 64);
-      return { keys: selected.map(index => { const bytes = row!.cells[index]!.decoded.view(); budget.hold(bytes.length); return bytes.slice(); }), states: specs.map(() => ({ count: 0, sum: 0, min: Infinity, max: -Infinity, values: [] })) };
-    };
-    if (args.command === 'agg') groups.set('', make());
-    yield* textRow([...selected.map(index => args.noHeaders ? String(index) : header!.cells[index]!.decoded.view()), ...specs.map(spec => spec.label)], writer, budget);
-    for await (const row of rows()) {
-      try {
-        const { identity, size } = selected.length ? await key(row, selected, budget) : { identity: '', size: 0 };
-        let group = groups.get(identity);
-        if (!group) { group = make(row); groups.set(identity, group); }
-        else budget.release(size);
-        for (let i = 0; i < specs.length; i++) {
-          budget.work(); const spec = specs[i]!, state = group.states[i]!;
-          const bytes = spec.field === undefined ? undefined : row.cells[spec.field]!.decoded.view();
-          if (spec.name === 'count') { if (!bytes || bytes.length) state.count++; continue; }
-          if (!bytes?.length) continue;
-          state.count++;
-          if (spec.name === 'first' || spec.name === 'last') {
-            if (spec.name === 'first' && state.first) continue;
-            const previous = spec.name === 'first' ? state.first : state.last;
-            if (previous) budget.release(previous.length);
-            budget.hold(bytes.length); if (spec.name === 'first') state.first = bytes.slice(); else state.last = bytes.slice();
-          } else {
-            budget.hold(bytes.length * 4);
-            let value: number | undefined;
-            try { value = decimalNumber(cellText(bytes, budget), budget); } finally { budget.release(bytes.length * 4); }
-            if (value === undefined) throw new XanError(`${spec.name} requires numeric values`);
-            state.sum += value; state.min = Math.min(state.min, value); state.max = Math.max(state.max, value);
-            if (spec.name === 'median') { budget.hold(8); state.values.push(value); }
-          }
-        }
-      } finally { row.free(); }
-    }
-    for (const group of groups.values()) yield* textRow([...group.keys, ...specs.map((spec, i) => {
-      const state = group.states[i]!;
-      if (spec.name === 'first') return state.first ?? '';
-      if (spec.name === 'last') return state.last ?? '';
-      if (spec.name === 'count') return String(state.count);
-      if (spec.name === 'sum') return String(state.sum);
-      if (!state.count) return '';
-      if (spec.name === 'median') {
-        const sorted = [...state.values].sort((a, b) => a - b);
-        const mid = Math.floor(sorted.length / 2);
-        return String(sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2);
-      }
-      return String(spec.name === 'min' ? state.min : spec.name === 'max' ? state.max : state.sum / state.count);
-    })], writer, budget);
+    yield* aggregateRows(args, rows(), header, scope, budget, writer);
     return;
   }
   if (args.command === 'transpose' && !args.noHeaders && header) { budget.hold(32); retained.push(header); }

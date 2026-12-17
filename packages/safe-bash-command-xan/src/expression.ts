@@ -2,8 +2,9 @@ import { Budget, XanError } from "./budget.js";
 import { cellText, decimalNumber } from "./cells.js";
 import type { RecordRow } from "./csv.js";
 
-type Value = string | number | boolean | null | Date | Value[];
-type Evaluate = (row: RecordRow) => Value;
+export type Value = string | number | boolean | null | Date | Value[];
+export type Evaluate = (row: RecordRow, column?: number) => Value;
+export type FunctionResolver = (name: string, args: Evaluate[]) => Evaluate | undefined;
 export interface Expression { name: string; evaluate: Evaluate }
 
 export function truthy(value: Value): boolean {
@@ -11,7 +12,7 @@ export function truthy(value: Value): boolean {
 }
 
 /** Shared, bounded Moonblade subset. Never executes host JavaScript or IO. */
-export async function expressions(text: string, header: RecordRow | undefined, noHeaders: boolean, budget: Budget): Promise<Expression[]> {
+export async function expressions(text: string, header: RecordRow | undefined, noHeaders: boolean, budget: Budget, currentColumn?: number, resolveFunction?: FunctionResolver): Promise<Expression[]> {
   budget.bound("maxSelectorBytes", await budget.textSize(text));
   budget.hold(text.length * 4);
   const headers = noHeaders ? [] : (header?.cells ?? []).map(cell => {
@@ -20,6 +21,13 @@ export async function expressions(text: string, header: RecordRow | undefined, n
   });
   let offset = 0;
   let temporary = 0;
+  let evaluationColumn = currentColumn;
+  const withColumn = (evaluate: Evaluate): Evaluate => (row, selectedColumn) => {
+    const previous = evaluationColumn;
+    evaluationColumn = selectedColumn ?? currentColumn;
+    try { return evaluate(row); }
+    finally { evaluationColumn = previous; budget.release(temporary); temporary = 0; }
+  };
   const hold = (bytes: number): void => { budget.hold(bytes); temporary += bytes; };
   const space = (): void => { while (" \t\r\n".includes(text[offset] ?? "\0")) { offset++; budget.work(); } };
   const identifier = (): string => {
@@ -101,6 +109,13 @@ export async function expressions(text: string, header: RecordRow | undefined, n
     trim: { min: 1, max: 1, call: ([a]) => { const s = string(a!); budget.work(s.length); hold(s.length * 2); return s.trim(); } },
     len: { min: 1, max: 1, call: ([a]) => sequence(a!).length },
     abs: { min: 1, max: 1, call: ([a]) => Math.abs(numeric(a!)) },
+    sqrt: { min: 1, max: 1, call: ([a]) => numeric(Math.sqrt(numeric(a!))) },
+    ceil: { min: 1, max: 1, call: ([a]) => Math.ceil(numeric(a!)) },
+    floor: { min: 1, max: 1, call: ([a]) => Math.floor(numeric(a!)) },
+    round: { min: 1, max: 2, call: ([a, places]) => {
+      const factor = 10 ** (places === undefined ? 0 : numeric(places));
+      return numeric(Math.round(numeric(a!) * factor) / factor);
+    } },
     not: { min: 1, max: 1, call: ([a]) => !truthy(a!) },
     contains: { min: 2, max: 2, call: ([a, b]) => contains(a!, b!) },
     get: { min: 2, max: 3, call: ([a, b, fallback]) => get(a!, b!) ?? fallback ?? null },
@@ -168,8 +183,13 @@ export async function expressions(text: string, header: RecordRow | undefined, n
       if (!name) throw new XanError("expected expression");
       space();
       if (text[offset] === "(") {
-        offset++; const args = argumentsUntil(')');
-        if (name === 'col') {
+        offset++; space();
+        if (name === 'count' && text[offset] === '*') { offset++; space(); }
+        const args = argumentsUntil(')');
+        const resolved = resolveFunction?.(name, args.map(withColumn));
+        if (resolved) left = row => resolved(row, evaluationColumn);
+        else if (name === 'col_index' && args.length === 0) left = () => evaluationColumn ?? 0;
+        else if (name === 'col') {
           if (args.length < 1 || args.length > 2) throw new XanError('col expects one or two arguments');
           left = row => read(row, column(args[0]!(row), args[1]?.(row) ?? 0));
         } else {
@@ -179,6 +199,10 @@ export async function expressions(text: string, header: RecordRow | undefined, n
           left = row => fn.call(args.map(arg => arg(row)));
         }
       } else if (name === 'true' || name === 'false' || name === 'null') left = () => name === 'null' ? null : name === 'true';
+      else if (name === '_') left = row => {
+        if (evaluationColumn === undefined) throw new XanError('no current expression column');
+        return read(row, evaluationColumn);
+      };
       else {
         const position = column(name);
         left = row => read(row, position);
@@ -246,15 +270,19 @@ export async function expressions(text: string, header: RecordRow | undefined, n
     const evaluate = parse(0, 1);
     let name = text.slice(start, offset).trim();
     if (text.slice(offset, offset + 2).toLowerCase() === "as" && " \t\r\n".includes(text[offset + 2] ?? "\0")) {
-      offset += 2; space(); name = identifier();
+      offset += 2; space();
+      const quote = text[offset];
+      if (quote === '"' || quote === "'") {
+        const start = ++offset;
+        while (offset < text.length && text[offset] !== quote) { offset++; budget.work(); }
+        name = text.slice(start, offset);
+        if (text[offset++] !== quote) throw new XanError("unclosed expression alias");
+      } else name = identifier();
       if (!name) throw new XanError("expected expression alias");
       space();
     }
     budget.bound("maxSelectedColumns", result.length + 1);
-    budget.hold(64); result.push({ name, evaluate: row => {
-      try { return evaluate(row); }
-      finally { budget.release(temporary); temporary = 0; }
-    } });
+    budget.hold(64); result.push({ name, evaluate: withColumn(evaluate) });
     const checkpoint = budget.checkpoint(); if (checkpoint) await checkpoint;
     if (offset === text.length) break;
     if (text[offset++] !== ",") throw new XanError("unexpected expression syntax");

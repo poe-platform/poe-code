@@ -73,10 +73,12 @@ const extraShort: Partial<Record<Subcommand, Record<string, string>>> = {
   sort: { s: "select", N: "numeric", R: "reverse", u: "uniq" },
   search: { s: "select", e: "exact", i: "ignore-case", v: "invert-match", l: "limit", r: "regex", E: "empty", N: "non-empty", u: "url-prefix", L: "levenshtein", D: "damerau-levenshtein", P: "add-pattern", f: "flag", c: "count", R: "replace", H: "highlight", B: "before-context", A: "after-context", k: "keep-unmatched", x: "pattern-file", b: "breakdown", U: "unique-matches" },
   filter: { v: "invert-match" }, rename: { s: "select" },
-  stats: { s: "select" }, freq: { s: "select", l: "limit", A: "all", N: "no-extra" },
+  agg: { R: "along-rows", C: "along-cols", M: "along-matrix", f: "evaluate-file" },
+  groupby: { f: "evaluate-file" },
+  stats: { s: "select", g: "groupby", c: "cardinality", q: "quartiles", A: "all", R: "report" }, freq: { s: "select", l: "limit", A: "all", N: "no-extra" },
   join: { i: "ignore-case" },
 };
-for (const name of ["keep-last", "sorted", "keep-duplicates", "pad", "sort-keys", "single-object", "omit", "numeric", "reverse", "uniq", "exact", "ignore-case", "invert-match", "every-column", "all", "no-extra", "inner", "left", "right", "full", "semi", "anti", "cross", "nulls"]) switches.add(name);
+for (const name of ["cardinality", "quartiles", "report", "keep-last", "sorted", "keep-duplicates", "pad", "sort-keys", "single-object", "omit", "numeric", "reverse", "uniq", "exact", "ignore-case", "invert-match", "every-column", "all", "no-extra", "inner", "left", "right", "full", "semi", "anti", "cross", "nulls"]) switches.add(name);
 for (const name of ["regex", "empty", "non-empty", "url-prefix", "highlight", "keep-unmatched", "overlapping", "breakdown"]) switches.add(name);
 const common = ["help", "output", "delimiter"];
 const allowed: Record<Subcommand, Set<string>> = {
@@ -86,7 +88,7 @@ const allowed: Record<Subcommand, Set<string>> = {
   dedup: new Set([...common, "no-headers", "select", "keep-last", "sorted", "keep-duplicates"]),
   enum: new Set([...common, "no-headers", "column-name", "start"]),
   transpose: new Set(common),
-  agg: new Set([...common, "no-headers"]), groupby: new Set([...common, "no-headers"]),
+  agg: new Set([...common, "no-headers", "along-rows", "along-cols", "along-matrix", "evaluate-file"]), groupby: new Set([...common, "no-headers", "evaluate-file"]),
   to: new Set([...common, "no-headers", "nulls", "omit"]),
   from: new Set([...common, "format", "sort-keys", "single-object", "column-name"]),
   cat: new Set([...common, "no-headers", "pad"]),
@@ -99,7 +101,7 @@ const allowed: Record<Subcommand, Set<string>> = {
   reverse: new Set([...common, "no-headers"]),
   rename: new Set([...common, "no-headers", "select"]),
   drop: new Set([...common, "no-headers"]),
-  stats: new Set([...common, "no-headers", "select", "nulls"]),
+  stats: new Set([...common, "no-headers", "select", "nulls", "groupby", "cardinality", "quartiles", "all", "approx", "report", "color"]),
   freq: new Set([...common, "no-headers", "select", "limit", "all", "no-extra"]),
   join: new Set([...common, "no-headers", "inner", "left", "right", "full", "semi", "anti", "cross", "nulls", "ignore-case", "drop-key"]),
   headers: new Set([...common, "just-names", "csv", "start", "color"]),
@@ -162,8 +164,10 @@ export async function parseArguments(args: readonly string[], cwd: string, budge
   if (values.has("threads") && await unsigned(values.get("threads")!, "--threads", budget) === 0n) throw new XanError("--threads must be positive");
   if (values.has("approx") && values.has("check-alignment")) throw new XanError("-a/--approx does not work with -c/--check-alignment!");
   if (parallel && (values.has("approx") || values.has("check-alignment"))) throw new XanError("-p/--parallel or -t/--threads cannot be used with -a/--approx nor -c/--check-alignment!");
+  if (["along-rows", "along-cols", "along-matrix"].filter(name => values.has(name)).length > 1) throw new XanError("conflicting aggregation modes");
+  if (command === "stats" && values.has("groupby") && values.has("report")) throw new XanError("stats report cannot be grouped");
   const help = values.has("help");
-  if (!help && (parallel || values.has("approx")) && (!operands.length || operands[0] === "-")) throw new XanError("count execution options require a file path");
+  if (command === "count" && !help && (parallel || values.has("approx")) && (!operands.length || operands[0] === "-")) throw new XanError("count execution options require a file path");
   if (values.has("evaluate") && values.has("evaluate-file")) throw new XanError("conflicting expression modes");
   let rightSelection: string | undefined;
   let operand: string | undefined;

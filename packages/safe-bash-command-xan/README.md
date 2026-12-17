@@ -35,6 +35,10 @@ console.log(result.stdout);
 
 Search supports literal, exact, regex, empty/non-empty, URL-prefix, and fuzzy matching; pattern files; replacement and highlighting; match counts, flags, per-pattern breakdowns and unique matches; and before/after context. Regex work, fuzzy comparisons, pattern inputs and buffered context share the command limits. Fuzzy distances range from 1 to 5.
 
+Aggregations accept arithmetic and nested scalar calls, such as `sum(a+b)` and `round(mean(abs(score)), 2)`. Use `agg -R a,b 'sum(_) as total'` to append a total to each row, `agg -C a,b 'sum(_)'` for separate column totals, or `agg -M a,b 'sum(_)'` for a matrix total. `groupby` accepts the same aggregate expressions.
+
+`stats -q` adds quartiles and a distribution sparkline; `-c` adds cardinality and mode; `-A` enables both. Use `-g category` for grouped statistics and `-R --color never` for a readable report. `-a` estimates cardinality and quartiles with fixed memory using 1,024 cardinality registers and a 2,048-value numeric sample; estimates can differ from upstream's sketches. Exact quartiles and cardinality retain values within the configured memory limit.
+
 Filter, slice conditions, `select -e`, and map share the same expression language: arithmetic (`+ - * / %`), numeric comparisons (`== != < <= > >=`), string comparisons (`eq ne lt le gt ge`), short-circuit `and`/`or` (`&&`/`||`), `!`, and parentheses. Use `col(0)` or `col(-1)` with headerless input, or `col("Column name", 1)` for the second occurrence of a header.
 
 For example, `xan filter 'abs(score) > threshold and name in ["alice", "bob"]'` combines computed values, column comparisons, and list membership. Lists support indexing (including negative indices), `in`/`not in`, `contains`, `get`, and `len`. String functions include `upper`, `lower`, `trim`, and `split`. `date` parses strict ISO `YYYY-MM-DD` dates for comparison; `year` and `month` extract their components. Custom date formats, datetime/timezone parsing, maps, lambdas, regexes, and IO functions are unsupported.

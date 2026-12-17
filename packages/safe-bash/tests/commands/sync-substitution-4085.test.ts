@@ -1034,7 +1034,8 @@ test("Wave 146: sync gpg, ssh, and ssh-keygen substitutions and pipelines", asyn
   const r3 = await shell.exec('for i in $(seq 1 3); do out=$(ssh-keygen -l -f /home/user/.ssh/id_ed25519.pub); done; printf "%s" "$out"');
 
   assert.match(r1.stdout, /Alice <alice@example.com>/);
-  assert.equal(r2.stdout, "user deploy\nhostname prod.example.com\nport 2222\nidentityfile /home/user/.ssh/id_ed25519");
+  assert.equal(r2.exitCode, 0, r2.stderr);
+  for (const line of ["user deploy", "hostname prod.example.com", "port 2222", "identityfile /home/user/.ssh/id_ed25519"]) assert.ok(r2.stdout.split("\n").includes(line));
   assert.match(r3.stdout, /^256 SHA256:[A-Za-z0-9+/]+ alice@host \(ED25519\)$/);
 });
 

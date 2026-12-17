@@ -8,6 +8,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { inputRequirements } from "./portable-requirements.js";
 import { RecordBuffer } from "./record-buffer.js";
 import { gnuInformation } from "./gnu-information.js";
+import { readlinkDiagnostic } from "./commands/readlink-diagnostic.js";
 import {
   FsError, readBytes, toByteSource, writeBytes,
   type ByteSource, type CommandContext, type CommandDefinition, type CommandHandler,
@@ -196,6 +197,16 @@ export function output(context: CommandContext, text: string | Uint8Array): Prom
 
 export async function diagnostic(context: CommandContext, error: unknown, operand?: string): Promise<void> {
   context.signal.throwIfAborted();
+  if (context.command === "readlink") {
+    if (error instanceof FsError && error.path !== undefined) {
+      await writeDiagnostic(context.stderr, `readlink: ${readlinkDiagnostic(error, context.env)}\n`, context.signal);
+      return;
+    }
+    if (error instanceof UsageError) {
+      await writeDiagnostic(context.stderr, `readlink: ${error.message}\nTry 'readlink --help' for more information.\n`, context.signal);
+      return;
+    }
+  }
   const path = error instanceof FsError && error.path === undefined && operand !== undefined && operand !== "-" ? ` '${operand}'` : "";
   await writeDiagnostic(context.stderr, `${context.command}: ${publicDiagnosticMessage(error, context.onInternalError)}${path}\n`, context.signal);
 }

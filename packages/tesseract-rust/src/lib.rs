@@ -208,20 +208,15 @@ fn set_image(
     decoder.limits(decode_limits);
     let decoded = decoder.decode().map_err(image_error)?;
     let (width, height) = (decoded.width(), decoded.height());
-    let (data, channels) = if let image::DynamicImage::ImageLuma8(gray) = decoded {
-        (gray.into_raw(), 1)
-    } else {
-        let mut rgba = decoded.into_rgba8();
-        // Composite transparency onto white so transparent document backgrounds remain readable.
-        for pixel in rgba.pixels_mut() {
-            let alpha = u32::from(pixel[3]);
-            for channel in &mut pixel.0[..3] {
-                *channel = ((u32::from(*channel) * alpha + 255 * (255 - alpha) + 127) / 255) as u8;
-            }
-            pixel[3] = 255;
+    let (data, channels) = match decoded {
+        image::DynamicImage::ImageLuma8(gray) => (gray.into_raw(), 1),
+        image::DynamicImage::ImageRgb8(rgb) => (rgb.into_raw(), 3),
+        decoded => {
+            let mut rgb = rgb_on_white(decoded.into_rgba8());
+            // Release discarded alpha capacity before Tesseract copies the image.
+            rgb.shrink_to_fit();
+            (rgb, 3)
         }
-        let rgb = image::DynamicImage::ImageRgba8(rgba).into_rgb8();
-        (rgb.into_raw(), 3)
     };
     engine
         .set_image(
@@ -249,6 +244,23 @@ fn set_image(
             .map_err(|e| e.to_string())?;
     }
     Ok((width, height))
+}
+
+fn rgb_on_white(rgba: image::RgbaImage) -> Vec<u8> {
+    let pixels = rgba.pixels().len();
+    let mut data = rgba.into_raw();
+    // Composite onto white and compact RGB into the same allocation. Each write
+    // stays behind the next unread RGBA pixel, avoiding another full-page buffer.
+    for pixel in 0..pixels {
+        let alpha = u32::from(data[4 * pixel + 3]);
+        for channel in 0..3 {
+            data[3 * pixel + channel] =
+                ((u32::from(data[4 * pixel + channel]) * alpha + 255 * (255 - alpha) + 127) / 255)
+                    as u8;
+        }
+    }
+    data.truncate(3 * pixels);
+    data
 }
 
 pub fn image_list(bytes: &[u8]) -> Result<Option<Vec<String>>, String> {

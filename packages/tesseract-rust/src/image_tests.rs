@@ -90,3 +90,29 @@ fn other_formats_keep_rgb_and_white_alpha_compositing() {
         }
     }
 }
+
+#[test]
+fn alpha_compositing_reuses_storage_and_preserves_every_alpha_value() {
+    for width in [1, 3, 4, 5, 17] {
+        let rgba = image::RgbaImage::from_fn(width, 256, |x, y| {
+            Rgba([(x * 13 + y) as u8, (255 - y) as u8, 73, y as u8])
+        });
+        let allocation = rgba.as_ptr();
+        let expected: Vec<_> = rgba
+            .pixels()
+            .flat_map(|pixel| {
+                [pixel[0], pixel[1], pixel[2]].map(|channel| {
+                    let opacity = f64::from(pixel[3]) / 255.0;
+                    (f64::from(channel) * opacity + 255.0 * (1.0 - opacity)).round() as u8
+                })
+            })
+            .collect();
+        let rgb = rgb_on_white(rgba);
+        assert_eq!(rgb, expected);
+        assert_eq!(
+            rgb.as_ptr(),
+            allocation,
+            "must not allocate another full-page buffer"
+        );
+    }
+}

@@ -1,4 +1,6 @@
-import { statFuseChildren, statFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import { BytePath, type ResolvedFusePath } from "@poe-code/safe-fs";
+import { yieldTurn } from "safe-bash-contracts/yield";
+import { readFuseDirectory, statFuseChildren, statFusePath, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { decodeFindName, findPath, joinFindPath } from "./find-path.js";
 import { compileFindExpression, type Entry } from "./expression.js";
 import { basename,FsError,type CommandDefinition,type CommandHandler,type FuseStat } from "safe-bash-contracts";
@@ -7,6 +9,7 @@ import { decodeBytes, writeEncodedBytes } from "safe-bash-io-engine/byte-encodin
 import { createByteDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
 import { codeOf,define,diagnostic,output } from "safe-bash-io-engine/internal";
 
+const encoder = new TextEncoder();
 const sharedFindPrintBuf = new Uint8Array(8192);
 function writeUtf8(buf: Uint8Array, pos: number, s: string): number {
   const len = s.length;
@@ -51,72 +54,118 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
       else { printBuf.set(escaped, printPos); printPos += escaped.length; }
       printBuf[printPos++] = 10;
     };
-    const visit = async (display: string | Uint8Array, depth: number, ancestors: ReadonlySet<string>, root: string | Uint8Array, relative: string | Uint8Array, knownName?: string | Uint8Array, known?: FuseStat, knownType?: FuseStat["type"]): Promise<void> => {
+    const visit = async (display: string | Uint8Array, depth: number, ancestors: ReadonlySet<string>, root: string | Uint8Array, relative: string | Uint8Array, knownName?: string | Uint8Array, known?: FuseStat, knownType?: FuseStat["type"], parent?: ResolvedFusePath): Promise<void> => {
       if (status.quitRequested) return;
       context.signal.throwIfAborted();
       const path = findPath(context, display);
+      const childPath = parent && knownType !== "file"
+        ? new BytePath(typeof knownName === "string" ? encoder.encode(knownName) : knownName!) : undefined;
       try {
-        // Only regular-file leaves can use the admitted directory observation.
-        // Roots, directories, links and metadata-dependent expressions retain real stats.
-        let stat = known ?? (knownType === "file" && !needsStat ? undefined
-          : await statFusePath(context.fs, path, { signal: context.signal, followFinal: false }));
-        const symlink = stat?.type === "symlink";
-        if ((follow === "-L" || follow === "-H" && depth === 0) && symlink) {
-          try { stat = await statFusePath(context.fs, path, { signal: context.signal }); }
-          catch (error) { if (codeOf(error) !== "ENOENT") throw error; }
-        }
-        const type = stat?.type ?? knownType!;
-        let name = knownName;
-        if (name === undefined) {
-          if (typeof display === "string") name = basename(display) || "/";
-          else {
-            let end = display.length;
-            while (end > 1 && display[end - 1] === 47) end--;
-            name = decodeFindName(display.slice(display.lastIndexOf(47, end - 1) + 1, end));
+        let retained: ResolvedFusePath | undefined;
+        let failed = false;
+        try {
+          if (!needsStat && follow === "-P" && depth < maxDepth && (knownType === undefined || knownType === "directory")) {
+            const bytes = typeof path === "string" ? encoder.encode(path) : path.bytes();
+            if (parent) {
+              const limits = context.fs.pathLimits;
+              let components = 0;
+              for (let index = 0; index < bytes.length; index++) if (bytes[index] !== 47 && (index === 0 || bytes[index - 1] === 47)) components++;
+              if (bytes.length > (limits?.maxPathBytes ?? Infinity) || components > (limits?.maxPathComponents ?? Infinity)) throw new FsError("ENAMETOOLONG", { syscall: "resolve", ...(typeof path === "string" ? { path } : {}) });
+              retained = await resolveFusePath(context.fs, childPath!, { root: parent.ino, followFinal: false, signal: context.signal });
+            } else {
+              retained = await resolveFusePath(context.fs, path, { followFinal: false, signal: context.signal });
+              const canonical = retained.canonicalPath.bytes();
+              // A symlink in the starting path needs the full resolver's follow
+              // confirmation on every descendant, rather than a borrowed root.
+              if (canonical.length !== bytes.length || canonical.some((byte, index) => byte !== bytes[index])) {
+                const discarded = retained;
+                retained = undefined;
+                await discarded.forget();
+              }
+            }
           }
-        }
-        const entry: Entry = { path, display, name, ...(stat ? { stat } : {}), type, symlink, depth, root, relative, prune: false };
-        if (!depthFirst && depth >= minDepth) {
-          const res = evaluate(entry);
-          const ok = typeof res === "boolean" ? res : await res;
-          if (ok && !explicitAction) await appendPrintLine(display);
-          if (status.quitRequested) return;
-        }
-        if (type === "directory" && depth < maxDepth && (!entry.prune || depthFirst)) {
-          const resolved = await resolveFusePath(context.fs, path, { signal: context.signal });
-          let physical: string;
-          try { physical = decodeBytes(resolved.canonicalPath.bytes(), "hex"); }
-          finally { await resolved.forget(); }
-          if (ancestors.has(physical)) throw new FsError("ELOOP");
-          let next: Set<string> | undefined;
-          const children = await readDirectory(context, path, true);
-          const names = children.map(child => decodeFindName(child.name));
-          const stats = needsStat && typeof path === "string" && names.every(name => typeof name === "string")
-            ? await statFuseChildren(context.fs, path, names, { signal: context.signal })
-            : [];
-          for (const [index, child] of children.entries()) {
+          // Only regular-file leaves can use the admitted directory observation.
+          // Roots, directories, links and metadata-dependent expressions retain real stats.
+          let stat = known ?? retained?.attr ?? (knownType === "file" && !needsStat ? undefined
+            : await statFusePath(context.fs, path, { signal: context.signal, followFinal: false }));
+          const symlink = stat?.type === "symlink";
+          if ((follow === "-L" || follow === "-H" && depth === 0) && symlink) {
+            try { stat = await statFusePath(context.fs, path, { signal: context.signal }); }
+            catch (error) { if (codeOf(error) !== "ENOENT") throw error; }
+          }
+          const type = stat?.type ?? knownType!;
+          let name = knownName;
+          if (name === undefined) {
+            if (typeof display === "string") name = basename(display) || "/";
+            else {
+              let end = display.length;
+              while (end > 1 && display[end - 1] === 47) end--;
+              name = decodeFindName(display.slice(display.lastIndexOf(47, end - 1) + 1, end));
+            }
+          }
+          const entry: Entry = { path, display, name, ...(stat ? { stat } : {}), type, symlink, depth, root, relative, prune: false };
+          if (!depthFirst && depth >= minDepth) {
+            const res = evaluate(entry);
+            const ok = typeof res === "boolean" ? res : await res;
+            if (ok && !explicitAction) await appendPrintLine(display);
             if (status.quitRequested) return;
-            next ??= new Set(ancestors).add(physical);
-            const name = names[index]!;
-            const childDisplay = joinFindPath(display, name);
-            const childRel = relative.length ? joinFindPath(relative, name) : name;
-            await visit(childDisplay, depth + 1, next, root, childRel, name, stats[index], child.type);
           }
-        }
-        if (status.quitRequested) return;
-        if (depthFirst && depth >= minDepth) {
-          const res = evaluate(entry);
-          const ok = typeof res === "boolean" ? res : await res;
-          if (ok && !explicitAction) await appendPrintLine(display);
-        }
-        if (depth === 0 && printPos > 0) {
-          const fp = flushPrintBuffer();
-          if (fp) await fp;
+          if (type === "directory" && depth < maxDepth && (!entry.prune || depthFirst)) {
+            const resolved = retained ?? await resolveFusePath(context.fs, path, { signal: context.signal });
+            let physical: string;
+            try {
+              const canonical = retained && parent ? path : resolved.canonicalPath;
+              physical = decodeBytes(typeof canonical === "string" ? encoder.encode(canonical) : canonical.bytes(), "hex");
+            }
+            finally { if (!retained) await resolved.forget(); }
+            if (ancestors.has(physical)) throw new FsError("ELOOP");
+            let next: Set<string> | undefined;
+            const children = retained && parent
+              ? await readFuseDirectory(context.fs, childPath!, { root: parent.ino, signal: context.signal, ...(maxDirectoryEntries === undefined ? {} : { maxEntries: maxDirectoryEntries }) })
+              : await readDirectory(context, path, true);
+            if (retained && parent) {
+              await yieldTurn(context.signal);
+              children.sort((left, right) => {
+                for (let index = 0; index < Math.min(left.name.length, right.name.length); index++) {
+                  const difference = left.name[index]! - right.name[index]!;
+                  if (difference) return difference;
+                }
+                return left.name.length - right.name.length;
+              });
+            }
+            const names = children.map(child => decodeFindName(child.name));
+            const stats = needsStat && typeof path === "string" && names.every(name => typeof name === "string")
+              ? await statFuseChildren(context.fs, path, names, { signal: context.signal })
+              : [];
+            for (const [index, child] of children.entries()) {
+              if (status.quitRequested) return;
+              next ??= new Set(ancestors).add(physical);
+              const name = names[index]!;
+              const childDisplay = joinFindPath(display, name);
+              const childRel = relative.length ? joinFindPath(relative, name) : name;
+              await visit(childDisplay, depth + 1, next, root, childRel, name, stats[index], child.type, retained);
+            }
+          }
+          if (status.quitRequested) return;
+          if (depthFirst && depth >= minDepth) {
+            const res = evaluate(entry);
+            const ok = typeof res === "boolean" ? res : await res;
+            if (ok && !explicitAction) await appendPrintLine(display);
+          }
+          if (depth === 0 && printPos > 0) {
+            const fp = flushPrintBuffer();
+            if (fp) await fp;
+          }
+        } catch (error) {
+          failed = true;
+          throw error;
+        } finally {
+          if (retained) await retained.forget().catch(error => { if (!failed) throw error; });
         }
       } catch (error) {
         const fp = flushPrintBuffer();
         if (fp) await fp;
-        await diagnostic(context, error);
+        await diagnostic(context, error, parent && typeof path === "string" ? path : undefined);
         status.exitCode = 1;
       }
     };

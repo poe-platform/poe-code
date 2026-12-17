@@ -180,3 +180,129 @@ test("find still diagnoses loops when following directory symlinks", async () =>
   assert.equal(result.stdout, "");
   assert.ok(result.stderr.includes("ELOOP"), result.stderr);
 });
+
+test("find avoids repeated ancestor lookups during name and type traversal", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/input/one/two/three", { recursive: true });
+  await writeFuseFile(fs, "/input/one/two/three/match", new Uint8Array());
+  const lookup = context.mock.method(fs, "lookup");
+  const forget = context.mock.method(fs, "forget");
+  const result = await run(fs, ["/input", "-name", "match", "-type", "f", "-print"]);
+  assert.deepEqual(result, { exitCode: 0, stdout: "/input/one/two/three/match\n", stderr: "" });
+  assert.deepEqual(lookup.mock.calls.map(call => new TextDecoder().decode(call.arguments[1])), ["input", "input", "one", "one", "two", "two", "three", "three"]);
+  assert.equal(forget.mock.callCount(), lookup.mock.callCount());
+});
+
+for (const pathLimits of [{ maxPathBytes: 12 }, { maxPathComponents: 2 }]) {
+  test(`find retains full path limits when resolving children: ${JSON.stringify(pathLimits)}`, async context => {
+    const backing = createMemoryFuseFileSystem();
+    await mkdirFusePath(backing, "/input/one/two", { recursive: true });
+    const fs: FuseFileSystem = { ...backing, pathLimits };
+    const lookup = context.mock.method(fs, "lookup");
+    const forget = context.mock.method(fs, "forget");
+    const result = await run(fs, ["/input", "-type", "f"]);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes("ENAMETOOLONG"), result.stderr);
+    assert.ok(result.stderr.includes("/input/one/two"), result.stderr);
+    assert.equal(forget.mock.callCount(), lookup.mock.callCount());
+  });
+}
+
+test("find retains full path diagnostics and releases ancestors after child lookup fails", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/input/one/denied", { recursive: true });
+  const lookup = fs.lookup.bind(fs);
+  let acquired = 0;
+  context.mock.method(fs, "lookup", async (...args: Parameters<typeof fs.lookup>) => {
+    if (new TextDecoder().decode(args[1]) === "denied") throw new FsError("EACCES");
+    const entry = await lookup(...args);
+    acquired++;
+    return entry;
+  });
+  const forget = context.mock.method(fs, "forget");
+  const result = await run(fs, ["/input", "-type", "f"]);
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("/input/one/denied"), result.stderr);
+  assert.equal(forget.mock.callCount(), acquired);
+});
+
+test("find preserves directory search permissions when listing from a retained parent", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/input/dir", { recursive: true });
+  await writeFuseFile(fs, "/input/dir/file", new Uint8Array());
+  // Listing a directory does not itself request search permission on it.
+  // Ordinary child lookups enforce the parent's search authority instead.
+  context.mock.method(fs, "access", async () => { throw new FsError("EACCES"); });
+  assert.deepEqual(await run(fs, ["/input", "-type", "f"]), {
+    exitCode: 0, stdout: "/input/dir/file\n", stderr: "",
+  });
+});
+
+test("find keeps full resolver follow confirmations beneath a starting-path symlink", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/input/dir/sub", { recursive: true });
+  await writeFuseFile(fs, "/input/dir/sub/file", new Uint8Array());
+  await symlinkFusePath(fs, "/input", "/alias");
+  const confirm = context.mock.fn(async () => {});
+  fs.confirmFollow = confirm;
+  const lookup = context.mock.method(fs, "lookup");
+  const forget = context.mock.method(fs, "forget");
+  assert.deepEqual(await run(fs, ["/alias/dir", "-type", "f"]), {
+    exitCode: 0, stdout: "/alias/dir/sub/file\n", stderr: "",
+  });
+  assert.ok(confirm.mock.callCount() > 1);
+  assert.equal(forget.mock.callCount(), lookup.mock.callCount());
+});
+
+for (const supported of [false, true]) {
+  test(`find uses child listings and preserves their fallback: supported=${supported}`, async context => {
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/input/dir", { recursive: true });
+    await writeFuseFile(fs, "/input/dir/file", new Uint8Array());
+    const listing = context.mock.fn<NonNullable<FuseFileSystem["readdirChild"]>>(async (_parent, name) => {
+      if (!supported || name === undefined || new TextDecoder().decode(name) !== "dir") throw new FsError("ENOTSUP");
+      return [{ name: new TextEncoder().encode("file"), type: "file", nextOffset: 1n }];
+    });
+    fs.readdirChild = listing;
+    const lookup = context.mock.method(fs, "lookup");
+    const forget = context.mock.method(fs, "forget");
+    assert.deepEqual(await run(fs, ["/input", "-type", "f"]), {
+      exitCode: 0, stdout: "/input/dir/file\n", stderr: "",
+    });
+    assert.ok(listing.mock.callCount() >= 1);
+    assert.equal(lookup.mock.calls.filter(call => new TextDecoder().decode(call.arguments[1]) === "dir").length, supported ? 1 : 2);
+    assert.equal(forget.mock.callCount(), lookup.mock.callCount());
+  });
+}
+
+test("find releases every retained ancestor when cancelled in a deep directory", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/input/one/two", { recursive: true });
+  for (const name of ["a", "b"]) await writeFuseFile(fs, `/input/one/two/${name}`, new Uint8Array());
+  const controller = new AbortController();
+  const lookup = context.mock.method(fs, "lookup");
+  const forget = context.mock.method(fs, "forget");
+  const opendir = context.mock.method(fs, "opendir");
+  const releasedir = context.mock.method(fs, "releasedir");
+  await assert.rejects(run(fs, ["/input", "-type", "f", "-print"], {
+    signal: controller.signal,
+    stdout: { async write() { controller.abort(); } },
+  }), { name: "AbortError" });
+  assert.equal(forget.mock.callCount(), lookup.mock.callCount());
+  assert.equal(releasedir.mock.callCount(), opendir.mock.callCount());
+});
+
+test("find keeps statChild at maxdepth instead of retaining unvisited directories", async context => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/input/dir", { recursive: true });
+  const stat = await statFusePath(fs, "/input/dir");
+  fs.statChild = async (_parent, name) => {
+    if (new TextDecoder().decode(name) !== "dir") throw new FsError("ENOTSUP");
+    return stat;
+  };
+  const lookup = context.mock.method(fs, "lookup");
+  assert.deepEqual(await run(fs, ["/input", "-maxdepth", "1", "-type", "f", "-print"]), {
+    exitCode: 0, stdout: "", stderr: "",
+  });
+  assert.ok(lookup.mock.calls.every(call => new TextDecoder().decode(call.arguments[1]) !== "dir"));
+});

@@ -9,8 +9,10 @@ import { DecodedBudget, type CompressionCommandOptions } from "./stream.js";
 
 export interface GzipHelperOptions extends CompressionCommandOptions { readonly replace?: boolean; }
 
+type InputDecoding = (name: string) => "raw" | "strict" | "auto";
+
 /** One invocation budget, including plain files and all gzip members. */
-export function decodedInput(context: CommandContext, options: CompressionCommandOptions) {
+export function decodedInput(context: CommandContext, options: CompressionCommandOptions, select?: InputDecoding) {
   const limit = options.maxDecodedBytes;
   if (limit !== undefined && limit !== Infinity && (!Number.isSafeInteger(limit) || limit < 0)) {
     throw new RangeError("maxDecodedBytes must be a nonnegative safe integer or Infinity");
@@ -18,7 +20,10 @@ export function decodedInput(context: CommandContext, options: CompressionComman
   const budget = new DecodedBudget(limit);
   return async function* (name: string): ByteSource {
     let warned = false;
-    for await (const chunk of gunzipMembers(input(context, name), context.signal, true, () => { warned = true; })) {
+    const mode = select?.(name) ?? "auto";
+    const source = input(context, name);
+    const bytes = mode === "raw" ? source : gunzipMembers(source, context.signal, mode !== "strict", () => { warned = true; });
+    for await (const chunk of bytes) {
       budget.admit(chunk.byteLength);
       yield chunk;
     }
@@ -27,9 +32,9 @@ export function decodedInput(context: CommandContext, options: CompressionComman
 }
 
 /** Read-only decoded files for utilities that need seekable inputs (cmp/diff/pagers). */
-export function decodedContext(context: CommandContext, options: CompressionCommandOptions): CommandContext {
+export function decodedContext(context: CommandContext, options: CompressionCommandOptions, select?: InputDecoding): CommandContext {
   const memory = createMemoryFuseFileSystem();
-  const decode = decodedInput(context, options);
+  const decode = decodedInput(context, options, select);
   const loaded = new Map<string, Promise<void>>();
   const paths = new Map<FuseInode, string>([[memory.root, "/"]]);
   const sourceFs = scopeFuseFileSystem(context.fs, () => {}, context.signal);

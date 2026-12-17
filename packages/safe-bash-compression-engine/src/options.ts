@@ -6,8 +6,10 @@ export interface CompressionOptions {
   xzIgnoreCheck?: boolean;
   xzFormat?: "auto" | "xz" | "lzma" | "lzip" | "raw";
   xzFilters?: string[];
+  xzFilterSpec?: string;
+  xzFilterChains?: Record<number, string>;
   xzBlockSize?: number;
-  xzBlockList?: number[];
+  xzBlockList?: XzBlock[];
   xzFlushTimeout?: number;
   xzList?: boolean;
   gzipList?: boolean;
@@ -46,6 +48,8 @@ export interface CompressionOptions {
   asyncIO?: boolean;
   operands: string[];
 }
+
+export type XzBlock = number | { size: number; filter: number };
 
 export interface ZstdOptions {
   check: boolean;
@@ -159,8 +163,14 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         const name = equal < 0 ? argument : argument.slice(0, equal);
         const value = equal < 0 ? args[++index] : argument.slice(equal + 1);
         if (name === "--block-list") {
-          result.xzBlockList = (value ?? "").split(",").map(parseXzMemory);
-          if (result.xzBlockList.slice(0, -1).includes(0)) throw new UsageError("0 can only be used as the last element in --block-list");
+          const blocks: XzBlock[] = [];
+          for (const entry of (value ?? "").split(",")) {
+            if (!entry && blocks.length) blocks.push(blocks[blocks.length - 1]!);
+            else if (entry[1] === ":" && entry[0]! >= "0" && entry[0]! <= "9") blocks.push({ filter: Number(entry[0]), size: parseXzMemory(entry.slice(2)) });
+            else blocks.push(parseXzMemory(entry));
+          }
+          if (blocks.slice(0, -1).some(block => (typeof block === "number" ? block : block.size) === 0)) throw new UsageError("0 can only be used as the last element in --block-list");
+          result.xzBlockList = blocks;
         }
         else if (name === "--block-size") {
           result.xzBlockSize = parseXzMemory(value);
@@ -172,10 +182,24 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
       }
       const equal = argument.indexOf("=");
       const filter = argument.slice(2, equal < 0 ? undefined : equal);
-      if (argument.startsWith("--") && ["lzma1", "lzma2", "delta", "x86", "arm64"].includes(filter)) {
+      if (argument.startsWith("--") && (filter === "filters" || filter.length === 8 && filter.startsWith("filters") && filter[7]! >= "1" && filter[7]! <= "9")) {
+        const value = equal < 0 ? args[++index] : argument.slice(equal + 1);
+        if (!value || value.includes("\0")) throw new UsageError(`invalid --${filter} value`);
+        if (filter === "filters") {
+          result.xzFilterSpec = value;
+          delete result.xzFilters;
+          result.level = 6;
+          result.extreme = false;
+        } else (result.xzFilterChains ??= {})[Number(filter[7])] = value;
+        continue;
+      }
+      if (argument.startsWith("--") && ["lzma1", "lzma2", "delta", "x86", "arm", "armthumb", "arm64", "powerpc", "ia64", "sparc", "riscv"].includes(filter)) {
         const value = equal < 0 ? "" : argument.slice(equal + 1);
         if (value.includes("--") || [...value].some(character => character.charCodeAt(0) <= 32)) throw new UsageError("invalid filter options");
         (result.xzFilters ??= []).push(filter + (value ? `:${value}` : ""));
+        delete result.xzFilterSpec;
+        result.level = 6;
+        result.extreme = false;
         if (result.xzFilters.length > 4) throw new UsageError("the maximum number of filters is four");
         continue;
       }
@@ -208,7 +232,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         continue;
       }
       if (argument === "--compress") { result.decompress = false; result.test = false; delete result.xzList; continue; }
-      if (argument === "--extreme") { result.extreme = true; delete result.xzFilters; continue; }
+      if (argument === "--extreme") { result.extreme = true; delete result.xzFilters; delete result.xzFilterSpec; continue; }
       if (argument === "--threads" || argument.startsWith("--threads=")) {
         const threads = argument === "--threads" ? args[++index] : argument.slice("--threads=".length);
         validateXzThreads(threads);
@@ -278,6 +302,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
           if (profile.format !== "xz") throw new UsageError(`invalid option -- '${flag}'`);
           result.extreme = true;
           delete result.xzFilters;
+          delete result.xzFilterSpec;
           break;
         case "T": {
           if (profile.format !== "xz" && profile.format !== "zstd") throw new UsageError(`invalid option -- '${flag}'`);
@@ -349,7 +374,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         default:
           if (flag >= String(profile.minimumLevel) && flag <= "9") {
             result.level = Number(flag);
-            if (profile.format === "xz") delete result.xzFilters;
+            if (profile.format === "xz") { delete result.xzFilters; delete result.xzFilterSpec; }
           }
           else throw new UsageError(`invalid option -- '${flag}'`);
       }

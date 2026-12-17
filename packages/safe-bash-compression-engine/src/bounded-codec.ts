@@ -3,7 +3,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import type { CodecInput } from "./codec.js";
 import { createCodec } from "./codec-loader.js";
 import { CompressedDataError, UnrecognizedCompressionFormatError } from "./errors.js";
-import type { ZstdOptions } from "./options.js";
+import type { XzBlock, ZstdOptions } from "./options.js";
 
 export interface CodecStep {
   readonly consumed: number;
@@ -14,6 +14,7 @@ export interface CodecStep {
 export interface BoundedCodec {
   step(input: Uint8Array, output: Uint8Array, finish: boolean, flush?: "block" | "sync"): CodecStep;
   diagnostics?: () => string;
+  selectXzFilters?: (chain: number) => void;
   close(): void;
 }
 
@@ -32,8 +33,10 @@ export interface BoundedCodecOptions {
   readonly xzIgnoreCheck?: boolean | undefined;
   readonly xzFormat?: "auto" | "xz" | "lzma" | "lzip" | "raw" | undefined;
   readonly xzFilters?: readonly string[] | undefined;
+  readonly xzFilterSpec?: string | undefined;
+  readonly xzFilterChains?: Readonly<Record<number, string>> | undefined;
   readonly xzBlockSize?: number | undefined;
-  readonly xzBlockList?: readonly number[] | undefined;
+  readonly xzBlockList?: readonly XzBlock[] | undefined;
   readonly xzFlushTimeout?: number | undefined;
   /** bzip2's reduced-memory decoder. */
   readonly small?: boolean | undefined;
@@ -70,7 +73,8 @@ export async function* boundedCodec(
   const blockMode = options.format === "xz" && !options.decompress && options.xzFormat !== "raw" && options.xzFormat !== "lzma";
   const flushMode = options.format === "xz" && !options.decompress && options.xzFormat !== "lzma";
   let listIndex = 0;
-  let listRemaining = options.xzBlockList?.[0] || Infinity;
+  const blocks = options.xzBlockList?.map(block => typeof block === "number" ? { size: block, filter: 0 } : block);
+  let listRemaining = blocks?.[0]?.size || Infinity;
   let blockRemaining = blockMode ? Math.min(options.xzBlockSize || Infinity, listRemaining) : Infinity;
   let flushing: "block" | "sync" | undefined;
   let unflushed = false;
@@ -194,8 +198,11 @@ export async function* boundedCodec(
       if (result.status === "flushed") {
         if (flushing === "block") {
           if (listRemaining === 0) {
-            listIndex = Math.min(listIndex + 1, (options.xzBlockList?.length ?? 1) - 1);
-            listRemaining = options.xzBlockList?.[listIndex] || Infinity;
+            const previous = blocks?.[listIndex]?.filter;
+            listIndex = Math.min(listIndex + 1, (blocks?.length ?? 1) - 1);
+            listRemaining = blocks?.[listIndex]?.size || Infinity;
+            const chain = blocks?.[listIndex]?.filter;
+            if (chain !== undefined && chain !== previous) stream.selectXzFilters!(chain);
           }
           blockRemaining = Math.min(options.xzBlockSize || Infinity, listRemaining);
         }

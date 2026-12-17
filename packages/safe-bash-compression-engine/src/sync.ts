@@ -160,7 +160,7 @@ export function evalSyncCompression(
     if (options.format === "xz" && (options.xzCompressMemory !== undefined || options.xzDecompressMemory !== undefined)) return undefined;
     const isStdinOnly = options.operands.length === 1 && options.operands[0] === "-";
     if (!options.stdout && !isStdinOnly) return undefined;
-    if (options.format === "xz" && (options.xzFormat === "raw" || options.xzFormat === "lzip" || options.xzFilters !== undefined || options.xzBlockSize !== undefined || options.xzBlockList !== undefined || options.xzFlushTimeout !== undefined)) return undefined;
+    if (options.format === "xz" && (options.xzFormat === "raw" || options.xzFormat === "lzip" || options.xzFilters !== undefined || options.xzFilterSpec !== undefined || options.xzFilterChains !== undefined || options.xzBlockSize !== undefined || options.xzBlockList !== undefined || options.xzFlushTimeout !== undefined)) return undefined;
 
     const outChunks: Uint8Array[] = [];
     let totalLen = 0;

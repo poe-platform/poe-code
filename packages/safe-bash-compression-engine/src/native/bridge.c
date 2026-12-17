@@ -91,6 +91,38 @@ API int bridge_zstd_config(int check,int literals,int row,int window,uint32_t si
 #endif
 #if defined(XZ)
 API uint32_t bridge_xz_adjusted_dictionary(void){return adjusted_dictionary;}
+static int fit_xz_filters(lzma_filter *filters,uint64_t memory_limit,int decode,int no_adjust){
+ size_t last=0;while(filters[last+1].id!=LZMA_VLI_UNKNOWN)last++;
+ lzma_options_lzma *opts=(filters[last].id==LZMA_FILTER_LZMA1||filters[last].id==LZMA_FILTER_LZMA2)?filters[last].options:NULL;
+ uint32_t original=opts?opts->dict_size:0;
+ adjusted_dictionary=0;
+ while((decode?lzma_raw_decoder_memusage(filters):lzma_raw_encoder_memusage(filters))>memory_limit){
+  if(decode||no_adjust||!opts||opts->dict_size<=1048576)return -2;
+  opts->dict_size=(opts->dict_size-1)&~(1048576U-1);
+ }
+ if(opts&&opts->dict_size!=original)adjusted_dictionary=opts->dict_size;
+ return 0;
+}
+/* Modes: validate XZ, validate all formats, prepare an XZ chain, update a Block.
+ * Normalize prepared chains so dictionary adjustments survive later switches. */
+API int bridge_xz_filters(const char *spec,int mode,uint32_t memory_low,uint32_t memory_high,int no_adjust){
+ if(mode<0||mode>3||(mode==3)!=!!active||decompressing&&active)return -1;
+ uint64_t memory_limit=((uint64_t)memory_high<<32)|memory_low;
+ if(memory_limit==0)memory_limit=UINT64_MAX;
+ if(!active){limit=SIZE_MAX;peak=used=0;}
+ lzma_filter filters[LZMA_FILTERS_MAX+1];
+ if(lzma_str_to_filters(spec,NULL,filters,mode==1?LZMA_STR_ALL_FILTERS:0,&allocator))return -2;
+ int result=-2;char *description=NULL;
+ adjusted_dictionary=0;
+ if(mode>=2&&fit_xz_filters(filters,memory_limit,0,no_adjust))goto done;
+ if(mode==3){result=lzma_filters_update(&s,filters)==LZMA_OK?0:-2;goto done;}
+ if(lzma_str_from_filters(&description,filters,LZMA_STR_ENCODER,&allocator)!=LZMA_OK)goto done;
+ size_t length=strlen(description);
+ if(length>=CHUNK)goto done;
+ memcpy(output,description,length);made=length;result=0;
+done:
+ release(NULL,description);lzma_filters_free(filters,&allocator);return result;
+}
 API int bridge_validate_filters(const char *spec){
  if(active)return -1;
  limit=SIZE_MAX;peak=used=0;
@@ -140,14 +172,7 @@ API int bridge_create_filters(int decode,const char *spec,int raw,int alone,int 
  int ok=0;
  if(alone&&!decode&&(filters[0].id!=LZMA_FILTER_LZMA1||filters[1].id!=LZMA_VLI_UNKNOWN))goto done;
  if(!decode||raw){
-  size_t last=0;while(filters[last+1].id!=LZMA_VLI_UNKNOWN)last++;
-  lzma_options_lzma *opts=(filters[last].id==LZMA_FILTER_LZMA1||filters[last].id==LZMA_FILTER_LZMA2)?filters[last].options:NULL;
-  uint32_t original=opts?opts->dict_size:0;
-  while((decode?lzma_raw_decoder_memusage(filters):lzma_raw_encoder_memusage(filters))>memory_limit){
-   if(decode||raw||no_adjust||!opts||opts->dict_size<=1048576)goto done;
-   opts->dict_size=(opts->dict_size-1)&~(1048576U-1);
-  }
-  if(opts&&opts->dict_size!=original)adjusted_dictionary=opts->dict_size;
+  if(fit_xz_filters(filters,memory_limit,decode,raw||no_adjust))goto done;
  }
  active=1;s=(lzma_stream)LZMA_STREAM_INIT;s.allocator=&allocator;
  if(raw)ok=(decode?lzma_raw_decoder(&s,filters):lzma_raw_encoder(&s,filters))==LZMA_OK;

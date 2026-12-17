@@ -65,13 +65,16 @@ export async function createCodec(
   if (options.xzFormat === "lzip" && !options.decompress) throw new PublicDiagnostic("compression of lzip files is not supported");
   if (options.xzBlockSize !== undefined && (options.format !== "xz" || !Number.isSafeInteger(options.xzBlockSize) || options.xzBlockSize < 0)) throw new RangeError("invalid XZ block size");
   if (options.xzFlushTimeout !== undefined && (options.format !== "xz" || !Number.isSafeInteger(options.xzFlushTimeout) || options.xzFlushTimeout < 0)) throw new RangeError("invalid XZ flush timeout");
-  if (options.xzBlockList !== undefined && (options.format !== "xz" || !Array.isArray(options.xzBlockList) || !options.xzBlockList.length || options.xzBlockList.some((size, index) => !Number.isSafeInteger(size) || size < 0 || size === 0 && index !== options.xzBlockList!.length - 1))) throw new RangeError("invalid XZ block list");
+  if (options.xzBlockList !== undefined && (options.format !== "xz" || !Array.isArray(options.xzBlockList) || !options.xzBlockList.length || options.xzBlockList.some((block, index) => {
+    const size = typeof block === "number" ? block : block?.size;
+    const filter = typeof block === "number" ? 0 : block?.filter;
+    return !Number.isSafeInteger(size) || size < 0 || size === 0 && index !== options.xzBlockList!.length - 1 || !Number.isInteger(filter) || filter < 0 || filter > 9;
+  }))) throw new RangeError("invalid XZ block list");
   if (options.xzFilters !== undefined && (options.format !== "xz" || !Array.isArray(options.xzFilters) || options.xzFilters.length < 1 || options.xzFilters.length > 4
     || options.xzFilters.some(value => typeof value !== "string" || !value || value.includes("--") || [...value].some(character => character.charCodeAt(0) <= 32)))) throw new RangeError("invalid XZ filters");
-  if (!options.decompress && options.xzFlushTimeout && (options.xzFormat === "lzma" || options.xzFilters?.some(filter => !["delta", "lzma2"].includes(filter.split(":")[0]!.split("=")[0]!)))) throw new PublicDiagnostic("filter chain is incompatible with --flush-timeout");
-  const filterSpec = options.xzFilters?.join(" ") ?? `${options.level}${options.extreme ? "e" : ""}`;
-  const filterBytes = new TextEncoder().encode(filterSpec + "\0");
-  if (filterBytes.length > 65536) throw new RangeError("XZ filter options exceed codec buffer");
+  if (options.xzFilterSpec !== undefined && (options.format !== "xz" || typeof options.xzFilterSpec !== "string" || !options.xzFilterSpec || options.xzFilterSpec.includes("\0"))) throw new RangeError("invalid XZ filter string");
+  if (options.xzFilterChains !== undefined && (options.format !== "xz" || !options.xzFilterChains || Object.entries(options.xzFilterChains).some(([key, spec]) => key.length !== 1 || key < "1" || key > "9" || typeof spec !== "string" || !spec || spec.includes("\0")))) throw new RangeError("invalid XZ filter chains");
+  let filterSpec = options.xzFilterSpec ?? options.xzFilters?.join(" ") ?? `${options.level}${options.extreme ? "e" : ""}`;
   const requestedMemory = options.format === "xz" ? (options.decompress ? options.xzDecompressMemory : options.xzCompressMemory) ?? 0 : 0;
   const memoryLimit = requestedMemory;
   if (memoryLimit !== 0 && memoryLimit < 1024) throw new PublicDiagnostic("codec memory limit exceeded");
@@ -110,8 +113,44 @@ export async function createCodec(
   };
   try {
     module._initialize?.();
-    const custom = options.format === "xz" && (options.xzFormat === "raw" || options.xzFilters !== undefined);
-    if (custom) new Uint8Array(module.memory.buffer, module.bridge_input(), filterBytes.length).set(filterBytes);
+    const writeFilters = (spec: string): void => {
+      const bytes = new TextEncoder().encode(spec + "\0");
+      if (bytes.length > 65536) throw new RangeError("XZ filter options exceed codec buffer");
+      new Uint8Array(module!.memory.buffer, module!.bridge_input(), bytes.length).set(bytes);
+    };
+    const chains: Record<number, string> = { 0: filterSpec, ...options.xzFilterChains };
+    const blockMode = options.format === "xz" && !options.decompress && options.xzFormat !== "raw" && options.xzFormat !== "lzma";
+    const selected = blockMode ? options.xzBlockList?.map(block => typeof block === "number" ? 0 : block.filter) : undefined;
+    for (const key of Object.keys(options.xzFilterChains ?? {})) {
+      writeFilters(chains[Number(key)]!);
+      if (module.bridge_xz_filters?.(module.bridge_input(), 0, 0, 0, 0) !== 0) throw new PublicDiagnostic("invalid XZ filter chain");
+    }
+    if (options.xzFilterSpec !== undefined) {
+      writeFilters(filterSpec);
+      if (module.bridge_xz_filters?.(module.bridge_input(), 1, 0, 0, 0) !== 0) throw new PublicDiagnostic("invalid XZ filter chain");
+      chains[0] = new TextDecoder().decode(new Uint8Array(module.memory.buffer, module.bridge_output(), module.bridge_produced()));
+    }
+    if (selected) {
+      for (const chain of new Set(selected)) {
+        if (chains[chain] === undefined) throw new PublicDiagnostic(`filter chain ${chain} used by --block-list but not specified with --filters${chain}=`);
+        writeFilters(chains[chain]!);
+        if (module.bridge_xz_filters?.(module.bridge_input(), 2, memoryLimit >>> 0, Math.floor(memoryLimit / 0x100000000), Number(options.xzNoAdjust === true)) !== 0) throw new PublicDiagnostic("invalid XZ filter chain or codec memory limit exceeded");
+        chains[chain] = new TextDecoder().decode(new Uint8Array(module.memory.buffer, module.bridge_output(), module.bridge_produced()));
+        const adjusted = module.bridge_xz_adjusted_dictionary?.() ?? 0;
+        if (adjusted) await options.onXzAdjust?.(adjusted);
+        signal.throwIfAborted();
+      }
+    }
+    if (!options.decompress && options.xzFlushTimeout) {
+      const incompatible = [...new Set(selected ?? [0])].some(chain => chains[chain]!.split(" ").some(filter => {
+        const name = filter.split(":")[0]!.split("=")[0]!;
+        return !["delta", "lzma2"].includes(name) && ![...name].every(character => "0123456789e-".includes(character));
+      }));
+      if (options.xzFormat === "lzma" || incompatible) throw new PublicDiagnostic("filter chain is incompatible with --flush-timeout");
+    }
+    filterSpec = chains[selected?.[0] ?? 0]!;
+    const custom = options.format === "xz" && (options.xzFormat === "raw" || options.xzFilters !== undefined || options.xzFilterSpec !== undefined || selected !== undefined);
+    if (custom) writeFilters(filterSpec);
     const initialized = custom
       ? module.bridge_create_filters?.(Number(options.decompress), module.bridge_input(), Number(options.xzFormat === "raw"), Number(options.xzFormat === "lzma"), options.xzCheck ?? 4, memoryLimit >>> 0, Math.floor(memoryLimit / 0x100000000), Number(options.xzNoAdjust === true), Number(options.xzIgnoreCheck === true))
       : lzma
@@ -133,6 +172,12 @@ export async function createCodec(
     const outputPointer = module.bridge_output();
     return {
       ...(module.diagnostics ? { diagnostics: module.diagnostics } : {}),
+      ...(selected ? { selectXzFilters(chain: number) {
+        signal.throwIfAborted();
+        if (!module) throw new Error("codec is closed");
+        writeFilters(chains[chain]!);
+        if (module.bridge_xz_filters?.(inputPointer, 3, memoryLimit >>> 0, Math.floor(memoryLimit / 0x100000000), 1) !== 0) throw new PublicDiagnostic("XZ filter update failed or codec memory limit exceeded");
+      } } : {}),
       step(input, output, finish, flush) {
         signal.throwIfAborted();
         const active = module;

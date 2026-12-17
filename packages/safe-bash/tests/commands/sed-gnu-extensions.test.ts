@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createSedCommand } from "../../src/commands/sed/index.js";
 import { CommandRegistry, writeText } from "../../src/contracts/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
@@ -42,4 +42,19 @@ test("sed shell evaluation retains the owning output quota", async t => {
   t.after(async () => { await shell.dispose(); await fs.destroy(); });
   await assert.rejects(shell.exec("sed e", { stdin: "emit\n" }), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
   assert.equal(invoked, true);
+});
+
+test("bundled sed moves in-place backups through a directory symlink", async t => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/archive");
+  await symlinkFusePath(fs, "archive", "/backups");
+  await writeFuseFile(fs, "/file", Buffer.from("a\n"));
+  const shell = new Shell({ fs, commands: new CommandRegistry([createSedCommand()]) });
+  t.after(async () => { await shell.dispose(); await fs.destroy(); });
+  const result = await shell.exec("sed -i'/backups*' 's/a/b/' /file");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/file")).toString(), "b\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/archive/file")).toString(), "a\n");
 });

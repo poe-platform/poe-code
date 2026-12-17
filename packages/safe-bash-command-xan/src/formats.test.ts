@@ -6,6 +6,9 @@ import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { createCommandArguments, toByteSource } from 'safe-bash-contracts';
 import { createXanCommand, type XanLimits } from './index.js';
+import { decompress } from './input-formats.js';
+import { Budget } from './budget.js';
+import { defaultLimits } from './options.js';
 
 const encoder = new TextEncoder();
 async function run(args: string[], input: string | Uint8Array = '', files: Record<string, string | Uint8Array> = {}, limits: Partial<XanLimits> = {}) {
@@ -128,6 +131,14 @@ test('conversion cancellation preserves the caller reason and borrowed stdin own
   assert.equal(closed, false);
   await stdin.return();
   assert.equal(closed, true);
+});
+
+test('compressed input keeps source exceptions distinct from codec diagnostics', async () => {
+  const reason = new Error('reader failed');
+  const source = { async *[Symbol.asyncIterator]() { yield new Uint8Array(); throw reason; } };
+  await assert.rejects(async () => {
+    for await (const chunk of decompress(source, '/data.csv.gz', new Budget(defaultLimits, new AbortController().signal))) assert.equal(chunk.length, 0);
+  }, error => error === reason);
 });
 
 test('tar lists text entries without extracting paths into the filesystem', async () => {

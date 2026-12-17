@@ -1,7 +1,6 @@
 import { gunzipMembers } from 'safe-bash-compression-engine/gunzip';
 import { CodecReader } from 'safe-bash-compression-engine/codec';
 import { boundedCodec } from 'safe-bash-compression-engine/bounded-codec';
-import { PublicDiagnostic } from 'safe-bash-contracts/diagnostics';
 import type { ByteSource } from 'safe-bash-contracts/io';
 import { Budget, Bytes, XanError } from './budget.js';
 
@@ -19,15 +18,18 @@ export const headlessFormats = new Set(['ndjson', 'jsonl', 'gtf', 'gff2', 'sam',
 export async function* decompress(source: ByteSource, path: string, budget: Budget): ByteSource {
   if (uncompressedPath(path) === path) { yield* source; return; }
   let inputBytes = 0, outputBytes = 0;
+  let inputFailure: { reason: unknown } | undefined;
   const admitted = async function* (): ByteSource {
-    for await (const chunk of source) {
-      inputBytes += chunk.length;
-      budget.bound('maxInputBytes', inputBytes);
-      budget.bound('maxChunkBytes', chunk.length);
-      budget.work(chunk.length);
-      yield chunk;
-      const cp = budget.checkpoint(); if (cp) await cp;
-    }
+    try {
+      for await (const chunk of source) {
+        inputBytes += chunk.length;
+        budget.bound('maxInputBytes', inputBytes);
+        budget.bound('maxChunkBytes', chunk.length);
+        budget.work(chunk.length);
+        yield chunk;
+        const cp = budget.checkpoint(); if (cp) await cp;
+      }
+    } catch (reason) { inputFailure = { reason }; throw reason; }
   };
   const reader = path.endsWith('.zst') ? new CodecReader(admitted(), budget.signal) : undefined;
   const decoded = reader
@@ -42,8 +44,10 @@ export async function* decompress(source: ByteSource, path: string, budget: Budg
     }
   } catch (error) {
     budget.check();
-    if (error instanceof PublicDiagnostic) throw new XanError(`invalid compressed input: ${error.message}`);
-    throw error;
+    if (inputFailure) throw inputFailure.reason;
+    if (error instanceof XanError) throw error;
+    // The published codec can carry its own Contracts copy; do not compare its error constructors.
+    throw new XanError(`invalid compressed input: ${error instanceof Error ? error.message : String(error)}`);
   } finally { await reader?.close(); }
 }
 

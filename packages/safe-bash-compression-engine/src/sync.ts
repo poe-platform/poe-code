@@ -158,7 +158,7 @@ export function evalSyncCompression(
     if (options.help) {
       return syncCompEncoder.encode(`Usage: ${cmdName} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-k, --keep\n-f, --force\n-t, --test\n${options.format === "zstd" ? "-1..-9, --best\nHigher levels and --fast[=NUM] are unsupported by the bounded codec.\n" : "-1..-9, --fast, --best\n"}${options.format === "zstd" ? "-q, --quiet (repeat to suppress errors)\n" : ""}${options.format === "gzip" ? "-q, --quiet (suppress warnings)\n-r, --recursive (traverse directories without following symlinks)\n-n, --no-name (always enabled)\n" : `Default compression level: ${options.level}.\n`}-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`);
     }
-    if (options.test || options.recursive || options.xzList || options.zstdList || options.zstdBenchmark) return undefined;
+    if (options.test || options.recursive || options.xzList || options.zstdList || options.zstdBenchmark || options.zstdFileLists) return undefined;
     // These policies require configuration and diagnostics from the async codec.
     if (options.format === "xz" && (options.xzCompressMemory !== undefined || options.xzDecompressMemory !== undefined || options.xzNoAdjust || options.xzIgnoreCheck)) return undefined;
     if (options.zstd && (!options.zstd.check || options.zstd.literals !== 0 || options.zstd.row !== 0 || options.zstd.window !== 0 || options.zstd.streamSize !== undefined || options.zstd.contentSize !== undefined || options.zstd.sizeHint !== 0 || options.zstd.memory !== undefined || options.zstd.parameters !== undefined)) return undefined;

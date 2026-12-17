@@ -34,6 +34,10 @@ This plugin registers `sips` only; use the ImageMagick plugin for `identify`. La
 
 Input and output cover the supported PNG, JPEG, WebP, TIFF, GIF, BMP, Netpbm and SVG operations. HEIC, HEIF and AVIF conversions decode and encode compressed pixels; use `sips -s format png photo.heic --out photo.png` to convert a photo. `--formats` lists writable formats. Legacy output names `jp2`, `pict`, `qtif`, `psd`, `sgi` and `tga` are rejected, as they are by macOS 15.7.7 sips. Property queries can avoid unrelated pixel data. Mutations need a filesystem with the required staging and identity guarantees; unsupported publication capabilities are reported explicitly.
 
+`--debug` writes image format, dimensions, and operation diagnostics to stderr without modifying images on its own. `--man` prints a roff manual for this portable command.
+
+JavaScript/Canvas execution (`-j`, `--js`) and Finder icons (`-i`, `--addIcon`) are unsupported. They return a nonzero status and an explicit diagnostic before reading scripts or changing images.
+
 ICC color management is unsupported: matching, embedding, extracting, verifying or repairing profiles, editing profile tags, setting or deleting the `profile` property, and color-management cleanup or optimization return a nonzero status with an explicit diagnostic. These requests leave images and profile destinations unchanged.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

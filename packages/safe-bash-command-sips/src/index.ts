@@ -1,3 +1,4 @@
+import { sipsManual } from "./manual.js";
 import {runSipsFiles,type SipsInputReader,type SipsFileInput} from "./sips-file.js";
 export type {SipsFileInput} from "./sips-file.js";
 import {bufferedImageBackend,performImage,roundtripImage,runImageSteps,ImageStorageFailure,type SipsImageBackend} from "./image-backend.js";
@@ -207,6 +208,7 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
         };
     }
     let singleLine = false;
+    let debug = false;
     let outTarget: string | undefined;
     let padColor: string | undefined;
     let cropOffsetY: number | undefined;
@@ -240,9 +242,16 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
                     "  --padColor <hexColor>\n" +
                     "  -r, --rotate <degrees>\n" +
                     "  -f, --flip horizontal|vertical\n" +
-                    "  -o, --out <file-or-directory>\n",
+                    "  -o, --out <file-or-directory>\n" +
+                    "  --debug  Print image diagnostics to stderr\n" +
+                    "  --man    Generate the portable command manual\n" +
+                    "Unsupported: JavaScript/Canvas (-j/--js), Finder icons (-i/--addIcon),\n" +
+                    "and ICC color management.\n",
                 stderr: ""
             };
+        }
+        if (arg === "--man") {
+            return { exitCode: 0, stdout: sipsManual, stderr: "" };
         }
         if (arg === "-H" || arg === "--helpProperties") {
             return {
@@ -419,8 +428,14 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
             customSetProps.set(key, null);
             propertyMutated = true;
         }
-        else if (arg === "-i" || arg === "--addIcon" || arg === "--debug") {
-            propertyMutated = true;
+        else if (arg === "-i" || arg === "--addIcon") {
+            return { exitCode: 1, stdout: "", stderr: `sips: unsupported Finder icon operation: ${arg}\n` };
+        }
+        else if (arg === "-j" || arg === "--js") {
+            return { exitCode: 1, stdout: "", stderr: `sips: unsupported JavaScript/Canvas operation: ${arg}\n` };
+        }
+        else if (arg === "--debug") {
+            debug = true;
         }
         else if (arg === "-o" || arg === "--out") {
             outTarget = argv[++i];
@@ -506,6 +521,7 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
             const inspected=inspection.value;
             if(inspected&&"error" in inspected)throw inspected.error;
             let meta = inspected?.metadata??(yield* performImage(backend.metadata(inBytes!)));
+            if (debug) errLines.push(`sips: debug: ${inPath}: ${meta.format} ${meta.width}x${meta.height}; ${hasMutation ? "modify" : "inspect"}`);
             const mergedProps = inspected?.properties??(yield* performImage(backend.readProperties(inBytes!, meta.format)));
             for (const [k, v] of customSetProps) {
                 if (++cooperativeWork % 64 === 0)

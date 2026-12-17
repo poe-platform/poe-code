@@ -37,3 +37,20 @@ test("ZIP cached numeric reads still reject cancellation", async () => {
   controller.abort(false);
   await assert.rejects(ranges.getUint32(0, true), reason => reason === false);
 });
+
+test("ZIP metadata windows own exact-sized buffers even when source reads are borrowed", async () => {
+  const storage = Uint8Array.from({ length: 2000 }, (_, index) => index % 251);
+  const bytes = storage.subarray(17, 1517);
+  const ranges = new ZipRanges({ size: bytes.length, async read(offset, length) {
+    return bytes.subarray(offset, offset + Math.min(length, 211));
+  } }, new AbortController().signal, 512);
+  const owned = await ranges.subarray(512, 1032);
+  assert.equal(owned.byteOffset, 0);
+  assert.equal(owned.buffer.byteLength, owned.byteLength);
+  assert.notEqual(owned.buffer, bytes.buffer);
+  const field = await ranges.view(700, 4);
+  assert.equal(field.byteOffset, 188);
+  assert.equal(field.buffer.byteLength, 520);
+  assert.notEqual(field.buffer, bytes.buffer);
+  assert.deepEqual(new Uint8Array(field.buffer), bytes.subarray(512, 1032));
+});

@@ -298,10 +298,22 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
   let end = -1;
   let displacement = 0;
   const lower = Math.max(0, bytes.length - 22 - 65535);
+  let window: DataView | undefined;
+  let startOffset = 0;
   await yieldTurn(signal);
   for (let offset = bytes.length - 22; offset >= lower; offset--) {
     if ((bytes.length - offset) % 4096 === 0) signal.throwIfAborted();
-    if ((await view.getUint32(offset, true)) === 0x06054b50 && offset + 22 + (await view.getUint16(offset + 20, true)) === bytes.length) {
+    if (!window || offset < startOffset) {
+      const field = await view.view(offset, 4);
+      // ZipRanges owns an exact-size buffer for each metadata window.
+      startOffset = offset - field.byteOffset;
+      window = new DataView(field.buffer);
+    }
+    else signal.throwIfAborted();
+    if (window.getUint32(offset - startOffset, true) !== 0x06054b50) continue;
+    // Candidate checks can displace the cached window.
+    window = undefined;
+    if (offset + 22 + (await view.getUint16(offset + 20, true)) === bytes.length) {
       const size = (await view.getUint32(offset + 12, true));
       const start = (await view.getUint32(offset + 16, true));
       const zip64 = size === 0xffffffff || start === 0xffffffff || offset >= 20 && (await view.getUint32(offset - 20, true)) === 0x07064b50;

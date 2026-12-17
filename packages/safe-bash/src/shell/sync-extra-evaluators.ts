@@ -562,13 +562,14 @@ function tryCompileFixedGlobToRegex(pat: string, op: string, extglob: boolean): 
   fixedGlobParamRegexCache.set(key, compiled);
   return compiled ?? undefined;
 }
-const trimGlobParamRegexCache = new Map<string, RegExp | null>();
+export const trimGlobParamRegexCache = new Map<string, RegExp | null>();
 function tryCompileTrimGlobToRegex(pat: string, op: "#" | "##" | "%" | "%%", extglob: boolean): RegExp | undefined {
   if (pat.length === 0 || pat.length > 64) return undefined;
   if (extglob && pat.includes("(")) return undefined;
   const key = op + ":" + pat;
   const cached = trimGlobParamRegexCache.get(key);
   if (cached !== undefined) return cached ?? undefined;
+  if (trimGlobParamRegexCache.size >= 256) trimGlobParamRegexCache.clear();
   let starCount = 0;
   let bodySrc = "";
   for (let i = 0; i < pat.length; i++) {
@@ -621,7 +622,6 @@ function tryCompileTrimGlobToRegex(pat: string, op: "#" | "##" | "%" | "%%", ext
   } catch {
     compiled = null;
   }
-  if (trimGlobParamRegexCache.size >= 256) trimGlobParamRegexCache.clear();
   trimGlobParamRegexCache.set(key, compiled);
   return compiled ?? undefined;
 }

@@ -270,7 +270,7 @@ async function render(context: CommandContext, path: string, name: string, stat:
       const value = times[code.toUpperCase()];
       text = code === "w" && value === undefined ? "-" : timestamp(available(value, code));
     } else {
-      const fields: Record<string, number | bigint | undefined> = { s: stat.size, a: available(stat.mode, "mode") & 0o7777, f: stat.mode, i: stat.ino, h: stat.nlink, u: stat.uid, g: stat.gid, d: stat.dev, D: stat.dev,
+      const fields: Record<string, number | bigint | undefined> = { s: stat.size, a: stat.mode === undefined ? undefined : stat.mode & 0o7777, f: stat.mode, i: stat.ino, h: stat.nlink, u: stat.uid, g: stat.gid, d: stat.dev, D: stat.dev,
         B: 512, b: stat.allocatedBytes === undefined ? undefined : (stat.allocatedBytes + 511n) / 512n,
         o: stat.ioBlockSize, t: stat.rdevMajor, T: stat.rdevMinor };
       if (!Object.hasOwn(fields, code)) throw new FsError("ENOTSUP", { message: `unsupported stat format: %${code}` });

@@ -24,6 +24,33 @@ async function run(args: string[], fs: FuseFileSystem = createMemoryFuseFileSyst
 }
 
 
+test("stat only requires mode for permission fields", async () => {
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/file", new TextEncoder().encode("hello"), { mode: 0o640 });
+  const fs: FuseFileSystem = { ...memory, async lookup(...args) {
+    const entry = await memory.lookup(...args);
+    const attr = { ...entry.attr };
+    delete attr.mode;
+    return { ...entry, attr };
+  } };
+  const stat = await statFusePath(memory, "/file", { followFinal: false });
+  for (const args of [["-c", "%s"], ["-f", "%z"]]) {
+    assert.deepEqual(await run([...args, "/file"], fs), { exitCode: 0, stdout: "5\n", stderr: "" });
+  }
+  assert.deepEqual(await run(["-c", "%i %u %g %h %B", "/file"], fs), {
+    exitCode: 0, stdout: `${stat.ino} ${stat.uid} ${stat.gid} ${stat.nlink} 512\n`, stderr: "",
+  });
+  for (const code of ["a", "A", "f"]) {
+    const result = await run(["-c", `%${code}`, "/file"], fs);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /ENOTSUP/);
+  }
+  assert.deepEqual(await run(["-c", "%a %s", "/file"], memory), { exitCode: 0, stdout: "640 5\n", stderr: "" });
+  assert.deepEqual(await statFusePath(memory, "/file", { followFinal: false }), stat);
+  await memory.destroy();
+});
+
 test("BSD stat renders metadata without changing GNU formats", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/file", new TextEncoder().encode("hello"), { mode: 0o640 });

@@ -1,7 +1,7 @@
 import { realpathFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { CommandDefinition } from "safe-bash-contracts";
 import { basename, dirname, FsError, isPathWithin, joinPath, normalizePath, relativePath, type CommandContext, type FuseStat } from "safe-bash-contracts";
-import { codeOf, define, diagnostic, eachOperand, options, output, pathOf, requireOperands, UsageError } from "safe-bash-io-engine/internal";
+import { codeOf, define, diagnostic, eachOperand, options, output, pathOf, requireOperands } from "safe-bash-io-engine/internal";
 import { admitFilesystemModes } from "safe-bash-io-engine/commands/filesystem-requirements";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { canonicalizeReadlinkMissing } from "safe-bash-io-engine/commands/readlink-missing";
@@ -67,25 +67,12 @@ export function createRealpathCommand(configuration: RealpathCommandsOptions = {
  const max = configuration.limits?.maxArgumentBytes ?? Infinity; if (max !== Infinity && (!Number.isSafeInteger(max) || max < 1)) throw new RangeError("maxArgumentBytes must be positive");
  const definition = define("realpath", async context => {
   if (max !== Infinity) { let bytes = 0; for (const value of getCommandArguments(context).values) { bytes += shellValueByteLength(value); if (bytes > max) throw new FsError("EFBIG", { message: "argument byte limit exceeded" }); } }
-      const args: string[] = [];
-      const relative = new Map<string, string>();
-      let ended = false;
-      for (let index = 0; index < context.args.length; index++) {
-        const argument = context.args[index]!;
-        if (argument === "--") ended = true;
-        const key = argument.split("=", 1)[0]!;
-        if (!ended && (key === "--relative-to" || key === "--relative-base")) {
-          const equals = argument.indexOf("=");
-          const directory = equals < 0 ? context.args[++index] : argument.slice(equals + 1);
-          if (directory === undefined) throw new UsageError(`option '${key}' requires an argument`);
-          relative.set(key, directory);
-        } else args.push(argument);
-      }
       let mode = "E";
       let traversal = "P";
       let strip = false;
-      const parsed = options(args, "EemszLPq", {
+      const parsed = options(context.args, "EemszLPq", {
         canonicalize: "E", "canonicalize-existing": "e", "canonicalize-missing": "m",
+        "relative-to": "relative-to:", "relative-base": "relative-base:",
         logical: "L", physical: "P", quiet: "q", strip: "s", "no-symlinks": "s", zero: "z",
       }, false, undefined, undefined, key => {
         if (key === "E" || key === "e" || key === "m") mode = key;
@@ -134,8 +121,8 @@ export function createRealpathCommand(configuration: RealpathCommandsOptions = {
         return mode === "m" ? await canonicalMissing(context, path, "realpath")
           : await canonicalizeExistingParent(context, path, mode === "e");
       };
-      const baseOperand = relative.get("--relative-base");
-      const toOperand = relative.get("--relative-to") ?? baseOperand;
+      const baseOperand = parsed.values.get("relative-base")?.at(-1);
+      const toOperand = parsed.values.get("relative-to")?.at(-1) ?? baseOperand;
       let base: string | undefined;
       let to: string | undefined;
       try {

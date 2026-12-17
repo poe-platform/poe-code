@@ -22,7 +22,11 @@ export const numeric = (n: number): Scalar =>
 export const string = (text: string): Scalar => {
   if (text.length === 0) return EMPTY_STRING_SCALAR;
   // Detach short slices from their input record without retaining tenant data.
-  if (text.length <= 16) text = String.fromCharCode(...Array.from({ length: text.length }, (_, i) => text.charCodeAt(i)));
+  if (text.length <= 16) {
+    const codes = new Array<number>(text.length);
+    for (let i = 0; i < text.length; i++) codes[i] = text.charCodeAt(i);
+    text = Reflect.apply(String.fromCharCode, undefined, codes);
+  }
   return { kind: "string", text };
 };
 

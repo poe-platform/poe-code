@@ -5,6 +5,16 @@ import { Budget } from "safe-bash-io-engine/commands/text-programs/shared";
 import { string, inputValue, inputValueFromSlice, formatted, numeric, text, number } from "./awk-values.js";
 import { formatNumber } from "./float.js";
 
+test("string detachment preserves UTF-16 units at the short-string boundary", () => {
+  const units = "\0\u00ff\u0100\ud800x\udfff\ud83d\ude00";
+  for (let length = 0; length <= 17; length++) {
+    for (let offset = 0; offset < units.length; offset++) {
+      const value = units.repeat(4).slice(offset, offset + length);
+      assert.deepEqual(string(value), { kind: "string", text: value });
+    }
+  }
+});
+
 test("dynamic scalars do not share tenant data through module caches", () => {
   for (const value of ["tenant-secret", "\ud800", "\u0100", "a\udfff"]) {
     assert.deepEqual(string(value), { kind: "string", text: value });

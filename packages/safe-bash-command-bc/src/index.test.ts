@@ -271,7 +271,7 @@ for (const [program, stdout, prefix] of [
 }
 
 test("bc charges the remaining byte of a UTF-8 print escape against the output quota", async () => {
-  const program = String.raw`print "a", "\é", "b"`;
+  const program = 'print "a", "\\é", "b"';
   assert.deepEqual(await evaluate(program, { maxOutputBytes: 2 }), {
     exitCode: 1, stdout: "a�", stderr: "bc: output exceeds maximum size (2 bytes)\n",
   });

@@ -12,7 +12,6 @@ import {
   type VirtualShellPlugin,
 } from "safe-bash-contracts";
 
-const decoder = new TextDecoder("utf-8", { fatal: false });
 const encoder = new TextEncoder();
 // GNU bc print escapes: a, b, f, n, q, r, t, and backslash.
 const printEscapes: Readonly<Record<number, number>> = { 97: 7, 98: 8, 102: 12, 110: 10, 113: 34, 114: 13, 116: 9, 92: 92 };
@@ -42,21 +41,27 @@ class UsageError extends Error {
   }
 }
 
-async function collectSourceBytes(source: ByteSource, signal: AbortSignal): Promise<Uint8Array> {
-  const chunks: Uint8Array[] = [];
-  let total = 0;
+async function decodeSource(source: ByteSource, signal: AbortSignal): Promise<string> {
+  const decoder = new TextDecoder();
+  let text = "";
+  let pending: Uint8Array | undefined;
+  let used = 0;
+  // Consume borrowed views before advancing the source; coalesce small reads.
   for await (const chunk of readBytes(source, signal)) {
-    total += chunk.byteLength;
-    chunks.push(chunk);
+    if (!chunk.length) continue;
+    if (used && chunk.length > pending!.length - used) {
+      text += decoder.decode(pending!.subarray(0, used), { stream: true });
+      used = 0;
+    }
+    if (chunk.length >= 4096) {
+      text += decoder.decode(chunk, { stream: true });
+    } else {
+      pending ??= new Uint8Array(4096);
+      pending.set(chunk, used);
+      used += chunk.length;
+    }
   }
-  if (chunks.length === 1) return chunks[0]!;
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) {
-    out.set(c, offset);
-    offset += c.byteLength;
-  }
-  return out;
+  return text + decoder.decode(pending?.subarray(0, used));
 }
 
 export interface BcLimits {
@@ -1412,10 +1417,10 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       for (const expression of expressions) await executeProgram(expression);
       for (const file of files) {
         const source = file === "-" ? remainingInput() : inputChunks(readFuseFileStream(context.fs, pathPosix.resolve(context.cwd, file), { signal: context.signal }));
-        await executeProgram(decoder.decode(await collectSourceBytes(source, context.signal)), file === "-" ? "(standard_in)" : file);
+        await executeProgram(await decodeSource(source, context.signal), file === "-" ? "(standard_in)" : file);
       }
       if (!files.includes("-") && (files.length > 0 || expressions.length === 0)) {
-        await executeProgram(decoder.decode(await collectSourceBytes(remainingInput(), context.signal)));
+        await executeProgram(await decodeSource(remainingInput(), context.signal));
       }
     } catch (sig) {
       if (!(sig instanceof FlowSignal && sig.kind === "halt")) {

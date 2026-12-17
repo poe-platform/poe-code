@@ -121,7 +121,7 @@ for (const args of [["-c"], ["-cu"]]) {
     context.after(() => { SortRecordBudget.prototype.admit = originalAdmit; });
     const result = await execute([...args, "/one"], toByteSource(""), fs);
     assert.equal(result.exitCode, 1);
-    assert.equal(result.stderr, "sort: disorder at record 2\n");
+    assert.equal(result.stderr, "sort: /one:2: disorder: a\n");
     assert.deepEqual(admissions, [1, 1]);
   });
 }

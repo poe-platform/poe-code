@@ -652,7 +652,7 @@ test("single numeric key does not confuse large record backing with selected num
 test("single numeric key check mode preserves duplicate diagnostic", async () => {
   const ctx = await context(["-cu", "-k2,2n"]);
   const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource("z 01\na 1\n") });
-  assert.equal(result.exitCode, 1); assert.equal(Buffer.concat(ctx.output).toString(), ""); assert.equal(Buffer.concat(ctx.errors).toString(), "sort: disorder at record 2\n");
+  assert.equal(result.exitCode, 1); assert.equal(Buffer.concat(ctx.output).toString(), ""); assert.equal(Buffer.concat(ctx.errors).toString(), "sort: -:2: disorder: a 1\n");
 });
 
 test("single numeric key source errors preserve destination and status", async () => {
@@ -661,12 +661,12 @@ test("single numeric key source errors preserve destination and status", async (
   await writeFuseFile(fs, "/work/kept", Buffer.from("unchanged"));
   const missing = await createSortCommand().execute(missingContext);
   assert.equal(missing.exitCode, 2); assert.equal(Buffer.concat(missingContext.output).toString(), "");
-  assert.equal(Buffer.concat(missingContext.errors).toString(), "sort: ENOENT: no such file or directory, lookup '/work/missing'\n");
+  assert.equal(Buffer.concat(missingContext.errors).toString(), "sort: cannot read: missing: No such file or directory\n");
   const failedContext = await context(["-k2,2n", "-o", "kept"]);
   const failed = await createSortCommand().execute({ ...failedContext, fs, stdin: (async function* () {
     yield Buffer.from("a 2\nb 1\n"); throw new FsError("EIO", { message: "key source failed" });
   })() });
-  assert.equal(failed.exitCode, 2); assert.equal(Buffer.concat(failedContext.output).toString(), ""); assert.equal(Buffer.concat(failedContext.errors).toString(), "sort: EIO: key source failed\n");
+  assert.equal(failed.exitCode, 2); assert.equal(Buffer.concat(failedContext.output).toString(), ""); assert.equal(Buffer.concat(failedContext.errors).toString(), "sort: read failed: -: Input/output error\n");
   assert.equal(Buffer.from(await readFuseFile(fs, "/work/kept")).toString(), "unchanged");
 });
 
@@ -720,7 +720,7 @@ test("explicit key-local flags still replace global numeric mode", async () => {
 test("numeric check mode keeps exact duplicate diagnostic", async () => {
   const ctx = await context(["-cnu"]);
   const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource("01\n1\n") });
-  assert.equal(result.exitCode, 1); assert.equal(Buffer.concat(ctx.output).toString(), ""); assert.equal(Buffer.concat(ctx.errors).toString(), "sort: disorder at record 2\n");
+  assert.equal(result.exitCode, 1); assert.equal(Buffer.concat(ctx.output).toString(), ""); assert.equal(Buffer.concat(ctx.errors).toString(), "sort: -:2: disorder: 1\n");
 });
 
 test("spilled empty records preserve unique and stable numeric ties", async () => {
@@ -749,13 +749,13 @@ test("numeric sort input failures preserve destination and exact status", async 
   await writeFuseFile(fs, "/work/kept", Buffer.from("unchanged"));
   const result = await createSortCommand().execute(ctx);
   assert.equal(result.exitCode, 2); assert.equal(Buffer.concat(ctx.output).toString(), "");
-  assert.equal(Buffer.concat(ctx.errors).toString(), "sort: ENOENT: no such file or directory, lookup '/work/missing'\n");
+  assert.equal(Buffer.concat(ctx.errors).toString(), "sort: cannot read: missing: No such file or directory\n");
   assert.equal(Buffer.from(await readFuseFile(fs, "/work/kept")).toString(), "unchanged");
   const failedContext = await context(["-n", "-o", "kept"]);
   const failed = await createSortCommand().execute({ ...failedContext, fs, stdin: (async function* () {
     yield Buffer.from("2\n1\n"); throw new FsError("EIO", { message: "source failed" });
   })() });
-  assert.equal(failed.exitCode, 2); assert.equal(Buffer.concat(failedContext.output).toString(), ""); assert.equal(Buffer.concat(failedContext.errors).toString(), "sort: EIO: source failed\n");
+  assert.equal(failed.exitCode, 2); assert.equal(Buffer.concat(failedContext.output).toString(), ""); assert.equal(Buffer.concat(failedContext.errors).toString(), "sort: read failed: -: Input/output error\n");
   assert.equal(Buffer.from(await readFuseFile(fs, "/work/kept")).toString(), "unchanged");
 });
 
@@ -958,7 +958,7 @@ for (const operation of ["write", "flush", "release"] as const) test(`sort -o re
   if (operation !== "release") ctx.fs[operation] = t.mock.fn(async () => { throw new FsError("EIO", { message: `${operation} failed` }); });
   const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource("b\na\n") });
   assert.equal(result.exitCode, 2);
-  assert.equal(Buffer.concat(ctx.errors).toString(), `sort: EIO: ${operation} failed\n`);
+  assert.equal(Buffer.concat(ctx.errors).toString(), `sort: ${operation === "write" ? "write" : "close"} failed: output: Input/output error\n`);
   assert.equal(closed, 1);
 });
 
@@ -1099,4 +1099,69 @@ test("registered cleanup cancels packed sorting after its input reader closes", 
   assert.equal(result.exitCode, 2);
   assert.equal(Buffer.concat(ctx.output).length, 0);
   assert.match(Buffer.concat(ctx.errors).toString(), /ECANCELED/);
+});
+
+// Compact observations from GNU coreutils sort 9.4, LC_ALL=C.
+for (const [args, stdin, stderr, exitCode] of [
+  [["-c"], "b\na\n", "sort: -:2: disorder: a\n", 1],
+  [["-c", "-"], "b\na", "sort: -:2: disorder: a\n", 1],
+  [["-cz"], "b\0a\0", "sort: -:2: disorder: a\0", 1],
+  [["--chec=quiet"], "b\na\n", "", 1],
+  [["--check=q"], "b\na\n", "", 1],
+  [["--check=silent"], "b\na\n", "", 1],
+  [["--check=diagnose-first"], "b\na\n", "sort: -:2: disorder: a\n", 1],
+  [["--check"], "a\nb\n", "", 0],
+  [["-C"], "b\na\n", "", 1],
+  [["--check=quiet", "--check"], "b\na\n", "sort: options '-cC' are incompatible\n", 2],
+  [["--check", "missing"], "", "sort: open failed: missing: No such file or directory\n", 2],
+  [["-C", "missing"], "", "sort: open failed: missing: No such file or directory\n", 2],
+  [["missing"], "", "sort: cannot read: missing: No such file or directory\n", 2],
+  [["-m", "a b"], "", "sort: cannot read: 'a b': No such file or directory\n", 2],
+  [["."], "", "sort: read failed: .: Is a directory\n", 2],
+  [["-c", "."], "", "sort: read failed: .: Is a directory\n", 2],
+  [["-o", "missing/out"], "b\na\n", "sort: open failed: missing/out: No such file or directory\n", 2],
+  [["--files0-from=missing"], "", "sort: open failed: missing: No such file or directory\n", 2],
+  [["-R", "--random-source=missing"], "", "sort: open failed: missing: No such file or directory\n", 2],
+] as const) {
+  test(`GNU check/error output: ${args.join(" ")}`, async () => {
+    const ctx = await context(args);
+    const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(stdin) });
+    assert.equal(result.exitCode, exitCode);
+    assert.equal(Buffer.concat(ctx.output).toString(), "");
+    assert.equal(Buffer.concat(ctx.errors).toString(), stderr);
+    assert.deepEqual(await readFuseDirectory(ctx.fs, "/work"), []);
+  });
+}
+
+for (const args of [["-o", "--check=quiet"], ["--output", "--check=quiet"], ["-no", "--check=quiet"]]) {
+  test(`GNU check/error values remain filenames: ${args.join(" ")}`, async () => {
+    const ctx = await context(args);
+    const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource("2\n1\n") });
+    assert.equal(result.exitCode, 0);
+    assert.equal(Buffer.concat(ctx.output).toString(), "");
+    assert.equal(Buffer.concat(ctx.errors).toString(), "");
+    assert.equal(Buffer.from(await readFuseFile(ctx.fs, "/work/--check=quiet")).toString(), "1\n2\n");
+    assert.deepEqual((await readFuseDirectory(ctx.fs, "/work")).map(entry => Buffer.from(entry.name).toString()), ["--check=quiet"]);
+  });
+}
+
+test("GNU check/error names and record bytes survive diagnostics", async () => {
+  const ctx = await context(["-c", "--", "--check=quiet"]);
+  const offending = Buffer.from([97, 0, 255, 9, 13]);
+  await writeFuseFile(ctx.fs, "/work/--check=quiet", Buffer.concat([Buffer.from("b\n"), offending]));
+  const result = await createSortCommand().execute(ctx);
+  assert.equal(result.exitCode, 1);
+  assert.deepEqual(Buffer.concat(ctx.errors), Buffer.concat([Buffer.from("sort: --check=quiet:2: disorder: "), offending, Buffer.from("\n")]));
+  assert.equal(Buffer.concat(ctx.output).length, 0);
+});
+
+test("GNU check/error streams spilled records and releases scratch storage", async () => {
+  const ctx = await context(["-c", "-S1M"]);
+  const record = "a".repeat(300_000);
+  const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(`b\n${record}\n`) });
+  assert.equal(result.exitCode, 1);
+  assert.equal(Buffer.concat(ctx.output).length, 0);
+  assert.equal(Buffer.concat(ctx.errors).toString(), `sort: -:2: disorder: ${record}\n`);
+  assert.ok(ctx.errors.every(chunk => chunk.length <= 16_384));
+  assert.deepEqual(await readFuseDirectory(ctx.fs, "/work"), []);
 });

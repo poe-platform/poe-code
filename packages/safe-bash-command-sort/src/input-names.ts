@@ -1,12 +1,13 @@
 import { decodeBytes } from "safe-bash-io-engine/byte-encoding";
-import { assertInputRequirements, input, lines, UsageError } from "safe-bash-io-engine/internal";
+import { assertInputRequirements, lines, UsageError } from "safe-bash-io-engine/internal";
 import type { CommandContext } from "safe-bash-contracts";
+import { sortInput } from "./io.js";
 import type { SortWork } from "./work.js";
 
 export async function* inputNames(context: CommandContext, file: string, work: SortWork): AsyncGenerator<string> {
   await assertInputRequirements(context, [file]);
   let ordinal = 0;
-  for await (const line of lines(input(context, file), 0)) {
+  for await (const line of lines(sortInput(context, file, "open failed"), 0)) {
     await work.charge(line.bytes.length + 1);
     ordinal++;
     if (!line.bytes.length) throw new UsageError(`${file}:${ordinal}: invalid zero-length file name`);

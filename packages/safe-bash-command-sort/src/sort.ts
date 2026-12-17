@@ -1,7 +1,7 @@
 import { compareByteArrays, decodeBytes, encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import { createBufferedOutput, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
-import { assertInputRequirements, define, diagnostic, encoder, input, integer, options, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
+import { writeBytes, createBufferedOutput, type ByteSource, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
+import { assertInputRequirements, define, diagnostic, encoder, integer, options, pathOf, UsageError, value } from "safe-bash-io-engine/internal";
 import { assertCommandRequirements } from "safe-bash-contracts/command-requirements";
 import { textOutputRequirements } from "safe-bash-io-engine/portable-requirements";
 import { runYieldCheckpoint } from "safe-bash-contracts/yield";
@@ -14,6 +14,7 @@ import { mergeRecords } from "./merge.js";
 import { resolveSortLimits, type SortCommandsOptions } from "./options.js";
 import { randomSortHash } from "./random.js";
 import { inputNames } from "./input-names.js";
+import { sortFileError, sortInput } from "./io.js";
 import { compareLargeKeys, annotateRecord } from "./record-compare.js";
 
 function assertSortLocales(env: Readonly<Record<string, string>>): void {
@@ -331,7 +332,7 @@ const SORT_LONG_OPTIONS = Object.freeze({
   "field-separator": "t",
   key: "k",
   output: "o",
-  check: "c",
+  check: "check::",
 });
 const SORT_MODE_FLAGS: Readonly<Record<string, string>> = Object.freeze({
   numeric: "n",
@@ -398,7 +399,8 @@ async function emitRecords(context: CommandContext, records: ByteSource, destina
     return;
   }
   assertCommandRequirements(context, textOutputRequirements, ["output"]);
-  const destinationOutput = await openFileOutput(context, pathOf(context, destination), { flag: "w" });
+  const destinationOutput = await openFileOutput(context, pathOf(context, destination), { flag: "w" })
+    .catch(error => { throw sortFileError(context, error, destination, "open failed"); });
   let pending: Uint8Array[] = [];
   let size = 0;
   const flush = async (): Promise<void> => {
@@ -407,12 +409,14 @@ async function emitRecords(context: CommandContext, records: ByteSource, destina
     const batch = pending;
     pending = [];
     size = 0;
-    await destinationOutput.writeRecords(batch);
+    await destinationOutput.writeRecords(batch)
+      .catch(error => { throw sortFileError(context, error, destination, "write failed"); });
   };
   try {
     for await (const bytes of records) {
       destinationOutput.signal.throwIfAborted();
-      if (incremental) await destinationOutput.sink.write(bytes);
+      if (incremental) await destinationOutput.sink.write(bytes)
+        .catch(error => { throw sortFileError(context, error, destination, "write failed"); });
       else {
         // Keep each record fragment and delimiter intact for quota admission.
         if (size + bytes.length > 16_384) await flush();
@@ -422,34 +426,28 @@ async function emitRecords(context: CommandContext, records: ByteSource, destina
       }
     }
     await flush();
-    await destinationOutput.finish();
+    await destinationOutput.finish()
+      .catch(error => { throw sortFileError(context, error, destination, "close failed"); });
   } catch (error) {
     // Preserve the emitted prefix on a producer failure; failed or cancelled sinks cannot flush again.
     await flush().catch(() => {});
-    await destinationOutput.abort(error);
+    await destinationOutput.abort(error)
+      .catch(error => { throw sortFileError(context, error, destination, "close failed"); });
     throw error;
   }
 }
 
 async function executeSort(context: CommandContext, settings: SortCommandsOptions): Promise<{ exitCode: number }> {
-  let ended = false;
-  let hasCheckLong = false;
-  for (let i = 0; i < context.args.length; i++) {
-    const a = context.args[i]!;
-    if (a === "--") break;
-    if (a.startsWith("--check")) { hasCheckLong = true; break; }
-  }
-  const args = hasCheckLong
-    ? context.args.map(argument => {
-        if (ended) return argument;
-        if (argument === "--") ended = true;
-        if (argument === "--check" || argument === "--check=diagnose-first") return "-c";
-        if (argument === "--check=quiet" || argument === "--check=silent") return "-C";
-        if (argument.startsWith("--check=")) throw new UsageError(`invalid argument '${argument.slice(8)}' for '--check'`);
-        return argument;
-      })
-    : context.args;
-  const parsed = options(args, "hngMRVdimrfbuszt:k:o:cCS:T:", SORT_LONG_OPTIONS);
+  const checks = new Set<string>();
+  const parsed = options(context.args, "hngMRVdimrfbuszt:k:o:cCS:T:", SORT_LONG_OPTIONS,
+    false, undefined, undefined, (key, mode) => {
+      if (key !== "check") return;
+      const matches = mode === undefined ? ["diagnose-first"]
+        : ["quiet", "silent", "diagnose-first"].filter(name => name.startsWith(mode));
+      if (matches.length !== 1) throw new UsageError(`invalid argument '${mode}' for '--check'`);
+      checks.add(matches[0] === "diagnose-first" ? "c" : "C");
+    });
+  for (const flag of checks) parsed.flags.add(flag);
   if (value(parsed, "compress-program") !== undefined) throw new UsageError("--compress-program is not supported by random-access spill storage");
   if (parsed.flags.has("c") && parsed.flags.has("C")) throw new UsageError("options '-cC' are incompatible");
   const checking = parsed.flags.has("c") || parsed.flags.has("C");
@@ -497,9 +495,9 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
       // GNU reads a 128-bit seed. Bound consumption even for endless sources.
       const seed = new Uint8Array(16);
       let used = 0;
-      const name = pathOf(context, randomSource);
+      const name = randomSource;
       await assertInputRequirements(context, [name]);
-      for await (const chunk of input(context, name)) {
+      for await (const chunk of sortInput(context, name, "open failed")) {
         const length = Math.min(chunk.length, seed.length - used);
         seed.set(chunk.subarray(0, length), used);
         used += length;
@@ -572,7 +570,7 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
     if (result || simple || parsed.flags.has("s") || parsed.flags.has("u")) return result;
     return (await compareRecordBytes(left, right, work)) * direction;
   };
-  const source = (name: string) => readRecords(name === "-" ? active.stdin : input(active, name), delimiter, resources);
+  const source = (name: string) => readRecords(sortInput(active, name, checking ? "open failed" : "cannot read"), delimiter, resources);
   let failed = false;
   try {
     if (checking) {
@@ -589,7 +587,11 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
           ordinal++;
           try {
             if (previous && (await compare(previous, record) > 0 || parsed.flags.has("u") && await keyCompare(previous, record) === 0)) {
-              if (!parsed.flags.has("C")) await diagnostic(active, new PublicDiagnostic(`disorder at record ${ordinal}`));
+              if (!parsed.flags.has("C")) {
+                await writeBytes(active.stderr, encoder.encode(`sort: ${name}:${ordinal}: disorder: `), active.signal);
+                for await (const bytes of record.chunks()) await writeBytes(active.stderr, bytes, active.signal);
+                await writeBytes(active.stderr, recordSeparators[delimiter], active.signal);
+              }
               return { exitCode: 1 };
             }
             await previous?.close();
@@ -620,7 +622,7 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
       // Read every source before opening an output path, including unknown aliases.
       if (destination !== undefined) ordered = runs.read(await runs.save(ordered));
     } else if (simple && !debug && filesFrom === undefined) {
-      const packed = await packedSort(operands.map(name => name === "-" ? active.stdin : input(active, name)), delimiter, resources, runs, direction, parsed.flags.has("u"), destination !== undefined, compare);
+      const packed = await packedSort(operands.map(name => sortInput(active, name)), delimiter, resources, runs, direction, parsed.flags.has("u"), destination !== undefined, compare);
       if ("output" in packed) {
         await emitRecords(context, packed.output, destination);
         return { exitCode: 0 };

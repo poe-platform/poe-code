@@ -38,6 +38,8 @@ Sorting supports `C`, `POSIX`, and `C.UTF-8` (also `C.utf8`, `C.UTF8`, and `C.ut
 
 `-g` / `--general-numeric-sort` uses deterministic extended precision matching GNU's x86 long double: 64 significant binary bits with round-to-nearest, ties-to-even, and exponents from −16382 to 16383, including subnormal values. Decimal and hexadecimal inputs share this precision; infinities, NaNs, and nonnumeric keys retain their special ordering. Parsing uses bounded storage even for very long keys. Use `-n` when decimal values must be compared exactly without floating-point rounding.
 
+`-c` / `--check[=diagnose-first]` reports the source name, record number, and first out-of-order record on stderr and exits with status 1. `-C` / `--check=quiet` (also `silent`) checks without the disorder message; input errors still report status 2. Records retain their original bytes and use a NUL terminator with `-z`.
+
 `--files0-from=FILE` reads NUL-separated filenames without splitting spaces or newlines; use `-` to read the list from stdin. File operands cannot accompany a list. A named list can include `-` for stdin data, but a list read from stdin cannot. Empty lists and empty names fail with status 2. Lists stream through the existing bounded record reader, and listed data shares the normal input and record limits.
 
 `--debug` prints each record followed by underlines for its selected keys and, where applicable, the whole-line tie breaker. It reports comparison rules and key warnings on stderr, displays tabs as `>`, and uses newline-delimited annotations even with `-z`. Debug positions follow the byte-based key rules above. It cannot be combined with `-c`, `-C`, or `-o`.

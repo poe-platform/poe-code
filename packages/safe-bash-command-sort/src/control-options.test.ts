@@ -127,7 +127,7 @@ for (const files of [{}, { seed: new Uint8Array(15) }]) test(`random-source fail
   const result = await run(["-R", "--random-source=seed", "-o/output"], "b\na\n", { ...files, output: "keep" });
   assert.equal(result.exitCode, 2);
   assert.equal(result.stdout, "");
-  assert.ok(result.stderr.includes(Object.keys(files).length ? "end of file" : "ENOENT"), result.stderr);
+  assert.ok(result.stderr.includes(Object.keys(files).length ? "end of file" : "No such file or directory"), result.stderr);
   assert.equal(Buffer.from(await readFuseFile(result.fs, "/output")).toString(), "keep");
 });
 

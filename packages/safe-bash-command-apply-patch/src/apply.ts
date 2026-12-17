@@ -15,7 +15,7 @@ import { diagnostic, FileFailure, PatchError, Work } from "./shared.js";
 
 type PatchFile = ParsedFile<StoredText>;
 
-interface Snapshot { readonly path: string; readonly stat: FuseStat; readonly entry: FuseEntry; document?: IndexedDocument; }
+interface Snapshot { readonly path: string; readonly stat: FuseStat; readonly entry: FuseEntry; readonly needsLines: boolean; document?: IndexedDocument; }
 interface Plan { readonly file: PatchFile; readonly original?: Snapshot; readonly destination?: Snapshot; readonly output?: IndexedDocument; }
 
 class Invocation {
@@ -186,7 +186,8 @@ class Invocation {
         if (stat) {
           if (stat.size < 0n || this.work.limits.maxFileBytes !== Infinity && stat.size > BigInt(this.work.limits.maxFileBytes)) throw new PatchError("target size limit exceeded or invalid size");
           if (stat.revision === undefined) throw new PatchError("target requires conditional mutation revisions");
-          const snapshot = { path, stat, entry: this.entries.get(path)! };
+          const needsLines = path === file.path && (file.kind === "add" || file.kind === "update" && file.hunks.length > 0);
+          const snapshot = { path, stat, entry: this.entries.get(path)!, needsLines };
           snapshots.push(snapshot);
           byPath.set(path, snapshot);
         }
@@ -217,7 +218,16 @@ class Invocation {
     for (const snapshot of snapshots) {
       const document = new IndexedDocument(this.work);
       this.documents.add(document);
-      await this.work.fs(snapshot.path, () => document.load(this.source(snapshot), "universal"));
+      await this.work.fs(snapshot.path, async () => {
+        if (snapshot.needsLines) return document.load(this.source(snapshot), "universal");
+        // Deletes, pure moves and overwritten destinations need only the original bytes.
+        for await (const bytes of this.source(snapshot)) {
+          await document.data.append(bytes);
+          document.size += bytes.length;
+          this.work.step(bytes.length);
+          await this.work.checkpoint();
+        }
+      });
       snapshot.document = document;
     }
     const plans: Plan[] = [];
@@ -295,7 +305,7 @@ class Invocation {
         const parent = await this.parents(file.destination);
         const entry = await this.write(file.destination, output!, parent, destination?.stat);
         if (file.destination === file.path) {
-          await this.remove({ path: file.path, stat: entry.attr, entry });
+          await this.remove({ path: file.path, stat: entry.attr, entry, needsLines: false });
         } else {
           await this.unchanged(original!);
           await this.remove(original!);

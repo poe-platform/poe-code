@@ -4,6 +4,11 @@ Make a repeatable configuration change without hand-editing each YAML file. `yq`
 
 Use JSON output for a consumer that needs it, or edit the source in place when the configuration itself is the deliverable.
 
+Use `--help`, `eval --help`, or `eval-all --help` for the options supported by this
+bounded profile. Upstream color output, CSV/TSV parsing controls, the interpolation
+toggle, and XML/Lua/properties customization flags are unavailable. External command
+execution is unavailable.
+
 ```mermaid
 flowchart LR
     Need["Configuration and a required change"] --> Action["yq: select, merge, or update values"]

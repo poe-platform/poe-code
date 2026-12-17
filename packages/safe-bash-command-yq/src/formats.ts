@@ -256,8 +256,23 @@ export async function encodeFormat(candidate: Candidate, format: MikeFormat, yam
         if (format === "shell") {
           if (!key || Array.from(key).some((char, index) => !(char >= "a" && char <= "z" || char >= "A" && char <= "Z" || char === "_" || index > 0 && char >= "0" && char <= "9"))) throw new MikeError("invalid shell variable name");
           const text = primitive(item);
-          const safe = text && Array.from(text).every(char => char >= "a" && char <= "z" || char >= "A" && char <= "Z" || char >= "0" && char <= "9" || "_./-".includes(char));
-          append(`${key}=${safe ? text : "'" + text.split("'").join("'\\''") + "'"}\n`);
+          let safe = text.length > 0;
+          for (let index = 0; safe && index < text.length; index++) {
+            const char = text[index]!;
+            safe = char >= "a" && char <= "z" || char >= "A" && char <= "Z" || char >= "0" && char <= "9" || "_./-".includes(char);
+          }
+          if (safe) append(`${key}=${text}\n`);
+          else {
+            append(`${key}='`);
+            for (let offset = 0; offset < text.length;) {
+              let end = Math.min(offset + 8192, text.length);
+              const last = text.charCodeAt(end - 1);
+              if (end < text.length && last >= 0xd800 && last <= 0xdbff) end--;
+              append(text.slice(offset, end).replaceAll("'", "'\\''"));
+              offset = end;
+            }
+            append("'\n");
+          }
         } else append(`${key} = ${primitive(item)}\n`);
       }
     }

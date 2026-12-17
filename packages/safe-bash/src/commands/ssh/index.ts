@@ -83,11 +83,10 @@ export function evalSyncSshKeygen(
       else return undefined;
     }
 
-    if (yAction !== undefined) return undefined;
+    if (yAction !== undefined || !fileArg || fileArg.startsWith("~/")) return undefined;
 
     if (derivePub) {
-      const keyPath = fileArg ?? "/home/user/.ssh/id_ed25519";
-      const keyBytes = readFileSync?.(keyPath);
+      const keyBytes = readFileSync?.(fileArg);
       if (!keyBytes) return undefined;
       const parsed = parseOpenSshEd25519PrivateKey(syncSshDecoder.decode(keyBytes));
       if (!parsed) return undefined;

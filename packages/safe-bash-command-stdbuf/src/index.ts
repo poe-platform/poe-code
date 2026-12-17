@@ -14,27 +14,32 @@ export interface StdbufCommandsOptions {
   readonly limits?: Partial<StdbufLimits>;
 }
 
-function validSize(mode: string): boolean {
+function sizeError(mode: string): string | undefined {
+  const invalid = `invalid mode '${mode}'`;
+  const maxSize = 18446744073709551615n;
   let end = 0;
   const signed = mode[end] === "+";
   if (signed) end++;
   const start = end;
   while (end < mode.length && mode[end]! >= "0" && mode[end]! <= "9") end++;
-  if (end === start && (signed || end === mode.length)) return false;
-  const suffix = mode.slice(end);
-  let multiplier = 1n;
-  if (suffix) {
-    const power = "KMGTPEZYRQ".indexOf(suffix[0] === "k" ? "K" : suffix[0]!) + 1;
-    if (!power || !["", "B", "iB"].includes(suffix.slice(1))) return false;
-    multiplier = (suffix.slice(1) === "B" ? 1000n : 1024n) ** BigInt(power);
-  }
+  if (end === start && (signed || end === mode.length)) return invalid;
   // Buffer sizes are validated only; the virtual shell never allocates them.
   let size = end === start ? 1n : 0n;
   for (let index = start; index < end; index++) {
     size = size * 10n + BigInt(mode[index]!);
-    if (size > 18446744073709551615n) return false;
+    if (size > maxSize) break;
   }
-  return size * multiplier <= 18446744073709551615n;
+  const suffix = mode.slice(end);
+  let multiplier = 1n;
+  if (suffix) {
+    const power = "KMGTPEZYRQ".indexOf(suffix[0] === "k" ? "K" : suffix[0]!) + 1;
+    if (!power || !["", "B", "iB"].includes(suffix.slice(1))) {
+      // A bad suffix retains strtoumax's errno when the digits overflowed.
+      return invalid + (size > maxSize ? ": Numerical result out of range" : "");
+    }
+    multiplier = (suffix.slice(1) === "B" ? 1000n : 1024n) ** BigInt(power);
+  }
+  if (size * multiplier > maxSize) return `${invalid}: Value too large for defined data type`;
 }
 
 export function createStdbufCommand(options: StdbufCommandsOptions = {}): CommandDefinition {
@@ -47,8 +52,9 @@ export function createStdbufCommand(options: StdbufCommandsOptions = {}): Comman
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context) {
       context.signal.throwIfAborted();
-      const fail = async (message: string) => {
-        await writeDiagnostic(context.stderr, `stdbuf: ${message}\n`, context.signal);
+      const fail = async (message: string, usage = false) => {
+        await writeDiagnostic(context.stderr, `stdbuf: ${message}\n`
+          + (usage ? "Try 'stdbuf --help' for more information.\n" : ""), context.signal);
         return { exitCode: 125 };
       };
       const arguments_ = getCommandArguments(context);
@@ -76,26 +82,30 @@ export function createStdbufCommand(options: StdbufCommandsOptions = {}): Comman
           const equals = arg.indexOf("=");
           const prefix = equals < 0 ? arg.slice(2) : arg.slice(2, equals);
           const name = prefix && ["input", "output", "error"].find(name => name.startsWith(prefix));
-          if (!name) return fail(`unrecognized option '${arg}'`);
+          if (!name) return fail(`unrecognized option '${arg}'`, true);
           stream = name[0]!;
           mode = equals < 0 ? args[++offset] : arg.slice(equals + 1);
         } else {
           stream = String.fromCodePoint(arg.codePointAt(1)!);
-          if (!["i", "o", "e"].includes(stream)) return fail(`invalid option -- '${stream}'`);
+          if (!["i", "o", "e"].includes(stream)) return fail(`invalid option -- '${stream}'`, true);
           mode = arg.length === 2 ? args[++offset] : arg.slice(2);
         }
-        if (mode === undefined) return fail(`option '${arg}' requires an argument`);
+        if (mode === undefined) return fail(arg.startsWith("--")
+          ? `option '${arg}' requires an argument` : `option requires an argument -- '${stream}'`, true);
         let start = 0;
         while (start < mode.length && " \t\n\r\v\f".includes(mode[start]!)) start++;
         mode = mode.slice(start);
-        if (mode.startsWith("L") && stream === "i") return fail("line buffering stdin is meaningless");
-        if (mode !== "L" && !validSize(mode)) return fail(`invalid mode '${mode}'`);
+        if (mode.startsWith("L") && stream === "i") return fail("line buffering standard input is meaningless", true);
+        if (mode !== "L") {
+          const error = sizeError(mode);
+          if (error !== undefined) return fail(error);
+        }
         hasMode = true;
         offset++;
       }
       const command = args[offset];
-      if (command === undefined) return fail("missing operand");
-      if (!hasMode) return fail("you must specify a buffering mode option");
+      if (command === undefined) return fail("missing operand", true);
+      if (!hasMode) return fail("you must specify a buffering mode option", true);
       if (!context.invoke) return fail("command invocation is unavailable");
       const argumentValues = arguments_.slice(offset + 1);
       return context.invoke(command, argumentValues.args, {

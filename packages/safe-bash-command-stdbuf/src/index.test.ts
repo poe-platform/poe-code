@@ -7,6 +7,7 @@ import { createStdbufCommand, type StdbufCommandsOptions } from "./index.js";
 import { shellValueFromBytes } from "safe-bash-contracts/value";
 
 // GNU coreutils 9.11 with LC_ALL=C.
+const tryHelp = "Try 'stdbuf --help' for more information.\n";
 const whitespaceCases: { value: string; stream: string; exitCode: number; lineBufferError: boolean }[] =
   JSON.parse(readFileSync(new URL("./mode-whitespace-cases.json", import.meta.url), "utf8"));
 
@@ -17,7 +18,7 @@ for (const item of whitespaceCases) test(`native ${item.stream} mode whitespace 
     const result = await fixture([...options, "echo", "child"]).run();
     assert.equal(result.exitCode, item.exitCode, result.stderr);
     assert.equal(result.invoked, item.exitCode === 0);
-    assert.equal(result.stderr.includes("line buffering stdin is meaningless"), item.lineBufferError);
+    assert.equal(result.stderr.includes("line buffering standard input is meaningless"), item.lineBufferError);
   }
 });
 
@@ -69,16 +70,41 @@ for (const args of [
   assert.ok(result.stderr.startsWith("stdbuf: "));
 });
 
-for (const [option, message] of [
-  ["-érest", "invalid option -- 'é'"],
-  ["-😀rest", "invalid option -- '😀'"],
-  ["-𐐀rest", "invalid option -- '𐐀'"],
-  ["-o😀", "invalid mode '😀'"],
-  ["--😀", "unrecognized option '--😀'"],
+// GNU coreutils 9.11, LC_ALL=C, 64-bit size_t. Usage errors include help;
+// invalid modes report their parsing error without the help trailer.
+for (const [args, stderr] of [
+  [[], `stdbuf: missing operand\n${tryHelp}`],
+  [["-oL"], `stdbuf: missing operand\n${tryHelp}`],
+  [["echo"], `stdbuf: you must specify a buffering mode option\n${tryHelp}`],
+  [["-iL", "echo"], `stdbuf: line buffering standard input is meaningless\n${tryHelp}`],
+  [["--input= Lx", "echo"], `stdbuf: line buffering standard input is meaningless\n${tryHelp}`],
+  [["-o"], `stdbuf: option requires an argument -- 'o'\n${tryHelp}`],
+  [["--output"], `stdbuf: option '--output' requires an argument\n${tryHelp}`],
+  [["-x", "echo"], `stdbuf: invalid option -- 'x'\n${tryHelp}`],
+  [["--unknown", "echo"], `stdbuf: unrecognized option '--unknown'\n${tryHelp}`],
+  [["-o18446744073709551616", "echo"], "stdbuf: invalid mode '18446744073709551616': Value too large for defined data type\n"],
+  [["-o16E", "echo"], "stdbuf: invalid mode '16E': Value too large for defined data type\n"],
+  [["-oQ", "echo"], "stdbuf: invalid mode 'Q': Value too large for defined data type\n"],
+  [["-o18446744073709551616x", "echo"], "stdbuf: invalid mode '18446744073709551616x': Numerical result out of range\n"],
+  [["-o16Ex", "echo"], "stdbuf: invalid mode '16Ex'\n"],
+  [["-o1.5K", "echo"], "stdbuf: invalid mode '1.5K'\n"],
+] as const) test(`GNU diagnostic for ${JSON.stringify(args)}`, async () => {
+  const result = await fixture(args, {
+    stdin: { [Symbol.asyncIterator]() { assert.fail("invalid options must not read stdin"); } },
+  }).run();
+  assert.deepEqual(result, { exitCode: 125, stdout: "", stderr, invoked: false });
+});
+
+for (const [option, message, trailer] of [
+  ["-érest", "invalid option -- 'é'", tryHelp],
+  ["-😀rest", "invalid option -- '😀'", tryHelp],
+  ["-𐐀rest", "invalid option -- '𐐀'", tryHelp],
+  ["-o😀", "invalid mode '😀'", ""],
+  ["--😀", "unrecognized option '--😀'", tryHelp],
 ] as const) test(`preserves Unicode in diagnostics for ${option} without running a child`, async () => {
   const result = await fixture([option, "echo", "hidden"]).run();
   assert.deepEqual(result, {
-    exitCode: 125, stdout: "", stderr: `stdbuf: ${message}\n`, invoked: false,
+    exitCode: 125, stdout: "", stderr: `stdbuf: ${message}\n${trailer}`, invoked: false,
   });
 });
 
@@ -139,6 +165,6 @@ test("argument limit is checked before invoking a command", async () => {
 
 for (const option of ["é", "😀", "𐐀"]) test(`invalid short option preserves ${option}`, async () => {
   assert.deepEqual(await fixture([`-${option}suffix`, "echo", "hidden"]).run(), {
-    exitCode: 125, stdout: "", stderr: `stdbuf: invalid option -- '${option}'\n`, invoked: false,
+    exitCode: 125, stdout: "", stderr: `stdbuf: invalid option -- '${option}'\n${tryHelp}`, invoked: false,
   });
 });

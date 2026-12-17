@@ -1,4 +1,5 @@
 import { readFormat, writeFormat } from "./formats.js";
+import { combineAudio, type CombineMode } from "./combine.js";
 import { synthAudio } from "./synth.js";
 import { statAudio, statsAudio } from "./statistics.js";
 import { tempoAudio } from "./tempo.js";
@@ -26,6 +27,12 @@ export interface FormatOptions {
   encoding?: string;
   type?: string;
   endian?: "le" | "be";
+  volume?: number;
+}
+export interface ProcessingOptions {
+  combine?: CombineMode;
+  guard?: boolean;
+  norm?: number;
 }
 export const effects = new Set([
   "equalizer",
@@ -53,9 +60,15 @@ export function processAudio(
   inputs: Uint8Array[],
   args: readonly string[],
   output: FormatOptions,
-  limits: { maxSamples: number; maxWorkSamples?: number },
-  inputOptions: FormatOptions[] = []
-): { bytes: Uint8Array; stderr: string } {
+  limits: {
+    maxSamples: number;
+    maxWorkSamples?: number;
+    maxFiles?: number;
+    maxOutputBytes?: number;
+  },
+  inputOptions: FormatOptions[] = [],
+  options: ProcessingOptions = {}
+): { outputs: Uint8Array[]; stderr: string } {
   const bound = (frames: number, channels: number) => {
     if (
       !Number.isSafeInteger(frames) ||
@@ -73,6 +86,30 @@ export function processAudio(
     if (!Number.isSafeInteger(work) || work > (limits.maxWorkSamples ?? 128 * 1024 * 1024))
       throw new Error("Audio work limit exceeded");
   };
+  const mode = options.combine ?? "concatenate";
+  const automaticVolume = inputOptions.some((input) => input.volume !== undefined)
+    ? 1
+    : mode === "mix"
+      ? 1 / inputs.length
+      : mode === "mix-power"
+        ? 1 / Math.sqrt(inputs.length)
+        : 1;
+  let stderr = "";
+  const clip = (pcm: PcmAudio, effect: string) => {
+    charge(pcm.channels[0]!.length * pcm.channels.length);
+    let clipped = 0;
+    for (const channel of pcm.channels)
+      for (let frame = 0; frame < channel.length; frame++) {
+        const value = channel[frame]!;
+        if (!Number.isFinite(value)) throw new Error("Non-finite audio sample");
+        if (value < -1 || value >= 1) {
+          clipped++;
+          channel[frame] = Math.max(-1, Math.min(1 - 2 ** -31, value));
+        }
+      }
+    if (clipped)
+      stderr += `sox WARN ${effect}: ${effect} clipped ${clipped} samples; decrease volume?\n`;
+  };
   let total = 0;
   let firstInput: ReturnType<typeof readFormat> | undefined;
   const buffers = inputs.map((data, index) => {
@@ -80,159 +117,249 @@ export function processAudio(
     if (index === 0) firstInput = input;
     total += input.pcm.channels[0]!.length * input.pcm.channels.length;
     bound(total, 1);
-    return input.pcm;
+    const pcm = input.pcm;
+    const volume = inputOptions[index]?.volume ?? automaticVolume;
+    if (volume !== 1) {
+      charge(pcm.channels[0]!.length * pcm.channels.length);
+      for (const channel of pcm.channels)
+        for (let frame = 0; frame < channel.length; frame++)
+          channel[frame] = channel[frame]! * volume;
+      clip(pcm, "sox");
+    }
+    return pcm;
   });
-  let pcm: PcmAudio = buffers.length
-    ? concat(buffers)
-    : {
-        sampleRate: output.rate ?? 48000,
-        channels: Array.from({ length: output.channels ?? 1 }, () => new Float64Array(0))
-      };
-  let stderr = "";
-  let defaultChannels: number | undefined;
-  const frames = () => pcm.channels[0]!.length;
-  const time = (v: string | undefined) => {
-    const n = seconds(v, pcm.sampleRate);
-    if (n < 0) throw new Error("Negative time");
-    return n;
-  };
-  const check = (length = frames(), channels = pcm.channels.length) => bound(length, channels);
-  check();
-  for (let i = 0; i < args.length; i++) {
-    charge(Math.max(1, frames() * pcm.channels.length));
-    const effect = args[i]!;
-    const next = () => args[++i];
-    const optional = () => i + 1 < args.length && !effects.has(args[i + 1]!);
-    const effectArgs = () => {
-      const values: string[] = [];
-      while (optional()) values.push(next()!);
-      return values;
-    };
-    if (["equalizer", "highpass", "lowpass"].includes(effect)) {
-      charge(frames() * pcm.channels.length * 5);
-      pcm = filterAudio(pcm, effect, effectArgs());
-    } else if (effect === "tempo" || effect === "pitch") {
-      const originalRate = pcm.sampleRate;
-      pcm = tempoAudio(pcm, effect, effectArgs(), check, charge);
-      if (effect === "pitch") pcm = rateAudio(pcm, originalRate, "h", check, charge);
-    } else if (effect === "reverb") {
-      defaultChannels ??= pcm.channels.length;
-      pcm = reverbAudio(pcm, effectArgs(), check, charge);
-    } else if (effect === "compand") {
-      pcm = compandAudio(pcm, effectArgs(), check, charge);
-    } else if (effect === "silence") {
-      pcm = silenceAudio(pcm, effectArgs(), check);
-    } else if (effect === "trim") {
-      pcm = trimAudio(pcm, effectArgs());
-    } else if (effect === "pad") {
-      const lead = time(next()),
-        trail = optional() ? time(next()) : 0;
-      check(frames() + Math.round((lead + trail) * pcm.sampleRate));
-      pcm = pad(pcm, lead, trail);
-    } else if (effect === "norm" || effect === "gain") {
-      const normalized = effect === "norm" || args[i + 1] === "-n";
-      if (effect === "gain" && normalized) next();
-      const db = optional() ? numeric(next(), "gain") : 0;
-      const gain = 10 ** (db / 20);
-      if (!Number.isFinite(gain)) throw new Error("Gain is out of range");
-      pcm = normalized
-        ? normalize(pcm, db)
-        : { ...pcm, channels: pcm.channels.map((ch) => ch.map((value) => value * gain)) };
-    } else if (effect === "rate") {
-      const quality = args[i + 1]?.startsWith("-") ? next()!.slice(1) : undefined;
-      if (quality !== undefined && !["q", "l", "m", "h", "v"].includes(quality))
-        throw new Error("Invalid rate quality");
-      const rate = frequency(next());
-      pcm = rateAudio(pcm, rate, quality ?? "h", check, charge);
-    } else if (effect === "channels") {
-      const count = numeric(next(), "channels");
-      check(frames(), count);
-      pcm = remix(pcm, count);
-      defaultChannels = count;
-    } else if (effect === "remix") {
-      const matrix = remixMatrix(pcm.channels.length, effectArgs());
-      charge(frames() * matrix.length * pcm.channels.length);
-      check(frames(), matrix.length);
-      pcm = remix(pcm, matrix.length, matrix);
-      defaultChannels = matrix.length;
-    } else if (effect === "reverse")
-      pcm = { ...pcm, channels: pcm.channels.map((ch) => ch.slice().reverse()) };
-    else if (effect === "fade") {
-      let shape = "l";
-      if (["q", "h", "t", "l", "p"].includes(args[i + 1] ?? "")) shape = next()!;
-      const fadeIn = time(next());
-      const hasStop = optional();
-      const stop = hasStop ? time(next()) : frames() / pcm.sampleRate;
-      const fadeOut = optional() ? time(next()) : hasStop ? fadeIn : 0;
-      if (stop > 0) {
-        check(Math.round(stop * pcm.sampleRate));
-        pcm =
-          stop < frames() / pcm.sampleRate
-            ? trim(pcm, 0, stop)
-            : pad(pcm, 0, stop - frames() / pcm.sampleRate);
-      }
-      const lead = Math.round(fadeIn * pcm.sampleRate),
-        trail = Math.round(fadeOut * pcm.sampleRate),
-        length = frames();
-      const curve = (v: number) =>
-        shape === "q"
-          ? Math.sin((v * Math.PI) / 2)
-          : shape === "h"
-            ? (1 - Math.cos(v * Math.PI)) / 2
-            : shape === "p"
-              ? 1 - (1 - v) ** 2
-              : shape === "l"
-                ? 10 ** (5 * (v - 1))
-                : v;
-      pcm = {
-        ...pcm,
-        channels: pcm.channels.map((ch) =>
-          ch.map(
-            (value, index) =>
-              value *
-              curve(Math.min(1, lead ? index / lead : 1)) *
-              curve(Math.min(1, trail ? (length - index) / trail : 1))
-          )
-        )
-      };
-    } else if (effect === "synth") {
-      pcm = synthAudio(
-        pcm,
-        effectArgs(),
-        !buffers.length && frames() === 0 && output.channels === undefined,
-        check,
-        charge
-      );
-    } else if (effect === "stat" || effect === "stats") {
-      charge(frames() * pcm.channels.length * (effect === "stats" ? 2 : 1));
-      const options = effectArgs();
-      stderr +=
-        effect === "stat"
-          ? statAudio(pcm, options, firstInput?.bits === 8)
-          : statsAudio(pcm, options);
-    } else throw new Error(`Unsupported effect ${effect}`);
-    check();
-    charge(frames() * pcm.channels.length);
-    let clipped = 0;
-    for (const channel of pcm.channels)
-      for (let frame = 0; frame < channel.length; frame++) {
-        const value = channel[frame]!;
-        if (!Number.isFinite(value)) throw new Error("Non-finite audio sample");
-        if (value < -1 || value > 1) {
-          clipped++;
-          channel[frame] = Math.max(-1, Math.min(1 - 2 ** -31, value));
+  if (
+    ["mix", "mix-power", "multiply"].includes(mode) &&
+    buffers.some((input) => input.channels.length !== buffers[0]!.channels.length)
+  )
+    stderr += "sox WARN sox: Input files don't have the same # channels\n";
+  const streams = buffers.length
+    ? combineAudio(buffers, mode, bound, charge)
+    : [
+        {
+          sampleRate: output.rate ?? 48000,
+          channels: Array.from({ length: output.channels ?? 1 }, () => new Float64Array(0))
         }
+      ];
+  for (const stream of streams) clip(stream, "sox");
+  const runChain = (source: PcmAudio, args: readonly string[]) => {
+    let pcm = source;
+    let consumed = source.channels[0]!.length;
+    let stopped = false;
+    let defaultChannels: number | undefined;
+    const frames = () => pcm.channels[0]!.length;
+    const time = (v: string | undefined) => {
+      const n = seconds(v, pcm.sampleRate);
+      if (n < 0) throw new Error("Negative time");
+      return n;
+    };
+    const check = (length = frames(), channels = pcm.channels.length) => bound(length, channels);
+    check();
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] !== "trim") charge(Math.max(1, frames() * pcm.channels.length));
+      const firstEffect = i === 0;
+      const effect = args[i]!;
+      const next = () => args[++i];
+      const optional = () => i + 1 < args.length && !effects.has(args[i + 1]!);
+      const effectArgs = () => {
+        const values: string[] = [];
+        while (optional()) values.push(next()!);
+        return values;
+      };
+      if (["equalizer", "highpass", "lowpass"].includes(effect)) {
+        charge(frames() * pcm.channels.length * 5);
+        pcm = filterAudio(pcm, effect, effectArgs());
+      } else if (effect === "tempo" || effect === "pitch") {
+        const originalRate = pcm.sampleRate;
+        pcm = tempoAudio(pcm, effect, effectArgs(), check, charge);
+        if (effect === "pitch") pcm = rateAudio(pcm, originalRate, "h", check, charge);
+      } else if (effect === "reverb") {
+        defaultChannels ??= pcm.channels.length;
+        pcm = reverbAudio(pcm, effectArgs(), check, charge);
+      } else if (effect === "compand") {
+        pcm = compandAudio(pcm, effectArgs(), check, charge);
+      } else if (effect === "silence") {
+        const result = silenceAudio(pcm, effectArgs(), check);
+        pcm = result.pcm;
+        if (firstEffect) consumed = result.consumed;
+      } else if (effect === "trim") {
+        const result = trimAudio(pcm, effectArgs());
+        charge(result.consumed * pcm.channels.length);
+        pcm = result.pcm;
+        if (firstEffect) consumed = result.consumed;
+        if (result.unreached)
+          stderr += `sox WARN trim: Last ${result.unreached} position(s) not reached (audio shorter than expected).\n`;
+      } else if (effect === "pad") {
+        const lead = time(next()),
+          trail = optional() ? time(next()) : 0;
+        check(frames() + Math.round((lead + trail) * pcm.sampleRate));
+        pcm = pad(pcm, lead, trail);
+      } else if (effect === "norm" || effect === "gain") {
+        const normalized = effect === "norm" || args[i + 1] === "-n";
+        if (effect === "gain" && normalized) next();
+        const db = optional() ? numeric(next(), "gain") : 0;
+        const gain = 10 ** (db / 20);
+        if (!Number.isFinite(gain)) throw new Error("Gain is out of range");
+        pcm = normalized
+          ? normalize(pcm, db + 20 * Math.log10(1 - 2 ** -31))
+          : { ...pcm, channels: pcm.channels.map((ch) => ch.map((value) => value * gain)) };
+      } else if (effect === "rate") {
+        const quality = args[i + 1]?.startsWith("-") ? next()!.slice(1) : undefined;
+        if (quality !== undefined && !["q", "l", "m", "h", "v"].includes(quality))
+          throw new Error("Invalid rate quality");
+        const rate = frequency(next());
+        pcm = rateAudio(pcm, rate, quality ?? "h", check, charge);
+      } else if (effect === "channels") {
+        const count = numeric(next(), "channels");
+        check(frames(), count);
+        pcm = remix(pcm, count);
+        defaultChannels = count;
+      } else if (effect === "remix") {
+        const matrix = remixMatrix(pcm.channels.length, effectArgs());
+        charge(frames() * matrix.length * pcm.channels.length);
+        check(frames(), matrix.length);
+        pcm = remix(pcm, matrix.length, matrix);
+        defaultChannels = matrix.length;
+      } else if (effect === "reverse")
+        pcm = { ...pcm, channels: pcm.channels.map((ch) => ch.slice().reverse()) };
+      else if (effect === "fade") {
+        let shape = "l";
+        if (["q", "h", "t", "l", "p"].includes(args[i + 1] ?? "")) shape = next()!;
+        const fadeIn = time(next());
+        const hasStop = optional();
+        const stop = hasStop ? time(next()) : frames() / pcm.sampleRate;
+        const fadeOut = optional() ? time(next()) : hasStop ? fadeIn : 0;
+        if (firstEffect && hasStop && stop > 0 && frames() > 0 && stop <= frames() / pcm.sampleRate)
+          stopped = true;
+        if (stop > frames() / pcm.sampleRate)
+          stderr += "sox WARN fade: End time past end of audio. Padding with silence\n";
+        if (stop > 0) {
+          check(Math.round(stop * pcm.sampleRate));
+          pcm =
+            stop < frames() / pcm.sampleRate
+              ? trim(pcm, 0, stop)
+              : pad(pcm, 0, stop - frames() / pcm.sampleRate);
+        }
+        const lead = Math.round(fadeIn * pcm.sampleRate),
+          trail = Math.round(fadeOut * pcm.sampleRate),
+          length = frames();
+        const curve = (v: number) =>
+          shape === "q"
+            ? Math.sin((v * Math.PI) / 2)
+            : shape === "h"
+              ? (1 - Math.cos(v * Math.PI)) / 2
+              : shape === "p"
+                ? 1 - (1 - v) ** 2
+                : shape === "l"
+                  ? 10 ** (5 * (v - 1))
+                  : v;
+        pcm = {
+          ...pcm,
+          channels: pcm.channels.map((ch) =>
+            ch.map(
+              (value, index) =>
+                value *
+                curve(Math.min(1, lead ? index / lead : 1)) *
+                curve(Math.min(1, trail ? (length - index) / trail : 1))
+            )
+          )
+        };
+      } else if (effect === "synth") {
+        const result = synthAudio(
+          pcm,
+          effectArgs(),
+          !buffers.length && frames() === 0 && output.channels === undefined,
+          check,
+          charge
+        );
+        const emptyInput = buffers.length > 0 && frames() === 0;
+        pcm = emptyInput
+          ? { ...result.pcm, channels: result.pcm.channels.map(() => new Float64Array(0)) }
+          : result.pcm;
+        if (firstEffect) {
+          consumed = Math.min(consumed, frames());
+          stopped = !emptyInput && result.stopped;
+        }
+      } else if (effect === "stat" || effect === "stats") {
+        charge(frames() * pcm.channels.length * (effect === "stats" ? 2 : 1));
+        const options = effectArgs();
+        stderr +=
+          effect === "stat"
+            ? statAudio(pcm, options, firstInput?.bits === 8)
+            : statsAudio(pcm, options);
+      } else throw new Error(`Unsupported effect ${effect}`);
+      check();
+      // Guarding supplies headroom to DSP effects; an explicit gain still clips,
+      // as in SoX. Floating-point intermediates retain that headroom until output.
+      if (!(options.guard || options.norm !== undefined) || effect === "gain" || effect === "norm")
+        clip(pcm, effect);
+    }
+    if (output.rate !== undefined && output.rate !== pcm.sampleRate) {
+      pcm = rateAudio(pcm, output.rate, "h", check, charge);
+    }
+    const finalChannels = output.channels ?? defaultChannels;
+    if (finalChannels !== undefined && finalChannels !== pcm.channels.length) {
+      check(frames(), finalChannels);
+      pcm = remix(pcm, finalChannels);
+    }
+    return { pcm, consumed, stopped };
+  };
+  const chains: string[][] = [[]];
+  for (const arg of args) {
+    if (arg === ":") chains.push([]);
+    else chains.at(-1)!.push(arg);
+  }
+  for (const chain of chains)
+    if (chain.some((arg) => arg === "newfile" || arg === "restart") && chain.length !== 1)
+      throw new Error("newfile and restart must be separate effect chains");
+  const multiple = chains.some((chain) => chain[0] === "newfile");
+  const rendered: PcmAudio[] = [];
+  let outputSamples = 0;
+  for (const stream of streams) {
+    // A format change in sequence mode reopens a normal output file.
+    if (!multiple) {
+      rendered.length = 0;
+      outputSamples = 0;
+    }
+    let offset = 0,
+      chainIndex = 0;
+    let parts: PcmAudio[] = [];
+    const finish = () => {
+      if (!parts.length) return;
+      if (rendered.length >= (limits.maxFiles ?? 64)) throw new Error("Output file limit exceeded");
+      const frames = parts.reduce((sum, part) => sum + part.channels[0]!.length, 0);
+      bound(frames, parts[0]!.channels.length);
+      charge(frames * parts[0]!.channels.length);
+      rendered.push(concat(parts));
+      parts = [];
+    };
+    let restartOffset = -1;
+    while (chainIndex < chains.length) {
+      charge(1);
+      const chain = chains[chainIndex++]!;
+      if (chain[0] === "newfile") {
+        finish();
+        continue;
       }
-    if (clipped)
-      stderr += `sox WARN ${effect}: ${effect} clipped ${clipped} samples; decrease volume?\n`;
-  }
-  if (output.rate !== undefined && output.rate !== pcm.sampleRate) {
-    pcm = rateAudio(pcm, output.rate, "h", check, charge);
-  }
-  const finalChannels = output.channels ?? defaultChannels;
-  if (finalChannels !== undefined && finalChannels !== pcm.channels.length) {
-    check(frames(), finalChannels);
-    pcm = remix(pcm, finalChannels);
+      if (chain[0] === "restart") {
+        if (offset === restartOffset)
+          throw new Error("Effect chain restart made no input progress");
+        restartOffset = offset;
+        chainIndex = 0;
+        continue;
+      }
+      const source = {
+        ...stream,
+        channels: stream.channels.map((channel) => channel.subarray(offset))
+      };
+      const result = runChain(source, chain);
+      outputSamples += result.pcm.channels[0]!.length * result.pcm.channels.length;
+      bound(outputSamples, 1);
+      parts.push(result.pcm);
+      offset += result.consumed;
+      if (offset >= stream.channels[0]!.length && !result.stopped) break;
+    }
+    finish();
   }
   const floating =
     output.encoding === "floating-point" ||
@@ -280,8 +407,25 @@ export function processAudio(
       (output.encoding === "signed-integer" && bits === 8))
   )
     throw new Error("WAV uses unsigned 8-bit and signed 16/24/32-bit PCM");
-  return {
-    bytes:
+  let outputBytes = 0;
+  const outputs = rendered.map((pcm) => {
+    if (options.guard || options.norm !== undefined) {
+      charge(pcm.channels[0]!.length * pcm.channels.length * 2);
+      let peak = 0;
+      for (const channel of pcm.channels)
+        for (const sample of channel) peak = Math.max(peak, Math.abs(sample));
+      const ceiling = floating ? 1 - 2 ** -31 : 1 - 2 ** (1 - bits);
+      const gain =
+        options.norm !== undefined
+          ? (options.norm === 0 ? ceiling : 10 ** (options.norm / 20)) / (peak || 1)
+          : Math.min(1, ceiling / (peak || 1));
+      pcm = {
+        ...pcm,
+        channels: pcm.channels.map((channel) => channel.map((sample) => sample * gain))
+      };
+      clip(pcm, "gain");
+    }
+    const bytes =
       (output.type && output.type !== "wav") ||
       ["mu-law", "a-law", "ima-adpcm", "ms-adpcm"].includes(output.encoding ?? "")
         ? writeFormat(pcm, output, firstInput?.tags ?? {}, bits, floating)
@@ -289,7 +433,11 @@ export function processAudio(
             bitsPerSample: bits as WavOptions["bitsPerSample"] & number,
             float: floating,
             ...(firstInput && { tags: firstInput.tags })
-          }),
-    stderr
-  };
+          });
+    outputBytes += bytes.length;
+    if (outputBytes > (limits.maxOutputBytes ?? 32 * 1024 * 1024))
+      throw new Error("Output byte limit exceeded");
+    return bytes;
+  });
+  return { outputs, stderr };
 }

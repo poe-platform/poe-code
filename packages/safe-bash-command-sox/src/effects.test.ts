@@ -38,7 +38,7 @@ for (const fixture of reference.cases) {
     });
     const before = input.slice();
     const result = processAudio([input], fixture.args, {}, { maxSamples: 10000 });
-    const pcm = decodePcm(result.bytes);
+    const pcm = decodePcm(result.outputs[0]!);
     expect(result.stderr).toBe(fixture.stderr);
     expect(input).toEqual(before);
     expect(pcm.channels).toHaveLength(fixture.channels);

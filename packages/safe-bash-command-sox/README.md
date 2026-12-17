@@ -10,22 +10,26 @@ flowchart LR
     Action --> Result["Audio prepared for the next step"]
 ```
 
-| Task                     | Command                                                                     |
-| ------------------------ | --------------------------------------------------------------------------- |
-| Trim and normalize       | `sox input.wav output.wav trim 1 2 norm -3`                                 |
-| Reduce gain              | `sox input.wav output.wav gain -6`                                          |
-| Shape the spectrum       | `sox input.wav output.wav highpass 80 equalizer 1k 1q 3 lowpass 6k`         |
-| Change tempo or pitch    | `sox input.wav output.wav tempo 1.25 pitch -100`                            |
-| Remove silence           | `sox input.wav output.wav silence 1 0.1 1% -1 0.1 1%`                       |
-| Compress and add reverb  | `sox input.wav output.wav compand 0.01,0.2 -60,-60,-20,-30,0,-10 reverb 30` |
-| Mix weighted channels    | `sox input.wav output.wav remix 1v0.7,2v0.3`                                |
-| Keep multiple excerpts   | `sox input.wav output.wav trim 1 =2 =4 =5`                                  |
-| Resample at high quality | `sox input.wav output.wav rate -h 16000`                                    |
-| Join recordings          | `sox first.wav second.wav joined.wav`                                       |
-| Generate a tone          | `sox -r 8000 -n tone.wav synth 0.5 sine 440`                                |
-| Sweep stereo channels    | `sox -r 8000 -n sweep.wav synth 1 sine 200:1000 sine 1000:200`              |
-| Generate noise           | `sox -r 8000 -n noise.wav synth 1 pinknoise`                                |
-| Inspect channel levels   | `sox input.wav -n stats`                                                    |
+| Task                       | Command                                                                     |
+| -------------------------- | --------------------------------------------------------------------------- |
+| Trim and normalize         | `sox input.wav output.wav trim 1 2 norm -3`                                 |
+| Reduce gain                | `sox input.wav output.wav gain -6`                                          |
+| Shape the spectrum         | `sox input.wav output.wav highpass 80 equalizer 1k 1q 3 lowpass 6k`         |
+| Change tempo or pitch      | `sox input.wav output.wav tempo 1.25 pitch -100`                            |
+| Remove silence             | `sox input.wav output.wav silence 1 0.1 1% -1 0.1 1%`                       |
+| Compress and add reverb    | `sox input.wav output.wav compand 0.01,0.2 -60,-60,-20,-30,0,-10 reverb 30` |
+| Mix weighted channels      | `sox input.wav output.wav remix 1v0.7,2v0.3`                                |
+| Keep multiple excerpts     | `sox input.wav output.wav trim 1 =2 =4 =5`                                  |
+| Resample at high quality   | `sox input.wav output.wav rate -h 16000`                                    |
+| Join recordings            | `sox first.wav second.wav joined.wav`                                       |
+| Mix recordings             | `sox -m music.wav voice.wav mixed.wav`                                      |
+| Merge mono into stereo     | `sox -M left.wav right.wav stereo.wav`                                      |
+| Balance inputs             | `sox -m -v 0.25 music.wav -v 0.75 voice.wav mixed.wav`                      |
+| Split into 30-second clips | `sox input.wav clip%2n.wav trim 0 30 : newfile : restart`                   |
+| Generate a tone            | `sox -r 8000 -n tone.wav synth 0.5 sine 440`                                |
+| Sweep stereo channels      | `sox -r 8000 -n sweep.wav synth 1 sine 200:1000 sine 1000:200`              |
+| Generate noise             | `sox -r 8000 -n noise.wav synth 1 pinknoise`                                |
+| Inspect channel levels     | `sox input.wav -n stats`                                                    |
 
 ## Use in Safe Bash
 
@@ -42,6 +46,10 @@ console.log(result.stdout);
 ## Behavior and limits
 
 Audio effects decode WAV (PCM, IEEE float, G.711, IMA/MS ADPCM), raw PCM, AIFF/AIFC, AU, FLAC, MP3, and Ogg Vorbis. Output supports WAV, raw PCM, AIFF, AU, FLAC, MP3, and Ogg Vorbis; the filename extension or `-t` selects the container. Raw input requires `-r`; `-c`, `-b`, and `-e` describe its layout (mono signed 16-bit by default), and `-L`/`-B` select byte order. For example, `sox -t raw -r 8000 -b 16 -e signed-integer input.raw output.flac`. WAV output retains the first input’s tags, bit depth, and integer or floating-point encoding unless output `-b` or `-e` options override the format. Inspection also supports AIFF/AIFC, AU, MP3, FLAC, Vorbis/Opus Ogg and M4A, while effects support the codecs listed above. Lossy MP3/Vorbis conversion can introduce encoder delay and quantization differences. `sox --i -e` reports sample encoding; `-T` totals `-s`, `-d`, or `-D` across files. The last information flag selects the value. Default reports include file size and sample encoding. Defaults bound input/output to 32 MiB each and interleaved samples to 4,194,304.
+
+`--combine` selects `concatenate` (default), `sequence`, `mix` (`-m`), `mix-power`, `merge` (`-M`), or `multiply` (`-T`). Mix balances inputs by 1/N, and mix-power by 1/√N, unless any input has an explicit `-v`/`--volume` factor. Shorter parallel inputs are padded with silence; merge preserves each input channel. Inputs need matching sample rates except in sequence mode. Sequence reopens the output on rate/channel changes, replacing an ordinary output file; use numbered output when retaining separate segments.
+
+Separate effect chains with `:`. A terminating effect such as `trim` or `silence` should come first so subsequent chains receive the remaining input. `: newfile :` starts a numbered output (`out001.wav` by default, or a `%n`/`%2n` filename), and `: restart` repeats the chains. Output files share byte, sample, work, and file-count limits; a restart must consume input. `--norm[=DB]` normalizes output and `-G`/`--guard` protects DSP headroom; explicit gain can still clip. PCM output is deterministic without automatic dither, so `-D`/`--no-dither` is accepted.
 
 Effect syntax follows SoX 14.4.2. `rate` supports `-q`, `-l`, `-m`, `-h` (default), and `-v`; quick mode uses cubic interpolation, and the other modes use a linear-phase FIR with increasing bandwidth or rejection. Pitch and resampling can have small filter-edge differences from native SoX. `tempo` supports quick search (`-q`), music/speech/linear profiles (`-m`/`-s`/`-l`), and segment/search/overlap durations. `gain` accepts a dB adjustment or `-n` normalization. Filters accept frequency suffix `k` and widths in Q, Hz (`h`/`k`), or octaves (`o`); highpass and lowpass support one or two poles.
 

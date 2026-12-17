@@ -17,7 +17,7 @@ for (const fixture of reference.statistics) {
     });
     const result = processAudio([input], fixture.args, {}, { maxSamples: 10000 });
     expect(result.stderr).toBe(fixture.stderr);
-    expect(decodePcm(result.bytes)).toEqual(decodePcm(input));
+    expect(decodePcm(result.outputs[0]!)).toEqual(decodePcm(input));
   });
 }
 
@@ -30,7 +30,7 @@ for (const fixture of reference.synthesis) {
       { maxSamples: 10000 }
     );
     expect(result.stderr).toBe("");
-    const pcm = decodePcm(result.bytes);
+    const pcm = decodePcm(result.outputs[0]!);
     expect(pcm.channels).toHaveLength(fixture.channels);
     expect(pcm.channels[0]).toHaveLength(fixture.frames);
     for (let c = 0; c < fixture.channels; c++)
@@ -49,7 +49,7 @@ it.each(["noise", "whitenoise", "tpdfnoise", "pinknoise", "brownnoise"])(
     });
     try {
       const result = processAudio([], ["synth", "0.1", kind], { rate: 8000 }, { maxSamples: 1000 });
-      const channel = decodePcm(result.bytes).channels[0]!;
+      const channel = decodePcm(result.outputs[0]!).channels[0]!;
       expect(channel).toHaveLength(800);
       expect(result.stderr).toBe("");
       expect(new Set(channel).size).toBeGreaterThan(100);
@@ -75,7 +75,7 @@ it.each(["create", "mix", "amod", "fmod"])("supports %s synthesis on a finite in
     { bits: 32 },
     { maxSamples: 1000 }
   );
-  const channel = decodePcm(result.bytes).channels[0]!;
+  const channel = decodePcm(result.outputs[0]!).channels[0]!;
   expect(channel).toHaveLength(16);
   expect(channel[2]).toBeCloseTo(mode === "create" ? 1 : mode === "mix" ? 0.625 : 0.25, 7);
   expect(channel[6]).toBeCloseTo(
@@ -110,5 +110,5 @@ it("reports empty statistics without changing the empty audio", () => {
   const input = encodeWav({ sampleRate: 8000, channels: [new Float64Array(0)] });
   const result = processAudio([input], ["stats"], {}, { maxSamples: 1000 });
   expect(result.stderr).toBe("sox WARN stats: no audio\n");
-  expect(decodePcm(result.bytes).channels[0]).toHaveLength(0);
+  expect(decodePcm(result.outputs[0]!).channels[0]).toHaveLength(0);
 });

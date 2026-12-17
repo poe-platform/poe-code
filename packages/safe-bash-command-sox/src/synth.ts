@@ -37,7 +37,7 @@ export function synthAudio(
   inferChannels: boolean,
   check: (frames: number, channels: number) => void,
   charge: (samples: number) => void
-): PcmAudio {
+): { pcm: PcmAudio; stopped: boolean } {
   let index = args[0] === "-n" ? 1 : 0;
   let duration: number | undefined;
   if (args[index] && "0123456789.".includes(args[index]![0]!)) {
@@ -119,95 +119,98 @@ export function synthAudio(
   // Includes per-sample noise filtering and waveform evaluation, before allocation.
   charge(length * count * 12);
   return {
-    sampleRate: pcm.sampleRate,
-    channels: Array.from({ length: count }, (_, c) => {
-      const { kind, combine, start, end, sweep, params } = channels[c % channels.length]!;
-      const [offset = 0, phaseOffset = 0, shape1 = -1, shape2 = -1, shape3 = -1] = params;
-      const p1 = shape1 < 0 ? (kind === "trapezium" || kind === "trapetz" ? 0.1 : 0.5) : shape1;
-      const p2 =
-        shape2 < 0
-          ? kind === "trapezium" || kind === "trapetz"
-            ? shape1 < 0
-              ? 0.5
-              : p1 <= 0.5
-                ? (1 - 2 * p1) / 2
-                : p1
-            : 0.5
-          : shape2;
-      const p3 = shape3 < 0 ? (shape1 < 0 ? 0.6 : shape2 < 0 && p1 <= 0.5 ? p2 + p1 : 1) : shape3;
-      let cycleStart = 0,
-        brown = 0;
-      const pink = new Float64Array(7);
-      const samples = new Float64Array(length);
-      for (let i = 0; i < length; i++) {
-        const t = i / pcm.sampleRate;
-        const fraction = requested ? i / requested : 0;
-        let phase = start * t;
-        if (sweep === ":") phase += ((end - start) * fraction * t) / 2;
-        else if (sweep === "+") phase += ((end - start) * fraction * fraction * t) / 3;
-        else if (sweep === "/" && start !== end) {
-          const exponent = (Math.log(end / start) * pcm.sampleRate) / requested;
-          phase = (start * Math.exp(exponent * t)) / exponent;
-        } else if (sweep === "-") {
-          const current = start * (end / start) ** fraction;
-          if (current * (t - cycleStart) >= 1) cycleStart += 1 / current;
-          phase = current * (t - cycleStart);
-        }
-        phase = (phase + phaseOffset) % 1;
-        if (phase < 0) phase += 1;
-        let value: number;
-        if (kind === "sine") value = Math.sin(2 * Math.PI * phase);
-        else if (kind === "square") value = phase < p1 ? 1 : -1;
-        else if (kind === "sawtooth") value = 2 * phase - 1;
-        else if (kind === "triangle")
-          value = phase < p1 ? (2 * phase) / p1 - 1 : 1 - (2 * (phase - p1)) / (1 - p1);
-        else if (kind === "trapezium" || kind === "trapetz")
-          value =
-            phase < p1
-              ? (2 * phase) / p1 - 1
-              : phase < p2
-                ? 1
-                : phase < p3
-                  ? 1 - (2 * (phase - p2)) / (p3 - p2)
-                  : -1;
-        else if (kind === "exp")
-          value =
-            2 * 10 ** (-10 * p2 * (phase < p1 ? 1 - phase / p1 : 1 - (1 - phase) / (1 - p1))) - 1;
-        else {
-          value = Math.random() * 2 - 1;
-          if (kind === "tpdfnoise") value = (value + Math.random() * 2 - 1) / 2;
-          else if (kind === "brownnoise") {
-            // Reject steps outside the bounded random walk. Charge retries too.
-            while (Math.abs(brown + value / 16) > 1) {
-              charge(1);
-              value = Math.random() * 2 - 1;
-            }
-            brown += value / 16;
-            value = brown;
-          } else if (kind === "pinknoise") {
-            // Paul Kellet's pink-noise filter: six poles plus a delayed white term.
-            let sum = pink[6]! + value * 0.5362;
-            for (let p = 0; p < 6; p++) {
-              pink[p] = pink[p]! * pinkPoles[p]! + value * pinkWeights[p]!;
-              sum += pink[p]!;
-            }
-            pink[6] = value * 0.115926;
-            value = sum / 8;
+    stopped: duration !== undefined && requested <= inputLength,
+    pcm: {
+      sampleRate: pcm.sampleRate,
+      channels: Array.from({ length: count }, (_, c) => {
+        const { kind, combine, start, end, sweep, params } = channels[c % channels.length]!;
+        const [offset = 0, phaseOffset = 0, shape1 = -1, shape2 = -1, shape3 = -1] = params;
+        const p1 = shape1 < 0 ? (kind === "trapezium" || kind === "trapetz" ? 0.1 : 0.5) : shape1;
+        const p2 =
+          shape2 < 0
+            ? kind === "trapezium" || kind === "trapetz"
+              ? shape1 < 0
+                ? 0.5
+                : p1 <= 0.5
+                  ? (1 - 2 * p1) / 2
+                  : p1
+              : 0.5
+            : shape2;
+        const p3 = shape3 < 0 ? (shape1 < 0 ? 0.6 : shape2 < 0 && p1 <= 0.5 ? p2 + p1 : 1) : shape3;
+        let cycleStart = 0,
+          brown = 0;
+        const pink = new Float64Array(7);
+        const samples = new Float64Array(length);
+        for (let i = 0; i < length; i++) {
+          const t = i / pcm.sampleRate;
+          const fraction = requested ? i / requested : 0;
+          let phase = start * t;
+          if (sweep === ":") phase += ((end - start) * fraction * t) / 2;
+          else if (sweep === "+") phase += ((end - start) * fraction * fraction * t) / 3;
+          else if (sweep === "/" && start !== end) {
+            const exponent = (Math.log(end / start) * pcm.sampleRate) / requested;
+            phase = (start * Math.exp(exponent * t)) / exponent;
+          } else if (sweep === "-") {
+            const current = start * (end / start) ** fraction;
+            if (current * (t - cycleStart) >= 1) cycleStart += 1 / current;
+            phase = current * (t - cycleStart);
           }
+          phase = (phase + phaseOffset) % 1;
+          if (phase < 0) phase += 1;
+          let value: number;
+          if (kind === "sine") value = Math.sin(2 * Math.PI * phase);
+          else if (kind === "square") value = phase < p1 ? 1 : -1;
+          else if (kind === "sawtooth") value = 2 * phase - 1;
+          else if (kind === "triangle")
+            value = phase < p1 ? (2 * phase) / p1 - 1 : 1 - (2 * (phase - p1)) / (1 - p1);
+          else if (kind === "trapezium" || kind === "trapetz")
+            value =
+              phase < p1
+                ? (2 * phase) / p1 - 1
+                : phase < p2
+                  ? 1
+                  : phase < p3
+                    ? 1 - (2 * (phase - p2)) / (p3 - p2)
+                    : -1;
+          else if (kind === "exp")
+            value =
+              2 * 10 ** (-10 * p2 * (phase < p1 ? 1 - phase / p1 : 1 - (1 - phase) / (1 - p1))) - 1;
+          else {
+            value = Math.random() * 2 - 1;
+            if (kind === "tpdfnoise") value = (value + Math.random() * 2 - 1) / 2;
+            else if (kind === "brownnoise") {
+              // Reject steps outside the bounded random walk. Charge retries too.
+              while (Math.abs(brown + value / 16) > 1) {
+                charge(1);
+                value = Math.random() * 2 - 1;
+              }
+              brown += value / 16;
+              value = brown;
+            } else if (kind === "pinknoise") {
+              // Paul Kellet's pink-noise filter: six poles plus a delayed white term.
+              let sum = pink[6]! + value * 0.5362;
+              for (let p = 0; p < 6; p++) {
+                pink[p] = pink[p]! * pinkPoles[p]! + value * pinkWeights[p]!;
+                sum += pink[p]!;
+              }
+              pink[6] = value * 0.115926;
+              value = sum / 8;
+            }
+          }
+          value = value * (1 - Math.abs(offset)) + offset;
+          const input = pcm.channels[c]?.[i] ?? 0;
+          value =
+            combine === "mix"
+              ? (value * (1 - 2 ** -31) + input) / 2
+              : combine === "amod"
+                ? ((value + 1) * input) / 2
+                : combine === "fmod"
+                  ? value * input
+                  : value * (1 - 2 ** -31);
+          samples[i] = Math.round(value * 2 ** 31) / 2 ** 31;
         }
-        value = value * (1 - Math.abs(offset)) + offset;
-        const input = pcm.channels[c]?.[i] ?? 0;
-        value =
-          combine === "mix"
-            ? (value * (1 - 2 ** -31) + input) / 2
-            : combine === "amod"
-              ? ((value + 1) * input) / 2
-              : combine === "fmod"
-                ? value * input
-                : value * (1 - 2 ** -31);
-        samples[i] = Math.round(value * 2 ** 31) / 2 ** 31;
-      }
-      return samples;
-    })
+        return samples;
+      })
+    }
   };
 }

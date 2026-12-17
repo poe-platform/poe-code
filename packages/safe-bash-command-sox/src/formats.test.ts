@@ -15,7 +15,7 @@ it.each([aiffAst(), auAst(), flacAst(), mp3Ast(), oggAst()])(
   (format) => {
     const input = format.serialize(doc, { audioCodec: format.id === "ogg" ? "vorbis" : undefined });
     const result = processAudio([input], ["gain", "-6.020599913279624"], {}, { maxSamples: 10000 });
-    const decoded = decodePcm(result.bytes);
+    const decoded = decodePcm(result.outputs[0]!);
     expect(decoded.sampleRate).toBe(8000);
     expect(decoded.channels).toHaveLength(1);
     expect(decoded.channels[0]!.length).toBeGreaterThanOrEqual(800);
@@ -27,17 +27,17 @@ it.each([aiffAst(), auAst(), flacAst(), mp3Ast(), oggAst()])(
 it.each(["pcm_mulaw", "pcm_alaw", "adpcm_ima_wav", "adpcm_ms"])("decodes WAV %s", (audioCodec) => {
   const input = wavAst().serialize(doc, { audioCodec });
   const result = processAudio([input], ["reverse"], {}, { maxSamples: 10000 });
-  expect(decodePcm(result.bytes).channels[0]!.length).toBeGreaterThanOrEqual(800);
+  expect(decodePcm(result.outputs[0]!).channels[0]!.length).toBeGreaterThanOrEqual(800);
 });
 
 it.each(["wav", "aiff", "au", "flac", "mp3", "ogg", "raw"])(
   "encodes %s and decodes it again",
   (type) => {
     const result = processAudio([wav], [], { type }, { maxSamples: 10000 });
-    const roundTrip = processAudio([result.bytes], [], {}, { maxSamples: 10000 }, [
+    const roundTrip = processAudio([result.outputs[0]!], [], {}, { maxSamples: 10000 }, [
       { type, ...(type === "raw" ? { rate: 8000, channels: 1, bits: 16 } : {}) }
     ]);
-    const decoded = decodePcm(roundTrip.bytes);
+    const decoded = decodePcm(roundTrip.outputs[0]!);
     expect(decoded.sampleRate).toBe(8000);
     expect(decoded.channels[0]!.length).toBeGreaterThanOrEqual(800);
     expect(Math.max(...decoded.channels[0]!)).toBeCloseTo(0.25, 1);
@@ -49,7 +49,7 @@ it.each(["le", "be"] as const)("decodes and writes signed raw PCM %s", (endian) 
     endian === "le" ? new Uint8Array([0, 0, 0, 32, 0, 192]) : new Uint8Array([0, 0, 32, 0, 192, 0]);
   const options = { type: "raw", rate: 8000, channels: 1, bits: 16, endian };
   const result = processAudio([raw], ["reverse"], options, { maxSamples: 100 }, [options]);
-  expect([...result.bytes]).toEqual([...raw.slice(4), ...raw.slice(2, 4), ...raw.slice(0, 2)]);
+  expect([...result.outputs[0]!]).toEqual([...raw.slice(4), ...raw.slice(2, 4), ...raw.slice(0, 2)]);
 });
 
 it("rejects oversized decoded input and cumulative samples before effects", () => {

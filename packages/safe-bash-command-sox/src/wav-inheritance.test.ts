@@ -27,14 +27,14 @@ it.each<WavOptions>([
   const before = input.slice();
   const result = processAudio([input], ["reverse"], {}, { maxSamples: 100 });
   expect(result.stderr).toBe("");
-  const metadata = probeAudio(result.bytes);
+  const metadata = probeAudio(result.outputs[0]!);
   expect(metadata.tags).toEqual(tags);
   expect(metadata.streams[0]).toMatchObject({
     bitsPerSample: format.bitsPerSample,
     codec: format.float ? "pcm_float" : "pcm",
     samples: 4
   });
-  expect(decodePcm(result.bytes).channels[0]).toEqual(pcm.channels[0]!.slice().reverse());
+  expect(decodePcm(result.outputs[0]!).channels[0]).toEqual(pcm.channels[0]!.slice().reverse());
   expect(input).toEqual(before);
 });
 
@@ -42,7 +42,7 @@ it("inherits the first input's tags and precision when joining recordings", () =
   const first = encodeWav(pcm, { bitsPerSample: 24, tags });
   const second = encodeWav(pcm, { tags: { title: "Second" } });
   const result = processAudio([first, second], [], {}, { maxSamples: 100 });
-  expect(probeAudio(result.bytes)).toMatchObject({
+  expect(probeAudio(result.outputs[0]!)).toMatchObject({
     tags,
     streams: [{ bitsPerSample: 24, samples: 8 }]
   });
@@ -53,7 +53,7 @@ it.each([{ bits: 16 }, { bits: 32, encoding: "floating-point" }, { encoding: "un
   (output) => {
     const input = encodeWav(pcm, { bitsPerSample: 24, tags });
     const result = processAudio([input], [], output, { maxSamples: 100 });
-    expect(probeAudio(result.bytes)).toMatchObject({
+    expect(probeAudio(result.outputs[0]!)).toMatchObject({
       tags,
       streams: [
         {
@@ -104,14 +104,14 @@ it("converts through the command entry point and includes retained tags in outpu
 it("keeps explicit integer conversion of floating-point input and null synthesis defaults", () => {
   const input = encodeWav(pcm, { bitsPerSample: 64, float: true });
   const converted = processAudio([input], [], { bits: 16 }, { maxSamples: 100 });
-  expect(probeAudio(converted.bytes).streams[0]).toMatchObject({ bitsPerSample: 16, codec: "pcm" });
+  expect(probeAudio(converted.outputs[0]!).streams[0]).toMatchObject({ bitsPerSample: 16, codec: "pcm" });
   const generated = processAudio(
     [],
     ["synth", "0.001", "sine", "440"],
     { rate: 8000 },
     { maxSamples: 100 }
   );
-  expect(probeAudio(generated.bytes)).toMatchObject({
+  expect(probeAudio(generated.outputs[0]!)).toMatchObject({
     tags: {},
     streams: [{ bitsPerSample: 16, samples: 8 }]
   });

@@ -1,10 +1,14 @@
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { numeric, seconds } from "./parameters.js";
 
-export function trimAudio(pcm: PcmAudio, args: readonly string[]): PcmAudio {
+export function trimAudio(
+  pcm: PcmAudio,
+  args: readonly string[]
+): { pcm: PcmAudio; consumed: number; unreached: number } {
   if (!args.length) throw new Error("Missing trim position");
   const length = pcm.channels[0]!.length;
   let previous = 0;
+  let unreached = 0;
   const positions = args.map((text) => {
     const relative = !text.startsWith("=") && !text.startsWith("-");
     const value = seconds(relative ? text : text.slice(1), pcm.sampleRate);
@@ -18,6 +22,7 @@ export function trimAudio(pcm: PcmAudio, args: readonly string[]): PcmAudio {
     if (!Number.isSafeInteger(position) || position < previous)
       throw new Error("Trim positions must be increasing");
     previous = position;
+    if (position > length) unreached++;
     return Math.min(position, length);
   });
   if (positions.length % 2) positions.push(length);
@@ -26,16 +31,20 @@ export function trimAudio(pcm: PcmAudio, args: readonly string[]): PcmAudio {
     0
   );
   return {
-    ...pcm,
-    channels: pcm.channels.map((channel) => {
-      const output = new Float64Array(size);
-      let offset = 0;
-      for (let i = 0; i < positions.length; i += 2) {
-        output.set(channel.subarray(positions[i], positions[i + 1]), offset);
-        offset += positions[i + 1]! - positions[i]!;
-      }
-      return output;
-    })
+    consumed: positions.at(-1)!,
+    unreached,
+    pcm: {
+      ...pcm,
+      channels: pcm.channels.map((channel) => {
+        const output = new Float64Array(size);
+        let offset = 0;
+        for (let i = 0; i < positions.length; i += 2) {
+          output.set(channel.subarray(positions[i], positions[i + 1]), offset);
+          offset += positions[i + 1]! - positions[i]!;
+        }
+        return output;
+      })
+    }
   };
 }
 

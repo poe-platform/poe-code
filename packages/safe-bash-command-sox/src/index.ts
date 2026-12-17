@@ -11,7 +11,14 @@ import {
   type VirtualShellPlugin
 } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
-import { effects, numeric, processAudio, type FormatOptions } from "./process.js";
+import {
+  effects,
+  numeric,
+  processAudio,
+  type FormatOptions,
+  type ProcessingOptions
+} from "./process.js";
+import { outputFilename, type CombineMode } from "./combine.js";
 export interface SoxLimits {
   readonly maxInputBytes: number;
   readonly maxOutputBytes: number;
@@ -208,7 +215,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (args[0] === "--help" || args[0] === "-h") {
           await writeText(
             context.stdout,
-            "Usage: sox [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --i [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\nFORMAT: -t TYPE -r RATE -c CHANNELS -b BITS -e ENCODING -L|-B\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  trim pad norm gain rate channels remix fade reverse\n  equalizer highpass lowpass tempo pitch silence reverb compand\n  stat stats synth\n"
+            "Usage: sox [GLOBAL] [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --i [-V[level]] [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-p|-e|-a] FILE...\nGLOBAL: --combine concatenate|sequence|mix|mix-power|merge|multiply\n        -m mix, -M merge, -T multiply, --norm[=DB], -G, -D\nINPUT:  -v FACTOR adjusts the next input volume\nFORMAT: -t TYPE -r RATE -c CHANNELS -b BITS -e ENCODING -L|-B\n        Types: wav raw aiff au flac mp3 ogg. -n is the null device.\nEffects:\n  trim pad norm gain rate channels remix fade reverse\n  equalizer highpass lowpass tempo pitch silence reverb compand\n  stat stats synth\nChains: EFFECT ... : EFFECT ... ; : newfile : restart splits output\n"
           );
           return { exitCode: 0 };
         }
@@ -217,14 +224,65 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         }
         const files: { name: string; options: FormatOptions }[] = [];
         let pending: FormatOptions = {};
+        const processing: ProcessingOptions = {};
         let index = 0;
         for (; index < args.length; index++) {
           const arg = args[index]!;
-          if (effects.has(arg)) break;
+          if (effects.has(arg) || [":", "newfile", "restart"].includes(arg)) break;
+          if (
+            ["-m", "-M", "-T"].includes(arg) ||
+            arg === "--combine" ||
+            arg.startsWith("--combine=")
+          ) {
+            const mode =
+              arg === "-m"
+                ? "mix"
+                : arg === "-M"
+                  ? "merge"
+                  : arg === "-T"
+                    ? "multiply"
+                    : arg.startsWith("--combine=")
+                      ? arg.slice("--combine=".length)
+                      : args[++index];
+            if (
+              !mode ||
+              !["concatenate", "sequence", "mix", "mix-power", "merge", "multiply"].includes(mode)
+            )
+              throw new Error("Invalid combine method");
+            processing.combine = mode as CombineMode;
+            continue;
+          }
+          if (arg === "-v" || arg === "--volume" || arg.startsWith("--volume=")) {
+            pending.volume = numeric(
+              arg.startsWith("--volume=") ? arg.slice("--volume=".length) : args[++index],
+              "volume"
+            );
+            continue;
+          }
+          if (arg === "-G" || arg === "--guard") {
+            processing.guard = true;
+            continue;
+          }
+          if (arg === "-D" || arg === "--no-dither") continue; // PCM encoding is deterministic, without automatic dither.
+          if (arg === "--norm" || arg.startsWith("--norm=")) {
+            processing.norm =
+              arg === "--norm" ? 0 : numeric(arg.slice("--norm=".length), "normalization level");
+            if (!Number.isFinite(10 ** (processing.norm / 20)))
+              throw new Error("Normalization level is out of range");
+            continue;
+          }
           if (["-r", "-c", "-b", "-e", "-t"].includes(arg)) {
             const value = args[++index];
             if (value === undefined) throw new Error(`Missing ${arg}`);
-            if (arg === "-e") pending.encoding = ({ signed: "signed-integer", unsigned: "unsigned-integer", float: "floating-point" } as Record<string, string>)[value] ?? value;
+            if (arg === "-e")
+              pending.encoding =
+                (
+                  {
+                    signed: "signed-integer",
+                    unsigned: "unsigned-integer",
+                    float: "floating-point"
+                  } as Record<string, string>
+                )[value] ?? value;
             else if (arg === "-t") {
               if (!formatNames.includes(value)) throw new Error("Unsupported audio format");
               pending.type = value;
@@ -256,6 +314,12 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         }
         if (!output.options.type && output.name !== "-" && output.name !== "-n")
           throw new Error("Unknown output format; specify -t TYPE");
+        if (output.options.volume !== undefined) throw new Error("Volume is an input-only option");
+        const multiple = args.slice(index).includes("newfile");
+        if (multiple && output.name === "-")
+          throw new Error("Multiple output files require a filename");
+        // Validate filename substitutions before rendering or writing any output.
+        if (multiple) outputFilename(output.name, 1);
         const inputs: Uint8Array[] = [];
         const inputOptions: FormatOptions[] = [];
         let total = 0;
@@ -276,16 +340,19 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           args.slice(index),
           { ...nullOptions, ...output.options },
           limits,
-          inputOptions
+          inputOptions,
+          processing
         );
-        if (result.bytes.length > limits.maxOutputBytes)
-          throw new Error("Output byte limit exceeded");
-        if (output.name === "-") await writeBytes(context.stdout, result.bytes, context.signal);
-        else if (output.name !== "-n") {
-          const path = output.name.startsWith("/") ? output.name : context.cwd + "/" + output.name;
-          await writeFileOutput(context, result.bytes, (data) =>
-            writeFuseFile(context.fs, path, data, { signal: context.signal })
-          );
+        for (const [index, bytes] of result.outputs.entries()) {
+          context.signal.throwIfAborted();
+          if (output.name === "-") await writeBytes(context.stdout, bytes, context.signal);
+          else if (output.name !== "-n") {
+            const name = multiple ? outputFilename(output.name, index + 1) : output.name;
+            const path = name.startsWith("/") ? name : context.cwd + "/" + name;
+            await writeFileOutput(context, bytes, (data) =>
+              writeFuseFile(context.fs, path, data, { signal: context.signal })
+            );
+          }
         }
         if (result.stderr) await writeText(context.stderr, result.stderr);
         return { exitCode: 0 };

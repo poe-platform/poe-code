@@ -115,7 +115,7 @@ export function silenceAudio(
   pcm: PcmAudio,
   args: readonly string[],
   check: (frames: number, channels?: number) => void
-): PcmAudio {
+): { pcm: PcmAudio; consumed: number } {
   let index = 0;
   const leave = args[index] === "-l";
   if (leave) index++;
@@ -158,7 +158,8 @@ export function silenceAudio(
     trimming = above > 0;
   let held = 0,
     found = 0,
-    stopped = false;
+    stopped = false,
+    consumed = pcm.channels[0]!.length;
   const copy = (start: number, end: number) => {
     for (let c = 0; c < output.length; c++)
       for (let frame = start; frame < end; frame++)
@@ -204,6 +205,7 @@ export function silenceAudio(
           held = 0;
           if (below > 0) {
             stopped = true;
+            consumed = i + 1;
             break;
           }
           trimming = true;
@@ -220,5 +222,5 @@ export function silenceAudio(
   }
   const length = pcm.channels[0]!.length;
   if (!stopped && !trimming && held && !leave) copy(length - held, length);
-  return { ...pcm, channels: output.map((ch) => ch.slice(0, written)) };
+  return { pcm: { ...pcm, channels: output.map((ch) => ch.slice(0, written)) }, consumed };
 }

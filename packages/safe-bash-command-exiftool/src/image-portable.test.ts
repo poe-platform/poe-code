@@ -16,7 +16,7 @@ it("imports exiftool without Node builtins or globals", async () => {
 
   });
   const context = createContext({ TextEncoder, TextDecoder, Uint8Array, ReadableStream, WritableStream,
-    AbortController, AbortSignal, setTimeout, clearTimeout, crypto: globalThis.crypto, DOMException, btoa, atob, performance, wasmModules: wasm.wasmModules },
+    WebAssembly: { Instance: WebAssembly.Instance }, AbortController, AbortSignal, setTimeout, clearTimeout, crypto: globalThis.crypto, DOMException, btoa, atob, performance, wasmModules: wasm.wasmModules },
     {codeGeneration: {strings: false, wasm: false}});
   runInContext(output.outputFiles[0]!.text, context);
   assert.equal(runInContext("typeof commands.exiftoolCommands", context), "function");

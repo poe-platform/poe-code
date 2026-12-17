@@ -13,7 +13,7 @@ import { inspectPng, editPng, type MetadataTag } from "./png.js";
 import { inspectXmpFile, editXmp, xmpWriteTags } from "./xmp.js";
 import { inspectTiff, editTiff, tiffWriteTags } from "./tiff.js";
 import { inspectJpeg, editJpeg, jpegWriteTags } from "./jpeg.js";
-import { inspectPdf, editPdf, pdfWriteTags } from "./pdf.js";
+import { getPdf } from "#pdf";
 import { Publication } from "./publication.js";
 import { Resources, ResourceLimitError, type ResourceLimits } from "./resources.js";
 import { encodeJsonScalar, printable } from "./scalar.js";
@@ -107,7 +107,7 @@ function inspectMetadata(bytes: Uint8Array, file: string, resources: Resources):
   const extension = file.slice(file.lastIndexOf(".") + 1).toUpperCase();
   if (bytes[0] === 255 && bytes[1] === 216) return inspectJpeg(bytes, resources).tags;
   if (bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) return inspectPng(bytes, resources).tags;
-  if (extension === "PDF" || (bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70 && bytes[4] === 45)) return inspectPdf(bytes, resources).tags;
+  if (extension === "PDF" || (bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70 && bytes[4] === 45)) return getPdf().inspectPdf(bytes, resources).tags;
   if ((bytes[0] === 73 && bytes[1] === 73 && bytes[2] === 42 && bytes[3] === 0) || (bytes[0] === 77 && bytes[1] === 77 && bytes[2] === 0 && bytes[3] === 42)) return inspectTiff(bytes, resources).tags;
   if (extension === "XMP") return inspectXmpFile(bytes, resources).tags;
   const container = inspectContainerOrWebp(bytes, extension, resources);
@@ -303,9 +303,9 @@ Limits:
                 const values = selected(srcTags, invocation.tags, false, resources);
                 resources.admit("work", values.length * exiftoolRegistry.tags.length * 16);
                 resources.admit("retained", values.length * 128);
-                assignments = values.filter(tag => xmp ? Object.hasOwn(xmpWriteTags, tag.name) : tiff ? Object.hasOwn(tiffWriteTags, tag.name) : isPdf ? pdfWriteTags.has(tag.name) : jpeg ? Object.hasOwn(jpegWriteTags, tag.name) : Object.hasOwn(exiftoolRegistry.writeChunks, tag.name)).map(tag => ({ name: tag.name, operation: "set" as const, value: jpeg && tag.group === "JFIF" && tag.name === "ResolutionUnit" ? String(Number(tag.value) + 1) : tag.value }));
+                assignments = values.filter(tag => xmp ? Object.hasOwn(xmpWriteTags, tag.name) : tiff ? Object.hasOwn(tiffWriteTags, tag.name) : isPdf ? getPdf().pdfWriteTags.has(tag.name) : jpeg ? Object.hasOwn(jpegWriteTags, tag.name) : Object.hasOwn(exiftoolRegistry.writeChunks, tag.name)).map(tag => ({ name: tag.name, operation: "set" as const, value: jpeg && tag.group === "JFIF" && tag.name === "ResolutionUnit" ? String(Number(tag.value) + 1) : tag.value }));
               }
-              const edited = !assignments.length ? bytes : xmp ? editXmp(bytes, assignments, resources) : tiff ? editTiff(bytes, assignments, resources) : jpeg ? editJpeg(bytes, assignments, resources) : isPdf ? editPdf(bytes, assignments, resources) : editPng(bytes, assignments, resources);
+              const edited = !assignments.length ? bytes : xmp ? editXmp(bytes, assignments, resources) : tiff ? editTiff(bytes, assignments, resources) : jpeg ? editJpeg(bytes, assignments, resources) : isPdf ? getPdf().editPdf(bytes, assignments, resources) : editPng(bytes, assignments, resources);
               resources.admit("retained", edited.length * 3);
               resources.admit("work", bytes.length);
               if (original && invocation.destination === undefined && !assignments.some(op => op.operation === "set" && op.value !== "") && edited.length === bytes.length && edited.every((byte, index) => byte === bytes[index])) { unchanged++; continue; }
@@ -515,11 +515,11 @@ export function evalSyncExiftool(
           const srcJpeg = srcBytes[0] === 255 && srcBytes[1] === 216;
           const srcPng = srcBytes.length >= 8 && srcBytes[0] === 137 && srcBytes[1] === 80 && srcBytes[2] === 78 && srcBytes[3] === 71;
           if (!srcIsPdf && !srcJpeg && !srcPng) return undefined;
-          const srcTags = srcJpeg ? inspectJpeg(srcBytes, resources).tags : srcIsPdf ? inspectPdf(srcBytes, resources).tags : inspectPng(srcBytes, resources).tags;
+          const srcTags = srcJpeg ? inspectJpeg(srcBytes, resources).tags : srcIsPdf ? getPdf().inspectPdf(srcBytes, resources).tags : inspectPng(srcBytes, resources).tags;
           const values = selected(srcTags, invocation.tags, false, resources);
-          assignments = values.filter(tag => isPdf ? pdfWriteTags.has(tag.name) : jpeg ? Object.hasOwn(jpegWriteTags, tag.name) : Object.hasOwn(exiftoolRegistry.writeChunks, tag.name)).map(tag => ({ name: tag.name, operation: "set" as const, value: jpeg && tag.group === "JFIF" && tag.name === "ResolutionUnit" ? String(Number(tag.value) + 1) : tag.value }));
+          assignments = values.filter(tag => isPdf ? getPdf().pdfWriteTags.has(tag.name) : jpeg ? Object.hasOwn(jpegWriteTags, tag.name) : Object.hasOwn(exiftoolRegistry.writeChunks, tag.name)).map(tag => ({ name: tag.name, operation: "set" as const, value: jpeg && tag.group === "JFIF" && tag.name === "ResolutionUnit" ? String(Number(tag.value) + 1) : tag.value }));
         }
-        const edited = jpeg ? editJpeg(bytes, assignments, resources) : isPdf ? editPdf(bytes, assignments, resources) : editPng(bytes, assignments, resources);
+        const edited = jpeg ? editJpeg(bytes, assignments, resources) : isPdf ? getPdf().editPdf(bytes, assignments, resources) : editPng(bytes, assignments, resources);
         if (invocation.destination === undefined && !assignments.some(op => op.operation === "set" && op.value !== "") && edited.length === bytes.length && edited.every((byte, index) => byte === bytes[index])) {
           unchanged++;
           continue;
@@ -540,7 +540,7 @@ export function evalSyncExiftool(
         }
         continue;
       }
-      const metadata = jpeg ? inspectJpeg(bytes, resources).tags : png ? inspectPng(bytes, resources).tags : inspectPdf(bytes, resources).tags;
+      const metadata = jpeg ? inspectJpeg(bytes, resources).tags : png ? inspectPng(bytes, resources).tags : getPdf().inspectPdf(bytes, resources).tags;
       const tags = printConverted([...systemTags(file, bytes.length, metadata, invocation, resources), ...metadata], invocation, resources);
       const chosen = selected(tags, invocation.tags, invocation.json ? invocation.groupFamily === 4 : invocation.duplicates && !invocation.csv, resources);
       if (invocation.xml || invocation.tabular || invocation.template !== undefined) {

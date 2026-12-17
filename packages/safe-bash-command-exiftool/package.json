@@ -41,5 +41,11 @@
       "scripts/exiftool-wasm.test.ts",
       "scripts/exiftool-cooperation.test.ts"
     ]
+  },
+  "imports": {
+    "#pdf": {
+      "bun": "./dist/pdf-loader.bun.js",
+      "default": "./dist/pdf-loader.js"
+    }
   }
 }

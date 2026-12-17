@@ -1,9 +1,20 @@
 import type { ByteSource, CommandDefinition } from "safe-bash-contracts";
-import { integer, UsageError, value } from "safe-bash-io-engine/internal";
+import { UsageError, value } from "safe-bash-io-engine/internal";
 import { numericOptions } from "safe-bash-text-stream-engine/stream-inspection/numeric-options";
 import { command, RecordBuffer, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
 import { dataFiles } from "./data-files.js";
 import { objectTargets } from "./object.js";
+
+function minimumLength(specification: string): number {
+  // GNU strings uses strtoul with base zero and excludes UINT_MAX itself.
+  const match = /^[\t-\r ]*\+?(0[xX][0-9a-fA-F]+|0[0-7]*|[1-9][0-9]*)$/u.exec(specification);
+  if (!match || match[0] !== specification) throw new UsageError(`invalid number '${specification}'`);
+  const digits = match[1]!;
+  const radix = digits.startsWith("0x") || digits.startsWith("0X") ? 16 : digits.startsWith("0") ? 8 : 10;
+  const minimum = Number.parseInt(digits, radix);
+  if (minimum < 1 || minimum >= 4294967295) throw new UsageError(`invalid number '${specification}'`);
+  return minimum;
+}
 
 export function createStringsWithSettings(limits: StreamInspectionLimits): CommandDefinition {
   return command("strings", limits, async session => {
@@ -32,13 +43,8 @@ export function createStringsWithSettings(limits: StreamInspectionLimits): Comma
     const width = encoding === "l" || encoding === "b" ? 2 : encoding === "L" || encoding === "B" ? 4 : 1;
     const separator = new TextEncoder().encode(value(parsed, "s") ?? "\n");
     let minimum = 4;
-    for (const specification of parsed.values.get("n") ?? []) minimum = integer(specification, 1);
-    if (parsed.legacyValue !== undefined) {
-      const specification = parsed.legacyValue;
-      if (!/^(?:0[0-7]*|[1-9][0-9]*)$/u.test(specification)) throw new UsageError(`invalid number '${specification}'`);
-      minimum = Number.parseInt(specification, specification.startsWith("0") ? 8 : 10);
-      if (minimum < 1 || minimum >= 4294967295) throw new UsageError(`invalid number '${specification}'`);
-    }
+    for (const specification of parsed.values.get("n") ?? []) minimum = minimumLength(specification);
+    if (parsed.legacyValue !== undefined) minimum = minimumLength(parsed.legacyValue);
     const files = parsed.operands.filter(name => name !== "-");
     if (parsed.operands.length && !files.length) throw new UsageError("missing file operand after '-' (use no operands for stdin)");
     const scan = async (source: ByteSource, name: string, regionOffset = 0) => {

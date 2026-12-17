@@ -28,3 +28,17 @@ test("published tree filters virtual repositories through the shell and substitu
     0, "/work\nsrc\ncache\nmain.ts\n", "",
   ]);
 });
+
+test("tree directory errors retain their JSON contents shape through the shell", async t => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  const shell = new Shell({ fs }).use(treeCommands());
+  t.after(() => shell.dispose());
+  fs.opendir = async () => { throw new Error("directory backend unavailable"); };
+  const result = await shell.exec("tree -Ji --noreport /work");
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stderr, "tree: /work: internal error\n");
+  assert.deepEqual(JSON.parse(result.stdout), [
+    { type: "directory", name: "/work", contents: [{ error: "internal error" }] },
+  ]);
+});

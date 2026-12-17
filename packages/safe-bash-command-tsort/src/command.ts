@@ -40,7 +40,28 @@ export function createTsortCommand(options: TsortCommandsOptions = {}): CommandD
         if (context.env.POSIXLY_CORRECT !== undefined) optionsEnded = true;
       }
       if (information !== undefined) {
-        await lifecycle.write("--help".startsWith(information) ? "Usage: tsort [OPTION] [FILE]\nWrite a topological ordering of whitespace-separated node pairs.\nWith no FILE, or FILE -, read standard input.\nOptions: --help --version\n" : "tsort (virtual-bash)\n");
+        await lifecycle.write(information === "--help" ? `Usage: tsort [OPTION] [FILE]
+Write totally ordered list consistent with the partial ordering in FILE.
+
+With no FILE, or when FILE is -, read standard input.
+
+      --help
+         display this help and exit
+      --version
+         output version information and exit
+
+GNU coreutils online help: <https://www.gnu.org/software/coreutils/>
+Report any translation bugs to <https://translationproject.org/team/>
+Full documentation <https://www.gnu.org/software/coreutils/tsort>
+or available locally via: info '(coreutils) tsort invocation'
+` : `tsort (GNU coreutils) 9.10
+Copyright (C) 2026 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+
+Written by Mark Kettenis.
+`);
       } else {
         if (files.length > 1) throw new TsortError(`extra operand ${quote(files[1]!, context.env)}`, true);
         const reader = new Reader(files[0] ?? "-", lifecycle);

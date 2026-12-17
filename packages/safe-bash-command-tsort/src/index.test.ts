@@ -52,25 +52,50 @@ for (const operand of [".", "empty"]) {
  });
 }
 
+// GNU coreutils 9.10, C locale: src/tsort.c and shared help/version text.
+const help = `Usage: tsort [OPTION] [FILE]
+Write totally ordered list consistent with the partial ordering in FILE.
+
+With no FILE, or when FILE is -, read standard input.
+
+      --help
+         display this help and exit
+      --version
+         output version information and exit
+
+GNU coreutils online help: <https://www.gnu.org/software/coreutils/>
+Report any translation bugs to <https://translationproject.org/team/>
+Full documentation <https://www.gnu.org/software/coreutils/tsort>
+or available locally via: info '(coreutils) tsort invocation'
+`;
+const version = `tsort (GNU coreutils) 9.10
+Copyright (C) 2026 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+
+Written by Mark Kettenis.
+`;
+
 for (const [args, expected] of [
-  [["--help"], "Usage: tsort"],
-  [["--he"], "Usage: tsort"],
-  [["--hel"], "Usage: tsort"],
-  [["f", "--help"], "Usage: tsort"],
-  [["--help", "f"], "Usage: tsort"],
-  [["f", "--h"], "Usage: tsort"],
-  [["missing", "--help"], "Usage: tsort"],
-  [["f", "extra", "--help"], "Usage: tsort"],
-  [["--help", "--"], "Usage: tsort"],
-  [["--help", "--version"], "Usage: tsort"],
-  [["--help", "--bogus"], "Usage: tsort"],
-  [["--version"], "tsort (virtual-bash)"],
-  [["--ver"], "tsort (virtual-bash)"],
-  [["f", "--version"], "tsort (virtual-bash)"],
-  [["--version", "f"], "tsort (virtual-bash)"],
-  [["f", "--v"], "tsort (virtual-bash)"],
-  [["--version", "--help"], "tsort (virtual-bash)"],
-  [["--version", "--"], "tsort (virtual-bash)"],
+  [["--help"], help],
+  [["--he"], help],
+  [["--hel"], help],
+  [["f", "--help"], help],
+  [["--help", "f"], help],
+  [["f", "--h"], help],
+  [["missing", "--help"], help],
+  [["f", "extra", "--help"], help],
+  [["--help", "--"], help],
+  [["--help", "--version"], help],
+  [["--help", "--bogus"], help],
+  [["--version"], version],
+  [["--ver"], version],
+  [["f", "--version"], version],
+  [["--version", "f"], version],
+  [["f", "--v"], version],
+  [["--version", "--help"], version],
+  [["--version", "--"], version],
 ] as const) {
   test(`tsort honors the first information option: ${args.join(" ")}`, async () => {
     const values = createCommandArguments([...args]);
@@ -85,7 +110,7 @@ for (const [args, expected] of [
       signal: new AbortController().signal,
     });
     assert.equal(result.exitCode, 0, stderr);
-    assert.ok(stdout.startsWith(expected), stdout);
+    assert.equal(stdout, expected);
     assert.equal(stderr, "");
   });
 }
@@ -97,7 +122,7 @@ for (const [args, posix, exitCode, expected] of [
   [["f", "--help"], true, 1, "extra operand '--help'"],
   [["f", "--version"], true, 1, "extra operand '--version'"],
   [["--help", "f"], true, 0, "Usage: tsort"],
-  [["--v", "f"], true, 0, "tsort (virtual-bash)"],
+  [["--v", "f"], true, 0, "tsort (GNU coreutils) 9.10"],
   [["--bogus", "--help"], false, 1, "unrecognized option '--bogus'"],
   [["-x", "--help"], false, 1, "invalid option -- 'x'"],
   [["--help=x"], false, 1, "option '--help' doesn't allow an argument"],

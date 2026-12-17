@@ -242,7 +242,11 @@
         "$TURBO_ROOT$/scripts/vitest-batch-worker.mjs",
         "$TURBO_ROOT$/scripts/vitest-immediate-reporter.mjs",
         "$TURBO_ROOT$/scripts/wasm-vm.fixture.ts",
-        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts",
+        "$TURBO_ROOT$/tests/integration/document-command-defaults.test.ts",
+        "$TURBO_ROOT$/tests/integration/ssconvert-clock.test.ts",
+        "$TURBO_ROOT$/tests/integration/ssconvert-core-defaults.test.ts",
+        "$TURBO_ROOT$/tests/integration/ssconvert-csv-line-endings.test.ts"
       ],
       "outputs": [],
       "cache": false

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { Shell, optionalCommands, ssconvertCommands } from "../../packages/safe-bash/src/core.js";
-import { createXlsxWriter, readXlsx, type CapabilityContext } from "../../packages/safe-bash-command-ssconvert/src/index.js";
+import { createXlsxWriter, readXlsx, type CapabilityContext } from "safe-bash-command-ssconvert";
 
 const context: CapabilityContext = {
   signal: new AbortController().signal,

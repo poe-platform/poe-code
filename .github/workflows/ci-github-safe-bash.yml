@@ -63,6 +63,10 @@ on:
       - scripts/isolated-package.mjs
       - .nvmrc
       - .github/workflows/package-github.yml
+      - tests/integration/document-command-defaults.test.ts
+      - tests/integration/ssconvert-clock.test.ts
+      - tests/integration/ssconvert-core-defaults.test.ts
+      - tests/integration/ssconvert-csv-line-endings.test.ts
   pull_request:
     paths:
       - packages/safe-bash/tests/**
@@ -123,6 +127,10 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - tests/integration/document-command-defaults.test.ts
+      - tests/integration/ssconvert-clock.test.ts
+      - tests/integration/ssconvert-core-defaults.test.ts
+      - tests/integration/ssconvert-csv-line-endings.test.ts
 permissions:
   contents: read
   packages: write

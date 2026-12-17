@@ -3564,7 +3564,11 @@
       "tests/integration/overlay-file-commands.test.ts",
       "tests/integration/safe-bash-command-exports.test.ts",
       "scripts/package-safe-bash-consumers.test.ts",
-      "scripts/workerd-safe-bash.test.ts"
+      "scripts/workerd-safe-bash.test.ts",
+      "tests/integration/document-command-defaults.test.ts",
+      "tests/integration/ssconvert-clock.test.ts",
+      "tests/integration/ssconvert-core-defaults.test.ts",
+      "tests/integration/ssconvert-csv-line-endings.test.ts"
     ]
   },
   "engines": {

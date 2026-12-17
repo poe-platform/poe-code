@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
+import { createRgCommand } from "./index.js";
+import { Matcher } from "./matcher.js";
+
+async function search(flags: readonly string[], input: string, options: Parameters<typeof createRgCommand>[0] = {}, signal = new AbortController().signal) {
+  const values = createCommandArguments(["-U", ...flags, "-"]);
+  let stdout = "", stderr = "";
+  const result = await createRgCommand(options).execute({
+    command: "rg", args: values.args, argumentValues: values, cwd: "/", env: {},
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(input), signal,
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  return { stdout, stderr, exitCode: result.exitCode };
+}
+
+for (const tail of ["b\na\n", "a\na\n"]) {
+  test(`large multiline record scanning can cancel before splitting the entire input: ${JSON.stringify(tail)}`, async t => {
+    const input = "a\n".repeat(32768) + tail;
+    const controller = new AbortController();
+    const reason = new Error("stop record scanning");
+    let matchingComplete = false, scans = 0, checkpoints = 0;
+    const matchBuffer = Matcher.prototype.matchBuffer;
+    t.mock.method(Matcher.prototype, "matchBuffer", function (this: Matcher, ...args: Parameters<typeof matchBuffer>) {
+      const matches = matchBuffer.apply(this, args);
+      matchingComplete = true;
+      return matches;
+    });
+    const indexOf = Uint8Array.prototype.indexOf;
+    t.mock.method(Uint8Array.prototype, "indexOf", function (this: Uint8Array, value: number, offset?: number) {
+      if (matchingComplete && value === 10 && this.length === input.length) scans++;
+      return indexOf.call(this, value, offset);
+    });
+    registerYieldCheckpoint(controller.signal, () => {
+      if (matchingComplete && ++checkpoints === 8) controller.abort(reason);
+    });
+    await assert.rejects(search(["--text", "b\\na"], input, {}, controller.signal), error => error === reason);
+    assert.ok(scans > 0 && scans <= 256, `expected one bounded batch before cancellation, scanned ${scans} records`);
+  });
+}
+
+for (const [delimiter, flags, pattern, output] of [
+  ["\n", [], "b\\na", "32769:65536:b\n32770:65538:a\n"],
+  ["\r\n", ["--crlf"], "b\\r\\na", "32769:98304:b\r\n32770:98307:a\r\n"],
+] as const) {
+  test(`large multiline search preserves late record numbers and offsets: ${JSON.stringify(delimiter)}`, async () => {
+    const input = (`a${delimiter}`).repeat(32768) + `b${delimiter}a${delimiter}`;
+    assert.deepEqual(await search(["-nb", ...flags, pattern], input), { stdout: output, stderr: "", exitCode: 0 });
+  });
+}
+
+test("large multiline search preserves context across batch boundaries", async () => {
+  const input = "x\n".repeat(32895) + "b\na\nz\n";
+  assert.deepEqual(await search(["-n", "-C", "1", "b\\na"], input), {
+    stdout: "32895-x\n32896:b\n32897:a\n32898-z\n", stderr: "", exitCode: 0,
+  });
+});
+
+test("large multiline JSON keeps match and searched-byte totals", async () => {
+  const input = "x\n".repeat(32768) + "b\na\n";
+  const result = await search(["--json", "b\\na"], input);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "");
+  const events = result.stdout.trim().split("\n").map(line => JSON.parse(line));
+  assert.deepEqual(events.filter(event => event.type === "match").map(event => [event.data.line_number, event.data.absolute_offset, event.data.lines.text]), [
+    [32769, 65536, "b\n"], [32770, 65538, "a\n"],
+  ]);
+  for (const event of events.filter(event => event.type === "end" || event.type === "summary")) {
+    assert.equal(event.data.stats.matches, 1);
+    assert.equal(event.data.stats.matched_lines, 2);
+    assert.equal(event.data.stats.bytes_searched, input.length);
+  }
+});
+
+test("large multiline search reports stats and empty matches", async () => {
+  const input = "x\n".repeat(32768) + "b\na\n";
+  const result = await search(["--stats", "b\\na"], input);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "");
+  assert.ok(result.stdout.startsWith("b\na\n"));
+  assert.ok(result.stdout.includes("1 matches\n2 matched lines\n"));
+  assert.ok(result.stdout.includes(`${input.length} bytes searched\n`));
+  assert.deepEqual(await search(["z\\nz"], input), { stdout: "", stderr: "", exitCode: 1 });
+});
+
+test("large multiline search detects a binary byte past an early match", async () => {
+  const input = "b\na\n" + "x\n".repeat(32768) + "\0";
+  assert.deepEqual(await search(["b\\na"], input), {
+    stdout: 'binary file matches (found "\\0" byte around offset 65540)\n', stderr: "", exitCode: 0,
+  });
+  assert.deepEqual(await search(["--text", "b\\na"], input), { stdout: "b\na\n", stderr: "", exitCode: 0 });
+});
+
+for (const flags of [["-q"], ["-m", "1"]]) {
+  test(`large multiline early exit preserves input and line limits: ${flags.join(" ")}`, async () => {
+    const input = "b\na\n" + "x\n".repeat(32768) + "long\n";
+    assert.deepEqual(await search([...flags, "b\\na"], input), { stdout: flags[0] === "-q" ? "" : "b\n", stderr: "", exitCode: 0 });
+    for (const options of [{ maxFileBytes: 65536 }, { maxLineBytes: 3 }]) {
+      const result = await search([...flags, "b\\na"], input, options);
+      assert.equal(result.exitCode, 2);
+      assert.equal(result.stdout, "");
+      assert.ok(result.stderr.includes("maxFileBytes" in options ? "maxBytes" : "line byte limit exceeded"), result.stderr);
+    }
+  });
+}
+
+test("large multiline replacement keeps cross-record groups", async () => {
+  assert.deepEqual(await search(["-r", "X", "b\\na"], "x\n".repeat(32768) + "b\na\n"), {
+    stdout: "X\n", stderr: "", exitCode: 0,
+  });
+});
+
+test("large multiline search preserves NUL-delimited records", async () => {
+  assert.deepEqual(await search(["--null-data", "-nb", "b\\na"], "x\0".repeat(32768) + "b\na\0"), {
+    stdout: "32769:65536:b\na\0", stderr: "", exitCode: 0,
+  });
+});

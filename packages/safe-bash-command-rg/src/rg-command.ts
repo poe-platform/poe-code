@@ -137,7 +137,11 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
   const binaryOutput = selectedOutput && args.mode === "lines" && binary === "binary";
   const needAll = args.replacement !== undefined || args.onlyMatching || args.mode === "json" || args.mode === "matches" || args.stats === true;
   const batchSize = () => Number.isFinite(args.maxCount) || args.quiet && args.mode !== "json" || args.mode === "with" || args.mode === "without" || binaryOutput && state.binaryOffset !== null ? 1 : 128;
-  let syncBatches = source instanceof Uint8Array ? trySyncLineBatches(source, limits, state, binary, args.nullData, batchSize, needAll, args.crlf) : undefined;
+  // Large multiline subjects are already buffered; retain only the current batch
+  // of records unless replacement grouping or finite line limits need a full scan.
+  let syncBatches = source instanceof Uint8Array && !(source.length > 64 * 1024
+    && crossLineMatches !== undefined && args.replacement === undefined && limits.maxLineBytes === Infinity)
+    ? trySyncLineBatches(source, limits, state, binary, args.nullData, batchSize, needAll, args.crlf) : undefined;
   let replacementGroups: Map<Line, { matches: Match[]; lines: number; blocks: number }> | undefined;
   if (crossLineMatches && args.replacement !== undefined && args.mode === "lines" && !args.invert && source instanceof Uint8Array) {
     const records = syncBatches?.flat() ?? [];

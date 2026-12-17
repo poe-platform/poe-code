@@ -12,12 +12,14 @@ export async function dataFiles(session: Session, names: readonly string[], targ
   process: (source: ByteSource, name: string, offset: number) => Promise<void>): Promise<void> {
   const { fs } = session.context, { signal } = session;
   let inputBytes = 0;
+  let data = true;
   const input = async <T>(operation: () => Promise<T>): Promise<T> => {
     signal.throwIfAborted();
     try { return await operation(); }
     catch (error) { signal.throwIfAborted(); throw new InputFailure(error); }
   };
   for (const name of names) {
+    if (name === "-") { data = false; continue; }
     try {
       const file = await input(async () => {
         if (!name) throw new FsError("ENOENT", { path: name });
@@ -56,6 +58,17 @@ export async function dataFiles(session: Session, names: readonly string[], targ
           await session.step(bytes.length);
           return bytes;
         };
+        if (!data) {
+          await process((async function* () {
+            for (let offset = 0;;) {
+              const bytes = await read(offset, 65536);
+              if (!bytes.length) break;
+              offset += bytes.length;
+              yield bytes;
+            }
+          })(), name, 0);
+          continue;
+        }
         let size: number, range: (offset: number, length: number) => ByteSource;
         if (seekable) {
           size = Number(initial.size);

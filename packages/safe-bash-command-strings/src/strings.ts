@@ -1,6 +1,5 @@
 import type { ByteSource, CommandDefinition } from "safe-bash-contracts";
 import { integer, UsageError, value } from "safe-bash-io-engine/internal";
-import { dataMode } from "safe-bash-text-stream-engine/stream-inspection/strings-object";
 import { numericOptions } from "safe-bash-text-stream-engine/stream-inspection/numeric-options";
 import { command, RecordBuffer, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
 import { dataFiles } from "./data-files.js";
@@ -8,10 +7,12 @@ import { dataFiles } from "./data-files.js";
 export function createStringsWithSettings(limits: StreamInspectionLimits): CommandDefinition {
   return command("strings", limits, async session => {
     let radix: string | undefined;
+    let data = false;
     const parsed = numericOptions(session.context.args, "adfon:s:t:we:U:T:", {
       all: "a", "print-file-name": "f", bytes: "n", "output-separator": "s", radix: "t", "include-all-whitespace": "w",
       encoding: "e", unicode: "U", data: "d", target: "T",
     }, undefined, (key, specification) => {
+      if (key === "a" || key === "d") data = key === "d";
       if (key === "o") radix = "o";
       if (key === "t") {
         if (specification === undefined || !["d", "o", "x"].includes(specification)) throw new UsageError(`invalid radix '${specification}'`);
@@ -20,7 +21,6 @@ export function createStringsWithSettings(limits: StreamInspectionLimits): Comma
     });
     const target = value(parsed, "T");
     if (target !== undefined && !["elf64-x86-64", "elf32-i386"].includes(target)) throw new UsageError(`unsupported target '${target}'`);
-    const data = dataMode(session.context.args);
     let encoding = value(parsed, "e") ?? "s";
     if (!["s", "S", "l", "b", "L", "B"].includes(encoding)) throw new UsageError(`invalid encoding '${encoding}'`);
     const modes: Readonly<Record<string, string>> = { d: "default", i: "invalid", l: "locale", x: "hex", e: "escape", h: "highlight" };
@@ -126,7 +126,7 @@ export function createStringsWithSettings(limits: StreamInspectionLimits): Comma
       await flush();
     };
     const names = session.names(files);
-    if (data && files.length) await dataFiles(session, names, target, scan);
+    if (data && files.length) await dataFiles(session, parsed.operands, target, scan);
     else await session.files(names, scan);
   });
 }

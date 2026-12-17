@@ -241,3 +241,32 @@ test("missing and empty operands report errors and continue", async () => {
   assert.equal(result.stderr.split("ENOENT").length - 1, 2);
   assert.equal(released(), 1);
 });
+
+// GNU binutils 2.44: options select the initial mode; a positional dash
+// permanently selects full scans for the remaining file operands.
+for (const [args, modes] of [
+  [["-d", "/input", "-", "/input"], [true, false]],
+  [["-", "-d", "/input"], [false]],
+  [["/input", "-", "-d", "/input"], [true, false]],
+  [["-d", "/input", "--", "-", "/input"], [true, false]],
+  [["-ad", "/input", "/input"], [true, true]],
+  [["-da", "/input", "-", "/input"], [false, false]],
+] as const) {
+  test(`positional scan mode: ${args.join(" ")}`, async () => {
+    const { fs, released } = await measured(elf(16));
+    assert.deepEqual(await run(fs, [...args]), {
+      exitCode: 0, stderr: "",
+      stdout: modes.map(data => data ? "Second selected\nFirst allocated\n" : "First allocated\nSecond selected\n").join(""),
+    });
+    assert.equal(released(), modes.length);
+  });
+}
+
+test("input budget spans data and dash-selected full scans", async () => {
+  const { fs, released } = await measured(elf(16));
+  const result = await run(fs, ["-d", "/input", "-", "/input"], { maxInputBytes: 500 });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "Second selected\nFirst allocated\n");
+  assert.ok(result.stderr.includes("input limit exceeded"), result.stderr);
+  assert.equal(released(), 2);
+});

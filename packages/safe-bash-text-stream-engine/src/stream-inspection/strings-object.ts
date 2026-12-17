@@ -3,30 +3,6 @@ import type { Session } from "./shared.js";
 
 export interface StringRegion { readonly source: ByteSource; readonly offset: number }
 
-export function dataMode(args: readonly string[]): boolean {
-  let data = false;
-  for (let index = 0; index < args.length; index++) {
-    const argument = args[index]!;
-    if (argument === "--") break;
-    if (argument === "-") data = false;
-    if (argument.startsWith("--")) {
-      if (argument === "--data") data = true;
-      else if (argument === "--all") data = false;
-      else if (["--bytes", "--output-separator", "--radix", "--encoding", "--unicode", "--target"].includes(argument)) index++;
-    } else if (argument.startsWith("-")) {
-      for (let offset = 1; offset < argument.length; offset++) {
-        const option = argument[offset]!;
-        if (option === "a" || option === "d") data = option === "d";
-        if ("nsteUT".includes(option)) {
-          if (offset === argument.length - 1) index++;
-          break;
-        }
-      }
-    }
-  }
-  return data;
-}
-
 export async function stringRegions(source: ByteSource, session: Session, target: string | undefined): Promise<readonly StringRegion[]> {
   const chunks: Uint8Array[] = [];
   let size = 0;

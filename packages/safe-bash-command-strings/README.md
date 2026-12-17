@@ -30,6 +30,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Reads use the shell filesystem and byte streams. Minimum-length filtering selects printable runs. With `-d`, seekable, revision-checked ELF files read only headers and allocated data sections; unallocated debug payload is skipped. Other named inputs retain sequential inspection, and unrecognized or malformed ELF files fall back to scanning all bytes. Input limits count bytes actually read, including metadata; offsets still refer to the original file.
+Reads use the shell filesystem and byte streams. Minimum-length filtering selects printable runs. With `-d`, seekable, revision-checked ELF files read only headers and allocated data sections; unallocated debug payload is skipped. Other named inputs retain sequential inspection, and unrecognized or malformed ELF files fall back to scanning all bytes. A lone `-` switches subsequent file operands to full-file scanning: `strings -d first.elf - second.elf` scans allocated sections in the first file and all bytes in the second. Input limits count bytes actually read, including metadata; offsets still refer to the original file.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

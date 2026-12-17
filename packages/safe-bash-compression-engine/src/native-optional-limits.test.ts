@@ -18,9 +18,9 @@ function moduleWithRequests(requests: (number | undefined)[][]): RawCodecModule 
   };
 }
 
-for (const format of ["bzip2", "xz", "zstd"] as const) test(`${format} omitted native allocation quota reaches the bridge as unlimited`, async () => {
+for (const format of ["bzip2", "xz", "zstd"] as const) for (const decompress of [false, true]) test(`${format} ${decompress ? "decoder" : "encoder"} omitted native allocation quota reaches the bridge as unlimited`, async () => {
   const requests: (number | undefined)[][] = [];
-  const codec = await createCodec({ format, level: 1, decompress: true }, new AbortController().signal, () => moduleWithRequests(requests));
+  const codec = await createCodec({ format, level: 1, decompress }, new AbortController().signal, () => moduleWithRequests(requests));
   try { assert.equal(requests[0]![2], 0); assert.equal(requests[0]![7], 0); }
   finally { codec.close(); }
 });

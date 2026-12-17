@@ -98,7 +98,7 @@ for (const kind of ['alignment', 'output'] as const) test(`${kind} storage inher
 });
 
 test('alignment retains equivalences as long as the shared integer table', async t => {
-  const work = new StoredWork(context(), diff3DefaultLimits);
+  const work = new StoredWork(context(), { ...diff3DefaultLimits, work: 1000000 });
   const source = { async *[Symbol.asyncIterator]() {
     yield new TextEncoder().encode(Array.from({ length: 300 }, (_, i) => `line ${i}\n`).join(''));
   } };

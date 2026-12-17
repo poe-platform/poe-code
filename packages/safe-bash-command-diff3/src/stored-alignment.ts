@@ -3,16 +3,16 @@ import type { IndexedDocument } from 'safe-bash-diff-engine/document';
 import { Diff3Error, type Diff3Options } from './contracts.js';
 import { Edits, Numbers, StoredWork, bodyEnd, equalStoredLines, storedLine } from './stored.js';
 
-async function equivalences(files: readonly IndexedDocument[], options: Diff3Options, work: StoredWork): Promise<Numbers[]> {
+async function equivalences(files: readonly IndexedDocument[], skip: number, options: Diff3Options, work: StoredWork): Promise<Numbers[]> {
   const buckets = new IntegerTable(work.storage);
-  const count = files.reduce((sum, file) => sum + file.length, 0);
+  const count = files.reduce((sum, file) => sum + file.length - skip, 0);
   const records = new Numbers(work, count * 4);
   let next = 1;
   const result: Numbers[] = [];
   for (let file = 0; file < files.length; file++) {
-    const document = files[file]!, keys = new Numbers(work, document.length);
+    const document = files[file]!, keys = new Numbers(work, document.length - skip);
     result.push(keys);
-    for (let index = 0; index < document.length; index++) {
+    for (let index = skip; index < document.length; index++) {
       const line = await storedLine(document, index), end = await bodyEnd(line, options);
       let hash = line.terminated ? 2166136261 : 2166136260;
       for await (const bytes of document.range(line.start, end)) {
@@ -32,21 +32,43 @@ async function equivalences(files: readonly IndexedDocument[], options: Diff3Opt
         for (let i = 0; i < 4; i++) await records.set((match - 1) * 4 + i, values[i]!);
         await buckets.set(bucket, BigInt(match));
       }
-      await keys.set(index, match);
+      await keys.set(index - skip, match);
     }
   }
   return result;
 }
 
+// Only skip complete byte-identical lines. The regular comparison handles
+// CR normalization, partial lines and the 100 lines of alignment context.
+async function commonStart(a: IndexedDocument, b: IndexedDocument, work: StoredWork): Promise<number> {
+  if (work.limits.work !== Infinity || Math.min(a.length, b.length) <= 100) return 0;
+  const end = Math.min(a.size, b.size);
+  let lines = 0;
+  for (let offset = 0; offset < end; offset += 16384) {
+    const size = Math.min(16384, end - offset);
+    work.step(size);
+    const checkpoint = work.checkpoint(); if (checkpoint) await checkpoint;
+    const left = await a.data.read(8 + offset, size), right = await b.data.read(8 + offset, size);
+    for (let i = 0; i < size; i++) {
+      if (left[i] !== right[i]) return Math.max(0, lines - 100);
+      if (left[i] === 10) lines++;
+    }
+  }
+  return Math.max(0, lines - 100);
+}
+
 /** The same directional GNU alignment, with every growing vector in caller storage. */
 export async function alignStoredPair(base: IndexedDocument, variant: IndexedDocument, options: Diff3Options, work: StoredWork): Promise<Edits> {
   const total = base.length + variant.length, previousCells = work.graphCells;
-  const edits = new Edits(work, total);
+  let edits: Edits | undefined;
   try {
     if (total > 0x3fff_ffff) throw new Diff3Error('LIMIT', 'Signed edit graph index limit exceeded', 'graphCells');
     work.admit('graphCells', 24 * total + 16); work.step(total);
+    const skip = await commonStart(base, variant, work);
+    const remaining = total - 2 * skip;
+    edits = new Edits(work, remaining);
     if (total === 0) return edits;
-    const [allA, allB] = await equivalences([variant, base], options, work) as [Numbers, Numbers];
+    const [allA, allB] = await equivalences([variant, base], skip, options, work) as [Numbers, Numbers];
     let prefix = 0, suffix = 0;
     while (prefix < Math.min(allA.length, allB.length) && await allA.get(prefix) === await allB.get(prefix)) { work.step(); prefix++; }
     if (prefix === allA.length && prefix === allB.length) return edits;
@@ -54,10 +76,10 @@ export async function alignStoredPair(base: IndexedDocument, variant: IndexedDoc
     const low = Math.max(0, prefix - 100), highA = Math.min(allA.length, allA.length - suffix + 100), highB = Math.min(allB.length, allB.length - suffix + 100);
     const keys = [allA.slice(low, highA), allB.slice(low, highB)];
     const changed = keys.map(list => new Numbers(work, list.length + 1));
-    const [a, b] = await discard(keys, changed, total, work) as [Reduced, Reduced];
+    const [a, b] = await discard(keys, changed, remaining, work) as [Reduced, Reduced];
     const width = a.length + b.length + 3, origin = b.length + 1;
     const forward = new Numbers(work, width), backward = new Numbers(work, width);
-    const pending = new Numbers(work, (total + 1) * 4);
+    const pending = new Numbers(work, (remaining + 1) * 4);
     let pendingLength = 0;
     const push = async (x0: number, x1: number, y0: number, y1: number) => {
       for (const value of [x0, x1, y0, y1]) await pending.set(pendingLength++, value);
@@ -88,11 +110,11 @@ export async function alignStoredPair(base: IndexedDocument, variant: IndexedDoc
         while (await changed[0]!.get(x)) { work.step(); x++; }
         while (await changed[1]!.get(y)) { work.step(); y++; }
         work.admit('graphCells', 4);
-        await edits.push({ base: { start: low + startY, end: low + y }, variant: { start: low + startX, end: low + x } });
+        await edits.push({ base: { start: skip + low + startY, end: skip + low + y }, variant: { start: skip + low + startX, end: skip + low + x } });
       } else { x++; y++; }
     }
     return edits;
-  } finally { work.graphCells = previousCells + edits.length * 4; }
+  } finally { work.graphCells = previousCells + (edits?.length ?? 0) * 4; }
 }
 
 interface Reduced { keys: Numbers; indices: Numbers; length: number }

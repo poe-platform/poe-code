@@ -5,7 +5,19 @@ import {
   formatBenchmarkRunMarkdown,
 } from "./benchmark.js";
 import { runStandardBenchmarkSuite } from "./benchmark-workloads.js";
-import { withE2EHarness } from "./harness.js";
+import { SafeBashE2EHarness, withE2EHarness } from "./harness.js";
+
+test("tar benchmark rejects a successful extractor that leaves no files", async (t) => {
+  const measure = BenchmarkRecorder.prototype.measureScenario;
+  t.mock.method(BenchmarkRecorder.prototype, "measureScenario", async function (this: BenchmarkRecorder, ...[name, fn, options]: Parameters<typeof measure>) {
+    if (name === "archive-tar-gzip-sha256-roundtrip") return measure.call(this, name, fn, options);
+  });
+  const exec = SafeBashE2EHarness.prototype.exec;
+  t.mock.method(SafeBashE2EHarness.prototype, "exec", function (this: SafeBashE2EHarness, script: string) {
+    return exec.call(this, script.replace("tar -xzf /tmp/bench_pkg.tar.gz -C /tmp/bench_extract", ":"));
+  });
+  await assert.rejects(runStandardBenchmarkSuite({ warmup: 0, iterations: 1 }), { code: "ERR_ASSERTION" });
+});
 
 test("every harness.exec call records high-resolution durationMs, cpuUsage, and byte counts", async () => {
   await withE2EHarness(async (h) => {

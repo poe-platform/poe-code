@@ -2,7 +2,7 @@
 
 Check whether a complete shell workflow behaves as expected across Safe Bash backends. This optional suite follows command pipelines through their output, filesystem effects, and cancellation, helping you find integration problems that an individual command test would miss.
 
-Use its benchmark scenarios when you need measurements for a particular workload. Keep functional comparisons and performance results separate: a faster run is useful only after checking that it did the intended work.
+Use its benchmark scenarios when you need measurements for a particular workload. Every standard scenario checks exit status, diagnostics, expected output, and relevant file effects during warmups and measured iterations. Archive roundtrips extract and compare the restored files. A failed check rejects the run; timings include these checks and should only be compared between runs using the same workload revision.
 
 ```mermaid
 flowchart LR

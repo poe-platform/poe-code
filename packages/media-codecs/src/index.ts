@@ -300,8 +300,9 @@ export function* decodeAudio(codec: "AAC" | "MP3" | "Vorbis" | "Opus" | "AMR-WB"
 /** Encode bounded PCM frames as AAC, MPEG audio or AMR frames. */
 export function encodeAudio(
   codec: "aac" | "mp3" | "amr_nb" | "amr_wb", sampleRate: number,
-  channelData: readonly (Float32Array | Float64Array)[], bitrate?: number
+  channelData: readonly (Float32Array | Float64Array)[], bitrate?: number, quality?: number
 ): { packets: Uint8Array[]; extra: Uint8Array; frameSize: number; delay: number } {
+  if (quality !== undefined && !Number.isFinite(quality)) throw new Error("Invalid audio quality");
   const count = channelData[0]?.length ?? 0;
   if (!Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 96000 ||
       channelData.length < 1 || channelData.length > (codec === "mp3" ? 2 : 8) ||
@@ -319,7 +320,8 @@ export function encodeAudio(
     throw new Error("Unsupported AMR-WB bitrate");
   }
   const encoder = module._audio_encoder_create(codec === "aac" ? 0 : codec === "mp3" ? 1 : codec === "amr_nb" ? 2 : 3,
-    sampleRate, channelData.length, bitrate ?? (codec === "amr_wb" ? 23850 : codec === "amr_nb" ? 12200 : 0));
+    sampleRate, channelData.length, bitrate ?? (codec === "amr_wb" ? 23850 : codec === "amr_nb" ? 12200 : 0),
+    quality ?? NaN);
   if (!encoder) throw new Error(`Unable to initialize ${codec} encoder`);
   let input = 0;
   try {

@@ -1,6 +1,6 @@
 {
   "toolchain": {
-    "versionLine": "emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 4.0.13 (2659582941bef14008476903f48941909db1b196)"
+    "versionLine": "emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 4.0.13-git (2659582941bef14008476903f48941909db1b196)"
   },
   "archives": [
     {
@@ -56,8 +56,8 @@
   "inputs": [
     {
       "path": "scripts/codec.c",
-      "bytes": 19602,
-      "sha256": "d40db09b75ddc2efe3c45c59df4e12acd09518a51955fefec8d3e70e1583d507"
+      "bytes": 19905,
+      "sha256": "c64c3cf80f08007ab9b2242f5b9a65dedd1f98c3041291e58eda95e32c358e78"
     },
     {
       "path": "scripts/build.mjs",
@@ -117,7 +117,7 @@
   ],
   "artifact": {
     "path": "vendor/runtime.js",
-    "bytes": 8061870,
-    "sha256": "471e8ef7421e72941259f6b5afb3b1ebf4f3a6cc76d29833b5a68a250d5e211e"
+    "bytes": 8097371,
+    "sha256": "e8d195c39f0439ed04782300b65ad5db504d1a8bd2c29cb33ebf51943a0a8ba8"
   }
 }

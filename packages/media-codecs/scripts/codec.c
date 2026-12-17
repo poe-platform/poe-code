@@ -360,7 +360,7 @@ intptr_t audio_receive(AudioEncoder *encoder) {
 }
 
 /* Audio encoders share the bounded frame/packet lifecycle of the decoders. */
-Decoder *audio_encoder_create(int codec, int sample_rate, int channels, int bitrate) {
+Decoder *audio_encoder_create(int codec, int sample_rate, int channels, int bitrate, double quality) {
     av_log_set_level(AV_LOG_QUIET);
     const AVCodec *implementation = avcodec_find_encoder(codec == 0 ? AV_CODEC_ID_AAC : codec == 1 ? AV_CODEC_ID_MP3 : codec == 2 ? AV_CODEC_ID_AMR_NB : AV_CODEC_ID_AMR_WB);
     if (!implementation || channels < 1 || channels > 8 || (codec == 1 && channels > 2)) return NULL;
@@ -372,6 +372,11 @@ Decoder *audio_encoder_create(int codec, int sample_rate, int channels, int bitr
     if (!encoder->context || !encoder->frame || !encoder->packet) goto failure;
     encoder->context->sample_fmt = codec >= 2 ? AV_SAMPLE_FMT_S16 : AV_SAMPLE_FMT_FLTP;
     if (codec >= 2) encoder->context->bit_rate = bitrate;
+    if (codec == 1 && isfinite(quality)) {
+        encoder->context->flags |= AV_CODEC_FLAG_QSCALE;
+        /* LAME clamps VBR quality to 0..9.999; bound before the integer conversion. */
+        encoder->context->global_quality = (int)(fmax(0, fmin(10, quality)) * FF_QP2LAMBDA);
+    }
     encoder->context->sample_rate = sample_rate;
     encoder->context->time_base = (AVRational){1, sample_rate};
     av_channel_layout_default(&encoder->context->ch_layout, channels);

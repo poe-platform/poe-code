@@ -53,7 +53,7 @@ for (const name of Object.keys(catalog)) {
   const dependencies = specifications.get(name);
   for (const dependency of dependencies) if (!Object.hasOwn(catalog, dependency)) throw new Error(`Unbundled dependency: ${name} requires ${dependency}`);
   const imports = dependencies.map((dependency, index) => `import dependency${index} from './${dependency}.js';`).join('\n');
-  await writeFile(new URL(`${name}.js`, output), `${imports}\nexport default {${dependencies.map((_, index) => `...dependency${index},`).join('')} ${JSON.stringify(name)}: async () => new Map((await import('./sources/${name}.js')).files.map(([path, bytes]) => [path, Uint8Array.from(Buffer.from(bytes, 'base64'))]))};\n`);
+  await writeFile(new URL(`${name}.js`, output), `${imports}\nexport default {${dependencies.map((_, index) => `...dependency${index},`).join('')} ${JSON.stringify(name)}: async () => new Map((await import('./sources/${name}.js')).files.map(([path, bytes]) => [path, new Uint8Array(Buffer.from(bytes, 'base64'))]))};\n`);
   await writeFile(new URL(`${name}.d.ts`, output), `declare const library: ${type};\nexport default library;\n`);
 }
 const selections = Object.keys(catalog).map(name => ({ name, exported: name.split('_').map((part, index) => index ? part[0].toUpperCase() + part.slice(1) : part).join('') }));

@@ -1,8 +1,35 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import { csv, kramdown, rexml, baseline } from '../dist/index.js';
+
+test('all Ruby loaders preserve gem bytes and return independently mutable Uint8Arrays', async () => {
+  const hash = createHash('sha256');
+  const loaders = Object.assign({}, ...baseline);
+  assert.equal(Object.keys(loaders).length, 6);
+  for (const load of Object.values(loaders)) {
+    const first = await load();
+    const second = await load();
+    assert.notEqual(first, second);
+    assert.deepEqual([...first.keys()], [...second.keys()]);
+    for (const [path, bytes] of first) {
+      const fresh = second.get(path);
+      assert.equal(Object.getPrototypeOf(bytes), Uint8Array.prototype);
+      assert.deepEqual(bytes, fresh);
+      assert.notEqual(bytes.buffer, fresh.buffer);
+      hash.update(path).update(bytes);
+      if (bytes.length) {
+        const original = fresh[0];
+        bytes[0] ^= 255;
+        assert.equal(fresh[0], original);
+      }
+    }
+    assert.deepEqual(await load(), second);
+  }
+  assert.equal(hash.digest('hex'), '85c4af04b9e1c798a01111c630b6ebd041578dbdd698cc6e43618c9ca8d976f1');
+});
 
 test('Ruby selections carry real gems and share dependency loaders', async () => {
   assert.equal(kramdown.rexml, rexml.rexml);

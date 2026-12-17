@@ -44,4 +44,4 @@ jobs:
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash-command-truncate
-      publish: ${{ github.event_name == 'push' }}
+      publish: ${{ github.event_name != 'pull_request' }}

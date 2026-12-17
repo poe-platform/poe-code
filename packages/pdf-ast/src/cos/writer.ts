@@ -35,8 +35,8 @@ export interface SerializeCosOptions {
   readonly idArray?: PdfCosArray | undefined;
   readonly version?: string | undefined;
   readonly normalizeContent?: boolean | undefined;
-  /** Restrict stream decoding; omitted preserves the existing decoding behavior. */
   readonly compressionLevel?: number | undefined;
+  /** Restrict stream decoding; omitted preserves the existing decoding behavior. */
   readonly decodeLevel?: "none" | "generalized" | "specialized" | "all" | undefined;
   readonly qdf?: boolean | undefined;
   readonly objectStreams?: "preserve" | "disable" | "generate" | undefined;

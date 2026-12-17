@@ -34,7 +34,6 @@ export function unrtfCommands(options: UnrtfCommandsOptions = {}): VirtualShellP
 }
 let _syncUnrtfSignal: AbortSignal | undefined;
 const syncUnrtfSignal = (): AbortSignal => (_syncUnrtfSignal ??= new AbortController().signal);
-const syncUnrtfDecoder = new TextDecoder("latin1");
 const unrtfCache = new Map<string, string>();
 
 export function evalSyncUnrtf(
@@ -46,6 +45,7 @@ export function evalSyncUnrtf(
   let profile: UnrtfOptions["profile"];
   let quiet: boolean | undefined;
   let noremap: boolean | undefined;
+  let nopict = false;
   let file: string | undefined;
   let literal = false;
   for (let i = 0; i < opArgs.length; i++) {
@@ -60,7 +60,7 @@ export function evalSyncUnrtf(
     else if (arg.startsWith("--profile=")) profile = arg.slice("--profile=".length) as UnrtfOptions["profile"];
     else if (arg === "--quiet") quiet = true;
     else if (arg === "--noremap") noremap = true;
-    else if (arg === "--nopict" || arg === "-n") continue;
+    else if (arg === "--nopict" || arg === "-n") nopict = true;
     else if (arg.startsWith("-")) return undefined;
     else {
       if (file !== undefined) return undefined;
@@ -75,13 +75,15 @@ export function evalSyncUnrtf(
   if (!srcBytes || srcBytes.byteLength === 0 || srcBytes.byteLength > 16384) return undefined;
   let rawKey = "";
   for (let i = 0; i < srcBytes.byteLength; i++) rawKey += String.fromCharCode(srcBytes[i]!);
-  const cacheKey = `${format}|\x00${profile ?? ""}|\x00${quiet ? 1 : 0}|\x00${noremap ? 1 : 0}|\x00${rawKey}`;
+  const cacheKey = `${format}|\x00${profile ?? ""}|\x00${quiet ? 1 : 0}|\x00${noremap ? 1 : 0}|\x00${nopict ? 1 : 0}|\x00${rawKey}`;
   const cached = unrtfCache.get(cacheKey);
   if (cached !== undefined) return cached;
   try {
     const out = renderRtfSync(srcBytes, {
       format,
       signal: syncUnrtfSignal(),
+      nopict,
+      writePicture() { throw new Error("Picture export requires the filesystem command"); },
       ...(quiet === undefined ? {} : { quiet }),
       ...(noremap === undefined ? {} : { noremap }),
       ...(profile === undefined ? {} : { profile }),

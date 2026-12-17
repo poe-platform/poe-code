@@ -23,8 +23,10 @@ test("ffmpeg bundles for Workers with one image codec implementation", async () 
   const codecImplementations = Object.values(result.metafile.outputs)
     .flatMap(output => Object.entries(output.inputs))
     .filter(([path, input]) => path.includes("/media-codecs/") && input.bytesInOutput > 0);
-  assert.equal(codecImplementations.length, 1);
-  const codecBytes = codecImplementations[0]![1].bytesInOutput;
+  // The codec package keeps its lazy decoder/audio and H.264 runtimes separate.
+  assert.deepEqual(codecImplementations.map(([path]) => path.slice(path.lastIndexOf("/media-codecs/") + "/media-codecs/".length)).sort(),
+    ["dist/index.js", "dist/vendor/runtime.js", "dist/vendor/x264-encoder.js"]);
+  const codecBytes = codecImplementations.reduce((total, [, input]) => total + input.bytesInOutput, 0);
   // The published H.264 encoder now includes both 8- and 10-bit chroma paths.
   assert.ok(codecBytes < 10_500_000, `the focused portable codec must remain bounded: ${codecBytes} bytes`);
   const otherCodeBytes = Object.values(result.metafile.outputs)

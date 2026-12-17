@@ -39,7 +39,9 @@ for (const graph of [false, true]) for (const raw of ["90.5", "90.0", "depth-lim
       } finally { await edited?.close(); }
     }
     try {
-      if (raw === "depth-limit") { await expect(edit()).rejects.toMatchObject({ code: "E_LIMIT" }); expect(yielded).toBe(0); }
+      // The graph recovers the shallow Kids ancestry instead of following the
+      // unrelated, over-deep Parent chain. Raw saving still checks that chain.
+      if (raw === "depth-limit" && !graph) { await expect(edit()).rejects.toMatchObject({ code: "E_LIMIT" }); expect(yielded).toBe(0); }
       else await edit();
       expect(await readFuseDirectory(fs, "/scratch")).toEqual(before);
     } finally { await document.close(); await source.close(); }

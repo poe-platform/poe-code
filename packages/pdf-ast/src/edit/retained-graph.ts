@@ -68,7 +68,12 @@ export async function editRetainedDocument(source: PdfRetainedDocument, storage:
       const ref = page.reference ?? await store.allocate(page.dict), bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
       // Preserve the reader's recovered Kids ancestry before indexed page reads
       // bypass traversal and edits resolve inherited resources and geometry.
-      if (page.reference) await store.set({ objectNumber: ref.objectNumber, generationNumber: ref.generationNumber, value: page.dict });
+      if (page.reference) {
+        const object = (await store.get(ref.objectNumber))!;
+        if (object.value.kind !== "dict") throw new PdfError("E_PARSE", "Expected a stored page dictionary");
+        dictSet(object.value, "Parent", dictGet(page.dict, "Parent") ?? cosDict({}));
+        await store.set(object);
+      }
       view.setFloat64(0, ref.objectNumber); view.setFloat64(8, ref.generationNumber); await pages.write(pages.allocate(16), bytes); count++;
     }
     const configured = { trailer: source.crossReference.trailer, rootRef: source.crossReference.rootRef, version: source.crossReference.version, ...(source.crossReference.idArray ? { idArray: source.crossReference.idArray } : {}), signal, pageReferences,

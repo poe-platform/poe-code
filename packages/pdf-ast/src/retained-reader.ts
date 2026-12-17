@@ -376,8 +376,8 @@ export class PdfRetainedReader {
             if (count >= Math.min(doc.options.maxPages!, Number.MAX_SAFE_INTEGER)) throw new PdfError("E_LIMIT", "PDF page count limit exceeded");
             const page = frame ? cosDict({}) : dict;
             if (frame) {
-              page.entries.push(...dict.entries);
-              dictSet(page, "Parent", frame.inherited);
+              page.entries.push(...dict.entries.filter(entry => entry.key.decoded !== "Parent"));
+              if (frame.inherited.entries.length) dictSet(page, "Parent", frame.inherited);
             }
             yield new PdfRetainedPage(doc, count++, page, current.kind === "ref" ? current : undefined);
           }

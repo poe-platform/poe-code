@@ -204,6 +204,14 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
           for (let index = 0; index < group.length; index++) {
             const word = group[index]!;
             for (const [text, whitespace] of [[index ? word.space : "", true], [word.text, false]] as const) {
+              // Word text contains no whitespace or newlines. Preserve work checkpoints.
+              if (!whitespace && !(emphasis && printer)) {
+                for (let offset = 0; offset < text.length; offset++) {
+                  if (++operations % 16384 === 0) await yieldTurn(context.signal);
+                }
+                output += text;
+                continue;
+              }
               for (let offset = 0; offset < text.length; offset++) {
                 const char = text[offset]!;
                 if (char === "\n") output += (avoidWraps ? end : "") + termEnd + char + termStart + (avoidWraps ? start : "");

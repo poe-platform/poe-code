@@ -288,3 +288,15 @@ test("statistics retain resource limits and reject option values", async () => {
   expect(await compare("a", "b", {}, ["--statistics=yes", "old", "new"]))
     .toMatchObject({ code: 2, stdout: "", stderr: "wdiff: option does not take an argument: --statistics=yes\n" });
 });
+
+test.each([16383, 16384, 16385])("preserves long changed byte words across checkpoints (%s)", async length => {
+  const old = new Uint8Array(length).fill(255);
+  const next = new Uint8Array(length).fill(254);
+  let checkpoints = 0;
+  const controller = new AbortController();
+  registerYieldCheckpoint(controller.signal, () => { checkpoints++; });
+  const result = await compare(old, next, { limits: { maxMatrixCells: 4 } }, undefined, undefined, controller.signal);
+  expect(result.code).toBe(1);
+  expect(result.bytes).toEqual([91, 45, ...old, 45, 93, 123, 43, ...next, 43, 125]);
+  expect(checkpoints).toBe(length === 16383 ? 8 : length === 16384 ? 10 : 12);
+});

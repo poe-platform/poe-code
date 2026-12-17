@@ -55,6 +55,7 @@ export async function createCodec(
     if (options.format !== "zstd" || typeof value.check !== "boolean" || ![0, 1, 2].includes(value.literals) || ![0, 1, 2].includes(value.row)
       || !Number.isInteger(value.window) || value.window !== 0 && (value.window < 10 || value.window > 30)
       || !Number.isInteger(value.sizeHint) || value.sizeHint < 0 || value.sizeHint > 0x7fffffff
+      || value.contentSize !== undefined && typeof value.contentSize !== "boolean"
       || value.streamSize !== undefined && (!Number.isSafeInteger(value.streamSize) || value.streamSize < 0)) throw new RangeError("invalid Zstandard codec parameters");
   }
   for (const memory of [options.xzDecompressMemory, options.xzCompressMemory]) {
@@ -166,7 +167,7 @@ export async function createCodec(
     if (options.zstd) {
       const value = options.zstd;
       const size = value.streamSize ?? 0;
-      if (module.bridge_zstd_config?.(Number(value.check), value.literals, value.row, value.window, size >>> 0, Math.floor(size / 0x100000000), Number(value.streamSize !== undefined), value.sizeHint) !== 0) throw new PublicDiagnostic("unsupported Zstandard codec parameters");
+      if (module.bridge_zstd_config?.(Number(value.check), value.literals, value.row, value.window, size >>> 0, Math.floor(size / 0x100000000), Number(value.streamSize !== undefined), value.sizeHint, Number(value.contentSize === false)) !== 0) throw new PublicDiagnostic("unsupported Zstandard codec parameters");
     }
     const inputPointer = module.bridge_input();
     const outputPointer = module.bridge_output();

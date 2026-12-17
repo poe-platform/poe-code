@@ -7,6 +7,10 @@ import { transform, type DecodedBudget } from "./stream.js";
 
 export async function runOperand(context: CommandContext, plan: Operand, options: CompressionOptions, budget: DecodedBudget): Promise<boolean> {
   try {
+  if (!options.decompress && options.zstd && plan.sourceStat
+    && plan.sourceStat.size <= BigInt(Number.MAX_SAFE_INTEGER)) {
+    options = { ...options, zstd: { ...options.zstd, streamSize: Number(plan.sourceStat.size) } };
+  }
   if (plan.destination) {
     try {
       return await writeFileOperand(context, plan, options, budget);

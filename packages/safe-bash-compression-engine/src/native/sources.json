@@ -200,8 +200,8 @@
     },
     {
       "path": "generated/zstd.mjs",
-      "bytes": 1192371,
-      "sha256": "72a73e747ffc46abf27df7da0cdd40a5482ab5b631d9f439a6537b4855cd5b4e"
+      "bytes": 1192410,
+      "sha256": "3733b489866c6b79d9ecef90126d08d5c7d279da09aaaa74a3585fab99c669e1"
     }
   ],
   "profile": {

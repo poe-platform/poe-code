@@ -62,6 +62,7 @@ export interface ZstdOptions {
   row: number;
   window: number;
   streamSize?: number;
+  contentSize?: boolean;
   sizeHint: number;
 }
 
@@ -155,6 +156,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         if (name === "ultra") { zstdUltra = true; continue; }
         if (["no-progress", "single-thread", "no-dictID", "no-sparse"].includes(name)) continue;
         if (name === "asyncio" || name === "no-asyncio") { result.asyncIO = name === "asyncio"; continue; }
+        if (name === "content-size" || name === "no-content-size") { result.zstd.contentSize = name === "content-size"; continue; }
         if (name === "check" || name === "no-check") { result.zstd.check = name === "check"; continue; }
         if (name === "pass-through" || name === "no-pass-through") { result.passthrough = name === "pass-through"; continue; }
         if (name === "compress-literals" || name === "no-compress-literals") { result.zstd.literals = name === "compress-literals" ? 1 : 2; continue; }

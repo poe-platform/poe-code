@@ -196,12 +196,15 @@ function extras(bytes: Uint8Array, rawName: Uint8Array, comment: Uint8Array, cen
   return result;
 }
 
-function nameFrom(rawName: Uint8Array, flags: number, metadata: ExtraMetadata, limits: ArchiveLimits, unicode?: ZipReadProfile["unicode"]): string {
+function nameFrom(rawName: Uint8Array, flags: number, metadata: ExtraMetadata, limits: ArchiveLimits, versionMadeBy: number, unicode?: ZipReadProfile["unicode"]): string {
   number(rawName.length, Math.min(limits.maxPathBytes, 65535), "raw path byte");
   let raw: string;
   let utf8 = true;
   if (flags & 0x800 && unicode !== "ignore") raw = text(rawName);
-  else {
+  else if ([0, 6, 11].includes(versionMadeBy >>> 8)) {
+    // FAT, HPFS and NTFS use the DOS code page unless Unicode is explicit.
+    raw = legacyName(rawName); utf8 = false;
+  } else {
     // macOS zip writes UTF-8 names without bit 11; retain CP437 for invalid UTF-8.
     try { raw = text(rawName); }
     catch { raw = legacyName(rawName); utf8 = false; }
@@ -377,7 +380,7 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     if (flags & 1 && compressedSize < (aes ? aesParameters(aes).saltBytes + 12 : 12)) fail("ZIP truncated encryption header");
     if (aes?.method === 0 && compressedSize !== size + aesParameters(aes).saltBytes + 12) fail("ZIP AES stored size mismatch");
     if (method === 0 && compressedSize !== size + (flags & 1 ? 12 : 0)) fail("ZIP stored size mismatch");
-    const name = nameFrom(rawName, flags, centralMetadata, limits, profile.unicode);
+    const name = nameFrom(rawName, flags, centralMetadata, limits, versionMadeBy, profile.unicode);
     if (local + 30 > centralStart || (await view.getUint32(local, true)) !== 0x04034b50) fail("ZIP invalid local header span");
     if (((await view.getUint16(local + 4, true)) & 0xff) !== version || (await view.getUint16(local + 6, true)) !== flags || (await view.getUint16(local + 8, true)) !== method || (await view.getUint16(local + 10, true)) !== dosTime || (await view.getUint16(local + 12, true)) !== dosDate) fail("ZIP central/local metadata mismatch");
     const localNameLength = (await view.getUint16(local + 26, true));
@@ -391,7 +394,7 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     const localExtra = (await bytes.subarray(local + 30 + localNameLength, payloadStart));
     const localMetadata = extras(localExtra, localName, comment, false, limits, profile.unicode === "ignore");
     if (aes ? !localMetadata.aes || aes.version !== localMetadata.aes.version || aes.strength !== localMetadata.aes.strength || aes.method !== localMetadata.aes.method : localMetadata.aes !== undefined) fail("ZIP central/local AES metadata mismatch");
-    const localEffective = nameFrom(localName, flags, localMetadata, limits, profile.unicode);
+    const localEffective = nameFrom(localName, flags, localMetadata, limits, versionMadeBy, profile.unicode);
     if (localMetadata.name !== undefined && localEffective !== name) fail("ZIP central/local Unicode name mismatch");
     if (centralMetadata.modified !== undefined && localMetadata.modified !== undefined && centralMetadata.modified !== localMetadata.modified) fail("ZIP central/local timestamp mismatch");
     const rawLocalSize = (await view.getUint32(local + 22, true));
@@ -925,7 +928,7 @@ export async function* streamZipArchive(archive: ZipArchive | Omit<ZipIndexedArc
     const localMetadata = extras(localExtra, rawName, comment, false, limits);
     const centralMetadata = extras(centralExtra, rawName, comment, true, limits);
     if (entry.aes ? !localMetadata.aes || !centralMetadata.aes || [localMetadata.aes, centralMetadata.aes].some(aes => aes.version !== entry.aes!.version || aes.strength !== entry.aes!.strength || aes.method !== entry.aes!.method) : localMetadata.aes || centralMetadata.aes) fail("ZIP retained AES metadata mismatch");
-    if (nameFrom(rawName, flags, centralMetadata, limits) !== entry.name || localMetadata.name !== undefined && nameFrom(rawName, flags, localMetadata, limits) !== entry.name || entry.localName && !equal(rawName, entry.localName)) fail("ZIP retained filename metadata mismatch");
+    if (nameFrom(rawName, flags, centralMetadata, limits, entry.versionMadeBy ?? 0x314) !== entry.name || localMetadata.name !== undefined && nameFrom(rawName, flags, localMetadata, limits, entry.versionMadeBy ?? 0x314) !== entry.name || entry.localName && !equal(rawName, entry.localName)) fail("ZIP retained filename metadata mismatch");
     if (localMetadata.modified !== undefined && centralMetadata.modified !== undefined && localMetadata.modified !== centralMetadata.modified) fail("ZIP retained timestamp metadata mismatch");
     const rounded = zipCalendar(entry);
     const year = Math.max(1980, Math.min(2107, rounded.year));

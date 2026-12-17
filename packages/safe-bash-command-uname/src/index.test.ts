@@ -87,3 +87,32 @@ test("uname --all includes known processor and platform in field order", async (
     });
   }
 });
+
+// GNU coreutils 9.7 accepts unique long-option prefixes.
+test("uname resolves unique long options and preserves exact and short flags", async () => {
+  for (const option of ["--mach", "--machine", "-m"]) {
+    assert.deepEqual(await runUname([option]), {
+      exitCode: 0, stdout: "x86_64\n", stderr: "",
+    });
+  }
+  for (const [prefix, full] of [["--a", "--all"], ["--kernel-n", "--kernel-name"],
+    ["--kernel-r", "--kernel-release"], ["--kernel-v", "--kernel-version"],
+    ["--n", "--nodename"], ["--p", "--processor"], ["--ha", "--hardware-platform"],
+    ["--o", "--operating-system"], ["--s", "--sysname"], ["--r", "--release"],
+    ["--he", "--help"], ["--v", "--version"]]) {
+    assert.deepEqual(await runUname([prefix!]), await runUname([full!]));
+  }
+});
+
+test("uname distinguishes ambiguous, unknown, and operand arguments", async () => {
+  assert.deepEqual(await runUname(["--ker"]), {
+    exitCode: 1, stdout: "",
+    stderr: "uname: option '--ker' is ambiguous; possibilities: '--kernel-name' '--kernel-release' '--kernel-version'\n",
+  });
+  assert.deepEqual(await runUname(["--missing"]), {
+    exitCode: 1, stdout: "", stderr: "uname: unrecognized option '--missing'\n",
+  });
+  assert.deepEqual(await runUname(["--", "--mach"]), {
+    exitCode: 1, stdout: "", stderr: "uname: extra operand '--mach'\n",
+  });
+});

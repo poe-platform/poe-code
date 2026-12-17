@@ -38,6 +38,22 @@ export function settings(options: UnameCommandsOptions = {}): UnameLimits {
   return limits;
 }
 
+const LONG_OPTIONS: Readonly<Record<string, string>> = {
+  "--all": "-a",
+  "--kernel-name": "-s",
+  "--nodename": "-n",
+  "--kernel-release": "-r",
+  "--kernel-version": "-v",
+  "--machine": "-m",
+  "--processor": "-p",
+  "--hardware-platform": "-i",
+  "--operating-system": "-o",
+  "--sysname": "-s",
+  "--release": "-r",
+  "--help": "--help",
+  "--version": "--version",
+};
+
 const HELP_TEXT = `Usage: uname [OPTION]...
 Print certain system information.  With no OPTION, same as -s.
 Reports the Sandbox VFS-ish/GNU virtual platform identity.
@@ -89,10 +105,23 @@ export function createUnameCommand(options: UnameCommandsOptions = {}): CommandD
       let endOfOptions = false;
 
       for (let i = 0; i < context.args.length; i++) {
-        const arg = context.args[i]!;
+        let arg = context.args[i]!;
         if (!endOfOptions && arg === "--") {
           endOfOptions = true;
           continue;
+        }
+        if (!endOfOptions && arg.startsWith("--") && arg.length > 2) {
+          const matches = Object.hasOwn(LONG_OPTIONS, arg)
+            ? [arg]
+            : Object.keys(LONG_OPTIONS).filter(option => option.startsWith(arg));
+          if (matches.length !== 1) {
+            const message = matches.length === 0
+              ? `unrecognized option '${arg}'`
+              : `option '${arg}' is ambiguous; possibilities: ${matches.map(option => `'${option}'`).join(" ")}`;
+            await writeText(context.stderr, `uname: ${message}\n`);
+            return { exitCode: 1 };
+          }
+          arg = LONG_OPTIONS[matches[0]!]!;
         }
         if (!endOfOptions && arg === "--help") {
           await writeText(context.stdout, HELP_TEXT);
@@ -101,43 +130,6 @@ export function createUnameCommand(options: UnameCommandsOptions = {}): CommandD
         if (!endOfOptions && arg === "--version") {
           await writeText(context.stdout, VERSION_TEXT);
           return { exitCode: 0 };
-        }
-        if (!endOfOptions && arg.startsWith("--") && arg.length > 2) {
-          switch (arg) {
-            case "--all":
-              flagAll = true;
-              break;
-            case "--kernel-name":
-            case "--sysname":
-              flagS = true;
-              break;
-            case "--nodename":
-              flagN = true;
-              break;
-            case "--kernel-release":
-            case "--release":
-              flagR = true;
-              break;
-            case "--kernel-version":
-              flagV = true;
-              break;
-            case "--machine":
-              flagM = true;
-              break;
-            case "--processor":
-              flagP = true;
-              break;
-            case "--hardware-platform":
-              flagI = true;
-              break;
-            case "--operating-system":
-              flagO = true;
-              break;
-            default:
-              await writeText(context.stderr, `uname: unrecognized option '${arg}'\n`);
-              return { exitCode: 1 };
-          }
-          continue;
         }
         if (!endOfOptions && arg.startsWith("-") && arg.length > 1) {
           for (let j = 1; j < arg.length; j++) {

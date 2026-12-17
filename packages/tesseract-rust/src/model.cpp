@@ -1,5 +1,11 @@
 #include <tesseract/baseapi.h>
 #include <string>
+#include <ctime>
+#include <cstring>
+#include <memory>
+#include <sys/mman.h>
+#include <unistd.h>
+#include <cerrno>
 
 struct PoeOcrModel {
   const char *language;
@@ -33,11 +39,37 @@ struct ModelReader {
 };
 thread_local const ModelReader *ModelReader::current = nullptr;
 
+// Upstream dictionary loaders require fopen rather than FileReader. Give them
+// only our anonymous memory descriptors, never a caller-controlled host path.
+struct DictionaryFile {
+  int fd = -1;
+  ~DictionaryFile() { if (fd >= 0) close(fd); }
+  bool load(const unsigned char *data, size_t size,
+            const char *parameter, std::vector<std::string> &names,
+            std::vector<std::string> &values) {
+    if (!data) return true;
+    fd = memfd_create("poe-ocr-dictionary", MFD_CLOEXEC);
+    if (fd < 0) return false;
+    size_t offset = 0;
+    while (offset < size) {
+      ssize_t written = write(fd, data + offset, size - offset);
+      if (written < 0 && errno == EINTR) continue;
+      if (written <= 0) return false;
+      offset += written;
+    }
+    names.emplace_back(parameter);
+    values.emplace_back("/proc/self/fd/" + std::to_string(fd));
+    return true;
+  }
+};
+
 extern "C" int PoeTesseractInit(void *handle, const unsigned char *data,
                                 int size, const char *language,
                                 const PoeOcrModel *models, size_t count,
                                 int oem, const char *const *names,
-                                const char *const *values, size_t variable_count) {
+                                const char *const *values, size_t variable_count,
+                                const unsigned char *words, size_t words_size,
+                                const unsigned char *patterns, size_t patterns_size) {
   ModelReader reader(models, count, language);
   auto *api = static_cast<tesseract::TessBaseAPI *>(handle);
   std::vector<std::string> variable_names, variable_values;
@@ -45,6 +77,9 @@ extern "C" int PoeTesseractInit(void *handle, const unsigned char *data,
     variable_names.emplace_back(names[i]);
     variable_values.emplace_back(values[i]);
   }
+  DictionaryFile words_file, patterns_file;
+  if (!words_file.load(words, words_size, "user_words_file", variable_names, variable_values) ||
+      !patterns_file.load(patterns, patterns_size, "user_patterns_file", variable_names, variable_values)) return -1;
   int status = api->Init(reinterpret_cast<const char *>(data), size, language,
       std::string(language) == "osd" ? tesseract::OEM_DEFAULT : static_cast<tesseract::OcrEngineMode>(oem), nullptr, 0, &variable_names, &variable_values, true,
       ModelReader::read);
@@ -64,3 +99,59 @@ extern "C" int PoeTesseractInit(void *handle, const unsigned char *data,
   }
   return 0;
 }
+
+extern "C" char *PoeTesseractRender(void *handle, int format, int page) {
+  auto *api = static_cast<tesseract::TessBaseAPI *>(handle);
+  api->SetInputName("");
+  switch (format) {
+    case 2: return api->GetAltoText(page);
+    case 3: {
+      std::unique_ptr<char[]> text(api->GetPAGEText(page));
+      if (!text) return nullptr;
+      std::string output;
+      if (page == 0) {
+        const auto now = std::time(nullptr);
+        std::tm utc;
+        char timestamp[32];
+        if (!gmtime_r(&now, &utc) || !std::strftime(timestamp, sizeof(timestamp), "%Y-%m-%dT%H:%M:%SZ", &utc)) return nullptr;
+        output = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<PcGts xmlns=\"http://schema.primaresearch.org/PAGE/gts/pagecontent/2019-07-15\"><Metadata><Creator>Tesseract</Creator><Created>";
+        output += timestamp;
+        output += "</Created><LastChange>";
+        output += timestamp;
+        output += "</LastChange></Metadata>\n";
+      }
+      output += text.get();
+      auto *result = new char[output.size() + 1];
+      std::memcpy(result, output.c_str(), output.size() + 1);
+      return result;
+    }
+    case 6: return api->GetUNLVText();
+    case 7: return api->GetLSTMBoxText(page);
+    case 8: return api->GetBoxText(page);
+    case 9: return api->GetWordStrBoxText(page);
+    default: return nullptr;
+  }
+}
+
+// Keep Leptonica's opaque image inside native code; no renderer opens a file.
+extern "C" int pixGetWidth(const Pix *);
+extern "C" int pixGetHeight(const Pix *);
+extern "C" int pixGetPixel(Pix *, int, int, unsigned int *);
+extern "C" void pixDestroy(Pix **);
+extern "C" unsigned char *PoeTesseractThreshold(void *handle, unsigned int *width, unsigned int *height) {
+  auto *pix = static_cast<tesseract::TessBaseAPI *>(handle)->GetThresholdedImage();
+  if (!pix) return nullptr;
+  *width = pixGetWidth(pix);
+  *height = pixGetHeight(pix);
+  auto *pixels = new unsigned char[static_cast<size_t>(*width) * *height];
+  for (unsigned int y = 0; y < *height; ++y) {
+    for (unsigned int x = 0; x < *width; ++x) {
+      unsigned int value = 0;
+      pixGetPixel(pix, x, y, &value);
+      pixels[static_cast<size_t>(y) * *width + x] = value ? 0 : 255;
+    }
+  }
+  pixDestroy(&pix);
+  return pixels;
+}
+extern "C" void PoeTesseractFreePixels(unsigned char *pixels) { delete[] pixels; }

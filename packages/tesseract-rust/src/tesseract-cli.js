@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { writeFile } from 'node:fs/promises';
-import { recognize, parseTesseract } from './index.js';
+import { recognize, parseTesseract, tesseractConfigs } from './index.js';
 import { read, readModels } from './cli-io.js';
 
 
@@ -14,10 +14,28 @@ try {
     try {
       const image = await read(request.input, 64 << 20, controller.signal);
       const models = await readModels(request, controller.signal);
-      const result = await recognize(image, { language: request.language, ...models, psm: request.psm, dpi: request.dpi, signal: controller.signal });
-      const output = request.format === 'txt' ? result.text : result[request.format];
-      if (request.output) await writeFile(request.output, output);
-      else process.stdout.write(output);
+      const config = [];
+      let remaining = 65536 - request.config.reduce((total, text) => total + Buffer.byteLength(text), 0);
+      if (remaining < 0) throw new Error('OCR configuration byte limit exceeded');
+      for (const file of request.configFiles) {
+        const data = Object.hasOwn(tesseractConfigs, file) ? Buffer.from(tesseractConfigs[file]) : await read(file, remaining, controller.signal);
+        remaining -= data.length;
+        if (remaining < 0) throw new Error('OCR configuration byte limit exceeded');
+        config.push(new TextDecoder('utf-8', { fatal: true }).decode(data));
+      }
+      config.push(...request.config);
+      const dictionaries = {};
+      for (const key of ['userWords', 'userPatterns']) {
+        if (request[key] === undefined) continue;
+        const bytes = await read(request[key], remaining, controller.signal);
+        remaining -= bytes.length;
+        dictionaries[key] = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      }
+      const result = await recognize(image, { language: request.language, config, oem: request.oem, ...dictionaries, ...models, psm: request.psm, dpi: request.dpi, signal: controller.signal });
+      for (const artifact of result.artifacts) {
+        if (!['stdout', '-'].includes(request.outputBase) || artifact.extension === 'processed.tif') await writeFile(`${request.outputBase}.${artifact.extension}`, artifact.data);
+        else process.stdout.write(artifact.data);
+      }
     } finally { process.off('SIGINT', abort); }
   }
 } catch (error) {

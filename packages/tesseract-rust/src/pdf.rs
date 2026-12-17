@@ -300,6 +300,8 @@ pub fn recognize_pdf(
             psm: options.psm,
             oem: options.oem,
             config: options.config,
+            user_words: options.user_words,
+            user_patterns: options.user_patterns,
             dpi,
             limits: Limits {
                 max_input_bytes: internal_bytes,
@@ -708,9 +710,17 @@ fn replace_page_image(
     bytes: &[u8],
     mut rect: [f64; 4],
 ) -> Result<[f64; 4], String> {
-    let image = image::load_from_memory(bytes)
+    let mut rgba = image::load_from_memory(bytes)
         .map_err(|e| e.to_string())?
-        .to_rgb8();
+        .to_rgba8();
+    for pixel in rgba.pixels_mut() {
+        let alpha = u32::from(pixel[3]);
+        for channel in &mut pixel.0[..3] {
+            *channel = ((u32::from(*channel) * alpha + 255 * (255 - alpha) + 127) / 255) as u8;
+        }
+        pixel[3] = 255;
+    }
+    let image = image::DynamicImage::ImageRgba8(rgba).into_rgb8();
     let rotation = inherited(doc, id, b"Rotate")?
         .and_then(|v| v.as_i64().ok())
         .unwrap_or(0)
@@ -936,6 +946,95 @@ impl PdfFont {
     }
 }
 
+/// Tesseract's image renderer shares the OCR pass, font encoding and output budget.
+pub(crate) struct ImagePdf {
+    doc: Document,
+    pages: ObjectId,
+    kids: Vec<Object>,
+    text_only: bool,
+}
+impl ImagePdf {
+    pub(crate) fn new(text_only: bool) -> Self {
+        let mut doc = Document::with_version("1.5");
+        let pages = doc.add_object(
+            dictionary! { "Type" => "Pages", "Count" => 0, "Kids" => Vec::<Object>::new() },
+        );
+        Self {
+            doc,
+            pages,
+            kids: Vec::new(),
+            text_only,
+        }
+    }
+    pub(crate) fn page(
+        &mut self,
+        image: &[u8],
+        text: &str,
+        tsv: &str,
+        options: &Options<'_>,
+    ) -> Result<(), String> {
+        let (width, height) = image::ImageReader::new(std::io::Cursor::new(image))
+            .with_guessed_format()
+            .map_err(|e| e.to_string())?
+            .into_dimensions()
+            .map_err(|e| e.to_string())?;
+        let rect = [
+            0.,
+            0.,
+            f64::from(width) * 72. / f64::from(options.dpi),
+            f64::from(height) * 72. / f64::from(options.dpi),
+        ];
+        let id = self.doc.add_object(dictionary! {"Type" => "Page", "Parent" => self.pages, "MediaBox" => rect.iter().map(|v| Object::Real(*v as f32)).collect::<Vec<_>>()});
+        if !self.text_only {
+            replace_page_image(&mut self.doc, id, image, rect)?;
+        }
+        let font = PdfFont::new(&mut self.doc, text)?;
+        let result = Recognition {
+            text: text.into(),
+            tsv: format!("header\n{tsv}"),
+            hocr: String::new(),
+            width,
+            height,
+            confidence: 0,
+            artifacts: Vec::new(),
+        };
+        let overlay = font.overlay("OCR", &result, rect, 0, options.dpi)?;
+        let stream = self.doc.add_object(Stream::new(Dictionary::new(), overlay));
+        let mut contents: Vec<_> = self
+            .doc
+            .get_page_contents(id)
+            .into_iter()
+            .map(Object::Reference)
+            .collect();
+        contents.push(Object::Reference(stream));
+        let page = self.doc.get_dictionary_mut(id).map_err(|e| e.to_string())?;
+        if !page.has(b"Resources") {
+            page.set("Resources", Dictionary::new());
+        }
+        page.get_mut(b"Resources")
+            .and_then(Object::as_dict_mut)
+            .map_err(|e| e.to_string())?
+            .set("Font", dictionary! { "OCR" => font.id });
+        page.set("Contents", contents);
+        self.kids.push(Object::Reference(id));
+        Ok(())
+    }
+    pub(crate) fn finish(mut self, remaining: usize) -> Result<Vec<u8>, String> {
+        self.doc.objects.insert(self.pages, dictionary! { "Type" => "Pages", "Count" => self.kids.len() as i64, "Kids" => self.kids }.into());
+        let catalog = self
+            .doc
+            .add_object(dictionary! { "Type" => "Catalog", "Pages" => self.pages });
+        self.doc.trailer.set("Root", catalog);
+        self.doc.compress();
+        let mut output = PdfOutput {
+            bytes: Vec::new(),
+            remaining,
+        };
+        self.doc.save_to(&mut output).map_err(|e| e.to_string())?;
+        Ok(output.bytes)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -994,6 +1093,7 @@ mod tests {
                 width: if rotation == 90 || rotation == 270 {110} else {600},
                 height: if rotation == 90 || rotation == 270 {600} else {110},
                 confidence: 95,
+                artifacts: Vec::new(),
             };
             let overlay = font
                 .overlay("OCR", &result, [0., 0., 600., 110.], rotation, 72)

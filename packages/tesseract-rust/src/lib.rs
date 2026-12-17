@@ -16,6 +16,8 @@ pub mod pdf;
 mod pdf_preprocess;
 #[cfg(feature = "pdf")]
 mod pdfa;
+mod renderers;
+pub use renderers::Artifact;
 
 pub const ENGLISH: &[u8] = include_bytes!("../assets/eng.traineddata");
 
@@ -52,6 +54,8 @@ pub struct Options<'a> {
     pub psm: u32,
     pub oem: u32,
     pub config: &'a [String],
+    pub user_words: Option<&'a str>,
+    pub user_patterns: Option<&'a str>,
     pub dpi: u32,
     pub limits: Limits,
     pub cancellation: Option<&'a AtomicBool>,
@@ -68,6 +72,8 @@ impl Default for Options<'_> {
             psm: 3,
             oem: 1,
             config: &[],
+            user_words: None,
+            user_patterns: None,
             dpi: 300,
             limits: Limits::default(),
             cancellation: None,
@@ -83,6 +89,7 @@ pub struct Recognition {
     pub width: u32,
     pub height: u32,
     pub confidence: i32,
+    pub artifacts: Vec<Artifact>,
 }
 
 pub fn version() -> String {
@@ -136,6 +143,14 @@ fn prepare(
             variable_names.as_ptr(),
             variable_values.as_ptr(),
             variables.len(),
+            options
+                .user_words
+                .map_or(std::ptr::null(), |text| text.as_ptr()),
+            options.user_words.map_or(0, str::len),
+            options
+                .user_patterns
+                .map_or(std::ptr::null(), |text| text.as_ptr()),
+            options.user_patterns.map_or(0, str::len),
         )
     };
     drop(handle);
@@ -206,6 +221,7 @@ fn set_image(
 }
 
 pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, String> {
+    let mut renderers = renderers::Renderers::new(options)?;
     let (engine, width, height, started) = prepare(bytes, options)?;
     let tiff_error = |error| format!("Invalid OCR TIFF: {error}");
     let mut pages = if image::guess_format(bytes).ok() == Some(ImageFormat::Tiff) {
@@ -222,6 +238,7 @@ pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, Str
         width,
         height,
         confidence: 0,
+        artifacts: Vec::new(),
     };
     let mut page = 0;
     loop {
@@ -255,6 +272,7 @@ pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, Str
         if total > options.limits.max_output_bytes {
             return Err("OCR output byte limit exceeded".into());
         }
+        renderers.page(&engine, &page_bytes, page, &text, &tsv, &hocr, options)?;
         result.text.push_str(separator);
         result.text.push_str(&text);
         result.tsv.push_str(&tsv);
@@ -264,6 +282,8 @@ pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, Str
         }
         remaining_time(options, started)?;
         let Some(pages) = pages.as_mut().filter(|pages| pages.more_images()) else {
+            result.artifacts = renderers.finish()?;
+            remaining_time(options, started)?;
             return Ok(result);
         };
         pages.next_image().map_err(tiff_error)?;
@@ -352,6 +372,30 @@ fn validate_options(options: &Options<'_>) -> Result<(), String> {
         return Err("OCR engine mode must be between 0 and 3".into());
     }
     recognition_config(options.config)?;
+    let mut remaining = 65536usize;
+    for text in options
+        .config
+        .iter()
+        .map(String::as_str)
+        .chain(options.user_words)
+        .chain(options.user_patterns)
+    {
+        remaining = remaining
+            .checked_sub(text.len())
+            .ok_or("OCR configuration byte limit exceeded")?;
+    }
+    for text in [options.user_words, options.user_patterns]
+        .into_iter()
+        .flatten()
+    {
+        if text
+            .chars()
+            .any(|ch| ch.is_control() && !matches!(ch, '\n' | '\r' | '\t'))
+            || text.lines().any(|line| line.len() > 1024)
+        {
+            return Err("Invalid OCR dictionary contents".into());
+        }
+    }
     let requested: Vec<_> = options.model.language.split('+').collect();
     if !requested.iter().all(|language| valid_language(language)) {
         return Err("Expected Tesseract language identifiers separated by '+'".into());
@@ -416,8 +460,8 @@ fn recognition_config(config: &[String]) -> Result<Vec<(CString, CString)>, Stri
     let mut variables = Vec::new();
     for text in config {
         for line in text.lines() {
-            let line = line.trim();
-            if line.is_empty() || line.starts_with('#') {
+            let line = line.trim_start();
+            if line.trim().is_empty() || line.starts_with('#') {
                 continue;
             }
             let (name, value) = line
@@ -428,8 +472,19 @@ fn recognition_config(config: &[String]) -> Result<Vec<(CString, CString)>, Stri
                 return Err("Invalid OCR configuration value".into());
             }
             match name {
-                "tessedit_char_whitelist" | "tessedit_char_blacklist" => {}
-                "preserve_interword_spaces" if matches!(value, "0" | "1") => {}
+                "tessedit_char_whitelist"
+                | "tessedit_char_blacklist"
+                | "tessedit_char_unblacklist" => {}
+                "preserve_interword_spaces"
+                | "load_system_dawg"
+                | "load_freq_dawg"
+                | "load_punc_dawg"
+                | "load_number_dawg"
+                | "load_unambig_dawg"
+                | "load_bigram_dawg"
+                | "classify_bln_numeric_mode"
+                    if matches!(value, "0" | "1") => {}
+                _ if renderers::parameter(name) && matches!(value, "0" | "1") => continue,
                 _ => return Err(format!("Unsupported OCR configuration parameter: {name}")),
             }
             variables.push((CString::new(name).unwrap(), CString::new(value).unwrap()));
@@ -554,6 +609,10 @@ unsafe extern "C-unwind" {
         names: *const *const std::ffi::c_char,
         values: *const *const std::ffi::c_char,
         variable_count: usize,
+        words: *const u8,
+        words_size: usize,
+        patterns: *const u8,
+        patterns_size: usize,
     ) -> i32;
     #[cfg(feature = "pdf")]
     fn TessBaseAPIAnalyseLayout(handle: *mut c_void) -> *mut c_void;
@@ -606,4 +665,30 @@ impl Drop for Monitor {
 unsafe extern "C" fn cancelled(data: *mut c_void, _words: i32) -> bool {
     // Installed only with a live AtomicBool by Monitor::new.
     unsafe { &*data.cast::<AtomicBool>() }.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+mod customization_tests {
+    use super::*;
+
+    #[test]
+    fn user_dictionary_is_loaded_from_memory_and_scoped_to_one_engine() {
+        let image = include_bytes!("../tests/fixtures/english.png");
+        let word = "xyzzypoe";
+        let options = Options {
+            user_words: Some(word),
+            ..Options::default()
+        };
+        let (engine, ..) = prepare(image, &options).unwrap();
+        assert_ne!(engine.is_valid_word(word).unwrap(), 0);
+        let options = Options {
+            user_patterns: Some(r"xyzzypo\a"),
+            ..Options::default()
+        };
+        let (patterns, ..) = prepare(image, &options).unwrap();
+        assert_ne!(patterns.is_valid_word(word).unwrap(), 0);
+        assert_eq!(patterns.is_valid_word("xyzzypo5").unwrap(), 0);
+        let (ordinary, ..) = prepare(image, &Options::default()).unwrap();
+        assert_eq!(ordinary.is_valid_word(word).unwrap(), 0);
+    }
 }

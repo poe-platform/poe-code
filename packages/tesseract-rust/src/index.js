@@ -88,3 +88,13 @@ export function modelSublanguages(model) {
   native ??= loadNative();
   return native.modelSublanguages(model);
 }
+
+/** Upstream renderer configs; custom files are supplied as contents in options.config. */
+export const tesseractConfigs = Object.freeze({
+  txt: 'tessedit_create_txt 1', tsv: 'tessedit_create_tsv 1',
+  hocr: 'tessedit_create_hocr 1', pdf: 'tessedit_create_pdf 1',
+  alto: 'tessedit_create_alto 1', page: 'tessedit_create_page_xml 1',
+  makebox: 'tessedit_create_boxfile 1', lstmbox: 'tessedit_create_lstmbox 1',
+  wordstrbox: 'tessedit_create_wordstrbox 1', unlv: 'tessedit_write_unlv 1',
+  'get.images': 'tessedit_write_images 1',
+});

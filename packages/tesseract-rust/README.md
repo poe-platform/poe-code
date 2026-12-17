@@ -14,10 +14,17 @@ flowchart LR
 
 ```js
 import { readFile, writeFile } from "node:fs/promises";
-import { recognize, recognizePdf } from "@poe-platform/tesseract";
+import { recognize, recognizePdf, tesseractConfigs } from "@poe-platform/tesseract";
 
 const result = await recognize(await readFile("scan.png"));
 console.log(result.text, result.tsv, result.hocr);
+
+const outputs = await recognize(await readFile("scan.png"), {
+  config: [tesseractConfigs.pdf, tesseractConfigs.txt]
+});
+for (const { extension, data } of outputs.artifacts) {
+  await writeFile(`scan.${extension}`, data);
+}
 
 const searchable = await recognizePdf(await readFile("scan.pdf"), {
   skipText: true,
@@ -35,7 +42,7 @@ on the CLI). DPI sets the PDF page size; `oversample` controls OCR rasterization
 Images without usable density require an explicit DPI. Remove alpha channels
 before conversion.
 
-PDF output defaults to PDF/A-2b. `outputType` (`--output-type` on the CLI)
+`recognizePdf` output defaults to PDF/A-2b. `outputType` (`--output-type` on the CLI)
 accepts `pdfa-1`, `pdfa-2`, and `pdfa-3` for archival conformance level B;
 `pdfa` and `auto` select PDF/A-2b. Use `pdf` for ordinary PDF or `none` for
 sidecar-only processing. Archival output embeds an sRGB output intent and OCR
@@ -116,8 +123,26 @@ engine modes 0–3 (default: automatic). Legacy modes require legacy model compo
 Repeat `--tesseract-config FILE` to read configuration from caller-selected files.
 Supported settings are `tessedit_char_whitelist`, `tessedit_char_blacklist`, and
 `preserve_interword_spaces` (0 or 1), with a combined 64 KiB configuration limit.
-Host-file and debug settings are rejected. The SDK exposes `psm`, `oem`, and
+Tesseract renderer configs (`txt`, `tsv`, `hocr`, `pdf`, `alto`, `page`, `makebox`,
+`lstmbox`, `wordstrbox`, `unlv`, `get.images`) can be combined:
+`tesseract scan.png result pdf txt alto`. Custom files and `-c NAME=VALUE` accept
+renderer flags and `textonly_pdf` as well as recognition settings. Artifacts share
+`maxOutputBytes`; ALTO uses `.xml`, PAGE uses `.page.xml`, box renderers share
+`.box` (select one), and processed images use `.processed.tif`. The image PDF
+renderer creates ordinary searchable PDFs from the same OCR pass. Native training
+execution and host-file/debug settings remain unavailable; training boxes are
+supported. The SDK exposes `psm`, `oem`, and
 `config: ["tessedit_char_whitelist 0123456789"]` with file **contents**, not paths.
+
+For Tesseract recognition, use `--oem 0–3`, repeated `-c NAME=VALUE`, and named
+config files. Command-line `-c` values override config files. `--user-words FILE`
+and `--user-patterns FILE` load custom dictionaries; the SDK accepts their contents
+as `userWords` and `userPatterns`. Configs and dictionaries share a 64 KiB limit.
+Dictionaries use anonymous memory files during initialization; user paths never
+reach native code. Legacy modes require compatible model components; bundled
+English supports LSTM. Safe dictionary loading flags (`load_system_dawg`,
+`load_freq_dawg`, `load_punc_dawg`, `load_number_dawg`, `load_unambig_dawg`,
+`load_bigram_dawg`) and `classify_bln_numeric_mode` accept 0 or 1.
 
 The primary and secondary models share `maxModelBytes`. Missing or invalid
 sublanguages fail the call; native OCR never falls back to host model files.

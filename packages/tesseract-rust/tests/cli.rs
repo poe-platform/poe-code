@@ -37,7 +37,6 @@ fn invalid_cli_does_not_silently_ignore_arguments() {
         vec!["image.png", "stdout", "--psm", "99"],
         vec!["image.png", "stdout", "--unknown"],
         vec!["image.png", "stdout", "-l"],
-        vec!["image.png", "stdout", "txt", "tsv"],
     ] {
         assert!(parse_tesseract(&args(&argv)).is_err(), "{argv:?}");
     }

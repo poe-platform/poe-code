@@ -1,11 +1,11 @@
-pub const HELP: &str = "Usage: tesseract INPUT OUTPUTBASE [options] [txt|tsv|hocr]\n\nRecognize text using the original Tesseract engine.\nUse stdin for INPUT and stdout or - for OUTPUTBASE to pipe bytes.\n\n  -l LANG             Language (default: eng)\n  --tessdata-dir DIR  Read LANG.traineddata from this directory\n  --psm MODE          Page segmentation mode (default: 3)\n  --dpi DPI           Image resolution (default: 300)\n  --list-langs        List bundled languages\n  --version          Show the Tesseract engine version\n  --help             Show this help\n\nEnglish is bundled. Additional languages require model files.\nTSV and hOCR include block, line, and word positions.\n";
+pub const HELP: &str = "Usage: tesseract INPUT OUTPUTBASE [options] [CONFIGFILE ...]\n\nRecognize text using the original Tesseract engine.\nUse stdin for INPUT and stdout or - for OUTPUTBASE to pipe bytes.\n\n  -l LANG             Language (default: eng)\n  --tessdata-dir DIR  Read LANG.traineddata from this directory\n  --psm MODE          Page segmentation mode (default: 3)\n  --oem MODE          OCR engine mode (0–3, default: 3)\n  -c NAME=VALUE       Set a supported recognition parameter; repeatable\n  --user-words FILE   Read additional words from FILE\n  --user-patterns FILE  Read recognition patterns from FILE\n  --dpi DPI           Image resolution (default: 300)\n  --list-langs        List bundled languages\n  --version          Show the Tesseract engine version\n  --help             Show this help\n\nEnglish is bundled. Additional languages require model files.\nOutput configs (combine to write multiple artifacts):\n  txt, tsv, hocr, pdf, alto, page, makebox, lstmbox, wordstrbox,\n  unlv, get.images\nConfig files accept bounded recognition and renderer settings.\n";
 
 #[derive(Debug)]
 pub enum Action {
     Help,
     Version,
     Languages,
-    Recognize(Request),
+    Recognize(Box<Request>),
 }
 
 #[derive(Debug)]
@@ -16,7 +16,12 @@ pub struct Request {
     pub tessdata_dir: Option<String>,
     pub psm: u32,
     pub dpi: u32,
+    pub oem: u32,
+    pub config: Vec<String>,
+    pub user_words: Option<String>,
+    pub user_patterns: Option<String>,
     pub format: String,
+    pub config_files: Vec<String>,
 }
 
 pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
@@ -35,7 +40,12 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
         tessdata_dir: None,
         psm: 3,
         dpi: 300,
+        oem: 3,
+        config: Vec::new(),
+        user_words: None,
+        user_patterns: None,
         format: "txt".into(),
+        config_files: Vec::new(),
     };
     let mut positionals = Vec::new();
     let mut options = true;
@@ -47,7 +57,18 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
             i += 1;
             continue;
         }
-        if options && matches!(arg, "-l" | "--psm" | "--dpi" | "--tessdata-dir") {
+        if options
+            && matches!(
+                arg,
+                "-l" | "--psm"
+                    | "--dpi"
+                    | "--tessdata-dir"
+                    | "--oem"
+                    | "-c"
+                    | "--user-words"
+                    | "--user-patterns"
+            )
+        {
             i += 1;
             let value = args
                 .get(i)
@@ -60,6 +81,19 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
                         .parse()
                         .map_err(|_| "Invalid page segmentation mode")?
                 }
+                "--oem" => request.oem = value.parse().map_err(|_| "Invalid OCR engine mode")?,
+                "--user-words" => request.user_words = Some(value.clone()),
+                "--user-patterns" => request.user_patterns = Some(value.clone()),
+                "-c" => {
+                    let (name, value) = value.split_once('=').ok_or("Expected -c NAME=VALUE")?;
+                    if name.is_empty()
+                        || name.chars().any(char::is_whitespace)
+                        || value.chars().any(char::is_control)
+                    {
+                        return Err("Invalid OCR configuration assignment".into());
+                    }
+                    request.config.push(format!("{name} {value}"));
+                }
                 "--dpi" => request.dpi = value.parse().map_err(|_| "Invalid DPI")?,
                 _ => unreachable!(),
             }
@@ -70,19 +104,26 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
         }
         i += 1;
     }
-    if !(2..=3).contains(&positionals.len()) {
-        return Err("Expected INPUT OUTPUTBASE and at most one output format".into());
+    if positionals.len() < 2 {
+        return Err("Expected INPUT OUTPUTBASE and optional config files".into());
     }
     request.input = positionals[0].into();
     request.output = positionals[1].into();
-    if let Some(format) = positionals.get(2) {
-        if !matches!(*format, "txt" | "tsv" | "hocr") {
-            return Err(format!("Unsupported tesseract output format: {format}"));
-        }
+    request.config_files = positionals[2..]
+        .iter()
+        .map(|value| (*value).into())
+        .collect();
+    if let Some(format) = positionals
+        .get(2)
+        .filter(|value| matches!(**value, "txt" | "tsv" | "hocr"))
+    {
         request.format = (*format).into();
     }
     if request.psm > 13 || matches!(request.psm, 0 | 1 | 2 | 12) {
         return Err("Supported page segmentation modes are 3–11 and 13".into());
+    }
+    if request.oem > 3 {
+        return Err("OCR engine mode must be between 0 and 3".into());
     }
     if request.dpi == 0 || request.dpi > i32::MAX as u32 {
         return Err("DPI must be positive and fit in signed 32 bits".into());
@@ -95,7 +136,7 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
     {
         return Err("Expected a single language identifier".into());
     }
-    Ok(Action::Recognize(request))
+    Ok(Action::Recognize(Box::new(request)))
 }
 
 pub const PDF_HELP: &str = "Usage: ocrmypdf [options] INPUT OUTPUT.pdf\n\nAdd searchable text to scanned PDFs or PNG/JPEG images.\n\n  -l, --language LANG  OCR languages, joined by + or repeated (default: eng)\n  --tessdata-dir DIR    Read language models from DIR\n  --tesseract-pagesegmode N  Page segmentation (3–11 or 13)\n  --tesseract-oem N     OCR engine mode (0–3, default: 3)\n  --tesseract-config FILE  Read supported recognition settings; repeatable\n  -s, --skip-text       Skip pages that already contain text\n  -f, --force-ocr       Rasterize all content and replace existing OCR\n  --redo-ocr           Replace invisible OCR, retaining visible text\n  --pages LIST         Select one-based pages and ranges (1,3-5)\n  -r, --rotate-pages   Correct sideways and upside-down pages\n  --rotate-pages-threshold N  Minimum orientation confidence (15)\n  -c, --clean          Remove isolated scan noise before OCR\n  --clean-final        Also clean the output page image\n  --remove-background  Normalize scanned page backgrounds\n  -d, --deskew          Straighten scanned page images\n  --sidecar [FILE]      Write recognized text (default: OUTPUT.pdf.txt)\n  --image-dpi DPI       Resolution of an input image (1 through 5000)\n  --oversample DPI      Minimum image resolution for OCR\n  --output-type TYPE   pdfa (default, PDF/A-2b), auto, pdfa-1, pdfa-2, pdfa-3, pdf, none\n  -O, --optimize N      Optimization level, 0 through 3 (default: 1)\n  --jpeg-quality Q     JPEG quality, 0–100 (0 selects level default)\n  --png-quality Q      Palette quality, 0–100 (100 requires exact colors)\n  --jbig2-lossy        Unavailable: no sandboxed JBIG2 encoder\n  --jbig2-threshold T  Classification threshold, 0.4–0.9\n  --title TEXT         Set document title (also --author, --subject, --keywords)\n  -j, --jobs N          Worker ceiling, 0 through 256 (engine runs serially)\n  -q, --quiet           Suppress informational logging\n  -v, --verbose [0-2]   Report processing summary on stderr\n  --pdf-renderer TYPE  auto or sandwich; hocr is unavailable\n  --[no-]progress-bar  Accepted; this engine has no interactive progress display\n  --use-threads        Accepted; this engine runs serially\n  --plugin MODULE      Unavailable: Python plugins cannot run in this sandbox\n  --version            Show OCRmyPDF compatibility version\n  --help               Show this help\n";

@@ -16,8 +16,11 @@ export interface OcrOptions {
   psm?: number;
   /** Tesseract engine mode, 0–3. Legacy modes require compatible model components. */
   oem?: number;
-  /** Config file contents: character whitelist/blacklist and interword spacing only; 64 KiB total. */
+  /** Config file contents: renderer flags, character whitelist/blacklist and interword spacing; 64 KiB total. */
   config?: readonly string[];
+  /** UTF-8 dictionary contents (not paths); share the 64 KiB configuration budget. */
+  userWords?: string;
+  userPatterns?: string;
   dpi?: number;
   limits?: OcrLimits;
   signal?: AbortSignal;
@@ -31,6 +34,7 @@ export interface OcrResult {
   width: number;
   height: number;
   confidence: number;
+  artifacts: { extension: string; data: Uint8Array }[];
 }
 export function recognize(image: Uint8Array, options?: OcrOptions): Promise<OcrResult>;
 export interface PdfOcrOptions extends OcrOptions {
@@ -66,14 +70,21 @@ export interface PdfOcrOptions extends OcrOptions {
 }
 export interface PdfOcrResult { pdf: Uint8Array; text: string; pages: number; }
 export function recognizePdf(pdf: Uint8Array, options?: PdfOcrOptions): Promise<PdfOcrResult>;
+export const tesseractConfigs: Readonly<Record<string, string>>;
 export interface TesseractRequest {
   input: string;
   output?: string;
   modelPath?: string;
   language: string;
   psm: number;
+  oem: number;
+  config: string[];
+  userWords?: string;
+  userPatterns?: string;
   dpi: number;
   format: 'txt' | 'tsv' | 'hocr';
+  outputBase: string;
+  configFiles: string[];
 }
 /** Returns informational output or a request for the host to supply image/model bytes. */
 export function parseTesseract(args: string[]): string | TesseractRequest;

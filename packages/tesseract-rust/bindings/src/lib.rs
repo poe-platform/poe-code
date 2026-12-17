@@ -38,8 +38,16 @@ pub struct OcrOptions {
     pub psm: Option<u32>,
     pub oem: Option<u32>,
     pub config: Option<Vec<String>>,
+    pub user_words: Option<String>,
+    pub user_patterns: Option<String>,
     pub dpi: Option<u32>,
     pub limits: Option<OcrLimits>,
+}
+
+#[napi(object)]
+pub struct OcrArtifact {
+    pub extension: String,
+    pub data: Buffer,
 }
 
 #[napi(object)]
@@ -50,6 +58,7 @@ pub struct OcrResult {
     pub width: u32,
     pub height: u32,
     pub confidence: i32,
+    pub artifacts: Vec<OcrArtifact>,
 }
 
 pub struct RecognizeTask {
@@ -60,6 +69,8 @@ pub struct RecognizeTask {
     psm: u32,
     oem: u32,
     config: Vec<String>,
+    user_words: Option<String>,
+    user_patterns: Option<String>,
     dpi: u32,
     limits: poe_tesseract::Limits,
     cancellation: Arc<AtomicBool>,
@@ -84,6 +95,8 @@ impl Task for RecognizeTask {
                 psm: self.psm,
                 oem: self.oem,
                 config: &self.config,
+                user_words: self.user_words.as_deref(),
+                user_patterns: self.user_patterns.as_deref(),
                 dpi: self.dpi,
                 limits: self.limits,
                 cancellation: Some(&self.cancellation),
@@ -99,6 +112,14 @@ impl Task for RecognizeTask {
             width: result.width,
             height: result.height,
             confidence: result.confidence,
+            artifacts: result
+                .artifacts
+                .into_iter()
+                .map(|item| OcrArtifact {
+                    extension: item.extension.into(),
+                    data: item.data.into(),
+                })
+                .collect(),
         })
     }
 }
@@ -165,6 +186,8 @@ impl RecognizeTask {
             psm: options.psm.unwrap_or(3),
             oem: options.oem.unwrap_or(1),
             config: options.config.unwrap_or_default(),
+            user_words: options.user_words,
+            user_patterns: options.user_patterns,
             dpi: options.dpi.unwrap_or(300),
             limits,
             cancellation: cancellation.0.clone(),
@@ -204,6 +227,8 @@ impl Task for PdfTask {
                 psm: input.psm,
                 oem: input.oem,
                 config: &input.config,
+                user_words: input.user_words.as_deref(),
+                user_patterns: input.user_patterns.as_deref(),
                 dpi: input.dpi,
                 limits: input.limits,
                 cancellation: Some(&input.cancellation),
@@ -293,9 +318,15 @@ pub struct TesseractRequest {
     pub output: Option<String>,
     pub model_path: Option<String>,
     pub language: String,
+    pub oem: u32,
+    pub config: Vec<String>,
+    pub user_words: Option<String>,
+    pub user_patterns: Option<String>,
     pub psm: u32,
     pub dpi: u32,
     pub format: String,
+    pub output_base: String,
+    pub config_files: Vec<String>,
 }
 
 #[napi]
@@ -323,8 +354,14 @@ pub fn parse_tesseract(args: Vec<String>) -> Result<Either<String, TesseractRequ
                 model_path,
                 language: request.language,
                 psm: request.psm,
+                oem: request.oem,
+                config: request.config,
+                user_words: request.user_words,
+                user_patterns: request.user_patterns,
                 dpi: request.dpi,
                 format: request.format,
+                output_base: request.output,
+                config_files: request.config_files,
             }))
         }
     }

@@ -36,6 +36,6 @@
   },
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
-    "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.27"
+    "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.28"
   }
 }

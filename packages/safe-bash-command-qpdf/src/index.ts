@@ -1,3 +1,4 @@
+import { decodeHexKey, encryptionPassword } from "./encryption-password.js";
 import { encodeBase64 as encodeBytesBase64 } from "safe-bash-byte-codec-engine";
 import { canRecompressFlate } from "./recompress-flate.js";
 import { reachableFormFields, checkPageWidgets } from "./check-widgets.js";
@@ -200,7 +201,7 @@ function cosNodeToJson(node: PdfCosNode | undefined, version = 2): unknown {
 
 interface PageSelectionSpec {
   file: string;
-  password?: string;
+  password?: string | Uint8Array;
   range: string;
 }
 
@@ -214,7 +215,7 @@ interface RotateSpec {
 interface StampSpec {
   mode: "overlay" | "underlay";
   file: string;
-  password?: string;
+  password?: string | Uint8Array;
   fromRange: string;
   toRange: string;
   repeatRange?: string;
@@ -234,7 +235,7 @@ interface AddAttachmentSpec {
 interface CopyAttachmentsSpec {
   file: string;
   prefix: string;
-  password?: string;
+  password?: string | Uint8Array;
 }
 
 const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -547,7 +548,7 @@ export async function runQpdfCli(
   const parsed = argument.value;
   if (parsed.result) return parsed.result;
   const { inputFile, pageSpecs, stampSpecs, addAttachmentSpecs, copyAttachmentsSpecs, updateFromJsonFile } = parsed.options;
-  const usesStdin = parsed.options.passwordFile === "-" || inputFile === "-" || updateFromJsonFile === "-" ||
+  const usesStdin = parsed.options.passwordFile === "-" || inputFile === "-" || parsed.options.copyEncryption === "-" || updateFromJsonFile === "-" ||
     [...pageSpecs, ...stampSpecs, ...addAttachmentSpecs, ...copyAttachmentsSpecs].some(spec => spec.file === "-");
   if (readStdin && usesStdin) await readStdin();
   const warnings = new Set<string>();
@@ -655,6 +656,12 @@ function* parseQpdfArguments(argv: readonly string[]) {
   const rotateSpecs = new Map<string, RotateSpec>();
   const stampSpecs: StampSpec[] = [];
   let encryptConfig: EncryptPdfOptions | undefined;
+  let allowWeakCrypto = false;
+  let copyEncryption: string | undefined;
+  let encryptionFilePassword: string | Uint8Array | undefined;
+  let passwordMode = "auto";
+  let passwordIsHexKey = false;
+  let showEncryptionKey = false;
   let warningExit0 = false;
   let noWarn = false;
   const positional: string[] = [];
@@ -927,6 +934,7 @@ function* parseQpdfArguments(argv: readonly string[]) {
       }
     } else if (arg === "--decrypt") {
       decrypt = true;
+      copyEncryption = undefined;
     } else if (arg === "--no-warn") {
       noWarn = true;
     } else if (arg === "--warning-exit-0") {
@@ -994,11 +1002,21 @@ function* parseQpdfArguments(argv: readonly string[]) {
         });
         i++;
       }
-    } else if (arg === "--copy-encryption" || arg.startsWith("--copy-encryption=") ||
-      arg === "--encryption-file-password" || arg.startsWith("--encryption-file-password=")) {
-      return { result: { exitCode: 2, stdout: "", stderr: `qpdf: ${arg.split("=")[0]} is not supported\n` } };
+    } else if (arg.startsWith("--copy-encryption=")) {
+      copyEncryption = arg.slice("--copy-encryption=".length);
+      encryptConfig = undefined;
+      decrypt = false;
+    } else if (arg.startsWith("--encryption-file-password=")) {
+      encryptionFilePassword = arg.slice("--encryption-file-password=".length);
+    } else if (arg.startsWith("--password-mode=")) {
+      passwordMode = arg.slice("--password-mode=".length);
+      if (!["auto", "unicode", "bytes", "hex-bytes"].includes(passwordMode)) return { result: { exitCode: 2, stdout: "", stderr: "qpdf: --password-mode must be auto, unicode, bytes, or hex-bytes\n" } };
+    } else if (arg === "--password-is-hex-key") {
+      passwordIsHexKey = true;
+    } else if (arg === "--show-encryption-key") {
+      showEncryptionKey = true;
     } else if (arg === "--allow-weak-crypto") {
-      // Accepted for compatibility; --encrypt still requires 256-bit encryption.
+      allowWeakCrypto = true;
     } else if (arg === "--encrypt") {
       let userPassword = "", ownerPassword = "", bits: string | undefined;
       const next = argv[i + 1] ?? "";
@@ -1016,10 +1034,11 @@ function* parseQpdfArguments(argv: readonly string[]) {
         ownerPassword = argv[++i] ?? "";
         bits = argv[++i];
       }
-      if (bits !== "256") {
-        return { result: { exitCode: 2, stdout: "", stderr: "qpdf: only 256-bit encryption is supported; use --encrypt user-password owner-password 256 --\n" } };
+      if (bits !== "40" && bits !== "128" && bits !== "256") {
+        return { result: { exitCode: 2, stdout: "", stderr: "qpdf: encryption key length must be 40, 128, or 256\n" } };
       }
       const cfg = {
+        revision: (bits === "40" ? 2 : bits === "128" ? 3 : 6) as 2 | 3 | 6,
         encryptMetadata: true,
         userPassword,
         ownerPassword,
@@ -1037,7 +1056,9 @@ function* parseQpdfArguments(argv: readonly string[]) {
       i++;
       while (i < argv.length && argv[i] !== "--") {
         const sub = argv[i]!;
-        if (["--print=none", "--print=low", "--print=full"].includes(sub)) {
+        if (bits === "40" && (sub === "--print=y" || sub === "--print=n")) cfg.permissions.print = sub === "--print=y";
+        else if (bits === "40" && (sub === "--modify=y" || sub === "--modify=n")) cfg.permissions.modify = sub === "--modify=y";
+        else if (["--print=none", "--print=low", "--print=full"].includes(sub)) {
           cfg.permissions.print = sub !== "--print=none";
           cfg.permissions.printHighRes = sub === "--print=full";
         } else if (["--modify=none", "--modify=assembly", "--modify=form", "--modify=annotate", "--modify=all"].includes(sub)) {
@@ -1047,24 +1068,48 @@ function* parseQpdfArguments(argv: readonly string[]) {
           cfg.permissions.assemble = sub !== "--modify=none";
         } else if (sub === "--modify-other=n" || sub === "--modify-other=y") cfg.permissions.modify = sub === "--modify-other=y";
         else if (sub === "--accessibility=n" || sub === "--accessibility=y") {
-          if (sub === "--accessibility=n") stderr += "qpdf: -accessibility=n is ignored for modern encryption formats\n";
+          if (cfg.revision === 6) {
+            if (sub === "--accessibility=n") stderr += "qpdf: -accessibility=n is ignored for modern encryption formats\n";
+          } else cfg.permissions.extractAccessibility = sub === "--accessibility=y";
         } else if (sub === "--extract=n" || sub === "--extract=y") cfg.permissions.copy = sub === "--extract=y";
         else if (sub === "--annotate=n" || sub === "--annotate=y") cfg.permissions.addNotes = sub === "--annotate=y";
         else if (sub === "--assemble=n" || sub === "--assemble=y") cfg.permissions.assemble = sub === "--assemble=y";
         else if (sub === "--form=n" || sub === "--form=y") cfg.permissions.fillForms = sub === "--form=y";
         else if (sub === "--cleartext-metadata") cfg.encryptMetadata = false;
         else {
-          return { result: { exitCode: 2, stdout: "", stderr: `qpdf: unrecognized argument ${sub} (256-bit-encryption options must be terminated with --)\n` } };
+          return { result: { exitCode: 2, stdout: "", stderr: `qpdf: unrecognized argument ${sub} (${bits}-bit-encryption options must be terminated with --)\n` } };
         }
         i++;
       }
       encryptConfig = cfg;
+      copyEncryption = undefined;
       decrypt = false;
     } else if (!arg.startsWith("-") || arg === "-") {
       positional.push(arg);
     } else {
       return { result: { exitCode: 2, stdout: "", stderr: `qpdf: unrecognized argument ${arg}\n` } };
     }
+  }
+
+  if (passwordMode === "hex-bytes") {
+    try {
+      for (const spec of [...pageSpecs, ...stampSpecs, ...copyAttachmentsSpecs]) if (typeof spec.password === "string") spec.password = decodeHexKey(spec.password);
+      if (typeof encryptionFilePassword === "string") encryptionFilePassword = decodeHexKey(encryptionFilePassword);
+    } catch (error) {
+      if (!(error instanceof PdfError)) throw error;
+      return { result: { exitCode: 2, stdout: "", stderr: `qpdf: ${error.message}\n` } };
+    }
+  }
+  if (encryptConfig) {
+    try {
+      encryptConfig = { ...encryptConfig, userPassword: encryptionPassword(String(encryptConfig.userPassword ?? ""), passwordMode, encryptConfig.revision ?? 6), ownerPassword: encryptionPassword(String(encryptConfig.ownerPassword ?? ""), passwordMode, encryptConfig.revision ?? 6) };
+    } catch (error) {
+      if (!(error instanceof PdfError)) throw error;
+      return { result: { exitCode: 2, stdout: "", stderr: `qpdf: ${error.message}\n` } };
+    }
+  }
+  if (encryptConfig && encryptConfig.revision !== 6 && !allowWeakCrypto) {
+    return { result: { exitCode: 2, stdout: "", stderr: "qpdf: refusing to write a file with RC4, a weak cryptographic algorithm; use --allow-weak-crypto to enable weak encryption\n" } };
   }
 
   if (collateCounts !== undefined && collateCounts.length > 1 && collateCounts.length !== pageSpecs.length) {
@@ -1075,7 +1120,7 @@ function* parseQpdfArguments(argv: readonly string[]) {
   if (forceVersion && Number(forceVersion) < 1.5) objectStreamsMode = "disable";
   // AES-256 requires PDF 1.7 extensions or PDF 2.0. Plain older versions
   // disable incompatible encryption, as native qpdf does.
-  if (forceVersion && Number(forceVersion) < 2) encryptConfig = undefined;
+  if (forceVersion && encryptConfig && Number(forceVersion) < (encryptConfig.revision === 2 ? 1.3 : encryptConfig.revision === 3 ? 1.4 : 2)) encryptConfig = undefined;
 
   const inputFile = emptyInput ? undefined : positional[0];
   const outputFile = emptyInput ? positional[0] : positional[1];
@@ -1086,6 +1131,11 @@ function* parseQpdfArguments(argv: readonly string[]) {
   }
 
   return { stderr, options: {
+    copyEncryption,
+    encryptionFilePassword,
+    passwordIsHexKey,
+    passwordMode,
+    showEncryptionKey,
     check,
     showNpages,
     showPages,
@@ -1266,13 +1316,15 @@ function* executeQpdfCli(
     outputFile
   } = options;
 
-  let password = options.password;
+  let password: string | Uint8Array | undefined = options.password;
   if (options.passwordFile !== undefined) {
     const bytes = files.get(options.passwordFile);
     if (!bytes) return { exitCode: 2, stdout: "", stderr: `qpdf: cannot open ${options.passwordFile}\n` };
     password = decodePasswordLine(bytes);
   }
 
+  const encryptionKey = options.passwordIsHexKey ? decodeHexKey(password ?? "") : undefined;
+  if (options.passwordMode === "hex-bytes" && !options.passwordIsHexKey && password !== undefined) password = decodeHexKey(password);
   const memory = memoryBudget ? new PdfMemoryArena(memoryBudget) : undefined;
   const loadBytes = (filePath: string): Uint8Array | undefined => {
     if (filePath === "." && inputFile) return files.get(inputFile);
@@ -1289,7 +1341,7 @@ function* executeQpdfCli(
       return { exitCode: 2, stdout: "", stderr: `qpdf: cannot open ${inputFile}\n` };
     }
     try {
-      const document = yield* parseCosDocumentSteps(raw, { memoryBudget, password: password ?? "", recovery: "repair", streamRecovery: "qpdf", xrefMode: "qpdf" });
+      const document = yield* parseCosDocumentSteps(raw, { memoryBudget, encryptionKey, password: password ?? "", recovery: "repair", streamRecovery: "qpdf", xrefMode: "qpdf" });
       return { exitCode: document.encryption ? (isEncrypted ? 0 : 3) : 2, stdout: "", stderr: "" };
     } catch (error) {
       if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
@@ -1335,7 +1387,7 @@ function* executeQpdfCli(
       }
     } else {
       try {
-        baseDoc = (yield* PdfDocument.loadSteps(raw, { memoryBudget, xrefMode: "qpdf", streamRecovery: "qpdf", onWarning, ...(password !== undefined ? { password } : {}) }));
+        baseDoc = (yield* PdfDocument.loadSteps(raw, { memoryBudget, encryptionKey, xrefMode: "qpdf", streamRecovery: "qpdf", onWarning, ...(password !== undefined ? { password } : {}) }));
       } catch (error) {
       if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
         if (showEncryption && !check && !showNpages && error instanceof PdfPasswordError) {
@@ -1343,6 +1395,7 @@ function* executeQpdfCli(
         }
         try {
           baseDoc = (yield* PdfDocument.loadSteps(raw, { memoryBudget,
+            encryptionKey,
             ...(password !== undefined ? { password } : {}),
             onWarning, recovery: "repair", streamRecovery: "qpdf", xrefMode: "qpdf"
           }));
@@ -1578,7 +1631,7 @@ function* executeQpdfCli(
     const adobe = cos.resolveDict(extensions && dictGet(extensions, "ADBE"));
     const extensionLevel = adobe && asNumber(cos.resolve(dictGet(adobe, "ExtensionLevel")))?.value;
     const version = `${cos.version}${extensionLevel ? ` extension level ${extensionLevel}` : ""}`;
-    const out = `checking ${inputFile ?? "empty"}\nPDF Version: ${version}\n${encryptionReport(cos.encryption)}File is ${linStatus}\n${linearizationWarning || warnings.size ? "" : "No syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n"}`;
+    const out = `checking ${inputFile ?? "empty"}\nPDF Version: ${version}\n${encryptionReport(cos.encryption, options.showEncryptionKey)}File is ${linStatus}\n${linearizationWarning || warnings.size ? "" : "No syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n"}`;
     inspection += out;
   }
 
@@ -1587,7 +1640,7 @@ function* executeQpdfCli(
   }
 
   if (showEncryption) {
-    inspection += encryptionReport(baseDoc.cos.encryption);
+    inspection += encryptionReport(baseDoc.cos.encryption, options.showEncryptionKey);
   }
 
   inspection += linearizationOutput;
@@ -1879,7 +1932,7 @@ function* executeQpdfCli(
 
     const sections: Record<string, unknown> = {
       pages: pagesVal, pagelabels: pagelabelsJson, outlines: outlinesJson,
-      acroform: acroformSection, encrypt: qpdfJsonEncryption(baseDoc.cos.encryption, jsonVersion),
+      acroform: acroformSection, encrypt: qpdfJsonEncryption(baseDoc.cos.encryption, jsonVersion, options.showEncryptionKey),
       attachments: attachmentsJson, objects: objectsMap, objectinfo: objectInfo,
       qpdf: [{ jsonversion: 2, pdfversion: baseDoc.cos.version, pushedinheritedpageresources: false,
         calledgetallpages: ["pages", "pagelabels", "acroform", "outlines"].some(include), maxobjectid: baseDoc.cos.maxObjectNumber }, objectsMap]
@@ -2964,6 +3017,17 @@ function* executeQpdfCli(
   }
 
   let outputEncryption = decrypt ? undefined : encryptConfig ?? (baseDoc.cos.encryption ? { encryption: baseDoc.cos.encryption } : undefined);
+  if (options.copyEncryption !== undefined) {
+    const bytes = loadBytes(options.copyEncryption);
+    if (!bytes) return { exitCode: 2, stdout: "", stderr: `qpdf: cannot open ${options.copyEncryption}\n` };
+    try {
+      const source = yield* parseCosDocumentSteps(bytes, { memoryBudget, password: options.encryptionFilePassword ?? "", recovery: "repair", xrefMode: "qpdf" });
+      outputEncryption = source.encryption ? { encryption: source.encryption } : undefined;
+    } catch (error) {
+      if (!(error instanceof PdfPasswordError)) throw error;
+      return { exitCode: 2, stdout: "", stderr: `qpdf: ${options.copyEncryption}: invalid password\n` };
+    }
+  }
   const encryption = outputEncryption?.encryption;
   if (forceVersion && encryption && Number(forceVersion) < (encryption.revision >= 5 ? 2 : encryption.version === 4 ? 1.6 : encryption.revision >= 3 ? 1.4 : 1.3)) outputEncryption = undefined;
 
@@ -3254,7 +3318,9 @@ export async function qpdf(context: CommandContext, options: QpdfCommandOptions 
         } finally { await source?.close(); }
       }
       if (parsed.stderr) await writeBytes(context.stderr, encoder.encode(parsed.stderr), invocation.signal);
-      return await executeRetainedQpdf({ ...context, stdout: invocation.child(context.stdout).output }, parsed.options, limits, invocation.signal, accountedBytes, memoryBudget);
+      const encryptionKey = parsed.options.passwordIsHexKey ? decodeHexKey(parsed.options.password ?? "") : undefined;
+      const password = parsed.options.passwordMode === "hex-bytes" && !parsed.options.passwordIsHexKey && parsed.options.password !== undefined ? decodeHexKey(parsed.options.password) : parsed.options.password;
+      return await executeRetainedQpdf({ ...context, stdout: invocation.child(context.stdout).output }, { ...parsed.options, encryptionKey, password }, limits, invocation.signal, accountedBytes, memoryBudget);
     }
     const result = parsed.result;
     if (result.stderr) await writeBytes(context.stderr, encoder.encode(result.stderr), invocation.signal);

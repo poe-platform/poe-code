@@ -1,6 +1,6 @@
 import { getPdfEncryptionInfo, type PdfEncryptionState } from "@poe-code/pdf-ast";
 
-export function qpdfJsonEncryption(encryption: PdfEncryptionState | undefined, version: number) {
+export function qpdfJsonEncryption(encryption: PdfEncryptionState | undefined, version: number, showKey = false) {
   const info = encryption ? getPdfEncryptionInfo(encryption) : undefined;
   const p = encryption?.permissions, legacy = encryption?.revision === 2;
   const assembly = p ? legacy ? p.modify : p.assemble : true;
@@ -21,7 +21,7 @@ export function qpdfJsonEncryption(encryption: PdfEncryptionState | undefined, v
     ownerpasswordmatched: info?.ownerPasswordMatched ?? false,
     parameters: {
       P: info?.permissionsMask ?? 0, R: encryption?.revision ?? 0, V: encryption?.version ?? 0,
-      bits: encryption?.keyLengthBits ?? 0, filemethod: info?.fileMethod ?? "none", key: null,
+      bits: encryption?.keyLengthBits ?? 0, filemethod: info?.fileMethod ?? "none", key: showKey && encryption ? Array.from(encryption.fileKey, byte => byte.toString(16).padStart(2, "0")).join("") : null,
       method: info ? info.streamMethod === info.stringMethod && info.streamMethod === info.fileMethod ? info.streamMethod : "mixed" : "none",
       streammethod: info?.streamMethod ?? "none", stringmethod: info?.stringMethod ?? "none"
     },

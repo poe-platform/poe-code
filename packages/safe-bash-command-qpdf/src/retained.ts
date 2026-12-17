@@ -29,9 +29,13 @@ import type { QpdfLimits } from "./index.js";
 export interface RetainedQpdfOptions extends QpdfJsonOptions {
   jsonInput: boolean;
   updateFromJsonFile: string | undefined;
-  stampSpecs: readonly { file: string; mode: "overlay" | "underlay"; fromRange: string; toRange: string; repeatRange?: string; password?: string }[];
-  copyAttachmentsSpecs: readonly { file: string; prefix: string; password?: string }[];
+  stampSpecs: readonly { file: string; mode: "overlay" | "underlay"; fromRange: string; toRange: string; repeatRange?: string; password?: string | Uint8Array }[];
+  copyAttachmentsSpecs: readonly { file: string; prefix: string; password?: string | Uint8Array }[];
   encryptConfig: EncryptPdfOptions | undefined;
+  copyEncryption: string | undefined;
+  encryptionFilePassword: string | Uint8Array | undefined;
+  encryptionKey: Uint8Array | undefined;
+  showEncryptionKey: boolean;
   removeUnreferencedResources: "no" | "yes" | "auto";
   flattenRotation: boolean;
   generateAppearances: boolean;
@@ -49,9 +53,9 @@ export interface RetainedQpdfOptions extends QpdfJsonOptions {
   showLinearization: false | "show" | "check" | "both";
   showAttachmentKey: string | undefined;
   collateCounts: number[] | undefined;
-  pageSpecs: readonly { file: string; password?: string; range: string }[];
+  pageSpecs: readonly { file: string; password?: string | Uint8Array; range: string }[];
   outputFile: string | undefined;
-  password: string | undefined;
+  password: string | Uint8Array | undefined;
   replaceInput: boolean;
   decrypt: boolean;
   linearize: boolean;
@@ -86,6 +90,7 @@ export interface RetainedQpdfOptions extends QpdfJsonOptions {
 export async function executeRetainedQpdf(context: CommandContext, options: RetainedQpdfOptions, limits: QpdfLimits, signal: AbortSignal, inputBytes = 0, memoryBudget = limits.maxMemoryBytes !== undefined || context.memoryBudget ? new PdfMemoryBudget(limits.maxMemoryBytes, context.memoryBudget) : undefined): Promise<{ exitCode: number }> {
   const diagnostic = async (message: string) => { await writeBytes(context.stderr, new TextEncoder().encode(message), signal); return { exitCode: 2 }; };
   const inputName = options.inputFile;
+  const encryptionKey = options.encryptionKey;
   const warnings = new Set<string>();
   const onWarning = (message: string, file = inputName ?? "empty") => { warnings.add(`WARNING: ${file}: ${message}\n`); };
   async function success(backup?: string): Promise<{ exitCode: number }> {
@@ -147,11 +152,11 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       await jsonDocument!.close(); jsonDocument = undefined;
     };
     // Acquire identities and admit sizes without reading every input payload.
-    for (const candidate of new Set([inputName, options.updateFromJsonFile, ...options.pageSpecs.map(spec => spec.file), ...options.addAttachmentSpecs.map(spec => spec.file), ...options.copyAttachmentsSpecs.map(spec => spec.file), ...options.stampSpecs.map(spec => spec.file)])) {
+    for (const candidate of new Set([inputName, options.copyEncryption, options.updateFromJsonFile, ...options.pageSpecs.map(spec => spec.file), ...options.addAttachmentSpecs.map(spec => spec.file), ...options.copyAttachmentsSpecs.map(spec => spec.file), ...options.stampSpecs.map(spec => spec.file)])) {
       signal.throwIfAborted(); if (!candidate || candidate === "." || candidate === "-") continue;
       await acquire(candidate);
     }
-    if (inputName === "-" || options.updateFromJsonFile === "-" || [...options.pageSpecs, ...options.addAttachmentSpecs, ...options.copyAttachmentsSpecs, ...options.stampSpecs].some(spec => spec.file === "-")) {
+    if (inputName === "-" || options.copyEncryption === "-" || options.updateFromJsonFile === "-" || [...options.pageSpecs, ...options.addAttachmentSpecs, ...options.copyAttachmentsSpecs, ...options.stampSpecs].some(spec => spec.file === "-")) {
       const acquired = await PdfFileSource.fromStream(context.fs, storage.directory, context.stdin, { ...(memoryBudget ? { memoryBudget } : {}), signal, maxInputBytes: maximum - inputBytes });
       inputs.set("-", acquired); inputBytes += acquired.size; context.inputBudget?.check(inputBytes);
     }
@@ -168,7 +173,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     }
     if (options.isEncrypted || options.requiresPassword) {
       try {
-        document = await PdfRetainedDocument.open(source, storage, { signal, recovery: "repair", streamRecovery: "qpdf", xref: { xrefMode: "qpdf" }, password: options.password ?? "" });
+        document = await PdfRetainedDocument.open(source, storage, { signal, encryptionKey, recovery: "repair", streamRecovery: "qpdf", xref: { xrefMode: "qpdf" }, password: options.password ?? "" });
         return { exitCode: document.encryption ? (options.isEncrypted ? 0 : 3) : 2 };
       } catch (error) {
         signal.throwIfAborted();
@@ -189,7 +194,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
     }
     try {
-      document ??= await PdfRetainedDocument.open(source, storage, { signal, recovery: "repair", streamRecovery: "qpdf", xref: { xrefMode: "qpdf" }, onWarning, ...(options.password === undefined ? {} : { password: options.password }) });
+      document ??= await PdfRetainedDocument.open(source, storage, { signal, encryptionKey, recovery: "repair", streamRecovery: "qpdf", xref: { xrefMode: "qpdf" }, onWarning, ...(options.password === undefined ? {} : { password: options.password }) });
     } catch (error) {
       signal.throwIfAborted();
       if (options.showEncryption && !options.check && !options.showNpages && error instanceof PdfPasswordError) {
@@ -334,10 +339,10 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
       const chunks: (AsyncIterable<Uint8Array> | Iterable<Uint8Array>)[] = [];
       if (options.check) chunks.push(encodeDisplayParts([
-        `checking ${inputName ?? "empty"}\nPDF Version: ${version}\n${encryptionReport(inputEncryption)}File is ${count === 0 ? "empty" : linearized ? "linearized" : "not linearized"}\n${warnings.size ? "" : "No syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n"}`,
+        `checking ${inputName ?? "empty"}\nPDF Version: ${version}\n${encryptionReport(inputEncryption, options.showEncryptionKey)}File is ${count === 0 ? "empty" : linearized ? "linearized" : "not linearized"}\n${warnings.size ? "" : "No syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n"}`,
       ], signal));
       if (options.showNpages) chunks.push(encodeDisplayParts([`${count}\n`], signal));
-      if (options.showEncryption) chunks.push(encodeDisplayParts([encryptionReport(inputEncryption)], signal));
+      if (options.showEncryption) chunks.push(encodeDisplayParts([encryptionReport(inputEncryption, options.showEncryptionKey)], signal));
       if (options.showLinearization) {
         const parts = linearizationParts(document, source, storage, inputName, count, signal, options.showLinearization, linearizationWarnings);
         chunks.push((async function* () {
@@ -405,6 +410,18 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       return await success();
     }
     let outputEncryption = options.decrypt ? undefined : options.encryptConfig ?? (inputEncryption ? { encryption: inputEncryption } : undefined);
+    if (options.copyEncryption !== undefined) {
+      const input = inputs.get(options.copyEncryption);
+      if (!input) return await diagnostic(`qpdf: cannot open ${options.copyEncryption}\n`);
+      let copied: PdfRetainedDocument | undefined;
+      try {
+        copied = await PdfRetainedDocument.open(input, storage, { signal, password: options.encryptionFilePassword ?? "", recovery: "repair", xref: { xrefMode: "qpdf" } });
+        outputEncryption = copied.encryption ? { encryption: copied.encryption } : undefined;
+      } catch (error) {
+        if (!(error instanceof PdfPasswordError)) throw error;
+        return await diagnostic(`qpdf: ${options.copyEncryption}: invalid password\n`);
+      } finally { await copied?.close(); }
+    }
     const encryption = outputEncryption?.encryption;
     if (options.forceVersion && encryption && Number(options.forceVersion) < (encryption.revision >= 5 ? 2 : encryption.version === 4 ? 1.6 : encryption.revision >= 3 ? 1.4 : 1.3)) outputEncryption = undefined;
     if (options.pageSpecs.length) {

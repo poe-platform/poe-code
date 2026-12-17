@@ -62,41 +62,6 @@ describe("safe-bash-command-qpdf", () => {
     assert.equal((await runQpdfCli(["--check", "fixed.pdf"], files)).exitCode, 0);
   });
 
-  for (const option of ["--copy-encryption", "--encryption-file-password"]) {
-    for (const args of [[`${option}=reference.pdf`], [option, "reference.pdf"]]) {
-      it(`rejects unsupported encryption option ${args.join(" ")} without publishing output`, async () => {
-        const pdf = createNumberedPdf(1);
-        for (const run of [runQpdfCli, runQpdfCliSync]) {
-          for (const output of ["out.pdf", "-", "--replace-input"]) {
-            const files = new Map([["in.pdf", pdf], ["out.pdf", pdf]]);
-            const before = new Map(files);
-            const result = await run(["in.pdf", output, ...args], files);
-            assert.equal(result.exitCode, 2);
-            assert.equal(result.stderr, `qpdf: ${option} is not supported\n`);
-            assert.equal(result.stdout, "");
-            assert.deepEqual(files, before);
-          }
-        }
-        const fs = createMemoryFuseFileSystem();
-        await writeFuseFile(fs, "/in.pdf", pdf);
-        await writeFuseFile(fs, "/out.pdf", pdf);
-        const carrier = createCommandArguments(["in.pdf", "out.pdf", ...args]);
-        const errors: Uint8Array[] = [];
-        const result = await createQpdfCommand().execute({
-          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
-          signal: new AbortController().signal,
-          stdin: (async function* () { yield assert.fail("unexpected stdin read"); })(),
-          stdout: { async write() { assert.fail("unexpected stdout"); } },
-          stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } }
-        });
-        assert.equal(result.exitCode, 2);
-        assert.equal(Buffer.concat(errors).toString(), `qpdf: ${option} is not supported\n`);
-        assert.deepEqual(await readFuseFile(fs, "/in.pdf"), pdf);
-        assert.deepEqual(await readFuseFile(fs, "/out.pdf"), pdf);
-      });
-    }
-  }
-
   for (const args of [
     ["in.pdf", "-"],
     ["--empty", "-"],

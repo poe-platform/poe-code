@@ -45,7 +45,7 @@ Repeated `--rotate=angle:range` options keep the last angle for each range strin
 
 `--split-pages` accepts tagged PDFs and drops document-level structure tags, including when a group contains the entire document. Page content and annotations are retained; the split files do not preserve the input’s accessibility structure.
 
-Use `-` for PDF stdin/stdout, `@args.txt` for one argument per line, and `--show-object` with raw or filtered stream output to inspect bytes. `--copy-encryption` and `--encryption-file-password` are unsupported and fail before processing. Caller-backed staging reduces large-buffer requirements but does not eliminate all parser memory.
+Use `-` for PDF stdin/stdout, `@args.txt` for one argument per line, and `--show-object` with raw or filtered stream output to inspect bytes. `--encrypt user owner 256 --` creates AES-256 output; 40- and 128-bit RC4 output requires `--allow-weak-crypto`. Use `--copy-encryption=source.pdf --encryption-file-password=secret` to reuse a source’s encryption settings. `--password-mode=hex-bytes` accepts hexadecimal output passwords, and `--password-is-hex-key` reads an input using the file key supplied by `--password`. Add `--show-encryption-key` to encryption or JSON inspection to include that key. Caller-backed staging reduces large-buffer requirements but does not eliminate all parser memory.
 
 `--split-pages=N` resolves named links to explicit destinations. Links whose targets stay in the same output group keep their page and view coordinates; targets in other groups become null page references. URI links, remote-file destinations, and action chains retain their behavior.
 

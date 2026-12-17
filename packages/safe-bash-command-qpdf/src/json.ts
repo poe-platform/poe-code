@@ -10,6 +10,7 @@ import { qpdfObjectOrder } from "./object-order.js";
 import { base64Parts, cosJson, jsonChunks, jsonRecord, type JsonValue } from "./json-output.js";
 
 export interface QpdfJsonOptions {
+  showEncryptionKey?: boolean;
   jsonVersion: number | undefined;
   jsonKeys: readonly string[];
   jsonObjectSelectors: readonly ({ kind: "trailer" } | { kind: "obj"; objNum: number; genNum: number })[];
@@ -226,7 +227,7 @@ export async function createQpdfJson(sourceDocument: PdfRetainedDocument, docume
     const fieldValue = await summary({ kind: "array", values: include("acroform") && form?.kind === "dict" ? fields(form) : [] });
     const outlineValue = await summary({ kind: "array", values: include("outlines") ? outlines() : [] });
     const labelValue = await summary({ kind: "array", values: include("pagelabels") ? labels() : [] });
-    const encryption = qpdfJsonEncryption(sourceDocument.encryption, options.jsonVersion ?? 2);
+    const encryption = qpdfJsonEncryption(sourceDocument.encryption, options.jsonVersion ?? 2, options.showEncryptionKey);
     const metadata: Record<string, JsonValue> = {
       pages: include("pages") ? { kind: "array", values: pageValues() } : count,
       pagelabels: labelValue, outlines: outlineValue,

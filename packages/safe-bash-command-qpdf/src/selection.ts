@@ -35,10 +35,10 @@ export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfF
     try { await document?.close(); }
     finally { await activeInput.releaseCache(); }
   }
-  async function acquire(input: PdfFileSource, password: string | undefined, file: string | undefined) {
+  async function acquire(input: PdfFileSource, password: string | Uint8Array | undefined, file: string | undefined) {
     if (active && activeInput === input && activePassword === password) return active;
     await closeActive(); activeInput = input; activePassword = password;
-    return active = await PdfRetainedDocument.open(input, storage, { onWarning: message => onWarning(message, file), signal, recovery: "repair", streamRecovery: "qpdf", xref: { xrefMode: "qpdf" }, ...(password === undefined ? {} : { password }) });
+    return active = await PdfRetainedDocument.open(input, storage, { encryptionKey: input === source && password === options.password ? options.encryptionKey : undefined, onWarning: message => onWarning(message, file), signal, recovery: "repair", streamRecovery: "qpdf", xref: { xrefMode: "qpdf" }, ...(password === undefined ? {} : { password }) });
   }
   async function* selections(): AsyncGenerator<PdfRetainedPageSelection> {
     for (const spec of options.pageSpecs) {
@@ -87,7 +87,7 @@ async function* collatedSelections(source: PdfFileSource, inputs: ReadonlyMap<st
   options: RetainedQpdfOptions, signal: AbortSignal, primaryPages: IntegerTable, onWarning: (message: string, file: string | undefined) => void): AsyncGenerator<PdfRetainedPageSelection> {
   const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   let failed = false;
-  const states: { file: string | undefined; primary: boolean; resources: IntegerTable; input: PdfFileSource; password: string | undefined; indices: Generator<number, void, void>; next: IteratorResult<number, void> }[] = [];
+  const states: { file: string | undefined; primary: boolean; resources: IntegerTable; input: PdfFileSource; password: string | Uint8Array | undefined; indices: Generator<number, void, void>; next: IteratorResult<number, void> }[] = [];
   try {
     for (const spec of options.pageSpecs) {
       signal.throwIfAborted();
@@ -96,7 +96,7 @@ async function* collatedSelections(source: PdfFileSource, inputs: ReadonlyMap<st
       const password = spec.password ?? options.password;
       let document: PdfRetainedDocument | undefined, failed = false;
       try {
-        document = await PdfRetainedDocument.open(input, storage, { onWarning: message => onWarning(message, key), signal, recovery: "repair", streamRecovery: "qpdf", xref: { xrefMode: "qpdf" }, ...(password === undefined ? {} : { password }) });
+        document = await PdfRetainedDocument.open(input, storage, { encryptionKey: input === source && password === options.password ? options.encryptionKey : undefined, onWarning: message => onWarning(message, key), signal, recovery: "repair", streamRecovery: "qpdf", xref: { xrefMode: "qpdf" }, ...(password === undefined ? {} : { password }) });
         const indices = iterateQpdfPageRange(spec.range, await validate(document, storage, signal, key), key);
         const next = options.collateCounts![states.length % options.collateCounts!.length] === 0 ? indices.return() : indices.next();
         states.push({ file: key, primary: key === options.inputFile, resources: new IntegerTable(backing), input, password, indices, next });
@@ -117,7 +117,7 @@ async function* collatedSelections(source: PdfFileSource, inputs: ReadonlyMap<st
       signal.throwIfAborted(); if (state.next.done) continue;
       let document: PdfRetainedDocument | undefined, failed = false;
       try {
-        document = await PdfRetainedDocument.open(state.input, storage, { onWarning: message => onWarning(message, state.file), signal, recovery: "repair", streamRecovery: "qpdf", xref: { xrefMode: "qpdf" }, ...(state.password === undefined ? {} : { password: state.password }) });
+        document = await PdfRetainedDocument.open(state.input, storage, { encryptionKey: state.input === source && state.password === options.password ? options.encryptionKey : undefined, onWarning: message => onWarning(message, state.file), signal, recovery: "repair", streamRecovery: "qpdf", xref: { xrefMode: "qpdf" }, ...(state.password === undefined ? {} : { password: state.password }) });
         function* batch() {
           for (let count = 0; count < options.collateCounts![index % options.collateCounts!.length]! && !state.next.done; count++) {
             const page = state.next.value; state.next = state.indices.next(); yield page - 1;

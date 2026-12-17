@@ -3,7 +3,8 @@ import { type CommandDefinition, type CommandResult } from "safe-bash-contracts"
 import { cell, decode, fields, validateScalar, whitespace, type Cell } from "./display.js";
 import { ColumnInputs, diagnostics, type ColumnBudget } from "./internal.js";
 import { helpText, parse, settings, usage, type ColumnCommandsOptions, type ParsedOptions } from "./options.js";
-import { configuredTable } from "./layout.js";
+import { configuredTable, simpleTable } from "./layout.js";
+import { PackedRows, tableOutput } from "./table.js";
 
 async function fillOutput(rows: readonly Cell[][], options: ParsedOptions, budget: ColumnBudget): Promise<void> {
   let maximum = 0;
@@ -70,6 +71,8 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
           for (const character of parsed.outputSeparator) { { const s = budget.step(); if (s) await s; } validateScalar(character); }
           if (parsed.separator) for (const character of parsed.separator) { { const s = budget.step(); if (s) await s; } validateScalar(character, true); }
           const rows: Cell[][] = [], widths: number[] = [];
+          const packed = parsed.table && !parsed.json && !parsed.names.length && !parsed.definitions.length && simpleTable(parsed)
+            ? new PackedRows(budget) : undefined;
           // Only unconditional separators provide a safe output lower bound;
           // hidden/reordered and JSON tables remain bounded by retention caps.
           const separatorBytes = parsed.table && !parsed.json && !parsed.order
@@ -103,7 +106,7 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
               if (empty) {
                 if (parsed.keepEmpty) {
                   if (separatorBytes !== undefined) budget.project(1);
-                  if (parsed.table) rows.push([]);
+                  if (parsed.table) (packed ?? rows).push([]);
                   else {
                     budget.check(++cellCount, limits.maxCells, "cells");
                     budget.retain(0);
@@ -115,7 +118,7 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
               const rValues = parsed.table ? fields(text, parsed.separator, budget, limits.maxCells - cellCount, parsed.columnLimit, separatorBytes) : [text];
               const values = rValues instanceof Promise ? await rValues : rValues;
               if (parsed.table && !values.length) {
-                if (parsed.keepEmpty) rows.push([]);
+                if (parsed.keepEmpty) (packed ?? rows).push([]);
                 continue;
               }
               if (!parsed.table) {
@@ -141,11 +144,17 @@ export function createColumnCommand(options: ColumnCommandsOptions = {}): Comman
                 row.push(parsed.json ? { text: values[index]!, width: entry.width } : entry);
                 widths[index] = Math.max(widths[index] ?? 0, entry.width);
               }
-              rows.push(row);
+              (packed ?? rows).push(row);
             }
           }
           if (parsed.table) {
-            if (rows.length && !widths.length && !parsed.names.length) exitCode = 1;
+            if ((packed ?? rows).length && !widths.length && !parsed.names.length) exitCode = 1;
+            else if (packed) {
+              if (packed.length) {
+                { const w = budget.work(widths.length); if (w) await w; }
+                await tableOutput(packed, widths, parsed.outputSeparator, budget);
+              }
+            }
             else await configuredTable(rows, widths, parsed, budget, limits.maxCells - cellCount);
           }
           else if (rows.length) await fillOutput(rows, parsed, budget);

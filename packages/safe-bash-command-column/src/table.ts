@@ -3,6 +3,76 @@ import type { ColumnDefinition } from "./options.js";
 import type { Cell } from "./display.js";
 import { ColumnBudget } from "./internal.js";
 
+export class PackedRows implements Iterable<Cell[]> {
+  length = 0;
+  private readonly pages: Uint32Array[] = [];
+  private wordOffset = 16_384;
+  private readonly texts: string[] = [];
+  private parts: string[] = [];
+  private characters = 0;
+
+  constructor(private readonly budget: ColumnBudget) {}
+
+  private word(value: number): void {
+    this.budget.check(value, 0xffff_ffff, "packed metadata");
+    if (this.wordOffset === 16_384) {
+      this.pages.push(new Uint32Array(16_384));
+      this.wordOffset = 0;
+    }
+    this.pages[this.pages.length - 1]![this.wordOffset++] = value;
+  }
+
+  push(row: readonly Cell[]): void {
+    this.budget.context.signal.throwIfAborted();
+    this.word(row.length);
+    for (const entry of row) {
+      this.budget.context.signal.throwIfAborted();
+      this.word(entry.text.length);
+      this.word(entry.width);
+      if (entry.text.length) {
+        this.parts.push(entry.text);
+        this.characters += entry.text.length;
+      }
+    }
+    this.length++;
+    // Flush only between rows, so even an oversized cell stays in one chunk.
+    if (this.characters >= 32_768) this.flushText();
+  }
+
+  private flushText(): void {
+    if (!this.characters) return;
+    this.texts.push(this.parts.join(""));
+    this.parts = [];
+    this.characters = 0;
+  }
+
+  *[Symbol.iterator](): Iterator<Cell[]> {
+    this.budget.context.signal.throwIfAborted();
+    this.flushText();
+    let page = 0, offset = 0, chunk = 0, character = 0;
+    const word = (): number => {
+      if (offset === 16_384) { page++; offset = 0; }
+      return this.pages[page]![offset++]!;
+    };
+    for (let index = 0; index < this.length; index++) {
+      this.budget.context.signal.throwIfAborted();
+      const count = word(), row: Cell[] = [];
+      for (let cell = 0; cell < count; cell++) {
+        this.budget.context.signal.throwIfAborted();
+        const length = word(), width = word();
+        let text = "";
+        if (length) {
+          if (character === this.texts[chunk]!.length) { chunk++; character = 0; }
+          text = this.texts[chunk]!.slice(character, character + length);
+          character += length;
+        }
+        row.push({ text, width });
+      }
+      yield row;
+    }
+  }
+}
+
 export async function jsonOutput(rows: readonly Cell[][], names: readonly string[], tableName: string, budget: ColumnBudget, columns: readonly number[] = names.map((_, index) => index), definitions: readonly ColumnDefinition[] = []): Promise<void> {
   const lower = (value: string): string => Array.from(value, character => character >= "A" && character <= "Z" ? character.toLowerCase() : character).join("");
   { const w = budget.work(names.length); if (w) await w; }
@@ -91,14 +161,14 @@ class TailPadding {
   }
 }
 
-export async function tableOutput(rows: readonly Cell[][], widths: readonly number[], separator: string, budget: ColumnBudget): Promise<void> {
+export async function tableOutput(rows: Iterable<readonly Cell[]> & { readonly length: number }, widths: readonly number[], separator: string, budget: ColumnBudget): Promise<void> {
   if (!rows.length) return;
   const padding = await TailPadding.create(widths, separator, budget);
   const unlimited = budget.columnLimits.maxOutputBytes === Infinity && budget.columnLimits.maxSteps === Infinity;
-  let batch = "";
-  for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
-    const row = rows[rowIndex]!;
-    if (!unlimited || rowIndex === 0 || row.length < widths.length) {
+  let batch = "", first = true;
+  for (const row of rows) {
+    if (!unlimited || first || row.length < widths.length) {
+      first = false;
       if (batch) { await budget.text(batch); batch = ""; }
       for (let index = 0; index < row.length; index++) {
         const entry = row[index]!;

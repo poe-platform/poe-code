@@ -134,6 +134,10 @@ async function fragments(entry: Cell | undefined, width: number, wrap: boolean, 
   return result;
 }
 
+export function simpleTable(options: ParsedOptions): boolean {
+  return !options.order && !options.maxout && !options.headerRepeat && Object.values(options.selectors).every(value => !value) && !options.definitions.some(definition => definition.flags.length || definition.width);
+}
+
 export async function configuredTable(rows: readonly Cell[][], naturalWidths: readonly number[], options: ParsedOptions, budget: ColumnBudget, remainingCells: number): Promise<void> {
   if (!rows.length) return;
   const count = Math.max(naturalWidths.length, options.names.length);
@@ -178,8 +182,7 @@ export async function configuredTable(rows: readonly Cell[][], naturalWidths: re
       ? Math.max(natural, heading.width, relative - (index === count - 1 ? 0 : 1))
       : hint >= 1 && natural < Math.floor(hint) && minimum[index]! < Math.floor(hint) ? Math.floor(hint) : natural;
   }
-  const simple = !options.order && !options.maxout && !options.headerRepeat && Object.values(options.selectors).every(value => !value) && !options.definitions.some(definition => definition.flags.length || definition.width);
-  if (simple) {
+  if (simpleTable(options)) {
     await tableOutput(options.noHeadings || !headings.length ? rows : [headings, ...rows], widths, options.outputSeparator, budget);
     return;
   }

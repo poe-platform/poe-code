@@ -1,14 +1,24 @@
 import type { CommandDefinition } from "safe-bash-contracts";
 import { command, CommandFailure, defaultSleepScheduler, emit, type Settings } from "safe-bash-calendar-engine/time-env/shared";
 
-function duration(arguments_: readonly string[]): number {
+function duration(arguments_: readonly string[], locale: string): number {
   if (!arguments_.length) throw new CommandFailure("missing operand");
+  let decimal = ".";
+  const language = locale.split(".")[0]!.split("@")[0]!.replaceAll("_", "-");
+  if (language !== "C" && language !== "POSIX") {
+    try {
+      if (Intl.NumberFormat.supportedLocalesOf(language).length) {
+        decimal = new Intl.NumberFormat(language, { numberingSystem: "latn" })
+          .formatToParts(1.5).find(part => part.type === "decimal")!.value;
+      }
+    } catch { /* Invalid or unsupported locales retain the C decimal point. */ }
+  }
   let seconds = 0;
   for (const value of arguments_) {
     const infinity = value.trimStart();
     const unsuffixed = ["s", "m", "h", "d"].includes(infinity.at(-1) ?? "") ? infinity.slice(0, -1) : infinity;
     if (["inf", "+inf", "infinity", "+infinity"].includes(unsuffixed.toLowerCase())) { seconds = Infinity; continue; }
-    const match = /^[ \t\n\r\v\f]*([+-]?)((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|0[xX](?:[\da-fA-F]+(?:\.[\da-fA-F]*)?|\.[\da-fA-F]+)(?:[pP][+-]?\d+)?)([smhd]?)$/.exec(value);
+    const match = /^[ \t\n\r\v\f]*([+-]?)((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|0[xX](?:[\da-fA-F]+(?:\.[\da-fA-F]*)?|\.[\da-fA-F]+)(?:[pP][+-]?\d+)?)([smhd]?)$/.exec(value.replace(decimal, "."));
     if (!match) throw new CommandFailure(`invalid time interval: ${value}`);
     const hexadecimal = /^0[xX]([\da-fA-F]*)(?:\.([\da-fA-F]*))?(?:[pP]([+-]?\d+))?$/.exec(match[2]!);
     let operand: number;
@@ -102,7 +112,7 @@ export function createSleepWithSettings(configuration: Settings): CommandDefinit
         : "sleep (safe-bash virtual command)\n", configuration.limits);
       return 0;
     }
-    await delay(duration(operands), context.signal, configuration);
+    await delay(duration(operands, context.env.LC_ALL || context.env.LC_NUMERIC || context.env.LANG || "C"), context.signal, configuration);
     return 0;
   });
 }

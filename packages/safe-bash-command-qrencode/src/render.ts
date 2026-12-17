@@ -21,6 +21,9 @@ export interface RenderOptions {
   readonly size: number;
   readonly margin: number;
   readonly dpi: number;
+  readonly inline: boolean;
+  readonly rle: boolean;
+  readonly svgPath: boolean;
   readonly foreground: readonly number[];
   readonly background: readonly number[];
 }
@@ -101,12 +104,29 @@ export async function renderQr(
       }
     }
   } else if (type === "SVG") {
-    const color = (c: readonly number[]): string => `rgb(${c[0]},${c[1]},${c[2]})`;
-    text = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${pixels}" height="${pixels}" viewBox="0 0 ${width} ${width}" shape-rendering="crispEdges">\n<rect width="${width}" height="${width}" fill="${color(bg)}" fill-opacity="${bg[3]! / 255}"/>\n<path fill="${color(fg)}" fill-opacity="${fg[3]! / 255}" d="`;
-    for (let y = 0; y < n; y++)
-      for (let x = 0; x < n; x++)
-        if (symbol.modules[y]![x]) text += `M${x + margin} ${y + margin}h1v1h-1z`;
-    text += '"/>\n</svg>\n';
+    const color = (c: readonly number[]): string =>
+      "#" + c.slice(0, 3).map(value => value.toString(16).padStart(2, "0")).join("");
+    const opacity = (c: readonly number[]): string => Math.fround(c[3]! / 255).toFixed(6);
+    const length = (pixels / Math.fround(dpi * (100 / 2.54) / 100)).toFixed(2);
+    if (!options.inline) text = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+    text += `<!-- Created with qrencode 4.1.1 (https://fukuchi.org/works/qrencode/index.html) -->\n<svg width="${length}cm" height="${length}cm" viewBox="0 0 ${width} ${width}" preserveAspectRatio="none" version="1.1" xmlns="http://www.w3.org/2000/svg">\n\t<g id="QRcode">\n`;
+    text += `\t\t<rect x="0" y="0" width="${width}" height="${width}" fill="${color(bg)}"${bg[3] === 255 ? "" : ` fill-opacity="${opacity(bg)}"`}/>\n`;
+    if (options.svgPath)
+      text += `\t\t<path style="stroke:${color(fg)}${fg[3] === 255 ? "" : `;stroke-opacity:${opacity(fg)}`}" transform="translate(${margin},${margin}.5)" d="`;
+    else text += `\t\t<g id="Pattern" transform="translate(${margin},${margin})">\n`;
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        if (!symbol.modules[y]![x]) continue;
+        const start = x;
+        if (options.rle) while (x + 1 < n && symbol.modules[y]![x + 1]) x++;
+        const run = x - start + 1;
+        text += options.svgPath
+          ? `M${start},${y}h${run}`
+          : `\t\t\t<rect x="${start}" y="${y}" width="${run}" height="1" fill="${color(fg)}"${fg[3] === 255 ? "" : ` fill-opacity="${opacity(fg)}"`}/>\n`;
+      }
+    }
+    text += options.svgPath ? '"/>\n' : "\t\t</g>\n";
+    text += "\t</g>\n</svg>\n";
   } else if (type === "EPS") {
     const rgb = (c: readonly number[]): string =>
       c

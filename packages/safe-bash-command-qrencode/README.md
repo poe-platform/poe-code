@@ -32,6 +32,8 @@ console.log(result.stdout);
 
 PNG and PNG32 need an explicit output destination; vector and terminal formats default to stdout. QR capacity still limits each symbol. Default quotas are 113,424 input bytes, 16 MiB output and 64 MiB estimated encoding memory.
 
+For embedded SVG, use `--inline` to omit the XML declaration. `--rle` combines horizontal runs of modules, and `--svg-path` draws them in a single path; combine both for compact SVG. Without these options, SVG uses one rectangle per dark module. These controls leave other formats unchanged.
+
 Other outputs include PNG32, EPS, XPM, ASCII and ANSI variants. `-8 -r FILE` reads binary payloads, `--micro` selects Micro QR, and `-S` enables structured append. The memory quota estimates admitted encoding allocations, not whole-process RSS.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

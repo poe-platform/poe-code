@@ -55,6 +55,9 @@ Generate QR codes from a string, stdin, or a virtual file.
   -i, --ignorecase       Fold ASCII lowercase to uppercase
   -S, --structured       Structured append (requires -v and -o)
   -M, --micro            Generate Micro QR
+      --inline           Omit the SVG XML declaration
+      --rle              Combine adjacent SVG modules
+      --svg-path         Draw SVG modules with one path
       --strict-version   Fail instead of increasing version
       --foreground=RRGGBB[AA]  Foreground color
       --background=RRGGBB[AA]  Background color
@@ -82,7 +85,10 @@ function parse(args: readonly string[]) {
   let type: RenderOptions["type"] = "PNG",
     size = 3,
     margin: number | undefined,
-    dpi = 72;
+    dpi = 72,
+    inline = false,
+    rle = false,
+    svgPath = false;
   let level: QrLevel = "L",
     version = 0,
     byte = false,
@@ -147,6 +153,9 @@ function parse(args: readonly string[]) {
       else if (key === "S") structured = true;
       else if (key === "M") micro = true;
       else if (key === "strict-version") strict = true;
+      else if (key === "inline") inline = true;
+      else if (key === "rle") rle = true;
+      else if (key === "svg-path") svgPath = true;
       else if (!long) return { invalidShortOption: { index: i, offset: shortOffset } };
       else throw new Error(`Unknown option: ${arg}`);
       if (!long && ++shortOffset < arg.length) i--;
@@ -189,7 +198,7 @@ function parse(args: readonly string[]) {
     structured,
     assistance,
     encode: { version, level, byte, kanji, micro, strict },
-    render: { type, size, margin: margin ?? (micro ? 2 : 4), dpi, foreground, background }
+    render: { type, size, margin: margin ?? (micro ? 2 : 4), dpi, foreground, background, inline, rle, svgPath }
   };
 }
 

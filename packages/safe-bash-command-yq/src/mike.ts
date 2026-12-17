@@ -108,42 +108,63 @@ async function runCommand(context: CommandContext, limits: MikeLimits, work: Nat
     let original: InPlaceTarget | undefined;
     if (options.inplace) { original = await captureInPlace(pathOf(context, operands[0]!), work); }
     const print = async (candidates: Candidate[]) => {
-      for (const candidate of candidates) {
-        { const t = work.tick(); if (t) await t; }
-        const origin = candidate.outputOrigin ?? candidate.document;
-        const separator = !splitProgram && previous && (previous.fileIndex !== origin.fileIndex || previous.documentIndex !== origin.documentIndex) && output === "yaml" && !options.noDoc ? "---\n" : "";
-        const outputCandidate = options.debugNodeInfo || output === "yaml" ? candidate
-          : output === "json" ? { ...candidate, node: await evaluator.explode(candidate) }
-          : dereference(candidate, yaml, work);
-        let encoded = options.debugNodeInfo ? await encodeNodeInfo(candidate, yaml, work) : output !== "yaml" && output !== "json" ? await encodeFormat(outputCandidate, output, yaml, work) : await encodeNative(outputCandidate, { format: output, indent: options.indent, unwrap: options.unwrap ?? output === "yaml", compactSequence: options.compactSequence, preserveDocumentStart: options.headerPreprocess && !options.noDoc && !separator }, yaml, work);
-        if (options.verbose) await writeVerbose(`Selected node from ${candidate.document.filename || "stdin"}, document ${candidate.document.documentIndex}: ${await encodeNodeInfo(candidate, yaml, work)}`, work);
-        if (options.nulOutput) {
-          if (encoded.endsWith("\r\n")) encoded = encoded.slice(0, -2);
-          else if (encoded.endsWith("\n") || encoded.endsWith("\r")) encoded = encoded.slice(0, -1);
-          if (encoded.includes("\0")) throw new MikeError("can't serialise value because it contains NUL char and you are using NUL separated output");
-          encoded += "\0";
+      let pending = "";
+      // Preserve per-write diagnostics and finite work-limit failure points.
+      const batch = candidates.length > 1 && !options.verbose && limits.maxSteps === Infinity;
+      const flush = async () => {
+        const text = pending;
+        pending = "";
+        await work.write(new TextEncoder().encode(text));
+      };
+      try {
+        for (const candidate of candidates) {
+          { const t = work.tick(); if (t) await t; }
+          const origin = candidate.outputOrigin ?? candidate.document;
+          const separator = !splitProgram && previous && (previous.fileIndex !== origin.fileIndex || previous.documentIndex !== origin.documentIndex) && output === "yaml" && !options.noDoc ? "---\n" : "";
+          const outputCandidate = options.debugNodeInfo || output === "yaml" ? candidate
+            : output === "json" ? { ...candidate, node: await evaluator.explode(candidate) }
+            : dereference(candidate, yaml, work);
+          let encoded = options.debugNodeInfo ? await encodeNodeInfo(candidate, yaml, work) : output !== "yaml" && output !== "json" ? await encodeFormat(outputCandidate, output, yaml, work) : await encodeNative(outputCandidate, { format: output, indent: options.indent, unwrap: options.unwrap ?? output === "yaml", compactSequence: options.compactSequence, preserveDocumentStart: options.headerPreprocess && !options.noDoc && !separator }, yaml, work);
+          if (options.verbose) await writeVerbose(`Selected node from ${candidate.document.filename || "stdin"}, document ${candidate.document.documentIndex}: ${await encodeNodeInfo(candidate, yaml, work)}`, work);
+          if (options.nulOutput) {
+            if (encoded.endsWith("\r\n")) encoded = encoded.slice(0, -2);
+            else if (encoded.endsWith("\n") || encoded.endsWith("\r")) encoded = encoded.slice(0, -1);
+            if (encoded.includes("\0")) throw new MikeError("can't serialise value because it contains NUL char and you are using NUL separated output");
+            encoded += "\0";
+          }
+          let text = separator + encoded;
+          const frontMatterBody = frontMatterBodies.get(candidate.document.fileIndex);
+          if (frontMatterBody !== undefined && options.frontMatter === "process") text = `${text}---\n${frontMatterBody}`;
+          work.output(utf8ByteLength(text));
+          if (splitProgram) {
+            const [index] = await evaluator.run({kind: "literal", value: BigInt(splitIndex++)}, []);
+            const names = await evaluator.run(splitProgram, [candidate], false, 0, false, new Map([["index", [{ ...index!, copiedChildren: true }]]]));
+            const first = names[0] && dereference(names[0], yaml, work);
+            const name = first && work.emptyMapLiterals.has(first.node) ? "{}" : first && yaml.isScalar(first.node) ? first.node.source ?? String(first.node.value) : "";
+            const path = pathOf(context, `${name}.${output === "yaml" ? "yml" : output}`);
+            const parent = path.slice(0, path.lastIndexOf("/")) || "/";
+            await work.track(mkdirFusePath(context.fs, parent, { recursive: true, signal: work.signal }));
+            work.assertOpen();
+            await work.writeFile(path, text);
+            work.assertOpen();
+          } else if (options.inplace) await (results ??= new InPlaceOutput(work)).append(text);
+          else if (batch) {
+            if (pending && pending.length + text.length > 4096) await flush();
+            if (text.length >= 4096) await work.write(text);
+            else if (text.length) {
+              pending += text;
+              // Keep the per-candidate encoding checkpoint; flushing must not charge it again.
+              const checkpoint = work.tick();
+              if (checkpoint) await checkpoint;
+            }
+          } else await work.write(text);
+          const tag = nodeTag(outputCandidate.node, yaml);
+          qualified ||= tag !== "!!null" && !(tag === "!!bool" && yaml.isScalar(outputCandidate.node)
+            && String(outputCandidate.node.source ?? outputCandidate.node.value) === "false");
+          previous = origin;
         }
-        let text = separator + encoded;
-        const frontMatterBody = frontMatterBodies.get(candidate.document.fileIndex);
-        if (frontMatterBody !== undefined && options.frontMatter === "process") text = `${text}---\n${frontMatterBody}`;
-        work.output(utf8ByteLength(text));
-        if (splitProgram) {
-          const [index] = await evaluator.run({kind: "literal", value: BigInt(splitIndex++)}, []);
-          const names = await evaluator.run(splitProgram, [candidate], false, 0, false, new Map([["index", [{ ...index!, copiedChildren: true }]]]));
-          const first = names[0] && dereference(names[0], yaml, work);
-          const name = first && work.emptyMapLiterals.has(first.node) ? "{}" : first && yaml.isScalar(first.node) ? first.node.source ?? String(first.node.value) : "";
-          const path = pathOf(context, `${name}.${output === "yaml" ? "yml" : output}`);
-          const parent = path.slice(0, path.lastIndexOf("/")) || "/";
-          await work.track(mkdirFusePath(context.fs, parent, { recursive: true, signal: work.signal }));
-          work.assertOpen();
-          await work.writeFile(path, text);
-          work.assertOpen();
-        } else if (options.inplace) await (results ??= new InPlaceOutput(work)).append(text);
-        else await work.write(text);
-        const tag = nodeTag(outputCandidate.node, yaml);
-        qualified ||= tag !== "!!null" && !(tag === "!!bool" && yaml.isScalar(outputCandidate.node)
-          && String(outputCandidate.node.source ?? outputCandidate.node.value) === "false");
-        previous = origin;
+      } finally {
+        if (pending && !work.signal.aborted) await flush();
       }
     };
     const all: Candidate[] = [];

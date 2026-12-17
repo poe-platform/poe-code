@@ -80,7 +80,7 @@ export async function prepareIncremental(context: CommandContext, options: TarOp
     const prior = previous.get(parent);
     let directory = dirname(source.path), changedParent = changedDirectories.has(directory);
     while (!changedParent && directory !== "/") { directory = dirname(directory); changedParent = changedDirectories.has(directory); }
-    if (since === undefined || changedParent || !prior?.names.has(source.entry.name.slice(source.entry.name.lastIndexOf("/") + 1)) || source.stat.mtimeNs > since || source.stat.ctimeNs > since) selected.add(source);
+    if (since === undefined || changedParent || !prior?.names.has(source.entry.name.slice(source.entry.name.lastIndexOf("/") + 1)) || source.stat.mtimeNs >= since || source.stat.ctimeNs >= since) selected.add(source);
   }
   const entriesByPath = new Map(sources.map(source => [source.path, source]));
   const snapshot = [`GNU tar-1.35-2\n${started / 1_000_000_000n}\0${started % 1_000_000_000n}\0`];

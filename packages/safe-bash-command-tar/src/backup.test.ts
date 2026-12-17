@@ -116,16 +116,20 @@ test("one-filesystem includes a mount directory but does not traverse its childr
   } finally { await fs.destroy(); }
 });
 
-test("listed incremental snapshots omit unchanged files and restore deletions only when requested", async () => {
+test("listed incremental snapshots omit unchanged files and restore deletions only when requested", async t => {
+  let now = 1000;
+  t.mock.method(Date, "now", () => now);
   const fs = createMemoryFuseFileSystem();
   try {
     await mkdirFusePath(fs, "/tree");
     await writeFuseFile(fs, "/tree/keep", Buffer.from("keep"));
     await writeFuseFile(fs, "/tree/remove", Buffer.from("remove"));
+    now = 2000;
     const full = await run(fs, ["cf", "full", "-g", "snapshot", "--sort=name", "tree"]);
     assert.equal(full.exitCode, 0, full.stderr);
     await mkdirFusePath(fs, "/dest");
     assert.equal((await run(fs, ["xf", "full", "-C", "dest", "-g", "snapshot"])).exitCode, 0);
+    now = 3000;
     await removeFusePath(fs, "/tree/remove");
     await writeFuseFile(fs, "/tree/new", Buffer.from("new"));
     const delta = await run(fs, ["cf", "delta", "--listed-incremental=snapshot", "--sort=name", "tree"]);
@@ -317,5 +321,19 @@ test("backup also protects archives replaced by append", async () => {
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(await readFuseFile(fs, "/archive~"), original);
     assert.equal((await run(fs, ["tf", "archive"])).stdout, "f\ng\n");
+  } finally { await fs.destroy(); }
+});
+
+test("incremental backups retain writes at the snapshot timestamp boundary", async t => {
+  t.mock.method(Date, "now", () => 1000);
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/tree"); await writeFuseFile(fs, "/tree/f", Buffer.from("before"));
+    assert.equal((await run(fs, ["cf", "full", "-g", "snapshot", "tree"])).exitCode, 0);
+    await writeFuseFile(fs, "/tree/f", Buffer.from("after"));
+    assert.equal((await run(fs, ["cf", "delta", "-g", "snapshot", "tree"])).exitCode, 0);
+    const result = await run(fs, ["xOf", "delta", "tree/f"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "after");
   } finally { await fs.destroy(); }
 });

@@ -61,7 +61,7 @@ for (const variant of ["original", "edited", "uncached", "edited-uncached"]) {
   }
 }
 
-it("refreshes negative aggregates and errors while retaining unsupported nested function caches", async () => {
+it("refreshes negative aggregates and nested function errors", async () => {
   const formulas = ["SUM([.A1:.B1])", "MAX([.A1:.B1])", "SUM([.A1];1/0)",
     "MAX([.A1];1/0)", "SUM([.A1];DAY(2))", "MAX([.A1];MISSING())", "SUM([.A1];&quot;2&quot;)"];
   const source = createStoredZipArchive({ "content.xml": new TextEncoder().encode(`<office:document-content
@@ -80,6 +80,8 @@ it("refreshes negative aggregates and errors while retaining unsupported nested 
     assert.equal(sheet.C1?.v, -9);
     assert.equal(sheet.D1?.v, -4);
     for (const address of ["E1", "F1"]) assert.equal(sheet[address]?.w ?? sheet[address]?.v, "#DIV/0!");
-    for (const address of ["G1", "H1", "I1"]) assert.equal(sheet[address]?.v, 99);
+    assert.equal(sheet.G1?.v, -3);
+    assert.equal(sheet.H1?.w ?? sheet.H1?.v, "#NAME?");
+    assert.equal(sheet.I1?.w ?? sheet.I1?.v, "#VALUE!");
   }
 });

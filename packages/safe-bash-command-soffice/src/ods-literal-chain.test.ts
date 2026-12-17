@@ -35,7 +35,7 @@ for (const variant of ["input", "edited", "edited-nochart", "edited-uncached", "
         assert.deepEqual(source, before);
         assert.deepEqual(route === "map" || route === "sync" ? files.get("/input.ods") : await readFuseFile(fs, "/input.ods"), before);
         const error = "stderr" in result ? result.stderr : stderr;
-        if (target === "sync" || target === "unknown-option" || (target === "html" && variant !== "edited-nochart")) {
+        if (target === "sync" || target === "unknown-option") {
           assert.notEqual(result.exitCode, 0);
           assert.ok(error.length > 0);
           if (target === "sync") assert.ok(error.includes("requires the asynchronous runSofficeCli API"));
@@ -81,7 +81,7 @@ for (const variant of ["input", "edited", "edited-nochart", "edited-uncached", "
   }
 }
 
-it("refreshes cached numeric constant expressions without reinterpreting dialect-sensitive functions", async () => {
+it("refreshes cached numeric constants and Calc function results", async () => {
   const formulas = ["30", "(2+4)*5", "-(-30)", "3000%", "SUM(10;20)", "DAY(2)", "SUM(&quot;2&quot;;3)"];
   const source = createStoredZipArchive({ "content.xml": new TextEncoder().encode(`<office:document-content
     xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
@@ -93,5 +93,6 @@ it("refreshes cached numeric constant expressions without reinterpreting dialect
   assert.equal(result.exitCode, 0, result.stderr);
   const sheet = XLSX.read(files.get("/input.xlsx")!.slice()).Sheets.Data!;
   for (const address of ["A1", "B1", "C1", "D1", "E1"]) assert.equal(sheet[address]?.v, 30, address);
-  for (const address of ["F1", "G1"]) assert.equal(sheet[address]?.v, 25, address);
+  assert.equal(sheet.F1?.v, 1);
+  assert.equal(sheet.G1?.w, "#VALUE!");
 });

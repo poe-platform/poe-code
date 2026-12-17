@@ -121,6 +121,8 @@ export function calcFormulas(input: Input): NonNullable<EngineConfig["formulas"]
   const xlsInput = "filename" in input && input.filename?.toLowerCase().endsWith(".xls");
   return {
     async recalculate(book, context) {
+      if ("filename" in input && input.filename?.toLowerCase().endsWith(".ods"))
+        return recalculateWorkbook(book, context, { force: false, queueVolatile: false, dialect: "calc" });
       const preserved = new Map<string, Map<string, Cell>>();
       const calculated = await recalculateWorkbook({ ...book, sheets: book.sheets.map(sheet => {
         const caches = new Map<string, Cell>();

@@ -6,7 +6,8 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
-for (const route of ["bytes", "file"]) it(`preserves Calc numeric and string caches while calculating missing compatible results (${route})`, async () => {
+for (const route of ["bytes", "file"]) it(`refreshes Calc numeric, string and clock caches (${route})`, async t => {
+  t.mock.method(Date, "now", () => Date.UTC(2000, 0, 1));
   const source = createStoredZipArchive({ "content.xml": new TextEncoder().encode(`<office:document-content
     xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
     xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet><table:table table:name="Data">
@@ -27,7 +28,7 @@ for (const route of ["bytes", "file"]) it(`preserves Calc numeric and string cac
   });
   assert.equal(result.exitCode, 0);
   const lines = PdfDocument.load(route === "bytes" ? files.get("/cache.pdf")! : await readFuseFile(filesystem, "/cache.pdf")).extractPages().flatMap(page => page.blocks.flatMap(block => block.lines.map(line => line.text)));
-  for (const expected of ["1", "cached text", "42", "12345", "5", "4", "9"]) assert.ok(lines.includes(expected), JSON.stringify(lines));
+  for (const expected of ["1", "31", "42", "36526", "5", "4", "9"]) assert.ok(lines.includes(expected), JSON.stringify(lines));
 });
 
 for (const route of ["bytes", "file"]) it(`preserves LibreOffice's date function fixture results in PDF and all 31 CSV rows (${route})`, async () => {

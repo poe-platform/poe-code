@@ -42,7 +42,7 @@ for (const variant of ["original", "edited", "uncached"]) for (const route of ["
   });
 }
 
-for (const route of ["bytes", "file"]) it(`refreshes arithmetic chains without recalculating cached Calc dependents (${route})`, async () => {
+for (const route of ["bytes", "file"]) it(`refreshes arithmetic chains and cached Calc dependents (${route})`, async () => {
   const source = createStoredZipArchive({ "content.xml": new TextEncoder().encode(`<office:document-content
     xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
     xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2">
@@ -67,7 +67,7 @@ for (const route of ["bytes", "file"]) it(`refreshes arithmetic chains without r
     if (target === "pdf") {
       const text = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("");
       // This ODS declares no header or footer; only cell content should print.
-      assert.equal(text, "5424cached text5");
-    } else assert.deepEqual(parseSimpleSeparatedRows(new TextDecoder().decode(output), ","), [["5", "4", "2", "4", "cached text", "5"]]);
+      assert.equal(text, "5424315");
+    } else assert.deepEqual(parseSimpleSeparatedRows(new TextDecoder().decode(output), ","), [["5", "4", "2", "4", "31", "5"]]);
   }
 });

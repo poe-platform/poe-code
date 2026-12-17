@@ -10,7 +10,7 @@ for (const route of ["sdk", "command"]) for (const width of [0.38, 1.4]) {
     const rows = [
       '<table:table-cell table:formula="of:=1/0"/>',
       '<table:table-cell table:formula="of:=1+&quot;text&quot;"/>',
-      ...["#DIV/0!", "#VALUE!"].map(error => `<table:table-cell table:formula="of:=MISSINGFUNCTION()" office:value-type="string" office:string-value="" calcext:value-type="error"><text:p>${error}</text:p></table:table-cell>`),
+      ...[["1/0", "#DIV/0!"], ["1+&quot;text&quot;", "#VALUE!"]].map(([formula, error]) => `<table:table-cell table:formula="of:=${formula}" office:value-type="string" office:string-value="" calcext:value-type="error"><text:p>${error}</text:p></table:table-cell>`),
       '<table:table-cell office:value-type="string"><text:p>#VALUE!</text:p></table:table-cell>'
     ];
     const input = createStoredZipArchive({ "content.xml": new TextEncoder().encode(`<office:document-content

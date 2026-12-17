@@ -33,7 +33,7 @@ for (const control of ["original", "no-rule", "unsupported"]) for (const format 
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
       const output = route === "async" ? files.get(destination)! : await readFuseFile(fs, destination);
-      if (control === "unsupported" && format !== "csv") {
+      if (control === "unsupported" && format === "pdf") {
         assert.equal(result.exitCode, 1);
         assert.match("stderr" in result ? result.stderr : stderr, /conditional formatting/);
         assert.deepEqual(output, saved);

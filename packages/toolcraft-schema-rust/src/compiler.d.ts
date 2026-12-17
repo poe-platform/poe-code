@@ -1,6 +1,7 @@
 import type { ValidationIssue, ValidationResult } from "./validate.js";
 
 export interface CompileJsonSchemaOptions {
+  applyDefaults?: boolean;
   registry?: Record<string, unknown>;
   formats?: Readonly<Record<string, (value: string) => boolean>>;
 }

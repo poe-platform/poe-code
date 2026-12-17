@@ -62,7 +62,7 @@ export function compileJsonSchema(schema, options = {}) {
     validate(value) {
       try {
         const result = compiled.validate(value, checkFormat);
-        return result.ok ? { ok: true, value } : result;
+        return result.ok && !Object.hasOwn(result, "value") ? { ok: true, value } : result;
       } catch (error) {
         if (thrownValues.has(error)) throw thrownValues.get(error);
         throw error;

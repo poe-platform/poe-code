@@ -29,6 +29,7 @@ pub fn normalize_legacy_nullability(env: Env, schema: Unknown<'_>) -> Result<Nat
 #[napi]
 pub struct NativeCompiledSchema {
     schema: CompiledSchema,
+    apply_defaults: bool,
 }
 
 type FormatCallback<'env> = Function<'env, FnArgs<(Utf16String, Utf16String)>, Option<bool>>;
@@ -85,11 +86,18 @@ impl NativeCompiledSchema {
                 }
                 Error::from_reason(error.message)
             })?;
-        Ok(Self { schema })
+        let apply_defaults = options
+            .as_ref()
+            .and_then(|options| options.get("applyDefaults"))
+            == Some(&Value::Bool(true));
+        Ok(Self {
+            schema,
+            apply_defaults,
+        })
     }
 
     #[napi(
-        ts_return_type = "{ ok: boolean; issues?: { path: string[]; expected: string; received: string; message: string; keyword: string }[] }",
+        ts_return_type = "{ ok: boolean; value?: unknown; issues?: { path: string[]; expected: string; received: string; message: string; keyword: string }[] }",
         ts_args_type = "value: unknown, checkFormat?: (name: string, value: string) => boolean | undefined, sources?: number[]"
     )]
     pub fn validate(
@@ -99,13 +107,29 @@ impl NativeCompiledSchema {
         check_format: Option<FormatCallback<'_>>,
         sources: Option<Vec<u32>>,
     ) -> Result<NativeJson> {
-        let value = input::read(&env, value, input::Mode::Json)?.ok_or_else(|| {
-            Error::from_reason("Schema validation currently requires a JSON value")
-        })?;
+        let mut value = input::read(&env, value, input::Mode::Json)?;
         let mut formats = check_format.map(|callback| Formats {
             callback,
             error: None,
         });
+        let apply_defaults = self.apply_defaults && sources.is_none();
+        if apply_defaults {
+            let populated = self.schema.apply_defaults(
+                value,
+                ValidationOptions {
+                    formats: formats
+                        .as_mut()
+                        .map(|formats| formats as &mut dyn FormatValidator),
+                },
+            );
+            if let Some(error) = formats.as_mut().and_then(|formats| formats.error.take()) {
+                return Err(error);
+            }
+            value = populated.map_err(Error::from_reason)?;
+        }
+        let value = value.ok_or_else(|| {
+            Error::from_reason("Schema validation currently requires a JSON value")
+        })?;
         let options = ValidationOptions {
             formats: formats
                 .as_mut()
@@ -127,7 +151,11 @@ impl NativeCompiledSchema {
         }
         let issues = evaluation.map_err(Error::from_reason)?;
         Ok(NativeJson(if issues.is_empty() {
-            object([("ok", Value::Bool(true))])
+            if apply_defaults {
+                object([("ok", Value::Bool(true)), ("value", value)])
+            } else {
+                object([("ok", Value::Bool(true))])
+            }
         } else {
             object([
                 ("ok", Value::Bool(false)),

@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 pub mod builders;
 mod compile;
+mod defaults;
 mod evaluate;
 pub mod host_values;
 pub mod nullability;
@@ -92,6 +93,47 @@ pub struct CompiledSchema {
 }
 
 impl CompiledSchema {
+    fn reference_targets(&self, node: &Node, scope: &[usize]) -> Vec<usize> {
+        let mut targets = Vec::new();
+        if let Some(reference) = node.reference {
+            targets.push(reference);
+            if node.dialect == Dialect::Draft7 {
+                return targets;
+            }
+        }
+        if let Some((reference, anchor)) = &node.dynamic_reference {
+            targets.push(
+                anchor
+                    .as_ref()
+                    .and_then(|anchor| {
+                        scope.iter().find_map(|root| {
+                            self.dynamic_anchors
+                                .get(root)
+                                .and_then(|anchors| anchors.get(anchor))
+                                .copied()
+                        })
+                    })
+                    .unwrap_or(*reference),
+            );
+        }
+        if let Some((reference, dynamic)) = node.recursive_reference {
+            targets.push(if dynamic {
+                scope
+                    .iter()
+                    .rev()
+                    .find(|root| {
+                        self.nodes[**root].schema.get("$recursiveAnchor")
+                            == Some(&Value::Bool(true))
+                    })
+                    .copied()
+                    .unwrap_or(reference)
+            } else {
+                reference
+            });
+        }
+        targets
+    }
+
     pub fn validate(
         &self,
         value: &Value,

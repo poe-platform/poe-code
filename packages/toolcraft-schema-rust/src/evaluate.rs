@@ -125,42 +125,11 @@ impl Evaluator<'_, '_> {
             }
             return Ok(result);
         }
-        if let Some(reference) = node.reference {
-            result.merge(self.evaluate(reference, value, path, depth + 1)?);
-            if node.dialect == Dialect::Draft7 {
-                return Ok(result);
-            }
-        }
-        if let Some((reference, anchor)) = &node.dynamic_reference {
-            let target = anchor
-                .as_ref()
-                .and_then(|anchor| {
-                    self.dynamic_scope.iter().find_map(|root| {
-                        graph
-                            .dynamic_anchors
-                            .get(root)
-                            .and_then(|anchors| anchors.get(anchor))
-                            .copied()
-                    })
-                })
-                .unwrap_or(*reference);
+        for target in graph.reference_targets(node, &self.dynamic_scope) {
             result.merge(self.evaluate(target, value, path, depth + 1)?);
         }
-        if let Some((reference, dynamic)) = node.recursive_reference {
-            let target = if dynamic {
-                self.dynamic_scope
-                    .iter()
-                    .rev()
-                    .find(|root| {
-                        graph.nodes[**root].schema.get("$recursiveAnchor")
-                            == Some(&Value::Bool(true))
-                    })
-                    .copied()
-                    .unwrap_or(reference)
-            } else {
-                reference
-            };
-            result.merge(self.evaluate(target, value, path, depth + 1)?);
+        if node.reference.is_some() && node.dialect == Dialect::Draft7 {
+            return Ok(result);
         }
         for keyword in ["allOf", "anyOf", "oneOf"] {
             if let Some(Value::Array(schemas)) = schema.get(keyword) {

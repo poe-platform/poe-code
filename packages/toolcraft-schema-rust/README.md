@@ -57,6 +57,11 @@ executing getters or serialization hooks. Defaults are 10,000 nodes and depth 64
 explicit `Infinity` removes either budget. Repeated references consume the node
 budget each time, and ancestor cycles are rejected.
 
+Pass `{ applyDefaults: true }` to `compileJsonSchema` to fill missing values before
+validation. Defaults follow references, array items, conditions and dependencies;
+alternatives contribute defaults only when the successful result is unambiguous.
+The returned value is a copy, leaving the input and stored defaults unchanged.
+
 `projectJsonSchemaProperties(schema, options)` returns sorted property hints from
 references, compositions and conditional branches. Each hint contains a name,
 an unconditional `required` flag, isolated annotation copies and a `validate`

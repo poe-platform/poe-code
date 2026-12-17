@@ -72,7 +72,8 @@
       ]
     },
     "scriptTests": [
-      "scripts/csvkit-cooperation.test.ts"
+      "scripts/csvkit-cooperation.test.ts",
+      "scripts/csvkit-public-codec.test.ts"
     ]
   },
   "devDependencies": {

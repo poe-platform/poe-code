@@ -1776,7 +1776,8 @@
         "$TURBO_ROOT$/vitest.package-scripts.config.ts",
         "$TURBO_ROOT$/vitest.config.ts",
         "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
-        "$TURBO_ROOT$/scripts/command-cooperation.fixture.ts"
+        "$TURBO_ROOT$/scripts/command-cooperation.fixture.ts",
+        "$TURBO_ROOT$/scripts/csvkit-public-codec.test.ts"
       ]
     },
     "@poe-code/git-rust#test:unit": {

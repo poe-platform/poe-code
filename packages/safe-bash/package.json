@@ -2168,24 +2168,24 @@
           "portable": true
         },
         "safe-bash-command-pptx": {
-          "version": "0.0.16",
+          "version": "0.0.17",
           "dependencies": {
-            "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.14",
-            "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.13",
+            "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.15",
+            "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.14",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.17",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.20",
-            "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.15"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.21",
+            "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.32"
           },
           "devDependencies": {
-            "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.14",
-            "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.13",
+            "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.15",
+            "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.14",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.17",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.20",
-            "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.15",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.18",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.21",
+            "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.32",
             "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1"
           },
           "portable": true
@@ -2861,7 +2861,7 @@
           "portable": true
         },
         "safe-bash-presentation-engine": {
-          "version": "0.0.23",
+          "version": "0.0.32",
           "dependencies": {
             "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.14",
             "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.13",
@@ -5213,7 +5213,7 @@
     "@poe-code/xlsx-ast": "npm:@poe-platform/xlsx-ast@0.0.56",
     "@poe-code/spreadsheet-format-dbf": "npm:@poe-platform/spreadsheet-format-dbf@0.0.22",
     "safe-bash-command-docx": "npm:@poe-platform/safe-bash-command-docx@0.0.42",
-    "safe-bash-command-pptx": "npm:@poe-platform/safe-bash-command-pptx@0.0.16",
+    "safe-bash-command-pptx": "npm:@poe-platform/safe-bash-command-pptx@0.0.17",
     "safe-bash-command-llm": "npm:@poe-platform/safe-bash-command-llm@0.0.15",
     "@noble/ciphers": "2.4.0",
     "safe-bash-command-awk": "npm:@poe-platform/safe-bash-command-awk@0.0.21",
@@ -5249,7 +5249,7 @@
     "safe-bash-command-zstd": "npm:@poe-platform/safe-bash-command-zstd@0.0.15",
     "safe-bash-command-cp": "npm:@poe-platform/safe-bash-command-cp@0.0.20",
     "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.20",
-    "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.23",
+    "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.32",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.64",
     "safe-bash-command-wdiff": "npm:@poe-platform/safe-bash-command-wdiff@0.0.19",
     "safe-bash-command-diffpdf": "npm:@poe-platform/safe-bash-command-diffpdf@0.0.27",

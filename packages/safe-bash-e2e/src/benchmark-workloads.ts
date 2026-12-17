@@ -314,11 +314,12 @@ export async function runStandardBenchmarkSuite(
             cold.dispose();
           }
         }
-        const cold = await SafeBashE2EHarness.create(
-          profile === "strict-budgets-mount-dev"
+        const cold = await SafeBashE2EHarness.create({
+          backend: "typescript",
+          ...(profile === "strict-budgets-mount-dev"
             ? { includeExtendedCommands: false, shellExtensions: false }
-            : {},
-        );
+            : {}),
+        });
         try {
           const res = await cold.exec("echo 'cold_start_ok' | tr 'a-z' 'A-Z'");
           assert.equal(res.exitCode, 0);

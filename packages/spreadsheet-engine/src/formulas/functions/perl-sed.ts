@@ -662,18 +662,13 @@ export function perlSed(args: readonly (Value | undefined)[], host: FunctionHost
   return byteStringValue(bytes, host.tick, host.context.limits.outputBytes);
 }
 
-/** Compile once for a lookup's candidates, using the bounded ASCII matcher. */
+/** Compile once for a lookup's candidates, using the bounded Unicode matcher. */
 export function regexSearch(rawPattern: string, host: FunctionHost): (source: string) => boolean {
-  for (const character of rawPattern) {
-    host.tick();
-    if (character.charCodeAt(0) > 127) throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: regex lookup Unicode matching");
-  }
-  const pattern = compile(rawPattern, host, "5.40.1").node;
-  return source => {
-    for (const character of source) {
-      host.tick();
-      if (character.charCodeAt(0) > 127) throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: regex lookup Unicode matching");
-    }
+  let pattern: Node;
+  try { pattern = compile(unicodeRegexInputs([rawPattern], host)[0]!, host, "5.40.1").node; }
+  catch (cause) { if (cause instanceof RegexSyntaxError) return unsupported(); throw cause; }
+  return rawSource => {
+    const source = unicodeRegexInputs([rawSource], host)[0]!;
     for (let position = 0; position <= source.length; position++) {
       host.tick();
       const iterator = match(pattern, source, { position, captures: [] }, host, true, { order: 0 });
@@ -685,25 +680,16 @@ export function regexSearch(rawPattern: string, host: FunctionHost): (source: st
   };
 }
 
-/** Match Unicode input by code point while retaining the ASCII pattern profile. */
+/** Match Unicode patterns and input by code point with bounded work and output. */
 export function regexReplace(args: readonly (Value | undefined)[], host: FunctionHost): CellValue {
   const rawSource = textArg(args, 0, host), rawPattern = textArg(args, 1, host), replacement = textArg(args, 2, host);
-  for (const character of rawPattern) {
-    host.tick();
-    if (character.charCodeAt(0) > 127) throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: REGEXREPLACE Unicode matching");
-  }
-  const source: string[] = [];
-  let inputSize = rawPattern.length;
-  for (const character of rawSource) {
-    host.tick();
-    const point = character.codePointAt(0)!;
-    inputSize += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
-    if (inputSize > host.context.limits.inputBytes) throw new SsconvertError("resource-limit", "ssconvert REGEXREPLACE input byte limit exceeded");
-    source.push(character);
-  }
   const occurrence = Math.trunc(numberArg(args, 3, host, 0));
   const insensitive = args[4] !== undefined && asBoolean(scalarArg(args, 4, host));
-  const pattern = compile(insensitive ? "(?i)" + rawPattern : rawPattern, host, "5.34.1").node;
+  const texts = unicodeRegexInputs([rawSource, insensitive ? "(?i)" + rawPattern : rawPattern], host);
+  const source = texts[0]!;
+  let pattern: Node;
+  try { pattern = compile(texts[1]!, host, "5.34.1").node; }
+  catch (cause) { if (cause instanceof RegexSyntaxError) return unsupported(); throw cause; }
   function* matches(): Generator<{ start: number; state: MatchState }> {
     let position = 0, emptyAt = -1;
     while (position <= source.length) {

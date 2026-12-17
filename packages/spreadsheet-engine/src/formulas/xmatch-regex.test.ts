@@ -66,11 +66,28 @@ it.each([2, -2])("rejects regex matching with binary search mode %s", mode => {
   expect(calculate(`=XMATCH("Germany",{"Germany"},3,${mode})`)).toEqual({ kind: "error", value: "#VALUE!" });
 });
 
+// Excel regex lookup mode uses the same Unicode PCRE profile as REGEXTEST.
 it.each([
-  '=XMATCH("é",{"abc"},3)',
-  '=XMATCH(".",{"é"},3)'
-])("rejects matching outside the admitted ASCII profile: %s", formula => {
-  expect(() => calculate(formula)).toThrow("regex lookup Unicode matching");
+  ['=XMATCH("é",{"abc","café"},3)', 2],
+  ['=XMATCH("^.$",{"😀","é"},3)', 1],
+  ['=XMATCH("^..$",{"😀","東京"},3)', 2],
+  ['=XMATCH("^[😀-🙏]+$",{"abc","😀🙏"},3)', 2],
+  ['=XMATCH("(?i)^é$",{"abc","É"},3)', 2],
+  ['=XMATCH("é",{"é","café"},3,-1)', 2],
+  ['=XLOOKUP("東京",{"Paris";"東京"},{10;20},,3)', 20],
+])("matches Unicode patterns and candidates: %s", (formula, value) => {
+  expect(calculate(formula)).toEqual({ kind: "number", value });
+});
+
+it("returns no match for a Unicode pattern absent from ASCII candidates", () => {
+  expect(calculate('=XMATCH("é",{"abc"},3)')).toEqual({ kind: "error", value: "#N/A" });
+});
+
+it.each([
+  '=XMATCH(REPT("😀",100),{"abc"},3)',
+  '=XMATCH(".",REPT("😀",100),3)',
+])("bounds Unicode regex input bytes: %s", formula => {
+  expect(() => calculate(formula, { ...context, limits: { ...context.limits, inputBytes: 300 } })).toThrow("input byte limit");
 });
 
 it("rejects unsupported pattern syntax explicitly", () => {

@@ -156,8 +156,21 @@ describe("regexreplace", () => {
   it.each([[2, '😀1éX東京'], [-1, '😀1éX東京'], [-3, '😀1é2東京']])("selects Unicode input occurrence %s", (occurrence, value) => {
     expect(calculate(`=REGEXREPLACE("😀1é2東京","[0-9]","X",${occurrence})`)).toEqual({ kind: "string", value });
   });
-  it("rejects Unicode patterns outside the admitted profile explicitly", () => {
-    expect(() => calculate('=REGEXREPLACE("é","é","X")')).toThrow("REGEXREPLACE Unicode matching");
+  // Excel REGEXREPLACE uses Unicode PCRE patterns, like REGEXTEST/REGEXEXTRACT.
+  it.each([
+    ['=REGEXREPLACE("café","é","X")', "cafX"],
+    ['=REGEXREPLACE("😀😀é","😀+","X")', "Xé"],
+    ['=REGEXREPLACE("東京大阪","(東京)(大阪)","$2$1")', "大阪東京"],
+    ['=REGEXREPLACE("😀🙏é","[😀-🙏]+","X")', "Xé"],
+    ['=REGEXREPLACE("éÉ","é","X",0,TRUE)', "XX"],
+    ['=REGEXREPLACE("éé","é","X",-1)', "éX"],
+    ['=REGEXREPLACE("abc","é","X")', "abc"],
+  ])("matches Unicode replacement patterns: %s", (formula, value) => {
+    expect(calculate(formula)).toEqual({ kind: "string", value });
+  });
+  it("counts Unicode pattern and source bytes together", () => {
+    expect(() => calculate('=REGEXREPLACE(REPT("a",100),REPT("😀",100),"X")',
+      { ...context, limits: { ...context.limits, inputBytes: 450 } })).toThrow("input byte limit");
   });
   it("bounds Unicode matching work and UTF-8 output", () => {
     expect(() => calculate('=REGEXREPLACE("😀aaaaaaaaaaaaaaaaaaaa","(a|aa)*b","X")',
@@ -165,9 +178,9 @@ describe("regexreplace", () => {
     expect(() => calculate('=REGEXREPLACE("😀😀","z","X")',
       { ...context, limits: { ...context.limits, outputBytes: 7 } })).toThrow("text limit");
   });
-  it("retains ASCII folding for literals and backreferences on Unicode input", () => {
-    expect(calculate('=REGEXREPLACE("😀aAéÉ","(.)\\\\1","X",0,TRUE)')).toEqual({ kind: "string", value: "😀XéÉ" });
-    expect(calculate('=REGEXREPLACE("😀kKK","k","X",0,TRUE)')).toEqual({ kind: "string", value: "😀XXK" });
+  it("uses Unicode folding for literals and backreferences", () => {
+    expect(calculate('=REGEXREPLACE("😀aAéÉ","(.)\\\\1","X",0,TRUE)')).toEqual({ kind: "string", value: "😀XX" });
+    expect(calculate('=REGEXREPLACE("😀kKK","k","X",0,TRUE)')).toEqual({ kind: "string", value: "😀XXX" });
   });
   it.each(["aaaaaaaaaaaaaaaaaaaa", "😀aaaaaaaaaaaaaaaaaaaa"])("preserves cancellation during matching %s", input => {
     const signal = new AbortController().signal;

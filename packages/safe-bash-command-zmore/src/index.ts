@@ -23,7 +23,7 @@ export function createZmoreCommand(options: ZmoreCommandsOptions = {}): CommandD
     }
     const operands = createCommandArguments(["--", ...args.slice(first === "--" ? 1 : 0)]);
     const decode = decodedInput(context, options, undefined, [".gz", ".z", ".Z"]);
-    return createPagerCommand("more", {}, async function* (file) {
+    const input = async function* (file: string) {
       try { yield* decode(file); }
       catch (error) {
         context.signal.throwIfAborted();
@@ -35,7 +35,30 @@ export function createZmoreCommand(options: ZmoreCommandsOptions = {}): CommandD
           : error.message;
         yield new TextEncoder().encode(`${error instanceof PublicDiagnostic ? "\n" : ""}gzip: ${file === "-" ? "stdin" : file}: ${message}\n`);
       }
-    }).execute({ ...context, args: operands.args, argumentValues: operands });
+    };
+    const pager = (context.env.PAGER || "more").split(/[ \t\n]+/u).filter(Boolean);
+    if (pager.length === 1 && pager[0] === "more") {
+      return createPagerCommand("more", {}, input).execute({ ...context, args: operands.args, argumentValues: operands });
+    }
+    if (!context.invoke) {
+      await writeText(context.stderr, "zmore: PAGER requires command invocation support\n");
+      return { exitCode: 126 };
+    }
+    const pagerArgs = createCommandArguments(pager.slice(1));
+    const files = operands.args.slice(1);
+    let exitCode = 0;
+    for (const file of files.length ? files : ["-"]) {
+      context.signal.throwIfAborted();
+      if (files.length > 1) await writeText(context.stdout, `::::::::::::::\n${file}\n::::::::::::::\n`);
+      const result = await context.invoke(pager[0] ?? "more", pagerArgs.args, {
+        argumentValues: pagerArgs, externalInvocation: true, stdin: input(file),
+        stdout: context.stdout, stderr: context.stderr, signal: context.signal,
+        cwd: context.cwd, env: context.env,
+      });
+      exitCode = result.exitCode;
+    }
+    return { exitCode };
+
   }, 2);
   return { ...command, runtimeIdentity: commandRuntimeIdentity, execute: withInputByteBudget(async context => command.execute(context)) };
 }

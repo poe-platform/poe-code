@@ -216,10 +216,10 @@ test('groupby sums salary columns without requiring an alias', async () => {
 });
 
 for (const options of [[], ['-s', 'name'], ['-n'], ['--help']]) {
- test(`view aliases table with ${options.join(' ')}`, async () => {
-  const expected = await run(['table', ...options]);
+ test(`v aliases view with ${options.join(' ')}`, async () => {
+  const expected = await run(['view', ...options]);
   assert.equal(expected.exitCode, 0);
-  assert.deepEqual(await run(['view', ...options]), expected);
+  assert.deepEqual(await run(['v', ...options]), expected);
  });
 }
 

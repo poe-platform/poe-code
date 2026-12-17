@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                | Command                                                             |
 | ------------------- | ------------------------------------------------------------------- |
+| Preview a CSV      | `xan view --cols 80 data.csv` |
 | Select columns      | `xan select name,score data.csv`                                    |
 | Search and highlight | `xan search -riHs name 'alice|bob' data.csv` |
 | Count pattern matches | `xan search -s text --patterns queries.txt -c matches -k data.csv` |
@@ -34,6 +35,10 @@ console.log(result.stdout);
 ## Behavior and limits
 
 CSV input accepts LF, CRLF, and CR record endings and skips blank lines. Quoted empty fields are records, and line endings inside quoted fields remain cell content.
+
+`view` (`v`) previews the first 100 rows with row indices, a summary and columns fitted to 80 characters, or the host terminal's `COLUMNS` when available. Use `--cols 40` (also percentages or ratios), `--limit N`, `--all`, or `--expand` to control the preview. `-I`, `-M` and `--hide-headers` hide indices, summary and headers. Themes are `table`, `borderless`, `compact`, `rounded`, `slim` and `striped`; `--color always` forces colors and `-R` colors by column. Control bottom headers with `--repeat-headers auto|never|always`.
+
+`XAN_VIEW_ARGS="-t borderless -S 5 -I"` sets presentation defaults; explicit options override them and `--ignore-env` disables them. `--significance` and `--thousands-sep` format numbers, `--right` selects right-aligned columns, and `--reveal-whitespace` makes whitespace visible. Input control characters are escaped. Pager flags are inert for byte streams; launching a host pager, emoji shortcode conversion, grouped/diff views and tee mode remain unavailable. Previewing preserves input ownership and the configured work, memory and output limits. `table` retains its simple all-row layout. `c` aliases `count`, `t` aliases `transpose`, and each command's `--help` lists its supported options.
 
 Search supports literal, exact, regex, empty/non-empty, URL-prefix, and fuzzy matching; pattern files; replacement and highlighting; match counts, flags, per-pattern breakdowns and unique matches; and before/after context. Regex work, fuzzy comparisons, pattern inputs and buffered context share the command limits. Fuzzy distances range from 1 to 5.
 

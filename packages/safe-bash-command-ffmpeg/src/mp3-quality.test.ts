@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { Volume } from "memfs";
+import { encodeWav } from "@poe-code/audio-ast";
+import { mp3Ast, serializeWav, parseWav } from "@poe-code/mp4-ast";
+import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
+import { executeWithVolume } from "./test-filesystem.test.js";
+
+const samples = Float64Array.from({ length: 11025 }, (_, i) =>
+  0.3 * Math.sin(2 * Math.PI * 440 * i / 44100) + 0.2 * Math.sin(2 * Math.PI * 7319 * i / 44100));
+
+async function convert(options: string[], sync = false, channels = 1, output = true) {
+  const volume = Volume.fromJSON({});
+  volume.writeFileSync("/in.wav", encodeWav({ sampleRate: 44100, channels: Array.from({ length: channels }, () => samples) }));
+  const args = ["-v", "error", "-y", "-i", "/in.wav", ...options, ...(output ? ["/out.mp3"] : [])];
+  if (sync) {
+    const result = evalSyncFfmpeg(args, undefined,
+      path => volume.existsSync(path) ? volume.readFileSync(path) as Buffer : undefined,
+      (path, bytes) => { volume.writeFileSync(path, bytes); return true; });
+    if (result !== undefined) {
+      assert.equal(result, "");
+      return { volume, exitCode: 0, stderr: "" };
+    }
+    assert.equal(volume.existsSync("/out.mp3"), false, "fallback must not write output");
+  }
+  let stderr = "";
+  const result = await executeWithVolume(createFfmpegCommand(), {
+    args, cwd: "/", env: {}, signal: new AbortController().signal,
+    stdin: (async function* () {})(), stdout: { async write() {} },
+    stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
+  } as never, volume);
+  return { volume, exitCode: result.exitCode, stderr };
+}
+
+for (const [sync, codec, channels] of [[false, undefined, 1], [false, "libmp3lame", 2], [true, "libmp3lame", 1], [true, undefined, 2]] as const) {
+  it(`encodes MP3 quality with ${sync ? "sync/fallback" : "async"} ${codec ?? "default"}`, async () => {
+    const outputs = [];
+    for (const quality of ["0", "2.5", "9"]) {
+      const { volume, exitCode, stderr } = await convert([...(codec ? ["-c:a", codec] : []), "-q:a", quality], sync, channels);
+      assert.equal(exitCode, 0, stderr);
+      const bytes = volume.readFileSync("/out.mp3") as Buffer;
+      const doc = mp3Ast().parse(bytes);
+      const audio = parseWav(serializeWav(doc)).tracks[0]!.decodedAudio!;
+      assert.equal(audio.sampleRate, 44100);
+      assert.equal(audio.channels, channels);
+      for (const channel of audio.channelData) {
+        assert.equal(channel.length, samples.length);
+        assert.ok(channel.some(value => Math.abs(value) > 0.1));
+      }
+      outputs.push(bytes);
+    }
+    assert.ok(outputs[0]!.length > outputs[2]!.length, "higher quality should retain more audio data");
+    assert.notDeepEqual(outputs[0], outputs[1]);
+    assert.notDeepEqual(outputs[1], outputs[2]);
+  });
+}
+
+for (const value of [undefined, "", "garbage", "2junk", "NaN", "Infinity"]) {
+  it(`rejects invalid audio quality ${JSON.stringify(value)} without output`, async () => {
+    const { volume, exitCode, stderr } = await convert(["-q:a", ...(value === undefined ? [] : [value])], true);
+    assert.notEqual(exitCode, 0);
+    assert.match(stderr, /quality|value/i);
+    assert.equal(volume.existsSync("/out.mp3"), false);
+  });
+}
+
+it("retains fixed bitrate MP3 conversion", async () => {
+  const { volume, exitCode, stderr } = await convert(["-b:a", "192k"]);
+  assert.equal(exitCode, 0, stderr);
+  assert.ok(mp3Ast().parse(volume.readFileSync("/out.mp3") as Buffer).tracks[0]!.samples.length);
+});
+
+it("rejects a missing quality argument before writing output", async () => {
+  const { volume, exitCode, stderr } = await convert(["-q:a"], true, 1, false);
+  assert.notEqual(exitCode, 0);
+  assert.match(stderr, /quality|value/i);
+  assert.equal(volume.existsSync("/out.mp3"), false);
+});
+
+it("supports the qscale audio alias", async () => {
+  const quality = await convert(["-q:a", "2"]);
+  const alias = await convert(["-qscale:a", "2"], true);
+  assert.equal(alias.exitCode, 0, alias.stderr);
+  assert.deepEqual(alias.volume.readFileSync("/out.mp3"), quality.volume.readFileSync("/out.mp3"));
+});

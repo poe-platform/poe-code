@@ -15,6 +15,7 @@ flowchart LR
 | Select an input           | `ffmpeg -i /input.wav /output.wav`                      |
 | Generate a tone           | `ffmpeg -f lavfi -i sine=r=8000:d=0.25:f=400 /tone.wav` |
 | Transition between clips | `ffmpeg -i /a.mp4 -i /b.mp4 -filter_complex "[0:v][1:v]xfade=transition=slideright:duration=1:offset=2" /joined.mp4` |
+| Encode quality-based MP3 | `ffmpeg -i /input.wav -c:a libmp3lame -q:a 2 /output.mp3` |
 | Choose overwrite behavior | `ffmpeg -y -i /input.wav /output.wav`                   |
 | Tune H.264 video | `ffmpeg -i /input.mp4 -c:v libx264 -preset fast -tune film -crf 23 -pix_fmt yuv444p /output.mp4` |
 
@@ -35,6 +36,8 @@ console.log(result.exitCode, result.stdout);
 The portable implementation supports defined container, codec, stream-copy, image, raw-video, subtitle, and PCM-processing profiles. Capability depends on the selected input, codec, filter, and output combination; it is not a replacement for every native FFmpeg build. RGB visualization filters accept native option names, aliases, and positional arguments: `pixscope` window controls, `oscilloscope` traces, `vectorscope` color modes and envelopes, `waveform` layouts, graticules and RGB filters (`lowpass`, `color`, `acolor`), and `ciescope` color systems, diagrams and gamuts. Waveform filters that require YUV remain outside this RGB profile. Unsupported operations fail explicitly rather than starting a host executable.
 
 Video transitions support the 58 built-in `xfade` effects and `transition=custom:expr=...`, including progress (`P`), coordinates (`X`, `Y`, `W`, `H`), plane samples (`A`, `B`, `PLANE`), and `a0`–`a3`/`b0`–`b3` pixel lookup functions. Inputs must have matching dimensions and timebases.
+
+MP3 output accepts `-q:a` (or `-qscale:a`) for libmp3lame variable bitrate quality: 0 is highest quality and 9 is lowest, with fractional values supported. The option works with the default MP3 encoder or explicit `-c:a libmp3lame`.
 
 Audio codec tags (`-tag:a`) accept FourCC names and decimal, hexadecimal or octal values. Tagged containers validate the tag against the output codec; incompatible tags fail before writing media. For example, PCM16 WAV accepts `-tag:a 1`, while MOV accepts `-tag:a sowt`.
 

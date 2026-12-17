@@ -9123,6 +9123,7 @@ export function evalSyncFfmpeg(
         if (!Number.isInteger(maxBFrames) || maxBFrames < -1 || maxBFrames > 2147483647) return undefined;
       }
       else if (arg === "-b:v") return undefined;
+      else if (arg === "-q:a" || arg === "-qscale:a") return undefined;
       else if (arg === "-b:a") {
         audioBitrate = parseBitrate(args[++i]);
         if (audioBitrate === undefined) return undefined;
@@ -10320,6 +10321,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let audioCodec: string | undefined;
         const indexedAudioCodecs = new Map<number, string>();
         let audioBitrate: number | undefined;
+        let audioQuality: number | undefined;
         let videoBitrate: number | undefined;
         let subtitleCodec: string | undefined;
         let kaiserBeta = 9;
@@ -10671,6 +10673,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             videoBitrate = parseBitrate(args[++i]);
             if (videoBitrate === undefined) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid video bitrate\n"), context.signal);
+              return { exitCode: 1 };
+            }
+          } else if (arg === "-q:a" || arg === "-qscale:a") {
+            const value = args[++i];
+            audioQuality = value?.trim() ? Number(value) : NaN;
+            if (!Number.isFinite(audioQuality)) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid audio quality\n"), context.signal);
               return { exitCode: 1 };
             }
           } else if (arg === "-b:a") {
@@ -21109,7 +21118,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   validateSubtitleEncoder(subtitleCodec, doc, plugin.id);
                   const bytes = serializeLimitedWav(doc, plugin, {
                     format: slave.format, seekable: !isStdout(slave.target),
-                    audioCodec, videoCodec, maxBFrames, audioBitrate, blockSize, trellis, sampleFormat, metadata: metaTags, budget
+                    audioCodec, videoCodec, maxBFrames, audioBitrate, audioQuality, blockSize, trellis, sampleFormat, metadata: metaTags, budget
                   }, undefined);
                   totalBytes += bytes.byteLength;
                   budget.checkOutputBytes(totalBytes);
@@ -21238,7 +21247,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       (index === paths.length - 1 || (sample.dts - audioOffset) / track.timescale < end))
                   })) };
                 let bytes = segmentPlugin.serialize(!audioSegment
-                  ? shiftTimestamps(segment, initialOffset - (resetTimestamps ? start : 0), budget) : segment, { patPmtAtFrames: (mpegtsFlags & 16) !== 0, patPeriod, writeHeader: headerPath !== undefined || (writeHeader && (segmentPlugin.id !== "wav" || writeHeaderTrailer && (individualHeaderTrailer || index === 0))), writeBext, writeCrc32, muxRate, rf64, writePeak, peakBlockSize, peakFormat, peakPpv, audioCodec, audioBitrate, compressionLevel, blockSize, trellis, frameSize, channelMode, lpcType, lpcPasses, lpcCoeffPrecision, minPartitionOrder, maxPartitionOrder, exactRiceParameters, minPredictionOrder, maxPredictionOrder, predictionOrderMethod, multiDimQuant, sampleFormat, pageDuration, serialOffset, mpegtsServiceId, metadataHeaderPadding, reserveIndexSpace, cuesToFront, clusterTimeLimit, budget, limits: options.limits });
+                  ? shiftTimestamps(segment, initialOffset - (resetTimestamps ? start : 0), budget) : segment, { patPmtAtFrames: (mpegtsFlags & 16) !== 0, patPeriod, writeHeader: headerPath !== undefined || (writeHeader && (segmentPlugin.id !== "wav" || writeHeaderTrailer && (individualHeaderTrailer || index === 0))), writeBext, writeCrc32, muxRate, rf64, writePeak, peakBlockSize, peakFormat, peakPpv, audioCodec, audioBitrate, audioQuality, compressionLevel, blockSize, trellis, frameSize, channelMode, lpcType, lpcPasses, lpcCoeffPrecision, minPartitionOrder, maxPartitionOrder, exactRiceParameters, minPredictionOrder, maxPredictionOrder, predictionOrderMethod, multiDimQuant, sampleFormat, pageDuration, serialOffset, mpegtsServiceId, metadataHeaderPadding, reserveIndexSpace, cuesToFront, clusterTimeLimit, budget, limits: options.limits });
                 if (headerPath !== undefined) {
                   // A separate WAV header is nonseekable: sizes stay unknown and
                   // media files contain data only, without RIFF padding or trailers.
@@ -22092,6 +22101,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               maxBFrames,
               forceKeyFrames,
               audioBitrate,
+              audioQuality,
               compressionLevel,
               lpcType,
               lpcPasses,

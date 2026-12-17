@@ -34,4 +34,6 @@ Updating, copying, and deleting members preserves untouched compressed bytes, in
 
 Inputs use retained identity-checked reads and output uses atomic publication. Large jobs need backing storage with anonymous scratch and publication capabilities. A memory filesystem stores its archive contents in RAM; `-X` omits timestamp and ownership extra fields. DOS timestamps use the command environment’s `TZ`, defaulting to UTC.
 
+Repair an archive with `zip -F damaged.zip --out recovered.zip`, or use `-FF` to scan local records when the central directory is damaged. Add `-P password` to verify encrypted members; recovered members keep their encryption. Split recovery uses the final volume’s disk metadata and an explicit `zipHost.volume` resolver, reads every supplied volume through the virtual filesystem, and writes one recovered archive. Missing volumes are rejected; recovery never guesses paths or prompts for host files.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

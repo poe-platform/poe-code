@@ -270,7 +270,6 @@ async function parse(scope: ZipScope, limits: ArchiveLimits, defaults?: ArchiveC
           password = raw ? new Uint8Array(raw.subarray(prefix)) : encodeBytes(value);
           if (password.includes(0)) fail("ZIP invalid password bytes");
           if (!password.length) throw new ZipFailure(16, "Invalid command arguments", "zero length password not allowed");
-          encrypt = true;
           break;
         } else if (flag === "e") encrypt = true;
         else if (["db", "dc", "dd", "dg", "du", "dv", "ds", "sc", "sd", "sf", "so"].includes(pair)) {
@@ -461,6 +460,7 @@ async function parse(scope: ZipScope, limits: ArchiveLimits, defaults?: ArchiveC
     if (repair && adjust || junkSfx || grow || move || split !== undefined || operands.length || stdinNames || includes.length || excludes.length || action !== "add" || archiveComment || entryComments || latestTime || filesync || encrypt || showFiles !== undefined || difference || toCrlf || fromCrlf || recursive || recursivePatterns) throw new ZipFailure(16, "Invalid command arguments", "repair/adjust cannot be combined with archive modification or selection");
     if (!archive || archive === "-" || repair && (!output || output === "-")) throw new ZipFailure(16, "Invalid command arguments", "recovery requires a named source and a separate --out file");
   }
+  else if (password !== undefined) encrypt = true;
   if (showCommand) return { information: "command", command: [context.command, ...commandOptions, ...commandPaths], debug };
   if (showOptions) return { information: "options", debug };
   if (verbose && !dotsSet && !dotSize) dotSize = 10 * 1024 ** 2;
@@ -694,13 +694,13 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
   let inputSplit: number | undefined;
   if (existing && input) {
     if (existing.attr.size < 0n || existing.attr.size > BigInt(Number.MAX_SAFE_INTEGER) || Number(existing.attr.size) > limits.maxArchiveBytes) fail("archive byte limit exceeded");
-    const retained = parsed.repair || parsed.adjust ? await openZipSource(scope, input) : await openZipVolumes(scope, input, host);
+    const retained = parsed.adjust ? await openZipSource(scope, input) : await openZipVolumes(scope, input, host, parsed.repair !== undefined);
     scope.retain(retained.close);
     originalSource = retained.source;
     const resolved = "paths" in retained ? retained : { ...retained, paths: [input], disks: undefined };
     inputPaths = resolved.paths;
     await log?.protect(inputPaths);
-    if (resolved.disks && resolved.disks.starts.length > 1) inputSplit = Math.max(65536, ...resolved.disks.lengths.slice(0, -1));
+    if (!parsed.repair && resolved.disks && resolved.disks.starts.length > 1) inputSplit = Math.max(65536, ...resolved.disks.lengths.slice(0, -1));
     if (publication && parsed.output !== undefined) for (const path of inputPaths) {
       const stat = await scope.stat(path);
       try { if (publication.output === path || stat && publication.existing && stat.ino === publication.existing.ino) fail("ZIP output aliases an input volume"); }
@@ -711,7 +711,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
       if (!publication) fail("ZIP repair requires a file destination");
       let source: ByteSource, partial = false;
       if (parsed.repair) {
-        const recovered = await repairZip(retained.source, parsed.repair, limits, context.signal, parsed.password, scratch);
+        const recovered = await repairZip(retained.source, parsed.repair, limits, context.signal, parsed.password, scratch, resolved.disks);
         partial = recovered.partial;
         if ("close" in recovered.archive) scope.retain(recovered.archive.close);
         source = streamZipArchive(recovered.archive, limits, context.signal, false, false, true, scratch);
@@ -1369,12 +1369,13 @@ export function createZipCommand(options: ArchiveCommandsOptions = {}): CommandD
       budget = new Budget(parsed.archive === "-" ? { ...progressContext, stdout: log ? log.sink(context.stderr, quietDisplay) : context.stderr } : progressContext, limits);
       if (parsed.encrypt) {
         if (parsed.password === undefined) parsed.password = await scope.operation(() => readZipPassword(options.zipHost, limits.maxArgumentBytes, context.signal, true));
-        if (log) log.password = parsed.password;
         parsed.encryption = { ...(parsed.aes ? { aes: parsed.aes } : {}), password: parsed.password, entropy: (length, signal) => scope.operation(() => {
           if (!options.zipHost?.entropy) throw new ZipHostFailure("entropy");
           return options.zipHost.entropy(length, signal);
         }) };
       }
+
+      if (log && parsed.password) log.password = parsed.password;
 
       if (parsed.debug) await budget.output("sd: Command line read\nsd: Reading virtual archive and selecting files\n");
       if (parsed.split && parsed.splitPause && !options.zipHost?.volumePrompt) throw new ZipFailure(16, "Invalid command arguments", "split pause requires an explicit volume prompt capability");

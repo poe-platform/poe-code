@@ -37,7 +37,7 @@ export async function decodeLiteral(text: string, format: "hcl" | "lua", yaml: Y
     offset += token.length;
     return true;
   };
-  const require = async (token: string) => { if (!await take(token)) fail(); };
+  const expectToken = async (token: string) => { if (!await take(token)) fail(); };
   const string = async (): Promise<string> => {
     const quote = text[offset++]!;
     let result = "";
@@ -122,7 +122,7 @@ export async function decodeLiteral(text: string, format: "hcl" | "lua", yaml: Y
       do {
         result.push(await value(depth + 1));
         if (await take("]")) return result;
-        await require(",");
+        await expectToken(",");
       } while (!await take("]"));
       return result;
     }
@@ -137,7 +137,7 @@ export async function decodeLiteral(text: string, format: "hcl" | "lua", yaml: Y
           const index = yaml.isScalar(parsed) ? parsed.value : parsed;
           if (typeof index !== "string" && typeof index !== "number") fail();
           name = String(index);
-          await require("]"); await require("=");
+          await expectToken("]"); await expectToken("=");
         } else {
           const saved = offset;
           if (text[offset] !== "{" && text[offset] !== "[") {

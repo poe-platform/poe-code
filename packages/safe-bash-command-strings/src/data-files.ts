@@ -2,7 +2,7 @@ import { FsError, type ByteSource } from "safe-bash-contracts";
 import { openFuseFile } from "safe-bash-contracts/filesystem";
 import { diagnostic, pathOf } from "safe-bash-io-engine/internal";
 import type { Session } from "safe-bash-text-stream-engine/stream-inspection/shared";
-import { elfRegions } from "./elf.js";
+import { objectRegions } from "./object.js";
 
 class InputFailure extends Error {
   constructor(readonly original: unknown) { super("input failed"); }
@@ -101,7 +101,7 @@ export async function dataFiles(session: Session, names: readonly string[], targ
             }
           })();
         }
-        const regions = await elfRegions(size, async (offset, length) => {
+        const regions = await objectRegions(size, async (offset, length) => {
           const bytes = new Uint8Array(length);
           let position = 0;
           for await (const chunk of range(offset, length)) { bytes.set(chunk, position); position += chunk.length; }

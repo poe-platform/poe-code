@@ -13,7 +13,7 @@ flowchart LR
 | Task                           | Command                  |
 | ------------------------------ | ------------------------ |
 | Inspect a binary               | `strings data.bin`       |
-| Inspect allocated ELF sections | `strings -d data.elf`     |
+| Inspect loaded object sections | `strings -d app.exe`      |
 | Require longer strings         | `strings -n 8 data.bin`   |
 
 ## Use in Safe Bash
@@ -30,6 +30,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Reads use the shell filesystem and byte streams. Minimum-length filtering selects printable runs. With `-d`, seekable, revision-checked ELF files read only headers and allocated data sections; unallocated debug payload is skipped. Other named inputs retain sequential inspection, and unrecognized or malformed ELF files fall back to scanning all bytes. A lone `-` switches subsequent file operands to full-file scanning: `strings -d first.elf - second.elf` scans allocated sections in the first file and all bytes in the second. Input limits count bytes actually read, including metadata; offsets still refer to the original file.
+Reads use the shell filesystem and byte streams. Minimum-length filtering selects printable runs. With `-d`, ELF, PE executables and COFF objects (including x86-64 bigobj) select loaded data sections and skip debug payload. Seekable, revision-checked files read only metadata and selected sections; other named inputs are read sequentially before section selection. Unrecognized, malformed or target-mismatched objects fall back to scanning all bytes. A lone `-` switches subsequent file operands to full-file scanning: `strings -d first.elf - second.elf` scans allocated sections in the first file and all bytes in the second. Input limits count bytes actually read, including metadata; offsets still refer to the original file.
+
+`-T` / `--target` accepts `elf64-x86-64`, `elf32-i386`, `elf32-x86-64`, `elf32-iamcu`, the generic `elf32-little`, `elf32-big`, `elf64-little`, `elf64-big` targets, `pe-i386`, `pe-x86-64`, `pei-i386`, `pei-x86-64`, `pe-bigobj-x86-64`, and `binary` (all bytes). GNU BFD target availability varies by build; formats outside this list are not decoded.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

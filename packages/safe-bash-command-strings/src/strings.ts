@@ -3,6 +3,7 @@ import { integer, UsageError, value } from "safe-bash-io-engine/internal";
 import { numericOptions } from "safe-bash-text-stream-engine/stream-inspection/numeric-options";
 import { command, RecordBuffer, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
 import { dataFiles } from "./data-files.js";
+import { objectTargets } from "./object.js";
 
 export function createStringsWithSettings(limits: StreamInspectionLimits): CommandDefinition {
   return command("strings", limits, async session => {
@@ -20,7 +21,7 @@ export function createStringsWithSettings(limits: StreamInspectionLimits): Comma
       }
     });
     const target = value(parsed, "T");
-    if (target !== undefined && !["elf64-x86-64", "elf32-i386"].includes(target)) throw new UsageError(`unsupported target '${target}'`);
+    if (target !== undefined && !objectTargets.includes(target)) throw new UsageError(`unsupported target '${target}'`);
     let encoding = value(parsed, "e") ?? "s";
     if (!["s", "S", "l", "b", "L", "B"].includes(encoding)) throw new UsageError(`invalid encoding '${encoding}'`);
     const modes: Readonly<Record<string, string>> = { d: "default", i: "invalid", l: "locale", x: "hex", e: "escape", h: "highlight" };

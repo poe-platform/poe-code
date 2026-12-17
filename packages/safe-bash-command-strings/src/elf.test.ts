@@ -270,3 +270,26 @@ test("input budget spans data and dash-selected full scans", async () => {
   assert.ok(result.stderr.includes("input limit exceeded"), result.stderr);
   assert.equal(released(), 2);
 });
+
+for (const wide of [false, true]) for (const little of [false, true]) {
+  test(`generic ELF${wide ? 64 : 32} ${little ? "little" : "big"} target selects sections`, async () => {
+    const { fs } = await measured(elf(16, wide, little));
+    const target = `elf${wide ? 64 : 32}-${little ? "little" : "big"}`;
+    assert.deepEqual(await run(fs, ["-d", "-T", target, "/input"]), {
+      exitCode: 0, stdout: "Second selected\nFirst allocated\n", stderr: "",
+    });
+  });
+}
+
+
+for (const [target, machine] of [["elf32-x86-64", 62], ["elf32-iamcu", 6]] as const) {
+  test(`${target} checks the ELF machine as well as its class`, async () => {
+    const bytes = elf(16, false);
+    new DataView(bytes.buffer).setUint16(18, machine, true);
+    const { fs } = await measured(bytes);
+    assert.deepEqual(await run(fs, ["-d", "-T", target, "/input"]), {
+      exitCode: 0, stdout: "Second selected\nFirst allocated\n", stderr: "",
+    });
+    assert.deepEqual(await run(fs, ["-d", "-T", "elf32-i386", "/input"]), await run(fs, ["-a", "/input"]));
+  });
+}

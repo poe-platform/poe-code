@@ -124,7 +124,7 @@ pub(super) fn cleanup(
 fn normalize(image: &mut RgbImage, options: &Options<'_>, started: Instant) -> Result<(), String> {
     // Estimate paper color per half-inch tile. The 90th percentile ignores ink;
     // bilinear interpolation avoids seams across unevenly illuminated scans.
-    let size = (options.dpi / 2).max(16);
+    let size = (options.dpi.unwrap_or(300) / 2).max(16);
     let columns = image.width().div_ceil(size);
     let rows = image.height().div_ceil(size);
     let mut paper = Vec::with_capacity((columns * rows) as usize);

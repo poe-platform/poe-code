@@ -302,7 +302,7 @@ pub fn recognize_pdf(
             config: options.config,
             user_words: options.user_words,
             user_patterns: options.user_patterns,
-            dpi,
+            dpi: Some(dpi),
             limits: Limits {
                 max_input_bytes: internal_bytes,
                 timeout_ms: remaining_time(options, started)?,
@@ -971,7 +971,7 @@ impl ImagePdf {
         image: &[u8],
         text: &str,
         tsv: &str,
-        options: &Options<'_>,
+        dpi: u32,
     ) -> Result<(), String> {
         let (width, height) = image::ImageReader::new(std::io::Cursor::new(image))
             .with_guessed_format()
@@ -981,8 +981,8 @@ impl ImagePdf {
         let rect = [
             0.,
             0.,
-            f64::from(width) * 72. / f64::from(options.dpi),
-            f64::from(height) * 72. / f64::from(options.dpi),
+            f64::from(width) * 72. / f64::from(dpi),
+            f64::from(height) * 72. / f64::from(dpi),
         ];
         let id = self.doc.add_object(dictionary! {"Type" => "Page", "Parent" => self.pages, "MediaBox" => rect.iter().map(|v| Object::Real(*v as f32)).collect::<Vec<_>>()});
         if !self.text_only {
@@ -999,7 +999,7 @@ impl ImagePdf {
             artifacts: Vec::new(),
             diagnostics: String::new(),
         };
-        let overlay = font.overlay("OCR", &result, rect, 0, options.dpi)?;
+        let overlay = font.overlay("OCR", &result, rect, 0, dpi)?;
         let stream = self.doc.add_object(Stream::new(Dictionary::new(), overlay));
         let mut contents: Vec<_> = self
             .doc

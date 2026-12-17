@@ -12,7 +12,7 @@ path = "src/lib.rs"
 
 [features]
 default = []
-pdf = ["dep:lopdf", "dep:safe-bash-rust", "dep:ttf-parser", "dep:png", "dep:flate2", "dep:exoquant"]
+pdf = ["dep:lopdf", "dep:safe-bash-rust", "dep:ttf-parser", "dep:flate2", "dep:exoquant"]
 
 [dependencies]
 flate2 = { version = "1", optional = true }
@@ -22,7 +22,7 @@ tiff = "0.11.3"
 image = { version = "0.25.9", default-features = false, features = ["png", "jpeg", "tiff", "pnm", "bmp", "webp"] }
 lopdf = { version = "0.38", default-features = false, optional = true }
 safe-bash-rust = { path = "../safe-bash-rust", default-features = false, optional = true }
-png = { version = "0.18", optional = true }
+png = "0.18"
 ttf-parser = { version = "0.25", optional = true }
 
 [build-dependencies]

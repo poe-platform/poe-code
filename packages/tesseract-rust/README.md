@@ -37,7 +37,10 @@ const scan = await recognizePdf(await readFile("scan.png"), { imageDpi: 300 });
 await writeFile("scan.pdf", scan.pdf);
 ```
 
-PNG and JPEG inputs use embedded density or an explicit `imageDpi` (`--image-dpi`
+`recognize` and `tesseract` use embedded image resolution when available and
+otherwise let Tesseract estimate it. Set `dpi` (`--dpi`) to override it.
+
+For `recognizePdf`, PNG and JPEG inputs use embedded density or an explicit `imageDpi` (`--image-dpi`
 on the CLI). DPI sets the PDF page size; `oversample` controls OCR rasterization.
 Images without usable density require an explicit DPI. Remove alpha channels
 before conversion.

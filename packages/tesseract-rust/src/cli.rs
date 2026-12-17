@@ -1,4 +1,4 @@
-pub const HELP: &str = "Usage: tesseract INPUT OUTPUTBASE [options] [CONFIGFILE ...]\n\nRecognize text using the original Tesseract engine.\nUse stdin for INPUT and stdout or - for OUTPUTBASE to pipe bytes.\n\n  -l LANG             Language (default: eng)\n  --tessdata-dir DIR  Read LANG.traineddata from this directory\n  --psm MODE          Page segmentation mode (default: 3)\n  --oem MODE          OCR engine mode (0–3, default: 3)\n  -c NAME=VALUE       Set a supported recognition parameter; repeatable\n  --user-words FILE   Read additional words from FILE\n  --user-patterns FILE  Read recognition patterns from FILE\n  --dpi DPI           Image resolution (default: 300)\n  --list-langs        List available language models\n  --version          Show the Tesseract engine version\n  --help             Show this help\n\nEnglish is bundled. Additional languages require model files.\nOutput configs (combine to write multiple artifacts):\n  txt, tsv, hocr, pdf, alto, page, makebox, lstmbox, wordstrbox,\n  unlv, get.images\nConfig files accept bounded recognition and renderer settings.\n";
+pub const HELP: &str = "Usage: tesseract INPUT OUTPUTBASE [options] [CONFIGFILE ...]\n\nRecognize text using the original Tesseract engine.\nUse stdin for INPUT and stdout or - for OUTPUTBASE to pipe bytes.\n\n  -l LANG             Language (default: eng)\n  --tessdata-dir DIR  Read LANG.traineddata from this directory\n  --psm MODE          Page segmentation mode (default: 3)\n  --oem MODE          OCR engine mode (0–3, default: 3)\n  -c NAME=VALUE       Set a supported recognition parameter; repeatable\n  --user-words FILE   Read additional words from FILE\n  --user-patterns FILE  Read recognition patterns from FILE\n  --dpi DPI           Override image resolution in DPI\n  --list-langs        List available language models\n  --version          Show the Tesseract engine version\n  --help             Show this help\n\nEnglish is bundled. Additional languages require model files.\nOutput configs (combine to write multiple artifacts):\n  txt, tsv, hocr, pdf, alto, page, makebox, lstmbox, wordstrbox,\n  unlv, get.images\nConfig files accept bounded recognition and renderer settings.\n";
 
 #[derive(Debug)]
 pub enum Action {
@@ -15,7 +15,7 @@ pub struct Request {
     pub language: String,
     pub tessdata_dir: Option<String>,
     pub psm: u32,
-    pub dpi: u32,
+    pub dpi: Option<u32>,
     pub oem: u32,
     pub config: Vec<String>,
     pub user_words: Option<String>,
@@ -39,7 +39,7 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
         language: "eng".into(),
         tessdata_dir: None,
         psm: 3,
-        dpi: 300,
+        dpi: None,
         oem: 3,
         config: Vec::new(),
         user_words: None,
@@ -104,7 +104,7 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
                     }
                     request.config.push(format!("{name} {value}"));
                 }
-                "--dpi" => request.dpi = value.parse().map_err(|_| "Invalid DPI")?,
+                "--dpi" => request.dpi = Some(value.parse().map_err(|_| "Invalid DPI")?),
                 _ => unreachable!(),
             }
         } else if options && arg.starts_with('-') && arg != "-" {
@@ -141,7 +141,10 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
     if request.oem > 3 {
         return Err("OCR engine mode must be between 0 and 3".into());
     }
-    if request.dpi == 0 || request.dpi > i32::MAX as u32 {
+    if request
+        .dpi
+        .is_some_and(|dpi| dpi == 0 || dpi > i32::MAX as u32)
+    {
         return Err("DPI must be positive and fit in signed 32 bits".into());
     }
     if !request.language.split('+').all(crate::valid_language) {

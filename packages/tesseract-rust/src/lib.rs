@@ -10,6 +10,7 @@ use std::{
 };
 
 pub mod cli;
+mod image_density;
 #[cfg(feature = "pdf")]
 pub mod pdf;
 #[cfg(feature = "pdf")]
@@ -58,7 +59,7 @@ pub struct Options<'a> {
     pub config: &'a [String],
     pub user_words: Option<&'a str>,
     pub user_patterns: Option<&'a str>,
-    pub dpi: u32,
+    pub dpi: Option<u32>,
     pub limits: Limits,
     pub cancellation: Option<&'a AtomicBool>,
 }
@@ -76,7 +77,7 @@ impl Default for Options<'_> {
             config: &[],
             user_words: None,
             user_patterns: None,
-            dpi: 300,
+            dpi: None,
             limits: Limits::default(),
             cancellation: None,
         }
@@ -222,9 +223,22 @@ fn set_image(
             rgb.width() as i32 * 3,
         )
         .map_err(|e| e.to_string())?;
-    engine
-        .set_source_resolution(options.dpi as i32)
-        .map_err(|e| e.to_string())?;
+    let dpi = match options.dpi {
+        Some(dpi) => dpi,
+        None => image_density::density(
+            bytes,
+            image::guess_format(bytes).map_err(image_error)?,
+            limits.max_input_bytes,
+        )?
+        .map_or(0, |density| {
+            density[1].round().clamp(0., i32::MAX as f64) as u32
+        }),
+    };
+    if dpi != 0 {
+        engine
+            .set_source_resolution(dpi as i32)
+            .map_err(|e| e.to_string())?;
+    }
     Ok((rgb.width(), rgb.height()))
 }
 
@@ -348,7 +362,7 @@ pub fn recognize_images(images: &[&[u8]], options: &Options<'_>) -> Result<Recog
             if total > options.limits.max_output_bytes {
                 return Err("OCR output byte limit exceeded".into());
             }
-            renderers.page(&engine, &page_bytes, page, &text, &tsv, &hocr, options)?;
+            renderers.page(&engine, &page_bytes, page, &text, &tsv, &hocr)?;
             result.text.push_str(separator);
             result.text.push_str(&text);
             result.tsv.push_str(&tsv);
@@ -548,7 +562,10 @@ fn validate_options(options: &Options<'_>) -> Result<(), String> {
     if options.psm > 13 {
         return Err("Page segmentation mode must be between 0 and 13".into());
     }
-    if options.dpi == 0 || options.dpi > i32::MAX as u32 {
+    if options
+        .dpi
+        .is_some_and(|dpi| dpi == 0 || dpi > i32::MAX as u32)
+    {
         return Err("OCR DPI must be positive and fit in signed 32 bits".into());
     }
     Ok(())

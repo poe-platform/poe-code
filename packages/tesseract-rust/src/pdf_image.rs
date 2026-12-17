@@ -1,6 +1,6 @@
 //! Wrap a bounded PNG/JPEG scan in a PDF page before the existing OCR pipeline.
 use crate::Options;
-use image::{ImageFormat, ImageReader};
+use image::ImageReader;
 use lopdf::{Document, Object, Stream, dictionary};
 use std::io::Cursor;
 
@@ -22,7 +22,7 @@ pub(super) fn document(
     let density = if let Some(dpi) = dpi {
         [f64::from(dpi); 2]
     } else {
-        density(bytes, format, options.limits.max_input_bytes)?
+        crate::image_density::density(bytes, format, options.limits.max_input_bytes)?
             .filter(|dpi| dpi.iter().all(|v| *v > 96. && *v <= 5000.))
             .ok_or("Invalid input image: missing or implausible resolution; use --image-dpi")?
     };
@@ -69,63 +69,4 @@ pub(super) fn document(
     let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
     doc.trailer.set("Root", catalog);
     Ok(doc)
-}
-
-fn density(
-    bytes: &[u8],
-    format: ImageFormat,
-    max_bytes: usize,
-) -> Result<Option<[f64; 2]>, String> {
-    if format == ImageFormat::Png {
-        let decoder =
-            png::Decoder::new_with_limits(Cursor::new(bytes), png::Limits { bytes: max_bytes });
-        let reader = decoder
-            .read_info()
-            .map_err(|e| format!("Invalid input image: {e}"))?;
-        return Ok(reader
-            .info()
-            .pixel_dims
-            .filter(|d| d.unit == png::Unit::Meter)
-            .map(|d| [f64::from(d.xppu) * 0.0254, f64::from(d.yppu) * 0.0254]));
-    }
-    // JPEG metadata is a sequence of length-prefixed marker segments. Stop at
-    // the scan; entropy-coded bytes are not marker metadata.
-    let mut rest = &bytes[2..];
-    while rest.first() == Some(&0xff) {
-        rest = &rest[1..];
-        if rest.first() == Some(&0xff) {
-            continue;
-        }
-        let Some((&marker, segment)) = rest.split_first() else {
-            break;
-        };
-        if marker == 0xda || marker == 0xd9 {
-            break;
-        }
-        if marker == 0x01 || (0xd0..=0xd7).contains(&marker) {
-            rest = segment;
-            continue;
-        }
-        let Some(length) = segment.get(..2) else {
-            break;
-        };
-        let length = usize::from(u16::from_be_bytes([length[0], length[1]]));
-        if length < 2 || length > segment.len() {
-            break;
-        }
-        let data = &segment[2..length];
-        if marker == 0xe0 && data.starts_with(b"JFIF\0") && data.len() >= 12 {
-            let unit = match data[7] {
-                1 => 1.,
-                2 => 2.54,
-                _ => return Ok(None),
-            };
-            return Ok(Some([
-                f64::from(u16::from_be_bytes([data[8], data[9]])) * unit,
-                f64::from(u16::from_be_bytes([data[10], data[11]])) * unit,
-            ]));
-        }
-        rest = &segment[length..];
-    }
-    Ok(None)
 }

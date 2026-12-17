@@ -98,7 +98,6 @@ impl Renderers {
         Ok(())
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn page(
         &mut self,
         engine: &TesseractAPI,
@@ -107,7 +106,6 @@ impl Renderers {
         text: &str,
         tsv: &str,
         hocr: &str,
-        options: &Options<'_>,
     ) -> Result<(), String> {
         for (index, (_, extension)) in FORMATS.iter().enumerate() {
             if !self.enabled[index] {
@@ -150,7 +148,14 @@ impl Renderers {
                 4 => self.append(extension, tsv.as_bytes())?,
                 5 => {
                     #[cfg(feature = "pdf")]
-                    self.pdf.as_mut().unwrap().page(image, text, tsv, options)?;
+                    self.pdf.as_mut().unwrap().page(
+                        image,
+                        text,
+                        tsv,
+                        engine
+                            .get_source_y_resolution()
+                            .map_err(|e| e.to_string())? as u32,
+                    )?;
                 }
                 10 => {
                     let handle = engine

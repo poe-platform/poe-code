@@ -73,7 +73,7 @@ pub struct RecognizeTask {
     config: Vec<String>,
     user_words: Option<String>,
     user_patterns: Option<String>,
-    dpi: u32,
+    dpi: Option<u32>,
     limits: poe_tesseract::Limits,
     cancellation: Arc<AtomicBool>,
 }
@@ -220,7 +220,7 @@ impl RecognizeTask {
             config: options.config.unwrap_or_default(),
             user_words: options.user_words,
             user_patterns: options.user_patterns,
-            dpi: options.dpi.unwrap_or(300),
+            dpi: options.dpi,
             limits,
             cancellation: cancellation.0.clone(),
         })
@@ -356,7 +356,7 @@ pub struct TesseractRequest {
     pub user_words: Option<String>,
     pub user_patterns: Option<String>,
     pub psm: u32,
-    pub dpi: u32,
+    pub dpi: Option<u32>,
     pub format: String,
     pub output_base: String,
     pub config_files: Vec<String>,

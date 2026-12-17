@@ -24,7 +24,11 @@ fn encode(pages: &[RgbImage]) -> Vec<u8> {
 #[test]
 fn every_tiff_page_reaches_text_tsv_and_hocr_in_source_order() {
     let pages = pages();
-    let options = Options::default();
+    // Compare rendering at one explicit DPI: re-encoding pixels drops PNG metadata.
+    let options = Options {
+        dpi: Some(300),
+        ..Options::default()
+    };
     let first = recognize(FIRST, &options).unwrap();
     let second = recognize(SECOND, &options).unwrap();
     assert!(first.text.contains("HELLO WORLD 12345"), "{}", first.text);
@@ -142,7 +146,11 @@ fn cyclic_tiff_directories_are_rejected() {
 
 #[test]
 fn image_list_uses_the_same_document_rendering_and_limits_as_tiff() {
-    let options = Options::default();
+    // Compare rendering at one explicit DPI: re-encoding pixels drops PNG metadata.
+    let options = Options {
+        dpi: Some(300),
+        ..Options::default()
+    };
     let list = poe_tesseract::recognize_images(&[FIRST, SECOND], &options).unwrap();
     let tiff = recognize(&encode(&pages()), &options).unwrap();
     assert_eq!(list.text, tiff.text);

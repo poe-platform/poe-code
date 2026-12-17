@@ -21,6 +21,7 @@ export interface OcrOptions {
   /** UTF-8 dictionary contents (not paths); share the 64 KiB configuration budget. */
   userWords?: string;
   userPatterns?: string;
+  /** Override image resolution; omitted uses metadata or native estimation. */
   dpi?: number;
   limits?: OcrLimits;
   signal?: AbortSignal;
@@ -84,7 +85,8 @@ export interface TesseractRequest {
   config: string[];
   userWords?: string;
   userPatterns?: string;
-  dpi: number;
+  /** Override image resolution; omitted uses metadata or native estimation. */
+  dpi?: number;
   format: 'txt' | 'tsv' | 'hocr';
   outputBase: string;
   configFiles: string[];

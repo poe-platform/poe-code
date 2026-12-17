@@ -60,7 +60,7 @@ for (const flag of ["--status", "--quiet", "--strict", "--warn", "-w", "--ignore
     const result = await run(createMemoryFuseFileSystem(), [flag]);
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
-    assert.ok(result.stderr.includes("require --check"), result.stderr);
+    assert.equal(result.stderr, `sha512sum: the ${flag === "-w" ? "--warn" : flag} option is meaningful only when verifying checksums\nTry 'sha512sum --help' for more information.\n`);
   });
 }
 test("stdin stops at first over-budget chunk and closes source", async () => {

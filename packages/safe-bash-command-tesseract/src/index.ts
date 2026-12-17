@@ -1,9 +1,9 @@
-import {readFuseFile,writeFuseFile} from "@poe-code/safe-fs/runtime-core";
+import {readFuseFile,writeFuseFile,iterateFuseDirectory} from "@poe-code/safe-fs/runtime-core";
 import type { OcrLimits } from '@poe-platform/tesseract';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
 import { collectBytes, writeBytes } from 'safe-bash-contracts/io';
-import { dirname, resolvePath } from 'safe-bash-contracts/path';
+import { resolvePath } from 'safe-bash-contracts/path';
 import { writeFileOutput } from 'safe-bash-contracts/filesystem-output-budget';
 
 export type TesseractLimits = Required<OcrLimits>;
@@ -35,23 +35,49 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
           await writeBytes(context.stdout, new TextEncoder().encode(request), signal);
           return { exitCode: 0 };
         }
+        if ('listLanguages' in request) {
+          const languages = new Set<string>(request.tessdataDir === undefined ? ['eng', 'osd', ...Object.keys(options.models ?? {})] : []);
+          let remaining = options.limits?.maxOutputBytes ?? 16 * 1024 * 1024;
+          const deadline = Date.now() + (options.limits?.timeoutMs ?? 30000);
+          if (request.tessdataDir !== undefined) {
+            const root = resolvePath(context.cwd, request.tessdataDir);
+            const pending = [''];
+            for (const prefix of pending) {
+              for await (const entry of iterateFuseDirectory(context.fs, resolvePath(root, prefix), { signal, maxEntries: remaining })) {
+                signal.throwIfAborted();
+                if (Date.now() >= deadline) throw new Error('OCR language discovery exceeded its deadline');
+                const name = prefix + new TextDecoder('utf-8', { fatal: true }).decode(entry.name);
+                remaining -= new TextEncoder().encode(name).length + 1;
+                if (remaining < 0) throw new Error('OCR language listing byte limit exceeded');
+                if (entry.type === 'directory') pending.push(`${name}/`);
+                else if (entry.type === 'file' && name.endsWith('.traineddata')) languages.add(name.slice(0, -12));
+              }
+            }
+          }
+          const output = new TextEncoder().encode(`List of available languages (${languages.size}):\n${[...languages].sort().map(name => `${name}\n`).join('')}`);
+          if (output.length > (options.limits?.maxOutputBytes ?? 16 * 1024 * 1024)) throw new Error('OCR output byte limit exceeded');
+          await writeBytes(context.stdout, output, signal);
+          return { exitCode: 0 };
+        }
         const maxInputBytes = options.limits?.maxInputBytes ?? 64 * 1024 * 1024;
         const maxModelBytes = options.limits?.maxModelBytes ?? 64 * 1024 * 1024;
         const image = request.input === 'stdin' || request.input === '-'
           ? await collectBytes(context.stdin, { signal, maxBytes: maxInputBytes })
           : await readFuseFile(context.fs, resolvePath(context.cwd, request.input), { signal, maxBytes: maxInputBytes });
+        const [primary, ...pending] = request.language.split('+');
         const model = request.modelPath
           ? await readFuseFile(context.fs, resolvePath(context.cwd, request.modelPath), { signal, maxBytes: maxModelBytes })
-          : options.models?.[request.language];
+          : options.models?.[primary!];
         const sublanguages: Record<string, Uint8Array> = Object.create(null);
         let modelBytes = model?.length ?? 0;
         if (modelBytes > maxModelBytes) throw new Error('OCR model byte limit exceeded');
-        const pending = model ? modelSublanguages(model) : [];
+        if (model) pending.push(...modelSublanguages(model));
+        if ([1, 12].includes(request.psm) && (request.tessdataDir !== undefined || Object.hasOwn(options.models ?? {}, 'osd'))) pending.push('osd');
         for (const language of pending) {
           signal.throwIfAborted();
-          if (language === request.language || Object.hasOwn(sublanguages, language)) continue;
+          if (language === primary || Object.hasOwn(sublanguages, language)) continue;
           if (modelBytes === maxModelBytes) throw new Error('OCR model byte limit exceeded');
-          const path = request.modelPath && resolvePath(dirname(resolvePath(context.cwd, request.modelPath)), `${language}.traineddata`);
+          const path = request.tessdataDir === undefined ? undefined : resolvePath(context.cwd, request.tessdataDir, `${language}.traineddata`);
           const data = path ? await readFuseFile(context.fs, path, { signal, maxBytes: maxModelBytes - modelBytes }) : options.models?.[language];
           if (!data) throw new Error(`Missing OCR sublanguage '${language}'`);
           modelBytes += data.length;
@@ -81,10 +107,11 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
         }
         const result = await recognize(image, {
           language: request.language, config, oem: request.oem, ...dictionaries, psm: request.psm, dpi: request.dpi,
-          ...(model === undefined ? {} : { model, sublanguages }),
+          ...(model === undefined ? {} : { model }), sublanguages,
           ...(options.limits === undefined ? {} : { limits: options.limits }), signal,
         });
         signal.throwIfAborted();
+        if (result.diagnostics) await writeBytes(context.stderr, new TextEncoder().encode(result.diagnostics), signal);
         for (const artifact of result.artifacts) {
           if (!['stdout', '-'].includes(request.outputBase) || artifact.extension === 'processed.tif') {
             const path = resolvePath(context.cwd, `${request.outputBase}.${artifact.extension}`);

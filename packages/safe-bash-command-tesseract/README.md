@@ -17,7 +17,7 @@ flowchart LR
 | Write searchable PDF and text | `tesseract scan.png result pdf txt` |
 | Export ALTO / PAGE XML | `tesseract scan.png result alto page` |
 | Inspect thresholded pixels | `tesseract scan.png result get.images` |
-| Select a supplied language | `tesseract scan.png stdout -l kor` |
+| Select a supplied language | `tesseract scan.png stdout -l eng+deu` |
 
 ## Use in Safe Bash
 
@@ -33,7 +33,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-The bundled native OCR engine targets glibc Linux x64 and runs on Node.js. English is included; additional languages require model bytes or `.traineddata` files. Configure input, model, output, pixel and time limits. See the [OCR package](../tesseract-rust/README.md) for platform support.
+The bundled native OCR engine targets glibc Linux x64 and runs on Node.js. English and orientation data are included; additional languages and script models such as `script/Latin` require model bytes or `.traineddata` files. `--list-langs` discovers injected models, or files under `--tessdata-dir`. Page segmentation modes 0–13 are supported; mode 0 writes `.osd` output and mode 2 writes layout diagnostics to stderr without creating files. Configure input, model, output, pixel and time limits. See the [OCR package](../tesseract-rust/README.md) for platform support.
 
 Customize recognition with `--oem 0–3`, `-c tessedit_char_whitelist=0123456789`,
 `--user-words words.txt`, `--user-patterns patterns.txt`, or a named config file.

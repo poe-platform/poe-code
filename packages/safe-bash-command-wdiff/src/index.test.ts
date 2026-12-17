@@ -4,6 +4,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, type ByteSource } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { createWdiffCommand, type WdiffCommandsOptions } from "./index.js";
+import packageMetadata from "../package.json" with { type: "json" };
 
 async function compare(old: string | Uint8Array, next: string | Uint8Array, options: WdiffCommandsOptions = {}, args = ["old", "new"], stdin: ByteSource = (async function* () {})(), signal = new AbortController().signal, env: Record<string, string> = {}) {
   const fs = createMemoryFuseFileSystem();
@@ -19,6 +20,42 @@ async function compare(old: string | Uint8Array, next: string | Uint8Array, opti
   });
   return { code: result.exitCode, bytes, stdout: new TextDecoder().decode(Uint8Array.from(bytes)), stderr };
 }
+
+// GNU wdiff 1.2.2 documents -h/--help, -v/--version and -C/--copyright
+// as successful immediate exits. Product identity belongs to this implementation.
+test.each([
+  ["-h", "Usage: wdiff"], ["--help", "Usage: wdiff"],
+  ["-v", `wdiff (Safe Bash) ${packageMetadata.version}\n`],
+  ["--version", `wdiff (Safe Bash) ${packageMetadata.version}\n`],
+  ["-C", "Copyright (c) 2026 Poe Platform"], ["--copyright", "Copyright (c) 2026 Poe Platform"],
+])("prints information and exits without reading input: %s", async (flag, expected) => {
+  const stdin = async function* () { yield await Promise.reject<Uint8Array>(new Error("must not read stdin")); };
+  for (const args of [[flag], ["missing", flag, "-", "--unknown"]]) {
+    const result = await compare("", "", { limits: { maxInputBytes: 0, maxMatrixCells: 0 } }, args, stdin());
+    expect(result).toMatchObject({ code: 0, stderr: "" });
+    expect(result.stdout).toContain(expected);
+    if (flag === "-C" || flag === "--copyright") expect(result.stdout).toContain("MIT License");
+  }
+});
+
+test("help lists informational options and combined flags stop at the first immediate exit", async () => {
+  const help = await compare("", "", {}, ["-hv"]);
+  expect(help).toMatchObject({ code: 0, stderr: "" });
+  for (const option of ["-h, --help", "-v, --version", "-C, --copyright"]) expect(help.stdout).toContain(option);
+  expect(await compare("", "", {}, ["-ivh"]))
+    .toMatchObject({ code: 0, stdout: `wdiff (Safe Bash) ${packageMetadata.version}\n`, stderr: "" });
+});
+
+test.each(["--version=yes", "--copyright=yes", "--help=yes", "--unknown", "-V"])("rejects invalid information options before input: %s", async flag => {
+  const result = await compare("", "", {}, [flag, "-h", "missing", "other"]);
+  expect(result).toMatchObject({ code: 2, stdout: "" });
+  expect(result.stderr).toContain(flag);
+});
+
+test("information options after -- remain literal filenames", async () => {
+  expect(await compare("", "", {}, ["--", "-v"]))
+    .toMatchObject({ code: 2, stdout: "", stderr: "wdiff: expected two files (at most one stdin operand)\n" });
+});
 
 test("compares and preserves distinct non-UTF-8 words", async () => {
   const result = await compare(Uint8Array.of(0xff), Uint8Array.of(0xfe));

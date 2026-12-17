@@ -134,16 +134,20 @@ export class Budget {
     if (this.lines > this.limits.maxLines) throw new ToolError("line limit exceeded");
   }
 
-  split(text: string): string[] {
+  async split(text: string): Promise<string[]> {
+    this.context.signal.throwIfAborted();
     const result: string[] = [];
     let start = 0;
-    while (start < text.length) {
-      this.countLines(1);
-      const newline = text.indexOf("\n", start);
-      const end = newline < 0 ? text.length : newline + 1;
-      result.push(text.slice(start, end));
-      start = end;
+    for (let offset = 0; offset < text.length; offset++) {
+      this.step();
+      { const c = this.checkpoint(); if (c) await c; }
+      if (offset === start) this.countLines(1);
+      if (text.charCodeAt(offset) === 10) {
+        result.push(text.slice(start, offset + 1));
+        start = offset + 1;
+      }
     }
+    if (start < text.length) result.push(text.slice(start));
     return result;
   }
 

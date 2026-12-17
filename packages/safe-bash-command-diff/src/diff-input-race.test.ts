@@ -106,3 +106,30 @@ test("directory loop detection follows retained canonical paths", async () => {
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /left\/loop: recursive directory loop/u);
 });
+
+for (const guards of ["unversioned", "unsupported"] as const) test(`diff rejects ${guards} regular files before emitting comparison output`, async () => {
+  const fs = await filesystem({ left: "ABC", right: "XYZ" });
+  let reads = 0;
+  const view: FuseFileSystem = {
+    ...fs,
+    async lookup(...args) {
+      const entry = await fs.lookup(...args);
+      if (guards !== "unversioned") return entry;
+      const { revision: ignoredRevision, ...attr } = entry.attr;
+      return { ...entry, attr };
+    },
+    async getattr(ino, fh, options) {
+      if (guards === "unsupported" && options?.expected) throw new FsError("ENOTSUP");
+      const attr = await fs.getattr(ino, fh, options);
+      if (guards !== "unversioned") return attr;
+      const { revision: ignoredRevision, ...unversioned } = attr;
+      return unversioned;
+    },
+    async read(...args) { reads++; return fs.read(...args); },
+  };
+  const result = await run("diff", ["-u", "left", "right"], { fs: view });
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "diff: diff input requires revision guards\n");
+  assert.equal(reads, 0);
+});

@@ -28,9 +28,12 @@ for (const abort of [false, true]) test(`short exact matching scans bounded bloc
     const line = t.mock.method(original, "line");
     const read = original.data.read.bind(original.data);
     let blocks = 0;
+    let iterators = 0;
     t.mock.method(original.data, "read", async (start: number, length: number) => {
       assert.ok(length <= 16384);
       const bytes = await read(start, length);
+      const iterator = bytes[Symbol.iterator].bind(bytes);
+      t.mock.method(bytes, Symbol.iterator, () => { iterators++; return iterator(); });
       if (length === 16384 && ++blocks === 2 && abort) controller.abort(reason);
       return bytes;
     });
@@ -42,6 +45,7 @@ for (const abort of [false, true]) test(`short exact matching scans bounded bloc
     }
     assert.ok(line.mock.callCount() <= 8, `read ${line.mock.callCount()} candidate line records`);
     assert.ok(blocks >= 2);
+    assert.equal(iterators, 0, "block scanning must avoid per-byte iterator allocations");
   } finally { await result?.close(); await metadata.close(); await original.close(); await patch.close(); work.close(); }
   assert.deepEqual(await readFuseDirectory(fs, "/work"), []);
 });

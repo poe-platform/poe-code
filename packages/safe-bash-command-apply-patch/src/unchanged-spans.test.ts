@@ -21,9 +21,13 @@ for (const position of ["prefix", "tail"] as const) test(`unchanged ${position} 
   const [file] = await parse(`*** Begin Patch\n*** Update File: input\n@@\n-old\n+new\n${position === "prefix" ? "*** End of File\n" : ""}*** End Patch\n`, work);
   const line = t.mock.method(original, "line");
   const read = original.data.read.bind(original.data);
+  let iterators = 0;
   const reads = t.mock.method(original.data, "read", async (start: number, length: number) => {
     assert.ok(length <= 16384, "retained reads must stay bounded");
-    return read(start, length);
+    const bytes = await read(start, length);
+    const iterator = bytes[Symbol.iterator].bind(bytes);
+    t.mock.method(bytes, Symbol.iterator, () => { iterators++; return iterator(); });
+    return bytes;
   });
   const step = work.step.bind(work);
   let charged = 0;
@@ -32,6 +36,7 @@ for (const position of ["prefix", "tail"] as const) test(`unchanged ${position} 
   try {
     result = await storedContents(file!, original, work);
     assert.ok(result);
+    assert.equal(iterators, 0, "retained spans must avoid per-byte iterator allocations");
     // Matching, replacement, and output indexing plus each retained non-separator byte once.
     assert.equal(charged, Buffer.byteLength(input) + 3 * 2048 + (position === "prefix" ? 18 : 17));
     assert.ok(line.mock.callCount() <= 8, `read ${line.mock.callCount()} line records`);

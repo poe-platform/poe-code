@@ -32,7 +32,8 @@ async function find(document: IndexedDocument, pattern: { readonly length: numbe
     let line = start, matched = 0, carriageReturn = false;
     for await (const bytes of document.range((await document.line(start)).start, document.size)) {
       work.check();
-      for (const byte of bytes) {
+      for (let i = 0; i < bytes.length; i++) {
+        const byte = bytes[i]!;
         if (carriageReturn && byte === 10) { carriageReturn = false; continue; }
         carriageReturn = byte === 13;
         if (byte === 10 || carriageReturn) {
@@ -154,7 +155,10 @@ export async function storedContents(file: PatchFile<PatchText>, original: Index
         const bytes = await original!.data.read(8 + position, Math.min(16384, line.end - position));
         // Internal separators were not charged by the former per-line ranges.
         let contentBytes = 0;
-        for (const byte of bytes) if (byte !== 10 && byte !== 13) contentBytes++;
+        for (let i = 0; i < bytes.length; i++) {
+          const byte = bytes[i]!;
+          if (byte !== 10 && byte !== 13) contentBytes++;
+        }
         work.step(contentBytes);
         await work.checkpoint();
         yield bytes;

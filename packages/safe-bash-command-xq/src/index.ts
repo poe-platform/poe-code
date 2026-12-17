@@ -3,7 +3,7 @@ import type { XmlElement } from "@poe-code/safe-fs/core";
 import type { CommandDefinition } from "safe-bash-contracts";
 import { resolveXmlQueryLimits, type XmlCommandsOptions } from "safe-bash-xml-engine/limits";
 import { parseXmlSteps, XmlLimitError } from "@poe-code/safe-fs/core";
-import { createCommandArguments, getCommandArguments, type CommandContext } from "safe-bash-contracts";
+import { createCommandArguments, getCommandArguments, writeBytes, type CommandContext } from "safe-bash-contracts";
 import { readXmlChunks } from "safe-bash-xml-engine/io";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { shellValueByteLength } from "safe-bash-contracts/value";
@@ -12,7 +12,7 @@ import { pathOf } from "safe-bash-io-engine/internal";
 import { interruptible } from "safe-bash-query-engine/limits";
 import { XmlBudget, XmlQueryError, XmlQueryLimitError, type XmlQueryLimits } from "safe-bash-xml-engine/limits";
 import { executeJq } from "safe-bash-command-jq/jq";
-import { JqError, resolveJqLimits } from "safe-bash-query-engine/limits";
+import { resolveJqLimits } from "safe-bash-query-engine/limits";
 import { storedXmlToJson } from "safe-bash-xml-engine/json";
 import { StoredXmlDocument } from "safe-bash-xml-engine/stored-document";
 import { xqOptions } from "./options.js";
@@ -24,7 +24,8 @@ async function executeXq(
 ): Promise<{ exitCode: number }> {
   const budget = new XmlBudget(limits, context.signal, yieldTurn);
   let active: StoredXmlDocument | undefined;
-  let completed = false, queryStarted = false;
+  let completed = false, executionStarted = false;
+  let conversionFailure: XmlQueryError | undefined;
   try {
     const carrier = getCommandArguments(context);
     for (let index = 0; index < carrier.args.length; index++) {
@@ -43,6 +44,31 @@ async function executeXq(
       await budget.tick(decoded.length);
     }
     const options = xqOptions(carrier.args);
+    if (options.information) {
+      const text = options.information === "version" ? "xq 3.4.3\n" : `usage: xq [options] <jq filter> [input file...]
+
+xq: XML processor using jq filters. Read XML from files or standard input
+and write the selected values as JSON.
+
+  -h, --help            Show this help
+      --version         Show the xq frontend compatibility version
+  -r, --raw-output      Write strings without JSON quotes
+  -c, --compact-output  Write compact JSON
+  -s, --slurp           Collect input documents into an array
+  -x, --xml-output      Write the filtered result as XML
+      --xml-root NAME   Wrap XML output in a named element
+  -i, --in-place        Update input files atomically (requires -x)
+
+Attributes become @name; text alongside child elements becomes #text.
+Example: xq -r '.root.name' document.xml
+`;
+      const bytes = new TextEncoder().encode(text);
+      if (bytes.length > limits.maxOutputBytes) throw new XmlQueryLimitError("maxOutputBytes");
+      executionStarted = true;
+      await writeBytes(context.stdout, bytes, context.signal);
+      return { exitCode: 0 };
+    }
+
     const jqLimits = resolveJqLimits({
       maxOutputBytes: limits.maxOutputBytes,
       maxSourceBytes: limits.maxSourceBytes,
@@ -52,13 +78,14 @@ async function executeXq(
     });
     function conversionError(error: unknown): never {
       context.signal.throwIfAborted();
-      if (error instanceof XmlQueryError) throw new JqError(error.message, error.status);
-      if (error instanceof XmlLimitError) throw new JqError(error.message, 5);
-      if (error instanceof SyntaxError) throw new JqError(error.message, 1);
-      throw error;
+      if (error instanceof XmlQueryError) conversionFailure = error;
+      else if (error instanceof XmlLimitError) conversionFailure = new XmlQueryError(error.message, 5);
+      else if (error instanceof SyntaxError) conversionFailure = new XmlQueryError(error.message, 1);
+      else throw error;
+      throw conversionFailure;
     }
-    // Only XML conversion errors are translated; jq owns its sink failures.
-    queryStarted = true;
+    // Only XML conversion errors are reported here; jq owns its sink failures.
+    executionStarted = true;
     const query = (context: CommandContext) => executeJq(context, jqLimits, async (bytes) => {
       try {
         if (active) await active.close();
@@ -97,7 +124,7 @@ async function executeXq(
     return result;
   } catch (error) {
     context.signal.throwIfAborted();
-    if (queryStarted || !(error instanceof XmlQueryError)) throw error;
+    if (!(error instanceof XmlQueryError) || executionStarted && error !== conversionFailure) throw error;
     await writeDiagnostic(
       context.stderr,
       `${context.command}: ${error.message.slice(0, 1000)}\n`,

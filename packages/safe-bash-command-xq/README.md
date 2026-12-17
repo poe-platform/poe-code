@@ -2,7 +2,7 @@
 
 Reuse jq-style data selection when an input arrives as XML. `xq` maps elements, attributes, and text into JSON-shaped values, so a pipeline can pick out the fields it needs without a separate XML-processing script.
 
-Use raw output for a single text value, JSON for a structured handoff, or XML to save filtered documents.
+Use raw output for a single text value, JSON for a structured handoff, or XML to save filtered documents. `xq --help` describes XML input and filters; `xq --version` reports the xq 3.4.3 frontend compatibility version. XML parse errors are reported by xq, while filter errors come from jq.
 
 ```mermaid
 flowchart LR

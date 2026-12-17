@@ -4,9 +4,14 @@ export function xqOptions(args: readonly string[]) {
   const jq: string[] = [], files: number[] = [];
   let xml = false, inPlace = false, root: string | undefined;
   let ended = false, filter = false, positionalArgs = false;
+  let information: "help" | "version" | undefined;
   for (let index = 0; index < args.length; index++) {
     const argument = args[index]!;
     if (!ended && argument === "--") { ended = true; jq.push(argument); continue; }
+    if (!ended && (argument === "--help" || argument === "--version")) {
+      information = argument === "--help" ? "help" : "version";
+      break;
+    }
     if (!ended && argument === "--xml-output") { xml = true; continue; }
     if (!ended && argument === "--in-place") { inPlace = true; continue; }
     if (!ended && (argument === "--xml-root" || argument.startsWith("--xml-root="))) {
@@ -36,8 +41,10 @@ export function xqOptions(args: readonly string[]) {
         for (const flag of argument.slice(1)) {
           if (flag === "x") xml = true;
           else if (flag === "i") inPlace = true;
+          else if (flag === "h" || flag === "V") { information = flag === "h" ? "help" : "version"; break; }
           else remaining += flag;
         }
+        if (information) break;
         if (remaining !== "-") jq.push(remaining);
       } else jq.push(argument);
       continue;
@@ -46,13 +53,13 @@ export function xqOptions(args: readonly string[]) {
     else if (!positionalArgs) files.push(jq.length);
     jq.push(argument);
   }
-  if (inPlace && !xml) throw new XmlQueryError("-i/--in-place requires -x/--xml-output", 2);
-  if (inPlace && (!files.length || files.some(index => jq[index] === "-"))) {
+  if (!information && inPlace && !xml) throw new XmlQueryError("-i/--in-place requires -x/--xml-output", 2);
+  if (!information && inPlace && (!files.length || files.some(index => jq[index] === "-"))) {
     throw new XmlQueryError("-i/--in-place requires filename arguments, not standard input", 2);
   }
   if (xml) {
     jq.unshift("-M");
     for (let index = 0; index < files.length; index++) files[index]!++;
   }
-  return { jq, files, xml, inPlace, root };
+  return { jq, files, xml, inPlace, root, information };
 }

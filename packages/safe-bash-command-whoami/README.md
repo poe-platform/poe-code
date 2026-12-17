@@ -28,6 +28,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Identity comes from the virtual user configuration and `/etc/passwd`, with `USER`, `LOGNAME`, or `sandbox` fallbacks. `maxPasswdBytes` bounds password-file reads; missing files use fallback names.
+An effective UID from configuration or `EUID`/`UID` resolves through virtual `/etc/passwd`, with built-in names for root (0), daemon (1), and nobody (65534). An unresolved effective UID writes a diagnostic to stderr and exits with status 1, even when environment names are set. Without an effective UID, identity falls back to configured `user`, `WHOAMI`, `USER`, `LOGNAME`, then `sandbox`. `maxPasswdBytes` bounds password-file reads.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

@@ -156,6 +156,10 @@ export function createWhoamiCommand(options: WhoamiCommandsOptions = {}): Comman
           else if (euid === 65534) username = "nobody";
           else if (euid === 1) username = "daemon";
         }
+        if (username === undefined) {
+          await writeText(context.stderr, `whoami: cannot find name for user ID ${euid}\n`);
+          return { exitCode: 1 };
+        }
       }
       username ??= options.user ?? context.env.WHOAMI ?? context.env.USER ?? context.env.LOGNAME ?? "sandbox";
       await writeText(context.stdout, `${username}\n`);

@@ -33,4 +33,6 @@ The example also needs the `sleep` command registered in the shell.
 
 Timeout is cooperative and does not itself provide native process termination. Expiry normally returns 124; a zero duration disables the deadline. Nonzero `--kill-after` requires a trusted host policy. Register the child command separately.
 
+Long options accept unambiguous prefixes, such as `--preserve` and `--sig=TERM`; `--ver` is ambiguous between `--verbose` and `--version`.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

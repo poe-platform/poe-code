@@ -131,6 +131,20 @@ function childInvoker(context: CommandContext, fallback: CommandInvoker | undefi
   return fallback === undefined ? undefined : { invoke: fallback, receiver: undefined };
 }
 
+function expandLongOption(token: string): string {
+  if (!token.startsWith("--") || token === "--") return token;
+  const equals = token.indexOf("=");
+  const prefix = equals === -1 ? token : token.slice(0, equals);
+  let match: string | undefined;
+  for (const option of ["--help", "--version", "--verbose", "--foreground", "--preserve-status", "--kill-after", "--signal"]) {
+    if (option === prefix) return token;
+    if (!option.startsWith(prefix)) continue;
+    if (match !== undefined) return token;
+    match = option;
+  }
+  return match === undefined ? token : match + (equals === -1 ? "" : token.slice(equals));
+}
+
 function definition(configuration: Settings): CommandDefinition {
   return Object.freeze({
     name: "timeout",
@@ -153,7 +167,7 @@ function definition(configuration: Settings): CommandDefinition {
       let signalNumber = 15;
       let killAfterMilliseconds: number | undefined;
       while (offset < originalArgs.length) {
-        const token = originalArgs[offset]!;
+        const token = expandLongOption(originalArgs[offset]!);
         if (token === "--") {
           offset++;
           break;
@@ -329,13 +343,13 @@ export function createTimeoutCommands(options?: TimeoutCommandsOptions): readonl
 
 export function evalSyncTimeout(args: readonly string[]): string | undefined {
   if (args.length === 1) {
-    if (args[0] === "--version") return "timeout (virtual-bash cooperative profile)\n";
-    if (args[0] === "--help") return "Usage: timeout [OPTION] DURATION COMMAND [ARG]...\nRun a virtual-bash command with a cooperative time limit.\n";
+    if (expandLongOption(args[0]!) === "--version") return "timeout (virtual-bash cooperative profile)\n";
+    if (expandLongOption(args[0]!) === "--help") return "Usage: timeout [OPTION] DURATION COMMAND [ARG]...\nRun a virtual-bash command with a cooperative time limit.\n";
   }
   let i = 0;
   let killAfterMs: number | undefined;
   while (i < args.length) {
-    const a = args[i]!;
+    const a = expandLongOption(args[i]!);
     if (a === "--") { i++; break; }
     if (a === "-" || !a.startsWith("-")) break;
     if (a === "--preserve-status" || a === "--foreground" || a === "-v" || a === "--verbose") { i++; continue; }

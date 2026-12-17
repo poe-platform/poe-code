@@ -1,6 +1,5 @@
 import { decodeHexKey, encryptionPassword } from "./encryption-password.js";
 import { encodeBase64 as encodeBytesBase64 } from "safe-bash-byte-codec-engine";
-import { canRecompressFlate } from "./recompress-flate.js";
 import { optimizeImages } from "./optimize-images.js";
 import { reachableFormFields, checkPageWidgets } from "./check-widgets.js";
 import { attachmentDetails, emptyAttachmentTreeWarning } from "./attachments.js";
@@ -53,6 +52,7 @@ import {
   decodePdfStreamChunks,
   decodeStreamObject,
   pdfImageCodec,
+  canDecodePdfFilters,
   type ParsedCosDocument,
   type PdfCosStream,
   cosDict,
@@ -3123,8 +3123,13 @@ function* executeQpdfCli(
       if (object.value.kind !== "stream") continue;
       const filter = document.cos.resolve(dictGet(object.value.dict, "Filter") ?? dictGet(object.value.dict, "F"));
       const filters = filter?.kind === "array" ? filter.items.map(item => document.cos.resolve(item)) : [filter];
-      if (!filter || (recompressFlate && canRecompressFlate(filters, decodeLevel))) {
-        const bytes = filter ? document.cos.decodeStream(object.value) : object.value.rawBytes;
+      if (!filter || canDecodePdfFilters(filters, decodeLevel) && (recompressFlate || !(filter?.kind === "name" && ["FlateDecode", "Fl"].includes(filter.decoded)))) {
+        let bytes: Uint8Array;
+        try { bytes = decodeLevel === "all" ? decodeStreamObject(object.value, document.cos.maxDecompressedBytes, n => document.cos.resolve(n), false, memory, true) : document.cos.decodeStream(object.value); }
+        catch (error) {
+          if (error instanceof PdfError && (error.code === "E_PARSE" || error.code === "E_CAPABILITY")) continue;
+          throw error;
+        }
         document.cos.objects.set(number, { ...object, value: cosStream(bytes, { memory, dict: { ...object.value.dict, entries: object.value.dict.entries.filter(entry => !["Filter", "F", "DecodeParms", "DP", "Length"].includes(entry.key.decoded)) }, compress: true, compressionLevel }) });
       }
     }

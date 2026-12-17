@@ -77,7 +77,8 @@ for (const route of ["buffered", "sync", "retained"]) {
       assert.ok(streams[1]!.rawBytes.length <= original[1]!.length);
       assert.deepEqual(PdfDocument.create().cos.decodeStream(streams[0]!), plain);
       assert.deepEqual(PdfDocument.create().cos.decodeStream(streams[1]!), plain);
-      assert.deepEqual(streams[2]!.rawBytes, runLength);
+      if (specialized) assert.deepEqual(PdfDocument.create().cos.decodeStream(streams[2]!), new Uint8Array([113]));
+      else assert.deepEqual(streams[2]!.rawBytes, runLength);
       if (specialized) assert.deepEqual(PdfDocument.create().cos.decodeStream(streams[3]!), new Uint8Array([113]));
       else assert.deepEqual(streams[3]!.rawBytes, original[3]);
     }

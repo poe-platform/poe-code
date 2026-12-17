@@ -3060,13 +3060,17 @@ export const textFramesSetSchema = {
 
 export const textFitSchema = {
   description:
-    "Fit horizontal single-column shape text using explicitly supplied scalar font metrics. Largest integer point size within inclusive bounds; no host fonts. Margins use points in SDK and explicit units in CLI. Wrap defaults true; lineSpacing is a positive line-height multiplier. Existing paragraph spacing is replaced. Bullets, indentation and advanced shaping are unsupported.",
+    "Fit shape or table-cell text using supplied scalar font metrics. Retains paragraph indentation, tabs, tracking, baseline shifts and spacing; supports character and Arabic/alphabetic/Roman numbered bullets, columns and vertical frames. Oblique rotation uses an inscribed rectangle. Largest integer point size within the measured bounds; no host fonts or advanced shaping. Margins use points in SDK and explicit units in CLI. Wrap defaults true; an explicit lineSpacing overrides retained paragraph line spacing. SDK cell coordinates are zero-based; CLI --cell row,column is one-based.",
   input: inspectSchema.input,
   options: {
     ...textFramesSetSchema.options,
     required: ["metrics"],
     properties: {
       ...textGetSchema.options.properties,
+      cell: {
+        type: "object", additionalProperties: false, required: ["row", "column"],
+        properties: { row: { type: "integer", minimum: 0 }, column: { type: "integer", minimum: 0 } }
+      },
       metrics: {
         type: "object",
         additionalProperties: false,
@@ -3091,7 +3095,7 @@ export const textFitSchema = {
       bold: { type: "boolean", default: false },
       italic: { type: "boolean", default: false },
       wrap: { type: "boolean", default: true },
-      lineSpacing: { type: "number", minimum: 0.01, maximum: 100, default: 1 },
+      lineSpacing: { type: "number", minimum: 0.01, maximum: 100 },
       ...Object.fromEntries(
         ["marginLeft", "marginRight", "marginTop", "marginBottom"].map((key) => [
           key,

@@ -1235,6 +1235,15 @@ function parse(
       }
       continue;
     }
+    if (operation === "text.fit" && argument === "--cell") {
+      if (seen.has(argument)) usage("Repeated option.");
+      seen.add(argument);
+      const value = args[++index];
+      if (value === undefined) usage("Cell requires one-based row,column coordinates.");
+      try { tableCell(value); } catch { usage("Cell requires one-based row,column coordinates."); }
+      result.cell = value;
+      continue;
+    }
     if (
       operation.startsWith("tables.") &&
       (argument === "--table" ||
@@ -3064,7 +3073,7 @@ function parse(
         ? ["--kind", "--text", "--update", "--timestamp"]
         : []),
       ...(frames && mutation ? frameFlags : []),
-      ...(fitting ? fitFlags : []),
+      ...(fitting ? [...fitFlags, "--cell"] : []),
       ...(runs ? (mutation ? runFlags : ["--paragraph", "--run"]) : []),
       ...(paragraphs ? (mutation ? paragraphFlags : ["--paragraph"]) : []),
       ...(mutation
@@ -4322,8 +4331,9 @@ async function executeRequest(
             "--margin-left LENGTH --margin-right LENGTH\n" +
             "--margin-top LENGTH --margin-bottom LENGTH --line-spacing MULTIPLIER\n" +
             "--json --allow-empty --force --scope SCOPE --limit NAME=VALUE\n" +
-            "Defaults: Calibri, 1..18pt, regular, wrap, line spacing 1.\n" +
-            "Supplied scalar metrics; horizontal single-column shapes with local extents.\n" +
+            "Defaults: Calibri, 1..18pt, regular, wrap, retained paragraph spacing.\n" +
+            "Supplied scalar metrics; formatted shapes and table cells with local extents.\n" +
+            "--cell row,column selects a table cell (one-based) within the selected slide or shape.\n" +
             "No host font discovery. Platform rendering may differ.\n"
           : args.schemaPath?.startsWith("text.frames.")
             ? frameHelp
@@ -4689,7 +4699,7 @@ async function executeRequest(
             operation: "text.fit",
             level: "edit",
             subset:
-              "Supplied scalar metrics; horizontal single-column shapes with local extents; inclusive integer point bounds, margins, wrap, explicit line spacing. No host font discovery, bullets, indentation or advanced shaping."
+              "Supplied scalar metrics; local shape and table-cell extents, character and Arabic/alphabetic/Roman numbered bullets, indentation, tabs, tracking, baseline shifts, retained paragraph spacing, columns and vertical/rotated frames. Oblique rotation uses an inscribed rectangle. No host font discovery, picture bullets or advanced shaping."
           },
           textFrames: {
             level: "edit",
@@ -5084,7 +5094,7 @@ async function executeRequest(
         : args.operation === "text.fit"
           ? await fitTextFrames(
               bytes,
-              { ...args.fitEdit!, ...selectedText, ...(args.all ? { all: true } : {}) },
+              { ...args.fitEdit!, ...selectedText, ...(args.cell ? { cell: tableCell(args.cell) } : {}), ...(args.all ? { all: true } : {}) },
               context
             )
           : args.operation === "text.frames.set"

@@ -1,3 +1,5 @@
+import { addTable } from "safe-bash-presentation-engine/table-operations";
+import { mutateTextParagraphs } from "safe-bash-presentation-engine/text-paragraphs";
 import { Volume } from "memfs";
 import { beforeAll, afterAll, expect, it, vi } from "vitest";
 import { compileJsonSchema } from "toolcraft-schema";
@@ -247,4 +249,142 @@ it("identifies the required metric input explicitly", async () => {
   const result = await f.run(["text", "fit", "/deck.pptx", "--all", "--dry-run"]);
   expect(result.exitCode).toBe(2);
   expect(decode(result.stderr)).toContain("requires --metrics JSON");
+});
+
+it("fits a formatted paragraph through the command without removing its bullet", async () => {
+  const f = await fixture();
+  const source = await mutateTextParagraphs(
+    f.bytes,
+    {
+      select: { kind: "slide", position: { coordinateSystem: "one-based", value: 1 } },
+      shape: "Caption",
+      all: true,
+      marginLeft: 10,
+      indent: -10,
+      bullet: { kind: "character", character: "•" }
+    },
+    context
+  );
+  f.fs.writeFileSync("/deck.pptx", source.bytes);
+  const result = await f.run([
+    "text",
+    "fit",
+    "/deck.pptx",
+    "--slide",
+    "1",
+    "--shape",
+    "Caption",
+    "--metrics",
+    JSON.stringify({ ...metricData, advances: { ...metricData.advances, "•": 5 } }),
+    "--max-size",
+    "40",
+    "--output",
+    "/out.pptx",
+    "--json"
+  ]);
+  expect(result.exitCode, decode(result.stdout) + decode(result.stderr)).toBe(0);
+  expect(JSON.parse(decode(result.stdout))).toMatchObject({ affected: 1, data: { sizes: [14] } });
+  const xml = decode(
+    inspectZip(new Uint8Array(f.fs.readFileSync("/out.pptx") as Buffer)).find(
+      (e) => e.name === "ppt/slides/slide1.xml"
+    )!.payload
+  );
+  expect(xml).toContain('char="•"');
+  expect(xml).toContain('indent="-127000"');
+  expect(f.fs.readFileSync("/deck.pptx")).toEqual(Buffer.from(source.bytes));
+});
+
+it("fits a selected table cell using its grid size and cell margins through SDK and CLI", async () => {
+  const f = await fixture();
+  const source = await addTable(
+    f.bytes,
+    {
+      slide: 1,
+      update: {
+        rows: 2,
+        columns: 2,
+        data: [
+          ["AA", "Other"],
+          ["Other", "Other"]
+        ],
+        left: { value: 0, unit: "pt" },
+        top: { value: 0, unit: "pt" },
+        width: { value: 80, unit: "pt" },
+        height: { value: 60, unit: "pt" },
+        marginLeft: { value: 6, unit: "pt" },
+        marginRight: { value: 4, unit: "pt" },
+        marginTop: { value: 3, unit: "pt" },
+        marginBottom: { value: 7, unit: "pt" }
+      }
+    },
+    context
+  );
+  f.fs.writeFileSync("/deck.pptx", source.bytes);
+  const sdk = await fitTextFrames(
+    source.bytes,
+    {
+      metrics: admitFontMetrics(metricData),
+      maxSize: 40,
+      select: { kind: "slide", position: { coordinateSystem: "one-based", value: 1 } },
+      cell: { row: 0, column: 0 }
+    },
+    context
+  );
+  expect(sdk.sizes).toEqual([20]);
+  const expanded = await fitTextFrames(
+    source.bytes,
+    {
+      metrics: admitFontMetrics(metricData),
+      maxSize: 40,
+      select: { kind: "slide", position: { coordinateSystem: "one-based", value: 1 } },
+      cell: { row: 0, column: 0 },
+      marginTop: 0,
+      marginBottom: 0
+    },
+    context
+  );
+  expect(expanded.sizes).toEqual([30]);
+  const expandedXml = decode(
+    inspectZip(expanded.bytes).find((e) => e.name === "ppt/slides/slide1.xml")!.payload
+  );
+  expect(expandedXml.slice(0, expandedXml.indexOf("</a:tc>"))).toContain('marT="0"');
+  expect(expandedXml.slice(0, expandedXml.indexOf("</a:tc>"))).toContain('marB="0"');
+  const result = await f.run([
+    "text",
+    "fit",
+    "/deck.pptx",
+    "--slide",
+    "1",
+    "--cell",
+    "1,1",
+    "--metrics",
+    JSON.stringify(metricData),
+    "--max-size",
+    "40",
+    "--output",
+    "/out.pptx",
+    "--json"
+  ]);
+  expect(result.exitCode, decode(result.stdout) + decode(result.stderr)).toBe(0);
+  expect(JSON.parse(decode(result.stdout))).toMatchObject({ affected: 1, data: { sizes: [20] } });
+  expect(f.fs.readFileSync("/out.pptx")).toEqual(Buffer.from(sdk.bytes));
+  const oldXml = decode(
+    inspectZip(source.bytes).find((e) => e.name === "ppt/slides/slide1.xml")!.payload
+  );
+  const newXml = decode(
+    inspectZip(sdk.bytes).find((e) => e.name === "ppt/slides/slide1.xml")!.payload
+  );
+  expect(newXml.slice(newXml.indexOf("</a:tc>") + 7)).toBe(
+    oldXml.slice(oldXml.indexOf("</a:tc>") + 7)
+  );
+  expect(f.fs.readFileSync("/deck.pptx")).toEqual(Buffer.from(source.bytes));
+});
+
+it.each(["0,1", "1", "1,2,3", "1.5,1"])("rejects malformed cell %s before reading input", async cell => {
+  const f = await fixture();
+  const result = await f.run(["text", "fit", "/deck.pptx", "--slide", "1", "--cell", cell,
+    "--metrics", JSON.stringify(metricData), "--output", "/out.pptx"]);
+  expect(result.exitCode).toBe(2);
+  expect(f.readInput).not.toHaveBeenCalled();
+  expect(f.publishOutput).not.toHaveBeenCalled();
 });

@@ -14,6 +14,7 @@ flowchart LR
 | ----------------------- | --------------------------- |
 | Inspect a presentation  | `pptx inspect slides.pptx`  |
 | Read slide text         | `pptx text get slides.pptx` |
+| Fit formatted text | `pptx text fit slides.pptx --slide 1 --shape Caption --metrics "$METRICS" --output fitted.pptx` |
 | Edit a comment          | `pptx comments set slides.pptx --slide 1 --id ID --text "Reviewed" --in-place` |
 | Replace an equation     | `pptx equations set slides.pptx --slide 1 --shape Formula --file formula.xml --in-place` |
 | Remove an equation      | `pptx equations remove slides.pptx --slide 1 --shape Formula --in-place` |
@@ -39,5 +40,7 @@ The built-in engine owns document operations; an optional `engine` binding can r
 Modern threads and replies can be edited by ID or selector. Adding a comment to a slide with modern comments reuses an existing author identity. Equation set/remove requires exactly one equation in the selected shape; set accepts the same bounded OMML as add and rejects nonempty cached fallbacks. Remove deletes the equation and its fallback.
 
 Useful operation groups include slide text, frames, runs and paragraphs; speaker notes; properties, tags and settings; sections and shows; objects and fonts; XML parts; and package extraction. Semantic validation does not claim XML Schema validation. Extraction can require an explicit partial-output policy when the host cannot publish a complete transaction.
+
+Text fitting uses caller-supplied font metrics, including bullet glyphs. It preserves indentation, tabs, character spacing, baseline shifts and paragraph spacing, and supports multiple columns and vertical or rotated frames. Select a table cell with `--slide 1 --cell 2,3` (one-based); add `--shape NAME` when the slide has several tables. SDK `cell: { row, column }` coordinates are zero-based. Oblique rotation uses a conservative inscribed rectangle. Picture bullets, unavailable font metrics and advanced shaping still fail before output is published.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

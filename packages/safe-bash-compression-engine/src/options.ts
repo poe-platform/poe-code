@@ -12,6 +12,8 @@ export interface CompressionOptions {
   xzBlockList?: XzBlock[];
   xzFlushTimeout?: number;
   xzList?: boolean;
+  xzMessage?: "version" | "long-help" | "filters-help" | "info-memory";
+  xzFiles?: { name: string | undefined; delimiter: "\n" | "\0" };
   gzipList?: boolean;
   gzipVerbose?: boolean;
   gzipName?: boolean;
@@ -89,22 +91,26 @@ const aliases: Readonly<Record<string, string>> = {
   verbose: "v", list: "l",
 };
 
-export function createOptionsParser(profiles: readonly CompressionProfile[]): (command: string, args: readonly string[]) => CompressionOptions {
-  return (command, args) => {
+export function createOptionsParser(profiles: readonly CompressionProfile[]): (command: string, args: readonly string[], env?: Readonly<Record<string, string>>) => CompressionOptions {
+  return (command, commandArgs, env = {}) => {
   const profile = profiles.find(value => value.names.some(name => name === command));
   if (!profile) throw new UsageError(`unknown compression command '${command}'`);
   const result: CompressionOptions = {
     format: profile.format,
     decompress: command !== profile.names[0], stdout: false, keep: profile.keep,
     force: false, test: false, help: false, quiet: 0, recursive: false, level: profile.level, operands: [],
+    ...(profile.format === "xz" && profile.names[0] === "lzma" ? { xzFormat: "lzma" as const } : {}),
     ...(command === "zstdcat" ? { passthrough: true } : {}),
     ...(profile.format === "zstd" ? { zstd: { check: true, literals: 0, row: 0, window: 0, sizeHint: 0 } } : {}),
   };
+  const groups = profile.format === "xz"
+    ? [environmentArgs(env.XZ_DEFAULTS), environmentArgs(env.XZ_OPT), commandArgs] : [commandArgs];
+  for (const args of groups) {
   let ended = false;
   for (let index = 0; index < args.length; index++) {
     const argument = args[index]!;
     if (ended || argument === "-" || !argument.startsWith("-")) {
-      result.operands.push(argument);
+      if (args === commandArgs) result.operands.push(argument);
       continue;
     }
     if (argument === "--") { ended = true; continue; }
@@ -156,6 +162,16 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
       continue;
     }
     if (profile.format === "xz") {
+      if (["--version", "--long-help", "--filters-help", "--info-memory"].includes(argument)) {
+        result.xzMessage = argument.slice(2) as NonNullable<CompressionOptions["xzMessage"]>;
+        return result;
+      }
+      if (argument === "--files" || argument === "--files0" || argument.startsWith("--files=") || argument.startsWith("--files0=")) {
+        if (result.xzFiles) throw new UsageError("Only one file can be specified with '--files' or '--files0'.");
+        const equal = argument.indexOf("=");
+        result.xzFiles = { name: equal < 0 ? undefined : argument.slice(equal + 1), delimiter: argument.startsWith("--files0") ? "\0" : "\n" };
+        continue;
+      }
       if (argument === "--list") { result.xzList = true; result.test = false; continue; }
       if (argument === "--robot") { result.xzRobot = true; continue; }
       if (["--block-size", "--block-list", "--flush-timeout"].some(name => argument === name || argument.startsWith(name + "="))) {
@@ -270,7 +286,13 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         continue;
       }
       switch (flag) {
+        case "H":
+          if (profile.format !== "xz") throw new UsageError(`invalid option -- '${flag}'`);
+          result.xzMessage = "long-help";
+          return result;
         case "V":
+          if (profile.format === "xz") { result.xzMessage = "version"; return result; }
+          // Fall through to the bzip2 license output.
         case "L":
           if (profile.format !== "bzip2") throw new UsageError(`invalid option -- '${flag}'`);
           result.bzip2License = true;
@@ -332,7 +354,10 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         case "c": result.stdout = true; break;
         case "v":
           if (profile.format === "gzip") { result.gzipVerbose = true; result.quiet = 0; }
-          if (profile.format === "xz") result.xzVerbose = Math.min(2, (result.xzVerbose ?? 0) + 1);
+          if (profile.format === "xz") {
+            if (result.quiet) result.quiet--;
+            else result.xzVerbose = Math.min(2, (result.xzVerbose ?? 0) + 1);
+          }
           if (profile.format === "bzip2") result.bzip2Verbose = Math.min(4, (result.bzip2Verbose ?? 0) + 1);
           break;
         case "l":
@@ -357,8 +382,9 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         case "k": result.keep = true; break;
         case "f": result.force = true; break;
         case "t": result.test = true; result.decompress = true; delete result.xzList; delete result.zstdList; break;
-        case "h": result.help = true; break;
+        case "h": result.help = true; if (profile.format === "xz") return result; break;
         case "q":
+          if (profile.format === "xz" && result.xzVerbose) { result.xzVerbose--; break; }
           if (profile.format === "gzip") result.gzipVerbose = false;
           result.quiet = profile.format === "gzip" || profile.format === "bzip2" ? 1 : result.quiet + 1;
           break;
@@ -380,6 +406,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
       }
     }
   }
+  }
   if (profile.format === "zstd" && (!Number.isSafeInteger(result.level) || result.level < 1 || result.level > 9)) {
     throw new UsageError(`unsupported compression level ${result.level}; the bounded Zstandard codec supports only levels 1 through 9 (fast mode is unsupported)`);
   }
@@ -389,7 +416,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
   if (result.xzFormat === "lzma" && !result.decompress && result.xzCheck !== undefined && result.xzCheck !== 0) {
     throw new UsageError("the LZMA format supports only --check=none");
   }
-  if (!result.operands.length) result.operands.push("-");
+  if (!result.operands.length && !result.xzFiles) result.operands.push("-");
   if (result.xzList || result.zstdList || command === profile.names[2] && !(profile.format === "bzip2" && result.test)) result.stdout = true;
   if (result.xzList && result.xzFormat !== undefined && result.xzFormat !== "auto" && result.xzFormat !== "xz") throw new UsageError("--list works only on .xz files (--format=xz or --format=auto)");
   if (result.xzRobot && !result.xzList) throw new UsageError("robot mode is only supported for --list");
@@ -428,4 +455,19 @@ function parseXzCheck(value: string | undefined): number {
   const check = value !== undefined && Object.hasOwn(checks, value) ? checks[value] : undefined;
   if (check === undefined) throw new UsageError(`unsupported XZ integrity check '${value ?? ""}'`);
   return check;
+}
+
+/** XZ uses C whitespace, with no shell quoting or expansion. */
+function environmentArgs(value = ""): string[] {
+  const args: string[] = [];
+  let word = "";
+  for (const character of value) {
+    if (character === "\0") break;
+    if (" \t\n\r\v\f".includes(character)) {
+      if (word) args.push(word);
+      word = "";
+    } else word += character;
+  }
+  if (word) args.push(word);
+  return args;
 }

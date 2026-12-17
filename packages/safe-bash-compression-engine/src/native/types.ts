@@ -2,6 +2,7 @@ export interface RawCodecModule {
   readonly memory: { readonly buffer: ArrayBuffer };
   _initialize?(): void;
   bridge_create(decompress: number, level: number, memoryLimit: number, windowLog: number, smallOrCheck?: number, ignoreCheck?: number, alone?: number, memoryHigh?: number, noAdjust?: number, verbosity?: number): number;
+  bridge_xz_info?(spec: number, mode: number, alone: number): number;
   bridge_xz_adjusted_dictionary?(): number;
   bridge_xz_filters?(spec: number, mode: number, memoryLow: number, memoryHigh: number, noAdjust: number): number;
   bridge_xz_block?(header: number, check: number, unpaddedLow: number, unpaddedHigh: number, decodedLow: number, decodedHigh: number): number;

@@ -195,8 +195,8 @@
   "artifacts": [
     {
       "path": "generated/xz.mjs",
-      "bytes": 232643,
-      "sha256": "e2b9483a0a38e3a4055ebcedf3469b5e4a3ef725d7f4da0a0ceeb60dd14f4812"
+      "bytes": 235535,
+      "sha256": "5abde66f5ae45af087b52cde1b4e31e2055c8b4d510985859077c4837c984697"
     },
     {
       "path": "generated/zstd.mjs",

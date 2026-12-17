@@ -90,6 +90,7 @@ API int bridge_zstd_config(int check,int literals,int row,int window,uint32_t si
 }
 #endif
 #if defined(XZ)
+#include "xz-info.h"
 API uint32_t bridge_xz_adjusted_dictionary(void){return adjusted_dictionary;}
 static int fit_xz_filters(lzma_filter *filters,uint64_t memory_limit,int decode,int no_adjust){
  size_t last=0;while(filters[last+1].id!=LZMA_VLI_UNKNOWN)last++;

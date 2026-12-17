@@ -34,6 +34,8 @@ export interface ShellInvokeOptions {
   readonly replaceEnv?: boolean;
   /** Prefer registered external command variants and exclude unexported shell functions. */
   readonly externalInvocation?: boolean;
+  /** Report a launch failure instead of writing the shell diagnostic; child stderr is unchanged. */
+  readonly onLaunchFailure?: (reason: string) => void | Promise<void>;
 }
 
 export interface ShellCommandContext extends CommandContext {

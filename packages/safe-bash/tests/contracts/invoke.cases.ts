@@ -39,7 +39,7 @@ test("direct invocation snapshots legacy argv before asynchronous dispatch", asy
 });
 
 test("shared invocation types structurally match the existing shell hook", () => {
-  const shared: CommandInvokeOptions = { cwd: "/", env: { KEY: "value" }, stdin: toByteSource(""), stdinIsDefault: false, externalInvocation: false };
+  const shared: CommandInvokeOptions = { cwd: "/", env: { KEY: "value" }, stdin: toByteSource(""), stdinIsDefault: false, externalInvocation: false, onLaunchFailure: () => {} };
   const shell: ShellInvokeOptions = shared;
   const roundtrip: CommandInvokeOptions = shell;
   const invoke: ShellCommandContext["invoke"] = async () => ({ exitCode: 0 });
@@ -47,6 +47,7 @@ test("shared invocation types structurally match the existing shell hook", () =>
   assert.equal(roundtrip, shared);
   assert.equal(roundtrip.stdinIsDefault, false);
   assert.equal(roundtrip.externalInvocation, false);
+  assert.equal(roundtrip.onLaunchFailure, shared.onLaunchFailure);
   assert.equal(contract, invoke);
 });
 

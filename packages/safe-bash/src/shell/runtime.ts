@@ -1049,6 +1049,7 @@ interface ExecDescriptorFrame {
 }
 const execDescriptorFrames = new WeakMap<State, ExecDescriptorFrame>();
 const launchFailures = new WeakSet<State>();
+const launchFailureHandlers = new WeakMap<State, NonNullable<ShellInvokeOptions["onLaunchFailure"]>>();
 async function closeExecDescriptors(state: State): Promise<void> {
   const raw = stateMonitor(state)?.raw ?? state;
   const frame = execDescriptorFrames.get(raw);
@@ -1287,6 +1288,9 @@ class FailglobFailure extends ExpansionFailure {}
 export class ArithmeticExpansionFailure extends ExpansionFailure {}
 export class CommandFailure extends Error {
   constructor(message: string, readonly status: number) { super(message); }
+}
+class CommandLaunchFailure extends CommandFailure {
+  constructor(target: string, reason: string, status: number, readonly execReason = reason) { super(`${target}: ${reason}`, status); }
 }
 class FatalCommandFailure extends CommandFailure {}
 class DiscardCommandFailure extends CommandFailure {
@@ -1865,12 +1869,12 @@ export function message(error: unknown, onInternalError?: InternalErrorHandler):
   if (error instanceof ExpansionFailure || error instanceof CommandFailure || error instanceof ArrayFailure || error instanceof BraceExpansionFailure) return error.message;
   return publicDiagnosticMessage(error, onInternalError);
 }
-function filesystemDiagnostic(error: unknown, target: string, onInternalError?: InternalErrorHandler): string | undefined {
+function filesystemDiagnostic(error: unknown, target: string | undefined, onInternalError?: InternalErrorHandler): string | undefined {
   const descriptions: Readonly<Record<string, string>> = { ENOENT: "No such file or directory", EACCES: "Permission denied", EPERM: "Operation not permitted", ENOTDIR: "Not a directory", EISDIR: "Is a directory", ELOOP: "Too many levels of symbolic links", ENOSPC: "No space left on device", EROFS: "Read-only file system" };
   const description = descriptions[errorCode(error) ?? ""];
   if (!description) return undefined;
   publicDiagnosticMessage(error, onInternalError);
-  return `${target}: ${description}`;
+  return target === undefined ? description : `${target}: ${description}`;
 }
 function cdUtf8Width(codePoint: number): number {
   return codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4;
@@ -5546,6 +5550,13 @@ export class Runtime {
         if (command.kind !== "simple" && command.kind !== "subshell" && command.kind !== "arithmetic" && command.kind !== "conditional") await this.errexit(141, state, io);
         return { status: 141, diagnosticFailure };
       }
+      if (error instanceof CommandLaunchFailure && launchFailures.has(state)) {
+        const report = launchFailureHandlers.get(state);
+        if (report) {
+          await report(error.execReason);
+          return { status: error.status, diagnosticFailure };
+        }
+      }
       const publicMessage = message(error, this.budget.onInternalError);
       const line = error instanceof ExpansionFailure ? error.line ?? io.diagnosticLine ?? 1 : io.diagnosticLine ?? 1;
       if (error instanceof NounsetFailure || error instanceof ParameterExpansionFailure) {
@@ -6931,7 +6942,12 @@ export class Runtime {
             state.hashedCommands!.delete(context.command);
             cached = undefined;
           }
-          const target = cached ?? (await this.searchPaths(context.command, state, false, false, defaultPath))[0];
+          let target: string | undefined;
+          try { target = cached ?? (await this.searchPaths(context.command, state, false, false, defaultPath))[0]; }
+          catch (error) {
+            if (error instanceof CommandLaunchFailure) launchFailures.add(state);
+            throw error;
+          }
           if (target !== undefined) {
             if (!defaultPath && state.hashall !== false && state.variables.PATH !== "") {
               const entry = cached ? state.hashedCommands!.get(context.command)! : {
@@ -6950,7 +6966,9 @@ export class Runtime {
             ? temporaryEnvironment.get(key)!.value ?? "" : state.variables[key] ?? "";
           const displayed = diagnosticCommandName(commandName, byteLocale({
             LC_ALL: localeValue("LC_ALL"), LC_CTYPE: localeValue("LC_CTYPE"), LANG: localeValue("LANG"), }), allocation);
-          await this.diagnostic({ ...io, ...context }, concatShellValues([displayed, ": command not found"], allocation));
+          const report = launchFailureHandlers.get(state);
+          if (report) await report("No such file or directory");
+          else await this.diagnostic({ ...io, ...context }, concatShellValues([displayed, ": command not found"], allocation));
           launchFailures.add(state);
           return { exitCode: 127 };
         }
@@ -7210,9 +7228,9 @@ export class Runtime {
         if (error instanceof CommandFailure) { if (discovery) continue; throw error; }
         const code = errorCode(error);
         if (code === "ENOENT" || code === "ENOTDIR") continue;
-        if (code !== "EACCES" && code !== "EPERM") throw new CommandFailure(filesystemDiagnostic(error, target, this.budget.onInternalError) ?? `${target}: ${message(error, this.budget.onInternalError)}`, 126);
+        if (code !== "EACCES" && code !== "EPERM") throw new CommandLaunchFailure(target, filesystemDiagnostic(error, undefined, this.budget.onInternalError) ?? message(error, this.budget.onInternalError), 126);
         if (fileExists) nonExecutable ??= target;
-        denied ??= new CommandFailure(filesystemDiagnostic(error, target, this.budget.onInternalError) ?? `${target}: ${message(error, this.budget.onInternalError)}`, 126);
+        denied ??= new CommandLaunchFailure(target, filesystemDiagnostic(error, undefined, this.budget.onInternalError) ?? message(error, this.budget.onInternalError), 126);
       }
     }
     if (denied && !matches.length && !discovery) throw denied;
@@ -7376,9 +7394,9 @@ export class Runtime {
     }
   }
   sourceText(bytes: Uint8Array, name: string): string {
-    if (bytes.some(byte => byte < 9 || byte > 10 && byte < 13 || byte > 13 && byte < 32 || byte === 127)) throw new CommandFailure(`${name}: cannot execute binary script`, 126);
+    if (bytes.some(byte => byte < 9 || byte > 10 && byte < 13 || byte > 13 && byte < 32 || byte === 127)) throw new CommandLaunchFailure(name, "cannot execute binary script", 126, "Exec format error");
     try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); }
-    catch { throw new CommandFailure(`${name}: cannot execute binary or non-UTF-8 script`, 126); }
+    catch { throw new CommandLaunchFailure(name, "cannot execute binary or non-UTF-8 script", 126, "Exec format error"); }
   }
   async runStandardInput(input: ShellInput, state: State, io: IO): Promise<number> {
     let source = "";
@@ -7593,7 +7611,7 @@ export class Runtime {
     let errexit = false;
     if (target === "") {
       if (direct) launchFailures.add(state);
-      throw new CommandFailure(`${context.command}: : No such file or directory`, 127);
+      throw new CommandLaunchFailure(`${context.command}: `, "No such file or directory", 127);
     }
     if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");
     const path = pathOf(state, target);
@@ -7607,8 +7625,8 @@ export class Runtime {
       else {
         const options = { signal: this.signal };
         const stat = await interruptible(statFusePath(this.fs, path, options), this.signal);
-        if (stat.type === "directory") throw new CommandFailure(`${target}: Is a directory`, 126);
-        if (stat.type !== "file" && (direct || (stat.type !== "character" && (stat.type as string) !== "fifo"))) throw new CommandFailure(`${target}: not a regular file`, 126);
+        if (stat.type === "directory") throw new CommandLaunchFailure(target, "Is a directory", 126, "Permission denied");
+        if (stat.type !== "file" && (direct || (stat.type !== "character" && (stat.type as string) !== "fifo"))) throw new CommandLaunchFailure(target, "not a regular file", 126, "Permission denied");
         await interruptible(accessFusePath(this.fs, path, ACCESS_MODES.R_OK | (direct ? ACCESS_MODES.X_OK : 0), options), this.signal);
         const maxBytes = this.budget.limits.maxSourceBytes - this.budget.sourceBytes;
         if (stat.size > maxBytes) this.budget.fail("maxSourceBytes");
@@ -7631,7 +7649,7 @@ export class Runtime {
             const name = executable.slice(executable.lastIndexOf("/") + 1);
             const directory = executable.slice(0, executable.lastIndexOf("/"));
             if ((directory !== "/bin" && directory !== "/usr/bin") || name === "sh" || name === "bash" || name === "zsh" || !this.commands.has(name)) {
-              throw new CommandFailure(`${target}: unsupported interpreter: ${interpreter}`, 126);
+              throw new CommandLaunchFailure(target, `unsupported interpreter: ${interpreter}`, 126);
             }
             const argument = split < 0 ? undefined : interpreter.slice(split).trimStart();
             interpreterCommand = { name, ...(argument ? { argument } : {}) };
@@ -7647,7 +7665,7 @@ export class Runtime {
       if (errorCode(error) === "EFBIG") this.budget.fail("maxSourceBytes");
       if (direct) launchFailures.add(state);
       if (error instanceof CommandFailure) throw error;
-      throw new CommandFailure(filesystemDiagnostic(error, target, this.budget.onInternalError) ?? `${target}: ${message(error, this.budget.onInternalError)}`, errorCode(error) === "ENOENT" ? 127 : 126);
+      throw new CommandLaunchFailure(target, filesystemDiagnostic(error, undefined, this.budget.onInternalError) ?? message(error, this.budget.onInternalError), errorCode(error) === "ENOENT" ? 127 : 126);
     }
     const decodeSource = () => sourceBytes ? this.sourceText(sourceBytes, target) : source;
     const scriptSource = { path, get source() { return decodeSource(); } };
@@ -7659,7 +7677,11 @@ export class Runtime {
       const argumentValues = this.admitArguments([...(interpreterCommand.argument ? [interpreterCommand.argument] : []), target, ...incoming.values], allocation);
       return (await this.shebangTarget(context, state, io, interpreterCommand.name, argumentValues.args, { argumentValues }, target, scriptSource)).exitCode;
     }
-    source = scriptSource.source;
+    try { source = scriptSource.source; }
+    catch (error) {
+      if (direct && error instanceof CommandLaunchFailure) launchFailures.add(state);
+      throw error;
+    }
     const lineIndex = new SourceLineIndex(source, this.budget.parsing);
     child ??= await this.processState(context, state, io, target, args);
     child.callerTopLevel = true;
@@ -8000,6 +8022,7 @@ export class Runtime {
       const body = child.functions.get(key);
       if (!body || env[`BASH_FUNC_${key}%%`] !== functionDisplay(key, body).slice(key.length + 1).trimEnd()) child.exportedFunctions?.delete(key);
     }
+    if (options.onLaunchFailure) launchFailureHandlers.set(child, options.onLaunchFailure);
     child.externalInvocation = options.externalInvocation === true;
     if (child.externalInvocation) for (const key of child.functions.keys()) if (!child.exportedFunctions?.has(key)) child.functions.delete(key);
     this.reconcileGetopts(child, state.variables.OPTIND);

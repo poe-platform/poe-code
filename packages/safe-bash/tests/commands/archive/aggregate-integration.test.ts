@@ -58,3 +58,21 @@ test("published tar selects sparse members past special entries and creates GNU/
     }
   } finally { await shell.dispose(); }
 });
+
+test("aggregate tar creates UTF-8 USTAR names and reads complete archives without end blocks", async () => {
+  const { fs, shell } = await fixture();
+  try {
+    await writeFuseFile(fs, "/work/café", Buffer.from("neighbor"));
+    const created = await shell.exec("tar cf archive --format=ustar café");
+    assert.equal(created.exitCode, 0, created.stderr);
+    const bytes = await readFuseFile(fs, "/work/archive");
+    const listed = await shell.exec("tar tf -", { stdin: bytes.subarray(0, 1024) });
+    assert.equal(listed.exitCode, 0, listed.stderr);
+    assert.equal(listed.stdout, "café\n");
+    assert.equal(listed.stderr, "");
+    const extracted = await shell.exec("tar xOf -", { stdin: bytes.subarray(0, 1024) });
+    assert.equal(extracted.exitCode, 0, extracted.stderr);
+    assert.equal(extracted.stdout, "neighbor");
+    assert.equal(extracted.stderr, "");
+  } finally { await shell.dispose(); }
+});

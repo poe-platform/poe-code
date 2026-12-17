@@ -71,7 +71,7 @@ export async function* retainedCosObjects(document: PdfRetainedDocument, storage
       for (const item of filter?.kind === "array" ? filter.items : [filter]) filters.push(item?.kind === "ref" ? (await document.lookup(item))?.value : item);
       const decodable = canDecodePdfFilters(filters, options.decodeLevel);
       const compress = options.streamMode === "compress" || (options.compressStreams && !options.normalizeContent &&
-        (!filter || decodable && !filters.some(item => item?.kind === "name" && ["FlateDecode", "Fl"].includes(item.decoded))));
+        (!filter || decodable && !(filter?.kind === "name" && ["FlateDecode", "Fl"].includes(filter.decoded))));
       if (compress && object.value.kind === "dict") {
         const activeSignal = signal ?? new AbortController().signal;
         const input = document.objects.decodeStream(entry.objectNumber, generationNumber, { ...(options.decodeLevel === "all" ? { jpegStorage: storage } : {}) });

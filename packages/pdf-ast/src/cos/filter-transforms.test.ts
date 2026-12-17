@@ -6,15 +6,15 @@ import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { copyRetainedPagesChunks } from "../edit/retained-page-copy.js";
 import { saveRetainedDocumentChunks } from "../edit/retained-save.js";
-import { cosDict, cosName, cosStream, dictGet, dictSet } from "../ast.js";
+import { cosArray, cosDict, cosName, cosStream, dictGet, dictSet } from "../ast.js";
 import { encodeAsciiHex } from "./filters.js";
 import { encodeJpeg } from "../render/raster.js";
 
-it.each(["ASCIIHexDecode", "DCTDecode"].flatMap(filter => [false, true].map(copy => ({ filter, copy }))))("retained writer transforms $filter (copy=$copy) at its requested decode level", async ({ filter, copy }) => {
+it.each(["ASCIIHexDecode", "ASCIIHex+Flate", "DCTDecode"].flatMap(filter => [false, true].map(copy => ({ filter, copy }))))("retained writer transforms $filter (copy=$copy) at its requested decode level", async ({ filter, copy }) => {
   const plain = Uint8Array.of(255, 255);
-  const bytes = filter === "DCTDecode" ? encodeJpeg({ width: 2, height: 1, data: new Uint8Array(8).fill(255) }, 100, "gray") : encodeAsciiHex(plain);
+  const bytes = filter === "DCTDecode" ? encodeJpeg({ width: 2, height: 1, data: new Uint8Array(8).fill(255) }, 100, "gray") : encodeAsciiHex(filter === "ASCIIHex+Flate" ? cosStream(plain, { compress: true }).rawBytes : plain);
   const doc = PdfDocument.create();
-  dictSet(doc.addPage().pageDict, "Contents", doc.cos.allocateObject(cosStream(bytes, { dict: cosDict({ Filter: cosName(filter) }) })));
+  dictSet(doc.addPage().pageDict, "Contents", doc.cos.allocateObject(cosStream(bytes, { dict: cosDict({ Filter: filter === "ASCIIHex+Flate" ? cosArray([cosName("ASCIIHexDecode"), cosName("FlateDecode")]) : cosName(filter) }) })));
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
   const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
   const retained = await PdfRetainedDocument.open(source, storage);

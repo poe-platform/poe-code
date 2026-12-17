@@ -357,7 +357,7 @@ async function createPageCopy(sources: Iterable<PdfRetainedPageSelection> | Asyn
           const normalize = options.normalizeContent && !filters.some(item => item?.kind === "name" &&
             ["RunLengthDecode", "RL"].includes(item.decoded) && (options.decodeLevel === "none" || options.decodeLevel === "generalized"));
           let compress = options.compressStreams && !options.normalizeContent && value.kind === "dict" &&
-            (!filter || decodable && !filters.some(item => item?.kind === "name" && ["FlateDecode", "Fl"].includes(item.decoded)));
+            (!filter || decodable && !(filter?.kind === "name" && ["FlateDecode", "Fl"].includes(filter.decoded)));
           let decode = compress || uncompress || (normalize && (original.decoded || content));
           let input = document.objects.decodeStream(original.objectNumber, original.generationNumber, { raw: !decode, ...(options.decodeLevel === "all" ? { jpegStorage: storage } : {}) });
           // Only transformed streams need staging to discover their length.

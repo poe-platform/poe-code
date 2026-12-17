@@ -85,7 +85,8 @@
     "src/formulas/functions/captured-pow-profile.ts",
     "src/codecs/odf-blowfish-NOTICE.md",
     "src/codecs/odf-blowfish.ts",
-    "src/codecs/glossary-timezones-NOTICE.md"
+    "src/codecs/glossary-timezones-NOTICE.md",
+    "LICENSE.DejaVu"
   ],
   "scripts": {
     "build": "node scripts/generate-providers.mjs && node ../../scripts/guard-package-dist.mjs && rm -rf dist && tsc && node scripts/bundle.mjs",
@@ -135,7 +136,12 @@
     },
     "scriptTests": [
       "scripts/workerd-safe-bash-command-ssconvert.test.ts"
-    ]
+    ],
+    "safeLibraryNotices": {
+      "safe-bash": [
+        "./LICENSE.DejaVu"
+      ]
+    }
   },
   "sideEffects": [
     "./dist/formats/*.js"

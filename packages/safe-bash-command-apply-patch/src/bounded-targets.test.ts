@@ -41,7 +41,8 @@ for (const pages of [undefined, 2]) test(`many live targets share a fixed aggreg
     stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } },
   });
   assert.equal(result.exitCode, 0, diagnostic);
-  assert.ok(stores.size >= 160, "test must cover independent original and replacement stores");
+  assert.equal([...stores].filter(storage => Reflect.get(storage, "cache")).length, 40 * 3 + 3,
+    "original bytes and index plus replacement bytes per target, patch bytes and index, and summary");
   const documentBytes = pages === undefined ? defaultStorageCacheBytes : pages * 16384;
   assert.equal(new Set([...stores].map(storage => Reflect.get(storage, "cache")).filter(Boolean)).size, 1,
     "all documents and the summary must share one cache");

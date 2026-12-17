@@ -228,15 +228,15 @@ export async function storedContents(file: PatchFile<PatchText>, original: Index
   }
   const result = new IndexedDocument(work);
   try {
-    let length = 0;
-    await result.load((async function* () {
-      for await (const chunk of output()) {
-        length += chunk.length;
-        if (length > work.limits.maxFileBytes) throw new PatchError("maxFileBytes limit exceeded");
-        work.count("maxStagedBytes", chunk.length);
-        yield chunk;
-      }
-    })(), "universal");
+    // Staged output is only compared and published as bytes.
+    for await (const chunk of output()) {
+      if (result.size + chunk.length > work.limits.maxFileBytes) throw new PatchError("maxFileBytes limit exceeded");
+      work.count("maxStagedBytes", chunk.length);
+      await result.data.append(chunk);
+      result.size += chunk.length;
+      work.step(chunk.length);
+      await work.checkpoint();
+    }
     return result;
   } catch (error) { await result.close(); throw error; }
 }

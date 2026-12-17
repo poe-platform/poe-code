@@ -37,7 +37,7 @@ for (const position of ["prefix", "tail"] as const) test(`unchanged ${position} 
     result = await storedContents(file!, original, work);
     assert.ok(result);
     assert.equal(iterators, 0, "retained spans must avoid per-byte iterator allocations");
-    // Matching, replacement, and output indexing plus each retained non-separator byte once.
+    // Matching, replacement, and output staging plus each retained non-separator byte once.
     assert.equal(charged, Buffer.byteLength(input) + 3 * 2048 + (position === "prefix" ? 18 : 17));
     assert.ok(line.mock.callCount() <= 8, `read ${line.mock.callCount()} line records`);
     assert.ok(reads.mock.callCount() <= Math.ceil(Buffer.byteLength(input) / 16384) + 8,

@@ -30,7 +30,7 @@ This is an internal workspace API. The calling application decides how to store 
 
 ## Usage notes
 
-This package maps the existing Pandoc document AST and semantic HTML into the shared Rust document AST, then delegates serialization to `docx-ast-rust` or `pdf-ast-rust`. It does not read files, fetch URLs, execute processes, or install fonts. The host supplies resolved image/font bytes. The JavaScript Pandoc Session retains ownership of parsing, filtering, resource resolution, cancellation, and publication.
+This package maps the existing Pandoc document AST and semantic HTML into the shared Rust document AST, then delegates serialization to `docx-ast-rust` or `pdf-ast-rust`. Bun loads the fixed packaged WASM asset directly, including when embedded by `bun build --compile`; other ESM runtimes use the portable loader and workerd uses a precompiled module. Conversion does not read user files, fetch URLs, execute processes, or install fonts. The host supplies resolved image/font bytes. The JavaScript Pandoc Session retains ownership of parsing, filtering, resource resolution, cancellation, and publication.
 
 Rust callers can use `html::from_html` or `map_pandoc` directly with the existing MCP JSON value and supplied resource map. Safe Bash uses this same HTML parser and adapter; its `document` exports remain available for compatibility. Native callers can disable the default `wasm-abi` feature to omit the converter's `document_*` C exports. The converter does not depend on the shell runtime.
 

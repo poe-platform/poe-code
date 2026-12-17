@@ -20,6 +20,7 @@
     "#document-converter-wasm": {
       "types": "./src/module.d.ts",
       "workerd": "./dist/module.workerd.js",
+      "bun": "./dist/module.bun.js",
       "default": "./dist/module.js"
     }
   },

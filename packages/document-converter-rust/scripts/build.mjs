@@ -13,7 +13,7 @@ await writeFile(resolve(root,'dist/wasm.js'), `export const wasmBase64 = ${JSON.
 await writeFile(resolve(root,'dist/wasm.d.ts'), 'export declare const wasmBase64: string;\n');
 await copyFile(resolve(root,'src/runtime.js'), resolve(root,'dist/runtime.js'));
 await copyFile(resolve(root,'src/runtime.d.ts'), resolve(root,'dist/runtime.d.ts'));
-for (const name of ['module.js', 'module.workerd.js']) await copyFile(resolve(root,'src',name), resolve(root,'dist',name));
+for (const name of ['module.js', 'module.workerd.js', 'module.bun.js']) await copyFile(resolve(root,'src',name), resolve(root,'dist',name));
 await build({entryPoints:[resolve(root,'src/index.ts')],outdir:resolve(root,'dist'),format:'esm',platform:'browser',target:'es2022'});
 await writeFile(resolve(root,'dist/index.d.ts'), 'export * from "./runtime.js";\nexport declare const convert: ReturnType<typeof import("./runtime.js").createConverter>;\n');
 

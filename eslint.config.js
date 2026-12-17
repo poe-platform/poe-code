@@ -80,7 +80,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['safe-bash', 'safe-bash-rust'].flatMap(directory =>
+    files: ['safe-bash', 'safe-bash-rust', 'document-converter-rust'].flatMap(directory =>
       jsFiles.map(pattern => `packages/${directory}/${pattern}`)),
     languageOptions: {
       ecmaVersion: 'latest',

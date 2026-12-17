@@ -126,10 +126,14 @@ async function collectOperands(context: CommandContext, options: CompressionOpti
       line = "";
     };
     for await (const chunk of readFuseFileStream(context.fs, pathOf(context, list), { signal: context.signal })) {
-      for (const character of decoder.decode(chunk, { stream: true })) {
-        if (character === "\n") append();
-        else line += character;
+      const text = decoder.decode(chunk, { stream: true });
+      let start = 0;
+      for (let end = text.indexOf("\n"); end !== -1; end = text.indexOf("\n", start)) {
+        line += text.slice(start, end);
+        append();
+        start = end + 1;
       }
+      line += text.slice(start);
     }
     line += decoder.decode();
     if (line) append();

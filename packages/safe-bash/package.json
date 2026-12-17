@@ -1903,15 +1903,15 @@
           "portable": true
         },
         "safe-bash-command-sha512sum": {
-          "version": "0.0.16",
+          "version": "0.0.17",
           "dependencies": {
             "@noble/hashes": "2.4.0",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.37",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.38",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.37",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.38",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
           },
           "portable": true
@@ -5177,7 +5177,7 @@
     "safe-bash-command-env": "npm:@poe-platform/safe-bash-command-env@0.0.20",
     "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.28",
     "safe-bash-command-install": "npm:@poe-platform/safe-bash-command-install@0.0.24",
-    "safe-bash-command-sha512sum": "npm:@poe-platform/safe-bash-command-sha512sum@0.0.16",
+    "safe-bash-command-sha512sum": "npm:@poe-platform/safe-bash-command-sha512sum@0.0.17",
     "safe-bash-command-pdftotext": "npm:@poe-platform/safe-bash-command-pdftotext@0.0.37",
     "safe-bash-command-du": "npm:@poe-platform/safe-bash-command-du@0.0.33",
     "safe-bash-command-exiftool": "npm:@poe-platform/safe-bash-command-exiftool@0.0.25",

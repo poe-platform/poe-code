@@ -9,6 +9,9 @@ import {
   PdfMemoryBudget,
   parseTrueTypeFont,
   createTrueTypeFontHandle,
+  createStandardFontHandle,
+  STANDARD_14_FONTS,
+  type Standard14FontName,
   type PdfFontHandle,
   cosArray,
   cosDict,
@@ -538,6 +541,7 @@ type DrawAction = (page: ReturnType<PdfDocument["addPage"]>, doc: PdfDocument, g
 interface LaidOutPageSpec {
   readonly actions: DrawAction[];
   readonly headings?: readonly { title: string; level: number }[];
+  sections?: readonly string[];
 }
 
 function rgbColor(r: number, g: number, b: number, grayscale: boolean): PdfRgbColor {
@@ -580,10 +584,8 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
     const pages: LaidOutPageSpec[] = [];
     let currentActions: DrawAction[] = [];
     let currentHeadings: { title: string; level: number }[] = [];
-    const headerReserve = settings.header.left || settings.header.center || settings.header.right ? 24 : 0;
-    const footerReserve = settings.footer.left || settings.footer.center || settings.footer.right ? 24 : 0;
-    const topY = box.height - box.marginTop - headerReserve;
-    const bottomY = box.marginBottom + footerReserve;
+    const topY = box.height - box.marginTop;
+    const bottomY = box.marginBottom;
     let availableWidth = Math.max(0, box.width - box.marginLeft - box.marginRight);
     let cursorX = box.marginLeft;
     const boxes: { css: CssBox; x: number; y: number; width: number; contentTop: number; origin: { x: number; y: number } }[] = [];
@@ -1027,21 +1029,18 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
 
 function substituteFurnitureTokens(
   template: string,
-  tokens: { page: number; topage: number; webpage: string; title: string; section?: string; subsection?: string },
+  tokens: Readonly<Record<string, string | number>>,
   replacements: readonly [string, string][] = [],
   memoryBudget?: PdfMemoryBudget,
 ): string {
-  const isoDate = new Date().toISOString().slice(0, 10);
-  let out = template;
-  for (const [key, value] of Object.entries({ page: String(tokens.page), topage: String(tokens.topage),
-    toPage: String(tokens.topage), webpage: tokens.webpage, title: tokens.title,
-    section: tokens.section ?? tokens.title, subsection: tokens.subsection ?? "", isodate: isoDate, date: isoDate })) {
-    out = replaceText(out, `[${key}]`, value, memoryBudget);
-  }
-  for (const [rk, rv] of replacements) {
-    if (rk) out = replaceText(out, `[${rk}]`, rv, memoryBudget);
-  }
-  return out;
+  const values = new Map(replacements.map(([key, value]) => [key.toLowerCase(), value]));
+  for (const [key, value] of Object.entries(tokens)) values.set(key, String(value));
+  memoryBudget?.reserve(template.length * 2);
+  return template.replace(/\[([^\]]+)\]/g, (match: string, key: string) => {
+    const value = values.get(key.toLowerCase()) ?? match;
+    memoryBudget?.reserve(value.length * 2);
+    return value;
+  });
 }
 
 function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memoryBudget?: PdfMemoryBudget): Generator<void, Uint8Array, void> {
@@ -1083,6 +1082,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         settings: PageSettings;
     }[] = [];
     let inferredDocumentTitle = job.global.documentTitle;
+    const sections = ["", "", ""];
     for (let i = 0; i < job.objects.length; i++) {
         if (++cooperativeWork % 64 === 0)
             yield;
@@ -1102,9 +1102,17 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
             inferredDocumentTitle = parsed.title;
         }
         const pages = (yield* layoutObjectPagesSteps(parsed.blocks, box, obj.settings, signal, memoryBudget, font));
+        for (const page of pages) {
+            for (let level = 1; level <= 3; level++) {
+                const heading = page.headings?.find(heading => heading.level === level);
+                if (heading) sections[level - 1] = heading.title;
+            }
+            memoryBudget?.reserve(64);
+            page.sections = [...sections];
+        }
         laidOutPerObject.push(pages);
         objectMeta.push({
-            title: job.global.documentTitle || parsed.title || inferredDocumentTitle || "Document",
+            title: parsed.title,
             webpage: obj.input ?? "-",
             settings: obj.settings,
         });
@@ -1130,6 +1138,13 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         creator: "wkhtmltopdf (pdf-ast-static)",
         producer: "@poe-code/pdf-ast",
     });
+    // One local instant for the entire document, including repeated copies.
+    const now = new Date();
+    const dateTokens = {
+        isodate: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`,
+        date: now.toLocaleDateString(),
+        time: now.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }),
+    };
     const outlineEntries: { title: string; level: number; pageRef: ReturnType<PdfDocument["addPage"]>["ref"] }[] = [];
     for (const outPage of sequence.pages) {
         yield;
@@ -1145,52 +1160,56 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
             }
         }
         const tokens = {
+            ...dateTokens,
             page: outPage.logicalPage,
+            frompage: 1 + job.global.pageOffset,
+            sitepage: outPage.pageIndex + 1,
+            sitepages: laidOutPerObject[outPage.objectIndex]!.length,
+            doctitle: inferredDocumentTitle,
+            section: spec.sections![0]!,
+            subsection: spec.sections![1]!,
+            subsubsection: spec.sections![2]!,
             topage: sequence.logicalTotal + job.global.pageOffset,
             webpage: meta.webpage,
             title: meta.title,
         };
-        const repl = meta.settings.replacements;
-        const header = meta.settings.header;
-        const footer = meta.settings.footer;
-        const headerY = box.height - Math.max(18, box.marginTop * 0.6);
-        if (header.left) {
-            yield* drawText(page, signal, substituteFurnitureTokens(header.left, tokens, repl, memoryBudget), {
-                x: box.marginLeft,
-                y: headerY,
-                size: Math.min(10, header.fontSize || 9),
-                font: font ?? "Helvetica",
-                color: rgbColor(0.35, 0.35, 0.38, grayscale),
-            });
-        }
-        if (header.center) {
-            const text = substituteFurnitureTokens(header.center, tokens, repl, memoryBudget);
-            yield* drawText(page, signal, text, {
-                x: Math.max(box.marginLeft, (box.width - text.length * 4.5) / 2),
-                y: headerY,
-                size: Math.min(10, header.fontSize || 9),
-                font: font ?? "Helvetica",
-                color: rgbColor(0.35, 0.35, 0.38, grayscale),
-            });
-        }
-        if (header.right) {
-            const text = substituteFurnitureTokens(header.right, tokens, repl, memoryBudget);
-            yield* drawText(page, signal, text, {
-                x: Math.max(box.marginLeft, box.width - box.marginRight - text.length * 4.8),
-                y: headerY,
-                size: Math.min(10, header.fontSize || 9),
-                font: font ?? "Helvetica",
-                color: rgbColor(0.35, 0.35, 0.38, grayscale),
-            });
-        }
-        if (header.line) {
-            page.drawLine({
-                x1: box.marginLeft,
-                y1: headerY - 4,
-                x2: box.width - box.marginRight,
-                y2: headerY - 4,
-                stroke: rgbColor(0.7, 0.7, 0.74, grayscale),
-                strokeWidth: 0.5,
+        for (const edge of ["header", "footer"] as const) {
+            const furniture = meta.settings[edge];
+            if (!furniture.left && !furniture.center && !furniture.right && !furniture.line) continue;
+            let face = font;
+            if (!face) {
+                const name = furniture.fontName.trim().toLowerCase();
+                const aliases: Record<string, Standard14FontName> = {
+                    arial: "Helvetica", "times new roman": "Times-Roman", "courier new": "Courier",
+                };
+                const standardName = aliases[name] ?? (Object.keys(STANDARD_14_FONTS) as Standard14FontName[])
+                    .find(candidate => candidate.toLowerCase() === name && candidate !== "Symbol" && candidate !== "ZapfDingbats");
+                if (!standardName) throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY",
+                    "Furniture requires a supported PDF font name or --font-file", `--${edge}-font-name`);
+                face = createStandardFontHandle(standardName);
+            }
+            const metrics = face.truetype ?? STANDARD_14_FONTS[face.standardName!];
+            const units = face.truetype?.unitsPerEm ?? 1000;
+            const size = furniture.fontSize;
+            const spacing = furniture.spacing * 72 / 25.4;
+            const lineY = edge === "header" ? box.height - box.marginTop + spacing : box.marginBottom - spacing;
+            const y = lineY - (edge === "header" ? metrics.descender : metrics.ascender) * size / units;
+            for (const alignment of ["left", "center", "right"] as const) {
+                if (!furniture[alignment]) continue;
+                const text = substituteFurnitureTokens(furniture[alignment], tokens, meta.settings.replacements, memoryBudget);
+                let width = 0;
+                for (let offset = 0; offset < text.length; offset += 1024) {
+                    yield;
+                    signal.throwIfAborted();
+                    width += face.widthOfTextAtSize(text.slice(offset, offset + 1024), size);
+                }
+                const remaining = box.width - box.marginLeft - box.marginRight - width;
+                const x = box.marginLeft + (alignment === "left" ? 0 : alignment === "center" ? remaining / 2 : remaining);
+                yield* drawText(page, signal, text, { x, y, size, font: face, color: rgbColor(0, 0, 0, grayscale) });
+            }
+            if (furniture.line) page.drawLine({
+                x1: box.marginLeft, y1: lineY, x2: box.width - box.marginRight, y2: lineY,
+                stroke: rgbColor(0, 0, 0, grayscale), strokeWidth: 0.5,
             });
         }
         for (const action of spec.actions) {
@@ -1198,46 +1217,6 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
                 yield;
             const steps = action(page, doc, grayscale);
             if (steps) yield* steps;
-        }
-        const footerY = Math.max(12, box.marginBottom * 0.5);
-        if (footer.left) {
-            yield* drawText(page, signal, substituteFurnitureTokens(footer.left, tokens, repl, memoryBudget), {
-                x: box.marginLeft,
-                y: footerY,
-                size: Math.min(10, footer.fontSize || 9),
-                font: font ?? "Helvetica",
-                color: rgbColor(0.35, 0.35, 0.38, grayscale),
-            });
-        }
-        if (footer.center) {
-            const text = substituteFurnitureTokens(footer.center, tokens, repl, memoryBudget);
-            yield* drawText(page, signal, text, {
-                x: Math.max(box.marginLeft, (box.width - text.length * 4.5) / 2),
-                y: footerY,
-                size: Math.min(10, footer.fontSize || 9),
-                font: font ?? "Helvetica",
-                color: rgbColor(0.35, 0.35, 0.38, grayscale),
-            });
-        }
-        if (footer.right) {
-            const text = substituteFurnitureTokens(footer.right, tokens, repl, memoryBudget);
-            yield* drawText(page, signal, text, {
-                x: Math.max(box.marginLeft, box.width - box.marginRight - text.length * 4.8),
-                y: footerY,
-                size: Math.min(10, footer.fontSize || 9),
-                font: font ?? "Helvetica",
-                color: rgbColor(0.35, 0.35, 0.38, grayscale),
-            });
-        }
-        if (footer.line) {
-            page.drawLine({
-                x1: box.marginLeft,
-                y1: footerY + 11,
-                x2: box.width - box.marginRight,
-                y2: footerY + 11,
-                stroke: rgbColor(0.7, 0.7, 0.74, grayscale),
-                strokeWidth: 0.5,
-            });
         }
     }
     if (outlineEntries.length > 0 && doc.cos.rootRef) {

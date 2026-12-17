@@ -164,7 +164,8 @@ test("createPdfAstRenderer renders inline <svg>, <blockquote>, <dl> definition l
   assert.ok(text.includes("COS Layer: Carousel Object System"));
   assert.ok(text.includes("SVG Vector Diagram"));
   assert.ok(text.includes("Merged Table Header"));
-  assert.ok(text.includes("Complex Elements Spec"));
+  assert.equal(doc.getMetadata().title, "Complex Elements Spec");
+  assert.equal(text.split("Vector and Semantic Layout").length - 1, 2);
 });
 
 test("wkhtmltopdf preserves &amp;lt; entities, recurses into nested containers, and emits all heading/paragraph links (issue 1037)", async () => {

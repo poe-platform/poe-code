@@ -70,7 +70,7 @@ for (const html of [
 for (const args of [
   ["--header-left", "Ł"], ["--header-center", "Ł"], ["--header-right", "Ł"],
   ["--footer-left", "Ł"], ["--footer-center", "Ł"], ["--footer-right", "Ł"],
-  ["--title", "Ł", "--header-left", "[title]"],
+  ["--title", "Ł", "--header-left", "[doctitle]"],
   ["--replace", "name", "Ł", "--footer-right", "[name]"],
   ["--replace", "body", "Ł"],
 ]) {

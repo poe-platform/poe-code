@@ -92,7 +92,7 @@ test("cancellation after rendering starts preserves the previous destination", a
   assert.equal(doc.pageCount, 2);
 });
 
-test("mixed inline sizes, colors and links continue within furniture reservations", async () => {
+test("mixed inline sizes, colors and links continue inside body margins with furniture outside", async () => {
   const html = `<div style="width:150pt;margin-left:10pt;padding:5pt"><p><a href="https://example.com">${labels.map((label, index) => `<span style="font-size:${index % 2 ? 20 : 10}pt;color:${index % 2 ? "red" : "blue"}">${label}</span>`).join("<br>")}</a></p></div>`;
   const { result, errors, bytes } = await render(html, ["--margin-top", "20mm", "--margin-bottom", "20mm", "--header-left", "Header", "--footer-right", "Footer"]);
   assert.equal(result.exitCode, 0, errors);
@@ -110,14 +110,14 @@ test("mixed inline sizes, colors and links continue within furniture reservation
     const annotations = page.getDisplayList().annotations;
     assert.ok(annotations.length > 0, `page ${i} must retain its links`);
     for (const glyph of starts) {
-      assert.ok(glyph.bbox[1] >= 20 * 72 / 25.4 + 24);
-      assert.ok(glyph.bbox[3] <= 841.89 - 20 * 72 / 25.4 - 24);
+      assert.ok(glyph.bbox[1] >= 20 * 72 / 25.4);
+      assert.ok(glyph.bbox[3] <= 841.89 - 20 * 72 / 25.4);
       assert.ok(glyph.bbox[0] >= 10 * 72 / 25.4 + 15);
       assert.ok(annotations.some(link => link.uri === "https://example.com" && glyph.baselineY >= link.rect[1] && glyph.baselineY <= link.rect[3]));
     }
     for (const link of annotations) {
-      assert.ok(link.rect[1] >= 20 * 72 / 25.4 + 24);
-      assert.ok(link.rect[3] <= 841.89 - 20 * 72 / 25.4 - 24 + 0.001);
+      assert.ok(link.rect[1] >= 20 * 72 / 25.4);
+      assert.ok(link.rect[3] <= 841.89 - 20 * 72 / 25.4 + 0.001);
     }
   }
   assert.deepEqual(markers, labels);

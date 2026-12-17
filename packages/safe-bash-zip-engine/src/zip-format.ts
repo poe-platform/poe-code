@@ -118,9 +118,9 @@ function legacyName(bytes: Uint8Array): string {
   return name;
 }
 
-interface ExtraMetadata { name?: string; modified?: number; accessed?: number; zip64?: Uint8Array; aes?: ZipAes & { readonly method: number } }
+interface ExtraMetadata { uid?: number; gid?: number; name?: string; modified?: number; accessed?: number; zip64?: Uint8Array; aes?: ZipAes & { readonly method: number } }
 
-function extras(bytes: Uint8Array, rawName: Uint8Array, comment: Uint8Array, central: boolean, limits: ArchiveLimits): ExtraMetadata {
+function extras(bytes: Uint8Array, rawName: Uint8Array, comment: Uint8Array, central: boolean, limits: ArchiveLimits, ignoreUnicode = false): ExtraMetadata {
   number(bytes.length, Math.min(limits.maxPaxBytes, 65535), "extra field");
   const result: ExtraMetadata = {};
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -146,13 +146,33 @@ function extras(bytes: Uint8Array, rawName: Uint8Array, comment: Uint8Array, cen
       result.aes = aes;
     }
     if (identifier === 0x0017 || identifier === 0x0018 || identifier === 0x0019) fail("ZIP encryption is unsupported");
-    if (identifier === 0x7075 || identifier === 0x6375) {
+    if (!ignoreUnicode && (identifier === 0x7075 || identifier === 0x6375)) {
       if (length < 5 || bytes[offset] !== 1) fail("ZIP unsupported or truncated Unicode extra field");
       const original = identifier === 0x7075 ? rawName : comment;
       if (view.getUint32(offset + 1, true) !== crc32(original)) fail("ZIP Unicode extra field CRC mismatch");
       const decoded = text(bytes.subarray(offset + 5, offset + length));
       if (identifier === 0x7075) { pathBytes(decoded, limits); result.name = decoded; }
       else number(length - 5, limits.maxTextBytes, "Unicode comment");
+    }
+    if (identifier === 0x7875 && bytes[offset] === 1) {
+      let cursor = offset + 1;
+      const id = () => {
+        if (cursor >= offset + length) fail("ZIP truncated Unix ownership");
+        const size = bytes[cursor++]!;
+        if (!size || size > 4 || cursor + size > offset + length) fail("ZIP invalid Unix ownership size");
+        let value = 0;
+        for (let index = 0; index < size; index++) value += bytes[cursor++]! * 2 ** (8 * index);
+        return value;
+      };
+      result.uid = id(); result.gid = id();
+      if (cursor !== offset + length) fail("ZIP invalid Unix ownership length");
+    }
+    if (!central && (identifier === 0x7855 || identifier === 0x5855)) {
+      const start = identifier === 0x5855 ? 8 : 0;
+      if (length >= start + 4 && !seen.has(0x7875)) {
+        result.uid = view.getUint16(offset + start, true);
+        result.gid = view.getUint16(offset + start + 2, true);
+      }
     }
     if (identifier === 0x5455) {
       if (!length) fail("ZIP truncated timestamp extra field");
@@ -168,18 +188,27 @@ function extras(bytes: Uint8Array, rawName: Uint8Array, comment: Uint8Array, cen
   return result;
 }
 
-function nameFrom(rawName: Uint8Array, flags: number, metadata: ExtraMetadata, limits: ArchiveLimits): string {
+function nameFrom(rawName: Uint8Array, flags: number, metadata: ExtraMetadata, limits: ArchiveLimits, unicode?: ZipReadProfile["unicode"]): string {
   number(rawName.length, Math.min(limits.maxPathBytes, 65535), "raw path byte");
   let raw: string;
-  if (flags & 0x800) raw = text(rawName);
+  let utf8 = true;
+  if (flags & 0x800 && unicode !== "ignore") raw = text(rawName);
   else {
     // macOS zip writes UTF-8 names without bit 11; retain CP437 for invalid UTF-8.
     try { raw = text(rawName); }
-    catch { raw = legacyName(rawName); }
+    catch { raw = legacyName(rawName); utf8 = false; }
   }
   pathBytes(raw, limits);
   if (flags & 0x800 && metadata.name !== undefined && metadata.name !== raw) fail("ZIP conflicting UTF-8 and Unicode extra names");
-  return metadata.name ?? raw;
+  const name = unicode === "ignore" ? raw : metadata.name ?? raw;
+  if (unicode !== "escape" || !utf8 && metadata.name === undefined) return name;
+  let escaped = "";
+  for (const character of name) {
+    const point = character.codePointAt(0)!;
+    escaped += point < 128 ? character : point <= 0xffff ? `#U${point.toString(16).padStart(4, "0")}` : `#L${point.toString(16).padStart(6, "0")}`;
+  }
+  pathBytes(escaped, limits);
+  return escaped;
 }
 
 function format(method: number, flags: number, version: number): void {
@@ -325,7 +354,7 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     const centralExtra = (await bytes.subarray(offset + 46 + nameLength, next - commentLength));
     const comment = (await bytes.subarray(next - commentLength, next));
     if (flags & 0x800) text(comment);
-    const centralMetadata = extras(centralExtra, rawName, comment, true, limits);
+    const centralMetadata = extras(centralExtra, rawName, comment, true, limits, profile.unicode === "ignore");
     if (Boolean(centralMetadata.aes) !== (method === 99)) fail("ZIP inconsistent AES method and extra field");
     const aes = centralMetadata.aes;
     if (aes && aes.method !== 8 && flags & 6) fail("ZIP unsupported AES compression flags");
@@ -340,7 +369,7 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     if (flags & 1 && compressedSize < (aes ? aesParameters(aes).saltBytes + 12 : 12)) fail("ZIP truncated encryption header");
     if (aes?.method === 0 && compressedSize !== size + aesParameters(aes).saltBytes + 12) fail("ZIP AES stored size mismatch");
     if (method === 0 && compressedSize !== size + (flags & 1 ? 12 : 0)) fail("ZIP stored size mismatch");
-    const name = nameFrom(rawName, flags, centralMetadata, limits);
+    const name = nameFrom(rawName, flags, centralMetadata, limits, profile.unicode);
     if (local + 30 > centralStart || (await view.getUint32(local, true)) !== 0x04034b50) fail("ZIP invalid local header span");
     if (((await view.getUint16(local + 4, true)) & 0xff) !== version || (await view.getUint16(local + 6, true)) !== flags || (await view.getUint16(local + 8, true)) !== method || (await view.getUint16(local + 10, true)) !== dosTime || (await view.getUint16(local + 12, true)) !== dosDate) fail("ZIP central/local metadata mismatch");
     const localNameLength = (await view.getUint16(local + 26, true));
@@ -352,9 +381,9 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     const localName = (await bytes.subarray(local + 30, local + 30 + localNameLength));
     if (!equal(rawName, localName)) fail("ZIP central/local filename mismatch");
     const localExtra = (await bytes.subarray(local + 30 + localNameLength, payloadStart));
-    const localMetadata = extras(localExtra, localName, comment, false, limits);
+    const localMetadata = extras(localExtra, localName, comment, false, limits, profile.unicode === "ignore");
     if (aes ? !localMetadata.aes || aes.version !== localMetadata.aes.version || aes.strength !== localMetadata.aes.strength || aes.method !== localMetadata.aes.method : localMetadata.aes !== undefined) fail("ZIP central/local AES metadata mismatch");
-    const localEffective = nameFrom(localName, flags, localMetadata, limits);
+    const localEffective = nameFrom(localName, flags, localMetadata, limits, profile.unicode);
     if (localMetadata.name !== undefined && localEffective !== name) fail("ZIP central/local Unicode name mismatch");
     if (centralMetadata.modified !== undefined && localMetadata.modified !== undefined && centralMetadata.modified !== localMetadata.modified) fail("ZIP central/local timestamp mismatch");
     const rawLocalSize = (await view.getUint32(local + 22, true));
@@ -389,6 +418,8 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     const timestamp = centralMetadata.modified ?? localMetadata.modified;
     if (timestamp !== undefined) modified.setTime(timestamp);
     const entry: ZipEntry = { name, data: buffered ? (await bytes.subarray(payloadStart, payloadStart + compressedSize)) : new Uint8Array(), ...(buffered ? {} : { compressedSize, compressedOffset: payloadStart, compressedSource: () => bytes.stream(payloadStart, compressedSize) }), size, method, crc32: checksum, modified, mode, directory, symlink, rawName, localName, comment, localExtra, centralExtra, flags, versionMadeBy, internalAttributes, externalAttributes, dosTime, dosDate };
+    if (localMetadata.uid !== undefined) entry.uid = localMetadata.uid;
+    if (localMetadata.gid !== undefined) entry.gid = localMetadata.gid;
     if (aes) entry.aes = aes;
     entry.extendedTimestamp = timestamp !== undefined;
     if (localMetadata.accessed !== undefined) entry.accessed = new Date(localMetadata.accessed);
@@ -405,6 +436,7 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
 }
 
 export type ZipReadProfile = Readonly<{
+  unicode?: "escape" | "ignore";
   grow?: boolean;
   prefix?: boolean;
   disks?: ZipDisks;

@@ -32,6 +32,8 @@ console.log(result.stdout);
 
 Help and diagnostics are in English; UTF-8 locales select Unicode quotation marks. `--version` identifies the virtual-bash GNU coreutils 9.7 compatibility profile.
 
-Large operations spill through the caller filesystem. `TMPDIR`, or the current virtual directory when unset, must support the required scratch operations. Configure `maxInputBytes` and `maxSampleSize`; backing a filesystem with memory still retains its files in RAM.
+File operands, output destinations, and random sources preserve pathname bytes, including non-UTF-8 names when supported by the caller filesystem.
+
+Large operations spill through the caller filesystem. Stream sampling without replacement reuses the sample buffers and one working record; scratch storage grows with their largest records rather than the entire input stream. `TMPDIR`, or the current virtual directory when unset, must support the required scratch operations. Configure `maxInputBytes` and `maxSampleSize`; backing a filesystem with memory still retains its files in RAM.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

@@ -1,14 +1,18 @@
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import { openCommandFile, type CommandFileDescriptor } from "safe-bash-contracts/filesystem-descriptor";
 import { FsError, readBytes, type InputByteBudget, type ByteSource, type CommandContext, type FuseStat } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { Diagnostic } from "./args.js";
 
-export function virtualPath(cwd: string, name: string): string {
+export function virtualPath(cwd: string, name: string): BytePath {
   if (name === "") throw new FsError("ENOENT");
-  let decoded: string;
-  try { decoded = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(name, character => character.charCodeAt(0))); }
-  catch { throw new FsError("ENOENT"); }
-  return decoded.startsWith("/") ? decoded : `${cwd.endsWith("/") ? cwd : `${cwd}/`}${decoded}`;
+  const bytes = Uint8Array.from(name, character => character.charCodeAt(0));
+  if (bytes[0] === 47) return new BytePath(bytes);
+  const prefix = new TextEncoder().encode(cwd.endsWith("/") ? cwd : `${cwd}/`);
+  const path = new Uint8Array(prefix.length + bytes.length);
+  path.set(prefix);
+  path.set(bytes, prefix.length);
+  return new BytePath(path);
 }
 
 /** Own only acquisition and reads; a capability or pathname query owns no reader. */

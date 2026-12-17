@@ -371,5 +371,5 @@ export async function compileFindExpression(context: CommandContext, execute: Co
       }
       metadata.stat = stat;
     }
-    return { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, needsStat, canScan: !needsStat && follow === "-P" && !depthFirst && !prunes, evaluate, flushes, status };
+    return { roots, follow, maxDepth, minDepth, depthFirst, explicitAction, needsStat, canScan: follow === "-P" && !depthFirst && !prunes, evaluate, flushes, status };
 }

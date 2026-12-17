@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { FsError, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createFindCommand } from "./index.js";
 
@@ -63,7 +63,7 @@ test("find resumes normal traversal only at a scan boundary", async context => {
   assert.equal(forget.mock.callCount(), lookup.mock.callCount());
 });
 
-for (const args of [["-size", "0c"], ["-depth"], ["-name", "a", "-prune", "-o", "-print"], ["-printf", "%s"]]) {
+for (const args of [["-depth"], ["-name", "a", "-prune", "-o", "-print"]]) {
   test(`find leaves incompatible expressions on ordinary traversal: ${args.join(" ")}`, async context => {
     const fs = await fixture();
     const expected = await run(fs, args);
@@ -126,3 +126,22 @@ test("find releases the retained root when cancelled during scan output", async 
   }), { name: "AbortError" });
   assert.equal(forget.mock.callCount(), lookup.mock.callCount());
 });
+
+for (const args of [["-type", "f", "-size", "0c"], ["-printf", "%p %s\n"]]) {
+  test(`find uses complete scan metadata for ${args.join(" ")}`, async context => {
+    const fs = await fixture();
+    const expected = await run(fs, args);
+    const observed = await Promise.all(rows.map(async row => ({ ...row, attr: await statFusePath(fs, `/input/${new TextDecoder().decode(row.path)}`, { followFinal: false }) })));
+    const scan = context.mock.fn(async (_ino: unknown, _entries: number, _depth: number, options: { stat?: boolean }) => {
+      assert.equal(options.stat, true);
+      return observed;
+    });
+    Reflect.set(fs, "scanTree", scan);
+    const lookup = context.mock.method(fs, "lookup");
+    assert.deepEqual(await run(fs, args), expected);
+    assert.equal(scan.mock.callCount(), 1);
+    assert.deepEqual(lookup.mock.calls.map(call => new TextDecoder().decode(call.arguments[1])), ["input"]);
+    Reflect.set(fs, "scanTree", async () => rows);
+    assert.deepEqual(await run(fs, args), expected, "missing stat observations fall back before emitting descendants");
+  });
+}

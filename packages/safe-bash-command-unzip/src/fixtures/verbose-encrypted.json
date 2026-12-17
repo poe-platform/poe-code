@@ -1,0 +1,31 @@
+{
+  "reference": "Info-ZIP UnZip 6.00 (20 April 2009), TZ=UTC. Zip 3.0 -qX, levels 0/6/9/2/1; encrypted entries use password secret. All files dated 2024-01-02 03:04:06 UTC. Superfast flags set to 3 in both ZIP headers to cover the documented DEFLATE flag value. Dates normalized to the command package MM-DD-YYYY display contract.",
+  "archive": "UEsDBAoAAAAAAIMYIlggMDo2BgAAAAYAAAAJAAAAcGxhaW4udHh0aGVsbG8KUEsDBAoACQAAAIMYIlggMDo2EgAAAAYAAAAKAAAAc3RvcmVkLnR4dJCJ0BOsdOFbjdSV9LQI/mUbZ1BLBwggMDo2EgAAAAYAAABQSwMECgAJAAAAgxgiWAAAAAAMAAAAAAAAAAkAAABlbXB0eS50eHSR0HokvpQ+TqsyXURQSwcIAAAAAAwAAAAAAAAAUEsDBBQACQAIAIMYIlhM/FpmFwAAAHgAAAAKAAAAbm9ybWFsLnR4dB1tCILCqnyzyh1YLSI2EKowQTfPzv9UUEsHCEz8WmYXAAAAeAAAAFBLAwQUAAsACACDGCJYTPxaZhcAAAB4AAAACwAAAG1heGltdW0udHh0sLa7sA44iyYfEFHGDf/Xl+DpTmSPuNtQSwcITPxaZhcAAAB4AAAAUEsDBBQADQAIAIMYIlhM/FpmFwAAAHgAAAAIAAAAZmFzdC50eHQDen128M+TTQ89DpjOqtrNj0SGlGfg2lBLBwhM/FpmFwAAAHgAAABQSwMEFAAPAAgAgxgiWEz8WmYXAAAAeAAAAA0AAABzdXBlcmZhc3QudHh0pvPRLlKINNCGVzmQdEQMAk0yOcwdprBQSwcITPxaZhcAAAB4AAAAUEsBAh4DCgAAAAAAgxgiWCAwOjYGAAAABgAAAAkAAAAAAAAAAAAAAICBAAAAAHBsYWluLnR4dFBLAQIeAwoACQAAAIMYIlggMDo2EgAAAAYAAAAKAAAAAAAAAAAAAACAgS0AAABzdG9yZWQudHh0UEsBAh4DCgAJAAAAgxgiWAAAAAAMAAAAAAAAAAkAAAAAAAAAAAAAAICBdwAAAGVtcHR5LnR4dFBLAQIeAxQACQAIAIMYIlhM/FpmFwAAAHgAAAAKAAAAAAAAAAEAAACAgboAAABub3JtYWwudHh0UEsBAh4DFAALAAgAgxgiWEz8WmYXAAAAeAAAAAsAAAAAAAAAAQAAAICBCQEAAG1heGltdW0udHh0UEsBAh4DFAANAAgAgxgiWEz8WmYXAAAAeAAAAAgAAAAAAAAAAQAAAICBWQEAAGZhc3QudHh0UEsBAh4DFAAPAAgAgxgiWEz8WmYXAAAAeAAAAA0AAAAAAAAAAQAAAICBpgEAAHN1cGVyZmFzdC50eHRQSwUGAAAAAAcABwCIAQAA+AEAAAAA",
+  "reports": {
+    "all": {
+      "args": [
+        "-v",
+        "sample.zip"
+      ],
+      "stdout": "Archive:  sample.zip\n Length   Method    Size  Cmpr    Date    Time   CRC-32   Name\n--------  ------  ------- ---- ---------- ----- --------  ----\n       6  Stored        6   0% 01-02-2024 03:04 363a3020  plain.txt\n       6  Stored        6   0% 01-02-2024 03:04 363a3020  stored.txt\n       0  Stored        0   0% 01-02-2024 03:04 00000000  empty.txt\n     120  Defl:N       11  91% 01-02-2024 03:04 665afc4c  normal.txt\n     120  Defl:X       11  91% 01-02-2024 03:04 665afc4c  maximum.txt\n     120  Defl:F       11  91% 01-02-2024 03:04 665afc4c  fast.txt\n     120  Defl:S       11  91% 01-02-2024 03:04 665afc4c  superfast.txt\n--------          -------  ---                            -------\n     492               56  89%                            7 files\n"
+    },
+    "encrypted": {
+      "args": [
+        "-v",
+        "sample.zip",
+        "*.txt",
+        "-x",
+        "plain.txt"
+      ],
+      "stdout": "Archive:  sample.zip\n Length   Method    Size  Cmpr    Date    Time   CRC-32   Name\n--------  ------  ------- ---- ---------- ----- --------  ----\n       6  Stored        6   0% 01-02-2024 03:04 363a3020  stored.txt\n       0  Stored        0   0% 01-02-2024 03:04 00000000  empty.txt\n     120  Defl:N       11  91% 01-02-2024 03:04 665afc4c  normal.txt\n     120  Defl:X       11  91% 01-02-2024 03:04 665afc4c  maximum.txt\n     120  Defl:F       11  91% 01-02-2024 03:04 665afc4c  fast.txt\n     120  Defl:S       11  91% 01-02-2024 03:04 665afc4c  superfast.txt\n--------          -------  ---                            -------\n     486               50  90%                            6 files\n"
+    },
+    "plain": {
+      "args": [
+        "-v",
+        "sample.zip",
+        "plain.txt"
+      ],
+      "stdout": "Archive:  sample.zip\n Length   Method    Size  Cmpr    Date    Time   CRC-32   Name\n--------  ------  ------- ---- ---------- ----- --------  ----\n       6  Stored        6   0% 01-02-2024 03:04 363a3020  plain.txt\n--------          -------  ---                            -------\n       6                6   0%                            1 file\n"
+    }
+  }
+}

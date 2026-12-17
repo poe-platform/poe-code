@@ -1,4 +1,5 @@
 import { builtInDirectContextExecutors, syncCommandEvaluators } from "safe-bash-io-engine/internal";
+import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { FsError, getCommandArguments, writeBytes, type CommandContext, type CommandDefinition, type CommandInvoker, type VirtualShellPlugin } from "safe-bash-contracts";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import { parseDuration } from "./duration.js";
@@ -413,7 +414,7 @@ export function evalSyncTimeout(args: readonly string[]): string | undefined {
     else if (subArgs[0]?.startsWith("-")) return undefined;
     return subArgs.slice(start).join(" ") + (noNewline ? "" : "\n");
   }
-  if (subCmd === "true") return "";
+  if (subCmd === "true") return gnuInformationSync(subCmd, subArgs, true) ?? "";
   if (subCmd === "dirname" && subArgs.length >= 1 && subArgs.every(x => !x.startsWith("-"))) {
     return subArgs.map(p => {
       if (!p) return ".";
@@ -452,8 +453,13 @@ export function evalSyncTimeout(args: readonly string[]): string | undefined {
           else if (nxt === "s") res += vals[vIdx++] ?? "";
           else if (nxt === "d") {
             const raw = vals[vIdx++] ?? "0";
-            if (!/^-?[0-9]+$/.test(raw)) return false;
-            res += String(Number(raw));
+            const digits = raw.startsWith("-") ? raw.slice(1) : raw;
+            // Leave alternate bases and overflow diagnostics to the full command.
+            if (digits.length === 0 || digits.length > 19 || (digits.length > 1 && digits[0] === "0")) return false;
+            for (const digit of digits) if (digit < "0" || digit > "9") return false;
+            const value = BigInt(raw);
+            if (value < -9223372036854775808n || value > 9223372036854775807n) return false;
+            res += String(value);
           } else return false;
         } else {
           res += fmt[k]!;

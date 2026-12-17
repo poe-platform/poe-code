@@ -174,3 +174,28 @@ test("trash-put force preserves cancellation from the backend", async () => {
   }), error => error === reason);
   assert.deepEqual(puts, ["/work/file"]);
 });
+
+// Keep the full option matrix on trash-put; this alias uses the same implementation.
+test("trash aliases put options, diagnostics, and item limits", async () => {
+  const { run, puts } = recordingBackend();
+  assert.deepEqual(await run("trash", ["-fv", "--trash-dir=bin", "missing", "file"]), {
+    exitCode: 0, stdout: "", stderr: "trash: trashed 'file'\n",
+  });
+  assert.deepEqual(puts, [
+    { path: "/work/missing", directory: "/work/bin" },
+    { path: "/work/file", directory: "/work/bin" },
+  ]);
+  assert.deepEqual(await run("trash", ["--force", "--verbose", "denied"]), {
+    exitCode: 1, stdout: "", stderr: "trash: denied\n",
+  });
+  assert.deepEqual(await run("trash", ["a", "b"], { maxItems: 1 }), {
+    exitCode: 1, stdout: "", stderr: "trash: expected PATH... within item limit\n",
+  });
+  assert.equal(puts.length, 3);
+  const help = await run("trash", ["--help"]);
+  assert.equal(help.exitCode, 0);
+  assert.equal(help.stderr, "");
+  assert.ok(help.stdout.startsWith("Usage: trash [OPTION]... PATH...\n"));
+  assert.ok(help.stdout.includes("--force"));
+  assert.equal(puts.length, 3);
+});

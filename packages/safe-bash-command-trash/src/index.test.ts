@@ -28,7 +28,7 @@ test("trash commands route through the atomic backend and report failures", asyn
   assert.equal((await run("trash-restore",["../id"])).exitCode,1);
   assert.equal((await run("trash-restore",["id"])).exitCode,0);
   assert.deepEqual(await run("trash-list",[]), {exitCode:0,stdout:"2026-11-25 10:00:00 /a\n",stderr:""});
-  assert.equal(createTrashCommands({backend}).length,3);
+  assert.deepEqual(createTrashCommands({backend}).map(command => command.name), ["trash", "trash-put", "trash-list", "trash-restore"]);
   const registered:string[]=[];
   assert.throws(()=>trashCommands({backend}).setup({commands:{has:(name:string)=>name==="trash-list",register:(command:{name:string})=>registered.push(command.name)}} as never));
   assert.deepEqual(registered,[]);
@@ -99,3 +99,19 @@ for (const command of ["trash-put", "trash-list", "trash-restore"] as const) {
     await core.destroy();
   });
 }
+
+// trash-cli documents trash as an alias for trash-put.
+test("trash plugin registers the alias and detects alias conflicts before registration", () => {
+  const registered: string[] = [];
+  trashCommands().setup({ commands: {
+    has: () => false,
+    register: (command: { name: string }) => registered.push(command.name),
+  } } as never);
+  assert.deepEqual(registered, ["trash", "trash-put", "trash-list", "trash-restore"]);
+  registered.length = 0;
+  assert.throws(() => trashCommands().setup({ commands: {
+    has: (name: string) => name === "trash",
+    register: (command: { name: string }) => registered.push(command.name),
+  } } as never), /Command already registered: trash/);
+  assert.deepEqual(registered, []);
+});

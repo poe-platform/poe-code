@@ -44,7 +44,8 @@ const filesystemBackend: TrashBackend = {
   },
 };
 export function createTrashCommand(options: TrashCommandsOptions = {}, name = "trash-put"): CommandDefinition {
-  if (!["trash-put", "trash-list", "trash-restore"].includes(name)) throw new TypeError("Unknown trash command");
+  if (!["trash", "trash-put", "trash-list", "trash-restore"].includes(name)) throw new TypeError("Unknown trash command");
+  const isPut = name === "trash" || name === "trash-put";
   const backend = options.backend ?? filesystemBackend;
   const limits = {maxItems: 10000, maxOutputBytes: 16 * 1024 * 1024, ...options.limits};
   for (const value of Object.values(limits)) if (!Number.isSafeInteger(value) || value < 1) throw new RangeError("Invalid trash limit");
@@ -68,28 +69,28 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
           const directory = arg === "--trash-dir" ? raw[++i] : arg.slice("--trash-dir=".length);
           if (!directory || directory.includes("\0")) throw new Error("--trash-dir requires a nonempty directory");
           directories.push(absolute(directory));
-        } else if (name === "trash-put" && arg === "--verbose") verbose = true;
-        else if (name === "trash-put" && arg === "--force") force = true;
+        } else if (isPut && arg === "--verbose") verbose = true;
+        else if (isPut && arg === "--force") force = true;
         else if (!arg.startsWith("--")) {
           for (const flag of arg.slice(1)) {
             if (flag === "h") information = "help";
-            else if (name === "trash-put" && flag === "f") force = true;
-            else if (name === "trash-put" && flag === "v") verbose = true;
+            else if (isPut && flag === "f") force = true;
+            else if (isPut && flag === "v") verbose = true;
             else throw new Error(`unrecognized option '-${flag}'`);
           }
         } else throw new Error(`unrecognized option '${arg}'`);
       }
       if (information) {
         const text = information === "version" ? `${name} (safe-bash)\n`
-          : `Usage: ${name} [OPTION]...${name === "trash-put" ? " PATH..." : ""}\n`
+          : `Usage: ${name} [OPTION]...${isPut ? " PATH..." : ""}\n`
             + "  -h, --help             show help and exit\n  --version              show implementation information\n"
             + "  --trash-dir=TRASHDIR   select a trash directory through the backend\n"
-            + (name === "trash-put" ? "  -f, --force            ignore missing files\n  -v, --verbose          explain successful trash operations\n  --                     treat remaining arguments as paths\n"
+            + (isPut ? "  -f, --force            ignore missing files\n  -v, --verbose          explain successful trash operations\n  --                     treat remaining arguments as paths\n"
               : "                         may be repeated to list multiple directories\n");
         await writeText(context.stdout, text);
         return {exitCode: 0};
       }
-      if (name === "trash-put") {
+      if (isPut) {
         if ((!args.length && !force) || args.length > limits.maxItems) throw new Error("expected PATH... within item limit");
         if (args.some(arg => !arg || arg.includes("\0"))) throw new Error("invalid path");
         let bytes = 0, exitCode = 0;
@@ -143,7 +144,7 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
   }};
 }
 export function createTrashCommands(options: TrashCommandsOptions = {}): readonly CommandDefinition[] {
-  return ["trash-put", "trash-list", "trash-restore"].map(name => createTrashCommand(options, name));
+  return ["trash", "trash-put", "trash-list", "trash-restore"].map(name => createTrashCommand(options, name));
 }
 export function trashCommands(options: TrashCommandsOptions = {}): VirtualShellPlugin {
   const commands = createTrashCommands(options);

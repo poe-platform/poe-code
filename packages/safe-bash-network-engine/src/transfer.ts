@@ -123,6 +123,8 @@ async function existingSize(context: CommandContext, output: string, signal: Abo
 }
 
 interface TransferProfile {
+  /** Caller-owned session shared by sequential transfers in a crawl. */
+  readonly cookieState?: { cookies?: Cookie[] };
   readonly name: string;
   readonly help: string;
   readonly version: string;
@@ -216,7 +218,7 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
         if (!args.download || exitCode === 0 || code !== 0 && code < exitCode) exitCode = code;
       };
       const states = new Map<CurlArguments, { header: { dumped: boolean }; cookie: { cookies?: Cookie[] }; ready?: Promise<boolean> }>();
-      for (const item of expanded) if (!states.has(item.args)) states.set(item.args, { header: { dumped: false }, cookie: {} });
+      for (const item of expanded) if (!states.has(item.args)) states.set(item.args, { header: { dumped: false }, cookie: profile.cookieState ?? {} });
       const cancellation = new AbortController();
       const signal = AbortSignal.any([context.signal, cancellation.signal]);
       inheritYieldCheckpoint(context.signal, signal);
@@ -241,10 +243,11 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
             }
             context.signal.throwIfAborted();
             state.ready ??= (async () => {
-              state.cookie.cookies = await readCookies(context, item.args, limits, signal);
+              state.cookie.cookies ??= await readCookies(context, item.args, limits, signal);
               const { download, output } = item.args;
               if (download && !download.spider && !download.resume && output && output !== "-") {
                 if (download.noClobber && await existingSize(context, output, signal) !== undefined) return false;
+                if (download.overwrite) return true;
                 await mkdirFusePath(context.fs, posix.dirname(pathOf(context, output)), { recursive: true, signal });
                 await writeOutput(context, output, toByteSource(""), signal);
               }
@@ -617,7 +620,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         }
       }
       if (args.download?.noClobber && args.remoteName && output && output !== "-" && await existingSize(context, output, signal) !== undefined) return 0;
-      let append = !!args.download && !args.remoteName && !args.download.resume;
+      let append = !!args.download && !args.remoteName && !args.download.resume && !args.download.overwrite;
       if (resumeOffset && response.status === 206) {
         const range = header(response.headers, "content-range") ?? "";
         if (!range.startsWith(`bytes ${resumeOffset}-`)) throw new CurlError(args.continueAt === undefined ? 56 : 33, "Invalid resume Content-Range");
@@ -685,7 +688,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
             }
           }
         })();
-        const flag = args.download && args.remoteName && !args.download.resume && !args.download.noClobber ? "wx" : append ? "a" : "w";
+        const flag = args.download && args.remoteName && !args.download.resume && !args.download.noClobber && !args.download.overwrite ? "wx" : append ? "a" : "w";
         try { await writeOutput(writing ? { ...context, stdout: writing.output } : context, output, source, bodySignal, flag, args.failWithBody && failure !== undefined); }
         catch (error) {
           context.signal.throwIfAborted();

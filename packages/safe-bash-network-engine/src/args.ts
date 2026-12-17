@@ -39,7 +39,7 @@ export interface CurlArguments {
   autoReferer?: boolean;
   retryTransport?: boolean;
   directoryIndex?: string;
-  download?: { spider: boolean; resume: boolean; noClobber: boolean; contentDisposition: boolean };
+  download?: { overwrite?: boolean; spider: boolean; resume: boolean; noClobber: boolean; contentDisposition: boolean };
   urls: string[];
   data: DataArgument[];
   headers: [string, string | null][];

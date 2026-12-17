@@ -11,7 +11,7 @@ import type { NetworkCommandsOptions } from "./types.js";
 // GNU Wget 1.x download contract: retain existing names, include URL queries,
 // and truncate -O once before concatenating all responses in argument order.
 const download = { spider: false, resume: false, noClobber: false, contentDisposition: false };
-async function run(args: Partial<CurlArguments>, files: Record<string, string> = {}, options: NetworkCommandsOptions = {}) {
+async function run(args: Partial<CurlArguments>, files: Record<string, string> = {}, options: NetworkCommandsOptions = {}, cookieState = {}) {
   const fs = createMemoryFuseFileSystem();
   for (const [path, content] of Object.entries(files)) await writeFuseFile(fs, path, new TextEncoder().encode(content));
   const requests: string[] = [];
@@ -19,7 +19,7 @@ async function run(args: Partial<CurlArguments>, files: Record<string, string> =
     requests.push(request.url);
     return { status: 200, statusText: "OK", headers: [], body: toByteSource(`body${requests.length}`), async dispose() {} };
   }, ...options }, {
-    name: "wget", help: "", version: "", status: code => code,
+    cookieState, name: "wget", help: "", version: "", status: code => code,
     parse: (_context, limits) => ({
       urls: ["https://example.test/file"], data: [], headers: [], include: false, head: false, get: false,
       location: true, remoteName: true, fail: true, failWithBody: false, silent: false, showError: false,
@@ -171,4 +171,26 @@ for (const scenario of [
   assert.deepEqual(await readFuseDirectory(result.fs, "/"), []);
   if (scenario.code === 0) assert.equal(result.stderr, "");
   else assert.ok(result.stderr.includes(scenario.code === 7 ? "Network access denied by host policy" : "HTTP response status"), result.stderr);
+});
+
+test("mirror outputs preserve cached files on 304 and replace on 200", async () => {
+  const args = { remoteName: false, output: "cached", download: { ...download, overwrite: true } };
+  const cached = await run(args, { "/cached": "cached page" }, { transport: async () => ({ status: 304, statusText: "Not Modified", headers: [], body: toByteSource(""), async dispose() {} }) });
+  assert.equal(cached.exitCode, 0, cached.stderr);
+  assert.equal(new TextDecoder().decode(await readFuseFile(cached.fs, "/cached")), "cached page");
+  const refreshed = await run(args, { "/cached": "old page" });
+  assert.equal(refreshed.exitCode, 0, refreshed.stderr);
+  assert.equal(new TextDecoder().decode(await readFuseFile(refreshed.fs, "/cached")), "body1");
+});
+
+
+test("transfer sessions carry scoped cookies across discovered URLs", async () => {
+  const state = {};
+  const first = await run({ cookies: [] }, {}, { transport: async () => ({ status: 200, statusText: "OK", headers: [["Set-Cookie", "session=yes; Path=/"]], body: toByteSource("page"), async dispose() {} }) }, state);
+  assert.equal(first.exitCode, 0, first.stderr);
+  const second = await run({ cookies: [] }, {}, { transport: async request => {
+    assert.ok(request.headers.some(([name, value]) => name === "Cookie" && value === "session=yes"));
+    return { status: 200, statusText: "OK", headers: [], body: toByteSource("next"), async dispose() {} };
+  } }, state);
+  assert.equal(second.exitCode, 0, second.stderr);
 });

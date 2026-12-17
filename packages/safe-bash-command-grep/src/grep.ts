@@ -76,6 +76,37 @@ export const GREP_LONG_OPTIONS: Readonly<Record<string, string | false>> = Objec
   "exclude-from": "exclude-from:", "exclude-dir": "exclude-dir:",
 });
 
+// Preserve argument positions so compressed wrappers can select original operands.
+export function normalizeGrepArguments(args: readonly string[]): readonly string[] {
+  let rewrittenArgs: string[] | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "--") break;
+    if (!arg.startsWith("-") || arg === "-") continue;
+    if (arg.startsWith("--")) {
+      if (arg.includes("=")) continue;
+      if (arg === "--color" || arg === "--colour") {
+        (rewrittenArgs ??= args.slice())[i] = `${arg}=auto`;
+        continue;
+      }
+      const key = GREP_LONG_OPTIONS[arg.slice(2)];
+      if (typeof key === "string" && (key.endsWith(":") || GREP_SHORT_OPTIONS.includes(`${key}:`))) i++;
+      continue;
+    }
+    if (/^-[0-9]+$/u.test(arg)) {
+      (rewrittenArgs ??= args.slice())[i] = `-C${arg.slice(1)}`;
+      continue;
+    }
+    for (let offset = 1; offset < arg.length; offset++) {
+      if (GREP_SHORT_OPTIONS.includes(`${arg[offset]}:`)) {
+        if (offset === arg.length - 1) i++;
+        break;
+      }
+    }
+  }
+  return rewrittenArgs ?? args;
+}
+
 async function forEachGrepLineBatch(
   source: ByteSource,
   separator: number,
@@ -382,33 +413,7 @@ async function executeGrepWithSession(
       const binaryFiles: { mode: "text" | "without-match" | "binary" } = { mode: "binary" };
       let directoriesAction: string | undefined;
       const filters: { key: string; pattern: string }[] = [];
-      let rewrittenArgs: string[] | undefined;
-      for (let i = 0; i < context.args.length; i++) {
-        const arg = context.args[i]!;
-        if (arg === "--") break;
-        if (!arg.startsWith("-") || arg === "-") continue;
-        if (arg.startsWith("--")) {
-          if (arg.includes("=")) continue;
-          if (arg === "--color" || arg === "--colour") {
-            (rewrittenArgs ??= context.args.slice())[i] = `${arg}=auto`;
-            continue;
-          }
-          const key = GREP_LONG_OPTIONS[arg.slice(2)];
-          if (typeof key === "string" && (key.endsWith(":") || GREP_SHORT_OPTIONS.includes(`${key}:`))) i++;
-          continue;
-        }
-        if (/^-[0-9]+$/u.test(arg)) {
-          (rewrittenArgs ??= context.args.slice())[i] = `-C${arg.slice(1)}`;
-          continue;
-        }
-        for (let offset = 1; offset < arg.length; offset++) {
-          if (GREP_SHORT_OPTIONS.includes(`${arg[offset]}:`)) {
-            if (offset === arg.length - 1) i++;
-            break;
-          }
-        }
-      }
-      const normalizedArgs = rewrittenArgs ?? context.args;
+      const normalizedArgs = normalizeGrepArguments(context.args);
       const parsed = parseOptions(normalizedArgs, GREP_SHORT_OPTIONS, GREP_LONG_OPTIONS, false, undefined, (key, index, offset) => {
         const text = normalizedArgs[index]!.slice(offset);
         if (["include", "exclude", "exclude-from"].includes(key)) filters.push({ key, pattern: text });

@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Budget, UnrtfError } from './contracts.js';
+import { renderRtf, renderRtfSync, type UnrtfRenderOptions } from './render.js';
+
+const options: UnrtfRenderOptions = {format:'html',profile:'gnu-0.21.10',quiet:true,signal:new AbortController().signal};
+const header = '<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">\n<html>\n<head>\n<meta http-equiv="content-type" content="text/html; charset=utf-8">\n</head>\n<body>';
+const footer = '</body>\n</html>\n';
+async function render(input:string, settings = options, chunkSize = 1, budget = new Budget(settings)) {
+  async function* source() {
+    const bytes = new TextEncoder().encode(input);
+    for (let i = 0; i < bytes.length; i += chunkSize) yield bytes.subarray(i,i + chunkSize);
+  }
+  let output = '';
+  for await (const bytes of renderRtf(source(),settings,budget)) output += new TextDecoder().decode(bytes);
+  return output;
+}
+
+// GNU 0.21.10 output templates, with the package's strict extraction contract.
+const cases = [
+  ['two cells', '{\\rtf1\\trowd\\intbl A\\cell B\\cell\\row}', '<table border="2">\n<tr><td>A</td>\n<td>B</td>\n</tr>\n</table>\n'],
+  ['empty cell and consecutive rows', '{\\rtf1\\trowd\\cell A\\cell\\row{\\trowd B\\cell\\row}Z}', '<table border="2">\n<tr><td></td>\n<td>A</td>\n</tr>\n<tr><td>B</td>\n</tr>\n</table>\nZ'],
+  ['font, size and color', '{\\rtf1{\\fonttbl{\\f0 Arial;}}{\\colortbl;\\red255\\green0\\blue16;}\\f0\\fs24\\cf1 A}', '<font face="Arial"><font size="3"><font color="#ff0010">A</font></font></font>'],
+  ['nonstandard point size', '{\\rtf1\\fs27 A}', '<span style="font-size:13.5pt">A</span>'],
+  ['scoped size and plain', '{\\rtf1\\fs24 A{\\fs20 B\\plain C}D}', '<font size="3">A</font><font size="2">B</font>C<font size="3">D</font>'],
+  ['styles stay inside cells', '{\\rtf1\\b\\trowd A\\cell B\\cell\\row Z}', '<b></b><table border="2">\n<tr><td><b>A</b></td>\n<td><b>B</b></td>\n</tr>\n</table>\n<b>Z</b>'],
+  ['neighboring emphasis', '{\\rtf1 A{\\b B{\\i C}D}E}', 'A<b>B<i>C</i></b><b>D</b>E'],
+] as const;
+for (const [name,input,body] of cases) test('GNU HTML preserves '+name+' in streaming and synchronous rendering', async () => {
+  const expected = header + body + footer;
+  assert.equal(await render(input),expected);
+  assert.equal(await render(input,options,1024),expected);
+  assert.equal(renderRtfSync(new TextEncoder().encode(input),options),expected);
+});
+
+test('GNU text and LaTeX retain flat table boundaries', async () => {
+  const input = '{\\rtf1\\trowd A\\cell B\\cell\\row}';
+  for (const [format,expected] of [
+    ['text','\n-----------------\n\n\tA\tB\n\n'],
+    ['latex','\\documentclass[11pt]{article}\n\\title{}\n\n\n\\begin{document}\n\\maketitle\n\n\\begin{tabular}{|lllll}\nA & B & \\hline \\\n\n\\end{tabular}\n\\end{document}\n'],
+  ] as const) {
+    const settings = {...options,format};
+    assert.equal(await render(input,settings),expected);
+    assert.equal(renderRtfSync(new TextEncoder().encode(input),settings),expected);
+  }
+});
+
+test('GNU metadata escapes font attributes even with noremap', async () => {
+  const input = '{\\rtf1{\\fonttbl{\\f0 A"<>&;}}\\f0 X}';
+  assert.equal(await render(input,{...options,noremap:true}),header+'<font face="A&quot;&lt;&gt;&amp;">X</font>'+footer);
+});
+
+test('GNU strict table and style failures preserve limits and release ownership', async () => {
+  for (const input of ['{\\rtf1\\trowd X}', '{\\rtf1\\cell}', '{\\rtf1\\row}', '{\\rtf1\\trowd\\trowd}', '{\\rtf1\\fs0 X}', '{\\rtf1\\cf9 X}']) {
+    const settings = {...options,limits:{retainedBytes:100000}};
+    const budget = new Budget(settings);
+    await assert.rejects(render(input,settings,1,budget), (error:unknown) => error instanceof UnrtfError && error.code === 'E_PARSE');
+    budget.charge('retainedBytes',100000,0);
+    assert.throws(() => renderRtfSync(new TextEncoder().encode(input),settings), (error:unknown) => error instanceof UnrtfError && error.code === 'E_PARSE');
+  }
+  for (const sync of [false,true]) {
+    const input = '{\\rtf1\\trowd A\\cell B\\cell\\row}';
+    const settings = {...options,limits:{outputBytes:header.length+10,retainedBytes:100000}};
+    const budget = new Budget(settings);
+    await assert.rejects(async () => sync ? renderRtfSync(new TextEncoder().encode(input),settings,budget) : render(input,settings,1,budget),
+      (error:unknown) => error instanceof UnrtfError && error.resource === 'outputBytes');
+    budget.charge('retainedBytes',100000,0);
+  }
+});
+
+test('GNU default fonts, automatic color and plain restore scoped presentation', async () => {
+  const input = '{\\rtf1\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Courier;}}{\\colortbl;\\red255;}A{\\f1\\cf1 B\\cf0 C\\plain D}E}';
+  const expected = header+'<font face="Arial">A</font><font face="Courier"><font color="#ff0000">B</font></font><font face="Courier">C</font><font face="Arial">D</font><font face="Arial">E</font>'+footer;
+  assert.equal(await render(input),expected);
+  assert.equal(renderRtfSync(new TextEncoder().encode(input),options),expected);
+  const latex = {...options,format:'latex' as const};
+  assert.ok((await render('{\\rtf1\\fs24 A{\\fs28 B}C}',latex)).includes('\\normalsize{A}{\\large B}\\normalsize{C}'));
+});
+
+test('GNU rendering closes its source and releases reservations on early return and cancellation', async () => {
+  for (const cancel of [false,true]) {
+    const controller = new AbortController();
+    const settings = {...options,signal:controller.signal,limits:{retainedBytes:100000}};
+    const budget = new Budget(settings);
+    let closed = false;
+    async function* source() {
+      try { yield new TextEncoder().encode('{\\rtf1{\\fonttbl{\\f0 Arial;}}\\f0\\trowd A\\cell B\\cell\\row}'); }
+      finally { closed = true; }
+    }
+    const iterator = renderRtf(source(),settings,budget);
+    for (;;) {
+      const next = await iterator.next();
+      assert.equal(next.done,false);
+      if (new TextDecoder().decode(next.value).includes('face=')) break;
+    }
+    if (cancel) {
+      controller.abort();
+      await assert.rejects(iterator.next(), (error:unknown) => error instanceof UnrtfError && error.code === 'E_CANCELLED');
+    } else await iterator.return(undefined);
+    assert.equal(closed,true);
+    // Cancellation affects the original signal, so inspect ownership with a live budget signal.
+    budget.options.signal = new AbortController().signal;
+    budget.charge('retainedBytes',100000,0);
+  }
+});

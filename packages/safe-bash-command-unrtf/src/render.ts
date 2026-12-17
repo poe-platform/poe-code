@@ -1,6 +1,6 @@
 import { Budget, UnrtfError, type UnrtfOptions } from './contracts.js';
 import { createRtfExtractor, extractRtf } from './extract.js';
-import { personalities } from './personalities.js';
+import { PersonalityRenderer } from './personality.js';
 
 export interface UnrtfRenderOptions extends UnrtfOptions { format: 'text' | 'html' | 'latex'; quiet?:boolean; noremap?:boolean }
 interface Style { bold:boolean; italic:boolean; underline:boolean; strike:boolean; font?:number; size?:number; color?:string }
@@ -214,121 +214,31 @@ export async function* renderRtf(source:AsyncIterable<Uint8Array>, options:Unrtf
 
 /** Official output templates over strict extraction, without legacy parser defects. */
 async function* renderPersonality(source:AsyncIterable<Uint8Array>, options:UnrtfRenderOptions, budget:Budget):AsyncGenerator<Uint8Array> {
-  const personality = personalities[options.format];
-  if (!personality) throw new UnrtfError('E_PROFILE','Unsupported output personality',0);
-  const template = (name:string):string => (personality[name] ?? '').split('\\%').join('%');
-  const encoder = new TextEncoder();
-  const emit = (text:string, offset:number):Uint8Array => {
-    budget.charge('work',text.length,offset);
-    budget.charge('retainedBytes',text.length * 5,offset);
-    try {
-      const bytes = encoder.encode(text);
-      budget.charge('outputBytes',bytes.length,offset);
-      return bytes;
-    } finally { budget.release('retainedBytes',text.length * 5); }
-  };
-  let started = false;
-  let active:string[] = [];
-  const stack:string[][] = [];
-  const controls:Record<string,string> = {b:'bold',i:'italic',ul:'underline',strike:'strikethru'};
+  const renderer = new PersonalityRenderer(options,budget), encoder = new TextEncoder();
   try {
     for await (const event of extractRtf(source,options,budget,false)) {
-      if (!started) {
-        const banner = options.quiet ? '' : template('comment_begin') + ' Translation from RTF performed by UnRTF, version 0.21.10 ' + template('comment_end');
-        yield emit(template('document_begin') + template('header_begin') + template('utf8_encoding') + banner + template('header_end') + template('body_begin'),event.offset);
-        started = true;
-      }
-      budget.charge('work',1,event.offset);
-      if (event.kind === 'open') {
-        budget.charge('retainedBytes',128,event.offset); stack.push([...active]);
-      } else if (event.kind === 'close') {
-        yield emit([...active].reverse().map(name => template(name+'_end')).join(''),event.offset);
-        active = stack.pop()!; budget.release('retainedBytes',128);
-        if (stack.length) yield emit(active.map(name => template(name+'_begin')).join(''),event.offset);
-      } else if (event.kind === 'control') {
-        const name = controls[event.name];
-        if (name || event.name === 'plain' || event.name === 'ulnone') {
-          if (name && event.parameter !== 0) {
-            if (!active.includes(name)) { active.push(name); yield emit(template(name+'_begin'),event.offset); }
-            continue;
-          }
-          yield emit([...active].reverse().map(value => template(value+'_end')).join(''),event.offset);
-          if (event.name === 'plain') active = [];
-          else {
-            const value = name ?? 'underline';
-            active = active.filter(item => item !== value);
-            if (event.parameter !== 0 && event.name !== 'ulnone') active.push(value);
-          }
-          yield emit(active.map(value => template(value+'_begin')).join(''),event.offset);
-        }
-      } else if (event.kind === 'text') {
-        let text = '';
-        for (const char of event.text) {
-          const code = char.codePointAt(0)!;
-          if (char === '\n') text += template('line_break');
-          else if (options.noremap) text += char;
-          else text += personality['<U'+code.toString(16).toUpperCase()+'>'] ?? personality[String(code)] ?? char;
-        }
-        yield emit(text,event.offset);
-      }
+      const text = renderer.render(event);
+      if (text) yield encoder.encode(text);
     }
-    if (started) yield emit(template('body_end') + template('document_end'),0);
-  } finally { budget.release('retainedBytes',stack.length * 128); }
+    const text = renderer.render(null);
+    if (text) yield encoder.encode(text);
+  } finally { renderer.close(); }
 }
 
 export function renderRtfSync(source: Uint8Array, options: UnrtfRenderOptions, budget = new Budget(options)): string {
   if (options.profile === "gnu-0.21.10") {
-    const personality = personalities[options.format];
-    if (!personality) throw new UnrtfError("E_PROFILE", "Unsupported output personality", 0);
-    const template = (name: string): string => (personality[name] ?? "").split("\\%").join("%");
-    let out = "";
-    let started = false;
-    let active: string[] = [];
-    const stack: string[][] = [];
-    const controls: Record<string, string> = { b: "bold", i: "italic", ul: "underline", strike: "strikethru" };
+    const renderer = new PersonalityRenderer(options,budget);
     const extractor = createRtfExtractor(source, options, budget, false);
-    for (;;) {
-      const event = extractor.next();
-      if (event instanceof Promise) throw new UnrtfError("E_PARSE", "Unexpected async event", 0);
-      if (!event) break;
-      if (!started) {
-        const banner = options.quiet ? "" : template("comment_begin") + " Translation from RTF performed by UnRTF, version 0.21.10 " + template("comment_end");
-        out += template("document_begin") + template("header_begin") + template("utf8_encoding") + banner + template("header_end") + template("body_begin");
-        started = true;
+    let out = '', failed = false;
+    try {
+      for (;;) {
+        const event = extractor.next();
+        if (event instanceof Promise) throw new UnrtfError("E_PARSE", "Unexpected async event", 0);
+        out += renderer.render(event);
+        if (!event) return out;
       }
-      if (event.kind === "open") {
-        stack.push([...active]);
-      } else if (event.kind === "close") {
-        out += [...active].reverse().map(name => template(name + "_end")).join("");
-        active = stack.pop()!;
-        if (stack.length) out += active.map(name => template(name + "_begin")).join("");
-      } else if (event.kind === "control") {
-        const name = controls[event.name];
-        if (name || event.name === "plain" || event.name === "ulnone") {
-          if (name && event.parameter !== 0) {
-            if (!active.includes(name)) { active.push(name); out += template(name + "_begin"); }
-            continue;
-          }
-          out += [...active].reverse().map(value => template(value + "_end")).join("");
-          if (event.name === "plain") active = [];
-          else {
-            const value = name ?? "underline";
-            active = active.filter(item => item !== value);
-            if (event.parameter !== 0 && event.name !== "ulnone") active.push(value);
-          }
-          out += active.map(value => template(value + "_begin")).join("");
-        }
-      } else if (event.kind === "text") {
-        for (const char of event.text) {
-          const code = char.codePointAt(0)!;
-          if (char === "\n") out += template("line_break");
-          else if (options.noremap) out += char;
-          else out += personality["<U" + code.toString(16).toUpperCase() + ">"] ?? personality[String(code)] ?? char;
-        }
-      }
-    }
-    if (started) out += template("body_end") + template("document_end");
-    return out;
+    } catch (error) { failed = true; throw error; }
+    finally { renderer.close(); void extractor.close(failed); }
   }
   const html = options.format === "html";
   if (!html && options.format !== "text") throw new UnrtfError("E_PROFILE", "Unsupported output format", 0);

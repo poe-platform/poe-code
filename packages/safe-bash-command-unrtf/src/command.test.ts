@@ -315,3 +315,22 @@ test('legacy text conversion exposes matching CLI/SDK output and failure status 
     }
   }
 });
+
+test('GNU CLI and SDK preserve styled table cells without writing input or exporting objects', async () => {
+  const input = '{\\rtf1{\\fonttbl{\\f0 Arial;}}{\\colortbl;\\red255;}\\trowd\\f0\\fs24\\cf1 A\\cell B\\cell\\row{\\object HIDDEN}}';
+  const files = {'/vfs/input.rtf':input};
+  const cli = await fixture(['--profile=gnu-0.21.10','--html','--quiet','input.rtf'],files);
+  const sdk = await fixture([],files);
+  for (const f of [cli,sdk]) {
+    f.context.fs.write = async () => { assert.fail('conversion must not write files'); };
+    f.context.fs.create = async () => { assert.fail('conversion must not export objects'); };
+  }
+  assert.equal((await createUnrtfCommand().execute(cli.context)).exitCode,0);
+  assert.equal((await unrtf(sdk.context,{profile:'gnu-0.21.10',format:'html',quiet:true,file:'input.rtf'})).exitCode,0);
+  assert.deepEqual(cli.stdout,sdk.stdout);
+  assert.deepEqual(cli.stderr,[]); assert.deepEqual(sdk.stderr,[]);
+  assert.deepEqual(cli.opened,['/vfs/input.rtf']);
+  const output = new TextDecoder().decode(Uint8Array.from(cli.stdout));
+  assert.ok(output.includes('<tr><td><font face="Arial"><font size="3"><font color="#ff0000">A</font></font></font></td>\n<td><font face="Arial"><font size="3"><font color="#ff0000">B</font></font></font></td>\n</tr>\n</table>\n'));
+  assert.ok(!output.includes('HIDDEN'));
+});

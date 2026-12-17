@@ -1,0 +1,188 @@
+import { Budget, UnrtfError } from './contracts.js';
+import type { RtfEvent } from './extract.js';
+import { personalities } from './personalities.js';
+import type { UnrtfRenderOptions } from './render.js';
+
+interface Attribute { kind:string; name:string; value:string }
+const controls:Readonly<Record<string,string>> = {b:'bold',i:'italic',ul:'underline',strike:'strikethru'};
+
+/** One GNU template interpreter for streaming commands and synchronous shell evaluation. */
+export class PersonalityRenderer {
+  private readonly personality:Readonly<Record<string,string>>;
+  private readonly fonts = new Map<number,string>();
+  private readonly colors = new Map<number,string | undefined>();
+  private readonly stack:Attribute[][] = [];
+  private active:Attribute[] = [];
+  private defaultFont:number | undefined;
+  private started = false;
+  private styled = false;
+  private table = false;
+  private row = false;
+  private cell = false;
+  private output = '';
+  private retainedOutput = 0;
+  private retainedDeclarations = 0;
+
+  constructor(private readonly options:UnrtfRenderOptions, private readonly budget:Budget) {
+    this.personality = personalities[options.format]!;
+    if (!this.personality) throw new UnrtfError('E_PROFILE','Unsupported output personality',0);
+  }
+
+  private append(text:string, offset:number):void {
+    this.budget.charge('work',text.length,offset);
+    let bytes = 0;
+    for (const char of text) {
+      const code = char.codePointAt(0)!;
+      bytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
+    }
+    this.budget.charge('outputBytes',bytes,offset);
+    const retained = text.length * 2 + bytes;
+    this.budget.charge('retainedBytes',retained,offset);
+    this.retainedOutput += retained;
+    this.output += text;
+  }
+
+  private alias(char:string):string {
+    const code = char.codePointAt(0)!;
+    return this.personality['<U'+code.toString(16).toUpperCase()+'>'] ?? this.personality[String(code)] ?? char;
+  }
+
+  private template(name:string, offset:number, value = ''):void {
+    const text = this.personality[name] ?? '';
+    // Substitute only the template placeholder; metadata never supplies markup.
+    for (let i = 0; i < text.length; i++) {
+      const char = text[i]!;
+      if (char === '\\' && text[i+1] === '%') { this.append('%',offset); i++; }
+      else if (char === '%') {
+        for (const part of value) this.append(this.alias(part),offset);
+      } else this.append(char,offset);
+    }
+  }
+
+  private endStyles(offset:number):void {
+    if (!this.styled) return;
+    for (let i = this.active.length - 1; i >= 0; i--) this.template(this.active[i]!.name+'_end',offset);
+    this.styled = false;
+  }
+
+  private beginStyles(offset:number):void {
+    if (this.styled || this.table && !this.cell) return;
+    for (const attr of this.active) this.template(attr.name+'_begin',offset,attr.value);
+    this.styled = true;
+  }
+
+  private setStyle(kind:string, name:string | undefined, value:string, offset:number):void {
+    const prior = this.active.find(attr => attr.kind === kind);
+    if (prior?.name === name && prior?.value === value) return;
+    if (!prior && name !== undefined) {
+      this.active.push({kind,name,value});
+      if (this.styled) this.template(name+'_begin',offset,value);
+      else this.beginStyles(offset);
+      return;
+    }
+    this.endStyles(offset);
+    this.active = this.active.filter(attr => attr.kind !== kind);
+    if (name !== undefined) this.active.push({kind,name,value});
+    this.beginStyles(offset);
+  }
+
+  render(event:RtfEvent | null):string {
+    const offset = event?.offset ?? 0;
+    try {
+      this.budget.charge('work',1,offset);
+      if (!event) {
+        if (this.row) throw new UnrtfError('E_PARSE','Unterminated table row',offset);
+        this.endStyles(offset);
+        if (this.table) this.template('table_end',offset);
+        if (this.started) { this.template('body_end',offset); this.template('document_end',offset); }
+        return this.output;
+      }
+      if (!this.started) {
+        this.template('document_begin',offset); this.template('header_begin',offset); this.template('utf8_encoding',offset);
+        if (!this.options.quiet) {
+          this.template('comment_begin',offset);
+          this.append(' Translation from RTF performed by UnRTF, version 0.21.10 ',offset);
+          this.template('comment_end',offset);
+        }
+        this.template('header_end',offset); this.template('body_begin',offset);
+        this.started = true;
+      }
+      if (event.kind === 'open') {
+        this.budget.charge('retainedBytes',512,offset);
+        this.stack.push([...this.active]);
+      } else if (event.kind === 'close') {
+        this.endStyles(offset);
+        this.active = this.stack.pop()!;
+        this.budget.release('retainedBytes',512);
+        if (this.stack.length) this.beginStyles(offset);
+      } else if (event.kind === 'font' || event.kind === 'color') {
+        const present = event.kind === 'font' ? this.fonts.has(event.font.id) : this.colors.has(event.index);
+        if (!present) { this.budget.charge('retainedBytes',32,offset); this.retainedDeclarations += 32; }
+        if (event.kind === 'font') this.fonts.set(event.font.id,event.font.name);
+        else this.colors.set(event.index,event.rgb);
+      } else if (event.kind === 'text') {
+        if (this.table && !this.row) { this.template('table_end',offset); this.table = false; }
+        if (this.row && !this.cell) { this.template('table_cell_begin',offset); this.cell = true; }
+        const font = this.defaultFont === undefined ? undefined : this.fonts.get(this.defaultFont);
+        if (font !== undefined && !this.active.some(attr => attr.kind === 'font')) this.setStyle('font','font',font,offset);
+        this.beginStyles(offset);
+        for (const char of event.text) {
+          if (char === '\n') this.template('line_break',offset);
+          else this.append(this.options.noremap ? char : this.alias(char),offset);
+        }
+      } else if (event.kind === 'control') {
+        const {name,parameter} = event;
+        const emphasis = controls[name];
+        if (emphasis || name === 'ulnone') {
+          const kind = emphasis ?? 'underline';
+          this.setStyle(kind,parameter === 0 || name === 'ulnone' ? undefined : kind,'',offset);
+        } else if (name === 'plain') {
+          this.endStyles(offset); this.active = [];
+        } else if (name === 'deff') this.defaultFont = parameter;
+        else if (name === 'f') this.setStyle('font','font',this.fonts.get(parameter!)!,offset);
+        else if (name === 'fs') {
+          if (parameter === undefined || parameter <= 0 || parameter > 32767) throw new UnrtfError('E_PARSE','Invalid font size',offset);
+          const points = parameter / 2;
+          let size = 'fontsize'+points;
+          if (this.personality[size+'_begin'] === undefined) {
+            if (this.personality.fontsize_begin !== undefined) size = 'fontsize';
+            else {
+              const sizes = [8,10,12,14,18,24,36,48];
+              const boundaries = [9,11,13,16,21,30,42,Infinity];
+              size = 'fontsize'+sizes[boundaries.findIndex(boundary => points < boundary)];
+            }
+          }
+          this.setStyle('fontsize',size,String(points),offset);
+        } else if (name === 'cf') {
+          if (parameter === undefined || !this.colors.has(parameter)) throw new UnrtfError('E_PARSE','Undeclared color',offset);
+          const color = this.colors.get(parameter);
+          this.setStyle('foreground',color === undefined ? undefined : 'foreground',color ?? '',offset);
+        } else if (name === 'trowd') {
+          if (this.row) throw new UnrtfError('E_PARSE','Nested or unterminated table row',offset);
+          this.endStyles(offset);
+          if (!this.table) this.template('table_begin',offset);
+          this.template('table_row_begin',offset);
+          this.table = true; this.row = true;
+        } else if (name === 'cell' || name === 'row') {
+          if (!this.row) throw new UnrtfError('E_PARSE','Table boundary outside table row',offset);
+          this.endStyles(offset);
+          if (this.cell || name === 'cell') {
+            if (!this.cell) this.template('table_cell_begin',offset);
+            this.template('table_cell_end',offset); this.cell = false;
+          }
+          if (name === 'row') { this.template('table_row_end',offset); this.row = false; }
+        }
+      }
+      return this.output;
+    } finally {
+      this.output = '';
+      this.budget.release('retainedBytes',this.retainedOutput); this.retainedOutput = 0;
+    }
+  }
+
+  close():void {
+    this.budget.release('retainedBytes',this.stack.length * 512 + this.retainedDeclarations);
+    this.retainedDeclarations = 0;
+    this.stack.length = 0; this.active = []; this.fonts.clear(); this.colors.clear();
+  }
+}

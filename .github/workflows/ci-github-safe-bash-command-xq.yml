@@ -25,6 +25,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
+    # Bun resolves xq runtime aliases without npm’s repeated replacement loop.
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash-command-xq

@@ -1,5 +1,6 @@
+import { retainedSharedResources } from "./shared-resources.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { PdfError, PdfPasswordError, PdfRetainedDocument, createRetainedPageCopy, type PdfRetainedPageCopy, retainedCosObjects, type PdfFileSource, type PdfIndexStorage, type PdfRetainedPageSelection } from "@poe-code/pdf-ast";
+import { editRetainedDocument, PdfError, PdfPasswordError, PdfRetainedDocument, createRetainedPageCopy, type PdfRetainedPageCopy, retainedCosObjects, type PdfFileSource, type PdfIndexStorage, type PdfRetainedPageSelection } from "@poe-code/pdf-ast";
 import { iterateQpdfPageRange } from "./page-range.js";
 import { QpdfInvalidDocument, retainedQpdfDocumentError } from "./document-validation.js";
 import type { RetainedQpdfOptions } from "./retained.js";
@@ -67,7 +68,13 @@ export async function copyQpdfSelections(base: PdfRetainedDocument, source: PdfF
   async function* withPrimaryInformation(): AsyncGenerator<PdfRetainedPageSelection> {
     if (!options.emptyInput) yield { document: base, indices: [] };
     if (collated) await closeActive();
-    yield* selected;
+    for await (const selection of selected) {
+      const prune = options.removeUnreferencedResources === "yes" || (options.removeUnreferencedResources === "auto" && await retainedSharedResources(selection.document, storage, signal));
+      if (!prune) { yield selection; continue; }
+      const edited = await editRetainedDocument(selection.document, storage, { removeUnreferencedResources: true, signal });
+      try { yield { ...selection, document: edited.document }; }
+      finally { await edited.close(); }
+    }
     if (!options.emptyInput) yield { document: await acquire(source, options.password, options.inputFile), indices: [], pageMap: primaryPages, copyCatalog: true };
   }
   let failed = false;

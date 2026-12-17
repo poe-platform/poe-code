@@ -50,6 +50,8 @@ Default compression converts supported LZW and ASCII filters to Flate. `--decode
 
 Repeated `--rotate=angle:range` options keep the last angle for each range string, then apply distinct range strings in lexical order. Repeated pages within one range still accumulate relative rotations: `--rotate=+90:1,1` turns page 1 by 180 degrees.
 
+Page selection and splitting default to `--remove-unreferenced-resources=auto`: shared resource dictionaries trigger unused-resource cleanup. Use `yes` to force cleanup or `no` (also `--preserve-unreferenced-resources`) to keep page resources. Separately, `--preserve-unreferenced` keeps unreachable objects when rewriting a document; linearized output ignores this flag.
+
 `--split-pages` accepts tagged PDFs and drops document-level structure tags, including when a group contains the entire document. Page content and annotations are retained; the split files do not preserve the input’s accessibility structure.
 
 Use `-` for PDF stdin/stdout, `@args.txt` for one argument per line, and `--show-object` with raw or filtered stream output to inspect bytes. `--encrypt user owner 256 --` creates AES-256 output; 40- and 128-bit RC4 output requires `--allow-weak-crypto`. Use `--copy-encryption=source.pdf --encryption-file-password=secret` to reuse a source’s encryption settings. `--password-mode=hex-bytes` accepts hexadecimal output passwords, and `--password-is-hex-key` reads an input using the file key supplied by `--password`. Add `--show-encryption-key` to encryption or JSON inspection to include that key. Caller-backed staging reduces large-buffer requirements but does not eliminate all parser memory.

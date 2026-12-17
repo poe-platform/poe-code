@@ -1,4 +1,5 @@
 import { comparePdfVersions, outputPdfVersion, setRetainedPdfVersion } from "./pdf-version.js";
+import { retainedSharedResources } from "./shared-resources.js";
 import { optimizeRetainedImages } from "./optimize-images.js";
 import { replaceWarnedInput } from "./replace-input.js";
 import { coalesceRetainedContents } from "./coalesce-contents.js";
@@ -39,6 +40,7 @@ export interface RetainedQpdfOptions extends QpdfJsonOptions {
   encryptionKey: Uint8Array | undefined;
   showEncryptionKey: boolean;
   removeUnreferencedResources: "no" | "yes" | "auto";
+  preserveUnreferenced: boolean;
   flattenRotation: boolean;
   generateAppearances: boolean;
   flattenAnnotations: boolean | "all" | "print" | "screen";
@@ -526,9 +528,10 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         yield { ...spec, length: input.size, chunks: input.stream(0, input.size, signal) };
       }
     }
-    if (options.generateAppearances || options.flattenAnnotations || options.stampSpecs.length || options.externalizeInlineImages || options.removeUnreferencedResources !== "no" || options.flattenRotation || options.copyAttachmentsSpecs.length || options.addAttachmentSpecs.length || options.removeAttachmentKeys.length || options.linearize || pageLabels.length > 0 || (options.splitPagesGroup !== undefined && (removeInfo || removeMetadata || removeStructure || removeAcroform || removePageLabels))) {
+    const pruneResources = options.removeUnreferencedResources === "yes" || (options.removeUnreferencedResources === "auto" && options.splitPagesGroup !== undefined && await retainedSharedResources(document, storage, signal));
+    if (options.generateAppearances || options.flattenAnnotations || options.stampSpecs.length || options.externalizeInlineImages || pruneResources || options.flattenRotation || options.copyAttachmentsSpecs.length || options.addAttachmentSpecs.length || options.removeAttachmentKeys.length || options.linearize || pageLabels.length > 0 || (options.splitPagesGroup !== undefined && (removeInfo || removeMetadata || removeStructure || removeAcroform || removePageLabels))) {
       try {
-        editedGraph = await editRetainedDocument(document, storage, { onWarning, generateAppearances: options.generateAppearances, ...(options.flattenAnnotations ? { flattenAnnotations: options.flattenAnnotations === true ? "all" as const : options.flattenAnnotations } : {}), ...(options.stampSpecs.length ? { stamps: stamps() } : {}), ...(options.externalizeInlineImages ? { externalizeInlineImages: { minBytes: options.iiMinBytes, compress: options.streamDataMode !== "uncompress" } } : {}), removeUnreferencedResources: options.removeUnreferencedResources !== "no", flattenRotation: options.flattenRotation, ...(options.copyAttachmentsSpecs.length ? { attachmentCopies: attachmentCopies() } : {}), ...(options.removeAttachmentKeys.length ? { removeAttachments: options.removeAttachmentKeys } : {}), ...(options.addAttachmentSpecs.length ? { attachments: attachments() } : {}), ...(pageLabels.length ? { pageLabels } : {}), linearize: options.linearize, removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations(), signal });
+        editedGraph = await editRetainedDocument(document, storage, { onWarning, generateAppearances: options.generateAppearances, ...(options.flattenAnnotations ? { flattenAnnotations: options.flattenAnnotations === true ? "all" as const : options.flattenAnnotations } : {}), ...(options.stampSpecs.length ? { stamps: stamps() } : {}), ...(options.externalizeInlineImages ? { externalizeInlineImages: { minBytes: options.iiMinBytes, compress: options.streamDataMode !== "uncompress" } } : {}), removeUnreferencedResources: pruneResources, flattenRotation: options.flattenRotation, ...(options.copyAttachmentsSpecs.length ? { attachmentCopies: attachmentCopies() } : {}), ...(options.removeAttachmentKeys.length ? { removeAttachments: options.removeAttachmentKeys } : {}), ...(options.addAttachmentSpecs.length ? { attachments: attachments() } : {}), ...(pageLabels.length ? { pageLabels } : {}), linearize: options.linearize, removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations(), signal });
       } catch (error) {
         signal.throwIfAborted();
         if (!options.generateAppearances || !(error instanceof PdfError) || error.code !== "E_CAPABILITY") throw error;
@@ -605,7 +608,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
       return await success();
     }
-    const producer = saveRetainedDocumentChunks(outputDocument, storage, { removeUnreferencedObjects: true, ...(editedGraph ? {} : { removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations() }), signal, normalizeContent, decodeLevel: options.decodeLevel, ...(options.streamDataMode === "uncompress" ? { streamMode: "uncompress" } : {}), compressStreams: options.streamDataMode === "compress", compressionLevel: options.compressionLevel, qdf: options.qdf && !options.linearize, objectStreams: options.decrypt && inputEncryption ? "preserve" : options.objectStreamsMode, maxOutputBytes: limits.maxOutputBytes, ...(options.decrypt && inputEncryption && !selectionGraph ? { omitId: true } : {}), version: outputVersion, removeAdobeExtension: !extensionLevel && (Boolean(options.forceVersion) || Number(outputVersion) >= 2 || Number(outputVersion) > Number(inputVersion)) });
+    const producer = saveRetainedDocumentChunks(outputDocument, storage, { removeUnreferencedObjects: !options.preserveUnreferenced || options.linearize, ...(editedGraph ? {} : { removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations() }), signal, normalizeContent, decodeLevel: options.decodeLevel, ...(options.streamDataMode === "uncompress" ? { streamMode: "uncompress" } : {}), compressStreams: options.streamDataMode === "compress", compressionLevel: options.compressionLevel, qdf: options.qdf && !options.linearize, objectStreams: options.decrypt && inputEncryption ? "preserve" : options.objectStreamsMode, maxOutputBytes: limits.maxOutputBytes, ...(options.decrypt && inputEncryption && !selectionGraph ? { omitId: true } : {}), version: outputVersion, removeAdobeExtension: !extensionLevel && (Boolean(options.forceVersion) || Number(outputVersion) >= 2 || Number(outputVersion) > Number(inputVersion)) });
     try {
       const chunks = outputEncryption ? encryptedOutput(producer, storage, { ...outputEncryption, signal, maxOutputBytes: limits.maxOutputBytes }) : producer;
       output = await PdfFileSource.fromStream(context.fs, storage.directory, chunks, { ...(memoryBudget ? { memoryBudget } : {}), signal, maxInputBytes: limits.maxOutputBytes });

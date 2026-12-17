@@ -1,4 +1,5 @@
 import { comparePdfVersions, outputPdfVersion, setPdfExtension } from "./pdf-version.js";
+import { sharedResources } from "./shared-resources.js";
 import { decodeHexKey, encryptionPassword } from "./encryption-password.js";
 import { encodeBase64 as encodeBytesBase64 } from "safe-bash-byte-codec-engine";
 import { optimizeImages } from "./optimize-images.js";
@@ -648,7 +649,8 @@ function* parseQpdfArguments(argv: readonly string[]) {
   let showLinearization: false | "show" | "check" | "both" = false;
   let flattenAnnotations: false | "all" | "print" | "screen" = false;
   let flattenRotation = false;
-  let removeUnreferencedResources: "no" | "yes" | "auto" = "no";
+  let removeUnreferencedResources: "no" | "yes" | "auto" = "auto";
+  let preserveUnreferenced = false;
   let externalizeInlineImages = false;
   let iiMinBytes = 1024;
   let removePageLabels = false;
@@ -713,6 +715,10 @@ function* parseQpdfArguments(argv: readonly string[]) {
       }
     } else if (arg === "--flatten-rotation") {
       flattenRotation = true;
+    } else if (arg === "--preserve-unreferenced") {
+      preserveUnreferenced = true;
+    } else if (arg === "--preserve-unreferenced-resources") {
+      removeUnreferencedResources = "no";
     } else if (arg === "--remove-unreferenced-resources") {
       removeUnreferencedResources = "yes";
     } else if (arg.startsWith("--remove-unreferenced-resources=")) {
@@ -1201,6 +1207,7 @@ function* parseQpdfArguments(argv: readonly string[]) {
     flattenAnnotations,
     flattenRotation,
     removeUnreferencedResources,
+    preserveUnreferenced,
     externalizeInlineImages: externalizeInlineImages || (optimizeImagesFlag && !keepInlineImages),
     iiMinBytes,
     removePageLabels,
@@ -1318,6 +1325,7 @@ function* executeQpdfCli(
     flattenAnnotations,
     flattenRotation,
     removeUnreferencedResources,
+    preserveUnreferenced,
     externalizeInlineImages,
     iiMinBytes,
     removePageLabels,
@@ -1966,6 +1974,113 @@ function* executeQpdfCli(
     return { exitCode: 0, stdout: jsonOut, stderr: "" };
   }
 
+  function* pruneResources(workingDoc: PdfDocument): Generator<void, void, void> {
+    const collectPdfNamesFromBytes = (bytes: Uint8Array, names: Set<string>): void => {
+      const str = bytesToIso88591(bytes);
+      let idx = 0;
+      while (idx < str.length) {
+        if (str[idx] === "/") {
+          idx++;
+          let tok = "";
+          while (idx < str.length && !isPdfDelimiterOrSpace(str[idx])) {
+            if (str[idx] === "#" && idx + 2 < str.length) {
+              const hex = Number.parseInt(str.slice(idx + 1, idx + 3), 16);
+              if (Number.isFinite(hex)) {
+                tok += String.fromCharCode(hex);
+                idx += 3;
+                continue;
+              }
+            }
+            tok += str[idx]!;
+            idx++;
+          }
+          if (tok.length > 0) names.add(tok);
+        } else {
+          idx++;
+        }
+      }
+    };
+
+    const resourceCategories = [
+      "Font",
+      "XObject",
+      "ExtGState",
+      "ColorSpace",
+      "Pattern",
+      "Shading",
+      "Properties",
+    ] as const;
+
+    for (const page of workingDoc.getPages()) {
+      yield;
+      const refNames = new Set<string>();
+      collectPdfNamesFromBytes(page.getRawContentStream(), refNames);
+
+      // Also inspect annotation appearance streams on this page
+      const annotsArr = asArray(workingDoc.cos.resolve(dictGet(page.dict, "Annots")));
+      if (annotsArr) {
+        for (const item of annotsArr.items) {
+          const aDict = asDict(workingDoc.cos.resolve(item));
+          const apDict = aDict ? asDict(workingDoc.cos.resolve(dictGet(aDict, "AP"))) : undefined;
+          const apN = apDict ? workingDoc.cos.resolve(dictGet(apDict, "N")) : undefined;
+          if (apN?.kind === "stream") {
+            collectPdfNamesFromBytes(workingDoc.cos.decodeStream(apN), refNames);
+          }
+        }
+      }
+
+      // Prune page-local dictionaries; the original owners may also serve
+      // another page or a Form with its own resource scope.
+      const original = page.getResourcesDict();
+      const pageRes = { ...original, entries: original.entries.slice() };
+      dictSet(page.dict, "Resources", pageRes);
+      // Expand transitive references from referenced Form XObjects and Tiling Patterns
+      let changed = true;
+      const visitedObjs = new Set<string>();
+      while (changed) {
+        changed = false;
+        for (const catKey of ["XObject", "Pattern"] as const) {
+          const sub = asDict(workingDoc.cos.resolve(dictGet(pageRes, catKey)));
+          if (!sub) continue;
+          for (const entry of sub.entries) {
+            const visitId = `${catKey}:${entry.key.decoded}`;
+            if (refNames.has(entry.key.decoded) && !visitedObjs.has(visitId)) {
+              visitedObjs.add(visitId);
+              const resolved = workingDoc.cos.resolve(entry.value);
+              if (resolved?.kind === "stream") {
+                const prevSize = refNames.size;
+                collectPdfNamesFromBytes(workingDoc.cos.decodeStream(resolved), refNames);
+                if (refNames.size > prevSize) changed = true;
+              }
+            }
+          }
+        }
+      }
+
+      for (const catKey of resourceCategories) {
+        const sub = asDict(workingDoc.cos.resolve(dictGet(pageRes, catKey)));
+        if (!sub) continue;
+        const entries = sub.entries.filter(entry => refNames.has(entry.key.decoded));
+        if (entries.length) dictSet(pageRes, catKey, { kind: "dict", entries });
+        else dictDelete(pageRes, catKey);
+      }
+    }
+  }
+
+  function* shouldPruneResources(doc: PdfDocument): Generator<void, boolean, void> {
+    if (removeUnreferencedResources !== "auto") return removeUnreferencedResources === "yes";
+    const scan = sharedResources(doc.cos.rootRef, 100, memoryBudget);
+    try {
+      let step = scan.next();
+      while (!step.done) {
+        yield;
+        if (step.value?.kind === "array-item") throw new Error("Unexpected stored buffered page tree");
+        step = scan.next(doc.cos.resolve(step.value));
+      }
+      return step.value;
+    } finally { scan.return(false); }
+  }
+
   // Page selection / merging (--pages ... --)
   function effectiveVersion(doc: PdfDocument): string {
     const catalog = doc.cos.resolveDict(doc.cos.rootRef);
@@ -2028,6 +2143,7 @@ function* executeQpdfCli(
       }
       const documentError = qpdfDocumentError(srcDoc);
       if (documentError) return { exitCode: 2, stdout: "", stderr: `qpdf: ${spec.file === "." ? inputFile : spec.file}: ${documentError}\n` };
+      if (yield* shouldPruneResources(srcDoc)) yield* pruneResources(srcDoc);
       const pageNumbers = parseQpdfPageRange(spec.range, srcDoc.getPageCount(), spec.file === "." ? inputFile : spec.file);
       const version = effectiveVersion(srcDoc);
       if (Number(version) > Number(inputVersion)) inputVersion = version;
@@ -2642,99 +2758,7 @@ function* executeQpdfCli(
     }
   }
 
-  // Apply --remove-unreferenced-resources
-  if (removeUnreferencedResources === "yes" || removeUnreferencedResources === "auto") {
-    const collectPdfNamesFromBytes = (bytes: Uint8Array, names: Set<string>): void => {
-      const str = bytesToIso88591(bytes);
-      let idx = 0;
-      while (idx < str.length) {
-        if (str[idx] === "/") {
-          idx++;
-          let tok = "";
-          while (idx < str.length && !isPdfDelimiterOrSpace(str[idx])) {
-            if (str[idx] === "#" && idx + 2 < str.length) {
-              const hex = Number.parseInt(str.slice(idx + 1, idx + 3), 16);
-              if (Number.isFinite(hex)) {
-                tok += String.fromCharCode(hex);
-                idx += 3;
-                continue;
-              }
-            }
-            tok += str[idx]!;
-            idx++;
-          }
-          if (tok.length > 0) names.add(tok);
-        } else {
-          idx++;
-        }
-      }
-    };
-
-    const resourceCategories = [
-      "Font",
-      "XObject",
-      "ExtGState",
-      "ColorSpace",
-      "Pattern",
-      "Shading",
-      "Properties",
-    ] as const;
-
-    for (const page of workingDoc.getPages()) {
-      yield;
-      const refNames = new Set<string>();
-      collectPdfNamesFromBytes(page.getRawContentStream(), refNames);
-
-      // Also inspect annotation appearance streams on this page
-      const annotsArr = asArray(workingDoc.cos.resolve(dictGet(page.dict, "Annots")));
-      if (annotsArr) {
-        for (const item of annotsArr.items) {
-          const aDict = asDict(workingDoc.cos.resolve(item));
-          const apDict = aDict ? asDict(workingDoc.cos.resolve(dictGet(aDict, "AP"))) : undefined;
-          const apN = apDict ? workingDoc.cos.resolve(dictGet(apDict, "N")) : undefined;
-          if (apN?.kind === "stream") {
-            collectPdfNamesFromBytes(workingDoc.cos.decodeStream(apN), refNames);
-          }
-        }
-      }
-
-      // Prune page-local dictionaries; the original owners may also serve
-      // another page or a Form with its own resource scope.
-      const original = page.getResourcesDict();
-      const pageRes = { ...original, entries: original.entries.slice() };
-      dictSet(page.dict, "Resources", pageRes);
-      // Expand transitive references from referenced Form XObjects and Tiling Patterns
-      let changed = true;
-      const visitedObjs = new Set<string>();
-      while (changed) {
-        changed = false;
-        for (const catKey of ["XObject", "Pattern"] as const) {
-          const sub = asDict(workingDoc.cos.resolve(dictGet(pageRes, catKey)));
-          if (!sub) continue;
-          for (const entry of sub.entries) {
-            const visitId = `${catKey}:${entry.key.decoded}`;
-            if (refNames.has(entry.key.decoded) && !visitedObjs.has(visitId)) {
-              visitedObjs.add(visitId);
-              const resolved = workingDoc.cos.resolve(entry.value);
-              if (resolved?.kind === "stream") {
-                const prevSize = refNames.size;
-                collectPdfNamesFromBytes(workingDoc.cos.decodeStream(resolved), refNames);
-                if (refNames.size > prevSize) changed = true;
-              }
-            }
-          }
-        }
-      }
-
-      for (const catKey of resourceCategories) {
-        const sub = asDict(workingDoc.cos.resolve(dictGet(pageRes, catKey)));
-        if (!sub) continue;
-        const entries = sub.entries.filter(entry => refNames.has(entry.key.decoded));
-        if (entries.length) dictSet(pageRes, catKey, { kind: "dict", entries });
-        else dictDelete(pageRes, catKey);
-      }
-    }
-  }
+  if (removeUnreferencedResources === "yes" || (splitPagesGroup !== undefined && (yield* shouldPruneResources(workingDoc)))) yield* pruneResources(workingDoc);
 
   // Apply --remove-page-labels and --set-page-labels
   let pageLabels;
@@ -3185,7 +3209,7 @@ function* executeQpdfCli(
   const wasLinearized = [...workingDoc.cos.objects.values()].some(({ value }) => value.kind === "dict" && dictGet(value, "Linearized"));
   yield* compressStreams(workingDoc);
   let outBytes = (yield* workingDoc.saveSteps({
-    removeUnreferencedObjects: true,
+    removeUnreferencedObjects: !preserveUnreferenced || linearize || (!qdf && wasLinearized),
     qdf: qdf && !linearize, normalizeContent: shouldNormalizeContent, decodeLevel,
     linearize: linearize || (!qdf && wasLinearized),
     compressionLevel, objectStreams: objectStreamsMode

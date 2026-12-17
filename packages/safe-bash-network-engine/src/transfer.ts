@@ -16,6 +16,7 @@ import { collectNetworkBytes as collectBytes,delay,diagnostic,encode,header,limi
 import { CurlError,type HttpHeaders,type HttpResponse,type NetworkCommandsOptions,type NetworkLimits } from "./types.js";
 import { readCookies, learnCookies, cookieJar, type Cookie } from "./cookies.js";
 import { curlRequestTarget, inferUrlScheme } from "./url.js";
+import { contentDispositionFilename } from "./content-disposition.js";
 
 const retryStatuses = new Set([408, 429, 500, 502, 503, 504]);
 const redirectStatuses = new Set([301, 302, 303, 307, 308]);
@@ -628,10 +629,8 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
       if (!response) throw new CurlError(56, "No HTTP response");
       if (args.download?.contentDisposition && args.remoteName) {
         const disposition = header(response.headers, "content-disposition");
-        const parameter = disposition?.split(";").map(part => part.trim()).find(part => part.slice(0, part.indexOf("=")).toLowerCase() === "filename");
-        if (parameter) {
-          let filename = parameter.slice(parameter.indexOf("=") + 1).trim();
-          if (filename.startsWith('"') && filename.endsWith('"')) filename = filename.slice(1, -1);
+        let filename = disposition === undefined ? undefined : contentDispositionFilename(disposition);
+        if (filename) {
           filename = posix.basename(filename.split("\\").join("/"));
           if (filename && filename !== "." && filename !== ".." && !filename.includes("\0")) output = args.outputDirectory === undefined ? filename : `${args.outputDirectory}/${filename}`;
         }

@@ -32,7 +32,7 @@ console.log(result.stdout);
 
 Updating, copying, and deleting members preserves untouched compressed bytes, including methods and strong encryption that cannot be extracted. Archive structure, safe paths, and resource limits are still checked.
 
-Inputs use retained identity-checked reads and output uses atomic publication. Large jobs need backing storage with anonymous scratch and publication capabilities. A memory filesystem stores its archive contents in RAM; `-X` omits timestamp and ownership extra fields. DOS timestamps use the command environment’s `TZ`, defaulting to UTC.
+Inputs use retained identity-checked reads and output uses atomic publication. Large jobs need backing storage with anonymous scratch and publication capabilities. A memory filesystem stores its archive contents in RAM; `-X` omits timestamp and ownership extra fields. Recursive sources retain local-encoding filename bytes. `-k` applies byte-counted DOS 8.3 names; `--unicode=escape`, `--show-unicode`, and `--show-just-unicode` control name display. Use `-j` to archive a parent-directory source without storing traversal components. DOS timestamps use the command environment’s `TZ`, defaulting to UTC.
 
 Repair an archive with `zip -F damaged.zip --out recovered.zip`, or use `-FF` to scan local records when the central directory is damaged. Add `-P password` to verify encrypted members; recovered members keep their encryption. Split recovery uses the final volume’s disk metadata and an explicit `zipHost.volume` resolver, reads every supplied volume through the virtual filesystem, and writes one recovered archive. Missing volumes are rejected; recovery never guesses paths or prompts for host files.
 

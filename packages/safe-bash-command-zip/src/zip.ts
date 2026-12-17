@@ -1,3 +1,4 @@
+import { BytePath } from "@poe-code/safe-fs";
 import { isFsError, realpathFusePath, statFusePath, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { ZipStateList, ZipStateMap } from "./state.js";
 import { createZipScratchFactory } from "safe-bash-zip-engine/zip/scratch";
@@ -11,7 +12,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { byteLength,encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { Budget,checkPath,display,fail,invocationLimits,settings,text,vfsPath,type ArchiveCommandsOptions,type ArchiveLimits } from "safe-bash-io-engine/commands/archive/internal";
 import { Selection } from "safe-bash-zip-engine/unzip/arguments";
-import { makeZipEntry,makeZipEntryFromSource,readZipArchive,readZipIndexedArchive,setZipEntryComment,streamZipArchive,updateZipExtras,type ZipArchive,type ZipIndexedArchive,type ZipMetadataSpool,type ZipReadSource,type ZipEntry } from "safe-bash-zip-engine/zip-format";
+import { makeZipEntry,makeZipEntryFromSource,readZipArchive,readZipIndexedArchive,setZipEntryComment,streamZipArchive,updateZipExtras,type ZipArchive,type ZipIndexedArchive,type ZipMetadataSpool,type ZipReadSource,type ZipEntry,type ZipReadProfile } from "safe-bash-zip-engine/zip-format";
 import { zipEncryptionProfile,type ZipAes } from "safe-bash-zip-engine/zip/aes";
 import { readZipComment,ZipCommentInput } from "safe-bash-zip-engine/zip/comments";
 import { readZipPassword,ZipHostFailure,type ZipEncryption } from "safe-bash-zip-engine/zip/crypto";
@@ -22,7 +23,7 @@ import { zipExtendedHelp,zipHelp,zipLicense,zipVersion } from "safe-bash-zip-eng
 import { zipFromCrlf,zipToCrlf,zipLineEndingStream } from "safe-bash-zip-engine/zip/line-endings";
 import { ZipLog } from "safe-bash-zip-engine/zip/log";
 import { inspectZipMoveSource,removeZipSources,type ZipMoveSource } from "safe-bash-zip-engine/zip/move";
-import { zipDosName } from "safe-bash-zip-engine/zip/names";
+import { zipDosName,zipDosNameBytes,zipSourceName,zipUnicodeEscape } from "safe-bash-zip-engine/zip/names";
 import { normalizeZipOption,parseZipDotSize,reservedZipShortOptions,zipDisplaySize,ZipFailure,zipLongOptions,zipNegatableOptions,zipPasswordArgument,zipPublicText } from "safe-bash-zip-engine/zip/options";
 import { adjustZipRanges,repairZip } from "safe-bash-zip-engine/zip/repair";
 import { openZipSource,publishZip,safeZipFile,stageZip,unchangedZipSource as unchanged,ZipScope,type ZipPublication,type ZipSpool } from "safe-bash-zip-engine/zip/safety";
@@ -59,6 +60,8 @@ interface ZipOptions {
   readonly globalDots: boolean;
   readonly junkPaths: boolean;
   readonly dosNames: boolean;
+  readonly unicode: "q" | "w" | "i" | "n" | "e";
+  readonly showUnicode: "su" | "sU" | undefined;
   readonly fifo: boolean;
   readonly omitDirectories: boolean;
   readonly storeLinks: boolean;
@@ -151,6 +154,8 @@ async function parse(scope: ZipScope, limits: ArchiveLimits, defaults?: ArchiveC
   const commandPaths: string[] = [];
   let junkPaths = false;
   let dosNames = false;
+  let unicode: ZipOptions["unicode"] = "w";
+  let showUnicode: ZipOptions["showUnicode"];
   let fifo = false;
   let omitDirectories = false;
   let storeLinks = false;
@@ -217,12 +222,20 @@ async function parse(scope: ZipScope, limits: ArchiveLimits, defaults?: ArchiveC
         }
         const flag = argument[offset];
         const pair = argument.slice(offset, offset + 2);
-        if (pair === "sp" || pair === "sv" || pair === "sb") {
+        if (pair === "UN") {
+          let value = argument.slice(offset + 2) || args[++index];
+          if (value?.startsWith("=")) value = value.slice(1);
+          const modes = { q: "q", quit: "q", w: "w", warn: "w", i: "i", ignore: "i", n: "n", no: "n", e: "e", escape: "e" } as const;
+          if (!value || !Object.hasOwn(modes, value)) throw new ZipFailure(16, "Invalid command arguments", "unicode requires quit, warn, ignore, no, or escape");
+          unicode = modes[value as keyof typeof modes];
+          break;
+        } else if (pair === "su" || pair === "sU") { showUnicode = pair; offset++; }
+        else if (pair === "sp" || pair === "sv" || pair === "sb") {
           if (pair === "sp") { splitPause = true; descriptors = true; }
           if (pair === "sv") splitVerbose = true;
           if (pair === "sb") splitBell = true;
           offset++;
-        } else if (flag === "s" && !["sc", "sd", "sf", "so"].includes(pair)) {
+        } else if (flag === "s" && !["sc", "sd", "sf", "so", "su", "sU"].includes(pair)) {
           let value = argument.slice(offset + 1) || args[++index];
           if (value?.startsWith("=")) value = value.slice(1);
           if (!value) throw new ZipFailure(16, "Invalid command arguments", "split size requires a value");
@@ -506,30 +519,28 @@ async function parse(scope: ZipScope, limits: ArchiveLimits, defaults?: ArchiveC
   if (filesync && (action !== "add" || grow)) throw new ZipFailure(16, "Invalid command arguments", "can't use -d, -f, -u, -U, or -g with filesync -FS\n");
   const diagnosticArgs = args.map((value, index) => passwordArguments.has(index - defaultsCount) ? "[redacted]" : zipPublicText(value));
   if (split && (archive === "-" || grow)) throw new ZipFailure(16, "Invalid command arguments", "split output requires a file and cannot grow");
-  return { repair, adjust, split, splitPause, splitVerbose, splitBell, password, encrypt, ...(aes ? { aes } : {}), args: diagnosticArgs, action, archive, output, recursive, recursivePatterns, noWild, stopAtDirectories, quiet, verbose, showFiles, debug, displayBytes, displayCounts, displayUsize, displayVolume, dotSize, globalDots, junkPaths, dosNames, fifo, omitDirectories, storeLinks: storeLinks && !dosNames, test, testCommand, difference, grow, tempPath, junkSfx, logPath, logAppend, logInfo, mustMatch, filesync, archiveComment, entryComments, latestTime, toCrlf, fromCrlf, move, fromDate, beforeDate, descriptors, zip64, metadata, includes, excludes, level, method, suffixes, operands: [...names, ...operands], firstOperand };
+  return { repair, adjust, split, splitPause, splitVerbose, splitBell, password, encrypt, ...(aes ? { aes } : {}), args: diagnosticArgs, action, archive, output, recursive, recursivePatterns, noWild, stopAtDirectories, quiet, verbose, showFiles, debug, displayBytes, displayCounts, displayUsize, displayVolume, dotSize, globalDots, junkPaths, dosNames, unicode, showUnicode, fifo, omitDirectories, storeLinks: storeLinks && !dosNames, test, testCommand, difference, grow, tempPath, junkSfx, logPath, logAppend, logInfo, mustMatch, filesync, archiveComment, entryComments, latestTime, toCrlf, fromCrlf, move, fromDate, beforeDate, descriptors, zip64, metadata, includes, excludes, level, method, suffixes, operands: [...names, ...operands], firstOperand };
 }
 
-function memberName(path: string, limits: ArchiveLimits): string {
+function memberName(path: string, limits: ArchiveLimits, junkPaths = false): string {
   if (path.startsWith("//") && !path.startsWith("///")) fail("UNC source paths are unsupported");
   let start = 0;
   while (path[start] === "/") start++;
   while (path.slice(start, start + 2) === "./") start += 2;
   const name = path.slice(start);
-  if (name.split("/").includes("..")) fail("parent-component archive names are unsupported");
+  if (!junkPaths && name.split("/").includes("..")) fail("parent-component archive names are unsupported");
   if (name && name !== ".") checkPath(name, limits);
   return name === "." ? "" : name;
 }
 
-async function inspectSource(scope: ZipScope, path: string, storeLinks: boolean): Promise<{ canonical: string; stat: FuseEntry }> {
-  const { fs, signal } = scope.context;
+function samePath(first: Uint8Array, second: Uint8Array): boolean {
+  return first.length === second.length && first.every((byte, index) => byte === second[index]);
+}
+
+async function inspectSource(scope: ZipScope, path: string | BytePath, storeLinks: boolean) {
   const stat = await scope.stat(path, !storeLinks);
-  if (!stat) throw new FsError("ENOENT", { path });
-  try {
-    const canonical = storeLinks && stat.attr.type === "symlink"
-      ? `${await realpathFusePath(fs, dirname(path), { signal })}/${path.slice(path.lastIndexOf("/") + 1)}`
-      : await realpathFusePath(fs, path, { signal });
-    return { canonical, stat };
-  } catch (error) { await scope.forget(stat); throw error; }
+  if (!stat) throw new FsError("ENOENT", typeof path === "string" ? { path } : {});
+  return { canonical: stat.canonicalPath.bytes(), stat };
 }
 
 async function filterName(name: string, selection: Selection, includeCount: number): Promise<boolean> {
@@ -546,6 +557,13 @@ async function filterName(name: string, selection: Selection, includeCount: numb
 async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?: ZipLog, host?: ArchiveCommandsOptions["zipHost"]) {
   const context = scope.context;
   const limits = budget.limits;
+  const displayName = (name: string) => {
+    const value = zipPublicText(parsed.unicode === "e" ? zipUnicodeEscape(name) : name);
+    if (!parsed.showUnicode) return escapeText(value, "display");
+    let result = "";
+    for (const character of value) result += character.codePointAt(0)! >= 160 ? character : escapeText(character, "display");
+    return result;
+  };
   if (parsed.archive === "-" && parsed.action !== "add") throw new ZipFailure(16, "Invalid command arguments", "can't use -d, -f, -u, -U, or -g on stdout\n");
   let temporary: { name: string; parent: string; parentStat: FuseEntry } | undefined;
   if (parsed.archive !== "-" && parsed.tempPath !== undefined && parsed.showFiles === undefined) {
@@ -609,7 +627,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
   let payloadSpool: ZipMetadataSpool | undefined;
   let payloadSource: ZipReadSource | undefined;
   let payloadSize = 0;
-  type StoredEntry = ZipEntry & { bankOffset?: number; inputName?: string; inputStat?: FuseEntry | undefined; inputCanonical?: string | undefined; inputFifo?: boolean | undefined; selectedSource?: string; converted?: boolean };
+  type StoredEntry = ZipEntry & { bankOffset?: number; inputName?: string; inputStat?: FuseEntry | undefined; inputCanonical?: Uint8Array | undefined; inputPath?: Uint8Array | undefined; inputFifo?: boolean | undefined; selectedSource?: string; converted?: boolean };
   const identityScopes: unknown[] = [];
   const encodeState = (value: unknown): unknown => {
     if (value === null || typeof value !== "object" || value instanceof Uint8Array || value instanceof Date) return value;
@@ -657,7 +675,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
         const name = entry.inputName;
         const raw = (async function* (): ByteSource {
           if (name === "-") { yield* scope.stdin; return; }
-          const path = vfsPath(context.cwd, name);
+          const path = entry.inputPath ? new BytePath(entry.inputPath) : vfsPath(context.cwd, name);
           try {
           try { yield* scope.input(path, entry.inputFifo, entry.inputFifo ? undefined : entry.inputStat); }
           catch (error) {
@@ -667,7 +685,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
           }
           const current = await inspectSource(scope, path, parsed.storeLinks);
           try {
-            if (current.canonical !== entry.inputCanonical || !unchanged(entry.inputStat!, current.stat)) fail(`source changed while reading: ${name}`);
+            if (!samePath(current.canonical, entry.inputCanonical!) || !unchanged(entry.inputStat!, current.stat)) fail(`source changed while reading: ${name}`);
             const revision = entry.inputStat!.attr.revision;
             if (revision) await scope.operation(() => context.fs.getattr(entry.inputStat!.ino, undefined, { signal: context.signal, expected: revision }));
           } catch (error) {
@@ -692,6 +710,14 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
   let archive: ZipArchive | ZipIndexedArchive = { entries: [], comment: new Uint8Array() };
   let inputPaths: readonly string[] = [];
   let inputSplit: number | undefined;
+  let unicodeMismatches = 0;
+  const readProfile: ZipReadProfile = {
+    ...(parsed.unicode === "n" ? { unicode: "local" as const } : {}),
+    onUnicodeMismatch() {
+      if (parsed.unicode === "q") throw new ZipFailure(3, "Zip file structure invalid", "Unicode path error");
+      if (parsed.unicode === "w" || parsed.unicode === "e") unicodeMismatches++;
+    },
+  };
   if (existing && input) {
     if (existing.attr.size < 0n || existing.attr.size > BigInt(Number.MAX_SAFE_INTEGER) || Number(existing.attr.size) > limits.maxArchiveBytes) fail("archive byte limit exceeded");
     const retained = parsed.adjust ? await openZipSource(scope, input) : await openZipVolumes(scope, input, host, parsed.repair !== undefined);
@@ -745,7 +771,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
       if (partial) progress.push("\tzip warning: partial recovery; some entries were not recovered\n");
       return { kind: "staged-source" as const, inputSplit, inputPaths, publication: { ...publication, ...(parsed.test ? { validate: (path: ZipSpool) => testZipCommand(scope, parsed.testCommand, path, budget, parsed.archive, parsed.quiet, parsed.password) } : {}) }, source, scratch, progress, exitCode: 0, moveBacking, moves: [] };
     }
-    archive = parsed.junkSfx ? await readZipSfx(retained.source, limits, context.signal, parsed.password, scratch) : scratch ? await readZipIndexedArchive(retained.source, limits, context.signal, scratch, { retain: true, grow: parsed.grow, ...(resolved.disks ? { disks: resolved.disks } : {}) }) : await readZipArchive(retained.source, limits, context.signal, { retain: true, grow: parsed.grow, ...(resolved.disks ? { disks: resolved.disks } : {}) });
+    archive = parsed.junkSfx ? await readZipSfx(retained.source, limits, context.signal, parsed.password, scratch) : scratch ? await readZipIndexedArchive(retained.source, limits, context.signal, scratch, { ...readProfile, retain: true, grow: parsed.grow, ...(resolved.disks ? { disks: resolved.disks } : {}) }) : await readZipArchive(retained.source, limits, context.signal, { ...readProfile, retain: true, grow: parsed.grow, ...(resolved.disks ? { disks: resolved.disks } : {}) });
     const current = await scope.stat(input);
     try {
       if (!current || !unchanged(existing, current)) fail("archive changed while reading");
@@ -759,6 +785,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     }
     finally { if (current) await scope.forget(current); }
   }
+  if (unicodeMismatches) await budget.output("\tzip warning: Unicode does not match path - ignoring Unicode\n");
   const logStat = parsed.logPath === undefined ? undefined : await scope.stat(vfsPath(context.cwd, parsed.logPath));
   const old = stateMap<ZipEntry>();
   for await (const entry of archive.entries) await await old.set(entry.name, entry);
@@ -775,12 +802,12 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
   // Info-ZIP junks filter paths too, but matches them against source names.
   const selection = new Selection([...parsed.includes, ...parsed.excludes].map(pattern => parsed.junkPaths ? pattern.slice(pattern.lastIndexOf("/") + 1) : pattern), limits, context.signal, { noWild: parsed.noWild, stopAtDirectories: parsed.stopAtDirectories });
   const recursiveSelection = parsed.recursivePatterns ? new Selection(parsed.dosNames ? parsed.operands.map(zipDosName) : parsed.operands, limits, context.signal, { noWild: parsed.noWild, stopAtDirectories: parsed.stopAtDirectories, trailingComponents: true }) : undefined;
-  const ancestors: { path: string; stat: FuseEntry }[] = [];
+  const ancestors: { path: Uint8Array; stat: FuseEntry }[] = [];
   let visits = 0;
   let work = 0;
   let compressedBytes = 0;
   let invalidStoreName: string | undefined;
-  const encodeSelected = async (source: string, name: string, input: Uint8Array | ByteSource, attributes: Pick<ZipEntry, "modified" | "accessed" | "uid" | "gid" | "mode" | "directory" | "symlink">, expectedSize?: number, sourceStat?: FuseEntry, sourceCanonical?: string, sourceFifo?: boolean) => {
+  const encodeSelected = async (source: string, name: string, input: Uint8Array | ByteSource, attributes: Pick<ZipEntry, "modified" | "accessed" | "uid" | "gid" | "mode" | "directory" | "symlink">, expectedSize?: number, sourceStat?: FuseEntry, sourceCanonical?: Uint8Array, sourceFifo?: boolean, sourcePath?: Uint8Array, rawName?: Uint8Array) => {
     const live = !(input instanceof Uint8Array);
     let bytes = live ? new Uint8Array() : input;
     const sourceSize = live ? expectedSize ?? 0 : bytes.length;
@@ -798,7 +825,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     if (live) {
       const converting = parsed.toCrlf || parsed.fromCrlf;
       const convertedInput = converting ? zipLineEndingStream(input as ByteSource, parsed.fromCrlf, store, Math.min(limits.maxEntryBytes, limits.maxTotalBytes), context.signal, level, converted => { entry.converted = converted; }) : input as ByteSource;
-      entry = { ...entry, inputName: source, inputStat: sourceStat, inputCanonical: sourceCanonical, inputFifo: sourceFifo, data: new Uint8Array(), size: expectedSize ?? 0, source: convertedInput, level,
+      entry = { ...entry, inputName: source, inputStat: sourceStat, inputCanonical: sourceCanonical, inputPath: sourcePath, inputFifo: sourceFifo, data: new Uint8Array(), size: expectedSize ?? 0, source: convertedInput, level,
         method: store || expectedSize === 0 && !streamingStdout ? 0 : parsed.method === "lzma" ? 14 : parsed.method === "bzip2" ? 12 : 8, ...(parsed.method === "lzma" && !store && !(expectedSize === 0 && !streamingStdout) ? { flags: 0x802 } : {}), ...(expectedSize === undefined ? {} : converting ? { maxSourceSize: expectedSize * (parsed.toCrlf ? 2 : 1) } : { expectedSize }) };
       if ((!streamingStdout || parsed.archiveComment || parsed.entryComments) && scratch) {
         const conversionEntry = entry;
@@ -833,15 +860,20 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     if (parsed.metadata !== "default") entry = updateZipExtras(entry, prior, parsed.metadata, limits);
     if ((entry.compressedSize ?? entry.data.length) > limits.maxArchiveBytes - compressedBytes) fail("archive byte limit exceeded");
     compressedBytes += entry.compressedSize ?? entry.data.length;
+    if (rawName) {
+      const utf8 = samePath(encodeBytes(name), rawName);
+      entry.rawName = rawName;
+      entry.flags = (entry.flags ?? 0x800) & ~0x800 | (utf8 ? 0x800 : 0);
+    }
     if (await dosConvertedNames.has(name)) {
-      entry = { ...entry, mode: attributes.directory ? 0o040755 : 0o100644, versionMadeBy: 30, externalAttributes: attributes.directory ? 16 : 0, flags: (entry.flags ?? 0) & ~0x800 | (prior?.comment?.some(byte => byte >= 128) ? (prior.flags ?? 0) & 0x800 : 0) };
+      entry = { ...entry, mode: attributes.directory ? 0o040755 : 0o100644, versionMadeBy: 30, externalAttributes: attributes.directory ? 16 : 0, flags: (entry.flags ?? 0) & ~0x800 | (name.split("").some(character => character.charCodeAt(0) >= 128) && samePath(encodeBytes(name), entry.rawName ?? encodeBytes(name)) ? 0x800 : prior?.comment?.some(byte => byte >= 128) ? (prior.flags ?? 0) & 0x800 : 0) };
     }
     if (parsed.encryption && !entry.directory) entry.encryption = parsed.encryption;
     entry.selectedSource = source;
     await selected.set(name, { entry, source, sourceSize });
     if (parsed.entryComments) await commentNames.set(name, true);
   };
-  const visit = async (source: string, name: string, depth: number, storedName = false): Promise<void> => {
+  const visit = async (source: string, name: string, depth: number, storedName = false, sourcePath?: Uint8Array, rawName?: Uint8Array): Promise<void> => {
     context.signal.throwIfAborted();
     if (++visits > limits.maxMembers) fail("traversal member limit exceeded");
     if (++work > limits.maxPatternSteps) fail("archive work limit exceeded");
@@ -872,9 +904,9 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
       await encodeSelected(source, name, scope.stdin, { modified, mode: stat?.mode ?? 0o010660, directory: false, symlink: false }, size);
       return;
     }
-    const path = vfsPath(context.cwd, source);
-    checkPath(path, limits);
-    let canonical: string;
+    const path = sourcePath ? new BytePath(sourcePath) : vfsPath(context.cwd, source);
+    checkPath(sourcePath ? zipSourceName(sourcePath) : path as string, limits);
+    let canonical: Uint8Array;
     let stat: FuseEntry;
     try {
       ({ canonical, stat } = await inspectSource(scope, path, parsed.storeLinks));
@@ -905,12 +937,12 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     }
     let deferredInput = false;
     try {
-    checkPath(canonical, limits);
+    checkPath(zipSourceName(canonical), limits);
     if (stat.attr.size < 0n || stat.attr.size > BigInt(Number.MAX_SAFE_INTEGER)) fail("ZIP source size is unsupported");
     const size = Number(stat.attr.size);
     const mtimeMs = Number(stat.attr.mtimeNs ?? 0n) / 1e6;
     if (stat.attr.mode === undefined) fail("ZIP source mode is unavailable");
-    if (canonical === output || canonical === input || (existing && existing.ino === stat.ino) || (publication?.existing && publication.existing.ino === stat.ino)) return;
+    if (output !== undefined && samePath(canonical, encodeBytes(output)) || input !== undefined && samePath(canonical, encodeBytes(input)) || (existing && existing.ino === stat.ino) || (publication?.existing && publication.existing.ino === stat.ino)) return;
     const symlink = parsed.storeLinks && stat.attr.type === "symlink";
     const fifoSource = (stat.attr.mode & 0o170000) === 0o010000;
     if (fifoSource && !parsed.fifo || stat.attr.type !== "file" && stat.attr.type !== "directory" && !symlink && !fifoSource) {
@@ -918,7 +950,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
       return;
     }
     const directory = stat.attr.type === "directory";
-    if (directory && name && !name.endsWith("/")) name += "/";
+    if (directory && name && !name.endsWith("/")) { name += "/"; if (rawName) rawName = Uint8Array.from([...rawName, 47]); }
     const dateIncluded = zipDateMatches(new Date(mtimeMs), parsed.fromDate, parsed.beforeDate);
     const nameIncluded = (dateIncluded || parsed.entryComments) && await filterName(name, selection, parsed.includes.length) && (!recursiveSelection || await recursiveSelection.matches(name, true));
     const included = dateIncluded && nameIncluded;
@@ -926,10 +958,11 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
       if (log) log.failed = true;
       throw new ZipFailure(16, "Invalid command arguments", "ZIP log may not alias a selected source");
     }
-    const sourceName = name;
-    if (parsed.junkPaths && !storedName) name = directory ? "" : name.slice(name.lastIndexOf("/") + 1);
+    const sourceRawName = rawName ?? encodeBytes(name);
+    if (parsed.junkPaths && !storedName) { name = directory ? "" : name.slice(name.lastIndexOf("/") + 1); if (rawName) rawName = directory ? new Uint8Array() : rawName.slice(rawName.lastIndexOf(47) + 1); }
     if (parsed.dosNames && !storedName && name && included) {
-      name = zipDosName(name);
+      rawName = zipDosNameBytes(rawName ?? encodeBytes(name));
+      name = zipSourceName(rawName);
       if (!name || (directory ? name.slice(0, -1) : name).split("/").some(component => !component)) throw new ZipFailure(16, "Invalid command arguments", "DOS conversion produces an empty component");
       await dosConvertedNames.set(name, true);
     }
@@ -944,7 +977,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     const eligible = parsed.action !== "update" && parsed.action !== "freshen"
       || (prior ? Math.floor(mtimeMs / 1000) > Math.floor(prior.modified.getTime() / 1000) : parsed.action === "update");
     if (parsed.showFiles === undefined && parsed.move && (!parsed.difference || !current && eligible) && name && included && !(directory && parsed.omitDirectories) && (prior || parsed.action !== "freshen")) {
-      if (!await moves.has(path)) await moves.set(path, await inspectZipMoveSource(scope, path, source));
+      if (!await moves.has(source)) await moves.set(source, await inspectZipMoveSource(scope, path, source));
     }
     if (name && included && eligible && (!current || parsed.showFiles !== undefined) && !(directory && parsed.omitDirectories)) {
       checkPath(name, limits);
@@ -970,7 +1003,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
               }
               const current = await inspectSource(scope, path, parsed.storeLinks);
               try {
-                if (current.canonical !== canonical || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`);
+                if (!samePath(current.canonical, canonical) || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`);
                 const revision = stat.attr.revision;
                 if (revision) await scope.operation(() => context.fs.getattr(stat.ino, undefined, { signal: context.signal, expected: revision }));
               } catch (error) {
@@ -983,7 +1016,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
               } finally { await scope.forget(stat); }
             })();
             deferredInput = true;
-            await encodeSelected(source, name, input, { ...(stat.attr.uid === undefined ? {} : { uid: stat.attr.uid }), ...(stat.attr.gid === undefined ? {} : { gid: stat.attr.gid }), modified: new Date(mtimeMs), ...(stat.attr.atimeNs === undefined ? {} : { accessed: new Date(Number(stat.attr.atimeNs) / 1e6) }), mode: 0o100644, directory: false, symlink: false }, undefined, stat, canonical, true);
+            await encodeSelected(source, name, input, { ...(stat.attr.uid === undefined ? {} : { uid: stat.attr.uid }), ...(stat.attr.gid === undefined ? {} : { gid: stat.attr.gid }), modified: new Date(mtimeMs), ...(stat.attr.atimeNs === undefined ? {} : { accessed: new Date(Number(stat.attr.atimeNs) / 1e6) }), mode: 0o100644, directory: false, symlink: false }, undefined, stat, canonical, true, sourcePath, rawName);
             return;
           }
           if (!directory && !symlink) {
@@ -997,7 +1030,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
               }
               const current = await inspectSource(scope, path, parsed.storeLinks);
               try {
-                if (current.canonical !== canonical || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`);
+                if (!samePath(current.canonical, canonical) || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`);
                 const revision = stat.attr.revision;
                 if (revision) await scope.operation(() => context.fs.getattr(stat.ino, undefined, { signal: context.signal, expected: revision }));
               } catch (error) {
@@ -1009,7 +1042,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
               } finally { await scope.forget(stat); }
             })();
             deferredInput = true;
-            await encodeSelected(source, name, input, { ...(stat.attr.uid === undefined ? {} : { uid: stat.attr.uid }), ...(stat.attr.gid === undefined ? {} : { gid: stat.attr.gid }), modified: new Date(mtimeMs), ...(stat.attr.atimeNs === undefined ? {} : { accessed: new Date(Number(stat.attr.atimeNs) / 1e6) }), mode: stat.attr.mode, directory, symlink }, size, stat, canonical);
+            await encodeSelected(source, name, input, { ...(stat.attr.uid === undefined ? {} : { uid: stat.attr.uid }), ...(stat.attr.gid === undefined ? {} : { gid: stat.attr.gid }), modified: new Date(mtimeMs), ...(stat.attr.atimeNs === undefined ? {} : { accessed: new Date(Number(stat.attr.atimeNs) / 1e6) }), mode: stat.attr.mode, directory, symlink }, size, stat, canonical, false, sourcePath, rawName);
             return;
           }
           let bytes: Uint8Array;
@@ -1030,7 +1063,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
           if (!directory && bytes.length !== size) fail(`source changed while reading: ${source}`);
           const current = await inspectSource(scope, path, parsed.storeLinks);
           try {
-            if (current.canonical !== canonical || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`);
+            if (!samePath(current.canonical, canonical) || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`);
             const revision = stat.attr.revision;
             if (revision) await scope.operation(() => context.fs.getattr(stat.ino, undefined, { signal: context.signal, expected: revision }));
           } catch (error) {
@@ -1039,40 +1072,36 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
             throw error;
           }
           finally { await scope.forget(current.stat); }
-          await encodeSelected(source, name, bytes, { ...(stat.attr.uid === undefined ? {} : { uid: stat.attr.uid }), ...(stat.attr.gid === undefined ? {} : { gid: stat.attr.gid }), modified: new Date(mtimeMs), ...(stat.attr.atimeNs === undefined ? {} : { accessed: new Date(Number(stat.attr.atimeNs) / 1e6) }), mode: stat.attr.mode, directory, symlink });
+          await encodeSelected(source, name, bytes, { ...(stat.attr.uid === undefined ? {} : { uid: stat.attr.uid }), ...(stat.attr.gid === undefined ? {} : { gid: stat.attr.gid }), modified: new Date(mtimeMs), ...(stat.attr.atimeNs === undefined ? {} : { accessed: new Date(Number(stat.attr.atimeNs) / 1e6) }), mode: stat.attr.mode, directory, symlink }, undefined, undefined, undefined, false, sourcePath, rawName);
         }
       }
     }
     if (directory && !storedName && (parsed.recursive || parsed.recursivePatterns)) {
-      if (ancestors.some(ancestor => ancestor.path === canonical || ancestor.stat.ino === stat.ino)) fail(`directory cycle while archiving: ${source}`);
+      if (ancestors.some(ancestor => samePath(ancestor.path, canonical) || ancestor.stat.ino === stat.ino)) fail(`directory cycle while archiving: ${source}`);
       ancestors.push({ path: canonical, stat });
       try {
-        const directoryName = (bytes: Uint8Array): string => {
-          try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); }
-          catch { throw new FsError("ENOTSUP", { message: "ZIP cannot represent a filename with invalid UTF-8" }); }
-        };
-        let children: Iterable<{ name: string }> | AsyncIterable<{ name: string }>;
-        let ordered: ZipStateMap<{ name: string }> | undefined;
+        let children: Iterable<{ name: string; bytes: Uint8Array }> | AsyncIterable<{ name: string; bytes: Uint8Array }>;
+        let ordered: ZipStateMap<{ name: string; bytes: Uint8Array }> | undefined;
         if (scratch) {
           await scratch.initialize();
-          ordered = stateMap<{ name: string }>();
+          ordered = stateMap<{ name: string; bytes: Uint8Array }>();
           const iterator = iterateFuseDirectory(context.fs, path, { signal: context.signal })[Symbol.asyncIterator]();
           let count = 0;
           try {
             for (;;) {
               const next = await scope.operation(() => iterator.next());
               if (next.done) break;
-              const child = { name: directoryName(next.value.name) };
+              const child = { name: zipSourceName(next.value.name), bytes: next.value.name };
               if (++count > limits.maxMembers - visits) fail("traversal member limit exceeded");
-              await ordered.set(child.name, child);
+              await ordered.set(Array.from(child.bytes, byte => byte.toString(16).padStart(2, "0")).join(""), child);
             }
           } finally { await iterator.return?.(undefined); }
           children = { async *[Symbol.asyncIterator]() { for await (const [, child] of ordered!.sortedEntries()) yield child; } };
         } else {
-          const listed: { name: string }[] = [];
+          const listed: { name: string; bytes: Uint8Array }[] = [];
           for await (const entry of iterateFuseDirectory(context.fs, path, { signal: context.signal })) {
             if (listed.length >= limits.maxMembers - visits) fail("traversal member limit exceeded");
-            listed.push({ name: directoryName(entry.name) });
+            listed.push({ name: zipSourceName(entry.name), bytes: entry.name });
           }
           if (listed.length > limits.maxMembers - visits) fail("traversal member limit exceeded");
           children = listed;
@@ -1081,7 +1110,9 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
           for await (const child of children) {
             if (!child.name || child.name === "." || child.name === ".." || child.name.includes("/") || child.name.includes("\0")) fail("invalid filesystem directory entry");
             const prefix = source === "." ? "" : source.endsWith("/") ? source : `${source}/`;
-            await visit(`${prefix}${child.name}`, `${sourceName}${child.name}`, depth + 1);
+            const rawChild = Uint8Array.from([...sourceRawName, ...child.bytes]);
+            const rawSource = Uint8Array.from([...canonical, ...(canonical.at(-1) === 47 ? [] : [47]), ...child.bytes]);
+            await visit(`${prefix}${child.name}`, zipSourceName(rawChild), depth + 1, false, rawSource, rawChild);
           }
         } finally { await ordered?.close(); }
       } finally { ancestors.pop(); }
@@ -1122,14 +1153,14 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     if (parsed.recursivePatterns) await visit(".", "", 0);
     else if (parsed.showFiles !== undefined && !parsed.operands.length) { /* Listing existing entries does not traverse sources. */ }
     else if (parsed.operands.length || parsed.action === "add") {
-      for (const operand of parsed.operands) await visit(operand, memberName(operand, limits), 0);
+      for (const operand of parsed.operands) await visit(operand, memberName(operand, limits, parsed.junkPaths), 0);
     } else for await (const entry of archive.entries) await visit(entry.name, memberName(entry.name, limits), 0);
   }
   if (payloadSpool) payloadSource = await payloadSpool.finish();
   if (!publication || !(parsed.split ?? inputSplit)) await log?.start();
   if (parsed.showFiles !== undefined) {
     const contains = !parsed.operands.length && !parsed.includes.length && !parsed.excludes.length;
-    const listing = (async function* (): AsyncIterable<{name: string; size: number}> {
+    const listing = (async function* (): AsyncIterable<{name: string; size: number; rawName?: Uint8Array; flags?: number}> {
       if (contains || parsed.action === "delete") {
         for await (const entry of archive.entries) if (contains || await deleted.has(entry.name)) yield entry;
       } else if (parsed.action === "copy") {
@@ -1141,7 +1172,11 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     let count = 0, size = 0;
     for await (const entry of listing) {
       count++; size += entry.size;
-      if (!parsed.quiet && parsed.showFiles) await budget.output(`  ${escapeText(zipPublicText(entry.name), "display")}\n`);
+      if (!parsed.quiet && parsed.showFiles) {
+        const localName = entry.rawName ? zipSourceName(entry.rawName) : entry.name;
+        await budget.output(`  ${displayName(parsed.showUnicode === "su" ? localName : entry.name)}\n`);
+        if (parsed.showUnicode === "su" && (localName !== entry.name || (entry.flags ?? 0) & 0x800 && entry.name.split("").some(character => character.charCodeAt(0) >= 128))) await budget.output(`     Escaped Unicode:  ${displayName(entry.name)}\n`);
+      }
     }
     await budget.output(`Total ${count} entries (${size} bytes)\n`);
     return { kind: "current" as const, exitCode: 0, moveBacking, moves: [] };
@@ -1213,16 +1248,16 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     const dots = ".".repeat(dotCount);
     if (entry.source && parsed.fromCrlf && entry.size > 0 && entry.method !== 0 && entry.internalAttributes === 0) await conversionWarnings.set(entry.name, `\tzip warning: ${await convertedNames.has(entry.name) ? "-ll used on binary file - corrupted?" : "has binary so -ll ignored"}\n`);
     const warning = await conversionWarnings.get(entry.name);
-    await queue(`${prefix}${update ? parsed.action === "freshen" ? "freshening:" : "updating:" : "  adding:"} ${escapeText(zipPublicText(entry.name), "display")}${usize}${verbose}${warning ? `\n${warning}` : ""} ${dots ? `${dots} ` : ""}(${entry.method === 14 ? `lzma ${percentage}%` : entry.method === 12 ? `bzipped ${percentage}%` : entry.method === 8 ? `deflated ${percentage}%` : "stored 0%"})\n`);
+    await queue(`${prefix}${update ? parsed.action === "freshen" ? "freshening:" : "updating:" : "  adding:"} ${displayName(entry.name)}${usize}${verbose}${warning ? `\n${warning}` : ""} ${dots ? `${dots} ` : ""}(${entry.method === 14 ? `lzma ${percentage}%` : entry.method === 12 ? `bzipped ${percentage}%` : entry.method === 8 ? `deflated ${percentage}%` : "stored 0%"})\n`);
   };
   const pendingProgress = stateMap<boolean>();
   let growReplaced = false;
   for await (const entry of archive.entries) {
     if (++work > limits.maxPatternSteps) fail("archive work limit exceeded");
-    if (await deleted.has(entry.name)) { await queue(`${await stats(entry)}deleting: ${escapeText(zipPublicText(entry.name), "display")}\n`); continue; }
+    if (await deleted.has(entry.name)) { await queue(`${await stats(entry)}deleting: ${displayName(entry.name)}\n`); continue; }
     const replacement = await selected.get(entry.name);
     if (parsed.action === "copy") {
-      if (replacement) { growReplaced = true; await entries.push(replacement.entry); await queue(`${await stats(entry)} copying: ${escapeText(zipPublicText(entry.name), "display")}\n`); await selected.delete(entry.name); }
+      if (replacement) { growReplaced = true; await entries.push(replacement.entry); await queue(`${await stats(entry)} copying: ${displayName(entry.name)}\n`); await selected.delete(entry.name); }
       continue;
     }
     if (replacement) { growReplaced = true; await entries.push(replacement.entry); if (invalidStoreName || replacement.entry.source) await pendingProgress.set(replacement.entry.name, true); else await append(replacement.entry, true); await selected.delete(entry.name); }

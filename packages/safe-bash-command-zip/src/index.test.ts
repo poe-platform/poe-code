@@ -289,19 +289,19 @@ for (const scratch of [false, true]) test(`recursive ZIP preserves a BOM in chil
   assert.deepEqual(archive.entries.map(entry => entry.name).sort(), ['input/', 'input/x', 'input/\ufeffx'].sort());
 });
 
-for (const scratch of [false, true]) test(`recursive ZIP refuses invalid UTF-8 filenames explicitly, scratch=${scratch}`, async () => {
+for (const scratch of [false, true]) test(`recursive ZIP refuses slash-containing directory entries, scratch=${scratch}`, async () => {
   const memory = createMemoryFuseFileSystem(), core = memory;
   const directory = await core.mkdir!(core.root, new TextEncoder().encode('input'), 0o755);
   const file = await core.create!(directory.ino, new TextEncoder().encode("file"), { flag: 'wx' });
   await core.release(file.ino, file.fh); await core.forget(file.ino, 1); await core.forget(directory.ino, 1);
   const fs = { ...core,
-    async readdir(...args: Parameters<typeof core.readdir>) { const page = await core.readdir(...args); return { ...page, entries: page.entries.map(entry => ({ ...entry, name: Uint8Array.of(255) })) }; },
+    async readdir(...args: Parameters<typeof core.readdir>) { const page = await core.readdir(...args); return { ...page, entries: page.entries.map(entry => ({ ...entry, name: Uint8Array.of(47) })) }; },
     async getattr(...args: Parameters<typeof core.getattr>) { return { ...await core.getattr(...args), anonymousFiles: scratch }; },
     async lookup(...args: Parameters<typeof core.lookup>) { const entry = await core.lookup(...args); return { ...entry, attr: { ...entry.attr, anonymousFiles: scratch } }; },
   };
   const result = await run(createZipCommand(), ['-qr', 'archive.zip', 'input'], '', fs);
   assert.notEqual(result.exitCode, 0);
-  assert.match(result.stderr, /ENOTSUP/);
+  assert.match(result.stderr, /EIO|invalid filesystem directory entry/);
   await assert.rejects(statFusePath(memory, '/archive.zip'), { code: 'ENOENT' });
 });
 

@@ -14,11 +14,11 @@ test("published svgo supports multiple files and recursive excluded folder outpu
   await mkdirFusePath(fs, "/assets/sub", { recursive: true });
   for (const path of ["a.svg", "b.svg", "assets/sub/keep.svg", "assets/sub/skip.svg"])
     await writeFuseFile(fs, `/${path}`, new TextEncoder().encode(source));
-  const batch = await shell.exec("svgo a.svg b.svg -o output/");
+  const batch = await shell.exec("svgo --quiet a.svg b.svg -o output/");
   assert.equal(batch.exitCode, 0, batch.stderr);
   assert.equal(batch.stdout, "");
   assert.equal(batch.stderr, "");
-  const folder = await shell.exec("svgo -f assets -r --exclude '^skip' -o output");
+  const folder = await shell.exec("svgo --quiet -f assets -r --exclude '^skip' -o output");
   assert.equal(folder.exitCode, 0, folder.stderr);
   assert.equal(folder.stdout, "");
   assert.equal(folder.stderr, "");

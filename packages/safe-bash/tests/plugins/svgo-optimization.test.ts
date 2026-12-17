@@ -18,7 +18,7 @@ test("published svgo optimizes SVG through shell redirection and in-place files"
   assert.equal(redirected.stderr, "");
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output.svg")), expected);
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/input.svg")), source);
-  const inPlace = await shell.exec("svgo input.svg --multipass");
+  const inPlace = await shell.exec("svgo input.svg --multipass --quiet");
   assert.equal(inPlace.exitCode, 0, inPlace.stderr);
   assert.equal(inPlace.stdout, "");
   assert.equal(inPlace.stderr, "");

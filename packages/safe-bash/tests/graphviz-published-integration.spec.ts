@@ -13,7 +13,7 @@ test("Graphviz family registers all commands and works in shell pipelines", asyn
   await writeFuseFile(fs, "/graph.dot", new TextEncoder().encode("digraph { a -> b }"));
   const shell = new Shell({ fs: fs, cwd: "/" }).use(graphvizCommands());
   try {
-    expect(await shell.exec("dot -Tsvg graph.dot | svgo - -o graph.svg --multipass")).toMatchObject(
+    expect(await shell.exec("dot -Tsvg graph.dot | svgo - -o graph.svg --multipass --quiet")).toMatchObject(
       { exitCode: 0, stdout: "", stderr: "" }
     );
     expect(new TextDecoder().decode(await readFuseFile(fs, "/graph.svg"))).toContain("<svg");
@@ -81,7 +81,7 @@ test("bundled dot defaults to layout DOT and names each selected output", async 
   } finally { await shell.dispose(); }
 });
 
-test("bundled DOT rendering preserves rich content through an SVG pipeline", async () => {
+test("bundled DOT rendering preserves rich content with selected SVG optimizations", async () => {
   const shellSource: string = "../src/shell/shell.js";
   const pluginSource: string = "../src/commands/graphviz/index.js";
   const { Shell } = await import(shellSource);
@@ -90,7 +90,10 @@ test("bundled DOT rendering preserves rich content through an SVG pipeline", asy
   const source = 'digraph { a [shape=hexagon,URL="/node",label=<<TABLE><TR><TD><B>Bold</B></TD><TD HREF="/cell">Cell</TD></TR></TABLE>>]; a -> b [arrowhead=diamond] }';
   const shell = new Shell({ fs, cwd: "/" }).use(graphvizCommands());
   try {
-    expect(await shell.exec("dot -Tsvg | svgo - -o rich.svg", { stdin: source })).toMatchObject({
+    await writeFuseFile(fs, "/rich.mjs", new TextEncoder().encode(
+      'export default {plugins: [{name: "preset-default", params: {overrides: {removeUnknownsAndDefaults: false, convertShapeToPath: false}}}]};'
+    ));
+    expect(await shell.exec("dot -Tsvg | svgo - -o rich.svg --quiet --config rich.mjs", { stdin: source })).toMatchObject({
       exitCode: 0, stdout: "", stderr: ""
     });
     const svg = new TextDecoder().decode(await readFuseFile(fs, "/rich.svg"));

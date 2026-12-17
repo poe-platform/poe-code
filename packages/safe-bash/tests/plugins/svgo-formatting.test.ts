@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { Shell } from "../../src/shell/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+import { svgoCommands } from "../../src/commands/svgo/index.js";
+
+test("published svgo supports formatting, data URIs and quiet file statistics", async t => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(svgoCommands());
+  t.after(() => shell.dispose());
+  const version = await shell.exec("svgo --version --no-color");
+  assert.equal(version.exitCode, 0, version.stderr);
+  assert.equal(version.stdout, "4.0.0\n");
+  const formatted = await shell.exec("svgo -s 'data:image/svg+xml,%3Csvg%3E%3Ctext%3EHi%3C%2Ftext%3E%3C%2Fsvg%3E' --pretty --indent 20 --eol crlf --final-newline -p 20");
+  assert.equal(formatted.exitCode, 0, formatted.stderr);
+  assert.equal(formatted.stdout, '<svg>\r\n' + ' '.repeat(20) + '<text>Hi</text>\r\n</svg>\r\n');
+  const encoded = await shell.exec("svgo -s '<svg/>' --datauri unenc");
+  assert.equal(encoded.exitCode, 0, encoded.stderr);
+  assert.equal(encoded.stdout, 'data:image/svg+xml,data:image/svg+xml,<svg/>');
+  await writeFuseFile(fs, "/input.svg", new TextEncoder().encode("<svg> <!-- remove --> </svg>"));
+  const report = await shell.exec("svgo input.svg --no-color");
+  assert.equal(report.exitCode, 0, report.stderr);
+  assert.match(report.stdout, /^\ninput.svg:\nDone in \d+ ms!\n.* KiB - .*% = .* KiB\n$/u);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/input.svg")), "<svg/>");
+  const quiet = await shell.exec("svgo input.svg --quiet");
+  assert.equal(quiet.exitCode, 0, quiet.stderr);
+  assert.equal(quiet.stdout, "");
+  const bad = await shell.exec("svgo input.svg --eol invalid --quiet");
+  assert.equal(bad.exitCode, 1);
+  assert.match(bad.stderr, /invalid --eol/u);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/input.svg")), "<svg/>");
+});

@@ -68,7 +68,9 @@ test("bisect reads virtual files, supports exact bounds, and preserves numeric o
 });
 
 test("sampling and shuffling retain headers and complete records", async t => {
-  t.mock.method(Math, "random", () => 0);
+  const random = Math.random;
+  t.after(() => { Math.random = random; });
+  Math.random = () => 0;
   assert.deepEqual(await run(["sample", "2"], "n\n1\n2\n3\n"), { exitCode: 0, stdout: "n\n3\n2\n", stderr: "" });
   assert.deepEqual(await run(["shuffle"], "n\n1\n2\n3\n"), { exitCode: 0, stdout: "n\n2\n3\n1\n", stderr: "" });
   assert.equal((await run(["sample", "0"], "n\n1\n")).exitCode, 1);

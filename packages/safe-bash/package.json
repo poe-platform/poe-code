@@ -1347,7 +1347,7 @@
           "portable": true
         },
         "safe-bash-command-ssconvert": {
-          "version": "0.0.43",
+          "version": "0.0.51",
           "dependencies": {
             "@noble/ciphers": "2.4.0",
             "@noble/hashes": "2.4.0",
@@ -1512,7 +1512,7 @@
           "portable": true
         },
         "safe-bash-command-soffice": {
-          "version": "0.0.54",
+          "version": "0.0.55",
           "dependencies": {
             "@pdf-lib/fontkit": "1.1.1",
             "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.21",
@@ -1529,7 +1529,7 @@
             "css-tree": "https://registry.npmjs.org/css-tree/-/css-tree-3.2.1.tgz",
             "parse5": "7.3.0",
             "safe-bash-command-pandoc": "npm:@poe-platform/safe-bash-command-pandoc@0.0.32",
-            "safe-bash-command-ssconvert": "npm:@poe-platform/safe-bash-command-ssconvert@0.0.50",
+            "safe-bash-command-ssconvert": "npm:@poe-platform/safe-bash-command-ssconvert@0.0.51",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
           },
           "devDependencies": {
@@ -5102,7 +5102,7 @@
     "safe-bash-command-less": "npm:@poe-platform/safe-bash-command-less@0.0.19",
     "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.50",
     "safe-bash-command-uname": "npm:@poe-platform/safe-bash-command-uname@0.0.19",
-    "safe-bash-command-ssconvert": "npm:@poe-platform/safe-bash-command-ssconvert@0.0.43",
+    "safe-bash-command-ssconvert": "npm:@poe-platform/safe-bash-command-ssconvert@0.0.51",
     "safe-bash-command-html-to-markdown": "npm:@poe-platform/safe-bash-command-html-to-markdown@0.0.27",
     "safe-bash-command-shuf": "npm:@poe-platform/safe-bash-command-shuf@0.0.25",
     "safe-bash-command-nl": "npm:@poe-platform/safe-bash-command-nl@0.0.17",
@@ -5116,7 +5116,7 @@
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.24",
     "safe-bash-command-expr": "npm:@poe-platform/safe-bash-command-expr@0.0.19",
     "safe-bash-pdf-engine": "npm:@poe-platform/safe-bash-pdf-engine@0.0.19",
-    "safe-bash-command-soffice": "npm:@poe-platform/safe-bash-command-soffice@0.0.54",
+    "safe-bash-command-soffice": "npm:@poe-platform/safe-bash-command-soffice@0.0.55",
     "memfs": "4.56.10",
     "safe-bash-command-ffmpeg": "npm:@poe-platform/safe-bash-command-ffmpeg@0.0.27",
     "safe-bash-command-qpdf": "npm:@poe-platform/safe-bash-command-qpdf@0.0.76",

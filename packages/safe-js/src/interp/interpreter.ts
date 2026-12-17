@@ -2809,6 +2809,7 @@ async function bindIterationVariable(
     context = { ...context, generatorExpressionStates: new Map([...(context.generatorExpressionStates ?? []),
       [left.nodeId, { kind: "declaration", index: 0 }]]) };
   }
+  if (left.kind !== "var") predeclareDeclarationBindings(left, scope);
   if (left.disposal !== undefined) await registerScopeResource(scope, value, left.disposal, context.budget, createCoercionContext({...context, scope}));
   return bindPattern(declarator.id, value, { kind: left.kind }, scope, createPatternContext(context, scope));
 }

@@ -23,3 +23,18 @@ it.each([
     ok: true, returnValue: runInNewContext(`(function(){${source}})()`)
   });
 });
+
+it.each([
+  "let { x: a = a } of [{}]",
+  "const [a = b, b] of [[]]",
+  "let { x: a = a } in { key: 1 }"
+])("shadows outer bindings before loop defaults run: %s", async head => {
+  const source = `var a = "outer", b = "outer";
+    try { for (${head}) { return a; } } catch (error) { return error.name; }`;
+  expect(await run(source)).toMatchObject({ ok: true, returnValue: "ReferenceError" });
+});
+
+it("initializes loop bindings left to right in each iteration", async () => {
+  expect(await run("const out = []; for (const [a, b = a] of [[1], [2]]) out.push(b); return out;"))
+    .toMatchObject({ ok: true, returnValue: [1, 2] });
+});

@@ -686,7 +686,7 @@ async function readXlsxPackage(opc: Awaited<ReturnType<typeof openPackage>>, con
             const width = Number(attr(child(anchors[0], "ext"), "cx")) / 12700;
             const height = Number(attr(child(anchors[0], "ext"), "cy")) / 12700;
             if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0 && child(child(chart, "chart"), "plotArea")) {
-              sheets.push({ id, name, cells: [], visibility: attr(sheetNode, "state") === "hidden" ? "hidden" : attr(sheetNode, "state") === "veryHidden" ? "very-hidden" : "visible",
+              sheets.push({ id, name, cells: [], rows: [], columns: [], visibility: attr(sheetNode, "state") === "hidden" ? "hidden" : attr(sheetNode, "state") === "veryHidden" ? "very-hidden" : "visible",
                 unsupportedRecords: [{ source: relation.target, kind: "chart-sheet", disposition: "retained", data: { xml: data(chart), width, height } }] });
               if (deferredAxes) axisSources.push({ indexes: storedIndexes!.sheet(), defaultRowHeight: 15 });
               continue;

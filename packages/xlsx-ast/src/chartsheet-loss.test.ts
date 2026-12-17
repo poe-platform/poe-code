@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { createEngine, defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import { createXlsxStreamWriter, createXlsxWriter, readXlsx } from "./xlsx.js";
 
 it.each(["2006", "2008"] as const)("retains bar chart sheets through XLSX %s buffered and streamed exports", async edition => {
@@ -41,4 +42,24 @@ it.each(["2006", "2008"] as const)("refuses XLSX %s exports of unrepresented BIF
     })()).rejects.toMatchObject({ code: "unsupported-feature" });
     expect(written).toBe(0);
   }
+});
+
+it("retains chart sheets when worksheet cells and axes use working storage", async () => {
+  const input = new Uint8Array(await readFile(new URL("./fixtures/receipts-chartsheet.xlsx", import.meta.url)));
+  const chunks: Uint8Array[] = [];
+  const engine = createEngine({ workingFiles: { fs: createMemoryFuseFileSystem(), directory: "/" }, codecs: [{
+    id: "xlsx", description: "", extensions: ["xlsx"], sourceAxes: true, read: readXlsx, readSource: readXlsx,
+    readWorkbookSource: (source, context) => readXlsx(source, context, true),
+    writeWorkbookSource: createXlsxStreamWriter("2008"), writeStream: createXlsxStreamWriter("2008")
+  }] });
+  try {
+    await engine.convert({ input: { kind: "stream", filename: "input.xlsx", source: [input] }, importType: "xlsx", exportType: "xlsx",
+      destination: { kind: "stream", sink: { async write(bytes) { chunks.push(bytes.slice()); } } }
+    }, { signal: new AbortController().signal });
+    const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
+      environment: { env: {}, locale: "C", timezone: "UTC" } };
+    const saved = await readXlsx(Buffer.concat(chunks), context);
+    expect(saved.sheets.map(sheet => sheet.name)).toEqual(["Receipts", "Management report"]);
+    expect(saved.sheets[1]!.unsupportedRecords).toContainEqual(expect.objectContaining({ kind: "chart-sheet", disposition: "retained" }));
+  } finally { await engine.dispose(); }
 });

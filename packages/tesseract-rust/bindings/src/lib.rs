@@ -59,6 +59,7 @@ pub struct OcrResult {
     pub height: u32,
     pub confidence: i32,
     pub artifacts: Vec<OcrArtifact>,
+    pub diagnostics: String,
 }
 
 pub struct RecognizeTask {
@@ -85,7 +86,13 @@ impl Task for RecognizeTask {
             &poe_tesseract::Options {
                 model: poe_tesseract::Model {
                     language: &self.language,
-                    data: self.model.as_deref().unwrap_or(poe_tesseract::ENGLISH),
+                    data: self.model.as_deref().unwrap_or(
+                        if self.language.split('+').next() == Some("osd") {
+                            poe_tesseract::OSD
+                        } else {
+                            poe_tesseract::ENGLISH
+                        },
+                    ),
                 },
                 sublanguages: &self
                     .sublanguages
@@ -112,6 +119,7 @@ impl Task for RecognizeTask {
             width: result.width,
             height: result.height,
             confidence: result.confidence,
+            diagnostics: result.diagnostics,
             artifacts: result
                 .artifacts
                 .into_iter()
@@ -157,8 +165,10 @@ impl RecognizeTask {
                 limits.timeout_ms = value;
             }
         }
-        let language = options.language.unwrap_or_else(|| "eng".into());
-        if language.split('+').next() != Some("eng") && options.model.is_none() {
+        let language = options
+            .language
+            .unwrap_or_else(|| if options.psm == Some(0) { "osd" } else { "eng" }.into());
+        if !matches!(language.split('+').next(), Some("eng" | "osd")) && options.model.is_none() {
             return Err(Error::from_reason(
                 "Additional languages require model bytes",
             ));
@@ -168,8 +178,14 @@ impl RecognizeTask {
         }
         let sublanguages = options.sublanguages.unwrap_or_default();
         let mut remaining = limits.max_model_bytes;
-        for data in std::iter::once(options.model.as_deref().unwrap_or(poe_tesseract::ENGLISH))
-            .chain(sublanguages.values().map(|data| data.as_ref()))
+        for data in std::iter::once(options.model.as_deref().unwrap_or(
+            if language.split('+').next() == Some("osd") {
+                poe_tesseract::OSD
+            } else {
+                poe_tesseract::ENGLISH
+            },
+        ))
+        .chain(sublanguages.values().map(|data| data.as_ref()))
         {
             remaining = remaining
                 .checked_sub(data.len())
@@ -317,6 +333,7 @@ pub struct TesseractRequest {
     pub input: String,
     pub output: Option<String>,
     pub model_path: Option<String>,
+    pub tessdata_dir: Option<String>,
     pub language: String,
     pub oem: u32,
     pub config: Vec<String>,
@@ -329,29 +346,52 @@ pub struct TesseractRequest {
     pub config_files: Vec<String>,
 }
 
+#[napi(object)]
+pub struct TesseractLanguagesRequest {
+    pub list_languages: bool,
+    pub tessdata_dir: Option<String>,
+}
+
 #[napi]
-pub fn parse_tesseract(args: Vec<String>) -> Result<Either<String, TesseractRequest>> {
+pub fn parse_tesseract(
+    args: Vec<String>,
+) -> Result<Either3<String, TesseractRequest, TesseractLanguagesRequest>> {
     use poe_tesseract::cli::Action;
     match poe_tesseract::cli::parse_tesseract(&args).map_err(Error::from_reason)? {
-        Action::Help => Ok(Either::A(poe_tesseract::cli::HELP.into())),
-        Action::Version => Ok(Either::A(format!(
+        Action::Help => Ok(Either3::A(poe_tesseract::cli::HELP.into())),
+        Action::Version => Ok(Either3::A(format!(
             "tesseract {}\n",
             poe_tesseract::version()
         ))),
-        Action::Languages => Ok(Either::A("List of bundled languages (1):\neng\n".into())),
+        Action::Languages(tessdata_dir) => Ok(Either3::C(TesseractLanguagesRequest {
+            list_languages: true,
+            tessdata_dir,
+        })),
         Action::Recognize(request) => {
-            let model_path = request
-                .tessdata_dir
-                .map(|dir| format!("{dir}/{}.traineddata", request.language));
-            let output = if matches!(request.output.as_str(), "stdout" | "-") {
+            let model_path = request.tessdata_dir.as_ref().map(|dir| {
+                format!(
+                    "{dir}/{}.traineddata",
+                    request.language.split('+').next().unwrap()
+                )
+            });
+            let output = if request.psm == 2 || matches!(request.output.as_str(), "stdout" | "-") {
                 None
             } else {
-                Some(format!("{}.{}", request.output, request.format))
+                Some(format!(
+                    "{}.{}",
+                    request.output,
+                    if request.psm == 0 {
+                        "osd"
+                    } else {
+                        &request.format
+                    }
+                ))
             };
-            Ok(Either::B(TesseractRequest {
+            Ok(Either3::B(TesseractRequest {
                 input: request.input,
                 output,
                 model_path,
+                tessdata_dir: request.tessdata_dir,
                 language: request.language,
                 psm: request.psm,
                 oem: request.oem,

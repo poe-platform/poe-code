@@ -113,6 +113,10 @@ const result = await recognize(imageBytes, {
 });
 ```
 
+The CLI accepts `-l eng+deu` and script identifiers such as `-l script/Latin`.
+`--list-langs` lists bundled English and orientation data; add `--tessdata-dir`
+to discover models in that directory, including script subdirectories.
+
 Compose languages with `language: "eng+deu"`: `model` supplies the first language
 (or omit it for bundled English), and `sublanguages: { deu: germanBytes }`
 supplies the others. On the PDF CLI, `-l eng+deu` and `-l eng -l deu` are equivalent;
@@ -144,7 +148,12 @@ English supports LSTM. Safe dictionary loading flags (`load_system_dawg`,
 `load_freq_dawg`, `load_punc_dawg`, `load_number_dawg`, `load_unambig_dawg`,
 `load_bigram_dawg`) and `classify_bln_numeric_mode` accept 0 or 1.
 
-The primary and secondary models share `maxModelBytes`. Missing or invalid
+Page segmentation modes 0–13 are supported. Mode 0 writes orientation and script
+information (`.osd`); mode 2 writes layout diagnostics to stderr without OCR or
+output files. Modes 1 and 12 recognize text with orientation detection. Bundled
+OSD data is used unless the selected model directory or injected `osd` supplies it.
+
+The primary, secondary and orientation models share `maxModelBytes`. Missing or invalid
 sublanguages fail the call; native OCR never falls back to host model files.
 Application code controls model acquisition and trust.
 

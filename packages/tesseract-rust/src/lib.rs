@@ -19,6 +19,8 @@ mod pdfa;
 mod renderers;
 pub use renderers::Artifact;
 
+pub const OSD: &[u8] = include_bytes!("../assets/osd.traineddata");
+
 pub const ENGLISH: &[u8] = include_bytes!("../assets/eng.traineddata");
 
 #[derive(Clone, Copy)]
@@ -90,6 +92,7 @@ pub struct Recognition {
     pub height: u32,
     pub confidence: i32,
     pub artifacts: Vec<Artifact>,
+    pub diagnostics: String,
 }
 
 pub fn version() -> String {
@@ -124,6 +127,11 @@ fn prepare(
         .sublanguages
         .iter()
         .zip(&names)
+        .filter(|(model, _)| {
+            !(matches!(options.psm, 1 | 12)
+                && model.language == "osd"
+                && !language.split('+').any(|name| name == "osd"))
+        })
         .map(|(model, name)| NativeModel {
             language: name.as_ptr(),
             data: model.data.as_ptr(),
@@ -239,50 +247,91 @@ pub fn recognize(bytes: &[u8], options: &Options<'_>) -> Result<Recognition, Str
         height,
         confidence: 0,
         artifacts: Vec::new(),
+        diagnostics: String::new(),
     };
     let mut page = 0;
     loop {
-        let monitor = Monitor::new(options, remaining_time(options, started)?)?;
-        let handle = engine
-            .handle
-            .lock()
-            .map_err(|_| "OCR engine lock poisoned")?;
-        // The engine, monitor and borrowed cancellation flag live through this call.
-        let status = unsafe { TessBaseAPIRecognize(*handle, monitor.0) };
-        drop(handle);
-        remaining_time(options, started)?;
-        if status != 0 {
-            return Err("OCR recognition failed or exceeded its deadline".into());
+        if matches!(options.psm, 0 | 2) {
+            let handle = engine
+                .handle
+                .lock()
+                .map_err(|_| "OCR engine lock poisoned")?;
+            let ptr = unsafe { PoeTesseractAnalyse(*handle, options.psm, page) };
+            if ptr.is_null() {
+                return Err("OCR layout or orientation detection failed".into());
+            }
+            let text = unsafe { std::ffi::CStr::from_ptr(ptr) }
+                .to_string_lossy()
+                .into_owned();
+            unsafe { TessDeleteText(ptr) };
+            if result.text.len() + result.diagnostics.len() + text.len()
+                > options.limits.max_output_bytes
+            {
+                return Err("OCR output byte limit exceeded".into());
+            }
+            remaining_time(options, started)?;
+            if options.psm == 2 {
+                result.diagnostics.push_str(&text);
+            } else {
+                result.text.push_str(&text);
+            }
+        } else {
+            let monitor = Monitor::new(options, remaining_time(options, started)?)?;
+            let handle = engine
+                .handle
+                .lock()
+                .map_err(|_| "OCR engine lock poisoned")?;
+            // The engine, monitor and borrowed cancellation flag live through this call.
+            let osd = options
+                .sublanguages
+                .iter()
+                .find(|model| model.language == "osd")
+                .map_or(OSD, |model| model.data);
+            let status = unsafe {
+                PoeTesseractRecognize(*handle, monitor.0, osd.as_ptr(), osd.len() as i32)
+            };
+            drop(handle);
+            remaining_time(options, started)?;
+            if status != 0 {
+                return Err("OCR recognition failed or exceeded its deadline".into());
+            }
+            let text = engine.get_utf8_text().map_err(|e| e.to_string())?;
+            let tsv = engine.get_tsv_text(page).map_err(|e| e.to_string())?;
+            let hocr = engine.get_hocr_text(page).map_err(|e| e.to_string())?;
+            let separator = if page == 0 { "" } else { "\u{c}" };
+            let total = [
+                result.text.len(),
+                result.tsv.len(),
+                result.hocr.len(),
+                separator.len(),
+                text.len(),
+                tsv.len(),
+                hocr.len(),
+            ]
+            .into_iter()
+            .fold(0usize, usize::saturating_add);
+            if total > options.limits.max_output_bytes {
+                return Err("OCR output byte limit exceeded".into());
+            }
+            renderers.page(&engine, &page_bytes, page, &text, &tsv, &hocr, options)?;
+            result.text.push_str(separator);
+            result.text.push_str(&text);
+            result.tsv.push_str(&tsv);
+            result.hocr.push_str(&hocr);
+            if page == 0 {
+                result.confidence = engine.mean_text_conf().map_err(|e| e.to_string())?;
+            }
+            remaining_time(options, started)?;
         }
-        let text = engine.get_utf8_text().map_err(|e| e.to_string())?;
-        let tsv = engine.get_tsv_text(page).map_err(|e| e.to_string())?;
-        let hocr = engine.get_hocr_text(page).map_err(|e| e.to_string())?;
-        let separator = if page == 0 { "" } else { "\u{c}" };
-        let total = [
-            result.text.len(),
-            result.tsv.len(),
-            result.hocr.len(),
-            separator.len(),
-            text.len(),
-            tsv.len(),
-            hocr.len(),
-        ]
-        .into_iter()
-        .fold(0usize, usize::saturating_add);
-        if total > options.limits.max_output_bytes {
-            return Err("OCR output byte limit exceeded".into());
-        }
-        renderers.page(&engine, &page_bytes, page, &text, &tsv, &hocr, options)?;
-        result.text.push_str(separator);
-        result.text.push_str(&text);
-        result.tsv.push_str(&tsv);
-        result.hocr.push_str(&hocr);
-        if page == 0 {
-            result.confidence = engine.mean_text_conf().map_err(|e| e.to_string())?;
-        }
-        remaining_time(options, started)?;
         let Some(pages) = pages.as_mut().filter(|pages| pages.more_images()) else {
-            result.artifacts = renderers.finish()?;
+            result.artifacts = match options.psm {
+                0 => vec![renderers::Artifact {
+                    extension: "osd",
+                    data: result.text.as_bytes().to_vec(),
+                }],
+                2 => Vec::new(),
+                _ => renderers.finish()?,
+            };
             remaining_time(options, started)?;
             return Ok(result);
         };
@@ -415,6 +464,17 @@ fn validate_options(options: &Options<'_>) -> Result<(), String> {
         }
     }
     let mut remaining = limits.max_model_bytes;
+    if matches!(options.psm, 1 | 12)
+        && !options
+            .sublanguages
+            .iter()
+            .any(|model| model.language == "osd")
+        && primary.language != "osd"
+    {
+        remaining = remaining
+            .checked_sub(OSD.len())
+            .ok_or("OCR model byte limit exceeded")?;
+    }
     let models: Vec<_> = std::iter::once(&primary)
         .chain(options.sublanguages)
         .collect();
@@ -438,8 +498,8 @@ fn validate_options(options: &Options<'_>) -> Result<(), String> {
             }
         }
     }
-    if options.psm > 13 || matches!(options.psm, 0 | 1 | 2 | 12) {
-        return Err("Supported page segmentation modes are 3–11 and 13; orientation detection requires a separate OSD model".into());
+    if options.psm > 13 {
+        return Err("Page segmentation mode must be between 0 and 13".into());
     }
     if options.dpi == 0 || options.dpi > i32::MAX as u32 {
         return Err("OCR DPI must be positive and fit in signed 32 bits".into());
@@ -494,10 +554,12 @@ fn recognition_config(config: &[String]) -> Result<Vec<(CString, CString)>, Stri
 }
 
 fn valid_language(language: &str) -> bool {
-    !language.is_empty()
-        && language
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    language.split('/').all(|part| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    })
 }
 
 /// Validate a traineddata file and return its explicitly requested sublanguages.
@@ -626,7 +688,13 @@ unsafe extern "C-unwind" {
     );
     #[cfg(feature = "pdf")]
     fn TessPageIteratorDelete(handle: *mut c_void);
-    fn TessBaseAPIRecognize(handle: *mut c_void, monitor: *mut c_void) -> i32;
+    fn PoeTesseractRecognize(
+        handle: *mut c_void,
+        monitor: *mut c_void,
+        osd: *const u8,
+        size: i32,
+    ) -> i32;
+    fn PoeTesseractAnalyse(handle: *mut c_void, psm: u32, page: i32) -> *mut std::ffi::c_char;
     fn TessMonitorCreate() -> *mut c_void;
     fn TessMonitorDelete(monitor: *mut c_void);
     fn TessMonitorSetDeadlineMSecs(monitor: *mut c_void, deadline: i32);
@@ -635,6 +703,10 @@ unsafe extern "C-unwind" {
         monitor: *mut c_void,
         callback: unsafe extern "C" fn(*mut c_void, i32) -> bool,
     );
+}
+
+unsafe extern "C" {
+    fn TessDeleteText(text: *mut std::ffi::c_char);
 }
 
 struct Monitor(*mut c_void);

@@ -35,6 +35,7 @@ export interface OcrResult {
   height: number;
   confidence: number;
   artifacts: { extension: string; data: Uint8Array }[];
+  diagnostics: string;
 }
 export function recognize(image: Uint8Array, options?: OcrOptions): Promise<OcrResult>;
 export interface PdfOcrOptions extends OcrOptions {
@@ -71,7 +72,9 @@ export interface PdfOcrOptions extends OcrOptions {
 export interface PdfOcrResult { pdf: Uint8Array; text: string; pages: number; }
 export function recognizePdf(pdf: Uint8Array, options?: PdfOcrOptions): Promise<PdfOcrResult>;
 export const tesseractConfigs: Readonly<Record<string, string>>;
+export interface TesseractLanguagesRequest { listLanguages: true; tessdataDir?: string; }
 export interface TesseractRequest {
+  tessdataDir?: string;
   input: string;
   output?: string;
   modelPath?: string;
@@ -87,7 +90,7 @@ export interface TesseractRequest {
   configFiles: string[];
 }
 /** Returns informational output or a request for the host to supply image/model bytes. */
-export function parseTesseract(args: string[]): string | TesseractRequest;
+export function parseTesseract(args: string[]): string | TesseractRequest | TesseractLanguagesRequest;
 export interface OcrMyPdfRequest {
   input: string;
   output?: string;

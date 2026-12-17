@@ -69,7 +69,7 @@ fn information_commands_need_no_input_image() {
     ));
     assert!(matches!(
         parse_tesseract(&args(&["--list-langs"])),
-        Ok(Action::Languages)
+        Ok(Action::Languages(None))
     ));
 }
 

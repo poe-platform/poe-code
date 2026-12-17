@@ -3,7 +3,8 @@ let native;
 
 function validateNumbers(options) {
   if (options.oem !== undefined && (!Number.isInteger(options.oem) || options.oem < 0 || options.oem > 3)) throw new TypeError('oem must be an integer between 0 and 3');
-  for (const [name, value] of Object.entries({ psm: options.psm, dpi: options.dpi, maxPages: options.maxPages, ...options.limits })) {
+  if (options.psm !== undefined && (!Number.isInteger(options.psm) || options.psm < 0 || options.psm > 13)) throw new TypeError("psm must be an integer between 0 and 13");
+  for (const [name, value] of Object.entries({ dpi: options.dpi, maxPages: options.maxPages, ...options.limits })) {
     if (value !== undefined && (!Number.isInteger(value) || value <= 0 || value > 0xffffffff)) {
       throw new TypeError(`${name} must be a positive integer no greater than 4294967295`);
     }

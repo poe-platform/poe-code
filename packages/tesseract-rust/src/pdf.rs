@@ -997,6 +997,7 @@ impl ImagePdf {
             height,
             confidence: 0,
             artifacts: Vec::new(),
+            diagnostics: String::new(),
         };
         let overlay = font.overlay("OCR", &result, rect, 0, options.dpi)?;
         let stream = self.doc.add_object(Stream::new(Dictionary::new(), overlay));
@@ -1094,6 +1095,7 @@ mod tests {
                 height: if rotation == 90 || rotation == 270 {600} else {110},
                 confidence: 95,
                 artifacts: Vec::new(),
+                diagnostics: String::new(),
             };
             let overlay = font
                 .overlay("OCR", &result, [0., 0., 600., 110.], rotation, 72)

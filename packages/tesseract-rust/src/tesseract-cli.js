@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { writeFile } from 'node:fs/promises';
 import { recognize, parseTesseract, tesseractConfigs } from './index.js';
-import { read, readModels } from './cli-io.js';
+import { read, readModels, listLanguages } from './cli-io.js';
 
 
 try {
   const request = parseTesseract(process.argv.slice(2));
   if (typeof request === 'string') process.stdout.write(request);
+  else if ('listLanguages' in request) process.stdout.write(await listLanguages(request.tessdataDir));
   else {
     const controller = new AbortController();
     const abort = () => controller.abort(new Error('OCR interrupted'));
@@ -32,6 +33,7 @@ try {
         dictionaries[key] = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
       }
       const result = await recognize(image, { language: request.language, config, oem: request.oem, ...dictionaries, ...models, psm: request.psm, dpi: request.dpi, signal: controller.signal });
+      if (result.diagnostics) process.stderr.write(result.diagnostics);
       for (const artifact of result.artifacts) {
         if (!['stdout', '-'].includes(request.outputBase) || artifact.extension === 'processed.tif') await writeFile(`${request.outputBase}.${artifact.extension}`, artifact.data);
         else process.stdout.write(artifact.data);

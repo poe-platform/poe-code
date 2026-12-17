@@ -14,7 +14,7 @@ struct PoeOcrModel {
 };
 
 // FileReader has no context argument. Its buffers are scoped to synchronous Init
-// on the calling thread; later reads and other OCR tasks cannot access them.
+// on the calling thread; unscoped reads and other OCR tasks cannot access them.
 struct ModelReader {
   const PoeOcrModel *models;
   size_t count;
@@ -159,3 +159,37 @@ extern "C" unsigned char *PoeTesseractThreshold(void *handle, unsigned int *widt
   return pixels;
 }
 extern "C" void PoeTesseractFreePixels(unsigned char *pixels) { delete[] pixels; }
+
+// OSD is loaded lazily by FindLines. Scope its byte reader to recognition too;
+// no reader may fall back to host paths or another task's models.
+extern "C" int PoeTesseractRecognize(void *handle, void *monitor, const unsigned char *osd, int size) {
+  auto *api = static_cast<tesseract::TessBaseAPI *>(handle);
+  const PoeOcrModel model = {"osd", osd, size};
+  ModelReader reader(&model, 1, "");
+  reader.directory = api->GetDatapath();
+  if (api->GetPageSegMode() == tesseract::PSM_AUTO_OSD || api->GetPageSegMode() == tesseract::PSM_SPARSE_TEXT_OSD) {
+    // Upstream treats broken OSD data as a warning and continues without OSD.
+    // Validate it explicitly so requested orientation detection cannot disappear.
+    tesseract::TessBaseAPI check;
+    if (check.Init(reinterpret_cast<const char *>(osd), size, "osd", tesseract::OEM_TESSERACT_ONLY,
+                   nullptr, 0, nullptr, nullptr, true, ModelReader::read) != 0) return -1;
+  }
+  return api->Recognize(static_cast<tesseract::ETEXT_DESC *>(monitor));
+}
+
+extern "C" char *PoeTesseractAnalyse(void *handle, unsigned int psm, int page) {
+  auto *api = static_cast<tesseract::TessBaseAPI *>(handle);
+  if (psm == 0) return api->GetOsdText(page);
+  std::unique_ptr<tesseract::PageIterator> it(api->AnalyseLayout());
+  if (!it) return nullptr;
+  tesseract::Orientation orientation;
+  tesseract::WritingDirection direction;
+  tesseract::TextlineOrder order;
+  float angle;
+  it->Orientation(&orientation, &direction, &order, &angle);
+  char text[160];
+  std::snprintf(text, sizeof(text), "Orientation: %d\nWritingDirection: %d\nTextlineOrder: %d\nDeskew angle: %.4f\n", orientation, direction, order, angle);
+  auto *result = new char[std::strlen(text) + 1];
+  std::strcpy(result, text);
+  return result;
+}

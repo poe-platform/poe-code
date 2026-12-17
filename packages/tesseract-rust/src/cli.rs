@@ -1,10 +1,10 @@
-pub const HELP: &str = "Usage: tesseract INPUT OUTPUTBASE [options] [CONFIGFILE ...]\n\nRecognize text using the original Tesseract engine.\nUse stdin for INPUT and stdout or - for OUTPUTBASE to pipe bytes.\n\n  -l LANG             Language (default: eng)\n  --tessdata-dir DIR  Read LANG.traineddata from this directory\n  --psm MODE          Page segmentation mode (default: 3)\n  --oem MODE          OCR engine mode (0–3, default: 3)\n  -c NAME=VALUE       Set a supported recognition parameter; repeatable\n  --user-words FILE   Read additional words from FILE\n  --user-patterns FILE  Read recognition patterns from FILE\n  --dpi DPI           Image resolution (default: 300)\n  --list-langs        List bundled languages\n  --version          Show the Tesseract engine version\n  --help             Show this help\n\nEnglish is bundled. Additional languages require model files.\nOutput configs (combine to write multiple artifacts):\n  txt, tsv, hocr, pdf, alto, page, makebox, lstmbox, wordstrbox,\n  unlv, get.images\nConfig files accept bounded recognition and renderer settings.\n";
+pub const HELP: &str = "Usage: tesseract INPUT OUTPUTBASE [options] [CONFIGFILE ...]\n\nRecognize text using the original Tesseract engine.\nUse stdin for INPUT and stdout or - for OUTPUTBASE to pipe bytes.\n\n  -l LANG             Language (default: eng)\n  --tessdata-dir DIR  Read LANG.traineddata from this directory\n  --psm MODE          Page segmentation mode (default: 3)\n  --oem MODE          OCR engine mode (0–3, default: 3)\n  -c NAME=VALUE       Set a supported recognition parameter; repeatable\n  --user-words FILE   Read additional words from FILE\n  --user-patterns FILE  Read recognition patterns from FILE\n  --dpi DPI           Image resolution (default: 300)\n  --list-langs        List available language models\n  --version          Show the Tesseract engine version\n  --help             Show this help\n\nEnglish is bundled. Additional languages require model files.\nOutput configs (combine to write multiple artifacts):\n  txt, tsv, hocr, pdf, alto, page, makebox, lstmbox, wordstrbox,\n  unlv, get.images\nConfig files accept bounded recognition and renderer settings.\n";
 
 #[derive(Debug)]
 pub enum Action {
     Help,
     Version,
-    Languages,
+    Languages(Option<String>),
     Recognize(Box<Request>),
 }
 
@@ -29,7 +29,7 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
         match args[0].as_str() {
             "--help" | "-h" => return Ok(Action::Help),
             "--version" | "-v" => return Ok(Action::Version),
-            "--list-langs" => return Ok(Action::Languages),
+
             _ => {}
         }
     }
@@ -47,6 +47,8 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
         format: "txt".into(),
         config_files: Vec::new(),
     };
+    let mut list_languages = false;
+    let mut language_set = false;
     let mut positionals = Vec::new();
     let mut options = true;
     let mut i = 0;
@@ -54,6 +56,11 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
         let arg = args[i].as_str();
         if options && arg == "--" {
             options = false;
+            i += 1;
+            continue;
+        }
+        if options && arg == "--list-langs" {
+            list_languages = true;
             i += 1;
             continue;
         }
@@ -74,7 +81,10 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
                 .get(i)
                 .ok_or_else(|| format!("{arg} requires a value"))?;
             match arg {
-                "-l" => request.language = value.clone(),
+                "-l" => {
+                    request.language = value.clone();
+                    language_set = true;
+                }
                 "--tessdata-dir" => request.tessdata_dir = Some(value.clone()),
                 "--psm" => {
                     request.psm = value
@@ -104,6 +114,12 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
         }
         i += 1;
     }
+    if list_languages {
+        return Ok(Action::Languages(request.tessdata_dir));
+    }
+    if request.psm == 0 && !language_set {
+        request.language = "osd".into();
+    }
     if positionals.len() < 2 {
         return Err("Expected INPUT OUTPUTBASE and optional config files".into());
     }
@@ -119,8 +135,8 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
     {
         request.format = (*format).into();
     }
-    if request.psm > 13 || matches!(request.psm, 0 | 1 | 2 | 12) {
-        return Err("Supported page segmentation modes are 3–11 and 13".into());
+    if request.psm > 13 {
+        return Err("Page segmentation mode must be between 0 and 13".into());
     }
     if request.oem > 3 {
         return Err("OCR engine mode must be between 0 and 3".into());
@@ -128,13 +144,8 @@ pub fn parse_tesseract(args: &[String]) -> Result<Action, String> {
     if request.dpi == 0 || request.dpi > i32::MAX as u32 {
         return Err("DPI must be positive and fit in signed 32 bits".into());
     }
-    if request.language.is_empty()
-        || !request
-            .language
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
-    {
-        return Err("Expected a single language identifier".into());
+    if !request.language.split('+').all(crate::valid_language) {
+        return Err("Expected Tesseract language identifiers separated by '+'".into());
     }
     Ok(Action::Recognize(Box::new(request)))
 }

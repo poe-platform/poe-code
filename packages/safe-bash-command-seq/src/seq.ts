@@ -3,11 +3,13 @@ import type { CommandDefinition } from "safe-bash-contracts";
 import { escapeText } from "safe-bash-contracts/escaping";
 import { UsageError } from "safe-bash-io-engine/internal";
 import { command, type Session, type StreamFormatLimits } from "safe-bash-text-stream-engine/stream-format/shared";
+import { numericLocale } from "./locale.js";
 
 interface Decimal { readonly infinity?: number; readonly coefficient: bigint; readonly scale: number; readonly precision: number; readonly negativeZero: boolean; readonly width: number }
 interface Format { readonly prefix: string; readonly suffix: string; readonly flags: string; readonly width: number; readonly precision: number; readonly kind: string; readonly grouping: boolean }
 
-function decimal(text: string, session?: Session): Decimal {
+function decimal(text: string, numeric: ReturnType<typeof numericLocale>, session?: Session): Decimal {
+  const input = text.includes(".") ? text : text.replaceAll(numeric.decimal, ".");
   const special = text.trimStart().toLowerCase();
   const unsigned = special.startsWith("+") || special.startsWith("-") ? special.slice(1) : special;
   if (unsigned === "inf" || unsigned === "infinity") {
@@ -16,7 +18,7 @@ function decimal(text: string, session?: Session): Decimal {
   if (unsigned === "nan" || unsigned.startsWith("nan(") && unsigned.endsWith(")") && [...unsigned.slice(4, -1)].every(character => character === "_" || character >= "a" && character <= "z" || character >= "0" && character <= "9")) {
     throw new UsageError(`invalid 'not-a-number' argument: '${escapeText(text, "display").replaceAll("'", "\\'")}'\nTry 'seq --help' for more information.`);
   }
-  const hexadecimal = /^([+-]?)0x(?:([\da-f]+)(?:\.([\da-f]*))?|\.([\da-f]+))(?:p([+-]?\d+))?$/iu.exec(text.trimStart());
+  const hexadecimal = /^([+-]?)0x(?:([\da-f]+)(?:\.([\da-f]*))?|\.([\da-f]+))(?:p([+-]?\d+))?$/iu.exec(input.trimStart());
   if (hexadecimal) {
     const digits = (hexadecimal[2] ?? "0") + (hexadecimal[3] ?? hexadecimal[4] ?? "");
     const power = Number(hexadecimal[5] ?? 0) - 4 * (hexadecimal[3] ?? hexadecimal[4] ?? "").length;
@@ -28,10 +30,10 @@ function decimal(text: string, session?: Session): Decimal {
     coefficient = power >= 0 ? coefficient << BigInt(power) : coefficient * 5n ** BigInt(scale);
     session?.check(coefficient.toString().length, session.limits.maxNumericDigits + 1, "numeric digit");
     // GNU selects general format for hex fractions and lowercase p exponents.
-    const precision = text.includes(".") || text.includes("p") ? Infinity : 0;
+    const precision = input.includes(".") || input.includes("p") ? Infinity : 0;
     return { coefficient, scale, precision, width: 0, negativeZero: coefficient === 0n && hexadecimal[1] === "-" };
   }
-  const match = /^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/u.exec(text.trimStart());
+  const match = /^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/u.exec(input.trimStart());
   if (!match) throw new UsageError(`invalid floating point argument: '${escapeText(text, "display").replaceAll("'", "\\'")}'\nTry 'seq --help' for more information.`);
   const fraction = match[3] ?? match[4] ?? "";
   const digits = (match[2] ?? "0") + fraction;
@@ -66,7 +68,7 @@ function exponentOf(coefficient: bigint, scale: number): number {
   return coefficient === 0n ? 0 : (coefficient < 0n ? -coefficient : coefficient).toString().length - scale - 1;
 }
 
-function formatted(coefficient: bigint | number, scale: number, format: Format, negativeZero = false): string {
+function formatted(coefficient: bigint | number, scale: number, format: Format, numeric: ReturnType<typeof numericLocale>, negativeZero = false): string {
   if (typeof coefficient === "number") {
     let text = Number.isNaN(coefficient) ? "nan" : "inf";
     text = (coefficient < 0 ? "-" : format.flags.includes("+") ? "+" : format.flags.includes(" ") ? " " : "") + text;
@@ -121,15 +123,21 @@ function formatted(coefficient: bigint | number, scale: number, format: Format, 
     }
   }
   if (format.flags.includes("#") && !text.includes(".") && !text.includes("e") && kind !== "a") text += ".";
-  if (format.grouping && kind !== "a") {
+  text = text.replace(".", numeric.decimal);
+  if (format.grouping && numeric.thousands && kind !== "a") {
     const signLength = text.startsWith("-") ? 1 : 0;
     let end = signLength;
     while (end < text.length && text[end]! >= "0" && text[end]! <= "9") end++;
     let offset = end;
     const groups: string[] = [];
-    for (; offset > signLength + 3; offset -= 3) groups.push(text.slice(offset - 3, offset));
+    let size = numeric.groups[0]!;
+    while (offset > signLength + size) {
+      groups.push(text.slice(offset - size, offset));
+      offset -= size;
+      size = numeric.groups[1] ?? size;
+    }
     groups.push(text.slice(0, offset));
-    text = groups.reverse().join(",") + text.slice(end);
+    text = groups.reverse().join(numeric.thousands) + text.slice(end);
   }
   if ((coefficient < 0n || negativeZero) && !text.startsWith("-")) text = "-" + text;
   if (coefficient >= 0n && !negativeZero) text = (format.flags.includes("+") ? "+" : format.flags.includes(" ") ? " " : "") + text;
@@ -166,7 +174,7 @@ function binaryDecimal(coefficient: bigint, scale: number): { coefficient: bigin
     : { coefficient: value * 5n ** BigInt(-power), scale: -power };
 }
 
-async function floatingSequence(first: Decimal, increment: Decimal, last: Decimal, format: Format, separator: string, session: Session): Promise<void> {
+async function floatingSequence(first: Decimal, increment: Decimal, last: Decimal, format: Format, separator: string, numeric: ReturnType<typeof numericLocale>, session: Session): Promise<void> {
   const firstDecimal = binaryDecimal(first.coefficient, first.scale), incrementDecimal = binaryDecimal(increment.coefficient, increment.scale), lastDecimal = binaryDecimal(last.coefficient, last.scale);
   const scale = Math.max(firstDecimal.scale, incrementDecimal.scale, lastDecimal.scale);
   const align = (value: { coefficient: bigint; scale: number }): bigint => value.coefficient * 10n ** BigInt(scale - value.scale);
@@ -183,14 +191,15 @@ async function floatingSequence(first: Decimal, increment: Decimal, last: Decima
       : typeof offset === "number" ? offset
       : align(binaryDecimal(firstCoefficient + offset, scale));
     const outside = incrementCoefficient > 0n ? current > finish : current < finish;
-    const text = formatted(current, scale, format, index === 0n && first.negativeZero);
+    const text = formatted(current, scale, format, numeric, index === 0n && first.negativeZero);
     session.check(utf8ByteLength(text), session.limits.maxRecordBytes, "record");
     if (outside) {
       if (typeof current === "number") break;
       if (text === previous) break;
       // This is our bounded formatted output, not another user operand.
-      const numeric = decimal(text.slice(format.prefix.length, text.length - format.suffix.length).split(",").join("").trim());
-      const endpoint = binaryDecimal(numeric.coefficient, numeric.scale);
+      const output = text.slice(format.prefix.length, text.length - format.suffix.length).trim();
+      const value = decimal(numeric.thousands ? output.replaceAll(numeric.thousands, "") : output, numeric);
+      const endpoint = binaryDecimal(value.coefficient, value.scale);
       if (endpoint.coefficient * 10n ** BigInt(lastDecimal.scale) !== lastDecimal.coefficient * 10n ** BigInt(endpoint.scale)) break;
     }
     if (canBatch) {
@@ -246,9 +255,7 @@ async function parseFormat(text: string, session: Session): Promise<Format> {
     const precision = precisionDigits === undefined ? (kind.toLowerCase() === "a" ? -1 : 6) : Number(precisionDigits || 0);
     session.check(width, session.limits.maxRecordBytes, "format width");
     session.check(Math.max(0, precision), session.limits.maxNumericDigits, "format precision");
-    const env = session.context.env;
-    const locale = (env.LC_ALL || env.LC_NUMERIC || env.LANG || "C").toLowerCase();
-    const grouping = flags.includes("'") && ["en_us.utf8", "en_us.utf-8"].includes(locale);
+    const grouping = flags.includes("'");
     result = { prefix: literal, suffix: "", flags, width, precision, kind, grouping };
     literal = ""; offset = cursor;
   }
@@ -258,6 +265,8 @@ async function parseFormat(text: string, session: Session): Promise<Format> {
 
 export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefinition {
   return command("seq", limits, async session => {
+    const env = session.context.env;
+    const numeric = numericLocale(env.LC_ALL || env.LC_NUMERIC || env.LANG || "C");
     const operands: string[] = [];
     let separator = "\n", equalWidth = false, formatText: string | undefined, ended = false;
     const args = session.context.args;
@@ -293,9 +302,9 @@ export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefini
     if (!operands.length) throw new UsageError("missing operand\nTry 'seq --help' for more information.");
     if (operands.length > 3) throw new UsageError(`extra operand '${operands[3]}'\nTry 'seq --help' for more information.`);
     if (equalWidth && formatText !== undefined) throw new UsageError("format string may not be specified when printing equal width strings");
-    const first = decimal(operands.length === 1 ? "1" : operands[0]!, session);
-    const increment = decimal(operands.length === 3 ? operands[1]! : "1", session);
-    const last = decimal(operands.at(-1)!, session);
+    const first = decimal(operands.length === 1 ? "1" : operands[0]!, numeric, session);
+    const increment = decimal(operands.length === 3 ? operands[1]! : "1", numeric, session);
+    const last = decimal(operands.at(-1)!, numeric, session);
     if (increment.infinity === undefined && increment.coefficient === 0n) throw new UsageError(`invalid Zero increment value: '${operands[1]}'\nTry 'seq --help' for more information.`);
     const scale = Math.max(0, first.scale, increment.scale, last.scale);
     const align = (value: Decimal): bigint => {
@@ -308,7 +317,7 @@ export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefini
     const selectedFormat = formatText ?? (precision === Infinity || last.precision === Infinity || first.infinity !== undefined || increment.infinity !== undefined ? "%g" : undefined);
     const format = selectedFormat === undefined ? undefined : await parseFormat(selectedFormat, session);
     if (format) {
-      await floatingSequence(first, increment, last, format, separator, session);
+      await floatingSequence(first, increment, last, format, separator, numeric, session);
       return;
     }
     const firstText = (first.negativeZero ? "-" : "") + fixed(current, scale, precision);
@@ -322,7 +331,7 @@ export function createSeqWithSettings(limits: StreamFormatLimits): CommandDefini
     }
     if (precision > 0) {
       // GNU's default decimal format uses the same long-double arithmetic as -f.
-      await floatingSequence(first, increment, last, { prefix: "", suffix: "", flags: equalWidth ? "0" : "", width, precision, kind: "f", grouping: false }, separator, session);
+      await floatingSequence(first, increment, last, { prefix: "", suffix: "", flags: equalWidth ? "0" : "", width, precision, kind: "f", grouping: false }, separator, numeric, session);
       return;
     }
     const canBatch = limits.maxOutputBytes === Infinity && limits.maxChunkBytes >= 16384 && limits.maxSteps === Infinity;

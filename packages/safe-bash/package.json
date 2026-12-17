@@ -3498,6 +3498,20 @@
             "tar": "7.5.22"
           },
           "portable": false
+        },
+        "safe-bash-command-versions": {
+          "version": "0.0.1",
+          "dependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+            "safe-bash-command-diff": "npm:@poe-platform/safe-bash-command-diff@0.0.28",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
+          },
+          "devDependencies": {
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+            "safe-bash-command-diff": "npm:@poe-platform/safe-bash-command-diff@0.0.28",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
+          },
+          "portable": true
         }
       },
       "peerProfile": "checkout-root"
@@ -5034,6 +5048,12 @@
       "worker": null,
       "browser": null,
       "import": "./dist/commands/ruby/index.js"
+    },
+    "./commands/versions": {
+      "types": "./dist/commands/versions/index.d.ts",
+      "workerd": "./dist/commands/versions/index.js",
+      "browser": "./dist/commands/versions/index.js",
+      "import": "./dist/commands/versions/index.js"
     }
   },
   "sideEffects": [
@@ -5329,7 +5349,8 @@
     "safe-bash-command-ruby": "npm:@poe-platform/safe-bash-command-ruby@0.0.30",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
     "@poe-code/media-codecs": "npm:@poe-platform/media-codecs@0.0.30",
-    "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.27"
+    "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.27",
+    "safe-bash-command-versions": "npm:@poe-platform/safe-bash-command-versions@0.0.1"
   },
   "main": "./dist/index.js",
   "imports": {

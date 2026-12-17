@@ -65,7 +65,8 @@ it.each([["heif", "png"], ["png", "pdf"]] as const)("mutates and inspects %s to 
         expect(scratch.size).toBe(0);
         if (format === "heif") {
             expect(result.result.exitCode).toBe(1);
-            expect(result.result.stderr).toContain("no HEVC/AV1 encode delegate");
+            // The codec now exists, but its WASM heap exceeds this artificial 64 KiB allocation ceiling.
+            expect(result.result.stderr).toContain("large allocation");
             expect(result.closed).toBe(result.handles);
             expect(output).toEqual([]);
             return;

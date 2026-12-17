@@ -30,9 +30,13 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
         signal.throwIfAborted();
         const { parseTesseract, recognize, readTesseractImages, modelSublanguages, tesseractConfigs } = await import('@poe-platform/tesseract');
         signal.throwIfAborted();
-        const request = parseTesseract([...context.args]);
+        const request = parseTesseract(context.env.TESSDATA_PREFIX
+          ? ['--tessdata-dir', context.env.TESSDATA_PREFIX, ...context.args]
+          : [...context.args]);
         if (typeof request === 'string') {
-          await writeBytes(context.stdout, new TextEncoder().encode(request), signal);
+          const output = new TextEncoder().encode(request);
+          if (output.length > (options.limits?.maxOutputBytes ?? 16 * 1024 * 1024)) throw new Error('OCR output byte limit exceeded');
+          await writeBytes(context.stdout, output, signal);
           return { exitCode: 0 };
         }
         if ('listLanguages' in request) {

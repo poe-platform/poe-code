@@ -32,7 +32,7 @@ test('forced LZMA rejects XZ streams, validates checks, and preserves file input
   assert.deepEqual(copied.stdout, xz.stdout);
   for (const check of ['crc32', 'crc64', 'sha256']) {
     const invalid = await run('xz', ['-c', '--format=lzma', `--check=${check}`], chunks(plain));
-    assert.equal(invalid.exitCode, 2);
+    assert.equal(invalid.exitCode, 1);
   }
   const fs = xz.fs;
   await writeFuseFile(fs, '/legacy', plain);

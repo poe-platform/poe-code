@@ -31,6 +31,6 @@ test("XZ hard memory limits retain input and existing output with thread request
   assert.deepEqual(Buffer.from(await readFuseFile(fs, "/data.xz")), encoded);
   assert.deepEqual(Buffer.from(await readFuseFile(fs, "/data")), plain);
   const invalid = await run("xz", ["-cT16385"], chunks(plain));
-  assert.equal(invalid.exitCode, 2);
+  assert.equal(invalid.exitCode, 1);
   assert.equal(invalid.stdout.length, 0);
 });

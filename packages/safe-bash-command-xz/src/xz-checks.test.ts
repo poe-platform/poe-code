@@ -40,6 +40,6 @@ test('XZ check short form, separate values, ordering and validation', async () =
     assert.equal(encoded.stdout[7], 10);
   }
   for (const flags of [['--check=invalid'], ['--check=toString'], ['--check=__proto__'], ['--check'], ['-C']]) {
-    assert.equal((await run('xz', ['-c', ...flags], chunks())).exitCode, 2);
+    assert.equal((await run('xz', ['-c', ...flags], chunks())).exitCode, 1);
   }
 });

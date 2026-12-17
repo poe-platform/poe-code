@@ -2,7 +2,6 @@ import { realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { PublicDiagnostic, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { FsError, writeBytes, withInputByteBudget, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { codeOf, diagnostic, output, pathOf } from "safe-bash-compression-engine/internal";
-import { UsageError } from "safe-bash-contracts/diagnostics";
 import { runOperand } from "safe-bash-compression-engine/operand";
 import { planOperands, verifyOperandDestinations } from "safe-bash-compression-engine/files";
 import { filenames } from "./filename-list.js";
@@ -138,7 +137,7 @@ export function createXzCommand(config: XzCommandsOptions = {}, name = "xz"): Co
     } catch (error) {
       context.signal.throwIfAborted();
       await diagnostic(context, error);
-      return { exitCode: error instanceof UsageError ? 2 : 1 };
+      return { exitCode: 1 };
     }
   }) };
 }

@@ -43,7 +43,7 @@ test('single-thread decoding ignores the multithread memory budget but validates
   assert.deepEqual(decoded.stdout, plain);
   for (const value of ['', '-1', 'oops', '1B', '1.5MiB', '999999999999999999999999999']) {
     const invalid = await run('xz', ['-dc', `--memlimit-decompress=${value}`], chunks(encoded.stdout));
-    assert.equal(invalid.exitCode, 2, value);
+    assert.equal(invalid.exitCode, 1, value);
   }
 });
 

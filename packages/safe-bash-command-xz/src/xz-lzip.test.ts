@@ -36,7 +36,7 @@ test('lzip decodes explicitly and automatically, including forced stdout and con
 
 test('lzip rejects encoding, other formats, corruption and excessive decoder memory', async () => {
   const encoded = await run('xz', ['-c', '--format=lzip'], chunks(plain));
-  assert.equal(encoded.exitCode, 2);
+  assert.equal(encoded.exitCode, 1);
   assert.equal(encoded.stdout.length, 0);
   const xz = await run('xz', ['-c'], chunks(plain));
   assert.equal(xz.exitCode, 0, xz.stderr);

@@ -1087,7 +1087,7 @@ options: PdfinfoInspectionOptions = {}): Generator<void, PdfinfoCliResult> {
     return {
       exitCode: 99,
       stdout: "",
-      stderr: `Command Line Error: Wrong page range given: the first page (${firstPage}) can not be after the last page (${lastPage}).\n`
+      stderr: `Command Line Error: Wrong page range given: the first page (${firstPage}) can not be after the last page (${args.lastPageExplicit ? lastPage : pageCount}).\n`
     };
   }
 
@@ -1244,7 +1244,8 @@ options: PdfinfoInspectionOptions = {}): Generator<void, PdfinfoCliResult> {
     out += formatField(`${pagePrefix}rot`, String(rot));
   }
 
-  if (args.box) for (let p = firstPage; p <= lastPage; p++) {
+  const lastBoxPage = args.lastPageExplicit ? lastPage : firstPage;
+  if (args.box) for (let p = firstPage; p <= lastBoxPage; p++) {
     yield;
     const page = doc.getPage(p - 1);
     const mediaBox = normalizePageBox(resolvePageBox(cos, page, "MediaBox", [0, 0, 612, 792]));
@@ -1329,7 +1330,7 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
     const firstPage = Math.max(1, args.firstPage);
     const lastPage = args.lastPageExplicit ? Math.min(pageCount, args.lastPage <= 0 ? pageCount : args.lastPage) : 1;
     if (firstPage > pageCount || (args.lastPageExplicit && firstPage > lastPage))
-      return error(`Command Line Error: Wrong page range given: the first page (${firstPage}) can not be after the last page (${lastPage}).\n`, 99);
+      return error(`Command Line Error: Wrong page range given: the first page (${firstPage}) can not be after the last page (${args.lastPageExplicit ? lastPage : pageCount}).\n`, 99);
     const resolve = async (node: PdfCosNode | undefined) => (await doc.lookup(node))?.value;
     const root = await resolve(doc.crossReference.rootRef);
     const rootEntry = (key: string) => root?.kind === "dict" ? dictGet(root, key) : undefined;
@@ -1472,8 +1473,9 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
       await field(`${prefix}size`, `${formatNumTrimmed(w)} x ${formatNumTrimmed(h)} pts${paperSizeLabel(w, h)}`);
       await field(`${prefix}rot`, String(attributes.rotation));
     }
+    const lastBoxPage = args.lastPageExplicit ? lastPage : firstPage;
     if (args.box) for await (const page of doc.pages()) {
-      const p = page.index + 1; if (p < firstPage) continue; if (p > lastPage) break;
+      const p = page.index + 1; if (p < firstPage) continue; if (p > lastBoxPage) break;
       const attributes = await page.attributes();
       const media = normalizePageBox(attributes.mediaBox);
       const multiPage = args.lastPageExplicit && args.lastPage !== 0;

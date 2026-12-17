@@ -7,7 +7,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (1) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (1) can not be after the last page (0).\n"
   },
   {
     "name": "empty",
@@ -19,7 +19,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (1) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (1) can not be after the last page (0).\n"
   },
   {
     "name": "empty",
@@ -43,7 +43,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (1) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (1) can not be after the last page (0).\n"
   },
   {
     "name": "empty",
@@ -67,7 +67,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (2) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (2) can not be after the last page (0).\n"
   },
   {
     "name": "empty",
@@ -91,7 +91,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (3) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (3) can not be after the last page (0).\n"
   },
   {
     "name": "empty",
@@ -115,7 +115,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (4) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (4) can not be after the last page (0).\n"
   },
   {
     "name": "empty",
@@ -139,7 +139,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (1) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (1) can not be after the last page (0).\n"
   },
   {
     "name": "empty",
@@ -163,7 +163,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (1) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (1) can not be after the last page (0).\n"
   },
   {
     "name": "empty",
@@ -187,7 +187,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (1) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (1) can not be after the last page (0).\n"
   },
   {
     "name": "empty",
@@ -211,7 +211,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (2) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (2) can not be after the last page (0).\n"
   },
   {
     "name": "empty",
@@ -235,7 +235,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (2) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (2) can not be after the last page (0).\n"
   },
   {
     "name": "empty",
@@ -259,7 +259,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (2) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (2) can not be after the last page (0).\n"
   },
   {
     "name": "empty",
@@ -307,7 +307,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (9007199254740992) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (9007199254740992) can not be after the last page (0).\n"
   },
   {
     "name": "empty",
@@ -331,7 +331,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (1e+21) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (1e+21) can not be after the last page (0).\n"
   },
   {
     "name": "empty",
@@ -470,7 +470,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (2) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (2) can not be after the last page (0).\n"
   },
   {
     "name": "empty",
@@ -509,7 +509,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (2) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (2) can not be after the last page (0).\n"
   },
   {
     "name": "empty",
@@ -1165,7 +1165,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (4) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (4) can not be after the last page (3).\n"
   },
   {
     "name": "threePages",
@@ -1357,7 +1357,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (9007199254740992) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (9007199254740992) can not be after the last page (3).\n"
   },
   {
     "name": "threePages",
@@ -1381,7 +1381,7 @@
     ],
     "status": 99,
     "stdout": "",
-    "stderr": "Command Line Error: Wrong page range given: the first page (1e+21) can not be after the last page (1).\n"
+    "stderr": "Command Line Error: Wrong page range given: the first page (1e+21) can not be after the last page (3).\n"
   },
   {
     "name": "threePages",
@@ -1519,7 +1519,7 @@
       "in.pdf"
     ],
     "status": 0,
-    "stdout": "UHJvZHVjZXI6ICAgICAgICBAcG9lLWNvZGUvcGRmLWFzdApDdXN0b20gTWV0YWRhdGE6IG5vCk1ldGFkYXRhIFN0cmVhbTogbm8KVGFnZ2VkOiAgICAgICAgICBubwpVc2VyUHJvcGVydGllczogIG5vClN1c3BlY3RzOiAgICAgICAgbm8KRm9ybTogICAgICAgICAgICBub25lCkphdmFTY3JpcHQ6ICAgICAgbm8KUGFnZXM6ICAgICAgICAgICAzCkVuY3J5cHRlZDogICAgICAgbm8KRmlsZSBzaXplOiAgICAgICA2NzYgYnl0ZXMKT3B0aW1pemVkOiAgICAgICBubwpQREYgdmVyc2lvbjogICAgIDEuNwo=",
+    "stdout": "UHJvZHVjZXI6ICAgICAgICBAcG9lLWNvZGUvcGRmLWFzdApDdXN0b20gTWV0YWRhdGE6IG5vCk1ldGFkYXRhIFN0cmVhbTogbm8KVGFnZ2VkOiAgICAgICAgICBubwpVc2VyUHJvcGVydGllczogIG5vClN1c3BlY3RzOiAgICAgICAgbm8KRm9ybTogICAgICAgICAgICBub25lCkphdmFTY3JpcHQ6ICAgICAgbm8KUGFnZXM6ICAgICAgICAgICAzCkVuY3J5cHRlZDogICAgICAgbm8KTWVkaWFCb3g6ICAgICAgICAgICAgMC4wMCAgICAgMC4wMCAgICAxMC4wMCAgICAyMC4wMApDcm9wQm94OiAgICAgICAgICAgICAwLjAwICAgICAwLjAwICAgIDEwLjAwICAgIDIwLjAwCkJsZWVkQm94OiAgICAgICAgICAgIDAuMDAgICAgIDAuMDAgICAgMTAuMDAgICAgMjAuMDAKVHJpbUJveDogICAgICAgICAgICAgMC4wMCAgICAgMC4wMCAgICAxMC4wMCAgICAyMC4wMApBcnRCb3g6ICAgICAgICAgICAgICAwLjAwICAgICAwLjAwICAgIDEwLjAwICAgIDIwLjAwCkZpbGUgc2l6ZTogICAgICAgNjc2IGJ5dGVzCk9wdGltaXplZDogICAgICAgbm8KUERGIHZlcnNpb246ICAgICAxLjcK",
     "stderr": ""
   },
   {

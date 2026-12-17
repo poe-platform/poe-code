@@ -1,0 +1,82 @@
+{
+  "reference": "Poppler 24.02.0",
+  "pdf": "JVBERi0xLjcKJeLjz9MKMSAwIG9iago8PAovUHJvZHVjZXIgKHB5cGRmKQo+PgplbmRvYmoKMiAwIG9iago8PAovVHlwZSAvUGFnZXMKL0NvdW50IDQKL0tpZHMgWyA0IDAgUiA2IDAgUiA4IDAgUiAxMCAwIFIgXQo+PgplbmRvYmoKMyAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMiAwIFIKPj4KZW5kb2JqCjQgMCBvYmoKPDwKL1R5cGUgL1BhZ2UKL1Jlc291cmNlcyA8PAo+PgovTWVkaWFCb3ggWyAyMCAzMCAyMjAgMTUwIF0KL1BhcmVudCAyIDAgUgovQ3JvcEJveCBbIDMwIDQwIDIxMCAxNDAgXQovQmxlZWRCb3ggWyAyNSAzNSAyMTUgMTQ1IF0KL1RyaW1Cb3ggWyA0MCA1MCAyMDAgMTMwIF0KL0FydEJveCBbIDUwIDYwIDE5MCAxMjAgXQovUm90YXRlIDAKL1VzZXJVbml0IDEKL0NvbnRlbnRzIDUgMCBSCj4+CmVuZG9iago1IDAgb2JqCjw8Ci9MZW5ndGggMzYKPj4Kc3RyZWFtCnEgMC4yIDAuNSAwLjggcmcgNTAgNjAgODAgNDAgcmUgZiBRCgplbmRzdHJlYW0KZW5kb2JqCjYgMCBvYmoKPDwKL1R5cGUgL1BhZ2UKL1Jlc291cmNlcyA8PAo+PgovTWVkaWFCb3ggWyAtMjAgLTEwIDEwMCA3MCBdCi9QYXJlbnQgMiAwIFIKL0Nyb3BCb3ggWyAtMTAgMC4wIDkwIDYwIF0KL0JsZWVkQm94IFsgLTE1IC01IDk1IDY1IF0KL1RyaW1Cb3ggWyAwLjAgMTAgODAgNTAgXQovQXJ0Qm94IFsgMTAgMjAgNzAgNDAgXQovUm90YXRlIDkwCi9Vc2VyVW5pdCAxCi9Db250ZW50cyA3IDAgUgo+PgplbmRvYmoKNyAwIG9iago8PAovTGVuZ3RoIDM2Cj4+CnN0cmVhbQpxIDAuMiAwLjUgMC44IHJnIDUwIDYwIDgwIDQwIHJlIGYgUQoKZW5kc3RyZWFtCmVuZG9iago4IDAgb2JqCjw8Ci9UeXBlIC9QYWdlCi9SZXNvdXJjZXMgPDwKPj4KL01lZGlhQm94IFsgMTAwIDIwMCAzMDAgNTAwIF0KL1BhcmVudCAyIDAgUgovQ3JvcEJveCBbIDExMCAyMjAgMjgwIDQ4MCBdCi9CbGVlZEJveCBbIDEwNSAyMTAgMjkwIDQ5MCBdCi9UcmltQm94IFsgMTIwIDIzMCAyNzAgNDcwIF0KL0FydEJveCBbIDE0MCAyNTAgMjUwIDQ1MCBdCi9Sb3RhdGUgMjcwCi9Vc2VyVW5pdCAyCi9Db250ZW50cyA5IDAgUgo+PgplbmRvYmoKOSAwIG9iago8PAovTGVuZ3RoIDM2Cj4+CnN0cmVhbQpxIDAuMiAwLjUgMC44IHJnIDUwIDYwIDgwIDQwIHJlIGYgUQoKZW5kc3RyZWFtCmVuZG9iagoxMCAwIG9iago8PAovVHlwZSAvUGFnZQovUmVzb3VyY2VzIDw8Cj4+Ci9NZWRpYUJveCBbIDAuMCAwLjAgMjQwIDE2MCBdCi9QYXJlbnQgMiAwIFIKL0Nyb3BCb3ggWyAxMCAzMCAyMjAgMTQwIF0KL1JvdGF0ZSAwCi9Vc2VyVW5pdCAxCi9Db250ZW50cyAxMSAwIFIKPj4KZW5kb2JqCjExIDAgb2JqCjw8Ci9MZW5ndGggMzYKPj4Kc3RyZWFtCnEgMC4yIDAuNSAwLjggcmcgNTAgNjAgODAgNDAgcmUgZiBRCgplbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCAxMgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMTUgMDAwMDAgbiAKMDAwMDAwMDA1NCAwMDAwMCBuIAowMDAwMDAwMTMyIDAwMDAwIG4gCjAwMDAwMDAxODEgMDAwMDAgbiAKMDAwMDAwMDQxOSAwMDAwMCBuIAowMDAwMDAwNTA1IDAwMDAwIG4gCjAwMDAwMDA3NDEgMDAwMDAgbiAKMDAwMDAwMDgyNyAwMDAwMCBuIAowMDAwMDAxMDc3IDAwMDAwIG4gCjAwMDAwMDExNjMgMDAwMDAgbiAKMDAwMDAwMTMyNCAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDEyCi9Sb290IDMgMCBSCi9JbmZvIDEgMCBSCj4+CnN0YXJ0eHJlZgoxNDExCiUlRU9GCg==",
+  "cases": [
+    {
+      "name": "first-page-without-last",
+      "args": [
+        "-box",
+        "-f",
+        "2",
+        "in.pdf"
+      ],
+      "status": 0,
+      "stdout": "Producer:        pypdf\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           4\nEncrypted:       no\nMediaBox:          -20.00   -10.00   100.00    70.00\nCropBox:           -10.00     0.00    90.00    60.00\nBleedBox:          -15.00    -5.00    95.00    65.00\nTrimBox:             0.00    10.00    80.00    50.00\nArtBox:             10.00    20.00    70.00    40.00\nFile size:       1729 bytes\nOptimized:       no\nPDF version:     1.7\n",
+      "stderr": ""
+    },
+    {
+      "name": "default",
+      "args": [
+        "-box",
+        "in.pdf"
+      ],
+      "status": 0,
+      "stdout": "Producer:        pypdf\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           4\nEncrypted:       no\nPage size:       180 x 100 pts\nPage rot:        0\nMediaBox:           20.00    30.00   220.00   150.00\nCropBox:            30.00    40.00   210.00   140.00\nBleedBox:           25.00    35.00   215.00   145.00\nTrimBox:            40.00    50.00   200.00   130.00\nArtBox:             50.00    60.00   190.00   120.00\nFile size:       1729 bytes\nOptimized:       no\nPDF version:     1.7\n",
+      "stderr": ""
+    },
+    {
+      "name": "middle",
+      "args": [
+        "-box",
+        "-f",
+        "2",
+        "-l",
+        "3",
+        "in.pdf"
+      ],
+      "status": 0,
+      "stdout": "Producer:        pypdf\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           4\nEncrypted:       no\nPage    2 size:  100 x 60 pts\nPage    2 rot:   90\nPage    3 size:  170 x 260 pts\nPage    3 rot:   270\nPage    2 MediaBox:    -20.00   -10.00   100.00    70.00\nPage    2 CropBox:     -10.00     0.00    90.00    60.00\nPage    2 BleedBox:    -15.00    -5.00    95.00    65.00\nPage    2 TrimBox:       0.00    10.00    80.00    50.00\nPage    2 ArtBox:       10.00    20.00    70.00    40.00\nPage    3 MediaBox:    100.00   200.00   300.00   500.00\nPage    3 CropBox:     110.00   220.00   280.00   480.00\nPage    3 BleedBox:    105.00   210.00   290.00   490.00\nPage    3 TrimBox:     120.00   230.00   270.00   470.00\nPage    3 ArtBox:      140.00   250.00   250.00   450.00\nFile size:       1729 bytes\nOptimized:       no\nPDF version:     1.7\n",
+      "stderr": ""
+    },
+    {
+      "name": "unit2",
+      "args": [
+        "-box",
+        "-f",
+        "3",
+        "-l",
+        "3",
+        "in.pdf"
+      ],
+      "status": 0,
+      "stdout": "Producer:        pypdf\nCustom Metadata: no\nMetadata Stream: no\nTagged:          no\nUserProperties:  no\nSuspects:        no\nForm:            none\nJavaScript:      no\nPages:           4\nEncrypted:       no\nPage    3 size:  170 x 260 pts\nPage    3 rot:   270\nPage    3 MediaBox:    100.00   200.00   300.00   500.00\nPage    3 CropBox:     110.00   220.00   280.00   480.00\nPage    3 BleedBox:    105.00   210.00   290.00   490.00\nPage    3 TrimBox:     120.00   230.00   270.00   470.00\nPage    3 ArtBox:      140.00   250.00   250.00   450.00\nFile size:       1729 bytes\nOptimized:       no\nPDF version:     1.7\n",
+      "stderr": ""
+    },
+    {
+      "name": "past-end",
+      "args": [
+        "-box",
+        "-f",
+        "5",
+        "in.pdf"
+      ],
+      "status": 99,
+      "stdout": "",
+      "stderr": "Command Line Error: Wrong page range given: the first page (5) can not be after the last page (4).\n"
+    },
+    {
+      "name": "reversed-range",
+      "args": [
+        "-box",
+        "-f",
+        "3",
+        "-l",
+        "2",
+        "in.pdf"
+      ],
+      "status": 99,
+      "stdout": "",
+      "stderr": "Command Line Error: Wrong page range given: the first page (3) can not be after the last page (2).\n"
+    }
+  ]
+}

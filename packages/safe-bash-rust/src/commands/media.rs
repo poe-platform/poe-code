@@ -10446,9 +10446,10 @@ pub(super) fn cmd_pdfinfo(args: &[String], mut stdin: super::CommandInput, cwd: 
         })
         .unwrap_or(1);
     if fp > page_count as f64 || (last_p.is_some() && fp > lp as f64) {
+        let last = if last_p.is_some() { lp } else { page_count };
         return err_out(
             &format!(
-                "Command Line Error: Wrong page range given: the first page ({}) can not be after the last page ({lp}).\n",
+                "Command Line Error: Wrong page range given: the first page ({}) can not be after the last page ({last}).\n",
                 mcp_protocol_rust::numbers::format(fp)
             ),
             99,
@@ -10644,7 +10645,8 @@ pub(super) fn cmd_pdfinfo(args: &[String], mut stdin: super::CommandInput, cwd: 
         }
     }
     if show_box {
-        for pno in fp..=lp {
+        let last_box_page = if last_p.is_some() { lp } else { fp };
+        for pno in fp..=last_box_page {
             let (mb, cb) = page_boxes(pno);
             let [bleed, trim, art] = doc.page_ancillary.get(&pno).copied().unwrap_or_default();
             let pfx = if multi_page {

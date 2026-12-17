@@ -9,7 +9,7 @@ const sharedEncoder = new TextEncoder();
 export function gnuInformationSync(name: string, args: readonly string[], externalInvocation = false, posixlyCorrect = false): string | undefined {
   const raw = information[name] ?? (["md5sum", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum"].includes(name) ? checksumInfo : undefined);
   const baseEncoding = ["base64", "base32", "basenc"].includes(name);
-  const abbreviations = raw === checksumInfo || ["tac", "seq", "realpath", "nl", "mktemp", "chmod", "join", "paste", "comm", "basename", "dirname", "base64", "base32", "basenc"].includes(name);
+  const abbreviations = raw === checksumInfo || ["unexpand", "tac", "seq", "realpath", "nl", "mktemp", "chmod", "join", "paste", "comm", "basename", "dirname", "base64", "base32", "basenc"].includes(name);
   if (!args.some(arg => arg === "--help" || arg === "--version" ||
     (name === "mktemp" && arg.startsWith("-") && !arg.startsWith("--") && arg.includes("V")) ||
     (abbreviations && arg.startsWith("--") && arg.length > 2 && ("--help".startsWith(arg) || "--version".startsWith(arg))))) return undefined;
@@ -23,6 +23,7 @@ export function gnuInformationSync(name: string, args: readonly string[], extern
     const takesValue = option.includes("[=") ? "optional" : option.includes("=") ? "required" : "none";
     for (const spelling of option.split(", ")) flags.set(spelling.split("=")[0]!.split("[")[0]!, takesValue);
   }
+  if (name === "unexpand") for (const digit of "0123456789,") flags.set(`-${digit}`, "none");
   flags.set("--help", "none");
   flags.set("--version", "none");
   for (let index = 0; index < args.length; index++) {

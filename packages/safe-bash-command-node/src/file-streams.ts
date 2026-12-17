@@ -84,7 +84,7 @@ Object.assign(WriteStream.prototype, {
     const write = () => {
       if (this.destroyed) return callback(new Error('File stream is destroyed'));
       try {
-        const count = call('fileWrite', this.fd, Array.from(chunk.subarray(offset, offset + 65536)), this.pos);
+        const count = call('fileWrite', this.fd, chunk.subarray(offset, offset + 65536), this.pos);
         if (this.pos !== undefined) this.pos += count;
         this.bytesWritten += count; offset += count;
       } catch (error) { return callback(error); }

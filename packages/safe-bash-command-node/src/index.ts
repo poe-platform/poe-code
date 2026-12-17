@@ -364,7 +364,7 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         check();
       });
       vm.setProp(vm.global, '__hashUpdate', updateHash); updateHash.dispose();
-      const host = contextVm.newAsyncifiedFunction('__host', async (operation, payload) => {
+      const host = contextVm.newAsyncifiedFunction('__host', async (operation, payload, binary) => {
         check();
         // Asyncify suspends the guest until this trusted callback settles.
         if (cpuStarted !== undefined) { cpuTime += performance.now() - cpuStarted; cpuStarted = undefined; }
@@ -418,15 +418,21 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             case 'fileWrite': {
               const entry = files.get(Number(values[0])), data = values[1];
               if (!entry?.writable) throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
-              if (!Array.isArray(data) || !data.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) throw new TypeError('Expected bytes');
+              if (typeof data !== 'number' || !Number.isSafeInteger(data) || data < 0) throw new TypeError('Expected byte length');
               if (values[2] != null && (typeof values[2] !== 'number' || !Number.isSafeInteger(values[2]) || values[2] < 0)) throw new RangeError('Invalid file position');
               const position = values[2] == null ? entry.position : BigInt(values[2] as number);
               if (!entry.append && position === undefined) throw Object.assign(new Error('File position is unavailable'), { code: 'ESPIPE' });
-              bound(entry.bytes + data.length, limits.fileBytes, 'file');
-              if (data.length === 0) { value = 0; break; }
-              const end = (entry.append ? (await fs.getattr(entry.file.ino, entry.file.fh, { signal })).size : position!) + BigInt(data.length);
+              bound(entry.bytes + data, limits.fileBytes, 'file');
+              if (data === 0) { value = 0; break; }
+              const end = (entry.append ? (await fs.getattr(entry.file.ino, entry.file.fh, { signal })).size : position!) + BigInt(data);
               if (entry.file.attr.type === 'file') bound(Number(end), limits.fileBytes, 'file');
-              const bytes = new Uint8Array(data);
+              // Copy the bounded guest transfer and release its WASM allocation before async I/O.
+              const transfer = contextVm.getArrayBuffer(binary);
+              let bytes: Uint8Array;
+              try {
+                if (transfer.value.length !== Math.min(data, 65536)) throw new RangeError('Invalid file transfer length');
+                bytes = new Uint8Array(transfer.value);
+              } finally { transfer.dispose(); }
               const appended = entry.append ? await fs.append!(entry.file.ino, entry.file.fh, bytes, { signal }) : undefined;
               const count = appended ? appended.count : await fs.write!(entry.file.ino, entry.file.fh, position!, bytes, { signal });
               if (!Number.isSafeInteger(count) || count <= 0 || count > bytes.length) throw Object.assign(new Error('Invalid filesystem write'), { code: 'EIO' });
@@ -674,7 +680,8 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
             case 'encode': {
               const encoding = values[1] == null || values[1] === '' ? 'utf8' : String(values[1]);
               bound(byteLength(String(values[0]), encoding), limits.fileBytes, 'encoding');
-              value = Array.from(encodeBytes(String(values[0]), encoding)); break;
+              const bytes = encodeBytes(String(values[0]), encoding);
+              return contextVm.newArrayBuffer(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
             }
             case 'decode': {
               const bytes = values[0] as number[];

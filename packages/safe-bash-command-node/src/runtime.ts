@@ -47,12 +47,21 @@ globalThis.queueMicrotask = callback => {
   Promise.resolve().then(() => runCallback(callback, []));
 };
 const errno = Object.freeze({ENOENT:2, EBADF:9});
+const byteSet = Function.prototype.call.bind(Uint8Array.prototype.set);
 const call = (op, ...args) => {
-  const payload = bridge(op, JSON.stringify(args));
+  let binary;
+  if (op === 'fileWrite') {
+    const bytes = args[1];
+    args[1] = bufferLength(bytes);
+    const chunk = new bufferBytes(Math.min(args[1], 65536));
+    byteSet(chunk, new bufferBytes(bufferStorage(bytes), bufferByteOffset(bytes), bufferLength(chunk)));
+    binary = bufferStorage(chunk);
+  }
+  const response = bridge(op, JSON.stringify(args), binary);
   // Copy external bridge storage into guest-owned memory so retained reads count
   // against the QuickJS heap limit. Typed-array construction avoids numeric JSON.
-  if (typeof payload !== 'string') return new Buffer(new bufferBytes(payload));
-  const result = JSON.parse(payload);
+  if (typeof response !== 'string') return new Buffer(new bufferBytes(response));
+  const result = JSON.parse(response);
   if (result.error) {
     const ErrorClass = { TypeError, RangeError, SyntaxError }[result.error.name] || Error;
     const error = Object.assign(new ErrorClass(result.error.message), {code: result.error.code});
@@ -198,7 +207,7 @@ const fs = {
   writeFileSync(path, data, options) {
     if (typeof path !== 'number') path = filePath(path);
     options = writeOptions(options);
-    const bytes = Buffer.from(data, typeof data === 'string' ? options.encoding : undefined);
+    const bytes = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : Buffer.from(data, typeof data === 'string' ? options.encoding : undefined);
     if (typeof path === 'number' && path <= 2) { call('write', path, Array.from(bytes)); return; }
     const owned = typeof path !== 'number', fd = owned ? fs.openSync(path, options.flag, options.mode) : path;
     try {

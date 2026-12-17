@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { QuickJSAsyncContext } from 'quickjs-emscripten-core';
 import { createMemoryFuseFileSystem, toByteSource, type FuseFileSystem } from '@poe-code/safe-fs/core';
 import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { createNodeCommand, type NodeCommandsOptions } from './index.js';
@@ -352,4 +353,77 @@ test('callback close failures release once and missing callbacks surface errors'
     assert.equal(result.exitCode,0,result.stderr);assert.equal(result.stdout,'EIO\nEBADF\n');assert.equal(released,1);
     const missing=await run(memory,`require('fs').close(99)`);assert.equal(missing.exitCode,1);assert.match(missing.stderr,/Bad file descriptor/);
   } finally {await memory.destroy();}
+});
+
+test('binary file writes bypass numeric JSON and bound each transfer with exact subarray bytes',async()=>{
+  const memory=createMemoryFuseFileSystem();
+  const sizes:number[]=[];
+  const fs=new Proxy(memory,{get(target,property){
+    if(property==='write')return (...args:Parameters<NonNullable<FuseFileSystem['write']>>)=>{
+      sizes.push(args[3].length);return target.write!(...args);
+    };
+    const value=Reflect.get(target,property);return typeof value==='function'?value.bind(target):value;
+  }});
+  try{
+    const result=await run(fs,`
+      const fs=require('fs'),storage=Buffer.alloc(131081);
+      for(let i=0;i<storage.length;i++)storage[i]=i%256;
+      const bytes=storage.subarray(3,131078);
+      const from=Array.from;
+      Array.from=function(value,...args){if(ArrayBuffer.isView(value))throw new Error('numeric byte transfer');return from(value,...args);};
+      fs.writeFileSync('/path',bytes);
+      const fd=fs.openSync('/fd','w');fs.writeFileSync(fd,bytes);fs.closeSync(fd);
+      fs.writeFileSync('/empty',Buffer.alloc(0));
+      const positioned=fs.openSync('/position','w');
+      if(fs.writeSync(positioned,bytes,5,257,2)!==257)throw new Error('wrong write count');fs.closeSync(positioned);
+      fs.writeFileSync('/string','café 😀','utf8');
+      fs.writeFileSync('/utf16','café 😀','utf16le');
+      fs.writeFileSync('/hex','00ff80','hex');
+      fs.writeFileSync('/base64','AP+A','base64');
+      fs.writeFileSync('/latin1','ÿé','latin1');
+    `);
+    assert.equal(result.exitCode,0,result.stderr);
+    assert.equal(result.stdout,'');
+    const expected=Uint8Array.from({length:131075},(_,i)=>(i+3)%256);
+    for(const path of ['/path','/fd'])assert.deepEqual(await readFuseFile(memory,path),expected);
+    assert.equal((await readFuseFile(memory,'/empty')).length,0);
+    assert.deepEqual(await readFuseFile(memory,'/position'),Uint8Array.from([0,0,...expected.subarray(5,262)]));
+    assert.deepEqual(await readFuseFile(memory,'/string'),new TextEncoder().encode('café 😀'));
+    assert.deepEqual(await readFuseFile(memory,'/utf16'),new Uint8Array(Buffer.from('café 😀','utf16le')));
+    for(const path of ['/hex','/base64'])assert.deepEqual(await readFuseFile(memory,path),Uint8Array.of(0,255,128));
+    assert.deepEqual(await readFuseFile(memory,'/latin1'),Uint8Array.of(255,233));
+    assert.ok(sizes.every(size=>size<=65536));
+  }finally{await memory.destroy();}
+});
+
+
+test('file transfers release WASM views before I/O and reject quotas before copying',async t=>{
+  const getArrayBuffer=QuickJSAsyncContext.prototype.getArrayBuffer;
+  const views:ReturnType<typeof getArrayBuffer>[]=[];
+  t.mock.method(QuickJSAsyncContext.prototype,'getArrayBuffer',function(this:QuickJSAsyncContext,...args:Parameters<typeof getArrayBuffer>){
+    const view=getArrayBuffer.apply(this,args);views.push(view);return view;
+  });
+  const memory=createMemoryFuseFileSystem();
+  const fs=new Proxy(memory,{get(target,property){
+    if(property==='write')return async ()=>{
+      assert.ok(views.length>0);
+      assert.ok(views.every(view=>!view.alive));
+      throw Object.assign(new Error('write failed'),{code:'EIO'});
+    };
+    const value=Reflect.get(target,property);return typeof value==='function'?value.bind(target):value;
+  }});
+  try{
+    const failed=await run(fs,`
+      const fs=require('fs');
+      try{fs.writeFileSync('/failure',Buffer.alloc(16));throw new Error('write accepted');}
+      catch(error){if(error.code!=='EIO')throw error;}
+    `);
+    assert.equal(failed.exitCode,0,failed.stderr);
+    assert.equal(views.length,1);
+    views.length=0;
+    const bounded=await run(fs,`require('fs').writeFileSync('/limit',Buffer.alloc(65));`,{limits:{fileBytes:64}});
+    assert.equal(bounded.exitCode,1);
+    assert.match(bounded.stderr,/file limit exceeded/);
+    assert.equal(views.length,0);
+  }finally{await memory.destroy();}
 });

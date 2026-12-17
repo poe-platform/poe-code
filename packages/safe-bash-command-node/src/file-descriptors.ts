@@ -109,7 +109,14 @@ Object.assign(fs, {
       for (let offset = 0; offset < bytes.length; offset += 65536) call('output', Array.from(bytes.subarray(offset, offset + 65536)), fd === 2);
       return bytes.length;
     }
-    return call('fileWrite', fd, Array.from(bytes), position);
+    let written = 0;
+    while (written < bytes.length) {
+      const count = call('fileWrite', fd, bytes.subarray(written), position == null ? position : position + written);
+      const short = count < Math.min(bytes.length - written, 65536);
+      written += count;
+      if (short) break;
+    }
+    return written;
   },
 });
 `;

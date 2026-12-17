@@ -18,3 +18,19 @@ test("bundled zcmp derives a counterpart and rejects a lone plain filename", asy
     assert.deepEqual([rejected.exitCode, rejected.stdout, rejected.stderr], [2, "", "zcmp: a: unknown compressed file extension\n"]);
   } finally { await shell.dispose(); }
 });
+
+test("bundled zcmp reports decoded input labels and its own help", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, cwd: "/" }).use(zcmpCommands());
+  try {
+    await writeFuseFile(fs, "/a.gz", gzipSync("x"));
+    await writeFuseFile(fs, "/b.gz", gzipSync("y"));
+    const compared = await shell.exec("zcmp a.gz b.gz");
+    assert.deepEqual([compared.exitCode, compared.stdout, compared.stderr], [1, "/dev/fd/5 - differ: char 1, line 1\n", ""]);
+    const help = await shell.exec("zcmp --help");
+    assert.equal(help.exitCode, 0);
+    assert.ok(help.stdout.startsWith("Usage: zcmp "));
+    assert.ok(help.stdout.includes("If FILE2 is omitted"));
+    assert.equal(help.stderr, "");
+  } finally { await shell.dispose(); }
+});

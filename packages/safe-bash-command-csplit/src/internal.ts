@@ -92,17 +92,7 @@ export class Budget {
   private checkpoint = 0;
   private diagnostics = 0;
   private output = 0;
-  private signalAborted = false;
-  private readonly pollSignal: boolean;
-  constructor(readonly context: CommandContext, readonly limits: CsplitLimits) {
-    const signal = context.signal;
-    this.pollSignal = Object.prototype.hasOwnProperty.call(signal, "aborted");
-    if (signal.aborted) {
-      this.signalAborted = true;
-    } else if (!this.pollSignal) {
-      signal.addEventListener("abort", () => { this.signalAborted = true; }, { once: true });
-    }
-  }
+  constructor(readonly context: CommandContext, readonly limits: CsplitLimits) {}
   reserveBuffered(owner: object, bytes: number): void {
     let total = bytes;
     for (const [key, value] of this.buffers) if (key !== owner) total += value;
@@ -124,7 +114,7 @@ export class Budget {
     if (!Number.isSafeInteger(value) || value < 0 || value > maximum) throw new CsplitError(`${label} limit exceeded`);
   }
   charge(amount = 1): void {
-    if (this.signalAborted || (this.pollSignal && this.context.signal.aborted)) this.context.signal.throwIfAborted();
+    if (this.context.signal.aborted) this.context.signal.throwIfAborted();
     this.work += amount;
     this.check(this.work, this.limits.maxWork, "work");
   }

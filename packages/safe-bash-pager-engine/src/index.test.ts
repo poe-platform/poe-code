@@ -35,3 +35,25 @@ for (const flag of ["-i", "--ignore-case", "-I", "--IGNORE-CASE"]) {
     });
   }
 }
+
+test("pager forwards each supplied input chunk before requesting the next", async () => {
+  const fs = createMemoryFuseFileSystem();
+  let stdout = "";
+  const files: string[] = [];
+  try {
+    const result = await createPagerCommand("less", {}, async function* (file) {
+      files.push(file);
+      yield new TextEncoder().encode(file + "\n");
+      assert.equal(stdout, files.map(name => name + "\n").join(""));
+    }).execute({
+      command: "less", args: ["first", "second"], fs, cwd: "/", env: {},
+      signal: new AbortController().signal,
+      stdin: (async function* () {})(),
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write() { assert.fail("Unexpected diagnostic"); } },
+    });
+    assert.deepEqual(result, { exitCode: 0 });
+    assert.deepEqual(files, ["first", "second"]);
+    assert.equal(stdout, "first\nsecond\n");
+  } finally { await fs.destroy(); }
+});

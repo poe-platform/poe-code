@@ -1,4 +1,4 @@
-import { readFuseFile, readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
 import { Pattern } from "safe-bash-regex-engine";
 import { Budget } from "safe-bash-regex-engine/text/budget";
 import { FsError } from "safe-bash-contracts";
@@ -66,7 +66,7 @@ async function readSourceBytes(source: ByteSource, signal: AbortSignal, admit: (
   return merged;
 }
 
-export function createPagerCommand(name: "less" | "more", options: LessCommandsOptions = {}): CommandDefinition {
+export function createPagerCommand(name: "less" | "more", options: LessCommandsOptions = {}, readInput?: (file: string) => ByteSource): CommandDefinition {
   const limits = settings(options);
   return {
     name,
@@ -217,7 +217,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
         let fileError = false;
         const fileChunks = async function* (file: string): AsyncGenerator<Uint8Array> {
           try {
-            yield* readFuseFileStream(context.fs, pathPosix.resolve(context.cwd, file), {
+            yield* readInput ? readInput(file) : readFuseFileStream(context.fs, pathPosix.resolve(context.cwd, file), {
               signal: context.signal, chunkSize: Math.min(65536, maxBytes - inputBytes + 1),
             });
           } catch (err) {
@@ -232,11 +232,10 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
           const file = files[fileIndex]!;
           fileError = false;
           let banner = name === "more" && files.length > 1 ? `::::::::::::::\n${file}\n::::::::::::::\n` : "";
-          let bytes: Uint8Array;
+          const source = file === "-" && !readInput ? context.stdin : fileChunks(file);
           if (passThrough) {
             let quantum = 0;
             let chunksRead = 0;
-            const source = file === "-" ? context.stdin : fileChunks(file);
             for await (const chunk of readBytes(source, context.signal)) {
               admit(chunk.byteLength);
               if (banner) { await writeText(context.stdout, banner); banner = ""; }
@@ -246,27 +245,9 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
             }
             if (banner && !fileError) await writeText(context.stdout, banner);
             continue;
-          } else if (file === "-") {
-            bytes = await readSourceBytes(context.stdin, context.signal, admit);
-          } else {
-            try {
-              const targetPath = pathPosix.resolve(context.cwd, file);
-              const remaining = maxBytes - inputBytes;
-              bytes = await readFuseFile(context.fs, targetPath, {
-                signal: context.signal,
-                ...(Number.isFinite(remaining) ? { maxBytes: remaining } : {}),
-              });
-              context.signal.throwIfAborted();
-              admit(bytes.byteLength);
-            } catch (err) {
-              context.signal.throwIfAborted();
-              if (!(err instanceof FsError)) throw err;
-              const msg = err instanceof Error ? err.message : String(err);
-              await writeText(context.stderr, `${name}: ${file}: ${msg}\n`);
-              exitCode = 1;
-              continue;
-            }
           }
+          const bytes = await readSourceBytes(source, context.signal, admit);
+          if (fileError && !bytes.length) continue;
           if (banner) await writeText(context.stdout, banner);
           const select = name === "more" || everyFile || fileIndex === 0;
           let lines = bytes.length ? 1 : 0;

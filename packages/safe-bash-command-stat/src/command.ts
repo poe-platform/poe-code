@@ -260,14 +260,21 @@ function formatField(text: string, code: string, flags: string, width: number, p
 
 async function render(context: CommandContext, path: string, name: string, stat: FuseStat, format: string, escapes: boolean, limit: number, filesystem: StatFileSystem | undefined, defaultFormat: boolean, bsd: boolean, quotingStyle: string, timeFormat: string | undefined, fileNumber: number) {
   const chunks: Uint8Array[] = [];
+  const batch: Uint8Array[] = [];
   let zone: TimeZone | undefined;
   let exitCode = 0;
   let bytes = 0;
   const append = (text: string | Uint8Array) => {
-    const chunk = typeof text === "string" ? new TextEncoder().encode(text) : text;
+    const chunk = typeof text === "string" ? syncStatEncoder.encode(text) : text;
     bytes += chunk.byteLength;
     if (bytes > limit) throw new FsError("EFBIG", { message: "stat format output limit exceeded" });
-    chunks.push(chunk);
+    if (chunk.length >= 4096) {
+      if (batch.length) { chunks.push(concatBytes(batch)); batch.length = 0; }
+      chunks.push(chunk);
+    } else {
+      batch.push(chunk);
+      if (batch.length === 256) { chunks.push(concatBytes(batch)); batch.length = 0; }
+    }
   };
   for (let index = 0; index < format.length;) {
     context.signal.throwIfAborted();
@@ -306,8 +313,13 @@ async function render(context: CommandContext, path: string, name: string, stat:
       continue;
     }
     if (format[index] !== "%") {
-      const point = String.fromCodePoint(format.codePointAt(index)!);
-      append(point); index += point.length; continue;
+      const start = index;
+      do {
+        // Keep surrogate pairs together at the bounded span's edge.
+        index += format.codePointAt(index)! > 0xffff ? 2 : 1;
+      } while (index < format.length && index - start < 4096 && format[index] !== "%" && (!escapes || format[index] !== "\\"));
+      append(format.slice(start, index));
+      continue;
     }
     const parsed = directive(format, index, bsd);
     index += parsed.length;
@@ -403,6 +415,7 @@ async function render(context: CommandContext, path: string, name: string, stat:
       append(formatField(linkText, code, flags, width, precision, false, false));
     }
   }
+  if (batch.length) chunks.push(concatBytes(batch));
   return { bytes: concatBytes(chunks), exitCode };
 }
 

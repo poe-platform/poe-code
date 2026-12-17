@@ -3456,14 +3456,14 @@
           "portable": true
         },
         "safe-bash-command-ruby": {
-          "version": "0.0.29",
+          "version": "0.0.30",
           "dependencies": {
             "@bjorn3/browser_wasi_shim": "0.4.2",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.291.tgz",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
           },
           "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.291.tgz",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
             "binaryen": "https://registry.npmjs.org/binaryen/-/binaryen-132.0.0.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "tar": "7.5.22"
@@ -5199,7 +5199,7 @@
     "@types/node": "^22.20.1",
     "safe-bash-command-openssl": "npm:@poe-platform/safe-bash-command-openssl@0.0.29",
     "safe-bash-command-yq": "npm:@poe-platform/safe-bash-command-yq@0.0.28",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.291.tgz",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz",
     "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.32",
     "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.59",
     "safe-bash-command-truncate": "npm:@poe-platform/safe-bash-command-truncate@0.0.18",
@@ -5297,7 +5297,7 @@
     "esbuild": "0.28.1",
     "miniflare": "4.20260708.1",
     "@poe-code/safe-playwright-cloudflare": "npm:@poe-platform/safe-playwright-cloudflare@0.0.17",
-    "safe-bash-command-ruby": "npm:@poe-platform/safe-bash-command-ruby@0.0.29",
+    "safe-bash-command-ruby": "npm:@poe-platform/safe-bash-command-ruby@0.0.30",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
     "@poe-code/media-codecs": "npm:@poe-platform/media-codecs@0.0.23",
     "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.23"
@@ -5353,7 +5353,7 @@
   },
   "name": "@poe-platform/safe-bash",
   "dependencies": {
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.291.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.292.tgz"
   },
   "private": true,
   "scripts": {

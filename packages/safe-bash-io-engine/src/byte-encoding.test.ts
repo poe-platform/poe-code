@@ -60,3 +60,49 @@ test("Base64 output respects byte views and caller ranges without mutating input
   }
   assert.deepEqual(original, Uint8Array.of(17, 0, 1, 254, 255, 33));
 });
+
+
+test("Latin-1 aliases write low UTF-16 bytes directly into destination views", (t) => {
+  const text = "α\0éÿ\u0081\u0092𝄞a";
+  for (const encoding of ["LATIN1", "binary", "ASCII"]) {
+    for (const [offset, length] of [[0, 0], [0, 20], [4, 3], [18, 20], [20, 2]] as const) {
+      const backing = new Uint8Array(24).fill(123);
+      const target = backing.subarray(2, 22);
+      const subarray = t.mock.method(target, "subarray");
+      const count = Math.min(text.length, length, target.length - offset);
+      assert.equal(writeEncodedBytes(target, text, offset, length, encoding), count);
+      assert.equal(subarray.mock.callCount(), 0);
+      const expected = new Uint8Array(24).fill(123);
+      for (let i = 0; i < count; i++) expected[2 + offset + i] = text.charCodeAt(i) & 255;
+      assert.deepEqual(backing, expected);
+    }
+    const target = new Uint8Array(4);
+    assert.equal(writeEncodedBytes(target, text, 1, encoding), 3);
+    assert.deepEqual(target, Uint8Array.of(0, 177, 0, 233));
+  }
+});
+
+test("Latin-1 writes retain subarray coercion for unusual offsets and lengths", () => {
+  const text = "α\0éÿ\u0081\u0092𝄞a";
+  for (const offset of [-4, 0, 4, 20, 23, 0.25, NaN, Infinity, -Infinity]) {
+    for (const length of [-3, 0, 4, 21, 30, 2.5, NaN, Infinity, -Infinity]) {
+      for (const encoding of ["ASCII", "binary", "latin1"]) {
+        const actual = new Uint8Array(20).fill(123);
+        const expected = actual.slice();
+        const target = expected.subarray(offset, offset + length);
+        const count = Math.min(target.length, text.length);
+        for (let i = 0; i < count; i++) target[i] = text.charCodeAt(i) & 255;
+        assert.equal(writeEncodedBytes(actual, text, offset, length, encoding), count);
+        assert.deepEqual(actual, expected);
+      }
+    }
+  }
+});
+
+test("Latin-1 decoding preserves C1 bytes and caller ranges", () => {
+  const bytes = Uint8Array.of(17, 0, 128, 159, 255, 33).subarray(1, 5);
+  for (const encoding of ["LATIN1", "binary"]) {
+    assert.equal(decodeBytes(bytes, encoding), "\0\u0080\u009fÿ");
+    assert.equal(decodeBytes(bytes, encoding, 1, 3), "\u0080\u009f");
+  }
+});

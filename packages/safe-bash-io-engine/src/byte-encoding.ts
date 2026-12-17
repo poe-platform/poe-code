@@ -1,5 +1,8 @@
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import { decodeBase64, encodeBase64 } from "safe-bash-byte-codec-engine";
+import { latin1Text } from "safe-bash-byte-engine";
+
+export { latin1Text };
 
 const encoder = new TextEncoder();
 
@@ -14,13 +17,6 @@ export function latin1Bytes(text: string): Uint8Array {
   const bytes = new Uint8Array(text.length);
   for (let index = 0; index < text.length; index++) bytes[index] = text.charCodeAt(index) & 255;
   return bytes;
-}
-
-export function latin1Text(bytes: Uint8Array): string {
-
-  let result = "";
-  for (const byte of bytes) result += String.fromCharCode(byte);
-  return result;
 }
 
 export function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
@@ -131,6 +127,13 @@ export function writeEncodedBytes(bytes: Uint8Array, text: string, offset = 0, l
   const length = typeof lengthOrEncoding === "number" ? lengthOrEncoding : bytes.length - offset;
   if (typeof lengthOrEncoding === "string") encoding = lengthOrEncoding;
   encoding = encoding.toLowerCase();
+  if ((encoding === "latin1" || encoding === "binary" || encoding === "ascii")
+    && Number.isInteger(offset) && offset >= 0 && offset <= bytes.length
+    && Number.isInteger(length) && length >= 0) {
+    const count = Math.min(text.length, length, bytes.length - offset);
+    for (let i = 0; i < count; i++) bytes[offset + i] = text.charCodeAt(i) & 255;
+    return count;
+  }
   const target = bytes.subarray(offset, offset + length);
   if (encoding === "utf8" || encoding === "utf-8") return encoder.encodeInto(text, target).written;
   const source = encodeBytes(text, encoding), count = Math.min(target.length, source.length);

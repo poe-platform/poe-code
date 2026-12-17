@@ -46,6 +46,8 @@ Cookies are enabled by default and scoped to the server domain, path, expiry, an
 
 `--user`/`--password` and `--http-user`/`--http-password` configure HTTP Basic authentication. HTTP-specific credentials take precedence. Configured credentials follow a Basic challenge unless `--auth-no-challenge` is supplied; URL credentials and explicit Authorization headers retain their immediate behavior. Authentication failure returns status 6, and credentials are stripped when a redirect changes origin. Digest/NTLM negotiation and interactive password prompts are unsupported.
 
+`--spider` checks availability without saving a response body. It starts with HEAD and retries with GET when HEAD returns HTTP 500 or 501, subject to the attempt and host limits.
+
 Downloads default to 20 total attempts and at most 20 redirects. `-t COUNT` or `--tries=COUNT` sets the total attempt count; zero allows unlimited attempts. Host retry and redirect limits always take precedence.
 
 `-T SECONDS` / `--timeout=SECONDS` sets a whole-attempt deadline in the shared transport, rather than separate DNS, connection and read-idle timeouts. Host time limits also bound retries and waits; without an explicit timeout or host limit, time is unbounded. Timestamping, wait/rate controls and additional GNU Wget retry-tuning flags are unsupported.

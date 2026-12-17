@@ -1444,14 +1444,14 @@
           "portable": true
         },
         "safe-bash-command-rg": {
-          "version": "0.0.26",
+          "version": "0.0.32",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.12",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.21",
             "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.17",
-            "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.30"
+            "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.32"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
@@ -1459,7 +1459,7 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.21",
             "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.17",
-            "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.30"
+            "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.32"
           },
           "portable": true
         },
@@ -5191,7 +5191,7 @@
     "safe-bash-command-column": "npm:@poe-platform/safe-bash-command-column@0.0.26",
     "safe-bash-command-sponge": "npm:@poe-platform/safe-bash-command-sponge@0.0.19",
     "safe-bash-command-pandoc": "npm:@poe-platform/safe-bash-command-pandoc@0.0.49",
-    "safe-bash-command-rg": "npm:@poe-platform/safe-bash-command-rg@0.0.26",
+    "safe-bash-command-rg": "npm:@poe-platform/safe-bash-command-rg@0.0.32",
     "@types/node": "^22.20.1",
     "safe-bash-command-openssl": "npm:@poe-platform/safe-bash-command-openssl@0.0.29",
     "safe-bash-command-yq": "npm:@poe-platform/safe-bash-command-yq@0.0.28",

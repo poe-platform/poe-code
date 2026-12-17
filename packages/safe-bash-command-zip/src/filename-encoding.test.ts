@@ -118,3 +118,10 @@ test("Unicode local-name copy strips conflicting fields and preserves payload", 
   assert.equal(archive.entries[0]!.name, "local.txt");
   assert.deepEqual(await collectBytes(decodeZipEntry(archive.entries[0]!, limits, signal), { signal }), encoder.encode("hello"));
 });
+
+test("option listing marks Unicode mode as requiring a value", async () => {
+  const result = await run(createMemoryFuseFileSystem(), ["--show-options"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const unicode = result.stdout.split("\n").find(line => line.trim().startsWith("UN "));
+  assert.ok(unicode?.includes("req"), unicode);
+});

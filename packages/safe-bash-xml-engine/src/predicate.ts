@@ -1,3 +1,4 @@
+import { nameStart, namePart } from "./xpath-names.js";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import { TextValue } from "./text-value.js";
 import { XmlBudget, XmlQueryError } from "./limits.js";
@@ -30,8 +31,6 @@ const arity = {
 
 const whitespace = (c: string): boolean => c === " " || c === "\t" || c === "\n" || c === "\r";
 const digit = (c: string): boolean => c >= "0" && c <= "9";
-const nameStart = (c: string): boolean => c >= "a" && c <= "z" || c >= "A" && c <= "Z" || c === "_";
-const namePart = (c: string): boolean => nameStart(c) || digit(c) || c === "-" || c === ".";
 
 /** Locate grouped node-set filters without recursively scanning nested groups. */
 export function filterGroups(source: string): Map<number, number> {
@@ -46,7 +45,7 @@ export function filterGroups(source: string): Map<number, number> {
       const start = stack.pop();
       let next = at + 1;
       while (whitespace(source[next] ?? "")) next++;
-      if (start !== undefined && source[next] === "[") groups.set(start, at);
+      if (start !== undefined && ["[", "/", "|"].includes(source[next] ?? "")) groups.set(start, at);
     }
   }
   return groups;
@@ -62,8 +61,8 @@ export function parsePredicate(source: string, budget: XmlBudget): readonly Inst
   const space = (): void => { while (whitespace(source[at] ?? "")) at++; };
   const name = (): string => {
     const start = at;
-    if (!nameStart(source[at] ?? "")) fail();
-    while (namePart(source[at] ?? "")) at++;
+    if (!nameStart(source.codePointAt(at))) fail();
+    while (namePart(source.codePointAt(at))) at += source.codePointAt(at)! > 0xffff ? 2 : 1;
     return source.slice(start, at);
   };
   const flush = (): void => {
@@ -112,10 +111,10 @@ export function parsePredicate(source: string, budget: XmlBudget): readonly Inst
     }
     if (c === "-") { stack.push({ kind: "negate" }); at++; continue; }
     let probe = at;
-    while (namePart(source[probe] ?? "")) probe++;
+    while (namePart(source.codePointAt(probe))) probe += source.codePointAt(probe)! > 0xffff ? 2 : 1;
     while (whitespace(source[probe] ?? "")) probe++;
     const pathStart = groups.has(at) || c === "*" || c === "/" || c === "@" || c === "." && !digit(source[at + 1] ?? "") ||
-      nameStart(c) && (source[probe] !== "(" || (source.startsWith("text", at) || source.startsWith("node", at)));
+      nameStart(source.codePointAt(at)) && (source[probe] !== "(" || ["text", "node", "comment", "processing-instruction"].includes(source.slice(at, probe).trim()));
     if (pathStart) {
       const start = at;
       let brackets = 0, parentheses = 0, quote = "";
@@ -139,7 +138,7 @@ export function parsePredicate(source: string, budget: XmlBudget): readonly Inst
           while (whitespace(source[next] ?? "")) next++;
           let previous = at - 1;
           while (previous >= start && whitespace(source[previous]!)) previous--;
-          if (!"/|:".includes(source[next] ?? " ") && !"/|:".includes(source[previous] ?? " ")) break;
+          if (!"/|:[(".includes(source[next] ?? " ") && !"/|:".includes(source[previous] ?? " ")) break;
         }
         at++;
       }

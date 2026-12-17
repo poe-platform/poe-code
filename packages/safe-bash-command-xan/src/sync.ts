@@ -174,15 +174,9 @@ export function evalSyncXan(
     } else if (a === "--csv") {
       if (sub !== "headers" || !markOpt("csv")) return undefined;
       csvHeaders = true;
-    } else if (a === "-c" || a === "--check-alignment" || a === "-a" || a === "--approx") {
-      if (sub !== "count") return undefined;
-      const optKey = (a === "-c" || a === "--check-alignment") ? "check-alignment" : "approx";
-      if (!markOpt(optKey)) return undefined;
-      if (a === "-c" || a === "--check-alignment") checkAlignment = true;
-    } else if (a === "-t" || a === "--threads" || a.startsWith("--threads=")) {
-      if (sub !== "count" || !markOpt("threads")) return undefined;
-      const raw = (a === "-t" || a === "--threads") ? args[++i] : a.slice(10);
-      if (!raw || !/^\d+$/.test(raw)) return undefined;
+    } else if (a === "-c" || a === "--check-alignment") {
+      if (sub !== "count" || !markOpt("check-alignment")) return undefined;
+      checkAlignment = true;
     } else if (a === "-S" || a === "--start-condition" || a.startsWith("--start-condition=")) {
       if (sub !== "slice" || !markOpt("start-condition")) return undefined;
       const raw = (a === "-S" || a === "--start-condition") ? args[++i] : a.slice(18);

@@ -42,16 +42,6 @@ async function execute(context: CommandContext, limits: XanLimits): Promise<Comm
     if (outputDelimiter !== undefined && (outputDelimiter !== "\\t" && outputDelimiter.length !== 1 || delimiter! < 1 || delimiter! > 127 || [10, 13, 34].includes(delimiter!))) throw new XanError("invalid output delimiter");
     const writer = new Writer(delimiter ?? inferDelimiter(args.output ?? "-"), budget);
     source = managedOutput(await prepareRows(args, selection, scope, budget, writer), scope, budget);
-    if (args.parallel && !args.help) {
-      const stderr = createOutputOperation(context, context.stderr);
-      const bytes = await budget.encode("nothing is actually parallelized!\n");
-      try {
-        budget.add("maxOutputBytes", bytes.length);
-        try { await stderr.output.write(bytes); }
-        catch (error) { throw new EscapingFailure(error); }
-      }
-      finally { budget.release(bytes.length); await stderr.close(); }
-    }
     await publish(context, destination, source, operation, budget);
   } catch (error) {
     if (context.signal.aborted) { failed = true; failure = context.signal.reason; }

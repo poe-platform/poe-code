@@ -1,3 +1,4 @@
+import { nameStart, namePart } from "./xpath-names.js";
 import type { TextValue } from "./text-value.js";
 import { XmlBudget, XmlQueryError, XmlQueryLimitError } from "./limits.js";
 
@@ -8,33 +9,26 @@ export type Axis = "child" | "parent" | "self" | "attribute" | "namespace" | "an
 export interface QueryStep {
   readonly axis?: Axis;
   readonly descendant: boolean;
-  readonly kind: "element" | "attribute" | "namespace" | "node" | "text" | "self" | "parent";
+  readonly kind: "element" | "attribute" | "namespace" | "node" | "text" | "comment" | "processing-instruction" | "self" | "parent";
   readonly name: string;
+  readonly target?: string;
+  /** Initial node-set for a parenthesized FilterExpr. */
+  readonly input?: Extract<Instruction, { kind: "path" }>;
   readonly predicates: readonly Predicate[];
 }
 export interface Query {
   readonly idTokens?: TextValue;
   readonly expression?: readonly Instruction[];
-  readonly filter?: { input: Extract<Instruction, { kind: "path" }>; predicates: readonly Predicate[] };
   readonly paths: readonly (readonly QueryStep[])[];
 }
-const nameStart = (character: string): boolean =>
-  (character >= "a" && character <= "z") ||
-  (character >= "A" && character <= "Z") ||
-  character === "_";
-const namePart = (character: string): boolean =>
-  nameStart(character) ||
-  (character >= "0" && character <= "9") ||
-  character === "-" ||
-  character === ".";
 
 export async function parseQuery(source: string, budget: XmlBudget): Promise<Query> {
   const query = await parseSyntax(source, budget);
   const pending = [{ query, depth: 0 }];
   while (pending.length) {
     const current = pending.pop()!;
-    const programs = current.query.filter ? [[current.query.filter.input], ...current.query.filter.predicates] : current.query.expression ? [current.query.expression] :
-      current.query.paths.flatMap(path => path.flatMap(step => step.predicates));
+    const programs = current.query.expression ? [current.query.expression] :
+      current.query.paths.flatMap(path => path.flatMap(step => step.input ? [[step.input], ...step.predicates] : step.predicates));
     for (const program of programs) for (const instruction of program) {
       if (instruction.kind !== "path") continue;
       if (current.depth >= budget.limits.maxDepth) throw new XmlQueryLimitError("maxDepth");
@@ -70,14 +64,14 @@ async function parseSyntax(source: string, budget: XmlBudget): Promise<Query> {
   const name = (): string => {
     space();
     const start = at;
-    if (!nameStart(source[at] ?? "")) fail();
-    while (namePart(source[at] ?? "")) at++;
+    if (!nameStart(source.codePointAt(at))) fail();
+    while (namePart(source.codePointAt(at))) at += source.codePointAt(at)! > 0xffff ? 2 : 1;
     if (source[at] === ":") {
       at++;
       if (source[at] === "*") at++;
       else {
-        if (!nameStart(source[at] ?? "")) fail();
-        while (namePart(source[at] ?? "")) at++;
+        if (!nameStart(source.codePointAt(at))) fail();
+        while (namePart(source.codePointAt(at))) at += source.codePointAt(at)! > 0xffff ? 2 : 1;
       }
       if (source[at] === ":") fail();
     }
@@ -109,24 +103,16 @@ async function parseSyntax(source: string, budget: XmlBudget): Promise<Query> {
   space();
   const start = at;
   const first = source[at] ?? "";
-  const groupEnd = filterGroups(source).get(at);
-  if (groupEnd !== undefined) {
-    const input: Extract<Instruction, { kind: "path" }> = { kind: "path", source: source.slice(at + 1, groupEnd).trim() };
-    at = groupEnd + 1;
-    const predicates = readPredicates();
-    if (at === source.length) return { paths: [], filter: { input, predicates } };
-    if (source[at] === "/" || source[at] === "|") fail();
-    at = start;
-  }
+  const groups = filterGroups(source);
 
-  if (first === "-" || first === "(" || first === "\"" || first === "'" ||
+  if (first === "-" || first === "(" && !groups.has(at) || first === "\"" || first === "'" ||
       first >= "0" && first <= "9" || first === "." && source[at + 1]! >= "0" && source[at + 1]! <= "9")
     return { paths: [], expression: parsePredicate(source, budget) };
-  if (nameStart(source[at] ?? "")) {
-    while (namePart(source[at] ?? "")) at++;
+  if (nameStart(source.codePointAt(at))) {
+    while (namePart(source.codePointAt(at))) at += source.codePointAt(at)! > 0xffff ? 2 : 1;
     const selected = source.slice(start, at);
     space();
-    if (source[at] === "(" && selected !== "text" && selected !== "node")
+    if (source[at] === "(" && !["text", "node", "comment", "processing-instruction"].includes(selected))
       return { paths: [], expression: parsePredicate(source, budget) };
   }
   at = start;
@@ -137,6 +123,13 @@ async function parseSyntax(source: string, budget: XmlBudget): Promise<Query> {
     paths.push(steps);
     space();
     do {
+      const groupEnd = groups.get(at);
+      if (groupEnd !== undefined && steps.length === 0) {
+        const input: Extract<Instruction, { kind: "path" }> = { kind: "path", source: source.slice(at + 1, groupEnd).trim() };
+        at = groupEnd + 1;
+        steps.push({ descendant: false, kind: "node", name: "", input, predicates: readPredicates() });
+        continue;
+      }
       let descendant = false;
       if (source[at] === "/") {
         at++;
@@ -154,7 +147,7 @@ async function parseSyntax(source: string, budget: XmlBudget): Promise<Query> {
       let axis: Axis | undefined = kind === "attribute" ? "attribute" : undefined;
       if (kind === "element") {
         const start = at;
-        while (namePart(source[at] ?? "")) at++;
+        while (namePart(source.codePointAt(at))) at += source.codePointAt(at)! > 0xffff ? 2 : 1;
         const candidate = source.slice(start, at);
         space();
         if (source.startsWith("::", at)) {
@@ -167,6 +160,7 @@ async function parseSyntax(source: string, budget: XmlBudget): Promise<Query> {
         } else at = start;
       }
       let selected: string;
+      let target: string | undefined;
       if (source[at] === ".") {
         if (kind !== "element" || axis) fail();
         at++;
@@ -180,15 +174,22 @@ async function parseSyntax(source: string, budget: XmlBudget): Promise<Query> {
         selected = name();
         space();
         if (source[at] === "(") {
-          if (!(selected === "text" && kind === "element" || selected === "node")) fail();
+          if (!["text", "node", "comment", "processing-instruction"].includes(selected)) fail();
           expect("(");
+          space();
+          if (selected === "processing-instruction" && (source[at] === "'" || source[at] === '"')) {
+            const quote = source[at++]!;
+            const start = at;
+            while (at < source.length && source[at] !== quote) at++;
+            if (at === source.length) fail();
+            target = source.slice(start, at++);
+          }
           expect(")");
-          if (selected === "node") kind = "node";
-          else kind = "text";
+          kind = selected as QueryStep["kind"];
         }
       }
       const predicates = readPredicates();
-      steps.push({ descendant, kind, name: selected, predicates, ...(axis ? { axis } : {}) });
+      steps.push({ descendant, kind, name: selected, predicates, ...(axis ? { axis } : {}), ...(target !== undefined ? { target } : {}) });
       { const _p = budget.tick(); if (_p) await _p; }
     } while (source[at] === "/");
     space();
@@ -196,7 +197,8 @@ async function parseSyntax(source: string, budget: XmlBudget): Promise<Query> {
     if (morePaths) at++;
   } while (morePaths);
   space();
-  if (source[at] === "*" || source.startsWith("div", at) || source.startsWith("mod", at))
+  if (source[at] === "*" || source.startsWith("div", at) || source.startsWith("mod", at) ||
+      groups.has(start) && at < source.length)
     return { paths: [], expression: parsePredicate(source, budget) };
   if (at !== source.length) fail();
   return { paths };

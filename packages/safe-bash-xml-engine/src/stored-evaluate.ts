@@ -65,6 +65,17 @@ async function matches(node: Node, step: QueryStep, namespace: string | number, 
   if (step.kind === "node" || step.kind === "self" || step.kind === "parent") return true;
   if (step.kind === "text") return node.kind === "text" || node.kind === "cdata";
   if (node.kind !== step.kind) return false;
+  if (node.kind === "comment") return true;
+  if (node.kind === "processing-instruction") {
+    if (step.target === undefined) return true;
+    if (node.value.kind !== "processing-instruction") return false;
+    let offset = 0;
+    for await (const part of document.targetText(node.value)) {
+      if (!step.target.startsWith(part, offset)) return false;
+      offset += part.length;
+    }
+    return offset === step.target.length;
+  }
   return (node.kind === "element" || node.kind === "attribute" || node.kind === "namespace") &&
     (step.name === "*" || (localName === "*" || await document.nameEquals(node.value, localName, true)) && await document.namespaceEquals(node.value, namespace));
 }
@@ -180,16 +191,17 @@ export class StoredXPath {
       for await (const node of value.nodes()) await selected.add(node.stored!.reference);
       return selected;
     }
-    if (query.filter) {
-      const { input, predicates } = query.filter;
-      return this.filter(await this.select(input.query!, input.source.startsWith("/") ? this.document.document : context), predicates);
-    }
     const namespaces = await this.document.namespaceScope(this.namespaceContext);
     const union = new StoredSelection(this);
     for (const path of query.paths) {
       let contexts = new StoredSelection(this);
       await contexts.add(context);
       for (const step of path) {
+        if (step.input) {
+          contexts = await this.filter(await this.select(step.input.query!, step.input.source.startsWith("/") ? this.document.document : context), step.predicates);
+          continue;
+        }
+
         const colon = step.name.indexOf(":");
         const prefix = colon < 0 ? "" : step.name.slice(0, colon);
         const namespace = colon < 0 ? "" : await namespaces.lookup(prefix);

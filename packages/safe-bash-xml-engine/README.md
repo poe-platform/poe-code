@@ -12,7 +12,7 @@ flowchart LR
     A --> B --> C
 ```
 
-- XPath selection, predicates, arithmetic, and explicit axes.
+- XPath selection, predicates, arithmetic, explicit axes, comments, and processing instructions.
 - Namespace-aware matching and the built-in `xml:` prefix.
 - Formatting and canonicalization through streamed serialization.
 - Caller-backed node indexes and large text values.
@@ -26,7 +26,7 @@ Register `xmlCommands` from `@poe-platform/safe-bash/commands/xml`, then query a
 xmllint --xpath "//item/@id" catalog.xml
 ```
 
-`(//item)[1]` selects the first item in document order; `//item[1]` selects the first item beneath each parent. Query prefixes resolve through document-root namespace declarations. Use `//*[local-name()="item"]` to ignore namespaces.
+`(//item)[1]` selects the first item in document order; `//item[1]` selects the first item beneath each parent. Continue grouped selections with paths such as `(//item | //entry)[1]/title`. Element and attribute name tests accept XML Unicode names. Query prefixes resolve through document-root namespace declarations. Use `//*[local-name()="item"]` to ignore namespaces.
 
 ## Behavior and limits
 

@@ -143,7 +143,7 @@ for (const source of ["-", "1 +", "-(1 +)", "number(1 +)", "1 *", "1 div", "1 mo
   });
 }
 
-for (const source of ['(//item)[', '(//item)[]', '(//item)[1]/text()', '(//item)[1] | //item']) {
+for (const source of ['(//item)[', '(//item)[]']) {
   test(`XPath rejects unsupported grouped filter syntax ${source}`, async () => {
     const budget = new XmlBudget(resolveXmlQueryLimits(), new AbortController().signal, async () => {});
     await assert.rejects(parseQuery(source, budget), /unsupported XPath/);

@@ -93,6 +93,11 @@ function matches(node: Node, step: QueryStep, namespace: string, localName: stri
   if (step.kind === "node" || step.kind === "self" || step.kind === "parent") return true;
   if (step.kind === "text") return node.kind === "text" || node.kind === "cdata";
   if (node.kind !== step.kind) return false;
+  if (node.kind === "comment") return true;
+  if (node.kind === "processing-instruction") {
+    if (step.target === undefined) return true;
+    return node.value.kind === "processing-instruction" && node.value.target === step.target;
+  }
   if (node.kind === "element" || node.kind === "attribute" || node.kind === "namespace") {
     return step.name === "*" || (node.value.namespace === namespace && (localName === "*" || node.value.localName === localName));
   }
@@ -168,15 +173,16 @@ async function evaluatePaths(query: Query, tree: Awaited<ReturnType<typeof index
     }
     return matched;
   };
-  if (query.filter) {
-    const { input, predicates } = query.filter;
-    return filter(await evaluatePaths(input.query!, tree, budget, input.source.startsWith("/") ? tree.document : context), predicates);
-  }
   const { order, parentOf } = tree;
   const union = new Set<Node>();
   for (const path of query.paths) {
     let contexts: Node[] = [context];
     for (const step of path) {
+      if (step.input) {
+        contexts = await filter(await evaluatePaths(step.input.query!, tree, budget, step.input.source.startsWith("/") ? tree.document : context), step.predicates);
+        continue;
+      }
+
       const colon = step.name.indexOf(":");
       const prefix = colon < 0 ? "" : step.name.slice(0, colon);
       const namespace = colon < 0 ? "" : tree.namespaces.get(prefix);

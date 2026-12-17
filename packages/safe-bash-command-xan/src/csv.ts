@@ -20,6 +20,7 @@ export class Scanner {
   constructor(source: ByteSource, readonly delimiter: number, readonly dialect: Subcommand, readonly budget: Budget, readonly signal: AbortSignal = budget.signal, readonly quote = 34) {
     this.iterator = readBytes(source, signal)[Symbol.asyncIterator]();
   }
+  get bytePosition(): number { return this.absolute - this.prefix.length; }
   close(): Promise<void> {
     this.closePromise ??= (async () => { if (!this.finished) await this.iterator.return?.(); this.chunk = new Uint8Array(0); })();
     return this.closePromise;

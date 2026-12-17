@@ -57,6 +57,8 @@ Explore data with `hist`, `heatmap -A`, and `plot X Y`. Plots support scatter or
 
 Use `run 'select name | count' data.csv` to compose xan commands, or `run -f script.xan data.csv` to read a pipeline from the virtual filesystem. Stages share resource limits and never invoke a host shell; nested `run` pipelines are unavailable. `eval '2 * (3 + 4)'` evaluates one expression without CSV input. Expressions remain a supported subset rather than arbitrary JavaScript, with nesting limited to 128. Seeded/weighted sampling, external shuffling, advanced vocabulary/network modes, and unlisted options return diagnostics; `xan --help` lists supported syntax.
 
+`count --approx` estimates from the first 128 data records and the seekable file size; small files are counted exactly. `count --parallel` overlaps up to four virtual-file reads; `--threads N` selects the read concurrency, capped at 32. CSV parsing stays ordered and does not create host threads. Buffers and sampled rows obey the configured limits. Compressed and converted inputs use sequential counting; approximation requires uncompressed CSV. A parallel request that uses one reader keeps the upstream warning.
+
 Also available: row counts and slices, numeric sorting, frequency tables, deduplication, joins, transpose, aggregation, row/column concatenation, and split output. Row reshaping streams input; windows, relations, charts, and shuffling retain data within the configured memory limit.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

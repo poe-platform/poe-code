@@ -19,7 +19,7 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
       inheritYieldCheckpoint(context.signal, operation.signal);
       try {
         const renderOptions: { -readonly [K in keyof SvgRenderOptions]: SvgRenderOptions[K] } = {};
-        const args = getCommandArguments(context).args; let format = "png"; let output: string | undefined; let input: string | undefined; let positional = false;
+        const args = getCommandArguments(context).args; let format = "png"; let output: string | undefined; const inputs: string[] = []; let positional = false;
         const diagnostic = async (message: string) => { await writeBytes(context.stderr, new TextEncoder().encode(`rsvg-convert: ${message}\n`), operation.signal); return { exitCode: 1 }; };
         const lengths = { "-w": "width", "--width": "width", "-h": "height", "--height": "height", "--page-width": "pageWidth", "--page-height": "pageHeight", "--left": "left", "--top": "top", "-b": "backgroundColor", "--background-color": "backgroundColor" } as const;
         const numbers = { "-d": "dpiX", "--dpi-x": "dpiX", "-p": "dpiY", "--dpi-y": "dpiY", "-z": "zoom", "--zoom": "zoom", "-x": "xZoom", "--x-zoom": "xZoom", "-y": "yZoom", "--y-zoom": "yZoom" } as const;
@@ -28,7 +28,7 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
           if (!positional && arg === "--") { positional = true; continue; }
           if (!positional && arg === "--help") {
             await writeBytes(operation.child(context.stdout).output, new TextEncoder().encode(
-              "Usage: rsvg-convert [-f pdf|png] [-o OUTPUT] [OPTIONS] [INPUT]\n" +
+              "Usage: rsvg-convert [-f pdf|png|ps|eps|svg] [-o OUTPUT] [OPTIONS] [INPUT...]\n" +
               "  -w, --width LENGTH       -h, --height LENGTH\n" +
               "  -z, --zoom NUMBER        -x, --x-zoom NUMBER  -y, --y-zoom NUMBER\n" +
               "  -d, --dpi-x NUMBER       -p, --dpi-y NUMBER\n" +
@@ -56,12 +56,17 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
             }
             continue;
           }
-          if (input !== undefined) return diagnostic("expected at most one input"); input = arg;
+          inputs.push(arg);
         }
-        if (format !== "pdf" && format !== "png") return diagnostic(`unsupported format ${format}`);
-        const bytes = !input || input === "-" ? await collectBytes(context.stdin, { signal: operation.signal, maxBytes: maxInputBytes }) : await readFuseFile(context.fs, resolvePath(context.cwd, input), { signal: operation.signal, maxBytes: maxInputBytes });
+        if (format !== "pdf" && format !== "png" && format !== "ps" && format !== "eps" && format !== "svg") return diagnostic(`unsupported format ${format}`);
+        if (inputs.length > 1 && (format === "png" || format === "svg")) return diagnostic(`multiple inputs are not supported for ${format}`);
+        const sources: string[] = [];
+        for (const input of inputs.length ? inputs : ["-"]) {
+          const bytes = input === "-" ? await collectBytes(context.stdin, { signal: operation.signal, maxBytes: maxInputBytes }) : await readFuseFile(context.fs, resolvePath(context.cwd, input), { signal: operation.signal, maxBytes: maxInputBytes });
+          sources.push(new TextDecoder().decode(bytes));
+        }
         let rendered: Uint8Array;
-        try { rendered = await (await import("safe-bash-svg-engine")).renderSvgDocument(new TextDecoder().decode(bytes), format, { ...renderOptions, signal: operation.signal, maxNodes, maxPixels }); }
+        try { rendered = await (await import("safe-bash-svg-engine")).renderSvgDocument(sources, format, { ...renderOptions, signal: operation.signal, maxNodes, maxPixels }); }
         catch (error) { operation.signal.throwIfAborted(); return diagnostic(error instanceof Error ? error.message : "invalid SVG"); }
         if (output && output !== "-") await writeFileOutput(context, rendered, data => writeFuseFile(context.fs, resolvePath(context.cwd, output!), data, { signal: operation.signal }));
         else await writeBytes(operation.child(context.stdout).output, rendered, operation.signal);

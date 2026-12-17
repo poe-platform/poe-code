@@ -110,3 +110,43 @@ test.each([["--width"], ["--zoom=0"], ["--dpi-x=NaN"], ["--page-width=10"], ["-z
   expect(result.stderr).toContain("rsvg-convert:");
   expect(new TextDecoder().decode(await readFuseFile(result.fs, "/-drawing.svg"))).toBe(svg);
 });
+
+// librsvg's documented output formats and multipage document contract.
+test.each(["ps", "eps", "svg"])("renders painted %s output", async format => {
+  const result = await run(svg, ["-f", format]);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  const output = new TextDecoder().decode(result.chunks[0]);
+  if (format === "svg") {
+    expect(output).toContain("<svg");
+    expect(output).toContain("<path");
+  } else {
+    expect(output).toContain(format === "eps" ? "%!PS-Adobe-3.0 EPSF-3.0" : "%!PS-Adobe-3.0");
+    expect(output).toContain("1 0 0 setrgbcolor");
+    expect(output).toContain("%%BoundingBox: 0 0 6 6");
+  }
+});
+
+test.each(["pdf", "ps", "eps"])("assembles two SVG inputs into %s pages", async format => {
+  const result = await run(svg, ["-f", format, "-o", "pages", "--", "-drawing.svg", "-drawing.svg"]);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "", chunks: [] });
+  const bytes = await readFuseFile(result.fs, "/pages");
+  if (format === "pdf") {
+    const doc = PdfDocument.load(bytes);
+    expect(doc.pageCount).toBe(2);
+    expect(doc.getPages().map(page => page.width)).toEqual([6, 6]);
+  } else {
+    const output = new TextDecoder().decode(bytes);
+    expect(output).toContain("%%Pages: 2");
+    expect(output).toContain("%%Page: 2 2");
+  }
+});
+
+test.each(["png", "svg"])("rejects multiple inputs for %s without writing output", async format => {
+  const result = await run(svg, ["-f", format, "-o", "pages", "--", "-drawing.svg", "-drawing.svg"]);
+  expect(result).toMatchObject({ exitCode: 1, chunks: [] });
+  await expect(readFuseFile(result.fs, "/pages")).rejects.toThrow();
+});
+
+test("charges all input documents against one byte budget", async () => {
+  await expect(run(svg, ["-f", "pdf", "--", "-drawing.svg", "-drawing.svg"], { limits: { maxInputBytes: new TextEncoder().encode(svg).length } })).rejects.toThrow("input byte limit");
+});

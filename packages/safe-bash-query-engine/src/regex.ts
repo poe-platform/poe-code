@@ -2,7 +2,6 @@ import { utf8ByteLength } from "./bytes.js";
 import { Pattern } from "safe-bash-regex-engine/text/regex";
 import { ProgramError } from "safe-bash-regex-engine/text/budget";
 import { Budget, JqError, JqLimitError, object, put, type Json } from "./limits.js";
-import { extendedPattern } from "./capture.js";
 import { describe } from "./values.js";
 
 export async function* substituteRegex(input: Json, source: Json, flags: Json,
@@ -13,7 +12,7 @@ export async function* substituteRegex(input: Json, source: Json, flags: Json,
   const work = { step: (count = 1) => budget.step(count), checkpoint: () => budget.tick(0), maxBufferBytes: budget.limits.maxValueBytes };
   try {
     budget.step(source.length);
-    const pattern = new Pattern(flags.includes("x") ? await extendedPattern(source, budget) : source, true, flags.includes("i"), "jq", flags.includes("p") ? flags + "m" : flags);
+    const pattern = new Pattern(source, true, flags.includes("i"), "jq", flags.includes("p") ? flags + "m" : flags);
     let search = 0;
     let copied = 0;
     let results = [""];
@@ -80,7 +79,7 @@ export async function* scanRegex(input: Json, source: Json, budget: Budget, modi
   const work = { step: (count = 1) => budget.step(count), checkpoint: () => budget.tick(0), maxBufferBytes: budget.limits.maxValueBytes };
   try {
     budget.step(source.length);
-    const pattern = new Pattern(flags.includes("x") ? await extendedPattern(source, budget) : source, true, flags.includes("i"), "jq", flags.includes("p") ? flags + "m" : flags);
+    const pattern = new Pattern(source, true, flags.includes("i"), "jq", flags.includes("p") ? flags + "m" : flags);
     let search = 0;
     while (search <= input.length) {
       const match = await pattern.find(input, work, search);
@@ -108,7 +107,7 @@ export async function* matchRegex(input: Json, source: Json, modifiers: Json, bu
   const work = { step: (count = 1) => budget.step(count), checkpoint: () => budget.tick(0), maxBufferBytes: budget.limits.maxValueBytes };
   try {
     budget.step(source.length + input.length);
-    const pattern = new Pattern(flags.includes("x") ? await extendedPattern(source, budget) : source, true, flags.includes("i"), "jq", flags.includes("p") ? flags + "m" : flags);
+    const pattern = new Pattern(source, true, flags.includes("i"), "jq", flags.includes("p") ? flags + "m" : flags);
     let search = 0;
     while (search <= input.length) {
       const match = await pattern.find(input, work, search);

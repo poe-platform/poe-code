@@ -1,7 +1,6 @@
 import { utf8ByteLength } from "./bytes.js";
 import { Pattern } from "safe-bash-regex-engine/text/regex";
 import { Budget, JqError, type Json } from "./limits.js";
-import { extendedPattern } from "./capture.js";
 import { regexError, regexFlags } from "./regex.js";
 import { describe } from "./values.js";
 
@@ -14,7 +13,7 @@ export async function* splitRegex(input: Json, source: Json, budget: Budget, mod
   budget.value(source);
   const work = { step: (count = 1) => budget.step(count), checkpoint: () => budget.tick(0), maxBufferBytes: budget.limits.maxValueBytes };
   try {
-    const pattern = new Pattern(flags.includes("x") ? await extendedPattern(source, budget) : source, true, flags.includes("i"), "jq", flags.includes("p") ? flags + "m" : flags);
+    const pattern = new Pattern(source, true, flags.includes("i"), "jq", flags.includes("p") ? flags + "m" : flags);
     let search = 0;
     let copied = 0;
     while (search <= input.length) {

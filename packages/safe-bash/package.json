@@ -1113,7 +1113,7 @@
           "portable": true
         },
         "safe-bash-command-xxd": {
-          "version": "0.0.28",
+          "version": "0.0.31",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
@@ -5126,7 +5126,7 @@
     "safe-bash-command-jq": "npm:@poe-platform/safe-bash-command-jq@0.0.20",
     "safe-bash-command-pdftk": "npm:@poe-platform/safe-bash-command-pdftk@0.0.66",
     "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.364",
-    "safe-bash-command-xxd": "npm:@poe-platform/safe-bash-command-xxd@0.0.28",
+    "safe-bash-command-xxd": "npm:@poe-platform/safe-bash-command-xxd@0.0.31",
     "safe-bash-command-which": "npm:@poe-platform/safe-bash-command-which@0.0.17",
     "safe-bash-command-sips": "npm:@poe-platform/safe-bash-command-sips@0.0.27",
     "safe-bash-command-hexdump": "npm:@poe-platform/safe-bash-command-hexdump@0.0.30",

@@ -143,3 +143,30 @@ it("rejects unavailable bullet metrics and impossible column gaps atomically", (
     expect(xml.bytes()).toEqual(before);
   }
 });
+
+it("requires the actual full-width numbering glyphs", () => {
+  const xml = frame(
+    '<a:pPr marL="254000" indent="-254000"><a:buAutoNum type="arabicDbPeriod"/></a:pPr>' + text
+  );
+  expect(() => fitFrameXml(xml, { metrics, maxSize: 20 }, 40, 40)).toThrowError(
+    expect.objectContaining({ code: "unsupported-edit" })
+  );
+});
+
+it("bounds the cross-axis width of upright vertical glyphs", () => {
+  const wide = admitFontMetrics({
+    family: "Calibri",
+    bold: false,
+    italic: false,
+    unitsPerEm: 10,
+    lineHeight: 10,
+    advances: { A: 20 }
+  });
+  const result = fitFrameXml(
+    frame("<a:r><a:t>A</a:t></a:r>", 'vert="eaVert"'),
+    { metrics: wide, maxSize: 40 },
+    20,
+    100
+  );
+  expect(result.size).toBe(10);
+});

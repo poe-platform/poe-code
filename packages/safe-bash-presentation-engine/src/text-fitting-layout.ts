@@ -54,6 +54,10 @@ function numbering(scheme: string, value: number): string {
       "Text fitting requires metrics for a supported Arabic, alphabetic or Roman list label."
     );
   }
+  if (scheme.startsWith("arabicDb")) {
+    label = [...label].map((c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0)).join("");
+    return scheme === "arabicDbPeriod" ? `${label}．` : label;
+  }
   if (scheme.includes("Uc")) label = label.toUpperCase();
   if (scheme.endsWith("ParenBoth")) return `(${label})`;
   if (scheme.endsWith("ParenR")) return `${label})`;
@@ -128,6 +132,7 @@ export function fitFormattedText(
     preserveBreaks: true
   };
   const lineHeight = measureText(options.metrics, "\n", measurement).height / 2;
+  let crossLineHeight = lineHeight;
   const advances = new Map<string, number>();
   const advance = (text: string) => {
     let value = advances.get(text);
@@ -135,6 +140,7 @@ export function fitFormattedText(
       value = measureText(options.metrics, text, measurement).lines[0]?.width ?? 0;
       advances.set(text, value);
     }
+    if (stacked) crossLineHeight = Math.max(crossLineHeight, value);
     return stacked ? Math.max(1, value) : value;
   };
   const counters = new Map<number, { scheme: string; value: number }>();
@@ -297,8 +303,8 @@ export function fitFormattedText(
         const occupied =
           lineHasText || tokens.length > 0 || paragraphs.length > 1 || bulletWidth > 0;
         const natural = Math.max(
-          lineHeight * size + rise + fall,
-          first && bulletWidth ? lineHeight * p.bulletSize(size) : 0
+          crossLineHeight * size + rise + fall,
+          first && bulletWidth ? crossLineHeight * p.bulletSize(size) : 0
         );
         const line = occupied
           ? options.lineSpacing === undefined

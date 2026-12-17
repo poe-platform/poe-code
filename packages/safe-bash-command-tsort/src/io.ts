@@ -123,7 +123,6 @@ export class Reader {
           const stat = await statFusePath(fs, path, { signal: budget.signal });
           this.lifecycle.assertOpen();
           if (stat.type === "directory") throw new TsortError(`${fileQuote(this.name, budget.context.env)}: read error: Is a directory`);
-          if (stat.type !== "file" && stat.type !== "character") throw new FsError("ENOTSUP", { path: this.name });
           source = readFuseFileStream(fs, path, { signal: budget.signal, chunkSize: 16384, maxBytes: budget.remainingInputBytes });
         }
         this.lifecycle.assertOpen();

@@ -1,6 +1,6 @@
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { FsError, type ByteSource, type CommandContext, type FuseFileSystem, type FuseInode } from "safe-bash-contracts";
-import { joinPath } from "safe-bash-contracts/path";
+import { joinPath, pathOf } from "safe-bash-contracts/path";
 import { resolveFusePath, writeFuseFile, mkdirFusePath, symlinkFusePath, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { collect, input } from "safe-bash-io-engine/internal";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
@@ -12,7 +12,7 @@ export interface GzipHelperOptions extends CompressionCommandOptions { readonly 
 type InputDecoding = (name: string) => "raw" | "strict" | "auto";
 
 /** One invocation budget, including plain files and all gzip members. */
-export function decodedInput(context: CommandContext, options: CompressionCommandOptions, select?: InputDecoding) {
+export function decodedInput(context: CommandContext, options: CompressionCommandOptions, select?: InputDecoding, fallbackSuffixes: readonly string[] = []) {
   const limit = options.maxDecodedBytes;
   if (limit !== undefined && limit !== Infinity && (!Number.isSafeInteger(limit) || limit < 0)) {
     throw new RangeError("maxDecodedBytes must be a nonnegative safe integer or Infinity");
@@ -21,7 +21,28 @@ export function decodedInput(context: CommandContext, options: CompressionComman
   return async function* (name: string): ByteSource {
     let warned = false;
     const mode = select?.(name) ?? "auto";
-    const source = input(context, name);
+    let sourceName = name;
+    if (name !== "-" && fallbackSuffixes.length) {
+      let missing: FsError | undefined;
+      for (const suffix of ["", ...fallbackSuffixes]) {
+        context.signal.throwIfAborted();
+        let entry;
+        try {
+          entry = await resolveFusePath(context.fs, pathOf(context, name + suffix), { followFinal: true, signal: context.signal });
+        } catch (error) {
+          context.signal.throwIfAborted();
+          if (!(error instanceof FsError) || error.code !== "ENOENT") throw error;
+          missing ??= error;
+          continue;
+        }
+        await entry.forget();
+        sourceName = name + suffix;
+        missing = undefined;
+        break;
+      }
+      if (missing) throw missing;
+    }
+    const source = input(context, sourceName);
     const bytes = mode === "raw" ? source : gunzipMembers(source, context.signal, mode !== "strict", () => { warned = true; });
     for await (const chunk of bytes) {
       budget.admit(chunk.byteLength);

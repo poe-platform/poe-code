@@ -1,3 +1,4 @@
+import { wgetArguments, wgetValueOptions } from "./input.js";
 import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { executeWget, type WgetArguments } from "./mirror.js";
 import { getCommandArguments,type CommandContext,type CommandDefinition } from "safe-bash-contracts";
@@ -47,7 +48,7 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
     maxTimeMs: limits.maxTimeMs, maxRedirects: Math.min(20, limits.maxRedirects), maxFileSize: limits.maxDownloadBytes,
     cookies: [], keepSessionCookies: false, authChallenge: true,
     agent: "virtual-bash-wget/0.0", retryTransport: true, directoryIndex: "index.html",
-    download: { spider: false, resume: false, noClobber: false, contentDisposition: false },
+    download: { spider: false, resume: false, noClobber: false, contentDisposition: false, verbose: true },
   };
   const number = (value: string, integral: boolean): number => {
     let start = 0;
@@ -88,56 +89,24 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
   let password: string | undefined;
   let httpUser: string | undefined;
   let httpPassword: string | undefined;
-  for (let index = 0; index < context.args.length; index++) {
+  const args = await wgetArguments(context, limits);
+  for (let index = 0; index < args.length; index++) {
     if (index % 128 === 0) await yieldTurn(context.signal);
-    const argument = context.args[index]!;
+    const argument = args[index]!;
     if (ended || !argument.startsWith("-") || argument === "-") { result.urls.push(argument); continue; }
     if (argument === "--") { ended = true; continue; }
-    if (!argument.startsWith("--")) {
-      for (let position = 1; position < argument.length; position++) {
-        if (position % 1024 === 0) await yieldTurn(context.signal);
-        const flag = argument[position];
-        if (flag === "q") result.silent = true;
-        else if (flag === "c") result.download!.resume = true;
-        else if (flag === "n" && argument[position + 1] === "c") { result.download!.noClobber = true; position++; }
-        else if (flag === "n" && argument[position + 1] === "v") position++;
-        else if (flag === "h") result.help = true;
-        else if (flag === "r") result.recursive = true;
-        else if (flag === "m") { result.recursive = true; result.depth = Infinity; result.timestamping = true; }
-        else if (flag === "p") result.requisites = true;
-        else if (flag === "k") result.convertLinks = true;
-        else if (flag === "H") result.spanHosts = true;
-        else if (flag === "N") result.timestamping = true;
-        else if (flag === "n" && argument[position + 1] === "p") { result.noParent = true; position++; }
-        else if (flag === "n" && argument[position + 1] === "H") { result.noHost = true; position++; }
-        else if (["O", "P", "i", "T", "t", "l", "D", "A", "R", "I", "X"].includes(flag!)) {
-          const output = position + 1 < argument.length ? argument.slice(position + 1) : context.args[++index];
-          if (!output) throw new CurlError(2, `-${flag} requires a nonempty argument`);
-          if (flag === "l") { const depth = number(output, true); result.depth = depth === 0 ? Infinity : depth; }
-          else if (flag === "D") result.domains = output.split(",");
-          else if (flag === "A") result.accept = output.split(",");
-          else if (flag === "R") result.reject = output.split(",");
-          else if (flag === "I") result.includeDirectories = output.split(",");
-          else if (flag === "X") result.excludeDirectories = output.split(",");
-          else if (flag === "O") { result.output = output; result.remoteName = false; }
-          else if (flag === "P") result.outputDirectory = output;
-          else if (flag === "i") inputFile = output;
-          else if (flag === "T") { const seconds = number(output, false); result.maxTimeMs = Math.min(seconds === 0 ? Infinity : seconds * 1000, limits.maxTimeMs); }
-          else { const tries = number(output, true); result.retries = tries === 0 ? limits.maxRetries : Math.min(tries - 1, limits.maxRetries); }
-          break;
-        } else throw new CurlError(2, `Unsupported option: -${flag}`);
-      }
-      continue;
-    }
     if (argument === "--quiet") { result.silent = true; continue; }
-    if (argument === "--no-verbose") continue;
+    if (argument === "--no-quiet") { result.silent = false; continue; }
+    if (argument === "--verbose" || argument === "--no-verbose") { result.download!.verbose = argument === "--verbose"; continue; }
+    if (argument === "--server-response" || argument === "--no-server-response") { result.download!.serverResponse = argument === "--server-response"; continue; }
+    if (argument === "--check-certificate" || argument === "--no-check-certificate") { result.insecure = argument === "--no-check-certificate"; continue; }
     if (argument === "--help") { result.help = true; continue; }
     if (argument === "--version") { result.version = true; continue; }
     if (argument === "--spider") { result.download!.spider = true; continue; }
     if (argument === "--continue") { result.download!.resume = true; continue; }
     if (argument === "--no-clobber") { result.download!.noClobber = true; continue; }
     if (argument === "--content-disposition") { result.download!.contentDisposition = true; continue; }
-    if (argument === "--no-cookies") { cookies = false; continue; }
+    if (argument === "--no-cookies" || argument === "--cookies") { cookies = argument === "--cookies"; continue; }
     if (argument === "--keep-session-cookies") { result.keepSessionCookies = true; continue; }
     if (argument === "--auth-no-challenge") { result.authChallenge = false; continue; }
     if (argument === "--recursive") { result.recursive = true; continue; }
@@ -149,11 +118,18 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
     if (argument === "--no-host-directories") { result.noHost = true; continue; }
     if (argument === "--timestamping") { result.timestamping = true; continue; }
     if (argument === "--no-warc-compression") { result.warcCompression = false; continue; }
+    if (argument === "--no-continue") { result.download!.resume = false; continue; }
+    if (argument === "--no-no-clobber") { result.download!.noClobber = false; continue; }
+    if (argument === "--no-content-disposition") { result.download!.contentDisposition = false; continue; }
+    if (argument === "--no-keep-session-cookies") { result.keepSessionCookies = false; continue; }
+    if (argument === "--no-auth-no-challenge") { result.authChallenge = true; continue; }
+    if (argument === "--no-spider") { result.download!.spider = false; continue; }
+    if (argument === "--no-recursive") { result.recursive = false; continue; }
     const equal = argument.indexOf("=");
     const flag = equal < 0 ? argument : argument.slice(0, equal);
     let operand: string | undefined;
-    if (["--level", "--domains", "--exclude-domains", "--accept", "--reject", "--include-directories", "--exclude-directories", "--warc-file", "--warc-header", "--directory-prefix", "--input-file", "--output-document", "--timeout", "--tries", "--method", "--post-data", "--post-file", "--body-data", "--body-file", "--header", "--user-agent", "--referer", "--load-cookies", "--save-cookies", "--user", "--password", "--http-user", "--http-password"].includes(flag)) {
-      operand = equal < 0 ? context.args[++index] : argument.slice(equal + 1);
+    if (wgetValueOptions.has(flag.slice(2))) {
+      operand = equal < 0 ? args[++index] : argument.slice(equal + 1);
     } else throw new CurlError(2, `Unsupported option: ${argument}`);
     if (operand === undefined) throw new CurlError(2, `${flag} requires an argument`);
     if (flag === "--level") { const depth = number(operand, true); result.depth = depth === 0 ? Infinity : depth; }
@@ -175,6 +151,16 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
     else if (flag === "--input-file") inputFile = operand;
     else if (flag === "--timeout") { const seconds = number(operand, false); result.maxTimeMs = Math.min(seconds === 0 ? Infinity : seconds * 1000, limits.maxTimeMs); }
     else if (flag === "--tries") { const tries = number(operand, true); result.retries = tries === 0 ? limits.maxRetries : Math.min(tries - 1, limits.maxRetries); }
+    else if (flag === "--max-redirect") result.maxRedirects = Math.min(number(operand, true), limits.maxRedirects);
+    else if (flag === "--ca-certificate") {
+      if (!operand) throw new CurlError(2, "CA filename must not be empty");
+      result.caFile = operand;
+    }
+    else if (flag === "--output-file" || flag === "--append-output") {
+      if (!operand) throw new CurlError(2, "Log filename must not be empty");
+      result.logFile = pathOf(context, operand);
+      result.appendLog = flag === "--append-output";
+    }
     else if (flag === "--user") user = operand;
     else if (flag === "--password") password = operand;
     else if (flag === "--http-user") httpUser = operand;
@@ -270,7 +256,12 @@ export function createWgetCommand(options: NetworkCommandsOptions = {}): Command
       "Usage: wget [OPTIONS] URL ...",
       "Downloads: -O FILE|- | -P DIR | -q | --spider | -c | -nc",
       "Input: -i FILE (VFS URL list; '-' reads stdin)",
-      "Requests: --header 'NAME: VALUE' | --user-agent AGENT | --referer URL",
+      "Requests: --header 'NAME: VALUE' | -U/--user-agent AGENT | --referer URL",
+      "Reporting: -v/--verbose | -nv/--no-verbose | -q/--quiet",
+      "           -S/--server-response | -o/--output-file FILE | -a/--append-output FILE",
+      "Redirects: --max-redirect COUNT (host-capped)",
+      "TLS: --no-check-certificate | --ca-certificate FILE (capable transports only)",
+      "Settings: --config FILE | --no-config | -e/--execute 'NAME = VALUE'",
       "Sessions: --load-cookies FILE | --save-cookies FILE",
       "          --keep-session-cookies | --no-cookies",
       "HTTP Basic: --user USER --password PASS | --auth-no-challenge",

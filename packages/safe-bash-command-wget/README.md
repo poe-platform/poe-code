@@ -2,7 +2,7 @@
 
 Bring an authorized remote file into the workspace where it will be used. `wget` writes downloads to virtual files or a pipeline, so scripts can fetch an input and immediately pass it to their next command.
 
-The application supplies network authority and transport behavior. Familiar output and retry options let the script express how it wants to receive the data.
+The application supplies network authority and transport behavior. Familiar output and retry options let the script express how it wants to receive the data. Use `-U AGENT` or `--user-agent=AGENT` to identify your client.
 
 ```mermaid
 flowchart LR
@@ -55,7 +55,13 @@ Cookies are enabled by default and scoped to the server domain, path, expiry, an
 
 `--spider` checks availability without saving a response body. It starts with HEAD and retries with GET when HEAD returns HTTP 500 or 501, subject to the attempt and host limits.
 
-Downloads default to 20 total attempts and at most 20 redirects. `-t COUNT` or `--tries=COUNT` sets the total attempt count; zero allows unlimited attempts. Host retry and redirect limits always take precedence.
+Successful downloads report HTTP status, progress and completion on stderr. `-v`/`--verbose` selects this default, `-nv`/`--no-verbose` prints one compact completion line, and `-q`/`--quiet` suppresses transfer messages. `-S`/`--server-response` adds response headers, including redirects. Response bodies remain separate. `-o FILE`/`--output-file=FILE` replaces a virtual log; `-a FILE`/`--append-output=FILE` appends to it. Progress uses periodic byte counts and a final completion line, without terminal animation.
+
+Startup settings come from the virtual `$WGETRC`, or `$HOME/.wgetrc` when WGETRC is unset. `--config=FILE` selects an explicit virtual file; `--no-config` disables startup files. Lines use `name = value`, with blank lines and `#` comment lines ignored. Names ignore case, underscores and hyphens; booleans accept `on/off`, `yes/no` or `1/0`. Supported settings cover download, request, reporting and TLS options shown by `--help`; unsupported directives fail explicitly. Command-line options override startup settings. `-e 'name=value'`/`--execute` applies a setting in argument order. Host configuration files are never read.
+
+`--no-check-certificate` and `--ca-certificate=FILE` use the shared transport's TLS capabilities; CA bytes come from the virtual filesystem. Transports must explicitly support these controls. Default Fetch rejects them before sending a request because it cannot enforce per-request TLS policy. Client certificate/key selection and host certificate directories remain unsupported.
+
+Downloads default to 20 total attempts and at most 20 redirects. `--max-redirect=COUNT` changes the redirect count, including zero to reject redirects. `-t COUNT` or `--tries=COUNT` sets the total attempt count; zero allows unlimited attempts. Host retry and redirect limits always take precedence.
 
 `-T SECONDS` / `--timeout=SECONDS` sets a whole-attempt deadline in the shared transport, rather than separate DNS, connection and read-idle timeouts. Host time limits also bound retries and waits; without an explicit timeout or host limit, time is unbounded. Wait/rate controls and additional GNU Wget retry-tuning flags are unsupported.
 

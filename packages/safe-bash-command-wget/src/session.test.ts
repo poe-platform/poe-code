@@ -30,7 +30,7 @@ for (const disabled of [false, true]) test(`wget cookie session disabled=${disab
   });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "okok");
-  assert.equal(result.stderr, "");
+  assert.ok(result.stderr.includes("saved"), result.stderr);
   assert.deepEqual(cookies, [undefined, disabled ? undefined : "session=ready"]);
 });
 
@@ -45,7 +45,7 @@ for (const keep of [false, true]) test(`wget loads literal VFS paths and saves s
   }, { "/jar=input": "# Netscape HTTP Cookie File\nexample.test\tFALSE\t/\tTRUE\t0\tloaded\tvalue\n" });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "ok");
-  assert.equal(result.stderr, "");
+  assert.ok(result.stderr.includes("saved"), result.stderr);
   assert.ok(sent[0]!.some(([name, value]) => name === "Cookie" && value === "loaded=value"));
   const jar = new TextDecoder().decode(await readFuseFile(result.fs, "/-"));
   assert.ok(jar.includes("\tpersistent\tsaved\n"));
@@ -65,7 +65,7 @@ for (const flags of [["--user=alice", "--password=secret"], ["--http-user", "ali
     } });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "private data");
-    assert.equal(result.stderr, "");
+    assert.ok(result.stderr.includes("saved"), result.stderr);
     assert.equal(sent.length, 2);
     assert.ok(!sent[0]!.some(([name]) => name === "Authorization"));
   });

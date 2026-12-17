@@ -244,6 +244,7 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
           }
           finalUrl = item.url.href; contentType = file.endsWith(".css") ? "text/css" : file.endsWith(".html") || file.endsWith(".htm") ? "text/html" : "";
           const result = await transfer.execute(context);
+          if (args.logFile !== undefined) args.appendLog = true;
           if (result.exitCode) { exitCode = exitCode ? Math.min(exitCode, result.exitCode) : result.exitCode; continue; }
           const page: SavedPage = { url: finalUrl, file, type: contentType };
           if (args.timestamping && modified !== undefined) {

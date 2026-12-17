@@ -161,7 +161,7 @@ test("mirror retains server timestamps and traverses cached HTML after a 304", a
     return { status: cached ? 304 : 200, statusText: "OK", headers: cached ? [] : [["Content-Type", "text/html"], ["Last-Modified", modified]],
       body: toByteSource(cached ? "" : url.endsWith("/docs/") ? '<a href="next.html">next</a>' : "next"), dispose: async () => {} };
   } });
-  const args = createCommandArguments(["-m", "https://example.test/docs/"]);
+  const args = createCommandArguments(["-qm", "https://example.test/docs/"]);
   for (let attempt = 0; attempt < 2; attempt++) {
     const result = await command.execute({ command: "wget", args: args.args, argumentValues: args, fs, cwd: "/", env: {}, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write() {} }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
@@ -227,4 +227,13 @@ test("recursive roots retain the ordinary URL scheme inference", async () => {
   const result = await capture(["-r", "example.test/start"], {}, { transport: async () => ({ status: 200, statusText: "OK", headers: [], body: toByteSource("page"), dispose: async () => {} }) });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(result.requests, ["http://example.test/start", "https://example.test/docs/"]);
+});
+
+test("recursive downloads retain every transfer in one virtual log", async () => {
+  const result = await capture(["-r", "-nv", "-o", "/log"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  const log = await result.read("/log");
+  assert.ok(log.includes("URL:https://example.test/docs/ "), log);
+  assert.ok(log.includes("URL:https://example.test/docs/next.html "), log);
 });

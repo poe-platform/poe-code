@@ -33,5 +33,5 @@ for (const [responses, expected] of [
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/combined")), responses.filter(status => status === 200).map(() => "ok").join(""));
   assert.equal(calls, responses.length);
   assert.equal(disposed, responses.filter(status => typeof status === "number").length);
-  assert.equal(stderr === "", expected === 0);
+  assert.ok(stderr.length > 0);
 });

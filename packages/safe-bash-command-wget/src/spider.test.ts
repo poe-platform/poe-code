@@ -35,6 +35,6 @@ for (const maxRetries of [0, 1]) test(`wget spider respects host retry limit ${m
   assert.equal((await pending).exitCode, maxRetries ? 0 : 8, stderr);
   assert.deepEqual(methods, maxRetries ? ["HEAD", "GET"] : ["HEAD"]);
   assert.equal(stdout, "");
-  assert.equal(stderr, maxRetries ? "" : "wget: (8) HTTP response status 501\n");
+  assert.ok(stderr.includes(maxRetries ? "Remote file exists:" : "wget: (8) HTTP response status 501"), stderr);
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/existing")), "keep");
 });

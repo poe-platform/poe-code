@@ -51,8 +51,8 @@ for (const scenario of [
   assert.deepEqual(attempts, Array.from({ length: scenario.attempts }, (_, index) => index));
   assert.equal(stdout, scenario.success ? "download" : "");
   assert.equal(disposed, scenario.success ? 1 : 0);
-  if (scenario.success) assert.equal(stderr, "");
-  else assert.equal(stderr, "wget: (4) Network transfer failed\n");
+  if (scenario.success) assert.ok(stderr.includes("100% 8 bytes"), stderr);
+  else assert.ok(stderr.endsWith("wget: (4) Network transfer failed\n"), stderr);
   assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
@@ -83,7 +83,7 @@ for (const scenario of [
   assert.equal(disposed, calls);
   assert.deepEqual(authorized, Array.from({ length: calls }, (_, index) => `https://example.test/file${index}`));
   assert.equal(stdout, scenario.code === 0 ? "download" : "");
-  if (scenario.code === 0) assert.equal(stderr, "");
+  if (scenario.code === 0) assert.ok(stderr.includes("100% 8 bytes"), stderr);
   else assert.ok(stderr.includes("Maximum redirects exceeded"), stderr);
   assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });

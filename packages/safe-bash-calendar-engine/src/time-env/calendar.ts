@@ -251,7 +251,13 @@ function parsedZone(text: string | undefined, fallback: TimeZone): TimeZone {
 }
 
 export function parseDate(text: string, zone: TimeZone, now: () => bigint): bigint {
-  const value = text.trim();
+  let value = text.trim();
+  if (value.startsWith('TZ="')) {
+    const end = value.indexOf('"', 4);
+    if (end < 0) throw new CommandFailure(`unsupported or invalid date: ${value}`);
+    zone = new TimeZone(value.slice(4, end));
+    value = value.slice(end + 1).trim();
+  }
   if (value === "") {
     const fields = zone.fields(now());
     return zone.instant({ ...fields, hour: 0, minute: 0, second: 0 }, 0n);

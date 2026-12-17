@@ -15,6 +15,7 @@ flowchart LR
 | Input                        | Meaning                                 |
 | ---------------------------- | --------------------------------------- |
 | `2024-01-05 tomorrow 10:00`  | Relative adjustment of an explicit date |
+| `TZ="America/New_York" 2024-01-05 12:00` | Date interpreted in its embedded timezone |
 | `next monday 10:00`         | Weekday with an explicit local time      |
 | `Fri, 5 Jan 2024`            | Date with a weekday prefix              |
 | `Jan 5` or `1/5`                      | Date in the current virtual year        |

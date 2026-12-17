@@ -955,3 +955,50 @@ for (const [method, flags, compressed, body, label] of [
   assert.equal((await run(corrupt, ["-qq", "sample.zip", "legacy"])).exitCode, 2);
   assert.deepEqual((await readFuseDirectory(corrupt, "/work")).map(entry => Buffer.from(entry.name).toString()), ["sample.zip"]);
 });
+
+// Info-ZIP 6.0 manual: filename-only archive wildcards, environment defaults,
+// and one minus operator per quiet level (ENVIRONMENT OPTIONS).
+test("unzip expands archive filename wildcards and retains literal suffix lookup", async () => {
+  const fs = await fixture([{ name: "one", body: "first" }]);
+  await writeFuseFile(fs, "/work/second.zip", zip([{ name: "two", body: "second" }]));
+  assert.deepEqual(await run(fs, ["-p", "s*.zip"]), { exitCode: 0, stdout: "firstsecond", stderr: "" });
+  assert.deepEqual(await run(fs, ["-p", "s?mple.[z]ip"]), { exitCode: 0, stdout: "first", stderr: "" });
+  assert.deepEqual(await run(fs, ["-p", "sample"]), { exitCode: 0, stdout: "first", stderr: "" });
+  assert.equal((await run(fs, ["-p", "missing*.zip"])).exitCode, 9);
+  assert.equal((await run(fs, ["-p", "*/sample.zip"])).exitCode, 9);
+  assert.equal((await readFuseDirectory(fs, "/work")).length, 2);
+  assert.equal((await run(fs, ["-qq", "s*.zip"])).exitCode, 0);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/two")).toString(), "second");
+});
+
+test("unzip applies environment defaults and minus operators before extracting", async () => {
+  const fs = await fixture([{ name: "one", body: "first" }]);
+  for (const env of [{ UNZIP: "-qq" }, { UNZIPOPT: "-qq" }]) {
+    assert.deepEqual(await run(fs, ["-t", "sample.zip"], "", {}, { env }), { exitCode: 0, stdout: "", stderr: "" });
+    const result = await run(fs, ["---qt", "sample.zip"], "", {}, { env });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.ok(result.stdout.startsWith(heading));
+    assert.ok(result.stdout.includes("testing:"));
+  }
+  const precedence = await run(fs, ["-t", "sample.zip"], "", {}, { env: { UNZIP: "-q", UNZIPOPT: "-qq" } });
+  assert.ok(precedence.stdout.includes("No errors detected"));
+  await writeFuseFile(fs, "/work/one", Buffer.from("old"));
+  const result = await run(fs, ["--n", "-oq", "sample.zip"], "", {}, { env: { UNZIP: "-n" } });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/one")).toString(), "first");
+});
+
+test("unzip bounds wildcard traversal and shares member budgets across archives", async () => {
+  const fs = await fixture([{ name: "one", body: "first" }]);
+  await writeFuseFile(fs, "/work/second.zip", zip([{ name: "two", body: "second" }]));
+  const result = await run(fs, ["-p", "s*.zip"], "", { limits: { maxTotalBytes: 6 } });
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.stdout, "first");
+  assert.match(result.stderr, /limit exceeded/);
+  const traversal = await run(fs, ["-p", "absent*.zip"], "", { limits: { maxMembers: 1 } });
+  assert.equal(traversal.exitCode, 2);
+  assert.match(traversal.stderr, /directory entry limit/);
+  const defaults = await run(fs, ["sample.zip"], "", { limits: { maxArgumentBytes: 16 } }, { env: { UNZIP: "-qq -qq -qq" } });
+  assert.equal(defaults.exitCode, 2);
+  assert.match(defaults.stderr, /argument byte limit/);
+});

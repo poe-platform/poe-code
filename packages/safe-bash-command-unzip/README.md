@@ -32,6 +32,8 @@ console.log(result.stdout);
 
 Reads STORE, DEFLATE, shrink, implode, Deflate64, BZIP2, and LZMA members, including archives that mix compression methods.
 
+Quote archive filename patterns such as `unzip -q "deliveries/*.zip"` to process matching archives; directory components are literal. `UNZIP` (or `UNZIPOPT`) supplies default options. Override a default with a minus operator, for example `UNZIP=-qq unzip ---qt archive.zip` to restore test output.
+
 Extraction uses the supplied filesystem and its publication capabilities. Configure archive, entry and byte limits when accepting untrusted archives; paths and output policies are enforced by the archive engine.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

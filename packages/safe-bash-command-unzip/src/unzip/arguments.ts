@@ -1,11 +1,15 @@
+import { zipEnvironmentArguments } from "safe-bash-zip-engine/zip/environment";
 import { getCommandArguments,readBytes,type ByteSource,type CommandContext } from "safe-bash-contracts";
 import { shellValueByteLength,shellValueBytes } from "safe-bash-contracts/value";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { byteLength,decodeBytes,encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { checkPath,fail,text,type ArchiveLimits } from "safe-bash-io-engine/commands/archive/internal";
 
-export function parseArguments(context: Pick<CommandContext, "args" | "argumentValues">, limits: ArchiveLimits) {
-  const { args } = context;
+export function parseArguments(context: Pick<CommandContext, "args" | "argumentValues" | "env">, limits: ArchiveLimits) {
+  const args = context.args[0]?.startsWith("-Z") ? context.args : zipEnvironmentArguments({
+    ZIPOPT: context.env.UNZIP ?? "", ZIP_OPTS: context.env.UNZIPOPT ?? "",
+  }, context.args, limits);
+  const prefixLength = args.length - context.args.length;
   const rawArguments = context.argumentValues ? getCommandArguments(context) : undefined;
   const passwordArguments = new Set<number>();
   let bytes = 0;
@@ -49,36 +53,39 @@ export function parseArguments(context: Pick<CommandContext, "args" | "argumentV
     const argument = args[index]!;
     if (!ended && argument === "--") { ended = true; continue; }
     if (!ended && argument.startsWith("-") && argument !== "-") {
+      let negative = 0;
       for (let offset = 1; offset < argument.length; offset++) {
         const flag = argument[offset];
+        if (flag === "-") { negative++; continue; }
+        const enabled = negative === 0;
         if (flag === "P") {
           const attached = offset + 1 < argument.length;
           const value = argument.slice(offset + 1) || args[++index];
           if (value === undefined) fail("password option requires a value");
-          passwordArguments.add(index);
-          const raw = rawArguments?.bytes(index);
+          passwordArguments.add(index - prefixLength);
+          const raw = index >= prefixLength ? rawArguments?.bytes(index - prefixLength) : undefined;
           password = raw ? new Uint8Array(raw.subarray(attached ? offset + 1 : 0)) : encodeBytes(value);
           break;
         } else if (flag === "Z" && index === 0 && offset === 1) zipinfo = true;
-        else if (flag === "1" && zipinfo) names = true;
-        else if (flag === "z") archiveComment = true;
-        else if (flag === "t") test = true;
-        else if (flag === "q") quiet++;
-        else if (flag === "l") list = true;
-        else if (flag === "v") { list = true; verbose = true; }
-        else if (flag === "C") caseInsensitive = true;
-        else if (flag === "u") { update = true; freshen = false; }
-        else if (flag === "f") { update = true; freshen = true; }
+        else if (flag === "1" && zipinfo) names = enabled;
+        else if (flag === "z") archiveComment = enabled;
+        else if (flag === "t") test = enabled;
+        else if (flag === "q") quiet = Math.max(0, quiet + (negative ? -negative : 1));
+        else if (flag === "l") list = enabled;
+        else if (flag === "v") { list = enabled; verbose = enabled; }
+        else if (flag === "C") caseInsensitive = enabled;
+        else if (flag === "u") { update = enabled; freshen = false; }
+        else if (flag === "f") { update = enabled; freshen = enabled; }
         else if (flag === "x") {
           excluding = true;
           if (argument.length > offset + 1) exclusions.push(argument.slice(offset + 1));
           break;
         }
-        else if (flag === "p") pipe = true;
-        else if (flag === "c") pipeHeaders = true;
-        else if (flag === "o") overwrite = true;
-        else if (flag === "n") neverOverwrite = true;
-        else if (flag === "j") junkPaths = true;
+        else if (flag === "p") pipe = enabled;
+        else if (flag === "c") pipeHeaders = enabled;
+        else if (flag === "o") overwrite = enabled;
+        else if (flag === "n") neverOverwrite = enabled;
+        else if (flag === "j") junkPaths = enabled;
         else if (flag === "d") {
           if (destination !== undefined) fail("-d may only be specified once");
           destination = argument.slice(offset + 1) || args[++index];
@@ -86,6 +93,7 @@ export function parseArguments(context: Pick<CommandContext, "args" | "argumentV
           checkPath(destination, limits);
           break;
         } else fail(`unsupported option: -${flag}`);
+        negative = 0;
       }
     } else if (archive === undefined) archive = argument;
     else (excluding ? exclusions : patterns).push(argument);

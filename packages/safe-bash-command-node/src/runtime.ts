@@ -53,9 +53,13 @@ const call = (op, ...args) => {
   if (op === 'fileWrite') {
     const bytes = args[1];
     args[1] = bufferLength(bytes);
-    const chunk = new bufferBytes(Math.min(args[1], 65536));
-    byteSet(chunk, new bufferBytes(bufferStorage(bytes), bufferByteOffset(bytes), bufferLength(chunk)));
-    binary = bufferStorage(chunk);
+    const size = args[1], storage = bufferStorage(bytes), start = bufferByteOffset(bytes);
+    binary = offset => {
+      const remaining = size - offset;
+      const chunk = new bufferBytes(remaining < 65536 ? remaining : 65536);
+      byteSet(chunk, new bufferBytes(storage, start + offset, bufferLength(chunk)));
+      return bufferStorage(chunk);
+    };
   } else if (op === 'decode' || op === 'decodeText') {
     const bytes = new bufferBytes(args.shift());
     binary = bufferStorage(bytes);

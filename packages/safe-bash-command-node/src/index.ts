@@ -426,13 +426,23 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               if (data === 0) { value = 0; break; }
               const end = (entry.append ? (await fs.getattr(entry.file.ino, entry.file.fh, { signal })).size : position!) + BigInt(data);
               if (entry.file.attr.type === 'file') bound(Number(end), limits.fileBytes, 'file');
-              // Copy the bounded guest transfer and release its WASM allocation before async I/O.
-              const transfer = contextVm.getArrayBuffer(binary);
-              let bytes: Uint8Array;
-              try {
-                if (transfer.value.length !== Math.min(data, 65536)) throw new RangeError('Invalid file transfer length');
-                bytes = new Uint8Array(transfer.value);
-              } finally { transfer.dispose(); }
+              // Only bridge copies are chunked: one writeSync owns one filesystem request.
+              check();
+              const bytes = new Uint8Array(data);
+              for (let offset = 0; offset < data; offset += 65536) {
+                const index = contextVm.newNumber(offset);
+                let chunk: QuickJSHandle;
+                try { chunk = contextVm.unwrapResult(contextVm.callFunction(binary, contextVm.undefined, index)); }
+                finally { index.dispose(); }
+                try {
+                  const transfer = contextVm.getArrayBuffer(chunk);
+                  try {
+                    if (transfer.value.length !== Math.min(data - offset, 65536)) throw new RangeError('Invalid file transfer length');
+                    bytes.set(transfer.value, offset);
+                  } finally { transfer.dispose(); }
+                } finally { chunk.dispose(); }
+                check();
+              }
               const appended = entry.append ? await fs.append!(entry.file.ino, entry.file.fh, bytes, { signal }) : undefined;
               const count = appended ? appended.count : await fs.write!(entry.file.ino, entry.file.fh, position!, bytes, { signal });
               if (!Number.isSafeInteger(count) || count <= 0 || count > bytes.length) throw Object.assign(new Error('Invalid filesystem write'), { code: 'EIO' });

@@ -102,21 +102,13 @@ Object.assign(fs, {
     descriptorPosition(position);
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > bytes.length ||
         !Number.isSafeInteger(length) || length < 0 || length > bytes.length - offset) throw new RangeError('Invalid buffer range');
-    if (!length) return 0;
     bytes = bytes.subarray(offset, offset + length);
     if (fd === 1 || fd === 2) {
       if (position != null) throw Object.assign(new Error('Output is not seekable'), {code:'ESPIPE'});
       for (let offset = 0; offset < bytes.length; offset += 65536) call('output', Array.from(bytes.subarray(offset, offset + 65536)), fd === 2);
       return bytes.length;
     }
-    let written = 0;
-    while (written < bytes.length) {
-      const count = call('fileWrite', fd, bytes.subarray(written), position == null ? position : position + written);
-      const short = count < Math.min(bytes.length - written, 65536);
-      written += count;
-      if (short) break;
-    }
-    return written;
+    return call('fileWrite', fd, bytes, position);
   },
 });
 `;

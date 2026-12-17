@@ -65,6 +65,34 @@ test("trash-put force ignores only missing paths and permits missing operands", 
   assert.equal((await run("trash-put", [])).exitCode, 1);
 });
 
+// trash-put processes each operand; a failed file does not prevent independent files
+// from reaching the atomic backend. -f suppresses only missing-file failures.
+for (const flags of [[], ["-v"], ["-fv"]]) {
+  test(`trash-put continues after failed operands with flags ${flags.join(" ")}`, async () => {
+    const { run, puts } = recordingBackend();
+    const result = await run("trash-put", [...flags, "denied", "first", "missing", "last"]);
+    assert.deepEqual(puts.map(call => call.path), ["/work/denied", "/work/first", "/work/missing", "/work/last"]);
+    assert.deepEqual(result, {
+      exitCode: 1,
+      stdout: "",
+      stderr: "trash-put: denied\n"
+        + (flags.length ? "trash-put: trashed 'first'\n" : "")
+        + (flags.includes("-fv") ? "" : "trash-put: missing\n")
+        + (flags.length ? "trash-put: trashed 'last'\n" : ""),
+    });
+  });
+}
+
+test("trash-put bounds combined failure diagnostics and verbose output", async () => {
+  const { run, puts } = recordingBackend();
+  const result = await run("trash-put", ["-v", "denied", "first", "missing", "last"], { maxOutputBytes: 50 });
+  assert.deepEqual(result, {
+    exitCode: 1, stdout: "",
+    stderr: "trash-put: denied\ntrash-put: trashed 'first'\ntrash-put: trash output exceeds output limit\n",
+  });
+  assert.deepEqual(puts.map(call => call.path), ["/work/denied", "/work/first", "/work/missing"]);
+});
+
 test("trash-put preserves ordinary operands and option-shaped names after --", async () => {
   const { run, puts } = recordingBackend();
   assert.equal((await run("trash-put", ["file", "/absolute", "--", "--help", "-f", "--trash-dir=x"])).exitCode, 0);
@@ -129,8 +157,10 @@ for (const name of ["trash-put", "trash-list"]) {
 test("trash-put force preserves cancellation from the backend", async () => {
   const controller = new AbortController();
   const reason = new Error("cancelled");
+  const puts: string[] = [];
   const backend: TrashBackend = {
-    async put() {
+    async put(path) {
+      puts.push(path);
       controller.abort(reason);
       throw Object.assign(new Error("missing"), { code: "ENOENT" });
     },
@@ -138,8 +168,9 @@ test("trash-put force preserves cancellation from the backend", async () => {
     async restore() {},
   };
   await assert.rejects(async () => createTrashCommand({ backend }).execute({
-    command: "trash-put", args: ["-f", "file"], cwd: "/work", env: {}, fs: {} as CommandContext["fs"],
+    command: "trash-put", args: ["-f", "file", "later"], cwd: "/work", env: {}, fs: {} as CommandContext["fs"],
     stdin: toByteSource(""), signal: controller.signal,
     stdout: { async write() {} }, stderr: { async write() {} },
   }), error => error === reason);
+  assert.deepEqual(puts, ["/work/file"]);
 });

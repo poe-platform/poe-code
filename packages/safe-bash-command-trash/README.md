@@ -2,7 +2,7 @@
 
 Clear unwanted files while keeping a way to recover them. `trash` moves entries into the filesystem provider’s trash and exposes listing and restoration, which is useful when an agent is tidying a workspace and the user may need an item back.
 
-Recovery depends on the provider’s trash support and the saved entries it retains. Use `trash-put -f` to ignore missing files, `-v` to report successful operations, and `--` before filenames beginning with a dash. Both `trash-put` and `trash-list` support `--help` and `--version` without accessing the trash.
+Recovery depends on the provider’s trash support and the saved entries it retains. A failed `trash-put` operand reports an error and processing continues with the remaining files; the command exits unsuccessfully if any unsuppressed failure occurs. Use `trash-put -f` to ignore missing files, `-v` to report successful operations, and `--` before filenames beginning with a dash. Both `trash-put` and `trash-list` support `--help` and `--version` without accessing the trash.
 
 ```mermaid
 flowchart LR

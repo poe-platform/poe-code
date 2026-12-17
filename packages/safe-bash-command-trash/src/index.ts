@@ -92,22 +92,26 @@ export function createTrashCommand(options: TrashCommandsOptions = {}, name = "t
       if (name === "trash-put") {
         if ((!args.length && !force) || args.length > limits.maxItems) throw new Error("expected PATH... within item limit");
         if (args.some(arg => !arg || arg.includes("\0"))) throw new Error("invalid path");
-        let bytes = 0;
+        let bytes = 0, exitCode = 0;
         for (const arg of args) {
           context.signal.throwIfAborted();
-          try { await backend.put(absolute(arg), context, directories.at(-1)); }
-          catch (error) {
+          let line = "";
+          try {
+            await backend.put(absolute(arg), context, directories.at(-1));
+            if (verbose) line = `${name}: trashed '${arg}'\n`;
+          } catch (error) {
             context.signal.throwIfAborted();
             if (force && typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") continue;
-            throw error;
+            exitCode = 1;
+            line = `${name}: ${error instanceof Error ? error.message : "operation failed"}\n`;
           }
-          if (verbose) {
-            const line = `${name}: trashed '${arg}'\n`;
+          if (line) {
             bytes += new TextEncoder().encode(line).length;
             if (bytes > limits.maxOutputBytes) throw new Error("trash output exceeds output limit");
             await writeText(context.stderr, line);
           }
         }
+        return {exitCode};
       } else if (name === "trash-list") {
         if (args.length) throw new Error("usage: trash-list");
         if (directories.length > limits.maxItems) throw new Error("trash directories exceed item limit");

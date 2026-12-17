@@ -5315,7 +5315,7 @@
     "safe-bash-command-ruby": "npm:@poe-platform/safe-bash-command-ruby@0.0.30",
     "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
     "@poe-code/media-codecs": "npm:@poe-platform/media-codecs@0.0.23",
-    "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.23"
+    "@poe-code/document-converter-rust": "npm:@poe-platform/document-converter-rust@0.1.27"
   },
   "main": "./dist/index.js",
   "imports": {
@@ -5327,6 +5327,7 @@
     },
     "#document-converter-wasm": {
       "workerd": "./dist/document-converter/module.workerd.js",
+      "bun": "./dist/document-converter/module.bun.js",
       "default": "./dist/document-converter/module.js"
     },
     "#checksum-wasm": {

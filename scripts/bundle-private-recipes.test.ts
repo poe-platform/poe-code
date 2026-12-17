@@ -356,3 +356,28 @@ it("preserves xmllint factories when the XML browser adapter shares a chunk", as
   const output = result.outputFiles.find(file => file.path === "/output/xml.js")!.text;
   for (const name of ["createXmllintCommand", "createXmllintCommands", "xmllintCommands"]) expect(output).toContain(name);
 });
+
+it("preserves Bun's document WASM file import through the portable shell build", async () => {
+  const recipe = resolveBrowserShellBuild(root);
+  const entry = recipe.entryPoints["document-converter/module.bun"];
+  expect(entry).toBeDefined();
+  const result = await build({
+    ...recipe,
+    entryPoints: {"document-converter/module.bun": entry},
+    plugins: [{
+      name: "packaged-document-wasm",
+      setup(builder) {
+        builder.onResolve({filter: /.*/}, args => ({path: args.path, namespace: "fixture"}));
+        builder.onLoad({filter: /.*/, namespace: "fixture"}, args => args.path.endsWith(".wasm")
+          ? {contents: Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0), loader: "copy"}
+          : {contents: readFileSync(new URL("../packages/document-converter-rust/src/module.bun.js", import.meta.url), "utf8"), loader: "js"});
+      },
+    }],
+    logLevel: "silent",
+  });
+  const script = result.outputFiles!.find(file => file.path.endsWith("/module.bun.js"))!;
+  expect(script.text).toContain('type: "file"');
+  expect(script.text).toContain("Bun.file(");
+  expect(Object.keys(result.metafile!.inputs).some(file => file.endsWith("/wasm.js"))).toBe(false);
+  expect(result.outputFiles!.filter(file => file.path.endsWith(".wasm"))).toHaveLength(1);
+});

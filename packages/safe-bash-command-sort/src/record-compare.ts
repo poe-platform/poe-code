@@ -340,3 +340,68 @@ export async function compareLargeKeys(
   }
   return 0;
 }
+
+/** Debug spans use the same paged key boundaries as comparisons, including spilled records. */
+export async function* annotateRecord(
+  record: SortRecord, keys: readonly SortKey[], globalFlags: ReadonlySet<string>, separator: number | undefined, work: SortWork,
+): AsyncGenerator<Uint8Array> {
+  for await (const chunk of record.chunks()) {
+    await work.charge(chunk.length);
+    yield chunk.map(byte => byte === 9 ? 62 : byte);
+  }
+  yield Uint8Array.of(10);
+  const line = new View(record, work);
+  const spans: View[] = [];
+  for (const key of keys.length ? keys : [undefined]) {
+    const flags = key?.flags.size ? key.flags : globalFlags;
+    let view = key ? await keyView(line, key, separator, flags.has("b")) : line;
+    const numeric = flags.has("n") || flags.has("g") || flags.has("h");
+    if (numeric || flags.has("M") || !key && flags.has("b")) {
+      let start = 0;
+      while (blank(await view.at(start))) start++;
+      view = view.slice(start);
+    }
+    if (numeric) {
+      let end = 0, digits = 0;
+      const general = flags.has("g");
+      const first = await view.at(end);
+      if (first === 45 || general && first === 43) end++;
+      let special = "";
+      if (general) for (let i = 0; i < 8; i++) special += String.fromCharCode(await view.at(end + i) ?? 0).toLowerCase();
+      if (general && (special.startsWith("nan") || special.startsWith("inf"))) {
+        end += special === "infinity" ? 8 : 3;
+      } else {
+        const hex = general && await view.at(end) === 48 && [88, 120].includes((await view.at(end + 1)) ?? 0);
+        if (hex) end += 2;
+        const isDigit = (byte: number | undefined) => digit(byte) || hex && byte !== undefined && "abcdefABCDEF".includes(String.fromCharCode(byte));
+        while (isDigit(await view.at(end))) { digits++; end++; }
+        if (await view.at(end) === 46) {
+          end++;
+          while (isDigit(await view.at(end))) { digits++; end++; }
+        }
+        if (!digits) end = 0;
+        else if (general && (hex ? [80, 112] : [69, 101]).includes((await view.at(end)) ?? 0)) {
+          let exponent = end + 1;
+          if ([43, 45].includes((await view.at(exponent)) ?? 0)) exponent++;
+          const start = exponent;
+          while (digit(await view.at(exponent))) exponent++;
+          if (exponent > start) end = exponent;
+        } else if (flags.has("h") && "kKMGTPEZYRQ".includes(String.fromCharCode(await view.at(end) ?? 0))) end++;
+      }
+      view = view.slice(0, end);
+    } else if (flags.has("M")) view = view.slice(0, view.length >= 3 ? 3 : 0);
+    spans.push(view);
+  }
+  if (!globalFlags.has("s") && !globalFlags.has("u") && (keys.length || ["b", "d", "f", "g", "h", "i", "M", "n", "R", "V"].some(flag => globalFlags.has(flag)))) spans.push(line);
+  for (const span of spans) {
+    for (const [length, byte] of [[span.start, 32], [span.length, 95]] as const) {
+      for (let offset = 0; offset < length; offset += 16 * 1024) {
+        const count = Math.min(16 * 1024, length - offset);
+        await work.charge(count);
+        yield new Uint8Array(count).fill(byte);
+      }
+    }
+    if (!span.length) yield new TextEncoder().encode("^ no match for key");
+    yield Uint8Array.of(10);
+  }
+}

@@ -13,7 +13,8 @@ import { packedSort } from "./packed.js";
 import { mergeRecords } from "./merge.js";
 import { resolveSortLimits, type SortCommandsOptions } from "./options.js";
 import { randomSortHash } from "./random.js";
-import { compareLargeKeys } from "./record-compare.js";
+import { inputNames } from "./input-names.js";
+import { compareLargeKeys, annotateRecord } from "./record-compare.js";
 
 function assertSortLocales(env: Readonly<Record<string, string>>): void {
   for (const category of ["LC_COLLATE", "LC_CTYPE", "LC_NUMERIC", "LC_TIME"]) {
@@ -346,6 +347,10 @@ const SORT_LONG_OPTIONS = Object.freeze({
   "month-sort": "M",
   "version-sort": "V",
   "random-sort": "R",
+  "random-source": "random-source:",
+  "files0-from": "files0-from:",
+  parallel: "parallel:",
+  debug: false,
   "dictionary-order": "d",
   "ignore-nonprinting": "i",
   merge: "m",
@@ -486,6 +491,13 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
   const parsed = options(args, "hngMRVdimrfbuszt:k:o:cCS:T:", SORT_LONG_OPTIONS);
   if (parsed.flags.has("c") && parsed.flags.has("C")) throw new UsageError("options '-cC' are incompatible");
   const checking = parsed.flags.has("c") || parsed.flags.has("C");
+  const debug = parsed.flags.has("debug");
+  const destination = value(parsed, "o");
+  if (debug && (checking || destination !== undefined)) throw new UsageError(`options '-${checking ? parsed.flags.has("C") ? "C" : "c" : "o"} --debug' are incompatible`);
+  const parallel = value(parsed, "parallel");
+  if (parallel !== undefined) integer(parallel, 1);
+  const filesFrom = value(parsed, "files0-from");
+  if (filesFrom !== undefined && parsed.operands.length) throw new UsageError(`extra operand '${parsed.operands[0]}': file operands cannot be combined with --files0-from`);
   if (checking && parsed.operands.length > 1) throw new UsageError(`extra operand '${parsed.operands[1]}' not allowed with -${parsed.flags.has("C") ? "C" : "c"}`);
   for (const mode of parsed.values.get("mode") ?? []) {
     const flag = Object.hasOwn(SORT_MODE_FLAGS, mode) ? SORT_MODE_FLAGS[mode] : undefined;
@@ -511,9 +523,41 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
   }
   const limits = resolveSortLimits(settings.limits, parsed);
   const simple = !keys.length && !["b", "f", "h", "n", "g", "M", "R", "V", "d", "i"].some(flag => parsed.flags.has(flag));
-  const randomSeed = parsed.flags.has("R") || keys.some(key => key.flags.has("R")) ? Math.floor(Math.random() * 0x100000000) : 0;
+  let randomSeed = 0;
   const direction = parsed.flags.has("r") ? -1 : 1;
   const work = new SortWork(context.signal);
+  if (parsed.flags.has("R") || keys.some(key => key.flags.has("R"))) {
+    const randomSource = value(parsed, "random-source");
+    if (randomSource === undefined) randomSeed = Math.floor(Math.random() * 0x100000000);
+    else {
+      // GNU reads a 128-bit seed. Bound consumption even for endless sources.
+      const seed = new Uint8Array(16);
+      let used = 0;
+      const name = pathOf(context, randomSource);
+      await assertInputRequirements(context, [name]);
+      for await (const chunk of input(context, name)) {
+        const length = Math.min(chunk.length, seed.length - used);
+        seed.set(chunk.subarray(0, length), used);
+        used += length;
+        if (used === seed.length) break;
+      }
+      if (used < seed.length) throw new UsageError(`'${randomSource}': end of file`);
+      randomSeed = await randomSortHash([seed], 0, work);
+    }
+  }
+  if (debug) {
+    await diagnostic(context, new PublicDiagnostic("text ordering performed using simple byte comparison"));
+    for (const [index, key] of keys.entries()) {
+      const flags = key.flags.size ? key.flags : parsed.flags;
+      if (key.end !== undefined && key.end < key.start) await diagnostic(context, new PublicDiagnostic(`key ${index + 1} has zero width and will be ignored`));
+      else if (separator === undefined && !key.startBlanks && !flags.has("b") && !["n", "g", "h", "M"].some(flag => flags.has(flag))) {
+        await diagnostic(context, new PublicDiagnostic(`leading blanks are significant in key ${index + 1}; consider also specifying 'b'`));
+      }
+    }
+    if ((keys.length ? keys.map(key => key.flags.size ? key.flags : parsed.flags) : [parsed.flags]).some(flags => ["n", "g", "h"].some(flag => flags.has(flag)))) {
+      await diagnostic(context, new PublicDiagnostic("note numbers use '.' as a decimal point in this locale"));
+    }
+  }
   const keyBytesCompare = async (left: Uint8Array, right: Uint8Array): Promise<number> => {
         await work.charge();
         for (const key of keys.length ? keys : [undefined]) {
@@ -552,8 +596,8 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
   const resources = new SortStorage(context, limits, work);
   const active = resources.context;
   const delimiter = parsed.flags.has("z") ? 0 : 10;
-  const destination = value(parsed, "o");
-  const names = parsed.operands.length ? parsed.operands : ["-"];
+  const operands = parsed.operands.length ? parsed.operands : ["-"];
+  const names = filesFrom === undefined ? operands : inputNames(active, filesFrom, work);
   const keyCompare = async (left: SortRecord, right: SortRecord): Promise<number> => {
     active.signal.throwIfAborted();
     if (simple) return (await compareRecordBytes(left, right, work)) * direction;
@@ -571,10 +615,15 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
   let failed = false;
   try {
     if (checking) {
+      let name: string | undefined;
+      for await (const next of names) {
+        if (name !== undefined) throw new UsageError(`extra operand '${next}' not allowed with -${parsed.flags.has("C") ? "C" : "c"}`);
+        name = next;
+      }
       let previous: SortRecord | undefined, ordinal = 0;
       let readFailed = false;
       try {
-        for await (const record of source(names[0]!)) {
+        for await (const record of source(name!)) {
           let recordFailed = false;
           ordinal++;
           try {
@@ -594,25 +643,30 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
     const runs = new SortRuns(resources, compare);
     let ordered: AsyncIterable<SortRecord>;
     if (parsed.flags.has("m")) {
-      if (names.length <= limits.mergeFanIn) ordered = mergeRecords(names.map(source), compare);
+      if (filesFrom === undefined && operands.length <= limits.mergeFanIn) ordered = mergeRecords(operands.map(source), compare);
       else {
-        for (let offset = 0; offset < names.length; offset += limits.mergeFanIn) {
-          const merged = mergeRecords(names.slice(offset, offset + limits.mergeFanIn).map(source), compare);
-          await runs.add(await runs.save(merged));
+        let batch: string[] = [];
+        for await (const name of names) {
+          batch.push(name);
+          if (batch.length === limits.mergeFanIn) {
+            await runs.add(await runs.save(mergeRecords(batch.map(source), compare)));
+            batch = [];
+          }
         }
+        if (batch.length) await runs.add(await runs.save(mergeRecords(batch.map(source), compare)));
         ordered = runs.finish();
       }
       // Read every source before opening an output path, including unknown aliases.
       if (destination !== undefined) ordered = runs.read(await runs.save(ordered));
-    } else if (simple) {
-      const packed = await packedSort(names.map(name => name === "-" ? active.stdin : input(active, name)), delimiter, resources, runs, direction, parsed.flags.has("u"), destination !== undefined, compare);
+    } else if (simple && !debug && filesFrom === undefined) {
+      const packed = await packedSort(operands.map(name => name === "-" ? active.stdin : input(active, name)), delimiter, resources, runs, direction, parsed.flags.has("u"), destination !== undefined, compare);
       if ("output" in packed) {
         await emitRecords(context, packed.output, destination);
         return { exitCode: 0 };
       }
       ordered = packed.records;
     } else {
-      const all = (async function* () { for (const name of names) yield* source(name); })();
+      const all = (async function* () { for await (const name of names) yield* source(name); })();
       ordered = await runs.sort(all, work);
     }
     const outputRecords = (async function* (): ByteSource {
@@ -624,8 +678,11 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
           try {
             if (parsed.flags.has("u") && previous && await keyCompare(previous, record) === 0) continue;
             await previous?.close(); previous = undefined;
-            yield* record.chunks();
-            yield recordSeparators[delimiter];
+            if (debug) yield* annotateRecord(record, keys, parsed.flags, separator, work);
+            else {
+              yield* record.chunks();
+              yield recordSeparators[delimiter];
+            }
             if (parsed.flags.has("u")) previous = record;
           } catch (error) { recordFailed = true; throw error; }
           finally { if (previous !== record) await record.close().catch(error => { if (!recordFailed) throw error; }); }

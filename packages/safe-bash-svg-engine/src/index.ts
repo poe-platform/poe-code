@@ -148,7 +148,7 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
   const visit = async (node: XmlElement, inherited: Record<string, string>): Promise<PdfContentNode[]> => {
     await yieldTurn(signal);
     const own = attributes(node); const a = style(node, inherited);
-    if (a.display === "none" || a.visibility === "hidden") return [];
+    if (a.display === "none") return [];
     if (["defs", "title", "desc", "metadata", "style"].includes(node.localName)) return [];
     validateStyle(a);
     if (node !== root && node.localName === "svg") throw new SyntaxError("Unsupported nested SVG viewport");
@@ -218,7 +218,7 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
           const a = glyph.style;
           const fill = a.fill !== "none";
           const stroke = !!a.stroke && a.stroke !== "none";
-          if ((!fill && !stroke) || a.visibility === "hidden") continue;
+          if ((!fill && !stroke) || a.visibility === "hidden" || a.visibility === "collapse") continue;
           const fillColor = color(a.fill === "none" ? "black" : a.fill ?? "black", a.color);
           const strokeColor = stroke ? color(a.stroke!, a.color) : undefined;
           page.setContentAst([]);
@@ -240,7 +240,7 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
       }
       default: throw new SyntaxError(`Unsupported SVG element ${node.localName}`);
     }
-    if (segments) {
+    if (segments && a.visibility !== "hidden" && a.visibility !== "collapse") {
       const fill = a.fill === "none" || node.localName === "line" ? undefined : color(a.fill ?? "black", a.color);
       const stroke = !a.stroke || a.stroke === "none" ? undefined : color(a.stroke, a.color);
       if (fill || stroke) {

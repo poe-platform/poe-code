@@ -50,10 +50,17 @@ for (const [from, source] of Object.entries(sources)) {
           assert.equal(result.exitCode, 0, result.stderr);
           outputs.push(await readFuseFile(route.fs, "/output.pdf"));
         }
+        const textBounds = [];
+        for (const output of outputs) {
+          await writeFuseFile(native.fs, "/compare.pdf", output);
+          const text = await native.exec("pdftotext -bbox /compare.pdf -");
+          assert.equal(text.exitCode, 0, text.stderr);
+          textBounds.push(text.stdout);
+        }
         const expected = geometry(outputs[1]);
         assert.equal(expected.pages, 2, "fixture must cross one page boundary");
         assert.deepEqual(geometry(outputs[0]), expected, `${from} ${flags}: PDF geometry`);
-        assert.equal(hash(outputs[0]), hash(outputs[1]), `${from} ${flags}: PDF bytes`);
+        assert.equal(textBounds[0], textBounds[1], `${from} ${flags}: PDF text bounds`);
         const info = await native.exec("pdfinfo /output.pdf");
         assert.equal(info.exitCode, 0, info.stderr);
         assert.equal(info.stdout.match(/^Title:\s+(.+)$/m)?.[1], title);

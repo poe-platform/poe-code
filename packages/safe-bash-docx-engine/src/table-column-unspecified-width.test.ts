@@ -37,20 +37,15 @@ for (const first of ['<w:gridCol/>', '<w:gridCol w:w="0"/>', '<w:gridCol w:w="44
 }
 
 it.each([
-  { name: "row insertion without saved widths", body: table('<w:gridCol/>'), operation: "tables.rows.add" as const },
-  { name: "inferred column width", body: table('<w:gridCol/>'), explicitWidth: false },
   { name: "negative saved width", body: table('<w:gridCol w:w="-1"/>') },
   { name: "malformed saved width", body: table('<w:gridCol w:w="bad"/>') },
   { name: "fractional saved width", body: table('<w:gridCol w:w="1.5"/>') },
   { name: "empty saved width", body: table('<w:gridCol w:w=""/>') },
-  { name: "merged columns", body: table('<w:gridCol/>', `<w:tr>${cell("Merged", '<w:gridSpan w:val="2"/>')}</w:tr>`) },
-  { name: "merged rows", body: table('<w:gridCol/>', `<w:tr>${cell("A", '<w:vMerge w:val="restart"/>')}${cell("B")}</w:tr><w:tr>${cell("", '<w:vMerge/>')}${cell("D")}</w:tr>`) },
-  { name: "omitted slots", body: table('<w:gridCol/>', `<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>${cell("B")}</w:tr>`) },
   { name: "inconsistent grid", code: "invalid-package", body: table('<w:gridCol/>', `<w:tr>${cell("A")}</w:tr>`) },
   { name: "invalid grid children", body: table('<w:gridCol/><w:unexpected/>') }
-])("rejects $name without publication", async ({ body, operation = "tables.columns.add" as const, explicitWidth = true, code = "unsupported-edit" }) => {
+])("rejects $name without publication", async ({ body, code = "unsupported-edit" }) => {
   const input = await textFixture(body), original = input.slice(), volume = Volume.fromJSON({ "/out": "unchanged" });
-  await expect(editDocumentTables(input, { operation, options: { table: 1, width: explicitWidth ? { value: 1, unit: "in" } : undefined, output: "-" } }, {
+  await expect(editDocumentTables(input, { operation: "tables.columns.add", options: { table: 1, width: { value: 1, unit: "in" }, output: "-" } }, {
     ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { volume.appendFileSync("/out", bytes); } }
   })).rejects.toMatchObject({ code });
   expect(volume.readFileSync("/out", "utf8")).toBe("unchanged");

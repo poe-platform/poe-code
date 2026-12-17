@@ -16,6 +16,7 @@ import { editDocumentParagraphs } from "./paragraph-edit.js";
 import { assertDocumentEditable, publishDocumentArchive, type PublicationContext, type PublicationInput } from "./publication.js";
 import { runElementOpen } from "./run-properties.js";
 import { storedBooleanValue, storedIntegerIdentity } from "./stored-lexical.js";
+import { tableGridCount } from "./table-grid-count.js";
 import { tableContainerWidth } from "./table-insertion.js";
 import { editMergedTable, mergedTableGrid } from "./table-merge.js";
 import { resolveDocxSelection } from "./simple-selection.js";
@@ -148,10 +149,23 @@ export async function editDocumentTables(input: Uint8Array, request: TableEditRe
     const tablePath = before.value.path.slice(0, ancestors.indexOf(table));
     const key = before.value.part + ":" + tablePath.join(",");
     if (edited.has(key)) throw new InvalidValueError("Overlapping table edits require separate transactions."); edited.add(key);
-    const rows = projected(table).filter(n => n.namespace === w && n.localName === "tr"), selectedRow = before.kind === "cell" ? [...ancestors].reverse().find(n => n.namespace === w && n.localName === "tr") : undefined;
+    const logical = mergedTableGrid(table, budget, projected);
+    const rows = logical.rows, selectedRow = before.kind === "cell" ? [...ancestors].reverse().find(n => n.namespace === w && n.localName === "tr") : undefined;
+    const rowCarriers = new Map<XmlElement, { item: XmlElement; region: XmlElement }>();
+    for (const region of projected(table).filter(n => n.namespace === w && n.localName === "sdt")) {
+      const content = one(region, "sdtContent", projected);
+      if (!content) continue;
+      for (const item of projected(content)) {
+        const body = one(item, "sdtContent", projected);
+        const row = body && projected(body).find(n => rows.includes(n));
+        if (row) rowCarriers.set(row, { item, region });
+      }
+    }
+    const removedRow = request.operation === "tables.rows.remove" ? rows[(opts.index ?? 0) - 1] : undefined;
+    const carrier = removedRow && rowCarriers.get(removedRow);
+    const removalOwner = carrier ? rows.filter(row => rowCarriers.get(row)?.region === carrier.region).length === 1 ? carrier.region : carrier.item : removedRow;
     const patches = new Map<XmlElement, string>(); let replacement: string;
     let rowInsertion: { anchor: XmlElement; markup: string; before: boolean } | undefined;
-    const logical = mergedTableGrid(table, budget, projected);
     if (request.operation === "tables.set" && opts.cell !== undefined && opts.cell !== before.positions.cell && opts.covered !== "owner") throw new SelectionError("ambiguous-selection", [before.token]);
     if (request.operation === "tables.set") {
       if (opts.text !== undefined && before.kind !== "cell") throw new InvalidValueError("Scalar table text requires a logical cell selection.");
@@ -172,7 +186,7 @@ export async function editDocumentTables(input: Uint8Array, request: TableEditRe
       if (target === table) patches.set(table, formatted);
       else patches.set(selectedRow!, xml.sourceXml(selectedRow!, new Map([[target, formatted]])));
       if (opts.repeatHeader !== undefined || opts.allowRowSplit !== undefined) {
-        const activeRows = projected(table).filter(child => child.namespace === w && child.localName === "tr");
+        const activeRows = rows;
         const affected = selectedRow ? [selectedRow] : activeRows;
         validateHeaders(activeRows.map(row => affected.includes(row) && opts.repeatHeader !== undefined ? opts.repeatHeader : header(row, projected)));
         for (const row of affected) {
@@ -189,16 +203,15 @@ export async function editDocumentTables(input: Uint8Array, request: TableEditRe
     } else if (request.operation === "tables.merge" || request.operation === "tables.split" || request.operation === "tables.rows.remove" && logical.owners.some(o => o.rowSpan > 1 || o.columnSpan > 1)) {
       if (request.operation === "tables.rows.remove" && before.kind !== "table") throw new InvalidValueError("Row removal requires a table anchor.");
       if (request.operation === "tables.rows.remove" && descendants(rows[(opts.index ?? 0) - 1] ?? table).some(c => c.namespace === w && ["bookmarkStart", "bookmarkEnd", "commentRangeStart", "commentRangeEnd", "permStart", "permEnd", "fldChar"].includes(c.localName))) throw new UnsupportedEditError("Structural deletion cannot remove range markers or complex fields.");
-      replacement = editMergedTable(xml, table, node, request.operation, opts, budget, projected);
+      replacement = editMergedTable(xml, table, node, request.operation, opts, budget, projected, removalOwner);
     } else {
       if (before.kind !== "table") throw new InvalidValueError("Row and column operations require a table anchor.");
       const grid = one(table, "tblGrid", projected), columns = logical.columns;
       if (!grid || !columns.length || !rows.length) throw new UnsupportedEditError("Structural edits require a nonempty table grid.");
-      if (projected(table).some(c => c.namespace !== w || !["tblPr", "tblGrid", "tr"].includes(c.localName)) || projected(grid).some(c => c.namespace !== w || c.localName !== "gridCol")) throw new UnsupportedEditError("Structural edits require a rectangular table without controlled rows or columns.");
+      if (projected(table).some(c => c.namespace !== w || !["tblPr", "tblGrid", "tr", "sdt"].includes(c.localName)) || projected(grid).some(c => c.namespace !== w || c.localName !== "gridCol")) throw new UnsupportedEditError("Structural edits require a rectangular table without controlled rows or columns.");
       for (const row of rows) {
-        if (projected(row).some(c => c.namespace !== w || !["trPr", "tc"].includes(c.localName))) throw new UnsupportedEditError("Structural edits require rectangular rows without controlled cells.");
+        if (projected(row).some(c => c.namespace !== w || !["trPr", "tc", "sdt", "customXml"].includes(c.localName))) throw new UnsupportedEditError("Structural edits require rectangular rows without controlled cells.");
       }
-      if (logical.slots.some(slots => Array.from({ length: columns.length }, (_, i) => slots[i]).some(owner => !owner))) throw new UnsupportedEditError("Structural edits require a rectangular table without omitted cells.");
       const rowOperation = request.operation.startsWith("tables.rows."), adding = request.operation.endsWith(".add"), count = rowOperation ? rows.length : columns.length;
       const position = opts.index ?? count + 1;
       if (!Number.isSafeInteger(position) || position < 1) throw new InvalidValueError("Table index must be a positive one-based integer.");
@@ -206,14 +219,11 @@ export async function editDocumentTables(input: Uint8Array, request: TableEditRe
       if (!adding && count === 1) throw new InvalidValueError("Structural removal must retain at least one row and column.");
       budget.table(rows.length + (rowOperation ? adding ? 1 : -1 : 0), columns.length + (rowOperation ? 0 : adding ? 1 : -1));
       const widths = columns.map(column => Number(attr(column, "w")));
-      // An explicitly sized, unmerged column does not consume existing grid widths.
-      const allowUnspecifiedWidths = !rowOperation && opts.width !== undefined && logical.owners.every(owner => owner.rowSpan === 1 && owner.columnSpan === 1);
-      if (adding && widths.some((value, index) => {
-        if (Number.isSafeInteger(value) && value > 0) return false;
-        const stored = attr(columns[index], "w");
-        return !allowUnspecifiedWidths || stored !== undefined && storedIntegerIdentity(stored) !== "0";
-      })) throw new UnsupportedEditError("Insertion requires stored positive grid widths.");
-      const emptyCell = (width: number, span = 1, continuation = false) => element(w, "tc", {}, undefined, element(w, "tcPr", {}, undefined, element(w, "tcW", { w: String(width), type: "dxa" }) + (span > 1 ? element(w, "gridSpan", { val: String(span) }) : "") + (continuation ? element(w, "vMerge", { val: "continue" }) : "")) + element(w, "p", {}));
+      if (adding && columns.some(column => {
+        const stored = attr(column, "w");
+        return stored !== undefined && (storedIntegerIdentity(stored) === undefined || !Number.isSafeInteger(Number(stored)) || Number(stored) < 0);
+      })) throw new UnsupportedEditError("Insertion requires valid nonnegative grid widths.");
+      const emptyCell = (width: number, span = 1, continuation = false) => element(w, "tc", {}, undefined, element(w, "tcPr", {}, undefined, element(w, "tcW", Number.isSafeInteger(width) && width > 0 ? { w: String(width), type: "dxa" } : { w: "0", type: "auto" }) + (span > 1 ? element(w, "gridSpan", { val: String(span) }) : "") + (continuation ? element(w, "vMerge", { val: "continue" }) : "")) + element(w, "p", {}));
       const insert = (parent: XmlElement, values: readonly XmlElement[], markup: string) => {
         const next = values[position - 1];
         if (next) patches.set(next, markup + xml.sourceXml(next));
@@ -234,9 +244,17 @@ export async function editDocumentTables(input: Uint8Array, request: TableEditRe
             c += span;
           }
           const markup = element(w, "tr", {}, undefined, (repeated ? element(w, "trPr", {}, undefined, element(w, "tblHeader", { val: "1" })) : "") + cells);
-          rowInsertion = { anchor: rows[position - 1] ?? rows.at(-1)!, markup, before: position <= rows.length };
-          replacement = insert(table, rows, markup);
-        } else { patches.set(rows[position - 1]!, ""); replacement = xml.sourceXml(table, patches); }
+          const anchor = rows[position - 1] ?? rows.at(-1)!;
+          const carrier = rowCarriers.get(anchor);
+          if (carrier) {
+            const item = element(w, "sdt", {}, undefined, element(w, "sdtPr", {}, undefined, '<v:repeatingSectionItem xmlns:v="http://schemas.microsoft.com/office/word/2012/wordml"/>') + element(w, "sdtContent", {}, undefined, markup));
+            patches.set(carrier.item, position <= rows.length ? item + xml.sourceXml(carrier.item) : xml.sourceXml(carrier.item) + item);
+            replacement = xml.sourceXml(table, patches);
+          } else {
+            rowInsertion = { anchor, markup, before: position <= rows.length };
+            replacement = insert(table, rows, markup);
+          }
+        } else { patches.set(removalOwner!, ""); replacement = xml.sourceXml(table, patches); }
       } else {
         const width = adding ? opts.width ? twips(opts.width) : Math.floor(tableContainerWidth(before, xml.root, editor.xml(main).root, budget) / (columns.length + 1)) : widths[position - 1]!;
         if (adding && (!Number.isSafeInteger(width) || width < 1)) throw new InvalidValueError("Column insertion requires a positive width.");
@@ -244,6 +262,18 @@ export async function editDocumentTables(input: Uint8Array, request: TableEditRe
         patches.clear(); patches.set(grid, gridMarkup);
         for (const row of rows) {
           const physical = logical.physical[rows.indexOf(row)]!, local = new Map<XmlElement, string>();
+          const rowProps = one(row, "trPr", projected);
+          const beforeCount = tableGridCount(rowProps && one(rowProps, "gridBefore", projected), 0);
+          const afterCount = tableGridCount(rowProps && one(rowProps, "gridAfter", projected), 0);
+          const omitted = position - 1 < beforeCount ? "gridBefore" : position - 1 >= columns.length - afterCount && afterCount > 0 ? "gridAfter" : undefined;
+          if (omitted) {
+            const count = (omitted === "gridBefore" ? beforeCount : afterCount) + (adding ? 1 : -1);
+            const values = new Map<string, Record<string, string> | null>([[omitted, count ? { val: String(count) } : null]]);
+            // The old preferred omission width no longer describes the edited grid.
+            values.set(omitted === "gridBefore" ? "wBefore" : "wAfter", null);
+            patches.set(row, withProperties(xml, row, "trPr", properties(xml, row, "trPr", values, undefined, projected), local, projected));
+            continue;
+          }
           const crossing = physical.find(cell => cell.column < position - 1 && cell.column + cell.span > position - 1);
           const affected = adding ? crossing : physical.find(cell => cell.column <= position - 1 && cell.column + cell.span > position - 1)!;
           if (affected && (adding || affected.span > 1)) {
@@ -259,7 +289,15 @@ export async function editDocumentTables(input: Uint8Array, request: TableEditRe
           } else if (adding) {
             const next = physical.find(cell => cell.column >= position - 1)?.node, anchor = next ?? physical.at(-1)!.node;
             local.set(anchor, next ? emptyCell(width) + xml.sourceXml(anchor) : xml.sourceXml(anchor) + emptyCell(width));
-          } else local.set(affected!.node, "");
+          } else {
+            local.set(affected!.node, "");
+            // Remove empty cell wrappers with their last cell, retaining siblings and trivia elsewhere.
+            for (const wrapper of descendants(row, projected).reverse()) {
+              if (wrapper.namespace !== w || !["sdt", "customXml"].includes(wrapper.localName)) continue;
+              const contained = physical.filter(cell => descendants(wrapper, projected).includes(cell.node));
+              if (contained.length && contained.every(cell => cell.node === affected!.node)) local.set(wrapper, "");
+            }
+          }
           patches.set(row, xml.sourceXml(row, local));
         }
         const props = one(table, "tblPr", projected), preferred = props && one(props, "tblW", projected);
@@ -281,7 +319,7 @@ export async function editDocumentTables(input: Uint8Array, request: TableEditRe
     for (const index of tablePath) resultingTable = resultingTable.children[index]!;
     const resultingGrid = mergedTableGrid(resultingTable, budget, activeXmlChildren(candidateRoot, budget));
     if (rowInsertion) xml[insertTableRowXml](rowInsertion.anchor, rowInsertion.markup, rowInsertion.before);
-    else if (request.operation === "tables.rows.remove") xml[removeTableRowXml](table, rows[opts.index! - 1]!, replacement);
+    else if (request.operation === "tables.rows.remove" && removalOwner === removedRow) xml[removeTableRowXml](table, rows[opts.index! - 1]!, replacement);
     else xml.replaceElement(table, replacement);
     let resultPath = tablePath;
     if (request.operation === "tables.set" && before.kind === "cell") {

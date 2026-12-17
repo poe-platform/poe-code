@@ -80,13 +80,11 @@ it.each(["Bug54849", "Bug54771a", "Bug54771b"])("inspects and updates the unmodi
   expect(input).toEqual(original);
 });
 
-it("keeps destructive table edits and failed publication from touching the source or output", async () => {
+it("keeps invalid table edits and failed publication from touching the source or output", async () => {
   const input = await textFixture(table(row(control(cell()) + cell()), 2)), before = input.slice();
   const memory = Volume.fromJSON({ "/output": "existing output" });
   const publication = { ...context, encoding: { order: "input", compression: "store" } as const, stdout: { async write(bytes: Uint8Array) { memory.appendFileSync("/output", bytes); } } };
-  for (const operation of ["tables.rows.add", "tables.rows.remove", "tables.columns.remove"] as const) {
-    await expect(editDocumentTables(input, { operation, options: { table: 1, index: 1, output: "-" } }, publication)).rejects.toMatchObject({ code: "unsupported-edit" });
-  }
+  await expect(editDocumentTables(input, { operation: "tables.rows.remove", options: { table: 1, index: 1, output: "-" } }, publication)).rejects.toMatchObject({ code: "usage" });
   for (const failure of ["budget", "cancelled"] as const) {
     const controller = new AbortController();
     if (failure === "cancelled") controller.abort();
@@ -128,7 +126,7 @@ it("atomically publishes metadata and preserves existing files on refused, inval
   await editDocumentProperties(input, options, publication);
   const output = await readFuseFile(filesystem, "/output");
   expect((await inspectDocumentProperties(output, { name: "title" }, context)).items[0]?.properties[0]?.value).toBe("Reviewed");
-  await expect(editDocumentTables(input, { operation: "tables.columns.remove", input: identity, options: { table: 1, index: 1, output: "/output", force: true } }, publication)).rejects.toMatchObject({ code: "unsupported-edit" });
+  await expect(editDocumentTables(input, { operation: "tables.rows.remove", input: identity, options: { table: 1, index: 1, output: "/output", force: true } }, publication)).rejects.toMatchObject({ code: "usage" });
   expect(await readFuseFile(filesystem, "/output")).toEqual(output);
   const invalid = await textFixture(table(row(cell() + control(cell()))));
   await expect(editDocumentProperties(invalid, options, publication)).rejects.toMatchObject({ code: "invalid-package" });

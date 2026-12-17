@@ -123,9 +123,11 @@ it("returns the selected cell after adding missing row properties", async () => 
   const locations = await openDocumentLocations(result.bytes, textContext);
   expect(result.data.changes[0]!.after.value.path).toEqual(locations.cell(locations.at("table", 1).token, "B1").value.path);
 });
-it("rejects structural edits when rows contain wrapped cells", async () => {
+it("preserves wrapped cells during structural edits", async () => {
   const source = table('<w:tr>' + cell("A") + '<w:sdt><w:sdtContent>' + cell("B") + '</w:sdtContent></w:sdt></w:tr>');
-  await expect(edit(source, "tables.columns.add", { width: { value: 20, unit: "pt" } })).rejects.toMatchObject({ code: "unsupported-edit" });
+  const result = await edit(source, "tables.columns.add", { width: { value: 20, unit: "pt" } });
+  expect(result.data.changed).toBe(true);
+  expect(result.xml).toContain(cell("B"));
 });
 it("reports unchanged when a selected direct width already matches", async () => {
   const result = await edit(table(), "tables.set", { cell: "A1", width: { value: 50, unit: "pt" } });

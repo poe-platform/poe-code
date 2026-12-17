@@ -158,7 +158,7 @@ function width(grid: Grid, start: number, span: number, row: number, projected: 
   return Number.isSafeInteger(sum) && sum >= 0 ? sum : gridWidth;
 }
 
-export function editMergedTable(xml: DocumentXmlEditor, table: XmlElement, selected: XmlElement, operation: "tables.merge" | "tables.split" | "tables.rows.remove", options: { from?: string | undefined; to?: string | undefined; rows?: number | undefined; cols?: number | undefined; join?: string | undefined; distribute?: string | undefined; index?: number | undefined }, budget: DocumentBudget, projected: (node: XmlElement) => readonly XmlElement[] = node => node.children): string {
+export function editMergedTable(xml: DocumentXmlEditor, table: XmlElement, selected: XmlElement, operation: "tables.merge" | "tables.split" | "tables.rows.remove", options: { from?: string | undefined; to?: string | undefined; rows?: number | undefined; cols?: number | undefined; join?: string | undefined; distribute?: string | undefined; index?: number | undefined }, budget: DocumentBudget, projected: (node: XmlElement) => readonly XmlElement[] = node => node.children, removalOwner?: XmlElement): string {
   const grid = mergedTableGrid(table, budget, projected);
   const patches = new Map<XmlElement, string>();
   if (operation === "tables.rows.remove") {
@@ -193,7 +193,7 @@ export function editMergedTable(xml: DocumentXmlEditor, table: XmlElement, selec
       const local = new Map([...patches].filter(([n]) => grid.physical[grid.rows.indexOf(row)]!.some(p => p.node === n)));
       if (local.size) rowPatches.set(row, xml.sourceXml(row, local));
     }
-    rowPatches.set(grid.rows[r]!, "");
+    rowPatches.set(removalOwner ?? grid.rows[r]!, "");
     return xml.sourceXml(table, rowPatches);
   }
   let top: number, left: number, bottom: number, right: number;

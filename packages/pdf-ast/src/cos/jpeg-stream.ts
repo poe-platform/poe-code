@@ -6,7 +6,7 @@ import type { PdfIndexStorage } from "./object-index.js";
 import type { PdfInflateOptions } from "./flate-stream.js";
 
 export async function* decodePdfJpegChunks(input: AsyncIterable<Uint8Array>, parms: PdfCosDict | undefined, storage: PdfIndexStorage, options: PdfInflateOptions): AsyncGenerator<Uint8Array> {
-  const source = await PdfFileSource.fromStream(storage.fs, storage.directory, input, { ...options, ...(options.maxDecodedBytes === undefined ? {} : { maxInputBytes: options.maxDecodedBytes }) });
+  const source = await PdfFileSource.fromStream(storage.fs, storage.directory, input, options);
   const releases: Array<() => void> = [];
   let backing: PagedStorage | undefined, jpeg: PdfRetainedJpeg | undefined;
   try {

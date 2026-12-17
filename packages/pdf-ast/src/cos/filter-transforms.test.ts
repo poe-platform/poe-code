@@ -82,3 +82,13 @@ it("page copies preserve malformed generalized streams when compression cannot d
   } finally { await retained.close(); await source.close(); }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); await fs.destroy();
 });
+
+it("JPEG encoded input is independent of the decoded output byte limit", async () => {
+  const { decodePdfStreamChunks } = await import("./filter-stream.js");
+  const bytes = encodeJpeg({ width: 2, height: 1, data: new Uint8Array(8).fill(255) }, 100, "gray");
+  expect(bytes.length).toBeGreaterThan(8);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const rows = [];
+  for await (const row of decodePdfStreamChunks(cosDict({ Filter: cosName("DCTDecode") }), (async function* () { yield bytes; })(), { jpegStorage: { fs, directory: "/scratch" }, maxDecodedBytes: 8 })) rows.push(...row);
+  expect(rows).toEqual([255, 255]); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); await fs.destroy();
+});

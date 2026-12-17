@@ -517,6 +517,7 @@ function tryCompileFixedGlobToRegex(pat: string, op: string, extglob: boolean): 
   const key = `${op}:${pat}`;
   const cached = fixedGlobParamRegexCache.get(key);
   if (cached !== undefined) return cached ?? undefined;
+  if (fixedGlobParamRegexCache.size >= 256) fixedGlobParamRegexCache.clear();
   let reSrc = op === "/#" ? "^" : "";
   for (let i = 0; i < pat.length; i++) {
     const code = pat.charCodeAt(i);
@@ -558,7 +559,6 @@ function tryCompileFixedGlobToRegex(pat: string, op: string, extglob: boolean): 
   } catch {
     compiled = null;
   }
-  if (fixedGlobParamRegexCache.size >= 256) fixedGlobParamRegexCache.clear();
   fixedGlobParamRegexCache.set(key, compiled);
   return compiled ?? undefined;
 }

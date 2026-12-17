@@ -240,3 +240,37 @@ for (const asynchronous of [false, true]) test(`successful preparation reaches t
   assert.equal(actual.stdout.toString(), "prepared output");
   assert.equal(actual.stderr, "");
 });
+
+for (const kind of ["help", "output"] as const) {
+  for (const cancellation of ["timeout", "parent"] as const) test(`${kind} output is interrupted by ${cancellation}`, { timeout: 1000 }, async () => {
+    const entered = deferred();
+    const blocked = deferred<never>();
+    const controller = new AbortController();
+    const reason = new Error("cancel informational output");
+    const writes: string[] = [];
+    const task = execute(["--help"], { limits: { timeoutMs: cancellation === "timeout" ? 5 : 500 } }, "", {
+      signal: controller.signal,
+      stdout: { async write(bytes) { writes.push(Buffer.from(bytes).toString()); entered.resolve(); await blocked.promise; } },
+    }, {
+      ...engineDialect,
+      invocation: args => ({ ...engineDialect.invocation(args), ...(kind === "output" ? { output: "version\n" } : {}) }),
+      prepare() { assert.fail("informational output must not prepare a program"); },
+    });
+    const observed = cancellation === "parent" ? assert.rejects(task, error => error === reason) : task;
+    await entered.promise;
+    if (cancellation === "parent") controller.abort(reason);
+    try {
+      const result = await Promise.race([observed, delay(100).then(() => { throw new Error("informational output ignored deadline"); })]);
+      if (result) {
+        assert.equal(result.exitCode, 124);
+        assert.equal(result.stderr, "safejs: SafeJS command limit exceeded: timeoutMs\n");
+        assert.equal(result.stdout.length, 0);
+      }
+      assert.deepEqual(writes, [kind === "output" ? "version\n" : engineDialect.help]);
+    } finally {
+      controller.abort(reason);
+      await task.catch(() => {});
+      blocked.reject(new Error("late sink rejection"));
+    }
+  });
+}

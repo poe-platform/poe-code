@@ -90,11 +90,6 @@ export function createSafeJsCommands<Budget = unknown>(options: SafeJsCommandsOp
     catch (error) { await diagnose(publicDiagnosticMessage(error, context.onInternalError)); return { exitCode: 2 }; }
     context.signal.throwIfAborted();
     const informationalOutput = parsed.output ?? (parsed.help ? dialect.help : undefined);
-    if (informationalOutput !== undefined) {
-      if (byteLength(informationalOutput) > limits.maxOutputBytes) { await diagnose("SafeJS command limit exceeded: maxOutputBytes"); return { exitCode: 124 }; }
-      await writeBytes(context.stdout, encodeBytes(informationalOutput), context.signal); return { exitCode: 0 };
-    }
-    if (!runtime) { await diagnose("runtime not installed; inject run, createBudget, makeFsModule and declareHostOperation"); return { exitCode: 127 }; }
     const controller = new AbortController();
     const signal = AbortSignal.any([context.signal, controller.signal]);
     let failure: unknown;
@@ -113,6 +108,12 @@ export function createSafeJsCommands<Budget = unknown>(options: SafeJsCommandsOp
     let thrown: unknown;
     let failed = false;
     try {
+      if (informationalOutput !== undefined) {
+        if (byteLength(informationalOutput) > limits.maxOutputBytes) throw new SafeJsCommandLimitError("maxOutputBytes");
+        await writeBytes(context.stdout, encodeBytes(informationalOutput), signal);
+        return { exitCode: 0 };
+      }
+      if (!runtime) { await diagnose("runtime not installed; inject run, createBudget, makeFsModule and declareHostOperation"); return { exitCode: 127 }; }
       const fromStdin = parsed.source === undefined && parsed.file === "-";
       let source = parsed.source;
       let filename = parsed.file;

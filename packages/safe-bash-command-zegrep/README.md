@@ -29,6 +29,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Uses extended-regex grep behavior with a cumulative `maxDecodedBytes` limit. Traversal and NUL-delimiter limitations follow the zgrep profile.
+Uses extended-regex grep behavior with a cumulative `maxDecodedBytes` limit. Matching binary input returns success and a binary-match message on stderr; `-I` skips binary input, and `-a` searches it as text. Traversal and NUL-delimiter limitations follow the zgrep profile.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

@@ -29,3 +29,22 @@ for (const maxDecodedBytes of [100, 2]) test(`zegrep reads gzip files with a ${m
   }
   assert.deepEqual(await readFuseFile(fs, "/a.gz"), new Uint8Array(compressed));
 });
+
+for (const compressed of [false, true]) test(`zegrep reports binary ERE matches in ${compressed ? "gzip" : "plain"} input`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const bytes = Buffer.from("ff61310a", "hex");
+  const input = compressed ? gzipSync(bytes) : bytes;
+  await writeFuseFile(fs, "/data", input);
+  const args = createCommandArguments(["a[0-9]", "data"]);
+  let stdout = "", stderr = "";
+  const result = await createZegrepCommand().execute({
+    command: "zegrep", args: args.args, argumentValues: args, fs, cwd: "/", env: {},
+    stdin: toByteSource(""), signal: new AbortController().signal,
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  });
+  assert.deepEqual({ exitCode: result.exitCode, stdout, stderr }, {
+    exitCode: 0, stdout: "", stderr: "zegrep: data: binary file matches\n",
+  });
+  assert.deepEqual(await readFuseFile(fs, "/data"), new Uint8Array(input));
+});

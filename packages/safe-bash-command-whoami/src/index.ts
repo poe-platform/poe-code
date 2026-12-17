@@ -52,8 +52,13 @@ Full documentation <https://www.gnu.org/software/coreutils/whoami>
 or available locally via: info '(coreutils) whoami invocation'
 `;
 
-const VERSION_TEXT = `whoami (Sandbox VFS-ish/GNU coreutils) 9.7
-Packaged by Safe-Bash (Sandbox VFS-ish/GNU runtime)
+const VERSION_TEXT = `whoami (GNU coreutils) 9.7
+Copyright (C) 2025 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+
+Written by Richard Mlynarik.
 `;
 
 async function resolvePasswdUser(context: CommandContext, euid: number, maxBytes: number): Promise<Uint8Array | undefined> {
@@ -121,7 +126,11 @@ export function createWhoamiCommand(options: WhoamiCommandsOptions = {}): Comman
           const option = ["--help", "--version"].find(name => name.startsWith(prefix));
           if (option && prefix !== "--") {
             if (prefix === arg) {
-              await writeText(context.stdout, option === "--help" ? HELP_TEXT : VERSION_TEXT);
+              const messages = context.env.LC_ALL || context.env.LC_MESSAGES || context.env.LANG || "C";
+              const help = messages.startsWith("en_")
+                ? HELP_TEXT.replace("Report any translation bugs to <https://translationproject.org/team/>\n", "")
+                : HELP_TEXT;
+              await writeText(context.stdout, option === "--help" ? help : VERSION_TEXT);
               return { exitCode: 0 };
             }
             await writeText(context.stderr, `whoami: option '${option}' doesn't allow an argument${hint}`);
@@ -140,14 +149,31 @@ export function createWhoamiCommand(options: WhoamiCommandsOptions = {}): Comman
         }
       }
       if (operand !== undefined) {
-        let quoted = "";
-        for (const b of argv.bytes(operand)!) {
-          if (b === 39 || b === 92) quoted += "\\" + String.fromCharCode(b);
+        const locale = (context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C").toUpperCase().split("@")[0]!;
+        const utf8 = locale.endsWith("UTF-8") || locale.endsWith("UTF8");
+        const bytes = argv.bytes(operand)!;
+        const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+        let quoted = utf8 ? "‘" : "'";
+        for (let i = 0; i < bytes.length; i++) {
+          const b = bytes[i]!;
+          if (utf8 && b >= 0xc2 && b <= 0xf4) {
+            const width = b < 0xe0 ? 2 : b < 0xf0 ? 3 : 4;
+            let character: string | undefined;
+            try { character = decoder.decode(bytes.subarray(i, i + width)); }
+            catch { /* Invalid UTF-8 remains byte-escaped. */ }
+            if (character !== undefined && !/[\p{Cc}\p{Cs}\p{Cn}\p{Zl}\p{Zp}]/u.test(character)) {
+              quoted += character === "’" ? "\\’" : character;
+              i += width - 1;
+              continue;
+            }
+          }
+          if ((!utf8 && b === 39) || b === 92) quoted += "\\" + String.fromCharCode(b);
           else if (b >= 7 && b <= 13) quoted += "\\" + "abtnvfr"[b - 7];
           else if (b >= 32 && b < 127) quoted += String.fromCharCode(b);
           else quoted += "\\" + b.toString(8).padStart(3, "0");
         }
-        await writeText(context.stderr, `whoami: extra operand '${quoted}'${hint}`);
+        quoted += utf8 ? "’" : "'";
+        await writeText(context.stderr, `whoami: extra operand ${quoted}${hint}`);
         return { exitCode: 1 };
       }
 

@@ -8,6 +8,7 @@ import { parse, help, type Arguments } from "./arguments.js";
 import { escaped, escapedName, message, TreeLimitError, UsageError, WalkBudget } from "./io.js";
 import { settings, type TreeCommandsOptions } from "./options.js";
 import { matches } from "./pattern.js";
+import { metadata, metadataText, sizeText, type Fields } from "./metadata.js";
 import { compareVersions } from "./sort.js";
 
 interface Entry {
@@ -15,6 +16,8 @@ interface Entry {
   readonly display: string;
   readonly name: string;
   stat?: FuseStat;
+  children?: Entry[];
+  size?: bigint;
   tree?: FuseTreeNode;
   followed?: FuseStat;
   target?: string;
@@ -25,7 +28,7 @@ interface Entry {
 
 function directory(entry: Entry): boolean { return (entry.followed ?? entry.stat)?.type === "directory"; }
 
-function serialized(value: Readonly<Record<string, string | number>>, budget: WalkBudget): string {
+function serialized(value: Readonly<Fields>, budget: WalkBudget): string {
   let size = 2;
   const add = (count: number): void => { budget.checkOutput(size += count); };
   const string = (text: string): void => {
@@ -44,10 +47,9 @@ function serialized(value: Readonly<Record<string, string | number>>, budget: Wa
     first = false;
     string(key); add(1);
     if (typeof field === "string") string(field);
-    else if (typeof field === "number") add(String(field).length);
-    else throw new TypeError("tree JSON fields must be strings or numbers");
+    else add(String(field).length);
   }
-  return JSON.stringify(value).replace(/[\u007f-\u009f\u2028\u2029\p{Cf}]/gu,
+  return `{${Object.entries(value).map(([key, field]) => `${JSON.stringify(key)}:${typeof field === "bigint" ? field : JSON.stringify(field)}`).join(",")}}`.replace(/[\u007f-\u009f\u2028\u2029\p{Cf}]/gu,
     character => character.split("").map(unit => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`).join(""));
 }
 
@@ -55,6 +57,7 @@ class Walker {
   private readonly observedDirectories: Entry[] = [];
   private directories = 0;
   private files = 0;
+  private size = 0n;
   private failed = false;
   constructor(private readonly budget: WalkBudget, private readonly args: Arguments) {}
 
@@ -162,8 +165,15 @@ class Walker {
     return children;
   }
 
+  async collect(entry: Entry, ancestors: readonly Entry[], depth: number): Promise<bigint> {
+    entry.children = await this.children(entry, ancestors, depth);
+    entry.size = entry.stat?.size ?? 0n;
+    for (const child of entry.children) entry.size += await this.collect(child, [...ancestors, entry], depth + 1);
+    return entry.size;
+  }
+
   async visit(entry: Entry, ancestors: readonly Entry[], prefix: string, last: boolean, depth: number): Promise<void> {
-    const children = await this.children(entry, ancestors, depth);
+    const children = entry.children ?? await this.children(entry, ancestors, depth);
     if (directory(entry)) { if (depth > 0 || children.length || entry.limited) this.directories++; }
     else if (entry.stat) this.files++;
     if (entry.error) {
@@ -173,9 +183,10 @@ class Walker {
     }
     const name = depth === 0 || this.args.full ? entry.display : entry.name;
     const annotation = entry.error ?? (entry.cycle ? "recursive, not followed" : undefined);
+    const details = metadata(entry.stat, this.args.du ? entry.size : entry.stat?.size, this.args, this.budget);
     if (this.args.json) {
       const fields = { type: entry.stat?.type === "symlink" ? "link" : entry.stat?.type ?? "unknown", name,
-        ...(entry.target === undefined ? {} : { target: entry.target }), ...(entry.error === undefined ? {} : { error: entry.error }) };
+        ...(entry.target === undefined ? {} : { target: entry.target }), ...(entry.error === undefined ? {} : { error: entry.error }), ...details };
       await this.write(`${this.padding(depth + 1)}${serialized(fields, this.budget).slice(0, -1)}`);
       if (entry.cycle) await this.write(`,"contents":[${serialized({ error: "recursive, not followed" }, this.budget)}]`);
       if (entry.limited) await this.write(`,"contents":[${serialized({ error: entry.limited }, this.budget)}]`);
@@ -192,7 +203,8 @@ class Walker {
       const utf8 = this.args.charset === "UTF-8";
       const branch = this.args.indent && depth > 0 ? prefix + (last ? (utf8 ? "└── " : "`-- ") : (utf8 ? "├── " : "|-- ")) : "";
       const textAnnotation = annotation ?? entry.limited;
-      await this.write(`${branch}${escapedName(name, this.budget)}${entry.target === undefined ? "" : ` -> ${escapedName(entry.target, this.budget)}`}${textAnnotation === undefined ? "" : `  [${escaped(textAnnotation, this.budget)}]`}\n`);
+      const info = metadataText(details, this.args, this.budget);
+      await this.write(`${this.args.metafirst ? info + branch : branch + info}${escapedName(name, this.budget)}${entry.target === undefined ? "" : ` -> ${escapedName(entry.target, this.budget)}`}${textAnnotation === undefined ? "" : `  [${escaped(textAnnotation, this.budget)}]`}\n`);
       const childPrefix = depth === 0 ? "" : prefix + (last ? "    " : utf8 ? "│   " : "|   ");
       for (let index = 0; index < children.length; index++) {
         await this.visit(children[index]!, [...ancestors, entry], childPrefix, index === children.length - 1, depth + 1);
@@ -214,13 +226,14 @@ class Walker {
       if (this.args.json && index) await this.write(`,${this.newline()}`);
       const entry = await this.inspect(pathOf(this.budget.context, operand), operand, operand);
       this.observedDirectories.length = 0;
+      if (this.args.du) this.size += await this.collect(entry, [], 0);
       await this.visit(entry, [], "", true, 0);
     }
     if (this.args.report) {
       if (this.args.json) {
-        await this.write(`,${this.newline()}${this.padding(1)}${serialized({ type: "report", directories: this.directories,
+        await this.write(`,${this.newline()}${this.padding(1)}${serialized({ type: "report", ...(this.args.du ? { size: this.size } : {}), directories: this.directories,
           ...(this.args.directories ? {} : { files: this.files }) }, this.budget)}`);
-      } else await this.write(`\n${this.directories} ${this.directories === 1 ? "directory" : "directories"}${this.args.directories ? "" : `, ${this.files} ${this.files === 1 ? "file" : "files"}`}\n`);
+      } else await this.write(`\n${this.args.du ? ` ${sizeText(this.size, this.args)}${this.args.human ? "" : " bytes"} used in ` : ""}${this.directories} ${this.directories === 1 ? "directory" : "directories"}${this.args.directories ? "" : `, ${this.files} ${this.files === 1 ? "file" : "files"}`}\n`);
     }
     if (this.args.json) await this.write(`${this.newline()}]\n`);
     return this.failed ? 1 : 0;

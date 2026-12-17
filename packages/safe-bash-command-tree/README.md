@@ -18,6 +18,9 @@ flowchart LR
 | Show directories only     | `tree -d /work`   |
 | Include hidden entries    | `tree -a /work`   |
 | Produce structured output | `tree -J /work`   |
+| Inspect permissions and owners | `tree -pug /work` |
+| Show sizes and directory totals | `tree -h --du /work` |
+| Inventory timestamps and identities | `tree -Js --timefmt='%F %T' --inodes --device /work` |
 
 ## Add tree to your shell
 
@@ -56,6 +59,10 @@ try {
 ## Control traversal and output
 
 Pass `limits` to `treeCommands()` to cap traversal depth, visited entries, entries per directory, path and metadata bytes, output bytes, arguments, and execution steps. Limits default to `Infinity`; set finite values when your application needs bounded work.
+
+Metadata comes from the virtual filesystem: `-p` shows permissions, `-u`/`-g` show owner IDs (`root` for zero), `-s` shows bytes, and `-h`/`--si` scale by 1024/1000. `--du` sums selected descendants plus each directory's own size, respecting `-L`, filters, and traversal limits. `--metafirst` places metadata before branches. No host account database is consulted.
+
+`-D` shows modification times; `--timefmt` accepts strftime formats and enables timestamps. Dates use the virtual `TZ` (UTC by default) and `LC_ALL`/`LC_TIME`/`LANG` locale. Missing metadata appears as `?` in text and `null` in JSON. JSON byte sizes and identity fields retain exact integer digits; use a lossless JSON reader for values above JavaScript's safe integer range. Human sizes are strings; the `--du` report always contains an exact byte total.
 
 UTF-8 locales selected by `LC_ALL`, `LC_CTYPE`, or `LANG` use Unicode branches. `--charset` and `TREE_CHARSET` override locale selection. Spaces in filenames and symlink targets remain unchanged.
 

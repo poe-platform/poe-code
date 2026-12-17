@@ -4,6 +4,18 @@ import { compile, type Pattern } from "./pattern.js";
 import { environmentCharset, explicitCharset, type Charset } from "./charset.js";
 
 export interface Arguments {
+  permissions: boolean;
+  user: boolean;
+  group: boolean;
+  size: boolean;
+  human: boolean;
+  si: boolean;
+  du: boolean;
+  date: boolean;
+  timefmt: string | undefined;
+  inodes: boolean;
+  device: boolean;
+  metafirst: boolean;
   all: boolean;
   directories: boolean;
   follow: boolean;
@@ -33,7 +45,8 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
     if (arg.includes("\0")) throw new UsageError("arguments must not contain NUL");
     if (/[\ud800-\udfff]/u.test(arg)) throw new UsageError("arguments must be well-formed Unicode");
   }
-  const result: Arguments = { all: false, directories: false, follow: false, full: false, indent: true,
+  const result: Arguments = { permissions: false, user: false, group: false, size: false, human: false,
+    si: false, du: false, date: false, timefmt: undefined, inodes: false, device: false, metafirst: false, all: false, directories: false, follow: false, full: false, indent: true,
     json: false, report: true, reverse: false, dirsFirst: false, charset: "ASCII", level: undefined,
     sort: "name", filelimit: 0, include: [], exclude: [], operands: [], help: false, version: false };
   let ended = false;
@@ -47,6 +60,15 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
     };
     if (ended || !arg.startsWith("-") || arg === "-") { result.operands.push(arg); continue; }
     if (arg === "--") { ended = true; continue; }
+    if (arg === "--si") { result.si = result.human = result.size = true; continue; }
+    if (arg === "--du") { result.du = result.size = true; continue; }
+    if (arg === "--inodes") { result.inodes = true; continue; }
+    if (arg === "--device") { result.device = true; continue; }
+    if (arg === "--metafirst") { result.metafirst = true; continue; }
+    if (arg === "--timefmt" || arg.startsWith("--timefmt=")) {
+      result.timefmt = value("--timefmt", arg.startsWith("--timefmt=") ? arg.slice(10) : undefined);
+      result.date = true; continue;
+    }
     if (arg === "--noreport") { result.report = false; continue; }
     if (arg === "--dirsfirst") { result.dirsFirst = true; continue; }
     if (arg === "--help") { result.help = true; continue; }
@@ -72,6 +94,12 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
     for (let offset = 1; offset < arg.length; offset++) {
       const flag = arg[offset]!;
       switch (flag) {
+        case "p": result.permissions = true; break;
+        case "u": result.user = true; break;
+        case "g": result.group = true; break;
+        case "s": result.size = true; break;
+        case "h": result.human = result.size = true; break;
+        case "D": result.date = true; break;
         case "a": result.all = true; break;
         case "d": result.directories = true; break;
         case "l": result.follow = true; break;
@@ -103,7 +131,8 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
   return result;
 }
 
-export const help = `Usage: tree [-adlfirnJvU] [-L depth] [-P pattern] [-I pattern] [--dirsfirst]
+export const help = `Usage: tree [-adlfirnJvUpugshD] [-L depth] [-P pattern] [-I pattern] [--dirsfirst]
+            [--si] [--du] [--timefmt=format] [--inodes] [--device] [--metafirst]
             [--sort=name|version|none] [--filelimit=number]
             [--charset=ASCII|US-ASCII|UTF-8|UTF8] [--noreport] [--] [path ...]
 Virtual filesystem tree; no native processes or implicit host access.
@@ -113,5 +142,10 @@ then ASCII; UTF-8 changes branches only. -l follows directory links; ancestor
 cycles are skipped. -P includes files; -I excludes files and directories.
 Basename patterns: *, ?, bracket ranges, | alternatives, backslash literals.
 -J emits JSON; -i removes text branches or JSON formatting whitespace.
+-p/-u/-g show permissions and virtual owners; -s/-h/--si show sizes.
+-D/--timefmt show modification times using virtual TZ/locale (default UTC/C).
+--du totals the selected tree within depth/filter limits, including directories.
+Unavailable metadata is ? in text and null in JSON; owners use numeric IDs
+(root for ID 0), without host account lookups. --metafirst precedes branches.
 Unsupported options and path/globstar patterns are rejected before VFS I/O.
 `;

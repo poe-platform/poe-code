@@ -1,6 +1,7 @@
 import { readPngMetadata, readJpegMetadata, readSvgMetadata, isSvgBytes, svgRasterSteps, blendSvgPixel } from "@poe-code/image-ast";
 import { encodePng } from "@poe-code/pdf-ast";
-import { ident, parse as parseCss } from "css-tree";
+import parseCss from "css-tree/parser";
+import { ident } from "css-tree/utils";
 import { cssLength } from "./html-css-length.js";
 import type { DocBlock } from "./html.js";
 

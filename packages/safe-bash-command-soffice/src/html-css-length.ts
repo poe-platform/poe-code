@@ -1,4 +1,5 @@
-import { ident, type CssNode } from "css-tree";
+import { ident } from "css-tree/utils";
+import type { CssNode } from "css-tree";
 
 export function cssLength(value: CssNode | undefined): number | undefined {
   if (value?.type === "Number" && Number(value.value) === 0) return 0;

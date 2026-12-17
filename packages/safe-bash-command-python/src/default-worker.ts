@@ -187,7 +187,7 @@ const { pathToFileURL } = require('node:url');
   const bootstrap = [
     'import os, sys',
     'os.chdir(' + JSON.stringify(start.cwd) + ')',
-    'sys.orig_argv = ' + JSON.stringify(['python3', ...start.args]),
+    'sys.orig_argv = ' + JSON.stringify([start.command, ...start.args]),
     'sys.argv = ' + JSON.stringify([mode === 'c' ? '-c' : operand ?? '', ...args]),
     'mode = ' + JSON.stringify(mode),
     'operand = ' + JSON.stringify(operand ?? '-'),
@@ -212,7 +212,7 @@ const { pathToFileURL } = require('node:url');
     ' sys.modules["__main__"].__dict__.update(namespace)',
     ' exec(compile(source, filename, "exec"), sys.modules["__main__"].__dict__)',
   ].join('\n');
-  const argv = informational ? ['python3', '-B', ...start.args] : ['python3', '-B', ...native, '-c', bootstrap];
+  const argv = informational ? [start.command, ...start.args] : [start.command, ...native, '-c', bootstrap];
   const wasi = new WASI(argv, Object.entries(env).map(([key, value]) => key + '=' + value), [
     new OpenFile(new File(start.stdin)),
     new ConsoleStdout(bytes => output('stdout', bytes)),

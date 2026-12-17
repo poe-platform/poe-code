@@ -64,7 +64,7 @@ async function executeDefaultPython(context: CommandContext): Promise<CommandRes
       workerData: {
         shim: require.resolve('@bjorn3/browser_wasi_shim'),
         wasm: require.resolve('@antonz/python-wasi/dist/python.wasm'),
-        args: [...context.args], cwd: context.cwd, env: { ...context.env }, stdin,
+        command: context.command, args: [...context.args], cwd: context.cwd, env: { ...context.env }, stdin,
         shared, maxTransferBytes, maxFileBytes,
       },
     });

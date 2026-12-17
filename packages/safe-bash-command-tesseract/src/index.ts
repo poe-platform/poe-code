@@ -28,7 +28,7 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
       context.registerCleanup?.(async () => { controller.abort(); await completion; });
       try {
         signal.throwIfAborted();
-        const { parseTesseract, recognize, modelSublanguages } = await import('@poe-platform/tesseract');
+        const { parseTesseract, recognize, modelSublanguages, tesseractConfigs } = await import('@poe-platform/tesseract');
         signal.throwIfAborted();
         const request = parseTesseract([...context.args]);
         if (typeof request === 'string') {
@@ -59,16 +59,38 @@ export function createTesseractCommand(options: TesseractCommandsOptions = {}): 
           sublanguages[language] = data;
           pending.push(...modelSublanguages(data));
         }
+        const config: string[] = [];
+        let configBytes = 65536 - request.config.reduce((total, text) => total + new TextEncoder().encode(text).length, 0);
+        if (configBytes < 0) throw new Error('OCR configuration byte limit exceeded');
+        for (const file of request.configFiles) {
+          const data = Object.hasOwn(tesseractConfigs, file)
+            ? new TextEncoder().encode(tesseractConfigs[file])
+            : await readFuseFile(context.fs, resolvePath(context.cwd, file), { signal, maxBytes: configBytes });
+          configBytes -= data.length;
+          if (configBytes < 0) throw new Error('OCR configuration byte limit exceeded');
+          config.push(new TextDecoder('utf-8', { fatal: true }).decode(data));
+        }
+        config.push(...request.config);
+        const dictionaries: { userWords?: string; userPatterns?: string } = {};
+        for (const key of ['userWords', 'userPatterns'] as const) {
+          const path = request[key];
+          if (path === undefined) continue;
+          const bytes = await readFuseFile(context.fs, resolvePath(context.cwd, path), { signal, maxBytes: configBytes });
+          configBytes -= bytes.length;
+          dictionaries[key] = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        }
         const result = await recognize(image, {
-          language: request.language, psm: request.psm, dpi: request.dpi,
+          language: request.language, config, oem: request.oem, ...dictionaries, psm: request.psm, dpi: request.dpi,
           ...(model === undefined ? {} : { model, sublanguages }),
           ...(options.limits === undefined ? {} : { limits: options.limits }), signal,
         });
-        const output = new TextEncoder().encode(request.format === 'txt' ? result.text : result[request.format]);
         signal.throwIfAborted();
-        if (request.output) {
-          await writeFileOutput(context, output, bytes => writeFuseFile(context.fs, resolvePath(context.cwd, request.output!), bytes, { signal }));
-        } else await writeBytes(context.stdout, output, signal);
+        for (const artifact of result.artifacts) {
+          if (!['stdout', '-'].includes(request.outputBase) || artifact.extension === 'processed.tif') {
+            const path = resolvePath(context.cwd, `${request.outputBase}.${artifact.extension}`);
+            await writeFileOutput(context, artifact.data, bytes => writeFuseFile(context.fs, path, bytes, { signal }));
+          } else await writeBytes(context.stdout, artifact.data, signal);
+        }
         return { exitCode: 0 };
       } catch (error) {
         signal.throwIfAborted();

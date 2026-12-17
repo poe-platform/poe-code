@@ -65,3 +65,32 @@ test('secondary models stay in the explicitly selected virtual directory', async
   assert.equal(result.exitCode, 0, stderr);
   await fs.destroy();
 });
+
+test('combines renderer configs with virtual configuration and writes only requested artifacts', async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/scan.png', await readFile(new URL('../../tesseract-rust/tests/fixtures/english.png', import.meta.url)));
+  await writeFuseFile(fs, '/settings', new TextEncoder().encode('preserve_interword_spaces 1\ntessedit_create_tsv 1\n'));
+  let stderr = '';
+  const result = await createTesseractCommand().execute({ command: 'tesseract', args: ['scan.png', 'result', 'pdf', 'txt', 'settings'], fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''), stdout: { async write() { assert.fail('expected virtual files'); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+  assert.equal(result.exitCode, 0, stderr);
+  assert.equal(new TextDecoder().decode((await readFuseFile(fs, '/result.pdf')).subarray(0, 5)), '%PDF-');
+  assert.match(new TextDecoder().decode(await readFuseFile(fs, '/result.txt')), /HELLO WORLD/);
+  assert.match(new TextDecoder().decode(await readFuseFile(fs, '/result.tsv')), /HELLO/);
+  await assert.rejects(statFusePath(fs, '/result.hocr'));
+  await fs.destroy();
+});
+
+test('combined stdout renderers stay on the supplied stream and config failures write no artifacts', async () => {
+  const image = await readFile(new URL('../../tesseract-rust/tests/fixtures/english.png', import.meta.url));
+  for (const config of ['txt', 'missing', 'unsafe', 'oversized']) {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/unsafe', new TextEncoder().encode('debug_file /denied\n'));
+    await writeFuseFile(fs, '/oversized', new Uint8Array(65537));
+    let stdout = '', stderr = '';
+    const result = await createTesseractCommand().execute({ command: 'tesseract', args: ['stdin', 'stdout', 'tsv', config], fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(image), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    assert.equal(result.exitCode, config === 'txt' ? 0 : 1, stderr);
+    if (config === 'txt') { assert.match(stdout, /level\tpage_num/); assert.match(stdout, /HELLO WORLD/); }
+    else { assert.equal(stdout, ''); assert.ok(stderr.length > 0); }
+    await fs.destroy();
+  }
+});

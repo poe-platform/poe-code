@@ -2432,6 +2432,9 @@ export interface CachedSingleEvalUnit {
   readonly unitsCharged: number;
 }
 const evalSingleUnitCache = new Map<string, CachedSingleEvalUnit>();
+// Parser charges account for syntax allocations; source length alone does not.
+const maxEvalSingleUnitCacheUnits = 131_072;
+let evalSingleUnitCacheUnits = 0;
 export function isDefaultShellSyntax(syntax: NonNullable<State["extensions"]>["syntax"] | undefined): boolean {
   if (!syntax) return true;
   return ( !syntax.listTerminators?.length && !syntax.specialParameters?.length && !syntax.arrayKeys && !syntax.indexedDeclarations?.length && !syntax.indexedElementOperators);
@@ -2454,11 +2457,14 @@ export function getOrParseSingleEvalUnit(source: string, unitLocale: boolean, pa
   const unitsCharged = parseBudget.admittedUnits - beforeUnits;
   const entry: CachedSingleEvalUnit = {
     script: unit.script, unitsCharged, };
-  if (evalSingleUnitCache.size >= 512) {
-    const oldest = evalSingleUnitCache.keys().next().value;
-    if (oldest !== undefined) evalSingleUnitCache.delete(oldest);
+  if (unitsCharged > maxEvalSingleUnitCacheUnits) return entry;
+  while (evalSingleUnitCache.size >= 512 || evalSingleUnitCacheUnits + unitsCharged > maxEvalSingleUnitCacheUnits) {
+    const [oldest, evicted] = evalSingleUnitCache.entries().next().value!;
+    evalSingleUnitCache.delete(oldest);
+    evalSingleUnitCacheUnits -= evicted.unitsCharged;
   }
   evalSingleUnitCache.set(key, entry);
+  evalSingleUnitCacheUnits += unitsCharged;
   return entry;
 }
 interface GlobDirectoryCache {

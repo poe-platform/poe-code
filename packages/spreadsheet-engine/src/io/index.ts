@@ -118,7 +118,8 @@ export function createResourceIO(options: ResourceIOOptions): FileSystem {
         await filesystem.write(path, bytes!, signal);
       } catch (error) {
         signal.throwIfAborted();
-        ioFailure(error, direction === "read" && typeof path === "string" ? path : uri, direction);
+        ioFailure(error, direction === "read" && typeof path === "string" ? path :
+          resourceUri(typeof path === "string" ? path : path.bytes(), cwd), direction);
       }
       signal.throwIfAborted();
       return [];

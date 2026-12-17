@@ -62,3 +62,14 @@ it("retains byte-named inputs and atomically publishes byte-named outputs", asyn
     expect(await readFuseFile(fs, "/�")).toEqual(Uint8Array.of(99));
   } finally { for (const close of cleanup.reverse()) await close(); await memory.destroy(); }
 });
+
+it("reports canonical local output identities for filesystem errors", async () => {
+  const io = createResourceIO({ cwd: "/", filesystem: {
+    async read() { return []; },
+    async write() { throw Object.assign(new Error("denied"), { code: "EACCES" }); }
+  } });
+  for (const path of ["a%20b", "%FF.csv"]) {
+    await expect(io.write(`file://other/${path}#fragment`, new Uint8Array(), new AbortController().signal))
+      .rejects.toThrow(`E Can't open 'file:///${path}' for writing: Permission denied`);
+  }
+});

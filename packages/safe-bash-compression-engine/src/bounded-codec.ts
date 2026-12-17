@@ -30,7 +30,7 @@ export interface BoundedCodecOptions {
   readonly onXzAdjust?: ((dictionary: number) => void | Promise<void>) | undefined;
   readonly xzCheck?: number | undefined;
   readonly xzIgnoreCheck?: boolean | undefined;
-  readonly xzFormat?: "auto" | "xz" | "lzma" | "raw" | undefined;
+  readonly xzFormat?: "auto" | "xz" | "lzma" | "lzip" | "raw" | undefined;
   readonly xzFilters?: readonly string[] | undefined;
   readonly xzBlockSize?: number | undefined;
   readonly xzBlockList?: readonly number[] | undefined;
@@ -152,8 +152,8 @@ export async function* boundedCodec(
           }
         }
       }
-      if (options.format === "xz" && options.decompress && options.xzFormat === "xz") {
-        const magic = [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0];
+      if (options.format === "xz" && options.decompress && (options.xzFormat === "xz" || options.xzFormat === "lzip")) {
+        const magic = options.xzFormat === "lzip" ? [0x4c, 0x5a, 0x49, 0x50] : [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0];
         for (let index = 0; index < bytes.length && headerOffset + index < magic.length; index++) {
           if (bytes[index] !== magic[headerOffset + index]) throw new CompressedDataError("File format not recognized");
         }

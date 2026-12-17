@@ -49,6 +49,7 @@ function outputPath(source: string, options: CompressionOptions): string {
       if (options.format === "zstd" && source.endsWith(".tzst")) return source.slice(0, -5) + ".tar";
     }
     const suffix = options.suffix ?? (options.format === "bzip2" && options.decompress && source.endsWith(".bz") ? ".bz"
+      : options.format === "xz" && options.decompress && source.endsWith(".lz") ? ".lz"
       : options.format === "xz" && (options.decompress ? source.endsWith(".lzma") : options.xzFormat === "lzma")
       ? ".lzma" : formats[options.format].suffix);
     if (options.decompress) {

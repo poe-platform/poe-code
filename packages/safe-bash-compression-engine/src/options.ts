@@ -4,7 +4,7 @@ export interface CompressionOptions {
   format: CompressionFormat;
   xzCheck?: number;
   xzIgnoreCheck?: boolean;
-  xzFormat?: "auto" | "xz" | "lzma" | "raw";
+  xzFormat?: "auto" | "xz" | "lzma" | "lzip" | "raw";
   xzFilters?: string[];
   xzBlockSize?: number;
   xzBlockList?: number[];
@@ -203,8 +203,8 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
       if (argument === "--no-sparse" || argument === "--no-warn") continue;
       if (argument === "--format" || argument.startsWith("--format=")) {
         const format = argument === "--format" ? args[++index] : argument.slice("--format=".length);
-        if (format !== "auto" && format !== "xz" && format !== "lzma" && format !== "raw") throw new UsageError("unsupported XZ format");
-        result.xzFormat = format;
+        if (format !== "auto" && format !== "xz" && format !== "lzma" && format !== "alone" && format !== "lzip" && format !== "raw") throw new UsageError("unsupported XZ format");
+        result.xzFormat = format === "alone" ? "lzma" : format;
         continue;
       }
       if (argument === "--compress") { result.decompress = false; result.test = false; delete result.xzList; continue; }
@@ -269,8 +269,8 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
         case "F": {
           if (profile.format !== "xz") throw new UsageError(`invalid option -- '${flag}'`);
           const format = flags.slice(offset + 1) || args[++index];
-          if (format !== "auto" && format !== "xz" && format !== "lzma" && format !== "raw") throw new UsageError("unsupported XZ format");
-          result.xzFormat = format;
+          if (format !== "auto" && format !== "xz" && format !== "lzma" && format !== "alone" && format !== "lzip" && format !== "raw") throw new UsageError("unsupported XZ format");
+          result.xzFormat = format === "alone" ? "lzma" : format;
           offset = flags.length;
           break;
         }
@@ -351,6 +351,7 @@ export function createOptionsParser(profiles: readonly CompressionProfile[]): (c
   }
   if (result.suffix === "" && !result.decompress) throw new UsageError("invalid suffix ''");
   if (result.small && !result.decompress) result.level = Math.min(result.level, 2);
+  if (result.xzFormat === "lzip" && !result.decompress && !result.xzList) throw new UsageError("compression of lzip files is not supported");
   if (result.xzFormat === "lzma" && !result.decompress && result.xzCheck !== undefined && result.xzCheck !== 0) {
     throw new UsageError("the LZMA format supports only --check=none");
   }

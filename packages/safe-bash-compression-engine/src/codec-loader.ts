@@ -61,7 +61,8 @@ export async function createCodec(
     if (memory !== undefined && (options.format !== "xz" || !Number.isSafeInteger(memory) || memory < 0)) throw new RangeError("invalid XZ memory limit");
   }
   if (options.xzNoAdjust !== undefined && (options.format !== "xz" || typeof options.xzNoAdjust !== "boolean")) throw new RangeError("invalid XZ adjustment policy");
-  if (options.xzFormat !== undefined && (options.format !== "xz" || !["auto", "xz", "lzma", "raw"].includes(options.xzFormat))) throw new RangeError("invalid XZ format");
+  if (options.xzFormat !== undefined && (options.format !== "xz" || !["auto", "xz", "lzma", "lzip", "raw"].includes(options.xzFormat))) throw new RangeError("invalid XZ format");
+  if (options.xzFormat === "lzip" && !options.decompress) throw new PublicDiagnostic("compression of lzip files is not supported");
   if (options.xzBlockSize !== undefined && (options.format !== "xz" || !Number.isSafeInteger(options.xzBlockSize) || options.xzBlockSize < 0)) throw new RangeError("invalid XZ block size");
   if (options.xzFlushTimeout !== undefined && (options.format !== "xz" || !Number.isSafeInteger(options.xzFlushTimeout) || options.xzFlushTimeout < 0)) throw new RangeError("invalid XZ flush timeout");
   if (options.xzBlockList !== undefined && (options.format !== "xz" || !Array.isArray(options.xzBlockList) || !options.xzBlockList.length || options.xzBlockList.some((size, index) => !Number.isSafeInteger(size) || size < 0 || size === 0 && index !== options.xzBlockList!.length - 1))) throw new RangeError("invalid XZ block list");

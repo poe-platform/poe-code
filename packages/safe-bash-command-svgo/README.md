@@ -1,6 +1,6 @@
 # svgo
 
-Remove unnecessary SVG content before publishing an asset. `svgo` can discard metadata, simplify supported structures, and compact geometry, helping generated diagrams take less space in a document or delivery bundle.
+Remove unnecessary SVG content before publishing an asset. `svgo` applies the SVGO 4 default preset: inline and minify styles, clean IDs and colors, remove redundant attributes, convert shapes, merge paths, and simplify transforms.
 
 Choose the optimizer settings for the result you need; geometry rounding and supported transformations remain part of the output tradeoff.
 
@@ -29,6 +29,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-A file is optimized in place unless an output is selected; stdin and string inputs write to stdout. The optimizer is not a sanitizer. Precision accepts 0–15 and multipass runs at most ten passes.
+A file is optimized in place unless an output is selected; stdin and string inputs write to stdout. The optimizer uses a browser runtime without host filesystem or network access, preserves the XML nesting limit, and does not expand DTD entities. It is not a sanitizer. Precision accepts 0–15 and multipass runs at most ten passes.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

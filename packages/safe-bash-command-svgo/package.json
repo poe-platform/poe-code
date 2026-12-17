@@ -35,7 +35,8 @@
   "devDependencies": {
     "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.16",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.21",
-    "@poe-code/graphviz-ast": "npm:@poe-platform/graphviz-ast@0.0.12"
+    "@poe-code/graphviz-ast": "npm:@poe-platform/graphviz-ast@0.0.30",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "sideEffects": false
 }

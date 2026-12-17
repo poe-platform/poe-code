@@ -74,12 +74,11 @@ test("UTF-8 locale file conversion publishes UTF-8 bytes and reports the encodin
   } finally { await fs.destroy(); }
 });
 
-test("non-UTF-8 locales still reject transcoding but allow retained UTF-16 and byte input", async () => {
+test("Latin-1 locales transcode UTF-16 and allow retained UTF-16 and byte input", async () => {
   const env = { LC_ALL: "en_US.ISO-8859-1" };
   const input = Buffer.from("\ufeffé\r\n", "utf16le");
   assert.deepEqual(await run(env, input), {
-    exitCode: 1, stdout: Buffer.alloc(0),
-    stderr: "dos2unix: UTF-16 conversion supports only C/POSIX and UTF-8 locales\n",
+    exitCode: 0, stdout: Buffer.from([0xe9, 10]), stderr: "",
   });
   assert.deepEqual(await run(env, input, ["-u", "-r"]), {
     exitCode: 0, stdout: Buffer.from("é\n", "utf16le"), stderr: "",

@@ -1,3 +1,5 @@
+import { TextEncoder as LegacyTextEncoder } from "@kayahr/text-encoding";
+import { localeEncoding } from "./locale.js";
 import type { ConversionOptions, Direction } from "./internal.js";
 import { LineEndingError } from "./internal.js";
 import { Lifecycle, Reader, Writer } from "./io.js";
@@ -23,11 +25,21 @@ export async function convert(direction: Direction, reader: Reader, writer: Writ
   }
   const wide = bom === "le" || bom === "be";
   const encoding = wide ? bom === "le" ? "UTF-16LE" : "UTF-16BE" : "";
-  const env = life.budget.context.env;
-  const locale = env.LC_ALL || env.LC_CTYPE || env.LANG || "C";
-  const codeset = locale.split("@")[0]!.split(".")[1]?.toLowerCase();
-  const utf8 = codeset === "utf-8" || codeset === "utf8";
-  if (wide && !options.keepUtf16 && !utf8 && locale !== "C" && locale !== "POSIX") throw new LineEndingError("UTF-16 conversion supports only C/POSIX and UTF-8 locales");
+  const codeset = localeEncoding(life.budget.context.env);
+  const utf8 = codeset === "UTF-8";
+  const latin1 = codeset === "ISO-8859-1";
+  let encoder: LegacyTextEncoder | undefined;
+  if (wide && !options.keepUtf16 && !utf8 && !latin1 && codeset !== "ANSI_X3.4-1968") {
+    try { encoder = new LegacyTextEncoder(codeset); }
+    catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      throw new LineEndingError(`unsupported locale encoding: ${codeset}`);
+    }
+    // Per-character conversion requires a stateless, ASCII-compatible codeset.
+    if (encoder.encoding.startsWith("utf-16") || encoder.encoding === "iso-2022-jp" || encoder.encoding === "x-user-defined") {
+      throw new LineEndingError(`unsupported locale encoding: ${codeset}`);
+    }
+  }
   if (options.addBom || options.keepBom && bom !== "bytes") {
     const bytes = options.keepUtf16 && wide ? bom === "le" ? [0xff, 0xfe] : [0xfe, 0xff] : bom === "gb" ? [0x84, 0x31, 0x95, 0x33] : [0xef, 0xbb, 0xbf];
     for (const byte of bytes) await writer.put(byte);
@@ -78,9 +90,18 @@ export async function convert(direction: Direction, reader: Reader, writer: Writ
       }
       value = 0x10000 + (high & 1023) * 1024 + (value & 1023); high = 1;
     }
-    if (!utf8 && value > 127) {
-      if (!options.quiet) await diagnostic("Invalid or incomplete multibyte or wide character");
-      result.kind = "unicode"; return false;
+    if (!utf8) {
+      let bytes: Uint8Array | undefined;
+      if (encoder) {
+        try { bytes = encoder.encode(String.fromCodePoint(value)); }
+        catch (error) { if (!(error instanceof TypeError)) throw error; }
+      } else if (value <= (latin1 ? 255 : 127)) bytes = Uint8Array.of(value);
+      if (!bytes) {
+        if (!options.quiet) await diagnostic("Invalid or incomplete multibyte or wide character");
+        result.kind = "unicode"; return false;
+      }
+      for (const byte of bytes) await writer.put(byte);
+      return true;
     }
     if (value < 128) await writer.put(value);
     else if (value < 2048) { await writer.put(0xc0 | value >> 6); await writer.put(0x80 | value & 63); }

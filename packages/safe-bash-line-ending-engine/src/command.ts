@@ -6,6 +6,7 @@ import { Budget, LineEndingError, settings, filesystemMessage, type ConversionOp
 import { Lifecycle, Reader, Writer } from "./io.js";
 import { Files, Stage } from "./stage.js";
 import { convert } from "./convert.js";
+import { localeEncoding } from "./locale.js";
 import { FileInformation } from "./info.js";
 
 export function createLineEndingExecutor(direction: Direction, options: LineEndingCommandsOptions): CommandDefinition["execute"] {
@@ -60,8 +61,7 @@ export function createLineEndingExecutor(direction: Direction, options: LineEndi
       const diagnostic = async (text: string) => { await active.diagnostic(`${direction}: ${text}\n`); };
       const converted = async (result: Awaited<ReturnType<typeof convert>>, name: string, destination: string) => {
         if (flags.quiet) return;
-        const locale = context.env.LC_ALL || context.env.LC_CTYPE || context.env.LANG || "C";
-        const outFormat = flags.keepUtf16 ? result.encoding : locale === "C" || locale === "POSIX" ? "ANSI_X3.4-1968" : "UTF-8";
+        const outFormat = flags.keepUtf16 ? result.encoding : localeEncoding(context.env);
         const encoding = result.encoding ? `${result.encoding} ` : "";
         const target = result.encoding ? `${outFormat} ` : "";
         await diagnostic(`converting ${encoding}file ${name} to ${flags.newFile ? `${target}file ${destination} in ` : target}${direction === "dos2unix" ? "Unix" : flags.mac ? "Mac" : "DOS"} format...`);

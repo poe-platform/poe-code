@@ -1,4 +1,4 @@
-import { compareBytes } from "safe-bash-byte-engine";
+import { bytesFrom, compareBytes } from "safe-bash-byte-engine";
 
 export function collationLocale(env: Readonly<Record<string, string | undefined>>): string {
   for (const key of ["LC_ALL", "LC_COLLATE", "LANG"]) {
@@ -7,15 +7,21 @@ export function collationLocale(env: Readonly<Record<string, string | undefined>
   return "C";
 }
 
-export function nameComparator(locale: string): (left: string, right: string) => number {
+export function nameComparator(locale: string): (left: string | Uint8Array, right: string | Uint8Array) => number {
   const language = locale.split(".")[0]!.split("@")[0]!.replaceAll("_", "-");
   if (language !== "C" && language !== "POSIX") {
     try {
-      if (Intl.Collator.supportedLocalesOf(language).length) return new Intl.Collator(language).compare;
+      if (Intl.Collator.supportedLocalesOf(language).length) {
+        const collator = new Intl.Collator(language);
+        const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+        return (left, right) => {
+          try { return collator.compare(typeof left === "string" ? left : decoder.decode(left), typeof right === "string" ? right : decoder.decode(right)); }
+          catch { return compareBytes(typeof left === "string" ? bytesFrom(left) : left, typeof right === "string" ? bytesFrom(right) : right); }
+        };
+      }
     } catch { /* Invalid or unavailable locales retain C ordering, as with failed setlocale. */ }
   }
-  const encoder = new TextEncoder();
-  return (left, right) => compareBytes(encoder.encode(left), encoder.encode(right));
+  return (left, right) => compareBytes(typeof left === "string" ? bytesFrom(left) : left, typeof right === "string" ? bytesFrom(right) : right);
 }
 
 /** C-locale version ordering, without converting digit runs to numbers. */

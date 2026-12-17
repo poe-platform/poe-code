@@ -16,6 +16,7 @@ flowchart LR
 | Explore a directory       | `tree /work`      |
 | Limit the displayed depth | `tree -L 2 /work` |
 | Show directories only     | `tree -d /work`   |
+| Stay on the root filesystem | `tree -x /work` |
 | Include hidden entries    | `tree -a /work`   |
 | Produce structured output | `tree -J /work`   |
 | Export XML | `tree -X /work` |
@@ -88,7 +89,9 @@ Patterns support `*`, `**`, `?`, bracket ranges, `|` alternatives, and backslash
 
 `-C` forces color, with `TREE_COLORS` or `LS_COLORS` type and suffix colors. `-A` uses ANSI branch graphics; `-S` or `--charset=IBM437` emits CP437 branch bytes. `-q` replaces unprintable characters with `?`; `-N` preserves literal characters; `-Q` quotes names; `-F` appends directory and executable indicators. `--hyperlink` adds OSC 8 links to virtual absolute paths. `--scheme` and `--authority` customize their URLs; the default is `file://` with no host authority.
 
-UTF-8 locales selected by `LC_ALL`, `LC_CTYPE`, or `LANG` use Unicode branches. `--charset` and `TREE_CHARSET` override locale selection. Spaces in filenames and symlink targets remain unchanged.
+UTF-8 locales selected by `LC_ALL`, `LC_CTYPE`, or `LANG` use Unicode branches. `--charset` and `TREE_CHARSET` override locale selection. Spaces in filenames and symlink targets remain unchanged. Native filename and symlink bytes retain their identity during traversal, filtering, and sorting. Undecodable UTF-8 bytes appear as octal escapes in text, JSON, XML, and HTML; `-q` replaces them with `?`, while text `-N` preserves the original bytes. Links percent-encode the original path bytes.
+
+`-x` lists mount points but does not descend onto a different virtual device, including followed directory links. Each operand establishes its own starting device. Filesystems without device metadata retain normal traversal; no host filesystem metadata is consulted.
 
 Sort names using the virtual `LC_ALL`, `LC_COLLATE`, then `LANG` locale. C, POSIX, and unavailable locales use UTF-8 byte order; supported locales use the runtime's Unicode collation. `--charset` affects branches independently. Use `-v` for version order, `-t` or `--sort=mtime` for oldest modification first, `-c` or `--sort=ctime` for oldest status change first, and `--sort=size` for largest files first. With `--du`, size sorting uses the collected subtree totals. Equal metadata values use name order; unavailable metadata sorts as zero. `-r` reverses the chosen order. `--dirsfirst` and `--filesfirst` group entries independently of reversal; the last grouping option wins. `-U` or `--sort=none` preserves filesystem order and disables grouping and reversal.
 

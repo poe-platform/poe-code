@@ -1,8 +1,11 @@
-import { statFusePath, readFuseDirectory, readlinkFusePath } from "safe-bash-contracts/filesystem";
+import { statFusePath, readFuseDirectory } from "safe-bash-contracts/filesystem";
+import { BytePath } from "@poe-code/safe-fs/contracts";
+import { bytesFrom, concatBytes, latin1Text } from "safe-bash-byte-engine";
+import { joinName } from "./names.js";
 import { readFuseTree, resolveFusePath, type FuseTreeNode, statFuseChildren } from "@poe-code/safe-fs/runtime-core";
 import { FsError, resolvePath, withInputByteBudget, type ByteSink, type CommandDefinition, type FuseStat } from "safe-bash-contracts";
 import { input, pathOf } from "safe-bash-io-engine/internal";
-import { compareObservedEntries } from "safe-bash-contracts/filesystem-identity";
+import { compareCopyIdentity } from "safe-bash-contracts/filesystem-identity";
 import { parse, help, type Arguments } from "./arguments.js";
 import { escaped, escapedName, message, TreeLimitError, UsageError, WalkBudget } from "./io.js";
 import { settings, type TreeCommandsOptions } from "./options.js";
@@ -11,14 +14,14 @@ import { metadata, metadataText, sizeText, type Fields } from "./metadata.js";
 import { collationLocale, nameComparator, compareVersions } from "./sort.js";
 import { openFileOutput } from "safe-bash-contracts/filesystem-output";
 import { readListing, type InputEntry } from "./input.js";
-import { colorCode, colors, filename, indicator, markup, urlPath } from "./display.js";
+import { colorCode, colors, filename, indicator, markup, nameText, urlPath } from "./display.js";
 import { readMetadata, ignoreRules, ignored, infoComments, type IgnoreRule, type InfoComment } from "./filters.js";
 
 interface Entry {
-  readonly path: string;
-  readonly display: string;
-  readonly name: string;
-  relative: string;
+  readonly path: BytePath;
+  readonly display: Uint8Array;
+  readonly name: Uint8Array;
+  relative: Uint8Array;
   ignores: readonly IgnoreRule[];
   comments: readonly InfoComment[];
   info?: readonly string[];
@@ -29,9 +32,10 @@ interface Entry {
   size?: bigint;
   tree?: FuseTreeNode;
   followed?: FuseStat;
-  target?: string;
+  target?: Uint8Array;
   error?: string;
   cycle?: boolean;
+  crossDevice?: boolean;
   limited?: string;
 }
 
@@ -75,9 +79,9 @@ class Walker {
   private readonly explicitComments: InfoComment[] = [];
   private output: ByteSink;
   private readonly palette: Map<string, string>;
-  private rootDisplay = "";
+  private rootDisplay: Uint8Array = new Uint8Array();
   private baseDepth = 0;
-  private readonly compareNames: (left: string, right: string) => number;
+  private readonly compareNames: (left: string | Uint8Array, right: string | Uint8Array) => number;
   constructor(private readonly budget: WalkBudget, private readonly args: Arguments, private readonly observedDirectories: Entry[] = []) {
     this.output = budget.context.stdout;
     this.palette = args.color ? colors(budget) : new Map();
@@ -87,17 +91,19 @@ class Walker {
     this.compareNames = nameComparator(locale);
   }
 
-  async inspect(path: string, display: string, name: string, known?: FuseStat): Promise<Entry> {
+  async inspect(path: BytePath, display: Uint8Array, name: Uint8Array, known?: FuseStat): Promise<Entry> {
     const { context } = this.budget;
     const options = { signal: context.signal };
-    const entry: Entry = { path, display, name, relative: "", ignores: [], comments: [] };
-    this.budget.text(path);
+    const entry: Entry = { path, display, name, relative: new Uint8Array(), ignores: [], comments: [] };
+    this.budget.text(path.bytes());
     this.budget.text(display);
     try {
       entry.stat = known ?? await this.budget.fs(() => statFusePath(context.fs, path, {...(options), followFinal: false}));
       if (entry.stat.type === "symlink") {
-        if (!context.fs.readlink) throw new FsError("ENOTSUP", { path, syscall: "readlink" });
-        entry.target = await this.budget.fs(() => readlinkFusePath(context.fs, path, options));
+        if (!context.fs.readlink) throw new FsError("ENOTSUP", { syscall: "readlink" });
+        const link = await this.budget.fs(() => resolveFusePath(context.fs, path, { ...options, followFinal: false }));
+        try { entry.target = await this.budget.fs(() => context.fs.readlink(link.ino, options)); }
+        finally { await link.forget(); }
         try { entry.followed = await this.budget.fs(() => statFusePath(context.fs, path, options)); }
         catch (error) {
           context.signal.throwIfAborted();
@@ -116,55 +122,66 @@ class Walker {
   async filters(entry: Entry, top: boolean): Promise<void> {
     for (const [filename, enabled] of [[".gitignore", this.args.gitignore], [".info", this.args.info]] as const) {
       if (!enabled) continue;
-      let base = resolvePath(entry.path, ".");
+      let base = entry.path.bytes();
       while (true) {
-        const text = await readMetadata(resolvePath(base, filename), this.budget);
+        const text = await readMetadata(new BytePath(joinName(base, filename)), this.budget);
         if (text !== undefined) {
           if (filename === ".gitignore") entry.ignores = [...entry.ignores, ...ignoreRules(text, base, this.budget)];
           else entry.comments = [...infoComments(text, base, this.budget), ...entry.comments];
           break;
         }
-        if (!top || base === "/") break;
-        base = resolvePath(base, "..");
+        if (!top || base.length === 1) break;
+        base = base.slice(0, Math.max(1, base.lastIndexOf(47)));
       }
     }
   }
 
   async children(entry: Entry, ancestors: readonly Entry[], depth: number): Promise<Entry[]> {
     const { context, limits } = this.budget;
-    const matchedDirectory = this.args.matchdirs && entry.relative !== "" && this.args.include.some(pattern =>
-      matches(pattern, new TextEncoder().encode(entry.relative), this.budget, true, this.args.ignoreCase));
+    const matchedDirectory = this.args.matchdirs && entry.relative.length > 0 && this.args.include.some(pattern =>
+      matches(pattern, entry.relative, this.budget, true, this.args.ignoreCase));
     if (entry.input) {
       if (depth === this.args.level || !directory(entry)) return [];
       const children: Entry[] = [];
       for (const child of entry.input.children.values()) {
         this.budget.step();
         if (!this.args.all && child.name.startsWith(".")) continue;
-        const bytes = new TextEncoder().encode(child.name);
+        const bytes = bytesFrom(child.name);
         if (this.args.exclude.some(pattern => matches(pattern, bytes, this.budget, child.directory, this.args.ignoreCase))) continue;
         if (this.args.directories && !child.directory) continue;
         if (!child.directory && !matchedDirectory && this.args.include.length && !this.args.include.some(pattern => matches(pattern, bytes, this.budget, child.directory, this.args.ignoreCase))) continue;
-        this.budget.text(`${entry.path}/${child.name}`);
-        this.budget.text(`${entry.display}/${child.name}`);
-        children.push({ path: `${entry.path}/${child.name}`, display: `${entry.display}/${child.name}`, name: child.name,
-          relative: entry.relative ? `${entry.relative}/${child.name}` : child.name, ignores: [], comments: [], input: child, ...(child.target === undefined ? {} : { target: child.target }) });
+        const path = joinName(entry.path.bytes(), bytes), display = joinName(entry.display, bytes);
+        this.budget.text(path);
+        this.budget.text(display);
+        children.push({ path: new BytePath(path), display, name: bytes,
+          relative: entry.relative.length ? joinName(entry.relative, bytes) : bytes, ignores: [], comments: [], input: child, ...(child.target === undefined ? {} : { target: bytesFrom(child.target) }) });
       }
       return this.limitAndOrder(entry, children);
     }
     if (entry.error || !directory(entry) || (entry.stat?.type === "symlink" && !this.args.follow)) return [];
+    const device = (entry.followed ?? entry.stat)?.dev;
+    const rootDevice = (ancestors[0]?.followed ?? ancestors[0]?.stat)?.dev;
+    if (this.args.oneFileSystem && ancestors.length && device !== undefined && rootDevice !== undefined && device !== rootDevice) { entry.crossDevice = true; return []; }
     let listing;
     const maxEntries = Math.min(limits.maxDirectoryEntries, this.budget.remainingEntries);
     try {
       const observed = entry.stat?.type === "symlink" ? this.observedDirectories : ancestors;
       for (const ancestor of observed) {
-        const same = await this.budget.fs(() => compareObservedEntries(context.fs, entry.path, context.fs, ancestor.path, { signal: context.signal }));
+        const same = await this.budget.fs(async () => {
+          const current = await resolveFusePath(context.fs, entry.path, { signal: context.signal });
+          try {
+            const parent = await resolveFusePath(context.fs, ancestor.path, { signal: context.signal });
+            try { return await compareCopyIdentity(context.fs, current, parent, { signal: context.signal }); }
+            finally { await parent.forget(); }
+          } finally { await current.forget(); }
+        });
         if (same === "same") { entry.cycle = true; return []; }
       }
       if (depth === this.args.level) return [];
       if (this.args.follow) this.observedDirectories.push(entry);
       this.budget.check(this.baseDepth + depth + 1, limits.maxDepth, "depth");
       await this.filters(entry, depth === 0);
-      if (!entry.tree && !this.args.follow && this.args.sort !== "none" && context.fs.scanTree) {
+      if (!entry.tree && !this.args.oneFileSystem && !this.args.follow && this.args.sort !== "none" && context.fs.scanTree) {
         const retained = await this.budget.fs(() => resolveFusePath(context.fs, entry.path, { signal: context.signal, followFinal: false }));
         try {
           const tree = await this.budget.fs(() => readFuseTree(context.fs, retained.ino, entry.path, (this.args.level ?? Infinity) - depth,
@@ -172,8 +189,8 @@ class Walker {
           if (tree) entry.tree = tree;
         } finally { await retained.forget(); }
       }
-      listing = (entry.tree?.children ?? await this.budget.fs(() => readFuseDirectory(context.fs, entry.path, { signal: context.signal,
-        ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) }))).map(item => ({ ...item, name: new TextDecoder("utf-8", { fatal: true }).decode(item.name) }));
+      listing = entry.tree?.children ?? await this.budget.fs(() => readFuseDirectory(context.fs, entry.path, { signal: context.signal,
+        ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) }));
     } catch (error) {
       context.signal.throwIfAborted();
       if (error instanceof TreeLimitError) throw error;
@@ -183,40 +200,50 @@ class Walker {
     this.budget.check(listing.length, limits.maxDirectoryEntries, "directory entry");
     this.budget.entry(listing.length);
     const names = new Set<string>();
-    const candidates: { name: string; bytes: Uint8Array }[] = [];
+    const candidates: { name: Uint8Array; key: string }[] = [];
     for (const item of listing) {
       this.budget.step();
       this.budget.text(item.name);
-      if (item.name === "." || item.name === ".." || (this.args.rerun && this.args.level && item.name === "00Tree.html")) continue;
-      if (!item.name || item.name.includes("/") || item.name.includes("\0") || /[\ud800-\udfff]/u.test(item.name) || names.has(item.name)) {
+      const key = latin1Text(item.name);
+      if (key === "." || key === ".." || (this.args.rerun && this.args.level && key === "00Tree.html")) continue;
+      if (!item.name.length || item.name.includes(47) || item.name.includes(0) || names.has(key)) {
         entry.error = "invalid or duplicate directory entry"; return [];
       }
-      names.add(item.name);
-      if (!this.args.all && item.name.startsWith(".")) continue;
-      const bytes = new TextEncoder().encode(item.name);
-      candidates.push({ name: item.name, bytes });
+      names.add(key);
+      if (!this.args.all && item.name[0] === 46) continue;
+      candidates.push({ name: item.name, key });
     }
-    // Children whose batch fails are inspected one by one, which reports their own errors.
-    const observed = new Map(entry.tree?.children.map(item => [new TextDecoder("utf-8", { fatal: true }).decode(item.name), item]));
-    const stats = entry.tree ? [] : await this.budget.fs(() => statFuseChildren(context.fs, entry.path, candidates.map(item => item.name), { signal: context.signal }))
-      .catch(() => { context.signal.throwIfAborted(); return []; });
+    // The text-only batch API is safe only when every name round-trips as UTF-8.
+    const observed = new Map(entry.tree?.children.map(item => [latin1Text(item.name), item]));
+    let stats: (FuseStat | undefined)[] = [];
+    if (!entry.tree) {
+      try {
+        const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+        const path = decoder.decode(entry.path.bytes());
+        const names = candidates.map(item => decoder.decode(item.name));
+        stats = await this.budget.fs(() => statFuseChildren(context.fs, path, names, { signal: context.signal }));
+      } catch (error) {
+        context.signal.throwIfAborted();
+        if (error instanceof TreeLimitError) throw error;
+      }
+    }
     const children: Entry[] = [];
     for (const [index, item] of candidates.entries()) {
-      const node = observed.get(item.name);
-      const child = await this.inspect(resolvePath(entry.path, item.name), `${entry.display.replace(/\/$/u, "")}/${item.name}`, item.name, node?.attr ?? stats[index]);
+      const node = observed.get(item.key);
+      const child = await this.inspect(new BytePath(joinName(entry.path.bytes(), item.name)), joinName(entry.display, item.name), item.name, node?.attr ?? stats[index]);
       if (node && !node.fallback) child.tree = node;
-      child.relative = entry.relative ? `${entry.relative}/${item.name}` : item.name;
+      child.relative = entry.relative.length ? joinName(entry.relative, item.name) : item.name;
       child.ignores = entry.ignores;
       child.comments = entry.comments;
       if (!child.error) {
-        if (this.args.exclude.some(pattern => matches(pattern, item.bytes, this.budget, directory(child), this.args.ignoreCase))) continue;
+        if (this.args.exclude.some(pattern => matches(pattern, item.name, this.budget, directory(child), this.args.ignoreCase))) continue;
         if (ignored(entry.ignores, child.path, child.name, directory(child), this.budget)) continue;
         if (this.args.directories && !directory(child)) continue;
         const includeDirectory = child.stat?.type === "directory" || (this.args.follow && directory(child));
-        if (!includeDirectory && !matchedDirectory && this.args.include.length && !this.args.include.some(pattern => matches(pattern, item.bytes, this.budget, directory(child), this.args.ignoreCase))) continue;
+        if (!includeDirectory && !matchedDirectory && this.args.include.length && !this.args.include.some(pattern => matches(pattern, item.name, this.budget, directory(child), this.args.ignoreCase))) continue;
         for (const comment of entry.comments) {
-          const relative = child.path.slice(comment.base.length + (comment.base === "/" ? 0 : 1));
-          if (comment.patterns.some(pattern => matches(pattern, new TextEncoder().encode(relative), this.budget, directory(child)))) {
+          const relative = child.path.bytes().subarray(comment.base.length + (comment.base.length === 1 && comment.base[0] === 47 ? 0 : 1));
+          if (comment.patterns.some(pattern => matches(pattern, relative, this.budget, directory(child)))) {
             child.info = comment.lines;
             break;
           }
@@ -240,7 +267,7 @@ class Walker {
       }
       let comparison = 0;
       if (this.args.sort === "version") {
-        comparison = compareVersions(new TextEncoder().encode(left.name), new TextEncoder().encode(right.name));
+        comparison = compareVersions(left.name, right.name);
       } else {
         const field = this.args.sort === "size" ? "size" : this.args.sort === "mtime" ? "mtimeNs" : this.args.sort === "ctime" ? "ctimeNs" : undefined;
         if (field) {
@@ -263,7 +290,7 @@ class Walker {
     for (const child of entry.children) {
       const size = await this.collect(child, [...ancestors, entry], depth + 1);
       const matched = this.args.matchdirs && this.args.include.some(pattern =>
-        matches(pattern, new TextEncoder().encode(child.name), this.budget, directory(child), this.args.ignoreCase));
+        matches(pattern, child.name, this.budget, directory(child), this.args.ignoreCase));
       if (this.args.prune && directory(child) && !child.children?.length && !matched && !child.error && !child.cycle && !child.limited) continue;
       retained.push(child);
       entry.size += size;
@@ -274,7 +301,7 @@ class Walker {
 
   async visit(entry: Entry, ancestors: readonly Entry[], prefix: string, last: boolean, depth: number): Promise<void> {
     const children = entry.children ?? await this.children(entry, ancestors, depth);
-    if (this.args.rerun && depth === this.args.level && !entry.input && directory(entry) && !entry.error && !entry.cycle &&
+    if (this.args.rerun && depth === this.args.level && !entry.input && directory(entry) && !entry.error && !entry.cycle && !entry.crossDevice &&
       (type(entry) !== "symlink" || this.args.follow)) {
       const page = { ...entry };
       delete page.tree;
@@ -282,7 +309,7 @@ class Walker {
       try {
         const walker = new Walker(this.budget, this.args, this.observedDirectories);
         walker.rootDisplay = this.rootDisplay;
-        const status = await walker.run(resolvePath(entry.path, "00Tree.html"), page, ancestors);
+        const status = await walker.run(new BytePath(joinName(entry.path.bytes(), "00Tree.html")), page, ancestors);
         if (status) this.failed = true;
         entry.page = true;
       } catch (error) {
@@ -302,9 +329,15 @@ class Walker {
     const annotation = entry.error ?? (entry.cycle ? "recursive, not followed" : undefined);
     const details = metadata(entry.stat, this.args.du ? entry.size : entry.stat?.size, this.args, this.budget);
     if (this.args.format === "json") {
-      const fields = { type: type(entry) === "symlink" ? "link" : type(entry) ?? "unknown", name,
+      const fields = { type: type(entry) === "symlink" ? "link" : type(entry) ?? "unknown", name: nameText(name, this.budget),
         ...(entry.info === undefined ? {} : { info: entry.info.join("\n") }),
+<<<<<<< Updated upstream
         ...(entry.target === undefined ? {} : { target: entry.target }), ...(entry.error === undefined || directory(entry) ? {} : { error: entry.error }), ...details };
+||||||| Stash base
+        ...(entry.target === undefined ? {} : { target: entry.target }), ...(entry.error === undefined ? {} : { error: entry.error }), ...details };
+=======
+        ...(entry.target === undefined ? {} : { target: nameText(entry.target, this.budget) }), ...(entry.error === undefined ? {} : { error: entry.error }), ...details };
+>>>>>>> Stashed changes
       await this.write(`${this.padding(depth + 1)}${serialized(fields, this.budget).slice(0, -1)}`);
       if (entry.error && directory(entry)) await this.write(`,"contents":[${serialized({ error: entry.error }, this.budget)}]`);
       if (entry.cycle) await this.write(`,"contents":[${serialized({ error: "recursive, not followed" }, this.budget)}]`);
@@ -321,7 +354,7 @@ class Walker {
     } else if (this.args.format === "xml") {
       const ascii = this.args.charset === "ASCII";
       const tag = type(entry) === "symlink" ? "link" : type(entry) ?? "unknown";
-      await this.write(`${this.padding(depth + 1)}<${tag} name="${markup(name, this.budget, ascii)}"${entry.info === undefined ? "" : ` info="${markup(entry.info.join("\n"), this.budget)}"`}${entry.target === undefined ? "" : ` target="${markup(entry.target, this.budget, ascii)}"`}>`);
+      await this.write(`${this.padding(depth + 1)}<${tag} name="${markup(nameText(name, this.budget), this.budget, ascii)}"${entry.info === undefined ? "" : ` info="${markup(entry.info.join("\n"), this.budget)}"`}${entry.target === undefined ? "" : ` target="${markup(nameText(entry.target, this.budget), this.budget, ascii)}"`}>`);
       if (annotation ?? entry.limited) await this.write(`<error>${markup((annotation ?? entry.limited)!, this.budget, ascii)}</error>`);
       if (children.length) {
         await this.write("\n");
@@ -337,7 +370,7 @@ class Walker {
       const textAnnotation = annotation ?? entry.limited;
       if (this.args.format === "html") {
         const href = this.htmlHref(entry);
-        const label = markup(name, this.budget) + (this.args.classify ? indicator((entry.followed ?? entry.stat)?.type ?? type(entry), entry.stat?.mode) : "");
+        const label = markup(nameText(name, this.budget), this.budget) + (this.args.classify ? indicator((entry.followed ?? entry.stat)?.type ?? type(entry), entry.stat?.mode) : "");
         const css = this.args.color ? ` class="${type(entry) === "symlink" ? "LINK" : directory(entry) ? "DIR" : (entry.stat?.mode ?? 0) & 0o111 ? "EXEC" : "NORM"}"` : "";
         await this.write(`\t${markup(branch, this.budget).replaceAll(" ", "&nbsp;")}${this.args.nolinks ? label : `<a${css}${entry.info === undefined ? "" : ` title="${markup(entry.info.join("\n"), this.budget)}"`} href="${markup(href, this.budget)}">${label}</a>`}${textAnnotation === undefined ? "" : ` [${markup(textAnnotation, this.budget)}]`}<br>\n`);
       } else {
@@ -349,7 +382,7 @@ class Walker {
         } else await this.write(branch);
         if (!this.args.metafirst) await this.write(metadataText(details, this.args, this.budget));
         await this.write(this.textName(entry, name, false, depth === 0));
-        if (entry.target !== undefined) await this.write(` -> ${this.textName(entry, entry.target, true, false)}`);
+        if (entry.target !== undefined) { await this.write(" -> "); await this.write(this.textName(entry, entry.target, true, false)); }
         if (textAnnotation !== undefined) await this.write(`  [${escaped(textAnnotation, this.budget)}]`);
         await this.write("\n");
       }
@@ -366,18 +399,18 @@ class Walker {
     }
   }
 
-  private textName(entry: Entry, name: string, target: boolean, root: boolean): string {
+  private textName(entry: Entry, name: Uint8Array, target: boolean, root: boolean): Uint8Array {
     const stat = target ? entry.followed : entry.stat;
     const kind = target ? entry.followed?.type : type(entry);
-    let text = filename(name, this.args, this.budget);
-    if (this.args.color) text = `\x1b[${colorCode(kind, stat?.mode ?? 0, name, this.palette)}m${text}\x1b[0m`;
+    let text = bytesFrom(filename(name, this.args, this.budget));
+    if (this.args.color) text = concatBytes([bytesFrom(`\x1b[${colorCode(kind, stat?.mode ?? 0, new TextDecoder().decode(name), this.palette)}m`), text, bytesFrom("\x1b[0m")]);
     if (this.args.hyperlink) {
-      const uri = `${this.args.scheme}${this.args.authority}${urlPath(entry.path)}${root && directory(entry) ? "/" : ""}`;
+      const uri = `${this.args.scheme}${this.args.authority}${urlPath(entry.path.bytes())}${root && directory(entry) ? "/" : ""}`;
       // Encode controls in caller-supplied URL components before emitting terminal delimiters.
       const safe = [...uri].map(character => character.codePointAt(0)! < 32 || character.codePointAt(0)! === 127 ? encodeURIComponent(character) : character).join("");
-      text = `\x1b]8;;${safe}\x1b\\${text}\x1b]8;;\x1b\\`;
+      text = concatBytes([bytesFrom(`\x1b]8;;${safe}\x1b\\`), text, bytesFrom("\x1b]8;;\x1b\\")]);
     }
-    if (this.args.classify && (target || entry.target === undefined)) text += indicator(kind, stat?.mode);
+    if (this.args.classify && (target || entry.target === undefined)) text = concatBytes([text, bytesFrom(indicator(kind, stat?.mode))]);
     this.budget.outputText(text);
     return text;
   }
@@ -386,15 +419,15 @@ class Walker {
     const strip = this.args.href.startsWith("-");
     const base = strip ? this.args.href.slice(1) : this.args.href;
     let path = entry.display;
-    if (strip) path = path.slice(this.rootDisplay.length).replace(/^\//u, "");
-    else if (path === ".") path = "";
-    else if (path.startsWith("./")) path = path.slice(2);
-    return `${base}${urlPath(path)}${directory(entry) && !`${base}${path}`.endsWith("/") ? "/" : ""}${entry.page ? "00Tree.html" : ""}`;
+    if (strip) path = path.subarray(this.rootDisplay.length + (path[this.rootDisplay.length] === 47 ? 1 : 0));
+    else if (path.length === 1 && path[0] === 46) path = new Uint8Array();
+    else if (path[0] === 46 && path[1] === 47) path = path.subarray(2);
+    return `${base}${urlPath(path)}${directory(entry) && !(path.length ? path.at(-1) === 47 : base.endsWith("/")) ? "/" : ""}${entry.page ? "00Tree.html" : ""}`;
   }
 
   private newline(): string { return this.args.indent ? "\n" : ""; }
   private padding(depth: number): string { return this.args.indent ? "  ".repeat(depth) : ""; }
-  private write(value: string): Promise<void> { return this.budget.emit(this.output, value); }
+  private write(value: string | Uint8Array): Promise<void> { return typeof value === "string" ? this.budget.emit(this.output, value) : this.budget.emitBytes(this.output, value); }
 
   private async customHtml(path: string): Promise<void> {
     this.budget.text(path);
@@ -404,24 +437,25 @@ class Walker {
     }
   }
 
-  async run(output?: string, root?: Entry, ancestors: readonly Entry[] = []): Promise<number> {
+  async run(output?: string | BytePath, root?: Entry, ancestors: readonly Entry[] = []): Promise<number> {
     if (!root) {
       for (const [paths, label] of [[this.args.gitfiles, "gitignore"], [this.args.infofiles, "info"]] as const) {
         for (const path of paths) {
           const text = await readMetadata(pathOf(this.budget.context, path), this.budget);
           if (text === undefined) throw new FsError("ENOENT", { message: `Could not load ${label} file` });
-          if (label === "gitignore") this.explicitIgnores.push(...ignoreRules(text, "", this.budget));
-          else this.explicitComments.push(...infoComments(text, "", this.budget));
+          if (label === "gitignore") this.explicitIgnores.push(...ignoreRules(text, new Uint8Array(), this.budget));
+          else this.explicitComments.push(...infoComments(text, new Uint8Array(), this.budget));
         }
       }
       const gitdir = this.budget.context.env.GIT_DIR;
       if (this.args.gitignore && gitdir) {
         const text = await readMetadata(resolvePath(pathOf(this.budget.context, gitdir), "info/exclude"), this.budget);
-        if (text !== undefined) this.explicitIgnores.push(...ignoreRules(text, "", this.budget));
+        if (text !== undefined) this.explicitIgnores.push(...ignoreRules(text, new Uint8Array(), this.budget));
       }
     }
-    if (output !== undefined) { this.budget.text(pathOf(this.budget.context, output)); this.budget.step(); }
-    const file = output === undefined ? undefined : await openFileOutput(this.budget.context, pathOf(this.budget.context, output), { flag: "w" });
+    const path = typeof output === "string" ? pathOf(this.budget.context, output) : output;
+    if (path !== undefined) { this.budget.text(typeof path === "string" ? path : path.bytes()); this.budget.step(); }
+    const file = path === undefined ? undefined : await openFileOutput(this.budget.context, path, { flag: "w" });
     if (file) this.output = file.sink;
     try {
       const status = await this.document(root, ancestors);
@@ -445,7 +479,7 @@ class Walker {
         await this.write(`<!DOCTYPE html>\n<html>\n<head>\n<meta charset="UTF-8">\n<title>${title}</title>\n<style>body{font-family:monospace}a{text-decoration:none}a:hover{text-decoration:underline}.NORM{color:black}.DIR{color:blue}.LINK{color:teal}.EXEC{color:green}</style>\n</head>\n<body>\n<h1>${title}</h1>\n`);
       }
     }
-    const operands = root ? [root.display] : this.args.operands;
+    const operands = root ? [root.display] : this.args.operands.map(operand => bytesFrom(operand));
     for (let index = 0; index < operands.length; index++) {
       const operand = operands[index]!;
       if (!root) this.rootDisplay = operand;
@@ -455,16 +489,16 @@ class Walker {
       let entry: Entry;
       if (root) entry = root;
       else if (this.args.input !== "filesystem") {
-        entry = { path: pathOf(this.budget.context, operand), display: operand, name: operand, relative: "", ignores: [], comments: [] };
-        try { entry.input = await readListing(operand, this.args, this.budget); }
+        entry = { path: new BytePath(bytesFrom(pathOf(this.budget.context, this.args.operands[index]!))), display: operand, name: operand, relative: new Uint8Array(), ignores: [], comments: [] };
+        try { entry.input = await readListing(this.args.operands[index]!, this.args, this.budget); }
         catch (error) {
           this.budget.context.signal.throwIfAborted();
           if (error instanceof TreeLimitError) throw error;
           entry.error = message(error, this.budget);
         }
-      } else entry = await this.inspect(pathOf(this.budget.context, operand), operand, operand);
+      } else entry = await this.inspect(new BytePath(bytesFrom(pathOf(this.budget.context, this.args.operands[index]!))), operand, operand);
       if (!entry.input && !root) {
-        const base = resolvePath(entry.path, ".");
+        const base = entry.path.bytes();
         entry.ignores = this.explicitIgnores.map(rule => ({ ...rule, base }));
         entry.comments = this.explicitComments.map(comment => ({ ...comment, base }));
       }

@@ -26,6 +26,7 @@ export interface Arguments {
   infofiles: string[];
   directories: boolean;
   follow: boolean;
+  oneFileSystem: boolean;
   full: boolean;
   indent: boolean;
   format: "text" | "json" | "xml" | "html";
@@ -72,7 +73,7 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
   }
   const result: Arguments = { permissions: false, user: false, group: false, size: false, human: false,
     si: false, du: false, date: false, timefmt: undefined, inodes: false, device: false, metafirst: false, all: false, ignoreCase: false, matchdirs: false, prune: false, gitignore: false,
-    gitfiles: [], info: false, infofiles: [], directories: false, follow: false, full: false, indent: true,
+    gitfiles: [], info: false, infofiles: [], directories: false, follow: false, oneFileSystem: false, full: false, indent: true,
     format: "text", input: "filesystem", fflinks: false, rerun: false, href: "", title: "Directory Tree",
     nolinks: false, hyperlink: false, scheme: "file://", authority: "", color: false, graphics: "normal",
     names: "escaped", quote: false, classify: false, report: true, reverse: false, dirsFirst: false, filesFirst: false, charset: "ASCII", level: undefined,
@@ -159,6 +160,7 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
         case "a": result.all = true; break;
         case "d": result.directories = true; break;
         case "l": result.follow = true; break;
+        case "x": result.oneFileSystem = true; break;
         case "f": result.full = true; break;
         case "i": result.indent = false; break;
         case "J": result.format = "json"; break;
@@ -203,7 +205,7 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
   return result;
 }
 
-export const help = `Usage: tree [-adlfirnJXvUpugshDRCASqNQF] [-H baseHREF] [-T title] [-o filename] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]
+export const help = `Usage: tree [-adlfirnxJXvUpugshDRCASqNQF] [-H baseHREF] [-T title] [-o filename] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]
             [--si] [--du] [--timefmt=format] [--inodes] [--device] [--metafirst]
             [--ignore-case] [--matchdirs] [--prune] [--gitignore] [--gitfile=file]
             [--info] [--infofile=file] [--sort=name|version|size|mtime|ctime|none] [--filelimit=number]
@@ -214,6 +216,7 @@ escaped filenames. Branch charset: --charset, TREE_CHARSET, virtual locale,
 then ASCII; UTF-8 changes branches only. Sorting uses LC_ALL, LC_COLLATE,
 then LANG (C byte order by default). -t/-c sort oldest first; --sort=size
 sorts largest first. --filesfirst groups files first; -U disables grouping.
+-x lists mount points without descending onto a different virtual device.
 -l follows directory links; ancestor
 cycles are skipped. -P includes files; -I excludes files and directories.
 Patterns: *, **, ?, bracket ranges, | alternatives, backslash literals;

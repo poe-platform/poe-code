@@ -1,4 +1,5 @@
 import { subscribeAbort } from "safe-bash-contracts";
+import { nameParts } from "./names.js";
 import { utf8ByteLength } from "safe-bash-byte-engine";
 const treeUtf8Encoder = new TextEncoder();
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
@@ -27,10 +28,18 @@ export function escaped(value: string, budget: WalkBudget): string {
   return escapeText(value, "display", size => budget.checkOutput(size));
 }
 
-export function escapedName(value: string, budget: WalkBudget): string {
+export function escapedName(value: string | Uint8Array, budget: WalkBudget): string {
   budget.outputText(value);
   let result = "", bytes = 0;
-  for (const character of value) {
+  for (const character of typeof value === "string" ? value : nameParts(value)) {
+    budget.step();
+    if (typeof character === "number") {
+      const part = `\\${character.toString(8).padStart(3, "0")}`;
+      bytes += part.length;
+      budget.checkOutput(bytes);
+      result += part;
+      continue;
+    }
     const point = character.codePointAt(0)!;
     const utf8 = point >= 127 && budget.filenameCharset() === "UTF-8";
     const part = utf8 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(character) ? character
@@ -70,19 +79,19 @@ export class WalkBudget {
 
   entry(count = 1): void { this.check(this.entries += count, this.limits.maxEntries, "entry"); }
 
-  text(value: string): void {
+  text(value: string | Uint8Array): void {
     this.check(value.length, this.limits.maxPathBytes, "path/name");
     this.check(this.metadata + value.length, this.limits.maxMetadataBytes, "metadata");
-    const size = utf8ByteLength(value);
+    const size = typeof value === "string" ? utf8ByteLength(value) : value.length;
     this.check(size, this.limits.maxPathBytes, "path/name");
     this.check(this.metadata += size, this.limits.maxMetadataBytes, "metadata");
   }
 
   checkOutput(size: number): void { this.check(this.output + size, this.limits.maxOutputBytes, "output"); }
 
-  outputText(value: string): number {
+  outputText(value: string | Uint8Array): number {
     this.checkOutput(value.length);
-    const size = utf8ByteLength(value);
+    const size = typeof value === "string" ? utf8ByteLength(value) : value.length;
     this.checkOutput(size);
     return size;
   }

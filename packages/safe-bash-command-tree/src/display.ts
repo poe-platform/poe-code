@@ -1,3 +1,4 @@
+import { nameParts } from "./names.js";
 import type { Arguments } from "./arguments.js";
 import { escapedName, type WalkBudget } from "./io.js";
 import type { FuseStat } from "safe-bash-contracts";
@@ -17,19 +18,28 @@ export function markup(value: string, budget: WalkBudget, ascii = false): string
   return result;
 }
 
-export function filename(value: string, args: Arguments, budget: WalkBudget): string {
+export function filename(value: Uint8Array, args: Arguments, budget: WalkBudget): string | Uint8Array {
   let text = "";
-  if (args.names === "literal") { budget.outputText(value); text = value; }
+  if (args.names === "literal") {
+    budget.outputText(value);
+    if (!args.quote) return value;
+    const quoted = new Uint8Array(value.length + 2);
+    quoted[0] = quoted[quoted.length - 1] = 34;
+    quoted.set(value, 1);
+    budget.outputText(quoted);
+    return quoted;
+  }
   else if (args.names === "question") {
-    for (const character of value) {
+    for (const character of nameParts(value)) {
       budget.step();
+      if (typeof character === "number") { text += "?"; budget.checkOutput(text.length); continue; }
       const point = character.codePointAt(0)!;
       text += (point < 32 && !"\b\t\n\f\r".includes(character)) || (point >= 127 &&
         (budget.filenameCharset() !== "UTF-8" || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u.test(character))) ? "?" : escapedName(character, budget);
       budget.checkOutput(text.length);
     }
   } else text = escapedName(value, budget);
-  if (args.quote) text = `"${args.names === "literal" ? text : text.replaceAll('"', '\\"')}"`;
+  if (args.quote) text = `"${text.replaceAll('"', '\\"')}"`;
   budget.outputText(text);
   return text;
 }
@@ -61,4 +71,24 @@ export function colorCode(type: FuseStat["type"] | undefined, mode: number, name
   return code;
 }
 
-export function urlPath(value: string): string { return value.split("/").map(part => encodeURIComponent(part)).join("/"); }
+export function urlPath(value: Uint8Array): string {
+  let result = "";
+  for (const byte of value) {
+    const character = String.fromCharCode(byte);
+    result += byte < 128 && (character === "/" || encodeURIComponent(character) === character)
+      ? character : `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
+  }
+  return result;
+}
+
+/** Structured formats require Unicode; keep undecodable bytes visible as octal. */
+export function nameText(value: Uint8Array, budget: WalkBudget): string {
+  let result = "";
+  for (const part of nameParts(value)) {
+    budget.step();
+    result += typeof part === "number" ? `\\${part.toString(8).padStart(3, "0")}` : part;
+    budget.checkOutput(result.length);
+  }
+  budget.outputText(result);
+  return result;
+}

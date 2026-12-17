@@ -24,7 +24,8 @@ export async function canonicalizeReadlinkMissing(context: CommandContext, path:
       }
     } catch (error) {
       context.signal.throwIfAborted();
-      if (codeOf(error) !== "ENOENT" && codeOf(error) !== "ENOTDIR" && codeOf(error) !== "ELOOP") throw error;
+      // CAN_MISSING keeps unresolvable components, without swallowing resource or capability failures.
+      if (!["ENOENT", "ENOTDIR", "ELOOP", "EACCES", "EPERM", "EIO", "ENAMETOOLONG", "EINVAL"].some(code => code === codeOf(error))) throw error;
     }
     if (link === undefined) { resolved = candidate; continue; }
     expanding.add(candidate);

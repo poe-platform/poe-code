@@ -311,3 +311,44 @@ it("streams a valid PDF above 64 MiB with bounded range reads", async () => {
   assert.deepEqual(output.getPage(0).getSize(), { width: 123, height: 456 });
   await f.clean();
 });
+
+it("enumerates source pages only twice as split size doubles", async t => {
+  const pages = PdfRetainedDocument.prototype.pages;
+  let enumerated = 0;
+  t.mock.method(PdfRetainedDocument.prototype, "pages", async function* (this: PdfRetainedDocument) {
+    for await (const page of pages.call(this)) { enumerated++; yield page; }
+  });
+  const counts: number[] = [];
+  for (const count of [4, 8]) {
+    const document = PdfDocument.create();
+    for (let index = 0; index < count; index++) document.addPage().drawText(`Page ${index}`, { x: 10, y: 20 });
+    const f = await fixture(document.save(), ["in.pdf", "out-%d.pdf"]);
+    enumerated = 0;
+    assert.equal((await createPdfseparateCommand().execute(f.context)).exitCode, 0);
+    counts.push(enumerated);
+    assert.equal(f.counts().published, count);
+    await f.clean();
+  }
+  assert.deepEqual(counts, [8, 16]);
+});
+
+it("cleans the shared index when writing staged outputs fails", async t => {
+  const f = await fixture(pdf(), ["in.pdf", "out-%d.pdf"]), failure = new Error("staging write failed");
+  const pages = PdfRetainedDocument.prototype.pages;
+  let scans = 0, failed = false;
+  t.mock.method(PdfRetainedDocument.prototype, "pages", async function* (this: PdfRetainedDocument) {
+    yield* pages.call(this); scans++;
+  });
+  const base = f.context.fs;
+  const fs = new Proxy(base, { get(target, key) {
+    if (key === "write") return async (...args: Parameters<NonNullable<typeof base.write>>) => {
+      if (scans === 2 && !failed) { failed = true; throw failure; }
+      return base.write!(...args);
+    };
+    const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
+  } });
+  await assert.rejects(async () => createPdfseparateCommand().execute({ ...f.context, fs }), error => error === failure);
+  assert.equal(failed, true);
+  assert.equal(f.counts().published, 0);
+  await f.clean();
+});

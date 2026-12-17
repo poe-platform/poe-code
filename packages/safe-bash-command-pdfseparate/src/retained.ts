@@ -1,6 +1,6 @@
 import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-output";
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
-import { PdfError, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, copyRetainedPageChunks, encryptRetainedPdfChunks, type PdfOutputEntry } from "@poe-code/pdf-ast";
+import { PdfError, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, splitRetainedPagesChunks, encryptRetainedPdfChunks, type PdfOutputEntry } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { writeBytes } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -49,8 +49,9 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
     const { format } = spec;
     const doc = document; let outputBytes = 0;
     async function* entries(): AsyncGenerator<PdfOutputEntry> {
-      for (let page = plan.firstPage; page <= Math.min(count, end); page++) {
-        const producer = copyRetainedPageChunks(doc, page - 1, storage, { preserveInfo: true, preserveCatalog: true, selectPageLabels: true, signal, maxOutputBytes: (limits.maxOutputBytes ?? Infinity) - outputBytes });
+      function* indices() { for (let page = plan.firstPage; page <= Math.min(count, end); page++) yield page - 1; }
+      for await (const { index, chunks: producer } of splitRetainedPagesChunks(doc, indices(), storage,
+        { preserveInfo: true, preserveCatalog: true, selectPageLabels: true, signal, maxOutputBytes: limits.maxOutputBytes ?? Infinity })) {
         async function* chunks() {
           let plaintext: PdfFileSource | undefined, failed = false;
           try {
@@ -63,8 +64,7 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
           } catch (error) { failed = true; throw error; }
           finally { await plaintext?.close().catch(error => { if (!failed) throw error; }); }
         }
-        try { yield { name: format(page), chunks: chunks() }; }
-        finally { await producer.return(undefined); }
+        yield { name: format(index + 1), chunks: chunks() };
       }
     }
     const producer = entries();

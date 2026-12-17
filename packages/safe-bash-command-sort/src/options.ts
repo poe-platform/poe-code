@@ -1,4 +1,5 @@
 import { UsageError, integer, value, type ParsedOptions } from "safe-bash-io-engine/internal";
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { defaultSortLimits, type SortLimits } from "./records.js";
 
 export interface SortCommandsOptions {
@@ -6,16 +7,26 @@ export interface SortCommandsOptions {
   readonly replace?: boolean;
 }
 
-function bufferSize(text: string): number {
-  const suffix = text.at(-1)!;
-  const scale = { K: 1024, M: 1024 ** 2, G: 1024 ** 3 }[suffix.toUpperCase()];
-  return scale === undefined ? integer(text, 1) : integer(text.slice(0, -1), 1) * scale;
+function bufferSize(text: string, budget: number): number {
+  const suffix = text.at(-1)?.toUpperCase();
+  let bytes: number;
+  if (suffix === "%") {
+    const percent = text.slice(0, -1);
+    if (!percent || [...percent].some(character => !"0123456789.+".includes(character))) throw new UsageError(`invalid number '${text}'`);
+    bytes = Math.floor(Number(percent) / 100 * budget);
+  } else {
+    const exponent = suffix === undefined ? -1 : "BKMGTPEZYRQ".indexOf(suffix);
+    bytes = exponent < 0 ? integer(text) * 1024 : integer(text.slice(0, -1)) * 1024 ** exponent;
+  }
+  if (!Number.isSafeInteger(bytes) || bytes < 0) throw new UsageError(`invalid sort buffer size '${text}'`);
+  // The CLI size is a batching hint; the storage implementation needs 1 MiB.
+  return Math.max(1024 * 1024, bytes);
 }
 
 export function resolveSortLimits(supplied: Partial<SortLimits> = {}, parsed?: ParsedOptions): SortLimits {
   const limits = { ...defaultSortLimits, ...supplied };
   const memory = parsed && value(parsed, "S");
-  if (memory !== undefined) limits.memoryBytes = bufferSize(memory);
+  if (memory !== undefined) limits.memoryBytes = bufferSize(memory, limits.memoryBytes ?? 2 * defaultStorageCacheBytes);
   for (const [option, key] of [["max-input-bytes", "maxInputBytes"], ["max-records", "maxRecords"], ["batch-size", "mergeFanIn"]] as const) {
     const selected = parsed && value(parsed, option);
     if (selected !== undefined) limits[key] = integer(selected, key === "mergeFanIn" ? 2 : 0);

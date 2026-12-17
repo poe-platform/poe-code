@@ -91,7 +91,21 @@ test("only supplied sort memory limits are validated", () => {
   assert.equal(resolveSortLimits({ memoryBytes: 1024 * 1024 }).memoryBytes, 1024 * 1024);
 });
 
-for (const args of [[], ["-S", "2M"], ["--buffer-size=2M"]]) {
+for (const size of ["0", "1b", "1K", "2048", "2M", "50%", "12.5%", "1T"]) {
+  test(`buffer hint ${size} sorts records`, async () => {
+    const ctx = context(), output: Uint8Array[] = [], errors: Uint8Array[] = [];
+    const result = await createSortCommand().execute({
+      ...ctx, args: ["--buffer-size", size], stdin: toByteSource("b\na\n"),
+      stdout: { async write(bytes) { output.push(new Uint8Array(bytes)); } },
+      stderr: { async write(bytes) { errors.push(new Uint8Array(bytes)); } },
+    });
+    assert.equal(result.exitCode, 0);
+    assert.equal(Buffer.concat(output).toString(), "a\nb\n");
+    assert.equal(Buffer.concat(errors).toString(), "");
+  });
+}
+
+for (const args of [[], ["-S", "2M"], ["--buffer-size=2M"], ["-S", "2048"], ["-S", "2097152b"], ["-S", "200%"]]) {
   test(`command honors the SDK budget and CLI precedence (${args.join(" ") || "SDK"})`, async t => {
     const ctx = context(), memoryBytes = 1024 * 1024;
     const capacity = (args.length ? 2 * memoryBytes : memoryBytes) / 4;

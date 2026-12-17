@@ -17,7 +17,7 @@ flowchart LR
 | Geometry | Rectangles, circles, ellipses, lines, polygons, polylines, supported paths |
 | Styling  | Solid colors with alpha, strokes, dashes, caps, joins                                 |
 | Layout   | Groups, transforms, centered view boxes                                    |
-| Text     | Plain text with start/middle/end anchoring and Helvetica metrics           |
+| Text     | Nested spans, text strokes, generic font families and styles, character positioning and anchoring           |
 
 ## Use it
 
@@ -35,6 +35,6 @@ const png = await renderSvgDocument(svg, "png", { maxPixels: 1_000_000 });
 
 ## Behavior and limits
 
-This is a diagram renderer, not a browser layout engine. Filters, clipping, masks, markers, opacity attributes, nested viewports, text spans, elliptical arcs, external resources, and full CSS are unsupported. Unsupported elements and selected unsupported properties fail explicitly. Defaults are 10,000 nodes, 16 million pixels, and 96 DPI; `signal` supports cancellation.
+This is a diagram renderer, not a browser layout engine. Filters, clipping, masks, markers, opacity attributes, nested viewports, elliptical arcs, external resources, and full CSS are unsupported. Text uses portable Helvetica, Times and Courier metrics, including bold and italic variants; host font discovery is not used. Stylesheets support type, class, ID, descendant and child selectors, inline styles and `!important`. Language switches select the first matching English (`en-US`) or unconditional child. Text supports `x`, `y`, `dx`, `dy` and `rotate` lists, letter/word spacing, `textLength` and `lengthAdjust`, and baseline shifts. Unsupported elements and selected unsupported properties fail explicitly. Defaults are 10,000 nodes, 16 million pixels, and 96 DPI; `signal` supports cancellation.
 
 See [rsvg-convert](../safe-bash-command-rsvg-convert/README.md) for shell conversion.

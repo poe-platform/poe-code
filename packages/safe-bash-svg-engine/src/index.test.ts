@@ -33,7 +33,6 @@ test("resolves inherited currentColor for icon fill and stroke", async () => {
 });
 
 test.each([
-  '<svg><text><tspan>missing</tspan></text></svg>',
   '<svg><rect width="10" height="10" opacity="0.5"/></svg>',
   '<svg><rect width="10" height="10" clip-path="url(#clip)"/></svg>',
   '<svg><path d="L1 2"/></svg>',

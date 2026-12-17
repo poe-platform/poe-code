@@ -1,3 +1,6 @@
+import { length } from "./length.js";
+import { attributes, inheritedStyle, svgStyles, validateStyle } from "./style.js";
+import { layoutSvgText } from "./text.js";
 import { parseXmlSteps, type XmlElement } from "@poe-code/xml-ast";
 import { namedColors } from "./named-colors.js";
 import { parseColor } from "@poe-code/image-ast";
@@ -95,14 +98,6 @@ function transforms(source: string): PdfContentNode[] {
   return result;
 }
 
-function length(value: string | undefined, fallback: number): number {
-  if (value === undefined) return fallback;
-  const units: Record<string, number> = { px: 1, pt: 96 / 72, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, pc: 16 };
-  const unit = value.slice(-2); const scale = units[unit];
-  const number = Number(scale === undefined ? value : value.slice(0, -2));
-  if (!Number.isFinite(number)) throw new SyntaxError(`Unsupported SVG length ${value}`);
-  return number * (scale ?? 1);
-}
 
 /** Converts vector primitives without host fonts, network, or rasterizing PDF output. */
 export async function renderSvgDocument(source: string, format: "pdf" | "png", options: SvgRenderOptions = {}): Promise<Uint8Array> {
@@ -112,7 +107,7 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
   while (!parsed.done) { await yieldTurn(signal); parsed = parser.next(); }
   const root = parsed.value;
   if (root.localName !== "svg") throw new SyntaxError("Expected SVG document");
-  const attributes = (node: XmlElement) => Object.fromEntries(node.attributes.map(attribute => [attribute.localName, attribute.value]));
+  const style = svgStyles(root);
   const rootAttrs = attributes(root);
   if (rootAttrs.preserveAspectRatio && rootAttrs.preserveAspectRatio !== "xMidYMid meet" && rootAttrs.preserveAspectRatio !== "xMidYMid") throw new SyntaxError("Unsupported SVG preserveAspectRatio");
   const box = rootAttrs.viewBox ? numbers(rootAttrs.viewBox) : undefined;
@@ -139,18 +134,10 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
   };
   const visit = async (node: XmlElement, inherited: Record<string, string>): Promise<PdfContentNode[]> => {
     await yieldTurn(signal);
-    const own = attributes(node); const a = { ...inherited, ...own };
-    for (const declaration of (own.style ?? "").split(";")) {
-      const colon = declaration.indexOf(":"); if (colon >= 0) a[declaration.slice(0, colon).trim()] = declaration.slice(colon + 1).trim();
-    }
+    const own = attributes(node); const a = style(node, inherited);
     if (a.display === "none" || a.visibility === "hidden") return [];
-    if (["defs", "title", "desc", "metadata"].includes(node.localName)) return [];
-    for (const key of ["clip-path", "mask", "filter", "marker-start", "marker-mid", "marker-end"]) {
-      if (a[key] && a[key] !== "none") throw new SyntaxError(`Unsupported SVG ${key}`);
-    }
-    for (const key of ["opacity", "fill-opacity", "stroke-opacity"]) {
-      if (a[key] !== undefined && Number(a[key]) !== 1) throw new SyntaxError(`Unsupported SVG ${key}`);
-    }
+    if (["defs", "title", "desc", "metadata", "style"].includes(node.localName)) return [];
+    validateStyle(a);
     if (node !== root && node.localName === "svg") throw new SyntaxError("Unsupported nested SVG viewport");
     const ops: PdfContentNode[] = own.transform ? transforms(own.transform) : [];
     if (a["stroke-dasharray"] && a["stroke-dasharray"] !== "none") {
@@ -169,7 +156,7 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
     const n = (key: string, fallback = 0) => length(a[key], fallback);
     let segments: PdfPathSegment[] | undefined;
     switch (node.localName) {
-      case "svg": case "g": case "a": break;
+      case "svg": case "g": case "a": case "switch": break;
       case "rect": {
         const x = n("x"), y = n("y"), width = n("width"), height = n("height");
         let rx = n("rx", n("ry")), ry = n("ry", n("rx"));
@@ -210,15 +197,29 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
           { kind: "cubic", x1: x + rx * k, y1: y - ry, x2: x + rx, y2: y - ry * k, x: x + rx, y }, { kind: "close" }]; break;
       }
       case "text": {
-        if (node.children.length) throw new SyntaxError("Unsupported SVG text children");
-        if (a.fill === "none") break;
-        if (a.stroke && a.stroke !== "none") throw new SyntaxError("Unsupported SVG text stroke");
-        const size = n("font-size", 16); const font = doc.embedStandardFont("Helvetica");
-        const anchor = a["text-anchor"]; const advance = font.widthOfTextAtSize(node.text, size);
-        const x = n("x") - (anchor === "middle" ? advance / 2 : anchor === "end" ? advance : 0);
-        const fill = color(a.fill ?? "black", a.color);
-        page.setContentAst([]); page.drawText(node.text, { x, y: -n("y"), size, font, color: fill });
-        ops.push({ kind: "graphics-group", ops: [matrix([1, 0, 0, -1, 0, 0]), ...paintAlpha(fill.alpha), ...page.getContentAst()] });
+        const glyphs = await layoutSvgText(node, a, style, doc, signal);
+        for (const glyph of glyphs) {
+          const a = glyph.style;
+          const fill = a.fill !== "none";
+          const stroke = !!a.stroke && a.stroke !== "none";
+          if ((!fill && !stroke) || a.visibility === "hidden") continue;
+          const fillColor = color(a.fill === "none" ? "black" : a.fill ?? "black", a.color);
+          const strokeColor = stroke ? color(a.stroke!, a.color) : undefined;
+          page.setContentAst([]);
+          page.drawText(glyph.text, { x: 0, y: 0, size: glyph.size, font: glyph.font, color: fillColor });
+          const text = page.getContentAst();
+          for (const group of text) if (group.kind === "graphics-group") {
+            for (const entry of group.ops) if (entry.kind === "text-object") entry.commands.unshift({ kind: "render-mode", mode: stroke ? fill ? 2 : 1 : 0 });
+          }
+          const paint: PdfContentNode[] = paintAlpha(fillColor.alpha, strokeColor?.alpha);
+          if (stroke) {
+            const c = strokeColor!;
+            paint.push({ kind: "state-op", operator: "RG", operands: [c.r, c.g, c.b].map(value => cosNumber(value)) },
+              { kind: "state-op", operator: "w", operands: [cosNumber(length(a["stroke-width"], 1))] });
+          }
+          const angle = glyph.rotation * Math.PI / 180, c = Math.cos(angle), s = Math.sin(angle);
+          ops.push({ kind: "graphics-group", ops: [matrix([c * glyph.scale, s * glyph.scale, s, -c, glyph.x, glyph.y]), ...paint, ...text] });
+        }
         break;
       }
       default: throw new SyntaxError(`Unsupported SVG element ${node.localName}`);
@@ -231,9 +232,14 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
         ops.push(...paintAlpha(fill?.alpha, stroke?.alpha), ...page.getContentAst());
       }
     }
-    const styles: Record<string, string> = {};
-    for (const key of ["color", "fill", "stroke", "stroke-width", "fill-rule", "font-size", "text-anchor", "visibility", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "stroke-linejoin"]) if (a[key] !== undefined) styles[key] = a[key]!;
-    if (node.localName !== "text") for (const child of node.children) ops.push(...await visit(child, styles));
+    const styles = inheritedStyle(a);
+    if (node.localName === "switch") {
+      const child = node.children.find(child => {
+        const a = attributes(child);
+        return !a.requiredExtensions && !a.requiredFeatures && (!a.systemLanguage || a.systemLanguage.split(",").some(language => language.trim().toLowerCase() === "en" || language.trim().toLowerCase() === "en-us"));
+      });
+      if (child) ops.push(...await visit(child, styles));
+    } else if (node.localName !== "text") for (const child of node.children) ops.push(...await visit(child, styles));
     return [{ kind: "graphics-group", ops }];
   };
   const ops = await visit(root, {});

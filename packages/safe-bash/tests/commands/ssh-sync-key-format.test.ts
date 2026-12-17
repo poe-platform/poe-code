@@ -13,13 +13,13 @@ test("synchronous SSH key parsing rejects a non-Ed25519 private section", () => 
 });
 
 
-test("synchronous signing falls back without output for mismatched key material", () => {
+test("synchronous signing delegates valid and mismatched keys without output", () => {
   const raw = Buffer.from(fixture);
   raw[raw.lastIndexOf("ssh-ed25519") + 15]! ^= 1;
   const pem = Buffer.from(`-----BEGIN OPENSSH PRIVATE KEY-----\n${raw.toString("base64")}\n-----END OPENSSH PRIVATE KEY-----\n`);
   const message = Buffer.from("message");
   const validPem = Buffer.from(`-----BEGIN OPENSSH PRIVATE KEY-----\n${fixture.toString("base64")}\n-----END OPENSSH PRIVATE KEY-----\n`);
-  assert.match(evalSyncSshKeygen(message, ["-Y", "sign", "-n", "file", "-f", "/key"], () => validPem)!, /^-----BEGIN SSH SIGNATURE-----/);
+  assert.equal(evalSyncSshKeygen(message, ["-Y", "sign", "-n", "file", "-f", "/key"], () => validPem), undefined);
   for (const input of [[], ["/message"]]) {
     let writes = 0;
     const result = evalSyncSshKeygen(message, ["-Y", "sign", "-n", "file", "-f", "/key", ...input],

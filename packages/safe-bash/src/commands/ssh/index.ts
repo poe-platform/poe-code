@@ -1,8 +1,5 @@
-import { formatSshSignature, sshSignaturePayload, sshEd25519PubkeyBlob, parseOpenSshEd25519PrivateKey } from "safe-bash-byte-codec-engine/ssh";
-import { createHasher } from "safe-bash-checksum-engine";
-import { deriveEd25519PublicKey, signEd25519 } from "safe-bash-checksum-engine/ed25519";
+import { sshEd25519PubkeyBlob, parseOpenSshEd25519PrivateKey } from "safe-bash-byte-codec-engine/ssh";
 import { encodeBase64 } from "safe-bash-byte-codec-engine";
-const sha512 = /* @__PURE__ */ createHasher("sha512");
 import { builtInDirectContextExecutors, syncCommandEvaluators } from "../internal.js";
 import type { CommandDefinition, VirtualShellPlugin } from "../../contracts/index.js";
 import {
@@ -56,22 +53,19 @@ export function sshCommands(options: SshCommandsOptions = {}): VirtualShellPlugi
   };
 }
 
-const syncSshEncoder = new TextEncoder();
 const syncSshDecoder = new TextDecoder();
 
 export function evalSyncSshKeygen(
-  inBytes: Uint8Array | undefined,
+  ignoredInBytes: Uint8Array | undefined,
   opArgs: readonly string[],
   readFileSync?: (filePath: string) => Uint8Array | undefined,
-  writeFileSync?: (filePath: string, bytes: Uint8Array) => boolean,
-  ignoredCwd = "/",
+  ignoredWriteFileSync?: (filePath: string, bytes: Uint8Array) => boolean,
+  _cwd = "/",
 ): string | undefined {
   try {
     let fileArg: string | undefined;
     let derivePub = false;
     let yAction: string | undefined;
-    let namespace = "file";
-    const positionalFiles: string[] = [];
 
     for (let i = 0; i < opArgs.length; i++) {
       const a = opArgs[i]!;
@@ -83,38 +77,13 @@ export function evalSyncSshKeygen(
       else if (a === "-l") return undefined;
       else if (a === "-F" || a === "-R") return undefined;
       else if (a === "-Y" && i + 1 < opArgs.length) yAction = opArgs[++i];
-      else if (a === "-n" && i + 1 < opArgs.length) namespace = opArgs[++i]!;
+      else if (a === "-n" && i + 1 < opArgs.length) i++;
       else if (a === "-q") continue;
-      else if (!a.startsWith("-")) positionalFiles.push(a);
+      else if (!a.startsWith("-")) continue;
       else return undefined;
     }
 
-    if (yAction !== undefined) {
-      if (yAction === "sign") {
-        const targetFile = positionalFiles[0];
-        if (targetFile !== undefined && !writeFileSync) return undefined;
-        const payload = targetFile !== undefined ? readFileSync?.(targetFile) : inBytes;
-        if (!payload || payload.byteLength > 65536) return undefined;
-        const keyPath = fileArg ?? "/home/user/.ssh/id_ed25519";
-        const keyBytes = readFileSync?.(keyPath);
-        if (!keyBytes) return undefined;
-        const parsed = parseOpenSshEd25519PrivateKey(syncSshDecoder.decode(keyBytes));
-        if (!parsed) return undefined;
-        const publicKey = deriveEd25519PublicKey(parsed.seed);
-        if (!publicKey.every((byte, index) => byte === parsed.pubKey[index])) return undefined;
-        const msgHash = sha512(payload);
-        const namespaceBytes = syncSshEncoder.encode(namespace), hashAlgorithm = syncSshEncoder.encode("sha512");
-        const rawSig = signEd25519(sshSignaturePayload(namespaceBytes, hashAlgorithm, msgHash), parsed.seed);
-        const armor = formatSshSignature(parsed.pubKey, namespaceBytes, hashAlgorithm, rawSig);
-        if (targetFile !== undefined) {
-          if (!writeFileSync!(`${targetFile}.sig`, syncSshEncoder.encode(armor))) return undefined;
-          return `Signing file ${targetFile}\nWrite signature to ${targetFile}.sig\n`;
-        }
-        return armor;
-      }
-
-      return undefined;
-    }
+    if (yAction !== undefined) return undefined;
 
     if (derivePub) {
       const keyPath = fileArg ?? "/home/user/.ssh/id_ed25519";
@@ -124,7 +93,6 @@ export function evalSyncSshKeygen(
       if (!parsed) return undefined;
       return `ssh-ed25519 ${encodeBase64(sshEd25519PubkeyBlob(parsed.pubKey))} ${parsed.comment}\n`;
     }
-
 
     return undefined;
   } catch {

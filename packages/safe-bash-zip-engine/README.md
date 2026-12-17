@@ -32,6 +32,6 @@ unzip -l bundle.zip
 
 Strict contiguous layout validation is the default. Internal readers can set `retain: true` to copy members whose codec, encryption, extraction version, or file attributes cannot be decoded. Retained members preserve their declared extraction version, flags, attributes, extra fields, and compressed bytes. Decoding still requires a supported format; encrypted directories and masked local headers remain unsupported. Internal readers can set `allowUnreferencedData: true` for wheel layouts with gaps or unused local records; overlap, integrity, and resource checks still apply. Duplicate optional extra fields use the first occurrence; Unicode fields with stale name or comment checksums are ignored. Duplicate ZIP64 or AES fields and truncated metadata remain errors. Working archives do not appear in source directories. Atomic publication requires filesystem support.
 
-Unflagged FAT, HPFS and NTFS filenames use CP437. Unix/macOS filenames retain UTF-8 detection with a CP437 fallback. Explicit UTF-8 flags and Unicode path fields take precedence. Filename decoding is independent of the host locale.
+Unflagged FAT, HPFS and NTFS filenames use CP437. Unix/macOS filenames retain UTF-8 detection with a CP437 fallback. Explicit UTF-8 flags and Unicode path fields take precedence. Filename decoding is independent of the host locale. Callers can observe stale Unicode path checksums or select local names while retaining UTF-8 flags and producing writable archive entries.
 
 See [SafeFS](../safe-fs/README.md) for storage backends.

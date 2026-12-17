@@ -24,7 +24,7 @@ Usage: zip [options] archive [file ...]
   -D / -y     omit directory entries / store symlinks
   -i / -x     include / exclude matching names
   -RE         enable bracket-list glob matching (already enabled on Unix)
-  -k          convert new source names to portable ASCII DOS 8.3 names
+  -k          convert new source names to DOS 8.3 names
   -FI / -FI-  enable / disable explicit VFS FIFO byte sources
   -@          read filenames from stdin
   -t / -tt    select files from / before a date
@@ -59,8 +59,11 @@ Long option equivalents are accepted, for example --junk-paths and
 export const zipExtendedHelp = `${zipHelp}
 Selection
   -RE / --regex means bracket lists, not general regular expressions.
+  -UN / --unicode controls Unicode: q quit, w warn, i ignore mismatches,
+  n ignore Unicode fields, e escape Unicode for display. -su / --show-unicode
+  displays Unicode names; -sU / --show-just-unicode omits the secondary name.
   -k / --DOS-names converts components after selection and -j; collisions fail.
-  DOS conversion is restricted to printable ASCII. Filters parsed after -k
+  DOS conversion counts bytes and uppercases ASCII. Filters parsed after -k
   are DOS-converted before matching original case-sensitive source names.
   -FI / --fifo requires a VFS-reported FIFO that the provider permits reading.
   FIFO payloads are bounded and cancellation-aware; producer failure aborts output.

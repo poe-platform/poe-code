@@ -1,23 +1,27 @@
-import { realpathFusePath } from "@poe-code/safe-fs/runtime-core";
+import { BytePath } from "@poe-code/safe-fs";
+import type { FusePath } from "@poe-code/safe-fs/runtime-core";
+import { zipSourceName } from "./names.js";
 import { dirname,type FuseEntry,type FuseStat } from "safe-bash-contracts";
 import { fail,type Budget } from "safe-bash-io-engine/commands/archive/internal";
 import type { ZipScope } from "./safety.js";
 
 export interface ZipMoveSource {
   readonly path: string;
+  readonly rawPath?: Uint8Array;
   readonly source: string;
   readonly parent: FuseEntry;
   expected: FuseEntry;
 }
 
-export async function inspectZipMoveSource(scope: ZipScope, path: string, source: string): Promise<ZipMoveSource> {
-  const { fs, signal } = scope.context;
-  const parentPath = await scope.operation(() => realpathFusePath(fs, dirname(path), { signal }));
-  const parent = await scope.stat(parentPath);
+export async function inspectZipMoveSource(scope: ZipScope, path: FusePath, source: string): Promise<ZipMoveSource> {
+  const { fs } = scope.context;
   const expected = await scope.stat(path);
-  if (!parent || parent.attr.type !== "directory" || !expected?.attr.revision) fail("ZIP move requires retained source identity and revision");
+  if (!expected?.attr.revision) fail("ZIP move requires retained source identity and revision");
+  const rawPath = expected.canonicalPath.bytes();
+  const parent = await scope.stat(new BytePath(rawPath.slice(0, Math.max(1, rawPath.lastIndexOf(47)))));
+  if (!parent || parent.attr.type !== "directory") fail("ZIP move requires retained source identity and revision");
   if (expected.attr.type === "directory" ? !fs.rmdir : !fs.unlink) fail("ZIP conditional source removal unavailable");
-  return { path: `${parentPath === "/" ? "" : parentPath}/${path.slice(path.lastIndexOf("/") + 1)}`, source, parent, expected };
+  return { path: zipSourceName(rawPath), rawPath, source, parent, expected };
 }
 
 export interface ZipMoveBacking {
@@ -47,13 +51,13 @@ export async function removeZipSources(scope: ZipScope, sources: Iterable<ZipMov
     try {
       const attr = revisions ? await revisions.get(backing!.identityKey(entry.expected)) : memoryRevisions.get(entry.expected.ino);
       const expected = attr ?? entry.expected.attr;
-      const parent = await scope.stat(dirname(entry.path));
+      const parent = await scope.stat(entry.rawPath ? new BytePath(entry.rawPath.slice(0, Math.max(1, entry.rawPath.lastIndexOf(47)))) : dirname(entry.path));
       try {
       if (!parent || parent.ino !== entry.parent.ino || !expected.revision) fail("ZIP source parent changed before removal");
       const operation = expected.type === "directory" ? fs.rmdir : fs.unlink;
       if (!operation) fail("ZIP conditional source removal unavailable");
       const receipt = await scope.operation(() => operation.call(fs, entry.parent.ino,
-        new TextEncoder().encode(entry.path.slice(entry.path.lastIndexOf("/") + 1)), { signal, ancestors: parent.ancestors, expected: expected.revision!, returnReceipt: true }));
+        entry.rawPath ? entry.rawPath.slice(entry.rawPath.lastIndexOf(47) + 1) : new TextEncoder().encode(entry.path.slice(entry.path.lastIndexOf("/") + 1)), { signal, ancestors: parent.ancestors, expected: expected.revision!, returnReceipt: true }));
       if (!receipt) fail("ZIP source removal receipt unavailable");
       for (const [changed, stat] of [[entry.expected, receipt.entry], [entry.parent, receipt.parent]] as const) {
         if (revisions) await revisions.set(backing!.identityKey(changed), stat);

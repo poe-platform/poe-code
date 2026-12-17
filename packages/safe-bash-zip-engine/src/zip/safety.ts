@@ -1,4 +1,4 @@
-import { isFsError, openFuseFile, resolveFusePath, realpathFusePath, type FuseEntry, type FuseCreatedEntry, type FuseAttributes, type ResolvedFusePath, type FuseStat, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
+import { isFsError, openFuseFile, resolveFusePath, realpathFusePath, type FusePath, type FuseEntry, type FuseCreatedEntry, type FuseAttributes, type ResolvedFusePath, type FuseStat, type FuseRevision } from "@poe-code/safe-fs/runtime-core";
 import { readBytes, type ByteSource, type CommandContext } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { admitArchiveInput, archiveStorageContext, fail, type ArchiveLimits } from "safe-bash-io-engine/commands/archive/internal";
@@ -74,7 +74,7 @@ export class ZipScope {
     try { const value = await pending; this.context.signal.throwIfAborted(); return value; }
     finally { this.pending.delete(pending); }
   }
-  async stat(path: string, followFinal = false): Promise<ResolvedFusePath | undefined> {
+  async stat(path: FusePath, followFinal = false): Promise<ResolvedFusePath | undefined> {
     try {
       return await this.operation(async () => {
         const entry = await resolveFusePath(this.context.fs, path, { signal: this.context.signal, followFinal });
@@ -106,7 +106,7 @@ export class ZipScope {
       async return() { await close(); return { done: true as const, value: undefined }; },
     }) };
   }
-  async *input(path: string, fifo = false, expected?: FuseEntry): ByteSource {
+  async *input(path: FusePath, fifo = false, expected?: FuseEntry): ByteSource {
     const { fs } = this.context;
     const controller = new AbortController();
     const signal = AbortSignal.any([this.context.signal, controller.signal]);

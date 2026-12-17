@@ -9,6 +9,7 @@ export const reservedZipShortOptions = new Set(["mm"]);
 export const zipLongOptions: Readonly<Record<string, string>> = {
   "adjust-sfx": "A", fix: "F", fixfix: "FF",
   "split-size": "s", "split-pause": "sp", "split-verbose": "sv", "split-bell": "sb",
+  unicode: "UN", "show-unicode": "su", "show-just-unicode": "sU",
   fifo: "FI", "DOS-names": "k", regex: "RE",
   password: "P", encrypt: "e",
   "difference-archive": "DF", grow: "g", "temp-path": "b", "junk-sfx": "J",
@@ -23,26 +24,20 @@ export const zipLongOptions: Readonly<Record<string, string>> = {
   "compress-9": "9", "force-zip64": "fz", "strip-extra": "X", "force-descriptors": "fd", "no-wild": "nw", "wild-stop-dirs": "ws", "recurse-patterns": "R", "from-date": "t", "before-date": "tt", "copy-entries": "U", "output-file": "O", "must-match": "MM",
 };
 
-// Include unimplemented Unix options when resolving abbreviations: a partial
-// implementation must not make native-ambiguous prefixes uniquely resolvable.
-const reservedOptions = [
-  "show-unicode", "show-just-unicode",
-];
-
 export function normalizeZipOption(argument: string): string {
   if (!argument.startsWith("--") || argument === "--") return argument;
   const equal = argument.indexOf("=");
   const rawName = argument.slice(2, equal < 0 ? undefined : equal);
   const negate = rawName.endsWith("-");
   const name = negate ? rawName.slice(0, -1) : rawName;
-  const names = [...Object.keys(zipLongOptions), ...reservedOptions];
+  const names = Object.keys(zipLongOptions);
   const matches = names.includes(name) ? [name] : names.filter(option => option.startsWith(name));
   if (matches.length > 1) throw new ZipFailure(16, "Invalid command arguments", `long option '${name}' ambiguous`);
   const matched = matches[0];
   const short = matched === undefined ? undefined : zipLongOptions[matched];
   if (!short) throw new ZipFailure(16, "Invalid command arguments", `unsupported option: --${name}`);
   if (negate && !zipNegatableOptions.has(short)) throw new ZipFailure(16, "Invalid command arguments", `option ${matched} is not negatable`);
-  if (equal >= 0 && short !== "s" && short !== "P" && short !== "i" && short !== "x" && short !== "n" && short !== "Z" && short !== "t" && short !== "tt" && short !== "O" && short !== "ds" && short !== "b" && short !== "lf" && short !== "TT") {
+  if (equal >= 0 && short !== "UN" && short !== "s" && short !== "P" && short !== "i" && short !== "x" && short !== "n" && short !== "Z" && short !== "t" && short !== "tt" && short !== "O" && short !== "ds" && short !== "b" && short !== "lf" && short !== "TT") {
     throw new ZipFailure(16, "Invalid command arguments", `option '${matched}' does not allow a value`);
   }
   if (short === "version") return "--version";

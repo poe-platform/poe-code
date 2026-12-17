@@ -32,7 +32,17 @@ export function compareBytes(left: Uint8Array, right: Uint8Array): number {
  return left.length === right.length ? 0 : left.length < right.length ? -1 : 1;
 }
 export function filledBytes(size: number, value = 0): Uint8Array { return new Uint8Array(size).fill(value); }
-export function latin1Text(bytes: Uint8Array): string { let result = ""; for (const byte of bytes) result += String.fromCharCode(byte); return result; }
+export function latin1Text(bytes: Uint8Array): string {
+ const codes = new Array<number>(Math.min(4096, bytes.length));
+ let result = "";
+ for (let offset = 0; offset < bytes.length; offset += 4096) {
+  const count = Math.min(4096, bytes.length - offset);
+  for (let i = 0; i < count; i++) codes[i] = bytes[offset + i]!;
+  codes.length = count;
+  result += String.fromCharCode(...codes);
+ }
+ return result;
+}
 export function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
  if (left.length !== right.length) return false;
  for (let i = 0; i < left.length; i++) if (left[i] !== right[i]) return false;

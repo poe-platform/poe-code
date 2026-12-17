@@ -12,3 +12,14 @@ test("Base64 preserves binary JSON bytes, padding and subarray boundaries", () =
   assert.equal(base64Text(input), Buffer.from(input).toString("base64"));
  }
 });
+
+
+test("Latin-1 decoding preserves all byte values across blocks and partial views", () => {
+  const bytes = Uint8Array.from({ length: 65545 }, (_, index) => index * 131 + 17);
+  const original = bytes.slice();
+  for (const length of [0, 1, 256, 4095, 4096, 4097, 65535, 65536, 65537]) {
+    const view = bytes.subarray(3, 3 + length);
+    assert.equal(latin1Text(view), Buffer.from(view).toString("latin1"));
+  }
+  assert.deepEqual(bytes, original);
+});

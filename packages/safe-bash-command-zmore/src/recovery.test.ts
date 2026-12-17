@@ -9,7 +9,7 @@ import { createZmoreCommand } from "./index.js";
 // Recorded GNU zmore (gzip 1.12): gzip's output and diagnostics share the
 // pager's input. Its successful status survives bad files and missing operands.
 for (const damage of ["crc", "truncated", "missing", "none"] as const) {
-  for (const flags of [[], ["-s"]]) test(`zmore pages ${damage} input and continues with ${flags}`, async () => {
+  for (const more of ["", "-s"]) test(`zmore pages ${damage} input and continues with MORE=${more}`, async () => {
     const fs = createMemoryFuseFileSystem();
     const original = gzipSync("prefix\n");
     const compressed = damage === "truncated" ? original.subarray(0, -4) : original.slice();
@@ -20,7 +20,7 @@ for (const damage of ["crc", "truncated", "missing", "none"] as const) {
       if (damage !== "missing") await writeFuseFile(fs, "/first.gz", compressed);
       await writeFuseFile(fs, "/good.gz", later);
       const result = await createZmoreCommand().execute({
-        command: "zmore", args: [...flags, "first.gz", "good.gz"], fs, cwd: "/", env: {},
+        command: "zmore", args: ["first.gz", "good.gz"], fs, cwd: "/", env: { MORE: more },
         stdin: toByteSource(""), signal: new AbortController().signal,
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

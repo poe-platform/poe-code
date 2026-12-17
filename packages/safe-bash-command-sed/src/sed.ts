@@ -1,4 +1,3 @@
-import { PublicDiagnostic } from "safe-bash-contracts/public-diagnostic";
 import { scopeFuseFileSystem } from "@poe-code/safe-fs/core";
 import { editInPlace,prepareInPlace } from "./inplace.js";
 import { FsError,writeBytes,writeText,type CommandContext,type CommandDefinition } from "safe-bash-contracts";
@@ -331,10 +330,10 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
       let comparison = 0;
       for (let i = 0; i < required.length; i++) {
         const part = required[i]!;
-        if (!part || [...part].some(character => character < "0" || character > "9")) throw new PublicDiagnostic("expected newer version of sed");
+        if (!part || [...part].some(character => character < "0" || character > "9")) throw new ProgramError("expected newer version of sed");
         if (!comparison) comparison = Number(part) - (supported[i] ?? 0);
       }
-      if (comparison > 0 || comparison === 0 && required.length > supported.length) throw new PublicDiagnostic("expected newer version of sed");
+      if (comparison > 0 || comparison === 0 && required.length > supported.length) throw new ProgramError("expected newer version of sed");
     } else if (kind === "e") {
       horizontal();
       let text = "";
@@ -1237,7 +1236,7 @@ export function sedCommand(options: TextProgramOptions = {}): CommandDefinition 
     context.registerCleanup?.(() => fs.destroy());
     const work = Object.create(context, { fs: { value: fs } }) as CommandContext;
     return executeSedGeneral(work, options, maxProgramInstructions).finally(() => fs.destroy());
-  });
+  }, error => error instanceof ProgramError ? 1 : 4);
   return { ...definition, filesystemRequirements: sedRequirements };
 }
 
@@ -1391,7 +1390,7 @@ Apply a sed program to standard input or virtual files.
     }
     const { program, readFiles } = cached;
     if (sandbox && program.some(instruction => instruction.file !== undefined || instruction.kind === "e" || instruction.evaluate)) {
-      throw new PublicDiagnostic("e/r/w commands disabled in sandbox mode");
+      throw new ProgramError("e/r/w commands disabled in sandbox mode");
     }
     if (debug) {
       await writeText(context.stdout, "SED PROGRAM:\n");

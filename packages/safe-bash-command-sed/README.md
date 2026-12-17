@@ -32,6 +32,8 @@ console.log(result.stdout);
 
 `--help` lists the available options; `--version` identifies the Safe Bash implementation. `--debug` prints the parsed program and execution trace to standard output. `--sandbox` rejects script file reads, writes, and command execution before processing input; input files, `-f` script files, and `-i` edits remain available. `-b`/`--binary` preserve bytes, as the virtual filesystem already does by default.
 
+Syntax and option errors return status `1`. Missing input files return `2` while processing continues with the remaining inputs. Fatal I/O failures, including unreadable script files and failed output writes, return `4`.
+
 `--posix` restricts GNU script syntax and uses POSIX end-of-input behavior for `N`. Setting `POSIXLY_CORRECT` also selects that end-of-input behavior while retaining GNU script syntax.
 
 GNU extensions include one-record reads (`R`), first-record writes (`W`), version requirements through `v 4.9`, and multiline regex flags (`M`/`m`). The `e` command and substitution flag execute through the virtual shell and its existing capabilities and quotas. They require a host that supplies virtual command invocation.

@@ -112,7 +112,7 @@ test("pair substitutions enforce finite step limits on cold and warm programs", 
   const args = ["s/^foo/LIMIT/;s/baz/qux/g", "/input"];
   for (let invocation = 0; invocation < 2; invocation++) {
     const result = await run(command, fs, args, "range");
-    assert.equal(result.exitCode, 2);
+    assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /execution step limit exceeded/);
     assert.equal((await run(createSedCommand(), fs, args, "range")).exitCode, 0);
   }

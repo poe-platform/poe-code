@@ -97,16 +97,16 @@ for (const [program, input, expected] of [
 test("sed translation cache respects locale and character counts", async () => {
   for (const locale of ["C.UTF-8", "C", "POSIX", "C.UTF-8"]) {
     const result = await run(createSedCommand(), ["y/é/e/"], "é\n", undefined, { LC_ALL: locale });
-    assert.equal(result.exitCode, locale === "C.UTF-8" ? 0 : 2);
+    assert.equal(result.exitCode, locale === "C.UTF-8" ? 0 : 1);
   }
   const result = await run(createSedCommand(), ["y/é/ab/"], "é\n");
-  assert.equal(result.exitCode, 2);
+  assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /translation sets have different lengths/);
 });
 
 test("sed bounds expanding UTF-8 translations", async () => {
   const result = await run(createSedCommand({ maxBufferBytes: 16 }), ["y/a/😀/"], "aaaaa\n");
-  assert.equal(result.exitCode, 2);
+  assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /buffer limit exceeded/);
 });
 
@@ -570,7 +570,7 @@ for (const script of ["Q", "z", "F", "T", "0,/a/p", "1~2p", "1,+1p", "1,~2p", "s
     await writeFuseFile(fs, "/input", Buffer.from("a\nb\n"));
     for (const flags of [[], ["--posix"], []]) {
       const result = await run(createSedCommand(), [...flags, "-i", `w /output\n${script}`, "/input"], "", fs);
-      assert.equal(result.exitCode, flags.length ? 2 : script === "q 1" ? 1 : 0, result.stderr);
+      assert.equal(result.exitCode, flags.length ? 1 : script === "q 1" ? 1 : 0, result.stderr);
       if (flags.length) {
         assert.equal(result.stdout, "");
         assert.notEqual(result.stderr, "");
@@ -581,7 +581,7 @@ for (const script of ["Q", "z", "F", "T", "0,/a/p", "1~2p", "1,+1p", "1,~2p", "s
 
 test("sed POSIXLY_CORRECT preserves GNU syntax and --posix takes precedence", async () => {
   assert.equal((await run(createSedCommand(), ["Q"], "a\n", undefined, { POSIXLY_CORRECT: "1" })).exitCode, 0);
-  assert.equal((await run(createSedCommand(), ["--posix", "Q"], "a\n", undefined, { POSIXLY_CORRECT: "1" })).exitCode, 2);
+  assert.equal((await run(createSedCommand(), ["--posix", "Q"], "a\n", undefined, { POSIXLY_CORRECT: "1" })).exitCode, 1);
 });
 
 test("sed --posix rejects programs without truncating output or editing input", async () => {
@@ -589,7 +589,7 @@ test("sed --posix rejects programs without truncating output or editing input", 
   await writeFuseFile(fs, "/input", Buffer.from("a\n"));
   await writeFuseFile(fs, "/output", Buffer.from("keep\n"));
   const result = await run(createSedCommand(), ["--posix", "-i", "w /output\nz", "/input"], "", fs);
-  assert.equal(result.exitCode, 2);
+  assert.equal(result.exitCode, 1);
   assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "a\n");
   assert.equal(Buffer.from(await readFuseFile(fs, "/output")).toString(), "keep\n");
 });

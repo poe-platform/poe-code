@@ -169,7 +169,7 @@ test("sed e retains newlines in zero-delimited mode", async () => {
 
 for (const script of ["R /read", "W /out", "v", "e", "s/x/y/e", "s/x/y/M", "/x/Mp"]) test(`sed POSIX mode rejects ${script}`, async () => {
   const result = await run(["--posix", script], "x\n");
-  assert.equal(result.exitCode, 2);
+  assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
   assert.notEqual(result.stderr, "");
 });

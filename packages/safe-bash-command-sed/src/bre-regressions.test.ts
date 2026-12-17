@@ -104,13 +104,13 @@ for (const program of ["s.[[.a.]/].X.", "s=[[=a=]/]=X="]) {
 for (const program of ["0p", "0,1p", "1,0p"]) {
   test(`sed rejects invalid zero address ${program}`, async () => {
     const result = await runSed({ args: [program], stdin: "x\n" });
-    assert.equal(result.exitCode, 2);
+    assert.equal(result.exitCode, 1);
   });
 }
 
 test("sed admits whole-match replacement size before writing", async () => {
   const result = await runSed({ args: ["s/.*/\\0\\0/"], stdin: "abcd\n" }, { maxBufferBytes: 6 });
-  assert.equal(result.exitCode, 2);
+  assert.equal(result.exitCode, 1);
   assert.equal(result.stdout.length, 0);
 });
 

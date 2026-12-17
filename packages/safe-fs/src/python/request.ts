@@ -11,7 +11,7 @@ const argumentKinds = {
 } as const;
 
 export function parsePythonFsRequest(value: unknown, maxTransferBytes: number): PythonFsRequest {
-  if (!value || typeof value !== "object" || Reflect.ownKeys(value).some(key => key !== "op" && key !== "args")) throw new FsError("EINVAL");
+  if (!value || typeof value !== "object" || Reflect.ownKeys(value).some(key => key !== "op" && key !== "args" && key !== "directory" && key !== "targetDirectory")) throw new FsError("EINVAL");
   const op = Object.getOwnPropertyDescriptor(value, "op")?.value as unknown;
   const args = Object.getOwnPropertyDescriptor(value, "args")?.value as unknown;
   if (typeof op !== "string" || !Object.hasOwn(argumentKinds, op)) throw new FsError("ENOTSUP");
@@ -51,5 +51,15 @@ export function parsePythonFsRequest(value: unknown, maxTransferBytes: number): 
       selected.push(snapshot);
     } else selected.push(argument);
   }
-  return { op, args: selected } as unknown as PythonFsRequest;
+  const directories: { directory?: number; targetDirectory?: number } = {};
+  for (const key of ["directory", "targetDirectory"] as const) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor) continue;
+    const id: unknown = descriptor.value;
+    if (!Object.hasOwn(descriptor, "value") || typeof id !== "number" || !Number.isSafeInteger(id) || id < 1
+      || (key === "targetDirectory" ? op !== "rename" && op !== "link"
+        : !["open", "directoryOpen", "stat", "lstat", "readdir", "realpath", "readlink", "rm", "rmdir", "rmtree", "rmtreeSupported", "rename", "symlink", "link", "mkdir", "chmod", "truncate", "access", "utimes"].includes(op))) throw new FsError("EINVAL", { syscall: op });
+    directories[key] = id;
+  }
+  return { op, args: selected, ...directories } as unknown as PythonFsRequest;
 }

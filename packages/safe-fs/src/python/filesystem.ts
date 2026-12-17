@@ -14,7 +14,7 @@ type PythonOpenFile = Pick<Awaited<ReturnType<typeof openFuseFile>>, "ino" | "fh
 
 import { validatePath } from "../contracts/virtual-path.js";
 
-export type PythonFsRequest =
+export type PythonFsRequest = (
   | { readonly op: "open"; readonly args: readonly [string, number, number?] }
   | { readonly op: "read"; readonly args: readonly [number, number, number | null] }
   | { readonly op: "write"; readonly args: readonly [number, Uint8Array, number | null] }
@@ -26,7 +26,8 @@ export type PythonFsRequest =
   | { readonly op: "rename" | "symlink" | "link"; readonly args: readonly [string, string] }
   | { readonly op: "mkdir"; readonly args: readonly [string, MkdirOptions?] }
   | { readonly op: "chmod" | "truncate" | "access"; readonly args: readonly [string, number] }
-  | { readonly op: "utimes"; readonly args: readonly [string, number, number] };
+  | { readonly op: "utimes"; readonly args: readonly [string, number, number] }
+) & { readonly directory?: number; readonly targetDirectory?: number };
 
 export interface PythonFileSystemOptions {
   readonly cwd: string;
@@ -142,7 +143,14 @@ export class PythonFileSystem {
     }
     const signal = this.#scope.signal;
     signal.throwIfAborted();
-    const options = { signal };
+    const directoryRoot = async (id: number) => {
+      const handle = this.#handles.get(id);
+      if (!(handle instanceof PythonDirectory)) throw new FsError("EBADF");
+      return (await handle.stat()).ino;
+    };
+    const options = { signal,
+      ...(request.directory === undefined ? {} : { root: await directoryRoot(request.directory) }) };
+    const operand = (value: string) => request.directory === undefined ? this.#path(value) : value;
     const fs = this.#fs;
     switch (request.op) {
       case "open": {
@@ -151,7 +159,7 @@ export class PythonFileSystem {
         return this.#acquire(async () => {
           if (supplied.anonymous) {
             if (!fs.createAnonymous) throw new FsError("ENOTSUP", { syscall: "open", path });
-            const directory = await resolveFusePath(fs, this.#path(path), { signal, followFinal: !supplied.noFollow });
+            const directory = await resolveFusePath(fs, operand(path), { ...options, followFinal: !supplied.noFollow });
             try {
               if (directory.attr.type !== "directory") throw new FsError("ENOTDIR", { syscall: "open", path });
               const entry = await fs.createAnonymous(directory.ino, supplied.mode!, options);
@@ -165,7 +173,7 @@ export class PythonFileSystem {
               };
             } catch (error) { await directory.forget().catch(() => {}); throw error; }
           }
-          const handle = await openFuseFile(fs, this.#path(path), { ...supplied, signal });
+          const handle = await openFuseFile(fs, operand(path), { ...supplied, ...options });
           try {
             if ((flags & 512) && supplied.flag === "r") {
               if (!fs.setattr) throw new FsError("ENOTSUP", { syscall: "open", path });
@@ -176,7 +184,7 @@ export class PythonFileSystem {
         });
       }
 
-      case "directoryOpen": return this.#acquire(() => new PythonDirectory(fs, this.#path(request.args[0]), options, this.#directoryLimit));
+      case "directoryOpen": return this.#acquire(() => new PythonDirectory(fs, operand(request.args[0]), options, this.#directoryLimit));
       case "directoryNext": case "directoryRewind": case "directoryLookup": {
         const handle = this.#handles.get(request.args[0]);
         if (!(handle instanceof PythonDirectory)) throw new FsError("EBADF");
@@ -269,30 +277,30 @@ export class PythonFileSystem {
       }
       case "stat":
       case "lstat": {
-        const entry = await resolveFusePath(fs, this.#path(request.args[0]), { ...options, followFinal: request.op === "stat" });
+        const entry = await resolveFusePath(fs, operand(request.args[0]), { ...options, followFinal: request.op === "stat" });
         try { return { ino: entry.ino, attr: entry.attr }; }
         finally { await entry.forget(); }
       }
-      case "realpath": return realpathFusePath(fs, this.#path(request.args[0]), options);
+      case "realpath": return realpathFusePath(fs, operand(request.args[0]), options);
       case "readdir": {
-        const entries = await readFuseDirectory(fs, this.#path(request.args[0]), { ...options, maxEntries: this.#directoryLimit });
+        const entries = await readFuseDirectory(fs, operand(request.args[0]), { ...options, maxEntries: this.#directoryLimit });
         return entries.map(entry => ({ name: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.name), type: entry.type }));
       }
-      case "access": return accessFusePath(fs, this.#path(request.args[0]), request.args[1], options);
-      case "mkdir": return mkdirFusePath(fs, this.#path(request.args[0]), { ...request.args[1], ...options });
+      case "access": return accessFusePath(fs, operand(request.args[0]), request.args[1], options);
+      case "mkdir": return mkdirFusePath(fs, operand(request.args[0]), { ...request.args[1], ...options });
       case "rm": {
         if(!fs.unlink)throw new FsError("ENOTSUP");
-        const parent=await resolveFuseParent(fs,this.#path(request.args[0]),options);
+        const parent=await resolveFuseParent(fs,operand(request.args[0]),options);
         try{return await fs.unlink(parent.ino,parent.name,options);}finally{await parent.forget();}
       }
-      case "rmdir": return rmdirFusePath(fs, this.#path(request.args[0]), options);
+      case "rmdir": return rmdirFusePath(fs, operand(request.args[0]), options);
       case "rmtreeSupported": {
         if (!fs.removeTree) return false;
-        const entry=await resolveFusePath(fs,this.#path(request.args[0]),options);
+        const entry=await resolveFusePath(fs,operand(request.args[0]),options);
         try{return entry.attr.treeRemoval === true;}finally{await entry.forget();}
       }
       case "rmtree": {
-        const path = this.#path(request.args[0]);
+        const path = operand(request.args[0]);
         // Conditional atomic removal is an owning core operation, never a walk/unlink loop.
         if (!fs.removeTree) throw new FsError("ENOTSUP", { syscall: "rmtree", path });
         const parent = await resolveFuseParent(fs, path, options);
@@ -308,23 +316,23 @@ export class PythonFileSystem {
           finally { await parent.forget(); }
         }
       }
-      case "rename": return renameFusePath(fs, this.#path(request.args[0]), this.#path(request.args[1]), options);
-      case "readlink": return readlinkFusePath(fs, this.#path(request.args[0]), options);
-      case "symlink": return symlinkFusePath(fs, request.args[0], this.#path(request.args[1]), options);
-      case "link": return linkFusePath(fs, this.#path(request.args[0]), this.#path(request.args[1]), options);
+      case "rename": return renameFusePath(fs, operand(request.args[0]), request.targetDirectory === undefined ? this.#path(request.args[1]) : request.args[1], { ...options, destinationRoot: request.targetDirectory === undefined ? fs.root : await directoryRoot(request.targetDirectory) });
+      case "readlink": return readlinkFusePath(fs, operand(request.args[0]), options);
+      case "symlink": return symlinkFusePath(fs, request.args[0], operand(request.args[1]), options);
+      case "link": return linkFusePath(fs, operand(request.args[0]), request.targetDirectory === undefined ? this.#path(request.args[1]) : request.args[1], { ...options, destinationRoot: request.targetDirectory === undefined ? fs.root : await directoryRoot(request.targetDirectory) });
       case "chmod": {
         if (!Number.isSafeInteger(request.args[1])) throw new FsError("EINVAL", { syscall: "chmod" });
-        await setattrFusePath(fs, this.#path(request.args[0]), { mode: request.args[1] & 0o7777 }, options);
+        await setattrFusePath(fs, operand(request.args[0]), { mode: request.args[1] & 0o7777 }, options);
         return;
       }
       case "truncate": {
-        await setattrFusePath(fs, this.#path(request.args[0]), { size: fileOffset(request.args[1]) }, options);
+        await setattrFusePath(fs, operand(request.args[0]), { size: fileOffset(request.args[1]) }, options);
         return;
       }
       case "utimes": {
         const atimeNs = BigInt(Math.trunc(request.args[1] * 1e6));
         const mtimeNs = BigInt(Math.trunc(request.args[2] * 1e6));
-        await setattrFusePath(fs, this.#path(request.args[0]), { atimeNs, mtimeNs }, options);
+        await setattrFusePath(fs, operand(request.args[0]), { atimeNs, mtimeNs }, options);
         return;
       }
 

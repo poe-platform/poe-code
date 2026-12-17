@@ -283,7 +283,7 @@ export async function removeFuseEntry(fs: FuseFileSystem, directory: FuseInode, 
   finally { await finishCleanup(() => fs.forget(entry.ino, 1), failed); }
 }
 
-export async function renameFusePath(fs: FuseFileSystem, source: FusePath, destination: FusePath, options: ResolveFusePathOptions & { readonly noReplace?: boolean } = {}): Promise<void> {
+export async function renameFusePath(fs: FuseFileSystem, source: FusePath, destination: FusePath, options: ResolveFusePathOptions & { readonly noReplace?: boolean; readonly destinationRoot?: FuseInode } = {}): Promise<void> {
   options.signal?.throwIfAborted();
   const context = { syscall: "rename", ...(typeof source === "string" ? { path: source } : {}),
     ...(typeof destination === "string" ? { dest: destination } : {}) };
@@ -308,7 +308,7 @@ export async function renameFusePath(fs: FuseFileSystem, source: FusePath, desti
       await fs.access(from.ino, 1, options);
     }
     const targetPath = operand(destination);
-    const to = await walkFusePath(fs, targetPath.bytes, controls, "target");
+    const to = await walkFusePath(fs, targetPath.bytes, { ...controls, ...(options.destinationRoot === undefined ? {} : { root: options.destinationRoot }) }, "target");
     try {
       if (targetPath.trailingSlash) {
         if (to.entry) {
@@ -349,12 +349,12 @@ async function resolveFuseLinkParent(fs: FuseFileSystem, path: FusePath, options
   }
 }
 
-export async function linkFusePath(fs: FuseFileSystem, source: FusePath, destination: FusePath, options: ResolveFusePathOptions = {}): Promise<void> {
+export async function linkFusePath(fs: FuseFileSystem, source: FusePath, destination: FusePath, options: ResolveFusePathOptions & { readonly destinationRoot?: FuseInode } = {}): Promise<void> {
   if (!fs.link) throw new FsError("ENOTSUP");
   const from = await resolveFusePath(fs, source, { ...options, followFinal: options.followFinal ?? false });
   let failed = false;
   try {
-    const to = await resolveFuseLinkParent(fs, destination, options);
+    const to = await resolveFuseLinkParent(fs, destination, { ...options, ...(options.destinationRoot === undefined ? {} : { root: options.destinationRoot }) });
     try {
       const entry = await fs.link(from.ino, to.ino, to.name, options);
       await fs.forget(entry.ino, 1);

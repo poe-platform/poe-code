@@ -8,7 +8,12 @@ transport and its interpreter/pipe shutdown. The service never mirrors a tree,
 reopens a descriptor by pathname, or buffers a file for delayed writeback.
 
 Paths are joined to the absolute constructor cwd without collapsing supplied
-symlink-sensitive components. Canonical backends remain responsible for path,
+symlink-sensitive components. Path requests can instead supply `directory`, an
+open directory handle defining the retained traversal root. Renames and links
+can independently supply `targetDirectory` for their destination. These operands
+follow directory identity across rename and pathname replacement; traversal
+cannot escape the selected directory. The transport must keep both descriptors
+open until the operation settles. Canonical backends remain responsible for path,
 symlink, permission, mount and quota semantics. The optional `write` callback
 wraps descriptor writes for shell-owned output accounting. Acquisition and
 capability admission use the shared FUSE runtime. The service does not advertise

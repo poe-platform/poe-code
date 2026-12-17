@@ -1,6 +1,5 @@
 import {FsError} from '../contracts/errors.js';
-import type {FsOptions} from '../contracts/filesystem.js';
-import type {FuseDirectoryEntry,FuseFileSystem} from '../contracts/fuse.js';
+import type {FuseDirectoryEntry,FuseFileSystem,ResolveFusePathOptions} from '../contracts/fuse.js';
 import {finishCleanup} from '../contracts/cleanup.js';
 import {iterateFuseDirectory,resolveFusePath} from '../fs/fuse-runtime.js';
 
@@ -14,9 +13,9 @@ export class PythonDirectory {
  #root:Awaited<ReturnType<typeof resolveFusePath>>|undefined;
  readonly #fs:FuseFileSystem;
  readonly #path:string;
- readonly #options:FsOptions;
+ readonly #options:ResolveFusePathOptions;
  readonly #limit:number;
- constructor(fs:FuseFileSystem,path:string,options:FsOptions,limit:number){
+ constructor(fs:FuseFileSystem,path:string,options:ResolveFusePathOptions,limit:number){
   this.#fs=fs;this.#path=path;this.#options=options;this.#limit=limit;
  }
  async prepare():Promise<void>{

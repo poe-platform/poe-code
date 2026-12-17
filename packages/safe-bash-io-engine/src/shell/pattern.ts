@@ -270,6 +270,9 @@ const syncPatternRegexCache = new Map<string, RegExp | null>();
 function getCompiledSyncPatternRegex(pattern: string): RegExp | null {
   const cached = syncPatternRegexCache.get(pattern);
   if (cached !== undefined) return cached;
+  if (syncPatternRegexCache.size >= 256) {
+    syncPatternRegexCache.delete(syncPatternRegexCache.keys().next().value!);
+  }
   let regexBody = "^";
   let starCount = 0;
   for (let i = 0; i < pattern.length; i++) {
@@ -362,9 +365,6 @@ function getCompiledSyncPatternRegex(pattern: string): RegExp | null {
     compiled = new RegExp(regexBody, "su");
   } catch {
     compiled = null;
-  }
-  if (syncPatternRegexCache.size >= 256) {
-    syncPatternRegexCache.delete(syncPatternRegexCache.keys().next().value!);
   }
   syncPatternRegexCache.set(pattern, compiled);
   return compiled;

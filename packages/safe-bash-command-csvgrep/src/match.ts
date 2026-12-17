@@ -33,7 +33,7 @@ const digitStarts = [
 ];
 type Atom =
   | { kind: "cell"; test: (char: string) => boolean }
-  | { kind: "anchor"; test: (chars: readonly string[], at: number) => boolean };
+  | { kind: "anchor"; test: (text: string, at: number) => boolean };
 function compileSequence(pattern: string, b: CsvBudget): (text: string) => boolean {
   const atoms: Atom[] = [];
   let ascii = false,
@@ -119,13 +119,13 @@ function compileSequence(pattern: string, b: CsvBudget): (text: string) => boole
     if (char === "^")
       atoms.push({
         kind: "anchor",
-        test: (chars, at) => at === 0 || (multiline && chars[at - 1] === "\n")
+        test: (text, at) => at === 0 || (multiline && text[at - 1] === "\n")
       });
     else if (char === "$")
       atoms.push({
         kind: "anchor",
-        test: (chars, at) =>
-          at === chars.length || (chars[at] === "\n" && (multiline || at === chars.length - 1))
+        test: (text, at) =>
+          at === text.length || (text[at] === "\n" && (multiline || at === text.length - 1))
       });
     else if (char === ".") atoms.push({ kind: "cell", test: (cell) => dotall || cell !== "\n" });
     else if (char === "\\") {
@@ -134,7 +134,7 @@ function compileSequence(pattern: string, b: CsvBudget): (text: string) => boole
       if (next === "A" || next === "Z")
         atoms.push({
           kind: "anchor",
-          test: (chars, at) => (next === "A" ? at === 0 : at === chars.length)
+          test: (text, at) => (next === "A" ? at === 0 : at === text.length)
         });
       else atoms.push({ kind: "cell", test: escape(next) });
     } else if (char === "[") {
@@ -198,20 +198,27 @@ function compileSequence(pattern: string, b: CsvBudget): (text: string) => boole
   return (text) => {
     b.charge("work", text.length);
     b.charge("retainedBytes", text.length * 24 + 32);
-    const chars = Array.from(text);
-    for (let start = 0; start <= chars.length; start++) {
+    for (let start = 0; start <= text.length; start += text.codePointAt(start)! > 0xffff ? 2 : 1) {
       let at = start,
         matched = true;
       for (const atom of atoms) {
         b.charge("work", 1);
         if (atom.kind === "anchor") {
-          if (!atom.test(chars, at)) {
+          if (!atom.test(text, at)) {
             matched = false;
             break;
           }
-        } else if (at === chars.length || !atom.test(chars[at++]!)) {
-          matched = false;
-          break;
+        } else {
+          if (at === text.length) {
+            matched = false;
+            break;
+          }
+          const width = text.codePointAt(at)! > 0xffff ? 2 : 1;
+          if (!atom.test(text.slice(at, at + width))) {
+            matched = false;
+            break;
+          }
+          at += width;
         }
       }
       if (matched) return true;

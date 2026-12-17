@@ -151,3 +151,59 @@ test("mixed-case and nonletter ignore-case ranges fail instead of folding endpoi
   for (const regex of ["(?i)[A-z]", "(?i)[@-C]", "(?i)[0-Z]", "(?i)[0-9]"])
     assert.throws(() => createMatcher({ regex }, new Set(), budget()), { code: "UNSUPPORTED" });
 });
+
+test("regex fields are scanned without materializing a character array", (t) => {
+  const text = "😀éa".repeat(1000);
+  const match = createMatcher({ regex: "z$" }, new Set(), budget())!;
+  const original = Array.from;
+  t.mock.method(Array, "from", (...args: Parameters<typeof Array.from>) => {
+    assert.ok(args[0] !== text, "field must not be copied to a character array");
+    return Reflect.apply(original, Array, args);
+  });
+  assert.equal(match(text), false);
+});
+
+test("sequence retries, atoms and anchors consume whole code points including lone surrogates", () => {
+  for (const [regex, text, expected] of [
+    ["^.$", "😀", true], ["^..$", "😀", false], ["😀a$", "é😀a", true],
+    ["[😀-🙏]$", "x😁", true], ["[^😀]$", "😀", false],
+    ["\\d$", "x𝟘", true], ["\\D$", "𝟘", false],
+    [".$", "😀\n", true], [".\\Z", "😀\n", false],
+    ["(?m)^😀$", "x\n😀\ny", true], ["\\A😀\\Z", "😀", true],
+    ["$", "😀", true], ["^$", "", true], ["(?m)^$", "😀\n\nx", true],
+    ["\ud83d", "😀", false], ["\ude00", "😀", false],
+    ["^.$", "\ud83d", true], ["^.$", "\ude00", true],
+    ["\ud83da", "😀\ud83da", true], ["\ude00$", "😀\ude00", true]
+  ] as const) {
+    assert.equal(createMatcher({ regex }, new Set(), budget())!(text), expected, JSON.stringify([regex, text]));
+  }
+});
+
+test("Unicode scanning preserves exact work, retained charges and finite boundaries", () => {
+  // Pattern and compilation cost four units; scanning costs four UTF-16 units and four atom tests.
+  const limits = { work: 12, retainedBytes: 390 };
+  const b = new CsvBudget(limits, new AbortController().signal);
+  assert.equal(createMatcher({ regex: "z$" }, new Set(), b)!("😀az"), true);
+  assert.equal(b.accounting.work, limits.work);
+  assert.equal(b.accounting.retainedBytes, limits.retainedBytes);
+  for (const key of ["work", "retainedBytes"] as const) {
+    const limited = new CsvBudget({ ...limits, [key]: limits[key] - 1 }, new AbortController().signal);
+    assert.throws(() => createMatcher({ regex: "z$" }, new Set(), limited)!("😀az"), { code: "LIMIT", message: `${key} limit exceeded` });
+  }
+});
+
+test("regex scanning observes cancellation before scanning and between retries", () => {
+  for (const abortAt of [1, 5]) {
+    const controller = new AbortController();
+    const reason = new Error("cancel regex scan");
+    const b = new CsvBudget({}, controller.signal);
+    const match = createMatcher({ regex: "z$" }, new Set(), b)!;
+    const charge = b.charge.bind(b);
+    let calls = 0;
+    b.charge = (key, amount) => {
+      if (++calls === abortAt) controller.abort(reason);
+      charge(key, amount);
+    };
+    assert.throws(() => match("😀😀😀"), error => error === reason);
+  }
+});

@@ -1,4 +1,4 @@
-import { parseArguments } from "./arguments.js";
+import { argumentBytes, parseArguments } from "./arguments.js";
 import { syncCommandEvaluators } from "safe-bash-io-engine/internal";
 export function evalSyncTruncate(
   opArgs: readonly string[],
@@ -8,16 +8,17 @@ export function evalSyncTruncate(
   try {
     const args = parseArguments(opArgs, false);
     if (args.display || args.ioBlocks || !writeFileSync || args.files.length === 0) return undefined;
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     let refSize: bigint | undefined;
     if (args.reference !== undefined) {
       if (args.reference.endsWith("/") || args.reference.endsWith("/.") || args.reference.includes("/./") || /(?:^|\/)\.\.(?:\/|$)/.test(args.reference)) return undefined;
-      const refBytes = readFileSync?.(args.reference);
+      const refBytes = readFileSync?.(decoder.decode(argumentBytes(args.reference)));
       if (!refBytes) return undefined;
       refSize = BigInt(refBytes.length);
     }
     const blockFactor = 1n;
-    const planned: Array<{ file: string; out: Uint8Array }> = [];
-    for (const file of args.files) {
+    for (const name of args.files) {
+      const file = decoder.decode(argumentBytes(name));
       if (file.endsWith("/") || /(?:^|\/)\.\.(?:\/|$)/.test(file)) return undefined;
       const existing = readFileSync?.(file);
       if (!existing && args.noCreate) return undefined;
@@ -39,9 +40,6 @@ export function evalSyncTruncate(
       if (existing && existing.length > 0) {
         out.set(existing.subarray(0, Math.min(existing.length, n)));
       }
-      planned.push({ file, out });
-    }
-    for (const { file, out } of planned) {
       if (!writeFileSync(file, out)) return undefined;
     }
     return "";

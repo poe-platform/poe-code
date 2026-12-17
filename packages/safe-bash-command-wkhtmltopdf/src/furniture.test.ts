@@ -114,8 +114,8 @@ test("supplied font controls furniture measurement and overrides font-name", asy
   assert.ok(Math.abs(glyphs[1]!.matrix[4] + glyphs[1]!.advanceWidth - 540) < 0.001);
 });
 
-for (const args of [["--header-font-name", "Unavailable Face", "--header-left", "Text"], ["--header-html", "header.html"], ["--footer-html", "footer.html"]]) {
-  test(`unsupported furniture stays explicit and preserves output: ${args[0]}`, async () => {
+for (const args of [["--header-font-name", "Unavailable Face", "--header-left", "Text"], ["--header-font-name", "constructor", "--header-left", "Text"], ["--header-html", "header.html"], ["--footer-html", "footer.html"]]) {
+  test(`unsupported furniture stays explicit and preserves output: ${args.join(" ")}`, async () => {
     const { result, errors } = await render(args);
     assert.equal(result.exitCode, 1);
     assert.match(errors, /UNSUPPORTED_CAPABILITY/);

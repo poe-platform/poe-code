@@ -1192,7 +1192,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
                 const aliases: Record<string, Standard14FontName> = {
                     arial: "Helvetica", "times new roman": "Times-Roman", "courier new": "Courier",
                 };
-                const standardName = aliases[name] ?? (Object.keys(STANDARD_14_FONTS) as Standard14FontName[])
+                const standardName = (Object.hasOwn(aliases, name) ? aliases[name] : undefined) ?? (Object.keys(STANDARD_14_FONTS) as Standard14FontName[])
                     .find(candidate => candidate.toLowerCase() === name && candidate !== "Symbol" && candidate !== "ZapfDingbats");
                 if (!standardName) throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY",
                     "Furniture requires a supported PDF font name or --font-file", `--${edge}-font-name`);

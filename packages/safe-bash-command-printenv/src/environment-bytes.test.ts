@@ -46,3 +46,10 @@ test("printenv counts retained output bytes and rejects overflow before writing"
  await assert.rejects(async () => createPrintenvCommand({ limits: { maxOutputBytes: 8 } }).execute(exceeds.context), { code: "EFBIG" });
  assert.deepEqual(exceeds.output, { stdout: [], stderr: [] });
 });
+
+test("printenv never reads inherited environment values", async () => {
+ const { context, output } = invocation(["INHERITED"]);
+ Object.setPrototypeOf(context.env, { INHERITED: "private" });
+ assert.equal((await createPrintenvCommand().execute(context)).exitCode, 1);
+ assert.deepEqual(output, { stdout: [], stderr: [] });
+});

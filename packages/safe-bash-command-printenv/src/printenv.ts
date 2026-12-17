@@ -33,7 +33,7 @@ export function createPrintenvWithSettings(configuration: Settings): CommandDefi
     if (names.length) {
       for (const name of names) {
         context.signal.throwIfAborted();
-        const value = getEnvironmentValue(context.env, name);
+        const value = Object.hasOwn(context.env, name) ? getEnvironmentValue(context.env, name) : undefined;
         if (name.includes("=") || value === undefined) missing = true;
         else append(value);
       }

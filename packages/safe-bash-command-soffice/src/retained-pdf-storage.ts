@@ -1,3 +1,4 @@
+import { renderDocxChart } from "./retained-docx-chart.js";
 import {docxPdfPageGeometry} from "./docx-page-size.js";
 import { docxPatternUnderline } from "./docx-underline.js";
 import {docxBidiBorderPaths} from "./docx-bidi-pdf.js";
@@ -485,6 +486,7 @@ export class RetainedPdf {
     }
   }
   async image(image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, placement: {x: number; y: number; width: number; height: number; rotation?: number}, crop?: RetainedImage["crop"]): Promise<void> {
+    if (image.chart) { await renderDocxChart(this, this.storage, image, placement, this.context); return; }
     const values = [image.width, image.height, image.components, Number(image.jpeg), image.position, image.size, image.alpha];
     for (const [offset, value] of values.entries()) await this.images.set(BigInt(this.imageCount * 7 + offset), BigInt(value));
     const rotation = placement.rotation ? docxImageRotationMatrix(placement.rotation, placement.x, placement.y, placement.width, placement.height).map(formatPdfNumber).join(" ") + " cm\n" : "";

@@ -6,6 +6,7 @@ import type { RetainedImage } from "./retained-blocks.js";
 
 /** Image samples and encoded payloads remain in the document's caller backing. */
 export async function retainPdfImage(storage: PagedStorage, image: RetainedImage, signal: AbortSignal, lossless = true, quality = 90, maxResolution = 0) {
+  if (image.chart) return {chart: image.chart, position: image.position, size: image.size, width: image.width, height: image.height};
   const dimensions = (width: number, height: number) => {
     // LibreOffice preserves small source images even above the requested DPI.
     if (width <= 50 || height <= 50) return {width, height};

@@ -260,7 +260,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   const paragraphProperties = docxParagraphProperties(styleRoot, root, overrideTableStyle, doNotUseHTMLParagraphAutoSpacing);
   const tableProperties = docxTableProperties(styleRoot, Number(compatibility ? compatibility.attributes.find(attribute => attribute.localName === "val")?.value : 0));
   if (pdf && !pptxElements(root, "chart").next().done)
-    throw new Error("Unsupported DOCX chart in PDF export: replace the chart with an image before converting.");
+    throw new Error("DOCX chart PDF conversion requires the asynchronous runSofficeCli API");
   const background = root.children.find(child => child.localName === "document")?.children.find(child => child.localName === "background");
   const displayBackground = settingsRoot && pptxElements(settingsRoot, "displayBackgroundShape").next().value;
   const pageBackground = pdf && displayBackground && [undefined, "1", "true", "on"].includes(attribute(displayBackground, "val")) ? docxPageBackground(background && attribute(background, "color")) : undefined;

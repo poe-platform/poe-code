@@ -87,17 +87,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const xml = await openRetainedXml(read(span), { signal, workingStorage: { fs: context.fs, directory: context.cwd } });
     const indexed = new OfficeXml(xml, storage, signal);
     try {
-      // Check before compatibility filtering so extended charts cannot disappear
-      // through an unsupported Choice or an empty Fallback.
-      let chartWork = 0;
-      if (documentBlocks) for await (const token of xml.tokens()) {
-        signal.throwIfAborted();
-        if (++chartWork % 256 === 0) await yieldTurn(signal);
-        if (token.kind === "start-name" && await indexed.name(token.range) === "chart")
-          throw new Error("Unsupported DOCX chart in PDF export: replace the chart with an image before converting.");
-      }
       const tokens = documentBlocks ? docxCompatibilityTokens(xml, storage, context) : xml.tokens();
       await indexed.retain(documentBlocks && visible && !(documentBlocks.preserveHiddenText && span === document) ? docxVisibleTokens(xml, tokens, styles, await names.get(await literal("word/settings.xml")), storage, context) : tokens);
+      if (documentBlocks && (!pdf || span !== document))
+        for await (const ignored of indexed.elements(0, indexed.count, ["chart"], true))
+          throw new Error("Unsupported DOCX chart outside the PDF document body");
       return indexed;
     } catch (error) { await xml.close().catch(() => {}); throw error; }
   };
@@ -192,6 +186,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           let modeText = "", typeText = "";
           if (mode?.length === 8) for await (const bytes of xml.xml.read(mode)) modeText += new TextDecoder().decode(bytes);
           if (type && type.length < 128) for await (const bytes of xml.xml.read(type)) typeText += new TextDecoder().decode(bytes);
+          if (modeText === "External" && typeText.endsWith("/chart")) continue;
           theme = typeText.endsWith("/theme");
           comments = Boolean(documentBlocks) && modeText !== "External" && typeText.endsWith("/comments");
           if (theme && (modeText === "External" || fontTheme)) throw new Error("Unsupported DOCX run font theme relationship");
@@ -2101,9 +2096,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (reference) break;
           }
         }
+        let chart = false;
+        if (documentBlocks && pdf) for await (const occurrence of xml.elements(drawing.open + 1, drawing.end, ["chart"], true, true)) {
+          if (chart || reference) throw new Error("Unsupported DOCX drawing with multiple chart or picture objects");
+          chart = true;
+          reference = await xml.attribute(occurrence, "id");
+          if (!reference) throw new Error("Missing referenced DOCX chart relationship");
+        }
         if (reference) {
-          const target = await relationships.get(await retain(xml.xml.read(reference))), media = target ? await names.get(target) : undefined;
-          if (!media && documentBlocks) throw new Error("Missing referenced DOCX image");
+          const target = await relationships.get(await retain(xml.xml.read(reference))), source = target ? await names.get(target) : undefined;
+          const media = source && chart ? {...source, chart: {theme: fontTheme}} : source;
+          if (!media && documentBlocks) throw new Error(chart ? "Missing referenced DOCX chart" : "Missing referenced DOCX image");
           if (media && documentBlocks) {
             const pagePosition = await retainedDocxImageAnchor(xml, drawing);
             if (inCell && pagePosition?.verticalRelativeFrom === "paragraph") throw new Error("Unsupported DOCX floating picture: paragraph-relative table image");

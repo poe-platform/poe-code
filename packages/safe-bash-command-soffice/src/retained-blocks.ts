@@ -138,6 +138,7 @@ export interface RetainedTable {
 }
 
 export interface RetainedImage {
+  readonly chart?: {readonly theme?: SofficeSnapshot | undefined} | undefined;
   /** Editable Draw stroke width in millimeters and opacity in percent. */
   readonly stroke?: {readonly width: number; readonly color: number; readonly opacity: number; readonly preset?: keyof typeof import("./docx-image-effects.js").docxPictureDashes | undefined} | undefined;
   /** Editable Writer border width in points. */

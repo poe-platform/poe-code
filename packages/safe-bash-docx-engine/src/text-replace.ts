@@ -1,3 +1,5 @@
+import { bookmarkInventory } from "./bookmarks.js";
+import { parseFields } from "./field-parser.js";
 import { documentDialects, dialectForNamespace } from "./dialect.js";
 import { assertOutsideRevisionRanges, revisionInfo, containsActiveTableHistory } from "./revision-markup.js";
 import { archiveSettings } from "./archive.js";
@@ -84,10 +86,36 @@ async function mutateDocumentText(input: Uint8Array, identity: PublicationInput 
   const opts = invocation.options as DocxOperationArguments<"text.replace"> & Partial<DocxOperationArguments<"lorem.set">>;
   const budget = settings.budget.lower(Object.fromEntries((opts.limit ?? []).map(item => [item.name, item.value])));
   const document = await openDocumentLocations(input, { ...settings, budget }, "inventory");
-  const selected = new TextSelectionIndex(resolveDocxSelection(document, invocation), budget);
+  let selection = resolveDocxSelection(document, invocation);
   const archive = document.snapshot();
   assertDocumentEditable(archive, { ...settings, budget }, archive);
   const editor = new DocumentArchiveEditor(archive, {}, undefined, budget);
+  // Marker-based resources own a sibling interval, not an XML subtree.
+  let boundary: { start: readonly number[]; end: readonly number[] } | undefined;
+  if (selection.length === 1 && ["bookmark", "field", "annotation"].includes(selection[0]!.kind)) {
+    const target = selection[0]!;
+    const xml = editor.xml(target.value.part.slice(1));
+    let node = xml.root;
+    for (const index of target.value.path) node = node.children[index]!;
+    if (node.localName === "bookmarkStart" || node.localName === "fldChar") {
+      const story = document.list("story", { scope: "all-stories" }).find(story => story.value.story === target.value.story)!;
+      let end: readonly number[] | undefined;
+      if (node.localName === "bookmarkStart") {
+        const marker = bookmarkInventory(new Map([[target.value.part, xml]]), budget).starts.find(marker => marker.node === node);
+        if (marker?.issues.some(issue => !["overlap", "crossing"].includes(issue)))
+          throw new UnsupportedEditError("The selected bookmark has unsupported boundaries.");
+        end = marker?.end?.path;
+      } else {
+        let root = xml.root;
+        for (const index of story.value.path) root = root.children[index]!;
+        end = parseFields(root, story.value.path, budget, xml.compatibility.content).find(field => field.node === node)?.endPath;
+      }
+      if (!end) throw new UnsupportedEditError("The selected text resource has no closing boundary.");
+      boundary = { start: target.value.path, end };
+      selection = [story];
+    }
+  }
+  const selected = new TextSelectionIndex(selection, budget);
   const matches: Match[] = [];
   const fields = new Map<string, boolean[]>();
   const reviewRanges = new Map<string, Set<string>>();
@@ -221,7 +249,8 @@ async function mutateDocumentText(input: Uint8Array, identity: PublicationInput 
         budget.charge("work", text.length);
         budget.charge("retainedBytes", scalars.length * 8);
         budget.charge("work", targets.reduce((work, target) => work + target.value.path.length, 0));
-        const target = targets.find(target => pathContains(target.value.path, path));
+        const inBoundary = !boundary || compareTextPaths(boundary.start, path, budget) < 0 && compareTextPaths(path, boundary.end, budget) < 0;
+        const target = inBoundary ? targets.find(target => pathContains(target.value.path, path)) : undefined;
         const offset = target?.kind === "run" ? runOffset.value : logicalOffset;
         const range = target?.value.range;
         const from = range ? Math.max(0, Math.min(scalars.length, range.start - offset)) : 0;
@@ -476,4 +505,12 @@ function formattedRun(leaf: Leaf, text: string, opts: DocxOperationArguments<"te
     { ...(opts.bold === undefined ? {} : { bold: opts.bold }), ...(opts.italic === undefined ? {} : { italic: opts.italic }) },
     activeXmlChildren(leaf.editor, budget));
   return runOpen(leaf.run) + properties + textMarkup(leaf.node, text) + `</${leaf.run.name}>`;
+}
+
+function compareTextPaths(left: readonly number[], right: readonly number[], budget: DocumentBudget): number {
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    budget.charge("work", 1);
+    if (left[i] !== right[i]) return left[i]! - right[i]!;
+  }
+  return left.length - right.length;
 }

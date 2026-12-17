@@ -4,6 +4,7 @@ import { UnsupportedEditError } from "./xml-write.js";
 import { closedRecord, SelectionError, type Location, type LocationKind } from "./location-token.js";
 import { docxOperationSchemas } from "./operation-schema.js";
 import { docxLocationBudgets, type DocumentLocations, type LocationQuery } from "./locations.js";
+import { collectDocumentRevisions } from "./revisions.js";
 import type { DocumentScope } from "./location-index.js";
 
 const resourceKinds: Readonly<Record<string, LocationKind>> = {
@@ -22,7 +23,8 @@ export function resolveDocxSelection(document: DocumentLocations, value: DocxInv
     : inserting && ["runs", "links", "bookmarks", "comments", "fields", "toc", "captions"].includes(resource) ? "paragraph"
     : inserting && ["paragraphs", "tables", "lists"].includes(resource) ? "story"
     : operation === "text.get" && options.section === undefined ? "story" : resourceKinds[resource];
-  if (!targetKind || ["control", "revision", "shape", "field", "bookmark"].some(key => options[key] !== undefined && !(key === "shape" && ["text", "shapes"].includes(resource)) && !(key === "bookmark" && ["links", "bookmarks"].includes(resource)) && !(key === "field" && ["fields", "toc", "captions"].includes(resource))) || resource !== "links" && options.link !== undefined)
+  const replace = operation === "text.replace";
+  if (!targetKind || !replace && (["control", "revision", "shape", "field", "bookmark"].some(key => options[key] !== undefined && !(key === "shape" && ["text", "shapes"].includes(resource)) && !(key === "bookmark" && ["links", "bookmarks"].includes(resource)) && !(key === "field" && ["fields", "toc", "captions"].includes(resource))) || resource !== "links" && options.link !== undefined))
     throw new UnsupportedEditError("This resource selector is not implemented.");
   const mutable = docxOperationSchemas[operation]!.mutates;
   const text = resource === "text" || resource === "lorem";
@@ -36,7 +38,7 @@ export function resolveDocxSelection(document: DocumentLocations, value: DocxInv
     let location = document.resolve<LocationKind>(options.select, resource === "bookmarks" ? inserting ? "paragraph" : "bookmark" : undefined);
     if (text && location.kind === "shape") location = document.shapeStory(location.token);
     const acceptable = operation === "images.add" ? ["story", "cell", "paragraph"]
-      : text ? ["story", "paragraph", "run", "table", "cell"]
+      : text ? ["story", "paragraph", "run", "table", "cell", ...(replace ? ["link", "control", "annotation", "field", "bookmark"] : [])]
       : inserting && ["paragraphs", "tables", "lists"].includes(resource) ? ["story", "cell", "paragraph"]
       : ["runs.set", "runs.remove"].includes(operation) && location.value.range !== null ? ["run", "paragraph"]
       : resource === "tables" ? ["table", "cell"] : [targetKind];
@@ -57,10 +59,13 @@ export function resolveDocxSelection(document: DocumentLocations, value: DocxInv
         throw new InvalidValueError("Note selection requires an explicit footnotes or endnotes scope.");
       owner = document.at("story", (options.comment ?? options.note) as number, { scope });
     }
-    for (const kind of ["table", "cell", "paragraph", "run", "image", "shape", "link", "bookmark", "field"] as const) {
+    for (const kind of ["table", "cell", "paragraph", "run", "image", "shape", "link", "bookmark", "field", "control"] as const) {
       if (options[kind] === undefined || kind === "bookmark" && resource === "links") continue;
       if (kind === "cell") owner = document.cell(owner!.token, options.cell as string);
       else owner = document.at(kind, options[kind] as number, owner ? { owner: owner.token } : query);
+    }
+    if (replace && options.revision !== undefined) {
+      owner = collectDocumentRevisions(document, { ...(owner ? { select: owner.token } : query), revision: options.revision as number }, docxLocationBudgets.get(document)!).items[0]!.location;
     }
     if (text && owner?.kind === "shape") owner = document.shapeStory(owner.token);
     if (owner) {

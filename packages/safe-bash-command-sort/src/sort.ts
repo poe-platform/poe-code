@@ -509,7 +509,8 @@ async function executeSort(context: CommandContext, settings: SortCommandsOption
   await assertInputRequirements(context, parsed.operands);
   if (!checking && value(parsed, "o") !== undefined) assertCommandRequirements(context, textOutputRequirements, ["output"]);
   const rawSeparator = value(parsed, "t");
-  const separatorText = rawSeparator === "" || rawSeparator === "\\0" ? "\0" : rawSeparator;
+  if (rawSeparator === "") throw new UsageError("empty tab");
+  const separatorText = rawSeparator === "\\0" ? "\0" : rawSeparator;
   if (separatorText !== undefined && encoder.encode(separatorText).length !== 1) throw new UsageError("field separator must be one byte");
   const separator = separatorText === undefined ? undefined : encoder.encode(separatorText)[0];
   const keys = (parsed.values.get("k") ?? []).map(sortKey);

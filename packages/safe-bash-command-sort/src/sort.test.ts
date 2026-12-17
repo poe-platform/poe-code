@@ -57,6 +57,29 @@ for (const [args, stdin, stdout] of [
   });
 }
 
+for (const args of [["-t", ""], ["--field-separator", ""], ["--field-separator="]]) {
+  test(`rejects an empty field separator: ${JSON.stringify(args)}`, async () => {
+    const ctx = await context([...args, "-k2,2", "-o", "result"]);
+    await writeFuseFile(ctx.fs, "/work/result", new TextEncoder().encode("unchanged\n"));
+    const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource("a:2\nb:1\n") });
+    assert.equal(result.exitCode, 2);
+    assert.equal(Buffer.concat(ctx.output).toString(), "");
+    assert.equal(Buffer.concat(ctx.errors).toString(), "sort: empty tab\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(ctx.fs, "/work/result")), "unchanged\n");
+  });
+}
+
+for (const separator of [":", "\\0"]) {
+  test(`sorts by an explicit field separator: ${separator}`, async () => {
+    const byte = separator === "\\0" ? "\0" : separator;
+    const ctx = await context(["-t", separator, "-k2,2"]);
+    const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(`a${byte}2\nb${byte}1\n`) });
+    assert.equal(result.exitCode, 0);
+    assert.equal(Buffer.concat(ctx.output).toString(), `b${byte}1\na${byte}2\n`);
+    assert.equal(Buffer.concat(ctx.errors).toString(), "");
+  });
+}
+
 for (const option of ["-T", "--temporary-directory", "--compress-program"]) {
   test(`requires a value for ${option}`, async () => {
     const ctx = await context([option]);

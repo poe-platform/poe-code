@@ -23,6 +23,9 @@ async function run(args: string[], files: Record<string, string> = {}, input = "
 // Mike yq v4.53.3 pkg/yqlib/format.go and cmd/utils.go: recognized extensions
 // select the input and default output formats; the first filename governs all inputs.
 for (const [extensions, input, expected] of [
+  [["hcl", "h", "tf"], "value = 7\n", '{"value":7}\n'],
+  [["kyaml", "ky"], '{value: 7,}\n', '{"value":7}\n'],
+  [["lua", "l"], "return {value = 7}", '{"value":7}\n'],
   [["toml", "TOML"], "value = 7\n", '{"value":7}\n'],
   [["xml", "x"], "<value>seven</value>\n", '{"value":"seven"}\n'],
   [["csv", "c"], "value\n7\n", '[{"value":7}]\n'],
@@ -77,7 +80,7 @@ test("automatically detected codecs retain input limits and failed edits preserv
   assert.deepEqual(result.files, files);
 });
 
-for (const extension of ["hcl", "tf", "kyaml", "lua", "sh"]) test(`automatic detection preserves the bounded profile for .${extension}`, async () => {
+for (const extension of ["sh"]) test(`automatic detection preserves the bounded profile for .${extension}`, async () => {
   const files = { [`data.${extension}`]: "value: 7\n" };
   const result = await run(["-ojson", ".", ...Object.keys(files)], files);
   assert.equal(result.result[0], 1);
@@ -87,4 +90,18 @@ for (const extension of ["hcl", "tf", "kyaml", "lua", "sh"]) test(`automatic det
   assert.deepEqual(await run(["-pyaml", "-oyaml", ".", ...Object.keys(files)], files), {
     result: [0, "value: 7\n", ""], files,
   });
+});
+
+for (const [name, input, output] of [
+  ["data.hcl", "value = 7\n", "value = 8\n"],
+  ["data.kyaml", "{value: 7,}\n", "{\n  value: 8,\n}\n"],
+  ["data.lua", "return {value = 7}", 'return {\n\t["value"] = 8;\n};\n'],
+] as const) test(`in-place editing preserves ${name}'s format`, async () => {
+  assert.deepEqual(await run(["-i", ".value = 8", name], { [name]: input }), {
+    result: [0, "", ""], files: { [name]: output },
+  });
+  const files = { [name]: input };
+  const failed = await run(["-i", ".value = 8", name], files, "", { maxOutputBytes: 2 });
+  assert.equal(failed.result[0], 1);
+  assert.deepEqual(failed.files, files);
 });

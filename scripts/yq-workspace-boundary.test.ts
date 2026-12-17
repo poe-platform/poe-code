@@ -61,3 +61,21 @@ it("keeps synchronous YAML/TOML implementation in the private command workspace"
   expect(implementation).toContain("export function formatSyncYqYamlLines");
   expect(implementation).not.toContain("syncCommandEvaluators");
 });
+
+it("decodes HCL, KYAML, and literal Lua in the built browser package", async () => {
+  for (const [format, input] of [
+    ["hcl", "value = 7"], ["kyaml", "{value: 7,}"], ["lua", "return {value = 7}"],
+  ]) {
+    let stdout = "", stderr = "";
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const result = await realm.module.exports.createYqCommand().execute({
+      command: "yq", ...createCommandArguments(["-p", format!, "-ojson", "-I0", "."]),
+      cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      stdin: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode(input); } },
+      stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    expect({ exitCode: result.exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: '{"value":7}\n', stderr: "" });
+  }
+});

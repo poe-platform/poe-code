@@ -7,7 +7,10 @@ import { parseTomlDocument } from "./toml.js";
 import { YqLedger } from "./accounting.js";
 import { Decimal, numberText } from "safe-bash-query-engine/numbers";
 
-export type MikeFormat = "yaml" | "json" | "csv" | "tsv" | "props" | "xml" | "ini" | "toml" | "base64" | "uri" | "shell" | "lua";
+import { encodeConfig } from "./config-encoder.js";
+import { decodeLiteral } from "./literal-codecs.js";
+
+export type MikeFormat = "hcl" | "kyaml" | "yaml" | "json" | "csv" | "tsv" | "props" | "xml" | "ini" | "toml" | "base64" | "uri" | "shell" | "lua";
 
 type Value = null | boolean | number | bigint | string | Value[] | { [key: string]: Value };
 function mapping(value: Value): value is { [key: string]: Value } { return value !== null && typeof value === "object" && !Array.isArray(value); }
@@ -115,12 +118,18 @@ async function xmlValue(element: XmlElement, work: NativeWork, depth = 0): Promi
 }
 
 export async function decodeFormat(text: string, filename: string, fileIndex: number, format: MikeFormat, yaml: YamlModule, work: NativeWork, accept: (document: NativeDocument) => Promise<void>): Promise<void> {
-  if (format === "yaml" || format === "json") { await decodeDocuments(text, filename, fileIndex, format, yaml, work, accept); return; }
+  if (format === "yaml" || format === "json" || format === "kyaml") { await decodeDocuments(text, filename, fileIndex, format === "kyaml" ? "yaml" : format, yaml, work, accept); return; }
   if (utf8ByteLength(text) > work.limits.maxDocumentBytes) throw new MikeError("yq limit exceeded: maxDocumentBytes");
   let value!: Value;
   let document: NativeDocument | undefined;
   try {
-    if (format === "csv" || format === "tsv") value = await table(text, format === "csv" ? "," : "\t", yaml, work);
+    if (format === "hcl" || format === "lua") {
+      const doc = new yaml.Document(await decodeLiteral(text, format, yaml, work));
+      await inspectNode(doc.contents!, yaml, work, true);
+      work.document();
+      document = { doc, filename, fileIndex, documentIndex: 0, format: "yaml" };
+    }
+    else if (format === "csv" || format === "tsv") value = await table(text, format === "csv" ? "," : "\t", yaml, work);
     else if (format === "base64") {
       const clean = text.split("\n").join("").split("\r").join("");
       let data: Uint8Array;
@@ -169,7 +178,8 @@ export async function decodeFormat(text: string, filename: string, fileIndex: nu
   else await decodeDocuments(JSON.stringify(value), filename, fileIndex, "json", yaml, work, accept);
 }
 
-export async function encodeFormat(candidate: Candidate, format: MikeFormat, yaml: YamlModule, work: NativeWork): Promise<string> {
+export async function encodeFormat(candidate: Candidate, format: MikeFormat, yaml: YamlModule, work: NativeWork, indent = 2): Promise<string> {
+  if (format === "hcl" || format === "kyaml") return encodeConfig(candidate, format, yaml, work, indent);
   const encoded = await encodeNative(candidate, { format: "json", indent: 0, unwrap: false, compactSequence: false }, yaml, work);
   const value = JSON.parse(encoded, (_key: string, item: Value, context?: { source: string }) => {
     if (typeof item !== "number" || Number.isSafeInteger(item)) return item;

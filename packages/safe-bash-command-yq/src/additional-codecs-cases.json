@@ -1,0 +1,174 @@
+[
+  {
+    "args": [
+      "-p=hcl",
+      "-o=json",
+      "."
+    ],
+    "input": "name = \"demo\"\nports = [80, 443]\nenabled = true\n",
+    "exitCode": 0,
+    "stdout": "{\n  \"name\": \"demo\",\n  \"ports\": [\n    80,\n    443\n  ],\n  \"enabled\": true\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-p=h",
+      "-o=json",
+      "."
+    ],
+    "input": "resource \"server\" \"web\" { port = 80 }",
+    "exitCode": 0,
+    "stdout": "{\n  \"resource\": {\n    \"server\": {\n      \"web\": {\n        \"port\": 80\n      }\n    }\n  }\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-p=hcl",
+      "-o=json",
+      "."
+    ],
+    "input": "x = 9007199254740993\n",
+    "exitCode": 0,
+    "stdout": "{\n  \"x\": 9007199254740993\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-p=kyaml",
+      "-o=json",
+      "."
+    ],
+    "input": "{name: \"demo\", ports: [80, 443,],}",
+    "exitCode": 0,
+    "stdout": "{\n  \"name\": \"demo\",\n  \"ports\": [\n    80,\n    443\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-p=ky",
+      "-o=json",
+      "."
+    ],
+    "input": "name: demo\n",
+    "exitCode": 0,
+    "stdout": "{\n  \"name\": \"demo\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-p=lua",
+      "-o=json",
+      "."
+    ],
+    "input": "return {name = \"demo\", ports = {80, 443}, enabled = true};",
+    "exitCode": 0,
+    "stdout": "{\n  \"name\": \"demo\",\n  \"ports\": [\n    80,\n    443\n  ],\n  \"enabled\": true\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-p=l",
+      "-o=json",
+      "."
+    ],
+    "input": "return {[\"name\"] = \"demo\"; [\"empty\"] = {};};",
+    "exitCode": 0,
+    "stdout": "{\n  \"name\": \"demo\",\n  \"empty\": []\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-p=lua",
+      "-o=json",
+      "."
+    ],
+    "input": "-- hello\nreturn {\"first\", \"second\"}",
+    "exitCode": 0,
+    "stdout": "[\n  \"first\",\n  \"second\"\n]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-p=json",
+      "-o=json",
+      "."
+    ],
+    "input": "{\"name\":\"demo\"}",
+    "exitCode": 0,
+    "stdout": "{\n  \"name\": \"demo\"\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=kyaml",
+      "."
+    ],
+    "input": "name: demo\nports: [80, 443]\n",
+    "exitCode": 0,
+    "stdout": "{\n  name: \"demo\",\n  ports: [\n    80,\n    443,\n  ],\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=kyaml",
+      "-I=4",
+      "."
+    ],
+    "input": "# header\nname: demo # inline\nn: 9007199254740993\n",
+    "exitCode": 0,
+    "stdout": "# header\n{\n    name: \"demo\", # inline\n    n: 9007199254740993,\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=hcl",
+      "."
+    ],
+    "input": "name: demo\nports: [80, 443]\n",
+    "exitCode": 0,
+    "stdout": "name = demo\nports = [80, 443]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=hcl",
+      "."
+    ],
+    "input": "name: \"demo\"\nports: [80, 443]\n",
+    "exitCode": 0,
+    "stdout": "name = \"demo\"\nports = [80, 443]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-o=hcl",
+      "."
+    ],
+    "input": "resource:\n  server:\n    web:\n      port: 80\n",
+    "exitCode": 0,
+    "stdout": "resource \"server\" \"web\" {\n  port = 80\n}\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-p=hcl",
+      "-o=hcl",
+      "."
+    ],
+    "input": "name = \"demo\"\nports = [80, 443]\n",
+    "exitCode": 0,
+    "stdout": "name = \"demo\"\nports = [80, 443]\n",
+    "stderr": ""
+  },
+  {
+    "args": [
+      "-p=lua",
+      "-o=json",
+      "."
+    ],
+    "input": "return {true, false, nil, \"x\"}",
+    "exitCode": 0,
+    "stdout": "{\n  \"1\": true,\n  \"2\": false,\n  \"4\": \"x\"\n}\n",
+    "stderr": ""
+  }
+]

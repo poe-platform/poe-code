@@ -35,6 +35,6 @@ console.log(result.stdout);
 
 The default plugin uses Mike-yq semantics, which differ from jq in expression precedence and YAML typing. It supports aliases and comments. Register one yq profile at a time; use explicit replacement to change an existing registration.
 
-Common operations include `select`, `map`, `sort_keys`, `unique`, `group_by`, `has`, `length`, `to_json`, `from_json`, `from_yaml`, and regex substitutions. `eval-all` evaluates across files and documents. YAML aliases, tags, numeric spellings and merge-key precedence can affect results; use `explode(.)` when an operation should work on expanded alias values. XML input requires UTF-8.
+Common operations include `select`, `map`, `sort_keys`, `unique`, `group_by`, `has`, `length`, `to_json`, `from_json`, `from_yaml`, and regex substitutions. `eval-all` evaluates across files and documents. YAML aliases, tags, numeric spellings and merge-key precedence can affect results; use `explode(.)` when an operation should work on expanded alias values. XML input requires UTF-8. Explicit `-p` and `-o` formats include HCL (`h`) and KYAML (`ky`); KYAML input uses YAML syntax. HCL reads literal attributes, lists, objects, and labelled blocks. Lua input (`-p lua` or `-p l`) reads a returned literal table or scalar, including nested tables; it does not execute functions, loops, or host operations. These codecs retain the same document, node, depth, scalar, and output limits.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

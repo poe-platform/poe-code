@@ -35,12 +35,24 @@ function stat(entry: any): wasi.Filestat {
   return value;
 }
 
+function timestamps(atim: bigint, mtim: bigint, flags: number) {
+  if ((flags & ~15) || (flags & 3) === 3 || (flags & 12) === 12) {
+    throw Object.assign(new Error('Invalid timestamp flags'), { code: 'EINVAL' });
+  }
+  const now = BigInt(Date.now()) * 1000000n;
+  return {
+    ...(flags & 3 ? { atimeNs: flags & 2 ? now : BigInt.asUintN(64, atim) } : {}),
+    ...(flags & 12 ? { mtimeNs: flags & 8 ? now : BigInt.asUintN(64, mtim) } : {}),
+  };
+}
+
 class HostFile extends Fd {
   position = 0n;
   constructor(readonly call: RubyCall, readonly handle: number, readonly flags: number) { super(); }
   fd_close() { this.call('close', this.handle); return 0; }
   fd_fdstat_get() { return { ret: 0, fdstat: new wasi.Fdstat(4, this.flags) }; }
   fd_filestat_get() { return { ret: 0, filestat: stat(this.call('fstat', this.handle)) }; }
+  fd_filestat_set_times(atim: bigint, mtim: bigint, flags: number) { this.call('setTimes', this.handle, timestamps(atim, mtim, flags), true); return 0; }
   fd_filestat_set_size(size: bigint) { this.call('ftruncate', this.handle, this.offset(size)); return 0; }
   fd_sync() { this.call('sync', this.handle, false); return 0; }
   fd_tell() { return { ret: 0, offset: this.position }; }
@@ -88,6 +100,7 @@ class HostDirectory extends Fd {
     return { ret: 0, fdstat };
   }
   fd_filestat_get() { return { ret: 0, filestat: stat(this.handle === undefined ? this.call('stat', this.path) : this.call('fstat', this.handle)) }; }
+  fd_filestat_set_times(atim: bigint, mtim: bigint, flags: number) { this.call('setTimes', this.handle ?? this.path, timestamps(atim, mtim, flags), true); return 0; }
   fd_close() { if (this.handle !== undefined) this.call('close', this.handle); this.handle = undefined; return 0; }
   fd_readdir_single(cookie: bigint) {
     this.handle ??= this.call('directoryOpen', this.path);
@@ -99,6 +112,11 @@ class HostDirectory extends Fd {
     return { ret: 0, dirent: this.previous };
   }
   path_filestat_get(flags: number, path: string) { return { ret: 0, filestat: stat(this.call(flags & 1 ? 'stat' : 'lstat', this.resolve(path))) }; }
+  path_filestat_set_times(flags: number, path: string, atim: bigint, mtim: bigint, fstFlags: number) {
+    if (flags & ~1) return wasi.ERRNO_INVAL;
+    this.call('setTimes', this.resolve(path), timestamps(atim, mtim, fstFlags), Boolean(flags & 1));
+    return 0;
+  }
   path_create_directory(path: string) { this.call('mkdir', this.resolve(path)); return 0; }
   path_remove_directory(path: string) { this.call('rmdir', this.resolve(path)); return 0; }
   path_unlink_file(path: string) { this.call('rm', this.resolve(path)); return 0; }

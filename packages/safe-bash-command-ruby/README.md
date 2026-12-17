@@ -45,6 +45,6 @@ The adapter runs on Node and Bun. Selected gems supplement Ruby's bundled standa
 
 Default limits include 256 MiB guest linear memory, 32 MiB arguments plus gem payloads, 1 MiB combined output, 64 MiB input/file transfers and per-file size, 1,000,000 WASI calls, 128 descriptors, and 10,000 directory entries. `timeoutMs` is optional. Memory must be a multiple of 64 KiB; it does not include all host/worker allocations. Cancellation interrupts CPU loops and closes the worker and cooperative resources.
 
-Filesystem capabilities depend on the supplied backend. Relative directory-descriptor operations after a rename are unsupported. Ruby's WASI behavior can differ from desktop Ruby, including temporary-directory permission checks.
+Filesystem capabilities depend on the supplied backend. `File.utime` and `File.lutime` preserve nanosecond timestamps when the backend supports timestamp changes. WASI preview1 has no POSIX permission or ownership fields: Ruby reports zero permission bits, uid, and gid instead of backend metadata; the backend still enforces file access permissions. Relative directory-descriptor operations after a rename are unsupported. Ruby's WASI behavior can differ from desktop Ruby, including temporary-directory permission checks.
 
 See [Ruby libraries](../safe-bash-ruby-libraries/README.md) for supported gems and [Safe Bash](../safe-bash/README.md) for shell setup.

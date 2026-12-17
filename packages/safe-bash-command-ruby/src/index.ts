@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { MessageChannel, Worker } from 'node:worker_threads';
-import { PythonFileSystem, PythonStatTranslator, listenForAbort, readBytes, type FuseEntry } from '@poe-code/safe-fs/core';
+import { FsError, PythonFileSystem, PythonStatTranslator, listenForAbort, readBytes, type FuseEntry } from '@poe-code/safe-fs/core';
+import { setattrFusePath } from '@poe-code/safe-fs/runtime-core';
 import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
 import { writeBytes } from 'safe-bash-contracts/io';
 import { createOutputOperation } from 'safe-bash-contracts/output';
@@ -145,6 +146,17 @@ export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDef
           outputBytes += bytes.length; charge(outputBytes, limits.outputBytes, 'output');
           await writeBytes(op === 'stdout' ? output!.output : diagnostic!.output, bytes, signal);
           return bytes.length;
+        }
+        if (op === 'setTimes') {
+          const [target, changes, followFinal] = args;
+          if (typeof target === 'string') {
+            await setattrFusePath(context.fs, target, changes, { signal, followFinal });
+            return;
+          }
+          const entry = await service!.dispatch({ op: 'fstat', args: [target] }) as FuseEntry;
+          if (!context.fs.setattr) throw new FsError('ENOTSUP');
+          await context.fs.setattr(entry.ino, changes, undefined, { signal });
+          return;
         }
         if (op === 'ftruncate') charge(args[1] as number, limits.fileBytes, 'file size');
         if (op === 'write') {

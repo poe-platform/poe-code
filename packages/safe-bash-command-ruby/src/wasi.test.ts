@@ -85,3 +85,35 @@ test('seeking before the beginning reports EINVAL so ZIP readers can retry from 
   const fd = new DataView(memory.buffer).getUint32(64, true);
   assert.equal(runtime.wasiImport.fd_seek!(fd, -65536n, 2, 80), 28);
 });
+
+test('timestamp syscalls forward nanoseconds, omitted fields, and symlink lookup flags', () => {
+  const calls: unknown[] = [];
+  const runtime = createRubyWasi({ args: [], env: [], runtime: new Map(), libraries: new Map(),
+    call(op, ...args) { if (op === 'open') return 9; calls.push([op, ...args]); }, operations: 100, openFiles: 16 });
+  const memory = new WebAssembly.Memory({ initial: 1 });
+  runtime.initialize({ exports: { memory } });
+  new Uint8Array(memory.buffer).set(new TextEncoder().encode('file'), 32);
+  assert.equal(runtime.wasiImport.path_filestat_set_times!(3, 1, 32, 4, 123n, 456n, 5), 0);
+  assert.equal(runtime.wasiImport.path_filestat_set_times!(3, 0, 32, 4, 0n, 789n, 4), 0);
+  assert.equal(runtime.wasiImport.path_open!(3, 1, 32, 4, 0, 2n, 0n, 0, 64), 0);
+  const fd = new DataView(memory.buffer).getUint32(64, true);
+  assert.equal(runtime.wasiImport.fd_filestat_set_times!(fd, 321n, 0n, 1), 0);
+  assert.equal(runtime.wasiImport.fd_filestat_set_times!(3, 321n, 654n, 5), 0);
+  assert.deepEqual(calls, [
+    ['setTimes', '/file', { atimeNs: 123n, mtimeNs: 456n }, true],
+    ['setTimes', '/file', { mtimeNs: 789n }, false],
+    ['setTimes', 9, { atimeNs: 321n }, true],
+    ['setTimes', '/', { atimeNs: 321n, mtimeNs: 654n }, true],
+  ]);
+  calls.length = 0;
+  for (const flags of [3, 12, 16]) assert.equal(runtime.wasiImport.fd_filestat_set_times!(fd, 0n, 0n, flags), 28);
+  assert.equal(calls.length, 0);
+  const before = BigInt(Date.now()) * 1000000n;
+  assert.equal(runtime.wasiImport.fd_filestat_set_times!(fd, 0n, 0n, 10), 0);
+  const changes = (calls.at(0) as [string, number, { atimeNs: bigint; mtimeNs: bigint }])[2];
+  assert.equal(changes.atimeNs, changes.mtimeNs);
+  assert.ok(changes.atimeNs >= before && changes.atimeNs <= BigInt(Date.now()) * 1000000n);
+  assert.equal(runtime.wasiImport.fd_filestat_set_times!(5, 0n, 0n, 10), 69);
+  assert.equal(runtime.wasiImport.path_filestat_set_times!(5, 1, 32, 4, 0n, 0n, 10), 69);
+  assert.equal(runtime.wasiImport.fd_filestat_set_times!(99, 0n, 0n, 10), 8);
+});

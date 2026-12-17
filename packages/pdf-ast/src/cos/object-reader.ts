@@ -99,7 +99,7 @@ export class PdfObjectReader {
 
   /** Decode one retained stream under consumer backpressure. The caller owns
    * the source and must keep it open until iteration finishes. */
-  async *decodeStream(objectNumber: number, generationNumber = 0, options: Pick<PdfStreamDecodeOptions, "stopBeforeImageCodec" | "raw" | "rejectInvalidDistances"> = {}): AsyncGenerator<Uint8Array, void, void> {
+  async *decodeStream(objectNumber: number, generationNumber = 0, options: Pick<PdfStreamDecodeOptions, "stopBeforeImageCodec" | "raw" | "rejectInvalidDistances" | "jpegStorage"> = {}): AsyncGenerator<Uint8Array, void, void> {
     integer(objectNumber, "objectNumber"); integer(generationNumber, "generationNumber");
     const { object, dict } = await this.enqueue(async () => {
       const arrays = this.options.valueArrays;

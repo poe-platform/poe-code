@@ -9,7 +9,7 @@ import { duplicateStructureSteps } from "./duplicate-structure.js";
 import { PdfMemoryArena } from "../memory-budget.js";
 import { mergeFormResourcesSteps, renameFormAppearance } from "./form-defaults.js";
 import { applicationTrailer } from "../cos/application-trailer.js";
-import { pdfImageCodec } from "../cos/filter-stream.js";
+import { canDecodePdfFilters } from "../cos/filter-stream.js";
 import { stageDeflatedPdf } from "../cos/deflate-staging.js";
 import { normalizeContentChunks } from "../content/normalize.js";
 import { serializeRetainedObjectStreams } from "../cos/retained-object-streams.js";
@@ -347,19 +347,18 @@ async function createPageCopy(sources: Iterable<PdfRetainedPageSelection> | Asyn
         }
         let value = await clone(originalValue, depth + 1, content);
         if (original.stream) {
-          let uncompress = options.uncompressStreams && options.decodeLevel !== "none";
-          let normalize = options.normalizeContent;
-          if ((uncompress || normalize) && original.value.kind === "dict") {
-            const filter = await sourceValue(dictGet(original.value, "Filter") ?? dictGet(original.value, "F"));
-            for (const item of filter?.kind === "array" ? filter.items : [filter]) {
-              const name = await sourceValue(item);
-              if (name?.kind === "name" && pdfImageCodec(name.decoded)) uncompress = false;
-              if (name?.kind === "name" && (name.decoded === "RunLengthDecode" || name.decoded === "RL") && (options.decodeLevel === "none" || options.decodeLevel === "generalized")) uncompress = normalize = false;
-            }
-          }
-          const decode = uncompress || (normalize && (original.decoded || content));
-          const input = document.objects.decodeStream(original.objectNumber, original.generationNumber, { raw: !decode });
-          const compress = options.compressStreams && !options.normalizeContent && value.kind === "dict" && !dictGet(value, "Filter");
+          const filter = original.value.kind === "dict" && (options.uncompressStreams || options.compressStreams || options.normalizeContent)
+            ? await sourceValue(dictGet(original.value, "Filter") ?? dictGet(original.value, "F")) : undefined;
+          const filters = [];
+          for (const item of filter?.kind === "array" ? filter.items : [filter]) filters.push(await sourceValue(item));
+          const decodable = canDecodePdfFilters(filters, options.decodeLevel);
+          const uncompress = options.uncompressStreams && decodable;
+          const normalize = options.normalizeContent && !filters.some(item => item?.kind === "name" &&
+            ["RunLengthDecode", "RL"].includes(item.decoded) && (options.decodeLevel === "none" || options.decodeLevel === "generalized"));
+          const compress = options.compressStreams && !options.normalizeContent && value.kind === "dict" &&
+            (!filter || decodable && !filters.some(item => item?.kind === "name" && ["FlateDecode", "Fl"].includes(item.decoded)));
+          const decode = compress || uncompress || (normalize && (original.decoded || content));
+          const input = document.objects.decodeStream(original.objectNumber, original.generationNumber, { raw: !decode, ...(options.decodeLevel === "all" ? { jpegStorage: storage } : {}) });
           // Only transformed streams need staging to discover their length.
           // Unchanged encoded bytes flow straight into the owned output store.
           const source = compress ? await stageDeflatedPdf(input, storage, signal)
@@ -368,11 +367,11 @@ async function createPageCopy(sources: Iterable<PdfRetainedPageSelection> | Asyn
           let streamFailed = false;
           try {
             if (compress && value.kind === "dict") {
-              value = { ...value, entries: value.entries.filter(entry => entry.key.decoded !== "Length") };
+              value = { ...value, entries: value.entries.filter(entry => !["Filter", "F", "DecodeParms", "DP", "Length"].includes(entry.key.decoded)) };
               dictSet(value, "Filter", cosName("FlateDecode")); dictSet(value, "Length", cosNumber(length));
             }
-            if (decode && value.kind === "dict") {
-              value = { ...value, entries: value.entries.filter(entry => !["Filter", "DecodeParms", "Length"].includes(entry.key.decoded)) };
+            if (decode && !compress && value.kind === "dict") {
+              value = { ...value, entries: value.entries.filter(entry => !["Filter", "F", "DecodeParms", "DP", "Length"].includes(entry.key.decoded)) };
               dictSet(value, "Length", cosNumber(length));
             }
             await store.set({ objectNumber: reference.objectNumber, generationNumber: 0, value, stream: { ...(original.decoded ? { decoded: true } : {}), length, chunks: source ? source.stream(0, length, signal) : input } });

@@ -379,6 +379,9 @@ function *extractRawJpegFromStreamSteps(doc: ParsedCosDocument, stream: PdfCosSt
 }
 
 export interface JpegDecodeOptions {
+  /** Return decoded DCT component samples without PDF color-space mapping. */
+  readonly preserveSamples?: boolean;
+  readonly onDecoderAllocation?: (bytes: number) => void;
   /** Map decoded JPEG components through the declared PDF tint color space. */
   readonly color?: ResolvedColorSpace;
   /** Return CMYK samples instead of RGBA for four-component images. */
@@ -403,6 +406,7 @@ export function *decodeJpegToRgbaSteps(
     ? Int32Array.from(options.decode.flatMap(([low, high]) => [(high - low) * 256, low * 255]))
     : undefined;
   const decoder = new JpegImage({
+    onAllocation: options.onDecoderAllocation,
     colorTransform: options.colorTransform,
     decodeTransform,
     onImageDimensions: (width, height) => assertDecodedByteBudget(width * height * 4, maxDecodedBytes),
@@ -417,9 +421,10 @@ export function *decodeJpegToRgbaSteps(
   }
   if (![1, 3, 4].includes(components)) throw new PdfError("E_CAPABILITY", "Unsupported JPEG component count");
   assertDecodedByteBudget(width * height * 4, maxDecodedBytes);
-  const rgb = decoder.getData({ width, height, forceRGB: !options.color && components !== 4, isSourcePDF: options.isSourcePdf ?? false });
-  const channels = options.color ? components : components === 4 ? 4 : 3;
+  const rgb = decoder.getData({ width, height, forceRGB: !options.preserveSamples && !options.color && components !== 4, isSourcePDF: options.isSourcePdf ?? false });
+  const channels = options.preserveSamples || options.color ? components : components === 4 ? 4 : 3;
   if (rgb.length !== width * height * channels) throw new PdfError("E_PARSE", "Invalid decoded JPEG sample count");
+  if (options.preserveSamples) return { width, height, components, data: new Uint8Array(rgb.buffer, rgb.byteOffset, rgb.byteLength) };
   if (options.color) {
     if (options.color.components !== components) throw new PdfError("E_PARSE", "JPEG color component mismatch");
     const samples = new Uint8Array(rgb.buffer, rgb.byteOffset, rgb.byteLength);

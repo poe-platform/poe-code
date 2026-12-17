@@ -1,4 +1,4 @@
-import { pdfImageCodec } from "./filter-stream.js";
+import { canDecodePdfFilters } from "./filter-stream.js";
 import { normalizeContentChunks } from "../content/normalize.js";
 import { PdfArrayCursor } from "../content/array-cursor.js";
 import { PdfReferenceSet } from "./reference-set.js";
@@ -64,39 +64,43 @@ export async function* retainedCosObjects(document: PdfRetainedDocument, storage
       if (!object) throw new PdfError("E_PARSE", "Missing indexed PDF object");
       const identity = { objectNumber: entry.objectNumber, generationNumber, value: object.value };
       if (!object.stream) { yield identity; continue; }
-      const compress = options.streamMode === "compress" || (options.compressStreams && !options.normalizeContent && object.value.kind === "dict" && !dictGet(object.value, "Filter"));
+      const filterNode = object.value.kind === "dict" && (options.compressStreams || options.streamMode === "uncompress" || options.normalizeContent) ? dictGet(object.value, "Filter") ?? dictGet(object.value, "F") : undefined;
+      const filter = filterNode?.kind === "ref" ? (await document.lookup(filterNode))?.value : filterNode;
+      const filters = [];
+      for (const item of filter?.kind === "array" ? filter.items : [filter]) filters.push(item?.kind === "ref" ? (await document.lookup(item))?.value : item);
+      const decodable = canDecodePdfFilters(filters, options.decodeLevel);
+      const compress = options.streamMode === "compress" || (options.compressStreams && !options.normalizeContent &&
+        (!filter || decodable && !filters.some(item => item?.kind === "name" && ["FlateDecode", "Fl"].includes(item.decoded))));
       if (compress && object.value.kind === "dict") {
         const activeSignal = signal ?? new AbortController().signal;
-        const input = document.objects.decodeStream(entry.objectNumber, generationNumber);
-        const staged = await stageDeflatedPdf(input, storage, activeSignal, maxStreamBytes);
-        let failed = false;
-        try {
-          const value = { ...object.value, entries: object.value.entries.filter(item => item.key.decoded !== "Filter" && item.key.decoded !== "DecodeParms" && !(options.compressStreams && item.key.decoded === "Length")) };
-          dictSet(value, "Filter", cosName("FlateDecode"));
-          dictSet(value, "Length", cosNumber(staged.size));
-          yield { ...identity, value, stream: { decoded: true, length: staged.size, chunks: staged.stream(0, staged.size, activeSignal) } };
-        } catch (error) { failed = true; throw error; }
-        finally { await staged.close().catch(error => { if (!failed) throw error; }); }
-        continue;
-      }
-      let uncompress = options.streamMode === "uncompress" && options.decodeLevel !== "none";
-      let normalize = options.normalizeContent;
-      if ((uncompress || normalize) && object.value.kind === "dict") {
-        const filter = dictGet(object.value, "Filter") ?? dictGet(object.value, "F");
-        const resolved = filter?.kind === "ref" ? (await document.lookup(filter))?.value : filter;
-        for (const item of resolved?.kind === "array" ? resolved.items : [resolved]) {
-          const name = item?.kind === "ref" ? (await document.lookup(item))?.value : item;
-          if (name?.kind === "name" && pdfImageCodec(name.decoded)) uncompress = false;
-          if (name?.kind === "name" && (name.decoded === "RunLengthDecode" || name.decoded === "RL") && (options.decodeLevel === "none" || options.decodeLevel === "generalized")) uncompress = normalize = false;
+        const input = document.objects.decodeStream(entry.objectNumber, generationNumber, { ...(options.decodeLevel === "all" ? { jpegStorage: storage } : {}) });
+        let staged: PdfFileSource | undefined;
+        try { staged = await stageDeflatedPdf(input, storage, activeSignal, maxStreamBytes); }
+        catch (error) {
+          if (!options.compressStreams || !(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
+        }
+        if (staged) {
+          let failed = false;
+          try {
+            const value = { ...object.value, entries: object.value.entries.filter(item => !["Filter", "F", "DecodeParms", "DP", "Length"].includes(item.key.decoded)) };
+            dictSet(value, "Filter", cosName("FlateDecode"));
+            dictSet(value, "Length", cosNumber(staged.size));
+            yield { ...identity, value, stream: { decoded: true, length: staged.size, chunks: staged.stream(0, staged.size, activeSignal) } };
+          } catch (error) { failed = true; throw error; }
+          finally { await staged.close().catch(error => { if (!failed) throw error; }); }
+          continue;
         }
       }
+      const uncompress = options.streamMode === "uncompress" && decodable;
+      const normalize = options.normalizeContent && !filters.some(item => item?.kind === "name" &&
+        ["RunLengthDecode", "RL"].includes(item.decoded) && (options.decodeLevel === "none" || options.decodeLevel === "generalized"));
       if ((uncompress || (normalize && (object.decoded || await contents.has(entry.objectNumber)))) && object.value.kind === "dict") {
-        const input = document.objects.decodeStream(entry.objectNumber, generationNumber);
+        const input = document.objects.decodeStream(entry.objectNumber, generationNumber, { ...(options.decodeLevel === "all" ? { jpegStorage: storage } : {}) });
         const chunks = normalize && await contents.has(entry.objectNumber) ? normalizeContentChunks(input, storage, signal, maxStreamBytes) : input;
         const decoded = await PdfFileSource.fromStream(storage.fs, storage.directory, chunks, { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), ...(signal ? { signal } : {}), maxInputBytes: maxStreamBytes });
         let failed = false;
         try {
-          const value = { ...object.value, entries: object.value.entries.filter(item => !["Filter", "DecodeParms", "Length"].includes(item.key.decoded)) };
+          const value = { ...object.value, entries: object.value.entries.filter(item => !["Filter", "F", "DecodeParms", "DP", "Length"].includes(item.key.decoded)) };
           dictSet(value, "Length", cosNumber(decoded.size));
           yield { ...identity, value, stream: { decoded: true, length: decoded.size, chunks: decoded.stream(0, decoded.size, signal) } };
         } catch (error) { failed = true; throw error; }

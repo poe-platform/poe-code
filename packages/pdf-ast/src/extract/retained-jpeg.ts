@@ -124,8 +124,9 @@ export class PdfRetainedJpeg {
     const base = allocated; parsing = false;
     async function readRow(y: number) {
       allocated = base;
-      const rgb = await drive(decoder.getDataSteps({ width, height, forceRGB: !options.color && components !== 4, isSourcePDF: options.isSourcePdf ?? false, rowStart: y, rowCount: 1 }));
-      if (rgb.length !== width * (options.color ? components : components === 4 ? 4 : 3)) throw new PdfError("E_PARSE", "Invalid JPEG row sample count");
+      const rgb = await drive(decoder.getDataSteps({ width, height, forceRGB: !options.preserveSamples && !options.color && components !== 4, isSourcePDF: options.isSourcePdf ?? false, rowStart: y, rowCount: 1 }));
+      if (rgb.length !== width * (options.preserveSamples || options.color ? components : components === 4 ? 4 : 3)) throw new PdfError("E_PARSE", "Invalid JPEG row sample count");
+      if (options.preserveSamples) return new Uint8Array(rgb.buffer, rgb.byteOffset, rgb.byteLength);
       if (options.color) {
         charge(width * 4 + components * 8);
         const samples = new Uint8Array(rgb.buffer, rgb.byteOffset, rgb.byteLength);

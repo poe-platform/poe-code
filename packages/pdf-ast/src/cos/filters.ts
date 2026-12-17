@@ -1,3 +1,4 @@
+import { decodeJpegToRgba } from "../extract/images.js";
 import {RustLzwEncoder, CodecFormat, encodePackBits, unfilterPngRow, unfilterTiffRows} from "safe-bash-byte-codec-engine";
 import {createPdfByteFilterDecoder} from "./byte-filter.js";
 import { validateFlateDistances } from "./flate-stream.js";
@@ -10,6 +11,7 @@ import { PdfError } from "../errors.js";
 import type { PdfMemoryArena } from "../memory-budget.js";
 
 export interface PdfFilterDecodeParms {
+  readonly ColorTransform?: number | undefined;
   readonly Predictor?: number | undefined;
   readonly Columns?: number | undefined;
   readonly Colors?: number | undefined;
@@ -242,7 +244,8 @@ export function decodePdfFilter(
   parms?: PdfFilterDecodeParms,
   maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES,
   rejectInvalidDistances = false,
-  memory?: PdfMemoryArena
+  memory?: PdfMemoryArena,
+  decodeDct = false
 ): Uint8Array {
   switch (filterName) {
     case "FlateDecode":
@@ -265,6 +268,7 @@ export function decodePdfFilter(
       return decodeCcittFax(bytes, parms, memory);
     case "DCTDecode":
     case "DCT":
+      return decodeDct ? decodeJpegToRgba(bytes, 1, 1, maxDecodedBytes, { preserveSamples: true, isSourcePdf: true, colorTransform: parms?.ColorTransform, ...(memory ? { onDecoderAllocation: memory.retain.bind(memory) } : {}) }).data : bytes;
     case "JPXDecode":
     case "JBIG2Decode":
     case "Identity":
@@ -281,11 +285,12 @@ export function decodePdfFilterPipeline(
   parmsList?: readonly (PdfFilterDecodeParms | undefined)[],
   maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES,
   rejectInvalidDistances = false,
-  memory?: PdfMemoryArena
+  memory?: PdfMemoryArena,
+  decodeDct = false
 ): Uint8Array {
   let current = bytes;
   for (let i = 0; i < filters.length; i++) {
-    current = decodePdfFilter(filters[i]!, current, parmsList?.[i], maxDecodedBytes, rejectInvalidDistances, memory);
+    current = decodePdfFilter(filters[i]!, current, parmsList?.[i], maxDecodedBytes, rejectInvalidDistances, memory, decodeDct);
   }
   return current;
 }
@@ -294,6 +299,7 @@ export function extractDecodeParms(
   dict: PdfCosDict,
   resolve: (node: PdfCosNode | undefined) => PdfCosNode | undefined = n => n
 ): PdfFilterDecodeParms {
+  const colorTransform = resolve(dictGet(dict, "ColorTransform"));
   const p = resolve(dictGet(dict, "Predictor"));
   const c = resolve(dictGet(dict, "Colors"));
   const b = resolve(dictGet(dict, "BitsPerComponent") ?? dictGet(dict, "BPC"));
@@ -305,6 +311,7 @@ export function extractDecodeParms(
   const eolNode = resolve(dictGet(dict, "EndOfLine"));
   const baNode = resolve(dictGet(dict, "EncodedByteAlign"));
   return {
+    ColorTransform: colorTransform?.kind === "number" ? colorTransform.value : undefined,
     Predictor: p?.kind === "number" ? p.value : undefined,
     Colors: c?.kind === "number" ? c.value : undefined,
     BitsPerComponent: b?.kind === "number" ? b.value : undefined,
@@ -323,7 +330,8 @@ export function decodeStreamObject(
   maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES,
   resolve: (node: PdfCosNode | undefined) => PdfCosNode | undefined = n => n,
   rejectInvalidDistances = false,
-  memory?: PdfMemoryArena
+  memory?: PdfMemoryArena,
+  decodeDct = false
 ): Uint8Array {
   const filterNode = resolve(dictGet(stream.dict, "Filter") ?? dictGet(stream.dict, "F"));
   if (!filterNode) return stream.rawBytes;
@@ -331,7 +339,7 @@ export function decodeStreamObject(
   const parmsNode = resolve(dictGet(stream.dict, "DecodeParms") ?? dictGet(stream.dict, "DP"));
   if (filterNode.kind === "name") {
     const parms = parmsNode?.kind === "dict" ? extractDecodeParms(parmsNode, resolve) : undefined;
-    return decodePdfFilter(filterNode.decoded, stream.rawBytes, parms, maxDecodedBytes, rejectInvalidDistances, memory);
+    return decodePdfFilter(filterNode.decoded, stream.rawBytes, parms, maxDecodedBytes, rejectInvalidDistances, memory, decodeDct);
   }
   if (filterNode.kind === "array") {
     const filters: string[] = [];
@@ -355,7 +363,7 @@ export function decodeStreamObject(
           f === "LZW" ||
           f === "CCITTFaxDecode" ||
           f === "CCF" ||
-          f === "JBIG2Decode"
+          f === "JBIG2Decode" || f === "DCTDecode" || f === "DCT"
         ) {
           parmsList.push(singleParms);
         } else {
@@ -363,7 +371,7 @@ export function decodeStreamObject(
         }
       }
     }
-    return decodePdfFilterPipeline(filters, stream.rawBytes, parmsList, maxDecodedBytes, rejectInvalidDistances, memory);
+    return decodePdfFilterPipeline(filters, stream.rawBytes, parmsList, maxDecodedBytes, rejectInvalidDistances, memory, decodeDct);
   }
   return stream.rawBytes;
 }

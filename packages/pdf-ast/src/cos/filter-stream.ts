@@ -1,5 +1,7 @@
+import { decodePdfJpegChunks } from "./jpeg-stream.js";
+import type { PdfIndexStorage } from "./object-index.js";
 import { readBytes } from "@poe-code/safe-fs/contracts";
-import { dictGet, type PdfCosDict } from "../ast.js";
+import { dictGet, type PdfCosDict, type PdfCosNode } from "../ast.js";
 import { PdfError } from "../errors.js";
 import { decodeCcittFaxChunks } from "./ccitt.js";
 import { decodePdfByteFilter } from "./byte-filter.js";
@@ -8,6 +10,8 @@ import { inflatePdfChunks, type PdfInflateOptions } from "./flate-stream.js";
 import { decodePredictorChunks, type PdfPredictorOptions } from "./predictor-stream.js";
 
 export interface PdfStreamDecodeOptions extends PdfInflateOptions, PdfPredictorOptions {
+  /** Decode DCT samples with bounded rows and caller-backed coefficients. */
+  jpegStorage?: PdfIndexStorage;
   /** Decode transport wrappers but preserve the first native image codec payload. */
   stopBeforeImageCodec?: boolean;
   /** Preserve encoded bytes after required decryption, for buffered recovery parity. */
@@ -22,6 +26,13 @@ export function pdfImageCodec(filter: string): "jpeg" | "ccitt" | "jbig2" | "jpx
     case "JPXDecode": return "jpx";
     default: return undefined;
   }
+}
+/** Filters supported by qpdf-style stream rewriting at each decode level. */
+export function canDecodePdfFilters(filters: readonly (PdfCosNode | undefined)[], level: "none" | "generalized" | "specialized" | "all" = "specialized"): boolean {
+  return level !== "none" && filters.every(filter => filter === undefined || filter.kind === "name" && (
+    ["FlateDecode", "Fl", "LZWDecode", "LZW", "ASCIIHexDecode", "AHx", "ASCII85Decode", "A85"].includes(filter.decoded) ||
+    level !== "generalized" && ["RunLengthDecode", "RL"].includes(filter.decoded) ||
+    level === "all" && ["DCTDecode", "DCT"].includes(filter.decoded)));
 }
 /** Input may be supplied directly or opened lazily from a retained PDF range. */
 export type PdfStreamInput = AsyncIterable<Uint8Array> | (() => AsyncIterable<Uint8Array>);
@@ -38,7 +49,7 @@ export async function* decodePdfStreamChunks(dict: PdfCosDict, input: PdfStreamI
   options.signal?.throwIfAborted();
   const filter = dictGet(dict, "Filter") ?? dictGet(dict, "F");
   const parameters = dictGet(dict, "DecodeParms") ?? dictGet(dict, "DP");
-  let current: () => AsyncIterable<Uint8Array> = typeof input === "function" ? input : () => input;
+  let current: () => AsyncIterable<Uint8Array> = () => readBytes(typeof input === "function" ? input() : input, options.signal);
   let filterIndex = 0;
   const filters = options.raw ? [] : filter?.kind === "array" ? filter.items : filter ? [filter] : [];
   for (const node of filters) {
@@ -58,6 +69,8 @@ export async function* decodePdfStreamChunks(dict: PdfCosDict, input: PdfStreamI
       current = () => decodePdfByteFilter(upstream(), "ascii85", undefined, options);
     } else if (node.decoded === "RunLengthDecode" || node.decoded === "RL") {
       current = () => decodePdfByteFilter(upstream(), "runlength", undefined, options);
+    } else if ((node.decoded === "DCTDecode" || node.decoded === "DCT") && options.jpegStorage) {
+      current = () => decodePdfJpegChunks(upstream(), parms?.kind === "dict" ? parms : undefined, options.jpegStorage!, options);
     } else if (node.decoded === "CCITTFaxDecode" || node.decoded === "CCF") {
       current = () => decodeCcittFaxChunks(upstream, parms?.kind === "dict" ? extractDecodeParms(parms) : undefined, options);
     } else if (!["DCTDecode", "DCT", "JPXDecode", "JBIG2Decode", "Identity", "Crypt"].includes(node.decoded)) {
@@ -65,7 +78,8 @@ export async function* decodePdfStreamChunks(dict: PdfCosDict, input: PdfStreamI
     }
   }
   let total = 0;
-  for await (const chunk of readBytes(current(), options.signal)) {
+  for await (const chunk of current()) {
+    options.signal?.throwIfAborted();
     if (chunk.length > Math.min(maximum, Number.MAX_SAFE_INTEGER) - total) throw new PdfError("E_LIMIT", "PDF stream decoded byte limit exceeded");
     total += chunk.length;
     for (let offset = 0; offset < chunk.length; offset += chunkBytes) {

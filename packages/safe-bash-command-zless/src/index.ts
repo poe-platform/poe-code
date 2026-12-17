@@ -1,18 +1,24 @@
-import { commandRuntimeIdentity, withInputByteBudget, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { commandRuntimeIdentity, withInputByteBudget, writeText, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 import { define } from "safe-bash-io-engine/internal";
-import { type GzipHelperOptions } from "safe-bash-compression-engine/decoded-input";
-import { createLessCommand } from "safe-bash-command-less";
-import { decodedContext } from "safe-bash-compression-engine/decoded-input";
+import { decodedInput, type GzipHelperOptions } from "safe-bash-compression-engine/decoded-input";
+import { createPagerCommand } from "safe-bash-pager-engine";
+import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 
 export interface ZlessLimits { readonly maxDecodedBytes: number; }
 export type ZlessCommandsOptions = GzipHelperOptions;
 
 export function createZlessCommand(options: ZlessCommandsOptions = {}): CommandDefinition {
-  const utility = createLessCommand();
   const command = define("zless", async context => {
-    const decoded = decodedContext(context, options);
-    try { return await utility.execute(decoded); }
-    finally { await decoded.fs.destroy(); }
+    const decode = decodedInput(context, options);
+    return createPagerCommand("less", {}, async function* (file) {
+      try { yield* decode(file); }
+      catch (error) {
+        context.signal.throwIfAborted();
+        if (!(error instanceof PublicDiagnostic)) throw error;
+        // Like LESSOPEN's gzip pipe, codec failure ends this operand, not less.
+        await writeText(context.stderr, `gzip: ${file}: ${error.message}\n`);
+      }
+    }).execute(context);
   }, 2);
   return { ...command, runtimeIdentity: commandRuntimeIdentity, execute: withInputByteBudget(async context => command.execute(context)) };
 }

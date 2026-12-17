@@ -2,7 +2,7 @@
 
 Read a rotated log without first extracting it into the workspace. `zless` accepts gzip or plain files through the virtual pager interface, so a diagnostic workflow can keep the same reading command for either form.
 
-The source stays unchanged while its decoded text becomes available for inspection.
+The source stays unchanged while decoded chunks reach the pager. If a gzip file is damaged, `zless` reports the error, keeps the text decoded before the error, and continues with later files.
 
 ```mermaid
 flowchart LR
@@ -28,6 +28,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Accepts the underlying pager options. A cumulative `maxDecodedBytes` limit bounds decompression; source files remain unchanged.
+Accepts the underlying pager options. A cumulative `maxDecodedBytes` limit bounds decompression; source files remain unchanged. Gzip diagnostics preserve the pager’s exit status, as with GNU `zless`; filesystem and resource-limit errors still fail the command.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

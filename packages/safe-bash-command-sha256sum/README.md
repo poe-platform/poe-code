@@ -29,6 +29,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Checksums use raw input bytes from the supplied filesystem or stdin. The command factory accepts an optional input-byte limit.
+Checksums use raw input bytes from the supplied filesystem or stdin. Manifest entries and byte-valued operands preserve non-UTF-8 filenames when the filesystem supports them. Filename length limits come from the filesystem. The command factory accepts an optional input-byte limit.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

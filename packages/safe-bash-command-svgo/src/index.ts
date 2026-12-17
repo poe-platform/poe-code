@@ -122,7 +122,6 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
                     : outputs;
               values.push(value);
               while (
-                attached === undefined &&
                 i + 1 < args.length &&
                 (args[i + 1] === "-" || !args[i + 1]!.startsWith("-"))
               )

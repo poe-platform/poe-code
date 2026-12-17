@@ -56,6 +56,7 @@ async function contents(fs: ReturnType<typeof createMemoryFuseFileSystem>, path:
 }
 
 test.each([
+  ["--input=a.svg", "b.svg", "--output=out/"],
   ["a.svg", "b.svg", "-o", "out/a.svg", "out/b.svg"],
   ["-i", "a.svg", "b.svg", "-o", "out/"],
   ["-i", "a.svg", "-i", "b.svg", "-o", "out/a.svg", "-o", "out/b.svg"]

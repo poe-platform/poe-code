@@ -28,8 +28,8 @@
   },
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
-    "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.13",
-    "safe-bash-command-sox": "npm:@poe-platform/safe-bash-command-sox@0.0.34"
+    "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.27",
+    "safe-bash-command-sox": "npm:@poe-platform/safe-bash-command-sox@0.0.36"
   },
   "sideEffects": false
 }

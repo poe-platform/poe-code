@@ -179,9 +179,11 @@ function listInteger(value: string): number | undefined {
   return Number.parseInt(value.slice(start), 10);
 }
 
-function readPngImage(node: HtmlElement, css?: CssBox, memoryBudget?: PdfMemoryBudget): PngImage | undefined {
+function readPngImage(node: HtmlElement, css?: CssBox, memoryBudget?: PdfMemoryBudget): PngImage {
   const src = attribute(node, "src");
-  if (!src.startsWith("data:image/png;base64,")) return;
+  if (!src.startsWith("data:image/png;base64,")) {
+    throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "Images require a valid base64 embedded PNG");
+  }
   const pngBytes = decodeBase64(src.slice("data:image/png;base64,".length));
   if (memoryBudget && pngBytes.length >= 24) {
     // Match the decoder's last IHDR, without inflating an image to learn its size.
@@ -207,7 +209,9 @@ function readPngImage(node: HtmlElement, css?: CssBox, memoryBudget?: PdfMemoryB
       displayWidth: css?.width ?? (css?.height !== undefined ? css.height * bitmap.width / bitmap.height : Number(attribute(node, "width")) || Math.min(240, bitmap.width)),
       displayHeight: css?.height ?? (css?.width !== undefined ? css.width * bitmap.height / bitmap.width : Number(attribute(node, "height")) || Math.min(180, bitmap.height)),
     };
-  } catch { return; }
+  } catch {
+    throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "Images require a valid base64 embedded PNG");
+  }
 }
 
 const hiddenTags = new Set(["head", "script", "style", "template"]);
@@ -397,7 +401,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
       if (tag === "hr") blocks.push({ kind: "hr" });
       else if (tag === "img") {
         const image = readPngImage(node, css, memoryBudget);
-        if (image) blocks.push({ kind: "image", ...image });
+        blocks.push({ kind: "image", ...image });
       } else if (["h1", "h2", "h3", "h4", "h5", "h6"].includes(tag)) {
         const text = flowText(children(node));
         if (text) blocks.push({ kind: "heading", textStyle, level: Number(tag[1]), text, links: extractLinks(children(node)) });
@@ -491,10 +495,16 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
           throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "CSS sizing of SVG content is unsupported");
         }
         const svgPrimitives: SvgPrimitive[] = [];
-        const queue = [...children(node)].reverse();
+        const queue: HtmlNode[] = [node];
         while (queue.length) {
           const child = queue.pop()!;
           if (!("tagName" in child)) continue;
+          const allowedAttributes = child === node ? ["width", "height", "xmlns", "id", "class"]
+            : child.tagName === "rect" ? ["x", "y", "width", "height"]
+            : child.tagName === "text" ? ["x", "y"] : undefined;
+          if (!allowedAttributes || child.attrs.some(attr => !allowedAttributes.includes(attr.name))) {
+            throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "SVG supports only plain rect and text elements without paint, transforms or other attributes");
+          }
           if (child.tagName === "rect") svgPrimitives.push({ kind: "rect", x: Number(attribute(child, "x")), y: Number(attribute(child, "y")), w: Number(attribute(child, "width")) || 40, h: Number(attribute(child, "height")) || 20 });
           else if (child.tagName === "text") svgPrimitives.push({ kind: "text", x: Number(attribute(child, "x")) || 8, y: Number(attribute(child, "y")) || 16, text: nodeText(child).trim() });
           queue.push(...children(child).slice().reverse());

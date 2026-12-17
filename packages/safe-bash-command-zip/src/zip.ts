@@ -4,7 +4,7 @@ import { ZipStateList, ZipStateMap } from "./state.js";
 import { createZipScratchFactory } from "safe-bash-zip-engine/zip/scratch";
 import { withArchiveInputByteBudget } from "safe-bash-io-engine/commands/archive/internal";
 import { collectBytes,FsError,dirname,getCommandArguments,writeBytes,type ByteSource,type CommandDefinition,type FuseEntry } from "safe-bash-contracts";
-import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
+import { PublicDiagnostic,publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { escapeText } from "safe-bash-contracts/escaping";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import { shellValueByteLength,shellValueBytes } from "safe-bash-contracts/value";
@@ -579,7 +579,12 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     if (!context.fs.publish) fail("ZIP publication requires atomic inode publication");
     const outputName = vfsPath(context.cwd, parsed.output ?? parsed.archive);
     const parentName = dirname(outputName);
-    const parent = await scope.operation(() => realpathFusePath(context.fs, parentName, { signal: context.signal }));
+    let parent: string;
+    try { parent = await scope.operation(() => realpathFusePath(context.fs, parentName, { signal: context.signal })); }
+    catch (error) {
+      if (isFsError(error, "ENOENT") || isFsError(error, "ENOTDIR") || isFsError(error, "EACCES")) throw new ZipFailure(15, "Could not create output file", parsed.output ?? parsed.archive);
+      throw error;
+    }
     const parentStat = await scope.stat(parent);
     if (!parentStat || parentStat.attr.type !== "directory") fail("ZIP archive parent is not a directory");
     const output = `${parent === "/" ? "" : parent}/${outputName.slice(outputName.lastIndexOf("/") + 1)}`;
@@ -873,8 +878,17 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     await selected.set(name, { entry, source, sourceSize });
     if (parsed.entryComments) await commentNames.set(name, true);
   };
+  let scanCount = 0, scanStart = 0, scanLast = 0;
   const visit = async (source: string, name: string, depth: number, storedName = false, sourcePath?: Uint8Array, rawName?: Uint8Array): Promise<void> => {
     context.signal.throwIfAborted();
+    if (!parsed.quiet) {
+      const now = Math.floor(Date.now() / 1000);
+      if (!scanCount) scanStart = now;
+      if (++scanCount % 100 === 0 && now - scanStart > 5) {
+        if (!scanLast) { await budget.output("Scanning files "); scanLast = now; }
+        if (now - scanLast > 2) { await budget.output("."); scanLast = now; }
+      }
+    }
     if (++visits > limits.maxMembers) fail("traversal member limit exceeded");
     if (++work > limits.maxPatternSteps) fail("archive work limit exceeded");
     if (visits % 128 === 0) await yieldTurn(context.signal);
@@ -1156,6 +1170,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
       for (const operand of parsed.operands) await visit(operand, memberName(operand, limits, parsed.junkPaths), 0);
     } else for await (const entry of archive.entries) await visit(entry.name, memberName(entry.name, limits), 0);
   }
+  if (scanLast) await budget.output("\n");
   if (payloadSpool) payloadSource = await payloadSpool.finish();
   if (!publication || !(parsed.split ?? inputSplit)) await log?.start();
   if (parsed.showFiles !== undefined) {
@@ -1243,7 +1258,11 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     const prefix = await stats(entry);
     const usize = parsed.displayUsize ? ` (${zipDisplaySize((await selected.get(entry.name))?.sourceSize ?? entry.size)})` : "";
     const verbose = parsed.verbose ? `${entry.method === 0 ? "" : " "}\t(in=${entry.size}) (out=${compressedSize})` : "";
-    const dotCount = !parsed.globalDots && parsed.dotSize ? Math.floor(entry.size / parsed.dotSize) : 0;
+    // Store visits every 16 KiB read, including a short final read. Deflate
+    // starts reporting after its initial 32 KiB window has been filled.
+    const buffers = entry.method === 0 ? Math.ceil(entry.size / 16384) : entry.method === 8 ? Math.max(0, Math.floor((entry.size + 262) / 32768) - 1) : Math.floor(entry.size / 32768);
+    const interval = Math.max(1, Math.ceil(parsed.dotSize / (entry.method === 0 ? 16384 : 32768)) - 1);
+    const dotCount = !parsed.globalDots && parsed.dotSize ? Math.floor(buffers / interval) : 0;
     if (dotCount > limits.maxTextBytes - budget.textBytes - progressBytes) fail("text output limit exceeded");
     const dots = ".".repeat(dotCount);
     if (entry.source && parsed.fromCrlf && entry.size > 0 && entry.method !== 0 && entry.internalAttributes === 0) await conversionWarnings.set(entry.name, `\tzip warning: ${await convertedNames.has(entry.name) ? "-ll used on binary file - corrupted?" : "has binary so -ll ignored"}\n`);
@@ -1312,7 +1331,20 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     if (editComment) comment = await readZipComment(commentInput, limits, context.signal);
   }
   const outputArchive = async () => {
+    let globalDotCount = -1;
     const onEntry = async (index: number, entry: ZipEntry) => {
+      // Info-ZIP counts native write buffers, ignoring small headers and tails.
+      // Keep this independent of transport chunk size and archive metadata.
+      if (parsed.globalDots && parsed.dotSize) {
+        if (globalDotCount === -1) { await budget.output(" "); globalDotCount = 1; }
+        for (let remaining = entry.compressedSize ?? entry.data.length; remaining > 0; remaining -= 16384) {
+          const size = Math.min(16384, remaining);
+          if (size > 1000 && ++globalDotCount * size >= parsed.dotSize) {
+            await budget.output("."); globalDotCount = 1;
+          }
+        }
+      }
+
       if (invalidStoreName && await pendingProgress.has(entry.name)) {
         const updating = (await pendingProgress.get(entry.name))!;
         if (entry.name === invalidStoreName) {
@@ -1369,6 +1401,8 @@ export function createZipCommand(options: ArchiveCommandsOptions = {}): CommandD
     const context = scope.context;
     let budget = new Budget(context, limits);
     let log: ZipLog | undefined;
+    let archiveName = "";
+    let writing = false;
     try {
       let parsed = await parse(scope, limits, options.zip);
       if ("information" in parsed) {
@@ -1394,6 +1428,7 @@ export function createZipCommand(options: ArchiveCommandsOptions = {}): CommandD
         } else await budget.output(parsed.information === "more-help" ? zipExtendedHelp : parsed.information === "version" ? zipVersion : parsed.information === "license" ? zipLicense : zipHelp);
         return { exitCode: 0 };
       }
+      archiveName = parsed.archive;
       if (parsed.logPath !== undefined) {
         log = new ZipLog(scope, parsed.logInfo);
         await log.open(parsed.logPath, parsed.logAppend, [parsed.archive, parsed.output, ...(parsed.action === "copy" || parsed.action === "delete" ? [] : parsed.operands)].filter((path): path is string => path !== undefined));
@@ -1420,21 +1455,12 @@ export function createZipCommand(options: ArchiveCommandsOptions = {}): CommandD
         await removeZipSources(scope, prepared.moves, budget, parsed.quiet, prepared.moveBacking);
         return { exitCode: prepared.exitCode };
       }
+      writing = true;
       if (parsed.debug) await budget.output("sd: Writing virtual archive\n");
-      let globalBytes = 0;
-      const dots = async (size: number) => {
-        if (!parsed.globalDots || !parsed.dotSize) return;
-        if (!globalBytes) await budget.output(" ");
-        const count = Math.floor((globalBytes + size) / parsed.dotSize) - Math.floor(globalBytes / parsed.dotSize);
-        globalBytes += size;
-        for (let index = 0; index < count; index++) await budget.output(".");
-      };
       if (prepared.kind === "staged-stream" || prepared.kind === "staged-source") {
         const source = (async function* (): ByteSource {
           for await (const chunk of prepared.kind === "staged-source" ? prepared.source : streamZipArchive(prepared.archive, limits, context.signal, false, parsed.zip64 === true, parsed.zip64 !== false, prepared.scratch)) {
             yield chunk;
-            try { await dots(chunk.length); }
-            catch (error) { void scope.closeInputs().catch(() => {}); throw error; }
           }
           if (prepared.kind === "staged-stream") await prepared.finishProgress();
         })();
@@ -1461,7 +1487,7 @@ export function createZipCommand(options: ArchiveCommandsOptions = {}): CommandD
         try {
           const source = streamZipArchive(prepared.archive, limits, output.signal, !context.stdoutFile?.seekable || parsed.descriptors, parsed.zip64 === true, parsed.zip64 !== false, prepared.scratch);
           for await (const chunk of source) {
-            try { await writeBytes(output.output, chunk, output.signal); await dots(chunk.length); }
+            try { await writeBytes(output.output, chunk, output.signal); }
             catch (error) { void scope.closeInputs().catch(() => {}); throw error; }
           }
         } finally { await output.close(); }
@@ -1472,7 +1498,8 @@ export function createZipCommand(options: ArchiveCommandsOptions = {}): CommandD
       if (parsed.debug) await budget.output("sd: Virtual archive complete\n");
       await removeZipSources(scope, prepared.moves, budget, parsed.quiet, prepared.moveBacking);
       return { exitCode: prepared.kind === "staged-stream" || prepared.kind === "staged-source" ? prepared.exitCode : 0 };
-    } catch (error) {
+    } catch (caught) {
+      let error = caught;
       original.signal.throwIfAborted();
       context.signal.throwIfAborted();
       // Incomplete selection has not proved the log is disjoint from sources.
@@ -1482,6 +1509,17 @@ export function createZipCommand(options: ArchiveCommandsOptions = {}): CommandD
         await budget.output(`\nzip error: Invalid command arguments (${error.message})\n`);
         return { exitCode: 16 };
       }
+      const detail = error instanceof PublicDiagnostic ? error.message : "";
+      if (error instanceof PublicDiagnostic && !detail.includes("limit") && !detail.includes("budget")
+        && ["ZIP missing end record", "ZIP truncated", "ZIP invalid", "ZIP inconsistent", "ZIP ambiguous", "ZIP duplicate", "ZIP conflicting", "ZIP64 invalid", "ZIP64 truncated"].some(prefix => detail.startsWith(prefix))) {
+        error = new ZipFailure(3, "Zip file structure invalid", archiveName);
+      } else if (isFsError(error, "ENOSPC") || isFsError(error, "EFBIG")) {
+        error = new ZipFailure(14, "Error writing to zip file", publicDiagnosticMessage(error));
+      } else if (isFsError(error, "EIO")) {
+        error = new ZipFailure(writing ? 14 : 11, writing ? "Error writing to zip file" : "Read error", publicDiagnosticMessage(error));
+      } else if (isFsError(error, "EACCES") || isFsError(error, "ENOENT")) {
+        error = new ZipFailure(writing ? 15 : 18, writing ? "Could not create output file" : "File not found or no read permission", publicDiagnosticMessage(error));
+      }
       if (error instanceof ZipFailure) {
         const diagnostic = `\nzip error: ${error.label} (${zipPublicText(error.message)})\n`;
         if (log?.failed) await writeBytes(context.stderr, encodeBytes(diagnostic).subarray(0, limits.maxDiagnosticBytes), context.signal);
@@ -1489,8 +1527,8 @@ export function createZipCommand(options: ArchiveCommandsOptions = {}): CommandD
         return { exitCode: error.status };
       }
       if (log?.failed) budget = new Budget(context, limits);
-      const detail = display(publicDiagnosticMessage(error, context.onInternalError).slice(0, 1024));
-      const message = escapeText(error instanceof ZipHostFailure ? detail : zipPublicText(detail), "diagnostic");
+      const fallbackDetail = display(publicDiagnosticMessage(error, context.onInternalError).slice(0, 1024));
+      const message = escapeText(error instanceof ZipHostFailure ? fallbackDetail : zipPublicText(fallbackDetail), "diagnostic");
       await writeBytes(log && !log.failed ? log.sink(context.stderr) : context.stderr, encodeBytes(`zip: ${message}\n`).subarray(0, limits.maxDiagnosticBytes), context.signal);
       return { exitCode: 2 };
     } finally {

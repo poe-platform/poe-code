@@ -2,7 +2,7 @@ import { mkdirFusePath, readFuseDirectory, readFuseFile, setattrFusePath, statFu
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem, createS3FuseFileSystem, MockS3Client, createS3Transport, createWebDavFuseFileSystem } from "@poe-code/safe-fs";
-import { collectBytes, createCommandArguments, toByteSource, type CommandDefinition, type FuseFileSystem } from "safe-bash-contracts";
+import { FsError, collectBytes, createCommandArguments, toByteSource, type CommandDefinition, type FuseFileSystem } from "safe-bash-contracts";
 import { readZipArchive, decodeZipEntry } from "safe-bash-zip-engine/zip-format";
 import { settings } from "safe-bash-io-engine/commands/archive/internal";
 import { createZipCommand, createZipCommands, zipCommands } from "./index.js";
@@ -300,8 +300,9 @@ for (const scratch of [false, true]) test(`recursive ZIP refuses slash-containin
     async lookup(...args: Parameters<typeof core.lookup>) { const entry = await core.lookup(...args); return { ...entry, attr: { ...entry.attr, anonymousFiles: scratch } }; },
   };
   const result = await run(createZipCommand(), ['-qr', 'archive.zip', 'input'], '', fs);
-  assert.notEqual(result.exitCode, 0);
-  assert.match(result.stderr, /EIO|invalid filesystem directory entry/);
+  assert.equal(result.exitCode, 11);
+  assert.equal(result.stderr, "");
+  assert.match(result.stdout, /zip error: Read error \(.*(?:EIO|invalid filesystem directory entry)/);
   await assert.rejects(statFusePath(memory, '/archive.zip'), { code: 'ENOENT' });
 });
 
@@ -328,3 +329,91 @@ for (const destination of ["archive.zip", "-"]) for (const method of ["bzip2", "
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/text.txt")), input);
   } finally { await fs.destroy(); }
 });
+
+// Recorded with Info-ZIP 3.0 (Unix): store reads use 16 KiB buffers.
+for (const [size, interval, dots] of [[1, "32k", "."], [32768, "32k", ".."], [65536, "64k", "."]] as const) {
+  test(`zip native store progress ${size}/${interval}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", new Uint8Array(size));
+    const result = await run(createZipCommand(), ["-0", "-ds", interval, "a.zip", "input"], "", fs);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, `  adding: input ${dots} (stored 0%)\n`);
+    assert.equal(result.stderr, "");
+    assert.ok((await readFuseFile(fs, "/a.zip")).length > size);
+  });
+}
+
+test("zip categorizes an invalid existing archive without replacing it", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/bad.zip", new TextEncoder().encode("invalid"));
+  await writeFuseFile(fs, "/input", new Uint8Array([1]));
+  const result = await run(createZipCommand(), ["bad.zip", "input"], "", fs);
+  assert.equal(result.exitCode, 3);
+  assert.match(result.stdout, /zip error: Zip file structure invalid \(bad.zip\)/);
+  assert.equal(result.stderr, "");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/bad.zip")), "invalid");
+});
+
+test("zip categorizes an unavailable output parent", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new Uint8Array([1]));
+  const result = await run(createZipCommand(), ["missing/a.zip", "input"], "", fs);
+  assert.equal(result.exitCode, 15);
+  assert.match(result.stdout, /zip error: Could not create output file \(missing\/a.zip\)/);
+  assert.equal(result.stderr, "");
+  await assert.rejects(readFuseFile(fs, "/missing/a.zip"), { code: "ENOENT" });
+});
+
+test("zip emits delayed scan progress and suppresses it with quiet", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  for (const quiet of [false, true]) {
+    const memory = createMemoryFuseFileSystem();
+    const names = Array.from({ length: 200 }, (_, i) => `file${i}`);
+    for (const name of names) await writeFuseFile(memory, `/${name}`, new Uint8Array());
+    const fs: FuseFileSystem = { ...memory, async lookup(parent, name, options) {
+      t.mock.timers.tick(100);
+      return memory.lookup(parent, name, options);
+    } };
+    const result = await run(createZipCommand(), [...(quiet ? ["-q"] : []), "-sf", "a.zip", ...names], "", fs);
+    assert.equal(result.exitCode, 0);
+    if (quiet) assert.ok(!result.stdout.includes("Scanning files"));
+    else assert.match(result.stdout, /Scanning files \.\n/);
+    await assert.rejects(readFuseFile(fs, "/a.zip"), { code: "ENOENT" });
+  }
+});
+
+for (const chunkSize of [512, 65536]) test(`zip global buffer dots ignore transport chunks ${chunkSize}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new Uint8Array(100000));
+  const result = await run(createZipCommand({ limits: { chunkSize } }), ["-0", "-q", "-dg", "-ds", "32k", "a.zip", "input"], "", fs);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, " ......\n");
+  assert.equal(result.stderr, "");
+});
+
+for (const [code, status, label] of [["ENOSPC", 14, "Error writing to zip file"], ["EACCES", 15, "Could not create output file"]] as const) {
+  test(`zip publication error ${code} keeps the original archive`, async () => {
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/input", new Uint8Array([1]));
+    assert.equal((await run(createZipCommand(), ["a.zip", "input"], "", memory)).exitCode, 0);
+    const before = await readFuseFile(memory, "/a.zip");
+    const fs: FuseFileSystem = { ...memory, async publish() { throw new FsError(code); } };
+    const result = await run(createZipCommand(), ["a.zip", "input"], "", fs);
+    assert.equal(result.exitCode, status);
+    assert.ok(result.stdout.includes(`zip error: ${label}`));
+    assert.equal(result.stderr, "");
+    assert.deepEqual(await readFuseFile(memory, "/a.zip"), before);
+  });
+}
+
+// Info-ZIP's built-in deflate advances dots when its sliding window moves.
+for (const [size, dots] of [[32768, ""], [65536, "."], [100000, ".."]] as const) {
+  test(`zip deflate window progress ${size}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", new Uint8Array(size).fill(97));
+    const result = await run(createZipCommand(), ["-1", "-ds", "32k", "a.zip", "input"], "", fs);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, `  adding: input ${dots ? `${dots} ` : ""}(deflated 100%)\n`);
+    assert.equal(result.stderr, "");
+  });
+}

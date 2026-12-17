@@ -56,18 +56,30 @@ const VERSION_TEXT = `whoami (Sandbox VFS-ish/GNU coreutils) 9.7
 Packaged by Safe-Bash (Sandbox VFS-ish/GNU runtime)
 `;
 
-async function resolvePasswdUser(context: CommandContext, euid: number, maxBytes: number): Promise<string | undefined> {
+async function resolvePasswdUser(context: CommandContext, euid: number, maxBytes: number): Promise<Uint8Array | undefined> {
   try {
     const bytes = await readFuseFile(context.fs, "/etc/passwd", { signal: context.signal, maxBytes });
     context.signal.throwIfAborted();
-    const text = new TextDecoder().decode(bytes);
-    for (const line of text.split("\n")) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("#")) continue;
-      const parts = trimmed.split(":");
-      if (parts.length >= 3 && Number(parts[2]) === euid) {
-        return parts[0]!;
+    for (let start = 0; start < bytes.length;) {
+      const newline = bytes.indexOf(10, start);
+      const end = newline === -1 ? bytes.length : newline;
+      const line = bytes.subarray(start, end);
+      start = end + 1;
+      if (line.length === 0 || line[0] === 35) continue;
+      const fields: Uint8Array[] = [];
+      let fieldStart = 0;
+      for (let i = 0; i <= line.length; i++) {
+        if (i === line.length || line[i] === 58) {
+          fields.push(line.subarray(fieldStart, i));
+          fieldStart = i + 1;
+        }
       }
+      if (fields.length !== 7 || fields[0]!.length === 0) continue;
+      const uid = fields[2]!;
+      if (uid.length === 0 || !uid.every(byte => byte >= 48 && byte <= 57)) continue;
+      let value = 0;
+      for (const byte of uid) value = value * 10 + byte - 48;
+      if (Number.isSafeInteger(value) && value === euid) return fields[0];
     }
   } catch (error) {
     context.signal.throwIfAborted();
@@ -141,7 +153,7 @@ export function createWhoamiCommand(options: WhoamiCommandsOptions = {}): Comman
 
       const rawEuid = context.env.EUID ?? context.env.UID;
       const euid = options.euid ?? options.uid ?? (rawEuid !== undefined && /^\d+$/.test(rawEuid) ? Number(rawEuid) : undefined);
-      let username: string | undefined;
+      let username: string | Uint8Array | undefined;
       if (euid !== undefined) {
         try {
           username = await resolvePasswdUser(context, euid, limits.maxPasswdBytes);
@@ -151,7 +163,7 @@ export function createWhoamiCommand(options: WhoamiCommandsOptions = {}): Comman
           await writeText(context.stderr, `whoami: ${error.message}\n`);
           return { exitCode: 1 };
         }
-        if (!username) {
+        if (username === undefined) {
           if (euid === 0) username = "root";
           else if (euid === 65534) username = "nobody";
           else if (euid === 1) username = "daemon";
@@ -162,7 +174,9 @@ export function createWhoamiCommand(options: WhoamiCommandsOptions = {}): Comman
         }
       }
       username ??= options.user ?? context.env.WHOAMI ?? context.env.USER ?? context.env.LOGNAME ?? "sandbox";
-      await writeText(context.stdout, `${username}\n`);
+      if (typeof username === "string") await writeText(context.stdout, username);
+      else await context.stdout.write(username);
+      await writeText(context.stdout, "\n");
       return { exitCode: 0 };
     },
   };

@@ -28,6 +28,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-An effective UID from configuration or `EUID`/`UID` resolves through virtual `/etc/passwd`, with built-in names for root (0), daemon (1), and nobody (65534). An unresolved effective UID writes a diagnostic to stderr and exits with status 1, even when environment names are set. Without an effective UID, identity falls back to configured `user`, `WHOAMI`, `USER`, `LOGNAME`, then `sandbox`. `maxPasswdBytes` bounds password-file reads.
+An effective UID from configuration or `EUID`/`UID` resolves through virtual `/etc/passwd`, with built-in names for root (0), daemon (1), and nobody (65534). An unresolved effective UID writes a diagnostic to stderr and exits with status 1, even when environment names are set. Without an effective UID, identity falls back to configured `user`, `WHOAMI`, `USER`, `LOGNAME`, then `sandbox`. Passwd records must have seven colon-separated fields, a nonempty name, and a nonempty decimal UID; malformed records are skipped. Names read from passwd retain their original bytes. `maxPasswdBytes` bounds password-file reads.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

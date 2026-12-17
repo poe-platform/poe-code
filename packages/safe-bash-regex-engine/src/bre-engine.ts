@@ -659,35 +659,44 @@ export function* searchBreSteps(descriptor: BreSearchDescriptor, subject: Uint8A
   const inst0 = program.instructions[0];
   if (canSkipCandidates && (inst0?.kind === "start" || inst0?.kind === "begbuf")) {
     const inst1 = program.instructions[1];
-    if (inst1?.kind === "literal" && program.input.values[0] !== inst1.value) {
+    if (inst1?.kind === "literal" && (yield* inputValue(program.input, 0)) !== inst1.value) {
       work.charge(6);
       return { offsetUnit: "byte", matched: false, overall: null, steps: work.steps };
     }
     const end = yield* searchCandidate(program, 0, work);
-    if (end !== undefined) return { offsetUnit: "byte", matched: true, overall: { start: program.input.boundaries[0]!, end: program.input.boundaries[end]! }, steps: work.steps };
+    if (end !== undefined) return { offsetUnit: "byte", matched: true, overall: { start: (yield* inputBoundary(program.input, 0)), end: (yield* inputBoundary(program.input, end)) }, steps: work.steps };
     return { offsetUnit: "byte", matched: false, overall: null, steps: work.steps };
   }
   const literalFirst = canSkipCandidates && inst0?.kind === "literal" ? inst0.value : undefined;
-  for (let candidate = 0; candidate <= program.input.values.length; candidate++) {
-    if (literalFirst !== undefined && program.input.values[candidate] !== literalFirst) {
+  for (let candidate = 0; candidate <= program.input.length; candidate++) {
+    if (literalFirst !== undefined && (yield* inputValue(program.input, candidate)) !== literalFirst) {
       work.charge(1);
       continue;
     }
     const end = yield* searchCandidate(program, candidate, work);
-    if (end !== undefined) return { offsetUnit: "byte", matched: true, overall: { start: program.input.boundaries[candidate]!, end: program.input.boundaries[end]! }, steps: work.steps };
+    if (end !== undefined) return { offsetUnit: "byte", matched: true, overall: { start: (yield* inputBoundary(program.input, candidate)), end: (yield* inputBoundary(program.input, end)) }, steps: work.steps };
   }
   return { offsetUnit: "byte", matched: false, overall: null, steps: work.steps };
 }
 
-export function* reverseEmacsSteps(descriptor: BreSearchDescriptor, subject: Uint8Array): Generator<void | { start: number; end: number }> {
+/** Indexed symbols let callers page large subjects without retaining full byte,
+ * codepoint or boundary arrays. Yielded IO must finish before iteration resumes. */
+export interface BreSearchInput<Pending = never> {
+  readonly byteLength: number;
+  readonly length: number;
+  value(index: number): Generator<Pending, number | undefined>;
+  boundary(index: number): Generator<Pending, number>;
+}
+
+export function* reverseEmacsSteps<Pending = never>(descriptor: BreSearchDescriptor, subject: Uint8Array | BreSearchInput<Pending>): Generator<void | Pending | { start: number; end: number }> {
   const work = new Work(descriptor.limits);
   const program = yield* prepareSearch(descriptor, subject, work, { emacs: true });
-  let maximum = program.input.values.length;
+  let maximum = program.input.length;
   // Keep the full subject for anchors, but forbid overlap with consumed separators.
   for (let candidate = maximum - 1; candidate >= 0; candidate--) {
     const end = yield* searchCandidate(program, candidate, work, undefined, maximum);
     if (end === undefined) continue;
-    yield { start: program.input.boundaries[candidate]!, end: program.input.boundaries[end]! };
+    yield { start: (yield* inputBoundary(program.input, candidate)), end: (yield* inputBoundary(program.input, end)) };
     maximum = candidate;
   }
 }
@@ -710,8 +719,8 @@ function breCacheKey(pattern: Uint8Array, unicode: boolean, emacs: boolean): str
   return key;
 }
 
-function* prepareSearch(descriptor: BreSearchDescriptor, subject: Uint8Array, work: Work, options: { readonly ownedUnits?: number; readonly emacs?: boolean }): Generator<void, SearchProgram> {
-  if (descriptor.pattern.length > descriptor.limits.maxPatternBytes || subject.length > descriptor.limits.maxSubjectBytes) throw new ExprMatchError("limit", "regex input bytes limit exceeded");
+function* prepareSearch<Pending = never>(descriptor: BreSearchDescriptor, subject: Uint8Array | BreSearchInput<Pending>, work: Work, options: { readonly ownedUnits?: number; readonly emacs?: boolean }): Generator<void, SearchProgram<Pending>> {
+  if (descriptor.pattern.length > descriptor.limits.maxPatternBytes || subject.byteLength > descriptor.limits.maxSubjectBytes) throw new ExprMatchError("limit", "regex input bytes limit exceeded");
   if (options.ownedUnits) work.allocate(options.ownedUnits);
   const unicode = descriptor.profile === "utf8-scalar";
   const emacs = Boolean(options.emacs);
@@ -726,7 +735,7 @@ function* prepareSearch(descriptor: BreSearchDescriptor, subject: Uint8Array, wo
     cached.compileAllocated <= work.limits.maxAllocatedUnits - work.allocatedValue
   ) {
     work.replayCompiled(cached.compileSteps, cached.compileAllocated, cached.compileNodes);
-    const input = yield* searchSymbols(subject, unicode, work);
+    const input = subject instanceof Uint8Array ? yield* searchSymbols(subject, unicode, work) : subject;
     return { instructions: cached.instructions, input, groups: cached.groups, unicode, emacs, closes: cached.closes, collation: cached.collation };
   }
   const stepsBefore = work.steps;
@@ -784,21 +793,29 @@ function* prepareSearch(descriptor: BreSearchDescriptor, subject: Uint8Array, wo
       compileNodes: work.nodesValue - nodesBefore,
     });
   }
-  const input = yield* searchSymbols(subject, unicode, work);
+  const input = subject instanceof Uint8Array ? yield* searchSymbols(subject, unicode, work) : subject;
   return { instructions, input, groups: parser.groups, unicode, emacs, closes, collation };
 }
 
-interface SearchProgram {
+interface SearchProgram<Pending = never> {
   readonly collation: Collation | undefined;
   readonly instructions: readonly Instruction[];
-  readonly input: { readonly values: readonly number[]; readonly boundaries: readonly number[] };
+  readonly input: BreSearchInput<Pending> | { readonly length: number; readonly values: readonly number[]; readonly boundaries: readonly number[] };
   readonly groups: number;
   readonly unicode: boolean;
   readonly emacs: boolean;
   readonly closes: readonly (readonly number[])[];
 }
 
-function* searchCandidate(program: SearchProgram, candidate: number, work: Work, target?: { readonly program: number; readonly position: number }, maximum = program.input.values.length): Generator<void, number | undefined> {
+function* inputValue<Pending>(input: SearchProgram<Pending>["input"], index: number): Generator<Pending, number | undefined> {
+  return "values" in input ? input.values[index] : yield* input.value(index);
+}
+
+function* inputBoundary<Pending>(input: SearchProgram<Pending>["input"], index: number): Generator<Pending, number> {
+  return "boundaries" in input ? input.boundaries[index]! : yield* input.boundary(index);
+}
+
+function* searchCandidate<Pending>(program: SearchProgram<Pending>, candidate: number, work: Work, target?: { readonly program: number; readonly position: number }, maximum = program.input.length): Generator<void | Pending, number | undefined> {
   interface Visit { program: number; captures: readonly number[] }
   interface State { program: number; position: number; captures: number[]; visited: Visit[] }
   work.allocate(program.groups * 3 + 4);
@@ -838,16 +855,16 @@ function* searchCandidate(program: SearchProgram, candidate: number, work: Work,
         }
       }
       else if (instruction.kind === "begbuf") { if (state.position !== 0) break; }
-      else if (instruction.kind === "endbuf") { if (state.position !== (program.emacs ? maximum : program.input.values.length)) break; }
-      else if (instruction.kind === "start") { if (state.position !== 0 && !(program.emacs && program.input.values[state.position - 1] === 10)) break; }
-      else if (instruction.kind === "end") { if (state.position !== (program.emacs ? maximum : program.input.values.length) && !(program.emacs && state.position < maximum && program.input.values[state.position] === 10)) break; }
+      else if (instruction.kind === "endbuf") { if (state.position !== (program.emacs ? maximum : program.input.length)) break; }
+      else if (instruction.kind === "start") { if (state.position !== 0 && !(program.emacs && (yield* inputValue(program.input, state.position - 1)) === 10)) break; }
+      else if (instruction.kind === "end") { if (state.position !== (program.emacs ? maximum : program.input.length) && !(program.emacs && state.position < maximum && (yield* inputValue(program.input, state.position)) === 10)) break; }
       else if (instruction.kind === "assertion") {
-        const before = state.position > 0 && searchMember(program.input.values[state.position - 1]!, "word", program.unicode, work);
-        const after = state.position < program.input.values.length && searchMember(program.input.values[state.position]!, "word", program.unicode, work);
+        const before = state.position > 0 && searchMember((yield* inputValue(program.input, state.position - 1))!, "word", program.unicode, work);
+        const after = state.position < program.input.length && searchMember((yield* inputValue(program.input, state.position))!, "word", program.unicode, work);
         if (!(instruction.value === "word" ? before !== after : instruction.value === "not-word" ? before === after : instruction.value === "word-start" ? !before && after : before && !after)) break;
       } else if (instruction.kind === "backref") {
         const start = state.captures[(instruction.group - 1) * 3]!, finish = state.captures[(instruction.group - 1) * 3 + 1]!;
-        if (start < 0 || finish < start || finish - start > program.input.values.length - state.position) break;
+        if (start < 0 || finish < start || finish - start > program.input.length - state.position) break;
         if (!target && !(state.position === candidate && start === candidate && finish === candidate)) {
           const closing = state.captures[(instruction.group - 1) * 3 + 2]!;
           let shadowed = false;
@@ -870,14 +887,14 @@ function* searchCandidate(program: SearchProgram, candidate: number, work: Work,
         if (work.checkpoint()) yield;
         let equal = true;
         for (let offset = 0; offset < finish - start; offset++) {
-          if (program.input.values[start + offset] !== program.input.values[state.position + offset]) { equal = false; break; }
+          if ((yield* inputValue(program.input, start + offset)) !== (yield* inputValue(program.input, state.position + offset))) { equal = false; break; }
           if ((offset + 1) % 256 === 0) yield;
         }
         if (!equal) break;
         state.position += finish - start;
         if (finish > start) { work.allocate(1); state.visited = []; }
       } else {
-        const value = program.input.values[state.position];
+        const value = (yield* inputValue(program.input, state.position));
         if (value === undefined || instruction.kind === "dot" && (program.emacs ? value === 10 : value === 0)
           || program.unicode && value >= 0xdc80 && value <= 0xdcff && instruction.kind !== "literal") break;
         if (instruction.kind === "literal" && value !== instruction.value) break;
@@ -929,8 +946,11 @@ function searchMember(value: number, name: string, unicode: boolean, work: Work)
   return false;
 }
 
-function* searchSymbols(bytes: Uint8Array, unicode: boolean, work: Work): Generator<void, { values: number[]; boundaries: number[] }> {
-  if (!unicode) return yield* symbols(bytes, false, work, false);
+function* searchSymbols(bytes: Uint8Array, unicode: boolean, work: Work): Generator<void, { length: number; values: number[]; boundaries: number[] }> {
+  if (!unicode) {
+    const input = yield* symbols(bytes, false, work, false);
+    return { ...input, length: input.values.length };
+  }
   work.allocate(bytes.length * 3 + 1);
   if (work.checkpoint()) yield;
   const values: number[] = [], boundaries: number[] = [0];
@@ -943,7 +963,7 @@ function* searchSymbols(bytes: Uint8Array, unicode: boolean, work: Work): Genera
     boundaries.push(offset);
     if (values.length % 256 === 0) yield;
   }
-  return { values, boundaries };
+  return { length: values.length, values, boundaries };
 }
 
 function* symbols(bytes: Uint8Array, unicode: boolean, work: Work, asciiOnly: boolean): Generator<void, { values: number[]; boundaries: number[] }> {

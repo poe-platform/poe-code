@@ -16,7 +16,7 @@ flowchart LR
 - Unicode literals and UTF-8 byte offsets for supported command profiles, including C.UTF-8 grep case folding, word boundaries, and character classes.
 - Query regex flags, Unicode properties with loose category/script aliases and cumulative Unicode 16.0 age ranges (`\p{age=3.0}`), and capture substitutions.
 - Streaming existence checks for supported sed/awk patterns.
-- Stored-input matching for selected backreference patterns.
+- Stored-input matching for selected backreference patterns; reverse Emacs searches also accept indexed symbols and byte boundaries through `BreSearchInput`, yielding caller-owned I/O before resuming.
 - Python 3.9 filename-pattern compilation through `/python-glob`.
 
 ## Use it

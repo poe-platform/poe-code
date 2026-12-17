@@ -30,7 +30,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-PNG and PNG32 need an explicit output destination; vector and terminal formats default to stdout. QR capacity still limits each symbol. Default quotas are 113,424 input bytes, 16 MiB output and 64 MiB estimated encoding memory.
+PNG needs an explicit output destination (`-o -` writes to stdout); PNG32, vector and terminal formats default to stdout. QR capacity still limits each symbol. Default quotas are 113,424 input bytes, 16 MiB output and 64 MiB estimated encoding memory.
 
 For embedded SVG, use `--inline` to omit the XML declaration. `--rle` combines horizontal runs of modules, and `--svg-path` draws them in a single path; combine both for compact SVG. Without these options, SVG uses one rectangle per dark module. These controls leave other formats unchanged.
 

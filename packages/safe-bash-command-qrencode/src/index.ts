@@ -315,7 +315,7 @@ export function createQrencodeCommand(options: QrencodeCommandsOptions = {}): Co
           return { exitCode: 0 };
         }
         const type = parsed.render.type;
-        if (parsed.output === undefined && (type === "PNG" || type === "PNG32"))
+        if (parsed.output === undefined && type === "PNG")
           return fail("No output filename is given.");
         if (limits.maxMemoryBytes < 2 * 1024 * 1024)
           throw new Error("QR encoding exceeds memory budget");

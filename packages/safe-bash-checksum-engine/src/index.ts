@@ -50,11 +50,11 @@ interface Digest { hex: string; length: bigint }
 interface ManifestFormat { reversed?: boolean }
 interface Entry { digest: string; filename: string | BytePath; algorithm: Algorithm; bits?: number }
 
-function parseCksum(args: readonly string[]): { algorithm: Algorithm; settings: Settings } {
+function parseCksum(args: readonly string[], onOperand?: (index: number) => void): { algorithm: Algorithm; settings: Settings } {
   let report: ReportMode = "normal";
   let lastTag: boolean | undefined;
   const parsed = options(args, "a:l:bczw", { length: "l", check: "c", warn: "w", quiet: false, status: false, strict: false, "ignore-missing": false, algorithm: "a", binary: "b", tag: false, zero: "z", untagged: false, raw: false, base64: false },
-    false, undefined, undefined, key => {
+    false, onOperand, undefined, key => {
       if (key === "quiet" || key === "status") report = key;
       if (key === "w") report = "warn";
       if (key === "tag") lastTag = true;
@@ -87,10 +87,10 @@ function parseCksum(args: readonly string[]): { algorithm: Algorithm; settings: 
   } };
 }
 
-function parse(args: readonly string[], algorithm: Algorithm, posixlyCorrect = false): Settings {
+function parse(args: readonly string[], algorithm: Algorithm, posixlyCorrect = false, onOperand?: (index: number) => void): Settings {
   const settings: Settings = { operands: [], binary: false, check: false, zero: false, tag: false, strict: false, ignoreMissing: false, report: "normal" };
   if (algorithm === "crc") {
-    const parsed = options(args, "z", { zero: "z" });
+    const parsed = options(args, "z", { zero: "z" }, false, onOperand);
     settings.operands = parsed.operands;
     settings.zero = parsed.flags.has("z");
     return settings;
@@ -102,9 +102,10 @@ function parse(args: readonly string[], algorithm: Algorithm, posixlyCorrect = f
   let ended = false;
   let explicitMode = false;
   const checkOnly = new Set<string>();
-  for (const argument of args) {
+  for (const [index, argument] of args.entries()) {
     if (ended || argument === "-" || !argument.startsWith("-")) {
       settings.operands.push(argument);
+      onOperand?.(index);
       if (posixlyCorrect) ended = true;
       continue;
     }
@@ -365,7 +366,7 @@ async function report(context: CommandContext, filename: string | BytePath, stat
   await output(context, typeof filename === "string" ? text : latin1Bytes(text));
 }
 
-async function verify(context: CommandContext, manifest: string, algorithm: Algorithm, settings: Settings, state: InputState): Promise<boolean> {
+async function verify(context: CommandContext, manifest: string | BytePath, algorithm: Algorithm, settings: Settings, state: InputState): Promise<boolean> {
   let malformed = 0;
   let mismatched = 0;
   let failures = 0;
@@ -416,8 +417,8 @@ export function command(name: string, algorithm: Algorithm, maxInputBytes: numbe
     context.registerCleanup?.(() => fs.destroy());
     context = { ...context, fs };
     try {
+    const arguments_ = getCommandArguments(context);
     if (maxArgumentBytes !== Infinity) {
-      const arguments_ = getCommandArguments(context);
       let argumentBytes = 0;
       for (let index = 0; index < arguments_.args.length; index++) {
         const bytes = shellValueByteLength(arguments_.values[index]!);
@@ -425,8 +426,10 @@ export function command(name: string, algorithm: Algorithm, maxInputBytes: numbe
         argumentBytes += bytes;
       }
     }
+    const operandIndices: number[] = [];
+    const onOperand = (index: number) => { operandIndices.push(index); };
     let selected;
-    try { selected = name === "cksum" ? parseCksum(context.args) : { algorithm, settings: parse(context.args, algorithm, context.env.POSIXLY_CORRECT !== undefined) }; }
+    try { selected = name === "cksum" ? parseCksum(context.args, onOperand) : { algorithm, settings: parse(context.args, algorithm, context.env.POSIXLY_CORRECT !== undefined, onOperand) }; }
     catch (error) {
       if (error instanceof UsageError) throw new UsageError(`${error.message}\nTry '${name} --help' for more information.`);
       throw error;
@@ -435,9 +438,15 @@ export function command(name: string, algorithm: Algorithm, maxInputBytes: numbe
     const settings = selected.settings;
     const state: InputState = { stdinUsed: false, budget: new ByteInputBudget(maxInputBytes, context.inputBudget) };
     let failed = false;
-    for (const filename of settings.operands.length ? settings.operands : ["-"]) {
+    for (const [index, operand] of (settings.operands.length ? settings.operands : ["-"]).entries()) {
       await yieldTurn(context.signal);
       context.signal.throwIfAborted();
+      let filename: string | BytePath = operand;
+      const argumentIndex = operandIndices[index];
+      if (argumentIndex !== undefined && typeof arguments_.values[argumentIndex] !== "string") {
+        const bytes = arguments_.bytes(argumentIndex)!;
+        try { filename = utf8.decode(bytes); } catch { filename = new BytePath(bytes); }
+      }
       if (settings.check) {
         try { if (!await verify(context, filename, selectedAlgorithm, settings, state)) failed = true; }
         catch (error) { state.budget.assertOpen(context.signal); await readDiagnostic(context, error, filename); failed = true; }
@@ -447,10 +456,12 @@ export function command(name: string, algorithm: Algorithm, maxInputBytes: numbe
       try { result = await digest(source(context, filename, state), selectedAlgorithm, context.signal, undefined, settings.length); }
       catch (error) { state.budget.assertOpen(context.signal); await readDiagnostic(context, error, filename); failed = true; continue; }
       const delimiter = settings.zero ? "\0" : "\n";
+      const filenameText = typeof filename === "string" ? filename : latin1Text(filename.bytes());
+      let text: string;
       if (numericAlgorithms.has(selectedAlgorithm)) {
         const size = selectedAlgorithm === "bsd" ? (result.length + 1023n) / 1024n : selectedAlgorithm === "sysv" ? (result.length + 511n) / 512n : result.length;
         const count = selectedAlgorithm === "bsd" ? String(size).padStart(5, " ") : String(size);
-        await output(context, `${result.hex} ${count}${settings.operands.length ? ` ${filename}` : ""}${delimiter}`);
+        text = `${result.hex} ${count}${settings.operands.length ? ` ${filenameText}` : ""}${delimiter}`;
       }
       else {
         if (settings.encoding === "raw") {
@@ -459,11 +470,12 @@ export function command(name: string, algorithm: Algorithm, maxInputBytes: numbe
         }
         const encoded = settings.encoding === "base64"
           ? btoa(String.fromCharCode(...encodeBytes(result.hex, "hex"))) : result.hex;
-        const display = settings.zero ? { prefix: "", name: filename } : escaped(filename);
-        await output(context, settings.tag
+        const display = settings.zero ? { prefix: "", name: filenameText } : escaped(filenameText);
+        text = settings.tag
           ? `${display.prefix}${settings.label ?? selectedAlgorithm.toUpperCase()} (${display.name}) = ${encoded}${delimiter}`
-          : `${display.prefix}${encoded} ${settings.binary ? "*" : " "}${display.name}${delimiter}`);
+          : `${display.prefix}${encoded} ${settings.binary ? "*" : " "}${display.name}${delimiter}`;
       }
+      await output(context, typeof filename === "string" ? text : latin1Bytes(text));
     }
     return { exitCode: failed ? 1 : 0 };
     } finally { await fs.destroy(); }

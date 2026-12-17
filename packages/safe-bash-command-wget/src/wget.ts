@@ -45,6 +45,7 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
     verbose: false, globoff: true, help: false, version: false,
     retries: Math.min(19, limits.maxRetries), retryDelayMs: 0,
     maxTimeMs: limits.maxTimeMs, maxRedirects: Math.min(20, limits.maxRedirects), maxFileSize: limits.maxDownloadBytes,
+    cookies: [], keepSessionCookies: false, authChallenge: true,
     agent: "virtual-bash-wget/0.0", retryTransport: true, directoryIndex: "index.html",
     download: { spider: false, resume: false, noClobber: false, contentDisposition: false },
   };
@@ -82,6 +83,11 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
   let referer: string | undefined;
   let ended = false;
   let inputFile: string | undefined;
+  let cookies = true;
+  let user: string | undefined;
+  let password: string | undefined;
+  let httpUser: string | undefined;
+  let httpPassword: string | undefined;
   for (let index = 0; index < context.args.length; index++) {
     if (index % 128 === 0) await yieldTurn(context.signal);
     const argument = context.args[index]!;
@@ -118,11 +124,14 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
     if (argument === "--continue") { result.download!.resume = true; continue; }
     if (argument === "--no-clobber") { result.download!.noClobber = true; continue; }
     if (argument === "--content-disposition") { result.download!.contentDisposition = true; continue; }
+    if (argument === "--no-cookies") { cookies = false; continue; }
+    if (argument === "--keep-session-cookies") { result.keepSessionCookies = true; continue; }
+    if (argument === "--auth-no-challenge") { result.authChallenge = false; continue; }
     if (argument === "--recursive") throw new CurlError(2, "Recursive mirroring is unsupported");
     const equal = argument.indexOf("=");
     const flag = equal < 0 ? argument : argument.slice(0, equal);
     let operand: string | undefined;
-    if (["--directory-prefix", "--input-file", "--output-document", "--timeout", "--tries", "--method", "--post-data", "--post-file", "--body-data", "--body-file", "--header", "--user-agent", "--referer"].includes(flag)) {
+    if (["--directory-prefix", "--input-file", "--output-document", "--timeout", "--tries", "--method", "--post-data", "--post-file", "--body-data", "--body-file", "--header", "--user-agent", "--referer", "--load-cookies", "--save-cookies", "--user", "--password", "--http-user", "--http-password"].includes(flag)) {
       operand = equal < 0 ? context.args[++index] : argument.slice(equal + 1);
     } else throw new CurlError(2, `Unsupported option: ${argument}`);
     if (operand === undefined) throw new CurlError(2, `${flag} requires an argument`);
@@ -131,6 +140,15 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
     else if (flag === "--input-file") inputFile = operand;
     else if (flag === "--timeout") { const seconds = number(operand, false); result.maxTimeMs = Math.min(seconds === 0 ? Infinity : seconds * 1000, limits.maxTimeMs); }
     else if (flag === "--tries") { const tries = number(operand, true); result.retries = tries === 0 ? limits.maxRetries : Math.min(tries - 1, limits.maxRetries); }
+    else if (flag === "--user") user = operand;
+    else if (flag === "--password") password = operand;
+    else if (flag === "--http-user") httpUser = operand;
+    else if (flag === "--http-password") httpPassword = operand;
+    else if (flag === "--load-cookies" || flag === "--save-cookies") {
+      if (!operand) throw new CurlError(2, "Cookie filename must not be empty");
+      if (flag === "--load-cookies") result.cookieFile = pathOf(context, operand);
+      else result.cookieJar = pathOf(context, operand);
+    }
     else if (flag === "--header") {
       if (operand === "") { headers.clear(); continue; }
       const colon = operand.indexOf(":");
@@ -156,6 +174,10 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
       if (bodyFlag.endsWith("-file") && !operand) throw new CurlError(2, "Upload filename must not be empty");
       bodies[bodyFlag] = operand;
     }
+  }
+  if (!cookies) { delete result.cookies; delete result.cookieFile; delete result.cookieJar; }
+  if (httpUser !== undefined || user !== undefined || httpPassword !== undefined || password !== undefined) {
+    result.user = `${httpUser ?? user ?? ""}:${httpPassword ?? password ?? ""}`;
   }
   if (agent !== undefined && !headers.has("user-agent")) result.headers.push(["User-Agent", agent === "" ? null : agent]);
   if (referer !== undefined && !headers.has("referer")) result.headers.push(["Referer", referer]);
@@ -204,8 +226,8 @@ async function parseWget(context: CommandContext, limits: NetworkLimits): Promis
 export function createWgetCommand(options: NetworkCommandsOptions = {}): CommandDefinition {
   return createTransferCommand(options, {
     name: "wget", parse: parseWget,
-    help: "Usage: wget [-O FILE|-] [-q|-nv] [-T SECONDS] [-t COUNT] [URL ...]\nDownloads: --spider | -c/--continue | -nc/--no-clobber | -P/--directory-prefix DIR | --content-disposition\nInput: -i/--input-file FILE (VFS URL list; '-' reads stdin)\nRequest headers: --header 'NAME: VALUE' | --user-agent AGENT | --referer URL\nRequest bodies: --post-data DATA | --post-file FILE | --method METHOD [--body-data DATA | --body-file FILE]\nBody files are read from the VFS. Downloads require explicit host authorization. Recursive mirroring is unsupported.\nTimeout (--timeout) is aggregate and host-capped; --tries=0 remains host-capped.\n",
+    help: "Usage: wget [-O FILE|-] [-q|-nv] [-T SECONDS] [-t COUNT] [URL ...]\nDownloads: --spider | -c/--continue | -nc/--no-clobber | -P/--directory-prefix DIR | --content-disposition\nInput: -i/--input-file FILE (VFS URL list; '-' reads stdin)\nRequest headers: --header 'NAME: VALUE' | --user-agent AGENT | --referer URL\nSessions: --load-cookies FILE | --save-cookies FILE [--keep-session-cookies] | --no-cookies\nHTTP Basic authentication: --user USER --password PASS (or --http-user/--http-password) | --auth-no-challenge\nRequest bodies: --post-data DATA | --post-file FILE | --method METHOD [--body-data DATA | --body-file FILE]\nBody files are read from the VFS. Downloads require explicit host authorization. Recursive mirroring is unsupported.\nTimeout (--timeout) is aggregate and host-capped; --tries=0 remains host-capped.\n",
     version: "virtual-bash wget 0.0 (bounded HTTP HTTPS)\n",
-    status: code => code === 0 ? 0 : [1, 2, 3].includes(code) ? 2 : [23, 26].includes(code) ? 3 : code === 60 ? 5 : code === 22 ? 8 : 4,
+    status: code => code === 0 ? 0 : [1, 2, 3].includes(code) ? 2 : [23, 26].includes(code) ? 3 : code === 60 ? 5 : code === 67 ? 6 : code === 8 ? 7 : code === 22 ? 8 : 4,
   });
 }

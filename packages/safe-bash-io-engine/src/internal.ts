@@ -103,19 +103,22 @@ export function options(
         if (matches.length === 1) name = matches[0]!;
       }
       const alias = long[name];
+      const optionalValue = typeof alias === "string" && alias.endsWith("::");
       const longValue = typeof alias === "string" && alias.endsWith(":");
-      const key = alias === false ? name : longValue ? alias.slice(0, -1) : alias;
+      const key = alias === false ? name : longValue ? alias.slice(0, optionalValue ? -2 : -1) : alias;
       if (!key || (alias !== false && !longValue && !specifications.has(key))) throw new UsageError(`unrecognized option '${argument}'`);
-      if (longValue || specifications.get(key)) {
+      let optionValue: string | undefined;
+      if (optionalValue ? equals >= 0 : longValue || specifications.get(key)) {
         const value = equals >= 0 ? argument.slice(equals + 1) : args[++index];
         if (value === undefined) throw new UsageError(`option '--${name}' requires an argument`);
+        optionValue = value;
         onValue?.(key, index, equals >= 0 ? equals + 1 : 0);
         const list = values.get(key);
         if (list) list.push(value);
         else values.set(key, [value]);
       } else if (equals >= 0) throw new UsageError(`option '--${name}' does not take an argument`);
       flags.add(key);
-      onOption?.(key, values.get(key)?.at(-1));
+      onOption?.(key, optionValue);
       continue;
     }
     for (let offset = 1; offset < argument.length; offset++) {
@@ -155,6 +158,7 @@ export function requireOperands(operands: readonly string[], minimum = 1, maximu
   if (operands.length > maximum) throw new UsageError(`extra operand '${operands[maximum]}'`);
 }
 export { pathOf } from "safe-bash-query-engine/path";
+export { readlinkDiagnostic as filesystemDiagnostic } from "./commands/readlink-diagnostic.js";
 
 
 export function codeOf(error: unknown): string | undefined {

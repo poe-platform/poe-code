@@ -86,3 +86,27 @@ test("converts styled spans and stroked text through the shared engine", async (
   const image = decodePng(png.chunks[0]!);
   expect(image.data.some((value, index) => index % 4 === 0 && value === 255 && image.data[index + 3]! > 0)).toBe(true);
 });
+
+test("accepts sizing controls with long, short and equals syntax", async () => {
+  const result = await run(svg, ["--width=12", "-h", "6", "-a", "--page-width=16", "--page-height", "10", "--left=2", "--top", "1", "-b", "white", "-o", "sized.png"]);
+  expect(result).toMatchObject({ exitCode: 0, chunks: [], stderr: "" });
+  const image = decodePng(await readFuseFile(result.fs, "/sized.png"));
+  expect([image.width, image.height]).toEqual([16, 10]);
+  expect([...image.data.slice(0, 4)]).toEqual([255, 255, 255, 255]);
+  const offset = (1 * 16 + 2) * 4;
+  expect([...image.data.slice(offset, offset + 4)]).toEqual([255, 0, 0, 255]);
+});
+
+test("passes per-axis DPI and zoom into the engine", async () => {
+  const result = await run('<svg width="1in" height="1in"/>', ["-d", "10", "--dpi-y=20", "-x", "2", "--y-zoom=3"]);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  const image = decodePng(result.chunks[0]!);
+  expect([image.width, image.height]).toEqual([20, 60]);
+});
+
+test.each([["--width"], ["--zoom=0"], ["--dpi-x=NaN"], ["--page-width=10"], ["-z", "2", "-x", "2"], ["--width=100", "--height=100"]])("invalid sizing %j leaves output untouched", async (...args) => {
+  const result = await run(svg, [...args, "-o", "-drawing.svg"], { limits: { maxPixels: 100 } });
+  expect(result).toMatchObject({ exitCode: 1, chunks: [] });
+  expect(result.stderr).toContain("rsvg-convert:");
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/-drawing.svg"))).toBe(svg);
+});

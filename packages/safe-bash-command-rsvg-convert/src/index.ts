@@ -4,6 +4,7 @@ import { InputByteBudget, collectBytes, writeBytes } from "safe-bash-contracts/i
 import { resolvePath } from "safe-bash-contracts/path";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
+import type { SvgRenderOptions } from "safe-bash-svg-engine";
 import { inheritYieldCheckpoint } from "safe-bash-contracts/yield";
 
 export interface RsvgConvertLimits { readonly maxInputBytes: number; readonly maxNodes: number; readonly maxPixels: number }
@@ -17,23 +18,50 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
       const operation = createOutputOperation(context, { write: async () => {} });
       inheritYieldCheckpoint(context.signal, operation.signal);
       try {
+        const renderOptions: { -readonly [K in keyof SvgRenderOptions]: SvgRenderOptions[K] } = {};
         const args = getCommandArguments(context).args; let format = "png"; let output: string | undefined; let input: string | undefined; let positional = false;
         const diagnostic = async (message: string) => { await writeBytes(context.stderr, new TextEncoder().encode(`rsvg-convert: ${message}\n`), operation.signal); return { exitCode: 1 }; };
+        const lengths = { "-w": "width", "--width": "width", "-h": "height", "--height": "height", "--page-width": "pageWidth", "--page-height": "pageHeight", "--left": "left", "--top": "top", "-b": "backgroundColor", "--background-color": "backgroundColor" } as const;
+        const numbers = { "-d": "dpiX", "--dpi-x": "dpiX", "-p": "dpiY", "--dpi-y": "dpiY", "-z": "zoom", "--zoom": "zoom", "-x": "xZoom", "--x-zoom": "xZoom", "-y": "yZoom", "--y-zoom": "yZoom" } as const;
         for (let i = 0; i < args.length; i++) {
           const arg = args[i]!;
           if (!positional && arg === "--") { positional = true; continue; }
           if (!positional && arg === "--help") {
-            await writeBytes(operation.child(context.stdout).output, new TextEncoder().encode("Usage: rsvg-convert [-f pdf|png] [-o OUTPUT] [INPUT]\n"), operation.signal); return { exitCode: 0 };
+            await writeBytes(operation.child(context.stdout).output, new TextEncoder().encode(
+              "Usage: rsvg-convert [-f pdf|png] [-o OUTPUT] [OPTIONS] [INPUT]\n" +
+              "  -w, --width LENGTH       -h, --height LENGTH\n" +
+              "  -z, --zoom NUMBER        -x, --x-zoom NUMBER  -y, --y-zoom NUMBER\n" +
+              "  -d, --dpi-x NUMBER       -p, --dpi-y NUMBER\n" +
+              "  -a, --keep-aspect-ratio  Fit within the requested size\n" +
+              "  --page-width LENGTH     --page-height LENGTH\n" +
+              "  --left LENGTH           --top LENGTH\n" +
+              "  -b, --background-color COLOR\n" +
+              "Lengths accept px, in, cm, mm, pt and pc. Default DPI: 96.\n"
+            ), operation.signal); return { exitCode: 0 };
           }
-          if (!positional && (arg === "-f" || arg === "--format")) { format = args[++i] ?? ""; continue; }
-          if (!positional && (arg === "-o" || arg === "--output")) { output = args[++i]; if (!output) return diagnostic("missing output path"); continue; }
-          if (!positional && arg.startsWith("-") && arg !== "-") return diagnostic(`unsupported option ${arg}`);
+          if (!positional && (arg === "-a" || arg === "--keep-aspect-ratio")) { renderOptions.keepAspectRatio = true; continue; }
+          if (!positional && arg.startsWith("-") && arg !== "-") {
+            const equals = arg.startsWith("--") ? arg.indexOf("=") : -1;
+            const name = equals < 0 ? arg : arg.slice(0, equals);
+            if (!["-f", "--format", "-o", "--output"].includes(name) && !Object.hasOwn(lengths, name) && !Object.hasOwn(numbers, name)) return diagnostic(`unsupported option ${name}`);
+            const value = equals < 0 ? args[++i] : arg.slice(equals + 1);
+            if (value === undefined || value === "") return diagnostic(`missing value for ${name}`);
+            if (name === "-f" || name === "--format") format = value;
+            else if (name === "-o" || name === "--output") output = value;
+            else if (Object.hasOwn(lengths, name)) renderOptions[lengths[name as keyof typeof lengths]] = value;
+            else {
+              const number = Number(value);
+              if (!Number.isFinite(number) || number <= 0) return diagnostic(`invalid value for ${name}`);
+              renderOptions[numbers[name as keyof typeof numbers]] = number;
+            }
+            continue;
+          }
           if (input !== undefined) return diagnostic("expected at most one input"); input = arg;
         }
         if (format !== "pdf" && format !== "png") return diagnostic(`unsupported format ${format}`);
         const bytes = !input || input === "-" ? await collectBytes(context.stdin, { signal: operation.signal, maxBytes: maxInputBytes }) : await readFuseFile(context.fs, resolvePath(context.cwd, input), { signal: operation.signal, maxBytes: maxInputBytes });
         let rendered: Uint8Array;
-        try { rendered = await (await import("safe-bash-svg-engine")).renderSvgDocument(new TextDecoder().decode(bytes), format, { signal: operation.signal, maxNodes, maxPixels }); }
+        try { rendered = await (await import("safe-bash-svg-engine")).renderSvgDocument(new TextDecoder().decode(bytes), format, { ...renderOptions, signal: operation.signal, maxNodes, maxPixels }); }
         catch (error) { operation.signal.throwIfAborted(); return diagnostic(error instanceof Error ? error.message : "invalid SVG"); }
         if (output && output !== "-") await writeFileOutput(context, rendered, data => writeFuseFile(context.fs, resolvePath(context.cwd, output!), data, { signal: operation.signal }));
         else await writeBytes(operation.child(context.stdout).output, rendered, operation.signal);

@@ -14,6 +14,9 @@ flowchart LR
 | ------------------- | ------------------------------------------------ |
 | Render a PNG        | `rsvg-convert -f png diagram.svg -o diagram.png` |
 | Create a vector PDF | `rsvg-convert -f pdf diagram.svg -o diagram.pdf` |
+| Fit a thumbnail | `rsvg-convert -w 320 -h 240 -a diagram.svg -o thumbnail.png` |
+| Add a page and margins | `rsvg-convert -f pdf --page-width=210mm --page-height=297mm --width=180mm --left=15mm --top=15mm diagram.svg -o page.pdf` |
+| Set resolution and background | `rsvg-convert -d 300 -p 300 -b white diagram.svg -o print.png` |
 
 ## Use in Safe Bash
 
@@ -29,6 +32,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-PNG uses 96 DPI and PDF keeps supported shapes and text as vectors. Default limits are 4 MiB input, 10,000 SVG elements and 16 million pixels. Advanced SVG and CSS features are outside the supported profile; output directories must exist.
+DPI defaults to 96 and converts physical units; pixel dimensions stay unchanged. Lengths accept px (or no unit), in, cm, mm, pt and pc. Width/height resize the drawing; `-a` preserves its aspect ratio. Use `-z` for uniform zoom, or `-x`/`-y` for separate axes. With zoom, width/height limit the scaled size. Page dimensions must be supplied together; `--left` and `--top` position the drawing on that page. `-b` accepts CSS background colors, including alpha; the default is transparent. SVGs with percentage dimensions use their viewBox, and dimensionless SVGs use their graphical extents. PDF keeps supported shapes and text as vectors. Default limits are 4 MiB input, 10,000 SVG elements and 16 million pixels. Arcs, gradients, patterns, local references, embedded PNG/JPEG images, masks, clips, filters, markers, opacity, and nested viewports are supported. Advanced artwork is rasterized, including in PDF; simple diagrams retain vector shapes and searchable text. External files, network resources, scripts, and HTML foreign objects are unavailable. Output directories must exist.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

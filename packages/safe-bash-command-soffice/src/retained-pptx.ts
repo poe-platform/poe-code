@@ -693,12 +693,12 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             let preset: string | undefined;
             for await (const geometry of index.elements(properties.open+1,properties.end,['prstGeom'],true,true))
               preset = await attributeText(index,geometry,'prst');
-            if (preset !== 'rect' && preset !== 'ellipse' && preset !== 'triangle' && preset !== 'roundRect' && preset !== 'diamond') {
+            if (preset !== 'rect' && preset !== 'ellipse' && preset !== 'triangle' && preset !== 'roundRect' && preset !== 'diamond' && preset !== 'star5') {
               for await (const paint of index.elements(properties.open+1,properties.end,['gradFill','ln','effectLst','effectDag'],true))
                 if (await index.name(paint.name) === 'gradFill') throw new Error('Unsupported PPTX gradient shape geometry');
               break;
             }
-            geometryKind = preset === 'ellipse' ? 1 : preset === 'triangle' ? 2 : preset === 'roundRect' ? 3 : preset === 'diamond' ? 4 : 0;
+            geometryKind = preset === 'ellipse' ? 1 : preset === 'triangle' ? 2 : preset === 'roundRect' ? 3 : preset === 'diamond' ? 4 : preset === 'star5' ? 5 : 0;
             let directLine: OfficeElement | undefined;
             for await (const line of index.elements(properties.open+1,properties.end,['ln'],true)) {
               directLine = line;
@@ -786,7 +786,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             for await (const solid of index.elements(properties.open+1,properties.end,['solidFill','gradFill','noFill','ln','effectLst','effectDag'],true)) {
               const kind = await index.name(solid.name);
               if (kind === 'noFill') break;
-              if (kind === 'gradFill') { gradient = await retainPptxGradient(index,solid,presentation.gradientStops); break; }
+              if (kind === 'gradFill') { gradient = await retainPptxGradient(index,solid,presentation.gradientStops,textStyles!); break; }
               if (kind !== 'solidFill') continue;
               for await (const color of index.elements(solid.open+1,solid.end,['srgbClr','schemeClr'],true)) {
                 const paint = await textStyles!.paintColor(index,color);
@@ -853,7 +853,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 if (flipHRange && flipHRange.length > 16) throw new Error('Invalid PPTX gradient reflection');
                 const flipH = await attributeText(index,transform,'flipH');
                 if (flipH !== undefined && !['0','1','false','true'].includes(flipH)) throw new Error('Invalid PPTX gradient reflection');
-                await presentation.gradients.add([presentation.boxes.count,gradient.first,gradient.count,gradient.angle,Number(gradient.scaled),Number((flipH === '1' || flipH === 'true') !== (groupScaleX < 0))]);
+                await presentation.gradients.add([presentation.boxes.count,gradient.first,gradient.count,gradient.angle,Number(gradient.scaled),Number((flipH === '1' || flipH === 'true') !== (groupScaleX < 0)),gradient.path,Number(gradient.rotate),gradient.flip,...gradient.tile,...gradient.focus,Number(gradient.transparent)]);
               }
               await presentation.boxes.add([first,paragraphs-first,x/12700,(slideCy-y)/12700,Math.abs(width)/12700,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind,0,stroke,strokeWidth,strokePattern,strokeOpacity,Number(flipV),strokeJoin,miterLimit]);
               break;

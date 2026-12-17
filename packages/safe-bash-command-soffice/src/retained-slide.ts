@@ -2,6 +2,7 @@ import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
 import { paintPptxGradient } from "./pptx-linear-gradient.js";
+import { paintPptxGradientImage } from "./pptx-gradient-image.js";
 import { renderSlideShadow } from "./retained-slide-shadow.js";
 import { runKerning } from "./pptx-kerning.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
@@ -65,8 +66,8 @@ export class RetainedSlide {
   readonly cellBorders: SlideRecords;
   readonly cellSpans: SlideRecords;
   constructor(storage: PagedStorage, signal: AbortSignal) {
-    this.gradients = new SlideRecords(storage, 6);
-    this.gradientStops = new SlideRecords(storage, 2);
+    this.gradients = new SlideRecords(storage, 18);
+    this.gradientStops = new SlideRecords(storage, 3);
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
     this.runs = new SlideRecords(storage, 11);
@@ -319,6 +320,15 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
               await pdf.append(`${line!.map(formatPdfNumber).join(' ')} l\n${arc!.map(formatPdfNumber).join(' ')} c\n`);
             }
             await pdf.append(`h ${paint}\n`);
+          } else if (geometryKind === 5) {
+            // DrawingML's default five-point star has inner radius 0.381966.
+            for (let point = 0; point < 10; point++) {
+              const angle = point * Math.PI / 5 - Math.PI / 2, radius = point % 2 ? 0.38196601125 : 1;
+              const px = cx + Math.cos(angle) * radius * width! / (2 * Math.cos(Math.PI / 10));
+              const py = topY! - (1 + Math.sin(angle) * radius) * height! / (1 + Math.cos(Math.PI / 5));
+              await pdf.append(`${[px,py].map(formatPdfNumber).join(' ')} ${point ? 'l' : 'm'}\n`);
+            }
+            await pdf.append(`h ${paint}\n`);
           } else if (geometryKind === 4) {
             await pdf.append(`${[x!,cy].map(formatPdfNumber).join(' ')} m\n${[cx,topY!].map(formatPdfNumber).join(' ')} l\n${[x!+width!,cy].map(formatPdfNumber).join(' ')} l\n${[cx,topY!-height!].map(formatPdfNumber).join(' ')} l\nh ${paint}\n`);
           } else if (geometryKind === 2) {
@@ -336,7 +346,9 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
           } else await pdf.append(`${[x!,topY!-height!,width!,height!].map(formatPdfNumber).join(' ')} re ${paint}\n`);
           if (paint === 'W n') {
             const [,first,count,angle,scaled,flipH] = gradient!;
-            await paintPptxGradient(pdf, slide.gradientStops, first!, count!, angle!, Boolean(scaled), x!, topY!, width!, height!, Boolean(flipH), Boolean(flipV));
+            if (gradient![6] || !gradient![7] || gradient!.slice(9,13).some(value => value !== 0) || gradient![17])
+              await paintPptxGradientImage(pdf, storage, signal, slide.gradientStops, gradient!, x!, topY!, width!, height!, rotation!, Boolean(flipV), geometryKind!);
+            else await paintPptxGradient(pdf, slide.gradientStops, first!, count!, angle!, Boolean(scaled), x!, topY!, width!, height!, Boolean(flipH), Boolean(flipV));
             await pdf.append('Q\n');
           }
         }

@@ -7,12 +7,14 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
 
 function gradient(angle = 0, stops: readonly (readonly [number, string])[] = [[0, "FF0000"], [100000, "0000FF"]], scaled = true) {
-  return `<a:gradFill><a:gsLst>${stops.map(([position, color]) => `<a:gs pos="${position}"><a:srgbClr val="${color}"/></a:gs>`).join("")}</a:gsLst><a:lin ang="${angle}" scaled="${Number(scaled)}"/></a:gradFill>`;
+  return `<a:gradFill><a:gsLst>${stops.map(([position, color]) => `<a:gs pos="${position}">${color.startsWith("<") ? color : `<a:srgbClr val="${color}"/>`}</a:gs>`).join("")}</a:gsLst><a:lin ang="${angle}" scaled="${Number(scaled)}"/></a:gradFill>`;
 }
 function deck(fill: string, geometry = "rect", {rotation = 0, width = 288, height = 144, flipH = false, flipV = false} = {}) {
   const encode = (text: string) => new TextEncoder().encode(text);
   const shape = (x: number, paint: string, text: string) => `<p:sp><p:spPr><a:xfrm rot="${rotation}" flipH="${Number(flipH)}" flipV="${Number(flipV)}"><a:off x="${x * 12700}" y="914400"/><a:ext cx="${width * 12700}" cy="${height * 12700}"/></a:xfrm><a:prstGeom prst="${geometry}"/>${paint}<a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="2400"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:rPr><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp>`;
   return createStoredZipArchive({
+    "ppt/_rels/presentation.xml.rels": encode('<Relationships><Relationship Id="theme" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/></Relationships>'),
+    "ppt/theme/theme1.xml": encode('<a:theme xmlns:a="a"><a:themeElements><a:clrScheme><a:accent1><a:srgbClr val="FF0000"/></a:accent1></a:clrScheme></a:themeElements></a:theme>'),
     "ppt/presentation.xml": encode('<p:presentation><p:sldSz cx="12192000" cy="6858000"/></p:presentation>'),
     "ppt/slides/slide1.xml": encode(`<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree>${shape(72, fill, "Gradient")}${shape(500, '<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>', "Solid")}</p:spTree></p:cSld></p:sld>`)
   });
@@ -122,15 +124,57 @@ it("clips gradients to the rotated shape while keeping text readable", async () 
   } finally { await fs.destroy(); }
 });
 
+// DrawingML gradient contract: paths run from the boundary (stop 0) toward
+// fillToRect (stop 1), repeated positions create a hard transition, and tileRect
+// places the repeating tile relative to the shape. Assert rendered pixels.
+for (const [name, fill, geometry, options, points] of [
+  ["theme and luminance", gradient(0, [[0, '<a:schemeClr val="accent1"><a:lumMod val="50000"/></a:schemeClr>'], [100000, "0000FF"]]), "rect", {}, [[90,170,[120,0,16]]]],
+  ["alpha", gradient(0, [[0, '<a:srgbClr val="FF0000"><a:alpha val="50000"/></a:srgbClr>'], [100000, '<a:srgbClr val="0000FF"><a:alpha val="50000"/></a:srgbClr>']]), "rect", {}, [[216,170,[191,127,191]]]],
+  ["varying alpha", gradient(0, [[0, '<a:srgbClr val="FF0000"><a:alpha val="0"/></a:srgbClr>'], [100000, "0000FF"]]), "rect", {}, [[216,170,[191,127,191]]]],
+  ["repeated stops", gradient(0, [[0,"FF0000"],[50000,"FF0000"],[50000,"0000FF"],[100000,"0000FF"]]), "rect", {}, [[210,170,[255,0,0]],[222,170,[0,0,255]]]],
+  ["coincident stops", gradient(0, [[0,"FF0000"],[0,"0000FF"]]), "rect", {}, [[216,170,[0,0,255]]]],
+  ["interior coincident stops", gradient(0, [[50000,"FF0000"],[50000,"0000FF"]]), "rect", {}, [[210,170,[255,0,0]],[222,170,[0,0,255]]]],
+  ["last repeated stop", gradient(0, [[0,"FF0000"],[50000,"FF0000"],[50000,"0000FF"]]), "rect", {}, [[210,170,[255,0,0]],[222,170,[0,0,255]]]],
+  ["first repeated stop", gradient(0, [[50000,"FF0000"],[50000,"0000FF"],[100000,"0000FF"]]), "rect", {}, [[210,170,[255,0,0]],[222,170,[0,0,255]]]],
+  ["circle path", gradient().replace('<a:lin ang="0" scaled="1"/>','<a:path path="circle"><a:fillToRect l="50000" t="50000" r="50000" b="50000"/></a:path>'), "ellipse", {}, [[216,144,[0,0,255]],[216,180,[128,0,128]]]],
+  ["rectangle path", gradient().replace('<a:lin ang="0" scaled="1"/>','<a:path path="rect"><a:fillToRect l="50000" t="50000" r="50000" b="50000"/></a:path>'), "rect", {}, [[288,180,[128,0,128]]]],
+  ["shape path", gradient().replace('<a:lin ang="0" scaled="1"/>','<a:path path="shape"><a:fillToRect l="50000" t="50000" r="50000" b="50000"/></a:path>'), "diamond", {}, [[252,162,[128,0,128]]]],
+  ["tile rectangle", gradient().replace('</a:gradFill>','<a:tileRect l="25000" r="25000"/></a:gradFill>'), "rect", {}, [[162,170,[223,0,32]],[270,170,[32,0,223]]]],
+  ["flipped tiles", gradient().replace('<a:gradFill>','<a:gradFill flip="x">').replace('</a:gradFill>','<a:tileRect r="50000"/></a:gradFill>'), "rect", {}, [[108,170,[191,0,64]],[324,170,[191,0,64]]]],
+  ["fixed direction", gradient().replace('<a:gradFill>','<a:gradFill rotWithShape="0">'), "rect", {rotation:5400000}, [[180,144,[191,0,64]],[252,144,[64,0,191]]]],
+  ["star geometry", gradient(), "star5", {}, [[216,144,[128,0,127]],[80,80,[255,255,255]]]]
+] as const) it(`renders ${name} without dropping the gradient`, async () => {
+  const fs = createMemoryFuseFileSystem(), input = deck(fill, geometry, options);
+  try {
+    await writeFuseFile(fs, "/input.pptx", input);
+    let diagnostic = "";
+    const result = await runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write(bytes) {diagnostic += new TextDecoder().decode(bytes);}}});
+    assert.equal(result.exitCode, 0, diagnostic);
+    assert.equal(diagnostic, "");
+    const page = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0);
+    const raster = decodePngImage(page.renderToPng({scale:1}));
+    for (const [x,y,expected] of points) {
+      const actual = [...raster.data.subarray((y*raster.width+x)*4,(y*raster.width+x)*4+3)];
+      assert.ok(actual.every((value, channel) => Math.abs(value-expected[channel]!) <= 5), `${name}: ${actual} != ${expected}`);
+    }
+    assert.ok(page.extractText().includes("Gradient"));
+    assert.deepEqual(await readFuseFile(fs, "/input.pptx"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.pdf", "input.pptx"]);
+  } finally { await fs.destroy(); }
+});
+
 for (const [name, fill, geometry] of [
-  ["shape geometry", gradient(), "star5"],
-  ["path", '<a:gradFill><a:gsLst/><a:path path="circle"/></a:gradFill>'],
-  ["theme color", '<a:gradFill><a:gsLst><a:gs pos="0"><a:schemeClr val="accent1"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>'],
-  ["alpha transform", '<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"><a:alpha val="50000"/></a:srgbClr></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>'],
+  ["path without stops", '<a:gradFill><a:gsLst/><a:path path="circle"/></a:gradFill>'],
+  ["theme color with only one stop", '<a:gradFill><a:gsLst><a:gs pos="0"><a:schemeClr val="accent1"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>'],
+  ["alpha transform with only one stop", '<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"><a:alpha val="50000"/></a:srgbClr></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>'],
+  ["unknown path", gradient().replace('<a:lin ang="0" scaled="1"/>', '<a:path path="invalid"/>')],
+  ["collapsed tile", gradient().replace('</a:gradFill>', '<a:tileRect l="50000" r="50000"/></a:gradFill>')],
+  ["invalid opacity", gradient(0, [[0, '<a:srgbClr val="FF0000"><a:alpha val="100001"/></a:srgbClr>'], [100000,"0000FF"]])],
+  ["unknown theme slot", gradient(0, [[0, '<a:schemeClr val="missing"/>'], [100000,"0000FF"]])],
+  ["invalid flip", gradient().replace('<a:gradFill>', '<a:gradFill flip="invalid">')],
   ["missing stops", gradient(0, [])],
   ["one stop", gradient(0, [[0, "FF0000"]])],
   ["reversed stops", gradient(0, [[100000, "FF0000"], [0, "0000FF"]])],
-  ["duplicate stops", gradient(0, [[0, "FF0000"], [0, "0000FF"]])],
   ["invalid position", gradient(0, [[0, "FF0000"], [100001, "0000FF"]])],
   ["invalid color", gradient(0, [[0, "GG0000"], [100000, "0000FF"]])],
   ["invalid angle", gradient(21600000)],
@@ -149,9 +193,10 @@ for (const [name, fill, geometry] of [
   } finally { await fs.destroy(); }
 });
 
-for (const mode of ["cancel", "budget"] as const) it(`keeps gradient output atomic on ${mode}`, async () => {
+for (const sampled of [false, true])
+for (const mode of ["cancel", "budget"] as const) it(`keeps ${sampled ? "sampled" : "vector"} gradient output atomic on ${mode}`, async () => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = Uint8Array.of(1, 2, 3);
-  const input = deck(gradient());
+  const input = deck(sampled ? gradient().replace('<a:lin ang="0" scaled="1"/>','<a:path path="circle"/>') : gradient());
   const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
     if (mode === "cancel") controller.abort(new Error("cancel gradient publication"));
     return backing.publish!(...args);

@@ -31,6 +31,7 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
   const args = arguments_.args;
   requireOperands(args);
   const format = args[0]!;
+  if (format.startsWith("-v") && incoming.args[0] !== "--") throw new UsageError("-v requires shell variable assignment support");
   if (format.startsWith("-") && format !== "-" && incoming.args[0] !== "--") throw new UsageError(`invalid option '${format}'`);
   const rawFormat = typeof arguments_.values[0] === "string" ? undefined : arguments_.bytes(0)!;
   const formatLength = rawFormat?.length ?? format.length;
@@ -148,7 +149,8 @@ export async function formatPrintf(context: CommandContext, shellStartedAt = (co
           continue;
         }
         if (specifier === "n") {
-          if (supplied && assignCount) {
+          if (supplied) {
+            if (!assignCount) throw new UsageError("%n requires a shell variable assignment handler");
             await flush();
             await assignCount(supplied, count);
           }

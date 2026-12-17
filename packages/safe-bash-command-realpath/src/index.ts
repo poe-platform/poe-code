@@ -89,8 +89,7 @@ export function createRealpathCommand(configuration: RealpathCommandsOptions = {
         logical: "L", physical: "P", quiet: "q", strip: "s", "no-symlinks": "s", zero: "z",
       }, false, undefined, undefined, key => {
         if (key === "E" || key === "e" || key === "m") mode = key;
-        if (key === "L") traversal = "L";
-        if (key === "P") { traversal = "P"; strip = false; }
+        if (key === "L" || key === "P") { traversal = key; strip = false; }
         if (key === "s") strip = true;
       });
       requireOperands(parsed.operands);

@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { Shell, createMemoryFuseFileSystem } from "../../src/index.js";
+import { xmllintCommands } from "../../src/commands/xmllint/index.js";
+
+// Recorded with xmllint/libxml2 2.9.14. Legacy encoders substitute even in
+// markup where XML does not interpret character references; preserve CLI parity.
+for (const [input, ascii, latin1] of [
+  ["<é/>", "<&#233;/>", "<é/>"],
+  ["<漢/>", "<&#28450;/>", "<&#28450;/>"],
+  ['<r é="é😀">é😀</r>', '<r &#233;="&#233;&#128512;">&#233;&#128512;</r>', '<r é="é&#128512;">é&#128512;</r>'],
+  ['<r><!--é😀--><?p é😀?><![CDATA[é😀]]></r>', '<r><!--&#233;&#128512;--><?p &#233;&#128512;?><![CDATA[&#233;&#128512;]]></r>', '<r><!--é&#128512;--><?p é&#128512;?><![CDATA[é&#128512;]]></r>'],
+] as const) for (const [encoding, body] of [["US-ASCII", ascii], ["ISO-8859-1", latin1], ["UTF-8", input]] as const) {
+  test(`recorded output encoding ${encoding}: ${input}`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs }).use(xmllintCommands());
+    try {
+      const result = await shell.exec(`xmllint --encode ${encoding} -o /out.xml`, { stdin: Buffer.from(input) });
+      const expected = `<?xml version="1.0" encoding="${encoding}"?>\n${body}\n`;
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.stderr, "");
+      assert.equal(result.stdout, "");
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString()), ["out.xml"]);
+      assert.deepEqual(await readFuseFile(fs, "/out.xml"), encoding === "UTF-8"
+        ? new TextEncoder().encode(expected)
+        : Uint8Array.from(expected, character => character.charCodeAt(0)));
+    } finally { await shell.dispose(); }
+  });
+}

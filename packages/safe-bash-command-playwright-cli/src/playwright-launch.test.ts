@@ -83,7 +83,7 @@ test('shell open forwards launch settings and service workers, prints them and r
     return { ...result, stdout, stderr };
   };
   try {
-    const opened = await run(['open', '--config=browser.json', '--headless']);
+    const opened = await run(['open', '--browser=msedge', '--config=browser.json', '--headless']);
     assert.equal(opened.exitCode, 0, opened.stdout + opened.stderr);
     assert.ok(opened.stdout.includes('Browser `default` opened'));
     assert.equal(opened.stderr, '');

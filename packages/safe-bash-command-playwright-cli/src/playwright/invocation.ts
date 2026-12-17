@@ -118,7 +118,7 @@ export function parseInvocation(invocation: PlaywrightInvocation, abilities: Rea
   const reference = playwrightCommandReference[command];
   const parsed: ParsedInvocation = { command, json, raw: raw || ('raw' in reference && reference.raw), session, explicitSession: sessionValues !== undefined, args: Object.freeze(positional), options: Object.freeze(options), browser: 'chromium', headless: true, fullPage: false, imageType: 'png', scale: 'css' };
   if (ability.execute) return parsed;
-  const browser = options.browser === 'chrome' ? 'chromium' : options.browser ?? 'chromium';
+  const browser = options.browser === 'chrome' || options.browser === 'msedge' ? 'chromium' : options.browser ?? 'chromium';
   if (browser !== 'chromium' && browser !== 'firefox' && browser !== 'webkit') throw new Error(`Unsupported browser: ${browser}`);
   parsed.browser = browser;
   if (options.headed && options.headless) throw new Error('Invalid option: --headless');

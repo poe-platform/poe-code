@@ -3385,16 +3385,16 @@
           "portable": true
         },
         "safe-bash-command-zless": {
-          "version": "0.0.16",
+          "version": "0.0.17",
           "dependencies": {
-            "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.16",
+            "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.50",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.20",
             "safe-bash-pager-engine": "npm:@poe-platform/safe-bash-pager-engine@0.0.44"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.16",
+            "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.50",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.20",
             "safe-bash-pager-engine": "npm:@poe-platform/safe-bash-pager-engine@0.0.44"
@@ -5339,7 +5339,7 @@
     "safe-bash-command-zfgrep": "npm:@poe-platform/safe-bash-command-zfgrep@0.0.18",
     "safe-bash-command-zdiff": "npm:@poe-platform/safe-bash-command-zdiff@0.0.22",
     "safe-bash-command-zcmp": "npm:@poe-platform/safe-bash-command-zcmp@0.0.20",
-    "safe-bash-command-zless": "npm:@poe-platform/safe-bash-command-zless@0.0.16",
+    "safe-bash-command-zless": "npm:@poe-platform/safe-bash-command-zless@0.0.17",
     "safe-bash-command-zmore": "npm:@poe-platform/safe-bash-command-zmore@0.0.15",
     "safe-bash-command-ls": "npm:@poe-platform/safe-bash-command-ls@0.0.31",
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.25",

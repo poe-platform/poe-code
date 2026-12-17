@@ -240,9 +240,13 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
           repairedPages = new PdfMutableObjectStore(storage, { signal });
           for await (const object of retainedCosObjects(document, storage, { signal })) await repairedPages.set(object);
         }
-        if (!hasMediaBox) dictSet(page.dict, "MediaBox", cosArray([0, 0, 612, 792].map(value => cosNumber(value))));
-        if (invalidResources) dictSet(page.dict, "Resources", cosDict({}));
-        if (page.reference) await repairedPages.set({ objectNumber: page.reference.objectNumber, generationNumber: page.reference.generationNumber, value: page.dict });
+        // Traversal pages carry synthetic ancestry. Repair the stored page so
+        // inspection and rewriting retain its original Parent reference.
+        const original = page.reference ? (await document.lookup(page.reference))?.value : page.dict;
+        if (original?.kind !== "dict") continue;
+        if (!hasMediaBox) dictSet(original, "MediaBox", cosArray([0, 0, 612, 792].map(value => cosNumber(value))));
+        if (invalidResources) dictSet(original, "Resources", cosDict({}));
+        if (page.reference) await repairedPages.set({ objectNumber: page.reference.objectNumber, generationNumber: page.reference.generationNumber, value: original });
       }
       if (repairedPages) {
         unrepairedDocument = document;

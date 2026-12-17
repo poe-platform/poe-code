@@ -3,13 +3,14 @@ import { it } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { defaultStorageCacheBytes, IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { PdfDocument, PdfFileSource, PdfRetainedDocument, dictDelete } from "@poe-code/pdf-ast";
+import { PdfDocument, PdfFileSource, PdfRetainedDocument, cosDict, cosName, dictSet } from "@poe-code/pdf-ast";
 import { pageDisplayParts } from "./page-display.js";
 
 it("page inspection inherits storage and table capacities and releases backing", async t => {
   const fs = createMemoryFuseFileSystem(), input = PdfDocument.create();
   const page = input.addPage([100, 100]);
-  dictDelete(page.dict, "Resources");
+  const form = input.cos.allocateObject(cosDict({ Subtype: cosName("Form"), Resources: cosDict({}) }));
+  dictSet(page.dict, "Resources", cosDict({ XObject: cosDict({ Form: form }) }));
   await writeFuseFile(fs, "/in.pdf", input.save());
   const source = await PdfFileSource.open(fs, "/in.pdf");
   const storage = { fs, directory: "/" }, signal = new AbortController().signal;
@@ -18,7 +19,6 @@ it("page inspection inherits storage and table capacities and releases backing",
   assert.equal(first.done, false);
   await cursor.return();
   const pages = [first.value!];
-  dictDelete(pages[0]!.dict, "Resources");
   t.mock.method(document, "pages", async function* () { yield* pages; });
   const stores = new Set<PagedStorage>(), tables = new Set<IntegerTable>();
   const close = PagedStorage.prototype.close, get = IntegerTable.prototype.get;
@@ -26,7 +26,8 @@ it("page inspection inherits storage and table capacities and releases backing",
     stores.add(this); return close.call(this);
   });
   t.mock.method(IntegerTable.prototype, "get", function (this: IntegerTable, key: bigint) {
-    tables.add(this); return get.call(this, key);
+    if (Reflect.get(this, "storage") instanceof PagedStorage) tables.add(this);
+    return get.call(this, key);
   });
   try {
     let output = "";

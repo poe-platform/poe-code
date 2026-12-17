@@ -38,4 +38,6 @@ Reads use the shell filesystem and byte streams. Minimum-length filtering select
 
 `-h`, `-H`, and `--help` print supported options; `-v`, `-V`, and `--version` identify the Safe Bash implementation. These exit without scanning input. `@FILE` expands whitespace-separated arguments from the shell filesystem, including nested response files, single/double quotes and backslash escapes. Unreadable response files remain literal operands. Expansion uses the argument-byte, input-byte, file-count and step limits, with at most 2,000 response-file attempts; scanning retains its own input/file budgets.
 
+`-U locale` preserves UTF-8 sequences in the byte output; it does not transcode using host locale settings. `-U escape` prints Unicode escapes, and `-U highlight` colors those escapes red on white only when the command host identifies stdout as a terminal. Safe Bash captures byte streams, so its captured, piped and redirected output uses plain escapes. Color bytes count toward record and output limits.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

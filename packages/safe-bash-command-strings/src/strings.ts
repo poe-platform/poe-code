@@ -72,6 +72,7 @@ ${objectTargets.map(target => `  ${target}`).join("\n")}
     const selection = value(parsed, "U") ?? "default";
     const unicode = modes[selection] ?? selection;
     if (!["default", "invalid", "locale", "hex", "escape", "highlight"].includes(unicode)) throw new UsageError(`invalid Unicode option '${selection}'`);
+    const highlight = unicode === "highlight" && session.context.shellPredicates?.terminal(1);
     if (unicode !== "default") encoding = "S";
     const width = encoding === "l" || encoding === "b" ? 2 : encoding === "L" || encoding === "B" ? 4 : 1;
     const separator = new TextEncoder().encode(value(parsed, "s") ?? "\n");
@@ -137,6 +138,7 @@ ${objectTargets.map(target => `  ${target}`).join("\n")}
             for (const continuation of utf8.slice(1)) code = code * 64 + (continuation & 63);
             if (utf8Width === 4) code = ((utf8[0]! & 7) << 18) | ((utf8[1]! & 63) << 14) | ((utf8[2]! & 63) << 6) | (utf8[3]! & 63);
             text = `\\u${code.toString(16).padStart(utf8Width === 4 ? 6 : 4, "0")}`;
+            if (highlight) text = `\x1b[31;47m${text}\x1b[0m`;
           }
           append([...new TextEncoder().encode(text)], position - utf8.length + 1);
         }

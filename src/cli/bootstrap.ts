@@ -1,3 +1,4 @@
+import { createWindowsHost } from "./windows-host.js";
 import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 import * as nodeFsSync from "node:fs";
 import { realpathSync } from "node:fs";
@@ -34,7 +35,7 @@ export function createCliMain(
       logToStderr: shouldLogToStderr
     });
 
-    const fs = await openRealFuseFileSystem("/");
+    const fs = process.platform === "win32" ? createWindowsHost(homeDir) : await openRealFuseFileSystem("/");
     let failed = false;
     try {
     const program = programFactory({

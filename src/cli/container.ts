@@ -162,6 +162,9 @@ export function createCliContainer(dependencies: CliDependencies): CliContainer 
   const deleteApiKey = poeAuthStore.delete.bind(poeAuthStore);
 
   const createPreviewProviderStore = (providerId: string, fs: FuseFileSystem): SecretStore | undefined => {
+    // The Windows host cannot atomically create exclusive credential files in an overlay.
+    // Use the same direct store and rollback path as the system keychain.
+    if (environment.platform === "win32") return undefined;
     const provider = requireAuthProvider(providerId);
     const createPreviewStore = (defaultFileName: string) =>
       createSecretStore({

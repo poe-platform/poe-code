@@ -215,22 +215,16 @@ export async function* lineRecordBatches(context: CommandContext, files: readonl
   }
 }
 
-function handleCommandError(name: string, context: CommandContext, error: unknown): Promise<{ exitCode: number }> {
-  return (async () => {
+export function command(
+  name: string,
+  run: (context: CommandContext) => number | Promise<number>,
+  errorExitCode: (error: unknown) => number = error => error instanceof ProgramError ? 2 : 1,
+): CommandDefinition {
+  async function handleCommandError(context: CommandContext, error: unknown): Promise<{ exitCode: number }> {
     context.signal.throwIfAborted();
     await writeDiagnostic(context.stderr, `${name}: ${publicDiagnosticMessage(error, context.onInternalError)}\n`, context.signal);
-    return { exitCode: error instanceof ProgramError ? 2 : 1 };
-  })();
-}
-
-function finishCommandAsync(name: string, context: CommandContext, res: Promise<number>): Promise<{ exitCode: number }> {
-  return res.then(
-    exitCode => ({ exitCode }),
-    error => handleCommandError(name, context, error),
-  );
-}
-
-export function command(name: string, run: (context: CommandContext) => number | Promise<number>): CommandDefinition {
+    return { exitCode: errorExitCode(error) };
+  }
   const definition: CommandDefinition = {
     name,
     execute(context) {
@@ -240,9 +234,12 @@ export function command(name: string, run: (context: CommandContext) => number |
         if (typeof res === "number") {
           return res === 0 ? RESOLVED_EXIT_ZERO : res === 1 ? RESOLVED_EXIT_ONE : Promise.resolve({ exitCode: res });
         }
-        return finishCommandAsync(name, context, res);
+        return res.then(
+          exitCode => ({ exitCode }),
+          error => handleCommandError(context, error),
+        );
       } catch (error) {
-        return handleCommandError(name, context, error);
+        return handleCommandError(context, error);
       }
     },
   };

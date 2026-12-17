@@ -151,66 +151,86 @@ export function getCachedLatin1Text(chunk: Uint8Array): string {
   return latin1Text(chunk);
 }
 
+function batchText(chunk: Uint8Array, start: number, end: number): string {
+  let text = "";
+  for (let offset = start; offset < end; offset += 4096) {
+    text += Reflect.apply(String.fromCharCode, undefined, chunk.subarray(offset, Math.min(offset + 4096, end)));
+  }
+  return text;
+}
+
 export async function* lineRecordBatches(context: CommandContext, files: readonly string[], budget: Budget): AsyncGenerator<LineRecordBatch> {
-  let batchEnds = new Int32Array(4096);
   const names = files.length ? files : ["-"];
   for (let fileIndex = 0; fileIndex < names.length; fileIndex++) {
     const file = names[fileIndex]!;
     let pending = "";
+    let releasePending: (() => void) | undefined;
     const iter = input(context, file)[Symbol.asyncIterator]() as AsyncIterator<Uint8Array> & {
       tryNextSync?: () => IteratorResult<Uint8Array> | undefined;
     };
     let done = false;
     try {
-    while (true) {
-      const syncRes = typeof iter.tryNextSync === "function" ? iter.tryNextSync() : undefined;
-      const res = syncRes ?? await iter.next();
-      if (res.done) { done = true; break; }
-      const chunk = res.value;
-      budget.step();
-      const cLen = chunk.byteLength;
-      if (pending === "" && cLen >= 256) {
-        const cached = getCachedLatin1Batch(chunk)!;
-        if (cached.maxLineLen > budget.maxBufferBytes) throw new ProgramError("text buffer limit exceeded");
-        if (cached.lastLineStart === cached.text.length) {
-          if (cached.ends.length > 0) {
-            yield { text: cached.text, firstLinePrefix: "", ends: cached.ends, trailingText: undefined, file, fileIndex };
+      while (true) {
+        context.signal.throwIfAborted();
+        const res = iter.tryNextSync?.() ?? await iter.next();
+        if (res.done) { done = true; break; }
+        budget.step();
+        const chunk = res.value;
+        if (!chunk.length) continue;
+        let start = 0;
+        let count = 0;
+        // Check raw boundaries before any owned copy, decoding or index allocation.
+        for (let end = chunk.indexOf(10); end >= 0; end = chunk.indexOf(10, start)) {
+          if (end - start + (count === 0 ? pending.length : 0) > budget.maxBufferBytes) {
+            throw new ProgramError("text buffer limit exceeded");
           }
-          continue;
+          count++;
+          start = end + 1;
+        }
+        const tailLength = chunk.length - start + (count === 0 ? pending.length : 0);
+        if (tailLength > budget.maxBufferBytes) throw new ProgramError("text buffer limit exceeded");
+
+        // Two bytes per retained code unit, exact indexes, and temporary decoding
+        // strings/argument slots. The old prefix stays admitted through the yield.
+        const releaseBatch = count ? context.memoryBudget?.reserve(2 * start + 4 * count) : undefined;
+        let releaseNext: (() => void) | undefined;
+        try {
+          if (tailLength) releaseNext = context.memoryBudget?.reserve(2 * tailLength);
+          const releaseScratch = context.memoryBudget?.reserve(2 * chunk.length + 8 * Math.min(4096, chunk.length));
+          let text: string;
+          let next: string;
+          let ends: Int32Array;
+          try {
+            text = batchText(chunk, 0, start);
+            // Decode the tail independently: a small pending line must not pin a
+            // slice of the entire batch after that batch has been consumed.
+            next = (count === 0 ? pending : "") + batchText(chunk, start, chunk.length);
+            ends = count ? new Int32Array(count) : EMPTY_ENDS;
+            for (let i = 0, end = -1; i < count; i++) ends[i] = end = text.indexOf("\n", end + 1);
+          } finally {
+            releaseScratch?.();
+          }
+          if (count) {
+            yield { text, firstLinePrefix: pending, ends, trailingText: undefined, file, fileIndex };
+          }
+          pending = next;
+          releasePending?.();
+          releasePending = releaseNext;
+          releaseNext = undefined;
+        } finally {
+          releaseNext?.();
+          releaseBatch?.();
         }
       }
-      const text = latin1Text(chunk);
-      let start = 0;
-      let end: number;
-      let endsCount = 0;
-      let firstLinePrefix = "";
-      while ((end = text.indexOf("\n", start)) >= 0) {
-        const len = (endsCount === 0 ? pending.length : 0) + (end - start);
-        if (len > budget.maxBufferBytes) throw new ProgramError("text buffer limit exceeded");
-        if (endsCount === 0 && pending) {
-          firstLinePrefix = pending;
-          pending = "";
-        }
-        if (endsCount === batchEnds.length) {
-          const grown = new Int32Array(batchEnds.length * 2);
-          grown.set(batchEnds);
-          batchEnds = grown;
-        }
-        batchEnds[endsCount++] = end;
-        start = end + 1;
+      context.signal.throwIfAborted();
+      if (pending) {
+        yield { text: "", firstLinePrefix: "", ends: EMPTY_ENDS, trailingText: pending, file, fileIndex };
+        context.signal.throwIfAborted();
       }
-      if (start < text.length) {
-        pending = budget.check(pending ? pending + text.slice(start) : text.slice(start));
-      }
-      if (endsCount > 0) {
-        yield { text, firstLinePrefix, ends: batchEnds.slice(0, endsCount), trailingText: undefined, file, fileIndex };
-      }
-    }
     } finally {
+      pending = "";
+      releasePending?.();
       if (!done) await iter.return?.();
-    }
-    if (pending) {
-      yield { text: "", firstLinePrefix: "", ends: EMPTY_ENDS, trailingText: pending, file, fileIndex };
     }
   }
 }

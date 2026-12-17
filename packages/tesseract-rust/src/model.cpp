@@ -100,9 +100,10 @@ extern "C" int PoeTesseractInit(void *handle, const unsigned char *data,
   return 0;
 }
 
-extern "C" char *PoeTesseractRender(void *handle, int format, int page) {
+extern "C" char *PoeTesseractRender(void *handle, int format, int page) try {
   auto *api = static_cast<tesseract::TessBaseAPI *>(handle);
-  api->SetInputName("");
+  // PAGE requires a nonempty name even when the image was supplied as bytes.
+  api->SetInputName("image");
   switch (format) {
     case 2: return api->GetAltoText(page);
     case 3: {
@@ -131,6 +132,9 @@ extern "C" char *PoeTesseractRender(void *handle, int format, int page) {
     case 9: return api->GetWordStrBoxText(page);
     default: return nullptr;
   }
+} catch (...) {
+  // Native renderer exceptions must not unwind through Rust's held engine lock.
+  return nullptr;
 }
 
 // Keep Leptonica's opaque image inside native code; no renderer opens a file.

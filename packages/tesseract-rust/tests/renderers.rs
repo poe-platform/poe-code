@@ -62,3 +62,22 @@ fn configs_override_renderer_flags_and_box_collisions_fail_before_ocr() {
     .unwrap_err();
     assert!(error.contains("box renderer"), "{error}");
 }
+
+#[test]
+fn page_xml_accepts_memory_images_without_a_host_filename() {
+    let config = vec!["tessedit_create_page_xml 1".into()];
+    let result = recognize(
+        include_bytes!("fixtures/english.png"),
+        &Options {
+            config: &config,
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    let xml = String::from_utf8_lossy(&result.artifacts[0].data);
+    assert_eq!(result.artifacts[0].extension, "page.xml");
+    assert!(xml.contains("<PcGts "), "{xml}");
+    assert!(xml.contains("imageFilename=\"image\""), "{xml}");
+    assert!(xml.contains("HELLO WORLD"), "{xml}");
+    assert!(xml.ends_with("</Page>\n</PcGts>\n"), "{xml}");
+}

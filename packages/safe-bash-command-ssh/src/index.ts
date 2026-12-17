@@ -1,3 +1,4 @@
+import {inspectKeys} from "./key-inspection.js";
 import { resolveFuseParent, resolveFusePath, type FuseRevision } from "safe-bash-contracts/filesystem";
 import { readFuseFile, statFusePath, writeFuseFile, removeFusePath, mkdirFusePath } from "safe-bash-contracts/filesystem";
 import { formatSshSignature, sshSignaturePayload, parseSshSignature, sshEd25519PubkeyBlob, parseOpenSshEd25519PrivateKey, parseOpenSshEd25519PublicKey, formatOpenSshEd25519PrivateKey } from "safe-bash-byte-codec-engine/ssh";
@@ -266,6 +267,9 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
         limits.maxBufferedBytes,
         (context as { limits?: { maxInputBytes?: number } }).limits?.maxInputBytes ?? limits.maxBufferedBytes,
       );
+
+      const inspection = await inspectKeys(context, args, maxBytes);
+      if (inspection) return inspection;
 
       let fileArg: string | undefined;
       let comment = "user@safe-bash";

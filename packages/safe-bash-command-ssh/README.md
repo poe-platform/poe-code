@@ -14,6 +14,12 @@ flowchart LR
 | ----------------------- | ----------------------------------------------------------------- |
 | Generate an Ed25519 key | `ssh-keygen -t ed25519 -N "" -f id_ed25519 -C "user@example.org"` |
 | Inspect a fingerprint   | `ssh-keygen -l -f id_ed25519.pub`                                 |
+| Inspect all keys with MD5 or randomart | `ssh-keygen -l -E md5 -v -f authorized_keys` |
+| Convert a public key | `ssh-keygen -e -m RFC4716 -f id_ed25519.pub` |
+| Emit DNS SSHFP records | `ssh-keygen -r example.org -f id_ed25519.pub` |
+| Create a user certificate | `ssh-keygen -s ca -I alice -n alice -V +1d id_ed25519.pub` |
+| Inspect a certificate | `ssh-keygen -L -f id_ed25519-cert.pub` |
+| Create or query a revocation list | `ssh-keygen -k -f revoked.krl id_ed25519.pub` / `ssh-keygen -Q -f revoked.krl id_ed25519.pub` |
 | Find a known host       | `ssh-keygen -F example.org -f known_hosts`                        |
 | Match signer identities | `ssh-keygen -Y match-principals -I user@example.org -f allowed_signers` |
 
@@ -32,5 +38,7 @@ console.log(result.stdout);
 ## Behavior and limits
 
 `ssh-keygen` performs the supported key and signature operations. The `ssh` command reports connection settings and the intended command; it does not open an SSH connection. Generation supports unencrypted Ed25519 keys at new paths; nonempty passphrases and replacement of existing files are rejected. `-Y match-principals` prints matching principal lists from supported Ed25519 allowed-signer entries, including wildcard and negated patterns, without reading a signature or creating keys. Entries with unsupported certificate or validity options are ignored. Unknown `-Y` operations fail.
+
+Fingerprint inspection scans public-key and known-host files containing RSA, DSA, ECDSA, Ed25519, security-key and certificate records. Use `-B` for bubblebabble fingerprints. Public-key import/export supports RFC4716, RSA PKCS#1 PEM, and RSA/ECDSA PKCS#8 public keys. Certificate signing uses an unencrypted Ed25519 CA; `-h`, `-n`, `-V`, `-z` and `-O` control host/user certificates, principals, validity, serials and restrictions. KRLs support keys, SHA1/SHA256 hashes, certificate serials and key IDs, with `-u` updates and `-Q -l` inspection. All files stay in the supplied filesystem and respect configured byte limits.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

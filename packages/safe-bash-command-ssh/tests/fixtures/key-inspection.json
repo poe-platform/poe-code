@@ -1,0 +1,215 @@
+{
+  "reference": "OpenSSH_9.6p1; portable key formats and fingerprints",
+  "files": {
+    "ca": "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACDAQnQ15i+Of1MklwnXBktlE+SVGw01achUlmXIqbadNQAAAJhj9MnVY/TJ\n1QAAAAtzc2gtZWQyNTUxOQAAACDAQnQ15i+Of1MklwnXBktlE+SVGw01achUlmXIqbadNQ\nAAAEDE8qUZbd+l3PSotPkE2F+Q8poqkVf7xkyxlHW9sJjj8cBCdDXmL45/UySXCdcGS2UT\n5JUbDTVpyFSWZciptp01AAAAEmFsaWNlQGV4YW1wbGUudGVzdAECAw==\n-----END OPENSSH PRIVATE KEY-----\n",
+    "ed.pub": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMBCdDXmL45/UySXCdcGS2UT5JUbDTVpyFSWZciptp01 alice@example.test\n",
+    "rsa.pub": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQCeScMDFPuBwAeFTZB+E/A0+aaftC/w0lRChSlVIlUkWMqRAsBtHZA2zUuy1ML3H9COza7YLMqJKL8zGUCZxy/Zm75JXloQ5JipuXty+lobg1hRrTH4G/aJk00/SRsKQfL/jHRSIDNtEBykpRVG08FQWZuRaIumgggACCUavFgR8w== rsa@test\n",
+    "ecdsa.pub": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEtkt5K1o4S9Pq9WEBNlzFTsjVk68n78rZ4uTu6Z5Gf43NeXF6ohdGkqKpId/eZQQBjZJ9xhpMK/We5CpOUmlnI= ecdsa@test\n",
+    "keys": "# comment\nssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMBCdDXmL45/UySXCdcGS2UT5JUbDTVpyFSWZciptp01 alice@example.test\nhost ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQCeScMDFPuBwAeFTZB+E/A0+aaftC/w0lRChSlVIlUkWMqRAsBtHZA2zUuy1ML3H9COza7YLMqJKL8zGUCZxy/Zm75JXloQ5JipuXty+lobg1hRrTH4G/aJk00/SRsKQfL/jHRSIDNtEBykpRVG08FQWZuRaIumgggACCUavFgR8w== rsa@test\ncommand=\"echo hello\" ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEtkt5K1o4S9Pq9WEBNlzFTsjVk68n78rZ4uTu6Z5Gf43NeXF6ohdGkqKpId/eZQQBjZJ9xhpMK/We5CpOUmlnI= ecdsa@test\n",
+    "rfc": "---- BEGIN SSH2 PUBLIC KEY ----\nComment: \"256-bit ED25519, converted by kjopek@devboxkjopekpoe from Op\"\nAAAAC3NzaC1lZDI1NTE5AAAAIMBCdDXmL45/UySXCdcGS2UT5JUbDTVpyFSWZciptp01\n---- END SSH2 PUBLIC KEY ----\n",
+    "pkcs8": "-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCeScMDFPuBwAeFTZB+E/A0+aaf\ntC/w0lRChSlVIlUkWMqRAsBtHZA2zUuy1ML3H9COza7YLMqJKL8zGUCZxy/Zm75J\nXloQ5JipuXty+lobg1hRrTH4G/aJk00/SRsKQfL/jHRSIDNtEBykpRVG08FQWZuR\naIumgggACCUavFgR8wIDAQAB\n-----END PUBLIC KEY-----\n",
+    "pem": "-----BEGIN RSA PUBLIC KEY-----\nMIGJAoGBAJ5JwwMU+4HAB4VNkH4T8DT5pp+0L/DSVEKFKVUiVSRYypECwG0dkDbN\nS7LUwvcf0I7NrtgsyokovzMZQJnHL9mbvkleWhDkmKm5e3L6WhuDWFGtMfgb9omT\nTT9JGwpB8v+MdFIgM20QHKSlFUbTwVBZm5Foi6aCCAAIJRq8WBHzAgMBAAE=\n-----END RSA PUBLIC KEY-----\n",
+    "ed-cert.pub": "ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29tAAAAIBB+zE3bb26RUUItlyz8ymFaq9GNRsxzZZfjwILm9PC1AAAAIMBCdDXmL45/UySXCdcGS2UT5JUbDTVpyFSWZciptp01AAAAAAAAACoAAAABAAAABWFsaWNlAAAAEAAAAAVhbGljZQAAAANib2IAAAAAaVW5AAAAAABrNuyAAAAAAAAAABIAAAAKcGVybWl0LXB0eQAAAAAAAAAAAAAAMwAAAAtzc2gtZWQyNTUxOQAAACDAQnQ15i+Of1MklwnXBktlE+SVGw01achUlmXIqbadNQAAAFMAAAALc3NoLWVkMjU1MTkAAABA3FhAsAGTG30HpUwu9AdCCFL7adPVSOJnR2UaHtOxJDSRbjQVXO8xu2DdB82vhaTnQjuX/gcxmEH1hbajINJ2Dg== alice@example.test\n"
+  },
+  "cases": [
+    {
+      "args": [
+        "-l",
+        "-f",
+        "keys"
+      ],
+      "exitCode": 0,
+      "stdout": "256 SHA256:XmoXLco/y1yBHxuofxAtAaZMkRbQcByR5OkWUG2hueA alice@example.test (ED25519)\n1024 SHA256:InJT6ypzFcodXErJh9dyUcpZs/vVHHMN9mDMiQ6A3Z0 rsa@test (RSA)\n256 SHA256:bJcwXY+wFQu1w/dquD+LvITmib3qckC7DSGTparKTyA ecdsa@test (ECDSA)\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-l",
+        "-E",
+        "md5",
+        "-f",
+        "keys"
+      ],
+      "exitCode": 0,
+      "stdout": "256 MD5:e8:54:0c:0a:0d:11:f6:17:92:92:09:02:d1:da:0d:0e alice@example.test (ED25519)\n1024 MD5:7b:03:c0:2e:97:82:9d:7b:74:99:ae:31:2d:5e:f7:6e rsa@test (RSA)\n256 MD5:0d:0b:3f:32:62:c1:0e:be:da:73:bc:4e:cd:0e:44:cd ecdsa@test (ECDSA)\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-l",
+        "-v",
+        "-f",
+        "ed.pub"
+      ],
+      "exitCode": 0,
+      "stdout": "256 SHA256:XmoXLco/y1yBHxuofxAtAaZMkRbQcByR5OkWUG2hueA alice@example.test (ED25519)\n+--[ED25519 256]--+\n|    +BXO+o       |\n|     ***o .      |\n|    ..O.   o     |\n|   . o o  o+.    |\n|    E + S *o=    |\n|     . o =.+ =   |\n|        B ..+    |\n|       . *...    |\n|          *+     |\n+----[SHA256]-----+\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-B",
+        "-f",
+        "ed.pub"
+      ],
+      "exitCode": 0,
+      "stdout": "256 xidaz-badef-ficer-lifar-hysud-losek-hazuv-tagyz-tanup-rulik-fixix alice@example.test (ED25519)\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-r",
+        "example.test",
+        "-f",
+        "ed.pub"
+      ],
+      "exitCode": 0,
+      "stdout": "example.test IN SSHFP 4 1 48f04b3345b7cfb53227f0657fed51fd64ab9d63\nexample.test IN SSHFP 4 2 5e6a172dca3fcb5c811f1ba87f102d01a64c9116d0701c91e4e916506da1b9e0\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-r",
+        "example.test",
+        "-g",
+        "-f",
+        "rsa.pub"
+      ],
+      "exitCode": 0,
+      "stdout": "example.test IN TYPE44 \\# 22 01 01 e1ad19954a81ac093b6b3d275d8af50ac5de0332\nexample.test IN TYPE44 \\# 34 01 02 227253eb2a7315ca1d5c4ac987d77251ca59b3fbd51c730df660cc890e80dd9d\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-e",
+        "-f",
+        "ed.pub"
+      ],
+      "exitCode": 0,
+      "stdout": "---- BEGIN SSH2 PUBLIC KEY ----\nComment: \"256-bit ED25519, converted by kjopek@devboxkjopekpoe from Op\"\nAAAAC3NzaC1lZDI1NTE5AAAAIMBCdDXmL45/UySXCdcGS2UT5JUbDTVpyFSWZciptp01\n---- END SSH2 PUBLIC KEY ----\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-e",
+        "-m",
+        "PKCS8",
+        "-f",
+        "rsa.pub"
+      ],
+      "exitCode": 0,
+      "stdout": "-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCeScMDFPuBwAeFTZB+E/A0+aaf\ntC/w0lRChSlVIlUkWMqRAsBtHZA2zUuy1ML3H9COza7YLMqJKL8zGUCZxy/Zm75J\nXloQ5JipuXty+lobg1hRrTH4G/aJk00/SRsKQfL/jHRSIDNtEBykpRVG08FQWZuR\naIumgggACCUavFgR8wIDAQAB\n-----END PUBLIC KEY-----\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-e",
+        "-m",
+        "PEM",
+        "-f",
+        "rsa.pub"
+      ],
+      "exitCode": 0,
+      "stdout": "-----BEGIN RSA PUBLIC KEY-----\nMIGJAoGBAJ5JwwMU+4HAB4VNkH4T8DT5pp+0L/DSVEKFKVUiVSRYypECwG0dkDbN\nS7LUwvcf0I7NrtgsyokovzMZQJnHL9mbvkleWhDkmKm5e3L6WhuDWFGtMfgb9omT\nTT9JGwpB8v+MdFIgM20QHKSlFUbTwVBZm5Foi6aCCAAIJRq8WBHzAgMBAAE=\n-----END RSA PUBLIC KEY-----\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-e",
+        "-m",
+        "PKCS8",
+        "-f",
+        "ecdsa.pub"
+      ],
+      "exitCode": 0,
+      "stdout": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAES2S3krWjhL0+r1YQE2XMVOyNWTry\nfvytni5O7pnkZ/jc15cXqiF0aSoqkh395lBAGNkn3GGkwr9Z7kKk5SaWcg==\n-----END PUBLIC KEY-----\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-i",
+        "-m",
+        "RFC4716",
+        "-f",
+        "rfc"
+      ],
+      "exitCode": 0,
+      "stdout": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMBCdDXmL45/UySXCdcGS2UT5JUbDTVpyFSWZciptp01\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-i",
+        "-m",
+        "PKCS8",
+        "-f",
+        "pkcs8"
+      ],
+      "exitCode": 0,
+      "stdout": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQCeScMDFPuBwAeFTZB+E/A0+aaftC/w0lRChSlVIlUkWMqRAsBtHZA2zUuy1ML3H9COza7YLMqJKL8zGUCZxy/Zm75JXloQ5JipuXty+lobg1hRrTH4G/aJk00/SRsKQfL/jHRSIDNtEBykpRVG08FQWZuRaIumgggACCUavFgR8w==\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-i",
+        "-m",
+        "PEM",
+        "-f",
+        "pem"
+      ],
+      "exitCode": 0,
+      "stdout": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQCeScMDFPuBwAeFTZB+E/A0+aaftC/w0lRChSlVIlUkWMqRAsBtHZA2zUuy1ML3H9COza7YLMqJKL8zGUCZxy/Zm75JXloQ5JipuXty+lobg1hRrTH4G/aJk00/SRsKQfL/jHRSIDNtEBykpRVG08FQWZuRaIumgggACCUavFgR8w==\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-L",
+        "-f",
+        "ed-cert.pub"
+      ],
+      "exitCode": 0,
+      "stdout": "ed-cert.pub:\n        Type: ssh-ed25519-cert-v01@openssh.com user certificate\n        Public key: ED25519-CERT SHA256:XmoXLco/y1yBHxuofxAtAaZMkRbQcByR5OkWUG2hueA\n        Signing CA: ED25519 SHA256:XmoXLco/y1yBHxuofxAtAaZMkRbQcByR5OkWUG2hueA (using ssh-ed25519)\n        Key ID: \"alice\"\n        Serial: 42\n        Valid: from 2026-01-01T00:00:00 to 2027-01-01T00:00:00\n        Principals: \n                alice\n                bob\n        Critical Options: (none)\n        Extensions: \n                permit-pty\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-l",
+        "-f",
+        "ed-cert.pub"
+      ],
+      "exitCode": 0,
+      "stdout": "256 SHA256:XmoXLco/y1yBHxuofxAtAaZMkRbQcByR5OkWUG2hueA alice@example.test (ED25519-CERT)\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-Q",
+        "-f",
+        "revoked",
+        "ed.pub",
+        "rsa.pub"
+      ],
+      "exitCode": 1,
+      "stdout": "ed.pub (alice@example.test): REVOKED\nrsa.pub (rsa@test): ok\n",
+      "stderr": ""
+    }
+  ],
+  "certArgs": [
+    "-q",
+    "-s",
+    "ca",
+    "-I",
+    "alice",
+    "-n",
+    "alice,bob",
+    "-V",
+    "20260101000000:20270101000000",
+    "-z",
+    "42",
+    "-O",
+    "clear",
+    "-O",
+    "permit-pty",
+    "ed.pub"
+  ],
+  "krlBase64": "U1NIS1JMCgAAAAABAAAAAAAAAAAAAAAAayOt4QAAAAAAAAAAAAAAAAAAAAACAAAANwAAADMAAAALc3NoLWVkMjU1MTkAAAAgwEJ0NeYvjn9TJJcJ1wZLZRPklRsNNWnIVJZlyKm2nTU="
+}

@@ -944,7 +944,7 @@ inspect the resulting state before repeating the action.
         target: { name: string; nested: boolean; size?: bigint };
         iterator: AsyncIterator<Uint8Array>;
         first: Promise<{ step: IteratorResult<Uint8Array> } | { error: unknown }>;
-        cleanup: { run?: () => Promise<void> };
+        cleanup: () => Promise<void>;
       }[] = [];
       const drainOne = async () => {
         const current = pending.shift()!;
@@ -961,7 +961,7 @@ inspect the resulting state before repeating the action.
         catch (error) { controller.abort(error); throw error; }
         finally {
           try { await current.iterator.return?.(); }
-          finally { await current.cleanup.run?.(); }
+          finally { await current.cleanup(); }
         }
       };
       const drain = async () => { while (pending.length) await drainOne(); };
@@ -971,12 +971,19 @@ inspect the resulting state before repeating the action.
       try {
         for await (const target of targets) {
           if (target.nested && target.size !== undefined && !parsed.flags.has("q") && maxCount > 0) {
-            const cleanup: { run?: () => Promise<void> } = {};
+            const cleanups: (() => void | Promise<void>)[] = [];
+            const cleanup = async () => {
+              let failure: { error: unknown } | undefined;
+              while (cleanups.length) {
+                try { await cleanups.pop()!(); }
+                catch (error) { failure ??= { error }; }
+              }
+              if (failure) throw failure.error;
+            };
             const sourceContext: typeof context = Object.create(readContext, {
-              registerScopeCleanup: { value(close: () => Promise<void>) {
-                cleanup.run = close;
-                return () => { delete cleanup.run; };
-              } },
+              // Both published and current input helpers support command cleanup.
+              registerScopeCleanup: { value: undefined },
+              registerCleanup: { value(close: () => void | Promise<void>) { cleanups.push(close); } },
             });
             const iterator = requiredFileInput(sourceContext, grepRequirements, "file", target.name, limits.maxFileBytes ?? Infinity)[Symbol.asyncIterator]();
             // Settle failures now, report them only when this target reaches its turn.
@@ -996,7 +1003,7 @@ inspect the resulting state before repeating the action.
         await Promise.allSettled(pending.map(async current => {
           await current.first;
           try { await current.iterator.return?.(); }
-          finally { await current.cleanup.run?.(); }
+          finally { await current.cleanup(); }
         }));
       }
       return { exitCode: failed ? 2 : anySelected ? 0 : 1 };

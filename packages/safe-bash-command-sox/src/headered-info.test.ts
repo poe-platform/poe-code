@@ -37,7 +37,7 @@ it("reports ADPCM encoding and decoded precision without decoding samples", asyn
 it("inspects VOC as unsigned PCM with unknown duration and no sample allocation", async () => {
   const bytes = new Uint8Array([...new TextEncoder().encode("Creative Voice File\x1a"), 26, 0, 20, 1, 31, 17, 1, 4, 0, 0, 131, 0, 128, 128, 0]);
   expect(await run(bytes, ["-e"], { maxSamples: 1 })).toEqual({ exitCode: 0, stderr: "", stdout: "Unsigned Integer PCM\n" });
-  expect((await run(bytes)).stdout).toBe("\nInput File     : 'a.wav'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 8-bit\nSample Encoding: 8-bit Unsigned Integer PCM\n\n");
+  expect((await run(bytes)).stdout).toBe("\nInput File     : 'a.wav' (voc)\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 8-bit\nSample Encoding: 8-bit Unsigned Integer PCM\n\n");
   const truncated = await run(bytes.subarray(0, bytes.length - 2));
   expect(truncated.exitCode).toBe(1);
   expect(truncated.stdout).toBe("");

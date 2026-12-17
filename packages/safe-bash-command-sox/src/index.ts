@@ -1,7 +1,7 @@
 import { formatNames } from "./formats.js";
 import { playlistFiles, playlistType } from "./playlist.js";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { probeAudio } from "@poe-code/audio-ast";
+import { parseAudio } from "@poe-code/audio-ast";
 import {
   getCommandArguments,
   readBytes,
@@ -164,10 +164,14 @@ export async function audioInfo(
         }
         return 0;
       }
-      let audio: ReturnType<typeof probeAudio>;
+      let audio: ReturnType<typeof parseAudio>;
       try {
-        audio = probeAudio(data, { maxAtomDepth: 64 });
+        audio = parseAudio(data, { maxAtomDepth: 64 });
         if (!audio.streams[0]) throw new Error("No audio stream");
+        const fmt = audio.format === "wav" ? audio.nodes.find((node) => node.type === "fmt ") : undefined;
+        if (fmt?.fields?.format === 0xfffe &&
+            new DataView(fmt.data.buffer, fmt.data.byteOffset, fmt.data.byteLength).getUint16(18, true) !== audio.streams[0].bitsPerSample)
+          throw new Error("WAVE file fmt with padded samples is not supported yet");
       } catch (error) {
         return reportFailure(file, error);
       }
@@ -226,9 +230,25 @@ export async function audioInfo(
       } else {
         const sampleBits = bits ? `${bits}-bit ` : "";
         const comments = Object.entries(audio.tags)
-          .map(([key, value]) => (key === "comment" ? value : `${key}=${value}`))
-          .join("\n");
-        text += `\nInput File     : '${file}'\nChannels       : ${s.channels}\nSample Rate    : ${s.sampleRate}\nPrecision      : ${precision}-bit${s.samples ? `\nDuration       : ${duration} = ${s.samples} samples ~ ${Number((s.duration * 75).toPrecision(6))} CDDA sectors\nFile Size      : ${infoMetric(data.length)}\nBit Rate       : ${values.B}` : ""}\nSample Encoding: ${sampleBits}${encoding}\n${comments ? `Comment        : '${comments}'\n` : ""}\n`;
+          .flatMap(([key, value]) => (key === "comment" ? value : `${key}=${value}`).split("\n"));
+        const format = audio.format === "ogg" ? s.codec
+          : audio.format === "aiff" && data[11] === 67 ? "aifc" : audio.format;
+        const aliases: Record<string, string[]> = {
+          wav: ["wav", "wavpcm", "amb"], aiff: ["aiff", "aif"], aifc: ["aifc", "aiffc"],
+          au: ["au", "snd"], mp3: ["mp3", "mp2"], vorbis: ["vorbis", "ogg"]
+        };
+        const basename = file.slice(file.lastIndexOf("/") + 1);
+        const extension = basename.includes(".") ? basename.slice(basename.lastIndexOf(".") + 1).toLowerCase() : "";
+        const suffix = (aliases[format] ?? [format]).includes(extension) ? "" : ` (${format})`;
+        text += `\nInput File     : '${file}'${suffix}\nChannels       : ${s.channels}\nSample Rate    : ${s.sampleRate}\nPrecision      : ${precision}-bit`;
+        if (s.samples) {
+          text += `\nDuration       : ${duration} = ${s.samples} samples ${s.sampleRate === 44100 ? "=" : "~"} ${Number((s.duration * 75).toPrecision(6))} CDDA sectors`;
+          if (file !== "-") text += `\nFile Size      : ${infoMetric(data.length)}\nBit Rate       : ${values.B}`;
+        }
+        text += `\nSample Encoding: ${sampleBits}${encoding}\n`;
+        if (comments.length > 1) text += `Comments       : \n${comments.join("\n")}\n`;
+        else if (comments.length) text += `Comment        : '${comments[0]}'\n`;
+        text += "\n";
       }
       await output(text);
       return 0;

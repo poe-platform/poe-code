@@ -164,6 +164,14 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
           await writeBytes(context.stdout, encode(args.version ? profile.version : profile.help), context.signal);
           return { exitCode: 0 };
         }
+        if (args.logFile !== undefined) {
+          const logContext = context;
+          const file = args.logFile;
+          await writeOutput(context, file, toByteSource(""), parsingSignal, args.appendLog ? "a" : "w");
+          context = { ...context, stderr: { async write(bytes) {
+            await writeOutput(logContext, file, toByteSource(bytes), context.signal, "a");
+          } } };
+        }
         const operations = [args, ...(args.operations ?? [])];
         expanded = [];
         let expandedBytes = 0;
@@ -516,6 +524,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         if (policy.denyPrivateNetworks && transport.supportsPrivateNetworkDeny !== true) {
           throw new CurlError(7, "Transport cannot enforce private network policy");
         }
+        if (args.download?.verbose && !args.silent) await writeBytes(context.stderr, encode(`-- ${currentUrl}\n`), signal);
         if (args.verbose) await writeBytes(context.stderr, encode(`> ${method} ${current.origin}\n${headers.map(([name]) => `> ${name}: [redacted]\n`).join("")}`), signal);
         const upload: ByteSource | undefined = currentBody && (async function* () {
           const began = performance.now();
@@ -546,6 +555,14 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         values.content_type = header(response.headers, "content-type") ?? "";
         values.http_version = response.httpVersion ?? "";
         if (args.verbose) await writeBytes(context.stderr, encode(`< HTTP ${response.status}\n`), signal);
+        if (!args.silent && args.download) {
+          if (args.download.serverResponse) {
+            const lines = decodeBytes(encodeBytes(block), "latin1").trimEnd().split("\r\n");
+            await writeBytes(context.stderr, encode(lines.map(line => `  ${line}\n`).join("")), signal);
+          } else if (args.download.verbose) {
+            await writeBytes(context.stderr, encode(`HTTP request sent, awaiting response... ${response.status} ${response.statusText}\n`), signal);
+          }
+        }
         if (args.dumpHeader !== undefined) {
           if (args.dumpHeader === "-") await publish(block);
           else {
@@ -643,6 +660,7 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         if ((args.download || args.createDirs) && output && output !== "-") await mkdirFusePath(context.fs, posix.dirname(pathOf(context, output)), { recursive: true, signal });
         const length = args.ignoreContentLength ? undefined : header(response.headers, "content-length");
         if (readBody && length && /^\d+$/.test(length) && Number(length) > args.maxFileSize) throw new CurlError(63, "Response exceeds download byte limit");
+        if (args.download?.verbose && !args.silent && !failure) await writeBytes(context.stderr, encode(`Saving to: '${output ?? "-"}'\n`), signal);
         const final = response;
         const encoding = header(final.headers, "content-encoding");
         const writing = output === undefined || output === "-" ? createOutputOperation({ ...context, signal }, context.stdout) : undefined;
@@ -653,11 +671,16 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
             let chunks = 0;
             const encoded: ByteSource = (async function* () {
               const began = performance.now();
+              let reported = began;
               for await (const chunk of readBytes(final.body, bodySignal)) {
                 downloaded += chunk.length;
                 if (downloaded > args.maxFileSize) throw new CurlError(63, "Response exceeds download byte limit");
                 await throttle(downloaded, began);
                 progress += chunk.length;
+                if (args.download?.verbose && !args.silent && performance.now() - reported >= 1000) {
+                  await writeBytes(context.stderr, encode(`${downloaded} bytes\n`), bodySignal);
+                  reported = performance.now();
+                }
                 yield chunk;
               }
               if (length && /^\d+$/.test(length)) {
@@ -713,6 +736,12 @@ async function transfer(context: CommandContext, args: CurlArguments, input: str
         await attemptOperation.close();
         await delay(Math.min(wait, limits.maxTimeMs), operation.signal);
         continue;
+      }
+      if (args.download?.verbose !== undefined && !args.silent && !failure && !closedOutput) {
+        const message = args.download.spider ? `Remote file exists: ${currentUrl}\n`
+          : args.download.verbose ? `100% ${downloaded} bytes\n'${output ?? "-"}' saved\n`
+          : `URL:${currentUrl} [${downloaded}] -> "${output ?? "-"}"\n`;
+        await writeBytes(context.stderr, encode(message), signal);
       }
       break;
       } catch (caught) {

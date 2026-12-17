@@ -194,3 +194,37 @@ test("transfer sessions carry scoped cookies across discovered URLs", async () =
   } }, state);
   assert.equal(second.exitCode, 0, second.stderr);
 });
+
+// Wget reports progress on stderr; curl-style transfers remain quiet by default.
+for (const verbose of [true, false]) test(`download reporting with verbose=${verbose}`, async () => {
+  const result = await run({ download: { ...download, verbose, serverResponse: true } });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "");
+  assert.ok(result.stderr.includes("  HTTP 200 OK\n"), result.stderr);
+  assert.ok(result.stderr.includes(verbose ? "100% 5 bytes" : 'URL:https://example.test/file [5] -> "file"'), result.stderr);
+  assert.equal(new TextDecoder().decode(await readFuseFile(result.fs, "/file")), "body1");
+});
+
+test("quiet downloads suppress progress and response headers", async () => {
+  const result = await run({ silent: true, download: { ...download, verbose: true, serverResponse: true } });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+});
+
+for (const append of [true, false]) test(`download log append=${append}`, async () => {
+  const result = await run({ logFile: "/log", appendLog: append, download: { ...download, verbose: false } }, { "/log": "old\n" });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(new TextDecoder().decode(await readFuseFile(result.fs, "/log")), `${append ? "old\n" : ""}URL:https://example.test/file [5] -> "file"\n`);
+});
+
+test("HTTP failures go to the log without success progress", async () => {
+  const result = await run({ logFile: "/log", download: { ...download, verbose: true } }, {}, { transport: async () => ({
+    status: 404, statusText: "Not Found", headers: [], body: toByteSource("missing"), async dispose() {},
+  }) });
+  assert.equal(result.exitCode, 22);
+  assert.equal(result.stderr, "");
+  const log = new TextDecoder().decode(await readFuseFile(result.fs, "/log"));
+  assert.ok(log.includes("HTTP response status 404"), log);
+  assert.ok(!log.includes("100%"), log);
+});

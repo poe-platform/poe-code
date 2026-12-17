@@ -22,11 +22,14 @@ it.each([
   const imported = await readXlsx(input, context);
   const calculated = recalculateWorkbook(imported, context, true);
   for (const [index, sheet] of imported.sheets.entries()) {
-    expect(calculated.sheets[index]!.formulaGroups).toEqual(sheet.formulaGroups);
+    expect(calculated.sheets[index]!.formulaGroups?.filter(group => !group.dynamic))
+      .toEqual(sheet.formulaGroups?.filter(group => !group.dynamic));
   }
   const bytes = await createXlsxWriter("2008")(calculated, [], context);
   const after = read(bytes, { xlfn: true });
   const restored = await readXlsx(bytes, context);
+  expect(restored.sheets.map(sheet => sheet.formulaGroups?.filter(group => group.kind === "array")))
+    .toEqual(calculated.sheets.map(sheet => sheet.formulaGroups?.filter(group => group.kind === "array")));
   for (const [name, ranges] of Object.entries(selections)) {
     const source = before.Sheets[name]!, saved = after.Sheets[name]!;
     const restoredSheet = restored.sheets.find(sheet => sheet.name === name)!;

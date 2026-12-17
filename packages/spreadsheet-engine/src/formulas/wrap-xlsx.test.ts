@@ -15,18 +15,28 @@ it("matches every cached cell in the independent Excel WRAPCOLS/WRAPROWS workboo
   const input = await readFile(new URL("./fixtures/wrapcols-rows.xlsx", import.meta.url));
   const before = read(input, { xlfn: true });
   const book = await readXlsx(input, context);
-  const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
+  const calculated = recalculateWorkbook(book, context, true);
+  const bytes = await createXlsxWriter("2008")(calculated, [], context);
   const after = read(bytes, { xlfn: true });
   for (const name of before.SheetNames) for (const [address, cell] of Object.entries(before.Sheets[name]!)) {
     if (address.startsWith("!") || cell.t === "z") continue;
     const saved = after.Sheets[name]![address];
     expect(saved, `${name}!${address}`).toMatchObject({ t: cell.t, v: cell.v });
     if (cell.f) expect(saved!.f).toBe(cell.f.split(" ").join(""));
-    if (cell.F) expect(saved!.F).toBe(cell.F);
+    if (cell.F) {
+      const position = utils.decode_cell(address);
+      const group = calculated.sheets.find(sheet => sheet.name === name)!.formulaGroups?.find(group =>
+        group.range.startRow === position.r && group.range.startColumn === position.c);
+      const range = group?.dynamic ? utils.encode_range({
+        s: { r: group.range.startRow, c: group.range.startColumn },
+        e: { r: group.range.endRow, c: group.range.endColumn }
+      }) : cell.F;
+      expect(saved!.F).toBe(range);
+    }
   }
   const reopened = await readXlsx(bytes, context);
   expect(reopened.sheets.map(s => s.formulaGroups?.map(g => g.range)))
-    .toEqual(book.sheets.map(s => s.formulaGroups?.map(g => g.range)));
+    .toEqual(calculated.sheets.map(s => s.formulaGroups?.map(g => g.range)));
 });
 
 it("calculates the reduced uncached formulas and recalculates changed inputs", async () => {

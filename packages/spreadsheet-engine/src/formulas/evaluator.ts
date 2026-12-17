@@ -56,10 +56,13 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
   }
   // Imported groups can describe cells absent from sparse storage. Admit before allocation.
   let cellCount = input.sheets.reduce((sum, sheet) => sum + sheet.cells.length, 0);
-  const originals = new Map(input.sheets.map(sheet => [sheet.id, new Map(sheet.cells.map(cell => [`${cell.row}:${cell.column}`, cell]))]));
+  const indexes = new Map<Sheet, Map<string, Cell>>();
   const ownedGroups = new Map<FormulaGroup, { range: FormulaGroup["range"] }>();
   const book: Workbook = { ...input, sheets: input.sheets.map(sheet => {
-    const cells = new Map(sheet.cells.map(cell => [`${cell.row}:${cell.column}`, cell]));
+    const cells = new Map<string, Cell>();
+    for (const cell of sheet.cells) cells.set(`${cell.row}:${cell.column}`, cell);
+    // Snapshot admission guarantees unique coordinates. Overwrite keys in place and
+    // append new keys: the original cells must remain the index's ordered prefix.
     for (const group of sheet.formulaGroups ?? []) {
       const dirty = force || sheet.cells.some(cell => cell.formulaGroup === group.id && cell.formulaDirty);
       if (!dirty && !sheet.cells.some(cell => cell.formulaGroup === group.id && cell.formula)) continue;
@@ -76,15 +79,20 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           formulaDirty: dirty });
       }
     }
-    return { ...sheet, cells: [...cells.values()], ...(sheet.formulaGroups ? {
+    const expanded: Sheet = { ...sheet, cells: [...cells.values()], ...(sheet.formulaGroups ? {
       formulaGroups: sheet.formulaGroups.map(group => {
         const owned = { ...group }; ownedGroups.set(owned, owned); return owned;
       })
     } : {}) };
+    indexes.set(expanded, cells);
+    return expanded;
   }) };
-  const indexes = new Map<Sheet, Map<string, Cell>>();
   const fetchedCells = new Set<Cell>();
-  for (const sheet of [...book.sheets, ...book.detachedSheets ?? []]) indexes.set(sheet, new Map(sheet.cells.map(cell => [`${cell.row}:${cell.column}`, cell])));
+  for (const sheet of book.detachedSheets ?? []) {
+    const cells = new Map<string, Cell>();
+    for (const cell of sheet.cells) cells.set(`${cell.row}:${cell.column}`, cell);
+    indexes.set(sheet, cells);
+  }
   const results = new Map<Cell, CellValue>(), visiting = new Set<Cell>();
   const spillCells = new Set<Cell>();
   const calcCycles = new Set<Cell>();
@@ -1124,10 +1132,12 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       dependencies.push({ dynamic: true, dependent, precedent: { sheet: precedent.id, startRow: range.firstRow, endRow: range.lastRow, startColumn: range.firstColumn, endColumn: range.lastColumn } });
     }
   }
-  return snapshotWorkbook({ ...book, ...(dependencies.length || book.dependencies ? { dependencies } : {}), sheets: book.sheets.map(sheet => ({ ...sheet, cells: [...indexes.get(sheet)!.values()].filter(cell =>
-    spillCells.has(cell) || pending.has(cell) || fetchedCells.has(cell) || originals.get(sheet.id)!.has(`${cell.row}:${cell.column}`)).map(cell => {
+  return snapshotWorkbook({ ...book, ...(dependencies.length || book.dependencies ? { dependencies } : {}), sheets: book.sheets.map((sheet, sheetIndex) => ({ ...sheet, cells: [...indexes.get(sheet)!.values()].map((cell, cellIndex) => {
+    // Calculation only replaces or appends index entries, never deletes/reorders.
+    // Read the original position before filtering out temporary generated cells.
+    const original = input.sheets[sheetIndex]!.cells[cellIndex];
+    if (!original && !spillCells.has(cell) && !pending.has(cell) && !fetchedCells.has(cell)) return undefined;
     if (spillCells.has(cell)) return cell;
-    const original = originals.get(sheet.id)!.get(`${cell.row}:${cell.column}`);
     const result = results.get(cell);
     if (cellEvaluation && cell.formula && pending.has(cell) && !result) return { ...original ?? cell, formulaDirty: true };
     if (!cell.formula && book.fullPrecision === false) {
@@ -1144,7 +1154,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       node?.kind === "call" && functionDescriptors[node.name]?.flags.includes("GNM_FUNC_AUTO_DATE"))
       return { ...retained, format: "yyyy/mm/dd", value: result, cachedResult: result, formulaDirty: false };
     return { ...retained, value: result, cachedResult: result, formulaDirty: false };
-  }) })) }, context.limits);
+  }).filter((cell): cell is Cell => cell !== undefined) })) }, context.limits);
 }
 
 /** Synchronous evaluator for numerical callbacks that require immediate values. */

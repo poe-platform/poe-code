@@ -58,3 +58,11 @@ for (const enabled of [false, true]) it(`retains Calc iterative caches and recal
   expect(recalculateWorkbook(book, context, { force: true, dialect: "calc" }).sheets[0]!.cells.map(cell => cell.value))
     .toEqual([0, 2].map(value => ({ kind: "number", value })));
 });
+
+it("refreshes Calc formulas whose unused branch references their own cell", () => {
+  const book: Workbook = { sheets: [{ id: "s", name: "Calc", cells: [
+    { row: 0, column: 0, formula: "IF(FALSE,A1,2)", value: { kind: "number", value: 99 }, cachedResult: { kind: "number", value: 99 } }
+  ] }] };
+  expect(recalculateWorkbook(book, context, { force: true, dialect: "calc" }).sheets[0]!.cells[0]!.value)
+    .toEqual({ kind: "number", value: 2 });
+});

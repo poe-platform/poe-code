@@ -74,6 +74,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
   for (const sheet of [...book.sheets, ...book.detachedSheets ?? []]) indexes.set(sheet, new Map(sheet.cells.map(cell => [`${cell.row}:${cell.column}`, cell])));
   const results = new Map<Cell, CellValue>(), visiting = new Set<Cell>();
   const spillCells = new Set<Cell>();
+  const calcCycles = new Set<Cell>();
   const iterationResults: { cell: Cell; change: number }[] = [];
   const functionEmptyValues = new WeakSet<CellValue>();
   // A non-invoked closure is an invalid cell value. Keep its callable metadata
@@ -990,9 +991,6 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       if (anchor && pending.has(anchor)) yield { steps: calculate(anchor, sheet), depth };
     }
     const cached = results.get(cell); if (cached) return cached;
-    // Calc retains saved iterative results when loading a workbook.
-    if (typeof options === "object" && options.dialect === "calc" && cell.cachedResult && graph.precedents.get(cell)?.has(cell))
-      return cell.cachedResult;
     if (cleared.has(cell)) return currentValues.get(cell) ?? cell.cachedResult ?? cell.value;
     if (!cell.formula || !pending.has(cell) && !tablePending.has(cell)) {
       const value = displayedPrecision(cell, cell.cachedResult ?? cell.value), format = cellValueFormat(cell);
@@ -1000,6 +998,16 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     }
     if (visiting.has(cell)) {
       cellEvaluation?.onCycle?.();
+      // Static dependencies include unused IF branches and label ranges. Retain
+      // Calc's saved iterative results only after evaluation enters a cycle.
+      if (typeof options === "object" && options.dialect === "calc" && cell.cachedResult) {
+        let cycle = false;
+        for (const member of visiting) {
+          tick(); if (member === cell) cycle = true;
+          if (cycle) calcCycles.add(member);
+        }
+        return cell.cachedResult;
+      }
       if (book.iteration?.enabled) {
         // An overlapping cycle belongs to the earliest active caller.
         const path = [...visiting];
@@ -1026,6 +1034,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         const key = `${sheet.id}:${group?.id ?? ""}`;
         let value = group ? matrices.get(key) : undefined;
         if (!value) { onEvaluate?.(position); value = yield { steps: evaluateSteps(() => evaluate(node, position, Boolean(group))), depth }; if (group) matrices.set(key, value); }
+        if (calcCycles.has(cell)) { result = cell.cachedResult ?? cell.value; break; }
         const evaluated = value;
         if (group?.dynamic) {
           const output = (yield { steps: evaluateSteps(() => matrix(evaluated)), depth }) as Matrix;

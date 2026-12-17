@@ -231,6 +231,18 @@ function parsePattern(
     hasCrossLinePotential = true;
   }
 
+  function literalEscape(esc: string): number {
+    if (kind === "rg") {
+      if (esc === "a") return 7;
+      if (esc === "f") return 12;
+      if (esc === "v") return 11;
+      if ((esc >= "a" && esc <= "z") || (esc >= "A" && esc <= "Z")) {
+        throw new SearchError(`unsupported regex escape '\\${esc}'`);
+      }
+    }
+    return esc.codePointAt(0)!;
+  }
+
   function readHexEscape(): number {
     const braced = pattern[pos] === "{";
     const end = braced ? pattern.indexOf("}", pos + 1) : pos + 2;
@@ -340,9 +352,9 @@ function parsePattern(
           hasCrossLinePotential = true;
           return { item: { kind: "char", cp: 10 }, ereText: "", isSingleChar: true, cp: 10 };
         }
-        const cp = esc.codePointAt(0)!;
+        const cp = literalEscape(esc);
         if (cp >= 65 && cp <= 90) hasUppercaseLiteral = true;
-        return { item: { kind: "char", cp }, ereText: esc === "]" || esc === "\\" || esc === "^" || esc === "-" ? `\\${esc}` : esc, isSingleChar: true, cp };
+        return { item: { kind: "char", cp }, ereText: esc === "]" || esc === "\\" || esc === "^" || esc === "-" ? `\\${esc}` : String.fromCodePoint(cp), isSingleChar: true, cp };
       }
       const cp = pattern.codePointAt(pos)!;
       const charStr = String.fromCodePoint(cp);
@@ -638,6 +650,12 @@ function parsePattern(
           atomEre = `(${inner.ere})`;
         } else if (bre && esc === ")") {
           throw new SearchError("invalid BRE: unmatched '\\)'");
+        } else if (kind === "rg" && (esc === "A" || esc === "z")) {
+          needsVm = true;
+          hasCrossLinePotential = true;
+          atomNode = { type: "assert", kind: esc === "A" ? "bol" : "eol", multiline: false };
+          atomEre = "";
+          quantifiable = false;
         } else if (perl && esc === "K") {
           needsVm = true;
           atomNode = { type: "reset" };
@@ -722,10 +740,10 @@ function parsePattern(
           atomNode = { type: "literal", cp: 10, insensitive: false };
           atomEre = "";
         } else {
-          const cp = esc.codePointAt(0)!;
+          const cp = literalEscape(esc);
           if (cp >= 65 && cp <= 90) hasUppercaseLiteral = true;
           atomNode = { type: "literal", cp, insensitive };
-          atomEre = escapeEreLiteral(esc);
+          atomEre = escapeEreLiteral(String.fromCodePoint(cp));
         }
       } else {
         const cp = pattern.codePointAt(pos)!;

@@ -61,7 +61,7 @@ export class Cursor {
         const path = pathOf(context, input);
         if (!retained) yield* readFuseFileStream(context.fs, path, { signal, chunkSize: Math.min(65536, limits.maxChunkBytes) });
         else {
-          const handle = await context.fs.open(retained.ino, { access: "read", signal });
+          const handle = await context.fs.open(retained.ino, { access: "read", ...(retained.attr.type === "character" ? { special: "character" } : {}), signal });
           try {
             for (let position = 0n;;) {
               signal.throwIfAborted();

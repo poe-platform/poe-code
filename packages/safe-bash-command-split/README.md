@@ -33,6 +33,8 @@ console.log(result.stdout);
 
 Round-robin (`-n r/N`, including selected `r/K/N` chunks) sends record fragments directly to files, stdout, or concurrent virtual filters before EOF. Writes are unbuffered, so `-u` needs no additional staging. Byte-balanced and line-balanced `-n` modes need the total input size and collect it first.
 
+Named FIFOs and character devices can be used as inputs or existing destinations when the shell’s filesystem supports them. Stream destinations are not truncated.
+
 Limits default to unlimited; configure file count, input/output bytes and buffering for bounded jobs. A destination that aliases the input or an earlier piece is rejected before overwriting it; already completed pieces remain.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

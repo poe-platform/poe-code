@@ -15,7 +15,6 @@ export class Outputs {
     if (name === "-") return undefined;
     const entry = await resolveFusePath(this.context.fs, pathOf(this.context, name), { signal: this.budget.signal });
     if (entry.attr.type === "directory") throw new FsError("EISDIR");
-    if (entry.attr.type !== "file") throw new FsError("ENOTSUP", { message: "input is not a regular file" });
     return this.input = entry;
   }
 
@@ -25,7 +24,6 @@ export class Outputs {
     const entry = target.entry;
     if (!entry) return target;
     if (entry.attr.type === "directory") throw new FsError("EISDIR");
-    if (entry.attr.type !== "file") throw new FsError("ENOTSUP", { message: "output is not a regular file" });
     if (entry.ino === this.input?.ino) throw new PublicDiagnostic(`${quoteShellOperand(name)} would overwrite input; aborting`);
     if (this.published.some(previous => previous.ino === entry.ino)) throw new FsError("EINVAL", { message: "output aliases an earlier output; aborting" });
     return target;
@@ -34,20 +32,20 @@ export class Outputs {
   async open(target: FusePublicationTarget): Promise<ByteSink & { close(): Promise<void> }> {
     const { fs } = this.context;
     const signal = this.budget.signal;
-    if (!fs.write || !fs.create || !fs.setattr) throw new FsError("ENOTSUP");
+    if (!fs.write || (!target.entry && !fs.create) || (target.entry?.attr.type === "file" && !fs.setattr)) throw new FsError("ENOTSUP");
     let entry: FuseEntry;
     let fh;
     if (target.entry) {
       entry = target.entry;
-      fh = await fs.open(entry.ino, { access: "write", signal });
+      fh = await fs.open(entry.ino, { access: "write", ...(entry.attr.type === "character" ? { special: "character" } : {}), signal });
     } else {
-      const created = await fs.create(target.parent, target.name, { flag: "wx", access: "write", signal });
+      const created = await fs.create!(target.parent, target.name, { flag: "wx", access: "write", signal });
       entry = created;
       fh = created.fh;
     }
     try {
       signal.throwIfAborted();
-      if (target.entry) await fs.setattr(entry.ino, { size: 0n }, fh, { signal });
+      if (target.entry?.attr.type === "file") await fs.setattr!(entry.ino, { size: 0n }, fh, { signal });
     } catch (error) {
       await fs.release(entry.ino, fh);
       throw error;

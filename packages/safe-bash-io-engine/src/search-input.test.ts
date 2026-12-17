@@ -61,3 +61,86 @@ test("search input streams oversized children and releases them on early return"
     assert.equal(releases, 1);
   } finally { await backing.destroy(); }
 });
+
+for (const scoped of [false, true]) test(`completed search input retires ${scoped ? "scoped" : "public"} stream cleanup`, async t => {
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
+  await writeFuseFile(fs, "/file", Uint8Array.of(7));
+  const cleanups = new Set<() => void | Promise<void>>();
+  const signals: AbortSignal[] = [];
+  const context = {
+    fs: { ...fs, async readChild(...args: Parameters<NonNullable<typeof fs.readChild>>) {
+      signals.push(args[3]!.signal!);
+      return Uint8Array.of(7);
+    } },
+    command: "grep", args: [], cwd: "/", env: {}, signal: new AbortController().signal,
+    stdin: toByteSource("stdin"), stdout: { async write() {} }, stderr: { async write() {} },
+    registerCleanup(cleanup: () => void | Promise<void>) {
+      assert.equal(scoped, false);
+      cleanups.add(cleanup);
+      return () => { assert.fail("public registration return must be ignored"); };
+    },
+    ...(scoped ? { registerScopeCleanup(cleanup: () => void | Promise<void>) {
+      assert.equal(this, context);
+      cleanups.add(cleanup);
+      return () => { assert.equal(cleanups.delete(cleanup), true); };
+    } } : {}),
+  };
+  for (let index = 0; index < 3; index++) {
+    assert.deepEqual(await collectBytes(requiredFileInput(context, grepRequirements, "file", "file", 10), { maxBytes: 10 }), Uint8Array.of(7));
+    assert.equal(cleanups.size, scoped ? 0 : index + 1);
+  }
+  assert.equal(new TextDecoder().decode(await collectBytes(requiredFileInput(context, grepRequirements, "file", "-", 10), { maxBytes: 10 })), "stdin");
+  assert.equal(cleanups.size, scoped ? 0 : 3, "stdin must not register file cleanup");
+  for (const cleanup of cleanups) await cleanup();
+  assert.equal(signals.length, 3);
+  assert.ok(signals.every(signal => !signal.aborted), "cleanup must not return an exhausted stream");
+});
+
+for (const outcome of ["early return", "read error", "abort", "byte limit", "missing"] as const) {
+  test(`search input keeps scoped cleanup after ${outcome}`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    t.after(() => fs.destroy());
+    await writeFuseFile(fs, "/file", new Uint8Array(65537).fill(7));
+    const controller = new AbortController();
+    const failure = new Error(outcome), cleanupFailure = new Error("release failed");
+    const cleanups = new Set<() => void | Promise<void>>();
+    let releases = 0;
+    const context = {
+      fs: { ...fs,
+        async readChild() { throw new FsError("EFBIG"); },
+        async read(...args: Parameters<typeof fs.read>) {
+          if (outcome === "read error") throw failure;
+          if (outcome === "abort") { controller.abort(failure); throw failure; }
+          return fs.read(...args);
+        },
+        async release(...args: Parameters<typeof fs.release>) {
+          releases++;
+          await fs.release(...args);
+          if (outcome === "read error") throw cleanupFailure;
+        },
+      },
+      command: "grep", args: [], cwd: "/", env: {}, signal: controller.signal,
+      stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
+      registerCleanup() { assert.fail("scoped registration must take precedence"); },
+      registerScopeCleanup(cleanup: () => void | Promise<void>) {
+        cleanups.add(cleanup);
+        return () => { assert.fail("incomplete reads must keep cleanup registered"); };
+      },
+    };
+    const stream = requiredFileInput(context, grepRequirements, "file", outcome === "missing" ? "/missing" : "/file", outcome === "byte limit" ? 2 : Infinity);
+    if (outcome === "early return") {
+      for await (const chunk of stream) {
+        assert.equal(chunk.byteLength, 65536);
+        break;
+      }
+    } else {
+      await assert.rejects(collectBytes(stream, { maxBytes: 100000 }), error => outcome === "missing"
+        ? (error as FsError).code === "ENOENT" : outcome === "byte limit"
+          ? (error as FsError).code === "EFBIG" : error === failure);
+    }
+    assert.equal(cleanups.size, 1);
+    for (const cleanup of cleanups) await cleanup();
+    assert.equal(releases, outcome === "missing" ? 0 : 1);
+  });
+}

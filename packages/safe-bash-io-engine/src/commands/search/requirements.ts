@@ -75,8 +75,14 @@ export async function* requiredFileInput(
   context: CommandContext, requirements: readonly CommandFileSystemRequirement[], mode: string, file: string, maxBytes: number,
 ): ByteSource {
   assertCommandRequirements(context, requirements, [mode]);
-  const stream = file === "-" ? undefined : readFuseFileStream(context.fs, pathOf(context, file), { signal: context.signal });
-  if (stream) context.registerCleanup?.(async () => { await stream.return(undefined); });
+  let stream = file === "-" ? undefined : readFuseFileStream(context.fs, pathOf(context, file), { signal: context.signal });
+  let unregisterCleanup: (() => void) | undefined;
+  if (stream) {
+    const cleanup = async () => { await stream?.return(undefined); };
+    const registerScopeCleanup = (context as { registerScopeCleanup?: (cleanup: () => Promise<void>) => () => void }).registerScopeCleanup;
+    if (registerScopeCleanup) unregisterCleanup = registerScopeCleanup.call(context, cleanup);
+    else context.registerCleanup?.(cleanup);
+  }
   let bytes = 0, bytesSinceYield = 0;
   for await (const chunk of readBytes(stream ?? input(context, file), context.signal)) {
     if (stream) context.inputBudget?.check(bytes + chunk.byteLength);
@@ -91,4 +97,7 @@ export async function* requiredFileInput(
       bytesSinceYield = 0;
     }
   }
+  // Only natural exhaustion retires cleanup; interrupted reads still own it.
+  stream = undefined;
+  unregisterCleanup?.();
 }

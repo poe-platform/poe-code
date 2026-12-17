@@ -22,3 +22,21 @@ test("Emacs language collation retains matching work limits", () => {
     limits: { ...exprMatchCeilings, maxSteps: 1 },
   }, new TextEncoder().encode("é"))], { category: "limit" });
 });
+
+// glibc regex ranges order lowercase letters before the uppercase alphabet;
+// this differs from strcoll/Intl.Collator's per-letter case ordering.
+for (const [pattern, subject, matched] of [
+  ["[a-z]", "X", false], ["[a-z]", "é", true], ["[a-z]", "É", false],
+  ["[A-Z]", "é", false], ["[A-Z]", "É", true],
+  ["[A-c]", "B", false], ["[a-C]", "z", true], ["[a-C]", "B", true],
+  ["[à-ø]", "É", false], ["[[=e=]]", "É", true],
+] as const) {
+  test(`Emacs language range ${pattern} on ${subject}`, () => {
+    const bytes = new TextEncoder().encode(subject);
+    const matches = [...reverseEmacsSteps({
+      kind: "bre-search", pattern: new TextEncoder().encode(pattern),
+      profile: "utf8-scalar", collate: "en_US.UTF-8", limits: exprMatchCeilings,
+    }, bytes)].filter(Boolean);
+    assert.deepEqual(matches, matched ? [{ start: 0, end: bytes.length }] : []);
+  });
+}

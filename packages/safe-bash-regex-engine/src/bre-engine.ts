@@ -749,8 +749,14 @@ function* prepareSearch<Pending = never>(descriptor: BreSearchDescriptor, subjec
     const language = locale.split(".")[0]!.split("@")[0]!.split("_").join("-");
     try {
       if (!Intl.Collator.supportedLocalesOf([language]).length) unsupported(`collation locale ${locale}`);
+      const compare = new Intl.Collator(language, { caseFirst: "upper" }).compare;
       collation = {
-        compare: new Intl.Collator(language, { caseFirst: "upper" }).compare,
+        compare: (a, b) => {
+          // glibc regex range sequences group lowercase before uppercase,
+          // unlike string collation, which interleaves case for each letter.
+          const upperA = a !== a.toLowerCase(), upperB = b !== b.toLowerCase();
+          return upperA === upperB ? compare(a, b) : upperA ? 1 : -1;
+        },
         equivalent: new Intl.Collator(language, { sensitivity: "base" }).compare,
       };
     } catch (error) {

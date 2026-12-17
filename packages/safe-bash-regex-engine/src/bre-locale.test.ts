@@ -8,7 +8,7 @@ import { exprMatchCeilings, type BreSearchDescriptor } from "./execution/protoco
 for (const fixture of [
   { pattern: "[a-z]", subject: "é", collate: "en_US.UTF-8", matched: true },
   { pattern: "[a-z]", subject: "A", collate: "en_US.UTF-8", matched: false },
-  { pattern: "[a-z]", subject: "B", collate: "en_US.UTF-8", matched: true },
+  { pattern: "[a-z]", subject: "B", collate: "en_US.UTF-8", matched: false },
   { pattern: "[a-z]", subject: "ä", collate: "sv_SE.UTF-8", matched: false },
   { pattern: "[a-z]", subject: "ä", collate: "de_DE.UTF-8", matched: true },
   { pattern: "[a-z]", subject: "é", collate: "C.UTF-8", matched: false },

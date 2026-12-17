@@ -73,10 +73,12 @@ test("SSHSIG accepts stdin alone and rejects mixing it with paths", async () => 
 });
 
 test("SSHSIG quiet mode suppresses progress but keeps stdin armor", async () => {
-  const fs = await setup();
-  const args = ["-q", "-Y", "sign", "-f", "/key", "-n", "file"];
-  assert.deepEqual(await run(fs, [...args, "a", "b"]), { exitCode: 0, stdout: "", stderr: "" });
-  assert.deepEqual(await run(fs, args, fixture.files.a), { exitCode: 0, stdout: fixture.signatures.sha512!.a, stderr: "" });
+  for (const args of [["-q", "-Y", "sign", "-f", "/key", "-n", "file"], ["-qYsign", "-f/key", "-nfile", "--"]]) {
+    const fs = await setup();
+    assert.deepEqual(await run(fs, [...args, "a", "b"]), { exitCode: 0, stdout: "", stderr: "" });
+    for (const name of ["a", "b"]) assert.equal(decoder.decode(await readFuseFile(fs, `/${name}.sig`)), fixture.signatures.sha512![name]);
+    assert.deepEqual(await run(fs, args, fixture.files.a), { exitCode: 0, stdout: fixture.signatures.sha512!.a, stderr: "" });
+  }
 });
 
 test("SSHSIG applies the input limit to later files without writing their signatures", async () => {

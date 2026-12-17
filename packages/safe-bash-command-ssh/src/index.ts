@@ -50,8 +50,9 @@ export function settings(options: SshCommandsOptions = {}): SshLimits {
 }
 
 const pathPosix = {
-  resolve(cwd: string, target: string): string {
-    const expanded = target.startsWith("~/") ? `/home/user/${target.slice(2)}` : target;
+  resolve(context: CommandContext, target: string): string {
+    const cwd = context.cwd;
+    const expanded = target.startsWith("~/") ? `${context.env.HOME || "/home/user"}/${target.slice(2)}` : target;
     const raw = expanded.startsWith("/") ? expanded : cwd.endsWith("/") ? cwd + expanded : `${cwd}/${expanded}`;
     const parts = raw.split("/");
     const stack: string[] = [];
@@ -229,7 +230,8 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
     runtimeIdentity: commandRuntimeIdentity,
     async execute(context: CommandContext): Promise<CommandResult> {
       context.signal.throwIfAborted();
-      const args = getCommandArguments(context).args;
+      const argv = getCommandArguments(context);
+      const args = argv.args;
       const maxBytes = Math.min(
         limits.maxBufferedBytes,
         (context as { limits?: { maxInputBytes?: number } }).limits?.maxInputBytes ?? limits.maxBufferedBytes,
@@ -239,7 +241,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
       if (inspection) return inspection;
 
       let fileArg: string | undefined;
-      let comment = "user@safe-bash";
+      let comment = `${context.env.USER || context.env.LOGNAME || "user"}@${context.env.HOSTNAME || "safe-bash"}`;
       let derivePub = false;
       let quiet = false;
       let showFingerprint = false;
@@ -262,34 +264,44 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
       const positionalFiles: string[] = [];
 
       for (let i = 0; i < args.length; i++) {
-        const a = args[i]!;
-        if (a === "-f" && i + 1 < args.length) fileArg = args[++i];
-        else if (a === "-C" && i + 1 < args.length) { comment = args[++i]!; commentProvided = true; }
-        else if (a === "-N" && i + 1 < args.length) newPassword = args[++i]!;
-        else if (a === "-P" && i + 1 < args.length) password = args[++i]!;
-        else if (a === "-b" && i + 1 < args.length) bits = Number(args[++i]);
-        else if (a === "-a" && i + 1 < args.length) rounds = Number(args[++i]);
-        else if (a === "-p") changePassphrase = true;
-        else if (a === "-c") changeComment = true;
-        else if (a === "-A") hostKeys = true;
-        else if (a === "-t" && i + 1 < args.length) keyType = args[++i]!;
-        else if (a === "-y") derivePub = true;
-        else if (a === "-l") showFingerprint = true;
-        else if (a === "-H") hashing = true;
-        else if (a === "-F" && i + 1 < args.length) { finding = true; findHost = Uint8Array.from(getCommandArguments(context).bytes(++i)!); }
-        else if (a === "-R" && i + 1 < args.length) { removing = true; findHost = Uint8Array.from(getCommandArguments(context).bytes(++i)!); }
-        else if (a === "-Y" && i + 1 < args.length) yAction = args[++i];
-        else if (a === "-n" && i + 1 < args.length) { namespace = args[++i]!; namespaceProvided = true; }
-        else if (a === "-I" && i + 1 < args.length) signerIdentity = args[++i];
-        else if (a === "-s" && i + 1 < args.length) signatureFile = args[++i];
-        else if (a === "-r" && i + 1 < args.length) revocationFile = args[++i];
-        else if (a === "-O" && i + 1 < args.length) signatureOptions.push(args[++i]!);
-        else if (a === "-q") quiet = true;
-        else if (a === "--") { positionalFiles.push(...args.slice(i + 1)); break; }
-        else if (a === "-" || !a.startsWith("-")) positionalFiles.push(a);
-        else {
-          await writeText(context.stderr, `ssh-keygen: unsupported option: ${a}\n`);
-          return { exitCode: 1 };
+        const arg = args[i]!;
+        if (arg === "--") { positionalFiles.push(...args.slice(i + 1)); break; }
+        if (arg === "-" || !arg.startsWith("-")) { positionalFiles.push(arg); continue; }
+        for (let j = 1; j < arg.length; j++) {
+          const flag = arg[j]!;
+          const takesValue = "fCNPbatFRYnIsrO".includes(flag);
+          const offset = j + 1 < arg.length ? j + 1 : 0;
+          const value = takesValue ? offset ? arg.slice(offset) : args[++i] : "";
+          if (value === undefined || !"fCNPbatFRYnIsrOpcylHAq".includes(flag)) {
+            await writeText(context.stderr, `ssh-keygen: unsupported option: -${flag}\n`);
+            return { exitCode: 1 };
+          }
+          if (flag === "f") fileArg = value;
+          else if (flag === "C") { comment = value; commentProvided = true; }
+          else if (flag === "N") newPassword = value;
+          else if (flag === "P") password = value;
+          else if (flag === "b") bits = Number(value);
+          else if (flag === "a") rounds = Number(value);
+          else if (flag === "p") changePassphrase = true;
+          else if (flag === "c") changeComment = true;
+          else if (flag === "A") hostKeys = true;
+          else if (flag === "t") keyType = value;
+          else if (flag === "y") derivePub = true;
+          else if (flag === "l") showFingerprint = true;
+          else if (flag === "H") hashing = true;
+          else if (flag === "F" || flag === "R") {
+            finding ||= flag === "F";
+            removing ||= flag === "R";
+            findHost = Uint8Array.from(argv.bytes(i)!.subarray(offset));
+          }
+          else if (flag === "Y") yAction = value;
+          else if (flag === "n") { namespace = value; namespaceProvided = true; }
+          else if (flag === "I") signerIdentity = value;
+          else if (flag === "s") signatureFile = value;
+          else if (flag === "r") revocationFile = value;
+          else if (flag === "O") signatureOptions.push(value);
+          else if (flag === "q") quiet = true;
+          if (takesValue) break;
         }
       }
 
@@ -299,8 +311,8 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
           return { exitCode: 1 };
         }
         if (findHost !== undefined || hashing) {
-          const file = fileArg ?? "/home/user/.ssh/known_hosts";
-          const path = !file || file.startsWith("/") ? file : file.startsWith("~/") ? "/home/user/" + file.slice(2) : context.cwd.replace(/\/$/, "") + "/" + file;
+          const file = fileArg ?? `${context.env.HOME || "/home/user"}/.ssh/known_hosts`;
+          const path = !file || file.startsWith("/") ? file : file.startsWith("~/") ? (context.env.HOME || "/home/user") + "/" + file.slice(2) : context.cwd.replace(/\/$/, "") + "/" + file;
           let bytes: Uint8Array;
           try { bytes = await readLimitedFile(context, path, maxBytes); }
           catch (error) {
@@ -492,7 +504,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
             if (!fileArg || !signerIdentity) {
               throw new PublicDiagnostic("allowed signers file and signer identity are required for matching principals");
             }
-            const allowed = textDecoder.decode(await readLimitedFile(context, pathPosix.resolve(context.cwd, fileArg), maxBytes));
+            const allowed = textDecoder.decode(await readLimitedFile(context, pathPosix.resolve(context, fileArg), maxBytes));
             let matched = false;
             let lines = 0;
             for (const line of allowed.split("\n")) {
@@ -524,7 +536,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
                 return { exitCode: 255 };
               }
             }
-            const keyPath = pathPosix.resolve(context.cwd, fileArg);
+            const keyPath = pathPosix.resolve(context, fileArg);
             let keyPem = textDecoder.decode(await readLimitedFile(context, keyPath, maxBytes));
             const signingPublicKey = keyPem.trimStart().startsWith("-----") ? undefined : publicKeys(keyPem).next().value;
             if (signingPublicKey) {
@@ -539,7 +551,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
               let payload: Uint8Array;
               if (targetFile === "-") payload = await collectSourceBytes(context.stdin, maxBytes, context.signal);
               else {
-                try { payload = await readLimitedFile(context, pathPosix.resolve(context.cwd, targetFile), maxBytes); }
+                try { payload = await readLimitedFile(context, pathPosix.resolve(context, targetFile), maxBytes); }
                 catch (error) {
                   context.signal.throwIfAborted();
                   if (!(error instanceof FsError) || (error.code !== "ENOENT" && error.code !== "ENOTDIR")) throw error;
@@ -552,7 +564,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
               if (signingPublicKey?.cert) armor = encodeSignature(signingPublicKey.blob, decodeSignature(armor).tail);
               context.signal.throwIfAborted();
               if (targetFile !== "-") {
-                const sigOutPath = `${pathPosix.resolve(context.cwd, targetFile)}.sig`;
+                const sigOutPath = `${pathPosix.resolve(context, targetFile)}.sig`;
                 await writeFileOutput(context, textEncoder.encode(armor), data =>
                   writeFuseFile(context.fs, sigOutPath, data, {flag: "wx", signal: context.signal}),
                 );
@@ -568,11 +580,11 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
               if (option.startsWith("verify-time=")) verifyTime = verificationTime(option.slice(12));
               else throw new PublicDiagnostic(`unsupported signature option: ${option}`);
             }
-            const sigPath = pathPosix.resolve(context.cwd, signatureFile ?? positionalFiles[0] ?? "");
+            const sigPath = pathPosix.resolve(context, signatureFile ?? positionalFiles[0] ?? "");
             const envelope = decodeSignature(textDecoder.decode(await readLimitedFile(context, sigPath, maxBytes)));
             const plainSignature = encodeSignature(envelope.key.plain, envelope.tail);
             const signature = sshKey({action: "signature", key: plainSignature});
-            if (revocationFile && isRevoked(await readLimitedFile(context, pathPosix.resolve(context.cwd, revocationFile), maxBytes), envelope.key)) {
+            if (revocationFile && isRevoked(await readLimitedFile(context, pathPosix.resolve(context, revocationFile), maxBytes), envelope.key)) {
               throw new PublicDiagnostic("signing key is revoked");
             }
 
@@ -584,7 +596,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
               if (!allowedSignersFile || (yAction === "verify" && !signerIdentity)) {
                 throw new PublicDiagnostic("allowed signers file and signer identity are required for verification");
               }
-              const asText = textDecoder.decode(await readLimitedFile(context, pathPosix.resolve(context.cwd, allowedSignersFile), maxBytes));
+              const asText = textDecoder.decode(await readLimitedFile(context, pathPosix.resolve(context, allowedSignersFile), maxBytes));
               const entries = asText.split("\n").map(parseAllowedSigner).filter(entry => entry !== undefined);
               const certificate = envelope.key.cert;
               if (certificate) {
@@ -623,7 +635,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
           throw new PublicDiagnostic("invalid key size or bcrypt rounds (1–64)");
         }
         if (derivePub || showFingerprint || changePassphrase || changeComment) {
-          const keyPath = pathPosix.resolve(context.cwd, fileArg ?? "/home/user/.ssh/id_ed25519");
+          const keyPath = pathPosix.resolve(context, fileArg ?? `${context.env.HOME || "/home/user"}/.ssh/id_ed25519`);
           const original = changePassphrase || changeComment ? await statFusePath(context.fs, keyPath, {signal: context.signal}) : undefined;
           const content = textDecoder.decode(await readLimitedFile(context, keyPath, maxBytes));
           const key = sshKey({action: showFingerprint ? "fingerprint" : derivePub ? "public" : "rewrite", key: content, password, rounds,
@@ -655,7 +667,7 @@ export function createSshKeygenCommand(options: SshCommandsOptions = {}): Comman
         }
         const types = hostKeys ? ["rsa", "ecdsa", "ed25519"] : [keyType];
         for (const type of types) {
-          const outPath = pathPosix.resolve(context.cwd, hostKeys ? `${fileArg ?? ""}/etc/ssh/ssh_host_${type}_key` : fileArg ?? `/home/user/.ssh/id_${type}`);
+          const outPath = pathPosix.resolve(context, hostKeys ? `${fileArg ?? ""}/etc/ssh/ssh_host_${type}_key` : fileArg ?? `${context.env.HOME || "/home/user"}/.ssh/id_${type}`);
           if (hostKeys) {
             try { await statFusePath(context.fs, outPath, {signal: context.signal}); continue; }
             catch (error) { if (!(error instanceof FsError && error.code === "ENOENT")) throw error; }

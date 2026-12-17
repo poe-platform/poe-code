@@ -39,7 +39,7 @@ export async function inspectKeys(context: CommandContext, args: readonly string
     const operations = [has("i"), has("e"), has("r"), has("L"), has("k"), has("Q"), has("s") && !has("k"), (has("l") || has("B")) && !has("Q")];
     if (operations.filter(Boolean).length !== 1) throw new PublicDiagnostic("incompatible key inspection operations");
     if (has("u") && !has("k")) throw new PublicDiagnostic("-u requires -k");
-    const path = (name: string) => name.startsWith("/") ? name : name.startsWith("~/") ? "/home/user/" + name.slice(2) : context.cwd + "/" + name;
+    const path = (name: string) => name.startsWith("/") ? name : name.startsWith("~/") ? (context.env.HOME || "/home/user") + "/" + name.slice(2) : context.cwd + "/" + name;
     const read = async (name: string): Promise<Uint8Array> => {
       context.signal.throwIfAborted();
       try {
@@ -109,7 +109,7 @@ export async function inspectKeys(context: CommandContext, args: readonly string
       return {exitCode: 0};
     }
     if (files.length) throw new PublicDiagnostic("unexpected operand: " + files[0]);
-    const file = value("f") ?? "/home/user/.ssh/id_ed25519.pub";
+    const file = value("f") ?? `${context.env.HOME || "/home/user"}/.ssh/id_ed25519.pub`;
     if (has("i")) {
       const key = importKey(text(await read(file)), format);
       await writeText(context.stdout, `${key.type} ${encodeBase64(key.blob)}\n`);

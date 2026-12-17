@@ -32,7 +32,7 @@ export async function* encodeTiffFromStorage(image:StoredRgbaImage,storage:Image
  const wide=highDepth && !!page.storedData16;
  const channels=createTiffLayout(page,pageOptions).channels;
  async function* pixels(start=0,end=length) {
- const chunkSize=highDepth ? 2048 : 4096;
+ const chunkSize=highDepth || (!group4 && (lab || page.space === "cmyk")) ? 2048 : 4096;
  for(let offset=start;offset<end;offset+=chunkSize) {
   signal.throwIfAborted();if(offset%65536===0) await defaultRuntime.yieldTurn(signal);
   const size=Math.min(chunkSize,end-offset),bytes=await storage.read(wide ? page.storedData16!.position+offset*2 : position+offset,wide ? size*2 : size,{signal});signal.throwIfAborted();

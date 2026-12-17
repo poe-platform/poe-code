@@ -277,7 +277,11 @@ export class PagedStorage {
   }
 }
 
-/** Fixed-depth radix index: both dense and sparse 64-bit keys use bounded RAM. */
+// Internal slots hold safe-integer addresses; their high bit marks a full key/value record.
+// Shift-zero slots instead hold value + 1 and may use every bit.
+const integerTableSingleton = 1n << 63n;
+
+/** Bounded-depth radix index with compact leaves for isolated 64-bit keys. */
 export class IntegerTable {
   private admitted = false;
   private readonly maxEntries: number;
@@ -302,8 +306,8 @@ export class IntegerTable {
       const [oldKey, old] = this.cache.entries().next().value!;
       // Flush the bounded dirty window together, before the caller touches other
       // stored data. One dirty leaf per insertion otherwise thrashes a page cache.
-      if (old.dirty) for (const [key, entry] of this.cache) if (entry.dirty) {
-        await this.persist(key, entry.value); entry.dirty = false;
+      if (old.dirty) for (const [pendingKey, entry] of this.cache) if (entry.dirty) {
+        await this.persist(pendingKey, entry.value, key); entry.dirty = false;
       }
       this.cache.delete(oldKey);
     }
@@ -357,7 +361,13 @@ export class IntegerTable {
         const key = prefix | BigInt(slot) << shift;
         if (key >= end || key + (1n << shift) <= start) continue;
         if (shift === 0n) yield [key, value - 1n];
-        else yield* visit(Number(value), shift - 4n, key);
+        else if (value & integerTableSingleton) {
+          const bytes = await storage.read(Number(value ^ integerTableSingleton), 16);
+          check();
+          const pair = new DataView(bytes.buffer, bytes.byteOffset, 16);
+          const key = pair.getBigUint64(0, true);
+          if (key >= start && key < end) yield [key, pair.getBigUint64(8, true)];
+        } else yield* visit(Number(value), shift - 4n, key);
       }
     }
     const batch: (readonly [bigint, bigint])[] = [];
@@ -393,13 +403,18 @@ export class IntegerTable {
       const bytes = await this.storage.read(slot, 8);
       const value = new DataView(bytes.buffer, bytes.byteOffset, 8).getBigUint64(0, true);
       if (shift === 0n) return value === 0n ? undefined : value - 1n;
+      if (value & integerTableSingleton) {
+        const bytes = await this.storage.read(Number(value ^ integerTableSingleton), 16);
+        const pair = new DataView(bytes.buffer, bytes.byteOffset, 16);
+        return key === pair.getBigUint64(0, true) ? pair.getBigUint64(8, true) : undefined;
+      }
       node = Number(value);
       if (node) this.branch(key, shift, node);
     }
     return undefined;
   }
 
-  private async persist(key: bigint, value: bigint): Promise<void> {
+  private async persist(key: bigint, value: bigint, incomingKey?: bigint): Promise<void> {
     if (!this.root) this.root = this.storage.allocate(128);
     let node = this.root;
     for (let shift = 60n; shift >= 0n; shift -= 4n) {
@@ -413,12 +428,43 @@ export class IntegerTable {
         await this.storage.write(slot, bytes);
         return;
       }
-      let child = Number(view.getBigUint64(0, true));
-      if (!child) {
+      const pointer = view.getBigUint64(0, true);
+      let child: number;
+      // A pending adjacent key needs the same dense leaf. Include the incoming
+      // key, which is not yet cached during one-entry eviction.
+      if (!pointer && (incomingKey === (key ^ 1n) || this.cache.has(key ^ 1n))) {
         child = this.storage.allocate(128);
         view.setBigUint64(0, BigInt(child), true);
         await this.storage.write(slot, bytes);
-      }
+      } else if (!pointer) {
+        const pair = new DataView(new ArrayBuffer(16));
+        pair.setBigUint64(0, key, true); pair.setBigUint64(8, value, true);
+        const address = this.storage.allocate(16);
+        await this.storage.write(address, new Uint8Array(pair.buffer));
+        const link = new DataView(new ArrayBuffer(8));
+        link.setBigUint64(0, integerTableSingleton | BigInt(address), true);
+        await this.storage.write(slot, new Uint8Array(link.buffer));
+        return;
+      } else if (pointer & integerTableSingleton) {
+        const address = Number(pointer ^ integerTableSingleton);
+        const bytes = await this.storage.read(address, 16);
+        const pair = new DataView(bytes.buffer, bytes.byteOffset, 16);
+        const previousKey = pair.getBigUint64(0, true), previousValue = pair.getBigUint64(8, true);
+        // Reads may borrow a reusable buffer. Own the link across subsequent IO.
+        const link = new DataView(new ArrayBuffer(8));
+        if (previousKey === key) {
+          link.setBigUint64(0, value, true);
+          await this.storage.write(address + 8, new Uint8Array(link.buffer));
+          return;
+        }
+        child = this.storage.allocate(128);
+        // Preserve the old key before publishing the branch, including when a
+        // later write fails. Split another level only if the keys still collide.
+        link.setBigUint64(0, shift === 4n ? previousValue + 1n : pointer, true);
+        await this.storage.write(child + Number(previousKey >> (shift - 4n) & 15n) * 8, new Uint8Array(link.buffer));
+        link.setBigUint64(0, BigInt(child), true);
+        await this.storage.write(slot, new Uint8Array(link.buffer));
+      } else child = Number(pointer);
       node = child;
       this.branch(key, shift, child);
     }

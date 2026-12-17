@@ -126,7 +126,7 @@ test("stylesheets apply page breaks to positioned content", async t => {
 
 test("link annotations follow CSS positions", async t => {
   const { links } = await render(t, '<div style="position:absolute;top:120pt;left:56pt"><a href="https://example.com">Link</a></div>');
-  assert.deepEqual(links[0]!.rect, [56, 792 - 120 - 15, 276, 792 - 120]);
+  assert.deepEqual(links[0]!.rect, [56, 792 - 120 - 11, 76.174, 792 - 120]);
 });
 
 test("positioned PNGs honor CSS width and retain their aspect ratio", async t => {

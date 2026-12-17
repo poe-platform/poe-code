@@ -1,3 +1,4 @@
+import { resolvePath } from "@poe-code/safe-fs/core";
 import { Parser, type DefaultTreeAdapterMap } from "parse5";
 import { collectCss, type CssBox, type CssTextStyle, type CssStyle } from "./css.js";
 import { layoutTextLines, type TextRun } from "./text-layout.js";
@@ -22,6 +23,7 @@ import {
   decodeWinAnsiByte,
   encodeWinAnsiChar,
   dictSet,
+  dictGet,
   type PdfCosDict,
   type PdfRgbColor,
 } from "@poe-code/pdf-ast";
@@ -142,7 +144,7 @@ interface PngImage {
 }
 
 interface HtmlBlock {
-  kind: "heading" | "paragraph" | "blockquote" | "code" | "list" | "table" | "hr" | "image" | "svg" | "pagebreak" | "box-start" | "box-end";
+  kind: "heading" | "paragraph" | "blockquote" | "code" | "list" | "table" | "hr" | "image" | "svg" | "pagebreak" | "box-start" | "box-end" | "anchor";
   css?: CssBox;
   level?: number;
   text?: string;
@@ -154,7 +156,7 @@ interface HtmlBlock {
   depth?: number;
   continuation?: boolean;
   rows?: { cells: { content: (string | PngImage)[]; colspan: number }[]; header: boolean }[];
-  links?: { text: string; href: string }[];
+  anchors?: string[];
   pngBytes?: Uint8Array;
   displayWidth?: number;
   displayHeight?: number;
@@ -273,20 +275,8 @@ function flowText(nodes: HtmlNode[]): string {
   return lines.map(line => line.trim()).join("\n");
 }
 
-function extractLinks(nodes: HtmlNode[]): { text: string; href: string }[] {
-  const links: { text: string; href: string }[] = [];
-  const pending = [...nodes].reverse();
-  while (pending.length) {
-    const node = pending.pop()!;
-    if (hiddenTags.has(node.nodeName)) continue;
-    if ("tagName" in node && node.tagName === "a") {
-      const href = attribute(node, "href").trim();
-      const text = nodeText(node).trim();
-      if (href && text) links.push({ text, href });
-    }
-    pending.push(...children(node).slice().reverse());
-  }
-  return links;
+function anchorNames(node: HtmlElement): string[] {
+  return [attribute(node, "id"), node.tagName === "a" ? attribute(node, "name") : ""].filter(Boolean);
 }
 
 function replaceText(text: string, key: string, value: string, memoryBudget?: PdfMemoryBudget): string {
@@ -298,7 +288,7 @@ function replaceText(text: string, key: string, value: string, memoryBudget?: Pd
   return text.split(key).join(value);
 }
 
-function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal: AbortSignal, memoryBudget?: PdfMemoryBudget): Generator<void, { title: string; blocks: HtmlBlock[] }, void> {
+function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal: AbortSignal, memoryBudget?: PdfMemoryBudget): Generator<void, { title: string; base: string; blocks: HtmlBlock[] }, void> {
   let html = rawHtml;
   for (const [key, value] of settings.replacements) {
     signal.throwIfAborted();
@@ -317,10 +307,14 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
   }
   parser.tokenizer.write("", true);
   let title = "";
+  let base = "";
   const pending: HtmlNode[] = [parser.document];
   while (pending.length) {
+    signal.throwIfAborted();
+    yield;
     const node = pending.pop()!;
-    if (node.nodeName === "title") { title = nodeText(node).trim(); break; }
+    if (node.nodeName === "title" && !title) title = nodeText(node).trim();
+    if (node.nodeName === "base" && "tagName" in node && !base) base = attribute(node, "href");
     pending.push(...children(node).slice().reverse());
   }
   const blocks: HtmlBlock[] = [];
@@ -362,20 +356,24 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
     }
   };
 
-  function* inlineRuns(nodes: HtmlNode[], inherited: CssTextStyle): Generator<void, TextRun[]> {
+  function* inlineRuns(nodes: HtmlNode[], inherited: CssTextStyle, href?: string): Generator<void, TextRun[]> {
     const runs: TextRun[] = [];
     for (const node of nodes) {
       signal.throwIfAborted();
       yield;
       if (hiddenTags.has(node.nodeName)) continue;
       const style = textStyles.get(node) ?? inherited;
-      if (node.nodeName === "#text") runs.push({ text: (node as DefaultTreeAdapterMap["textNode"]).value.replace(/\s+/g, " "), style });
-      else if (node.nodeName === "br") runs.push({ text: "\n", style });
+      if ("tagName" in node) {
+        const anchors = anchorNames(node);
+        if (anchors.length) runs.push({ text: "", style, anchors });
+      }
+      if (node.nodeName === "#text") runs.push({ text: (node as DefaultTreeAdapterMap["textNode"]).value.replace(/\s+/g, " "), style, href });
+      else if (node.nodeName === "br") runs.push({ text: "\n", style, href });
       else {
         if ("tagName" in node && styles.get(node)?.box) {
           throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "CSS layout inside inline content is unsupported");
         }
-        runs.push(...yield* inlineRuns(children(node), style));
+        runs.push(...yield* inlineRuns(children(node), style, "tagName" in node && node.tagName === "a" ? attribute(node, "href").trim() || undefined : href));
       }
     }
     return runs;
@@ -385,7 +383,11 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
     let inline: HtmlNode[] = [];
     const flush = function* (): Generator<void> {
       const runs = yield* inlineRuns(inline, inherited);
-      if (runs.some(run => run.text.trim() || run.text.includes("\n"))) blocks.push({ kind: "paragraph", runs, links: extractLinks(inline) });
+      if (runs.some(run => run.text.trim() || run.text.includes("\n"))) blocks.push({ kind: "paragraph", runs });
+      else {
+        const anchors = runs.flatMap(run => run.anchors ?? []);
+        if (anchors.length) blocks.push({ kind: "anchor", anchors });
+      }
       inline = [];
     };
     for (const node of nodes) {
@@ -408,6 +410,8 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
       yield* flush();
       if (css?.breakBefore || attribute(node, "class").split(/\s+/).includes("page-break")) blocks.push({ kind: "pagebreak" });
       if (css) blocks.push({ kind: "box-start", css });
+      const anchors = anchorNames(node);
+      if (anchors.length) blocks.push({ kind: "anchor", anchors });
       if (["h1", "h2", "h3", "h4", "h5", "h6", "pre", "blockquote", "ul", "ol", "dl", "table", "svg"].includes(tag)) checkFlattenedContent(node);
       if (tag === "hr") blocks.push({ kind: "hr" });
       else if (tag === "img") {
@@ -415,10 +419,10 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
         blocks.push({ kind: "image", ...image });
       } else if (["h1", "h2", "h3", "h4", "h5", "h6"].includes(tag)) {
         const text = flowText(children(node));
-        if (text) blocks.push({ kind: "heading", textStyle, level: Number(tag[1]), text, links: extractLinks(children(node)) });
+        if (text) blocks.push({ kind: "heading", textStyle, level: Number(tag[1]), text, runs: yield* inlineRuns(children(node), textStyle) });
       } else if (tag === "pre" || tag === "blockquote") {
         const text = tag === "pre" ? nodeText(node).trim() : flowText(children(node));
-        if (text) blocks.push({ textStyle, kind: tag === "pre" ? "code" : "blockquote", text, links: extractLinks(children(node)) });
+        if (text) blocks.push({ textStyle, kind: tag === "pre" ? "code" : "blockquote", text });
       } else if (tag === "ul" || tag === "ol") {
         const ordered = tag === "ol";
         const step = ordered && node.attrs.some(attr => attr.name === "reversed") ? -1 : 1;
@@ -533,13 +537,15 @@ function* parseHtmlDocumentSteps(rawHtml: string, settings: PageSettings, signal
   }
   const htmlNode = children(parser.document).find(node => node.nodeName === "html");
   if (htmlNode) yield* visit([htmlNode]);
-  return { title, blocks };
+  return { title, base, blocks };
 }
 
 type DrawAction = (page: ReturnType<PdfDocument["addPage"]>, doc: PdfDocument, grayscale: boolean) => Generator<void> | void;
 
 interface LaidOutPageSpec {
   readonly actions: DrawAction[];
+  readonly anchors: { name: string; x: number; y: number }[];
+  readonly links: { href: string; rect: [number, number, number, number] }[];
   readonly headings?: readonly { title: string; level: number }[];
   sections?: readonly string[];
 }
@@ -583,6 +589,9 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
     let cooperativeWork = 0;
     const pages: LaidOutPageSpec[] = [];
     let currentActions: DrawAction[] = [];
+    let currentAnchors: LaidOutPageSpec["anchors"] = [];
+    let currentLinks: LaidOutPageSpec["links"] = [];
+    let pendingAnchors: string[] = [];
     let currentHeadings: { title: string; level: number }[] = [];
     const topY = box.height - box.marginTop;
     const bottomY = box.marginBottom;
@@ -592,19 +601,32 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
     let cursorY = topY;
     const flushPage = () => {
         memoryBudget?.reserve(256);
-        pages.push({ actions: currentActions, headings: currentHeadings });
+        pages.push({ actions: currentActions, headings: currentHeadings, anchors: currentAnchors, links: currentLinks });
+        currentAnchors = [];
+        currentLinks = [];
         currentActions = [];
         currentHeadings = [];
         cursorY = topY;
     };
+    const placeAnchors = () => {
+        for (const name of pendingAnchors) currentAnchors.push({ name, x: cursorX, y: cursorY });
+        pendingAnchors = [];
+    };
+    const placeRun = (run: TextRun & { width: number }, x: number, y: number, size: number) => {
+        for (const name of run.anchors ?? []) currentAnchors.push({ name, x, y: y + size });
+        if (run.href && run.width > 0 && size > 0) {
+            currentLinks.push({ href: run.href, rect: [x, y, x + run.width, y + size] });
+        }
+    };
     const ensureHeight = (needed: number) => {
-        if (boxes.some(entry => entry.css.position === "absolute")) return;
+        if (boxes.some(entry => entry.css.position === "absolute")) { placeAnchors(); return; }
         if (cursorY - needed < bottomY && currentActions.length > 0) {
             if (boxes.some(entry => entry.css.position === "relative" || entry.css.height !== undefined)) {
                 throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "CSS positioned or fixed-height boxes must fit on one page");
             }
             flushPage();
         }
+        placeAnchors();
     };
     let work = 0;
     for (const block of blocks) {
@@ -613,6 +635,10 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
         signal.throwIfAborted();
         if (++work % 64 === 0)
             signal.throwIfAborted();
+        if (block.kind === "anchor") {
+            pendingAnchors.push(...block.anchors!);
+            continue;
+        }
         if (block.kind === "box-start") {
             const css = block.css!;
             let parent = { x: box.marginLeft, y: topY };
@@ -662,67 +688,36 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             const level = block.level ?? 1;
             const fontSize = block.textStyle?.fontSize ?? (level === 1 ? 20 : level === 2 ? 16 : level === 3 ? 14 : 12);
             const lineHeight = fontSize * 1.35;
-            const lines = (yield* layoutTextLines([{ text: block.text ?? "", style: { fontSize } }], contentWidth, font ?? "Helvetica-Bold", fontSize, signal)).map(line => line.runs.map(run => run.text).join(""));
+            const lines = yield* layoutTextLines(block.runs ?? [], contentWidth, font ?? "Helvetica-Bold", fontSize, signal);
             ensureHeight(lines.length * lineHeight + 10);
             if (block.text) {
                 memoryBudget?.reserve(256);
                 currentHeadings.push({ title: block.text, level });
             }
             cursorY -= 4;
-            const blockTopY = cursorY;
             for (const line of lines) {
-                if (++cooperativeWork % 64 === 0)
-                    yield;
+                if (++cooperativeWork % 64 === 0) yield;
                 const drawY = cursorY - fontSize;
-                const x = contentLeft;
-                memoryBudget?.reserve(256);
-                currentActions.push(function* (page, _doc, grayscale) {
-                    yield* drawText(page, signal, line, {
-                        x,
-                        y: drawY,
-                        size: fontSize,
-                        font: font ?? "Helvetica-Bold",
-                        color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.1, 0.12, 0.18, grayscale),
-                    });
-                });
-                cursorY -= lineHeight;
-            }
-            if (block.links && block.links.length > 0 && settings.useExternalLinks) {
-                const rectBottom = cursorY;
-                const rectTop = blockTopY;
-                for (const link of block.links) {
-                    if (++cooperativeWork % 64 === 0)
-                        yield;
+                let x = contentLeft;
+                for (const run of line.runs) {
+                    const drawX = x;
+                    placeRun(run, x, drawY, fontSize);
                     memoryBudget?.reserve(256);
-                    currentActions.push((page) => {
-                        page.addLinkAnnotation({
-                            rect: [contentLeft, rectBottom, contentLeft + Math.min(contentWidth, 220), rectTop],
-                            uri: link.href,
+                    currentActions.push(function* (page, _doc, grayscale) {
+                        yield* drawText(page, signal, run.text, {
+                            x: drawX, y: drawY, size: fontSize, font: font ?? "Helvetica-Bold",
+                            color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.1, 0.12, 0.18, grayscale),
                         });
                     });
+                    x += run.width;
                 }
+                cursorY -= lineHeight;
             }
             cursorY -= 6;
             continue;
         }
         if (block.kind === "paragraph") {
             const lines = yield* layoutTextLines(block.runs ?? [], contentWidth, font ?? "Helvetica", 11, signal);
-            let fragmentTopY = cursorY;
-            const addFragmentLinks = function* (rectBottom: number): Generator<void> {
-                if (!settings.useExternalLinks || fragmentTopY === rectBottom) return;
-                const rectTop = fragmentTopY;
-                for (const link of block.links ?? []) {
-                    signal.throwIfAborted();
-                    if (++cooperativeWork % 64 === 0) yield;
-                    memoryBudget?.reserve(256);
-                    currentActions.push((page) => {
-                        page.addLinkAnnotation({
-                            rect: [contentLeft, rectBottom, contentLeft + Math.min(contentWidth, 220), rectTop],
-                            uri: link.href,
-                        });
-                    });
-                }
-            };
             for (const line of lines) {
                 signal.throwIfAborted();
                 if (++cooperativeWork % 64 === 0) yield;
@@ -734,20 +729,19 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     if (lineHeight > topY - bottomY) {
                         throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "Paragraph lines must fit on one page");
                     }
-                    yield* addFragmentLinks(cursorY);
                     // Empty hard-break lines consume space even before any drawing actions.
                     flushPage();
-                    fragmentTopY = cursorY;
                 }
+                placeAnchors();
                 const drawY = cursorY - line.size;
                 let x = contentLeft;
-                const hasLink = (block.links?.length ?? 0) > 0;
                 for (const run of line.runs) {
                     signal.throwIfAborted();
                     if (++cooperativeWork % 64 === 0) yield;
                     const drawX = x;
                     const size = run.style.fontSize ?? 11;
-                    const color = run.style.color ?? (hasLink ? { r: 0.05, g: 0.28, b: 0.72 } : { r: 0.12, g: 0.12, b: 0.12 });
+                    const color = run.style.color ?? (run.href ? { r: 0.05, g: 0.28, b: 0.72 } : { r: 0.12, g: 0.12, b: 0.12 });
+                    placeRun(run, x, drawY, size);
                     if (size > 0) memoryBudget?.reserve(256);
                     if (size > 0) currentActions.push(function* (page, _doc, grayscale) {
                         yield* drawText(page, signal, run.text, {
@@ -759,7 +753,6 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                 }
                 cursorY -= lineHeight;
             }
-            yield* addFragmentLinks(cursorY);
             cursorY -= 6;
             continue;
         }
@@ -1021,7 +1014,8 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             cursorY -= h + 8;
         }
     }
-    if (currentActions.length > 0 || pages.length === 0) {
+    placeAnchors();
+    if (currentActions.length > 0 || currentAnchors.length > 0 || pages.length === 0) {
         flushPage();
     }
     return pages;
@@ -1080,6 +1074,8 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         title: string;
         webpage: string;
         settings: PageSettings;
+        url: URL;
+        base: URL;
     }[] = [];
     let inferredDocumentTitle = job.global.documentTitle;
     const sections = ["", "", ""];
@@ -1111,7 +1107,11 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
             page.sections = [...sections];
         }
         laidOutPerObject.push(pages);
+        const url = new URL("file:///");
+        url.pathname = resolvePath(request.cwd ?? "/", obj.input === "-" ? "." : obj.input ?? ".").split("/").map(encodeURIComponent).join("/");
+        const base = URL.canParse(parsed.base, url) ? new URL(parsed.base, url) : url;
         objectMeta.push({
+            url, base,
             title: parsed.title,
             webpage: obj.input ?? "-",
             settings: obj.settings,
@@ -1138,6 +1138,8 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         creator: "wkhtmltopdf (pdf-ast-static)",
         producer: "@poe-code/pdf-ast",
     });
+    const outputPages: ReturnType<PdfDocument["addPage"]>[] = [];
+    const destinations = new Map<string, { ref: ReturnType<PdfDocument["addPage"]>["ref"]; x: number; y: number }>();
     // One local instant for the entire document, including repeated copies.
     const now = new Date();
     const dateTokens = {
@@ -1152,6 +1154,14 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         const spec = laidOutPerObject[outPage.objectIndex]![outPage.pageIndex]!;
         const meta = objectMeta[outPage.objectIndex]!;
         const page = doc.addPage({ width: box.width, height: box.height });
+        outputPages.push(page);
+        for (const anchor of [{ name: "", x: box.marginLeft, y: box.height - box.marginTop }, ...spec.anchors]) {
+            signal.throwIfAborted();
+            if (++cooperativeWork % 64 === 0) yield;
+            memoryBudget?.reserve(256 + meta.url.href.length * 2 + anchor.name.length * 2);
+            const key = `${outPage.copyIndex}:${meta.url.href}#${anchor.name}`;
+            if (!destinations.has(key)) destinations.set(key, { ref: page.ref, x: anchor.x, y: anchor.y });
+        }
         if (job.global.outline && job.global.outlineDepth > 0 && outPage.copyIndex === 0 && meta.settings.includeInOutline) {
             for (const h of spec.headings ?? []) {
                 if (h.level <= job.global.outlineDepth) {
@@ -1217,6 +1227,35 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
                 yield;
             const steps = action(page, doc, grayscale);
             if (steps) yield* steps;
+        }
+    }
+    const inputUrls = new Set(objectMeta.map(meta => meta.url.href));
+    for (const [index, outPage] of sequence.pages.entries()) {
+        const page = outputPages[index]!;
+        const meta = objectMeta[outPage.objectIndex]!;
+        for (const link of laidOutPerObject[outPage.objectIndex]![outPage.pageIndex]!.links) {
+            signal.throwIfAborted();
+            yield;
+            const resolved = URL.canParse(link.href, meta.base) ? new URL(link.href, meta.base) : undefined;
+            const uri = job.global.resolveRelativeLinks && resolved && !URL.canParse(link.href) ? resolved.href : link.href;
+            let fragment = resolved?.hash.slice(1) ?? "";
+            try { fragment = decodeURIComponent(fragment); } catch { /* Keep malformed escapes literal. */ }
+            if (resolved) resolved.hash = "";
+            if (resolved && inputUrls.has(resolved.href)) {
+                if (!meta.settings.useLocalLinks) continue;
+                const target = destinations.get(`${outPage.copyIndex}:${resolved.href}#${fragment}`);
+                if (!target) continue;
+                const pageDict = doc.cos.resolveDict(page.ref)!;
+                let annots = doc.cos.resolveArray(dictGet(pageDict, "Annots"));
+                if (!annots) { annots = cosArray([]); dictSet(pageDict, "Annots", annots); }
+                annots.items.push(doc.cos.allocateObject(cosDict({
+                    Type: cosName("Annot"), Subtype: cosName("Link"),
+                    Rect: cosArray(link.rect.map(value => cosNumber(value))), Border: cosArray([cosNumber(0), cosNumber(0), cosNumber(0)]),
+                    Dest: cosArray([target.ref, cosName("XYZ"), cosNumber(target.x), cosNumber(target.y), { kind: "null" }]),
+                })));
+            } else if (meta.settings.useExternalLinks) {
+                page.addLinkAnnotation({ rect: link.rect, uri });
+            }
         }
     }
     if (outlineEntries.length > 0 && doc.cos.rootRef) {

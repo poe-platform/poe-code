@@ -231,7 +231,7 @@ test("renderer receives document bytes and bounds without ambient credentials or
   f.context.env = { AWS_SECRET_ACCESS_KEY: "negative-control-only", PATH: "/forbidden-bin" };
   await writeFuseFile(f.fs, "/input.html", encoder.encode("<script>fetch('https://denied.invalid')</script>"));
   const result = await runWkhtmltopdf(f.context, { limits, renderer: renderer(async request => {
-    assert.deepEqual(Object.keys(request).sort(), ["inputs", "job", "limits", "signal"]);
+    assert.deepEqual(Object.keys(request).sort(), ["cwd", "inputs", "job", "limits", "signal"]);
     assert.equal(new TextDecoder().decode(request.inputs[0]), "<script>fetch('https://denied.invalid')</script>");
     return output();
   }) });

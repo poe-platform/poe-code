@@ -4,6 +4,8 @@ import type { CssTextStyle } from "./css.js";
 export interface TextRun {
   text: string;
   style: CssTextStyle;
+  href?: string | undefined;
+  anchors?: string[];
 }
 
 interface MeasuredRun extends TextRun {
@@ -26,7 +28,7 @@ export function* layoutTextLines(runs: TextRun[], width: number, fontName: Stand
   let space: MeasuredRun | undefined;
   const append = (run: MeasuredRun) => {
     const previous = line.runs.at(-1);
-    if (previous?.style === run.style) {
+    if (previous?.style === run.style && previous.href === run.href && !run.anchors?.length) {
       previous.text += run.text;
       previous.width += run.width;
     } else line.runs.push({ ...run });
@@ -48,6 +50,7 @@ export function* layoutTextLines(runs: TextRun[], width: number, fontName: Stand
     space = undefined;
   };
   for (const run of runs) {
+    if (run.anchors?.length) word.push({ ...run, text: "", width: 0 });
     for (const token of run.text.matchAll(/\n|[^\S\n]+|[^\s]+/g)) {
       signal.throwIfAborted();
       yield;
@@ -61,7 +64,7 @@ export function* layoutTextLines(runs: TextRun[], width: number, fontName: Stand
         space = undefined;
       } else if (text.trim() === "") {
         flushWord();
-        space ??= { text: " ", style: run.style, width: font.widthOfTextAtSize(" ", size) };
+        space ??= { text: " ", style: run.style, href: run.href, width: font.widthOfTextAtSize(" ", size) };
       } else {
         let measured = 0;
         for (let offset = 0; offset < text.length; offset += 1024) {
@@ -69,7 +72,7 @@ export function* layoutTextLines(runs: TextRun[], width: number, fontName: Stand
           yield;
           measured += font.widthOfTextAtSize(text.slice(offset, offset + 1024), size);
         }
-        word.push({ text, style: run.style, width: measured });
+        word.push({ text, style: run.style, href: run.href, width: measured });
         wordWidth += measured;
       }
     }

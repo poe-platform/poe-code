@@ -31,6 +31,8 @@ export interface StaticRenderer {
   open(request: {
     readonly job: ParsedInvocation;
     readonly inputs: readonly Uint8Array[];
+    /** VFS working directory for resolving link URLs; never grants file access. */
+    readonly cwd?: string;
     /** Explicit font resource, loaded under the same input/resource allowance. */
     readonly font?: Uint8Array;
     readonly signal: AbortSignal;
@@ -275,7 +277,7 @@ export async function runWkhtmltopdf(context: WkhtmltopdfContext, options: Wkhtm
           signal.throwIfAborted();
           opening = Promise.resolve().then(() => {
             signal.throwIfAborted();
-            return renderer.open({ job, inputs, signal, limits, ...(font ? { font } : {}), ...(memoryBudget ? { memoryBudget } : {}) });
+            return renderer.open({ job, inputs, cwd: context.cwd, signal, limits, ...(font ? { font } : {}), ...(memoryBudget ? { memoryBudget } : {}) });
           });
           closing = undefined;
           const document = await opening;

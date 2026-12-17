@@ -11,16 +11,27 @@ import type { Limits } from "./shared.js";
 
 export async function* fileInput(context: CommandContext, path: string, limits: Limits): AsyncGenerator<Uint8Array> {
   assertCommandRequirements(context, searchRequirements, ["file"]);
-  const stream = readFuseFileStream(context.fs, new BytePath(pathBytes(path)), { signal: context.signal });
-  context.registerCleanup?.(async () => { await stream.return(undefined); });
+  let stream: ReturnType<typeof readFuseFileStream> | undefined = readFuseFileStream(context.fs, new BytePath(pathBytes(path)), { signal: context.signal });
+  const cleanup = async () => { await stream?.return(undefined); };
+  const register = (context as CommandContext & { registerScopeCleanup?: (cleanup: () => Promise<void>) => () => void }).registerScopeCleanup;
+  const unregister = register?.call(context, cleanup);
+  if (!register) context.registerCleanup?.(cleanup);
   let bytes = 0;
-  for await (const chunk of readBytes(stream, context.signal)) {
-    const pending = limits.tick();
-    if (pending) await pending;
-    bytes += chunk.length;
-    context.inputBudget?.check(bytes);
-    if (bytes > limits.maxFileBytes) throw new SearchError("input file byte limit exceeded (maxBytes)");
-    yield chunk;
+  try {
+    for await (const chunk of readBytes(stream, context.signal)) {
+      const pending = limits.tick();
+      if (pending) await pending;
+      bytes += chunk.length;
+      context.inputBudget?.check(bytes);
+      if (bytes > limits.maxFileBytes) throw new SearchError("input file byte limit exceeded (maxBytes)");
+      yield chunk;
+    }
+  } finally {
+    // An aborted read can still be closing asynchronously.
+    if (!context.signal.aborted) {
+      stream = undefined;
+      unregister?.();
+    }
   }
 }
 

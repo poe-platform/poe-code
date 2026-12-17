@@ -1,64 +1,54 @@
-import { realpathFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { BytePath } from "@poe-code/safe-fs/contracts";
 import type { CommandDefinition } from "safe-bash-contracts";
-import { basename, dirname, FsError, isPathWithin, joinPath, normalizePath, relativePath, type CommandContext, type FuseStat } from "safe-bash-contracts";
+import { FsError, type CommandContext, type FuseStat } from "safe-bash-contracts";
 import { codeOf, define, diagnostic, options, output, pathOf, requireOperands } from "safe-bash-io-engine/internal";
 import { admitFilesystemModes } from "safe-bash-io-engine/commands/filesystem-requirements";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { canonicalizeReadlinkMissing } from "safe-bash-io-engine/commands/readlink-missing";
-import { canonicalizeExistingParent } from "safe-bash-io-engine/commands/canonicalize-existing-parent";
-async function maybeStat(context: CommandContext, path: string, follow = true, allowNonDirectory = false): Promise<FuseStat | undefined> {
-  try { return await statFusePath(context.fs, path, { signal: context.signal, followFinal: follow }); }
+import { canonicalizePath } from "safe-bash-io-engine/commands/canonicalize-existing-parent";
+async function maybeStat(context: CommandContext, path: BytePath): Promise<FuseStat | undefined> {
+  try { return await statFusePath(context.fs, path, { signal: context.signal }); }
   catch (error) {
     context.signal.throwIfAborted();
     const code = codeOf(error);
     if (
       code === "ENOENT"
-      || (allowNonDirectory && code === "ENOTDIR")
-      || (follow && (code === "ENOTDIR" || code === "ELOOP") && await statFusePath(context.fs, path, { signal: context.signal, followFinal: false }).then(stat => stat.type === "symlink", () => false))
+      || ((code === "ENOTDIR" || code === "ELOOP") && await statFusePath(context.fs, path, { signal: context.signal, followFinal: false }).then(stat => stat.type === "symlink", () => false))
     ) {
       return undefined;
     }
     throw error;
   }
 }
-async function canonicalMissing(
-  context: CommandContext, path: string, mode: "copy" | "preflight" | "realpath" = "copy",
-): Promise<string> {
-  // Copy-target resolution folds missing suffixes lexically. Missing-mode
-  // canonicalization must instead resume symlink traversal after each '..'.
-  if (mode === "realpath" && (path.split("/").includes("..") || path !== "/" && path.endsWith("/"))) {
-    return canonicalizeReadlinkMissing(context, path);
+function splitPath(path: Uint8Array): Uint8Array[] {
+  const parts: Uint8Array[] = [];
+  let start = 0;
+  for (let end = 0; end <= path.length; end++) {
+    if (end !== path.length && path[end] !== 47) continue;
+    parts.push(path.subarray(start, end));
+    start = end + 1;
   }
-  const originalPath = path;
-  const suffix: string[] = [];
-  let canonical: string;
-  while (true) {
-    if (mode === "realpath") {
-      context.signal.throwIfAborted();
-      if (suffix.length > 0 && suffix.length % 32 === 0) await yieldTurn(context.signal);
-    }
-    try { canonical = await realpathFusePath(context.fs, path, { signal: context.signal }); break; }
-    catch (error) {
-      context.signal.throwIfAborted();
-      if (mode === "realpath" && codeOf(error) === "ELOOP") return canonicalizeReadlinkMissing(context, originalPath);
-      if (codeOf(error) !== "ENOENT" && !(mode === "realpath" && codeOf(error) === "ENOTDIR") || path === "/") throw error;
-      const link = await maybeStat(context, path, false, mode === "realpath");
-      if (link?.type === "symlink") {
-        if (mode === "realpath") return canonicalizeReadlinkMissing(context, originalPath);
-        throw error;
-      }
-      suffix.push(basename(path));
-      path = dirname(path);
-    }
-  }
-  for (let index = suffix.length - 1; index >= 0; index--) {
-    if (mode === "realpath") {
-      context.signal.throwIfAborted();
-      if ((suffix.length - index) % 32 === 0) await yieldTurn(context.signal);
-    }
-    canonical = joinPath(canonical, suffix[index]!);
-  }
-  return canonical;
+  return parts;
+}
+function absolutePath(parts: readonly Uint8Array[]): Uint8Array {
+  const bytes = new Uint8Array(parts.reduce((size, part) => size + part.length + 1, 0) || 1);
+  bytes[0] = 47;
+  let offset = 0;
+  for (const part of parts) { bytes[offset++] = 47; bytes.set(part, offset); offset += part.length; }
+  return bytes;
+}
+function isPathWithin(base: Uint8Array, path: Uint8Array): boolean {
+  return base.every((byte, index) => byte === path[index])
+    && (base.length === 1 || base.length === path.length || path[base.length] === 47);
+}
+function relativePath(from: Uint8Array, to: Uint8Array): Uint8Array {
+  const left = splitPath(from).filter(part => part.length);
+  const right = splitPath(to).filter(part => part.length);
+  let common = 0;
+  while (common < left.length && common < right.length && left[common]!.length === right[common]!.length
+    && left[common]!.every((byte, index) => byte === right[common]![index])) common++;
+  const parts = [...left.slice(common).map(() => Uint8Array.of(46, 46)), ...right.slice(common)];
+  return parts.length ? absolutePath(parts).subarray(1) : Uint8Array.of(46);
 }
 import type { VirtualShellPlugin } from "safe-bash-contracts";
 export interface RealpathLimits { readonly maxArgumentBytes: number; }
@@ -70,90 +60,113 @@ export function createRealpathCommand(configuration: RealpathCommandsOptions = {
       let mode = "E";
       let traversal = "P";
       let strip = false;
+      const arguments_ = getCommandArguments(context);
+      const operands: Uint8Array[] = [];
+      const relative = new Map<string, Uint8Array>();
       const parsed = options(context.args, "EemszLPq", {
         canonicalize: "E", "canonicalize-existing": "e", "canonicalize-missing": "m",
         "relative-to": "relative-to:", "relative-base": "relative-base:",
         logical: "L", physical: "P", quiet: "q", strip: "s", "no-symlinks": "s", zero: "z",
-      }, false, undefined, undefined, key => {
+      }, false, index => operands.push(arguments_.bytes(index)!), (key, index, offset) => {
+        relative.set(key, arguments_.bytes(index)!.subarray(offset));
+      }, key => {
         if (key === "E" || key === "e" || key === "m") mode = key;
         if (key === "L" || key === "P") { traversal = key; strip = false; }
         if (key === "s") strip = true;
       });
       requireOperands(parsed.operands);
-      const canonical = async (operand: string): Promise<string> => {
-        let path = pathOf(context, operand);
+      const canonical = async (operand: Uint8Array): Promise<Uint8Array> => {
+        if (!operand.length) throw new FsError("ENOENT");
+        // Validate cwd as usual, and append the original bytes without decoding.
+        const cwd = new TextEncoder().encode(pathOf(context, ".").slice(0, -1));
+        let path = operand;
+        if (operand[0] !== 47) {
+          path = new Uint8Array(cwd.length + operand.length);
+          path.set(cwd);
+          path.set(operand, cwd.length);
+        }
+        let fusePath = new BytePath(path);
         if (strip || traversal === "L") {
-          context.signal.throwIfAborted();
-          const lexical = normalizePath(path);
-          if (mode !== "m") {
-            let prefix = "/";
-            const components = path.split("/");
-            for (let index = 1; index < components.length; index++) {
-              const component = components[index]!;
-              if (!component && index < components.length - 1) continue;
-              if (!component || component === ".." || component === ".") {
-                const parent = !component && mode !== "e"
-                  ? await maybeStat(context, prefix)
-                  : await statFusePath(context.fs, prefix, { signal: context.signal });
-                if (parent !== undefined && parent.type !== "directory") throw new FsError("ENOTDIR", { path: prefix });
-                if (!component || component === ".") continue;
+          const prefix: Uint8Array[] = [];
+          const components = splitPath(path);
+          for (let index = 1; index < components.length; index++) {
+            context.signal.throwIfAborted();
+            if (index % 32 === 0) await yieldTurn(context.signal);
+            const component = components[index]!;
+            if (!component.length && index < components.length - 1) continue;
+            const dot = component.length === 1 && component[0] === 46;
+            const dotdot = component.length === 2 && component[0] === 46 && component[1] === 46;
+            if (!component.length || dot || dotdot) {
+              if (mode !== "m") {
+                const parentPath = new BytePath(absolutePath(prefix));
+                const parent = !component.length && mode !== "e"
+                  ? await maybeStat(context, parentPath)
+                  : await statFusePath(context.fs, parentPath, { signal: context.signal });
+                if (parent !== undefined && parent.type !== "directory") throw new FsError("ENOTDIR");
               }
-              prefix = normalizePath(component, prefix);
-              if (mode === "e" || index < components.length - 1) {
-                const stat = mode === "e" ? await statFusePath(context.fs, prefix, { signal: context.signal }) : await maybeStat(context, prefix);
-                if (index < components.length - 1 && stat !== undefined && stat.type !== "directory") throw new FsError("ENOTDIR", { path: prefix });
-              }
+              if (!component.length || dot) continue;
+              prefix.pop();
+            } else prefix.push(component);
+            if (mode !== "m" && (mode === "e" || index < components.length - 1)) {
+              const prefixPath = new BytePath(absolutePath(prefix));
+              const stat = mode === "e" ? await statFusePath(context.fs, prefixPath, { signal: context.signal }) : await maybeStat(context, prefixPath);
+              if (index < components.length - 1 && stat !== undefined && stat.type !== "directory") throw new FsError("ENOTDIR");
             }
-            if (mode === "e") await statFusePath(context.fs, lexical, { signal: context.signal });
           }
-          if (strip) return lexical;
-          path = lexical;
+          path = absolutePath(prefix);
+          fusePath = new BytePath(path);
+          if (mode === "e") await statFusePath(context.fs, fusePath, { signal: context.signal });
+          if (strip) return path;
         }
         admitFilesystemModes(context, "realpath", ["canonical"]);
         if (mode === "m") {
-          try { await maybeStat(context, path, false, true); }
-          catch (error) {
+          try {
+            const entry = await resolveFusePath(context.fs, fusePath, { signal: context.signal });
+            try { return entry.canonicalPath.bytes(); }
+            finally { await entry.forget(); }
+          } catch (error) {
             context.signal.throwIfAborted();
-            if (codeOf(error) !== "ELOOP") throw error;
-            return canonicalizeReadlinkMissing(context, path);
+            if (!["ENOENT", "ENOTDIR", "ELOOP"].some(code => code === codeOf(error))) throw error;
           }
         }
-        return mode === "m" ? await canonicalMissing(context, path, "realpath")
-          : await canonicalizeExistingParent(context, path, mode === "e");
+        return canonicalizePath(context, fusePath, mode === "e" ? "e" : mode === "m" ? "m" : "f");
       };
-      const baseOperand = parsed.values.get("relative-base")?.at(-1);
-      const toOperand = parsed.values.get("relative-to")?.at(-1) ?? baseOperand;
-      let base: string | undefined;
-      let to: string | undefined;
+      const baseOperand = relative.get("relative-base");
+      const toOperand = relative.get("relative-to") ?? baseOperand;
+      let base: Uint8Array | undefined;
+      let to: Uint8Array | undefined;
       for (const operand of new Set([toOperand, baseOperand])) {
         if (operand === undefined) continue;
         try {
           const resolved = await canonical(operand);
-          if (mode === "e" && (await statFusePath(context.fs, resolved, { signal: context.signal })).type !== "directory") {
-            throw new FsError("ENOTDIR", { path: resolved });
+          if (mode === "e" && (await statFusePath(context.fs, new BytePath(resolved), { signal: context.signal })).type !== "directory") {
+            throw new FsError("ENOTDIR");
           }
           if (operand === toOperand) to = resolved;
           if (operand === baseOperand) base = resolved;
         } catch (error) {
           context.signal.throwIfAborted();
-          await diagnostic(context, error, operand);
+          await diagnostic(context, error, new TextDecoder("utf-8", { ignoreBOM: true }).decode(operand));
           return { exitCode: 1 };
         }
       }
       let exitCode = 0;
-      for (const operand of parsed.operands) {
+      for (const operand of operands) {
         context.signal.throwIfAborted();
-        let resolved: string;
+        let resolved: Uint8Array;
         try { resolved = await canonical(operand); }
         catch (error) {
           context.signal.throwIfAborted();
-          if (!parsed.flags.has("q")) await diagnostic(context, error, operand);
+          if (!parsed.flags.has("q")) await diagnostic(context, error, new TextDecoder("utf-8", { ignoreBOM: true }).decode(operand));
           exitCode = 1;
           continue;
         }
         const display = to !== undefined && (base === undefined || isPathWithin(base, to) && isPathWithin(base, resolved))
-          ? relativePath(to, resolved) || "." : resolved;
-        await output(context, display + (parsed.flags.has("z") ? "\0" : "\n"));
+          ? relativePath(to, resolved) : resolved;
+        const terminated = new Uint8Array(display.length + 1);
+        terminated.set(display);
+        terminated[display.length] = parsed.flags.has("z") ? 0 : 10;
+        await output(context, terminated);
       }
       return { exitCode };
     }, 1, 1);

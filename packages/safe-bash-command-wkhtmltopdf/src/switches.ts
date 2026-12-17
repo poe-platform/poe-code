@@ -1,6 +1,7 @@
 import type { GlobalSettings, PageSettings } from "./settings.js";
 import { integer, float32, length, choice } from "./values.js";
 import { WkhtmltopdfError } from "./errors.js";
+import { PAGE_SIZES_PT } from "./page-sizes.js";
 interface Switch {
     readonly name: string;
     readonly short: string;
@@ -30,7 +31,7 @@ const declarations: Switch[] = [
     { name: "--collate", short: "", scope: "global", arity: 0, qtPatched: false, disposition: "static", apply: (_g, _p, _a) => { _g.collate = true; } },
     { name: "--copies", short: "", scope: "global", arity: 1, qtPatched: false, disposition: "static", apply: (_g, _p, _a) => { _g.copies = integer(_a[0]!, 1, 2147483647); } },
     { name: "--orientation", short: "O", scope: "global", arity: 1, qtPatched: false, disposition: "static", apply: (_g, _p, _a) => { _g.orientation = choice(_a[0]!, ["Portrait", "Landscape"]); } },
-    { name: "--page-size", short: "s", scope: "global", arity: 1, qtPatched: false, disposition: "static", apply: (_g, _p, _a) => { _g.pageSize = choice(_a[0]!, ["A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "B0", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "B10", "C5E", "Comm10E", "DLE", "Executive", "Folio", "Ledger", "Legal", "Letter", "Tabloid"]); } },
+    { name: "--page-size", short: "s", scope: "global", arity: 1, qtPatched: false, disposition: "static", apply: (_g, _p, _a) => { _g.pageSize = choice(_a[0]!, Object.keys(PAGE_SIZES_PT)); } },
     { name: "--grayscale", short: "g", scope: "global", arity: 0, qtPatched: false, disposition: "static", apply: (_g, _p, _a) => { _g.colorMode = "grayscale"; } },
     { name: "--lowquality", short: "l", scope: "global", arity: 0, qtPatched: false, disposition: "static", apply: (_g, _p, _a) => { _g.resolution = "screen"; } },
     { name: "--title", short: "", scope: "global", arity: 1, qtPatched: false, disposition: "static", apply: (_g, _p, _a) => { _g.documentTitle = _a[0]!; } },

@@ -277,7 +277,7 @@ for (const format of ["pax", "gnu"]) test(`sparse ${format} handles all-zero fil
   try {
     await writeFuseFile(fs, "/zero", Buffer.alloc(32769));
     const tail = Buffer.alloc(32769); tail[32768] = 90; await writeFuseFile(fs, "/tail", tail);
-    const created = await run(fs, ["cSf", "archive", `--format=${format}`, "zero", "tail"], { maxArchiveBytes: 8192 });
+    const created = await run(fs, ["cSf", "archive", "-b1", `--format=${format}`, "zero", "tail"], { maxArchiveBytes: 8192 });
     assert.equal(created.exitCode, 0, created.stderr);
     await mkdirFusePath(fs, "/dest");
     assert.equal((await run(fs, ["xf", "archive", "-C", "dest"])).exitCode, 0);

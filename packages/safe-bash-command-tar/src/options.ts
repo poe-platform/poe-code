@@ -5,6 +5,7 @@ import { matchBackupMode, normalizeBackupSuffix, type CopyBackup } from "safe-ba
 import { realpathFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { parseDate, TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { ownEnvironment } from "safe-bash-calendar-engine/time-env/shared";
+import { quotingStyles } from "./listing.js";
 import { parseTransform,type NameTransform } from "./transform.js";
 import { collectBytes,type CommandContext } from "safe-bash-contracts";
 import { byteLength,encodeBytes } from "safe-bash-io-engine/byte-encoding";
@@ -31,7 +32,7 @@ export interface TarOptions {
   ignoreZeros: boolean;
   ignoreFailedRead: boolean;
   totals: boolean;
-  quotingStyle: "literal" | "escape" | "c";
+  quotingStyle: typeof quotingStyles[number];
   showTransformedNames: boolean;
   transforms: NameTransform[];
   strip: number;
@@ -61,7 +62,8 @@ export interface TarOptions {
 }
 
 export async function parseOptions(context: CommandContext, limits: ArchiveLimits): Promise<TarOptions | "help"> {
-  if (context.args.reduce((total, argument) => total + byteLength(argument), 0) > limits.maxArgumentBytes) fail("argument byte limit exceeded");
+  const environmentOptions = ownEnvironment(context, "TAR_OPTIONS") ?? "";
+  if (byteLength(environmentOptions) + context.args.reduce((total, argument) => total + byteLength(argument), 0) > limits.maxArgumentBytes) fail("argument byte limit exceeded");
   let mode: TarOptions["mode"] | undefined;
   let archive = "-";
   const archives: string[] = [];
@@ -81,7 +83,7 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
   let verbose = false;
   let toStdout = false;
   let utc = false;
-  let recordSize = 512;
+  let recordSize = 20 * 512;
   let ignoreZeros = false;
   let ignoreFailedRead = false;
   let totals = false;
@@ -96,7 +98,7 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
   let overwrite: TarOptions["overwrite"] = "replace";
   let strip = 0;
   let oneTopLevel: string | undefined;
-  let format: TarOptions["format"] = "pax";
+  let format: TarOptions["format"] = "gnu";
   let cwd = context.cwd;
   let nullFiles: boolean | undefined;
   let verbatim: boolean | undefined;
@@ -206,8 +208,9 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
       recordSize = size;
     }
     else if (flag === "quoting-style") {
-      if (value !== "literal" && value !== "escape" && value !== "c") fail(`unsupported quoting style: ${value}; use literal, escape or c`);
-      quotingStyle = value;
+      const style = quotingStyles.find(style => style === value);
+      if (!style) fail(`unsupported quoting style: ${value}`);
+      quotingStyle = style;
     }
     else if (flag === "sort") {
       if (value !== "name" && value !== "none") fail(`unsupported sort order: ${value}`);
@@ -344,35 +347,41 @@ export async function parseOptions(context: CommandContext, limits: ArchiveLimit
     }
     else actions.push(() => apply(flag, value));
   };
-  let end = false;
-  for (let index = 0; index < context.args.length; index++) {
-    const argument = context.args[index]!;
-    if (!end && argument === "--") { end = true; continue; }
-    if (!end && argument.startsWith("--")) {
-      const equals = argument.indexOf("=");
-      const name = argument.slice(2, equals < 0 ? undefined : equals);
-      const flag = long[name] ?? name;
-      let value = equals < 0 ? undefined : argument.slice(equals + 1);
-      if (values.has(flag) && value === undefined) value = context.args[++index];
-      if (values.has(flag) && value === undefined) fail(`missing argument for --${name}`);
-      if (flag === "atime-preserve" && value === undefined) value = "replace";
-      if (!values.has(flag) && flag !== "atime-preserve" && flag !== "occurrence" && flag !== "one-top-level" && flag !== "backup" && value !== undefined) fail(`option --${name} does not take an argument`);
-      if (flag === "help") return "help";
-      await schedule(flag, value);
-    } else if (!end && ((argument.startsWith("-") && argument !== "-") || (index === 0 && argument.length > 0 && [...argument].every(flag => "ctxrudAzjJavfCTXmpkhbBinOISWMGLgN".includes(flag))))) {
-      const old = !argument.startsWith("-");
-      const cluster = old ? argument : argument.slice(1);
-      for (let offset = 0; offset < cluster.length; offset++) {
-        const flag = cluster[offset]!;
-        let value: string | undefined;
-        if (values.has(flag)) {
-          value = !old && offset + 1 < cluster.length ? cluster.slice(offset + 1) : context.args[++index];
-          if (value === undefined) fail(`missing argument for -${flag}`);
-          if (!old) offset = cluster.length;
-        }
+  const defaults = environmentArguments(environmentOptions);
+  for (const args of [defaults, context.args]) {
+    let end = false;
+    for (let index = 0; index < args.length; index++) {
+      const argument = args[index]!;
+      if (!end && argument === "--") { end = true; continue; }
+      if (!end && argument.startsWith("--")) {
+        const equals = argument.indexOf("=");
+        const name = argument.slice(2, equals < 0 ? undefined : equals);
+        const flag = long[name] ?? name;
+        let value = equals < 0 ? undefined : argument.slice(equals + 1);
+        if (values.has(flag) && value === undefined) value = args[++index];
+        if (values.has(flag) && value === undefined) fail(`missing argument for --${name}`);
+        if (flag === "atime-preserve" && value === undefined) value = "replace";
+        if (!values.has(flag) && flag !== "atime-preserve" && flag !== "occurrence" && flag !== "one-top-level" && flag !== "backup" && value !== undefined) fail(`option --${name} does not take an argument`);
+        if (flag === "help") return "help";
         await schedule(flag, value);
+      } else if (!end && ((argument.startsWith("-") && argument !== "-") || (args !== defaults && index === 0 && argument.length > 0 && [...argument].every(flag => "ctxrudAzjJavfCTXmpkhbBinOISWMGLgN".includes(flag))))) {
+        const old = !argument.startsWith("-");
+        const cluster = old ? argument : argument.slice(1);
+        for (let offset = 0; offset < cluster.length; offset++) {
+          const flag = cluster[offset]!;
+          let value: string | undefined;
+          if (values.has(flag)) {
+            value = !old && offset + 1 < cluster.length ? cluster.slice(offset + 1) : args[++index];
+            if (value === undefined) fail(`missing argument for -${flag}`);
+            if (!old) offset = cluster.length;
+          }
+          await schedule(flag, value);
+        }
+      } else {
+        if (args === defaults) fail("non-option arguments in TAR_OPTIONS");
+        actions.push(() => operand(argument));
       }
-    } else actions.push(() => operand(argument));
+    }
   }
   for (const action of actions) await action();
   if (!mode) fail("exactly one tar operation is required (-c, -t, -x, -r, -u, -d, --delete, -A)");
@@ -558,4 +567,27 @@ function exclusionName(name: string): string {
   while (name.startsWith("./")) name = name.slice(2);
   while (name.endsWith("/")) name = name.slice(0, -1);
   return name;
+}
+
+// TAR_OPTIONS uses quote/backslash grouping, without shell expansion or execution.
+function environmentArguments(value: string): string[] {
+  const args: string[] = [];
+  let word = "", quote = "", active = false;
+  for (let index = 0; index < value.length; index++) {
+    const character = value[index]!;
+    if (character === "\0") fail("NUL in TAR_OPTIONS");
+    if (character === "\\") {
+      const next = value[++index];
+      if (next === undefined) fail("trailing backslash in TAR_OPTIONS");
+      word += next; active = true;
+    } else if ((character === "'" || character === '"') && (!quote || quote === character)) {
+      quote = quote ? "" : character; active = true;
+    } else if (!quote && " \t\n\r\v\f".includes(character)) {
+      if (active) args.push(word);
+      word = ""; active = false;
+    } else { word += character; active = true; }
+  }
+  if (quote) fail("unterminated quote in TAR_OPTIONS");
+  if (active) args.push(word);
+  return args;
 }

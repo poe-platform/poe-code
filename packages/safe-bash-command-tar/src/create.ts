@@ -1,3 +1,4 @@
+import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { isFsError, resolveFusePath, statFusePath, realpathFusePath, readlinkFusePath, iterateFuseDirectory, type FuseEntry, type FuseStat } from "@poe-code/safe-fs/runtime-core";
 import { readDirectory } from "safe-bash-io-engine/commands/directory-admission";
 import { encodeEntry,type Entry } from "./format.js";
@@ -14,6 +15,12 @@ import { Budget,checkPath,display,fail,fileSource,maybeStat,operation,vfsPath } 
 
 import { ArchiveMetadataMap } from "safe-bash-io-engine/commands/archive/metadata";
 import { ManifestStorage, type ManifestBacking, type SourceEntry } from "./manifest-storage.js";
+
+async function failedRead(context: CommandContext, options: TarOptions, budget: Budget, name: string, error: unknown): Promise<void> {
+  context.signal.throwIfAborted();
+  if (!options.ignoreFailedRead || !isFsError(error) || !["ENOENT", "EACCES", "EPERM", "ENOTDIR", "EIO", "ESTALE"].includes(error.code)) throw error;
+  await budget.output(`tar: ${escapeText(display(name), "diagnostic")}: Warning: ${escapeText(display(publicDiagnosticMessage(error, context.onInternalError)), "diagnostic")}\n`, true);
+}
 
 function safeName(name: string): string {
   const relative = name.replace(/^\/+/u, "");
@@ -49,9 +56,10 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
     let node;
     try { node = await resolveFusePath(context.fs, path, { signal: context.signal, followFinal: options.dereference }); }
     catch (error) {
-      if (options.mode !== "c" || !isFsError(error) || error.code !== "ENOENT") throw error;
+      if (options.mode === "c" && isFsError(error) && error.code === "ENOENT") {
+        await budget.output(`tar: ${escapeText(display(name), "diagnostic")}: ${options.ignoreFailedRead ? "Warning: " : ""}Cannot stat: No such file or directory\n`, true);
+      } else await failedRead(context, options, budget, name, error);
       missingMembers = true;
-      await budget.output(`tar: ${escapeText(display(name), "diagnostic")}: ${options.ignoreFailedRead ? "Warning: " : ""}Cannot stat: No such file or directory\n`, true);
       return;
     }
     const stat = node.attr;
@@ -63,7 +71,9 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
       const threshold = options.newer.seconds * 1e9;
       if (Number(stat.mtimeNs) <= threshold && (!options.newer.ctime || Number(stat.ctimeNs) <= threshold)) return;
     }
-    const canonical = stat.type === "symlink" ? path : await operation(context, () => realpathFusePath(context.fs, path, { signal: context.signal }));
+    let canonical: string;
+    try { canonical = stat.type === "symlink" ? path : await operation(context, () => realpathFusePath(context.fs, path, { signal: context.signal })); }
+    catch (error) { await failedRead(context, options, budget, name, error); missingMembers = true; return; }
     if (stat.type === "directory" && ancestors.includes(canonical)) fail(`source directory cycle: ${display(name)}`);
     if (output && (canonical === output || (outputStat && node.ino === outputStat.ino))) {
       if (explicit) fail(`input is the output archive: ${display(name)}`);
@@ -89,7 +99,8 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
     if (options.format === "pax" && stat.atimeNs !== undefined) entry.atime = (Number(stat.atimeNs / 1_000_000_000n) + Number(stat.atimeNs % 1_000_000_000n) / 1e9);
     let sourceLink: string | undefined;
     if (stat.type === "symlink") {
-      entry.linkname = await operation(context, () => readlinkFusePath(context.fs, path, { signal: context.signal }));
+      try { entry.linkname = await operation(context, () => readlinkFusePath(context.fs, path, { signal: context.signal })); }
+      catch (error) { await failedRead(context, options, budget, name, error); missingMembers = true; return; }
       sourceLink = entry.linkname;
       if (options.transforms.length) entry.linkname = await transformedNames.apply(entry.linkname, "s");
       checkPath(entry.linkname, budget.limits);
@@ -114,8 +125,10 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
       const maxEntries = budget.limits.maxMembers - budget.members;
       const children = async function* (): AsyncIterable<DirectoryEntry> {
         if (!backing) {
-          const items = await operation(context, () => readDirectory(context.fs, path, { signal: context.signal,
-            ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) }));
+          let items: DirectoryEntry[];
+          try { items = await operation(context, () => readDirectory(context.fs, path, { signal: context.signal,
+            ...(Number.isFinite(maxEntries) ? { maxEntries } : {}) })); }
+          catch (error) { await failedRead(context, options, budget, name, error); missingMembers = true; return; }
           if (items.length > maxEntries) fail("member/header limit exceeded");
           if (options.sort === "name") items.sort((a, b) => compareByteArrays(encodeBytes(a.name), encodeBytes(b.name)));
           yield* items;
@@ -124,12 +137,20 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
         const ordered = options.sort === "name" ? new ArchiveMetadataMap<DirectoryEntry>(backing.factory, context.signal) : undefined;
         let count = 0;
         try {
-          for await (const item of iterateFuseDirectory(context.fs, path, { signal: context.signal })) {
-            const child = { name: new TextDecoder("utf-8", { fatal: true }).decode(item.name), type: item.type };
-            if (++count > maxEntries) fail("member/header limit exceeded");
-            if (ordered) await ordered.set(Array.from(encodeBytes(child.name), byte => byte.toString(16).padStart(2, "0")).join(""), child);
-            else yield child;
-          }
+          const iterator = iterateFuseDirectory(context.fs, path, { signal: context.signal })[Symbol.asyncIterator]();
+          try {
+            while (true) {
+              let next;
+              try { next = await iterator.next(); }
+              catch (error) { await failedRead(context, options, budget, name, error); missingMembers = true; break; }
+              if (next.done) break;
+              const item = next.value;
+              const child = { name: new TextDecoder("utf-8", { fatal: true }).decode(item.name), type: item.type };
+              if (++count > maxEntries) fail("member/header limit exceeded");
+              if (ordered) await ordered.set(Array.from(encodeBytes(child.name), byte => byte.toString(16).padStart(2, "0")).join(""), child);
+              else yield child;
+            }
+          } finally { await iterator.return?.(undefined); }
           if (ordered) for await (const [, child] of ordered.sortedEntries()) yield child;
         } finally { await ordered?.close(); }
       };
@@ -187,36 +208,67 @@ async function unchanged(context: CommandContext, source: SourceEntry): Promise<
   } finally { await current.forget(); }
 }
 
-export async function* createArchive(context: CommandContext, entries: Iterable<SourceEntry> | AsyncIterable<SourceEntry>, options: TarOptions, budget: Budget, backing?: ManifestBacking): ByteSource {
+export async function* createArchive(context: CommandContext, entries: Iterable<SourceEntry> | AsyncIterable<SourceEntry>, options: TarOptions, budget: Budget, backing?: ManifestBacking, onFailedRead?: () => void): ByteSource {
   let headers = 0;
+  const skipped = new Set<string>();
   for await (const source of entries) {
-    await unchanged(context, source);
-    const sparse = options.sparse && source.entry.type === "0" ? await scanSparse(context, source, budget.limits) : undefined;
-    if (options.sparse) await unchanged(context, source);
-    const storedSize = sparse ? sparse.blocks.reduce((sum, block) => sum + block.size, 0) : source.entry.size;
-    const encoded = encodeEntry(sparse ? { ...source.entry, size: storedSize, sparse } : source.entry, budget.limits, options.format);
-    headers += Math.floor(encoded.length / 3) + 1;
-    if (headers > budget.limits.maxMembers) fail("member/header limit exceeded");
-    for (const chunk of encoded) if (chunk.length) yield chunk;
-    if (options.verbose) await budget.output(`${quoteName(source.entry.name, options.quotingStyle)}\n`, options.archive === "-");
-    if (source.dump !== undefined) {
-      const bytes = encodeBytes(source.dump);
-      yield bytes;
-      const padding = (512 - bytes.length % 512) % 512;
-      if (padding) yield new Uint8Array(padding);
+    if (source.entry.type === "1" && skipped.has(source.entry.linkname)) {
+      skipped.add(source.entry.name);
+      await budget.output(`tar: ${escapeText(display(source.entry.name), "diagnostic")}: Warning: hardlink target was not archived\n`, true);
+      onFailedRead?.();
+      continue;
     }
-    if (source.entry.type === "0") {
-      let bytes = 0, sparseBlock = 0;
-      const { fs, signal } = context;
-      const fh = await fs.open(source.ino, { signal });
-      try {
-        checkSource(source, { ino: source.ino, attr: await fs.getattr(source.ino, fh, { ...(source.stat.revision ? { expected: source.stat.revision } : {}), signal }).catch(error => {
-          signal.throwIfAborted();
-          if (isFsError(error) && error.code === "EAGAIN") fail(`source changed while archiving: ${display(source.entry.name)}`);
-          throw error;
-        }) });
+    let sparse: Awaited<ReturnType<typeof scanSparse>> | undefined;
+    let fh: Awaited<ReturnType<typeof context.fs.open>> | undefined;
+    try {
+      await unchanged(context, source);
+      sparse = options.sparse && source.entry.type === "0" ? await scanSparse(context, source, budget.limits) : undefined;
+      if (options.sparse) await unchanged(context, source);
+      if (source.entry.type === "0") {
+        fh = await context.fs.open(source.ino, { signal: context.signal });
+        checkSource(source, { ino: source.ino, attr: await context.fs.getattr(source.ino, fh, { ...(source.stat.revision ? { expected: source.stat.revision } : {}), signal: context.signal }) });
+      }
+    } catch (error) {
+      if (fh !== undefined) await context.fs.release(source.ino, fh);
+      context.signal.throwIfAborted();
+      if (isFsError(error) && error.code === "EAGAIN") fail(`source changed while archiving: ${display(source.entry.name)}`);
+      await failedRead(context, options, budget, source.entry.name, error);
+      onFailedRead?.(); skipped.add(source.entry.name);
+      continue;
+    }
+    skipped.delete(source.entry.name);
+    try {
+      const storedSize = sparse ? sparse.blocks.reduce((sum, block) => sum + block.size, 0) : source.entry.size;
+      const encoded = encodeEntry(sparse ? { ...source.entry, size: storedSize, sparse } : source.entry, budget.limits, options.format);
+      headers += Math.floor(encoded.length / 3) + 1;
+      if (headers > budget.limits.maxMembers) fail("member/header limit exceeded");
+      for (const chunk of encoded) if (chunk.length) yield chunk;
+      if (options.verbose) await budget.output(`${quoteName(source.entry.name, options.quotingStyle, context.env)}\n`, options.archive === "-");
+      if (source.dump !== undefined) {
+        const bytes = encodeBytes(source.dump);
+        yield bytes;
+        const padding = (512 - bytes.length % 512) % 512;
+        if (padding) yield new Uint8Array(padding);
+      }
+      if (source.entry.type === "0") {
+        let bytes = 0, sparseBlock = 0, written = 0;
+        let readFailed = false;
+        const { fs, signal } = context;
         while (true) {
-          const chunk = await fs.read(source.ino, fh, BigInt(bytes), budget.limits.chunkSize, { signal });
+          let chunk: Uint8Array;
+          try { chunk = await fs.read(source.ino, fh!, BigInt(bytes), budget.limits.chunkSize, { signal }); }
+          catch (error) {
+            await failedRead(context, options, budget, source.entry.name, error);
+            onFailedRead?.(); readFailed = true;
+            // The header is already streamed. Pad its remaining payload so the
+            // next member is still readable, as GNU tar does after read errors.
+            while (written < storedSize) {
+              const padding = new Uint8Array(Math.min(budget.limits.chunkSize, storedSize - written));
+              yield padding;
+              written += padding.length;
+            }
+            break;
+          }
           if (!chunk.length) break;
           if (chunk.length > budget.limits.chunkSize || chunk.length > source.entry.size - bytes) fail(`source grew while archiving: ${display(source.entry.name)}`);
           if (sparse) {
@@ -224,28 +276,25 @@ export async function* createArchive(context: CommandContext, entries: Iterable<
               const block = sparse.blocks[sparseBlock]!;
               if (block.offset >= bytes + chunk.length) break;
               const start = Math.max(bytes, block.offset), end = Math.min(bytes + chunk.length, block.offset + block.size);
-              if (start < end) yield chunk.subarray(start - bytes, end - bytes);
+              if (start < end) { yield chunk.subarray(start - bytes, end - bytes); written += end - start; }
               if (block.offset + block.size > bytes + chunk.length) break;
               sparseBlock++;
             }
-          } else yield chunk;
+          } else { yield chunk; written += chunk.length; }
           bytes += chunk.length;
         }
-        checkSource(source, { ino: source.ino, attr: await fs.getattr(source.ino, fh, { ...(source.stat.revision ? { expected: source.stat.revision } : {}), signal }).catch(error => {
-          signal.throwIfAborted();
-          if (isFsError(error) && error.code === "EAGAIN") fail(`source changed while archiving: ${display(source.entry.name)}`);
-          throw error;
-        }) });
-      } finally { await fs.release(source.ino, fh); }
-      if (bytes !== source.entry.size) fail(`source shrank while archiving: ${display(source.entry.name)}`);
-      await unchanged(context, source);
-      const padding = (512 - storedSize % 512) % 512;
-      if (padding) yield new Uint8Array(padding);
-    }
+        if (!readFailed && bytes !== source.entry.size) fail(`source shrank while archiving: ${display(source.entry.name)}`);
+        try { await unchanged(context, source); }
+        catch (error) { await failedRead(context, options, budget, source.entry.name, error); onFailedRead?.(); }
+        const padding = (512 - storedSize % 512) % 512;
+        if (padding) yield new Uint8Array(padding);
+      }
+    } finally { if (fh !== undefined) await context.fs.release(source.ino, fh); }
   }
   if (options.metadata.preserveAtime) {
     const restored = backing ? new ArchiveMetadataMap<boolean>(backing.factory, context.signal) : new Map<string, boolean>();
     for await (const source of entries) {
+      if (skipped.has(source.entry.name)) continue;
       if ((source.entry.type !== "0" && source.entry.type !== "5" && source.entry.type !== "D") || await restored.has(source.path)) continue;
       await unchanged(context, source);
       await operation(context, () => context.fs.setattr!(source.ino, { atimeNs: source.stat.atimeNs!, mtimeNs: source.stat.mtimeNs! }, undefined, { signal: context.signal }));

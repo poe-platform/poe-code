@@ -63,7 +63,7 @@ export function createTarCommand(options: ArchiveCommandsOptions = {}): CommandD
       if (parsed.mode === "c") {
         const prepared = await manifest(context, parsed, budget);
         const incremental = parsed.incremental ? await prepareIncremental(context, parsed, budget, prepared.entries) : undefined;
-        let source: ByteSource = bounded(recorded(createArchive(context, incremental?.entries ?? prepared.entries, parsed, budget), parsed, budget), limits.maxArchiveBytes, signal, limits.chunkSize);
+        let source: ByteSource = bounded(recorded(createArchive(context, incremental?.entries ?? prepared.entries, parsed, budget, undefined, () => { prepared.missingMembers = true; }), parsed, budget), limits.maxArchiveBytes, signal, limits.chunkSize);
         if (parsed.compression) source = compressed(source, false, signal, limits, parsed.compression, parsed.compressionOptions);
         if (parsed.volumes) await writeVolumes(context, parsed, budget, source, prepared.entries);
         else if (prepared.output) {
@@ -146,16 +146,16 @@ Create, read or modify USTAR/PAX archives in the virtual filesystem.
       --zstd, --lzip, --lzma, --lzop Select a built-in codec
   -I, --use-compress-program=CODEC Built-in codec and supported tuning options
   -a, --auto-compress      Select output compression by archive suffix
-  -b, --blocking-factor=N  Use N 512-byte blocks per output record
+  -b, --blocking-factor=N  Use N 512-byte blocks per output record (default 20)
       --record-size=SIZE  Set output record bytes (multiple of 512; K/M/G suffixes)
   -B, --read-full-records  Join short reads (always enabled for VFS streams)
-      --ignore-failed-read Warn instead of failing for missing creation inputs
+      --ignore-failed-read Warn instead of failing for source read errors
   -i, --ignore-zeros       Read past zero blocks, including concatenated archives
   -n, --seek               Accept seekable input; VFS reads remain sequential
       --no-seek           Read sequentially
       --force-local       Treat archive names as local VFS paths (always enabled)
       --utc               Show UTC timestamps; implies verbose listing
-      --quoting-style=STYLE Display literal, escape (default), or c filenames
+      --quoting-style=STYLE Display literal, escape (default), shell, c, or locale quoting
       --totals            Report archive bytes read or written to stderr
   -S, --sparse             Omit zero blocks in GNU/PAX file payloads
   -W, --verify             Read back and compare a written uncompressed archive
@@ -176,7 +176,7 @@ Create, read or modify USTAR/PAX archives in the virtual filesystem.
       --no-verbatim-files-from Enable supported file-list directory options
       --exclude=PATTERN   Exclude paths from subsequent sources
       --exclude-caches    Keep cache directories and tags, omit other contents
-      --ignore-failed-read Warn instead of failing for missing creation inputs
+      --ignore-failed-read Warn instead of failing for source read errors
       --no-recursion      Archive subsequent directories without their contents
       --recursion         Recurse into subsequent directories (default)
       --sort=ORDER        Order directory children by name or none (default)
@@ -197,13 +197,13 @@ Create, read or modify USTAR/PAX archives in the virtual filesystem.
       --strip-components=NUM Remove leading components when reading archives
       --transform=EXPR    Substitute names (s/old/new/[gixNUMrRsShH])
       --show-transformed-names Display transformed names in archive listings
-      --format=FORMAT     Create pax (default), posix or ustar archives
+      --format=FORMAT     Create gnu (default), pax, posix, ustar or v7 archives
       --mtime=DATE        Override creation mtime (@seconds or ISO/RFC date)
       --owner=NAME:ID     Override creation owner (or numeric ID)
       --group=NAME:ID     Override creation group (or numeric ID)
       --mode=MODE         Override creation permissions (octal or symbolic)
       --numeric-owner     Use numeric ownership IDs
-      --full-time         Show full UTC timestamps in verbose listings
+      --full-time         Show full timestamps in verbose listings
   -m, --touch              Retain current extraction timestamps
   -p, --same-permissions   Restore all archive permission bits
       --no-same-permissions Apply virtual 022 mask to ordinary permissions
@@ -222,6 +222,8 @@ Create, read or modify USTAR/PAX archives in the virtual filesystem.
       --                  End options; remaining arguments are filenames
 
 Exactly one of -c, -t, -x, -r, -u, -d, --delete or -A is required.
+TAR_OPTIONS supplies quoted default options before command-line options.
+Verbose listings use the shell TZ (default UTC); --utc overrides it.
 When reading, supported compression is detected from archive bytes.
 Examples: tar cf archive.tar file; tar tf archive.tar; tar xf archive.tar -C directory
 `;

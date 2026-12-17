@@ -24,6 +24,7 @@ export interface ReadEntry extends Omit<Entry, "uid" | "gid" | "mtime" | "atime"
   mtime: number | undefined;
   atime: number | undefined;
   atimeDeleted: boolean;
+  subsecondMtime?: boolean;
   sparse?: SparseData;
   device?: { major: number; minor: number };
 }
@@ -290,6 +291,7 @@ export function applyPax(header: Header, global: ReadonlyMap<string, string>, lo
     mtime: numeric("mtime", () => numberField(header.bytes, 136, 12, true)),
     atime: numeric("atime", () => undefined),
     atimeDeleted: merged.get("atime") === "",
+    ...(merged.has("mtime") ? { subsecondMtime: true } : {}),
     ...(["3", "4"].includes(header.type) ? { device: { major: numberField(header.bytes, 329, 8), minor: numberField(header.bytes, 337, 8) } } : {}),
   };
 }

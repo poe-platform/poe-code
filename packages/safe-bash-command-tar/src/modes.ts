@@ -72,7 +72,7 @@ export async function compareArchive(context: CommandContext, options: TarOption
         if (await actual.take(1)) equal = false;
       } finally { await actual.close(); }
       if (!equal) await difference("Contents differ");
-      if (options.verbose) await budget.output(`${quoteName(entry.name, options.quotingStyle)}\n`);
+      if (options.verbose) await budget.output(`${quoteName(entry.name, options.quotingStyle, context.env)}\n`);
       return;
     }
     await reader.discard(entry.size);
@@ -109,7 +109,7 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
       bytes += part.length;
     };
     const backupSources: FuseEntry[] = [];
-    const times = new ArchiveMetadataMap<number | undefined>(scratch, signal);
+    const times = new ArchiveMetadataMap<{ mtime: number | undefined; subsecond: boolean }>(scratch, signal);
     const scan = async (inputPath: string, deleting: boolean) => {
       const expected = await resolveFusePath(fs, inputPath, { signal });
       if (expected.attr.type !== "file" || !expected.attr.revision) fail("concatenation source must be a regular archive with retained revision");
@@ -157,7 +157,7 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
             if (options.mode === "u") {
               const name = entry.name.endsWith("/") ? entry.name.slice(0, -1) : entry.name;
               const prior = await times.get(name);
-              if (!await times.has(name) || entry.mtime === undefined || (prior !== undefined && entry.mtime > prior)) await times.set(name, entry.mtime);
+              if (!prior || entry.mtime === undefined || (prior.mtime !== undefined && entry.mtime > prior.mtime)) await times.set(name, { mtime: entry.mtime, subsecond: entry.subsecondMtime ?? false });
             }
             await reader.discard(entry.size);
           },
@@ -180,9 +180,10 @@ export async function mutateArchive(context: CommandContext, options: TarOptions
           if (options.mode === "u") {
             const name = source.entry.name.endsWith("/") ? source.entry.name.slice(0, -1) : source.entry.name;
             if (await times.has(name)) {
-              const archived = await times.get(name);
-              if (archived === undefined) fail("archive lacks mtime required for update");
-              if ((Number(source.stat.mtimeNs! / 1_000_000_000n) + Number(source.stat.mtimeNs! % 1_000_000_000n) / 1e9) <= archived) continue;
+              const archived = (await times.get(name))!;
+              if (archived.mtime === undefined) fail("archive lacks mtime required for update");
+              const seconds = Number(source.stat.mtimeNs!) / 1e9;
+              if ((archived.subsecond ? seconds : Math.floor(seconds)) <= archived.mtime) continue;
             }
           }
           changed = true;

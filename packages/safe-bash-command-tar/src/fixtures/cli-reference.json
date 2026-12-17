@@ -1,0 +1,260 @@
+{
+  "version": "tar (GNU tar) 1.35",
+  "names": [
+    "plain",
+    "a b",
+    "a'b",
+    "a\"b",
+    "a\\b",
+    "a\nb",
+    "é"
+  ],
+  "recordBytes": 10240,
+  "magic": "ustar  \u0000",
+  "quoting": [
+    {
+      "locale": "C",
+      "style": "literal",
+      "stdout": "plain\na b\na'b\na\"b\na\\b\na\nb\né\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C",
+      "style": "escape",
+      "stdout": "plain\na b\na'b\na\"b\na\\\\b\na\\nb\n\\303\\251\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C",
+      "style": "c",
+      "stdout": "\"plain\"\n\"a b\"\n\"a'b\"\n\"a\\\"b\"\n\"a\\\\b\"\n\"a\\nb\"\n\"\\303\\251\"\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C",
+      "style": "c-maybe",
+      "stdout": "plain\na b\na'b\n\"a\\\"b\"\na\\b\n\"a\\nb\"\n\"\\303\\251\"\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C",
+      "style": "shell",
+      "stdout": "plain\n'a b'\n\"a'b\"\n'a\"b'\n'a\\b'\n'a\nb'\né\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C",
+      "style": "shell-always",
+      "stdout": "'plain'\n'a b'\n\"a'b\"\n'a\"b'\n'a\\b'\n'a\nb'\n'é'\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C",
+      "style": "shell-escape",
+      "stdout": "plain\n'a b'\n\"a'b\"\n'a\"b'\n'a\\b'\n'a'$'\\n''b'\n''$'\\303\\251'\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C",
+      "style": "shell-escape-always",
+      "stdout": "'plain'\n'a b'\n\"a'b\"\n'a\"b'\n'a\\b'\n'a'$'\\n''b'\n''$'\\303\\251'\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C",
+      "style": "locale",
+      "stdout": "'plain'\n'a b'\n'a\\'b'\n'a\"b'\n'a\\\\b'\n'a\\nb'\n'\\303\\251'\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C",
+      "style": "clocale",
+      "stdout": "\"plain\"\n\"a b\"\n\"a'b\"\n\"a\\\"b\"\n\"a\\\\b\"\n\"a\\nb\"\n\"\\303\\251\"\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C.UTF-8",
+      "style": "literal",
+      "stdout": "plain\na b\na'b\na\"b\na\\b\na\nb\né\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C.UTF-8",
+      "style": "escape",
+      "stdout": "plain\na b\na'b\na\"b\na\\\\b\na\\nb\né\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C.UTF-8",
+      "style": "c",
+      "stdout": "\"plain\"\n\"a b\"\n\"a'b\"\n\"a\\\"b\"\n\"a\\\\b\"\n\"a\\nb\"\n\"é\"\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C.UTF-8",
+      "style": "c-maybe",
+      "stdout": "plain\na b\na'b\n\"a\\\"b\"\na\\b\n\"a\\nb\"\né\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C.UTF-8",
+      "style": "shell",
+      "stdout": "plain\n'a b'\n\"a'b\"\n'a\"b'\n'a\\b'\n'a\nb'\né\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C.UTF-8",
+      "style": "shell-always",
+      "stdout": "'plain'\n'a b'\n\"a'b\"\n'a\"b'\n'a\\b'\n'a\nb'\n'é'\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C.UTF-8",
+      "style": "shell-escape",
+      "stdout": "plain\n'a b'\n\"a'b\"\n'a\"b'\n'a\\b'\n'a'$'\\n''b'\né\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C.UTF-8",
+      "style": "shell-escape-always",
+      "stdout": "'plain'\n'a b'\n\"a'b\"\n'a\"b'\n'a\\b'\n'a'$'\\n''b'\n'é'\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C.UTF-8",
+      "style": "locale",
+      "stdout": "‘plain’\n‘a b’\n‘a'b’\n‘a\"b’\n‘a\\\\b’\n‘a\\nb’\n‘é’\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "locale": "C.UTF-8",
+      "style": "clocale",
+      "stdout": "‘plain’\n‘a b’\n‘a'b’\n‘a\"b’\n‘a\\\\b’\n‘a\\nb’\n‘é’\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  ],
+  "listing": [
+    {
+      "zone": "UTC",
+      "flags": [],
+      "stdout": "-rw------- alice/staff       3 2020-01-02 03:04 plain\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "zone": "UTC",
+      "flags": [
+        "--full-time"
+      ],
+      "stdout": "-rw------- alice/staff       3 2020-01-02 03:04:05 plain\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "zone": "UTC",
+      "flags": [
+        "--utc"
+      ],
+      "stdout": "-rw------- alice/staff       3 2020-01-02 03:04 plain\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "zone": "UTC",
+      "flags": [
+        "--numeric-owner"
+      ],
+      "stdout": "-rw------- 123/456           3 2020-01-02 03:04 plain\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "zone": "America/New_York",
+      "flags": [],
+      "stdout": "-rw------- alice/staff       3 2020-01-01 22:04 plain\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "zone": "America/New_York",
+      "flags": [
+        "--full-time"
+      ],
+      "stdout": "-rw------- alice/staff       3 2020-01-01 22:04:05 plain\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "zone": "America/New_York",
+      "flags": [
+        "--utc"
+      ],
+      "stdout": "-rw------- alice/staff       3 2020-01-02 03:04 plain\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "zone": "America/New_York",
+      "flags": [
+        "--numeric-owner"
+      ],
+      "stdout": "-rw------- 123/456           3 2020-01-01 22:04 plain\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "zone": "Asia/Kolkata",
+      "flags": [],
+      "stdout": "-rw------- alice/staff       3 2020-01-02 08:34 plain\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "zone": "Asia/Kolkata",
+      "flags": [
+        "--full-time"
+      ],
+      "stdout": "-rw------- alice/staff       3 2020-01-02 08:34:05 plain\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "zone": "Asia/Kolkata",
+      "flags": [
+        "--utc"
+      ],
+      "stdout": "-rw------- alice/staff       3 2020-01-02 03:04 plain\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "zone": "Asia/Kolkata",
+      "flags": [
+        "--numeric-owner"
+      ],
+      "stdout": "-rw------- 123/456           3 2020-01-02 08:34 plain\n",
+      "stderr": "",
+      "exitCode": 0
+    }
+  ]
+}

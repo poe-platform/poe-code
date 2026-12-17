@@ -36,11 +36,11 @@ for (const hostZone of ["America/Chicago", "Asia/Tokyo"]) {
       await writeFuseFile(fs, "/a", new TextEncoder().encode("hi\n"));
       assert.deepEqual(await run(fs, ["cf", "t.tar", `--mtime=${input}`, "a"], env),
         { exitCode: 0, stdout: "", stderr: "" });
-      const listed = await run(fs, ["tvf", "t.tar"], env);
+      const listed = await run(fs, ["tvf", "t.tar", "--utc"], env);
       assert.equal(listed.exitCode, 0, listed.stderr);
       assert.equal(listed.stderr, "");
       assert.equal(listed.stdout.trimEnd().split(" ").filter(Boolean).slice(3, 5).join(" "), expected.slice(0, 16));
-      const full = await run(fs, ["tvf", "t.tar", "--full-time"], env);
+      const full = await run(fs, ["tvf", "t.tar", "--full-time", "--utc"], env);
       assert.equal(full.exitCode, 0, full.stderr);
       assert.ok(full.stdout.includes(expected), full.stdout);
       await mkdirFusePath(fs, "/extracted");

@@ -703,7 +703,7 @@ for (const [env, date, expected] of [
   await writeFuseFile(fs, "/a", new TextEncoder().encode("hi\n"));
   assert.deepEqual(await run(createTarCommand(), ["cf", "t.tar", `--mtime=${date}`, "a"], "", fs, env),
     { exitCode: 0, stdout: "", stderr: "" });
-  const listed = await run(createTarCommand(), ["tvf", "t.tar"], "", fs, env);
+  const listed = await run(createTarCommand(), ["tvf", "t.tar", "--utc"], "", fs, env);
   assert.equal(listed.exitCode, 0);
   assert.equal(listed.stderr, "");
   assert.equal(listed.stdout.trim().split(" ").filter(Boolean).slice(3, 5).join(" "), expected.slice(0, 16).split("T").join(" "));
@@ -731,7 +731,7 @@ for (const owner of ["alice", "a".repeat(40), "élise"]) test(`tar supports owne
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/file", new Uint8Array());
-    assert.deepEqual(await run(createTarCommand(), ["cf", "archive", `--owner=${owner}:123`, "--group=staff:456", "--mode=u=rw,go=r", "file"], "", fs), { exitCode: 0, stdout: "", stderr: "" });
+    assert.deepEqual(await run(createTarCommand(), ["cf", "archive", "--format=pax", `--owner=${owner}:123`, "--group=staff:456", "--mode=u=rw,go=r", "file"], "", fs), { exitCode: 0, stdout: "", stderr: "" });
     const listed = await run(createTarCommand(), ["tvf", "archive"], "", fs);
     assert.equal(listed.exitCode, 0, listed.stderr);
     assert.ok(listed.stdout.startsWith(`-rw-r--r-- ${owner}/staff `), listed.stdout);

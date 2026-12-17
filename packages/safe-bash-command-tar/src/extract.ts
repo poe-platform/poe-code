@@ -1,3 +1,5 @@
+import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
+import { ownEnvironment } from "safe-bash-calendar-engine/time-env/shared";
 import { prepareCopyBackup } from "safe-bash-io-engine/commands/copy-backup";
 import { readDirectory } from "safe-bash-io-engine/commands/directory-admission";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
@@ -171,29 +173,31 @@ async function stageEntry(context: CommandContext, path: string, source: ByteSou
   return published;
 }
 
-function verbose(entry: ReadEntry, options: TarOptions): string {
+function verbose(entry: ReadEntry, options: TarOptions, context: CommandContext, zone: TimeZone): string {
   const type = entry.type === "5" || entry.type === "D" ? "d" : entry.type === "2" ? "l" : entry.type === "1" ? "h" : entry.type === "6" ? "p" : entry.type === "3" ? "c" : entry.type === "4" ? "b" : "-";
   let permissions = "";
   for (const bit of [0o400, 0o200, 0o100, 0o040, 0o020, 0o010, 0o004, 0o002, 0o001]) permissions += entry.mode & bit ? (bit & 0o444 ? "r" : bit & 0o222 ? "w" : "x") : "-";
   for (const [offset, special, execute, lower, upper] of [[2, 0o4000, 0o100, "s", "S"], [5, 0o2000, 0o010, "s", "S"], [8, 0o1000, 0o001, "t", "T"]] as const) {
     if (entry.mode & special) permissions = permissions.slice(0, offset) + (entry.mode & execute ? lower : upper) + permissions.slice(offset + 1);
   }
-  const suffix = entry.type === "2" ? ` -> ${quoteName(entry.linkname, options.quotingStyle)}` : entry.type === "1" ? ` link to ${quoteName(entry.linkname, options.quotingStyle)}` : "";
+  const suffix = entry.type === "2" ? ` -> ${quoteName(entry.linkname, options.quotingStyle, context.env)}` : entry.type === "1" ? ` link to ${quoteName(entry.linkname, options.quotingStyle, context.env)}` : "";
   let timestamp = "-";
   if (entry.mtime !== undefined) {
-    const iso = new Date((options.utc ? Math.floor(entry.mtime) : entry.mtime) * 1000).toISOString().split("T").join(" ");
-    timestamp = !options.metadata.fullTime ? iso.slice(0, 16) : options.utc ? iso.slice(0, 19) : iso.slice(0, -1);
-    if (options.utc && options.metadata.fullTime) {
+    const fields = zone.fields(BigInt(Math.floor(entry.mtime)) * 1_000_000_000n);
+    const pad = (value: number) => String(value).padStart(2, "0");
+    timestamp = `${String(fields.year).padStart(4, "0")}-${pad(fields.month)}-${pad(fields.day)} ${pad(fields.hour)}:${pad(fields.minute)}`;
+    if (options.metadata.fullTime) {
+      timestamp += `:${pad(fields.second)}`;
       let fraction = entry.mtime.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 9 }).split(".")[1] ?? "";
       if (entry.mtime < 0 && fraction) fraction = String(10n ** BigInt(fraction.length) - BigInt(fraction)).padStart(fraction.length, "0");
       while (fraction.endsWith("0")) fraction = fraction.slice(0, -1);
       if (fraction) timestamp += `.${fraction}`;
     }
   }
-  const owner = `${!options.metadata.numericOwner && entry.uname ? quoteName(entry.uname, options.quotingStyle) : entry.uid ?? "-"}/${!options.metadata.numericOwner && entry.gname ? quoteName(entry.gname, options.quotingStyle) : entry.gid ?? "-"}`;
+  const owner = `${!options.metadata.numericOwner && entry.uname ? quoteName(entry.uname, options.quotingStyle, context.env) : entry.uid ?? "-"}/${!options.metadata.numericOwner && entry.gname ? quoteName(entry.gname, options.quotingStyle, context.env) : entry.gid ?? "-"}`;
   const displaySize = entry.device ? `${entry.device.major},${entry.device.minor}` : entry.sparse?.size ?? entry.size;
-  const size = options.utc ? String(displaySize).padStart(Math.max(1, 18 - owner.length)) : displaySize;
-  return `${type}${permissions} ${owner} ${size} ${timestamp} ${quoteName(entry.name, options.quotingStyle)}${suffix}\n`;
+  const size = String(displaySize).padStart(Math.max(1, 18 - owner.length));
+  return `${type}${permissions} ${owner} ${size} ${timestamp} ${quoteName(entry.name, options.quotingStyle, context.env)}${suffix}\n`;
 }
 
 export interface ArchiveVisitor {
@@ -211,6 +215,7 @@ interface PendingHardlink {
 }
 
 export async function readArchive(context: CommandContext, source: ByteSource, options: TarOptions, budget: Budget, visitor?: ArchiveVisitor): Promise<void> {
+  const zone = options.verbose ? new TimeZone(options.utc ? "UTC" : ownEnvironment(context, "TZ") ?? "UTC") : undefined;
   const reader = new Reader(source, context.signal);
   const exclusions = new Exclusions(options.excludes, budget.limits.maxPatternSteps);
   const transformedNames = new TransformedNames(context, options.transforms, budget.limits);
@@ -424,7 +429,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         if (options.showTransformedNames && options.strip > 0) {
           shown.name = (relativeName(shown.name, options.strip) ?? "") + (entry.name.endsWith("/") ? "/" : "");
         }
-        await budget.output(options.verbose ? verbose(shown, options) : `${quoteName(shown.name, options.quotingStyle)}\n`);
+        await budget.output(options.verbose ? verbose(shown, options, context, zone!) : `${quoteName(shown.name, options.quotingStyle, context.env)}\n`);
         await reader.discard(entry.size); await reader.padding(entry.size); continue;
       }
       if (["3", "4", "6"].includes(entry.type)) {
@@ -457,7 +462,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
       }
       if (relative === undefined) { await reader.discard(entry.size); await reader.padding(entry.size); continue; }
       if (options.toStdout) {
-        if (options.verbose) await budget.output(`${quoteName(entry.name, options.quotingStyle)}\n`, true);
+        if (options.verbose) await budget.output(`${quoteName(entry.name, options.quotingStyle, context.env)}\n`, true);
         for await (const chunk of entryBody(reader, entry, budget.limits.chunkSize)) await writeBytes(context.stdout, chunk, context.signal);
         await reader.padding(entry.size);
         continue;
@@ -605,7 +610,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
       if (options.showTransformedNames && options.oneTopLevel !== undefined) {
         shownExtractName = path.slice(directory === "/" ? 1 : directory.length + 1) + (entry.type === "5" ? "/" : "");
       }
-      if (options.verbose) await budget.output(`${quoteName(shownExtractName, options.quotingStyle)}\n`);
+      if (options.verbose) await budget.output(`${quoteName(shownExtractName, options.quotingStyle, context.env)}\n`);
     }
     if (hardlinks.size) fail(`hardlink target not found: ${display(hardlinks.values().next().value!.target)}`);
     for (let index = 0; index < options.operands.length; index++) if (!matched.has(index)) fail(`member not found: ${display(options.operands[index]!.name)}`);

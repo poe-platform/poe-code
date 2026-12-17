@@ -86,10 +86,16 @@ async function argumentsFor(
   let xpathIndex: number | undefined;
   let output: string | undefined, encoding: string | undefined;
   let noblanks = false, nocdata = false, recover = false;
+  const files: (string | undefined)[] = [];
+  let literalFiles = false;
   while (index < args.length) {
     const flag = args[index]!;
     { const p = budget.tick(flag.length + 1); if (p) await p; }
-    if (["--schema", "--relaxng", "--schematron"].includes(flag)) {
+    if (literalFiles || !flag.startsWith("-") || flag === "-") {
+      files.push(await admitted(index++, "maxInputBytes"));
+    } else if (flag === "--") {
+      literalFiles = true; index++;
+    } else if (["--schema", "--relaxng", "--schematron"].includes(flag)) {
       index++;
       if (args[index] === undefined) throw new XmlQueryError(`expected value after ${flag}`, 2);
       schemas.push({ flag, file: await admitted(index++, "maxInputBytes") });
@@ -125,16 +131,9 @@ async function argumentsFor(
       if (source === undefined)
         throw new XmlQueryError("expected QUERY [FILE|-]", 2);
       xpathIndex = index++;
-    } else break;
-  }
-  const literalFiles = args[index] === "--";
-  if (literalFiles) index++;
-  const files: (string | undefined)[] = [];
-  while (index < args.length) {
-    const file = args[index]!;
-    if (!literalFiles && file.startsWith("-") && file !== "-")
-      throw new XmlQueryError("expected XML input FILE or -", 2);
-    files.push(await admitted(index++, "maxInputBytes"));
+    } else {
+      throw new XmlQueryError(`unsupported option ${flag}; see the xmllint package's supported XML profile`, 2);
+    }
   }
   if (files.length === 0) files.push(undefined);
   if (xpathIndex !== undefined) {
@@ -849,7 +848,10 @@ export function evalSyncXmllint(
           if (pred.kind === "pos") matched = matched[pred.val - 1] ? [matched[pred.val - 1]!] : [];
           else if (pred.kind === "last") matched = matched.length ? [matched[matched.length - 1]!] : [];
           else if (pred.kind === "textEq") {
-            matched = matched.filter(c => c.kind === "element" && syncNodeStringValue(c) === pred.val);
+            matched = matched.filter(c =>
+              c.kind === "element" &&
+              c.children.some(ch => (ch.kind === "text" || ch.kind === "cdata") && ch.value.text === pred.val)
+            );
           } else if (pred.kind === "child") {
             matched = matched.filter(c =>
               c.kind === "element" &&

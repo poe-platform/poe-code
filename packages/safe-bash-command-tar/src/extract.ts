@@ -193,6 +193,14 @@ export interface ArchiveVisitor {
   member(entry: ReadEntry, reader: Reader, selected: boolean, root: string, start: number): Promise<void>;
 }
 
+interface PendingHardlink {
+  path: string;
+  target: string;
+  root: string;
+  existing: FuseStat | undefined;
+  ancestors: FuseAncestorBinding[];
+}
+
 export async function readArchive(context: CommandContext, source: ByteSource, options: TarOptions, budget: Budget, visitor?: ArchiveVisitor): Promise<void> {
   const reader = new Reader(source, context.signal);
   const exclusions = new Exclusions(options.excludes, budget.limits.maxPatternSteps);
@@ -209,6 +217,8 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
   const occurrences = new Map<number, number>();
   const selectors = options.wildcards ? options.operands.map(operand => new Exclusions([operand.name], budget.limits.maxPatternSteps, true)) : [];
   const published = new Map<string, FuseEntry>();
+  const hardlinks = new Map<string, PendingHardlink>();
+  const waiting = new Map<string, Set<string>>();
   const directories = new Map<string, { ancestors: FuseAncestorBinding[]; entry: ReadEntry }>();
   // The command scope owns these lookup references until all members and pending directory modes settle.
   const retainedDirectories = new Map<string, FuseInode>();
@@ -216,6 +226,35 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
   let archivePath: string | undefined;
   let archiveStat: ResolvedFusePath | undefined;
   let failed = false;
+  const link = async ({ path, target, root, existing, ancestors }: PendingHardlink): Promise<boolean> => {
+    const sourceAncestors = await parents(context, root, target, retainedDirectories, false, true);
+    let source;
+    try { source = await resolveFusePath(context.fs, target, { signal: context.signal, followFinal: false, maxSymlinks: 0 }); }
+    catch (error) {
+      if (isFsError(error) && error.code === "ENOENT" && !published.has(target)) return false;
+      throw error;
+    }
+    try {
+      if (published.has(target) && published.get(target)!.ino !== source.ino) fail("hardlink target changed");
+      if (source.attr.type !== "file" && source.attr.type !== "symlink") fail("hardlink target is not a regular file or symbolic link");
+      if (source.attr.type === "symlink") {
+        const value = text(await context.fs.readlink!(source.ino, { signal: context.signal }));
+        checkPath(value, budget.limits);
+        await checkSymlinkTarget(context, root, path, value, budget);
+      }
+      if (!source.attr.revision) fail("extraction requires hardlink target revision");
+      if (existing && !existing.revision) fail("extraction requires destination revision");
+      const bindings = [...ancestors, ...sourceAncestors, ...source.ancestors];
+      if (existing && existing.type !== "file") await removeExisting(context, path, existing, bindings);
+      const parent = ancestors.at(-1)?.ino ?? context.fs.root;
+      const name = new TextEncoder().encode(path.slice(path.lastIndexOf("/") + 1));
+      published.set(path, await context.fs.link!(source.ino, parent, name, {
+        signal: context.signal, expected: existing?.type === "file" ? existing.revision! : null, ancestors: bindings,
+        entries: [{ parent: sourceAncestors.at(-1)?.ino ?? context.fs.root, name: new TextEncoder().encode(target.slice(target.lastIndexOf("/") + 1)), expected: source.attr.revision }],
+      }));
+      return true;
+    } finally { await source.forget(); }
+  };
   try {
     if (options.mode === "x" && !options.toStdout) {
       if (!visitor && !context.fs.publish) fail("filesystem does not support atomic file publication");
@@ -398,10 +437,6 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         if (targetName === undefined) fail("hardlink target removed by strip-components");
         hardTarget = extractionPath(directory, root, targetName);
         if (hardTarget === path) fail("self-referential hardlink entry is unsupported");
-        if (!published.has(hardTarget)) fail(`hardlink target was not previously extracted (forward or unselected target): ${display(entry.linkname)}`);
-        await parents(context, root, hardTarget, retainedDirectories, false);
-        const targetStat = await resolveFusePath(context.fs, hardTarget!, { signal: context.signal, followFinal: false });
-        if (targetStat.attr.type !== "file" || published.get(hardTarget)!.ino !== targetStat.ino) fail("hardlink target changed or is not a regular file");
         if (!context.fs.link) fail("filesystem does not support hardlinks");
       }
       if (options.metadata.delayDirectories === false) {
@@ -429,18 +464,28 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         await reader.discard(entry.size); await reader.padding(entry.size);
         continue;
       }
+      const superseded = hardlinks.get(path);
+      if (superseded) {
+        const siblings = waiting.get(superseded.target)!;
+        siblings.delete(path);
+        if (!siblings.size) waiting.delete(superseded.target);
+        hardlinks.delete(path);
+      }
       if (entry.type !== "5") retainedDirectories.delete(path);
       if (entry.type === "2") {
         const hadNonFile = Boolean(existing && existing.type !== "file");
         if (hadNonFile) await removeExisting(context, path, existing, preparedAncestors);
         published.delete(path); directories.delete(path);
-        await stageEntry(context, path, reader.body(0), existing?.type === "file" ? existing : undefined, entry, options, budget, preparedAncestors);
+        published.set(path, await stageEntry(context, path, reader.body(0), existing?.type === "file" ? existing : undefined, entry, options, budget, preparedAncestors));
       } else if (entry.type === "1") {
-        if (existing && existing.type !== "file") await removeExisting(context, path, existing, preparedAncestors);
-        if (existing?.type === "file" && !existing.revision) fail("extraction requires destination revision");
         published.delete(path); directories.delete(path);
-        const linked = await context.fs.link!(published.get(hardTarget!)!.ino, parentIno, basename, { signal: context.signal, expected: existing?.type === "file" ? existing.revision! : null, ancestors: preparedAncestors });
-        published.set(path, linked);
+        const pendingLink = { path, target: hardTarget!, root, existing, ancestors: preparedAncestors };
+        if (!await link(pendingLink)) {
+          hardlinks.set(path, pendingLink);
+          const siblings = waiting.get(hardTarget!) ?? new Set<string>();
+          siblings.add(path);
+          waiting.set(hardTarget!, siblings);
+        }
       } else if (entry.type === "5") {
         if (existing?.type !== "directory") {
           await removeExisting(context, path, existing, preparedAncestors);
@@ -457,6 +502,21 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
         published.delete(path); directories.delete(path);
         published.set(path, await stageEntry(context, path, entryBody(reader, entry, budget.limits.chunkSize), existing?.type === "file" ? existing : undefined, entry, options, budget, preparedAncestors));
       }
+      // Each deferred link is visited only when its target becomes available.
+      // Iteration also resolves chains without recursion or repeated full scans.
+      const available = hardlinks.has(path) ? [] : [path];
+      for (let index = 0; index < available.length; index++) {
+        const target = available[index]!;
+        const siblings = waiting.get(target);
+        if (!siblings) continue;
+        waiting.delete(target);
+        for (const destination of siblings) {
+          const pendingLink = hardlinks.get(destination)!;
+          if (!await link(pendingLink)) fail(`hardlink target disappeared: ${display(target)}`);
+          hardlinks.delete(destination);
+          available.push(destination);
+        }
+      }
       await reader.padding(entry.size);
       let shownExtractName = options.showTransformedNames
         ? (options.strip > 0 && relative !== undefined ? (effectiveEntryName.endsWith("/") && relative ? `${relative}/` : relative) : effectiveEntryName)
@@ -466,6 +526,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
       }
       if (options.verbose) await budget.output(`${quoteName(shownExtractName, options.quotingStyle)}\n`);
     }
+    if (hardlinks.size) fail(`hardlink target not found: ${display(hardlinks.values().next().value!.target)}`);
     for (let index = 0; index < options.operands.length; index++) if (!matched.has(index)) fail(`member not found: ${display(options.operands[index]!.name)}`);
     for (const [, value] of [...directories].sort(([first], [second]) => second.length - first.length)) {
       await metadata(context, value.ancestors, value.entry, options);

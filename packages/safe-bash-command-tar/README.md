@@ -36,6 +36,8 @@ Listing and member selection accept FIFO, device, and GNU incremental-directory 
 
 Append (`-r`), update (`-u`), delete (`--delete`), and concatenate (`-A`) support uncompressed archives with global PAX headers. Append and update also create an archive when it does not exist.
 
+Hardlinks preserve shared file and symlink inodes. Extraction accepts safe existing targets and defers missing targets until their selected archive member appears, including chains of forward links. Missing targets and cycles fail; later members replacing a pending link take precedence. Targets must stay within the extraction root, without symlink ancestors, and linked symlinks must remain safe at their new location.
+
 Creation and extraction require guarded atomic publication; unsupported host filesystem mutations fail with `ENOTSUP`. Built-in gzip, bzip2, xz and zstd codecs can be selected without launching a host process. Large jobs need suitable caller-backed scratch storage.
 
 `-p` restores all permission bits, including setuid, setgid and sticky bits. `--same-owner` restores numeric IDs through guarded filesystem metadata updates; backends that cannot change ownership report an error. By default extraction keeps filesystem-assigned ownership. Owner names are retained in USTAR/PAX archives and verbose listings; `--numeric-owner` lists IDs instead. Creation accepts `--owner=NAME:ID`, `--group=NAME:ID` (or numeric IDs), and octal or symbolic `--mode`. Bare account names require account lookup, which is unavailable in the sandbox. PAX ACL and extended-attribute records are rejected explicitly because the filesystem contract cannot restore them.

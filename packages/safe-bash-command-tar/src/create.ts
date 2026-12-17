@@ -79,7 +79,6 @@ export async function manifest(context: CommandContext, options: TarOptions, bud
     if (options.format === "pax" && stat.atimeNs !== undefined) entry.atime = (Number(stat.atimeNs / 1_000_000_000n) + Number(stat.atimeNs % 1_000_000_000n) / 1e9);
     let sourceLink: string | undefined;
     if (stat.type === "symlink") {
-      if ((stat.nlink ?? 1n) > 1n) fail("hardlinked symbolic-link sources are unsupported");
       entry.linkname = await operation(context, () => readlinkFusePath(context.fs, path, { signal: context.signal }));
       sourceLink = entry.linkname;
       if (options.transforms.length) entry.linkname = await transformedNames.apply(entry.linkname);

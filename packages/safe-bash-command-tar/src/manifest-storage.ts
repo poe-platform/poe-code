@@ -40,7 +40,7 @@ export class ManifestStorage implements AsyncIterable<SourceEntry> {
       else await this.identities.set(old.identity, identity);
       await this.bindings.delete(path);
     }
-    if (node.attr.type !== "file") return;
+    if (node.attr.type !== "file" && node.attr.type !== "symlink") return;
     let id = this.inodeIds.get(node.ino);
     if (id === undefined) { id = this.inodeIds.size; this.inodeIds.set(node.ino, id); }
     const identityKey = String(id);

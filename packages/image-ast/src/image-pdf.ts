@@ -3,7 +3,8 @@ import {parseColor} from "./ast.js";
 import {pdfImageDimensions} from "./codecs/pdf-geometry.js";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {checkLimitInputPixels} from "./limits.js";
-import {PdfFileSource,PdfRetainedReader,PdfError,renderRetainedPagePixels,type PdfRetainedPage} from "@poe-code/pdf-ast/image";
+import type {PdfRetainedReader,PdfRetainedPage} from "@poe-code/pdf-ast/image";
+import {loadPdfImage} from "./pdf-runtime.js";
 import {normalizePath,type FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import type {ImageByteSource,ImageByteStorage,StoredRgbaImage} from "./codecs/png-storage.js";
 import {isPdfBytes} from "./codecs/svg-pdf.js";
@@ -21,6 +22,7 @@ async function openPdfImage(source:ImageByteSource,fs:FuseFileSystem,directory:s
  directory=normalizePath(directory);
  if(!fs.createAnonymous||!fs.write)throw new UnsupportedStoredResource();
  const chunks=(async function*(){for(let position=0;position<size;position+=16384){signal.throwIfAborted();const length=Math.min(16384,size-position),bytes=await source.read(position,length,{signal});signal.throwIfAborted();if(!(bytes instanceof Uint8Array)||bytes.length!==length)throw new Error("Truncated PDF image source");yield bytes;}})();
+ const {PdfFileSource,PdfRetainedReader,PdfError}=loadPdfImage();
  const retained=await PdfFileSource.fromStream(fs,directory,chunks,{signal});
  let document:PdfRetainedReader|undefined;
  const owned=storage?undefined:new PagedStorage({fs,cwd:directory,env:{},signal});
@@ -52,7 +54,7 @@ export async function tryPdfDecode(source:ImageByteSource,storage:ImageByteStora
  try{
   const density=settings.density??72,densityY=settings.densityY??density;
   const background=parseColor(settings.pdfBackground??"white");
-  const rendered=await renderRetainedPagePixels(owner.page,{fs,directory},{signal,transparent:background.a<255,background:{r:background.r/255,g:background.g/255,b:background.b/255},useCropBox:settings.useCropBox,...(densityY===density?{scale:density/72}:{dpiX:owner.quarter?densityY:density,dpiY:owner.quarter?density:densityY}),imageStorage:storage,retainActualText:true,compactNumbers:true,compactKeywords:true,chunkBytes:4096,tileSize:64});
+  const rendered=await loadPdfImage().renderRetainedPagePixels(owner.page,{fs,directory},{signal,transparent:background.a<255,background:{r:background.r/255,g:background.g/255,b:background.b/255},useCropBox:settings.useCropBox,...(densityY===density?{scale:density/72}:{dpiX:owner.quarter?densityY:density,dpiY:owner.quarter?density:densityY}),imageStorage:storage,retainActualText:true,compactNumbers:true,compactKeywords:true,chunkBytes:4096,tileSize:64});
   const {width,height}=rendered,length=width*height*4;checkLimitInputPixels(width,height,settings);
   const position=storage.allocate(length);
   if(!Number.isSafeInteger(position)||position<0||!Number.isSafeInteger(position+length))throw new RangeError("Invalid PDF image backing allocation");

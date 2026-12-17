@@ -7,7 +7,7 @@ import { bmpProfileRange } from "./bmp-profile.js";
 import { decodePngImage } from "./png.js";
 import {normalizeTiffIptc} from "./iptc.js";
 import {tiffTextProperties,tiffPhotometricNames,tiffSubfileTypes} from "./tiff-properties.js";
-import {decodeCcittFax} from "@poe-code/pdf-ast";
+import {loadPdf} from "../pdf-runtime.js";
 import {tiffPageSteps} from "./tiff-pages.js";
 import {createTiffIntegerEncoder} from "./tiff-integer.js";
 import {encodeTiffFloatSamples} from "./tiff-float.js";
@@ -757,7 +757,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
     }
     if (compression === 3 || compression === 4) {
       if (bitsPerSample !== 1 || samplesPerPixel !== 1 || (faxOptions & 2)) throw new Error("Unsupported TIFF CCITT options");
-      const packed = decodeCcittFax(rawSlice, { Columns: rowSamples, Rows: expectedBytes / rowSamples, K: compression === 4 ? -1 : faxOptions & 1, EndOfLine: compression === 3, BlackIs1: true });
+      const packed = loadPdf().decodeCcittFax(rawSlice, { Columns: rowSamples, Rows: expectedBytes / rowSamples, K: compression === 4 ? -1 : faxOptions & 1, EndOfLine: compression === 3, BlackIs1: true });
       const unpacked = new Uint8Array(expectedBytes), packedStride = Math.ceil(rowSamples / 8);
       for (let i = 0; i < unpacked.length; i++) {
         const x = i % rowSamples;

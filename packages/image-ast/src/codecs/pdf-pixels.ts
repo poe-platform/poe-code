@@ -1,6 +1,7 @@
 import { jpegSourceHash } from "./jpeg-source.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { cosArray, cosDict, cosName, cosNumber, cosStream, cosString, type PdfDocument, type PdfImageHandle } from "@poe-code/pdf-ast";
+import type { PdfDocument, PdfImageHandle } from "@poe-code/pdf-ast";
+import { loadPdf } from "../pdf-runtime.js";
 import { PngPalette } from "./png-palette.js";
 import type { RgbaImage } from "../ast.js";
 
@@ -51,6 +52,7 @@ export class PdfPixels {
 }
 
 export function embedPdfImage(document: PdfDocument, image: RgbaImage): PdfImageHandle {
+  const { cosArray, cosDict, cosName, cosNumber, cosStream, cosString } = loadPdf();
   const source = image.jpegSource;
   const data = image.data16 ? Uint8Array.from(image.data16, value => Math.round(value / 257)) : image.data;
   const pixels = new PdfPixels(image, !!source);

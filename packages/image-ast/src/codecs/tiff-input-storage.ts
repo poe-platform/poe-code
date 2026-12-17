@@ -4,7 +4,7 @@ import {tiffExifSteps} from "./tiff-exif.js";
 import {tiffReversedBytes} from "./tiff-compression.js";
 import {normalizeTiffIptc} from "./iptc.js";
 import {tiffTextProperties,tiffPhotometricNames,tiffSubfileTypes} from "./tiff-properties.js";
-import {decodeCcittFaxChunks} from "@poe-code/pdf-ast";
+import {loadPdf} from "../pdf-runtime.js";
 import {tiffPageSteps} from "./tiff-pages.js";
 import {tiffLabSamples,tiffLabToRgb} from "./tiff-lab.js";
 import {tiffYCbCrToRgb} from "./tiff-ycbcr.js";
@@ -220,7 +220,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
    };
    const packedStride=Math.ceil(rowSamples/8),rowCount=expected/rowSamples,buffer=new Uint8Array(4096);
    let packedAt=0,used=0;
-   for await(const chunk of decodeCcittFaxChunks(open,{Columns:rowSamples,Rows:rowCount,K:compression===4?-1:faxOptions&1,EndOfLine:compression===3,BlackIs1:true},{signal,chunkBytes:4096,maxRowBytes:packedStride,maxDecodedBytes:packedStride*rowCount})){
+   for await(const chunk of loadPdf().decodeCcittFaxChunks(open,{Columns:rowSamples,Rows:rowCount,K:compression===4?-1:faxOptions&1,EndOfLine:compression===3,BlackIs1:true},{signal,chunkBytes:4096,maxRowBytes:packedStride,maxDecodedBytes:packedStride*rowCount})){
     if(packedSamples){await append(chunk);continue;}
     for(const byte of chunk){
      const x=(packedAt++%packedStride)*8;

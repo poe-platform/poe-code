@@ -8,7 +8,7 @@ import {parseSvgNumber} from "./svg-number.js";
 import {rasterSvgElement,svgInheritedFields,type SvgPixel} from "./svg-renderer.js";
 export type {SvgPixel} from "./svg-renderer.js";
 export {FONT_5X7} from "./font-5x7.js";
-import { PdfDocument, dictGet, renderPdfPageToPng } from "@poe-code/pdf-ast";
+import { loadPdf } from "../pdf-runtime.js";
 import { parseColor, type ImageMetadata, type RgbaImage, type SharpInputOptions } from "../ast.js";
 import { decodePngImage } from "./png.js";
 
@@ -54,6 +54,7 @@ export function readPdfMetadata(
   bytes: Uint8Array,
   options?: Pick<SharpInputOptions, "page" | "density" | "densityY" | "useCropBox">
 ): ImageMetadata {
+  const { PdfDocument, dictGet } = loadPdf();
   const doc = PdfDocument.load(bytes);
   const pageIdx = Math.max(0, Math.min(doc.pageCount - 1, options?.page ?? 0));
   const page = doc.getPage(pageIdx);
@@ -83,6 +84,7 @@ export function decodePdfImage(
   bytes: Uint8Array,
   options?: Pick<SharpInputOptions, "page" | "density" | "densityY" | "useCropBox" | "pdfBackground">
 ): RgbaImage {
+  const { PdfDocument, renderPdfPageToPng } = loadPdf();
   const doc = PdfDocument.load(bytes);
   const pageIdx = Math.max(0, Math.min(doc.pageCount - 1, options?.page ?? 0));
   const density = options?.density ?? 72;
@@ -103,6 +105,7 @@ export function decodePdfImage(
 }
 
 export function encodePdfImage(img: RgbaImage): Uint8Array {
+  const { PdfDocument } = loadPdf();
   const doc = PdfDocument.create();
   for (const image of img.pdfPages ?? [img]) {
     const embedded = embedPdfImage(doc, image);

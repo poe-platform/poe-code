@@ -1,3 +1,5 @@
+import { spongeDiagnostic } from "./diagnostics.js";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { resolveFuseParent, scopeFuseFileSystem, type FuseEntry } from "@poe-code/safe-fs/runtime-core";
 import { openFileOutput } from "safe-bash-contracts/filesystem-output";
 import { FsError } from "safe-bash-contracts";
@@ -38,35 +40,6 @@ export function settings(options: SpongeCommandsOptions = {}): SpongeLimits {
     if (value !== Infinity && (!Number.isSafeInteger(value) || value < 1)) throw new RangeError(`Invalid sponge limit: ${name}`);
   }
   return Object.freeze(limits);
-}
-
-async function collectSourceBytes(source: ByteSource, maxBytes: number, signal: AbortSignal, admit: (bytes: number) => void): Promise<Uint8Array> {
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  let quantum = 0;
-  let chunksRead = 0;
-  for await (const chunk of readBytes(source, signal)) {
-    total += chunk.byteLength;
-    admit(chunk.byteLength);
-    signal.throwIfAborted();
-    quantum += Math.max(1, chunk.byteLength);
-    if (quantum >= 16384 || ++chunksRead >= 128) { quantum = 0; chunksRead = 0; await yieldTurn(signal); }
-    if (total > maxBytes) {
-      throw new PublicDiagnostic(`input exceeds maximum buffered size of ${maxBytes} bytes`);
-    }
-    if (chunk.byteLength > 0) {
-      chunks.push(chunk);
-    }
-  }
-  if (chunks.length === 0) return new Uint8Array(0);
-  if (chunks.length === 1) return chunks[0]!;
-  const result = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    result.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return result;
 }
 
 export function createSpongeCommand(options: SpongeCommandsOptions = {}): CommandDefinition {
@@ -110,12 +83,40 @@ export function createSpongeCommand(options: SpongeCommandsOptions = {}): Comman
         if (context.env.POSIXLY_CORRECT !== undefined) break;
       }
 
+      let operation = "failed to read from stdin";
+      const storage = new PagedStorage(context);
       try {
         const maxBytes = Math.min(limits.maxBufferedBytes, (context as { limits?: { maxInputBytes?: number } }).limits?.maxInputBytes ?? limits.maxBufferedBytes);
-        const buffered = await collectSourceBytes(context.stdin, maxBytes, context.signal, admit);
+        const start = storage.allocate(0);
+        let length = 0, quantum = 0, chunksRead = 0;
+        for await (const chunk of readBytes(context.stdin, context.signal)) {
+          admit(chunk.byteLength);
+          if (chunk.byteLength > maxBytes - length) {
+            throw new PublicDiagnostic(`input exceeds maximum buffered size of ${maxBytes} bytes`);
+          }
+          length += chunk.byteLength;
+          // Copy borrowed producer bytes before requesting the next chunk.
+          for (let offset = 0; offset < chunk.byteLength; offset += 16384) {
+            const bytes = chunk.subarray(offset, offset + 16384);
+            operation = "error writing buffer to temporary file";
+            await storage.append(bytes);
+            operation = "failed to read from stdin";
+            quantum += bytes.byteLength;
+            if (quantum >= 16384) { quantum = 0; chunksRead = 0; await yieldTurn(context.signal); }
+          }
+          if (++chunksRead >= 128) { chunksRead = 0; await yieldTurn(context.signal); }
+        }
+        async function* buffered(): ByteSource {
+          for (let offset = 0; offset < length; offset += 16384) {
+            const bytes = await storage.read(start + offset, Math.min(16384, length - offset));
+            yield bytes;
+            await yieldTurn(context.signal);
+          }
+        }
 
         if (files.length === 0) {
-          await writeBytes(context.stdout, buffered, context.signal);
+          operation = "error writing buffer to output file";
+          for await (const bytes of buffered()) await writeBytes(context.stdout, bytes, context.signal);
           return { exitCode: 0 };
         }
 
@@ -125,6 +126,7 @@ export function createSpongeCommand(options: SpongeCommandsOptions = {}): Comman
         const fs = scopeFuseFileSystem(context.fs, () => {}, context.signal);
         context.registerCleanup?.(() => fs.destroy());
         try {
+          operation = "error opening output file";
           const parent = await resolveFuseParent(fs, targetPath, { signal: context.signal });
           if (parent.trailingSlash) throw new FsError("ENOTDIR", { path: targetPath });
           let existing: FuseEntry | undefined;
@@ -135,48 +137,77 @@ export function createSpongeCommand(options: SpongeCommandsOptions = {}): Comman
           }
           if (existing && existing.attr.type !== "file") {
             const output = await openFileOutput({ ...context, fs }, targetPath, { flag: "w" });
-            try { await output.sink.write(buffered); await output.finish(); }
+            operation = "error writing buffer to output file";
+            try { for await (const bytes of buffered()) await output.sink.write(bytes); await output.finish(); }
             finally { await output.abort(new FsError("EBADF")); }
           } else {
-            if (!fs.publish) throw new FsError("ENOTSUP", { syscall: "publish", path: targetPath });
-            if (existing && existing.attr.revision === undefined) throw new FsError("ENOTSUP", { syscall: "publish", path: targetPath });
-            if (append && existing && maxBytes !== Infinity && existing.attr.size + BigInt(buffered.byteLength) > BigInt(maxBytes)) {
+            if (append && existing && maxBytes !== Infinity && existing.attr.size + BigInt(length) > BigInt(maxBytes)) {
               throw new PublicDiagnostic(`combined output exceeds maximum buffered size of ${maxBytes} bytes`);
             }
-            const reader = append && existing ? await fs.open(existing.ino, { access: "read", signal: context.signal }) : undefined;
-            const previous = existing;
-            async function* source(data: Uint8Array): AsyncGenerator<Uint8Array> {
-              let offset = 0n;
-              if (reader !== undefined && previous) {
-                while (true) {
-                  const bytes = await fs.read(previous.ino, reader, offset, 65536, { signal: context.signal });
-                  if (!bytes.byteLength) break;
-                  offset += BigInt(bytes.byteLength);
-                  if (maxBytes !== Infinity && offset + BigInt(data.byteLength) > BigInt(maxBytes)) throw new PublicDiagnostic(`combined output exceeds maximum buffered size of ${maxBytes} bytes`);
-                  admit(bytes.byteLength);
-                  yield bytes;
-                }
+            const previousStart = storage.allocate(0);
+            let previousLength = 0;
+            if (append && existing) {
+              operation = "read file";
+              const reader = await fs.open(existing.ino, { access: "read", signal: context.signal });
+              while (true) {
+                const bytes = await fs.read(existing.ino, reader, BigInt(previousLength), 16384, { signal: context.signal });
+                if (!bytes.byteLength) break;
+                if (bytes.byteLength > maxBytes - length - previousLength) throw new PublicDiagnostic(`combined output exceeds maximum buffered size of ${maxBytes} bytes`);
+                admit(bytes.byteLength);
+                operation = "error writing buffer to temporary file";
+                await storage.append(bytes);
+                operation = "read file";
+                previousLength += bytes.byteLength;
+                await yieldTurn(context.signal);
               }
-              yield data;
             }
-            await writeFileOutput(context, buffered, async data => {
-              const published = await fs.publish!(parent.ino, parent.name, source(data), {
-                expected: existing?.attr.revision ?? null,
-                ...(existing?.attr.mode === undefined ? {} : { mode: existing.attr.mode & 0o7777 }),
-                ...(maxBytes === Infinity ? {} : { maxBytes }), signal: context.signal,
-              });
+            let sourceFailed = false;
+            async function* source(): AsyncGenerator<Uint8Array> {
+              try {
+                for (let offset = 0; offset < previousLength; offset += 16384) {
+                  yield await storage.read(previousStart + offset, Math.min(16384, previousLength - offset));
+                  await yieldTurn(context.signal);
+                }
+                yield* buffered();
+              } catch (error) { sourceFailed = true; throw error; }
+            }
+            // Admit input output once, before either publication or ordinary writes.
+            for await (const bytes of buffered()) await writeFileOutput(context, bytes, async () => {});
+            let published: FuseEntry | undefined;
+            if (fs.publish && (!existing || existing.attr.revision !== undefined)) {
+              try {
+                operation = "error writing buffer to output file";
+                published = await fs.publish(parent.ino, parent.name, source(), {
+                  expected: existing?.attr.revision ?? null,
+                  ...(existing?.attr.mode === undefined ? {} : { mode: existing.attr.mode & 0o7777 }),
+                  ...(maxBytes === Infinity ? {} : { maxBytes }), signal: context.signal,
+                });
+              } catch (error) {
+                context.signal.throwIfAborted();
+                // Replacement may be unavailable even when ordinary writes are allowed.
+                // Conflicts, quota failures and I/O errors must still leave the file alone.
+                if (sourceFailed || !(error instanceof FsError) || !["ENOTSUP", "EXDEV", "EACCES", "EPERM"].includes(error.code)) throw error;
+              }
+            }
+            if (published) {
               await fs.forget(published.ino, 1);
-            });
+            } else {
+              // Replay the checked snapshot, including old append bytes, after a
+              // refused publication. The same filesystem still controls write access.
+              operation = "error opening output file";
+              const output = await openFileOutput({ ...context, fs, outputBudget: "independent" }, targetPath, { flag: "w" });
+              operation = "error writing buffer to output file";
+              try { for await (const bytes of source()) await output.sink.write(bytes); await output.finish(); }
+              finally { await output.abort(new FsError("EBADF")); }
+            }
           }
         } finally { await fs.destroy(); }
         return { exitCode: 0 };
       } catch (err) {
         context.signal.throwIfAborted();
-        if (!(err instanceof PublicDiagnostic) && !(err instanceof FsError)) throw err;
-        const msg = err instanceof Error ? err.message : String(err);
-        await writeText(context.stderr, `sponge: ${msg}\n`);
+        await writeText(context.stderr, spongeDiagnostic(err, operation));
         return { exitCode: 1 };
-      }
+      } finally { await storage.close(); }
     },
   };
 }

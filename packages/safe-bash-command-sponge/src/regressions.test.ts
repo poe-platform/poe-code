@@ -77,7 +77,9 @@ test('sponge append preserves the target on a non-ENOENT read failure', async ()
   await writeFuseFile(run.backing, '/output', original);
   const failure = new Error('read denied');
   run.context.fs.read = async () => { throw failure; };
-  await assert.rejects(async () => createSpongeCommand().execute(run.context), (error: unknown) => error === failure);
+  assert.equal((await createSpongeCommand().execute(run.context)).exitCode, 1);
+  assert.equal(run.diagnostic(), 'read file: Input/output error\n');
+  assert.equal(run.output(), '');
   assert.deepEqual(await readFuseFile(run.backing, '/output'), original);
 });
 
@@ -96,7 +98,7 @@ for (const maxBufferedBytes of [8, Infinity]) {
     await writeFuseFile(run.backing, '/output', original);
     await setattrFusePath(run.backing, '/output', { mode: 0o200 });
     assert.equal((await createSpongeCommand({ maxBufferedBytes }).execute(run.context)).exitCode, 1);
-    assert.match(run.diagnostic(), /EACCES/);
+    assert.equal(run.diagnostic(), "read file: Permission denied\n");
     await setattrFusePath(run.backing, '/output', { mode: 0o600 });
     assert.deepEqual(await readFuseFile(run.backing, '/output'), original);
   });
@@ -150,7 +152,9 @@ for (const append of [false, true]) {
     await writeFuseFile(fs, "/output", new TextEncoder().encode("OLD"));
     const failure = new Error("rename failed");
     run.context.fs.publish = async () => { throw failure; };
-    await assert.rejects(async () => createSpongeCommand().execute(run.context), error => error === failure);
+    assert.equal((await createSpongeCommand().execute(run.context)).exitCode, 1);
+    assert.equal(run.diagnostic(), "error writing buffer to output file: Input/output error\n");
+    assert.equal(run.output(), "");
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "OLD");
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["output"]);
   });

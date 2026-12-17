@@ -116,6 +116,14 @@ test("public audio composition retains its inventory, validation and configured 
     assert.ok(result.stdout.length > 0);
     if (command.startsWith("ffprobe")) assert.ok(result.stdout.includes("registered ASTs: none"));
   }
+  const inspected = await shell.exec("sox -n -r 8000 /sample.wav synth 0.01 sine 440 && soxi -V0 -bp /sample.wav");
+  assert.equal(inspected.exitCode, 0, inspected.stderr);
+  assert.equal(inspected.stdout, "16\n");
+  assert.equal(inspected.stderr, "");
+  const missing = await shell.exec("soxi -V0 /missing.wav");
+  assert.equal(missing.exitCode, 1);
+  assert.equal(missing.stdout, "");
+  assert.equal(missing.stderr, "");
 });
 
 test("explicit command and family selection; full profile retains the optional inventory", () => {

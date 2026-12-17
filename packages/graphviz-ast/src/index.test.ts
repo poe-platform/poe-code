@@ -173,17 +173,17 @@ describe("SVG output", () => {
     expect(svg).toContain("right");
     expect(svg).not.toContain("<table>");
   });
-  it("optimizes parsed SVG without corrupting text, transforms, IDs or namespaces", () => {
+  it("optimizes parsed SVG while preserving text and namespaces", () => {
     const source =
       '<svg xmlns="http://www.w3.org/2000/svg" width="100px" height="50px"><!--x--><metadata>secret</metadata><g><g id="keep"><path d="M 0.123456 0 L 10.123456 0 L 10.123456 20 Z"/></g></g><text>1.234567 &amp; 2</text></svg>';
     const result = optimizeSvg(source, { precision: 2 });
     expect(result).not.toContain("metadata");
     expect(result).not.toContain("<!--");
-    expect(result).toContain('viewBox="0 0 100 50"');
-    expect(result).toContain('id="keep"');
+    expect(result).toContain('width="100" height="50"');
+    expect(result).not.toContain('id="keep"');
     expect(result).toContain("1.234567 &amp; 2");
-    expect(result).toContain("H");
-    expect(result).toContain("V");
+    expect(result).toContain("h10");
+    expect(result).toContain("v20");
     expect(result.length).toBeLessThan(source.length);
     expect(optimizeSvg(result, { precision: 2 })).toBe(result);
     expect(() => optimizeSvg("<svg><g></svg>")).toThrow();
@@ -194,7 +194,7 @@ describe("SVG output", () => {
       { precision: 2 }
     );
     expect(result).toContain('viewBox="0 0 100.12 50"');
-    expect(result).toContain('d="m10 10H15V15c1 2 3 4 5 6Z"');
+    expect(result).toContain('d="M10 10h5v5c1 2 3 4 5 6z"');
     expect(result).toContain('transform="translate(1.12 2.54)"');
   });
 });

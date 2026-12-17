@@ -19,7 +19,7 @@ flowchart LR
 | `serializeDot(graph)`              | Write an editable DOT AST back to DOT                                              |
 | `layoutGraph(graph, options?)`     | Resolve graph semantics and calculate nodes, clusters, edge paths and bounds       |
 | `renderSvg(layout)`                | Render graph geometry and labels as SVG                                            |
-| `optimizeSvg(svg, { precision? })` | Strip comments/metadata, round geometry, compact paths and flatten empty groups    |
+| `optimizeSvg(svg, { precision? })` | Apply SVGO 4 default optimizations to styles, IDs, colors, shapes and paths    |
 
 ## Get started
 
@@ -39,7 +39,8 @@ const svg = optimizeSvg(renderSvg(geometry), { precision: 2 });
 ## Usage notes
 
 Parse DOT graphs, calculate layered layouts, and render deterministic SVG without
-a Graphviz executable, DOM, network access, or runtime dependencies. This private
+a Graphviz executable, DOM, or network access. SVG optimization bundles the SVGO 4
+browser runtime, retains the 256-level XML nesting limit, and does not expand DTD entities. This private
 package supplies the graph engine for safe-bash Graphviz commands. Nodes default
 to unfilled ellipses with black outlines and 14-point Times text. Set DOT
 attributes or `layoutGraph` options to customize their appearance. Pass

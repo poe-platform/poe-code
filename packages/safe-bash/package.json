@@ -132,7 +132,7 @@
           "portable": true
         },
         "safe-bash-text-stream-engine": {
-          "version": "0.0.23",
+          "version": "0.0.28",
           "dependencies": {
             "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32",
@@ -1232,17 +1232,17 @@
           "portable": true
         },
         "safe-bash-command-rev": {
-          "version": "0.0.15",
+          "version": "0.0.18",
           "dependencies": {
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.20",
-            "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.14"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.42",
+            "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.28"
           },
           "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20",
-            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.20",
-            "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.14"
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32",
+            "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.42",
+            "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.28"
           },
           "portable": true
         },
@@ -5069,7 +5069,7 @@
     "safe-bash-command-printenv": "npm:@poe-platform/safe-bash-command-printenv@0.0.19",
     "safe-bash-media-engine": "npm:@poe-platform/safe-bash-media-engine@0.0.23",
     "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.26",
-    "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.23",
+    "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.28",
     "safe-bash-command-jq": "npm:@poe-platform/safe-bash-command-jq@0.0.20",
     "safe-bash-command-pdftk": "npm:@poe-platform/safe-bash-command-pdftk@0.0.63",
     "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.351",
@@ -5085,7 +5085,7 @@
     "safe-bash-command-base32": "npm:@poe-platform/safe-bash-command-base32@0.0.18",
     "safe-bash-command-timeout": "npm:@poe-platform/safe-bash-command-timeout@0.0.15",
     "safe-bash-command-gpg": "npm:@poe-platform/safe-bash-command-gpg@0.0.35",
-    "safe-bash-command-rev": "npm:@poe-platform/safe-bash-command-rev@0.0.15",
+    "safe-bash-command-rev": "npm:@poe-platform/safe-bash-command-rev@0.0.18",
     "safe-bash-command-csvgrep": "npm:@poe-platform/safe-bash-command-csvgrep@0.0.26",
     "safe-bash-command-paste": "npm:@poe-platform/safe-bash-command-paste@0.0.19",
     "safe-bash-command-touch": "npm:@poe-platform/safe-bash-command-touch@0.0.15",

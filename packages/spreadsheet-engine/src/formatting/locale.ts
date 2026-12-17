@@ -21,10 +21,18 @@ const german: FormattingLocaleProfile = Object.freeze({ decimal: ",", thousand: 
   months: Object.freeze(["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]),
   weekdays: Object.freeze(["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"]),
   shortWeekdays: Object.freeze(["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]) });
+// glibc pl_PL numeric/time data and Gnumeric/GOffice Polish value spellings.
+const polish: FormattingLocaleProfile = Object.freeze({ decimal: ",", thousand: "\u202f", trueText: "PRAWDA", falseText: "FAŁSZ",
+  errors: Object.freeze({ "#NULL!": "#PUSTE!", "#DIV/0!": "#DZIEL/0!", "#VALUE!": "#WARTOŚĆ!", "#REF!": "#ODWOŁANIE!",
+    "#NAME?": "#NAZWA?", "#NUM!": "#LICZBA!", "#N/A": "#N/D" }),
+  months: Object.freeze(["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia"]),
+  weekdays: Object.freeze(["niedziela", "poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota"]),
+  shortWeekdays: Object.freeze(["nie", "pon", "wto", "śro", "czw", "pią", "sob"]) });
 /** Explicit captured profiles; no host locale or Intl lookup. */
 export function formattingLocale(name: string): FormattingLocaleProfile {
-  if (["C", "POSIX", "C.UTF-8", "C.utf8", "en_US", "en_US.UTF-8", "en_US.utf8"].includes(name)) return english;
+  if (["C", "POSIX", "C.UTF-8", "C.utf8", "en_US", "en_US.UTF-8", "en_US.utf8", "en_GB.UTF-8", "en_GB.utf8"].includes(name)) return english;
   if (["de_DE", "de_DE.UTF-8", "de_DE.utf8"].includes(name)) return german;
+  if (["pl_PL.UTF-8", "pl_PL.utf8"].includes(name)) return polish;
   throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: uncaptured format locale");
 }
 

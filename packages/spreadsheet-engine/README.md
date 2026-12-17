@@ -60,7 +60,12 @@ try {
 The compatibility `poe-code/ssconvert` entrypoint retains the existing complete
 format set and rendering/clipboard defaults. This composable entrypoint requires
 explicit rendering and clipboard capabilities for those optional operations.
-The private workspace is bundled into containing products.
+The private workspace is bundled into containing products. Injected `LANG`,
+`LC_ALL`, and category overrides support C/POSIX, US English, and UTF-8 German
+(`de_DE.UTF-8`), British English (`en_GB.UTF-8`), and Polish (`pl_PL.UTF-8`),
+including `.utf8` aliases. Numeric punctuation and UTF-8 encoding come from
+bundled profiles; the engine does not read or change the host locale. Unsupported
+locale names and format-specific features still report explicit errors.
 
 ## Streams and working storage
 

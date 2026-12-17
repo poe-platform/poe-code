@@ -1,8 +1,11 @@
 import { SsconvertError, type Environment } from "../contracts.js";
 
-const capturedLocales: Readonly<Record<string, "C" | "C.UTF-8" | "en_US" | "en_US.UTF-8">> = Object.freeze({
+const capturedLocales: Readonly<Record<string, "C" | "C.UTF-8" | "en_US" | "en_US.UTF-8" | "de_DE.UTF-8" | "en_GB.UTF-8" | "pl_PL.UTF-8">> = Object.freeze({
   C: "C", POSIX: "C", "C.UTF-8": "C.UTF-8", "C.utf8": "C.UTF-8",
-  en_US: "en_US", "en_US.UTF-8": "en_US.UTF-8", "en_US.utf8": "en_US.UTF-8"
+  en_US: "en_US", "en_US.UTF-8": "en_US.UTF-8", "en_US.utf8": "en_US.UTF-8",
+  "de_DE.UTF-8": "de_DE.UTF-8", "de_DE.utf8": "de_DE.UTF-8",
+  "en_GB.UTF-8": "en_GB.UTF-8", "en_GB.utf8": "en_GB.UTF-8",
+  "pl_PL.UTF-8": "pl_PL.UTF-8", "pl_PL.utf8": "pl_PL.UTF-8"
 });
 
 /** glibc setlocale("", category): nonempty LC_ALL, category, LANG, then C. */
@@ -19,7 +22,7 @@ export function localeCategory(environment: Environment, category: "LC_CTYPE" | 
 }
 
 /** The converter captures LC_CTYPE when opened, before the export locale override. */
-export function converterLocale(environment: Environment): "C" | "C.UTF-8" | "en_US" | "en_US.UTF-8" {
+export function converterLocale(environment: Environment): "C" | "C.UTF-8" | "en_US" | "en_US.UTF-8" | "de_DE.UTF-8" | "en_GB.UTF-8" | "pl_PL.UTF-8" {
   const name = localeCategory(environment, "LC_CTYPE");
   const captured = Object.hasOwn(capturedLocales, name) ? capturedLocales[name] : undefined;
   if (captured === undefined)

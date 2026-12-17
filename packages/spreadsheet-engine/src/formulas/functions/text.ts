@@ -164,7 +164,6 @@ function temporalNumber(source: string, host: Pick<FunctionHost, "context" | "bo
   return sign * (hour * 3600 + minute * 60 + second) / 86400;
 }
 export function matchNumber(source: string, host: Pick<FunctionHost, "context" | "book" | "tick" | "dialect">, separator?: string, grouping?: string, allowTemporal: boolean | "date" = true): number | boolean | undefined {
-  if (!["C", "C.UTF-8", "C.utf8", "en_US", "en_US.UTF-8", "de_DE", "de_DE.UTF-8", "de_DE.utf8"].includes(host.context.environment.locale)) unsupported("uncaptured number locale");
   const locale = formattingLocale(host.context.environment.locale);
   separator ??= locale.decimal;
   // format_match_simple recognizes booleans without trimming whitespace.

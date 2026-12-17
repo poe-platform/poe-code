@@ -30,6 +30,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+Long options accept unique abbreviations, such as `--nul` for `--null` and `--hel` for `--help`.
+
 Values come from the virtual command environment. A requested variable that is absent produces a nonzero exit status.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

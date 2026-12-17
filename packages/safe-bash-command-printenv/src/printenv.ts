@@ -9,15 +9,15 @@ export function createPrintenvWithSettings(configuration: Settings): CommandDefi
     for (; offset < context.args.length; offset++) {
       const argument = context.args[offset]!;
       if (argument === "--") { offset++; break; }
-      if (argument === "--help") {
+      if (argument.startsWith("--") && "--help".startsWith(argument)) {
         await emit(context, "Usage: printenv [-0|--null] [--] [NAME ...]\nPrint only the virtual command environment.\n", configuration.limits);
         return 0;
       }
-      if (argument === "--version") {
+      if (argument.startsWith("--") && "--version".startsWith(argument)) {
         await emit(context, "printenv (safe-bash virtual command)\n", configuration.limits);
         return 0;
       }
-      if (argument === "--null" || /^-0+$/.test(argument)) { separator = "\0"; continue; }
+      if ((argument.startsWith("--") && "--null".startsWith(argument)) || /^-0+$/.test(argument)) { separator = "\0"; continue; }
       if (argument.startsWith("-") && argument !== "-") throw new CommandFailure(`invalid option: ${argument}`, 2);
       break;
     }
@@ -69,7 +69,7 @@ export function evalSyncPrintenv(
       offset++;
       break;
     }
-    if (arg === "--null" || /^-0+$/.test(arg)) {
+    if ((arg.startsWith("--") && "--null".startsWith(arg)) || /^-0+$/.test(arg)) {
       separator = "\0";
       continue;
     }

@@ -455,7 +455,8 @@ export function* encodeQrSteps(
     throw new QrEncodingError("Invalid QR version or level");
   let cached: number[] | undefined,
     cachedGroup = -1;
-  for (let version = min; version <= max; version++) {
+  const last = options.strict && options.version ? min : max;
+  for (let version = min; version <= last; version++) {
     const cap = capacity(version, level, micro);
     if (!cap.bits) continue;
     const group = micro ? version : version < 10 ? 0 : version < 27 ? 1 : 2;
@@ -473,7 +474,6 @@ export function* encodeQrSteps(
         version,
         modules: matrix(codewords(cached.slice(), version, level, micro), version, level, micro)
       };
-    if (options.strict) break;
   }
   throw new QrEncodingError("Input does not fit the requested QR symbol");
 }

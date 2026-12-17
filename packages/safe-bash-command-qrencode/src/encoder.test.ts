@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { encodeQr, reedSolomon } from "./encoder.js";
+import { encodeQr, QrEncodingError, reedSolomon } from "./encoder.js";
 
 // SHA-256 of exact stdout independently recorded from qrencode 4.1.1.
 const microHashes: Record<string, string> = {
@@ -173,3 +173,24 @@ test("forced byte mode matches recorded native output across single-byte length 
     assert.equal(createHash("sha256").update(rows).digest("hex"), bytesHashes[length], String(length));
   }
 });
+
+// qrencode 4.1.1 treats version 0 as automatic, even with --strict-version.
+test("strict automatic versions still find a fitting symbol", () => {
+  const data = new TextEncoder().encode("x".repeat(30));
+  for (const options of [{}, { version: 0 }]) {
+    const qr = encodeQr(data, { byte: true, strict: true, ...options });
+    assert.equal(qr.version, 2);
+    assert.equal(qr.modules.length, 25);
+  }
+  assert.throws(() => encodeQr(data, { byte: true, strict: true, version: 1 }), QrEncodingError);
+  assert.equal(encodeQr(data, { byte: true, strict: true, version: 2 }).version, 2);
+});
+
+for (const [version, level, fittingVersion] of [[1, "M", 2], [2, "Q", 4]] as const) {
+  test(`strict Micro QR ${version}/${level} cannot advance past zero capacity`, () => {
+    const data = new TextEncoder().encode("1");
+    assert.throws(() => encodeQr(data, { micro: true, version, level, strict: true }), QrEncodingError);
+    assert.equal(encodeQr(data, { micro: true, version, level }).version, fittingVersion);
+    assert.equal(encodeQr(data, { micro: true, version: fittingVersion, level, strict: true }).version, fittingVersion);
+  });
+}

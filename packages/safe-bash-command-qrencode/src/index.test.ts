@@ -269,3 +269,25 @@ test("XPM enforces memory and byte limits before writing output", async () => {
     await assert.rejects(readFuseFile(result.fs, "/qr.xpm"), { code: "ENOENT" });
   }
 });
+
+test("strict automatic CLI versions emit the fitting symbol", async () => {
+  const input = "x".repeat(30);
+  const expected = await run(["-8", "-v", "2", "-t", "ASCII"], input);
+  assert.equal(expected.exitCode, 0, expected.stderr);
+  for (const version of [[], ["-v", "0"]]) {
+    const result = await run(["-8", "--strict-version", "-t", "ASCII", ...version], input);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(result.stdout, expected.stdout);
+  }
+});
+
+for (const [version, level] of [["1", "M"], ["2", "Q"]] as const) {
+  test(`strict Micro CLI ${version}/${level} fails without writing output`, async () => {
+    const result = await run(["--micro", "-v", version, "-l", level, "--strict-version", "-t", "SVG", "-o", "/qr.svg", "1"]);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stderr, "qrencode: Input does not fit the requested QR symbol\n");
+    assert.equal(result.stdout.length, 0);
+    await assert.rejects(readFuseFile(result.fs, "/qr.svg"), { code: "ENOENT" });
+  });
+}

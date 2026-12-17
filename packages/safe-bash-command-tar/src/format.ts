@@ -84,7 +84,7 @@ function octal(header: Uint8Array, offset: number, width: number, value: number)
 }
 
 function splitName(name: string): [string, string] | undefined {
-  if (!/^[\x01-\x7f]*$/u.test(name)) return undefined;
+  if (name.includes("\0")) return undefined;
   if (byteLength(name) <= 100) return [name, ""];
   for (let offset = name.length - 2; offset > 0; offset--) {
     if (name[offset] === "/" && byteLength(name.slice(0, offset)) <= 155 && byteLength(name.slice(offset + 1)) <= 100) {
@@ -158,7 +158,7 @@ export function encodeEntry(entry: Entry, limits: ArchiveLimits, format: "pax" |
     return headers;
   }
   const records: Uint8Array[] = [];
-  if (!splitName(base.name)) { records.push(paxRecord("path", base.name)); base.name = "PaxEntry"; }
+  if (!splitName(base.name) || /[^\x01-\x7f]/u.test(base.name)) { records.push(paxRecord("path", base.name)); base.name = "PaxEntry"; }
   if (byteLength(base.linkname) > 100 || /[^\x01-\x7f]/u.test(base.linkname)) {
     records.push(paxRecord("linkpath", base.linkname)); base.linkname = "PaxLink";
   }

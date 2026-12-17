@@ -284,7 +284,7 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
     }
     while (true) {
       let block: Uint8Array;
-      if (options.ignoreZeros) {
+      if (options.ignoreZeros || !visitor?.mutation) {
         const first = await reader.take(1);
         if (!first) {
           if (reader.position === 0) fail("truncated archive");
@@ -301,7 +301,14 @@ export async function readArchive(context: CommandContext, source: ByteSource, o
           continue;
         }
         const end = reader.position - 512;
-        if (!(await reader.exact(512)).every(byte => byte === 0)) fail("missing second end-of-archive block");
+        const first = await reader.take(1);
+        if (!first) {
+          if (visitor?.mutation) fail("truncated archive");
+          await budget.output(`tar: A lone zero block at ${reader.position / 512}\n`, true);
+        } else {
+          const rest = await reader.exact(511);
+          if (first[0] !== 0 || rest.some(byte => byte !== 0)) fail("missing second end-of-archive block");
+        }
         if (pending) fail("orphan extended header at end of archive");
         await visitor?.trailing?.(memberStart, end);
         await reader.finish(visitor?.mutation);

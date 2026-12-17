@@ -32,6 +32,8 @@ console.log(result.stdout);
 
 Choose `--format=pax` (the default), `ustar`, `gnu`, or `v7` when creating an archive. GNU format supports long paths and links; V7 and USTAR reject metadata that their headers cannot represent. Reading supports old GNU sparse headers and PAX sparse versions 0.0, 0.1, and 1.0. Extraction streams holes as zero bytes and bounds the expanded file size.
 
+USTAR names may contain UTF-8 within the header’s byte limits; default PAX output continues to use UTF-8 extension records for non-ASCII names. Reading accepts EOF after a complete member or one zero end block (with a warning for the latter); partial headers, bodies and padding still fail. Archive mutations require both end blocks. Names and metadata must be valid UTF-8: arbitrary legacy byte names are rejected rather than decoded into a different filesystem path.
+
 Listing and member selection accept FIFO, device, and GNU incremental-directory entries. Selected FIFO/device extraction fails because the virtual filesystem cannot create those nodes. Incremental directories restore as directories without deleting existing children.
 
 Append (`-r`), update (`-u`), delete (`--delete`), and concatenate (`-A`) support uncompressed archives with global PAX headers. Append and update also create an archive when it does not exist.

@@ -182,3 +182,74 @@ test("tar V7 rejects unrepresentable names without replacing the output archive"
     assert.equal(Buffer.from(await readFuseFile(fs, "/archive")).toString(), "keep");
   } finally { await fs.destroy(); }
 });
+
+for (const endBlocks of [0, 1, 2]) test(`tar reads complete members with ${endBlocks} end blocks`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const header = headerBytes({ name: "file", type: "0", linkname: "", size: 3, mode: 0o644, uid: 0, gid: 0, mtime: 0 });
+    await writeFuseFile(fs, "/archive", Buffer.concat([header, Buffer.from("abc"), new Uint8Array(509 + endBlocks * 512)]));
+    const listed = await run(fs, ["tf", "archive"]);
+    assert.equal(listed.exitCode, 0, listed.stderr);
+    assert.equal(listed.stdout.toString(), "file\n");
+    assert.equal(listed.stderr, endBlocks === 1 ? "tar: A lone zero block at 3\n" : "");
+    const extracted = await run(fs, ["xf", "archive"]);
+    assert.equal(extracted.exitCode, 0, extracted.stderr);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/file")).toString(), "abc");
+  } finally { await fs.destroy(); }
+});
+
+for (const name of ["café", `${"é".repeat(60)}/${"界".repeat(30)}`]) test(`tar USTAR creation measures UTF-8 names in bytes: ${name}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    if (name.includes("/")) await mkdirFusePath(fs, `/${name.slice(0, name.indexOf("/"))}`);
+    await writeFuseFile(fs, `/${name}`, Buffer.from("neighbor"));
+    const created = await run(fs, ["cf", "archive", "--format=ustar", name]);
+    assert.equal(created.exitCode, 0, created.stderr);
+    const listed = await run(fs, ["tf", "archive"]);
+    assert.equal(listed.exitCode, 0, listed.stderr);
+    assert.equal(listed.stdout.toString(), `${name}\n`);
+    const extracted = await run(fs, ["xOf", "archive"]);
+    assert.equal(extracted.exitCode, 0, extracted.stderr);
+    assert.equal(extracted.stdout.toString(), "neighbor");
+  } finally { await fs.destroy(); }
+});
+
+for (const length of [0, 511, 513, 1023]) test(`tar still rejects an incomplete archive of ${length} bytes`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const header = headerBytes({ name: "file", type: "0", linkname: "", size: 3, mode: 0o644, uid: 0, gid: 0, mtime: 0 });
+    await writeFuseFile(fs, "/archive", Buffer.concat([header, Buffer.from("abc"), new Uint8Array(509)]).subarray(0, length));
+    const listed = await run(fs, ["tf", "archive"]);
+    assert.equal(listed.exitCode, 2);
+    assert.match(listed.stderr, /truncated archive/);
+  } finally { await fs.destroy(); }
+});
+
+test("tar rejects non-UTF-8 names without publishing a replacement-character path", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const header = headerBytes({ name: "file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtime: 0 });
+    header[0] = 255;
+    header.fill(32, 148, 156);
+    header.set(Buffer.from(`${header.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, "0")}\0 `), 148);
+    await writeFuseFile(fs, "/archive", Buffer.concat([header, new Uint8Array(1024)]));
+    await mkdirFusePath(fs, "/dest");
+    const extracted = await run(fs, ["xf", "archive", "-C", "dest"]);
+    assert.equal(extracted.exitCode, 2);
+    assert.match(extracted.stderr, /invalid UTF-8 archive name or metadata/);
+    assert.deepEqual(await readFuseDirectory(fs, "/dest"), []);
+  } finally { await fs.destroy(); }
+});
+
+test("tar USTAR rejects names exceeding the byte field without replacing the archive", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const name = "é".repeat(51);
+    await writeFuseFile(fs, `/${name}`, Buffer.from("data"));
+    await writeFuseFile(fs, "/archive", Buffer.from("existing"));
+    const created = await run(fs, ["cf", "archive", "--format=ustar", name]);
+    assert.equal(created.exitCode, 2);
+    assert.match(created.stderr, /name does not fit USTAR header/);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/archive")).toString(), "existing");
+  } finally { await fs.destroy(); }
+});

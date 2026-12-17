@@ -649,7 +649,6 @@ export function evalSyncCp(
   let verbose = false;
   let noTargetDir = false;
   let noClobber = false;
-  let preserve = false;
   let targetDir: string | undefined;
   let ended = false;
   const operands: string[] = [];
@@ -663,7 +662,6 @@ export function evalSyncCp(
     if (a === "-v" || a === "--verbose") { verbose = true; continue; }
     if (a === "-f" || a === "--force") continue;
     if (a === "-n" || a === "--no-clobber") { noClobber = true; continue; }
-    if (a === "-p" || a === "--preserve") { preserve = true; continue; }
     if (a === "-T" || a === "--no-target-directory") { noTargetDir = true; continue; }
     if (a === "-t" || a === "--target-directory" || a.startsWith("--target-directory=")) {
       const td = a.startsWith("--target-directory=") ? a.slice(19) : opArgs[++i];
@@ -677,7 +675,6 @@ export function evalSyncCp(
         if (ch === "v") verbose = true;
         else if (ch === "f") continue;
         else if (ch === "n") noClobber = true;
-        else if (ch === "p") preserve = true;
         else if (ch === "T") noTargetDir = true;
         else if (ch === "t") {
           const rest = a.slice(j + 1) || opArgs[++i];
@@ -731,7 +728,7 @@ export function evalSyncCp(
   for (const { src, dst, finalSt } of cpPlan) {
     if (finalSt === "file" && noClobber) continue;
     const srcMode = statModeSync ? statModeSync(src) : undefined;
-    const createMode = preserve ? ((srcMode ?? 0o666) & 0o777) : (((srcMode ?? 0o666) & 0o777) & ~umask);
+    const createMode = (srcMode ?? 0o666) & 0o777 & ~umask;
     const bytes = readFileSync(src);
     if (!bytes || !writeFileSync(dst, bytes, false, createMode)) return undefined;
     if (verbose) out += `'${src}' -> '${dst}'\n`;

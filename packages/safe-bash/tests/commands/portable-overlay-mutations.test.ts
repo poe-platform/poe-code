@@ -53,7 +53,7 @@ for (const keepDate of [false, true]) test(`file commands preserve lower files o
     // Memory-backed overlays support conditional writes without changing lower files.
     const patch = await shell.exec("apply_patch", { stdin: patchInput });
     assert.equal(patch.exitCode, 0, patch.stderr);
-    assert.equal(patch.stdout, "Success. Updated the following files:\nM /patch.txt\nA /added.txt\n");
+    assert.equal(patch.stdout, "Success. Updated the following files:\nA /added.txt\nM /patch.txt\n");
     assert.equal(patch.stderr, "");
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), ["added.txt", "dos.txt", "lines.txt", "patch.txt", "unix.txt"]);
     assert.deepEqual(await readFuseDirectory(lower, "/"), originalEntries);

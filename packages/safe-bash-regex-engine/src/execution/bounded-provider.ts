@@ -342,12 +342,16 @@ async function breFragments(pattern: string, ledger: EreLedger, signal: AbortSig
   let bracket = -1;
   let member = false;
   let namedClass = false;
+  let branchStart = true;
+  let repeatable = false;
   for (let index = 0; index < pattern.length; index++) {
     ledger.charge("work", 1, signal);
     await ledger.checkpoint(signal);
     let character = String.fromCodePoint(pattern.codePointAt(index)!);
     if (character.length === 2) index++;
     let literal = false;
+    let nextBranchStart = false;
+    let nextRepeatable = true;
     if (bracket >= 0) {
       if (index === bracket + 1 && character === "^") {
         // The initial complement marker is not a bracket member.
@@ -359,19 +363,29 @@ async function breFragments(pattern: string, ledger: EreLedger, signal: AbortSig
     } else if (character === "\\") {
       character = pattern[++index]!;
       ledger.charge("work", 1, signal);
-      if (character !== undefined && character >= "1" && character <= "9") {
+      if (character !== undefined && (character >= "1" && character <= "9" || "sSwWbB<>".includes(character))) {
+        nextRepeatable = !"bB<>".includes(character);
         character = `\\${character}`;
+      } else if (character === "`" || character === "'") {
+        character = character === "`" ? "^" : "$";
+        nextRepeatable = false;
       } else {
         if (character === undefined || !"\\.^$[]*()+?{}|".includes(character)) fail("unsupported", "BRE character-class escape extensions are unsupported");
         literal = !"()+?{}|".includes(character);
+        nextBranchStart = character === "(" || character === "|";
+        nextRepeatable = !nextBranchStart;
       }
     } else if ("()+?{}|".includes(character)) literal = true;
     else if (character === "[") { bracket = index; member = false; }
-    else if (character === "^" && index !== 0 || character === "$" && index !== pattern.length - 1) {
-      fail("unsupported", "BRE anchors are supported only at record boundaries");
-    } else if (character === "*" && (index === 0 || index === 1 && pattern[0] === "^")) {
-      fail("unsupported", "BRE leading literal star is unsupported; use fixed matching");
-    }
+    else if (character === "^") {
+      literal = !branchStart;
+      nextRepeatable = literal;
+    } else if (character === "$") {
+      literal = index !== pattern.length - 1 && !(pattern[index + 1] === "\\" && ")|".includes(pattern[index + 2] ?? " "));
+      nextRepeatable = literal;
+    } else if (character === "*") literal = !repeatable;
+    branchStart = nextBranchStart;
+    repeatable = nextRepeatable;
     ledger.charge("allocationUnits", 4, signal);
     fragments.push({ text: character, literal });
   }

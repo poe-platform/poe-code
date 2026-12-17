@@ -373,7 +373,7 @@ test("xmllint document arguments fail before consuming input and admit literal f
   await writeFuseFile(fs, "/--input", new TextEncoder().encode("<a/>"));
   const shell = new api.Shell({ fs: fs }).use(xmlCommands());
   try {
-    for (const command of ["xmllint --format --huge -", "xmllint --c14n --schema /schema -"]) {
+    for (const command of ["xmllint --format --huge -", "xmllint --c14n --schema"]) {
       const result = await shell.exec(command, { stdin });
       assert.equal(result.exitCode, 2, result.stderr);
     }

@@ -28,3 +28,22 @@ for (const [input, ascii, latin1] of [
     } finally { await shell.dispose(); }
   });
 }
+
+
+test("xmllint serialization controls pass through the shell plugin", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(xmllintCommands());
+  try {
+    const result = await shell.exec("XMLLINT_INDENT='....' xmllint --pretty 1 --nsclean", {
+      stdin: Buffer.from('<r xmlns:p="urn:p"><a xmlns:p="urn:p"/></r>')
+    });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, '<?xml version="1.0"?>\n<r xmlns:p="urn:p">\n....<a/>\n</r>\n');
+    assert.equal(result.stderr, "");
+    const encoded = await shell.exec("xmllint --encode WINDOWS-1252 -o /encoded.xml", { stdin: Buffer.from('<r>€</r>') });
+    assert.equal(encoded.exitCode, 0, encoded.stderr);
+    assert.deepEqual(await readFuseFile(fs, "/encoded.xml"), Uint8Array.from([
+      ...Buffer.from('<?xml version="1.0" encoding="WINDOWS-1252"?>\n<r>'), 128, ...Buffer.from('</r>\n')
+    ]));
+  } finally { await shell.dispose(); }
+});

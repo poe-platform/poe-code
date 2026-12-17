@@ -1,5 +1,5 @@
 import { audioAnnotations } from "./annotations.js";
-import { formatNames } from "./formats.js";
+import { effects, formatNames, numeric } from "./parameters.js";
 import { playlistFiles, playlistType } from "./playlist.js";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { parseAudio } from "@poe-code/audio-ast";
@@ -13,13 +13,7 @@ import {
   type VirtualShellPlugin
 } from "safe-bash-contracts";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
-import {
-  effects,
-  numeric,
-  processAudio,
-  type FormatOptions,
-  type ProcessingOptions
-} from "./process.js";
+import type { FormatOptions, ProcessingOptions } from "./process.js";
 import { outputFilename, type CombineMode } from "./combine.js";
 export interface SoxLimits {
   readonly maxInputBytes: number;
@@ -406,6 +400,8 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           inputOptions.push(input.options);
         }
         const nullOptions = files[0]?.name === "-n" ? files[0].options : {};
+        const { processAudio } = await import("./process.js");
+        context.signal.throwIfAborted();
         const result = processAudio(
           inputs,
           args.slice(index),

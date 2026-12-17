@@ -10,19 +10,6 @@ import type { PcmAudio } from "@poe-code/audio-ast";
 import type { FormatOptions } from "./process.js";
 
 const formats = allMediaAsts();
-export const formatNames = [
-  "wav",
-  "raw",
-  "aiff",
-  "aif",
-  "aifc",
-  "au",
-  "snd",
-  "flac",
-  "mp3",
-  "ogg",
-  "vorbis"
-];
 
 function formatId(options: FormatOptions): string | undefined {
   if (options.type !== "raw")

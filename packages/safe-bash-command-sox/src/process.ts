@@ -6,8 +6,7 @@ import { tempoAudio } from "./tempo.js";
 import { reverbAudio } from "./reverb.js";
 import { compandAudio, silenceAudio } from "./dynamics.js";
 import { rateAudio } from "./rate.js";
-import { numeric, seconds, frequency } from "./parameters.js";
-export { numeric } from "./parameters.js";
+import { effects, numeric, seconds, frequency } from "./parameters.js";
 import { filterAudio } from "./filter.js";
 import { trimAudio, remixMatrix } from "./selection.js";
 import {
@@ -34,28 +33,6 @@ export interface ProcessingOptions {
   guard?: boolean;
   norm?: number;
 }
-export const effects = new Set([
-  "equalizer",
-  "highpass",
-  "lowpass",
-  "tempo",
-  "pitch",
-  "silence",
-  "reverb",
-  "compand",
-  "trim",
-  "pad",
-  "norm",
-  "gain",
-  "rate",
-  "channels",
-  "remix",
-  "fade",
-  "reverse",
-  "stat",
-  "stats",
-  "synth"
-]);
 export function processAudio(
   inputs: Uint8Array[],
   args: readonly string[],

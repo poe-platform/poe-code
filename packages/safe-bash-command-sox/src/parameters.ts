@@ -17,3 +17,40 @@ export function frequency(text: string | undefined): number {
     ? 1000 * numeric(text.slice(0, -1), "frequency")
     : numeric(text, "frequency");
 }
+
+export const effects = new Set([
+  "equalizer",
+  "highpass",
+  "lowpass",
+  "tempo",
+  "pitch",
+  "silence",
+  "reverb",
+  "compand",
+  "trim",
+  "pad",
+  "norm",
+  "gain",
+  "rate",
+  "channels",
+  "remix",
+  "fade",
+  "reverse",
+  "stat",
+  "stats",
+  "synth"
+]);
+
+export const formatNames = [
+  "wav",
+  "raw",
+  "aiff",
+  "aif",
+  "aifc",
+  "au",
+  "snd",
+  "flac",
+  "mp3",
+  "ogg",
+  "vorbis"
+];

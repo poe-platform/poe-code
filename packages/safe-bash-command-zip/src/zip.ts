@@ -788,7 +788,6 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     const store = parsed.method === "store" || parsed.level !== 9 && parsed.suffixes.some(suffix => name.endsWith(suffix));
     if (!store && parsed.level === 0 && (bytes.length || expectedSize) && !attributes.directory && !attributes.symlink) throw new ZipFailure(5, "Internal logic error", "bad pack level");
     if (!live && (parsed.toCrlf || parsed.fromCrlf) && !attributes.directory && !attributes.symlink) {
-      if (parsed.fromCrlf && parsed.method === "bzip2" && !store) fail("from-crlf BZIP2 native read profile unsupported");
       const originalSize = bytes.length;
       bytes = parsed.fromCrlf ? await zipFromCrlf(bytes, store, context.signal, parsed.level) : await zipToCrlf(bytes, store, Math.min(limits.maxEntryBytes, limits.maxTotalBytes - budget.totalBytes + originalSize), context.signal);
       budget.totalBytes += bytes.length - originalSize;
@@ -798,7 +797,6 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
     let entry: StoredEntry = await makeZipEntry(name, bytes, attributes, limits, context.signal, level, !store && (streamingStdout || parsed.descriptors && bytes.length > 0), parsed.method === "store" ? "deflate" : parsed.method);
     if (live) {
       const converting = parsed.toCrlf || parsed.fromCrlf;
-      if (parsed.fromCrlf && parsed.method === "bzip2" && !store) fail("from-crlf BZIP2 native read profile unsupported");
       const convertedInput = converting ? zipLineEndingStream(input as ByteSource, parsed.fromCrlf, store, Math.min(limits.maxEntryBytes, limits.maxTotalBytes), context.signal, level, converted => { entry.converted = converted; }) : input as ByteSource;
       entry = { ...entry, inputName: source, inputStat: sourceStat, inputCanonical: sourceCanonical, inputFifo: sourceFifo, data: new Uint8Array(), size: expectedSize ?? 0, source: convertedInput, level,
         method: store || expectedSize === 0 && !streamingStdout ? 0 : parsed.method === "lzma" ? 14 : parsed.method === "bzip2" ? 12 : 8, ...(parsed.method === "lzma" && !store && !(expectedSize === 0 && !streamingStdout) ? { flags: 0x802 } : {}), ...(expectedSize === undefined ? {} : converting ? { maxSourceSize: expectedSize * (parsed.toCrlf ? 2 : 1) } : { expectedSize }) };

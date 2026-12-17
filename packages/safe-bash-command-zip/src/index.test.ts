@@ -304,3 +304,27 @@ for (const scratch of [false, true]) test(`recursive ZIP refuses invalid UTF-8 f
   assert.match(result.stderr, /ENOTSUP/);
   await assert.rejects(statFusePath(memory, '/archive.zip'), { code: 'ENOENT' });
 });
+
+for (const destination of ["archive.zip", "-"]) for (const method of ["bzip2", "deflate", "store"]) test(`zip -ll converts CRLF before ${method} compression to ${destination}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  // Info-ZIP 3.0 -ll: CRLF text becomes LF; a lone CR is retained.
+  const input = "first line\r\nsecond line\r\nwith a lone\rcarriage return\n".repeat(64);
+  const expected = input.replaceAll("\r\n", "\n");
+  await writeFuseFile(fs, "/text.txt", new TextEncoder().encode(input));
+  try {
+    const result = await run(createZipCommand({ limits: { chunkSize: 512, maxBufferedFileBytes: 128, maxInputMemoryBytes: 512 } }),
+      ["-q", "-ll", "-Z", method, destination, "text.txt"], "", fs);
+    assert.equal(result.exitCode, 0, result.stderr + result.stdout);
+    assert.equal(result.stderr, "");
+    if (destination !== "-") assert.equal(result.stdout, "");
+    const signal = new AbortController().signal, limits = settings({});
+    const archive = await readZipArchive(destination === "-" ? result.stdoutBytes : await readFuseFile(fs, "/archive.zip"), limits, signal);
+    assert.equal(archive.entries.length, 1);
+    const entry = archive.entries[0]!;
+    assert.equal(entry.name, "text.txt");
+    assert.equal(entry.method, method === "bzip2" ? 12 : method === "deflate" ? 8 : 0);
+    assert.equal(entry.size, new TextEncoder().encode(expected).length);
+    assert.equal(new TextDecoder().decode(await collectBytes(decodeZipEntry(entry, limits, signal), { signal })), expected);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/text.txt")), input);
+  } finally { await fs.destroy(); }
+});

@@ -508,7 +508,7 @@ async function execute(program: readonly Instruction[], context: CommandContext,
   let hold = "";
   let holdTerminated = true;
   const STDOUT_CAP = 65536;
-  const STDOUT_FLUSH = 60000;
+  const STDOUT_FLUSH = outputState.unbuffered ? 1 : 60000;
   const stdoutSync = typeof (context.stdout as { writeSync?: unknown }).writeSync === "function"
     ? (context.stdout as unknown as { writeSync(chunk: Uint8Array): boolean | void })
     : undefined;

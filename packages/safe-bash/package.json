@@ -923,7 +923,7 @@
           ]
         },
         "safe-bash-regex-engine": {
-          "version": "0.0.57",
+          "version": "0.0.59",
           "dependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
           },
@@ -5153,7 +5153,7 @@
     "@poe-code/package-lint": "npm:@poe-platform/package-lint@0.0.19",
     "safe-bash-command-yes": "npm:@poe-platform/safe-bash-command-yes@0.0.31",
     "safe-bash-command-less": "npm:@poe-platform/safe-bash-command-less@0.0.19",
-    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.57",
+    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.59",
     "safe-bash-command-uname": "npm:@poe-platform/safe-bash-command-uname@0.0.30",
     "safe-bash-command-ssconvert": "npm:@poe-platform/safe-bash-command-ssconvert@0.0.53",
     "safe-bash-command-html-to-markdown": "npm:@poe-platform/safe-bash-command-html-to-markdown@0.0.27",

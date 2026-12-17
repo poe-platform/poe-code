@@ -516,7 +516,7 @@ test("standalone printf still refuses -v without shell-state capability", async 
     });
     assert.equal(result.exitCode, 1);
     assert.deepEqual(stdout, []);
-    assert.match(new TextDecoder().decode(Uint8Array.from(stderr)), /invalid option/u);
+    assert.equal(new TextDecoder().decode(Uint8Array.from(stderr)), "printf: -v requires shell variable assignment support\n");
     assert.deepEqual(env, { value: "old" });
   } finally { await shell.dispose(); }
 });
@@ -674,7 +674,7 @@ test("printf -v string capture enforces finite value slots before publication", 
   const strings = context.mock.method(ValueStore.prototype, "publishString");
   const values = context.mock.method(ValueStore.prototype, "publish");
   try {
-    await assert.rejects(shell.exec('value=old; printf -v value "a%%b%%c%%d%%e%%f"'), error => error instanceof ShellLimitError && error.limit === "maxExpansionFields");
+    await assert.rejects(shell.exec(`value=old; printf -v value '${"%10000s".repeat(16)}'`), error => error instanceof ShellLimitError && error.limit === "maxExpansionFields");
     assert.deepEqual([...strings.mock.calls, ...values.mock.calls].filter(call => call.arguments[0] === "value").map(call => call.arguments[1]), ["old"]);
   } finally { await shell.dispose(); }
 });
@@ -686,7 +686,7 @@ test("printf -v byte capture shares the existing value-slot budget before public
   const strings = context.mock.method(ValueStore.prototype, "publishString");
   const values = context.mock.method(ValueStore.prototype, "publish");
   try {
-    await assert.rejects(shell.exec(`value=old; printf -v value '${retainedByteFormat}'`), error => error instanceof ShellLimitError && error.limit === "maxExpansionFields");
+    await assert.rejects(shell.exec(`value=old; printf -v value '${retainedByteFormat.repeat(8)}'`), error => error instanceof ShellLimitError && error.limit === "maxExpansionFields");
     assert.deepEqual([...strings.mock.calls, ...values.mock.calls].filter(call => call.arguments[0] === "value").map(call => call.arguments[1]), ["old"]);
   } finally { await shell.dispose(); }
 });

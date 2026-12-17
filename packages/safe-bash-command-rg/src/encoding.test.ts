@@ -26,6 +26,7 @@ const cases: [string, string[], Uint8Array, string | Uint8Array, number][] = [
   ["UTF-16LE BOM", ["-n", "café"], Buffer.from("\ufeffcafé\n", "utf16le"), "1:café\n", 0],
   ["UTF-16BE BOM", ["-n", "café"], Buffer.from("\ufeffcafé\n", "utf16le").swap16(), "1:café\n", 0],
   ["UTF-8 BOM", ["^hello"], Buffer.from("\ufeffhello\n"), "hello\n", 0],
+  ["only the initial BOM is stripped", ["-Eutf-8", "hello"], Buffer.from("\ufeff\ufeffhello\n"), "\ufeffhello\n", 0],
   ["explicit LE", ["-E", "utf-16le", "hello"], Buffer.from("hello\n", "utf16le"), "hello\n", 0],
   ["explicit BE", ["--encoding=utf-16be", "hello"], Buffer.from("hello\n", "utf16le").swap16(), "hello\n", 0],
   ["legacy encoding", ["-Ewindows-1252", "café"], Uint8Array.of(99, 97, 102, 233, 10), "café\n", 0],

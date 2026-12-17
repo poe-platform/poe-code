@@ -23,10 +23,10 @@ export async function* decodeInput(source: ByteSource, encoding: string, limits:
       const incompleteBom = (chunk[0] === 255 || chunk[0] === 254) && chunk.length < 2
         || chunk[0] === 239 && (chunk.length === 1 || chunk[1] === 187 && chunk.length < 3);
       if (incompleteBom) { prefix = chunk.slice(); continue; }
-      if (chunk[0] === 255 && chunk[1] === 254) encoding = "utf-16le";
-      else if (chunk[0] === 254 && chunk[1] === 255) encoding = "utf-16be";
+      if (chunk[0] === 255 && chunk[1] === 254) { encoding = "utf-16le"; chunk = chunk.subarray(2); }
+      else if (chunk[0] === 254 && chunk[1] === 255) { encoding = "utf-16be"; chunk = chunk.subarray(2); }
       else if (chunk[0] === 239 && chunk[1] === 187 && chunk[2] === 191) chunk = chunk.subarray(3);
-      if (encoding !== "auto") decoder = new TextDecoder(encoding);
+      if (encoding !== "auto") decoder = new TextDecoder(encoding, { ignoreBOM: true });
       prefix = new Uint8Array(0);
       started = true;
     }
@@ -47,9 +47,7 @@ export async function* decodeInput(source: ByteSource, encoding: string, limits:
     }
   }
   if (!started) {
-    if (prefix[0] === 255 && prefix[1] === 254) encoding = "utf-16le";
-    else if (prefix[0] === 254 && prefix[1] === 255) encoding = "utf-16be";
-    if (encoding !== "auto") decoder = new TextDecoder(encoding);
+    if (encoding !== "auto") decoder = new TextDecoder(encoding, { ignoreBOM: true });
   }
   const tail = decoder ? encoder.encode(decoder.decode(prefix)) : prefix;
   if (bytesDecoded + tail.length > limits.maxFileBytes) throw new SearchError("decoded file byte limit exceeded");

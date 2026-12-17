@@ -1,3 +1,4 @@
+import { encode } from './hex.js';
 import { rmdirFusePath, symlinkFusePath, setattrFusePath } from "safe-bash-contracts/filesystem";
 import { statFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, removeFusePath, mkdirFusePath, writeFuseFile } from "safe-bash-contracts/filesystem";
 import { commandRuntimeIdentity, readBytes, writeBytes, type CommandDefinition, type VirtualShellPlugin } from 'safe-bash-contracts';
@@ -13,22 +14,11 @@ interface Entry { path: string; kind: string; mode: number; data: string }
 interface Result { needsStdin?: boolean; exitCode: number; stdout: string; stdoutBytes?: string | null; stderr: string; entries: Entry[] | null; request?: {url:string;method:string;headers:Record<string,string>;body:string} | null }
 interface GitExports { memory: { readonly buffer: ArrayBufferLike }; git_alloc(length:number):number; git_free(ptr:number,length:number):void; git_execute(ptr:number,length:number):number; git_output_len():number; git_clear_output?():void }
 const encoder=new TextEncoder(), decoder=new TextDecoder();
-const HEX_PAIRS = Array.from({ length: 256 }, (_, i) => (i < 16 ? "0" : "") + i.toString(16));
 function hexNibble(code: number): number {
   if (code >= 48 && code <= 57) return code - 48;
   if (code >= 97 && code <= 102) return code - 87;
   if (code >= 65 && code <= 70) return code - 55;
   return 0;
-}
-function encode(bytes: Uint8Array): string {
-  const chunks: string[] = [];
-  for (let i = 0; i < bytes.byteLength; i += 8192) {
-    let chunk = "";
-    const end = Math.min(i + 8192, bytes.byteLength);
-    for (let j = i; j < end; j++) chunk += HEX_PAIRS[bytes[j]!]!;
-    chunks.push(chunk);
-  }
-  return chunks.join("");
 }
 function decode(hex: string): Uint8Array {
   const out = new Uint8Array(hex.length >>> 1);

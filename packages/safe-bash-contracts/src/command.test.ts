@@ -15,6 +15,31 @@ function makeContext(): CommandContext {
 
 const success: CommandDefinition = { name: "example", execute: () => ({ exitCode: 0 }) };
 
+test("frozen accessor arguments are snapshotted through context admission", () => {
+  let operand = "before";
+  let reads = 0;
+  const input = Object.freeze(Object.defineProperty([""], "0", {
+    get() { reads++; return operand; },
+  }));
+  const owned = commandContract.getCommandArguments({ args: input });
+  operand = "after";
+  assert.deepEqual(owned.args, ["before"]);
+  assert.deepEqual(owned.values, ["before"]);
+  assert.deepEqual(owned.bytes(0), new TextEncoder().encode("before"));
+  assert.equal(reads, 1);
+  assert.equal(commandContract.createCommandArguments(owned.args), owned);
+  assert.deepEqual(commandContract.createCommandArguments(input).args, ["after"]);
+});
+
+test("plain frozen string arguments retain owned snapshot caching", () => {
+  const input = Object.freeze(["plain"]);
+  const owned = commandContract.createCommandArguments(input);
+  assert.deepEqual(owned.args, input);
+  assert.ok(Object.isFrozen(owned.args));
+  assert.equal(commandContract.createCommandArguments(owned.args), owned);
+  assert.deepEqual(owned.bytes(0), new TextEncoder().encode("plain"));
+});
+
 test("owned command arguments snapshot values and distinguish equal text projections", () => {
   const first = shellValueFromBytes(Uint8Array.of(255));
   const second = shellValueFromBytes(Uint8Array.of(254));

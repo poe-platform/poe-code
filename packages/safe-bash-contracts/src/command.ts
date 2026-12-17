@@ -200,7 +200,7 @@ export function createCommandArguments(values: readonly ShellValue[], allocation
       copy[i] = v;
     }
     if (allStr && values.length === length) {
-      const frozen = Object.isFrozen(values) ? (values as readonly string[]) : Object.freeze(copy);
+      const frozen = Object.freeze(copy);
       const carrier = new OwnedCommandArguments(frozen, frozen, undefined);
       argumentCarriers.add(carrier);
       frozenStringCarrierCache.set(frozen, carrier);

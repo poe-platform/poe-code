@@ -69,8 +69,8 @@ try {
         // Binaryen 132 omits the WASM grow failure return. Keep the address-space maximum,
         // and return -1 so the native allocator cannot mistake refusal for success.
         edits.push([branch.thenStatement.end, branch.thenStatement.end, ' else { return -1; }']);
-        if (name === 'xz') {
-          const fail = () => { throw new Error('Unexpected Binaryen XZ memory shape'); };
+        if (name === 'xz' || name === 'zstd') {
+          const fail = () => { throw new Error('Unexpected Binaryen memory shape'); };
           const allocation = expression => ts.isNewExpression(expression) && ts.isIdentifier(expression.expression)
             && expression.expression.text === 'ArrayBuffer' && expression.arguments?.length === 1;
           const declarations = node.parent.statements.filter(ts.isVariableStatement).flatMap(statement => [...statement.declarationList.declarations]);
@@ -112,23 +112,23 @@ try {
           if (memory.length !== 1 || !ts.isCallExpression(memory[0].initializer) || memory[0].initializer.expression.getText(tree) !== 'Object.create') fail();
           // The constructor can be missing or denied by the host. No codec logic is
           // compiled to Wasm: Memory supplies only per-invocation backing storage.
-          edits.push([buffer.parent.parent.getStart(tree), buffer.parent.parent.getStart(tree), `var xzLinearMemory;
+          edits.push([buffer.parent.parent.getStart(tree), buffer.parent.parent.getStart(tree), `var linearMemory;
  try {
-  if (typeof WebAssembly === 'object' && typeof WebAssembly.Memory === 'function') xzLinearMemory = new WebAssembly.Memory({ initial: ${Number(length.text) / 65536} });
- } catch { xzLinearMemory = undefined; }
+  if (${name === 'zstd' ? 'usePages && ' : ''}typeof WebAssembly === 'object' && typeof WebAssembly.Memory === 'function') linearMemory = new WebAssembly.Memory({ initial: ${Number(length.text) / 65536} });
+ } catch { linearMemory = undefined; }
  `]);
-          edits.push([buffer.initializer.getStart(tree), buffer.initializer.end, 'xzLinearMemory ? xzLinearMemory.buffer : ' + buffer.initializer.getText(tree)]);
+          edits.push([buffer.initializer.getStart(tree), buffer.initializer.end, 'linearMemory ? linearMemory.buffer : ' + buffer.initializer.getText(tree)]);
           edits.push([allocate.getStart(tree), copy.end, `var ${grown.name.text};
  try {
-  if (xzLinearMemory) {
-   xzLinearMemory.grow(${node.parameters[0].name.text});
-   ${grown.name.text} = xzLinearMemory.buffer;
+  if (linearMemory) {
+   linearMemory.grow(${node.parameters[0].name.text});
+   ${grown.name.text} = linearMemory.buffer;
   } else {
    ${grown.name.text} = ${grown.initializer.getText(tree)};
    ${source.slice(copyView.getStart(tree), copy.end)}
   }
  } catch { return -1; }`]);
-          edits.push([memory[0].initializer.getStart(tree), memory[0].initializer.getStart(tree), 'xzLinearMemory || ']);
+          edits.push([memory[0].initializer.getStart(tree), memory[0].initializer.getStart(tree), 'linearMemory || ']);
         }
         growthFunctions++;
       }
@@ -138,7 +138,7 @@ try {
     if (growthFunctions !== 1) throw new Error('Missing unique memory growth function');
     let wrapped = source;
     for (const [start, end, replacement] of edits.sort((a, b) => b[0] - a[0])) wrapped = wrapped.slice(0, start) + replacement + wrapped.slice(end);
-    wrapped = 'export default function createCodec(wasi_snapshot_preview1) {\n' + wrapped + '\nreturn retasmFunc;\n}\n';
+    wrapped = 'export default function createCodec(wasi_snapshot_preview1' + (name === 'zstd' ? ', usePages = false' : '') + ') {\n' + wrapped + '\nreturn retasmFunc;\n}\n';
     const result = await transform(wrapped, { loader: 'js', format: 'esm', target: 'es2022', minify: true, legalComments: 'inline', banner: '/*! Native codec: ' + name + ' ' + codec.tag + '. See ../LICENSES.txt and ../sources.json. */' });
     const bytes = Buffer.from(result.code);
     const path = 'generated/' + name + '.mjs';
@@ -146,7 +146,7 @@ try {
     artifacts.push({ path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') });
   }
   manifest.artifacts = artifacts;
-  manifest.profile.transform = "Binaryen wasm2js132; AST instance-factory isolation, memory.grow failure repair and XZ page-backed memory with ArrayBuffer fallback; esbuild minify with legal comments";
+  manifest.profile.transform = "Binaryen wasm2js132; AST instance-factory isolation, memory.grow failure repair and XZ / opt-in Zstandard page-backed memory with ArrayBuffer fallback; esbuild minify with legal comments";
   await writeFile(join(directory, 'sources.json'), JSON.stringify(manifest, null, 2) + '\n');
 } finally {
   await rm(temporary, { recursive: true, force: true });

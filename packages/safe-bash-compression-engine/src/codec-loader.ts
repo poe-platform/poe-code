@@ -95,7 +95,7 @@ export async function createCodec(
   // Factories contain immutable generated code; module memory belongs to one
   // invocation even after bridge_destroy has released its live allocations.
   { const gc = (globalThis as { gc?: () => void }).gc; if (typeof gc === "function") { try { gc(); } catch { /* Optional host GC is best-effort. */ } } }
-  let module: ReturnType<RawCodecFactory> | undefined = factory(wasi);
+  let module: ReturnType<RawCodecFactory> | undefined = options.format === "zstd" && options.zstd?.dictionary?.length ? factory(wasi, true) : factory(wasi);
   const close = (): void => {
     const closing = module;
     module = undefined;
@@ -240,7 +240,7 @@ export async function trainZstdDictionary(samples: readonly Uint8Array[], capaci
   if (!Number.isInteger(id) || id < 0 || id > 0xffffffff) throw new RangeError("invalid dictionary ID");
   const factory = await loadRawCodecFactory("zstd");
   signal.throwIfAborted();
-  const module = factory(wasi);
+  const module = factory(wasi, true);
   const allocations: number[] = [];
   try {
     module._initialize?.();

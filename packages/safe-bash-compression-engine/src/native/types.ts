@@ -28,4 +28,4 @@ export interface RawCodecModule {
   bridge_peak(): number;
 }
 
-export type RawCodecFactory = (wasi: Readonly<Record<string, (...arguments_: number[]) => number>>) => RawCodecModule;
+export type RawCodecFactory = (wasi: Readonly<Record<string, (...arguments_: number[]) => number>>, usePages?: boolean) => RawCodecModule;

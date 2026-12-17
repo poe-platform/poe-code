@@ -37,8 +37,10 @@ export function header(headers: HttpHeaders, name: string): string | undefined {
 }
 
 export function networkError(error: unknown): CurlError {
+  if (error instanceof TypeError && error.cause !== undefined) error = error.cause;
   if (error instanceof CurlError) return error;
   const code = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+  if (code.startsWith("HPE_")) return new CurlError(8, "Invalid HTTP response");
   if (["ENOTFOUND", "EAI_AGAIN"].includes(code)) return new CurlError(6, "Could not resolve host");
   if (["ECONNREFUSED", "ENETUNREACH", "EHOSTUNREACH"].includes(code)) return new CurlError(7, "Failed to connect");
   if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY/.test(code)) return new CurlError(60, "TLS certificate verification failed");

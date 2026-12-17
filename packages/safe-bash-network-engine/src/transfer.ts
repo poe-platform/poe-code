@@ -212,6 +212,9 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
       started = Math.min(started, executions.get(scope) ?? started);
       executions.set(scope, started);
       let exitCode = 0;
+      const recordStatus = (code: number): void => {
+        if (!args.download || exitCode === 0 || code !== 0 && code < exitCode) exitCode = code;
+      };
       const states = new Map<CurlArguments, { header: { dumped: boolean }; cookie: { cookies?: Cookie[] }; ready?: Promise<boolean> }>();
       for (const item of expanded) if (!states.has(item.args)) states.set(item.args, { header: { dumped: false }, cookie: {} });
       const cancellation = new AbortController();
@@ -257,7 +260,7 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
             }
             if (transferArgs.output !== undefined) transferArgs.output = globFilename(transferArgs.output, item.captures);
             const code = await transfer({ ...context, signal }, transferArgs, item.url, limits, transport, authorize, started, profile.status, state.header, state.cookie);
-            exitCode = args.download ? code || exitCode : code;
+            recordStatus(code);
             if (code && args.failEarly) {
               firstFailure ||= code;
               cancellation.abort(new CurlError(code, "Transfer failed"));
@@ -266,7 +269,7 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
             context.signal.throwIfAborted();
             if (!cancellation.signal.aborted) {
               const failure = networkError(error);
-              exitCode = profile.status(failure.exitCode);
+              recordStatus(profile.status(failure.exitCode));
               if (!item.args.silent || item.args.showError) await diagnostic(context, failure);
               if (args.failEarly) { firstFailure ||= exitCode; cancellation.abort(failure); }
             }
@@ -275,7 +278,7 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
       };
       try { await Promise.all(Array.from({ length: Math.min(expanded.length, args.parallel ? args.parallelMax ?? 50 : 1) }, worker)); }
       finally { cancelDeadline(); }
-      exitCode = firstFailure || exitCode;
+      if (firstFailure) recordStatus(firstFailure);
       if (timedOut && (!args.silent || args.showError)) {
         try { await deadlineDiagnostic(context, new CurlError(profile.status(28), "Operation timed out"), 0); }
         catch (error) { context.signal.throwIfAborted(); if (!(error instanceof CurlError)) throw error; }
@@ -288,7 +291,7 @@ export function createTransferCommand(options: NetworkCommandsOptions, profile: 
           context.signal.throwIfAborted();
           const failure = error instanceof CurlError ? error : new CurlError(23, "Failed writing virtual cookie jar");
           if (!args.silent || args.showError) await diagnostic(context, failure);
-          exitCode = profile.status(failure.exitCode);
+          recordStatus(profile.status(failure.exitCode));
         } finally { await writing.close(); }
       }
       return { exitCode };

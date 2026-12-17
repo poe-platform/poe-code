@@ -9,13 +9,13 @@ import { CurlError,type HttpResponse } from "./types.js";
 
 export function responseHeaders(response: HttpResponse, maxBytes: number): Uint8Array {
   if (!Number.isInteger(response.status) || response.status < 100 || response.status > 599 || /[\r\n]/.test(response.statusText)) {
-    throw new CurlError(56, "Invalid HTTP response status");
+    throw new CurlError(8, "Invalid HTTP response status");
   }
   const version = response.httpVersion;
-  if (version !== undefined && !/^\d(?:\.\d)?$/.test(version)) throw new CurlError(56, "Invalid HTTP response version");
+  if (version !== undefined && !/^\d(?:\.\d)?$/.test(version)) throw new CurlError(8, "Invalid HTTP response version");
   let text = `HTTP${version === undefined ? "" : `/${version}`} ${response.status} ${response.statusText}\r\n`;
   for (const [name, value] of response.headers) {
-    if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || /[\r\n\0]/.test(value)) throw new CurlError(56, "Invalid HTTP response header");
+    if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || /[\r\n\0]/.test(value)) throw new CurlError(8, "Invalid HTTP response header");
     text += `${name}: ${value}\r\n`;
     if (byteLength(text, "latin1") > maxBytes) throw new CurlError(63, "Response headers exceed host byte limit");
   }

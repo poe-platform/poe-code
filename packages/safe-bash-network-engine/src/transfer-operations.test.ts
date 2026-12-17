@@ -62,3 +62,26 @@ test("parallel operations retain destination policy at every request", async () 
   assert.equal(result.stdout, "ok");
   assert.ok(result.stderr.includes("Network access denied"));
 });
+
+// GNU Wget manual, Exit Status: the lowest nonzero category takes precedence.
+// curl instead reports the final transfer unless --fail-early is requested.
+for (const download of [undefined, { spider: false, resume: false, noClobber: false, contentDisposition: false }]) {
+  for (const statuses of [[403, 200], [200, 403], [403, 401], [401, 403]]) {
+    test(`${download ? "wget" : "curl"} combines HTTP statuses ${statuses.join(",")}`, async () => {
+      let requests = 0, disposed = 0;
+      const result = await run(operation({
+        urls: statuses.map((_, index) => `https://example.test/${index}`), fail: true,
+        ...(download ? { download, authChallenge: true } : {}),
+      }), { authorize: () => true, transport: async () => ({
+        status: statuses[requests++]!, statusText: "", headers: [], body: toByteSource("ok"),
+        async dispose() { disposed++; },
+      }) });
+      // This engine profile retains curl codes; Wget's entry point maps them before aggregation.
+      const codes = statuses.map(status => status === 200 ? 0 : download && status === 401 ? 67 : 22);
+      assert.equal(result.exitCode, download ? Math.min(...codes.filter(Boolean)) : codes.at(-1));
+      assert.equal(result.stdout, statuses.includes(200) ? "ok" : "");
+      assert.equal(requests, statuses.length);
+      assert.equal(disposed, statuses.length);
+    });
+  }
+}

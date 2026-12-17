@@ -163,3 +163,30 @@ test("HEAD does not require encoded body access", async () => {
   assert.ok(result.stdout.toString().startsWith("HTTP 200 OK\r\n"));
   assert.ok(result.stdout.toString().endsWith("\r\n\r\nsize=0"));
 });
+
+for (const invalid of [
+  { status: 99 }, { statusText: "OK\r\nInjected: value" }, { httpVersion: "invalid" },
+  { headers: [["Invalid Header", "value"]] as [string, string][] },
+]) test(`malformed HTTP metadata is a protocol failure: ${JSON.stringify(invalid)}`, async () => {
+  let disposed = 0;
+  const result = await run({ transport: async () => ({
+    status: 200, statusText: "OK", headers: [], body: toByteSource("untrusted"),
+    async dispose() { disposed++; }, ...invalid,
+  }) }, { output: "/response" });
+  assert.equal(result.exitCode, 8, result.stderr);
+  assert.ok(result.stderr.includes("Invalid HTTP response"));
+  assert.equal(result.stdout.length, 0);
+  assert.equal(new TextDecoder().decode(result.file), "original");
+  assert.equal(disposed, 1);
+});
+
+for (const [code, expected] of [["HPE_INVALID_HEADER_TOKEN", 8], ["ECONNRESET", 56], ["CERT_HAS_EXPIRED", 60]] as const) {
+  for (const wrapped of [false, true]) test(`transport error ${code}, Fetch wrapper=${wrapped}`, async () => {
+    const cause = Object.assign(new Error("transport failed"), { code });
+    const result = await run({ transport: createFetchTransport({ fetch: async () => {
+      throw wrapped ? new TypeError("fetch failed", { cause }) : cause;
+    } }) });
+    assert.equal(result.exitCode, expected, result.stderr);
+    assert.equal(result.stdout.length, 0);
+  });
+}

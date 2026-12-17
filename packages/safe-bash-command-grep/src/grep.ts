@@ -57,6 +57,7 @@ const syncResolved = Symbol.for("safe-bash.syncResolved");
 function isSyncResolved(promise: unknown): boolean {
   return Boolean(promise && typeof promise === "object" && (promise as Record<symbol, unknown>)[syncResolved]);
 }
+const READ_WINDOW = 2;
 const NEWLINE_BYTES = new Uint8Array([10]);
 const NUL_BYTES = new Uint8Array([0]);
 const SINGLE_STDIN_FILE: readonly { name: string; nested: boolean; size?: bigint }[] = Object.freeze([Object.freeze({ name: "-", nested: false })]);
@@ -654,13 +655,26 @@ inspect the resulting state before repeating the action.
       const delimiter = parsed.flags.has("z") ? "\0" : "\n";
       const delimiterBytes = parsed.flags.has("z") ? NUL_BYTES : NEWLINE_BYTES;
       const lineBuffered = parsed.flags.has("line-buffered") || parsed.flags.has("o");
+      const controller = new AbortController();
+      const writeOutput = (bytes: string | Uint8Array): Promise<void> => {
+        try {
+          const result = output(context, bytes);
+          return isSyncResolved(result) ? result : result.catch(error => {
+            controller.abort(error);
+            throw error;
+          });
+        } catch (error) {
+          controller.abort(error);
+          throw error;
+        }
+      };
       let outBuffer: Uint8Array | undefined;
       let outStart = 0;
       let outUsed = 0;
       const flushOutSyncOrAsync = (): Promise<void> | undefined => {
         if (!outBuffer || outUsed === outStart) return undefined;
         const view = outBuffer.slice(outStart, outUsed);
-        const p = output(context, view);
+        const p = writeOutput(view);
         if (isSyncResolved(p)) {
           outStart = 0;
           outUsed = 0;
@@ -683,7 +697,7 @@ inspect the resulting state before repeating the action.
         if (!bytes) return;
         if (lineBuffered || parsed.flags.has("o") || bytes.length > 16 * 1024) {
           await flushOut();
-          await output(context, bytes);
+          await writeOutput(bytes);
           return;
         }
         outBuffer ??= new Uint8Array(64 * 1024);
@@ -704,10 +718,7 @@ inspect the resulting state before repeating the action.
       let emittedGroup = false;
       let anySelected = false;
       let failed = false;
-      const targets = (parsed.operands.length === 0 && directoriesAction === undefined && !parsed.flags.has("r") && !parsed.flags.has("R") && !parsed.values.has("d") && !parsed.values.has("D") && filters.length === 0)
-        ? SINGLE_STDIN_FILE
-        : grepFiles(context, parsed, filters, () => { failed = true; }, directoriesAction);
-      for await (const { name, nested, size } of targets) {
+      const processTarget = async ({ name, nested, size }: { name: string; nested: boolean; size?: bigint }, prefetched?: ByteSource) => {
         let count = 0;
         let number = 0;
         let byteOffset = 0;
@@ -751,7 +762,7 @@ inspect the resulting state before repeating the action.
           lastCovered = position;
         };
         try {
-          const source = name === "-" ? input(context) : requiredFileInput(context, grepRequirements, "file", name, limits.maxFileBytes ?? Infinity);
+          const source = prefetched ?? (name === "-" ? input(context) : requiredFileInput(context, grepRequirements, "file", name, limits.maxFileBytes ?? Infinity));
           let earlyExitZero = false;
           let binary = false;
           const runGrepBatch = (batch: GrepLine[]) => {
@@ -915,17 +926,78 @@ inspect the resulting state before repeating the action.
           if (earlyExitZero) return { exitCode: 0 };
           const finalFlush = flushOutSyncOrAsync();
           if (finalFlush) await finalFlush;
-          if (parsed.flags.has("q")) continue;
+          if (parsed.flags.has("q")) return;
           if (parsed.flags.has("l") && count > 0 || parsed.flags.has("L") && count === 0) {
-            await output(context, paint(named, colors.fn) + (parsed.flags.has("Z") ? "\0" : "\n"));
-          } else if (maxCount > 0 && parsed.flags.has("c") && !parsed.flags.has("l") && !parsed.flags.has("L")) await output(context, prefix() + count + delimiter);
+            await writeOutput(paint(named, colors.fn) + (parsed.flags.has("Z") ? "\0" : "\n"));
+          } else if (maxCount > 0 && parsed.flags.has("c") && !parsed.flags.has("l") && !parsed.flags.has("L")) await writeOutput(prefix() + count + delimiter);
         } catch (error) {
+          if (controller.signal.aborted) throw error;
           await flushOut();
           context.signal.throwIfAborted();
           if (error instanceof RegexExecutionError) throw error;
           failed = true;
           if (!parsed.flags.has("s")) await diagnostic(context, error, name);
         }
+      };
+      const readContext: typeof context = Object.create(context, { signal: { value: AbortSignal.any([context.signal, controller.signal]) } });
+      const pending: {
+        target: { name: string; nested: boolean; size?: bigint };
+        iterator: AsyncIterator<Uint8Array>;
+        first: Promise<{ step: IteratorResult<Uint8Array> } | { error: unknown }>;
+        cleanup: { run?: () => Promise<void> };
+      }[] = [];
+      const drainOne = async () => {
+        const current = pending.shift()!;
+        const source: ByteSource = (async function* () {
+          const first = await current.first;
+          if ("error" in first) throw first.error;
+          let step = first.step;
+          while (!step.done) {
+            yield step.value;
+            step = await current.iterator.next();
+          }
+        })();
+        try { await processTarget(current.target, source); }
+        catch (error) { controller.abort(error); throw error; }
+        finally {
+          try { await current.iterator.return?.(); }
+          finally { await current.cleanup.run?.(); }
+        }
+      };
+      const drain = async () => { while (pending.length) await drainOne(); };
+      const targets = (parsed.operands.length === 0 && directoriesAction === undefined && !parsed.flags.has("r") && !parsed.flags.has("R") && !parsed.values.has("d") && !parsed.values.has("D") && filters.length === 0)
+        ? SINGLE_STDIN_FILE
+        : grepFiles(readContext, parsed, filters, async () => { await drain(); failed = true; }, directoriesAction);
+      try {
+        for await (const target of targets) {
+          if (target.nested && target.size !== undefined && !parsed.flags.has("q") && maxCount > 0) {
+            const cleanup: { run?: () => Promise<void> } = {};
+            const sourceContext: typeof context = Object.create(readContext, {
+              registerScopeCleanup: { value(close: () => Promise<void>) {
+                cleanup.run = close;
+                return () => { delete cleanup.run; };
+              } },
+            });
+            const iterator = requiredFileInput(sourceContext, grepRequirements, "file", target.name, limits.maxFileBytes ?? Infinity)[Symbol.asyncIterator]();
+            // Settle failures now, report them only when this target reaches its turn.
+            const first = iterator.next().then(step => ({ step }), error => ({ error }));
+            pending.push({ target, iterator, first, cleanup });
+            if (pending.length >= READ_WINDOW) await drainOne();
+          } else {
+            await drain();
+            const result = await processTarget(target);
+            if (result) return result;
+          }
+        }
+        await drain();
+      } finally {
+        // Pending next() calls must be interrupted before iterator cleanup can finish.
+        controller.abort();
+        await Promise.allSettled(pending.map(async current => {
+          await current.first;
+          try { await current.iterator.return?.(); }
+          finally { await current.cleanup.run?.(); }
+        }));
       }
       return { exitCode: failed ? 2 : anySelected ? 0 : 1 };
 

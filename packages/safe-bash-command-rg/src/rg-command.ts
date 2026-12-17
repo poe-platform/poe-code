@@ -15,6 +15,7 @@ import { RegexExecutor, RegexExecutionError, withRegexSession, type RegexSession
 import { inProcessRegexProviders } from "safe-bash-regex-engine/execution/protocol";
 import { assertPathRequirements, requiredFileInput, searchRequirements } from "safe-bash-io-engine/commands/search/requirements";
 
+const READ_WINDOW = 4;
 const EMPTY_RG_LINES: readonly Line[] = Object.freeze([]);
 interface InputSelection { readonly paths: readonly string[]; readonly implicit: boolean }
 
@@ -54,13 +55,13 @@ function relativeMatch(match: Match, offset: number): Match {
   };
 }
 
-async function searchFile(context: CommandContext, args: Arguments, limits: Limits, matcher: Matcher, printer: Printer, target: FileTarget, stdin: ByteSource, filename: boolean, session: RegexSession): Promise<{ found: boolean; stats: Stats }> {
+async function searchFile(context: CommandContext, args: Arguments, limits: Limits, matcher: Matcher, printer: Printer, target: FileTarget, stdin: ByteSource, filename: boolean, session: RegexSession, input?: ByteSource): Promise<{ found: boolean; stats: Stats }> {
   const started = args.stats || args.mode === "json" ? performance.now() : undefined;
   const totals = stats(); totals.searches = 1;
   if (!args.hasInfiniteMaxCount && args.maxCount === 0) return { found: false, stats: totals };
   const state: ReadState = { bytesRead: 0, bytesSearched: 0, binaryOffset: null, skipped: false };
   const binary = args.binary === "text" ? "text" : args.binary === "binary" || target.explicit ? "binary" : "skip";
-  let source: ByteSource | Uint8Array = target.path === "-" ? stdin : fileInput(context, target.path, limits);
+  let source: ByteSource | Uint8Array = input ?? (target.path === "-" ? stdin : fileInput(context, target.path, limits));
   source = decodeInput(await transformInput(source, target.path, context, args, limits, session), args.encoding, limits);
   let crossLineMatches: Match[] | undefined;
   if (matcher.crossLine) {
@@ -481,7 +482,13 @@ Unicode case selection and extended regex syntax require a configured executor.
             await limits!.flush();
             if (args!.messages) await diagnostic(context, error);
           };
-          const walker = new Walker(context, args, limits, report, session);
+          let drainReads: (() => Promise<void>) | undefined;
+          let readFailure: { reason: unknown } | undefined;
+          const walker = new Walker(context, args, limits, async error => {
+            if (readFailure) throw readFailure.reason;
+            await drainReads?.();
+            await report(error);
+          }, session);
           if (walker.needsValidation()) await walker.validate();
           let activePatterns: readonly string[];
           if (args.mode === "files") {
@@ -504,38 +511,83 @@ Unicode case selection and extended regex syntax require a configured executor.
           if (args.mode !== "files" && args.maxCount === 0) return { exitCode: 1 };
           const printer = new Printer(args, limits);
           const totals = stats();
-          const multiPaths = selection.paths.length > 1;
-          let runTargetSlow: ((target: FileTarget, showFilename: boolean) => Promise<boolean>) | undefined;
-          const getRunTargetSlow = () => (runTargetSlow ??= async (target: FileTarget, showFilename: boolean): Promise<boolean> => {
-            const snapshotTarget: FileTarget = { path: target.path, label: target.label, explicit: target.explicit, recursive: target.recursive };
+          if (args.mode === "files") {
+            await walker.walkTargets(selection.paths, selection.implicit, target => {
+              found = true;
+              if (args!.quiet) return false;
+              const pending = printer.filenameSyncOrAsync(target.label);
+              return pending ? pending.then(() => true) : true;
+            });
+          } else {
+            const multiPaths = selection.paths.length > 1;
+            const sequential = args.quiet || args.pre.length > 0 || selection.paths.includes("-");
+            let runTargetSlow: ((target: FileTarget, showFilename: boolean, input?: ByteSource) => Promise<boolean>) | undefined;
+            const getRunTargetSlow = () => (runTargetSlow ??= async (target: FileTarget, showFilename: boolean, input?: ByteSource): Promise<boolean> => {
+              try {
+                const result = await searchFile(context, args!, limits!, matcher, printer, target, context.stdin, showFilename, session, input);
+                found ||= result.found;
+                totals.searches += result.stats.searches;
+                totals.searches_with_match += result.stats.searches_with_match;
+                totals.bytes_searched += result.stats.bytes_searched;
+                totals.bytes_printed += result.stats.bytes_printed;
+                totals.matched_lines += result.stats.matched_lines;
+                totals.matches += result.stats.matches;
+                const nanos = totals.elapsed.nanos + result.stats.elapsed.nanos;
+                totals.elapsed = { secs: totals.elapsed.secs + result.stats.elapsed.secs + Math.floor(nanos / 1_000_000_000), nanos: nanos % 1_000_000_000, human: "" };
+                totals.elapsed.human = `${(totals.elapsed.secs + totals.elapsed.nanos / 1_000_000_000).toFixed(6)}s`;
+                if (!args!.stats && args!.quiet && found && args!.mode !== "json") return false;
+              } catch (error) { if (error instanceof SearchError || error instanceof RegexExecutionError) throw error; await report(error); }
+              return true;
+            });
+            const prefetchAbort = new AbortController();
+            const readContext = Object.create(context, {
+              signal: { value: AbortSignal.any([context.signal, prefetchAbort.signal]) },
+            }) as CommandContext;
+            const pendingReads: { target: FileTarget; showFilename: boolean; input: AsyncGenerator<Uint8Array>; first: Promise<IteratorResult<Uint8Array>> }[] = [];
+            const runFirstRead = async () => {
+              const pending = pendingReads[0]!;
+              const source = (async function* () {
+                const first = await pending.first;
+                if (!first.done) yield first.value;
+                yield* pending.input;
+              })();
+              try { await getRunTargetSlow()(pending.target, pending.showFilename, source); }
+              catch (reason) { readFailure = { reason }; prefetchAbort.abort(); }
+              try {
+                await pending.first.catch(() => {});
+                await pending.input.return(undefined);
+              } catch (reason) { readFailure ??= { reason }; }
+              pendingReads.shift();
+              if (readFailure) { prefetchAbort.abort(); throw readFailure.reason; }
+            };
+            drainReads = async () => { while (pendingReads.length) await runFirstRead(); };
             try {
-              const result = await searchFile(context, args!, limits!, matcher, printer, snapshotTarget, context.stdin, showFilename, session);
-              found ||= result.found;
-              totals.searches += result.stats.searches;
-              totals.searches_with_match += result.stats.searches_with_match;
-              totals.bytes_searched += result.stats.bytes_searched;
-              totals.bytes_printed += result.stats.bytes_printed;
-              totals.matched_lines += result.stats.matched_lines;
-              totals.matches += result.stats.matches;
-              const nanos = totals.elapsed.nanos + result.stats.elapsed.nanos;
-              totals.elapsed = { secs: totals.elapsed.secs + result.stats.elapsed.secs + Math.floor(nanos / 1_000_000_000), nanos: nanos % 1_000_000_000, human: "" };
-              totals.elapsed.human = `${(totals.elapsed.secs + totals.elapsed.nanos / 1_000_000_000).toFixed(6)}s`;
-              if (!args!.stats && args!.quiet && found && args!.mode !== "json") return false;
-            } catch (error) { if (error instanceof SearchError || error instanceof RegexExecutionError) throw error; await report(error); }
-            return true;
-          });
-          await walker.walkTargets(selection.paths, selection.implicit, target => {
-              if (args!.mode === "files") {
-                found = true;
-                if (!args!.quiet) {
-                  const fRes = printer.filenameSyncOrAsync(target.label);
-                  return fRes ? fRes.then(() => true) : true;
+              await walker.walkTargets(selection.paths, selection.implicit, async target => {
+                const showFilename = args!.filename ?? (target.recursive || multiPaths);
+                if (sequential || target.explicit) {
+                  await drainReads!();
+                  return getRunTargetSlow()(target, showFilename);
                 }
-                return false;
-              }
-              const showFilename = args!.filename ?? (target.recursive || multiPaths);
-              return getRunTargetSlow()(target, showFilename);
-          });
+                const snapshot = { path: target.path, label: target.label, explicit: target.explicit, recursive: target.recursive };
+                const input = fileInput(readContext, target.path, limits!);
+                const first = input.next();
+                // A later file may fail before its ordered turn reaches the matcher.
+                void first.catch(() => {});
+                pendingReads.push({ target: snapshot, showFilename, input, first });
+                if (pendingReads.length >= READ_WINDOW) await runFirstRead();
+                return true;
+              });
+              await drainReads();
+            } finally {
+              prefetchAbort.abort();
+              await Promise.allSettled(pendingReads.map(async pending => {
+                await pending.first.catch(() => {});
+                await pending.input.return(undefined);
+              }));
+              pendingReads.length = 0;
+              drainReads = undefined;
+            }
+          }
           const totalElapsed = elapsed(performance.now() - started);
           if (args.mode === "json") await printer.event("summary", { elapsed_total: totalElapsed, stats: totals });
           else if (args.stats) await limits.output(`\n${totals.matches} matches\n${totals.matched_lines} matched lines\n${totals.searches_with_match} files contained matches\n${totals.searches} files searched\n${totals.bytes_printed} bytes printed\n${totals.bytes_searched} bytes searched\n${totals.elapsed.human.slice(0, -1)} seconds spent searching\n${totalElapsed.human.slice(0, -1)} seconds total\n`);

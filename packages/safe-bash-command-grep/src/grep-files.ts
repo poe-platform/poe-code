@@ -9,7 +9,7 @@ const bufferLimit = Infinity;
 
 interface GrepFile { name: string; nested: boolean; size?: bigint }
 
-export async function* grepFiles(context: CommandContext, parsed: ParsedOptions, filters: readonly { key: string; pattern: string }[], report: () => void, directoriesOverride?: string): AsyncGenerator<GrepFile> {
+export async function* grepFiles(context: CommandContext, parsed: ParsedOptions, filters: readonly { key: string; pattern: string }[], report: () => void | Promise<void>, directoriesOverride?: string): AsyncGenerator<GrepFile> {
   const directories = directoriesOverride ?? value(parsed, "d") ?? (parsed.flags.has("r") || parsed.flags.has("R") ? "recurse" : "read");
   const devices = value(parsed, "D") ?? "read";
   if (!["read", "skip", "recurse"].includes(directories)) throw new UsageError(`invalid argument '${directories}' for 'directories'`);
@@ -60,7 +60,7 @@ export async function* grepFiles(context: CommandContext, parsed: ParsedOptions,
       if (included) yield { name, nested: depth > 0, ...(size === undefined ? {} : { size }) };
     } catch (error) {
       context.signal.throwIfAborted();
-      report();
+      await report();
       if (!parsed.flags.has("s")) await diagnostic(context, error, name);
     }
   }

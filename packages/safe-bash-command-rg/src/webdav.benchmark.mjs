@@ -1,5 +1,5 @@
 // Opt-in: node --import tsx --test packages/safe-bash-command-rg/src/webdav.benchmark.mjs
-// Real loopback HTTP, 2 ms server delay per request, body bytes (excluding headers).
+// Real loopback HTTP, 2 ms and 20 ms server delays, body bytes (excluding headers).
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -45,7 +45,7 @@ function parity(actual, expected) {
   assert.deepEqual(actual.stdout.trim().split("\n").sort(), expected.stdout.trim().split("\n").sort());
 }
 
-test("WebDAV search cold/warm benchmark and edit/rename parity", async () => {
+for (const delayMs of [2, 20]) test(`WebDAV search at ${delayMs} ms: cold/warm benchmark and edit/rename parity`, async () => {
   const mock = new MockDav();
   mock.files.set("/tree", null);
   for (let directory = 0; directory < 3; directory++) {
@@ -56,25 +56,32 @@ test("WebDAV search cold/warm benchmark and edit/rename parity", async () => {
   }
   const original = new Map(mock.files);
   let metrics;
-  const reset = () => { metrics = { requests: {}, requestBytes: 0, responseBytes: 0 }; };
+  const reset = () => { metrics = { requests: {}, requestBytes: 0, responseBytes: 0, peakGets: 0 }; };
   reset();
+  let activeGets = 0;
   const server = createServer(async (request, response) => {
+    const requestMetrics = metrics;
+    if (request.method === "GET") {
+      activeGets++;
+      requestMetrics.peakGets = Math.max(requestMetrics.peakGets, activeGets);
+    }
     try {
       const chunks = [];
       for await (const chunk of request) chunks.push(chunk);
       const body = Buffer.concat(chunks);
       const key = `${request.method}/${request.headers.depth ?? "-"}`;
-      metrics.requests[key] = (metrics.requests[key] ?? 0) + 1;
-      metrics.requestBytes += body.length;
-      await setTimeout(2);
+      requestMetrics.requests[key] = (requestMetrics.requests[key] ?? 0) + 1;
+      requestMetrics.requestBytes += body.length;
+      await setTimeout(delayMs);
       const result = await mock.fetch(`http://${request.headers.host}${request.url}`, {
         method: request.method, headers: request.headers, ...(body.length ? { body } : {}),
       });
       const bytes = new Uint8Array(await result.arrayBuffer());
-      metrics.responseBytes += bytes.length;
+      requestMetrics.responseBytes += bytes.length;
       response.writeHead(result.status, Object.fromEntries(result.headers));
       response.end(bytes);
     } catch (error) { response.writeHead(500); response.end(String(error)); }
+    finally { if (request.method === "GET") activeGets--; }
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -102,7 +109,7 @@ test("WebDAV search cold/warm benchmark and edit/rename parity", async () => {
             reset();
             const actual = await execute(remote, command, args);
             parity(actual, expected);
-            console.log(JSON.stringify({ command: name, trial, phase, ...metrics,
+            console.log(JSON.stringify({ command: name, delayMs, trial, phase, ...metrics, parity: true,
               firstMatchMs: actual.firstMatchMs, totalMs: actual.totalMs }));
           }
         } finally { await remote.destroy(); await memory.destroy(); }

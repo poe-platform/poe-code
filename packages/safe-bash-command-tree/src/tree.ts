@@ -331,13 +331,7 @@ class Walker {
     if (this.args.format === "json") {
       const fields = { type: type(entry) === "symlink" ? "link" : type(entry) ?? "unknown", name: nameText(name, this.budget),
         ...(entry.info === undefined ? {} : { info: entry.info.join("\n") }),
-<<<<<<< Updated upstream
-        ...(entry.target === undefined ? {} : { target: entry.target }), ...(entry.error === undefined || directory(entry) ? {} : { error: entry.error }), ...details };
-||||||| Stash base
-        ...(entry.target === undefined ? {} : { target: entry.target }), ...(entry.error === undefined ? {} : { error: entry.error }), ...details };
-=======
-        ...(entry.target === undefined ? {} : { target: nameText(entry.target, this.budget) }), ...(entry.error === undefined ? {} : { error: entry.error }), ...details };
->>>>>>> Stashed changes
+        ...(entry.target === undefined ? {} : { target: nameText(entry.target, this.budget) }), ...(entry.error === undefined || directory(entry) ? {} : { error: entry.error }), ...details };
       await this.write(`${this.padding(depth + 1)}${serialized(fields, this.budget).slice(0, -1)}`);
       if (entry.error && directory(entry)) await this.write(`,"contents":[${serialized({ error: entry.error }, this.budget)}]`);
       if (entry.cycle) await this.write(`,"contents":[${serialized({ error: "recursive, not followed" }, this.budget)}]`);

@@ -208,6 +208,9 @@ export function createRtfExtractor(source: AsyncIterable<Uint8Array> | Uint8Arra
           return;
         }
         if (fallback && name !== 'u') { fallback--; return; }
+        if (name === 'clmgf' || name === 'clmrg' || name === 'clvmgf' || name === 'clvmrg' ||
+            name === 'nestcell' || name === 'nestrow' || name === 'itap' && parameter !== undefined && parameter > 1)
+          throw new UnrtfError('E_PARSE','Nested or merged tables are not supported',offset);
         if (name === 'uc') {
           if (parameter === undefined || parameter < 0 || parameter > 32767) throw new UnrtfError('E_PARSE','Invalid Unicode fallback count',offset);
           state.uc = parameter; return;

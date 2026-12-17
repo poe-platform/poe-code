@@ -3,7 +3,7 @@ import { createRtfExtractor, extractRtf } from './extract.js';
 import { PersonalityRenderer } from './personality.js';
 
 export interface UnrtfRenderOptions extends UnrtfOptions { format: 'text' | 'html' | 'latex'; quiet?:boolean; noremap?:boolean }
-interface Style { bold:boolean; italic:boolean; underline:boolean; strike:boolean; font?:number; size?:number; color?:string }
+interface Style { bold:boolean; italic:boolean; underline:boolean; strike:boolean; font?:number; size?:number; color?:string; script?:'super'|'sub'|undefined; alignment?:'left'|'right'|'center'|'justify'|undefined }
 const normal: Style = {bold:false,italic:false,underline:false,strike:false};
 
 /** Strict UTF-8 projection. This is deliberately not a GNU output personality. */
@@ -57,13 +57,13 @@ export async function* renderRtf(source:AsyncIterable<Uint8Array>, options:Unrtf
     }
   };
   const endParagraph = ():string => { if (!paragraph) return ''; paragraph = false; return '</p>'; };
-  const beginText = ():string => {
-    if (table) { if (!row) throw new UnrtfError('E_PARSE','Text outside table row',0); if (!cell) { cell = true; return '<td>'; } return ''; }
-    if (!paragraph) { paragraph = true; return '<p>'; } return '';
+  const beginText = (alignment = style.alignment):string => {
+    if (table) { if (!row) throw new UnrtfError('E_PARSE','Text outside table row',0); if (!cell) { cell = true; return alignment ? '<td style="text-align:' + alignment + '">' : '<td>'; } return ''; }
+    if (!paragraph) { paragraph = true; return alignment ? '<p style="text-align:' + alignment + '">' : '<p>'; } return '';
   };
   const styled = (text:string, style:Style):string => {
     let start = '', end = '';
-    for (const [enabled,tag] of [[style.bold,'strong'],[style.italic,'em'],[style.underline,'u'],[style.strike,'s']] as const)
+    for (const [enabled,tag] of [[style.bold,'strong'],[style.italic,'em'],[style.underline,'u'],[style.strike,'s'],[style.script === 'super','sup'],[style.script === 'sub','sub']] as const)
       if (enabled) { start += `<${tag}>`; end = `</${tag}>` + end; }
     const css:string[] = [];
     const fontId = style.font ?? defaultFont;
@@ -86,11 +86,11 @@ export async function* renderRtf(source:AsyncIterable<Uint8Array>, options:Unrtf
   let run = '', runStyle:Style = {...normal}, runOffset = 0;
   const flush = ():Uint8Array | undefined => {
     if (!run) return undefined;
-    try { return emit(beginText() + styled(run,runStyle),runOffset); }
+    try { return emit(beginText(runStyle.alignment) + styled(run,runStyle),runOffset); }
     finally { budget.release('retainedBytes',run.length * 2); run = ''; }
   };
   const sameStyle = ():boolean => runStyle.bold === style.bold && runStyle.italic === style.italic &&
-    runStyle.underline === style.underline && runStyle.strike === style.strike &&
+    runStyle.underline === style.underline && runStyle.strike === style.strike && runStyle.script === style.script && runStyle.alignment === style.alignment &&
     runStyle.font === (style.font ?? defaultFont) && runStyle.size === style.size && runStyle.color === style.color;
   let preamble:Uint8Array | undefined;
   let failed = false;
@@ -121,9 +121,9 @@ export async function* renderRtf(source:AsyncIterable<Uint8Array>, options:Unrtf
       }
       budget.charge('work',1,event.offset);
       if (event.kind === 'open') {
-        budget.charge('retainedBytes',32,event.offset); stack.push(style); style = {...style};
+        budget.charge('retainedBytes',48,event.offset); stack.push(style); style = {...style};
       } else if (event.kind === 'close') {
-        style = stack.pop()!; budget.release('retainedBytes',32);
+        style = stack.pop()!; budget.release('retainedBytes',48);
       } else if (event.kind === 'font') {
         fonts.set(event.font.id,event.font.name);
       } else if (event.kind === 'color') {
@@ -141,7 +141,7 @@ export async function* renderRtf(source:AsyncIterable<Uint8Array>, options:Unrtf
         for (const char of event.text) {
           if (char === '\n') {
             const bytes = flush(); if (bytes) yield bytes;
-            yield emit(table || event.boundary === 'line' ? beginText() + '<br>' : paragraph ? endParagraph() : '<p></p>',event.offset);
+            yield emit(table || event.boundary === 'line' ? beginText() + '<br>' : paragraph ? endParagraph() : beginText() + endParagraph(),event.offset);
           } else {
             if (run && !sameStyle()) { const bytes = flush(); if (bytes) yield bytes; }
             if (!run) {
@@ -158,7 +158,12 @@ export async function* renderRtf(source:AsyncIterable<Uint8Array>, options:Unrtf
       } else if (event.kind === 'control') {
         const {name,parameter,offset} = event;
         if (html && (name === 'trowd' || name === 'cell' || name === 'row')) { const bytes = flush(); if (bytes) yield bytes; }
-        if (name === 'plain') style = {...normal};
+        if (name === 'plain') style = {...normal, alignment:style.alignment};
+        else if (name === 'super' || name === 'sub' || name === 'nosupersub') style.script = name === 'nosupersub' || parameter === 0 ? undefined : name;
+        else if (name === 'qc' || name === 'ql' || name === 'qr' || name === 'qj' || name === 'pard') {
+          if (html) { const bytes = flush(); if (bytes) yield bytes; if (paragraph) yield emit(endParagraph(),offset); }
+          style.alignment = name === 'qc' ? 'center' : name === 'ql' ? 'left' : name === 'qr' ? 'right' : name === 'qj' ? 'justify' : undefined;
+        }
         else if (name === 'f' || name === 'deff') {
           if (parameter !== undefined) {
             if (name === 'deff') defaultFont = parameter;
@@ -206,7 +211,7 @@ export async function* renderRtf(source:AsyncIterable<Uint8Array>, options:Unrtf
     textBuf = '';
     budget.release('retainedBytes',run.length * 2); run = '';
     if (preamble) budget.release('retainedBytes',preamble.length);
-    budget.release('retainedBytes',stack.length * 32);
+    budget.release('retainedBytes',stack.length * 48);
     stack.length = 0; fonts.clear(); colors.clear();
     await extractor.close(failed);
   }
@@ -246,13 +251,13 @@ export function renderRtfSync(source: Uint8Array, options: UnrtfRenderOptions, b
   let defaultFont: number | undefined;
   const stack: Style[] = [], fonts = new Map<number, string>(), colors = new Map<number, string | undefined>();
   const endParagraph = (): string => { if (!paragraph) return ""; paragraph = false; return "</p>"; };
-  const beginText = (): string => {
-    if (table) { if (!row) throw new UnrtfError("E_PARSE", "Text outside table row", 0); if (!cell) { cell = true; return "<td>"; } return ""; }
-    if (!paragraph) { paragraph = true; return "<p>"; } return "";
+  const beginText = (alignment = style.alignment): string => {
+    if (table) { if (!row) throw new UnrtfError("E_PARSE", "Text outside table row", 0); if (!cell) { cell = true; return alignment ? '<td style="text-align:' + alignment + '">' : "<td>"; } return ""; }
+    if (!paragraph) { paragraph = true; return alignment ? '<p style="text-align:' + alignment + '">' : "<p>"; } return "";
   };
   const styled = (text: string, st: Style): string => {
     let start = "", end = "";
-    for (const [enabled, tag] of [[st.bold, "strong"], [st.italic, "em"], [st.underline, "u"], [st.strike, "s"]] as const)
+    for (const [enabled, tag] of [[st.bold, "strong"], [st.italic, "em"], [st.underline, "u"], [st.strike, "s"], [st.script === "super", "sup"], [st.script === "sub", "sub"]] as const)
       if (enabled) { start += `<${tag}>`; end = `</${tag}>` + end; }
     const css: string[] = [];
     const fontId = st.font ?? defaultFont;
@@ -273,12 +278,12 @@ export function renderRtfSync(source: Uint8Array, options: UnrtfRenderOptions, b
   let run = "", runStyle: Style = { ...normal };
   const flush = (): string => {
     if (!run) return "";
-    const res = beginText() + styled(run, runStyle);
+    const res = beginText(runStyle.alignment) + styled(run, runStyle);
     run = "";
     return res;
   };
   const sameStyle = (): boolean => runStyle.bold === style.bold && runStyle.italic === style.italic &&
-    runStyle.underline === style.underline && runStyle.strike === style.strike &&
+    runStyle.underline === style.underline && runStyle.strike === style.strike && runStyle.script === style.script && runStyle.alignment === style.alignment &&
     runStyle.font === (style.font ?? defaultFont) && runStyle.size === style.size && runStyle.color === style.color;
   let out = "";
   let hasEvent = false;
@@ -310,7 +315,7 @@ export function renderRtfSync(source: Uint8Array, options: UnrtfRenderOptions, b
       }
       for (const char of event.text) {
         if (char === "\n") {
-          out += flush() + (table || event.boundary === "line" ? beginText() + "<br>" : paragraph ? endParagraph() : "<p></p>");
+          out += flush() + (table || event.boundary === "line" ? beginText() + "<br>" : paragraph ? endParagraph() : beginText() + endParagraph());
         } else {
           if (run && !sameStyle()) out += flush();
           if (!run) {
@@ -324,7 +329,12 @@ export function renderRtfSync(source: Uint8Array, options: UnrtfRenderOptions, b
     } else if (event.kind === "control") {
       const { name, parameter, offset } = event;
       if (html && (name === "trowd" || name === "cell" || name === "row")) out += flush();
-      if (name === "plain") style = { ...normal };
+      if (name === "plain") style = { ...normal, alignment:style.alignment };
+      else if (name === "super" || name === "sub" || name === "nosupersub") style.script = name === "nosupersub" || parameter === 0 ? undefined : name;
+      else if (name === "qc" || name === "ql" || name === "qr" || name === "qj" || name === "pard") {
+        if (html) out += flush() + endParagraph();
+        style.alignment = name === "qc" ? "center" : name === "ql" ? "left" : name === "qr" ? "right" : name === "qj" ? "justify" : undefined;
+      }
       else if (name === "f" || name === "deff") {
         if (parameter !== undefined) {
           if (name === "deff") defaultFont = parameter;

@@ -5,6 +5,7 @@ import type { UnrtfRenderOptions } from './render.js';
 
 interface Attribute { kind:string; name:string; value:string }
 const controls:Readonly<Record<string,string>> = {b:'bold',i:'italic',ul:'underline',strike:'strikethru'};
+const alignmentControls:Readonly<Record<string,string>> = {qc:'center',ql:'align_left',qr:'align_right',qj:'justify'};
 
 /** One GNU template interpreter for streaming commands and synchronous shell evaluation. */
 export class PersonalityRenderer {
@@ -13,6 +14,9 @@ export class PersonalityRenderer {
   private readonly colors = new Map<number,string | undefined>();
   private readonly stack:Attribute[][] = [];
   private active:Attribute[] = [];
+  private alignment:string | undefined;
+  private aligned = false;
+  private readonly alignments:(string | undefined)[] = [];
   private defaultFont:number | undefined;
   private started = false;
   private styled = false;
@@ -65,8 +69,14 @@ export class PersonalityRenderer {
     this.styled = false;
   }
 
+  private endAlignment(offset:number):void {
+    if (this.aligned) this.template(this.alignment+'_end',offset);
+    this.aligned = false;
+  }
+
   private beginStyles(offset:number):void {
     if (this.styled || this.table && !this.cell) return;
+    if (this.alignment && !this.aligned) { this.template(this.alignment+'_begin',offset); this.aligned = true; }
     for (const attr of this.active) this.template(attr.name+'_begin',offset,attr.value);
     this.styled = true;
   }
@@ -92,7 +102,7 @@ export class PersonalityRenderer {
       this.budget.charge('work',1,offset);
       if (!event) {
         if (this.row) throw new UnrtfError('E_PARSE','Unterminated table row',offset);
-        this.endStyles(offset);
+        this.endStyles(offset); this.endAlignment(offset);
         if (this.table) this.template('table_end',offset);
         if (this.started) { this.template('body_end',offset); this.template('document_end',offset); }
         return this.output;
@@ -109,10 +119,12 @@ export class PersonalityRenderer {
       }
       if (event.kind === 'open') {
         this.budget.charge('retainedBytes',512,offset);
-        this.stack.push([...this.active]);
+        this.stack.push([...this.active]); this.alignments.push(this.alignment);
       } else if (event.kind === 'close') {
         this.endStyles(offset);
         this.active = this.stack.pop()!;
+        const alignment = this.alignments.pop();
+        if (alignment !== this.alignment) { this.endAlignment(offset); this.alignment = alignment; }
         this.budget.release('retainedBytes',512);
         if (this.stack.length) this.beginStyles(offset);
       } else if (event.kind === 'font' || event.kind === 'color') {
@@ -127,13 +139,22 @@ export class PersonalityRenderer {
         if (font !== undefined && !this.active.some(attr => attr.kind === 'font')) this.setStyle('font','font',font,offset);
         this.beginStyles(offset);
         for (const char of event.text) {
-          if (char === '\n') this.template('line_break',offset);
+          if (char === '\n') {
+            if (event.boundary === 'par') { this.endStyles(offset); this.endAlignment(offset); }
+            this.template('line_break',offset);
+          }
           else this.append(this.options.noremap ? char : this.alias(char),offset);
         }
       } else if (event.kind === 'control') {
         const {name,parameter} = event;
         const emphasis = controls[name];
-        if (emphasis || name === 'ulnone') {
+        if (alignmentControls[name] || name === 'pard') {
+          this.endStyles(offset); this.endAlignment(offset);
+          this.alignment = alignmentControls[name];
+          this.beginStyles(offset);
+        } else if (name === 'super' || name === 'sub' || name === 'nosupersub') {
+          this.setStyle('script',name === 'nosupersub' || parameter === 0 ? undefined : name === 'super' ? 'superscript' : 'subscript','',offset);
+        } else if (emphasis || name === 'ulnone') {
           const kind = emphasis ?? 'underline';
           this.setStyle(kind,parameter === 0 || name === 'ulnone' ? undefined : kind,'',offset);
         } else if (name === 'plain') {
@@ -159,13 +180,13 @@ export class PersonalityRenderer {
           this.setStyle('foreground',color === undefined ? undefined : 'foreground',color ?? '',offset);
         } else if (name === 'trowd') {
           if (this.row) throw new UnrtfError('E_PARSE','Nested or unterminated table row',offset);
-          this.endStyles(offset);
+          this.endStyles(offset); this.endAlignment(offset);
           if (!this.table) this.template('table_begin',offset);
           this.template('table_row_begin',offset);
           this.table = true; this.row = true;
         } else if (name === 'cell' || name === 'row') {
           if (!this.row) throw new UnrtfError('E_PARSE','Table boundary outside table row',offset);
-          this.endStyles(offset);
+          this.endStyles(offset); this.endAlignment(offset);
           if (this.cell || name === 'cell') {
             if (!this.cell) this.template('table_cell_begin',offset);
             this.template('table_cell_end',offset); this.cell = false;
@@ -183,6 +204,7 @@ export class PersonalityRenderer {
   close():void {
     this.budget.release('retainedBytes',this.stack.length * 512 + this.retainedDeclarations);
     this.retainedDeclarations = 0;
+    this.alignments.length = 0;
     this.stack.length = 0; this.active = []; this.fonts.clear(); this.colors.clear();
   }
 }

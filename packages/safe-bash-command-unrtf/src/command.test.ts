@@ -316,6 +316,32 @@ test('legacy text conversion exposes matching CLI/SDK output and failure status 
   }
 });
 
+test('formatting and unsupported tables preserve command status and stay within stdin', async () => {
+  for (const profile of ['standards-strict','gnu-0.21.10'] as const) {
+    for (const [input, exitCode] of [
+      [String.raw`{\rtf1\qc A{\super 2}B}`,0],
+      [String.raw`{\rtf1\trowd\clmgf A\cell\row}`,1],
+      [String.raw`{\rtf1\trowd\itap2 A\nestcell\nestrow}`,1],
+    ] as const) {
+      const cli = await fixture(['--profile='+profile,'--html','--quiet','-']), sdk = await fixture([]);
+      for (const f of [cli,sdk]) Object.assign(f.context, {
+        stdin:(async function* () { yield new TextEncoder().encode(input); })(),
+      });
+      assert.equal((await createUnrtfCommand().execute(cli.context)).exitCode,exitCode);
+      assert.equal((await unrtf(sdk.context,{profile,format:'html',quiet:true,file:'-'})).exitCode,exitCode);
+      assert.deepEqual(cli.stdout,sdk.stdout);
+      assert.deepEqual(cli.stderr,sdk.stderr);
+      assert.deepEqual(cli.opened,[]);
+      assert.deepEqual(sdk.opened,[]);
+      if (exitCode === 0) {
+        assert.ok(new TextDecoder().decode(Uint8Array.from(cli.stdout)).includes('A<sup>2</sup>B'));
+        assert.deepEqual(cli.stderr,[]);
+      } else assert.ok(new TextDecoder().decode(Uint8Array.from(cli.stderr)).includes('E_PARSE'));
+      await Promise.all([...cli.cleanups,...sdk.cleanups].map(cleanup => cleanup()));
+    }
+  }
+});
+
 test('GNU CLI and SDK preserve styled table cells without writing input or exporting objects', async () => {
   const input = '{\\rtf1{\\fonttbl{\\f0 Arial;}}{\\colortbl;\\red255;}\\trowd\\f0\\fs24\\cf1 A\\cell B\\cell\\row{\\object HIDDEN}}';
   const files = {'/vfs/input.rtf':input};

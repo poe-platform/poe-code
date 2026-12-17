@@ -1841,19 +1841,19 @@
           "portable": true
         },
         "safe-bash-command-grep": {
-          "version": "0.0.34",
+          "version": "0.0.35",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.22",
-            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.40",
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.59",
             "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.25"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.22",
-            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.40",
+            "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.59",
             "safe-bash-search-engine": "npm:@poe-platform/safe-bash-search-engine@0.0.25"
           },
           "portable": true
@@ -3299,17 +3299,17 @@
           "portable": true
         },
         "safe-bash-command-zgrep": {
-          "version": "0.0.16",
+          "version": "0.0.17",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-            "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.34",
+            "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.35",
             "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.16",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.22"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-            "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.34",
+            "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.35",
             "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.16",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.22"
@@ -5228,7 +5228,7 @@
     "safe-bash-command-dd": "npm:@poe-platform/safe-bash-command-dd@0.0.21",
     "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.33",
     "safe-bash-command-env": "npm:@poe-platform/safe-bash-command-env@0.0.20",
-    "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.34",
+    "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.35",
     "safe-bash-command-install": "npm:@poe-platform/safe-bash-command-install@0.0.24",
     "safe-bash-command-sha512sum": "npm:@poe-platform/safe-bash-command-sha512sum@0.0.17",
     "safe-bash-command-pdftotext": "npm:@poe-platform/safe-bash-command-pdftotext@0.0.37",
@@ -5334,7 +5334,7 @@
     "safe-bash-command-stdbuf": "npm:@poe-platform/safe-bash-command-stdbuf@0.0.28",
     "safe-bash-command-col": "npm:@poe-platform/safe-bash-command-col@0.0.20",
     "safe-bash-command-colrm": "npm:@poe-platform/safe-bash-command-colrm@0.0.21",
-    "safe-bash-command-zgrep": "npm:@poe-platform/safe-bash-command-zgrep@0.0.16",
+    "safe-bash-command-zgrep": "npm:@poe-platform/safe-bash-command-zgrep@0.0.17",
     "safe-bash-command-zegrep": "npm:@poe-platform/safe-bash-command-zegrep@0.0.18",
     "safe-bash-command-zfgrep": "npm:@poe-platform/safe-bash-command-zfgrep@0.0.18",
     "safe-bash-command-zdiff": "npm:@poe-platform/safe-bash-command-zdiff@0.0.22",

@@ -21,8 +21,8 @@ const messages: Readonly<Record<FsError["code"], string>> = {
 
 export function readlinkDiagnostic(error: FsError, env: Readonly<Record<string, string>>): string {
   const operand = error.path!;
-  const locale = env.LC_ALL || env.LC_CTYPE || env.LANG || "C";
-  const quoted = quoteShellOperand(operand, locale === "C.UTF-8" || locale === "C.utf8");
+  const locale = (env.LC_ALL || env.LC_CTYPE || env.LANG || "C").toLowerCase();
+  const quoted = quoteShellOperand(operand, locale.endsWith(".utf-8") || locale.endsWith(".utf8"));
   // quotef uses shell-escape quoting, with colons quoted for diagnostics.
   const needsQuotes = !operand || operand.startsWith("#") || operand.startsWith("~")
     || operand === "{" || operand === "}"

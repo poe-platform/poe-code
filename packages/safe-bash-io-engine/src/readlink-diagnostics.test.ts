@@ -22,6 +22,8 @@ for (const [operand, quoted] of [
 
 for (const [env, quoted] of [
   [{ LANG: "C.UTF-8" }, "é"],
+  [{ LANG: "en_US.UTF-8" }, "é"],
+  [{ LANG: "en_US.utf8" }, "é"],
   [{ LANG: "C", LC_CTYPE: "C.utf8" }, "é"],
   [{ LANG: "C.UTF-8", LC_CTYPE: "C" }, "''$'\\303\\251'"],
   [{ LC_ALL: "C", LC_CTYPE: "C.UTF-8" }, "''$'\\303\\251'"],

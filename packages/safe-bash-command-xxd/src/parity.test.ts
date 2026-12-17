@@ -5,14 +5,14 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createXxdCommand } from "./index.js";
 
-async function run(args: string[], input: string | Uint8Array = "", fs = createMemoryFuseFileSystem(), context: Partial<Pick<CommandContext, "shellPredicates">> = {}) {
+async function run(args: string[], input: string | Uint8Array = "", fs = createMemoryFuseFileSystem(), context: Partial<Pick<CommandContext, "shellPredicates" | "stdin">> = {}) {
   const values = createCommandArguments(args);
   const chunks: Uint8Array[] = [];
   let stderr = "";
   const result = await createXxdCommand().execute({
     ...context,
     command: "xxd", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
-    stdin: toByteSource(input), signal: new AbortController().signal,
+    stdin: context.stdin ?? toByteSource(input), signal: new AbortController().signal,
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   });
@@ -254,4 +254,64 @@ test("invalid color policies fail before opening output files", async () => {
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "xxd: invalid color mode 'invalid'\n");
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "keep me");
+});
+
+// Recorded with Vim xxd 2026-06-16 (70af076f9522ecfad79393aae91e6074f391d395).
+test("binary reverse decodes addressed bits and preserves sparse file patches", async () => {
+  const dump = "00000002: 01000001 11111111  A.\n00000000: 01000010  B\n";
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/output", Uint8Array.of(1, 2, 3, 4, 5));
+  const result = await run(["-r", "-b", "-", "/output"], dump, fs);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, "");
+  assert.deepEqual(await readFuseFile(fs, "/output"), Uint8Array.of(66, 2, 65, 255, 5));
+  const stream = await run(["-r", "-b", "-s", "1"], "00000001: 01000001 11111111\n");
+  assert.equal(stream.exitCode, 0, stream.stderr);
+  assert.deepEqual(stream.bytes, Buffer.from([0, 0, 65, 255]));
+});
+
+test("binary reverse round trips grouped partial rows and honors columns", async () => {
+  const input = Uint8Array.from({ length: 256 }, (_, index) => index);
+  for (const group of [0, 1, 2]) {
+    const dump = await run(["-b", "-c", "7", "-g", String(group)], input);
+    const result = await run(["-r", "-b", "-c", "7"], dump.bytes);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(result.bytes, Buffer.from(input));
+  }
+  const result = await run(["-r", "-b", "-c", "1"], "00000000: 01000001 11111111\n");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, "A");
+});
+
+for (const [args, input, expected] of [
+  [["-b"], "AB", "  0b01000001, 0b01000010\n"],
+  [["-b", "-u", "-t"], "AB", "  0b01000001, 0b01000010, 0b00000000\n"],
+  [["-b", "-c", "0"], "ABCDEFG", "  0b01000001, 0b01000010, 0b01000011, 0b01000100, 0b01000101, 0b01000110,\n  0b01000111\n"],
+  [["-t", "-c", "2"], "AB", "  0x41, 0x42,\n  0x00\n"],
+  [["-t"], "", "  0x00"],
+  [["-t", "-l", "2"], "AB", "  0x41, 0x42\n"],
+  [["-t", "-l", "3"], "AB", "  0x41, 0x42, 0x00\n"],
+  [["-t", "-l", "0"], "AB", ""],
+] as const) {
+  test(`C include ${args.join(" ")} for ${JSON.stringify(input)}`, async () => {
+    const result = await run(["-i", ...args, "-n", "data"], input);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    const length = args.some(arg => arg === "-l") && args.at(-1) === "0" ? 0 : input.length;
+    assert.equal(result.stdout, `unsigned char data[] = {\n${expected}};\nunsigned int data_len = ${length};\n`);
+  });
+}
+
+
+test("binary reverse retains partial bytes across input chunks", async () => {
+  const result = await run(["-r", "-b"], "", undefined, {
+    stdin: (async function* () {
+      for (const character of "00000000: 01000001 11111111\r\n00000002: 01000010") {
+        yield new TextEncoder().encode(character);
+      }
+    })(),
+  });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(result.bytes, Buffer.from([65, 255, 66]));
 });

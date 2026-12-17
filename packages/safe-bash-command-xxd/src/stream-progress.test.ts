@@ -52,14 +52,15 @@ test("xxd flushes plain rows before requesting more input", async () => {
   }
 });
 
-test("xxd flushes reverse rows before requesting more input", async () => {
+for (const binary of [false, true]) {
+test(`xxd flushes reverse rows before requesting more input (binary=${binary})`, async () => {
   let stdout = "", stderr = "";
   const observed: string[] = [];
   const result = await createXxdCommand().execute({
-    command: "xxd", args: createCommandArguments(["-r"]).args,
+    command: "xxd", args: createCommandArguments(binary ? ["-r", "-b"] : ["-r"]).args,
     cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: (async function* () {
-      for (const chunk of ["00000000: 6162\n", "00000002: 6364\n"]) {
+      for (const chunk of (binary ? ["00000000: 01100001 01100010\n", "00000002: 01100011 01100100\n"] : ["00000000: 6162\n", "00000002: 6364\n"])) {
         yield new TextEncoder().encode(chunk);
         observed.push(stdout);
       }
@@ -75,3 +76,4 @@ test("xxd flushes reverse rows before requesting more input", async () => {
     assert.ok(stdout.includes(text), `lost ${text} after input failure`);
   }
 });
+}

@@ -2,7 +2,7 @@
 
 See the exact bytes behind a puzzling file. `xxd` renders hexadecimal or binary views that help locate an unexpected header, encoding marker, or control byte when a text view is not enough.
 
-It can also turn a hex dump back into bytes, making small binary payloads easier to inspect and prepare in a shell workflow.
+It can also turn a hex or binary dump back into bytes, making small binary payloads easier to inspect and prepare in a shell workflow.
 
 ```mermaid
 flowchart LR
@@ -15,6 +15,9 @@ flowchart LR
 | Inspect bytes           | `xxd data.bin`                 |
 | Print plain hexadecimal | `xxd -p data.bin`              |
 | Reverse a hex dump      | `xxd -r dump.txt restored.bin` |
+| Reverse a binary dump   | `xxd -r -b bits.txt restored.bin` |
+| Emit binary C literals  | `xxd -i -b data.bin` |
+| Terminate a C array     | `xxd -i -t data.bin` |
 
 ## Use in Safe Bash
 
@@ -31,6 +34,8 @@ console.log(result.stdout);
 ## Behavior and limits
 
 `-s OFFSET -l LENGTH` reads only the selected bytes of named files when the filesystem supports range or positioned reads. Negative offsets count from EOF. Stream inputs skip sequentially; skipped stream bytes count toward the input limit.
+
+`-i -b` emits six binary literals per row by default. `-i -t` appends a zero at EOF without including it in the reported array length; reaching `-l LENGTH` suppresses the terminator.
 
 Reverse writes preserve existing bytes outside decoded ranges. Seekable files support out-of-order addresses; stdout fills forward gaps with zeros. Set `limits.maxInputBytes` to bound admitted data.
 

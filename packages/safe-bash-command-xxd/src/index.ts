@@ -437,7 +437,7 @@ async function reversePlain(context: CommandContext, files: readonly string[], m
   }
 }
 
-async function reverseNormal(context: CommandContext, files: readonly string[], columns: number, maxInputBytes: number, seek: number, seekOutput?: (address: number) => void): Promise<void> {
+async function reverseNormal(context: CommandContext, files: readonly string[], columns: number, maxInputBytes: number, seek: number, binary: boolean, seekOutput?: (address: number) => void): Promise<void> {
   let offset = 0;
   let address = 0;
   let count = columns;
@@ -445,6 +445,8 @@ async function reverseNormal(context: CommandContext, files: readonly string[], 
   let skipLine = false;
   let digit = -1;
   let previous = 0;
+  let bits = 0;
+  let bitCount = 0;
   const outBuf = new Uint8Array(8192);
   let outUsed = 0;
   const flushOut = async () => {
@@ -465,7 +467,7 @@ async function reverseNormal(context: CommandContext, files: readonly string[], 
           if (digit < 0 && ignoreGarbage) continue;
           ignoreGarbage = false;
           if (count >= columns) {
-            if (digit < 0) count = 0;
+            if (digit < 0) { count = 0; bitCount = 0; bits = 0; }
             else address = addOffset(address * 16, digit);
             continue;
           }
@@ -475,14 +477,20 @@ async function reverseNormal(context: CommandContext, files: readonly string[], 
             await padToAddress(context, offset, target, seekOutput);
             offset = target;
           }
-          if (previous >= 0 && digit >= 0) {
-            outBuf[outUsed++] = (previous << 4) | digit;
+          if (binary && (byte === 48 || byte === 49)) {
+            bits = (bits << 1) | (byte - 48);
+            bitCount++;
+          }
+          if (binary ? bitCount === 8 : previous >= 0 && digit >= 0) {
+            outBuf[outUsed++] = binary ? bits : (previous << 4) | digit;
+            bits = 0;
+            bitCount = 0;
             address = addOffset(address, 1);
             offset = addOffset(offset, 1);
             digit = -1;
             if (++count >= columns) skipLine = true;
             if (outUsed === outBuf.length) await flushOut();
-          } else if (digit < 0 && previous < 0 && beforePrevious < 0) {
+          } else if (!binary && digit < 0 && previous < 0 && beforePrevious < 0) {
             skipLine = true;
           }
         }
@@ -546,7 +554,7 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
       if (argument === "--") ended = true;
       return aliases[argument] ?? argument;
     });
-    const parsed = parseOptions(args, "aCEprdubiec:g:l:s:o:n:R:");
+    const parsed = parseOptions(args, "aCEprdubietc:g:l:s:o:n:R:");
     requireOperands(parsed.operands, 0, 2);
     const colorMode = validatedOption(parsed, "R", text => {
       if (text !== "never" && text !== "auto" && text !== "always") throw new UsageError(`invalid color mode '${text}'`);
@@ -566,19 +574,19 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
     const binary = parsed.flags.has("b");
     const include = parsed.flags.has("i");
     const littleEndian = parsed.flags.has("e");
-    if ((plain && (binary || include || littleEndian)) || (littleEndian && (binary || include)) || (binary && include)) {
+    if ((plain && (binary || include || littleEndian)) || (littleEndian && (binary || include))) {
       throw new UsageError("incompatible display modes");
     }
-    if (reverse && (binary || include || littleEndian)) throw new UsageError("cannot revert this type of hexdump");
+    if (reverse && (include || littleEndian)) throw new UsageError("cannot revert this type of hexdump");
     const columns = validatedOption(
       parsed,
       "c",
       text => {
         const number = numeric(text);
-        if (!plain && number === 0) return include ? 12 : binary ? 6 : 16;
+        if (!plain && number === 0) return binary ? 6 : include ? 12 : 16;
         return number;
       },
-      plain ? 30 : include ? 12 : binary ? 6 : 16,
+      plain ? 30 : binary ? 6 : include ? 12 : 16,
     );
     const group = validatedOption(
       parsed,
@@ -623,7 +631,7 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
           } } };
         }
         if (plain) await reversePlain(context, files, maxInputBytes, skip, seekOutput);
-        else await reverseNormal(context, files, columns, maxInputBytes, skip, seekOutput);
+        else await reverseNormal(context, files, columns, maxInputBytes, skip, binary, seekOutput);
         return { exitCode: 0 };
       } finally {
         await descriptor?.release();
@@ -736,8 +744,8 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
           const row = batch.subarray(rowStart, Math.min(batch.length, rowStart + rowWidth));
           if (include) {
             if (includeRow) outBuf += includeRow + ",\n";
-            const includePrefix = upper ? "0X" : "0x";
-            includeRow = "  " + Array.from(row, byte => includePrefix + hexTable[byte]!).join(", ");
+            const includePrefix = binary ? "0b" : upper ? "0X" : "0x";
+            includeRow = "  " + Array.from(row, byte => includePrefix + byteTable[byte]!).join(", ");
             includeLength = addOffset(includeLength, row.length);
             if (!flushedFirst && outBuf || outBuf.length >= 16384) await flushOut();
             continue;
@@ -788,7 +796,15 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
     }
     finishZeros(true);
     if (include) {
-      if (includeRow) await writeOut(includeRow + "\n");
+      if (parsed.flags.has("t") && includeLength < count) {
+        const zero = binary ? "0b00000000" : upper ? "0X00" : "0x00";
+        if (includeLength && includeLength % columns === 0) {
+          await writeOut(includeRow + ",\n");
+          includeRow = "";
+        }
+        includeRow += (includeRow ? ", " : "  ") + zero;
+      }
+      if (includeRow) await writeOut(includeRow + (includeLength ? "\n" : ""));
       if (includeName !== undefined) await writeOut(`};\nunsigned int ${identifier}${parsed.flags.has("C") ? "_LEN" : "_len"} = ${includeLength};\n`);
     }
     if (plain && !columns && any) await writeOut("\n");

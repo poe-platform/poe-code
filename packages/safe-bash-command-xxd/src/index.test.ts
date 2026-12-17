@@ -200,12 +200,11 @@ for (const failure of ["stream", "limit"] as const) test(`xxd retains complete r
  assert.equal(stdout.trimEnd().split("\n").length, 4);
 });
 
-test("xxd reverse retains decoded rows before malformed input", async () => {
+test("xxd reverse ignores trailing nonhex text", async () => {
  const fs = createMemoryFuseFileSystem();
- await writeFuseFile(fs, "/hex", new TextEncoder().encode("00000000: 6162\n00000002: 6364\ninvalid\n"));
+ await writeFuseFile(fs, "/hex", new TextEncoder().encode("00000000: 6162\n00000002: 6364\nxyz!\n"));
  const result = await run(["-r", "/hex"], fs);
- assert.equal(result.exitCode, 1);
- assert.equal(result.stdout, "abcd");
+ assert.deepEqual(result, { exitCode: 0, stdout: "abcd", stderr: "" });
 });
 
 test("xxd reverses rows larger than its output buffer", async () => {
@@ -226,4 +225,32 @@ test("xxd forced color preserves dump content and validates WHEN", async () => {
   for (const args of [["-R"], ["-R", "invalid"]]) {
     assert.equal((await run(args, createMemoryFuseFileSystem())).exitCode, 2);
   }
+});
+
+// Recorded Vim xxd normal reverse behavior (huntype, 2026-06-16).
+for (const [input, expected] of [
+  ["# xyz!\nzzzz: \n00000000: 4142\nxyz!\n00000002: 4344\n", "ABCD"],
+  ["zz00000000: 4142\n", "AB"],
+  ["00000000 4142\n", "AB"],
+  ["00000004:\n", "\0\0\0\0"],
+  ["00000000: 41x42 43\n", "ABC"],
+  ["00000000: 4142  ignored 4344\n", "AB"],
+] as const) test(`xxd permissive reverse: ${JSON.stringify(input)}`, async () => {
+  assert.equal(await runParity(["-r"], new TextEncoder().encode(input)), expected);
+});
+
+test("xxd reverse preserves decoder state across single-byte chunks", async () => {
+  const stdout: Uint8Array[] = [];
+  const result = await createXxdCommand().execute({
+    command: "xxd", args: createCommandArguments(["-r"]).args, cwd: "/", env: {},
+    fs: createMemoryFuseFileSystem(),
+    stdin: (async function* () {
+      for (const byte of new TextEncoder().encode("zz00000000: 41x42\r\nxyz!\n00000002: 43")) yield Uint8Array.of(byte);
+    })(),
+    stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
+    stderr: { async write() { assert.fail("unexpected diagnostic"); } },
+    signal: new AbortController().signal,
+  });
+  assert.equal(result.exitCode, 0);
+  assert.equal(Buffer.concat(stdout).toString(), "ABC");
 });

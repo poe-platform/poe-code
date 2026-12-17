@@ -438,102 +438,62 @@ async function reversePlain(context: CommandContext, files: readonly string[], m
 }
 
 async function reverseNormal(context: CommandContext, files: readonly string[], columns: number, maxInputBytes: number, seek: number, seekOutput?: (address: number) => void): Promise<void> {
-  let line = "";
   let offset = 0;
-  const outBuf = new Uint8Array(Math.max(8192, columns));
+  let address = 0;
+  let count = columns;
+  let ignoreGarbage = true;
+  let skipLine = false;
+  let digit = -1;
+  let previous = 0;
+  const outBuf = new Uint8Array(8192);
   let outUsed = 0;
-  let flushedFirst = false;
   const flushOut = async () => {
     if (outUsed > 0) {
-      flushedFirst = true;
       const chunk = outBuf.slice(0, outUsed);
       outUsed = 0;
       await output(context, chunk);
     }
   };
-  const rowScratch = new Uint8Array(Math.max(columns, 256));
-  const parseLineBytesInto = async (buf: Uint8Array, startPos: number, endPos: number): Promise<number> => {
-    let nonSpace = false;
-    for (let i = startPos; i < endPos; i++) {
-      const c = buf[i]!;
-      if (c !== 32 && !(c >= 9 && c <= 13)) { nonSpace = true; break; }
-    }
-    if (!nonSpace || (endPos - startPos === 1 && buf[startPos] === 42)) return 0;
-    const colonAbs = buf.indexOf(58, startPos);
-    const colon = colonAbs >= 0 && colonAbs < endPos ? colonAbs - startPos : -1;
-    if (colon < 1 || colon > 14) throw new PublicDiagnostic("invalid input: expected hexadecimal address and colon");
-    let address = 0;
-    for (let index = 0; index < colon; index++) {
-      const digit = hexDigit(buf[startPos + index]!);
-      if (digit < 0) throw new PublicDiagnostic("invalid input: expected hexadecimal address and colon");
-      address = address * 16 + digit;
-    }
-    address = addOffset(address, seek);
-    await flushOut();
-    await padToAddress(context, offset, address, seekOutput);
-    offset = address;
-    let count = 0;
-    let high = -1;
-    let spaces = 0;
-    for (let index = startPos + colon + 1; index < endPos; index++) {
-      const byte = buf[index]!;
-      if (byte === 32 || byte === 9 || byte === 13) {
-        spaces++;
-        if (count > 0 && spaces >= 2) break;
-        continue;
-      }
-      const digit = hexDigit(byte);
-      if (digit < 0) break;
-      spaces = 0;
-      if (high < 0) high = digit;
-      else {
-        rowScratch[count++] = (high << 4) | digit;
-        high = -1;
-        if (count === columns) break;
-      }
-    }
-    if (count === 0) throw new PublicDiagnostic("invalid input: malformed hexadecimal data field");
-    offset = addOffset(offset, count);
-    return count;
-  };
   try {
     for await (const chunk of sources(context, files, maxInputBytes)) {
-      let start = 0;
-      while (start < chunk.length) {
-        const nl = chunk.indexOf(10, start);
-        if (nl < 0) {
-          for (let i = start; i < chunk.length; i++) line += String.fromCharCode(chunk[i]!);
-          break;
+      for (const byte of chunk) {
+        if (byte === 13) continue;
+        if (!skipLine) {
+          const beforePrevious = previous;
+          previous = digit;
+          digit = hexDigit(byte);
+          if (digit < 0 && ignoreGarbage) continue;
+          ignoreGarbage = false;
+          if (count >= columns) {
+            if (digit < 0) count = 0;
+            else address = addOffset(address * 16, digit);
+            continue;
+          }
+          const target = addOffset(address, seek);
+          if (target !== offset) {
+            await flushOut();
+            await padToAddress(context, offset, target, seekOutput);
+            offset = target;
+          }
+          if (previous >= 0 && digit >= 0) {
+            outBuf[outUsed++] = (previous << 4) | digit;
+            address = addOffset(address, 1);
+            offset = addOffset(offset, 1);
+            digit = -1;
+            if (++count >= columns) skipLine = true;
+            if (outUsed === outBuf.length) await flushOut();
+          } else if (digit < 0 && previous < 0 && beforePrevious < 0) {
+            skipLine = true;
+          }
         }
-        let count = 0;
-        if (line.length === 0) {
-          count = await parseLineBytesInto(chunk, start, nl);
-        } else {
-          for (let i = start; i < nl; i++) line += String.fromCharCode(chunk[i]!);
-          const lineBytes = new Uint8Array(line.length);
-          for (let i = 0; i < line.length; i++) lineBytes[i] = line.charCodeAt(i);
-          line = "";
-          count = await parseLineBytesInto(lineBytes, 0, lineBytes.length);
-        }
-        start = nl + 1;
-        if (count > 0) {
-          if (outUsed + count > outBuf.length) await flushOut();
-          outBuf.set(rowScratch.subarray(0, count), outUsed);
-          outUsed += count;
-          if (!flushedFirst || outUsed >= outBuf.length) await flushOut();
+        if (byte === 10) {
+          address = 0;
+          count = columns;
+          ignoreGarbage = true;
+          skipLine = false;
         }
       }
-      if (outUsed > 0) await flushOut();
-    }
-    if (line) {
-      const lineBytes = new Uint8Array(line.length);
-      for (let i = 0; i < line.length; i++) lineBytes[i] = line.charCodeAt(i);
-      const count = await parseLineBytesInto(lineBytes, 0, lineBytes.length);
-      if (count > 0) {
-        if (outUsed + count > outBuf.length) await flushOut();
-        outBuf.set(rowScratch.subarray(0, count), outUsed);
-        outUsed += count;
-      }
+      await flushOut();
     }
   } finally {
     await flushOut();

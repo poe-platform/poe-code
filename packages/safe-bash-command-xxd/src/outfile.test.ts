@@ -124,7 +124,7 @@ test("reverse outfile accepts out-of-order addresses and plain seeks", async () 
   assert.deepEqual(await readFuseFile(fs, "/output"), new Uint8Array([1, 187, 204, 170, 5]));
 });
 
-test("reverse outfile handles short writes and closes after malformed input", async () => {
+test("reverse outfile handles short writes and closes after ignored text", async () => {
   const fs = createMemoryFuseFileSystem();
   const core = fs;
   const write = core.write!.bind(core);
@@ -132,8 +132,9 @@ test("reverse outfile handles short writes and closes after malformed input", as
   let closed = 0;
   core.write = (ino, fh, offset, bytes, options) => write(ino, fh, offset, bytes.subarray(0, 1), options);
   core.release = async (ino, fh) => { closed++; await release(ino, fh); };
-  const result = await run(["-r", "-", "/output"], new TextEncoder().encode("00000002: 4142\ninvalid\n"), fs);
-  assert.equal(result.exitCode, 1);
+  const result = await run(["-r", "-", "/output"], new TextEncoder().encode("00000002: 4142\nxyz!\n"), fs);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.error, "");
   assert.equal(closed, 1);
   assert.deepEqual(await readFuseFile(fs, "/output"), new Uint8Array([0, 0, 65, 66]));
 });

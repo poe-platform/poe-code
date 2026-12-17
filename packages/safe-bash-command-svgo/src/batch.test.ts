@@ -1,0 +1,215 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import {
+  createCommandArguments,
+  dirname,
+  mkdirFusePath,
+  readFuseFile,
+  statFusePath,
+  symlinkFusePath,
+  toByteSource,
+  writeFuseFile
+} from "safe-bash-contracts";
+import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
+import { expect, test } from "vitest";
+import { createSvgoCommand, type SvgoCommandsOptions } from "./index.js";
+
+// SVGO 4.0.0 coa.js: variadic input/output, unmatched outputs stay in place,
+// folders select .svg case-insensitively and exclude regexes match basenames.
+const source = "<svg><!-- remove --><text>Hello</text></svg>";
+const optimized = "<svg><text>Hello</text></svg>";
+async function run(
+  args: string[],
+  files: Record<string, string> = {},
+  options: SvgoCommandsOptions = {},
+  fs = createMemoryFuseFileSystem(),
+  signal = new AbortController().signal
+) {
+  for (const [path, data] of Object.entries(files)) {
+    await mkdirFusePath(fs, dirname(path), { recursive: true });
+    await writeFuseFile(fs, path, new TextEncoder().encode(data));
+  }
+  let stdout = "",
+    stderr = "";
+  const result = await createSvgoCommand(options).execute({
+    command: "svgo",
+    args: createCommandArguments(args).args,
+    cwd: "/",
+    env: {},
+    fs,
+    signal,
+    stdin: toByteSource(source),
+    stdout: {
+      async write(bytes) {
+        stdout += new TextDecoder().decode(bytes);
+      }
+    },
+    stderr: {
+      async write(bytes) {
+        stderr += new TextDecoder().decode(bytes);
+      }
+    }
+  });
+  return { ...result, stdout, stderr, fs };
+}
+async function contents(fs: ReturnType<typeof createMemoryFuseFileSystem>, path: string) {
+  return new TextDecoder().decode(await readFuseFile(fs, path));
+}
+
+test.each([
+  ["a.svg", "b.svg", "-o", "out/a.svg", "out/b.svg"],
+  ["-i", "a.svg", "b.svg", "-o", "out/"],
+  ["-i", "a.svg", "-i", "b.svg", "-o", "out/a.svg", "-o", "out/b.svg"]
+])("maps multiple inputs and outputs: %j", async (...args) => {
+  const result = await run(args, { "/a.svg": source, "/b.svg": source });
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  for (const name of ["a", "b"]) {
+    expect(await contents(result.fs, `/out/${name}.svg`)).toBe(optimized);
+    expect(await contents(result.fs, `/${name}.svg`)).toBe(source);
+  }
+});
+
+test("unpaired inputs are optimized in place and multiple stdout targets concatenate", async () => {
+  const result = await run(["a.svg", "b.svg", "-o", "out.svg"], {
+    "/a.svg": source,
+    "/b.svg": source
+  });
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await contents(result.fs, "/a.svg")).toBe(source);
+  expect(await contents(result.fs, "/out.svg")).toBe(optimized);
+  expect(await contents(result.fs, "/b.svg")).toBe(optimized);
+  expect(
+    await run(["a.svg", "b.svg", "-o", "-", "-"], { "/a.svg": source, "/b.svg": source })
+  ).toMatchObject({ exitCode: 0, stdout: optimized + optimized, stderr: "" });
+});
+
+test.each(["-f", "--folder", "operand"])(
+  "recursively maps folders with basename regex exclusions: %s",
+  async (flag) => {
+    const args = flag === "operand" ? ["assets"] : [flag, "assets"];
+    const result = await run([...args, "-r", "--exclude", "^skip", "draft\\.svg$", "-o", "out"], {
+      "/assets/top.SVG": source,
+      "/assets/sub/nested.svg": source,
+      "/assets/skip.svg": source,
+      "/assets/sub/draft.svg": source,
+      "/assets/sub/readme.txt": "keep",
+      "/assets/skip-directory/keep.svg": source
+    });
+    expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+    for (const name of ["top.SVG", "sub/nested.svg", "skip-directory/keep.svg"])
+      expect(await contents(result.fs, `/out/${name}`)).toBe(optimized);
+    for (const name of ["skip.svg", "sub/draft.svg", "sub/readme.txt"])
+      await expect(statFusePath(result.fs, `/out/${name}`)).rejects.toMatchObject({
+        code: "ENOENT"
+      });
+    expect(await contents(result.fs, "/assets/top.SVG")).toBe(source);
+  }
+);
+
+test("folder mode is shallow by default and defaults to in-place writes", async () => {
+  const result = await run(["--folder", "assets"], {
+    "/assets/top.svg": source,
+    "/assets/sub/nested.svg": source
+  });
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await contents(result.fs, "/assets/top.svg")).toBe(optimized);
+  expect(await contents(result.fs, "/assets/sub/nested.svg")).toBe(source);
+});
+
+test("empty selections and invalid exclusions fail without changing files", async () => {
+  for (const args of [
+    ["-f", "assets", "--exclude", ".*"],
+    ["-f", "assets", "--exclude", "["]
+  ]) {
+    const result = await run(args, { "/assets/a.svg": source });
+    expect(result).toMatchObject({ exitCode: 1, stdout: "" });
+    expect(result.stderr).toContain("svgo:");
+    expect(await contents(result.fs, "/assets/a.svg")).toBe(source);
+  }
+});
+
+test("input and output byte limits apply across a batch", async () => {
+  for (const limits of [{ maxInputBytes: source.length }, { maxOutputBytes: optimized.length }]) {
+    const result = await run(
+      ["a.svg", "b.svg"],
+      { "/a.svg": source, "/b.svg": source },
+      { limits }
+    );
+    expect(result).toMatchObject({ exitCode: 1, stdout: "" });
+    expect(result.stderr).toContain(
+      "maxInputBytes" in limits ? "EFBIG" : "output byte limit exceeded"
+    );
+    expect(await contents(result.fs, "/a.svg")).toBe(optimized);
+    expect(await contents(result.fs, "/b.svg")).toBe(source);
+  }
+});
+
+test("single stdin and string inputs still write to stdout", async () => {
+  for (const args of [[], ["-"], ["-s", source]])
+    expect(await run(args)).toMatchObject({ exitCode: 0, stdout: optimized, stderr: "" });
+});
+
+test("maps existing output directories and keeps explicit input precedence", async () => {
+  const result = await run(["ignored.svg", "--input=a.svg", "--input=b.svg", "--output=out"], {
+    "/a.svg": source,
+    "/b.svg": source,
+    "/out/keep.txt": "keep"
+  });
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await contents(result.fs, "/out/a.svg")).toBe(optimized);
+  expect(await contents(result.fs, "/out/b.svg")).toBe(optimized);
+  expect(await contents(result.fs, "/out/keep.txt")).toBe("keep");
+});
+
+test("ends option parsing for multiple dash-prefixed operands", async () => {
+  const result = await run(["--", "-a.svg", "-b.svg"], { "/-a.svg": source, "/-b.svg": source });
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await contents(result.fs, "/-a.svg")).toBe(optimized);
+  expect(await contents(result.fs, "/-b.svg")).toBe(optimized);
+});
+
+test("bounds directory entries before creating any output", async () => {
+  const result = await run(
+    ["-f", "assets", "-r", "-o", "out"],
+    {
+      "/assets/a.svg": source,
+      "/assets/sub/b.svg": source
+    },
+    { limits: { maxEntries: 1 } }
+  );
+  expect(result).toMatchObject({ exitCode: 1, stdout: "" });
+  expect(result.stderr).toContain("svgo:");
+  await expect(statFusePath(result.fs, "/out")).rejects.toMatchObject({ code: "ENOENT" });
+  expect(() => createSvgoCommand({ limits: { maxEntries: -1 } })).toThrow();
+});
+
+test("does not recurse through directory symlinks", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/assets");
+  await symlinkFusePath(fs, "/assets", "/assets/loop");
+  const result = await run(["-f", "assets", "-r"], { "/assets/a.svg": source }, {}, fs);
+  expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await contents(fs, "/assets/a.svg")).toBe(optimized);
+});
+
+test("folder discovery observes cancellation before writes", async () => {
+  const controller = new AbortController(),
+    fs = createMemoryFuseFileSystem();
+  const reason = new Error("stop traversal");
+  registerYieldCheckpoint(controller.signal, () => controller.abort(reason));
+  await expect(
+    run(["-f", "assets", "-r", "-o", "out"], { "/assets/a.svg": source }, {}, fs, controller.signal)
+  ).rejects.toBe(reason);
+  await expect(statFusePath(fs, "/out")).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("exclusion regex work is bounded", async () => {
+  const result = await run(
+    ["-f", "assets", "--exclude", "(a+)+$"],
+    {
+      ["/assets/" + "a".repeat(80) + "x.svg"]: source
+    },
+    { limits: { maxLayoutCost: 100 } }
+  );
+  expect(result).toMatchObject({ exitCode: 1, stdout: "" });
+  expect(result.stderr).toContain("limit");
+});

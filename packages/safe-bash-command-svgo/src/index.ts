@@ -1,7 +1,14 @@
 import { createOutputOperation } from "safe-bash-contracts/output";
 import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
+import { collectInputs, isDirectory } from "./inputs.js";
+import { ProgramError } from "safe-bash-regex-engine/text/budget";
 import { optimizeSvg } from "@poe-code/graphviz-ast";
 import {
+  basename,
+  dirname,
+  joinPath,
+  mkdirFusePath,
+  pathOf,
   commandRuntimeIdentity,
   getCommandArguments,
   writeText,
@@ -18,10 +25,14 @@ import {
   type GraphvizLimits,
   type GraphvizCommandsOptions
 } from "safe-bash-graphviz-engine";
-export type SvgoLimits = GraphvizLimits;
-export type SvgoCommandsOptions = GraphvizCommandsOptions;
+export interface SvgoLimits extends GraphvizLimits {
+  readonly maxEntries: number;
+}
+export interface SvgoCommandsOptions extends GraphvizCommandsOptions {
+  readonly limits?: Partial<SvgoLimits>;
+}
 export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDefinition {
-  const limits = settings(options);
+  const limits = { ...settings(options), maxEntries: options.limits?.maxEntries ?? 10000 };
   return {
     name: "svgo",
     description: "Optimize SVG documents",
@@ -37,16 +48,26 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
       try {
         context.signal.throwIfAborted();
         const args = getCommandArguments(context).args;
-        let input: string | undefined,
-          literal: string | undefined,
-          outfile: string | undefined,
+        const inputs: string[] = [],
+          operands: string[] = [],
+          outputs: string[] = [],
+          exclusions: string[] = [];
+        let literal: string | undefined,
+          folder: string | undefined,
+          recursive = false,
           precision = 3,
           indent = 2,
           pretty = false,
           multipass = false,
           end = false;
         for (let i = 0; i < args.length; i++) {
-          const arg = args[i]!;
+          let arg = args[i]!;
+          let attached: string | undefined;
+          if (!end && arg.startsWith("--") && arg.includes("=")) {
+            const equals = arg.indexOf("=");
+            attached = arg.slice(equals + 1);
+            arg = arg.slice(0, equals);
+          }
           if (!end && arg === "--") {
             end = true;
             continue;
@@ -54,14 +75,20 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
           if (!end && (arg === "--help" || arg === "-h")) {
             await writeText(
               context.stdout,
-              "Usage: svgo [INPUT|-] [-i INPUT] [-s STRING] [-o OUTPUT|-]\n            [--multipass] [-p PRECISION] [--pretty] [--indent N] [-q|--quiet]\nFile input is optimized in place unless -o is supplied. Stdin and strings default to stdout.\n"
+              "Usage: svgo [INPUT...] [-i INPUT...] [-s STRING] [-o OUTPUT...]\n            [-f FOLDER] [-r|--recursive] [--exclude PATTERN...]\n            [--multipass] [-p PRECISION] [--pretty] [--indent N] [-q|--quiet]\nFile input is optimized in place unless -o is supplied. Stdin and strings default to stdout.\n"
             );
             return { exitCode: 0 };
           }
           if (
             !end &&
-            (arg === "--multipass" || arg === "--pretty" || arg === "-q" || arg === "--quiet")
+            (arg === "--multipass" ||
+              arg === "--pretty" ||
+              arg === "-q" ||
+              arg === "--quiet" ||
+              arg === "-r" ||
+              arg === "--recursive")
           ) {
+            if (arg === "-r" || arg === "--recursive") recursive = true;
             if (arg === "--multipass") multipass = true;
             if (arg === "--pretty") pretty = true;
             continue;
@@ -71,6 +98,9 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
               ![
                 "-i",
                 "--input",
+                "-f",
+                "--folder",
+                "--exclude",
                 "-s",
                 "--string",
                 "-o",
@@ -81,16 +111,27 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
               ].includes(arg)
             )
               throw new UsageError(`unknown option: ${arg}`);
-            const value = args[++i];
+            const value = attached ?? args[++i];
             if (value === undefined) throw new UsageError(`missing value for ${arg}`);
-            if (arg === "-i" || arg === "--input") {
-              if (input !== undefined) throw new UsageError("multiple inputs");
-              input = value;
-            } else if (arg === "-s" || arg === "--string") {
+            if (["-i", "--input", "-o", "--output", "--exclude"].includes(arg)) {
+              const values =
+                arg === "--exclude"
+                  ? exclusions
+                  : arg === "-i" || arg === "--input"
+                    ? inputs
+                    : outputs;
+              values.push(value);
+              while (
+                attached === undefined &&
+                i + 1 < args.length &&
+                (args[i + 1] === "-" || !args[i + 1]!.startsWith("-"))
+              )
+                values.push(args[++i]!);
+            } else if (arg === "-f" || arg === "--folder") folder = value;
+            else if (arg === "-s" || arg === "--string") {
               if (literal !== undefined) throw new UsageError("multiple strings");
               literal = value;
-            } else if (arg === "-o" || arg === "--output") outfile = value;
-            else {
+            } else {
               const n = Number(value);
               if (
                 !value.trim() ||
@@ -103,31 +144,57 @@ export function createSvgoCommand(options: SvgoCommandsOptions = {}): CommandDef
               else precision = n;
             }
           } else {
-            if (input !== undefined) throw new UsageError("multiple inputs");
-            input = arg;
+            operands.push(arg);
           }
         }
-        if (input !== undefined && literal !== undefined)
+        const selectedInputs = inputs.length ? inputs : operands;
+        if (selectedInputs.length && literal !== undefined)
           throw new UsageError("choose input or string");
-        const source = await inputReader(context, limits)(input, literal);
-        await yieldTurn(context.signal);
-        let result = source;
-        for (let pass = 0; pass < (multipass ? 10 : 1); pass++) {
-          await yieldTurn(context.signal);
-          const next = optimizeSvg(result, { precision });
-          if (next === result) break;
-          result = next;
-        }
-        if (pretty) result = optimizeSvg(result, { precision, pretty, indent });
-        await output(
+        const jobs = await collectInputs(
           context,
-          new TextEncoder().encode(result),
-          outfile ?? (literal !== undefined ? "-" : (input ?? "-")),
+          selectedInputs,
+          outputs,
+          folder,
+          recursive,
+          exclusions,
           limits
         );
+        if (literal !== undefined || (!selectedInputs.length && folder === undefined))
+          jobs.push({ input: "-", output: outputs[0] ?? "-" });
+        const read = inputReader(context, limits);
+        let outputBytes = 0;
+        for (const job of jobs) {
+          const source = await read(job.input, job.input === "-" ? literal : undefined);
+          await yieldTurn(context.signal);
+          let result = source;
+          for (let pass = 0; pass < (multipass ? 10 : 1); pass++) {
+            await yieldTurn(context.signal);
+            const next = optimizeSvg(result, { precision });
+            if (next === result) break;
+            result = next;
+          }
+          if (pretty) result = optimizeSvg(result, { precision, pretty, indent });
+          const bytes = new TextEncoder().encode(result);
+          outputBytes += bytes.length;
+          if (outputBytes > limits.maxOutputBytes)
+            throw new UsageError("output byte limit exceeded");
+          let target = job.output;
+          if (target !== "-") {
+            if (job.input !== "-" && (await isDirectory(context, target)))
+              target = joinPath(target, basename(job.input));
+            await mkdirFusePath(context.fs, dirname(pathOf(context, target)), {
+              signal: context.signal,
+              recursive: true
+            });
+          }
+          await output(context, bytes, target, limits);
+        }
         return { exitCode: 0 };
       } catch (error) {
-        return diagnostic(context, error);
+        return diagnostic(
+          context,
+          error instanceof ProgramError ? new UsageError(error.message) : error
+        );
       } finally {
         await operation.close();
       }

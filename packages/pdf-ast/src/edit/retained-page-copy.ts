@@ -39,6 +39,7 @@ export interface CopyRetainedPageOptions {
   readonly objectStreams?: "generate" | "disable" | "preserve";
   /** Emit streams decoded by earlier edits without their encoded filters. */
   readonly normalizeContent?: boolean;
+  readonly compressionLevel?: number | undefined;
   readonly decodeLevel?: SerializeCosOptions["decodeLevel"];
   /** Flate-compress unfiltered streams, preserving existing encoded streams. */
   readonly compressStreams?: boolean;
@@ -361,7 +362,7 @@ async function createPageCopy(sources: Iterable<PdfRetainedPageSelection> | Asyn
           const input = document.objects.decodeStream(original.objectNumber, original.generationNumber, { raw: !decode, ...(options.decodeLevel === "all" ? { jpegStorage: storage } : {}) });
           // Only transformed streams need staging to discover their length.
           // Unchanged encoded bytes flow straight into the owned output store.
-          const source = compress ? await stageDeflatedPdf(input, storage, signal)
+          const source = compress ? await stageDeflatedPdf(input, storage, signal, undefined, options.compressionLevel)
             : document.encryption || decode ? await PdfFileSource.fromStream(storage.fs, storage.directory, normalize && content ? normalizeContentChunks(input, storage, signal) : input, { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal }) : undefined;
           const length = source?.size ?? original.stream.end - original.stream.start;
           let streamFailed = false;

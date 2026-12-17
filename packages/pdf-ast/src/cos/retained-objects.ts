@@ -14,6 +14,7 @@ import type { SerializeCosOptions } from "./writer.js";
 
 export interface PdfRetainedObjectsOptions {
   readonly normalizeContent?: boolean;
+  readonly compressionLevel?: number | undefined;
   readonly decodeLevel?: SerializeCosOptions["decodeLevel"];
   readonly compressStreams?: boolean;
   readonly streamMode?: "preserve" | "compress" | "uncompress";
@@ -75,7 +76,7 @@ export async function* retainedCosObjects(document: PdfRetainedDocument, storage
         const activeSignal = signal ?? new AbortController().signal;
         const input = document.objects.decodeStream(entry.objectNumber, generationNumber, { ...(options.decodeLevel === "all" ? { jpegStorage: storage } : {}) });
         let staged: PdfFileSource | undefined;
-        try { staged = await stageDeflatedPdf(input, storage, activeSignal, maxStreamBytes); }
+        try { staged = await stageDeflatedPdf(input, storage, activeSignal, maxStreamBytes, options.compressionLevel); }
         catch (error) {
           if (!options.compressStreams || !(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
         }

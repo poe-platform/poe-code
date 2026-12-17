@@ -115,7 +115,7 @@ function *bitLengthAndMagSteps(val: number): Generator<void, { size: number; bit
   return { size, bits };
 }
 
-export function *jpegEncodingProgram(width: number, height: number, quality = 90, colorSpace: "rgb" | "cmyk" | "gray" = "rgb", dpi = 72, dpiY = dpi, progressive = false, optimize = false): Generator<Uint8Array | { rowStart: number; rowCount: number } | undefined, void, Uint8Array | undefined> {
+export function *jpegEncodingProgram(width: number, height: number, quality = 90, colorSpace: "rgb" | "cmyk" | "gray" = "rgb", dpi = 72, dpiY = dpi, progressive = false, optimize = false, inputSamples = false): Generator<Uint8Array | { rowStart: number; rowCount: number } | undefined, void, Uint8Array | undefined> {
   let work = 0;
   const w = Math.max(1, width);
   const h = Math.max(1, height);
@@ -289,12 +289,14 @@ export function *jpegEncodingProgram(width: number, height: number, quality = 90
         for (let bx = 0; bx < 8; bx++) {
     if (++work % 16384 === 0) yield;
           const px = Math.min(w - 1, mx * 8 + bx);
-          const idx = ((py - my * 8) * w + px) * 4;
+          const idx = ((py - my * 8) * w + px) * (inputSamples ? components : 4);
           const r = band[idx] ?? 0;
-          const g = band[idx + 1] ?? 0;
-          const b = band[idx + 2] ?? 0;
+          const g = inputSamples && components === 1 ? r : band[idx + 1] ?? 0;
+          const b = inputSamples && components === 1 ? r : band[idx + 2] ?? 0;
           const k = by * 8 + bx;
-          if (blockK) {
+          if (blockK && inputSamples) {
+            blockY[k] = r - 128; blockCb[k] = g - 128; blockCr[k] = b - 128; blockK[k] = (band[idx + 3] ?? 0) - 128;
+          } else if (blockK) {
             // Adobe CMYK stores inverted ink values. Extract the shared black
             // component and normalize the remaining cyan, magenta and yellow.
             const max = Math.max(r, g, b);
@@ -353,6 +355,8 @@ function bitLengthAndMag(
 }
 
 export interface PdfJpegChunkOptions {
+  /** Packed device-color samples instead of RGBA pixels (preserves PDF CMYK). */
+  readonly inputSamples?: boolean;
   readonly quality?: number;
   readonly optimize?: boolean;
   /** Required for optimized coding: replay pixels from caller-owned temporary storage. */
@@ -386,7 +390,8 @@ export async function* encodeJpegChunks(width: number, height: number, input: As
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1) throw new RangeError("Invalid JPEG chunk size");
   const working = maximum(options.maxWorkingBytes, "maxWorkingBytes"), outputLimit = maximum(options.maxOutputBytes, "maxOutputBytes");
   const components = options.grayscale || options.colorSpace === "gray" ? 1 : options.colorSpace === "cmyk" ? 4 : 3;
-  const workingBytes = width * Math.min(8, height) * 4 + chunkBytes + 65536
+  const inputComponents = options.inputSamples ? components : 4;
+  const workingBytes = width * Math.min(8, height) * inputComponents + chunkBytes + 65536
     + (options.progressive ? Math.ceil(width / 8) * Math.ceil(height / 8) * components * 128 : 0);
   if (workingBytes > working) throw new PdfError("E_LIMIT", "JPEG working byte limit exceeded");
   if (!options.optimize && outputLimit < (options.grayscale || options.colorSpace === "gray" ? 318 : 328)) throw new PdfError("E_LIMIT", "JPEG output byte limit exceeded");
@@ -394,13 +399,13 @@ export async function* encodeJpegChunks(width: number, height: number, input: As
   let staged: PdfFileSource | undefined;
   const { signal } = options; signal?.throwIfAborted();
   const release = options.memoryBudget?.reserve(workingBytes);
-  const source = readBytes(input, signal)[Symbol.asyncIterator](); const program = jpegEncodingProgram(width, height, options.quality, options.grayscale ? "gray" : options.colorSpace, options.dpiX ?? options.dpi, options.dpiY, options.progressive, options.optimize);
+  const source = readBytes(input, signal)[Symbol.asyncIterator](); const program = jpegEncodingProgram(width, height, options.quality, options.grayscale ? "gray" : options.colorSpace, options.dpiX ?? options.dpi, options.dpiY, options.progressive, options.optimize, options.inputSamples);
   let pending: Uint8Array | undefined; let cursor = 0; let ended = false; let emitted = 0; let failed = false;
   try {
     if (options.optimize) {
       const storage = options.storage!;
       async function* boundedInput() {
-        let remaining = width * height * 4;
+        let remaining = width * height * inputComponents;
         while (remaining > 0) {
           const next = await source.next();
           if (next.done) break;
@@ -410,7 +415,7 @@ export async function* encodeJpegChunks(width: number, height: number, input: As
       }
       staged = await PdfFileSource.fromStream(storage.fs, storage.directory, boundedInput(), {
         ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}),
-        chunkBytes: 16384, cacheBytes: 16384, maxInputBytes: width * height * 4, ...(signal ? { signal } : {})
+        chunkBytes: 16384, cacheBytes: 16384, maxInputBytes: width * height * inputComponents, ...(signal ? { signal } : {})
       });
     }
     let step = program.next();
@@ -422,9 +427,9 @@ export async function* encodeJpegChunks(width: number, height: number, input: As
         for (let at = 0; at < step.value.length; at += chunkBytes) { signal?.throwIfAborted(); yield step.value.slice(at, at + chunkBytes); }
         step = program.next();
       } else if (step.value) {
-        const band = new Uint8Array(width * step.value.rowCount * 4); let written = 0;
+        const band = new Uint8Array(width * step.value.rowCount * inputComponents); let written = 0;
         if (staged) {
-          const start = step.value.rowStart * width * 4;
+          const start = step.value.rowStart * width * inputComponents;
           while (written < band.length && start + written < staged.size) {
             const bytes = await staged.read(start + written, Math.min(16384, band.length - written), signal);
             band.set(bytes, written); written += bytes.length;

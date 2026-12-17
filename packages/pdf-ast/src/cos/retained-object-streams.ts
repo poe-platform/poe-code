@@ -40,7 +40,7 @@ export async function* serializeRetainedObjectStreams(store: PdfMutableObjectSto
         yield encoder.encode("\n");
       }
     }
-    compressed = await stageDeflatedPdf(contents(), storage, signal, options.maxOutputBytes);
+    compressed = await stageDeflatedPdf(contents(), storage, signal, options.maxOutputBytes, options.compressionLevel);
     const payload = compressed;
     async function* direct() {
       for await (const object of objects()) if (await packed.get(BigInt(object.objectNumber)) === undefined) yield object;

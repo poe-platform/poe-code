@@ -27,6 +27,7 @@ export interface SaveRetainedDocumentOptions {
   readonly qdf?: boolean;
   /** Retained snapshots keep their encoded streams; normalization prevents packing. */
   readonly normalizeContent?: boolean;
+  readonly compressionLevel?: number | undefined;
   readonly decodeLevel?: SerializeCosOptions["decodeLevel"];
   /** Flate-compress unfiltered streams, preserving existing encoded streams. */
   readonly compressStreams?: boolean;
@@ -167,7 +168,7 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
       }
       await discardUnreachableRetainedObjects(objects, storage, document.crossReference, signal, sourceRoots());
     }
-    for await (const object of retainedCosObjects(document, storage, { decodeLevel: options.decodeLevel, ...(options.compressStreams ? { compressStreams: true } : {}), ...(options.streamMode ? { streamMode: options.streamMode } : {}), ...(options.normalizeContent ? { normalizeContent: true } : {}), ...(options.maxObjects === undefined ? {} : { maxObjects: options.maxObjects }), ...(options.maxOutputBytes === undefined ? {} : { maxStreamBytes: options.maxOutputBytes }), signal })) {
+    for await (const object of retainedCosObjects(document, storage, { compressionLevel: options.compressionLevel, decodeLevel: options.decodeLevel, ...(options.compressStreams ? { compressStreams: true } : {}), ...(options.streamMode ? { streamMode: options.streamMode } : {}), ...(options.normalizeContent ? { normalizeContent: true } : {}), ...(options.maxObjects === undefined ? {} : { maxObjects: options.maxObjects }), ...(options.maxOutputBytes === undefined ? {} : { maxStreamBytes: options.maxOutputBytes }), signal })) {
       const type = object.value.kind === "dict" ? dictGet(object.value, "Type") : undefined;
       // Members are expanded separately into the mutable store. Replaying their
       // old container would expose stale definitions alongside edited objects.

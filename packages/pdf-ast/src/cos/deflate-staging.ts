@@ -3,9 +3,9 @@ import { PdfFileSource } from "../source.js";
 import type { PdfIndexStorage } from "./object-index.js";
 
 /** Encode with the ordinary writer's codec; keep one bounded window and spill to caller storage. */
-export async function stageDeflatedPdf(input: AsyncIterable<Uint8Array>, storage: PdfIndexStorage, signal: AbortSignal, maxBytes = Infinity): Promise<PdfFileSource> {
+export async function stageDeflatedPdf(input: AsyncIterable<Uint8Array>, storage: PdfIndexStorage, signal: AbortSignal, maxBytes = Infinity, compressionLevel?: number): Promise<PdfFileSource> {
   async function* compressed() {
-    const codec = createByteCodec({ direction: "encode", format: "zlib", chunkSize: 16384 });
+    const codec = createByteCodec({ direction: "encode", format: "zlib", chunkSize: 16384, ...(compressionLevel === undefined ? {} : { level: compressionLevel }) });
     let work = 0;
     try {
       for await (const bytes of input) for (let at = 0; at < bytes.length; at += 16384) {

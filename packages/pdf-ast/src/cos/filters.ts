@@ -26,11 +26,11 @@ export interface PdfFilterDecodeParms {
 
 const DEFAULT_MAX_DECODED_BYTES = Infinity;
 
-export function encodeFlate(bytes: Uint8Array, memory?: PdfMemoryArena): Uint8Array {
+export function encodeFlate(bytes: Uint8Array, memory?: PdfMemoryArena, compressionLevel?: number): Uint8Array {
   // Retain the encoder and result admissions until the document owner closes.
   const memoryBudget = memory ? { reserve(bytes: number) { memory.retain(bytes); return () => {}; } } : undefined;
   memory?.retain(512 * 1024); // Deflate hash/window scratch.
-  return transformBytes(bytes, { direction: "encode", format: "zlib", ...(memoryBudget ? { memoryBudget } : {}) });
+  return transformBytes(bytes, { direction: "encode", format: "zlib", ...(compressionLevel === undefined ? {} : { level: compressionLevel }), ...(memoryBudget ? { memoryBudget } : {}) });
 }
 
 // Keep PDF.js recovery while checking the budget before any output-buffer growth.

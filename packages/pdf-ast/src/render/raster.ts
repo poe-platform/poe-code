@@ -160,16 +160,17 @@ export interface RenderToPngOptions {
   readonly thinLineMode?: "none" | "solid" | "shape" | undefined;
 }
 
-export function *encodeJpegSteps(bitmap: RgbaBitmap, quality = 90, colorSpace: "rgb" | "cmyk" | "gray" = "rgb", dpi = 72, dpiY = dpi, progressive = false, optimize = false): Generator<void, Uint8Array, void> {
+export function *encodeJpegSteps(bitmap: RgbaBitmap, quality = 90, colorSpace: "rgb" | "cmyk" | "gray" = "rgb", dpi = 72, dpiY = dpi, progressive = false, optimize = false, inputSamples = false): Generator<void, Uint8Array, void> {
   const width = Math.max(1, bitmap.width);
-  const program = jpegEncodingProgram(width, bitmap.height, quality, colorSpace, dpi, dpiY, progressive, optimize);
+  const program = jpegEncodingProgram(width, bitmap.height, quality, colorSpace, dpi, dpiY, progressive, optimize, inputSamples);
+  const components = inputSamples ? colorSpace === "gray" ? 1 : colorSpace === "cmyk" ? 4 : 3 : 4;
   const chunks: Uint8Array[] = []; let length = 0;
   let step = program.next();
   while (!step.done) {
     if (step.value instanceof Uint8Array) { chunks.push(step.value); length += step.value.length; step = program.next(); }
     else if (step.value) {
       const { rowStart, rowCount } = step.value;
-      step = program.next(bitmap.data.subarray(rowStart * width * 4, (rowStart + rowCount) * width * 4));
+      step = program.next(bitmap.data.subarray(rowStart * width * components, (rowStart + rowCount) * width * components));
     } else { yield; step = program.next(); }
   }
   const output = new Uint8Array(length); let offset = 0;

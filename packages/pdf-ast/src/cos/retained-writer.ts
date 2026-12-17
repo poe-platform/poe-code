@@ -31,7 +31,7 @@ export function pdfOutputStreamDictionary(value: PdfCosNode, length: number) {
   if (!hasLength) dict.entries.push({ key: cosName("Length"), value: cosNumber(length) });
   return dict;
 }
-export interface SerializeRetainedCosOptions extends Pick<SerializeCosOptions, "trailer" | "rootRef" | "infoRef" | "encryptRef" | "encryption" | "idArray" | "version" | "maxObjects" | "maxOutputBytes" | "maxRecursionDepth"> {
+export interface SerializeRetainedCosOptions extends Pick<SerializeCosOptions, "trailer" | "rootRef" | "infoRef" | "encryptRef" | "encryption" | "idArray" | "version" | "maxObjects" | "maxOutputBytes" | "maxRecursionDepth" | "compressionLevel"> {
   /** Object numbers are ascending unless objectOrder is provided. */
   /** Emit a compressed cross-reference stream after the supplied direct objects. */
   readonly compressedObjects?: {
@@ -167,7 +167,7 @@ export async function* serializeRetainedCosDocumentChunks(options: SerializeReta
         }
         if (used) yield buffer.subarray(0, used);
       }
-      const compressed = await stageDeflatedPdf(rawEntries(), storage, signal, maxOutput - offset);
+      const compressed = await stageDeflatedPdf(rawEntries(), storage, signal, maxOutput - offset, options.compressionLevel);
       let compressionFailed = false;
       try {
         yield* emit(encoder.encode(`${xrefObjectNumber} 0 obj\n`));

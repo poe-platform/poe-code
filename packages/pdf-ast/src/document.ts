@@ -62,6 +62,7 @@ export interface SavePdfOptions {
   readonly removeUnreferencedObjects?: boolean | undefined;
   readonly linearize?: boolean | undefined;
   readonly normalizeContent?: boolean | undefined;
+  readonly compressionLevel?: number | undefined;
   readonly decodeLevel?: SerializeCosOptions["decodeLevel"];
   readonly qdf?: boolean | undefined;
   readonly objectStreams?: "preserve" | "disable" | "generate" | undefined;
@@ -1239,7 +1240,7 @@ export class PdfDocument {
     }
     yield* serializeCosDocumentChunks({
       memory: this.cos.memory, trailer: this.cos.trailer, objects, rootRef: this.cos.rootRef, infoRef: this.cos.infoRef, idArray: this.cos.idArray, version: this.cos.version,
-      qdf: options.qdf, normalizeContent: options.normalizeContent, decodeLevel: options.decodeLevel, objectStreams: options.objectStreams, linearize: options.linearize,
+      qdf: options.qdf, normalizeContent: options.normalizeContent, decodeLevel: options.decodeLevel, objectStreams: options.objectStreams, compressionLevel: options.compressionLevel, linearize: options.linearize,
       chunkBytes: options.chunkBytes, maxOutputBytes: options.maxOutputBytes, signal,
     }, storage);
   }
@@ -1274,7 +1275,7 @@ export class PdfDocument {
       idArray: this.cos.idArray,
       version: this.cos.version,
       qdf: options.qdf, normalizeContent: options.normalizeContent, decodeLevel: options.decodeLevel,
-      objectStreams: options.objectStreams,
+      objectStreams: options.objectStreams, compressionLevel: options.compressionLevel,
       linearize: options.linearize,
     }));
   }

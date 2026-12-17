@@ -36,6 +36,7 @@ export interface SerializeCosOptions {
   readonly version?: string | undefined;
   readonly normalizeContent?: boolean | undefined;
   /** Restrict stream decoding; omitted preserves the existing decoding behavior. */
+  readonly compressionLevel?: number | undefined;
   readonly decodeLevel?: "none" | "generalized" | "specialized" | "all" | undefined;
   readonly qdf?: boolean | undefined;
   readonly objectStreams?: "preserve" | "disable" | "generate" | undefined;
@@ -386,7 +387,7 @@ function* serializeCosDocumentOutput(options: SerializeCosStreamOptions): Genera
       }
       const headerBytes = textEncoder.encode(headerPairs.join(" ") + "\n");
       const rawObjStm = concatByteArrays([headerBytes, ...bodyChunks], options.memory);
-      const compObjStm = encodeFlate(rawObjStm, options.memory);
+      const compObjStm = encodeFlate(rawObjStm, options.memory, options.compressionLevel);
       const objStmValue = cosStream(compObjStm, {
         dict: cosDict({
           Type: cosName("ObjStm"),
@@ -445,7 +446,7 @@ function* serializeCosDocumentOutput(options: SerializeCosStreamOptions): Genera
           writeEntry7(i, 0, 0, 65535);
         }
       }
-      const compXref = encodeFlate(xrefRaw, options.memory);
+      const compXref = encodeFlate(xrefRaw, options.memory, options.compressionLevel);
       const xrefStreamNode = cosStream(compXref, {
         dict: cosDict({
           ...applicationTrailer(options.trailer),

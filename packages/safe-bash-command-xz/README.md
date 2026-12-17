@@ -30,6 +30,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Registers `xz`, `unxz`, `xzcat`, `lzma`, `unlzma`, and `lzcat`. Execution is single-threaded. `maxDecodedBytes` is opt-in; listing requires a retained virtual-file handle. File output needs private staging and publication capabilities.
+Registers `xz`, `unxz`, `xzcat`, `lzma`, `unlzma`, and `lzcat`. Compression defaults to preset 6 (an 8 MiB dictionary), matching XZ Utils; use `-0` through `-9` to choose another preset. Execution is single-threaded. `maxDecodedBytes` is opt-in; listing requires a retained virtual-file handle. File output needs private staging and publication capabilities.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

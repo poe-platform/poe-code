@@ -65,6 +65,8 @@ export function evalSyncTree(
   let endOpts = false;
 
   const compileTreeGlob = (pat: string): RegExp | undefined => {
+    // Bracket sets and escaped literals need the full, budgeted glob evaluator.
+    if (pat.includes("[") || pat.includes("\\")) return undefined;
     const alts = pat.split("|");
     const rxParts: string[] = [];
     for (const alt of alts) {

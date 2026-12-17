@@ -20,6 +20,7 @@ async function validate(args: Arguments, budget: Budget): Promise<void> {
   if (options.has('keep-unmatched') && !action) throw new XanError('--keep-unmatched requires a search action');
   if (options.has('overlapping') && !['count', 'breakdown', 'unique-matches'].some(name => options.has(name))) throw new XanError('--overlapping requires --count, --breakdown or --unique-matches');
   if (options.has('ignore-case') && options.has('url-prefix')) throw new XanError('--url-prefix cannot use --ignore-case');
+  if (options.has('limit') && await unsigned(options.get('limit')!, '--limit', budget) === 0n) throw new XanError('--limit must be positive');
   const noPattern = options.has('empty') || options.has('non-empty');
   if (noPattern && (options.has('patterns') || options.has('pattern-file') || args.patterns?.length)) throw new XanError('empty/non-empty search does not accept patterns');
   if (options.has('patterns') && options.has('pattern-file') || (options.has('patterns') || options.has('pattern-file')) && args.patterns?.length) throw new XanError('conflicting pattern sources');
@@ -166,7 +167,7 @@ async function* searchRows(args: Arguments, scanner: Scanner, first: RecordRow |
           if (options.has('breakdown')) for (const count of grouped.values()) output.push(String(count));
           else {
             const found = [...grouped].filter(([, count]) => count > 0).map(([name]) => name);
-            output.push(options.has('sep') ? found.join(options.get('sep')) : JSON.stringify(found));
+            output.push(!found.length ? '' : options.has('sep') ? found.join(options.get('sep')) : JSON.stringify(found));
           }
         }
         if (matching) {
@@ -176,7 +177,7 @@ async function* searchRows(args: Arguments, scanner: Scanner, first: RecordRow |
           yield* textRow(output, writer, budget);
           following = after;
           matches++;
-          if (limit !== undefined && limit > 0n && matches >= limit) break;
+          if (limit !== undefined && matches >= limit) break;
         } else if (options.has('flag') || options.has('keep-unmatched')) yield* textRow(output, writer, budget);
         else if (following > 0) { yield* emitted(await writer.row(row.cells), budget); following--; }
         else if (before > 0) {

@@ -145,3 +145,11 @@ test('output limits apply to expanded replacements and counts keep aligned rows'
   assert.equal(malformed.exitCode, 1);
   assert.match(malformed.stderr, /inconsistent field count/);
 });
+
+test('unique-match reports leave unmatched rows empty and reject zero match limits', async () => {
+  const result = await run(['a', '-U', 'matches', '-k'], 'v\na\nb\n');
+  assert.equal(result.stdout, 'v,matches\na,"[""a""]"\nb,\n');
+  const zero = await run(['a', '-l', '0'], 'v\na\n');
+  assert.equal(zero.exitCode, 1);
+  assert.equal(zero.stdout, '');
+});

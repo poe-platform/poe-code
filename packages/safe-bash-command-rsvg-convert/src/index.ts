@@ -19,13 +19,18 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
       inheritYieldCheckpoint(context.signal, operation.signal);
       try {
         const renderOptions: { -readonly [K in keyof SvgRenderOptions]: SvgRenderOptions[K] } = {};
-        const args = getCommandArguments(context).args; let format = "png"; let output: string | undefined; const inputs: string[] = []; let positional = false;
+        const args = getCommandArguments(context).args; let format = "png"; let output: string | undefined; const inputs: string[] = []; let stylesheet: string | undefined; let positional = false;
         const diagnostic = async (message: string) => { await writeBytes(context.stderr, new TextEncoder().encode(`rsvg-convert: ${message}\n`), operation.signal); return { exitCode: 1 }; };
         const lengths = { "-w": "width", "--width": "width", "-h": "height", "--height": "height", "--page-width": "pageWidth", "--page-height": "pageHeight", "--left": "left", "--top": "top", "-b": "backgroundColor", "--background-color": "backgroundColor" } as const;
+        const strings = { "-i": "exportId", "--export-id": "exportId", "-l": "acceptLanguage", "--accept-language": "acceptLanguage" } as const;
         const numbers = { "-d": "dpiX", "--dpi-x": "dpiX", "-p": "dpiY", "--dpi-y": "dpiY", "-z": "zoom", "--zoom": "zoom", "-x": "xZoom", "--x-zoom": "xZoom", "-y": "yZoom", "--y-zoom": "yZoom" } as const;
         for (let i = 0; i < args.length; i++) {
           const arg = args[i]!;
           if (!positional && arg === "--") { positional = true; continue; }
+          if (!positional && (arg === "--version" || arg === "-v")) {
+            await writeBytes(operation.child(context.stdout).output, new TextEncoder().encode("rsvg-convert (Safe Bash; librsvg 2.54 option compatibility)\n"), operation.signal);
+            return { exitCode: 0 };
+          }
           if (!positional && arg === "--help") {
             await writeBytes(operation.child(context.stdout).output, new TextEncoder().encode(
               "Usage: rsvg-convert [-f pdf|png|ps|eps|svg] [-o OUTPUT] [OPTIONS] [INPUT...]\n" +
@@ -36,18 +41,26 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
               "  --page-width LENGTH     --page-height LENGTH\n" +
               "  --left LENGTH           --top LENGTH\n" +
               "  -b, --background-color COLOR\n" +
+              "  -i, --export-id ID       Export one SVG object\n" +
+              "  -s, --stylesheet FILE   Apply a user CSS stylesheet\n" +
+              "  -l, --accept-language LANGUAGES\n" +
+              "  --keep-image-data       --no-keep-image-data\n" +
+              "  -v, --version\n" +
               "Lengths accept px, in, cm, mm, pt and pc. Default DPI: 96.\n"
             ), operation.signal); return { exitCode: 0 };
           }
           if (!positional && (arg === "-a" || arg === "--keep-aspect-ratio")) { renderOptions.keepAspectRatio = true; continue; }
+          if (!positional && (arg === "--keep-image-data" || arg === "--no-keep-image-data")) { renderOptions.keepImageData = arg === "--keep-image-data"; continue; }
           if (!positional && arg.startsWith("-") && arg !== "-") {
             const equals = arg.startsWith("--") ? arg.indexOf("=") : -1;
             const name = equals < 0 ? arg : arg.slice(0, equals);
-            if (!["-f", "--format", "-o", "--output"].includes(name) && !Object.hasOwn(lengths, name) && !Object.hasOwn(numbers, name)) return diagnostic(`unsupported option ${name}`);
+            if (!["-f", "--format", "-o", "--output", "-s", "--stylesheet"].includes(name) && !Object.hasOwn(lengths, name) && !Object.hasOwn(numbers, name) && !Object.hasOwn(strings, name)) return diagnostic(`unsupported option ${name}`);
             const value = equals < 0 ? args[++i] : arg.slice(equals + 1);
             if (value === undefined || value === "") return diagnostic(`missing value for ${name}`);
             if (name === "-f" || name === "--format") format = value;
             else if (name === "-o" || name === "--output") output = value;
+            else if (name === "-s" || name === "--stylesheet") stylesheet = value;
+            else if (Object.hasOwn(strings, name)) renderOptions[strings[name as keyof typeof strings]] = value;
             else if (Object.hasOwn(lengths, name)) renderOptions[lengths[name as keyof typeof lengths]] = value;
             else {
               const number = Number(value);
@@ -65,6 +78,12 @@ export function createRsvgConvertCommand(options: RsvgConvertCommandsOptions = {
           const bytes = input === "-" ? await collectBytes(context.stdin, { signal: operation.signal, maxBytes: maxInputBytes }) : await readFuseFile(context.fs, resolvePath(context.cwd, input), { signal: operation.signal, maxBytes: maxInputBytes });
           sources.push(new TextDecoder().decode(bytes));
         }
+        if (renderOptions.acceptLanguage === undefined) {
+          const locale = context.env.LANGUAGE || context.env.LC_ALL || context.env.LC_MESSAGES || context.env.LANG;
+          if (locale) renderOptions.acceptLanguage = locale.split(":").map(value => value.split(".")[0]!.split("@")[0]!.replaceAll("_", "-")).map(value => value === "C" || value === "POSIX" ? "en" : value).join(",");
+        }
+        if (context.env.SOURCE_DATE_EPOCH !== undefined) renderOptions.sourceDateEpoch = context.env.SOURCE_DATE_EPOCH;
+        if (stylesheet !== undefined) renderOptions.stylesheet = new TextDecoder().decode(await readFuseFile(context.fs, resolvePath(context.cwd, stylesheet), { signal: operation.signal, maxBytes: maxInputBytes }));
         let rendered: Uint8Array;
         try { rendered = await (await import("safe-bash-svg-engine")).renderSvgDocument(sources, format, { ...renderOptions, signal: operation.signal, maxNodes, maxPixels }); }
         catch (error) { operation.signal.throwIfAborted(); return diagnostic(error instanceof Error ? error.message : "invalid SVG"); }

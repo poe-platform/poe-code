@@ -19,12 +19,16 @@ export async function printfTime(format: string, seconds: bigint, env: Readonly<
     if (offset % 1024 === 0) await yieldTurn(signal);
     const character = format[offset++]!;
     if (character !== "%") { append(character); continue; }
-    let flags = "";
-    while (offset < format.length && "-_0".includes(format[offset]!)) {
-      const flag = format[offset++]!;
-      if (!flags.includes(flag)) flags += flag;
+    const flagsStart = offset;
+    while (offset < format.length && "-_0^#".includes(format[offset]!)) {
+      offset++;
       if (offset % 1024 === 0) await yieldTurn(signal);
     }
+    while (offset < format.length && format[offset]! >= "0" && format[offset]! <= "9") {
+      offset++;
+      if (offset % 1024 === 0) await yieldTurn(signal);
+    }
+    const flags = format.slice(flagsStart, offset);
     if (format[offset] === "E" || format[offset] === "O") offset++;
     const code = format[offset++];
     if (code === undefined || code === "%") append("%%");
@@ -33,7 +37,7 @@ export async function printfTime(format: string, seconds: bigint, env: Readonly<
     else if (us && code === "x") append("%m/%d/%Y");
     else if (us && code === "X") append("%r");
     else if (us && code === "c") append("%a %d %b %Y %r %Z");
-    else if ("aAbBcCdeDFgGhHIjklmMnprRsStTuUVwWxXyYzZ".includes(code)) append(`%${flags}${code}`);
+    else if ("aAbBcCdeDFgGhHIjklmMnpPrRsStTuUVwWxXyYzZ".includes(code)) append(`%${flags}${code}`);
     else append(code);
   }
   try {

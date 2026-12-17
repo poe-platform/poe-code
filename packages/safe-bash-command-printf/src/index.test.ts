@@ -39,3 +39,17 @@ test("printf plugin rejects duplicate registration and supports explicit replace
   assert.notEqual(registry.get("printf"), original);
   assert.equal(registry.get("printf")?.name, "printf");
 });
+
+test("timestamp directives retain strftime widths, case flags and lowercase meridians", async () => {
+  // Recorded C-locale Bash strftime results at the Unix epoch in UTC.
+  assert.deepEqual(await run(createPrintfCommand(), [
+    "%(%5Y|%_5Y|%^B|%#B|%P|%p|%Y-%m-%d|%5EY|%_0_5Y)T", "0"
+  ]), {exitCode: 0, stdout: "01970| 1970|JANUARY|JANUARY|am|AM|1970-01-01|01970| 1970", stderr: ""});
+});
+
+test("timestamp widths retain the bounded formatter limit", async () => {
+  const result = await run(createPrintfCommand(), ["%(%1000001Y)T", "0"]);
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /format width/);
+});

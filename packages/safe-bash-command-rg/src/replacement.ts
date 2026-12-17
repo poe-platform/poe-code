@@ -36,7 +36,7 @@ export class Replacement {
     flush();
   }
 
-  expand(bytes: Uint8Array, matches: readonly Match[], onlyMatching: boolean, maxBytes: number): Uint8Array {
+  expand(bytes: Uint8Array, matches: readonly Match[], onlyMatching: boolean, maxBytes: number, spans?: Match[]): Uint8Array {
     const parts: Uint8Array[] = [];
     let size = 0, cursor = 0;
     const append = (part: Uint8Array) => {
@@ -46,6 +46,7 @@ export class Replacement {
     };
     for (const match of matches) {
       if (!onlyMatching) append(bytes.subarray(cursor, match.start));
+      const start = size;
       for (const part of this.parts) {
         if (part instanceof Uint8Array) append(part);
         else {
@@ -53,6 +54,7 @@ export class Replacement {
           if (span) append(bytes.subarray(span.start, span.end));
         }
       }
+      spans?.push({ start, end: size });
       cursor = match.end;
     }
     if (!onlyMatching) append(bytes.subarray(cursor));

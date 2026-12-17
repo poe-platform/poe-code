@@ -16,6 +16,8 @@ flowchart LR
 | Define a custom file type | `rg --type-add 'notes:*.note' -t notes TODO` |
 | Replace a built-in type | `rg --type-clear rust --type-add 'rust:*.custom' -t rust TODO` |
 | Find numbered matches      | `rg -n TODO src`                       |
+| Show colored grouped matches | `rg -p TODO src` |
+| Emit editor locations | `rg --vimgrep TODO src` |
 | Search literal text        | `rg -F 'hello world' notes.txt`        |
 | Search UTF-16 text         | `rg -E utf-16le TODO notes.txt`       |
 | Search compressed text      | `rg -z TODO logs.gz`                  |
@@ -38,7 +40,11 @@ console.log(result.stdout);
 
 File discovery honors `.gitignore`, `.git/info/exclude`, `.ignore`, and `.rgignore`. Global Git ignores use `core.excludesFile` from the virtual `HOME` or `XDG_CONFIG_HOME` Git config, falling back to `git/ignore` in the virtual config directory. `--no-ignore-global` disables global rules. These reads stay within the supplied filesystem.
 
+Use `--color=always` (or `ansi`) to emit ANSI colors, and `--colors=match:fg:blue` to customize them. `--color=auto` and `never` keep the virtual byte stream plain. `--passthru` also prints nonmatching lines; `--field-match-separator`, `--field-context-separator`, and `--path-separator` customize text output without changing JSON paths. Human and JSON statistics report measured search and total elapsed time.
+
 Replacements change displayed output, not the source file. `rg` is included in the agent command collections; use `replace: true` only when intentionally replacing that registration. The default regex executor is bounded; configure input, pattern, file-count and output limits for your workload.
+
+Regex shorthands `\d`, `\s`, and `\w` use Unicode properties. Use scoped flags such as `(?-u:\d+)` for ASCII digits, `(?x)` for whitespace and comments in patterns, and `(?U)` for ungreedy repetition. Bracket classes support intersection (`&&`), subtraction (`--`), and symmetric difference (`~~`), for example `[a-z&&[^aeiou]]`.
 
 UTF-8 and UTF-16 byte-order marks are detected before binary-file filtering. Use `-E`/`--encoding` for a text encoding supported by the runtime’s `TextDecoder`, `--encoding=none` to search raw bytes, or `--no-encoding` to restore automatic detection. Decoded results and byte offsets use UTF-8. File and line limits also apply to decoded content.
 

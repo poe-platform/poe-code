@@ -54,6 +54,7 @@ function relativeMatch(match: Match, offset: number): Match {
 }
 
 async function searchFile(context: CommandContext, args: Arguments, limits: Limits, matcher: Matcher, printer: Printer, target: FileTarget, stdin: ByteSource, filename: boolean, session: RegexSession): Promise<{ found: boolean; stats: Stats }> {
+  const started = args.stats || args.mode === "json" ? performance.now() : undefined;
   const totals = stats(); totals.searches = 1;
   if (!args.hasInfiniteMaxCount && args.maxCount === 0) return { found: false, stats: totals };
   const state: ReadState = { bytesRead: 0, bytesSearched: 0, binaryOffset: null, skipped: false };
@@ -119,6 +120,7 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
       totals.searches_with_match = matched ? 1 : 0;
       totals.bytes_searched = state.bytesSearched;
       totals.bytes_printed = limits.outputBytes - fileOutputStart;
+      if (started !== undefined) totals.elapsed = elapsed(performance.now() - started);
       return { found: matched, stats: totals };
     }
   }
@@ -138,7 +140,7 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
   };
   const selectedOutput = !args.quiet && (args.mode === "lines" || args.mode === "json");
   const binaryOutput = selectedOutput && args.mode === "lines" && binary === "binary";
-  const needAll = args.replacement !== undefined || args.onlyMatching || args.mode === "json" || args.mode === "matches" || args.stats === true;
+  const needAll = args.color === "always" || args.color === "ansi" || args.vimgrep || args.replacement !== undefined || args.onlyMatching || args.mode === "json" || args.mode === "matches" || args.stats === true;
   const batchSize = () => Number.isFinite(args.maxCount) || args.quiet && args.mode !== "json" || args.mode === "with" || args.mode === "without" || binaryOutput && state.binaryOffset !== null ? 1 : 128;
   // Large multiline subjects are already buffered; retain only the current batch
   // of records unless replacement grouping or finite line limits need a full scan.
@@ -274,12 +276,13 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
           await printer.record(target.label, line, args.invert ? [] : matches, true, filename, replacementGroup !== undefined, lineCount); lastPrinted = line.number + lineCount - 1;
           after = args.after;
         }
-      } else if (after && selectedOutput) {
+      } else if ((after || args.passthru) && selectedOutput) {
+        await begin();
         if (selected) { selectedCount += replacementGroup?.blocks ?? 1; totals.matched_lines += lineCount; totals.matches += args.invert && !limitedInvertedTail ? 0 : matchCount; }
-        await printer.record(target.label, line, matches, selected, filename, replacementGroup !== undefined, lineCount); lastPrinted = line.number + lineCount - 1; after--;
+        await printer.record(target.label, line, matches, selected, filename, replacementGroup !== undefined, lineCount); lastPrinted = line.number + lineCount - 1; if (after) after--;
       }
       if (binaryOutput && args.before > 0 && state.binaryOffset !== null) break records;
-      if (selectedCount >= args.maxCount && (!selectedOutput || after === 0)) {
+      if (!args.passthru && selectedCount >= args.maxCount && (!selectedOutput || after === 0)) {
         state.bytesSearched = Math.max(lastSelectedEnd, args.invert || line.rawLength === line.content.length ? line.offset : 0);
         break records;
       }
@@ -306,6 +309,7 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
   totals.searches_with_match = matched ? 1 : 0;
   totals.bytes_searched = state.bytesSearched;
   if (selectedOutput) totals.bytes_printed = limits.outputBytes - fileOutputStart;
+  if (started !== undefined) totals.elapsed = elapsed(performance.now() - started);
   if (!args.quiet) {
     if ((args.mode === "with" || args.mode === "without") && found) await printer.filename(target.label);
     if ((args.mode === "count" || args.mode === "matches") && (matched || args.includeZero) && !state.skipped) {
@@ -327,6 +331,7 @@ function executeRgSlow(
   options: SearchOptions,
 ): ReturnType<CommandDefinition["execute"]> {
   return withRegexSession(context, executor, session => {
+        const started = performance.now();
         let args: Arguments | undefined;
         let limits: Limits | undefined;
         let failed = false;
@@ -403,7 +408,14 @@ Default input depends on shell configuration.
       --heading           Group output by filename
       --sort=SORT         Sort by none, path, modified, accessed or created
       --sortr=SORT        Reverse the selected sort order
-      --color=never       Disable color
+  -p, --pretty            Print headings, line numbers and ANSI colors
+      --color=WHEN        never, auto (plain byte stream), always or ansi
+      --colors=SPEC       Set path, line, column or match colors and styles
+      --vimgrep           Print each match with path, line and column
+      --passthru          Print nonmatching lines too
+      --field-match-separator=TEXT    Separate matching fields (default :)
+      --field-context-separator=TEXT  Separate context fields (default -)
+      --path-separator=BYTE           Set the displayed path separator
   -h, --help              Display this help and exit
   -V, --version           Display implementation information and exit
       --                  End options
@@ -475,6 +487,9 @@ Unicode case selection and extended regex syntax require a configured executor.
               totals.bytes_printed += result.stats.bytes_printed;
               totals.matched_lines += result.stats.matched_lines;
               totals.matches += result.stats.matches;
+              const nanos = totals.elapsed.nanos + result.stats.elapsed.nanos;
+              totals.elapsed = { secs: totals.elapsed.secs + result.stats.elapsed.secs + Math.floor(nanos / 1_000_000_000), nanos: nanos % 1_000_000_000, human: "" };
+              totals.elapsed.human = `${(totals.elapsed.secs + totals.elapsed.nanos / 1_000_000_000).toFixed(6)}s`;
               if (!args!.stats && args!.quiet && found && args!.mode !== "json") return false;
             } catch (error) { if (error instanceof SearchError || error instanceof RegexExecutionError) throw error; await report(error); }
             return true;
@@ -491,8 +506,9 @@ Unicode case selection and extended regex syntax require a configured executor.
               const showFilename = args!.filename ?? (target.recursive || multiPaths);
               return getRunTargetSlow()(target, showFilename);
           });
-          if (args.mode === "json") await printer.event("summary", { elapsed_total: elapsed, stats: totals });
-          else if (args.stats) await limits.output(`\n${totals.matches} matches\n${totals.matched_lines} matched lines\n${totals.searches_with_match} files contained matches\n${totals.searches} files searched\n${totals.bytes_printed} bytes printed\n${totals.bytes_searched} bytes searched\n0.000000 seconds spent searching\n0.000000 seconds total\n`);
+          const totalElapsed = elapsed(performance.now() - started);
+          if (args.mode === "json") await printer.event("summary", { elapsed_total: totalElapsed, stats: totals });
+          else if (args.stats) await limits.output(`\n${totals.matches} matches\n${totals.matched_lines} matched lines\n${totals.searches_with_match} files contained matches\n${totals.searches} files searched\n${totals.bytes_printed} bytes printed\n${totals.bytes_searched} bytes searched\n${totals.elapsed.human.slice(0, -1)} seconds spent searching\n${totalElapsed.human.slice(0, -1)} seconds total\n`);
           await limits.flush();
           return { exitCode: args.quiet && found ? 0 : failed ? 2 : found ? 0 : 1 };
         } catch (error) {

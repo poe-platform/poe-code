@@ -2,6 +2,7 @@ import { SearchError } from "safe-bash-search-engine/options";
 export { SearchError } from "safe-bash-search-engine/options";
 import type { RegexExecutionOptions } from "safe-bash-regex-engine/execution/protocol";
 import type { BoundedRegexProvider } from "safe-bash-regex-engine/execution/provider";
+import { defaultColors, setColor, unescapeSeparator, type Colors } from "./presentation.js";
 import { defaultFileTypes } from "./file-types.js";
 
 export interface SearchOptions {
@@ -62,6 +63,14 @@ export interface Arguments {
   includeZero: boolean;
   messages: boolean;
   heading: boolean;
+  color: "never" | "auto" | "always" | "ansi";
+  colors?: Colors | undefined;
+  pretty: boolean;
+  vimgrep: boolean;
+  passthru: boolean;
+  fieldMatchSeparator: string;
+  fieldContextSeparator: string;
+  pathSeparator: string;
   before: number;
   after: number;
   separator: string | undefined;
@@ -146,6 +155,14 @@ export class ParsedArguments implements Arguments {
   declare includeZero: boolean;
   declare messages: boolean;
   declare heading: boolean;
+  declare color: Arguments["color"];
+  declare colors?: Colors | undefined;
+  declare pretty: boolean;
+  declare vimgrep: boolean;
+  declare passthru: boolean;
+  declare fieldMatchSeparator: string;
+  declare fieldContextSeparator: string;
+  declare pathSeparator: string;
   declare before: number;
   declare after: number;
   declare separator: string | undefined;
@@ -209,6 +226,14 @@ export class ParsedArguments implements Arguments {
     this.includeZero = false;
     this.messages = true;
     this.heading = false;
+    this.color = "auto";
+    this.colors = undefined;
+    this.pretty = false;
+    this.vimgrep = false;
+    this.passthru = false;
+    this.fieldMatchSeparator = ":";
+    this.fieldContextSeparator = "-";
+    this.pathSeparator = "";
     this.before = 0;
     this.after = 0;
     this.separator = "--";
@@ -276,6 +301,13 @@ export class ParsedArguments implements Arguments {
       includeZero: false,
       messages: true,
       heading: false,
+      color: "auto",
+      pretty: false,
+      vimgrep: false,
+      passthru: false,
+      fieldMatchSeparator: ":",
+      fieldContextSeparator: "-",
+      pathSeparator: "",
       before: 0,
       after: 0,
       separator: "--",
@@ -508,7 +540,29 @@ export function parse(args: readonly string[], target?: ParsedArguments, configP
           result.sortReverse = flag === "sortr";
           break;
         }
-        case "color": if (((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : (!long && position + 1 < flagsLen ? ((_tmpVal = flags!.slice(position + 1).join("")), (position = flagsLen), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal))) !== "never") throw new SearchError("only --color=never is supported"); break;
+        case "p": case "pretty": result.pretty = true; result.heading = true; result.color = "always"; break;
+        case "vimgrep": result.vimgrep = true; result.column = true; break;
+        case "passthru": case "passthrough": result.passthru = true; break;
+        case "no-passthru": case "no-passthrough": result.passthru = false; break;
+        case "field-match-separator": result.fieldMatchSeparator = unescapeSeparator(((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : (!long && position + 1 < flagsLen ? ((_tmpVal = flags!.slice(position + 1).join("")), (position = flagsLen), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal)))); break;
+        case "field-context-separator": result.fieldContextSeparator = unescapeSeparator(((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : (!long && position + 1 < flagsLen ? ((_tmpVal = flags!.slice(position + 1).join("")), (position = flagsLen), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal)))); break;
+        case "path-separator": {
+          const value = unescapeSeparator(((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : (!long && position + 1 < flagsLen ? ((_tmpVal = flags!.slice(position + 1).join("")), (position = flagsLen), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal))));
+          if (new TextEncoder().encode(value).length > 1) throw new SearchError("path-separator must be at most one byte");
+          result.pathSeparator = value;
+          break;
+        }
+        case "colors": {
+          result.colors ??= { path: { ...defaultColors.path }, line: { ...defaultColors.line }, column: {}, match: { ...defaultColors.match } };
+          setColor(result.colors, ((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : (!long && position + 1 < flagsLen ? ((_tmpVal = flags!.slice(position + 1).join("")), (position = flagsLen), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal))));
+          break;
+        }
+        case "color": {
+          const value = ((tookValue = true), inline !== undefined ? ((_tmpVal = inline), (inline = undefined), _tmpVal) : (!long && position + 1 < flagsLen ? ((_tmpVal = flags!.slice(position + 1).join("")), (position = flagsLen), _tmpVal) : ((_tmpVal = args[++index]!), _tmpVal === undefined ? throwMissingFlagValue(long, flag) : _tmpVal)));
+          if (value !== "never" && value !== "auto" && value !== "always" && value !== "ansi") throw new SearchError(`invalid color mode: ${value}`);
+          result.color = value;
+          break;
+        }
         default: throw new SearchError(`unsupported option '${long ? "--" : "-"}${flag}'`);
       }
       if (long && equals >= 0 && !tookValue) throw new SearchError(`--${flag} does not take a value`);
@@ -532,7 +586,8 @@ export function parse(args: readonly string[], target?: ParsedArguments, configP
   }
   if (patterns.length !== patLen) patterns.length = patLen;
   if (operands.length !== opLen) operands.length = opLen;
-  if (!explicitLineNumber) result.lineNumber = result.column;
+  if (!explicitLineNumber) result.lineNumber = result.column || result.pretty || result.vimgrep;
+  if (result.vimgrep) { result.filename ??= true; result.heading = false; }
   if (globCaseInsensitive) {
     for (const glob of result.globs) glob.insensitive = true;
   }

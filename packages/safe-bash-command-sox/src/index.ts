@@ -144,6 +144,13 @@ export async function audioInfo(
             : "Signed Integer PCM"
           : ((
               {
+                pcm_u8: "Unsigned Integer PCM",
+                adpcm_ms: "MS ADPCM",
+                adpcm_ima_wav: "IMA ADPCM",
+                adpcm_sbpro_4: "CL ADPCM (from 8-bit)",
+                adpcm_sbpro_3: "CL ADPCM (from 8-bit)",
+                adpcm_sbpro_2: "CL ADPCM (from 8-bit)",
+                adpcm_ct: "CL ADPCM (from 16-bit)",
                 pcm_float: "Floating Point PCM",
                 pcm_mulaw: "u-law",
                 pcm_alaw: "A-law",
@@ -156,6 +163,8 @@ export async function audioInfo(
       const bits = s.bitsPerSample ?? 0;
       const precision = s.codec === "pcm_float" ? bits === 64 ? 54 : bits === 32 ? 25 : 0
         : s.codec === "pcm_mulaw" ? 14 : s.codec === "pcm_alaw" ? 13
+        : s.codec === "adpcm_ms" ? 14 : ["adpcm_ima_wav", "adpcm_ct"].includes(s.codec) ? 13
+        : ["adpcm_sbpro_2", "adpcm_sbpro_3", "adpcm_sbpro_4"].includes(s.codec) ? 8
         : ["vorbis", "opus", "mp3"].includes(s.codec) ? 16 : bits;
       const values: Record<string, string> = {
         t: audio.format,
@@ -179,7 +188,7 @@ export async function audioInfo(
         const comments = Object.entries(audio.tags)
           .map(([key, value]) => (key === "comment" ? value : `${key}=${value}`))
           .join("\n");
-        text += `\nInput File     : '${file}'\nChannels       : ${s.channels}\nSample Rate    : ${s.sampleRate}\nPrecision      : ${precision}-bit\nDuration       : ${duration} = ${s.samples} samples ~ ${Number((s.duration * 75).toPrecision(6))} CDDA sectors\nFile Size      : ${infoMetric(data.length)}\nBit Rate       : ${values.B}\nSample Encoding: ${sampleBits}${encoding}\n${comments ? `Comment        : '${comments}'\n` : ""}\n`;
+        text += `\nInput File     : '${file}'\nChannels       : ${s.channels}\nSample Rate    : ${s.sampleRate}\nPrecision      : ${precision}-bit${s.samples ? `\nDuration       : ${duration} = ${s.samples} samples ~ ${Number((s.duration * 75).toPrecision(6))} CDDA sectors\nFile Size      : ${infoMetric(data.length)}\nBit Rate       : ${values.B}` : ""}\nSample Encoding: ${sampleBits}${encoding}\n${comments ? `Comment        : '${comments}'\n` : ""}\n`;
       }
       if (new TextEncoder().encode(text).length > limits.maxOutputBytes)
         throw new Error("Output byte limit exceeded");

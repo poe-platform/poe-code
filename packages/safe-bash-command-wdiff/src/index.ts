@@ -181,104 +181,118 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
         const width = b.length + 1;
         const cells = (a.length + 1) * width;
         if (!Number.isSafeInteger(cells) || cells > maxMatrixCells) throw new RangeError("wdiff: matrix cell limit exceeded");
-        const matrix = new Uint32Array(cells);
-        let operations = 0;
-        for (let i = a.length - 1; i >= 0; i--) {
-          for (let j = b.length - 1; j >= 0; j--) {
-            matrix[i * width + j] = a[i]!.key === b[j]!.key ? 1 + matrix[(i + 1) * width + j + 1]!
-              : Math.max(matrix[(i + 1) * width + j]!, matrix[i * width + j + 1]!);
-            if (++operations % 32768 === 0) await yieldTurn(context.signal);
+        // One LCS row plus one insertion bit per word pair preserves deletion-first ties.
+        const decisionBytes = Math.ceil(a.length * b.length / 8);
+        const release = context.memoryBudget?.reserve(decisionBytes + width * Uint32Array.BYTES_PER_ELEMENT);
+        try {
+          const insert = new Uint8Array(decisionBytes);
+          const row = new Uint32Array(width);
+          let operations = 0;
+          for (let i = a.length - 1; i >= 0; i--) {
+            let diagonal = 0;
+            for (let j = b.length - 1; j >= 0; j--) {
+              const below = row[j]!;
+              if (a[i]!.key === b[j]!.key) row[j] = diagonal + 1;
+              else if (row[j + 1]! > below) {
+                row[j] = row[j + 1]!;
+                const cell = i * b.length + j;
+                insert[Math.floor(cell / 8)]! |= 1 << (cell & 7);
+              }
+              diagonal = below;
+              if (++operations % 32768 === 0) await yieldTurn(context.signal);
+            }
+            if (i % 32 === 0) await yieldTurn(context.signal);
           }
-          if (i % 32 === 0) await yieldTurn(context.signal);
-        }
-        let output = "";
-        const separator = "\n" + "=".repeat(70) + "\n";
-        const emphasis = !(hidden.has("3") && (hidden.has("1") || hidden.has("2")));
-        const appendChange = async (group: Word[], deleted: boolean): Promise<void> => {
-          if (!group.length) return;
-          const start = emphasis ? (deleted ? deleteStart : insertStart) : "";
-          const end = emphasis ? (deleted ? deleteEnd : insertEnd) : "";
-          const termStart = emphasis ? (deleted ? termStartDelete : termStartInsert) : "";
-          const termEnd = emphasis ? (deleted ? termEndDelete : termEndInsert) : "";
-          output += group[0]!.space + termStart + start;
-          for (let index = 0; index < group.length; index++) {
-            const word = group[index]!;
-            for (const [text, whitespace] of [[index ? word.space : "", true], [word.text, false]] as const) {
-              // Word text contains no whitespace or newlines. Preserve work checkpoints.
-              if (!whitespace && !(emphasis && printer)) {
+          let output = "";
+          const separator = "\n" + "=".repeat(70) + "\n";
+          const emphasis = !(hidden.has("3") && (hidden.has("1") || hidden.has("2")));
+          const appendChange = async (group: Word[], deleted: boolean): Promise<void> => {
+            if (!group.length) return;
+            const start = emphasis ? (deleted ? deleteStart : insertStart) : "";
+            const end = emphasis ? (deleted ? deleteEnd : insertEnd) : "";
+            const termStart = emphasis ? (deleted ? termStartDelete : termStartInsert) : "";
+            const termEnd = emphasis ? (deleted ? termEndDelete : termEndInsert) : "";
+            output += group[0]!.space + termStart + start;
+            for (let index = 0; index < group.length; index++) {
+              const word = group[index]!;
+              for (const [text, whitespace] of [[index ? word.space : "", true], [word.text, false]] as const) {
+                // Word text contains no whitespace or newlines. Preserve work checkpoints.
+                if (!whitespace && !(emphasis && printer)) {
+                  for (let offset = 0; offset < text.length; offset++) {
+                    if (++operations % 16384 === 0) await yieldTurn(context.signal);
+                  }
+                  output += text;
+                  continue;
+                }
                 for (let offset = 0; offset < text.length; offset++) {
+                  const char = text[offset]!;
+                  if (char === "\n") output += (avoidWraps ? end : "") + termEnd + char + termStart + (avoidWraps ? start : "");
+                  else if (emphasis && printer && (!whitespace || less)) {
+                    output += deleted ? (char === "_" && !whitespace ? "_" : "_\b" + char) : char + "\b" + char;
+                  } else output += char;
                   if (++operations % 16384 === 0) await yieldTurn(context.signal);
                 }
-                output += text;
-                continue;
-              }
-              for (let offset = 0; offset < text.length; offset++) {
-                const char = text[offset]!;
-                if (char === "\n") output += (avoidWraps ? end : "") + termEnd + char + termStart + (avoidWraps ? start : "");
-                else if (emphasis && printer && (!whitespace || less)) {
-                  output += deleted ? (char === "_" && !whitespace ? "_" : "_\b" + char) : char + "\b" + char;
-                } else output += char;
-                if (++operations % 16384 === 0) await yieldTurn(context.signal);
               }
             }
-          }
-          output += end + termEnd;
-        };
-        let i = 0; let j = 0; let changed = false;
-        let changedLeft = 0; let changedRight = 0;
-        while (i < a.length || j < b.length) {
-          if (++operations % 16384 === 0) await yieldTurn(context.signal);
-          if (i < a.length && j < b.length && a[i]!.key === b[j]!.key) {
-            if (!hidden.has("3")) {
-              const word = hidden.has("2") && !hidden.has("1") ? a[i]! : b[j]!;
-              output += word.space + word.text;
-            }
-            i++; j++; continue;
-          }
-          changed = true;
-          const removed: Word[] = []; const added: Word[] = [];
-          while ((i < a.length || j < b.length) && !(i < a.length && j < b.length && a[i]!.key === b[j]!.key)) {
+            output += end + termEnd;
+          };
+          let i = 0; let j = 0; let changed = false;
+          let changedLeft = 0; let changedRight = 0;
+          while (i < a.length || j < b.length) {
             if (++operations % 16384 === 0) await yieldTurn(context.signal);
-            if (i < a.length && (j === b.length || matrix[(i + 1) * width + j]! >= matrix[i * width + j + 1]!)) removed.push(a[i++]!);
-            else added.push(b[j++]!);
-          }
-          if (removed.length && added.length) {
-            changedLeft += removed.length;
-            changedRight += added.length;
-          }
-          if (hidden.has("3") ? !(hidden.has("1") && hidden.has("2")) : hidden.has("1") && hidden.has("2")) output += separator;
-          if (!hidden.has("1")) await appendChange(removed, true);
-          if (!hidden.has("2")) await appendChange(added, false);
-          await yieldTurn(context.signal);
-        }
-        if (hidden.has("3")) {
-          if (!hidden.has("1") || !hidden.has("2")) output += separator;
-        } else output += hidden.has("2") && !hidden.has("1") ? old.trailing : next.trailing;
-        const outputBytes = new Uint8Array(output.length);
-        for (let offset = 0; offset < output.length; offset++) {
-          outputBytes[offset] = output.charCodeAt(offset);
-          if (++operations % 16384 === 0) await yieldTurn(context.signal);
-        }
-        await writeBytes(context.stdout, outputBytes, context.signal);
-        if (statistics) {
-          const common = matrix[0]!;
-          for (const [side, total, changedWords, label] of [
-            [0, a.length, changedLeft, "deleted"], [1, b.length, changedRight, "inserted"],
-          ] as const) {
-            const name = diffInput || operands[side] === "-" ? "(null)" : operands[side]!;
-            let summary = `${name}: ${total} ${total === 1 ? "word" : "words"}`;
-            if (total) {
-              for (const [count, category] of [[common, "common"], [total - common - changedWords, label], [changedWords, "changed"]] as const) {
-                const percent = count * 100 / total;
-                // GNU printf rounds exact halves to the nearest even integer.
-                const rounded = percent % 1 === 0.5 ? 2 * Math.round(percent / 2) : Math.round(percent);
-                summary += `  ${count} ${rounded}% ${category}`;
+            if (i < a.length && j < b.length && a[i]!.key === b[j]!.key) {
+              if (!hidden.has("3")) {
+                const word = hidden.has("2") && !hidden.has("1") ? a[i]! : b[j]!;
+                output += word.space + word.text;
               }
+              i++; j++; continue;
             }
-            await writeBytes(context.stdout, new TextEncoder().encode(summary + "\n"), context.signal);
+            changed = true;
+            const removed: Word[] = []; const added: Word[] = [];
+            while ((i < a.length || j < b.length) && !(i < a.length && j < b.length && a[i]!.key === b[j]!.key)) {
+              if (++operations % 16384 === 0) await yieldTurn(context.signal);
+              const cell = i * b.length + j;
+              if (i < a.length && (j === b.length || !(insert[Math.floor(cell / 8)]! & (1 << (cell & 7))))) removed.push(a[i++]!);
+              else added.push(b[j++]!);
+            }
+            if (removed.length && added.length) {
+              changedLeft += removed.length;
+              changedRight += added.length;
+            }
+            if (hidden.has("3") ? !(hidden.has("1") && hidden.has("2")) : hidden.has("1") && hidden.has("2")) output += separator;
+            if (!hidden.has("1")) await appendChange(removed, true);
+            if (!hidden.has("2")) await appendChange(added, false);
+            await yieldTurn(context.signal);
           }
-        }
-        return { exitCode: changed ? 1 : 0 };
+          if (hidden.has("3")) {
+            if (!hidden.has("1") || !hidden.has("2")) output += separator;
+          } else output += hidden.has("2") && !hidden.has("1") ? old.trailing : next.trailing;
+          const outputBytes = new Uint8Array(output.length);
+          for (let offset = 0; offset < output.length; offset++) {
+            outputBytes[offset] = output.charCodeAt(offset);
+            if (++operations % 16384 === 0) await yieldTurn(context.signal);
+          }
+          await writeBytes(context.stdout, outputBytes, context.signal);
+          if (statistics) {
+            const common = row[0]!;
+            for (const [side, total, changedWords, label] of [
+              [0, a.length, changedLeft, "deleted"], [1, b.length, changedRight, "inserted"],
+            ] as const) {
+              const name = diffInput || operands[side] === "-" ? "(null)" : operands[side]!;
+              let summary = `${name}: ${total} ${total === 1 ? "word" : "words"}`;
+              if (total) {
+                for (const [count, category] of [[common, "common"], [total - common - changedWords, label], [changedWords, "changed"]] as const) {
+                  const percent = count * 100 / total;
+                  // GNU printf rounds exact halves to the nearest even integer.
+                  const rounded = percent % 1 === 0.5 ? 2 * Math.round(percent / 2) : Math.round(percent);
+                  summary += `  ${count} ${rounded}% ${category}`;
+                }
+              }
+              await writeBytes(context.stdout, new TextEncoder().encode(summary + "\n"), context.signal);
+            }
+          }
+          return { exitCode: changed ? 1 : 0 };
+        } finally { release?.(); }
       });
     },
   };

@@ -34,14 +34,18 @@ export function notifyManagedAbortWaiters(signal: AbortSignal): void {
   if (!current) return;
   if (!(current instanceof Set)) {
     record[managedWaitersSymbol] = undefined;
-    if (typeof current === "function") current(signal.reason);
-    else current.onAbort(signal.reason);
+    try {
+      if (typeof current === "function") current(signal.reason);
+      else current.onAbort(signal.reason);
+    } catch { /* A faulty waiter must not interrupt cancellation. */ }
   } else {
     const pending = [...current];
     current.clear();
     for (const waiter of pending) {
-      if (typeof waiter === "function") waiter(signal.reason);
-      else waiter.onAbort(signal.reason);
+      try {
+        if (typeof waiter === "function") waiter(signal.reason);
+        else waiter.onAbort(signal.reason);
+      } catch { /* Continue delivering cancellation to the remaining waiters. */ }
     }
   }
 }
@@ -63,7 +67,9 @@ export function subscribeAbort(signal: AbortSignal, callback: () => void): () =>
       signal.removeEventListener("abort", listener);
       const pending = [...waiters];
       waiters.clear();
-      for (const waiter of pending) waiter();
+      for (const waiter of pending) {
+        try { waiter(); } catch { /* Continue delivering cancellation to the remaining waiters. */ }
+      }
     };
     entry = { waiters, listener };
     abortSubscriptions.set(signal, entry);

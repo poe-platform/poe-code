@@ -210,12 +210,12 @@ export function notifyAbortSignalWaiters(signal: AbortSignal, reason: unknown): 
   if (!current) return;
   if (typeof current === "function") {
     record[managedWaitersSymbol] = undefined;
-    current(reason);
+    try { current(reason); } catch { /* A faulty waiter must not interrupt cancellation. */ }
     return;
   }
   if ("onAbort" in current) {
     record[managedWaitersSymbol] = undefined;
-    current.onAbort(reason);
+    try { current.onAbort(reason); } catch { /* A faulty waiter must not interrupt cancellation. */ }
     return;
   }
   if (current.size > 0) {
@@ -223,8 +223,10 @@ export function notifyAbortSignalWaiters(signal: AbortSignal, reason: unknown): 
     current.clear();
     for (let i = 0; i < pending.length; i++) {
       const w = pending[i]!;
-      if (typeof w === "function") w(reason);
-      else w.onAbort(reason);
+      try {
+        if (typeof w === "function") w(reason);
+        else w.onAbort(reason);
+      } catch { /* Continue delivering cancellation to the remaining waiters. */ }
     }
   }
 }
@@ -255,8 +257,10 @@ export function addAbortSignalWaiter(signal: AbortSignal, waiter: AbortSignalWai
         const pending = [...set];
         set.clear();
         for (const waiter of pending) {
-          if (typeof waiter === "function") waiter(signal.reason);
-          else waiter.onAbort(signal.reason);
+          try {
+            if (typeof waiter === "function") waiter(signal.reason);
+            else waiter.onAbort(signal.reason);
+          } catch { /* Continue delivering cancellation to the remaining waiters. */ }
         }
       };
       entry = { set, listener };

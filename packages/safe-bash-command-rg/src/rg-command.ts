@@ -142,68 +142,99 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
   const needAll = args.color === "always" || args.color === "ansi" || args.vimgrep || args.replacement !== undefined || args.onlyMatching || args.mode === "json" || args.mode === "matches" || args.stats === true;
   const batchSize = () => Number.isFinite(args.maxCount) || args.quiet && args.mode !== "json" || args.mode === "with" || args.mode === "without" || binaryOutput && state.binaryOffset !== null ? 1 : 128;
   // Large multiline subjects are already buffered; retain only the current batch
-  // of records unless replacement grouping or finite line limits need a full scan.
+  // of records unless finite line limits need a full scan.
   let syncBatches = source instanceof Uint8Array && !(source.length > 64 * 1024
-    && crossLineMatches !== undefined && (args.replacement === undefined || crossLineMatches.length === 0) && limits.maxLineBytes === Infinity)
+    && crossLineMatches !== undefined && limits.maxLineBytes === Infinity)
     ? trySyncLineBatches(source, limits, state, binary, args.nullData, batchSize, needAll, args.crlf) : undefined;
-  let replacementGroups: Map<Line, { matches: Match[]; lines: number; blocks: number }> | undefined;
+  let replacementGroups: WeakMap<Line, { matches: Match[]; lines: number; blocks: number }> | undefined;
+  let groupedIterator: AsyncIterator<Line[]> | undefined;
   if (crossLineMatches?.length && args.replacement !== undefined && args.mode === "lines" && !args.invert && source instanceof Uint8Array) {
-    const records = syncBatches?.flat() ?? [];
-    if (syncBatches === undefined) {
-      for await (const batch of lineBatches(source, limits, state, binary, args.nullData, batchSize, needAll, args.crlf)) records.push(...batch);
-    }
-    replacementGroups = new Map();
-    const grouped: Line[] = [];
-    let matchIndex = 0;
-    let blocks = 0;
-    for (let index = 0; index < records.length; index++) {
-      const tickPending = limits.tick();
-      if (tickPending) await tickPending;
-      const first = records[index]!;
-      let last = first;
-      let end = last.offset + last.rawLength;
-      const matches: Match[] = [];
-      while (matchIndex < crossLineMatches.length) {
-        const tickPending = limits.tick();
-        if (tickPending) await tickPending;
-        const match = crossLineMatches[matchIndex]!;
-        if (match.start >= end && !(match.start === end && !last.terminated)) break;
-        while (match.end > end && index + 1 < records.length) {
+    replacementGroups = new WeakMap();
+    const groups = replacementGroups;
+    const input = syncBatches ? syncBatches[Symbol.iterator]()
+      : lineBatches(source, limits, state, binary, args.nullData, batchSize, needAll, args.crlf)[Symbol.asyncIterator]();
+    groupedIterator = (async function* () {
+      let grouped: Line[] = [];
+      let records: Line[] = [];
+      let index = 0, matchIndex = 0, blocks = 0;
+      try {
+        while (true) {
+          if (index === records.length) {
+            const next = await input.next();
+            if (next.done) break;
+            records = next.value;
+            index = 0;
+          }
+          if (grouped.length >= 128) {
+            // Keep the adjacent replacement group available for merging.
+            const tail = grouped.at(-1)!;
+            if (groups.has(tail)) {
+              grouped.pop();
+              yield grouped;
+              grouped = [tail];
+            } else {
+              yield grouped;
+              grouped = [];
+            }
+          }
           const tickPending = limits.tick();
           if (tickPending) await tickPending;
-          last = records[++index]!;
-          end = last.offset + last.rawLength;
+          const first = records[index++]!;
+          let last = first;
+          let end = last.offset + last.rawLength;
+          const matches: Match[] = [];
+          while (matchIndex < crossLineMatches.length) {
+            const tickPending = limits.tick();
+            if (tickPending) await tickPending;
+            const match = crossLineMatches[matchIndex]!;
+            if (match.start >= end && !(match.start === end && !last.terminated)) break;
+            while (match.end > end) {
+              if (index === records.length) {
+                const next = await input.next();
+                if (next.done) break;
+                records = next.value;
+                index = 0;
+              }
+              const tickPending = limits.tick();
+              if (tickPending) await tickPending;
+              last = records[index++]!;
+              end = last.offset + last.rawLength;
+            }
+            matches.push(relativeMatch(match, first.offset));
+            matchIndex++;
+          }
+          if (matches.length === 0) { grouped.push(first); continue; }
+          const previous = grouped.at(-1);
+          const previousGroup = previous && groups.get(previous);
+          const mergePrevious = previousGroup && previous!.offset + previous!.rawLength === first.offset && blocks < args.maxCount;
+          const start = mergePrevious ? previous! : first;
+          const combinedMatches = mergePrevious ? previousGroup.matches : matches;
+          if (mergePrevious) for (const match of matches) {
+            const tickPending = limits.tick();
+            if (tickPending) await tickPending;
+            combinedMatches.push(relativeMatch(match, previous!.offset - first.offset));
+          }
+          const bytes = source.subarray(start.offset, end);
+          const line: Line = {
+            number: start.number, offset: start.offset, rawBytes: bytes, rawLength: bytes.length,
+            content: bytes, bytes, all: true, terminated: last.terminated,
+          };
+          if (mergePrevious) { grouped.pop(); groups.delete(previous!); }
+          groups.set(line, { matches: combinedMatches, lines: last.number - start.number + 1, blocks: (mergePrevious ? previousGroup.blocks : 0) + 1 });
+          grouped.push(line);
+          blocks++;
         }
-        matches.push(relativeMatch(match, first.offset));
-        matchIndex++;
+        if (grouped.length) yield grouped;
+      } finally {
+        await input.return?.(undefined);
       }
-      if (matches.length === 0) { grouped.push(first); continue; }
-      const previous = grouped.at(-1);
-      const previousGroup = previous && replacementGroups.get(previous);
-      const mergePrevious = previousGroup && previous!.offset + previous!.rawLength === first.offset && blocks < args.maxCount;
-      const start = mergePrevious ? previous! : first;
-      const combinedMatches = mergePrevious ? previousGroup.matches : matches;
-      if (mergePrevious) for (const match of matches) {
-        const tickPending = limits.tick();
-        if (tickPending) await tickPending;
-        combinedMatches.push(relativeMatch(match, previous!.offset - first.offset));
-      }
-      const bytes = source.subarray(start.offset, end);
-      const line: Line = {
-        number: start.number, offset: start.offset, rawBytes: bytes, rawLength: bytes.length,
-        content: bytes, bytes, all: true, terminated: last.terminated,
-      };
-      if (mergePrevious) { grouped.pop(); replacementGroups.delete(previous!); }
-      replacementGroups.set(line, { matches: combinedMatches, lines: last.number - start.number + 1, blocks: (mergePrevious ? previousGroup.blocks : 0) + 1 });
-      grouped.push(line);
-      blocks++;
-    }
-    syncBatches = [grouped];
+    })();
+    syncBatches = undefined;
   }
   let syncIdx = 0;
   let matchIndex = 0;
   const activeMatches = new Set<Match>();
-  let asyncIter: AsyncIterator<Line[]> | undefined;
+  let asyncIter = groupedIterator;
   let failure: { reason: unknown } | undefined;
   try {
   records: while (true) {
@@ -292,7 +323,7 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
         if (beforeBytes > limits.maxFileBytes) throw new SearchError("context buffer byte limit exceeded");
       }
     }
-    if (syncBatches === undefined && limits.outPos > 0) await limits.flush();
+    if (!groupedIterator && syncBatches === undefined && limits.outPos > 0) await limits.flush();
   }
   } catch (error) {
     failure = { reason: error };

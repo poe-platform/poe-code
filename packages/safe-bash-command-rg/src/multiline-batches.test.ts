@@ -18,7 +18,7 @@ async function search(flags: readonly string[], input: string, options: Paramete
   return { stdout, stderr, exitCode: result.exitCode };
 }
 
-for (const [tail, flags] of [["b\na\n", []], ["a\na\n", []], ["a\na\n", ["-r", "z"]]] as const) {
+for (const [tail, flags] of [["b\na\n", ["-r", "z"]], ["b\na\n", []], ["a\na\n", []], ["a\na\n", ["-r", "z"]]] as const) {
   test(`large multiline record scanning can cancel before splitting the entire input: ${JSON.stringify(tail)}, ${flags.join(" ")}`, async t => {
     const input = "a\n".repeat(32768) + tail;
     const controller = new AbortController();
@@ -119,3 +119,23 @@ test("large multiline search preserves NUL-delimited records", async () => {
     stdout: "32769:65536:b\na\0", stderr: "", exitCode: 0,
   });
 });
+
+for (const [delimiter, flags, pattern] of [
+  ["\n", [], "b\\na"],
+  ["\r\n", ["--crlf"], "b\\r\\na"],
+  ["\0", ["--null-data"], "b\\x00a"],
+] as const) {
+  test(`replacement groups merge across input and output batches: ${JSON.stringify(delimiter)}`, async () => {
+    // The first matching record ends the input batch; the next matching block
+    // also needs to merge with the retained output batch's final group.
+    const prefix = (`x${delimiter}`).repeat(32895);
+    const tail = `b${delimiter}a${delimiter}b${delimiter}a${delimiter}z${delimiter}`;
+    for (const mode of [[], ["-C", "1"], ["-m", "1"], ["-q"]]) {
+      const args = [...flags, ...mode, "-r", "X", pattern];
+      assert.deepEqual(await search(args, prefix + tail), await search(args, `x${delimiter}` + tail));
+    }
+    assert.deepEqual(await search([...flags, "-r", "Y", pattern], prefix), {
+      stdout: "", stderr: "", exitCode: 1,
+    });
+  });
+}

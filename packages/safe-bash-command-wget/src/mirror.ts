@@ -1,5 +1,4 @@
-import { parse, serialize, type DefaultTreeAdapterMap } from "parse5";
-import * as css from "css-tree";
+import type { DefaultTreeAdapterMap } from "parse5";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { statFusePath, setattrFusePath } from "safe-bash-contracts/filesystem";
 import { FsError, toByteSource, type CommandDefinition, type CommandContext } from "safe-bash-contracts";
@@ -87,9 +86,12 @@ function permitted(url: URL, root: URL, args: WgetArguments): boolean {
 
 async function links(text: string, type: string, source: string, context: CommandContext,
   visit: (url: string, requisite: boolean) => string): Promise<string> {
+  const [{ parse, serialize }, { default: parseCss }, { default: generateCss }, { default: walkCss }] = await Promise.all([
+    import("parse5"), import("css-tree/parser"), import("css-tree/generator"), import("css-tree/walker"),
+  ]);
   const stylesheet = (value: string, base: string, inline = false): string => {
-    const tree = css.parse(value, { context: inline ? "declarationList" : "stylesheet" });
-    css.walk(tree, node => {
+    const tree = parseCss(value, { context: inline ? "declarationList" : "stylesheet" });
+    walkCss(tree, node => {
       if (node.type === "Url" || node.type === "Atrule" && node.name.toLowerCase() === "import") {
         if (node.type === "Url") {
           const url = httpUrl(node.value, base);
@@ -100,7 +102,7 @@ async function links(text: string, type: string, source: string, context: Comman
         }
       }
     });
-    return css.generate(tree);
+    return generateCss(tree);
   };
   if (type === "text/css") return stylesheet(text, source);
   const document = parse(text);

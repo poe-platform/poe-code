@@ -162,7 +162,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     write("turbo.json", prepared.turbo);
     fs.writeFileSync(".npmrc", "@poe-platform:registry=https://npm.pkg.github.com\n");
   } else if (command === "shared-runtime") {
-    if (directory === "safe-bash-command-truncate" || directory === "safe-bash-command-xmllint" || directory === "safe-bash" || directory === "safe-js" || directory === "safe-bash-command-python" || directory === "safe-bash-command-awk" || directory === "safe-bash-command-grep" || directory === "safe-bash-command-nl" || directory === "safe-bash-command-pdfinfo" || directory === "safe-bash-command-sort") {
+    if (directory === "safe-bash-command-touch" || directory === "safe-bash-command-truncate" || directory === "safe-bash-command-xmllint" || directory === "safe-bash" || directory === "safe-js" || directory === "safe-bash-command-python" || directory === "safe-bash-command-awk" || directory === "safe-bash-command-grep" || directory === "safe-bash-command-nl" || directory === "safe-bash-command-pdfinfo" || directory === "safe-bash-command-sort") {
       const { normalizeSharedRuntimes } = await import("../packages/safe-bash/scripts/pack-dependencies.mjs");
       await normalizeSharedRuntimes(directory, packages);
     }

@@ -142,6 +142,12 @@ SafeFS's `defaultStorageCacheBytes` (currently 8 MiB) per cache; this is not a
 single allowance for the entire document. Keep sources and backing alive until
 all readers finish, then close them on every outcome.
 
+Use `splitRetainedPagesChunks(document, indices, storage, options)` to produce
+independent single-page PDFs with one shared source index. It yields
+`{ index, chunks }` for each zero-based index; consume each output before advancing
+and close the iterator to release its backing. `maxOutputBytes` bounds the total
+bytes across the split. The source document remains caller-owned.
+
 Pass one `PdfMemoryBudget(maxMemoryBytes)` to source, storage, and buffered
 document options to share cooperative memory admission. Paged edits can spill
 through supplied storage; buffered parser/edit arenas retain admissions until

@@ -111,6 +111,38 @@ export interface PdfRetainedPageCopy {
   close(): Promise<void>;
 }
 
+// A split owns this index; ordinary copies own one per active source. Only the
+// source dictionaries and identities are shared, never output remapping state.
+class RetainedPageIndex {
+  readonly pages: PdfMutableObjectStore;
+  readonly parents: PdfMutableObjectStore;
+  readonly backing: PagedStorage;
+  readonly indices: IntegerTable;
+  readonly references: IntegerTable;
+  private ready = false;
+  constructor(readonly document: PdfRetainedDocument, storage: PdfIndexStorage, signal: AbortSignal, maximumDepth: number) {
+    this.backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
+    this.pages = new PdfMutableObjectStore(storage, { maxRecursionDepth: maximumDepth, signal });
+    this.parents = new PdfMutableObjectStore(storage, { maxRecursionDepth: maximumDepth, signal });
+    this.indices = new IntegerTable(this.backing);
+    this.references = new IntegerTable(this.backing);
+  }
+  async load(checkpoint: () => Promise<void>) {
+    if (this.ready) return;
+    for await (const page of this.document.pages()) {
+      await checkpoint();
+      await this.pages.set({ objectNumber: page.index + 1, generationNumber: 0, value: page.dict });
+      await this.references.set(BigInt(page.index), BigInt(page.reference?.objectNumber ?? 0));
+      if (page.reference) await this.indices.set(BigInt(page.reference.objectNumber), BigInt(page.index));
+    }
+    this.ready = true;
+  }
+  async close() {
+    const results = await Promise.allSettled([this.pages.close(), this.parents.close(), this.backing.close()]);
+    for (const result of results) if (result.status === "rejected") throw result.reason;
+  }
+}
+
 /** Consume each source completely before requesting the next. Callers may close
  * a yielded source when their source iterator resumes. Page/form lists and
  * source identities use caller backing; source dictionaries remain admitted
@@ -124,6 +156,11 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
   const storage = (single ? storageOrOptions : indicesOrStorage) as PdfIndexStorage;
   const options = single ? singleOptions : (storageOrOptions as CopyRetainedPageOptions | undefined) ?? {};
   const sources = single ? [{ document: input, indices: indicesOrStorage as PdfRetainedPageIndices }] : input;
+  return createPageCopy(sources, storage, options, single);
+}
+
+async function createPageCopy(sources: Iterable<PdfRetainedPageSelection> | AsyncIterable<PdfRetainedPageSelection>, storage: PdfIndexStorage,
+  options: CopyRetainedPageOptions, single: boolean, sharedIndex?: RetainedPageIndex): Promise<PdfRetainedPageCopy> {
   const maxPages = options.maxPages ?? Infinity;
   if (maxPages !== Infinity && (!Number.isSafeInteger(maxPages) || maxPages < 0)) throw new RangeError("Invalid PDF copy page limit");
   const signal = options.signal ?? new AbortController().signal, maximumDepth = options.maxRecursionDepth ?? Infinity;
@@ -145,25 +182,14 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
   let work = 0, pageCount = 0, copiedMetadata = options.metadata !== undefined || options.metadataSource !== undefined, formRef: ReturnType<typeof cosRef> | undefined;
   let hasInfo = options.metadata !== null;
   let opened: Promise<PdfRetainedDocument> | undefined, closing: Promise<void> | undefined;
-  // Reuse only the active source's index. Dictionaries and identity maps spill
-  // to caller storage; switching sources releases the old index and its arena.
-  let indexed: { document: PdfRetainedDocument; pages: PdfMutableObjectStore; parents: PdfMutableObjectStore; backing: PagedStorage; indices: IntegerTable; references: IntegerTable } | undefined;
+  let indexed: RetainedPageIndex | undefined;
   async function closeIndex() {
     const previous = indexed; indexed = undefined;
-    const results = await Promise.allSettled([previous?.pages.close(), previous?.parents.close(), previous?.backing.close()]);
-    for (const result of results) if (result.status === "rejected") throw result.reason;
+    if (previous !== sharedIndex) await previous?.close();
   }
   async function indexPages(document: PdfRetainedDocument) {
-    if (indexed) return indexed;
-    const backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
-    indexed = { document, backing, pages: new PdfMutableObjectStore(storage, { maxRecursionDepth: maximumDepth, signal }), parents: new PdfMutableObjectStore(storage, { maxRecursionDepth: maximumDepth, signal }), indices: new IntegerTable(backing), references: new IntegerTable(backing) };
-    for await (const page of document.pages()) {
-      await checkpoint();
-      await indexed.pages.set({ objectNumber: page.index + 1, generationNumber: 0, value: page.dict });
-      await indexed.references.set(BigInt(page.index), BigInt(page.reference?.objectNumber ?? 0));
-      if (page.reference) await indexed.indices.set(BigInt(page.reference.objectNumber), BigInt(page.index));
-    }
-    return indexed;
+    indexed ??= sharedIndex ?? new RetainedPageIndex(document, storage, signal, maximumDepth);
+    await indexed.load(checkpoint);
   }
   function close(): Promise<void> {
     return closing ??= (async () => {
@@ -1041,3 +1067,31 @@ export async function* copyRetainedPagesChunks(input: PdfRetainedDocument | Iter
 }
 
 export { copyRetainedPagesChunks as copyRetainedPageChunks };
+
+/** Split selected pages into independent outputs using one scoped source index.
+ * Consume each output before advancing; closing the iterator releases the index. */
+export async function* splitRetainedPagesChunks(document: PdfRetainedDocument, indices: PdfRetainedPageIndices, storage: PdfIndexStorage,
+  options: CopyRetainedPageOptions = {}): AsyncGenerator<{ index: number; chunks: AsyncGenerator<Uint8Array, void, void> }, void, void> {
+  const signal = options.signal ?? new AbortController().signal;
+  const index = new RetainedPageIndex(document, storage, signal, options.maxRecursionDepth ?? Infinity);
+  let failed = false, outputBytes = 0;
+  try {
+    for await (const page of typeof indices === "number" ? [indices] : indices) {
+      const copy = await createPageCopy([{ document, indices: page }], storage,
+        { ...options, signal, maxOutputBytes: (options.maxOutputBytes ?? Infinity) - outputBytes }, true, index);
+      let outputFailed = false;
+      async function* chunks() {
+        try { for await (const bytes of copy.chunks()) { outputBytes += bytes.length; yield bytes; } }
+        catch (error) { outputFailed = failed = true; throw error; }
+      }
+      const output = chunks();
+      try { yield { index: page, chunks: output }; }
+      catch (error) { outputFailed = failed = true; throw error; }
+      finally {
+        try { await output.return(); }
+        finally { await copy.close().catch(error => { if (!outputFailed) throw error; }); }
+      }
+    }
+  } catch (error) { failed = true; throw error; }
+  finally { await index.close().catch(error => { if (!failed) throw error; }); }
+}

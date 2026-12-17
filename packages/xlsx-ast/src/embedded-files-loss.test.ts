@@ -7,14 +7,16 @@ import { createXlsxStreamWriter, createXlsxWriter, readXlsx } from "./xlsx.js";
 const context: CapabilityContext = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
   environment: { env: {}, locale: "C", timezone: "UTC" } };
 
-for (const [fixture, feature] of [["embedded-files", "embedded objects"], ["xml-mapped-order", "XML mappings"]] as const)
-it.each(["buffered", "range", "source"])(`rejects ${fixture} before a lossy round trip (%s)`, async mode => {
+for (const fixture of ["embedded-files", "xml-mapped-order"] as const)
+it.each(["buffered", "range", "source"])(`reads ordinary cells from ${fixture} (%s)`, async mode => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.xlsx`, import.meta.url))), original = input.slice();
   const source = mode === "buffered" ? input : { size: input.length,
     async read(position: number, maximum: number) { return input.subarray(position, position + Math.min(maximum, 113)); } };
-  await expect(mode === "source" ? readXlsx(source, context, true) : readXlsx(source, context)).rejects.toMatchObject({
-    code: "unsupported-feature", message: expect.stringContaining(feature)
-  });
+  const diagnostics: string[] = [];
+  const importing = { ...context, async diagnostic(value: { message: string }) { diagnostics.push(value.message); } };
+  const book = await (mode === "source" ? readXlsx(source, importing, true) : readXlsx(source, importing));
+  expect(diagnostics.join("\n")).toContain("conversion would lose");
+  expect(("metadata" in book ? book.metadata : book).sheets.length).toBeGreaterThan(0);
   expect(input).toEqual(original);
 });
 
@@ -22,7 +24,7 @@ const ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const pkg = "http://schemas.openxmlformats.org/package/2006/relationships";
 for (const strict of [false, true]) it.each(["oleObject", "package", "tableSingleCells", "oleObjects"])(
-  `rejects unsupported object/mapping declarations before following their targets (strict=${strict}, %s)`, async kind => {
+  `reads cells without following unsupported object/mapping targets (strict=${strict}, %s)`, async kind => {
     const relationships = strict ? "http://purl.oclc.org/ooxml/officeDocument/relationships" : rel;
     const namespace = strict ? "http://purl.oclc.org/ooxml/spreadsheetml/main" : ns;
     const parts = {
@@ -33,8 +35,7 @@ for (const strict of [false, true]) it.each(["oleObject", "package", "tableSingl
       "xl/worksheets/_rels/sheet1.xml.rels": `<Relationships xmlns="${pkg}">${kind === "oleObjects" ? "" : `<Relationship Id="o" Type="${relationships}/${kind}" Target="https://example.invalid/object" TargetMode="External"/>`}</Relationships>`
     };
     const input = createStoredZipArchive(Object.fromEntries(Object.entries(parts).map(([name, text]) => [name, new TextEncoder().encode(text)])));
-    await expect(readXlsx(input, context)).rejects.toMatchObject({ code: "unsupported-feature",
-      message: expect.stringContaining(kind === "tableSingleCells" ? "XML mappings" : "embedded objects") });
+    expect((await readXlsx(input, context)).sheets[0]!.name).toBe("Data");
   });
 
 for (const edition of ["2006", "2008"] as const) it.each([false, true])(

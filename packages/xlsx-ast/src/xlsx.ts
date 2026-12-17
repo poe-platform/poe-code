@@ -536,10 +536,12 @@ async function readXlsxPackage(opc: Awaited<ReturnType<typeof openPackage>>, con
         message: "XLSX conversion does not preserve tracked-change history" });
     }
     if (workbookRelations.some(relation => relation.type === relationships + "/powerPivotData")) {
-      throw new SsconvertError("unsupported-feature", "Unsupported XLSX Power Pivot data model: conversion would lose embedded table data");
+      await context.diagnostic?.({ code: "xlsx-power-pivot-loss", severity: "warning",
+        message: "Unsupported XLSX Power Pivot data model: conversion would lose embedded table data" });
     }
     if (workbookRelations.some(relation => relation.type === relationships + "/xmlMaps")) {
-      throw new SsconvertError("unsupported-feature", "Unsupported XLSX XML mappings: conversion would lose schemas and mapped-cell bindings");
+      await context.diagnostic?.({ code: "xlsx-mapping-loss", severity: "warning",
+        message: "Unsupported XLSX XML mappings: conversion would lose schemas and mapped-cell bindings" });
     }
     const related = async (type: string, streamElements?: XmlStreamLimits["streamElements"]): Promise<XmlElement | undefined> => {
       const relation = workbookRelations.find(r => r.type === relationships + "/" + type);
@@ -565,6 +567,9 @@ async function readXlsxPackage(opc: Awaited<ReturnType<typeof openPackage>>, con
     const date1904 = boolean(attr(child(workbook, "workbookPr"), "date1904")) || attr(child(workbook, "workbookPr"), "date1904") === "on";
     const workbookRecords: UnsupportedRecord[] = children(workbook, "workbookProtection").map(node => record(node, workbookPath));
     for (const relation of workbookRelations) {
+      if (relation.type === relationships + "/powerPivotData" || relation.type === relationships + "/xmlMaps") {
+        workbookRecords.push({ source: relation.target, kind: relation.type === relationships + "/xmlMaps" ? "MapInfo" : "powerPivotData", disposition: "dropped" });
+      }
       if (relation.type === "http://schemas.microsoft.com/office/2006/relationships/vbaProject"
         && !relation.external && await opc.entries.get(relation.target)) {
         workbookRecords.push({ source: relation.target, kind: "VBA project", disposition: "dropped" });
@@ -697,11 +702,13 @@ async function readXlsxPackage(opc: Awaited<ReturnType<typeof openPackage>>, con
       let source = await opc.document(relation.target, storedRows?.streamElements, storedRows?.restore); rootIs(source, "worksheet");
       const sheetRelations = await opc.relations(relation.target);
       if (sheetRelations.some(part => part.type === relationships + "/tableSingleCells")) {
-        throw new SsconvertError("unsupported-feature", "Unsupported XLSX XML mappings: conversion would lose mapped-cell bindings");
+        await context.diagnostic?.({ code: "xlsx-mapping-loss", severity: "warning",
+          message: "Unsupported XLSX XML mappings: conversion would lose mapped-cell bindings" });
       }
       if (sheetRelations.some(part => part.type === relationships + "/oleObject" || part.type === relationships + "/package")
         || source.children.some(node => spreadsheetNamespaces.has(node.namespace) && node.localName === "oleObjects")) {
-        throw new SsconvertError("unsupported-feature", "Unsupported XLSX embedded objects: conversion would lose attached files and worksheet anchors");
+        await context.diagnostic?.({ code: "xlsx-embedded-object-loss", severity: "warning",
+          message: "Unsupported XLSX embedded objects: conversion would lose attached files and worksheet anchors" });
       }
       const controls = await readXlsxControls(source, sheetRelations, opc, context);
       const pivots = await readXlsxPivots(source, sheetRelations, opc, styleRoot, context);
@@ -1287,6 +1294,8 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
     const suppliedCells = (sheet: Sheet) => source?.cells(sheet.id) ?? sheet.cells;
     for (const record of book.unsupportedRecords ?? []) {
       charge();
+      if (record.kind === "powerPivotData")
+        throw new SsconvertError("unsupported-feature", "Unsupported XLSX Power Pivot data model: export would lose embedded table data");
       if (record.kind === "MapInfo")
         throw new SsconvertError("unsupported-feature", "Unsupported XLSX XML mappings: export would lose schemas and bound cells");
       if (record.kind === "non-worksheet")

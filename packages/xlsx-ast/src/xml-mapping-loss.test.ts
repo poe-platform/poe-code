@@ -8,24 +8,21 @@ const context = { signal: new AbortController().signal, own() {}, limits: defaul
   environment: { env: {}, locale: "C", timezone: "UTC" } };
 const original = new Uint8Array(await readFile(new URL("./fixtures/custom-xml-mappings.xlsx", import.meta.url)));
 
-it.each([false, true])("rejects XML schema and mapped-cell loss before exposing a workbook (source mode %s)", async sourceMode => {
+it.each([false, true])("reads worksheets with XML mappings (source mode %s)", async sourceMode => {
   const input = original.slice();
-  await expect(sourceMode ? readXlsx(input, context, true) : readXlsx(input, context)).rejects.toMatchObject({
-    code: "unsupported-feature", message: expect.stringContaining("XML mappings")
-  });
+  const book = await (sourceMode ? readXlsx(input, context, true) : readXlsx(input, context));
+  expect(("metadata" in book ? book.metadata : book).sheets).toHaveLength(3);
   expect(input).toEqual(original);
 });
 
-it("rejects mapped-cell bindings even without a workbook map relationship", async () => {
+it("reads mapped cells without a workbook map relationship", async () => {
   const parts = readZipArchiveEntries(original);
   const path = "xl/_rels/workbook.xml.rels";
   const xml = new TextDecoder().decode(parts.get(path));
   const start = xml.indexOf('<Relationship Id="rId7"');
   expect(xml.slice(start, xml.indexOf("/>", start))).toContain("/xmlMaps");
   parts.set(path, new TextEncoder().encode(xml.slice(0, start) + xml.slice(xml.indexOf("/>", start) + 2)));
-  await expect(readXlsx(createStoredZipArchive(Object.fromEntries(parts)), context)).rejects.toMatchObject({
-    code: "unsupported-feature", message: expect.stringContaining("XML mappings")
-  });
+  expect((await readXlsx(createStoredZipArchive(Object.fromEntries(parts)), context)).sheets).toHaveLength(3);
 });
 
 it.each(["2006", "2008"] as const)("round-trips ordinary cells and unrelated edits in XLSX %s", async edition => {

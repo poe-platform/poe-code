@@ -5,7 +5,7 @@ import { measureArtwork, needsArtwork, renderArtwork } from "./artwork.js";
 import { parseXmlSteps, type XmlElement } from "@poe-code/xml-ast";
 import { namedColors } from "./named-colors.js";
 import { parseColor } from "@poe-code/image-ast";
-import { PdfDocument, cosArray, cosDict, cosName, cosNumber, dictGet, dictSet, renderDisplayListToPngSteps, type PdfContentNode, type PdfPathSegment } from "@poe-code/pdf-ast";
+import { PdfDocument, cosArray, cosDict, cosName, cosNumber, dictGet, dictSet, renderDisplayListToPngSteps, renderDisplayListToSvgSteps, renderDisplayListToBitmapSteps, canEncodePostscriptPaintSteps, encodePostscriptPaintSteps, type PdfContentNode, type PdfPathSegment } from "@poe-code/pdf-ast";
 import { drainCooperativeSteps, yieldTurn } from "safe-bash-contracts/yield";
 
 import { svgLayout, svgLength, type SvgRenderOptions } from "./layout.js";
@@ -101,7 +101,7 @@ function transforms(source: string): PdfContentNode[] {
 }
 
 /** Converts SVG without host fonts or network access; simple PDFs retain vectors. */
-export async function renderSvgDocument(source: string, format: "pdf" | "png", options: SvgRenderOptions = {}): Promise<Uint8Array> {
+async function renderSvgPage(source: string, format: "pdf" | "png", options: SvgRenderOptions, doc: PdfDocument): Promise<Uint8Array | undefined> {
   const signal = options.signal ?? new AbortController().signal;
   const parser = parseXmlSteps(source, { maxNodes: options.maxNodes ?? 10_000, maxDepth: 128, retainContent: true });
   let parsed = parser.next();
@@ -122,13 +122,13 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
   const height = bounds?.height ?? intrinsicHeight ?? (box ? intrinsicWidth === undefined ? box[3]! : intrinsicWidth * box[3]! / box[2]! : bounds!.height);
   const layout = svgLayout(width, height, options);
   const unitX = format === "pdf" ? 72 / dpiX : 1, unitY = format === "pdf" ? 72 / dpiY : 1;
-  const doc = PdfDocument.create(); const page = doc.addPage([format === "png" ? Math.ceil(layout.pageWidth) : layout.pageWidth * unitX, format === "png" ? Math.ceil(layout.pageHeight) : layout.pageHeight * unitY]);
+  const page = doc.addPage([format === "png" ? Math.ceil(layout.pageWidth) : layout.pageWidth * unitX, format === "png" ? Math.ceil(layout.pageHeight) : layout.pageHeight * unitY]);
   if (artwork) {
     const png = await renderArtwork(root, width, height, layout, options.maxPixels ?? 16_000_000, signal, bounds);
     if (format === "png") return png;
     page.drawImage(doc.embedPng(png), { x: 0, y: 0, width: page.width, height: page.height });
     signal.throwIfAborted();
-    return doc.save();
+    return;
   }
   const color = (value: string, current = "black") => {
     if (value.trim().toLowerCase() === "currentcolor") value = current;
@@ -279,6 +279,60 @@ export async function renderSvgDocument(source: string, format: "pdf" | "png", o
     ...view, ...ops
   ] }]);
   signal.throwIfAborted();
-  if (format === "pdf") return doc.save();
+  if (format === "pdf") return;
   return drainCooperativeSteps(renderDisplayListToPngSteps(page.evaluateDisplayList(), { scale: 1, transparent: true }), signal);
+}
+
+/** Renders one SVG, or one page per input for PDF, PS and EPS documents. */
+export async function renderSvgDocument(source: string | readonly string[], format: "pdf" | "png" | "ps" | "eps" | "svg", options: SvgRenderOptions = {}): Promise<Uint8Array> {
+  const sources = typeof source === "string" ? [source] : source;
+  if (!sources.length) throw new SyntaxError("Expected SVG input");
+  if (sources.length > 1 && (format === "png" || format === "svg")) throw new SyntaxError(`Multiple inputs are not supported for ${format}`);
+  const signal = options.signal ?? new AbortController().signal;
+  const doc = PdfDocument.create();
+  for (const input of sources) {
+    const png = await renderSvgPage(input, format === "png" ? "png" : "pdf", { ...options, signal }, doc);
+    if (png) return png;
+  }
+  if (format === "pdf") return doc.save();
+  const encoder = new TextEncoder();
+  if (format === "svg") return encoder.encode(await drainCooperativeSteps(renderDisplayListToSvgSteps(doc.getPage(0).evaluateDisplayList(), { dimensionUnit: "pt", transparent: true }), signal));
+  const pages = doc.getPages();
+  const width = pages.reduce((max, page) => Math.max(max, page.width), 0);
+  const height = pages.reduce((max, page) => Math.max(max, page.height), 0);
+  let output = `%!PS-Adobe-3.0${format === "eps" ? " EPSF-3.0" : ""}\n%%Pages: ${pages.length}\n%%BoundingBox: 0 0 ${Math.ceil(width)} ${Math.ceil(height)}\n%%LanguageLevel: 2\n%%EndComments\n`;
+  for (const [index, page] of pages.entries()) {
+    await yieldTurn(signal);
+    const display = page.evaluateDisplayList();
+    let native = true;
+    for (const operation of display.operations ?? []) {
+      const steps = canEncodePostscriptPaintSteps(operation, signal);
+      let step = steps.next();
+      while (!step.done) { if (step.value instanceof Promise) await step.value; await yieldTurn(signal); step = steps.next(); }
+      if (!step.value) { native = false; break; }
+    }
+    output += `%%Page: ${index + 1} ${index + 1}\n%%PageBoundingBox: 0 0 ${Math.ceil(page.width)} ${Math.ceil(page.height)}\n`;
+    if (format === "ps") output += `<< /PageSize [${page.width} ${page.height}] >> setpagedevice\n`;
+    output += "gsave\n";
+    if (native) {
+      for (const operation of display.operations ?? []) for (const chunk of encodePostscriptPaintSteps(operation, signal)) {
+        if (typeof chunk === "string") output += chunk;
+        else await chunk;
+        await yieldTurn(signal);
+      }
+    } else {
+      // PostScript has no alpha: composite on white, as Cairo does.
+      const bitmap = await drainCooperativeSteps(renderDisplayListToBitmapSteps(display, { dpiX: options.dpiX ?? options.dpi ?? 96, dpiY: options.dpiY ?? options.dpi ?? 96 }), signal);
+      output += `${page.width} ${page.height} scale\n${bitmap.width} ${bitmap.height} 8 [${bitmap.width} 0 0 -${bitmap.height} 0 ${bitmap.height}]\n{currentfile 3 string readhexstring pop} false 3 colorimage\n`;
+      for (let at = 0; at < bitmap.data.length; at += 4) {
+        if (at % 4096 === 0) await yieldTurn(signal);
+        for (let channel = 0; channel < 3; channel++) output += bitmap.data[at + channel]!.toString(16).padStart(2, "0");
+        if (at % 128 === 124) output += "\n";
+      }
+      output += "\n";
+    }
+    output += "grestore\nshowpage\n";
+  }
+  signal.throwIfAborted();
+  return encoder.encode(output + "%%Trailer\n%%EOF\n");
 }

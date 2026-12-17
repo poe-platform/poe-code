@@ -1,14 +1,14 @@
-# SVG diagrams to PDF and PNG
+# SVG diagrams to PDF, PNG, PostScript and SVG
 
 Put an SVG diagram into a downloadable PNG or a PDF report without starting a browser. This renderer works without a DOM, host fonts, or network requests, making diagram conversion usable in server and Worker workflows.
 
-Simple diagrams keep vector shapes and searchable text in PDF. Advanced artwork uses the bundled SVG rasterizer, including when embedded in a PDF. No browser or system font installation is needed.
+Pass an array of SVG strings to assemble PDF, PS or EPS pages in input order. PNG and SVG accept one document. Simple diagrams keep vector shapes and searchable text in PDF; PS and EPS retain opaque vector painting and composite transparency on white. Advanced artwork uses the bundled SVG rasterizer, including when embedded in a PDF. No browser or system font installation is needed.
 
 ```mermaid
 flowchart LR
     A["SVG diagram"]
     B["Vector primitives or SVG artwork rendering"]
-    C["PNG image or PDF"]
+    C["PNG, SVG, PDF, PS or EPS"]
     A --> B --> C
 ```
 

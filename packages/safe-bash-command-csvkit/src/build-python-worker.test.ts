@@ -22,9 +22,21 @@ it("generates the Python worker without debug sections, pytimeparse tests or an 
     [wasm]: Buffer.concat([header, Buffer.from([0, debugName.length + 2, debugName.length]), debugName, Buffer.from([0])])
   });
   vi.doMock("node:fs/promises", () => createFsFromVolume(volume).promises);
-  vi.doMock("esbuild", () => ({ build: async (options: { define: { PYTHON_WASM: string; PYTHON_WHEELS: string } }) => {
+  vi.doMock("esbuild", () => ({ build: async (options: { define: { PYTHON_WASM: string } }) => {
     expect(gunzipSync(Buffer.from(JSON.parse(options.define.PYTHON_WASM), "base64"))).toEqual(header);
-    const embedded = JSON.parse(options.define.PYTHON_WHEELS) as string[];
+    expect(options.define).not.toHaveProperty("PYTHON_WHEELS");
+    return { outputFiles: [{ text: "worker fixture" }] };
+  } }));
+  vi.doMock("../scripts/meter-python.mjs", () => ({ meterPythonWasm: (bytes: Uint8Array) => bytes }));
+  try {
+    // @ts-expect-error The standalone build script has no public TypeScript API.
+    await import("../scripts/build-python-worker.mjs");
+    expect(volume.readFileSync(output, "utf8")).toBe('export const source = "worker fixture";\n');
+    expect(volume.readFileSync(output.replace(".js", ".d.ts"), "utf8")).toBe("export declare const source: string;\n");
+    const wheelOutput = fileURLToPath(new URL("dist/python-worker-wheels.js", root));
+    const wheelSource = JSON.parse(String(volume.readFileSync(wheelOutput, "utf8")).slice("export const source = ".length, -2)) as string;
+    const embedded = JSON.parse(wheelSource.slice("const PYTHON_WHEELS = ".length, -2)) as string[];
+    expect(volume.readFileSync(wheelOutput.replace(".js", ".d.ts"), "utf8")).toBe("export declare const source: string;\n");
     expect(embedded).toHaveLength(wheels.length);
     for (const [index, wheel] of wheels.entries()) {
       const original = unzipSync(wheel);
@@ -44,14 +56,6 @@ it("generates the Python worker without debug sections, pytimeparse tests or an 
       }
       expect(Buffer.from(volume.readFileSync(fileURLToPath(new URL("vendor/python/" + entries[index]!.file, root)))).equals(wheel)).toBe(true);
     }
-    return { outputFiles: [{ text: "worker fixture" }] };
-  } }));
-  vi.doMock("../scripts/meter-python.mjs", () => ({ meterPythonWasm: (bytes: Uint8Array) => bytes }));
-  try {
-    // @ts-expect-error The standalone build script has no public TypeScript API.
-    await import("../scripts/build-python-worker.mjs");
-    expect(volume.readFileSync(output, "utf8")).toBe('export const source = "worker fixture";\n');
-    expect(volume.readFileSync(output.replace(".js", ".d.ts"), "utf8")).toBe("export declare const source: string;\n");
   } finally {
     vi.doUnmock("node:fs/promises");
     vi.doUnmock("esbuild");

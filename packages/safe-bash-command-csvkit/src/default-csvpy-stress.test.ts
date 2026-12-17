@@ -3,6 +3,7 @@ import {createDefaultCsvpyInterpreter} from "./default-csvpy.js";
 import type {CsvpyConvertedInput} from "./contracts.js";
 
 vi.mock("../dist/python-worker-source.js", () => ({source: "mocked guest"}));
+vi.mock("../dist/python-worker-wheels.js", () => ({source: "mocked wheels"}));
 afterEach(() => {vi.unstubAllGlobals(); vi.restoreAllMocks();});
 
 const input: CsvpyConvertedInput = {

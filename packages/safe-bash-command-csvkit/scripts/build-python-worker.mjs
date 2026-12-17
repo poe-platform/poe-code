@@ -32,7 +32,9 @@ for(const entry of JSON.parse(await readFile(new URL('vendor/python/manifest.jso
  }
  wheels.push(bytes.toString('base64'));
 }
-const result=await build({entryPoints:[new URL('src/python-wasi-worker.ts',root).pathname],bundle:true,platform:'neutral',format:'esm',target:'es2022',write:false,external:['node:worker_threads'],define:{PYTHON_WASM:JSON.stringify(wasm),PYTHON_WHEELS:JSON.stringify(wheels)}});
+const result=await build({entryPoints:[new URL('src/python-wasi-worker.ts',root).pathname],bundle:true,platform:'neutral',format:'esm',target:'es2022',write:false,external:['node:worker_threads'],define:{PYTHON_WASM:JSON.stringify(wasm)}});
 await mkdir(new URL('dist/',root),{recursive:true});
 await writeFile(new URL('dist/python-worker-source.js',root),'export const source = '+JSON.stringify(result.outputFiles[0].text)+';\n');
 await writeFile(new URL('dist/python-worker-source.d.ts',root),'export declare const source: string;\n');
+await writeFile(new URL('dist/python-worker-wheels.js',root),'export const source = '+JSON.stringify('const PYTHON_WHEELS = '+JSON.stringify(wheels)+';\n')+';\n');
+await writeFile(new URL('dist/python-worker-wheels.d.ts',root),'export declare const source: string;\n');

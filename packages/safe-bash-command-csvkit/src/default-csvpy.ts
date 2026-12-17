@@ -47,7 +47,9 @@ export function createDefaultCsvpyInterpreter(options: CsvpyWasiOptions = {}): I
           invocationSignal.throwIfAborted();
           const {source} = await import('../dist/python-worker-source.js');
           invocationSignal.throwIfAborted();
-          endpoint = createPythonWorker(source);
+          const {source: wheels} = await import('../dist/python-worker-wheels.js');
+          invocationSignal.throwIfAborted();
+          endpoint = createPythonWorker(wheels + source);
           let fragment: Uint8Array = new Uint8Array(); let offset = 0; let accountedWork = 0;
           const decoder = {stdout: new TextDecoder(), stderr: new TextDecoder()};
           const read = async (size: number): Promise<number> => {

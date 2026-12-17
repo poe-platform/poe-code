@@ -1,6 +1,7 @@
 import { utf8ByteLength } from "safe-bash-byte-engine";
+import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
-import { FsError, writeBytes, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
+import { FsError, isFsError, writeBytes, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 
 export interface SleepScheduler {
   now(): number;
@@ -72,11 +73,18 @@ export function checkSize(size: number, maximum: number, label: string): void {
   if (size > maximum) throw new FsError("EFBIG", { message: `time-env ${label} limit exceeded` });
 }
 
-export async function emit(context: CommandContext, value: string, limits: TimeEnvLimits): Promise<void> {
-  checkSize(utf8ByteLength(value), limits.maxOutputBytes, "output");
-  const bytes = new TextEncoder().encode(value);
-  for (let offset = 0; offset < bytes.length; offset += 16384) {
-    await writeBytes(context.stdout, bytes.slice(offset, offset + 16384), context.signal);
+export async function emit(context: CommandContext, value: string | Uint8Array, limits: TimeEnvLimits,
+  outputFailureExitCode?: number): Promise<void> {
+  checkSize(typeof value === "string" ? utf8ByteLength(value) : value.length, limits.maxOutputBytes, "output");
+  const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
+  try {
+    for (let offset = 0; offset < bytes.length; offset += 16384) {
+      await writeBytes(context.stdout, bytes.slice(offset, offset + 16384), context.signal);
+    }
+  } catch (error) {
+    context.signal.throwIfAborted();
+    if (outputFailureExitCode === undefined || (isFsError(error) && error.code === "EFBIG")) throw error;
+    throw new CommandFailure(`write error: ${publicDiagnosticMessage(error, context.onInternalError)}`, outputFailureExitCode);
   }
 }
 

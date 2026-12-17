@@ -70,3 +70,23 @@ test("actual Shell preserves distinct single-job loader statuses and failed-outp
     assert.equal(closed, 1);
   }
 });
+
+test("bundled renderer honors input options and preserves output for unsupported flags", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(wkhtmltopdfCommands());
+  const original = encoder.encode("existing PDF");
+  await writeFuseFile(fs, "/input.html", encoder.encode("<p>Report</p>"));
+  await writeFuseFile(fs, "/output.pdf", original);
+  try {
+    const unsupported = await shell.exec("wkhtmltopdf --zoom 2 /input.html /output.pdf");
+    assert.equal(unsupported.exitCode, 1);
+    assert.ok(unsupported.stderr.includes("UNSUPPORTED_CAPABILITY"));
+    assert.ok(unsupported.stderr.includes("--zoom"));
+    assert.deepEqual(await readFuseFile(fs, "/output.pdf"), original);
+
+    await writeFuseFile(fs, "/input.html", Buffer.from('<p>caf\xe9</p><table><tr><td><img src="data:image/png;base64,AAAA"></td></tr></table>', "latin1"));
+    const supported = await shell.exec("wkhtmltopdf --encoding windows-1252 --no-images /input.html /output.pdf");
+    assert.equal(supported.exitCode, 0, supported.stderr);
+    assert.equal(new TextDecoder().decode((await readFuseFile(fs, "/output.pdf")).subarray(0, 5)), "%PDF-");
+  } finally { await shell.dispose(); }
+});

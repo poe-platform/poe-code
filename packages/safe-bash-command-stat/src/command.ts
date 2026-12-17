@@ -20,6 +20,7 @@ function allocSpaces(length: number): Uint8Array {
   return out;
 }
 import { FsError, writeBytes, type CommandContext, type FuseStat } from "safe-bash-contracts";
+import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { codeOf, diagnostic, pathOf, requireOperands, UsageError } from "safe-bash-io-engine/internal";
 import { MetadataBudget, metadataCommand, permissionString, settings, type MetadataCommandsOptions } from "safe-bash-metadata-engine";
 
@@ -52,26 +53,46 @@ function parse(args: readonly string[]) {
   let printf = false;
   let bsd = false;
   let literal = false;
+  let cached = "default";
+  let information: string | undefined;
   const paths: string[] = [];
   for (let index = 0; index < args.length; index++) {
     const argument = args[index]!;
     if (literal || argument === "-" || !argument.startsWith("-")) paths.push(argument);
     else if (argument === "--") literal = true;
-    else if (argument === "--dereference") follow = true;
-    else if (argument === "--cached=default" || argument === "--cached=never" || argument === "--cached=always") continue;
-    else if (argument === "--file-system") filesystem = true;
-    else if (argument === "--terse") terse = true;
-    else if (argument === "--format" || argument.startsWith("--format=") || argument === "--printf" || argument.startsWith("--printf=")) {
-      bsd = false;
-      printf = argument.startsWith("--printf");
-      format = argument.includes("=") ? argument.slice(argument.indexOf("=") + 1) : args[++index];
-      if (format === undefined) throw new UsageError(`missing format for '${argument}'`);
-    } else if (!argument.startsWith("--")) {
+    else if (argument.startsWith("--")) {
+      const equal = argument.indexOf("=");
+      const spelling = equal < 0 ? argument : argument.slice(0, equal);
+      const matches = ["--cached", "--dereference", "--file-system", "--format", "--printf", "--terse", "--help", "--version"]
+        .filter(option => option.startsWith(spelling));
+      if (matches.length === 0) throw new UsageError(`unrecognized option '${argument}'`);
+      if (matches.length > 1) throw new UsageError(`option '${spelling}' is ambiguous`);
+      const option = matches[0]!;
+      if (["--cached", "--format", "--printf"].includes(option)) {
+        const value = equal < 0 ? args[++index] : argument.slice(equal + 1);
+        if (value === undefined) throw new UsageError(`option '${spelling}' requires an argument`);
+        if (option === "--cached") {
+          const mode = value && ["always", "never", "default"].find(mode => mode.startsWith(value));
+          if (!mode) throw new UsageError(`invalid argument '${value}' for '--cached'`);
+          cached = mode;
+        } else {
+          bsd = false;
+          printf = option === "--printf";
+          format = value;
+        }
+      } else {
+        if (equal >= 0) throw new UsageError(`option '${spelling}' doesn't allow an argument`);
+        if (option === "--dereference") follow = true;
+        else if (option === "--file-system") filesystem = true;
+        else if (option === "--terse") terse = true;
+        else { information = option; break; }
+      }
+    } else {
       for (let offset = 1; offset < argument.length; offset++) {
         if (argument[offset] === "L") follow = true;
         else if (argument[offset] === "f") {
           const next = args[index + 1];
-          const formatOption = next?.startsWith("-c") || next?.startsWith("--format=") || next?.startsWith("--printf=");
+          const formatOption = next?.startsWith("-c") || next?.startsWith("--");
           if (offset === argument.length - 1 && next?.includes("%") && !formatOption && index + 2 < args.length) {
             format = args[++index];
             bsd = true;
@@ -88,10 +109,10 @@ function parse(args: readonly string[]) {
           break;
         } else throw new UsageError(`unrecognized option '${argument}'`);
       }
-    } else throw new UsageError(`unrecognized option '${argument}'`);
+    }
   }
-  requireOperands(paths);
-  return { follow, filesystem, terse, format, printf, paths, bsd };
+  if (!information) requireOperands(paths);
+  return { follow, filesystem, terse, format, printf, paths, bsd, cached, information };
 }
 
 function quoted(text: string, style?: string): string {
@@ -369,6 +390,13 @@ export function createStatCommand(configuration: StatCommandsOptions = {}) {
   return metadataCommand("stat", async context => {
     const budget = new MetadataBudget(context, configured.limits);
     const parsed = parse(context.args);
+    if (parsed.information) {
+      await budget.output(gnuInformationSync("stat", [parsed.information])!);
+      return { exitCode: 0 };
+    }
+    if (parsed.cached !== "default") throw new FsError("ENOTSUP", {
+      message: `filesystem does not support metadata cache control (--cached=${parsed.cached})`,
+    });
     let exitCode = 0;
     for (const name of parsed.paths) {
       await budget.step();

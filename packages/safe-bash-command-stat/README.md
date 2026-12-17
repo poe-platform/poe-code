@@ -33,6 +33,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+GNU long options accept unique abbreviations (`--fo` for `--format`; `--f` is ambiguous). `--cached=MODE` and `--cached MODE` accept `default`, `always`, `never`, and their unique prefixes. `default` uses the filesystem provider’s normal metadata behavior. SafeFS does not expose metadata cache control, so `always` and `never` fail with `ENOTSUP` before accessing files; they do not silently promise cached or refreshed metadata. The last cache mode wins.
+
 Metadata availability follows the filesystem provider. Unknown birth times print `0` with GNU `%W` (including terse output) and `-` with `%w`. GNU `%F` and BSD `%HT` distinguish regular files, directories, symbolic links, character devices, FIFOs, and sockets. A `-f` format containing `%` followed by a path selects BSD formatting; other `-f` usage retains GNU filesystem behavior.
 
 GNU filesystem mode supports `%a` (available blocks), `%b` (total blocks), `%c` (total inodes), `%d` (free inodes), `%f` (free blocks), `%i` (hex filesystem ID), `%l` (filename limit), `%n` (operand), `%s` (transfer block size), `%S` (fundamental block size), `%t` (hex filesystem type), and `%T` (type name). Default and terse output include the filesystem counters. Unavailable fields print `?`; a missing operand or a failed statistics query still fails.

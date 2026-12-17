@@ -34,7 +34,7 @@ export function createPrintenvWithSettings(configuration: Settings): CommandDefi
       for (const name of names) {
         context.signal.throwIfAborted();
         const value = Object.hasOwn(context.env, name) ? getEnvironmentValue(context.env, name) : undefined;
-        if (name.includes("=") || value === undefined) missing = true;
+        if (name === "" || name.includes("=") || value === undefined) missing = true;
         else append(value);
       }
     } else {
@@ -81,7 +81,7 @@ export function evalSyncPrintenv(
   if (names.length > 0) {
     for (let i = 0; i < names.length; i++) {
       const name = names[i]!;
-      if (name.includes("=") || !exportedNames.has(name)) return undefined;
+      if (name === "" || name.includes("=") || !exportedNames.has(name)) return undefined;
       const val = variables[name];
       if (typeof val !== "string") return undefined;
       out.push(val);

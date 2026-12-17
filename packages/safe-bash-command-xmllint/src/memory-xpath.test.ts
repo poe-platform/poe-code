@@ -56,8 +56,8 @@ for (const large of [false, true]) {
     ["<r>a&amp;<a>é</a><![CDATA[<b>]]>z</r>", "string(/r)", "a&é<b>z\n", 0],
     ["<r>a&amp;<a>é</a><![CDATA[<b>]]>z</r>", "/r/text()", "a&amp;\n<![CDATA[<b>]]>\nz\n", 0],
     ['<r xml:lang="en"/>', "/r/@xml:lang", ' xml:lang="en"\n', 0],
-    ["<r><a></r>", "string(/r)", "", 1],
-    ["<r/>", "/r/missing", "", 10]
+    ["<r><a></r>", "string(/r)", "", 4],
+    ["<r/>", "/r/missing", "", 11]
   ] as const) test(`XPath semantics (stored=${large}): ${query}, ${body}`, async t => {
     const stored = t.mock.method(StoredXmlDocument, "parse");
     const result = await run(padding + body, query);
@@ -158,6 +158,6 @@ test("dense markup falls back before tree/index admission", async t => {
   const result = await run("<r>" + "<a/>".repeat(42000) + "</r>", "count(/r/a)", {}, {
     memoryBudget: { reserve(bytes) { if (bytes > 1024 * 1024) admittedTree = true; return () => {}; } }
   });
-  assert.equal(result.exitCode, 1);
+  assert.equal(result.exitCode, 4);
   assert.equal(result.errors, "xmllint: stored path selected\n");
 });

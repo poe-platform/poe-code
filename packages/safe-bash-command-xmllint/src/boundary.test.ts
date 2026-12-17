@@ -33,8 +33,12 @@ for (const [args, input, output, exitCode] of [
   [["--xpath", "/root/@xml:lang"], '<root xml:lang="en"/>', ' xml:lang="en"\n', 0],
   [["--xpath", '//*[local-name()="item"]'], '<root xmlns:ns="urn:x"><ns:item>val</ns:item></root>', '<ns:item>val</ns:item>\n', 0],
   [["--c14n"], '<root b="2" a="1"/>', '<root a="1" b="2"></root>', 0],
-  [["--xpath", "/root/missing"], "<root/>", "", 10],
-  [["--noout"], "<root>", "", 1]
+  [["--xpath", "/root/missing"], "<root/>", "", 11],
+  [["--xpath", "/root/missing"], '<root xmlns:p="urn:p"/>', "", 11],
+  [["--xpath", "count(/root/missing)"], "<root/>", "0\n", 0],
+  [["--xpath", "/root"], "<root>", "", 4],
+  [["--noout", "/missing.xml"], "", "", 4],
+  [["--noout"], "<root>", "", 4]
 ] as const)
   test(`private command executes ${args.join(" ")} with canonical argv`, async () => {
     const stdout: Uint8Array[] = [],
@@ -45,7 +49,7 @@ for (const [args, input, output, exitCode] of [
       cwd: "/",
       env: {},
       signal: new AbortController().signal,
-      fs: {} as CommandContext["fs"],
+      fs: createMemoryFuseFileSystem(),
       stdin: toByteSource(input),
       stdout: {
         async write(bytes) {
@@ -61,7 +65,10 @@ for (const [args, input, output, exitCode] of [
     const result = await createXmllintCommand({}, runtime).execute(context);
     assert.equal(result.exitCode, exitCode);
     assert.equal(stdout.map((b) => new TextDecoder().decode(b)).join(""), output);
-    if (exitCode) assert.ok(stderr.length);
+    const diagnostic = stderr.map((b) => new TextDecoder().decode(b)).join("");
+    if (exitCode === 11) assert.equal(diagnostic, "xmllint: XPath set is empty\n");
+    else if (exitCode) assert.ok(diagnostic.startsWith("xmllint: "), diagnostic);
+    else assert.equal(diagnostic, "");
   });
 
 test("private command retains explicit output limits", async () => {

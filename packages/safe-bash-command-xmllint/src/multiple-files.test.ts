@@ -39,7 +39,7 @@ test("multiple XML files share the input budget", async () => {
 
 test("XML validation continues after a malformed file", async () => {
   const result = await run(["--xpath", "//item/text()", "/bad.xml", "/b.xml"]);
-  assert.equal(result.exitCode, 1);
+  assert.equal(result.exitCode, 4);
   assert.equal(result.output, "B\n");
 });
 
@@ -66,7 +66,7 @@ for (const [flag, expected] of [
 
 test("multi-file validation checks later operands", async () => {
   const result = await run(["--noout", "/a.xml", "/bad.xml"]);
-  assert.equal(result.exitCode, 1);
+  assert.equal(result.exitCode, 4);
   assert.notEqual(result.errors, "");
   assert.equal(result.output, "");
 });

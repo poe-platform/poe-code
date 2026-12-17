@@ -68,7 +68,7 @@ test("xmllint chooses the declared output encoding separately for each file", as
   ]));
   assert.equal(errors, "");
 });
-for (const [declarationEncoding, maxInputBytes, expectedCode] of [["UTF-8", Infinity, 1], ["UTF-16", 10, 5]] as const) {
+for (const [declarationEncoding, maxInputBytes, expectedCode] of [["UTF-8", Infinity, 4], ["UTF-16", 10, 5]] as const) {
   test(`UTF-16 input enforces declaration and byte limits (${declarationEncoding}, ${maxInputBytes})`, async () => {
     let errors = "";
     const context: CommandContext = {

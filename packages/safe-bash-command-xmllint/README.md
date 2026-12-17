@@ -30,7 +30,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-The XML engine provides a bounded XPath profile and configured parser limits. Empty XPath node sets return status 10. External-resource and DTD behavior follows the documented supported profile; input is not delegated to a host xmllint process.
+The XML engine provides a bounded XPath profile and configured parser limits. Empty XPath node sets return status 11; XPath errors return 10, and malformed or unreadable XML returns 4. Diagnostics are bounded, command-prefixed messages from the sandbox XML parser; they do not reproduce libxml2’s source excerpts and caret formatting. External-resource and DTD behavior follows the documented supported profile; input is not delegated to a host xmllint process.
 
 Formatting and canonicalization support the documented encoding and whitespace options. XPath includes comparisons, predicates, common scalar functions and explicit axes. Small XPath inputs use a bounded, memory-admitted tree. Larger inputs, namespace declarations, and recovery or whitespace transformations use caller-backed storage; individual values and query results can still require memory. Parser and query quotas are opt-in.
 

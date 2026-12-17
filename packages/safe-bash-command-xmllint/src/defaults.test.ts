@@ -37,7 +37,7 @@ for (const [entrypoint, create] of [
 
     await writeFuseFile(fs, "/work/input.xml", new TextEncoder().encode("<root>"));
     stdout = "";
-    assert.equal((await command.execute(context)).exitCode, 1);
+    assert.equal((await command.execute(context)).exitCode, 4);
     assert.equal(stdout, "");
     assert.ok(stderr.startsWith("xmllint: "), stderr);
   });

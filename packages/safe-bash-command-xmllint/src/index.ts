@@ -343,7 +343,7 @@ async function executeDocument(
     }
     const selection = stored ? await new StoredXPath(stored, budget, stored.document).select(options.query) : await evaluate(options.query, root, budget);
     const nodes = Array.isArray(selection) ? selection : selection.nodes();
-    if ((Array.isArray(selection) ? selection.length : selection.size) === 0) throw new XmlQueryError("XPath set is empty", 10);
+    if ((Array.isArray(selection) ? selection.length : selection.size) === 0) throw new XmlQueryError("XPath set is empty", 11);
     let pendingText = "";
     for await (const node of nodes) {
       const simple = writesCount >= 2 ? serializeSimpleSync(node, budget) : undefined;
@@ -387,11 +387,11 @@ async function reportError(
   if (outputFailed || (error instanceof FsError && error.code === "EPIPE")) throw error;
   const status =
     error instanceof XmlQueryError
-      ? error.status
+      ? error.status === 1 ? 4 : error.status
       : error instanceof XmlLimitError
         ? 5
         : error instanceof SyntaxError || error instanceof FsError
-          ? 1
+          ? 4
           : undefined;
   if (status === undefined) throw error;
   const message = error instanceof Error ? error.message.slice(0, 1000) : "XML query failed";

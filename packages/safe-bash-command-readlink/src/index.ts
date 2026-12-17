@@ -1,7 +1,7 @@
 import { readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { CommandDefinition } from "safe-bash-contracts";
 import { FsError } from "safe-bash-contracts";
-import { define, diagnostic, eachOperand, options, output, pathOf, requireOperands } from "safe-bash-io-engine/internal";
+import { define, diagnostic, options, output, pathOf, requireOperands } from "safe-bash-io-engine/internal";
 import { admitFilesystemModes } from "safe-bash-io-engine/commands/filesystem-requirements";
 import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
@@ -57,27 +57,33 @@ export function createReadlinkCommand(configuration: ReadlinkCommandsOptions = {
         : { ...context, stderr: { async write() {} } };
       let operandIndex = 0;
       const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-      return eachOperand(operandContext, parsed.operands, async operand => {
-        const value = arguments_.values[operandIndices[operandIndex++]!]!;
-        if (typeof value !== "string") {
-          // A string-only filesystem cannot address malformed UTF-8 without changing its identity.
-          try { operand = decoder.decode(shellValueBytes(value)); }
-          catch { throw new FsError("ENOENT", { path: operand, syscall: "readlink" }); }
-        }
-        const path = pathOf(context, operand);
-        admitFilesystemModes(context, "readlink", [mode === "link" ? "link" : "canonical"]);
+      let exitCode = 0;
+      for (let operand of parsed.operands) {
+        context.signal.throwIfAborted();
         let result: string;
         try {
+          const value = arguments_.values[operandIndices[operandIndex++]!]!;
+          if (typeof value !== "string") {
+            // A string-only filesystem cannot address malformed UTF-8 without changing its identity.
+            try { operand = decoder.decode(shellValueBytes(value)); }
+            catch { throw new FsError("ENOENT", { path: operand, syscall: "readlink" }); }
+          }
+          const path = pathOf(context, operand);
+          admitFilesystemModes(context, "readlink", [mode === "link" ? "link" : "canonical"]);
           if (mode === "m") result = await canonicalizeReadlinkMissing(context, path);
           else if (mode === "e" || mode === "f") result = await canonicalizeExistingParent(context, path, mode === "e");
           else result = await readlinkFusePath(context.fs, path, { signal: context.signal });
         } catch (error) {
           context.signal.throwIfAborted();
-          if (error instanceof FsError && error.path === undefined) throw new FsError(error.code, { path: operand, syscall: "readlink", cause: error });
-          throw error;
+          await diagnostic(operandContext, error instanceof FsError && error.path === undefined
+            ? new FsError(error.code, { path: operand, syscall: "readlink", cause: error })
+            : error);
+          exitCode = 1;
+          continue;
         }
         await output(context, result + (parsed.flags.has("n") && parsed.operands.length === 1 ? "" : parsed.flags.has("z") ? "\0" : "\n"));
-      });
+      }
+      return { exitCode };
     }, 1, 1);
  return definition;
 }

@@ -30,6 +30,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Failed operands are silent by default and return status 1. `-v` reports them. `POSIXLY_CORRECT` changes option ordering and error reporting; resolution stays within the supplied filesystem.
+Failed operands are silent by default and return status 1. `-v` reports them. Output failures stop processing and are reported even in quiet mode; a broken pipe exits with status 141. `POSIXLY_CORRECT` changes option ordering and error reporting; resolution stays within the supplied filesystem.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

@@ -195,7 +195,7 @@ export interface PdfDataBar {
 export type PdfDataBars = ReadonlyMap<string, ReadonlyMap<string, PdfDataBar>>;
 
 export async function writePdf(book: Workbook, options: readonly string[], context: CapabilityContext,
-  rendering?: { readonly skipEmptyPages?: boolean; readonly dataBars?: PdfDataBars; readonly icons?: ReadonlyMap<string, ReadonlyMap<string, PdfCellIcon>>; readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean; readonly unicodeMinus?: boolean; readonly ignoreTrailingSpaces?: boolean; readonly fractionalGlyphs?: boolean; readonly cellPadding?: number; readonly threeSpaceIndent?: boolean }): Promise<Uint8Array> {
+  rendering?: { readonly singlePageSheets?: boolean; readonly skipEmptyPages?: boolean; readonly dataBars?: PdfDataBars; readonly icons?: ReadonlyMap<string, ReadonlyMap<string, PdfCellIcon>>; readonly sheets?: readonly string[]; readonly shrinkToFit?: boolean; readonly alignVerticalOverflow?: boolean; readonly unicodeMinus?: boolean; readonly ignoreTrailingSpaces?: boolean; readonly fractionalGlyphs?: boolean; readonly cellPadding?: number; readonly threeSpaceIndent?: boolean }): Promise<Uint8Array> {
   let printDisplayScale = 72 / 96;
   const settings = optionsFor(book, options, context);
   const formatting = context.formatting ?? createFormattingCapability();
@@ -989,10 +989,13 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
     let pageCount = 0, nextPageNumber = 1;
     for (const sheet of book.sheets) {
       tick();
-      if (chosen && !chosen.includes(sheet.id) || sheet.visibility && sheet.visibility !== "visible") continue;
-      if (!chosen && odfSelection && sheet.view?.odfPrint === "false") continue;
+      if (chosen && !chosen.includes(sheet.id) || !rendering?.singlePageSheets && sheet.visibility && sheet.visibility !== "visible") continue;
+      if (!rendering?.singlePageSheets && !chosen && odfSelection && sheet.view?.odfPrint === "false") continue;
       const print = sheetPrintSettings(sheet, context);
-      if (!chosen && print.doNotPrint) continue;
+      if (rendering?.singlePageSheets) {
+        print.margins = {left: 0, right: 0, top: 0, bottom: 0};
+        print.headings = false;
+      } else if (!chosen && print.doNotPrint) continue;
       for (const cell of sheet.cells) for (const run of cell.richText ?? []) for (const [key, value] of Object.entries(run.attributes)) {
         tick();
         if (["underline", "family", "size", "color"].includes(key)) continue;
@@ -1107,14 +1110,14 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       }
       // Calc retains leading worksheet space for implicit print areas.
       // Explicit print areas below still select their own origin and trailing bounds.
-      if (sheet.view?.odf || sheet.view?.xlsx || sheet.view?.biff) area = { ...area, startRow: 0, startColumn: 0 };
+      if (rendering?.singlePageSheets || sheet.view?.odf || sheet.view?.xlsx || sheet.view?.biff) area = { ...area, startRow: 0, startColumn: 0 };
       const emptyArea = area.endRow < area.startRow || area.endColumn < area.startColumn;
       if (emptyArea)
         area = {startRow: 0, startColumn: 0, endRow: 0, endColumn: 0};
       const printAreas: Range[] = [];
       let repeatRows: {start: number; end: number} | undefined;
       let repeatColumns: {start: number; end: number} | undefined;
-      for (const name of book.names ?? []) {
+      for (const name of rendering?.singlePageSheets ? [] : book.names ?? []) {
         tick();
         if (!["Print_Area", "_xlnm.Print_Titles"].includes(name.name) || name.sheet !== undefined && name.sheet !== sheet.id) continue;
         const position = name.position ?? {sheet: sheet.id, row: 0, column: 0};
@@ -1178,7 +1181,15 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       const printColumns = printAxis("column", effectiveColumns(sheet), area.endColumn, objectRight);
       let startPage = print.firstPageNumber ?? nextPageNumber;
       for (const printArea of selectedAreas) {
-        let layout = layoutPrintPages({ area: printArea, startPage, defaultRowPoints: typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75,
+        // Whole-sheet export has no page boundaries, margins, titles or scaling.
+        const width = Math.max(1, positions.column(area.endColumn).start + positions.column(area.endColumn).size);
+        const height = Math.max(1, positions.row(area.endRow).start + positions.row(area.endRow).size);
+        let layout = rendering?.singlePageSheets ? {
+          widthPoints: width, heightPoints: height, scaleX: 1, scaleY: 1,
+          pages: [{number: startPage, area, originX: 0, originY: 0,
+            rows: {start: 0, end: area.endRow, repeatStart: 0, repeatCount: 0, repeatPoints: 0, sizePoints: height},
+            columns: {start: 0, end: area.endColumn, repeatStart: 0, repeatCount: 0, repeatPoints: 0, sizePoints: width}}]
+        } : layoutPrintPages({ area: printArea, startPage, defaultRowPoints: typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75,
           defaultColumnPoints: typeof sheet.view?.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : 48,
           ...(printRows ? { rows: printRows } : {}), ...(printColumns ? { columns: printColumns } : {}),
           paper: { widthPoints: paper[0], heightPoints: paper[1] }, margins: print.margins, displayFormulas: sheetViewFlag(sheet, "displayFormulas"),

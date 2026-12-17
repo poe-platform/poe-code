@@ -1302,7 +1302,7 @@ export class Pattern {
         const ge = FAST_MATCH_OFFSETS[g * 2 + 1]!;
         groups[g] = gs >= 0 ? text.slice(gs, ge) : undefined;
       }
-      return { start, end, groups };
+      return { start, end, groups, captureOffsets: Array.from(FAST_MATCH_OFFSETS.subarray(0, (this.groupCount + 1) * 2)) };
     }
     if (this.code.length && this.simpleRepeatMatch && this.dialect !== "jq" && this.dialect !== "rust") {
       const initialCheck = (budget.checkpointSync ? budget.checkpointSync() : budget.checkpoint());
@@ -1382,7 +1382,7 @@ export class Pattern {
           if (len > budget.maxBufferBytes) throw new ProgramError("text buffer limit exceeded");
           const full = text.slice(found, matchEnd);
           const groups = captured ? [full, text.slice(groupStart, groupEnd)] : [full];
-          return { start: found, end: matchEnd, groups };
+          return { start: found, end: matchEnd, groups, ...(captured ? { captureOffsets: [found, matchEnd, groupStart, groupEnd] } : {}) };
         });
       }
     }
@@ -1390,7 +1390,7 @@ export class Pattern {
     if (len > budget.maxBufferBytes) throw new ProgramError("text buffer limit exceeded");
     const full = text.slice(found, matchEnd);
     const groups = captured ? [full, text.slice(groupStart, groupEnd)] : [full];
-    return { start: found, end: matchEnd, groups };
+    return { start: found, end: matchEnd, groups, ...(captured ? { captureOffsets: [found, matchEnd, groupStart, groupEnd] } : {}) };
   }
 
   async supportsStoredTest(budget: PatternBudget): Promise<boolean> {
@@ -1820,7 +1820,7 @@ export class Pattern {
           groups.push(begin === undefined || end === undefined ? undefined : text.slice(begin, end));
         }
         await (budget.checkpointSync ? budget.checkpointSync() : budget.checkpoint());
-        return { start: bestStart, end: bestEnd, groups };
+        return { start: bestStart, end: bestEnd, groups, ...(this.groupCount ? { captureOffsets: [bestStart, bestEnd, ...bestCaptures.slice(2)] } : {}) };
       }
       return undefined;
     } finally { positions.clear(); earliestStarts?.clear(); storage.clear(); }

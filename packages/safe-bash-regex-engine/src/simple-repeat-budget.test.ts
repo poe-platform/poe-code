@@ -57,7 +57,7 @@ for (const source of [".*", "(.*)", "a*", "a*$", "(a*)$", "[😀]*", "[😀]*$",
     assert.equal(pattern.canFindSync(), true);
     for (const input of ["", "a", "aaaa", "aaaabaaaaa", "abababb", "😀😀x😀😀😀😀", "a😀xaaa😀😀", "baaaa"]) {
       for (const from of [0, 1, input.length, input.length + 1]) {
-        const native = new RegExp(source, "gu");
+        const native = new RegExp(source, "dgu");
         native.lastIndex = from;
         const expected = native.exec(input);
         // Native Unicode RegExp rounds offsets inside a surrogate pair down;
@@ -67,6 +67,7 @@ for (const source of [".*", "(.*)", "a*", "a*$", "(a*)$", "[😀]*", "[😀]*$",
           const actual = await pattern[method](input, budget(), from);
           assert.deepEqual(actual, expected ? {
             start: expected.index, end: expected.index + expected[0].length, groups: [...expected],
+            ...(expected.length > 1 ? { captureOffsets: expected.indices!.flat() } : {}),
           } : undefined, `${method}: ${JSON.stringify(input)} at ${from}`);
         }
         const offsets = new Int32Array(4);

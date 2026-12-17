@@ -23,7 +23,62 @@ export function createPrCommand(options: PrCommandsOptions = {}): CommandDefinit
       lifecycle = new Lifecycle(budget, output);
       const parsed = parseOptions(budget.arguments(), budget);
       if (parsed.information) {
-        await lifecycle.write(parsed.information === "version" ? "pr (virtual-bash)\n" : "Usage: pr [OPTION]... [FILE]...\nPaginate or columnate files for printing.\nOptions: -COLUMNS -h HEADER -l LENGTH -w WIDTH -t -n[SEP[DIGITS]] -m -s[SEP]\n  -D, --date-format=FORMAT  format the header date\n");
+        await lifecycle.write(parsed.information === "version" ? "pr (virtual-bash)\n" : `Usage: pr [OPTION]... [FILE]...
+Paginate or columnate files for printing.
+With no FILE, or when FILE is -, read standard input.
+Required arguments also apply to short options; optional arguments attach to
+short options or follow '=' on long options.
+
+  +FIRST[:LAST], --pages=FIRST[:LAST]
+                    print from FIRST page through LAST (default: last page)
+  -COLUMNS, --columns=COLUMNS
+                    print in balanced columns, down each column by default
+  -a, --across      fill columns across rows instead of down columns
+  -b                accepted for compatibility; has no effect
+  -c, --show-control-chars
+                    show controls as caret notation or octal escapes
+  -d, --double-space
+                    double-space the output
+  -D, --date-format=FORMAT
+                    format the header date
+  -e[CHAR[WIDTH]], --expand-tabs[=CHAR[WIDTH]]
+                    expand input tabs (default: tab character, width 8)
+  -f, -F, --form-feed
+                    use form feeds between pages instead of newlines
+  -h, --header=HEADER
+                    use HEADER instead of the file name in page headers
+  -i[CHAR[WIDTH]], --output-tabs[=CHAR[WIDTH]]
+                    replace spaces with output tabs (default: tab, width 8)
+  -J, --join-lines  join full lines without column alignment or truncation
+  -l, --length=LINES
+                    set page length (default: 66 lines)
+  -m, --merge       print files in parallel, one column per file;
+                    cannot combine with --across or --columns
+  -n[SEP[DIGITS]], --number-lines[=SEP[DIGITS]]
+                    number lines (default: tab separator, 5 digits)
+  -N, --first-line-number=NUMBER
+                    start numbering at NUMBER on the first printed page
+  -o, --indent=MARGIN
+                    indent each line by MARGIN spaces (default: 0)
+  -r, --no-file-warnings
+                    suppress file-open diagnostics
+  -s[CHAR], --separator[=CHAR]
+                    separate columns with CHAR; without -w, disable truncation
+  -S[STRING], --sep-string[=STRING]
+                    separate columns with STRING (default: empty string)
+  -t, --omit-header
+                    omit headers and footers, retaining input form feeds
+  -T, --omit-pagination
+                    omit headers, footers and input form feeds
+  -v, --show-nonprinting
+                    show nonprinting characters as octal escapes
+  -w, --width=WIDTH
+                    set width for multiple columns (default: 72 characters)
+  -W, --page-width=WIDTH
+                    set page width and truncate lines unless -J is used
+      --help        display this help and exit
+      --version     display version information and exit
+`);
         await lifecycle.flush();
       } else {
         const timeLocale = context.env.LC_ALL || context.env.LC_TIME || context.env.LANG || "C";

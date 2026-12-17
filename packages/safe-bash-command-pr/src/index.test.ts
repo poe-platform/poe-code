@@ -12,16 +12,31 @@ test("pr registers its default handler with its own command runtime", () => {
 
 test("pr help works through the standalone portable factory", async () => {
  const values = createCommandArguments(["--help"]);
- let output = "";
+ let output = "", errors = "";
+ let reads = 0;
  const result = await createPrCommand().execute({
   command: "pr", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFuseFileSystem(),
+  stdin: { async *[Symbol.asyncIterator]() { reads++; yield new Uint8Array(); } },
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
-  stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
+  stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
  });
  assert.equal(result.exitCode, 0, output);
- assert.ok(output.length > 0);
+ assert.equal(errors, "");
+ assert.equal(reads, 0, "help must not consume stdin");
+ for (const option of [
+  "+FIRST[:LAST]", "-COLUMNS", "--columns=COLUMNS", "--pages=FIRST[:LAST]",
+  "-a, --across", "-b", "-c, --show-control-chars", "-d, --double-space",
+  "-D, --date-format=FORMAT", "-e[CHAR[WIDTH]], --expand-tabs[=CHAR[WIDTH]]",
+  "-f, -F, --form-feed", "-h, --header=HEADER",
+  "-i[CHAR[WIDTH]], --output-tabs[=CHAR[WIDTH]]", "-J, --join-lines",
+  "-l, --length=LINES", "-m, --merge", "-n[SEP[DIGITS]], --number-lines[=SEP[DIGITS]]",
+  "-N, --first-line-number=NUMBER", "-o, --indent=MARGIN", "-r, --no-file-warnings",
+  "-s[CHAR], --separator[=CHAR]", "-S[STRING], --sep-string[=STRING]",
+  "-t, --omit-header", "-T, --omit-pagination", "-v, --show-nonprinting",
+  "-w, --width=WIDTH", "-W, --page-width=WIDTH", "--help", "--version",
+ ]) assert.ok(output.includes(option), `help missing ${option}`);
 });
 
 for (const [width, missing, line] of [[40, ["/missing"], "abcdefghijklmnopqrstuvwxyz"], [2, ["/missing1", "/missing2"], "ab"]] as const) {

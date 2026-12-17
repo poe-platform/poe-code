@@ -20,14 +20,14 @@ async function fixture(options?: SsconvertCommandsOptions, selected = false) {
   return {
     fs, command,
     async run(args: readonly ShellValue[], env: Record<string, string> = {}) {
-      let stderr = "";
+      let stderr = "", stdout = "";
       const argumentValues = createCommandArguments(args);
       const result = await command.execute({
         command: "ssconvert", cwd: "/", fs, env, args: argumentValues.args, argumentValues,
-        signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} },
+        signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
       });
-      return { ...result, stderr };
+      return { ...result, stderr, stdout };
     }
   };
 }
@@ -124,4 +124,42 @@ it("reports unsupported injected character locales without publishing output", a
     exitCode: 1, stderr: expect.stringContaining("uncaptured runtime locale uncaptured.UTF-8")
   });
   expect(await readFuseDirectory(f.fs, "/")).toMatchObject([{ name: new TextEncoder().encode("in.csv"), type: "file" }]);
+});
+
+// README contract: injected UTF-8 character locales accept Unicode option values.
+it.each(["de_DE.UTF-8", "en_GB.UTF-8", "pl_PL.UTF-8", "en_US.UTF-8"])("runs help and conversion in %s", async locale => {
+  const f = await fixture();
+  expect(await f.run(["--help"], { LANG: locale })).toMatchObject({
+    exitCode: 0, stderr: "", stdout: expect.stringContaining("Usage:")
+  });
+  expect(await readFuseDirectory(f.fs, "/")).toMatchObject([{ name: new TextEncoder().encode("in.csv"), type: "file" }]);
+  expect(await f.run(["--set", "A1=Łódź 東京", "/in.csv", "/out.csv"], { LANG: locale }))
+    .toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+  expect(new TextDecoder().decode(await readFuseFile(f.fs, "/out.csv"))).toBe('"Łódź 東京",Amount\nold,1\n');
+  expect(new TextDecoder().decode(await readFuseFile(f.fs, "/in.csv"))).toBe("Name,Amount\nold,1\n");
+});
+
+it.each([["xlsx", "Gnumeric_Excel:xlsx"], ["ods", "Gnumeric_OpenCalc:openoffice"]])(
+  "preserves Unicode through the %s format's published locale dependency", async (extension, importType) => {
+  const f = await fixture();
+  const env = { LANG: "pl_PL.UTF-8" };
+  expect(await f.run(["--set", "A1=Łódź 東京", "/in.csv", `/out.${extension}`], env))
+    .toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+  expect(await f.run(["-I", importType, `/out.${extension}`, "/roundtrip.csv"], env))
+    .toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+  expect(new TextDecoder().decode(await readFuseFile(f.fs, "/roundtrip.csv"))).toBe('"Łódź 東京",Amount\nold,1\n');
+});
+
+it("uses the published HTML formatter under a Polish UTF-8 locale", async () => {
+  const f = await fixture();
+  const env = { LANG: "pl_PL.UTF-8" };
+  expect(await f.run(["--set", "A1=Łódź 東京", "/in.csv", "/out.html"], env))
+    .toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+  expect(new TextDecoder().decode(await readFuseFile(f.fs, "/out.html")))
+    .toContain("&#321;&#243;d&#378; &#26481;&#20140;");
+  await writeFuseFile(f.fs, "/table.html", new TextEncoder().encode(
+    '<meta charset="utf-8"><table><tr><td>Łódź 東京</td><td>1</td></tr></table>'));
+  expect(await f.run(["-I", "Gnumeric_html:html", "/table.html", "/table.csv"], env))
+    .toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
+  expect(new TextDecoder().decode(await readFuseFile(f.fs, "/table.csv"))).toBe('"Łódź 東京",1\n');
 });

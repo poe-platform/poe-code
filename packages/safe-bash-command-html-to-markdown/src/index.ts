@@ -42,14 +42,18 @@ export function createHtmlToMarkdownCommand(options: HtmlToMarkdownCommandsOptio
         let written = false;
         for (const name of parsed.files) {
           let prefix = "", plain: string | undefined;
+          let sourceStart = 0, sourceBytes = 0, paged: { start: number; bytes: number } | undefined;
           let parser: StoredParser | undefined, tree: StoredTree | undefined, root = 0;
           const stored = async (): Promise<StoredParser> => {
             if (!parser) {
-              storage = new PagedStorage(work);
+              storage ??= new PagedStorage(work);
               const text = new TextStore(storage, characters => { budget.work(characters); return budget.checkpoint(); });
               tree = new StoredTree(storage, text); root = await tree.create("root");
               parser = new StoredParser(budget, storage, tree, root);
-              await parser.feed(prefix); prefix = "";
+              if (sourceStart) {
+                for await (const chunk of replayStoredText(storage, sourceStart, sourceBytes)) await parser.feed(chunk);
+              } else await parser.feed(prefix);
+              prefix = "";
             }
             return parser;
           };
@@ -57,12 +61,33 @@ export function createHtmlToMarkdownCommand(options: HtmlToMarkdownCommandsOptio
           if (options.limits !== undefined || profile !== undefined || ("memoryBudget" in work && work.memoryBudget)) await stored();
           await inputs.document(name, {
             async feed(chunk) {
-              if (!parser && prefix.length + chunk.length <= 256 * 1024) prefix += chunk;
-              else await (await stored()).feed(chunk);
+              if (parser) await parser.feed(chunk);
+              else if (!sourceStart && prefix.length + chunk.length <= 256 * 1024) prefix += chunk;
+              else {
+                if (!sourceStart) {
+                  let candidate = prefix.replace(/^[ \t\r\n\f]+/, "");
+                  if (candidate.startsWith("<html><body>")) candidate = candidate.slice(12);
+                  const end = plainBlockEnd(candidate);
+                  // Known unsupported prefixes go straight to the parser.
+                  if (!end || candidate.length - end > 8192 || candidate.includes("<html>") ||
+                      await renderPlainDocument(candidate.slice(0, end), budget) === undefined) {
+                    await (await stored()).feed(chunk);
+                    return;
+                  }
+                  storage = new PagedStorage(work);
+                  sourceStart = storage.allocate(0);
+                  const bytes = bytesFrom(prefix);
+                  await storage.append(bytes); sourceBytes += bytes.length;
+                  prefix = "";
+                }
+                const bytes = bytesFrom(chunk);
+                await storage!.append(bytes); sourceBytes += bytes.length;
+              }
             },
             async finish() {
-              if (!parser) plain = await renderPlainDocument(prefix, budget);
-              if (plain !== undefined) {
+              if (sourceStart) paged = await renderPagedPlainDocument(storage!, sourceStart, sourceBytes, budget);
+              else if (!parser) plain = await renderPlainDocument(prefix, budget);
+              if (plain !== undefined || paged !== undefined) {
                 prefix = "";
                 return { tag: "root", attributes: new Map(), children: [] };
               }
@@ -77,6 +102,11 @@ export function createHtmlToMarkdownCommand(options: HtmlToMarkdownCommandsOptio
               for await (const chunk of tree.text.chunks(markdown)) await budget.emit(chunk);
               written = true;
             }
+          } else if (paged?.bytes) {
+            if (written) await budget.emit("\n");
+            budget.check(paged.bytes, limits.maxOutputBytes - budget.output, "output");
+            for await (const chunk of replayStoredText(storage!, paged.start, paged.bytes)) await budget.emit(chunk);
+            written = true;
           } else if (plain) {
             if (written) await budget.emit("\n");
             await budget.emit(plain);
@@ -176,6 +206,65 @@ async function renderPlainDocument(html: string, budget: Budget): Promise<string
     const checkpoint = budget.checkpoint(); if (checkpoint) await checkpoint;
   }
   return blocks.length ? blocks.join("\n\n") + "\n" : "";
+}
+
+function plainBlockEnd(source: string): number {
+  let end = 0;
+  for (const tag of ["</p>", "</h1>", "</h2>", "</h3>", "</h4>", "</h5>", "</h6>"]) {
+    const offset = source.lastIndexOf(tag);
+    if (offset !== -1) end = Math.max(end, offset + tag.length);
+  }
+  return end;
+}
+
+async function* replayStoredText(storage: PagedStorage, start: number, bytes: number): AsyncGenerator<string> {
+  // Input has already been decoded strictly. Preserve interior BOMs on replay.
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  for (let offset = 0; offset < bytes; offset += 16384) {
+    yield decoder.decode(await storage.read(start + offset, Math.min(16384, bytes - offset)), { stream: true });
+  }
+  yield decoder.decode();
+}
+
+async function renderPagedPlainDocument(storage: PagedStorage, sourceStart: number, sourceBytes: number, budget: Budget): Promise<{ start: number; bytes: number } | undefined> {
+  const output = { start: storage.allocate(0), bytes: 0 };
+  let carry = "", started = false, wrapped = false;
+  const save = async (fragment: string): Promise<boolean> => {
+    // Only the document's outer wrapper may be stripped, never a later group.
+    if (fragment.includes("<html>")) return false;
+    const markdown = await renderPlainDocument(fragment, budget);
+    if (markdown === undefined) return false;
+    if (markdown) {
+      const bytes = bytesFrom((output.bytes ? "\n" : "") + markdown);
+      await storage.append(bytes); output.bytes += bytes.length;
+    }
+    return true;
+  };
+  for await (const chunk of replayStoredText(storage, sourceStart, sourceBytes)) {
+    budget.work(chunk.length);
+    const checkpoint = budget.checkpoint(); if (checkpoint) await checkpoint;
+    carry += chunk;
+    if (!started) {
+      carry = carry.replace(/^[ \t\r\n\f]+/, "");
+      if (carry.length < 12) continue;
+      wrapped = carry.startsWith("<html><body>");
+      if (wrapped) carry = carry.slice(12);
+      started = true;
+    }
+    const end = plainBlockEnd(carry);
+    if (end) {
+      if (!await save(carry.slice(0, end))) return undefined;
+      carry = carry.slice(end);
+    }
+    carry = carry.replace(/^[ \t\r\n\f]+/, "");
+    if (carry.length > 8192) return undefined;
+  }
+  carry = carry.replace(/[ \t\r\n\f]+$/, "");
+  if (wrapped) {
+    if (!carry.endsWith("</body></html>")) return undefined;
+    carry = carry.slice(0, -14);
+  }
+  return await save(carry) ? output : undefined;
 }
 
 function renderSingleHtmlDocumentSync(html: string): string | undefined {

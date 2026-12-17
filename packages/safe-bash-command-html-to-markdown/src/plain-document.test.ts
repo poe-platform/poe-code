@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
+import { StoredTree } from "./stored-tree.js";
 import { byteChunks, convert } from "./fixtures.js";
 
 test("bounded plain paragraphs and headings need no stored tree", async t => {
@@ -91,4 +92,14 @@ test("cancelled and invalid UTF8 input never emits a buffered prefix", async () 
   const invalid = await convert(Buffer.concat([Buffer.from("<p>first</p>"), Buffer.from([0xf0, 0x9f])]));
   assert.equal(invalid.exitCode, 1);
   assert.equal(invalid.stdout, "");
+});
+
+for (const wrapped of [false, true]) test(`paged plain blocks avoid tree allocation (wrapped=${wrapped})`, async t => {
+  const create = t.mock.method(StoredTree.prototype, "create");
+  const body = `<p>${"東京 café 🍍 ".repeat(300)}end</p><p></p><h6>Next</h6>`.repeat(90);
+  const html = wrapped ? ` \n<html><body>${body}</body></html>\n` : body;
+  const result = await convert(byteChunks(html, 4093));
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, (`${"東京 café 🍍 ".repeat(300)}end\n\n###### Next\n\n`).repeat(90).slice(0, -1));
+  assert.equal(create.mock.callCount(), 0, "plain input must not allocate a stored tree after 256 KiB");
 });

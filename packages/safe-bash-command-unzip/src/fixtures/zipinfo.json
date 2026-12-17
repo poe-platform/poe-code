@@ -1,0 +1,16 @@
+{
+  "reference": "Info-ZIP UnZip 6.00 / ZipInfo 3.00, Unix, TZ=UTC",
+  "archive": "UEsDBBQAAAAAAIMYIlggMDo2BgAAAAYAAAAJAAAAaGVsbG8udHh0aGVsbG8KUEsDBBQAAAAAAIMYIlgAAAAAAAAAAAAAAAAHAAAAZm9sZGVyL1BLAQIUAxQAAAAAAIMYIlggMDo2BgAAAAYAAAAJAAAAAAAAAAEAAACkgQAAAABoZWxsby50eHRQSwECFAMUAAAAAACDGCJYAAAAAAAAAAAAAAAABwAAAAAAAAAAAAAA7UEtAAAAZm9sZGVyL1BLBQYAAAAAAgACAGwAAABSAAAADwBhcmNoaXZlIGNvbW1lbnQ=",
+  "reports": {
+    "1": "hello.txt\nfolder/\n",
+    "2": "hello.txt\nfolder/\n",
+    "": "Archive:  sample.zip\nZip file size: 227 bytes, number of entries: 2\n-rw-r--r--  2.0 unx        6 t- stor 24-Jan-02 03:04 hello.txt\ndrwxr-xr-x  2.0 unx        0 b- stor 24-Jan-02 03:04 folder/\n2 files, 6 bytes uncompressed, 6 bytes compressed:  0.0%\n",
+    "s": "Archive:  sample.zip\nZip file size: 227 bytes, number of entries: 2\n-rw-r--r--  2.0 unx        6 t- stor 24-Jan-02 03:04 hello.txt\ndrwxr-xr-x  2.0 unx        0 b- stor 24-Jan-02 03:04 folder/\n2 files, 6 bytes uncompressed, 6 bytes compressed:  0.0%\n",
+    "m": "Archive:  sample.zip\nZip file size: 227 bytes, number of entries: 2\n-rw-r--r--  2.0 unx        6 t-  0% stor 24-Jan-02 03:04 hello.txt\ndrwxr-xr-x  2.0 unx        0 b-  0% stor 24-Jan-02 03:04 folder/\n2 files, 6 bytes uncompressed, 6 bytes compressed:  0.0%\n",
+    "l": "Archive:  sample.zip\nZip file size: 227 bytes, number of entries: 2\n-rw-r--r--  2.0 unx        6 t-        6 stor 24-Jan-02 03:04 hello.txt\ndrwxr-xr-x  2.0 unx        0 b-        0 stor 24-Jan-02 03:04 folder/\n2 files, 6 bytes uncompressed, 6 bytes compressed:  0.0%\n",
+    "h": "Archive:  sample.zip\nZip file size: 227 bytes, number of entries: 2\n",
+    "t": "2 files, 6 bytes uncompressed, 6 bytes compressed:  0.0%\n",
+    "T": "Archive:  sample.zip\nZip file size: 227 bytes, number of entries: 2\n-rw-r--r--  2.0 unx        6 t- stor 20240102.030406 hello.txt\ndrwxr-xr-x  2.0 unx        0 b- stor 20240102.030406 folder/\n2 files, 6 bytes uncompressed, 6 bytes compressed:  0.0%\n",
+    "z": "Archive:  sample.zip\narchive comment\nZip file size: 227 bytes, number of entries: 2\n-rw-r--r--  2.0 unx        6 t- stor 24-Jan-02 03:04 hello.txt\ndrwxr-xr-x  2.0 unx        0 b- stor 24-Jan-02 03:04 folder/\n2 files, 6 bytes uncompressed, 6 bytes compressed:  0.0%\n"
+  }
+}

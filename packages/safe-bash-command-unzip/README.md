@@ -13,6 +13,10 @@ flowchart LR
 | Task                     | Command                          |
 | ------------------------ | -------------------------------- |
 | List entries             | `unzip -l archive.zip`           |
+| Inspect ZIP metadata     | `unzip -Z archive.zip`           |
+| Show compressed sizes    | `unzip -Zl archive.zip`          |
+| Inspect detailed metadata | `unzip -Zv archive.zip`         |
+| Show help or build information | `unzip -h` / `unzip -v`     |
 | Extract an archive       | `unzip archive.zip`              |
 | Read one entry to stdout | `unzip -p archive.zip notes.txt` |
 
@@ -33,6 +37,12 @@ console.log(result.stdout);
 Reads STORE, DEFLATE, shrink, implode, Deflate64, BZIP2, and LZMA members, including archives that mix compression methods.
 
 Quote archive filename patterns such as `unzip -q "deliveries/*.zip"` to process matching archives; directory components are literal. `UNZIP` (or `UNZIPOPT`) supplies default options. Override a default with a minus operator, for example `UNZIP=-qq unzip ---qt archive.zip` to restore test output.
+
+ZipInfo (`-Z`) supports names-only (`-1`, `-2`), short (`-s`, the default), medium (`-m`), long (`-l`), and verbose (`-v`) reports. Verbose output describes the retained entry metadata, including compression, encryption, CRC, attributes, timestamps and comments. Use `-h` for archive headers, `-t` for totals, `-z` for archive comments, and `-T` for sortable timestamps. Member patterns, `-x` exclusions and `-C` case-insensitive matching apply to these reports; inspection does not extract files.
+
+Use `-a` to convert entries marked as text to Unix line endings, `-aa` to convert every regular file, or `-b` to keep bytes unchanged. `-L` lowercases names from uppercase-only systems; `-LL` lowercases all names before matching and extraction. `-D` leaves directory timestamps at extraction time, while `-DD` also skips file timestamps. `-T` sets the archive timestamp to its newest member without extracting files.
+
+`-B` saves overwritten files as `name~` (or numbered backups when that name exists); `-oB` replaces the unnumbered backup. Backups and replacement files publish together after payload verification. `-U` escapes Unicode filenames and `-UU` ignores Unicode path fields. `-X` restores recorded Unix user/group IDs when the supplied filesystem supports ownership changes; unsupported ownership changes fail explicitly. Privileged mode bits remain stripped.
 
 Extraction uses the supplied filesystem and its publication capabilities. Configure archive, entry and byte limits when accepting untrusted archives; paths and output policies are enforced by the archive engine.
 

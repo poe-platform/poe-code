@@ -349,7 +349,7 @@ test("unzip inspection modes enforce limits and report unmatched names", async (
   const limited = await run(fs, ["-Z1", "sample.zip"], "", { limits: { maxTextBytes: 3 } });
   assert.equal(limited.exitCode, 2);
   assert.match(limited.stderr, /text output limit exceeded/);
-  for (const args of [["-1"], ["-Z"], ["-Z1p"], ["-zt"]]) {
+  for (const args of [["-1"], ["-Z1p"], ["-zt"]]) {
     assert.equal((await run(fs, [...args, "sample.zip"])).exitCode, 2);
   }
   assert.equal((await run(fs, ["-z", "missing.zip"])).exitCode, 9);

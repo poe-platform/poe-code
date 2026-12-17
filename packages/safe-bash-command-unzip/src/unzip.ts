@@ -10,7 +10,8 @@ import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { createOutputOperation,type OutputOperation } from "safe-bash-contracts/output";
 import { byteLength,encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { Budget,checkPath,display,fail,invocationLimits,settings,text,vfsPath,type ArchiveCommandsOptions } from "safe-bash-io-engine/commands/archive/internal";
-import { Answers,parseArguments } from "./unzip/arguments.js";
+import { zipinfoEntry } from "./unzip/zipinfo.js";
+import { Answers,parseArguments,unzipUsage } from "./unzip/arguments.js";
 import { Selection } from "safe-bash-zip-engine/unzip/arguments";
 import { decodeZipEntry,readZipArchive,readZipIndexedArchive,type ZipIndexedArchive,type ZipEntry } from "safe-bash-zip-engine/zip-format";
 import { readZipPassword } from "safe-bash-zip-engine/zip/crypto";
@@ -80,6 +81,12 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
     const budget = new Budget(context, limits);
     try {
       const parsed = parseArguments(context, limits);
+      if ("information" in parsed) {
+        await budget.output(parsed.information === "version"
+          ? "Safe Bash UnZip (Info-ZIP UnZip 6.0 compatible interface)\nJavaScript runtime; virtual filesystem with bounded archive, entry and output budgets.\nSupported methods: STORE, DEFLATE, shrink, implode, Deflate64, BZIP2, LZMA.\nZIP64, split archives and encrypted entries use the configured ZIP engine.\n"
+          : `${parsed.information === "zipinfo" ? "Safe Bash ZipInfo\n" : "Safe Bash UnZip\n"}${unzipUsage}\n  -h  help     -v  version/build information (without an archive)\n  -Z  ZipInfo: -1/-2 names, -s short (default), -m medium, -l long, -v verbose\n      -h header, -t totals, -z archive comment, -T sortable timestamps\n`);
+        return { exitCode: 0 };
+      }
       if (parsed.pipe) output = createOutputOperation(context, context.stdout);
       if (parsed.pipe && parsed.destination !== undefined) await budget.output("caution:  not extracting; -d ignored\n", true);
       const archives = async function* () {
@@ -120,7 +127,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             archivePath = "-";
             archiveStat = spool.stat;
             archiveInput = { source: spool.source, paths: [], volumes: [], close: spool.close };
-            if ((!parsed.pipe || parsed.pipeHeaders) && !parsed.names && !parsed.quiet) await budget.output(`Archive:  -\n`);
+            if ((!parsed.pipe || parsed.pipeHeaders) && !parsed.zipinfo && !parsed.quiet) await budget.output(`Archive:  -\n`);
           } else {
             for (const candidate of [archive, `${archive}.zip`, `${archive}.ZIP`]) {
               checkPath(candidate, limits);
@@ -139,7 +146,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             }
             if (archiveStat.attr.type !== "file") fail("input archive is not a regular file");
             if (archiveStat.attr.size < 0n || archiveStat.attr.size > BigInt(Number.MAX_SAFE_INTEGER) || Number(archiveStat.attr.size) > limits.maxArchiveBytes) fail("archive byte limit exceeded");
-            if ((!parsed.pipe || parsed.pipeHeaders) && !parsed.names && !parsed.quiet) await budget.output(`Archive:  ${filtered(archive)}\n`);
+            if ((!parsed.pipe || parsed.pipeHeaders) && !parsed.zipinfo && !parsed.quiet) await budget.output(`Archive:  ${filtered(archive)}\n`);
             archiveInput = await extraction.operation(() => openZipVolumes({ context, limits, operation: action => extraction.operation(async () => action()) }, archivePath, options.zipHost));
           }
           extraction.inputVolumes = archiveInput.volumes;
@@ -149,25 +156,35 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             && (await extraction.operation(() => statFusePath(context.fs, context.cwd, { signal: context.signal }))).anonymousFiles === true) {
             scratch = createZipScratchFactory(scope, context.cwd);
           }
-          const profile = archiveInput.disks ? { disks: archiveInput.disks } : { prefix: true };
+          const profile = { ...(archiveInput.disks ? { disks: archiveInput.disks } : { prefix: true }), grow: parsed.zipinfo && parsed.zipinfoFormat === "v" };
           const zip = scratch
             ? indexed = await readZipIndexedArchive(archiveInput.source, limits, context.signal, scratch, profile)
             : await readZipArchive(archiveInput.source, limits, context.signal, profile);
-          if (parsed.archiveComment || (!parsed.pipe || parsed.pipeHeaders) && !parsed.names && !parsed.quiet) await comment(zip.comment, budget);
+          if (parsed.archiveComment || (!parsed.pipe || parsed.pipeHeaders) && !parsed.zipinfo && !parsed.quiet) await comment(zip.comment, budget);
           if (parsed.archiveComment) return { exitCode: 0 };
           if (!zip.entries.length) {
             await budget.output(`warning [${filtered(archive)}]:  zipfile is empty\n`, true);
             return { exitCode: 1 };
           }
-          if (parsed.names) {
-            let selected = 0;
+          if (parsed.zipinfo) {
+            if (parsed.zipinfoHeader) await budget.output(`Archive:  ${filtered(archive)}\n`);
+            if (parsed.zipinfoComment) await comment(zip.comment, budget);
+            if (parsed.zipinfoHeader) await budget.output(`Zip file size: ${archiveInput.source.size} bytes, number of entries: ${zip.entries.length}\n`);
+            let selected = 0, total = 0, compressed = 0, index = 0;
             for await (const entry of zip.entries) {
+              index++;
               await budget.member(entry.size);
               checkPath(entry.name, limits);
               if (!await selection.matches(entry.name, true)) continue;
               if (parsed.exclusions.length && await exclusions.matches(entry.name, true)) continue;
-              await budget.output(`${filtered(entry.name)}\n`);
+              await budget.output(zipinfoEntry(entry, filtered(entry.name), parsed.zipinfoFormat, parsed.zipinfoTime, index));
+              if (parsed.zipinfoFormat === "v") {
+                if (entry.comment?.length) await comment(entry.comment, budget);
+                else await budget.output("  There is no file comment.\n");
+              }
               selected++;
+              total += entry.size;
+              compressed += (entry.compressedSize ?? entry.data.length) - ((entry.flags ?? 0) & 1 ? 12 : 0);
             }
             for (let index = 0; index < parsed.patterns.length; index++) if (!selection.matched.has(index)) {
               await budget.output(`caution: filename not matched:  ${filtered(parsed.patterns[index]!)}\n`, true);
@@ -175,6 +192,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             for (let index = 0; index < parsed.exclusions.length; index++) if (!exclusions.matched.has(index)) {
               await budget.output(`caution: excluded filename not matched:  ${filtered(parsed.exclusions[index]!)}\n`, true);
             }
+            if (parsed.zipinfoTotals) await budget.output(`${selected} ${selected === 1 ? "file" : "files"}, ${total} bytes uncompressed, ${compressed} bytes compressed:  ${(total ? 100 * (total - compressed) / total : 0).toFixed(1)}%\n`);
             return { exitCode: selected ? 0 : 11 };
           }
           if (parsed.list && parsed.quiet < 2) await budget.output(parsed.verbose

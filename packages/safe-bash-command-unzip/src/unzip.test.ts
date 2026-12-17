@@ -350,7 +350,7 @@ test("unzip inspection modes enforce limits and report unmatched names", async (
   assert.equal(limited.exitCode, 2);
   assert.match(limited.stderr, /text output limit exceeded/);
   for (const args of [["-1"], ["-Z1p"], ["-zt"]]) {
-    assert.equal((await run(fs, [...args, "sample.zip"])).exitCode, 2);
+    assert.equal((await run(fs, [...args, "sample.zip"])).exitCode, 10);
   }
   assert.equal((await run(fs, ["-z", "missing.zip"])).exitCode, 9);
 });
@@ -1162,4 +1162,44 @@ test("unzip explicit negative modifiers override extended environment defaults",
   assert.deepEqual(result, { exitCode: 0, stdout: "", stderr: "" });
   assert.equal(Buffer.from(await readFuseFile(fs, "/work/FILE.TXT")).toString(), "a\r\n");
   assert.equal((await statFusePath(fs, "/work/FILE.TXT")).mtimeNs, BigInt(new Date(2024, 0, 2, 3, 4, 6).getTime()) * 1000000n);
+});
+
+// Info-ZIP UnZip 6.0 DIAGNOSTICS: 10 = invalid options, 51 = premature
+// archive end, 81 = unsupported compression; a member CRC error is 2.
+test("unzip distinguishes invalid options, unsupported compression and truncated archives", async () => {
+  const fs = await fixture([{ name: "file", body: "ok" }]);
+  for (const args of [["-Q", "sample.zip"], ["sample.zip", "-d"], ["-t", "-p", "sample.zip"]]) {
+    const result = await run(fs, args);
+    assert.equal(result.exitCode, 10, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.startsWith("unzip: "));
+  }
+  await writeFuseFile(fs, "/work/sample.zip", zip([{ name: "file", body: "ok", method: 98 }]));
+  const unsupported = await run(fs, ["-tqq", "sample.zip"]);
+  assert.equal(unsupported.exitCode, 81, unsupported.stderr);
+  assert.match(unsupported.stderr, /unsupported compression method/);
+  const bytes = zip([{ name: "file", body: "ok" }]);
+  await writeFuseFile(fs, "/work/sample.zip", bytes.subarray(0, bytes.length - 8));
+  const truncated = await run(fs, ["-qq", "sample.zip"]);
+  assert.equal(truncated.exitCode, 51, truncated.stderr);
+  assert.match(truncated.stderr, /missing end record|truncated/);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString()), ["sample.zip"]);
+  await writeFuseFile(fs, "/work/sample.zip", bytes);
+  assert.deepEqual(await run(fs, ["-tqq", "sample.zip"]), { exitCode: 0, stdout: "", stderr: "" });
+});
+
+for (const mode of ["-t", "-oq", "-p"]) test(`unzip ${mode} continues after a member CRC failure`, async () => {
+  const fs = await fixture([{ name: "broken", body: "bad", crc: 1 }, { name: "healthy", body: "good" }]);
+  await writeFuseFile(fs, "/work/broken", Buffer.from("original"));
+  const result = await run(fs, [mode, "sample.zip"]);
+  assert.equal(result.exitCode, 2, result.stderr);
+  assert.match(result.stderr, /broken.*CRC32 mismatch/);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/broken")).toString(), "original");
+  if (mode === "-oq") assert.equal(Buffer.from(await readFuseFile(fs, "/work/healthy")).toString(), "good");
+  else await assert.rejects(statFusePath(fs, "/work/healthy"));
+  if (mode === "-t") {
+    assert.match(result.stdout, /testing: healthy +OK/);
+    assert.match(result.stdout, /At least one error/);
+  }
+  if (mode === "-p") assert.equal(result.stdout, "badgood");
 });

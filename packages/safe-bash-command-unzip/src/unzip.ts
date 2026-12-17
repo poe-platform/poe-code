@@ -5,7 +5,7 @@ import { spoolZipSource } from "safe-bash-zip-engine/zip/safety";
 import { withArchiveInputByteBudget } from "safe-bash-io-engine/commands/archive/internal";
 import { Extraction } from "./unzip/safety.js";
 import { collectBytes,dirname,readBytes,resolvePath,writeBytes,type CommandContext,type CommandDefinition } from "safe-bash-contracts";
-import { PublicDiagnostic,publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
+import { PublicDiagnostic,UsageError,publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { createOutputOperation,type OutputOperation } from "safe-bash-contracts/output";
 import { byteLength,encodeBytes } from "safe-bash-io-engine/byte-encoding";
@@ -16,6 +16,20 @@ import { Selection } from "safe-bash-zip-engine/unzip/arguments";
 import { decodeZipEntry,readZipArchive,readZipIndexedArchive,type ZipIndexedArchive,type ZipEntry } from "safe-bash-zip-engine/zip-format";
 import { readZipPassword } from "safe-bash-zip-engine/zip/crypto";
 import { openZipVolumes } from "safe-bash-zip-engine/zip/volumes";
+
+// The pinned ZIP engine exposes these public diagnostics; keep sandbox and
+// resource failures on the fatal path instead of treating them as bad members.
+function errorCode(error: unknown): number {
+  if (error instanceof UsageError) return 10;
+  if (error instanceof PublicDiagnostic) {
+    if (["ZIP unsupported compression method", "ZIP unsupported AES compression method", "ZIP encryption is unsupported",
+      "ZIP unsupported extraction version (including ZIP64)", "ZIP unsupported LZMA extraction version"].includes(error.message)) return 81;
+    if (["ZIP missing end record", "ZIP truncated or missing end of central directory", "ZIP truncated central metadata",
+      "ZIP truncated central record",
+      "ZIP truncated encryption header", "ZIP truncated extra field", "ZIP truncated extra field payload"].includes(error.message)) return 51;
+  }
+  return 2;
+}
 
 function filtered(name: string): string {
   let output = "";
@@ -220,6 +234,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
           let exitCode = 0;
           let selected = 0;
           let badPasswords = 0;
+          let badChecksum = false;
           let total = 0;
           let compressedTotal = 0;
           let password = parsed.password;
@@ -422,10 +437,15 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             } catch (error) {
               failed = true;
               context.signal.throwIfAborted();
-              if (!(error instanceof PublicDiagnostic) || error.message !== "ZIP incorrect password") throw error;
-              badPasswords++;
-              await budget.output(`skipping: ${filtered(entry.name)}  incorrect password\n`, true);
-              failed = false;
+              if (!(error instanceof PublicDiagnostic)) throw error;
+              if (error.message === "ZIP incorrect password") {
+                badPasswords++;
+                await budget.output(`skipping: ${filtered(entry.name)}  incorrect password\n`, true);
+                failed = false;
+              } else if (error.message === "ZIP CRC32 mismatch") {
+                badChecksum = true;
+                await budget.output(`unzip: ${filtered(entry.name)}: ${error.message}\n`, true);
+              } else throw error;
             } finally { if (failed) await extraction.release().catch(() => {}); else await extraction.release(); }
           }
           if (parsed.list) {
@@ -457,7 +477,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             await budget.output(`caution: filename not matched:  ${filtered(parsed.patterns[index]!)}\n`, !parsed.test);
             exitCode = 11;
           }
-          const resultCode = badPasswords ? badPasswords === selected ? 82 : 1 : selected ? exitCode : 11;
+          const resultCode = badChecksum ? 2 : badPasswords ? badPasswords === selected ? 82 : 1 : selected ? exitCode : 11;
           for (let index = 0; !parsed.list && index < parsed.exclusions.length; index++) if (!exclusions.matched.has(index)) {
             await budget.output(`caution: excluded filename not matched:  ${filtered(parsed.exclusions[index]!)}\n`, !parsed.test);
           }
@@ -475,7 +495,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
         } catch (error) {
           context.signal.throwIfAborted();
           await budget.output(`unzip: ${display(publicDiagnosticMessage(error, context.onInternalError).slice(0, limits.maxDiagnosticBytes))}\n`, true);
-          resultCode = Math.max(resultCode, 2);
+          resultCode = Math.max(resultCode, errorCode(error));
         } finally {
           await Promise.all([extraction.close(), archiveInput?.close(), indexed?.close(), scratch?.close()]);
           await answers?.close();
@@ -488,7 +508,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
       original.signal.throwIfAborted();
       const message = display(publicDiagnosticMessage(error, original.onInternalError).slice(0, limits.maxDiagnosticBytes));
       await writeBytes(original.stderr, encodeBytes(`unzip: ${message}\n`).subarray(0, limits.maxDiagnosticBytes), original.signal);
-      return { exitCode: 2 };
+      return { exitCode: errorCode(error) };
     } finally { await close(); }
   }) };
 }

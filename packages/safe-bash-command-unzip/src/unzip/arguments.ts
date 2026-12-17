@@ -1,3 +1,4 @@
+import { UsageError } from "safe-bash-contracts/diagnostics";
 import { zipEnvironmentArguments } from "safe-bash-zip-engine/zip/environment";
 import { getCommandArguments,readBytes,type ByteSource,type CommandContext } from "safe-bash-contracts";
 import { shellValueByteLength,shellValueBytes } from "safe-bash-contracts/value";
@@ -77,7 +78,7 @@ export function parseArguments(context: Pick<CommandContext, "args" | "argumentV
         if (flag === "P") {
           const attached = offset + 1 < argument.length;
           const value = argument.slice(offset + 1) || args[++index];
-          if (value === undefined) fail("password option requires a value");
+          if (value === undefined) throw new UsageError("password option requires a value");
           passwordArguments.add(index - prefixLength);
           const raw = index >= prefixLength ? rawArguments?.bytes(index - prefixLength) : undefined;
           password = raw ? new Uint8Array(raw.subarray(attached ? offset + 1 : 0)) : encodeBytes(value);
@@ -116,12 +117,12 @@ export function parseArguments(context: Pick<CommandContext, "args" | "argumentV
         else if (flag === "U") unicode = Math.max(0, unicode + (negative ? -negative : 1));
         else if (flag === "X") ownership = enabled;
         else if (flag === "d") {
-          if (destination !== undefined) fail("-d may only be specified once");
+          if (destination !== undefined) throw new UsageError("-d may only be specified once");
           destination = argument.slice(offset + 1) || args[++index];
-          if (!destination) fail("must specify directory to which to extract with -d option");
+          if (!destination) throw new UsageError("must specify directory to which to extract with -d option");
           checkPath(destination, limits);
           break;
-        } else fail(`unsupported option: -${flag}`);
+        } else throw new UsageError(`unsupported option: -${flag}`);
         negative = 0;
       }
     } else if (archive === undefined) archive = argument;
@@ -132,18 +133,18 @@ export function parseArguments(context: Pick<CommandContext, "args" | "argumentV
   }
   pipeHeaders = pipeHeaders && !pipe;
   pipe = pipe || pipeHeaders;
-  if (zipinfo && (list || test || pipe || archiveComment || overwrite || neverOverwrite || junkPaths || update || destination !== undefined || password !== undefined)) fail("zipinfo mode cannot be combined with extraction or test options");
+  if (zipinfo && (list || test || pipe || archiveComment || overwrite || neverOverwrite || junkPaths || update || destination !== undefined || password !== undefined)) throw new UsageError("zipinfo mode cannot be combined with extraction or test options");
   if (help || archive === undefined && (verbose || zipinfo)) return { information: verbose ? "version" : zipinfo ? "zipinfo" : "help" } as const;
-  if (archive === undefined) fail(unzipUsage);
+  if (archive === undefined) throw new UsageError(unzipUsage);
   checkPath(archive, limits);
   zipinfoFormat ??= zipinfoHeader || zipinfoTotals ? "none" : "s";
   if (zipinfoFormat === "1") zipinfoHeader = zipinfoTotals = zipinfoComment = false;
   else if ((zipinfoFormat === "s" || zipinfoFormat === "m" || zipinfoFormat === "l") && !patterns.length && !exclusions.length) {
     zipinfoHeader = zipinfoTotals = true;
   } else if (zipinfoFormat === "v") zipinfoHeader = zipinfoComment = true;
-  if (archiveComment && (list || test || pipe || overwrite || destination !== undefined)) fail("archive comment mode cannot be combined with extraction, listing or test options");
-  if (test && (list || pipe || destination !== undefined)) fail("unzip test mode cannot be combined with listing, pipe or destination");
-  if (timestamp && (list || test || pipe || zipinfo || archiveComment || destination !== undefined)) fail("archive timestamp mode cannot be combined with other operations");
+  if (archiveComment && (list || test || pipe || overwrite || destination !== undefined)) throw new UsageError("archive comment mode cannot be combined with extraction, listing or test options");
+  if (test && (list || pipe || destination !== undefined)) throw new UsageError("unzip test mode cannot be combined with listing, pipe or destination");
+  if (timestamp && (list || test || pipe || zipinfo || archiveComment || destination !== undefined)) throw new UsageError("archive timestamp mode cannot be combined with other operations");
   return { textMode, lowercase, skipTimes, backup, timestamp, unicode, ownership, test, quiet, password, zipinfo, zipinfoFormat, zipinfoHeader, zipinfoTotals, zipinfoComment, zipinfoTime, archiveComment, list: list && !pipe, verbose, caseInsensitive, update, freshen, exclusions, pipe, pipeHeaders, overwrite, neverOverwrite, junkPaths, destination, archive, patterns };
 }
 

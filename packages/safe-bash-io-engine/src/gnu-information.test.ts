@@ -219,3 +219,27 @@ test("realpath information recognizes its complete option set and unique prefixe
   }
  }
 });
+
+// GNU coreutils 9.4 seq stops option parsing at the first operand.
+test("seq information accepts prefixes before operands and respects option arguments", () => {
+  for (const option of ["--help", "--version"]) {
+    const expected = gnuInformationSync("seq", [option]);
+    assert.ok(expected);
+    for (const prefix of [option.slice(0, 3), option.slice(0, -1), option]) {
+      for (const preceding of [[], ["-w"], ["--equ"], ["--sep", ":"], ["-s", "--help"], ["--for=%g"]]) {
+        assert.equal(gnuInformationSync("seq", [...preceding, prefix]), expected);
+      }
+      for (const preceding of [["--"], ["--sep"], ["-f"], ["--unknown"], ["--equal-width=yes"]]) {
+        assert.equal(gnuInformationSync("seq", [...preceding, prefix]), undefined);
+      }
+    }
+  }
+});
+
+test("seq information stops at numeric and nonnumeric operands", () => {
+  for (const operand of ["2", "-2", ".5", "-.5", "-", "invalid"]) {
+    for (const option of ["--help", "--version", "--he", "--ver"]) {
+      assert.equal(gnuInformationSync("seq", [operand, option]), undefined);
+    }
+  }
+});

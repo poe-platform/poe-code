@@ -66,11 +66,11 @@ for (const [encoding, width, little] of [["l", 2, true], ["b", 2, false], ["L", 
       [{ maxInputBytes: bytes.length - 1 }, "input"],
       [{ maxRecordBytes: 4 }, "record"],
       [{ maxOutputBytes: 4 }, "output"],
-      [{ maxSteps: bytes.length }, "step"],
+      [{ maxSteps: width * 3 }, "step"],
     ] as const) {
       const result = await run(bytes, ["-e", encoding], bytes.length, limits);
       assert.equal(result.exitCode, 1, label);
-      assert.equal(result.stdout, "", label);
+      assert.equal(result.stdout, label === "record" || label === "output" ? "hell" : "", label);
       assert.ok(result.stderr.includes(`${label} limit exceeded`), result.stderr);
     }
   });

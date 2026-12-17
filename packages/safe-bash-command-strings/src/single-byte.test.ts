@@ -75,16 +75,16 @@ test("Unicode modes retain incomplete and invalid sequences across chunk boundar
 });
 
 test("single-byte fast paths retain finite input, record, output and step budgets", async () => {
-  for (const [bytes, limits, label] of [
-    [Buffer.alloc(16), { maxSteps: 16 }, "step"],
-    [Buffer.alloc(16, 65), { maxSteps: 16 }, "step"],
-    [Buffer.alloc(16), { maxInputBytes: 15 }, "input"],
-    [Buffer.alloc(16, 65), { maxRecordBytes: 15 }, "record"],
-    [Buffer.from("hello\0"), { maxOutputBytes: 4 }, "output"],
+  for (const [bytes, limits, label, stdout] of [
+    [Buffer.alloc(16), { maxSteps: 16 }, "step", ""],
+    [Buffer.alloc(16, 65), { maxSteps: 16 }, "step", "AAAA"],
+    [Buffer.alloc(16), { maxInputBytes: 15 }, "input", ""],
+    [Buffer.alloc(16, 65), { maxRecordBytes: 15 }, "record", "AAAA"],
+    [Buffer.from("hello\0"), { maxOutputBytes: 4 }, "output", "hell"],
   ] as const) {
     const result = await run(bytes, [], bytes.length, limits);
     assert.equal(result.exitCode, 1);
-    assert.equal(result.stdout.length, 0);
+    assert.equal(result.stdout.toString(), stdout);
     assert.ok(result.stderr.includes(`${label} limit exceeded`), result.stderr);
   }
   assert.deepEqual(await run(Buffer.from("hello\0"), [], 2, { maxInputBytes: 6, maxRecordBytes: 5, maxOutputBytes: 6, maxChunkBytes: 2 }), {

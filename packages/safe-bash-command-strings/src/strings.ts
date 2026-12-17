@@ -82,23 +82,35 @@ ${objectTargets.map(target => `  ${target}`).join("\n")}
     if (parsed.operands.length && !files.length) throw new UsageError("missing file operand after '-' (use no operands for stdin)");
     const scan = async (source: ByteSource, name: string, regionOffset = 0) => {
       const record = new RecordBuffer(session);
-      let offset = 0, start = 0, characters = 0;
+      let offset = 0, start = 0, characters = 0, recordBytes = 0;
+      let emitting = false;
       const unit: number[] = [];
       const utf8: number[] = [];
       let utf8Width = 0;
-      const flush = async () => {
-        if (characters >= minimum) {
+      const output = async () => {
+        if (!emitting) {
           const label = parsed.flags.has("f") ? `${name === "-" ? "{standard input}" : name}: ` : "";
           const location = radix === undefined ? "" : `${start.toString(radix === "x" ? 16 : radix === "o" ? 8 : 10).padStart(7, " ")} `;
           await session.output(new TextEncoder().encode(label + location));
-          await session.output(record.view());
+          emitting = true;
+        }
+        await session.output(record.view());
+        record.clear();
+      };
+      const flush = async () => {
+        if (characters >= minimum) {
+          await output();
           await session.output(separator);
         }
         record.clear();
         characters = 0;
+        recordBytes = 0;
+        emitting = false;
       };
       const append = (bytes: readonly number[], position: number) => {
         if (!characters) start = regionOffset + position;
+        recordBytes += bytes.length;
+        session.check(recordBytes, limits.maxRecordBytes, "record");
         for (const byte of bytes) record.push(byte);
         characters++;
       };
@@ -140,6 +152,7 @@ ${objectTargets.map(target => `  ${target}`).join("\n")}
               if (utf8.length) { utf8.length = 0; await flush(); }
               if (byte === 9 || byte >= 32 && (byte <= 126 || encoding === "S" && byte >= 128) || parsed.flags.has("w") && byte >= 10 && byte <= 13) {
                 if (!characters) start = regionOffset + offset;
+                session.check(++recordBytes, limits.maxRecordBytes, "record");
                 record.push(byte);
                 characters++;
               } else if (characters) await flush();
@@ -160,8 +173,10 @@ ${objectTargets.map(target => `  ${target}`).join("\n")}
               }
             }
           }
+          if (characters >= minimum && (!emitting || record.size >= 16384)) await output();
           offset++;
         }
+        if (characters >= minimum && record.size) await output();
       }
       await flush();
     };

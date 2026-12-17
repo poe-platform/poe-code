@@ -119,7 +119,8 @@ export function createTacWithSettings(limits: StreamInspectionLimits): CommandDe
       if (parsed.flags.has("r")) {
         const locale = (session.context.env.LC_ALL || session.context.env.LC_CTYPE || session.context.env.LANG || "C").toUpperCase().split("@")[0]!;
         const utf8 = locale.endsWith("UTF-8") || locale.endsWith("UTF8");
-        const matches = reverseEmacsSteps({ kind: "bre-search", pattern: separator, profile: utf8 ? "utf8-scalar" : "byte", limits: {
+        const matches = reverseEmacsSteps({ kind: "bre-search", pattern: separator, profile: utf8 ? "utf8-scalar" : "byte",
+          collate: session.context.env.LC_ALL || session.context.env.LC_COLLATE || session.context.env.LANG || "C", limits: {
           ...exprMatchCeilings, maxSubjectBytes: limits.maxInputBytes, maxSteps: Math.min(limits.maxSteps, exprMatchCeilings.maxSteps),
         } }, bytes.subarray(0, size));
         try {

@@ -33,6 +33,8 @@ For named regular files with a stable, seekable snapshot, literal separators are
 
 Input limits still admit the whole named file before output, and record, output, chunk, and work limits remain enforced.
 
-Literal or regex separators are supported. An empty literal separator means NUL; an empty regex separator is rejected. Locale-sensitive regex ranges have the documented GNU-compatible restrictions.
+Literal or regex separators are supported. An empty literal separator means NUL; an empty regex separator is rejected. Regex character decoding follows `LC_ALL`, `LC_CTYPE`, then `LANG`; collation follows `LC_ALL`, `LC_COLLATE`, then `LANG`. UTF-8 language locales use the runtime’s `Intl.Collator` for ranges and single-character equivalence classes, so `[a-z]` and `[[=e=]]` can match `é` in `en_US.UTF-8`. C/POSIX and C.UTF-8 keep code-point ordering; GNU’s rejection of multibyte range endpoints remains in UTF-8 character mode with C collation.
+
+Locale support is portable rather than a copy of host glibc locale data: decoding supports UTF-8 and byte mode, word classification uses fixed Unicode 12.1 tables, and collating symbols must name one character. Legacy multibyte encodings and multi-character collating symbols are not supported. Literal separators always compare raw bytes.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

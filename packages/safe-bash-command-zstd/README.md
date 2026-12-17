@@ -32,7 +32,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Registers `zstd`, `unzstd`, and `zstdcat`. Choose levels `-1` through `-19`, enable `-20` through `-22` with `--ultra`, or use `--fast[=NUM]` for faster compression. The codec also supports the documented frame/window controls. Files are retained by default; `--rm` removes the compressed source after decompression. Decoded-byte limits are opt-in.
+Registers `zstd`, `unzstd`, and `zstdcat`. Choose levels `-1` through `-19`, enable `-20` through `-22` with `--ultra`, or use `--fast[=NUM]` for faster compression. The codec also supports the documented frame/window controls. Named files include their uncompressed size in the frame by default. Use `--no-content-size` to omit it or `--content-size` to enable it again; `--stream-size=BYTES` pledges the size of stdin. Files are retained by default; `--rm` removes the compressed source after decompression. Decoded-byte limits are opt-in.
 
 `--filelist` reads one path per line, relative to the shell’s current directory; repeat it to read multiple lists. `--output-dir-flat` requires an existing directory. `--output-dir-mirror` creates directories and preserves input hierarchy, rejecting paths containing `..`. Recursive traversal skips symlinks. Batch outputs retain the sandbox’s collision protection: overlapping sources or duplicate destinations fail before file publication, including with `-f`.
 

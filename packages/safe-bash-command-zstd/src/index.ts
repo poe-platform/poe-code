@@ -26,7 +26,7 @@ export function createZstdCommand(config: ZstdCommandsOptions = {}, name: typeof
   const command = define(name, async (context) => {
     const options = parseZstdOptions(name, context.args);
     if (options.help) {
-      await output(context, `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-r, --recursive\n--filelist FILE\n--output-dir-flat DIR\n--output-dir-mirror DIR\n-o FILE (use - for stdout)\n-k, --keep\n-f, --force\n-t, --test\n-l, --list (frame and size information; named files only)\n-1..-19, --best (level 9)\n--ultra enables levels 20..22\n--fast[=NUM] selects faster compression (default acceleration: 1)\n-q, --quiet (repeat to suppress errors)\nDefault compression level: ${options.level}.\n-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`);
+      await output(context, `Usage: ${name} [OPTION]... [FILE]...\n-c, --stdout, --to-stdout\n-d, --decompress, --uncompress\n-r, --recursive\n--filelist FILE\n--output-dir-flat DIR\n--output-dir-mirror DIR\n-o FILE (use - for stdout)\n-k, --keep\n-f, --force\n-t, --test\n-l, --list (frame and size information; named files only)\n--content-size, --no-content-size (include or omit known frame size)\n--stream-size=BYTES (pledged size for stdin)\n-1..-19, --best (level 9)\n--ultra enables levels 20..22\n--fast[=NUM] selects faster compression (default acceleration: 1)\n-q, --quiet (repeat to suppress errors)\nDefault compression level: ${options.level}.\n-h, --help\nNo FILE or FILE '-' uses stdin; file output uses private VFS staging.\n`);
       return { exitCode: 0 };
     }
     if (options.zstdLevelWarning && !options.quiet) await writeDiagnostic(context.stderr, options.zstdLevelWarning, context.signal);

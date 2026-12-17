@@ -51,6 +51,12 @@ export class WalkBudget {
   private nameCharset: Charset | undefined;
   constructor(readonly context: CommandContext, readonly limits: TreeLimits) {}
 
+  get remainingMetadataBytes(): number { return this.limits.maxMetadataBytes - this.metadata; }
+
+  metadataBytes(count: number): void {
+    this.check(this.metadata += count, this.limits.maxMetadataBytes, "metadata");
+  }
+
   get remainingEntries(): number { return this.limits.maxEntries - this.entries; }
 
   filenameCharset(): Charset { return this.nameCharset ??= environmentCharset(this, false); }

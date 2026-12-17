@@ -18,6 +18,13 @@ flowchart LR
 | Show directories only     | `tree -d /work`   |
 | Include hidden entries    | `tree -a /work`   |
 | Produce structured output | `tree -J /work`   |
+| Show matching source files | `tree --prune -P '*.ts' /work` |
+| Match patterns without case | `tree --ignore-case -P '*.TXT' /work` |
+| Include a matching directory's files | `tree --matchdirs --prune -P 'src/' /work` |
+| Hide directory names | `tree -I 'cache/|build/' /work` |
+| Respect virtual ignore files | `tree --gitignore /work` |
+| Use an explicit ignore file | `tree --gitfile=/work/ignore /work` |
+| Display file comments | `tree --info /work` |
 | Inspect permissions and owners | `tree -pug /work` |
 | Show sizes and directory totals | `tree -h --du /work` |
 | Inventory timestamps and identities | `tree -Js --timefmt='%F %T' --inodes --device /work` |
@@ -63,6 +70,18 @@ Pass `limits` to `treeCommands()` to cap traversal depth, visited entries, entri
 Metadata comes from the virtual filesystem: `-p` shows permissions, `-u`/`-g` show owner IDs (`root` for zero), `-s` shows bytes, and `-h`/`--si` scale by 1024/1000. `--du` sums selected descendants plus each directory's own size, respecting `-L`, filters, and traversal limits. `--metafirst` places metadata before branches. No host account database is consulted.
 
 `-D` shows modification times; `--timefmt` accepts strftime formats and enables timestamps. Dates use the virtual `TZ` (UTC by default) and `LC_ALL`/`LC_TIME`/`LANG` locale. Missing metadata appears as `?` in text and `null` in JSON. JSON byte sizes and identity fields retain exact integer digits; use a lossless JSON reader for values above JavaScript's safe integer range. Human sizes are strings; the `--du` report always contains an exact byte total.
+
+Patterns support `*`, `**`, `?`, bracket ranges, `|` alternatives, and backslash literals. A trailing `/` matches directories only. As in tree 2.2.1, `-P` and `-I` match basenames; `--matchdirs` also matches directory paths relative to the listed root and includes the files immediately inside a matching directory. Use a pattern such as `src/**/` for matching deeper directories. `--prune` removes empty filtered directories, except matching directories selected by `--matchdirs`.
+
+`--gitignore` reads scoped `.gitignore` files and the virtual `$GIT_DIR/info/exclude`, when set. `--gitfile` adds an explicit ignore file. Ignore files support relative paths, globstars, directory rules, comments, and `!` exceptions; like tree 2.2.1, matching exceptions take precedence over exclusions. Ignored directories are not traversed. These options do not read host Git configuration.
+
+`--info` reads scoped `.info` files; `--infofile` adds an explicit file. Put one or more patterns on separate lines, followed by tab-indented comment lines. Comments appear below text entries and in the JSON `info` field. Ignore files and comments share the traversal's metadata and work budgets.
+
+`-X` emits XML and `-H baseHREF` emits HTML. `-T` sets the HTML title, `--nolinks` omits links, and `--hintro`/`--houtro` read custom HTML from virtual files. A leading `-` in the base URL removes the listed root from links. Names, titles, and link attributes are escaped for markup; path components are URL-encoded. `-o` writes to a virtual file. Combine `-R` and `-L` to generate `00Tree.html` pages at each depth boundary, sharing the invocation's traversal and output budgets.
+
+`--fromfile` builds a tree from newline-separated paths, and `--fromtabfile` uses tab indentation to describe nesting. Operands select virtual input files; `.` reads standard input. `--fflinks` splits link targets at the first ` -> `. Listed paths need not exist and are never looked up. Invalid UTF-8, NULs, and skipped tab indentation levels produce errors. Path lists share the entry, depth, metadata, and work limits; recursive page generation applies to filesystem input.
+
+`-C` forces color, with `TREE_COLORS` or `LS_COLORS` type and suffix colors. `-A` uses ANSI branch graphics; `-S` or `--charset=IBM437` emits CP437 branch bytes. `-q` replaces unprintable characters with `?`; `-N` preserves literal characters; `-Q` quotes names; `-F` appends directory and executable indicators. `--hyperlink` adds OSC 8 links to virtual absolute paths. `--scheme` and `--authority` customize their URLs; the default is `file://` with no host authority.
 
 UTF-8 locales selected by `LC_ALL`, `LC_CTYPE`, or `LANG` use Unicode branches. `--charset` and `TREE_CHARSET` override locale selection. Spaces in filenames and symlink targets remain unchanged.
 

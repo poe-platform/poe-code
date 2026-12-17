@@ -17,6 +17,13 @@ export interface Arguments {
   device: boolean;
   metafirst: boolean;
   all: boolean;
+  ignoreCase: boolean;
+  matchdirs: boolean;
+  prune: boolean;
+  gitignore: boolean;
+  gitfiles: string[];
+  info: boolean;
+  infofiles: string[];
   directories: boolean;
   follow: boolean;
   full: boolean;
@@ -47,7 +54,8 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
     if (/[\ud800-\udfff]/u.test(arg)) throw new UsageError("arguments must be well-formed Unicode");
   }
   const result: Arguments = { permissions: false, user: false, group: false, size: false, human: false,
-    si: false, du: false, date: false, timefmt: undefined, inodes: false, device: false, metafirst: false, all: false, directories: false, follow: false, full: false, indent: true,
+    si: false, du: false, date: false, timefmt: undefined, inodes: false, device: false, metafirst: false, all: false, ignoreCase: false, matchdirs: false, prune: false, gitignore: false,
+    gitfiles: [], info: false, infofiles: [], directories: false, follow: false, full: false, indent: true,
     json: false, report: true, reverse: false, dirsFirst: false, filesFirst: false, charset: "ASCII", level: undefined,
     sort: "name", filelimit: 0, include: [], exclude: [], operands: [], help: false, version: false };
   let ended = false;
@@ -69,6 +77,19 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
     if (arg === "--timefmt" || arg.startsWith("--timefmt=")) {
       result.timefmt = value("--timefmt", arg.startsWith("--timefmt=") ? arg.slice(10) : undefined);
       result.date = true; continue;
+    }
+    if (arg === "--ignore-case") { result.ignoreCase = true; continue; }
+    if (arg === "--matchdirs") { result.matchdirs = true; continue; }
+    if (arg === "--prune") { result.prune = true; continue; }
+    if (arg === "--gitignore") { result.gitignore = true; continue; }
+    if (arg === "--info") { result.info = true; continue; }
+    if (arg === "--gitfile" || arg.startsWith("--gitfile=")) {
+      result.gitfiles.push(value("--gitfile", arg.startsWith("--gitfile=") ? arg.slice(10) : undefined));
+      result.gitignore = true; continue;
+    }
+    if (arg === "--infofile" || arg.startsWith("--infofile=")) {
+      result.infofiles.push(value("--infofile", arg.startsWith("--infofile=") ? arg.slice(11) : undefined));
+      result.info = true; continue;
     }
     if (arg === "--noreport") { result.report = false; continue; }
     if (arg === "--dirsfirst") { result.dirsFirst = true; result.filesFirst = false; continue; }
@@ -137,7 +158,8 @@ export function parse(args: readonly string[], budget: WalkBudget): Arguments {
 
 export const help = `Usage: tree [-adlfirnJvUpugshD] [-L depth] [-P pattern] [-I pattern] [--dirsfirst|--filesfirst]
             [--si] [--du] [--timefmt=format] [--inodes] [--device] [--metafirst]
-            [--sort=name|version|size|mtime|ctime|none] [--filelimit=number]
+            [--ignore-case] [--matchdirs] [--prune] [--gitignore] [--gitfile=file]
+            [--info] [--infofile=file] [--sort=name|version|size|mtime|ctime|none] [--filelimit=number]
             [--charset=ASCII|US-ASCII|UTF-8|UTF8] [--noreport] [--] [path ...]
 Virtual filesystem tree; no native processes or implicit host access.
 Default: visible entries, no symlink traversal, locale-aware name order,
@@ -147,12 +169,16 @@ then LANG (C byte order by default). -t/-c sort oldest first; --sort=size
 sorts largest first. --filesfirst groups files first; -U disables grouping.
 -l follows directory links; ancestor
 cycles are skipped. -P includes files; -I excludes files and directories.
-Basename patterns: *, ?, bracket ranges, | alternatives, backslash literals.
+Patterns: *, **, ?, bracket ranges, | alternatives, backslash literals;
+a trailing / selects directories. -P/-I match basenames; --matchdirs also
+matches relative directory paths and includes their immediate contents.
+--prune removes empty filtered branches. --gitignore/--gitfile read virtual
+ignore files; --info/--infofile display scoped virtual file comments.
 -J emits JSON; -i removes text branches or JSON formatting whitespace.
 -p/-u/-g show permissions and virtual owners; -s/-h/--si show sizes.
 -D/--timefmt show modification times using virtual TZ/locale (default UTC/C).
 --du totals the selected tree within depth/filter limits, including directories.
 Unavailable metadata is ? in text and null in JSON; owners use numeric IDs
 (root for ID 0), without host account lookups. --metafirst precedes branches.
-Unsupported options and path/globstar patterns are rejected before VFS I/O.
+Unsupported options are rejected before VFS I/O.
 `;

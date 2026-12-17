@@ -39,7 +39,7 @@ for (const { args, env, milliseconds } of cases) {
    setTimeout(fn, ms) { steps.push(ms); queueMicrotask(fn); return fn; },
    clearTimeout() {},
   } }).execute({
-   command: "sleep", args: values.args, argumentValues: values, cwd: "/", env,
+   command: "sleep", args: values.args, argumentValues: values, cwd: "/", env: { LC_MESSAGES: "C", ...env },
    fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -47,7 +47,7 @@ for (const { args, env, milliseconds } of cases) {
   });
   assert.equal(result.exitCode, milliseconds === undefined ? 1 : 0, stderr);
   assert.equal(stdout, "");
-  assert.equal(stderr, milliseconds === undefined ? `sleep: invalid time interval: ${args.at(-1)}\n` : "");
+  assert.equal(stderr, milliseconds === undefined ? `sleep: invalid time interval '${args.at(-1)}'\nTry 'sleep --help' for more information.\n` : "");
   assert.deepEqual(steps, milliseconds ? [milliseconds] : []);
  });
 }

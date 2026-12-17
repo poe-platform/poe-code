@@ -71,7 +71,7 @@ for (const args of [["0"], ["0.001"], ["inf", "bad"], ["1e999", "--", "-1"], ["N
   });
   const valid = args[0] === "0" || args[0] === "0.001";
   assert.equal(result.exitCode, valid ? 0 : 1);
-  assert.equal(output, valid ? "" : `sleep: invalid time interval: ${args.at(-1)}\n`);
+  assert.equal(output, valid ? "" : `sleep: invalid time interval '${args.at(-1)}'\nTry 'sleep --help' for more information.\n`);
   assert.deepEqual(steps, args[0] === "0.001" ? [1] : []);
  });
 }

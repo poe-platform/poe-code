@@ -1,8 +1,22 @@
 import type { CommandDefinition } from "safe-bash-contracts";
 import { command, CommandFailure, defaultSleepScheduler, emit, type Settings } from "safe-bash-calendar-engine/time-env/shared";
 
-function duration(arguments_: readonly string[], locale: string): number {
-  if (!arguments_.length) throw new CommandFailure("missing operand");
+const usageHint = "Try 'sleep --help' for more information.";
+
+function quote(value: string, utf8: boolean): string {
+  const escapes: Readonly<Record<number, string>> = { 7: "a", 8: "b", 9: "t", 10: "n", 11: "v", 12: "f", 13: "r" };
+  let result = utf8 ? "‘" : "'";
+  for (const character of value) {
+    const point = character.codePointAt(0)!;
+    if (point === 92 || !utf8 && point === 39 || utf8 && character === "’") result += `\\${character}`;
+    else if (point < 32 || point >= 127 && (!utf8 || point <= 159)) {
+      for (const byte of new TextEncoder().encode(character)) result += `\\${escapes[byte] ?? byte.toString(8).padStart(3, "0")}`;
+    } else result += character;
+  }
+  return result + (utf8 ? "’" : "'");
+}
+
+function duration(arguments_: readonly string[], locale: string, utf8: boolean): number {
   let decimal = ".";
   const language = locale.split(".")[0]!.split("@")[0]!.replaceAll("_", "-");
   if (language !== "C" && language !== "POSIX") {
@@ -14,19 +28,20 @@ function duration(arguments_: readonly string[], locale: string): number {
     } catch { /* Invalid or unsupported locales retain the C decimal point. */ }
   }
   let seconds = 0;
+  const invalid: string[] = [];
   for (const value of arguments_) {
     const infinity = value.trimStart();
     const unsuffixed = ["s", "m", "h", "d"].includes(infinity.at(-1) ?? "") ? infinity.slice(0, -1) : infinity;
     if (["inf", "+inf", "infinity", "+infinity"].includes(unsuffixed.toLowerCase())) { seconds = Infinity; continue; }
     const match = /^[ \t\n\r\v\f]*([+-]?)((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|0[xX](?:[\da-fA-F]+(?:\.[\da-fA-F]*)?|\.[\da-fA-F]+)(?:[pP][+-]?\d+)?)([smhd]?)$/.exec(value.replace(decimal, "."));
-    if (!match) throw new CommandFailure(`invalid time interval: ${value}`);
+    if (!match) { invalid.push(value); continue; }
     const hexadecimal = /^0[xX]([\da-fA-F]*)(?:\.([\da-fA-F]*))?(?:[pP]([+-]?\d+))?$/.exec(match[2]!);
     let operand: number;
     if (hexadecimal) {
       const fraction = hexadecimal[2] ?? "";
       let coefficient = BigInt(`0x${hexadecimal[1]}${fraction}`);
       if (!coefficient) continue;
-      if (match[1] === "-") throw new CommandFailure(`invalid time interval: ${value}`);
+      if (match[1] === "-") { invalid.push(value); continue; }
       const exponent = BigInt(hexadecimal[3] ?? "0") - 4n * BigInt(fraction.length);
       const bits = BigInt(coefficient.toString(2).length);
       // Bound expansion for arbitrarily large exponents before converting to double.
@@ -40,10 +55,12 @@ function duration(arguments_: readonly string[], locale: string): number {
     } else {
       operand = Number(match[2]);
     }
-    if (operand && match[1] === "-") throw new CommandFailure(`invalid time interval: ${value}`);
+    if (operand && match[1] === "-") { invalid.push(value); continue; }
     const multiplier = match[3] === "d" ? 86400 : match[3] === "h" ? 3600 : match[3] === "m" ? 60 : 1;
     seconds += operand * multiplier;
   }
+  if (invalid.length) throw new CommandFailure(
+    invalid.map(value => `invalid time interval ${quote(value, utf8)}`).join("\nsleep: ") + `\n${usageHint}`);
   return seconds * 1000;
 }
 
@@ -96,6 +113,9 @@ function delay(milliseconds: number, signal: AbortSignal, configuration: Setting
 
 export function createSleepWithSettings(configuration: Settings): CommandDefinition {
   return command("sleep", configuration, async context => {
+    if (!context.args.length) throw new CommandFailure(`missing operand\n${usageHint}`);
+    const messagesLocale = context.env.LC_ALL || context.env.LC_MESSAGES || context.env.LANG || "C";
+    const utf8 = messagesLocale.toLowerCase().replaceAll("-", "").includes("utf8");
     let informational: string | undefined;
     let operands = context.args;
     for (const [index, argument] of context.args.entries()) {
@@ -103,16 +123,31 @@ export function createSleepWithSettings(configuration: Settings): CommandDefinit
         operands = [...context.args.slice(0, index), ...context.args.slice(index + 1)];
         break;
       }
-      if (argument === "--help" || argument === "--version") { informational = argument; break; }
-      if (argument.startsWith("-") && argument !== "-") throw new CommandFailure(`invalid option: ${argument}`);
+      if (argument.startsWith("--")) {
+        const name = argument.split("=", 1)[0]!;
+        const option = ["--help", "--version"].find(value => name.length > 2 && value.startsWith(name));
+        if (!option) throw new CommandFailure(`unrecognized option '${argument}'\n${usageHint}`);
+        if (argument.includes("=")) throw new CommandFailure(`option '${option}' doesn't allow an argument\n${usageHint}`);
+        informational = option;
+        break;
+      }
+      if (argument.startsWith("-") && argument !== "-") throw new CommandFailure(`invalid option -- '${argument[1]}'\n${usageHint}`);
     }
     if (informational) {
       await emit(context, informational === "--help"
-        ? "Usage: sleep NUMBER[smhd] ...\nSum nonnegative decimal or hexadecimal durations (inf waits indefinitely); cancellation clears pending timers.\n"
-        : "sleep (safe-bash virtual command)\n", configuration.limits);
+        ? "Usage: sleep NUMBER[SUFFIX]...\n  or:  sleep OPTION\n"
+          + "Pause for NUMBER seconds, where NUMBER is an integer or floating-point.\n"
+          + "SUFFIX may be 's','m','h', or 'd', for seconds, minutes, hours, days.\n"
+          + "With multiple arguments, pause for the sum of their values.\n\n"
+          + "      --help        display this help and exit\n"
+          + "      --version     output version information and exit\n\n"
+          + "GNU coreutils online help: <https://www.gnu.org/software/coreutils/>\n"
+          + "Full documentation <https://www.gnu.org/software/coreutils/sleep>\n"
+          + "Safe Bash waits use bounded timers and can be cancelled.\n"
+        : "sleep (safe-bash, GNU coreutils compatibility) 9.7\n", configuration.limits);
       return 0;
     }
-    await delay(duration(operands, context.env.LC_ALL || context.env.LC_NUMERIC || context.env.LANG || "C"), context.signal, configuration);
+    await delay(duration(operands, context.env.LC_ALL || context.env.LC_NUMERIC || context.env.LANG || "C", utf8), context.signal, configuration);
     return 0;
   });
 }

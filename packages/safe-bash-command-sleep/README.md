@@ -31,6 +31,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+The command follows GNU coreutils 9.7 option and diagnostic conventions: `--help` and `--version` accept unambiguous abbreviations, and invalid intervals are quoted and reported together before any wait starts. Help describes duration suffixes and summing; version output identifies the Safe Bash implementation and its GNU compatibility target.
+
 Durations accept both `.` and the decimal separator selected by `LC_ALL`, `LC_NUMERIC`, or `LANG`, in that order. For example, `LC_NUMERIC=de_DE.UTF-8 sleep 1,5` waits one and a half seconds. Unset or unsupported locales use `.`.
 
 Durations are summed as floating-point seconds and passed to the scheduler without rounding up to whole milliseconds. Values below floating-point range become zero. Actual wakeup precision depends on the host timer.

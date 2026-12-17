@@ -32,7 +32,7 @@ export function decodedInput(context: CommandContext, options: CompressionComman
 }
 
 /** Read-only decoded files for utilities that need seekable inputs (cmp/diff/pagers). */
-export function decodedContext(context: CommandContext, options: CompressionCommandOptions, select?: InputDecoding, followFinal = true): CommandContext {
+export function decodedContext(context: CommandContext, options: CompressionCommandOptions, select?: InputDecoding, followFinal: (name: string) => boolean = () => true): CommandContext {
   const memory = createMemoryFuseFileSystem();
   const decode = decodedInput(context, options, select);
   const loaded = new Map<string, Promise<void>>();
@@ -51,7 +51,7 @@ export function decodedContext(context: CommandContext, options: CompressionComm
     if (!pending) {
       pending = (async () => {
         // Decoded operands are regular files; only raw operands can retain links.
-        const source = await resolveFusePath(sourceFs, path, { followFinal: followFinal || select?.(path) !== "raw", signal: context.signal });
+        const source = await resolveFusePath(sourceFs, path, { followFinal: followFinal(path) || select?.(path) !== "raw", signal: context.signal });
         try {
           if (source.attr.type === "symlink") {
             const target = await sourceFs.readlink(source.ino, { signal: context.signal });

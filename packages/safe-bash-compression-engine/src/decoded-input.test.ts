@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
-import { readlinkFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readlinkFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { collect } from "safe-bash-io-engine/internal";
 import { decodedContext, decodedInput } from "./decoded-input.js";
 
 const plain = Buffer.from("hi\n");
 const gzip = gzipSync(plain);
-
 test("decoded contexts select raw or strict gzip inputs without changing source files", async () => {
   const fs = createMemoryFuseFileSystem();
   const context: CommandContext = {
@@ -48,7 +47,6 @@ test("raw inputs share the decoded byte budget with gzip inputs", async () => {
   } finally { await fs.destroy(); }
 });
 
-
 test("decoded contexts preserve raw links without reading targets when following is disabled", async () => {
   const fs = createMemoryFuseFileSystem();
   const context: CommandContext = {
@@ -56,7 +54,7 @@ test("decoded contexts preserve raw links without reading targets when following
     signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} },
   };
-  const decoded = decodedContext(context, { maxDecodedBytes: plain.length }, name => name.endsWith(".gz") ? "auto" : "raw", false);
+  const decoded = decodedContext(context, { maxDecodedBytes: plain.length }, name => name.endsWith(".gz") ? "auto" : "raw", () => false);
   try {
     await writeFuseFile(fs, "/data", gzip);
     await symlinkFusePath(fs, "data", "/raw");
@@ -66,5 +64,21 @@ test("decoded contexts preserve raw links without reading targets when following
     assert.equal(await readlinkFusePath(decoded.fs, "/dangling"), "missing");
     assert.deepEqual(await readFuseFile(decoded.fs, "/data.gz"), new Uint8Array(plain));
     assert.deepEqual(await readFuseFile(fs, "/data"), new Uint8Array(gzip));
+  } finally { await decoded.fs.destroy(); await fs.destroy(); }
+});
+
+test("decoded contexts follow parent links without changing operand decoding", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const context: CommandContext = {
+    command: "zdiff", args: [], fs, cwd: "/", env: {}, stdin: toByteSource(""),
+    signal: new AbortController().signal,
+    stdout: { async write() {} }, stderr: { async write() {} },
+  };
+  const decoded = decodedContext(context, {}, name => name === "/alias/data.gz" ? "auto" : "raw", name => name === "/alias");
+  try {
+    await mkdirFusePath(fs, "/directory");
+    await writeFuseFile(fs, "/directory/data.gz", gzip);
+    await symlinkFusePath(fs, "directory", "/alias");
+    assert.deepEqual(await readFuseFile(decoded.fs, "/alias/data.gz"), new Uint8Array(plain));
   } finally { await decoded.fs.destroy(); await fs.destroy(); }
 });

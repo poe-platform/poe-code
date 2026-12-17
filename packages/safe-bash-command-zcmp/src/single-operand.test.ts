@@ -61,3 +61,46 @@ test("zcmp keeps the decoded byte limit for a derived counterpart", async () => 
   assert.match(result.stderr, /decompression decoded byte limit exceeded/);
   assert.equal(result.stdinReads, 0);
 });
+
+// Recorded GNU gzip 1.12 zdiff descriptor branch: decoded input is '-' with
+// one archive, and '/dev/fd/5' followed by '-' with two decoded operands.
+for (const [args, labels] of [
+  [["a.gz"], "- a"],
+  [["a.gz", "b"], "- b"],
+  [["a", "b.gz"], "a -"],
+  [["a.gz", "b.gz"], "/dev/fd/5 -"],
+  [["a", "b"], "a b"],
+] as const) {
+  test(`zcmp labels differences for ${args.join(" ")}`, async () => {
+    assert.deepEqual(await compare([...args], {
+      "a.gz": gzipSync("x"), "b.gz": gzipSync("y"),
+      a: Buffer.from(args.length === 1 ? "y" : "x"), b: Buffer.from("y"),
+    }), { exitCode: 1, stdout: `${labels} differ: char 1, line 1\n`, stderr: "", stdinReads: 0 });
+  });
+}
+
+test("zcmp labels EOF on both decoded operands", async () => {
+  for (const [left, right, label] of [["x", "xy", "/dev/fd/5"], ["xy", "x", "-"]]) {
+    assert.deepEqual(await compare(["a.gz", "b.gz"], {
+      "a.gz": gzipSync(left!), "b.gz": gzipSync(right!),
+    }), { exitCode: 1, stdout: "", stderr: `cmp: EOF on '${label}' after byte 1, in line 1\n`, stdinReads: 0 });
+  }
+});
+
+test("zcmp owns help and version without reading inputs", async () => {
+  const help = await compare(["--help"], {});
+  assert.equal(help.exitCode, 0);
+  assert.ok(help.stdout.startsWith("Usage: zcmp [OPTION]... FILE1 [FILE2]\n"));
+  assert.ok(help.stdout.includes("If FILE2 is omitted"));
+  assert.equal(help.stderr, "");
+  assert.equal(help.stdinReads, 0);
+  assert.deepEqual(await compare(["--version"], {}), {
+    exitCode: 0, stdout: "zcmp (virtual-bash, GNU gzip 1.12 profile)\n", stderr: "", stdinReads: 0,
+  });
+});
+
+test("zcmp does not interpret --help after --", async () => {
+  assert.deepEqual(await compare(["--", "--help", "b"], {
+    "--help": Buffer.from("x"), b: Buffer.from("x"),
+  }), { exitCode: 0, stdout: "", stderr: "", stdinReads: 0 });
+});

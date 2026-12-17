@@ -152,15 +152,21 @@ test("mixed-case and nonletter ignore-case ranges fail instead of folding endpoi
     assert.throws(() => createMatcher({ regex }, new Set(), budget()), { code: "UNSUPPORTED" });
 });
 
-test("regex fields are scanned without materializing a character array", (t) => {
+test("regex fields are scanned without materializing a character array", () => {
   const text = "😀éa".repeat(1000);
   const match = createMatcher({ regex: "z$" }, new Set(), budget())!;
   const original = Array.from;
-  t.mock.method(Array, "from", (...args: Parameters<typeof Array.from>) => {
-    assert.ok(args[0] !== text, "field must not be copied to a character array");
-    return Reflect.apply(original, Array, args);
+  Array.from = new Proxy(original, {
+    apply(target, receiver, args) {
+      assert.ok(args[0] !== text, "field must not be copied to a character array");
+      return Reflect.apply(target, receiver, args);
+    }
   });
-  assert.equal(match(text), false);
+  try {
+    assert.equal(match(text), false);
+  } finally {
+    Array.from = original;
+  }
 });
 
 test("sequence retries, atoms and anchors consume whole code points including lone surrogates", () => {

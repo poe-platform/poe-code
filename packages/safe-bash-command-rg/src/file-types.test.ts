@@ -78,3 +78,8 @@ test("type listing retains the output budget", async () => {
   assert.match(result.stderr, /output.*limit/);
   assert.equal(result.stdout, "");
 });
+
+test("repeated self-inclusion does not multiply stored globs", () => {
+  const result = parse(["--type-add", "custom:*.custom", ...Array.from({ length: 4 }, () => ["--type-add", "custom:include:custom,custom"]).flat(), "--type-list"]);
+  assert.deepEqual(result.fileTypes?.custom, ["*.custom"]);
+});

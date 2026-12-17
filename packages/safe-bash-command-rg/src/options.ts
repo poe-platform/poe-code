@@ -375,7 +375,7 @@ export function parse(args: readonly string[], target?: ParsedArguments): Argume
                 return catalogue[type]!;
               })
             : [definition];
-          catalogue[name] = [...(Object.hasOwn(catalogue, name) ? catalogue[name]! : []), ...patterns];
+          catalogue[name] = [...new Set([...(Object.hasOwn(catalogue, name) ? catalogue[name]! : []), ...patterns])];
           break;
         }
         case "t": case "type": case "T": case "type-not": {

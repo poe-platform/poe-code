@@ -93,10 +93,11 @@ for (const delimiter of ["|", "+", "?"]) {
 }
 
 for (const program of ["s.[[.a.]/].X.", "s=[[=a=]/]=X="]) {
-  test(`sed scans special bracket delimiters before regex validation ${program}`, async () => {
+  test(`sed scans collating and equivalence bracket delimiters ${program}`, async () => {
     const result = await runSed({ args: [program], stdin: "a/b\n" });
-    assert.equal(result.exitCode, 2);
-    assert.equal(result.stderr.toString(), "sed: collating and equivalence classes are not supported\n");
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout.toString(), "X/b\n");
+    assert.equal(result.stderr.toString(), "");
   });
 }
 

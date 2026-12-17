@@ -32,6 +32,8 @@ console.log(result.stdout);
 
 `--posix` restricts GNU script syntax and uses POSIX end-of-input behavior for `N`. Setting `POSIXLY_CORRECT` also selects that end-of-input behavior while retaining GNU script syntax.
 
+GNU extensions include one-record reads (`R`), first-record writes (`W`), version requirements through `v 4.9`, and multiline regex flags (`M`/`m`). The `e` command and substitution flag execute through the virtual shell and its existing capabilities and quotas. They require a host that supplies virtual command invocation.
+
 UTF-8 locales match characters; C/POSIX locales retain byte matching. In-place edits replace the named file and keep other hard links on the original content. Set finite quotas for large or untrusted programs and input.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

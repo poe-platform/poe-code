@@ -1,3 +1,4 @@
+import { PublicDiagnostic } from "safe-bash-contracts/public-diagnostic";
 import { scopeFuseFileSystem } from "@poe-code/safe-fs/core";
 import { editInPlace,prepareInPlace } from "./inplace.js";
 import { FsError,writeBytes,writeText,type CommandContext,type CommandDefinition } from "safe-bash-contracts";
@@ -23,6 +24,8 @@ interface Instruction {
   global?: boolean;
   occurrence?: number;
   print?: boolean;
+  evaluate?: boolean;
+  printBeforeEvaluation?: boolean;
   status?: number;
   listWidth?: number;
   translation?: Map<string, string>;
@@ -164,10 +167,13 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
     else if (source[offset] === "\\" && source[offset + 1] && source[offset + 1] !== "\n") { offset++; delimiter = source[offset++]; }
     if (delimiter !== undefined) {
       const pattern = normalizeEscapes(delimited(delimiter, true));
-      const ignoreCase = !posix && source[offset] === "I";
-      if (ignoreCase) offset++;
-      if (!pattern && ignoreCase) throw new ProgramError("flags on an empty regex are not supported");
-      const compiled = pattern ? new Pattern(pattern, extended, ignoreCase) : undefined;
+      let ignoreCase = false, multiline = false;
+      while (!posix && (source[offset] === "I" || source[offset] === "M")) {
+        if (source[offset++] === "I") ignoreCase = true;
+        else multiline = true;
+      }
+      if (!pattern && (ignoreCase || multiline)) throw new ProgramError("flags on an empty regex are not supported");
+      const compiled = pattern ? new Pattern(pattern, extended, ignoreCase, "sed", multiline ? (separator === "\0" ? "mz" : "m") : "") : undefined;
       if (compiled) await compiled.prepare(budget);
       return { kind: "regex", pattern: compiled };
     }
@@ -238,7 +244,7 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
     const kind = source[offset++];
     if (kind === undefined) throw new ProgramError("missing sed command");
     if (posix) {
-      if ("QTzF".includes(kind)) throw new ProgramError(`unsupported sed command '${kind}' in POSIX mode`);
+      if ("QTzFRWve".includes(kind)) throw new ProgramError(`unsupported sed command '${kind}' in POSIX mode`);
       if (first?.kind === "number" && first.number === 0) throw new ProgramError("zero address is not allowed in POSIX mode");
       if (second && "ail=".includes(kind)) throw new ProgramError(`'${kind}' accepts at most one address in POSIX mode`);
     }
@@ -262,11 +268,16 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
           instruction.replacementGroupCount = Math.max(instruction.replacementGroupCount, Number(escaped));
         }
       }
-      let ignoreCase = false;
+      let ignoreCase = false, multiline = false;
       while (offset < source.length && ![";", "\n", "}", " ", "\t", "#"].includes(source[offset]!)) {
         const flag = source[offset++]!;
         if (flag === "g" && !instruction.global) instruction.global = true;
-        else if (flag === "p" && !instruction.print) instruction.print = true;
+        else if (flag === "p" && !instruction.print) {
+          instruction.print = true;
+          instruction.printBeforeEvaluation = !instruction.evaluate;
+        }
+        else if (!posix && flag === "e") instruction.evaluate = true;
+        else if (!posix && (flag === "M" || flag === "m")) multiline = true;
         else if (!posix && (flag === "i" || flag === "I") && !ignoreCase) ignoreCase = true;
         else if (flag === "w" && instruction.file === undefined) { instruction.file = fileArgument(); break; }
         else if (/^[1-9]$/u.test(flag) && instruction.occurrence === undefined) {
@@ -275,15 +286,35 @@ async function parse(source: string, extended: boolean, separator: string, maxPr
           if (!Number.isSafeInteger(instruction.occurrence)) throw new ProgramError("invalid substitution occurrence");
         } else throw new ProgramError(`unsupported substitution flag '${flag}'`);
       }
-      if (!pattern && ignoreCase) throw new ProgramError("flags on an empty regex are not supported");
+      if (!pattern && (ignoreCase || multiline)) throw new ProgramError("flags on an empty regex are not supported");
       if (pattern) {
-        instruction.pattern = new Pattern(pattern, extended, ignoreCase);
+        instruction.pattern = new Pattern(pattern, extended, ignoreCase, "sed", multiline ? (separator === "\0" ? "mz" : "m") : "");
         if (instruction.replacementGroupCount > instruction.pattern.groupCount) throw new ProgramError("replacement references an undefined capture group");
         await instruction.pattern.prepare(budget);
       }
-    } else if (kind === "r" || kind === "w") {
+    } else if (kind === "r" || kind === "R" || kind === "w" || kind === "W") {
       if (kind === "r" && second) throw new ProgramError("read accepts at most one address");
       instruction.file = fileArgument();
+    } else if (kind === "v") {
+      const version = label() || "4.0";
+      const required = version.split(".");
+      const supported = [4, 9];
+      let comparison = 0;
+      for (let i = 0; i < required.length; i++) {
+        const part = required[i]!;
+        if (!part || [...part].some(character => character < "0" || character > "9")) throw new PublicDiagnostic("expected newer version of sed");
+        if (!comparison) comparison = Number(part) - (supported[i] ?? 0);
+      }
+      if (comparison > 0 || comparison === 0 && required.length > supported.length) throw new PublicDiagnostic("expected newer version of sed");
+    } else if (kind === "e") {
+      horizontal();
+      let text = "";
+      while (offset < source.length && source[offset] !== "\n") {
+        const character = source[offset++]!;
+        if (character === "\\" && source[offset] === "\n") { text += "\n"; offset++; }
+        else text += character;
+      }
+      instruction.text = text;
     } else if (kind === "a" || kind === "i" || kind === "c") instruction.text = textArgument(kind === "a" ? "\n" : separator);
     else if (kind === "b" || kind === "t" || kind === "T" || kind === ":") {
       instruction.text = label();
@@ -608,21 +639,21 @@ async function execute(program: readonly Instruction[], context: CommandContext,
     }
     return flushSlow(printPattern);
   };
-  const writeFile = async (file: string): Promise<void> => {
+  const writeFile = async (file: string, value = pattern, terminated = record.terminated): Promise<void> => {
     if (stdoutLen > 0) await flushStdout();
     const stream = outputState.streams.get(file);
     if (stream) {
-      const text = (stream.unterminated ? separator : "") + pattern + (record.terminated ? separator : "");
-      stream.unterminated = !record.terminated;
+      const text = (stream.unterminated ? separator : "") + value + (terminated ? separator : "");
+      stream.unterminated = !terminated;
       if (text.length) await writeBytes(stream.sink, bytes(text), context.signal);
       return;
     }
     const path = virtualPath(context, file);
     const state = outputState.files.get(path)!;
     const prefix = state.unterminated ? separator : "";
-    const suffix = record.terminated ? separator : "";
-    state.unterminated = !record.terminated;
-    const text = prefix + pattern + suffix;
+    const suffix = terminated ? separator : "";
+    state.unterminated = !terminated;
+    const text = prefix + value + suffix;
     if (!text.length) return;
     if (outputState.unbuffered) {
       await state.output.sink.write(bytes(text));
@@ -630,7 +661,7 @@ async function execute(program: readonly Instruction[], context: CommandContext,
     }
     // GNU sed writes the pattern and separators separately into a 4 KiB file buffer.
     let tail = state.length;
-    for (const size of [prefix.length, pattern.length, suffix.length]) {
+    for (const size of [prefix.length, value.length, suffix.length]) {
       if (size) tail = tail && tail + size <= 4096 ? tail + size : (tail + size) % 4096;
     }
     if (state.length + text.length > tail) {
@@ -640,6 +671,45 @@ async function execute(program: readonly Instruction[], context: CommandContext,
       if (tail) state.pending.push(text.slice(visible));
     } else state.pending.push(text);
     state.length = tail;
+  };
+  const readLines = new Map<string, AsyncGenerator<string>>();
+  async function* readScriptLines(file: string): AsyncGenerator<string> {
+    let pending = "";
+    try {
+      for await (const chunk of requiredFileInput(context, sedRequirements, "script-read", virtualPath(context, file), budget.maxBufferBytes)) {
+        budget.step();
+        await budget.checkpointSync();
+        const text = decodeBytes(chunk, "latin1");
+        let start = 0, end: number;
+        while ((end = text.indexOf(separator, start)) >= 0) {
+          yield budget.check(pending + text.slice(start, end + 1));
+          pending = "";
+          start = end + 1;
+        }
+        pending = budget.check(pending + text.slice(start));
+      }
+      if (pending) yield pending;
+    } catch (error) {
+      context.signal.throwIfAborted();
+      if (!(error instanceof FsError) || !["ENOENT", "EACCES", "EPERM", "EISDIR", "ENOTDIR"].includes(error.code)) throw error;
+    }
+  }
+  const evaluate = async (source: string, capture: boolean): Promise<string> => {
+    if (!context.invoke) throw new ProgramError("execution requires virtual command invocation");
+    await flushStdout();
+    let output = "";
+    await context.invoke("sh", ["-c", decodeBytes(bytes(source), "utf8")], {
+      signal: context.signal, stdin: context.stdin, stderr: context.stderr,
+      cwd: context.cwd, env: context.env,
+      stdout: capture ? { async write(chunk) {
+        context.signal.throwIfAborted();
+        budget.step(chunk.byteLength);
+        if (chunk.byteLength > budget.maxBufferBytes - output.length) throw new ProgramError("text buffer limit exceeded");
+        output += decodeBytes(chunk, "latin1");
+        await budget.checkpointSync();
+      } } : context.stdout,
+    });
+    return output.endsWith(separator) ? output.slice(0, -1) : output;
   };
   const matches = (address: Address): boolean | Promise<boolean> => {
     if (address.kind === "number") return number === address.number;
@@ -735,7 +805,25 @@ async function execute(program: readonly Instruction[], context: CommandContext,
           case "F": { const p = emit(`${record.file}${separator}`); if (p) await p; break; }
           case "a": append({ text: instruction.text! }); break;
           case "r": append({ file: instruction.file! }); break;
+          case "R": {
+            const file = instruction.file!;
+            const path = virtualPath(context, file);
+            let reader = readLines.get(path);
+            if (!reader) { reader = readScriptLines(file); readLines.set(path, reader); }
+            const next = await reader.next();
+            if (!next.done) append({ text: next.value });
+            break;
+          }
           case "w": await writeFile(instruction.file!); break;
+          case "W": {
+            const end = pattern.indexOf(separator);
+            await writeFile(instruction.file!, end < 0 ? pattern : pattern.slice(0, end), end >= 0 || record.terminated);
+            break;
+          }
+          case "e":
+            if (instruction.text) await evaluate(instruction.text, false);
+            else pattern = await evaluate(pattern, true);
+            break;
           case "i": await emit(instruction.text!); break;
           case "c":
             if (!instruction.second || ending || instruction.negate || (await peekNextRecord()) === undefined) await emit(instruction.text!);
@@ -760,9 +848,9 @@ async function execute(program: readonly Instruction[], context: CommandContext,
           case "s": {
             const expression = getPattern(instruction.pattern);
             if (instruction.replacementGroupCount! > expression.groupCount) throw new ProgramError("replacement references an undefined capture group");
-            if (!instruction.first && !instruction.second && !instruction.negate && !instruction.print && !instruction.file && pc + 1 < program.length) {
+            if (!instruction.first && !instruction.second && !instruction.negate && !instruction.print && !instruction.evaluate && !instruction.file && pc + 1 < program.length) {
               const nextInst = program[pc + 1]!;
-              if (nextInst.kind === "s" && !nextInst.first && !nextInst.second && !nextInst.negate && !nextInst.print && !nextInst.file && nextInst.pattern) {
+              if (nextInst.kind === "s" && !nextInst.first && !nextInst.second && !nextInst.negate && !nextInst.print && !nextInst.evaluate && !nextInst.file && nextInst.pattern) {
                 const nextExpr = nextInst.pattern;
                 if (nextInst.replacementGroupCount! <= nextExpr.groupCount) {
                   const canPairAnchored = expression.getFastPrefixInfo()?.anchoredStart === true;
@@ -942,7 +1030,13 @@ async function execute(program: readonly Instruction[], context: CommandContext,
             const changedOrPromise = trySubstituteSync(pattern, expression, instruction.replacement!, budget, instruction.global ?? false, instruction.occurrence ?? 1);
             const changed = changedOrPromise instanceof Promise ? await changedOrPromise : changedOrPromise;
             pattern = changed.text;
-            if (changed.count) { substituted = true; if (instruction.print) { const p = print(); if (p) await p; } if (instruction.file) await writeFile(instruction.file); }
+            if (changed.count) {
+              substituted = true;
+              if (instruction.print && instruction.printBeforeEvaluation) await print();
+              if (instruction.evaluate) pattern = await evaluate(pattern, true);
+              if (instruction.print && !instruction.printBeforeEvaluation) await print();
+              if (instruction.file) await writeFile(instruction.file);
+            }
             break;
           }
           case "y": {
@@ -992,6 +1086,7 @@ async function execute(program: readonly Instruction[], context: CommandContext,
     }
     return { status: 0, quit: false };
   } finally {
+    for (const reader of readLines.values()) await reader.return(undefined);
     if (batchSource) await batchSource.return(undefined);
     else if (singleSource) await singleSource.return(undefined);
   }
@@ -1183,7 +1278,7 @@ async function executeSedGeneral(
       for (let i = 0; i < parsedProgram.length; i++) {
         const inst = parsedProgram[i]!;
         if (inst.file !== undefined) {
-          if (inst.kind === "r") (rdFiles ??= []).push(inst.file);
+          if (inst.kind === "r" || inst.kind === "R") (rdFiles ??= []).push(inst.file);
           else (outFiles ??= []).push(inst.file);
         }
       }

@@ -1,6 +1,6 @@
-import type { CommandDefinition } from "safe-bash-contracts";
-import { utf8ByteLength } from "safe-bash-byte-engine";
-import { checkSize, command, CommandFailure, emit, ownEnvironment, timeEnvExecutorSettings, type Settings } from "safe-bash-calendar-engine/time-env/shared";
+import { writeBytes, type CommandDefinition } from "safe-bash-contracts";
+import { concatShellValues, getEnvironmentValue, shellValueByteLength, shellValueBytes, type ShellValue } from "safe-bash-contracts/value";
+import { checkSize, command, CommandFailure, emit, timeEnvExecutorSettings, type Settings } from "safe-bash-calendar-engine/time-env/shared";
 
 export function createPrintenvWithSettings(configuration: Settings): CommandDefinition {
   return command("printenv", configuration, async context => {
@@ -22,18 +22,18 @@ export function createPrintenvWithSettings(configuration: Settings): CommandDefi
       break;
     }
     const names = context.args.slice(offset);
-    const lines: string[] = [];
+    const lines: ShellValue[] = [];
     let total = 0;
     let missing = false;
-    const append = (value: string): void => {
-      total += utf8ByteLength(value) + 1;
+    const append = (value: ShellValue, prefix = ""): void => {
+      total += shellValueByteLength(prefix) + shellValueByteLength(value) + 1;
       checkSize(total, configuration.limits.maxOutputBytes, "output");
-      lines.push(value, separator);
+      lines.push(prefix, value, separator);
     };
     if (names.length) {
       for (const name of names) {
         context.signal.throwIfAborted();
-        const value = ownEnvironment(context, name);
+        const value = getEnvironmentValue(context.env, name);
         if (name.includes("=") || value === undefined) missing = true;
         else append(value);
       }
@@ -42,10 +42,13 @@ export function createPrintenvWithSettings(configuration: Settings): CommandDefi
       checkSize(keys.length, configuration.limits.maxEnvironmentEntries, "environment entry");
       for (const name of keys) {
         context.signal.throwIfAborted();
-        append(`${name}=${context.env[name]!}`);
+        append(getEnvironmentValue(context.env, name)!, `${name}=`);
       }
     }
-    await emit(context, lines.join(""), configuration.limits);
+    const bytes = shellValueBytes(concatShellValues(lines));
+    for (let offset = 0; offset < bytes.length; offset += 16384) {
+      await writeBytes(context.stdout, bytes.slice(offset, offset + 16384), context.signal);
+    }
     return missing ? 1 : 0;
   });
 }

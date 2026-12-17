@@ -428,6 +428,7 @@ export { escapeBytes } from "safe-bash-byte-codec-engine/escapes";
 
 import { gnuInformationSync as gnuInfoSyncInternal } from "./gnu-information.js";
 import { touchTimes } from "./commands/touch-times.js";
+import { millisecondsInstant } from "safe-bash-calendar-engine/time-env/calendar";
 
 export function evalSyncTee(
   inBytes: Uint8Array | undefined,
@@ -569,7 +570,13 @@ export function evalSyncTouch(
     if (dateStr !== undefined || stampStr !== undefined || refTimes !== undefined) {
       if (!utimesNodeSync) return undefined;
       const base = refTimes ?? { atimeMs: Date.now(), mtimeMs: Date.now() };
-      parsedTimes = touchTimes(dateStr, stampStr, tz, base);
+      const times = touchTimes(dateStr, stampStr, tz, {
+        atimeNs: millisecondsInstant(base.atimeMs), mtimeNs: millisecondsInstant(base.mtimeMs),
+      });
+      parsedTimes = {
+        atimeMs: Number(times.atimeNs / 1000000n) + Number(times.atimeNs % 1000000n) / 1000000,
+        mtimeMs: Number(times.mtimeNs / 1000000n) + Number(times.mtimeNs % 1000000n) / 1000000,
+      };
     }
   } catch {
     return undefined;

@@ -39,4 +39,8 @@ Requests are denied until an `authorize` callback allows them, including every r
 
 Ordinary downloads retain the URL query in the filename and save numbered copies (`file.1`, `file.2`, …) when a name already exists. `-O FILE` truncates the file once and concatenates all URL responses in order. `-nc` preserves existing downloads; `-c` resumes them.
 
+Downloads default to 20 total attempts and at most 20 redirects. `-t COUNT` or `--tries=COUNT` sets the total attempt count; zero allows unlimited attempts. Host retry and redirect limits always take precedence.
+
+`-T SECONDS` / `--timeout=SECONDS` sets a whole-attempt deadline in the shared transport, rather than separate DNS, connection and read-idle timeouts. Host time limits also bound retries and waits; without an explicit timeout or host limit, time is unbounded. Timestamping, wait/rate controls and additional GNU Wget retry-tuning flags are unsupported.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

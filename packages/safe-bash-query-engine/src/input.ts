@@ -1691,6 +1691,7 @@ export async function stringify(value: Json, budget: Budget, format: boolean | J
     }
   }
   const parts: string[] = [];
+  const fragments: string[] = [];
   let bytes = 0;
   let units = 0;
   let stringBytes = 2;
@@ -1707,8 +1708,13 @@ export async function stringify(value: Json, budget: Budget, format: boolean | J
     }
     budget.step();
     units += text.length;
-    parts.push(text);
+    fragments.push(text);
+    if (fragments.length === 1024) {
+      parts.push(fragments.join(""));
+      fragments.length = 0;
+    }
   }
+  if (fragments.length) parts.push(fragments.join(""));
   const pEnd = budget.tickSync(units);
   if (pEnd) await pEnd;
   return parts.join("");

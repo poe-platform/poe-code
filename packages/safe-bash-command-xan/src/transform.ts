@@ -35,21 +35,6 @@ async function* data(scanner: Scanner, first: RecordRow | undefined, noHeaders: 
     }
   } finally { row?.free(); }
 }
-async function contains(bytes: Uint8Array, pattern: Uint8Array, exact: boolean, budget: Budget): Promise<boolean> {
-  if (exact && bytes.length !== pattern.length) return false;
-  for (let start = 0; start <= bytes.length - pattern.length; start++) {
-    let same = true;
-    for (let i = 0; i < pattern.length; i++) {
-      budget.work();
-      if (bytes[start + i] !== pattern[i]) { same = false; break; }
-      if ((i & 1023) === 0) { const c = budget.checkpoint(); if (c) await c; }
-    }
-    if (same) return true;
-    budget.work(); const c = budget.checkpoint(); if (c) await c;
-  }
-  return false;
-}
-
 export async function* transformRows(args: Arguments, scope: InputScope, budget: Budget, writer: Writer): ByteSource {
   const options = args.options!;
   const scanner = scope.open(args.inputs[0]!, args);
@@ -82,8 +67,6 @@ export async function* transformRows(args: Arguments, scope: InputScope, budget:
       } finally { replacement?.free(); await names.close(); budget.release(bytes.length); }
     } else if (!args.noHeaders && first) yield* emitted(await writer.row(first.cells), budget);
     const predicate = args.command === 'filter' ? await condition(args.operand, first, args.noHeaders, budget) : undefined;
-    const pattern = args.command === 'search' ? await budget.encode(options.has('ignore-case') ? args.operand!.toLowerCase() : args.operand!) : undefined;
-    if (pattern) scope.own(() => budget.release(pattern.length));
     const limit = options.has('limit') ? await unsigned(options.get('limit')!, '--limit', budget) : args.command === 'top' ? 10n : undefined;
     let matches = 0n;
     for await (const row of source) {
@@ -94,23 +77,6 @@ export async function* transformRows(args: Arguments, scope: InputScope, budget:
           budget.hold(32); retained.push(row); held = true; continue;
         }
         let match = predicate ? await predicate(row) : true;
-        if (pattern) {
-          match = options.has('every-column');
-          for (const position of selected) {
-            let bytes = row.cells[position]!.decoded.view();
-            let folded: Uint8Array | undefined;
-            try {
-              if (options.has('ignore-case')) {
-                const size = bytes.length * 8; budget.hold(size);
-                try { folded = await budget.encode(cellText(bytes, budget).toLowerCase()); }
-                finally { budget.release(size); }
-                bytes = folded;
-              }
-              const found = await contains(bytes, pattern, options.has('exact'), budget);
-              if (options.has('every-column') ? !found : found) { match = found; break; }
-            } finally { if (folded) budget.release(folded.length); }
-          }
-        }
         if (options.has('invert-match')) match = !match;
         if (match) {
           if (limit !== undefined && matches >= limit) break;

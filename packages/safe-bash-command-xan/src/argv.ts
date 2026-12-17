@@ -7,6 +7,7 @@ export interface Arguments {
   command: Subcommand;
   options?: ReadonlyMap<string, string>;
   operand?: string;
+  patterns?: string[];
   rightSelection?: string;
   inputs: string[];
   output?: string;
@@ -70,12 +71,13 @@ const extraShort: Partial<Record<Subcommand, Record<string, string>>> = {
   from: { f: "format" }, cat: { p: "pad" }, split: { S: "size", O: "out-dir", f: "filename", c: "chunks" },
   head: { l: "limit" }, tail: { l: "limit" },
   sort: { s: "select", N: "numeric", R: "reverse", u: "uniq" },
-  search: { s: "select", e: "exact", i: "ignore-case", v: "invert-match", l: "limit" },
+  search: { s: "select", e: "exact", i: "ignore-case", v: "invert-match", l: "limit", r: "regex", E: "empty", N: "non-empty", u: "url-prefix", L: "levenshtein", D: "damerau-levenshtein", P: "add-pattern", f: "flag", c: "count", R: "replace", H: "highlight", B: "before-context", A: "after-context", k: "keep-unmatched", x: "pattern-file", b: "breakdown", U: "unique-matches" },
   filter: { v: "invert-match" }, rename: { s: "select" },
   stats: { s: "select" }, freq: { s: "select", l: "limit", A: "all", N: "no-extra" },
   join: { i: "ignore-case" },
 };
 for (const name of ["keep-last", "sorted", "keep-duplicates", "pad", "sort-keys", "single-object", "omit", "numeric", "reverse", "uniq", "exact", "ignore-case", "invert-match", "every-column", "all", "no-extra", "inner", "left", "right", "full", "semi", "anti", "cross", "nulls"]) switches.add(name);
+for (const name of ["regex", "empty", "non-empty", "url-prefix", "highlight", "keep-unmatched", "overlapping", "breakdown"]) switches.add(name);
 const common = ["help", "output", "delimiter"];
 const allowed: Record<Subcommand, Set<string>> = {
   map: new Set([...common, "no-headers"]),
@@ -92,7 +94,7 @@ const allowed: Record<Subcommand, Set<string>> = {
   head: new Set([...common, "no-headers", "limit"]),
   tail: new Set([...common, "no-headers", "limit"]),
   sort: new Set([...common, "no-headers", "select", "numeric", "reverse", "uniq"]),
-  search: new Set([...common, "no-headers", "select", "exact", "ignore-case", "invert-match", "every-column", "limit"]),
+  search: new Set([...common, "no-headers", "select", "exact", "ignore-case", "invert-match", "every-column", "limit", "regex", "empty", "non-empty", "url-prefix", "levenshtein", "damerau-levenshtein", "add-pattern", "patterns", "pattern-column", "pattern-file", "replacement-column", "name-column", "flag", "count", "replace", "highlight", "highlight-tag", "keep-unmatched", "overlapping", "breakdown", "unique-matches", "sep", "before-context", "after-context"]),
   filter: new Set([...common, "no-headers", "invert-match"]),
   reverse: new Set([...common, "no-headers"]),
   rename: new Set([...common, "no-headers", "select"]),
@@ -117,9 +119,11 @@ export async function parseArguments(args: readonly string[], cwd: string, budge
   const command = first as Subcommand;
   const values = new Map<string, string>();
   const operands: string[] = [];
+  const patterns: string[] = [];
   let positional = false;
   const put = (name: string, value: string): void => {
     if (!allowed[command].has(name)) throw new XanError(`unsupported in bounded CSV profile: --${name}`);
+    if (command === "search" && name === "add-pattern") { budget.hold(32); patterns.push(value); return; }
     if (values.has(name)) throw new XanError(`repeated option --${name}`);
     budget.hold(32); values.set(name, value);
   };
@@ -186,10 +190,11 @@ export async function parseArguments(args: readonly string[], cwd: string, budge
     if ((!operand || !rightSelection) && !help) throw new XanError("map requires an expression and a new column name");
   }
   if (command === "groupby") rightSelection = operands.shift();
-  if (["search", "filter", "rename", "agg", "groupby", "to", "cat"].includes(command)) {
+  if (["filter", "rename", "agg", "groupby", "to", "cat"].includes(command) || command === "search" && !["empty", "non-empty", "patterns", "pattern-file"].some(name => values.has(name))) {
     operand = operands.shift();
     if (operand === undefined && !help) throw new XanError(`${command} requires an argument`);
   }
+  if (command === "search" && (values.has("patterns") || values.has("pattern-file")) && operands.length > 1) operand = operands.shift();
   let selection = command === "select" || command === "drop" ? operands.shift() : values.get("select") ?? "";
   if (command === "top") {
     selection = operands.shift();
@@ -273,7 +278,7 @@ export async function parseArguments(args: readonly string[], cwd: string, budge
   if (command === "head") end = await unsigned(values.get("limit") ?? "10", "--limit", budget);
   if (command === "tail") { last = Number(await unsigned(values.get("limit") ?? "10", "--limit", budget)); budget.bound("maxLastRows", last); }
   return { command: command === "head" || command === "tail" ? "slice" : command,
-    options: values, ...(operand !== undefined ? { operand } : {}), ...(rightSelection !== undefined ? { rightSelection } : {}), raw: values.has("raw"), ...(byteOffset !== undefined ? { byteOffset } : {}), ...(endByte !== undefined ? { endByte } : {}), ...(values.has("start-condition") ? { startCondition: values.get("start-condition")! } : {}), ...(values.has("end-condition") ? { endCondition: values.get("end-condition")! } : {}), humanReadable: values.has("human-readable"), checkAlignment: values.has("check-alignment"), parallel, inputs: operands, noHeaders: values.has("no-headers"), justNames: values.has("just-names"), csv: values.has("csv"), help, selection: selection ?? "", start,
+    ...(command === "search" ? { patterns } : {}), options: values, ...(operand !== undefined ? { operand } : {}), ...(rightSelection !== undefined ? { rightSelection } : {}), raw: values.has("raw"), ...(byteOffset !== undefined ? { byteOffset } : {}), ...(endByte !== undefined ? { endByte } : {}), ...(values.has("start-condition") ? { startCondition: values.get("start-condition")! } : {}), ...(values.has("end-condition") ? { endCondition: values.get("end-condition")! } : {}), humanReadable: values.has("human-readable"), checkAlignment: values.has("check-alignment"), parallel, inputs: operands, noHeaders: values.has("no-headers"), justNames: values.has("just-names"), csv: values.has("csv"), help, selection: selection ?? "", start,
     evaluate: values.has("evaluate"), evaluateFile: values.has("evaluate-file"),
     ...(output !== undefined && output !== "-" ? { output: path(output) } : {}),
     ...(delimiter !== undefined ? { delimiter } : {}), ...(end !== undefined ? { end } : {}), ...(indices !== undefined ? { indices } : {}), ...(last !== undefined ? { last } : {}),

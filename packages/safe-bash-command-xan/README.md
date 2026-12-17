@@ -13,6 +13,8 @@ flowchart LR
 | Task                | Command                                                             |
 | ------------------- | ------------------------------------------------------------------- |
 | Select columns      | `xan select name,score data.csv`                                    |
+| Search and highlight | `xan search -riHs name 'alice|bob' data.csv` |
+| Count pattern matches | `xan search -s text --patterns queries.txt -c matches -k data.csv` |
 | Filter rows         | `xan filter 'score >= 80' data.csv`                                 |
 | Group and summarize | `xan groupby category 'sum(score) as total, count() as n' data.csv` |
 | Export JSON Lines   | `xan to jsonl data.csv -o data.jsonl`                               |
@@ -30,6 +32,8 @@ console.log(result.stdout);
 ```
 
 ## Behavior and limits
+
+Search supports literal, exact, regex, empty/non-empty, URL-prefix, and fuzzy matching; pattern files; replacement and highlighting; match counts, flags, per-pattern breakdowns and unique matches; and before/after context. Regex work, fuzzy comparisons, pattern inputs and buffered context share the command limits. Fuzzy distances range from 1 to 5.
 
 Filter, slice conditions, `select -e`, and map share the same expression language: arithmetic (`+ - * / %`), numeric comparisons (`== != < <= > >=`), string comparisons (`eq ne lt le gt ge`), short-circuit `and`/`or` (`&&`/`||`), `!`, and parentheses. Use `col(0)` or `col(-1)` with headerless input, or `col("Column name", 1)` for the second occurrence of a header.
 

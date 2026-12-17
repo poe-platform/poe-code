@@ -121,7 +121,8 @@ export async function preflight(context: CommandContext, args: Arguments, budget
   const fs = context.fs;
   const options = { signal: budget.signal };
   const inputs: { path: string; stat: FuseStat }[] = [];
-  for (const input of args.inputs) {
+  const sources = [...args.inputs, ...(args.command === "search" ? [args.options?.get("patterns"), args.options?.get("pattern-file")].filter((path): path is string => path !== undefined) : [])];
+  for (const input of sources) {
     if (input === "-") continue;
     const path = resolvePath(context.cwd, input);
     if (path === args.output) throw new FsError("EINVAL", { path, message: "input and output are the same file" });
@@ -145,7 +146,7 @@ export async function preflight(context: CommandContext, args: Arguments, budget
     throw error;
   }
   if (destination.type !== "file") throw new FsError("EINVAL", { path: args.output, message: "output must be a regular file" });
-  if (args.inputs.includes("-")) throw new FsError("ENOTSUP", { path: args.output, message: "cannot prove borrowed stdin distinct from existing output" });
+  if (sources.includes("-")) throw new FsError("ENOTSUP", { path: args.output, message: "cannot prove borrowed stdin distinct from existing output" });
   for (const input of inputs) {
     const relation = await observe(() => compareObservedEntries(fs, input.path, fs, args.output!, options), budget.signal);
     if (relation !== "distinct") throw new FsError(relation === "same" ? "EINVAL" : "ENOTSUP", { path: args.output, message: relation === "same" ? "input and output are the same file" : "input/output identity is unknown" });

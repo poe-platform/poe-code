@@ -4,45 +4,55 @@ import { ShellLimitError } from "@poe-platform/safe-bash";
 import { withE2EHarness } from "./harness.js";
 
 async function expectLimitExceeded(
+  limit: ShellLimitError["limit"],
   fn: () => Promise<{ exitCode: number; stderr: string }>,
 ): Promise<void> {
-  let res;
-  try {
-    res = await fn();
-  } catch (err) {
-    assert.ok(
-      err instanceof ShellLimitError || err instanceof Error,
-      `Unexpected error: ${String(err)}`,
-    );
-    return;
-  }
-  assert.notEqual(res.exitCode, 0, "Expected non-zero exit code or thrown ShellLimitError");
+  await assert.rejects(fn, (error: unknown) => {
+    assert.ok(error instanceof ShellLimitError);
+    assert.equal(error.limit, limit);
+    return true;
+  });
 }
 
-test("expectLimitExceeded rejects a successful command result", async () => {
-  await assert.rejects(
-    () => expectLimitExceeded(async () => ({ exitCode: 0, stderr: "" })),
-    { name: "AssertionError", code: "ERR_ASSERTION" },
-  );
-});
+for (const result of [
+  { exitCode: 0, stderr: "" },
+  { exitCode: 1, stderr: "command failed" },
+  { exitCode: 127, stderr: "command not found" },
+  { exitCode: 2, stderr: "syntax error" },
+  { exitCode: 1, stderr: "Shell limit exceeded: maxCommands" },
+]) {
+  test(`expectLimitExceeded rejects resolved result ${JSON.stringify(result)}`, async () => {
+    await assert.rejects(
+      () => expectLimitExceeded("maxCommands", async () => result),
+      { name: "AssertionError", code: "ERR_ASSERTION" },
+    );
+  });
+}
 
-test("expectLimitExceeded accepts nonzero results and command errors", async () => {
-  await expectLimitExceeded(async () => ({ exitCode: 1, stderr: "limit exceeded" }));
-  for (const error of [new ShellLimitError("maxCommands"), new Error("command failed")]) {
-    await expectLimitExceeded(async () => { throw error; });
-  }
-});
+for (const error of [
+  new Error("command failed"),
+  new Error("Shell limit exceeded: maxCommands"),
+  new ShellLimitError("maxOutputBytes"),
+  "unexpected failure",
+]) {
+  test(`expectLimitExceeded rejects unrelated error ${String(error)}`, async () => {
+    await assert.rejects(
+      () => expectLimitExceeded("maxCommands", async () => { throw error; }),
+      { name: "AssertionError", code: "ERR_ASSERTION" },
+    );
+  });
+}
 
-test("expectLimitExceeded rejects non-Error thrown values", async () => {
-  await assert.rejects(
-    () => expectLimitExceeded(async () => { throw "unexpected failure"; }),
-    { name: "AssertionError", code: "ERR_ASSERTION" },
-  );
+test("expectLimitExceeded accepts the requested ShellLimitError", async () => {
+  await expectLimitExceeded("maxCommands", async () => {
+    throw new ShellLimitError("maxCommands");
+  });
 });
 
 test("maxLoopIterations terminates infinite while loops deterministically", async () => {
   await withE2EHarness({ limits: { maxLoopIterations: 25 } }, async (h) => {
-    await expectLimitExceeded(() =>
+    await h.expectOk("for i in 1 2 3; do echo $i; done", "1\n2\n3\n");
+    await expectLimitExceeded("maxLoopIterations", () =>
       h.exec("i=0; while true; do i=$((i + 1)); done"),
     );
   });
@@ -51,7 +61,7 @@ test("maxLoopIterations terminates infinite while loops deterministically", asyn
 test("maxCommands enforces ceiling on total command invocations per script", async () => {
   await withE2EHarness({ limits: { maxCommands: 10 } }, async (h) => {
     await h.expectOk("echo 1; echo 2; echo 3", "1\n2\n3\n");
-    await expectLimitExceeded(() =>
+    await expectLimitExceeded("maxCommands", () =>
       h.exec("for i in $(seq 1 30); do echo $i; done"),
     );
   });
@@ -60,14 +70,14 @@ test("maxCommands enforces ceiling on total command invocations per script", asy
 test("maxOutputBytes caps stdout/stderr byte accumulation from noisy producers", async () => {
   await withE2EHarness({ limits: { maxOutputBytes: 256 } }, async (h) => {
     await h.expectOk("printf 'short output\\n'", "short output\n");
-    await expectLimitExceeded(() => h.exec("seq 1 5000"));
+    await expectLimitExceeded("maxOutputBytes", () => h.exec("seq 1 5000"));
   });
 });
 
 test("maxPipelineStages rejects overly deep pipelines while allowing normal pipelines", async () => {
   await withE2EHarness({ limits: { maxPipelineStages: 4 } }, async (h) => {
     await h.expectOk("echo 'hello' | tr 'a-z' 'A-Z' | cat", "HELLO\n");
-    await expectLimitExceeded(() =>
+    await expectLimitExceeded("maxPipelineStages", () =>
       h.exec("echo 'hello' | cat | cat | cat | cat | cat"),
     );
   });
@@ -76,7 +86,7 @@ test("maxPipelineStages rejects overly deep pipelines while allowing normal pipe
 test("maxSubstitutionDepth blocks deeply nested $(...) command substitutions", async () => {
   await withE2EHarness({ limits: { maxSubstitutionDepth: 3 } }, async (h) => {
     await h.expectOk("echo $(echo $(echo ok))", "ok\n");
-    await expectLimitExceeded(() =>
+    await expectLimitExceeded("maxSubstitutionDepth", () =>
       h.exec("echo $(echo $(echo $(echo $(echo too_deep))))"),
     );
   });
@@ -85,13 +95,14 @@ test("maxSubstitutionDepth blocks deeply nested $(...) command substitutions", a
 test("maxExpansionFields blocks combinatorial brace expansion bombs ({1..100}{1..100})", async () => {
   await withE2EHarness({ limits: { maxExpansionFields: 50 } }, async (h) => {
     await h.expectOk("echo {1..5}", "1 2 3 4 5\n");
-    await expectLimitExceeded(() => h.exec("echo {1..50}{1..50}"));
+    await expectLimitExceeded("maxExpansionFields", () => h.exec("echo {1..50}{1..50}"));
   });
 });
 
 test("maxExpansionBytes blocks exponential variable concatenation bombs", async () => {
   await withE2EHarness({ limits: { maxExpansionBytes: 1024 } }, async (h) => {
-    await expectLimitExceeded(() =>
+    await h.expectOk('s=small; echo "$s$s"', "smallsmall\n");
+    await expectLimitExceeded("maxExpansionBytes", () =>
       h.exec(
         [
           "s='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'",
@@ -103,45 +114,65 @@ test("maxExpansionBytes blocks exponential variable concatenation bombs", async 
   });
 });
 
-test("maxSourceBytes and maxParseUnits reject oversized scripts before execution", async () => {
+test("maxSourceBytes rejects oversized scripts before execution", async () => {
   await withE2EHarness({ limits: { maxSourceBytes: 128 } }, async (h) => {
     await h.expectOk("echo small", "small\n");
-    const hugeScript = "echo " + "x".repeat(512);
-    await expectLimitExceeded(() => h.exec(hugeScript));
+    const hugeScript = "echo started > /workspace/marker; echo " + "x".repeat(512);
+    await expectLimitExceeded("maxSourceBytes", () => h.exec(hugeScript));
+    assert.equal(await h.exists("/workspace/marker"), false);
+  });
+});
+
+test("maxParseUnits rejects complex scripts before execution", async () => {
+  await withE2EHarness({ limits: { maxParseUnits: 20 } }, async (h) => {
+    await h.expectOk("echo small", "small\n");
+    await expectLimitExceeded("maxParseUnits", () =>
+      h.exec("echo started > /workspace/marker;".repeat(30)),
+    );
+    assert.equal(await h.exists("/workspace/marker"), false);
   });
 });
 
 test("maxRedirects caps per-command redirection count", async () => {
   await withE2EHarness({ limits: { maxRedirects: 1 } }, async (h) => {
     await h.expectOk("echo 'ok' > /workspace/one.txt", "");
-    await expectLimitExceeded(() =>
+    await expectLimitExceeded("maxRedirects", () =>
       h.exec("echo 'too_many' > /workspace/a.txt > /workspace/b.txt"),
     );
+    assert.equal(await h.readText("/workspace/one.txt"), "ok\n");
+    assert.equal(await h.exists("/workspace/a.txt"), false);
+    assert.equal(await h.exists("/workspace/b.txt"), false);
   });
 });
 
 test("maxFileSystemOperations bounds runaway VFS metadata/read/write churn", async () => {
   await withE2EHarness({ limits: { maxFileSystemOperations: 20 } }, async (h) => {
-    await expectLimitExceeded(() =>
+    await h.expectOk("echo ok > /workspace/keep.txt");
+    await expectLimitExceeded("maxFileSystemOperations", () =>
       h.exec(
         "for i in $(seq 1 50); do echo $i > /workspace/f_$i.txt; done",
       ),
     );
+    assert.equal(await h.readText("/workspace/keep.txt"), "ok\n");
+    assert.equal(await h.exists("/workspace/f_50.txt"), false);
   });
 });
 
 test("maxPathnameComponents rejects deeply nested directory pathnames", async () => {
   await withE2EHarness({ limits: { maxPathnameComponents: 5 } }, async (h) => {
     await h.expectOk("mkdir -p /workspace/a/b && echo ok", "ok\n");
-    await expectLimitExceeded(() =>
-      h.exec("mkdir -p /workspace/a/b/c/d/e/f/g/h"),
-    );
+    const { exitCode, stdout, stderr } = await h.exec("mkdir -p /workspace/a/b/c/d/e/f/g/h");
+    assert.equal(exitCode, 1);
+    assert.equal(stdout, "");
+    assert.equal(stderr, "mkdir: ENAMETOOLONG: name too long, resolve '/workspace/a/b/c/d/e/f/g/h'\n");
+    assert.equal(await h.exists("/workspace/a/b/c/d/e/f/g/h"), false);
+    assert.equal(await h.exists("/workspace/a/b"), true);
   });
 });
 
 test("recursive shell function bomb (fork-bomb equivalent) is stopped without crashing the host process", async () => {
-  await withE2EHarness({ limits: { maxCommands: 100 } }, async (h) => {
-    await expectLimitExceeded(() =>
+  await withE2EHarness({ limits: { maxCommands: 10 } }, async (h) => {
+    await expectLimitExceeded("maxCommands", () =>
       h.exec("bomb() { bomb; }; bomb"),
     );
     // Verify shell remains healthy and usable after halting recursion
@@ -184,19 +215,24 @@ test("in-flight AbortSignal cancels a running sleep/loop pipeline promptly", asy
   });
 });
 
-test("MemoryFileSystem maxTotalBytes quota rejects oversized writes with ENOSPC while preserving existing files", async () => {
-  await withE2EHarness(
-    {
-      memoryFsOptions: { maxBytes: 4096, maxFileBytes: 2048 },
-      mountDev: true,
-    },
-    async (h) => {
-      await h.expectOk("echo 'important_state' > /workspace/keep.txt");
-      await h.expectFail("head -c 16384 /dev/zero > /workspace/too_big.bin");
-      await h.expectOk("cat /workspace/keep.txt", "important_state\n");
-    },
-  );
-});
+for (const [limit, memoryFsOptions, errorCode] of [
+  ["maxFileBytes", { maxBytes: 32768, maxFileBytes: 2048 }, "EFBIG"],
+  ["maxBytes", { maxBytes: 4096, maxFileBytes: 32768 }, "ENOSPC"],
+] as const) {
+  test(`MemoryFileSystem ${limit} rejects oversized writes while preserving existing files`, async () => {
+    await withE2EHarness(
+      { memoryFsOptions, mountDev: true },
+      async (h) => {
+        await h.expectOk("echo 'important_state' > /workspace/keep.txt");
+        const { exitCode, stdout, stderr } = await h.exec("head -c 16384 /dev/zero > /workspace/too_big.bin");
+        assert.equal(exitCode, 1);
+        assert.equal(stdout, "");
+        assert.ok(stderr.includes(`: ${errorCode}: `), stderr);
+        await h.expectOk("cat /workspace/keep.txt", "important_state\n");
+      },
+    );
+  });
+}
 
 test("adversarial filenames containing spaces, quotes, dollar signs, semicolons, and glob characters are processed without injection", async () => {
   await withE2EHarness(async (h) => {

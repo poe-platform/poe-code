@@ -1,5 +1,5 @@
 src/personalities.ts contains scoped output templates and character aliases
-derived from GNU UnRTF 0.21.10, outputs/text.conf, html.conf and latex.conf.
+derived from GNU UnRTF 0.21.10, outputs/text.conf, html.conf, latex.conf, rtf.conf and vt.conf.
 These assets are licensed under GNU GPL version 3 or later.
 Source: https://ftp.gnu.org/gnu/unrtf/unrtf-0.21.10.tar.gz
 SHA256: b49f20211fa69fff97d42d6e782a62d7e2da670b064951f14bbff968c93734ae

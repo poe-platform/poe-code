@@ -28,7 +28,7 @@ export class PersonalityRenderer {
   private retainedDeclarations = 0;
 
   constructor(private readonly options:UnrtfRenderOptions, private readonly budget:Budget) {
-    this.personality = personalities[options.format]!;
+    this.personality = options.personality ?? (Object.hasOwn(personalities,options.format) ? personalities[options.format] : undefined)!;
     if (!this.personality) throw new UnrtfError('E_PROFILE','Unsupported output personality',0);
   }
 
@@ -104,17 +104,17 @@ export class PersonalityRenderer {
         if (this.row) throw new UnrtfError('E_PARSE','Unterminated table row',offset);
         this.endStyles(offset); this.endAlignment(offset);
         if (this.table) this.template('table_end',offset);
-        if (this.started) { this.template('body_end',offset); this.template('document_end',offset); }
+        if (this.started && !this.options.inline) { this.template('body_end',offset); this.template('document_end',offset); }
         return this.output;
       }
       if (!this.started) {
-        this.template('document_begin',offset); this.template('header_begin',offset); this.template('utf8_encoding',offset);
+        if (!this.options.inline) { this.template('document_begin',offset); this.template('header_begin',offset); this.template('utf8_encoding',offset); }
         if (!this.options.quiet) {
           this.template('comment_begin',offset);
           this.append(' Translation from RTF performed by UnRTF, version 0.21.10 ',offset);
           this.template('comment_end',offset);
         }
-        this.template('header_end',offset); this.template('body_begin',offset);
+        if (!this.options.inline) { this.template('header_end',offset); this.template('body_begin',offset); }
         this.started = true;
       }
       if (event.kind === 'open') {
@@ -174,10 +174,12 @@ export class PersonalityRenderer {
             }
           }
           this.setStyle('fontsize',size,String(points),offset);
-        } else if (name === 'cf') {
+        } else if (name === 'cf' || name === 'cb' || name === 'highlight') {
+          if (name !== 'cf' && this.options.simple) return this.output;
           if (parameter === undefined || !this.colors.has(parameter)) throw new UnrtfError('E_PARSE','Undeclared color',offset);
           const color = this.colors.get(parameter);
-          this.setStyle('foreground',color === undefined ? undefined : 'foreground',color ?? '',offset);
+          const kind = name === 'cf' ? 'foreground' : 'background';
+          this.setStyle(kind,color === undefined ? undefined : kind,color ?? '',offset);
         } else if (name === 'trowd') {
           if (this.row) throw new UnrtfError('E_PARSE','Nested or unterminated table row',offset);
           this.endStyles(offset); this.endAlignment(offset);

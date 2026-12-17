@@ -2,7 +2,7 @@ import { Budget, UnrtfError, type UnrtfOptions } from './contracts.js';
 import { createRtfExtractor, extractRtf } from './extract.js';
 import { PersonalityRenderer } from './personality.js';
 
-export interface UnrtfRenderOptions extends UnrtfOptions { format: 'text' | 'html' | 'latex'; quiet?:boolean; noremap?:boolean }
+export interface UnrtfRenderOptions extends UnrtfOptions { format: string; quiet?:boolean; noremap?:boolean; inline?:boolean; simple?:boolean; personality?:Readonly<Record<string,string>> }
 interface Style { bold:boolean; italic:boolean; underline:boolean; strike:boolean; font?:number; size?:number; color?:string; script?:'super'|'sub'|undefined; alignment?:'left'|'right'|'center'|'justify'|undefined }
 const normal: Style = {bold:false,italic:false,underline:false,strike:false};
 

@@ -134,16 +134,16 @@ test('missing VFS input fails without emitting an HTML document in CLI and SDK',
     const result = cli
       ? await createUnrtfCommand().execute(f.context)
       : await unrtf(f.context,{file:'missing'});
-    assert.equal(result.exitCode,1);
+    assert.equal(result.exitCode,10);
     assert.deepEqual(f.opened,['/vfs/missing','/vfs/missing.rtf']);
     assert.deepEqual(f.stdout,[]);
     assert.equal(new TextDecoder().decode(Uint8Array.from(f.stderr)),
-      "unrtf: ENOENT: ENOENT: no such file or directory, lookup '/vfs/missing.rtf'\n");
+      'Error (line 0): Cannot open input file\n');
     await Promise.all(f.cleanups.map(callback => callback()));
   }
 });
 test('unadmitted profiles/options and multiple files fail before I/O', async () => {
-  for (const args of [['-t'],['-t='],['-t','pdf'],['-t=pdf'],['--profile=native-legacy'],['--profile=standards-strict','--latex'],['--noremap','--profile=standards-strict'],['-P','/ambient'],['a','b']]) {
+  for (const args of [['-t'],['-t='],['-t','pdf'],['-t=pdf'],['--profile=native-legacy'],['--profile=standards-strict','--latex'],['--noremap','--profile=standards-strict'],['a','b']]) {
     const f = await fixture(args);
     assert.equal((await createUnrtfCommand().execute(f.context)).exitCode,1);
     assert.deepEqual(f.opened,[]); assert.deepEqual(f.stdout,[]); assert.ok(f.stderr.length);
@@ -359,4 +359,129 @@ test('GNU CLI and SDK preserve styled table cells without writing input or expor
   const output = new TextDecoder().decode(Uint8Array.from(cli.stdout));
   assert.ok(output.includes('<tr><td><font face="Arial"><font size="3"><font color="#ff0000">A</font></font></font></td>\n<td><font face="Arial"><font size="3"><font color="#ff0000">B</font></font></font></td>\n</tr>\n</table>\n'));
   assert.ok(!output.includes('HIDDEN'));
+});
+
+
+test('GNU additional personalities and inline controls match recorded 0.21.10 output', async () => {
+  const input = String.raw`{\rtf1 A{\b B}\par C}`;
+  for (const [args, output] of [
+    [['--rtf','--quiet'], '{\\rtf\\ansi\n{A{\\b B}\\par C}\n}'],
+    [['--vt','--quiet'], '\n-----------------\nA033[7mB033[m\nC'],
+    [['--html','--inline','--simple','--quiet'], 'A<b>B</b><br>\nC'],
+  ] as const) {
+    const f = await fixture([...args,'input'], {'/vfs/input':input});
+    assert.equal((await createUnrtfCommand().execute(f.context)).exitCode,0);
+    assert.equal(new TextDecoder().decode(Uint8Array.from(f.stdout)),output);
+    assert.deepEqual(f.stderr,[]);
+    assert.deepEqual(f.opened,['/vfs/input']);
+  }
+});
+
+test('GNU informational controls and missing personalities do not acquire input', async () => {
+  for (const [args,status,diagnostic] of [
+    [['--help'],253,'Usage: unrtf '],
+    [['--version'],0,'0.21.10\nsearch path is: builtin\n'],
+    [['-P','/styles','--version'],0,'0.21.10\nsearch path is: /styles\n'],
+    [['--absent'],1,'failed to find absent.conf in search path dirs\n'],
+  ] as const) {
+    const f = await fixture([...args]);
+    Object.assign(f.context,{stdin:{[Symbol.asyncIterator]() { assert.fail('must not read stdin'); }}});
+    assert.equal((await createUnrtfCommand().execute(f.context)).exitCode,status);
+    assert.ok(new TextDecoder().decode(Uint8Array.from(f.stderr)).startsWith(diagnostic));
+    assert.deepEqual(f.stdout,[]);
+    assert.deepEqual(f.opened,[]);
+  }
+});
+
+test('custom GNU personalities search only VFS directories and merge selected templates', async () => {
+  const files = {
+    '/vfs/input':String.raw`{\rtf1 A{\b B}\par C}`,
+    '/styles/custom.conf':'bold_begin\n\t[\nbold_end\n\t]\nline_break\n\t<U7C>\n',
+  };
+  const f = await fixture(['--text','-P','/missing:/styles','-t','custom','--quiet','input'],files);
+  f.context.fs.write = async () => { assert.fail('personalities must not write files'); };
+  assert.equal((await createUnrtfCommand().execute(f.context)).exitCode,0);
+  assert.equal(new TextDecoder().decode(Uint8Array.from(f.stdout)),'\n-----------------\nA[B]|C');
+  assert.deepEqual(f.stderr,[]);
+  assert.deepEqual(f.opened,['/missing','/styles/custom.conf','/vfs/input']);
+});
+
+
+test('new GNU controls have SDK parity and keep simple-mode emphasis', async () => {
+  const input = String.raw`{\rtf1{\colortbl;\red255;}A{\cb1\b B}C}`;
+  for (const format of ['rtf','vt','html']) for (const inline of [false,true]) for (const simple of [false,true]) {
+    const cli = await fixture(['--'+format,'--quiet',...(inline ? ['--inline'] : []),...(simple ? ['--simple'] : []),'input'],{'/vfs/input':input});
+    const sdk = await fixture([],{'/vfs/input':input});
+    assert.equal((await createUnrtfCommand().execute(cli.context)).exitCode,0);
+    assert.equal((await unrtf(sdk.context,{format,inline,simple,quiet:true,file:'input'})).exitCode,0);
+    assert.deepEqual(cli.stdout,sdk.stdout);
+    assert.deepEqual(cli.stderr,[]); assert.deepEqual(sdk.stderr,[]);
+    if (format === 'html' && inline) {
+      const output = new TextDecoder().decode(Uint8Array.from(cli.stdout));
+      assert.equal(output,simple ? 'A<b>B</b>C' : 'A<span style="background:#ff0000"><b>B</b></span>C');
+    }
+  }
+  for (const information of ['help','version'] as const) {
+    const cli = await fixture(['--'+information]), sdk = await fixture([]);
+    assert.deepEqual(await createUnrtfCommand().execute(cli.context),await unrtf(sdk.context,{[information]:true}));
+    assert.deepEqual(cli.stdout,sdk.stdout); assert.deepEqual(cli.stderr,sdk.stderr);
+  }
+});
+
+test('VFS personality options have SDK parity and remain bounded before input', async () => {
+  const files = {'/styles/custom.conf':'body_begin\n\tSTART\nline_break\n\t|\n'};
+  for (const flags of [['-P','/styles','-t','custom'],['-P','/styles','--custom']]) {
+    const cli = await fixture([...flags,'--quiet'],files), sdk = await fixture([],files);
+    assert.equal((await createUnrtfCommand().execute(cli.context)).exitCode,0);
+    assert.equal((await unrtf(sdk.context,{format:'custom',searchPath:'/styles',quiet:true})).exitCode,0);
+    assert.deepEqual(cli.stdout,sdk.stdout);
+    assert.equal(new TextDecoder().decode(Uint8Array.from(cli.stdout)),'START<A>|B');
+    assert.deepEqual(cli.stderr,[]); assert.deepEqual(sdk.stderr,[]);
+  }
+  for (const limits of [{inputBytes:1},{tokenBytes:16},{retainedBytes:500},{work:30}]) {
+    const f = await fixture(['-P','/styles','-t','custom','--quiet'],{
+      '/styles/custom.conf':'body_begin\n\t'+ 'X'.repeat(1000)+'\n',
+    });
+    Object.assign(f.context,{stdin:{[Symbol.asyncIterator]() { assert.fail('over-limit config must fail before stdin'); }}});
+    assert.equal((await createUnrtfCommand({limits}).execute(f.context)).exitCode,1);
+    assert.match(new TextDecoder().decode(Uint8Array.from(f.stderr)),/E_LIMIT/);
+    assert.deepEqual(f.stdout,[]);
+  }
+});
+
+
+test('custom personality aliases, escaping and empty overrides are rendered as data', async () => {
+  const config = 'body_begin\n\t[\nbody_end\n\t]\nline_break\n\t\\n\n<U003C>\n\t&lt;\n62\n\t&gt;\n';
+  const f = await fixture(['-P','.','-t','custom','--quiet'],{'/vfs/custom.conf':config});
+  assert.equal((await createUnrtfCommand().execute(f.context)).exitCode,0);
+  assert.equal(new TextDecoder().decode(Uint8Array.from(f.stdout)),'[&lt;A&gt;\nB]');
+  const empty = await fixture(['--text','-P','.','--custom','--quiet'],{'/vfs/custom.conf':'body_begin\n'});
+  assert.equal((await createUnrtfCommand().execute(empty.context)).exitCode,0);
+  assert.equal(new TextDecoder().decode(Uint8Array.from(empty.stdout)),'<A>\nB');
+});
+
+test('personality read cancellation releases the VFS handle without acquiring stdin', async () => {
+  const f = await fixture(['-P','.','--custom'],{'/vfs/custom.conf':''});
+  const controller = new AbortController(), reason = new Error('cancel personality');
+  let released = false;
+  const release = f.context.fs.release.bind(f.context.fs);
+  f.context.fs.release = async (...args) => { released = true; await release(...args); };
+  f.context.fs.read = async () => { controller.abort(reason); throw reason; };
+  Object.assign(f.context,{signal:controller.signal,stdin:{[Symbol.asyncIterator]() { assert.fail('must not acquire stdin'); }}});
+  await assert.rejects(Promise.resolve(createUnrtfCommand().execute(f.context)),error => error === reason);
+  await Promise.all(f.cleanups.map(cleanup => cleanup()));
+  assert.equal(released,true);
+});
+
+test('custom personality input shares the shell input budget with the RTF document', async () => {
+  const config = 'body_begin\n\tSTART\n';
+  const f = await fixture(['-P','.','--custom','--quiet'],{'/vfs/custom.conf':config});
+  const sizes:number[] = [];
+  Object.assign(f.context,{inputBudget:{check(bytes:number) { sizes.push(bytes); }}});
+  assert.equal((await createUnrtfCommand().execute(f.context)).exitCode,0);
+  assert.deepEqual(sizes,[config.length,config.length+String.raw`{\rtf1 <A>\par B}`.length]);
+  const limited = await fixture(['-P','.','--custom','--quiet'],{'/vfs/custom.conf':config});
+  assert.equal((await createUnrtfCommand({limits:{outputBytes:1}}).execute(limited.context)).exitCode,1);
+  assert.deepEqual(limited.stdout,[]);
+  assert.match(new TextDecoder().decode(Uint8Array.from(limited.stderr)),/E_LIMIT.*outputBytes/);
 });

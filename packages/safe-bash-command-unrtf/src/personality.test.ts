@@ -103,3 +103,17 @@ test('GNU rendering closes its source and releases reservations on early return 
     budget.charge('retainedBytes',100000,0);
   }
 });
+
+
+test('additional GNU personalities and controls share streaming and synchronous rendering', async () => {
+  const input = String.raw`{\rtf1 A{\b B}\par C}`;
+  for (const [format,inline,simple,expected] of [
+    ['rtf',false,false,'{\\rtf\\ansi\n{A{\\b B}\\par C}\n}'],
+    ['vt',false,false,'\n-----------------\nA033[7mB033[m\nC'],
+    ['html',true,true,'A<b>B</b><br>\nC'],
+  ] as const) {
+    const settings = {...options,format,inline,simple};
+    assert.equal(await render(input,settings),expected);
+    assert.equal(renderRtfSync(new TextEncoder().encode(input),settings),expected);
+  }
+});

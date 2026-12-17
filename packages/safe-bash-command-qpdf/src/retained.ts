@@ -1,3 +1,4 @@
+import { checkRecoveryWarning } from "./cli-control.js";
 import { comparePdfVersions, outputPdfVersion, setRetainedPdfVersion } from "./pdf-version.js";
 import { retainedSharedResources } from "./shared-resources.js";
 import { optimizeRetainedImages } from "./optimize-images.js";
@@ -84,6 +85,8 @@ export interface RetainedQpdfOptions extends QpdfJsonOptions {
   pageLabelSpecs: readonly string[];
   warningExit0: boolean;
   noWarn: boolean;
+  suppressRecovery: boolean;
+  progress: boolean;
   check: boolean;
   showNpages: boolean;
   showPages: boolean;
@@ -101,11 +104,12 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
   const inputName = options.inputFile;
   const encryptionKey = options.encryptionKey;
   const warnings = new Set<string>();
-  const onWarning = (message: string, file = inputName ?? "empty") => { warnings.add(`WARNING: ${file}: ${message}\n`); };
-  async function success(backup?: string): Promise<{ exitCode: number }> {
+  const onWarning = (message: string, file = inputName ?? "empty") => { checkRecoveryWarning(message, options.suppressRecovery); warnings.add(`WARNING: ${file}: ${message}\n`); };
+  async function success(backup?: string, written = false): Promise<{ exitCode: number }> {
     let message = warnings.size && !options.noWarn ? [...warnings].join("") : "";
     if (backup) message += `qpdf: there are warnings; original file kept in ${backup}\n`;
     if (warnings.size && !options.noWarn) message += "qpdf: operation succeeded with warnings\n";
+    if (written && options.progress) message += `qpdf: ${options.outputFile ?? inputName}: write progress: 100%\n`;
     if (message) await writeBytes(context.stderr, new TextEncoder().encode(message), signal);
     return { exitCode: warnings.size && !options.warningExit0 ? 3 : 0 };
   }
@@ -184,7 +188,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     }
     if (options.isEncrypted || options.requiresPassword) {
       try {
-        document = await PdfRetainedDocument.open(source, storage, { signal, encryptionKey, recovery: "repair", streamRecovery: "qpdf", xref: { xrefMode: "qpdf" }, password: options.password ?? "" });
+        document = await PdfRetainedDocument.open(source, storage, { signal, encryptionKey, onWarning, recovery: options.suppressRecovery ? "strict" : "repair", streamRecovery: "qpdf", xref: { xrefMode: "qpdf" }, password: options.password ?? "" });
         return { exitCode: document.encryption ? (options.isEncrypted ? 0 : 3) : 2 };
       } catch (error) {
         signal.throwIfAborted();
@@ -205,7 +209,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
     }
     try {
-      document ??= await PdfRetainedDocument.open(source, storage, { signal, encryptionKey, recovery: "repair", streamRecovery: "qpdf", xref: { xrefMode: "qpdf" }, onWarning, ...(options.password === undefined ? {} : { password: options.password }) });
+      document ??= await PdfRetainedDocument.open(source, storage, { signal, encryptionKey, onWarning, recovery: options.suppressRecovery ? "strict" : "repair", streamRecovery: "qpdf", xref: { xrefMode: "qpdf" }, ...(options.password === undefined ? {} : { password: options.password }) });
     } catch (error) {
       signal.throwIfAborted();
       if (options.showEncryption && !options.check && !options.showNpages && error instanceof PdfPasswordError) {
@@ -418,7 +422,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         signal.throwIfAborted(); if (!(error instanceof Error) || !("code" in error)) throw error;
         return await diagnostic(`qpdf: open ${publishing}: ${error.code === "ENOENT" ? "No such file or directory" : error.code}\n`);
       }
-      return await success();
+      return await success(undefined, true);
     }
     let outputEncryption = options.decrypt ? undefined : options.encryptConfig ?? (inputEncryption ? { encryption: inputEncryption } : undefined);
     if (options.copyEncryption !== undefined) {
@@ -426,7 +430,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       if (!input) return await diagnostic(`qpdf: cannot open ${options.copyEncryption}\n`);
       let copied: PdfRetainedDocument | undefined;
       try {
-        copied = await PdfRetainedDocument.open(input, storage, { signal, password: options.encryptionFilePassword ?? "", recovery: "repair", xref: { xrefMode: "qpdf" } });
+        copied = await PdfRetainedDocument.open(input, storage, { signal, password: options.encryptionFilePassword ?? "", onWarning, recovery: options.suppressRecovery ? "strict" : "repair", xref: { xrefMode: "qpdf" } });
         outputEncryption = copied.encryption ? { encryption: copied.encryption } : undefined;
       } catch (error) {
         if (!(error instanceof PdfPasswordError)) throw error;
@@ -458,7 +462,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       for (const spec of options.copyAttachmentsSpecs) {
         const input = inputs.get(spec.file); if (!input) throw new QpdfMissingInput(spec.file);
         let copied: PdfRetainedDocument;
-        try { copied = await PdfRetainedDocument.open(input, storage, { ...(spec.password ? { password: spec.password } : {}), signal, streamRecovery: "qpdf" }); }
+        try { copied = await PdfRetainedDocument.open(input, storage, { ...(spec.password ? { password: spec.password } : {}), signal, onWarning, recovery: options.suppressRecovery ? "strict" : "repair", streamRecovery: "qpdf" }); }
         catch (error) {
           if (error instanceof PdfPasswordError) throw new QpdfPasswordError(spec.file);
           throw error;
@@ -481,7 +485,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         const input = inputs.get(spec.file); if (!input) throw new QpdfMissingInput(spec.file);
         const password = spec.password ?? options.password;
         let source: PdfRetainedDocument;
-        try { source = await PdfRetainedDocument.open(input, storage, { signal, recovery: "repair", streamRecovery: "qpdf", ...(password === undefined ? {} : { password }) }); }
+        try { source = await PdfRetainedDocument.open(input, storage, { signal, onWarning, recovery: options.suppressRecovery ? "strict" : "repair", streamRecovery: "qpdf", ...(password === undefined ? {} : { password }) }); }
         catch (error) {
           if (error instanceof PdfPasswordError) throw new QpdfPasswordError(spec.file);
           throw error;
@@ -606,7 +610,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
           return await diagnostic(`qpdf: open ${entry.name}: ${error.code === "ENOENT" ? "No such file or directory" : error.code}\n`);
         }
       }
-      return await success();
+      return await success(undefined, true);
     }
     const producer = saveRetainedDocumentChunks(outputDocument, storage, { removeUnreferencedObjects: !options.preserveUnreferenced || options.linearize, ...(editedGraph ? {} : { removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations() }), signal, normalizeContent, decodeLevel: options.decodeLevel, ...(options.streamDataMode === "uncompress" ? { streamMode: "uncompress" } : {}), compressStreams: options.streamDataMode === "compress", compressionLevel: options.compressionLevel, qdf: options.qdf && !options.linearize, objectStreams: options.decrypt && inputEncryption ? "preserve" : options.objectStreamsMode, maxOutputBytes: limits.maxOutputBytes, ...(options.decrypt && inputEncryption && !selectionGraph ? { omitId: true } : {}), version: outputVersion, removeAdobeExtension: !extensionLevel && (Boolean(options.forceVersion) || Number(outputVersion) >= 2 || Number(outputVersion) > Number(inputVersion)) });
     try {
@@ -627,12 +631,13 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         return await diagnostic(`qpdf: open ${destination}: ${error.code === "ENOENT" ? "No such file or directory" : error.code}\n`);
       }
     }
-    return await success(backup);
+    return await success(backup, true);
   } catch (error) {
     failed = true;
     if (error instanceof PdfError && error.message.startsWith("Unsupported streaming PDF filter: ")) {
       throw new PdfError(error.code, `Unsupported PDF filter: ${error.message.slice("Unsupported streaming PDF filter: ".length)}`);
     }
+    if (error instanceof PdfError && error.code === "E_PARSE") return await diagnostic(`qpdf: ${error.message}\n`);
     if (error instanceof PdfMissingAttachment) return await diagnostic(`qpdf: attachment ${error.key} not found\n`);
     if (error instanceof PdfDuplicateAttachment) return await diagnostic(`qpdf: duplicate attachment key ${error.key}\n`); if (error instanceof QpdfMissingInput || error instanceof QpdfMissingAttachment || error instanceof QpdfPasswordError || error instanceof QpdfInvalidDocument) return await diagnostic(error.message); throw error; }
   finally {

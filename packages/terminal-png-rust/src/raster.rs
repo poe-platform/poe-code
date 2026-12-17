@@ -9,6 +9,97 @@ pub struct Image {
     pub height: u32,
     pub rgba: Vec<u8>,
 }
+
+/// A glyph's ink rectangle, relative to its pen position on the baseline.
+/// RGB is white; alpha contains antialiased coverage for caller-selected paint.
+pub struct GlyphBitmap {
+    pub image: Image,
+    pub left: i32,
+    pub top: i32,
+}
+
+pub fn rasterize_glyph(
+    font: &Font<'_>,
+    glyph: u16,
+    size: f64,
+) -> Result<GlyphBitmap, &'static str> {
+    if !size.is_finite() || size <= 0.0 {
+        return Err("glyph size must be positive and finite");
+    }
+    let scale = size / f64::from(font.units_per_em());
+    let mut edges = glyph_edges(
+        &font.outline(glyph)?,
+        Matrix {
+            a: scale,
+            d: -scale,
+            ..Matrix::identity()
+        },
+    );
+    if edges.is_empty() {
+        return Ok(GlyphBitmap {
+            image: Image {
+                width: 0,
+                height: 0,
+                rgba: Vec::new(),
+            },
+            left: 0,
+            top: 0,
+        });
+    }
+    let mut bounds = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    for &(a, b) in &edges {
+        for (x, y) in [a, b] {
+            bounds[0] = bounds[0].min(x);
+            bounds[1] = bounds[1].min(y);
+            bounds[2] = bounds[2].max(x);
+            bounds[3] = bounds[3].max(y);
+        }
+    }
+    let left = bounds[0].floor();
+    let top = bounds[1].floor();
+    let width = bounds[2].ceil() - left;
+    let height = bounds[3].ceil() - top;
+    if bounds
+        .iter()
+        .any(|v| !v.is_finite() || v.abs() > f64::from(i32::MAX))
+        || width * height > 32.0 * 1024.0 * 1024.0
+    {
+        return Err("glyph dimensions exceed pixel budget");
+    }
+    for (a, b) in &mut edges {
+        a.0 -= left;
+        a.1 -= top;
+        b.0 -= left;
+        b.1 -= top;
+    }
+    let mut canvas = Canvas {
+        image: Image {
+            width: width as u32,
+            height: height as u32,
+            rgba: vec![0; width as usize * height as usize * 4],
+        },
+        glyphs: HashMap::new(),
+        characters: 0,
+        layer_pixels: 0,
+    };
+    canvas.fill(
+        &edges,
+        &Paint {
+            fill: Some([255; 4]),
+            ..Paint::default()
+        },
+    )?;
+    Ok(GlyphBitmap {
+        image: canvas.image,
+        left: left as i32,
+        top: top as i32,
+    })
+}
 #[derive(Clone, Copy)]
 struct Matrix {
     a: f64,

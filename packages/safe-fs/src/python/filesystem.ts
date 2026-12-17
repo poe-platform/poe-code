@@ -316,10 +316,14 @@ export class PythonFileSystem {
           finally { await parent.forget(); }
         }
       }
-      case "rename": return renameFusePath(fs, operand(request.args[0]), request.targetDirectory === undefined ? this.#path(request.args[1]) : request.args[1], { ...options, destinationRoot: request.targetDirectory === undefined ? fs.root : await directoryRoot(request.targetDirectory) });
+      case "rename": case "link": {
+        const destination = request.targetDirectory === undefined ? this.#path(request.args[1]) : request.args[1];
+        const controls = request.directory === undefined && request.targetDirectory === undefined ? options
+          : { ...options, destinationRoot: request.targetDirectory === undefined ? fs.root : await directoryRoot(request.targetDirectory) };
+        return (request.op === "rename" ? renameFusePath : linkFusePath)(fs, operand(request.args[0]), destination, controls);
+      }
       case "readlink": return readlinkFusePath(fs, operand(request.args[0]), options);
       case "symlink": return symlinkFusePath(fs, request.args[0], operand(request.args[1]), options);
-      case "link": return linkFusePath(fs, operand(request.args[0]), request.targetDirectory === undefined ? this.#path(request.args[1]) : request.args[1], { ...options, destinationRoot: request.targetDirectory === undefined ? fs.root : await directoryRoot(request.targetDirectory) });
       case "chmod": {
         if (!Number.isSafeInteger(request.args[1])) throw new FsError("EINVAL", { syscall: "chmod" });
         await setattrFusePath(fs, operand(request.args[0]), { mode: request.args[1] & 0o7777 }, options);

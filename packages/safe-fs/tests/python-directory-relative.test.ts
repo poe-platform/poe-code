@@ -67,3 +67,14 @@ it('keeps directory-relative requests inside the retained boundary and descripto
     expect((await readFuseDirectory(fs, '/')).map(entry => new TextDecoder().decode(entry.name))).toEqual(['work']);
   } finally { await service.close(); await fs.destroy(); }
 });
+
+it('preserves ordinary destination dotdot traversal without a directory binding', async () => {
+  const fs = createMemoryFuseFileSystem();
+  const service = new PythonFileSystem(fs, { cwd: '/' });
+  try {
+    await writeFuseFile(fs, '/source', bytes('data'));
+    await service.dispatch({ op: 'rename', args: ['/source', '/../renamed'] });
+    await service.dispatch({ op: 'link', args: ['/renamed', '/../linked'] });
+    expect(await readFuseFile(fs, '/linked')).toEqual(bytes('data'));
+  } finally { await service.close(); await fs.destroy(); }
+});

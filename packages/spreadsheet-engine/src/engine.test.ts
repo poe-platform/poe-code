@@ -55,3 +55,21 @@ it("adopts a caller workbook as a bounded immutable snapshot before export", asy
   } finally { await engine.dispose(); }
   await expect(engine.adoptWorkbook(source, operation)).rejects.toThrow("disposed");
 });
+
+it("publishes buffered failure bytes from an independently installed codec engine", async () => {
+  const { SsconvertError } = await import("./contracts.js");
+  // Published format packages can retain another engine version. The shared
+  // branded error and owned bytes survive that boundary; instanceof does not.
+  const failure = Object.assign(new SsconvertError("io", "export failed"), { bytes: Uint8Array.of(42) });
+  const chunks: Uint8Array[] = [];
+  const engine = createEngine({ codecs: [{ id: "fixture", description: "foreign error", extensions: [],
+    async write() { throw failure; }
+  }] });
+  const operation = { signal: new AbortController().signal };
+  try {
+    const book = await engine.adoptWorkbook({ sheets: [{ id: "s", name: "Data", cells: [] }] }, operation);
+    await expect(engine.writeWorkbook(book, { kind: "stream", sink: { async write(bytes) { chunks.push(bytes); } } },
+      { exportType: "fixture" }, operation)).rejects.toBe(failure);
+    expect(chunks).toEqual([Uint8Array.of(42)]);
+  } finally { await engine.dispose(); }
+});

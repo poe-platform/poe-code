@@ -30,7 +30,7 @@ import { admitByteStringExport } from "./codecs/byte-strings.js";
 import { parseRangeExpression } from "./workbook/expressions.js";
 import { exportOptionPairs } from "./cli/export-options.js";
 import { applyExportOption } from "./codecs/export-options.js";
-import { CodecWriteFailure } from "./codecs/write-failure.js";
+import { isCodecWriteFailure } from "./codecs/write-failure.js";
 import { ioFailure, FileWriteError } from "./io-errors.js";
 import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
 import { resourceUri } from "./resource-uri.js";
@@ -509,7 +509,7 @@ export function createEngine(supplied: EngineOptions = {}): Engine {
       bytes = await selection.codec.write(book, selection.options, destination.kind === "resource" ? { ...context, outputFilename: destination.uri } : context,
         writerSelection);
     } catch (error) {
-      if (error instanceof CodecWriteFailure) {
+      if (isCodecWriteFailure(error)) {
         await publishBytes(destination, error.bytes, context, inputBytes, maximumBytes, output);
         throw error;
       }

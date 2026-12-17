@@ -98,9 +98,11 @@ it("aborts the transaction when exporter acquisition throws synchronously", asyn
   await engine.dispose();
 });
 
-it("publishes native failure bytes before returning the original exporter failure", async () => {
+it.each([false, true])("publishes native failure bytes across engine copies (%s)", async foreign => {
   const { CodecWriteFailure } = await import("./codecs/write-failure.js");
-  const failure = new CodecWriteFailure(Uint8Array.of(2), "native failure");
+  const { SsconvertError } = await import("./contracts.js");
+  const failure = foreign ? Object.assign(new SsconvertError("io", "native failure"), { bytes: Uint8Array.of(2) })
+    : new CodecWriteFailure(Uint8Array.of(2), "native failure");
   const events: number[] = [];
   const engine = createEngine({ codecs: [writer(async function* () { yield Uint8Array.of(1); throw failure; })] });
   const book = await engine.adoptWorkbook(workbook, operation());

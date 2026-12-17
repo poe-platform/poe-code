@@ -1,5 +1,5 @@
 import { SsconvertError, type ByteSource, type CapabilityContext, type Destination, type FileOutput } from "./contracts.js";
-import { CodecWriteFailure } from "./codecs/write-failure.js";
+import { isCodecWriteFailure, type CodecWriteFailure } from "./codecs/write-failure.js";
 import { ioFailure } from "./io-errors.js";
 import { resourceUri } from "./resource-uri.js";
 
@@ -21,7 +21,7 @@ export async function publishExportStream(acquire: () => ByteSource, destination
       let next: IteratorResult<Uint8Array>;
       try { next = await iterator.next(); }
       catch (error) {
-        if (!(error instanceof CodecWriteFailure)) throw error;
+        if (!isCodecWriteFailure(error)) throw error;
         exportFailure = error;
         next = { done: false, value: error.bytes };
       }

@@ -99,9 +99,8 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string, writer
       const destination = pdfOpeningDestination(unwrap("Magnification"), unwrap("Zoom"), page.ref, writerPageGeometry ? Math.trunc(page.height * 1000) / 1000 : page.height);
       if (destination) dictSet(catalog, "OpenAction", destination);
     }
-    const watermarkText = unwrap("Watermark");
-    if (typeof watermarkText === "string" && watermarkText) {
-      const watermark = new PdfWatermark(watermarkText);
+    const watermark = PdfWatermark.fromFilter(parsedFilter);
+    if (watermark) {
       const font = embedTrueTypeFontInCos(pdfDoc.cos, watermark.font, watermark.glyphs);
       for (const page of pdfDoc.getPages()) {
         const resources = page.getResourcesDict();

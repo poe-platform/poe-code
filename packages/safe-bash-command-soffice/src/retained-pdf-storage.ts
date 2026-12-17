@@ -535,8 +535,7 @@ export class RetainedPdf {
       if (initialView === 1 || initialView === "1") pageMode = "UseOutlines";
       else if (initialView === 2 || initialView === "2") pageMode = "UseThumbs";
       pageLayout = pdfPageLayout(unwrap("PageLayout"));
-      const watermarkText = unwrap("Watermark");
-      if (typeof watermarkText === "string" && watermarkText) watermark = new PdfWatermark(watermarkText, signal);
+      watermark = PdfWatermark.fromFilter(filter, signal);
       const bookmarks = unwrap("ExportBookmarks");
       if (bookmarks === false || bookmarks === "false") outlineCount = 0;
       const range = unwrap("PageRange"), requestedVersion = unwrap("SelectPdfVersion");

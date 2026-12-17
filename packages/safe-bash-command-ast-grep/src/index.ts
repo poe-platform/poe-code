@@ -257,9 +257,15 @@ export function createAstGrepCommand(options: AstGrepCommandsOptions = {}): Comm
           const lines = source.split("\n");
           const edits: Edit[] = [];
           const allMatches: Match[] = [];
+          let tree: ReturnType<typeof parseCode> | undefined;
+          let treeLanguage: Language | undefined;
           for (const rule of relevant) {
             await yieldTurn(context.signal);
-            const tree = parseCode(source, rule.language ?? language!);
+            const currentLanguage = rule.language ?? language!;
+            if (!tree || currentLanguage !== treeLanguage) {
+              tree = parseCode(source, currentLanguage);
+              treeLanguage = currentLanguage;
+            }
             const matches = findMatches(tree, rule.rule, rule.utils);
             let end = -1;
             for (const match of matches) {

@@ -110,9 +110,14 @@ export function createStringsWithSettings(limits: StreamInspectionLimits): Comma
               const little = encoding === "l" || encoding === "L";
               let code = 0;
               for (let index = 0; index < width; index++) code = code * 256 + unit[little ? width - index - 1 : index]!;
-              if (code === 9 || code >= 32 && code <= 126 || parsed.flags.has("w") && code >= 10 && code <= 13) append([code], offset - width + 1);
-              else await flush();
-              unit.length = 0;
+              if (code === 9 || code >= 32 && code <= 126 || parsed.flags.has("w") && code >= 10 && code <= 13) {
+                append([code], offset - width + 1);
+                unit.length = 0;
+              } else {
+                if (characters) await flush();
+                // GNU strings retries one byte after a non-graphic wide unit.
+                unit.shift();
+              }
             }
           }
           offset++;

@@ -25,6 +25,7 @@ export function parsePlaywrightConfigJSON(text: string, limits: PlaywrightStruct
   const arrayAllowed = (path: readonly string[]) =>
     path.length === 2 && path[0] === 'browser' && ['initScript', 'initPage'].includes(path[1]!) ||
     path.length === 2 && path[0] === 'network' && ['allowedOrigins', 'blockedOrigins'].includes(path[1]!) ||
+    path.length === 3 && path[0] === 'browser' && path[1] === 'launchOptions' && ['args', 'ignoreDefaultArgs'].includes(path[2]!) ||
     path.length === 3 && path[0] === 'browser' && path[1] === 'contextOptions' && path[2] === 'permissions' ||
     path.length >= 3 && path[0] === 'browser' && path[1] === 'contextOptions' && path[2] === 'storageState';
   const value = (path: readonly string[], depth: number): void => {

@@ -1446,7 +1446,7 @@ export function createPlaywrightController(options: PlaywrightControllerOptions 
             active.configuration = { ...openOptions.configuration, browserName: openOptions.browser, headless: openOptions.headless };
             sessions.set(parsed.session, active);
             const session = active;
-            session.lease = await options.adapter!.acquire({ acquisitionId: `playwright-${session.generation}`, session: session.name, browser: openOptions.browser, headless: openOptions.headless, contextOptions: openOptions.contextOptions, ...(openOptions.configuration?.persistent ? { persistent: true, ...(openOptions.configuration.userDataDir === undefined ? {} : { userDataDir: openOptions.configuration.userDataDir }) } : {}), signal: local.signal });
+            session.lease = await options.adapter!.acquire({ acquisitionId: `playwright-${session.generation}`, session: session.name, browser: openOptions.browser, headless: openOptions.headless, ...(openOptions.configuration?.launchOptions ? { launchOptions: openOptions.configuration.launchOptions } : {}), contextOptions: openOptions.contextOptions, ...(openOptions.configuration?.persistent ? { persistent: true, ...(openOptions.configuration.userDataDir === undefined ? {} : { userDataDir: openOptions.configuration.userDataDir }) } : {}), signal: local.signal });
             check();
             observeSession(session);
             await initializeContext(session);
@@ -1505,7 +1505,7 @@ export function createPlaywrightController(options: PlaywrightControllerOptions 
                 ...(session.configuration?.browserName ? { browserName: session.configuration.browserName } : {}),
                 isolated: !session.configuration?.persistent,
                 ...(session.configuration?.userDataDir === undefined ? {} : { userDataDir: session.configuration.userDataDir }),
-                launchOptions: session.configuration?.headless === undefined ? {} : { headless: session.configuration.headless },
+                launchOptions: { ...session.configuration?.launchOptions, ...(session.configuration?.headless === undefined ? {} : { headless: session.configuration.headless }) },
                 contextOptions: session.contextOptions ?? {},
                 ...(session.configuration?.initScriptFiles ? { initScript: session.configuration.initScriptFiles } : {}),
                 ...(session.configuration?.initPages ? { initPage: session.configuration.initPages.map(page => page.filename) } : {}),

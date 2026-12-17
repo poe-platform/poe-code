@@ -139,6 +139,7 @@ export async function restoreBrowserProfile(options: {
     acquisitionId: crypto.randomUUID(), session: name,
     browser: profile.configuration?.browserName ?? 'chromium',
     headless: profile.configuration?.headless ?? true,
+    ...(profile.configuration?.launchOptions ? { launchOptions: profile.configuration.launchOptions } : {}),
     ...(persistent ? { persistent: true, ...(profile.configuration?.userDataDir === undefined ? {} : { userDataDir: profile.configuration.userDataDir }) } : {}),
     contextOptions: { ...profile.contextOptions, ...(persistent ? {} : { storageState: profile.state }) }, signal,
   });

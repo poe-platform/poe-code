@@ -1,3 +1,5 @@
+import { parsePlaywrightLaunchOptions, type PlaywrightLaunchOptions } from './launch-options.js';
+export type { PlaywrightLaunchOptions } from './launch-options.js';
 import { PlaywrightResourceLimitError, PlaywrightSnapshotLimitError } from './resource-limit.js';
 import { canonicalPlaywrightDevices } from './devices.js';
 import { bindPlaywrightStorageContext } from './native-storage-replacement.js';
@@ -61,8 +63,11 @@ export interface SnapshotNode extends SnapshotContentNode {
   readonly multiple?: boolean;
   readonly size?: number;
   getAttribute(name: string): string | null;
+  querySelectorAll?(selector: string): ArrayLike<SnapshotNode>;
+  getBoundingClientRect?(): { x: number; y: number; width: number; height: number };
 }
 export interface PlaywrightElementHandle extends PlaywrightElementActions {
+  ownerFrame?(): Promise<PlaywrightFrame | null>;
   evaluate<T, Argument = undefined>(callback: (node: SnapshotNode, argument: Argument) => T, argument?: Argument): Promise<T>;
   click(options?: PlaywrightActionOptions): Promise<void>;
   fill(value: string, options?: { timeout?: number }): Promise<void>;
@@ -278,6 +283,7 @@ export interface PlaywrightAcquireOptions {
   readonly session: string;
   readonly browser: BrowserEngine;
   readonly headless: boolean;
+  readonly launchOptions?: PlaywrightLaunchOptions;
   readonly signal: AbortSignal;
   readonly contextOptions?: PlaywrightContextOptions;
   readonly persistent?: boolean;
@@ -287,6 +293,8 @@ export interface PlaywrightAcquireOptions {
 
 export interface PlaywrightBrowserSource {
   readonly headed?: boolean;
+  /** Host validates and applies untrusted launch customization before acquisition. */
+  readonly launchOptions?: boolean;
   /** Host supports native persistent contexts, including profile ownership and locking. */
   readonly persistent?: boolean;
   // Trusted host callback. Owns cleanup of partial acquisition before return.
@@ -403,7 +411,7 @@ export interface PlaywrightLease {
 }
 
 export interface PlaywrightAdapter {
-  readonly browsers: Readonly<Partial<Record<BrowserEngine, { readonly headed: boolean; readonly persistent?: boolean }>>>;
+  readonly browsers: Readonly<Partial<Record<BrowserEngine, { readonly headed: boolean; readonly launchOptions?: boolean; readonly persistent?: boolean }>>>;
   readonly devices?: Readonly<Record<string, PlaywrightDeviceDescriptor>>;
   acquire(options: PlaywrightAcquireOptions): Promise<PlaywrightLease>;
 }
@@ -413,22 +421,23 @@ export function createPlaywrightAdapter(sources: Partial<Record<BrowserEngine, P
   if (!options || typeof options !== 'object' || Object.keys(options).some(key => key !== 'devices') || options.devices !== undefined && (!options.devices || typeof options.devices !== 'object' || Array.isArray(options.devices))) throw new TypeError('Invalid Playwright adapter options');
   const devices = Object.freeze(structuredClone({ ...canonicalPlaywrightDevices, ...options.devices }));
   const configured = new Map<BrowserEngine, PlaywrightBrowserSource>();
-  const browsers: Partial<Record<BrowserEngine, { readonly headed: boolean; readonly persistent?: boolean }>> = {};
+  const browsers: Partial<Record<BrowserEngine, { readonly headed: boolean; readonly launchOptions?: boolean; readonly persistent?: boolean }>> = {};
   for (const engine of ["chromium", "firefox", "webkit"] as const) {
     const source = sources[engine];
     if (source === undefined) continue;
     if (!source || typeof source !== 'object' || typeof source.acquireBrowser !== 'function'
       || source.headed !== undefined && typeof source.headed !== 'boolean'
       || source.persistent !== undefined && typeof source.persistent !== 'boolean'
-      || Object.keys(source).some(key => !['headed', 'persistent', 'acquireBrowser'].includes(key))) throw new TypeError('Invalid Playwright browser capability');
-    configured.set(engine, { headed: source.headed === true, persistent: source.persistent === true, acquireBrowser: source.acquireBrowser.bind(source) });
-    browsers[engine] = Object.freeze({ headed: source.headed === true, ...(source.persistent ? { persistent: true } : {}) });
+      || source.launchOptions !== undefined && typeof source.launchOptions !== 'boolean'
+      || Object.keys(source).some(key => !['headed', 'launchOptions', 'persistent', 'acquireBrowser'].includes(key))) throw new TypeError('Invalid Playwright browser capability');
+    configured.set(engine, { headed: source.headed === true, persistent: source.persistent === true, launchOptions: source.launchOptions === true, acquireBrowser: source.acquireBrowser.bind(source) });
+    browsers[engine] = Object.freeze({ headed: source.headed === true, ...(source.launchOptions ? { launchOptions: true } : {}), ...(source.persistent ? { persistent: true } : {}) });
   }
   return {
     browsers: Object.freeze(browsers),
     ...(devices ? { devices } : {}),
     async acquire(options) {
-      if (!options || typeof options !== 'object' || Object.keys(options).some(key => !['acquisitionId', 'session', 'browser', 'headless', 'signal', 'contextOptions', 'persistent', 'userDataDir'].includes(key))
+      if (!options || typeof options !== 'object' || Object.keys(options).some(key => !['acquisitionId', 'session', 'browser', 'headless', 'launchOptions', 'signal', 'contextOptions', 'persistent', 'userDataDir'].includes(key))
         || typeof options.headless !== 'boolean' || typeof options.acquisitionId !== 'string' || !options.acquisitionId
         || typeof options.session !== 'string' || !options.session
         || typeof options.signal?.throwIfAborted !== 'function') throw new TypeError('Invalid Playwright acquisition options');
@@ -440,6 +449,11 @@ export function createPlaywrightAdapter(sources: Partial<Record<BrowserEngine, P
       if (!source) throw new Error(`Unsupported browser: ${options.browser}`);
       if (!options.headless && !source.headed) throw new Error(`Headed mode is unsupported for ${options.browser}`);
       if (options.persistent && !source.persistent) throw new Error('Persistent browser profiles are unsupported by this browser provider');
+      if (options.launchOptions !== undefined) {
+        const launchOptions = parsePlaywrightLaunchOptions(options.launchOptions);
+        if (Object.keys(launchOptions).length && !source.launchOptions) throw new Error('Browser launch options are unsupported by this browser provider');
+        options = { ...options, launchOptions };
+      }
       options.signal.throwIfAborted();
       // No race against abort: opaque host acquisition must settle so its late
       // resource can be retired. Hosts may cooperatively honor the signal.

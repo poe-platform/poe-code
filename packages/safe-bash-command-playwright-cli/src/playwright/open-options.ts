@@ -1,3 +1,4 @@
+import { parsePlaywrightLaunchOptions } from './launch-options.js';
 import type { BrowserEngine, PlaywrightAdapter, PlaywrightContextOptions } from './adapter.js';
 import type { PlaywrightInvocation } from './invocation.js';
 import { PlaywrightResourceLimitError, type PlaywrightStructureLimits } from './resource-limit.js';
@@ -23,7 +24,7 @@ export function parsePlaywrightContextOptions(value: unknown, maxBytes = Infinit
   if (new TextEncoder().encode(encoded).byteLength > maxBytes) throw new PlaywrightResourceLimitError('Browser context options byte limit exceeded');
   for (const key of ['userAgent', 'locale', 'timezoneId', 'baseURL']) if (context[key] !== undefined && typeof context[key] !== 'string') throw new Error(`Invalid browser context option: ${key}`);
   for (const key of ['isMobile', 'hasTouch', 'javaScriptEnabled', 'ignoreHTTPSErrors', 'acceptDownloads', 'offline', 'strictSelectors', 'bypassCSP']) if (context[key] !== undefined && typeof context[key] !== 'boolean') throw new Error(`Invalid browser context option: ${key}`);
-  for (const [key, values] of Object.entries({ colorScheme: ['light', 'dark', 'no-preference', null], reducedMotion: ['reduce', 'no-preference', null], forcedColors: ['active', 'none', null], serviceWorkers: ['block'] })) {
+  for (const [key, values] of Object.entries({ colorScheme: ['light', 'dark', 'no-preference', null], reducedMotion: ['reduce', 'no-preference', null], forcedColors: ['active', 'none', null], serviceWorkers: ['allow', 'block'] })) {
     if (context[key] !== undefined && !values.includes(context[key] as string)) throw new Error(`Unsupported browser context option: ${key}=${String(context[key])}`);
   }
   for (const key of ['viewport', 'screen']) {
@@ -118,19 +119,22 @@ export async function resolvePlaywrightOpenOptions(options: Readonly<Record<stri
   if (userDataDir !== undefined && (typeof userDataDir !== 'string' || !userDataDir || userDataDir.includes('\0'))) throw new Error('Invalid persistent browser profile');
   const persistent = options.persistent === true || userDataDir !== undefined || (boolEnv('PLAYWRIGHT_MCP_ISOLATED') ?? browserConfig.isolated) === false;
   const launch = browserConfig.launchOptions === undefined ? {} : object(browserConfig.launchOptions, 'browser launch options');
-  keys(launch, new Set(['headless']), 'browser launch option');
-  if (launch.headless !== undefined && typeof launch.headless !== 'boolean') throw new Error('Invalid browser headless option');
+  const { headless: configuredHeadless, ...customLaunch } = launch;
+  const launchOptions = parsePlaywrightLaunchOptions(customLaunch);
+  if (launch.headless !== undefined && typeof configuredHeadless !== 'boolean') throw new Error('Invalid browser headless option');
   const selectedBrowser = options.browser ?? stringEnv('PLAYWRIGHT_MCP_BROWSER') ?? browserConfig.browserName ?? 'chromium';
-  const browser = selectedBrowser === 'chrome' ? 'chromium' : selectedBrowser;
+  const browser = selectedBrowser === 'chrome' || selectedBrowser === 'msedge' ? 'chromium' : selectedBrowser;
+  if (selectedBrowser === 'chrome' || selectedBrowser === 'msedge') launchOptions.channel = selectedBrowser;
+  else if (options.browser !== undefined || stringEnv('PLAYWRIGHT_MCP_BROWSER') !== undefined) delete launchOptions.channel;
   if (browser !== 'chromium' && browser !== 'firefox' && browser !== 'webkit') throw new Error(`Unsupported browser: ${String(browser)}`);
   const headless = options.headed ? false : options.headless ? true : boolEnv('PLAYWRIGHT_MCP_HEADLESS') ?? launch.headless !== false;
   const capability = adapter.browsers[browser];
   if (!capability) throw new Error(`Unsupported browser: ${browser}`);
+  if (Object.keys(launchOptions).length && !capability.launchOptions) throw new Error('Browser launch options are unsupported by this browser provider');
   if (!headless && !capability.headed) throw new Error(`Headed mode is unsupported for ${browser}`);
   if (persistent && !capability.persistent) throw new Error('Persistent browser profiles are unsupported by this browser provider');
   let context = browserConfig.contextOptions === undefined ? {} : { ...object(browserConfig.contextOptions, 'browser context options') };
   keys(context, contextKeys, 'browser context option');
-  if (context.serviceWorkers === 'allow') throw new Error('Unsupported browser context option: serviceWorkers=allow');
   const deviceContext = (deviceName: unknown, mobile: boolean, selected: unknown): Record<string, unknown> => {
     if (mobile && deviceName) throw new Error('Cannot use --mobile together with --device, pick one.');
     if (mobile && selected === 'firefox') throw new Error('--mobile is not supported with the Firefox browser.');
@@ -167,6 +171,7 @@ export async function resolvePlaywrightOpenOptions(options: Readonly<Record<stri
   const idleTimeoutMs = typeof idle === 'string' && idle.trim() !== '' ? Number(idle) : idle;
   if (typeof idleTimeoutMs !== 'number' || (idleTimeoutMs !== Infinity && !Number.isSafeInteger(idleTimeoutMs)) || idleTimeoutMs < 0) throw new Error('Invalid idle timeout');
   const effective: Record<string, unknown> = {};
+  if (Object.keys(launchOptions).length) effective.launchOptions = launchOptions;
   if (persistent) effective.persistent = true;
   if (userDataDir !== undefined) effective.userDataDir = userDataDir;
   if (selectedConfig !== undefined || Object.keys(local).length) effective.configFile = filename;

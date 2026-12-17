@@ -1,8 +1,10 @@
+import { parsePlaywrightLaunchOptions, type PlaywrightLaunchOptions } from './launch-options.js';
 import { PlaywrightResourceLimitError } from './resource-limit.js';
 
 export interface PlaywrightSessionConfiguration {
   readonly browserName?: 'chromium' | 'firefox' | 'webkit';
   readonly headless?: boolean;
+  readonly launchOptions?: PlaywrightLaunchOptions;
   readonly persistent?: boolean;
   readonly userDataDir?: string;
   readonly timeouts?: { readonly action?: number; readonly snapshot?: number; readonly navigation?: number; readonly settle?: number; readonly expect?: number };
@@ -21,10 +23,11 @@ export interface PlaywrightSessionConfiguration {
 
 /** Shared validation for user configuration and owner-persisted restore data. */
 export function parsePlaywrightSessionConfiguration(value: unknown, maxBytes = Infinity): PlaywrightSessionConfiguration {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !['browserName', 'headless', 'persistent', 'userDataDir', 'timeouts', 'initScripts', 'initScriptFiles', 'initPages', 'testIdAttribute', 'network', 'console', 'snapshot', 'outputDir', 'outputMaxSize', 'configFile', 'codegen'].includes(key))) throw new Error('Invalid Playwright session configuration');
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !['browserName', 'headless', 'launchOptions', 'persistent', 'userDataDir', 'timeouts', 'initScripts', 'initScriptFiles', 'initPages', 'testIdAttribute', 'network', 'console', 'snapshot', 'outputDir', 'outputMaxSize', 'configFile', 'codegen'].includes(key))) throw new Error('Invalid Playwright session configuration');
   const candidate = value as Record<string, unknown>;
   if (candidate.browserName !== undefined && !['chromium', 'firefox', 'webkit'].includes(candidate.browserName as string)) throw new Error('Invalid configured browser');
   if (candidate.headless !== undefined && typeof candidate.headless !== 'boolean') throw new Error('Invalid configured headless mode');
+  if (candidate.launchOptions !== undefined) parsePlaywrightLaunchOptions(candidate.launchOptions);
   if (candidate.persistent !== undefined && typeof candidate.persistent !== 'boolean') throw new Error('Invalid configured persistent mode');
   if (candidate.userDataDir !== undefined && candidate.persistent !== true) throw new Error('Profile directory requires persistent mode');
   if (candidate.timeouts !== undefined) {

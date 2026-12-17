@@ -91,7 +91,8 @@ function formatted(coefficient: bigint | number, scale: number, format: Format, 
       numerator *= 8n;
       binaryExponent -= 3;
     }
-    const digits = precision < 0 ? 13 : precision;
+    // Four leading bits plus fifteen fractional hex digits retain all 64 bits.
+    const digits = precision < 0 ? 15 : precision;
     const factor = 16n ** BigInt(digits);
     const product = numerator * factor;
     let value = product / denominator;

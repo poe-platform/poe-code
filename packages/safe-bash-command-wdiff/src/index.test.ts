@@ -196,3 +196,39 @@ test("suppression retains the difference status even with no output", async () =
   expect(await compare("a", "a", {}, ["-3", "old", "new"])).toMatchObject({ code: 0, stdout: separator });
   expect(await compare("a", "a", {}, ["old", "--no-deleted", "new"])).toMatchObject({ code: 0, stdout: "a" });
 });
+
+// GNU wdiff 1.2.2 split_diff routes each line by its first byte, including
+// file headers; hunk headers and other unprefixed lines appear on both sides.
+const unifiedDiff = "--- old\n+++ new\n@@ -1 +1 @@\n-a old z\n+a new z\n";
+const unifiedOutput = "[--- old-]{+++ new+}\n@@ -1 +1 @@\na [-old-] {+new+} z\n";
+
+test.each([[["-d"]], [["--diff-input", "-"]], [["-d", ""]]])("compares unified diff stdin with %j", async args => {
+  const stdin = (async function* () { yield new TextEncoder().encode(unifiedDiff); })();
+  expect(await compare("", "", {}, args, stdin)).toMatchObject({ code: 1, stdout: unifiedOutput, stderr: "" });
+});
+
+test("compares a unified diff file and supports existing output options", async () => {
+  expect(await compare(unifiedDiff, "", {}, ["--diff-input", "old"]))
+    .toMatchObject({ code: 1, stdout: unifiedOutput, stderr: "" });
+  expect(await compare(" a old z\n-a\n+b\n", "", {}, ["-d1", "old"]))
+    .toMatchObject({ code: 1, stdout: "a old z\n{+b+}\n", stderr: "" });
+});
+
+test("diff input preserves common lines, CRLF, empty input, and invalid bytes", async () => {
+  for (const input of ["", " same\r\n@@ hunk @@\n", "\\ No newline at end of file\n"]) {
+    expect(await compare(input, "", {}, ["-d", "old"]))
+      .toMatchObject({ code: 0, stdout: input.startsWith(" ") ? input.slice(1) : input, stderr: "" });
+  }
+  expect((await compare(Uint8Array.of(32, 255, 0, 10), "", {}, ["-d", "old"])).bytes).toEqual([255, 0, 10]);
+});
+
+test("diff input rejects extra operands and retains input and matrix limits", async () => {
+  expect(await compare("", "", {}, ["-d", "old", "new"])).toMatchObject({ code: 2, stdout: "" });
+  await expect(compare("-a\n+b\n", "", { limits: { maxInputBytes: 5 } }, ["-d", "old"])).rejects.toThrow("EFBIG");
+  await expect(compare("-a b\n+a c\n", "", { limits: { maxMatrixCells: 8 } }, ["-d", "old"])).rejects.toThrow("matrix cell limit");
+});
+
+test("diff input composes with case-insensitive comparison", async () => {
+  expect(await compare("-Old\n+OLD\n", "", {}, ["-di", "old"]))
+    .toMatchObject({ code: 0, stdout: "OLD\n", stderr: "" });
+});

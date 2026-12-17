@@ -52,12 +52,12 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
         const operands: string[] = [];
         const hidden = new Set<string>();
         const markers: Record<string, string> = {};
-        let printer = false; let less = false; let avoidWraps = false;
+        let diffInput = false; let printer = false; let less = false; let avoidWraps = false;
         let ignoreCase = false;
         let terminal: boolean | undefined;
         let help = false; let optionsEnded = false; let error = "";
         const longOptions: Record<string, string> = {
-          "ignore-case": "i", "no-deleted": "1", "no-inserted": "2", "no-common": "3",
+          "diff-input": "d", "ignore-case": "i", "no-deleted": "1", "no-inserted": "2", "no-common": "3",
           "start-delete": "w", "end-delete": "x", "start-insert": "y", "end-insert": "z",
           "avoid-wraps": "n", printer: "p", "less-mode": "l", terminal: "t", "auto-pager": "a", help: "h",
         };
@@ -89,6 +89,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
             if (long && equals >= 0) { error = `option does not take an argument: ${arg}`; break; }
             if ("123".includes(flag)) hidden.add(flag);
             else if (flag === "i") ignoreCase = true;
+            else if (flag === "d") diffInput = true;
             else if (flag === "n") avoidWraps = true;
             else if (flag === "p") printer = true;
             else if (flag === "l") { printer = true; less = true; terminal ??= false; }
@@ -106,6 +107,7 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
           await writeBytes(context.stdout, new TextEncoder().encode(
             "Usage: wdiff [OPTION]... OLD NEW\nCompare whitespace-delimited words.\n" +
             "  -i, --ignore-case  Ignore ASCII letter case.\n" +
+            "  -d, --diff-input [FILE]    read a unified diff (default: stdin)\n" +
             "  -1, --no-deleted    -2, --no-inserted    -3, --no-common\n" +
             "  -w, --start-delete STR    -x, --end-delete STR\n" +
             "  -y, --start-insert STR    -z, --end-insert STR\n" +
@@ -134,15 +136,36 @@ export function createWdiffCommand(options: WdiffCommandsOptions = {}): CommandD
         const deleteEnd = markers.x ?? (printer || termEndDelete ? "" : "-]");
         const insertStart = markers.y ?? (printer || termStartInsert ? "" : "{+");
         const insertEnd = markers.z ?? (printer || termEndInsert ? "" : "+}");
-        if (operands.length !== 2 || operands.filter(name => name === "-").length > 1) {
-          await writeBytes(context.stderr, new TextEncoder().encode("wdiff: expected two files (at most one stdin operand)\n"), context.signal);
+        if (diffInput ? operands.length > 1 : operands.length !== 2 || operands.filter(name => name === "-").length > 1) {
+          await writeBytes(context.stderr, new TextEncoder().encode(diffInput
+            ? "wdiff: expected at most one unified diff file\n"
+            : "wdiff: expected two files (at most one stdin operand)\n"), context.signal);
           return { exitCode: 2 };
         }
         const inputs: Awaited<ReturnType<typeof words>>[] = [];
-        for (const name of operands) {
+        for (const name of diffInput ? [operands[0] || "-"] : operands) {
           const bytes = name === "-" ? await collectBytes(context.stdin, { signal: context.signal })
             : await readFuseFile(context.fs, resolvePath(context.cwd, name), { signal: context.signal, maxBytes: maxInputBytes });
-          inputs.push(await words(bytes, context.signal, ignoreCase));
+          if (diffInput) {
+            // GNU wdiff routes lines by their first byte, including file headers.
+            // Keep both sides in memory: no temporary files or host diff process.
+            const old = new Uint8Array(bytes.length); const next = new Uint8Array(bytes.length);
+            let oldLength = 0; let nextLength = 0; let lineStart = true; let target = 3;
+            for (let offset = 0; offset < bytes.length; offset++) {
+              if (offset % 16384 === 0) await yieldTurn(context.signal);
+              const byte = bytes[offset]!;
+              if (lineStart) {
+                lineStart = false;
+                target = byte === 45 ? 1 : byte === 43 ? 2 : 3;
+                if (byte === 45 || byte === 43 || byte === 32) continue;
+              }
+              if (target & 1) old[oldLength++] = byte;
+              if (target & 2) next[nextLength++] = byte;
+              lineStart = byte === 10 || byte === 13;
+            }
+            inputs.push(await words(old.subarray(0, oldLength), context.signal, ignoreCase));
+            inputs.push(await words(next.subarray(0, nextLength), context.signal, ignoreCase));
+          } else inputs.push(await words(bytes, context.signal, ignoreCase));
         }
         const old = inputs[0]!; const next = inputs[1]!;
         const a = old.words; const b = next.words;

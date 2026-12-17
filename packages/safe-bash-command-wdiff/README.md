@@ -15,6 +15,7 @@ flowchart LR
 | Compare documents         | `wdiff old.txt new.txt` |
 | Compare stdin with a file | `wdiff - revised.txt`   |
 | Ignore letter case        | `wdiff -i old.txt new.txt` |
+| Review a unified diff | `wdiff -d changes.diff` or `diff -u old.txt new.txt \| wdiff -d` |
 | Hide deleted words | `wdiff -1 old.txt new.txt` |
 | Show only changes | `wdiff -3 old.txt new.txt` |
 | Customize inserted text | `wdiff -y "<ins>" -z "</ins>" old.txt new.txt` |
@@ -33,6 +34,8 @@ console.log(result.stdout);
 ```
 
 ## Behavior and limits
+
+`-d` / `--diff-input` reads one unified diff file, or stdin when omitted or `-`. Leading `-` and `+` route lines to the old and new text; a leading space is removed from common lines. File headers are compared too, while hunk headers remain visible. The comparison uses the same formatting and resource limits as two-file mode.
 
 Removed words appear as `[-old-]` and added words as `{+new+}`. Whitespace alone is not a difference. `-i` / `--ignore-case` ignores ASCII letter case while preserving original spelling and bytes in the output; non-ASCII bytes remain distinct. Status is 0 for equal words and 1 for differences. Defaults permit 8 MiB cumulative input and 4,000,000 comparison cells; output selection (`-1`/`-2`/`-3`), custom markers (`-w`/`-x`/`-y`/`-z`), line wrapping (`-n`), printer overstrikes (`-p`), and less overstrikes (`-l`) support their GNU long names and combined short flags. Suppression keeps the comparison status and uses separator lines when common words or both changed sides are hidden.
 

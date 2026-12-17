@@ -61,3 +61,28 @@ test("retains XML and option validation without DTD entity expansion", () => {
   expect(() => optimizeSvg("<svg/>", { precision: 16 })).toThrow("precision");
   expect(() => optimizeSvg("<svg/>", { indent: -1 })).toThrow("indent");
 });
+
+test.each([
+  [
+    "switch alternatives",
+    '<svg><switch><g><rect width="10" height="10"/><circle cx="20" cy="5" r="5"/></g><rect width="30" height="10"/></switch></svg>',
+    '<svg><switch><g><path d="M0 0h10v10H0z"/><circle cx="20" cy="5" r="5"/></g><path d="M0 0h30v10H0z"/></switch></svg>'
+  ],
+  [
+    "animation targets",
+    '<svg><g><animate attributeName="opacity" values="0;1" dur="1s"/><circle r="5"/></g><circle cx="20" r="5"/></svg>',
+    '<svg><g><animate attributeName="opacity" dur="1s" values="0;1"/><circle r="5"/></g><circle cx="20" r="5"/></svg>'
+  ],
+  [
+    "group selector styles",
+    '<svg><style>g > rect {fill: red}</style><g><rect width="10" height="10"/><circle cx="20" r="5"/></g></svg>',
+    '<svg><path d="M0 0h10v10H0z" style="fill:red"/><circle cx="20" r="5"/></svg>'
+  ],
+  [
+    "plain group collapsing",
+    '<svg><g><circle r="5"/></g></svg>',
+    '<svg><circle r="5"/></svg>'
+  ]
+])("preserves %s when collapsing groups", (_name, source, expected) => {
+  expect(optimizeSvg(source)).toBe(expected);
+});
